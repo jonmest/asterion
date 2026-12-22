@@ -6,12 +6,12 @@ use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
-use crate::modules::item_tree::{Import, ItemTree};
+use crate::modules::item_tree::{Import, ItemKind, ItemTree, Visibility};
 use crate::modules::names::Program;
 
 /// Warns about imports whose names do not occur in the rest of the file. An import also counts as
-/// used if a local variable has the same name, so there can be a warning too few, but never one
-/// too many.
+/// used if a local variable has the same name, and a trait if one of its functions is called, as in
+/// `Order.empty()` (EXP-40), so there can be a warning too few, but never one too many.
 #[must_use]
 pub fn unused_imports(
     source: &ast::SourceFile,
@@ -34,12 +34,46 @@ pub fn unused_imports(
     let mut diagnostics = Diagnostics::default();
     for import in &tree.imports {
         for (name, node) in unused(import, &used) {
+            if is_trait_in_use(import, name, (tree, program), &used) {
+                continue;
+            }
             let place = Location::node(tree.imports_id, node);
             let message = format!("`{}` is imported but not used", program.text(name));
             diagnostics.warning(Report::new(SpecRule::ARC_21, place, message));
         }
     }
     diagnostics
+}
+
+/// Whether the name is that of a trait, or of a module with one, whose functions the file calls by
+/// their names alone.
+fn is_trait_in_use(
+    import: &Import,
+    name: Symbol,
+    from: (&ItemTree, &Program<'_>),
+    used: &UnorderedSet<Symbol>,
+) -> bool {
+    let (tree, program) = from;
+    let Some(file) = program
+        .modules
+        .find_from(tree.imports_id.file, &import.path)
+    else {
+        return false;
+    };
+    let start = if import.names.is_empty() {
+        String::new()
+    } else {
+        format!("{}.", program.text(name))
+    };
+    (program.trees)(file).items.iter().any(|item| {
+        let whole = program.text(item.id.name);
+        item.kind == ItemKind::TraitFunction
+            && item.visibility != Visibility::Private
+            && whole.starts_with(&start)
+            && whole
+                .rsplit_once('.')
+                .is_some_and(|(_, function)| used.contains(&program.symbols.intern(function)))
+    })
 }
 
 fn unused(import: &Import, used: &UnorderedSet<Symbol>) -> Vec<(Symbol, NodeId)> {

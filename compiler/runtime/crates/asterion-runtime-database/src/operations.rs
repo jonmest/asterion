@@ -246,6 +246,8 @@ pub fn unused(handle: Handle, number: u64) {
         | Handle::Stream
         | Handle::Asked
         | Handle::Writer
+        | Handle::GrpcServer
+        | Handle::GrpcCall
         | Handle::Process => {}
     }
 }

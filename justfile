@@ -49,7 +49,7 @@ fmt:
 # The runtime library of the native target, next to `asterion` in `target/debug` and `target/release`
 # (decision 0029). Needs the target `musl`, which `rust-toolchain.toml` lists.
 # There are three start programs: `asterion-start-plain`, `asterion-start` with TLS, HTTP/2, the client
-# of Postgres, and compression, for a program that needs one of them, and the one with the client of
+# of Postgres, gRPC, and compression, for a program that needs one of them, and the one with the client of
 # Kafka as well, which `just runtime-kafka` builds (decision 0036).
 runtime:
     cd runtime && cargo build --release --target {{musl}} --no-default-features

@@ -122,6 +122,33 @@ macro_rules! with_effect_functions {
             fn ast_database_close(pool) -> Nothing = DatabaseClose;
             /// A new database of `SQLite` in memory, without an operation of the program.
             fn ast_sqlite_memory() -> Word = SqliteMemory;
+            // Calls of gRPC (PRG-75).
+            /// `Grpc.listen(address, settings)`.
+            fn ast_grpc_listen(address, settings) -> Pair = GrpcListen;
+            /// `Grpc.next(server)`.
+            fn ast_grpc_next(server) -> Pair = GrpcNext;
+            /// `Grpc.stop(server)`.
+            fn ast_grpc_stop_server(server) -> Pair = GrpcStopServer;
+            /// `Grpc.open(outgoing)`.
+            fn ast_grpc_open(outgoing) -> Pair = GrpcOpen;
+            /// `grpc_receive(link)`: the next message, or the end.
+            fn ast_grpc_receive(link) -> Pair = GrpcReceive;
+            /// `grpc_send(link, bytes, is_small)`: whether the other side takes more.
+            fn ast_grpc_send(link, bytes, is_small) -> Pair = GrpcSend;
+            /// `grpc_start(link, headers)`: sends the first headers of an answer.
+            fn ast_grpc_start(link, headers) -> Pair = GrpcStart;
+            /// `grpc_end(link, code, message, trailers)`: ends an answer.
+            fn ast_grpc_end(link, code, message, trailers) -> Pair = GrpcEnd;
+            /// `grpc_trail(link, headers)`: adds headers to the end of an answer.
+            fn ast_grpc_trail(link, headers) -> Nothing = GrpcTrail;
+            /// `grpc_done(link)`: ends the messages of a request.
+            fn ast_grpc_done(link) -> Pair = GrpcDone;
+            /// `grpc_head(link)`: the first headers of an answer.
+            fn ast_grpc_head(link) -> Pair = GrpcHead;
+            /// `grpc_left(link)`: waits for the end, and says whether the client left.
+            fn ast_grpc_left(link) -> Pair = GrpcLeft;
+            /// `grpc_stop(link)`: ends the use of a call.
+            fn ast_grpc_stop(link) -> Nothing = GrpcStop;
             // The client of Kafka (PRG-31).
             /// `Kafka.open(options)`.
             fn ast_kafka_open(options) -> Pair = KafkaOpen;

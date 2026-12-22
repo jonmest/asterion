@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package google.protobuf;
+
+// A `double` that can be missing. Newer `.proto` files say `optional` instead.
+message DoubleValue {
+  double value = 1;
+}
+
+// A `float` that can be missing. Newer `.proto` files say `optional` instead.
+message FloatValue {
+  float value = 1;
+}
+
+// A `int64` that can be missing. Newer `.proto` files say `optional` instead.
+message Int64Value {
+  int64 value = 1;
+}
+
+// A `uint64` that can be missing. Newer `.proto` files say `optional` instead.
+message UInt64Value {
+  uint64 value = 1;
+}
+
+// A `int32` that can be missing. Newer `.proto` files say `optional` instead.
+message Int32Value {
+  int32 value = 1;
+}
+
+// A `uint32` that can be missing. Newer `.proto` files say `optional` instead.
+message UInt32Value {
+  uint32 value = 1;
+}
+
+// A `bool` that can be missing. Newer `.proto` files say `optional` instead.
+message BoolValue {
+  bool value = 1;
+}
+
+// A `string` that can be missing. Newer `.proto` files say `optional` instead.
+message StringValue {
+  string value = 1;
+}
+
+// A `bytes` that can be missing. Newer `.proto` files say `optional` instead.
+message BytesValue {
+  bytes value = 1;
+}

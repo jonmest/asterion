@@ -205,7 +205,7 @@ impl Lowering<'_, '_> {
     }
 
     /// Calls a function of the runtime library that can wait, and so be cancelled.
-    fn waits(
+    pub(super) fn waits(
         &mut self,
         function: RuntimeFunction,
         arguments: Vec<LocalId>,
@@ -225,7 +225,7 @@ impl Lowering<'_, '_> {
         self.assign("made", ty, Value::Runtime(function, arguments))
     }
 
-    fn runtime_nothing(
+    pub(super) fn runtime_nothing(
         &mut self,
         function: RuntimeFunction,
         arguments: Vec<LocalId>,

@@ -1,0 +1,71 @@
+//! The code of the service: what it costs to send a parcel, and where parcels are.
+
+import parcels with Parcel, Parcels, Receipt, Step, StepKind
+import std/async with Async
+import std/clock with Clock, Duration
+import std/grpc with Status
+import std/grpc/details with BadRequest, BadRequestFieldViolation
+import std/proto
+import std/proto/known
+
+/// The heaviest parcel, in grams.
+fn heaviest() -> i32 { 20000 }
+
+fn wrong(field: String, description: String) -> Status {
+  let violation = { BadRequestFieldViolation.empty() with field: field, description: description }
+  grpc
+    .status(InvalidArgument, "the parcel cannot be sent: ${description}")
+    .with_detail({ BadRequest.empty() with field_violations: [violation] })
+}
+
+/// The price of a parcel in cents. A caller that is wrong hears which field is, also as data.
+fn price(parcel: Parcel) -> i64 does Fail[Status] {
+  if parcel.to.is_empty() { Fail.raise(wrong("to", "it needs an address")) }
+  if parcel.weight <= 0 || parcel.weight > heaviest() {
+    Fail.raise(wrong("weight", "it weighs from 1 to ${heaviest()} grams"))
+  }
+  500 + (parcel.weight / 100).to_i64() * 20
+}
+
+/// Remembers how many parcels were sent.
+pub effect Book {
+  /// Takes a parcel, and gives its number.
+  fn add(parcel: Parcel) -> i64
+  fn has(id: i64) -> Bool
+}
+
+/// Keeps the parcels in memory.
+pub fn in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
+  let mut last: i64 = 0
+  handle body() {
+    Book.add(_) => {
+      last = last + 1
+      resume(last)
+    }
+    Book.has(id) => resume(id > 0 && id <= last)
+  }
+}
+
+/// Runs `body` with `Parcels` done by the carrier.
+pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, Async, E {
+  with scope = async.scope
+  handle body() {
+    Parcels.send(parcel) => resume(
+      try {
+        let price = price(parcel)
+        { Receipt.empty() with id: Book.add(parcel), price: price }
+      },
+    )
+    Parcels.track(request) => resume(
+      try {
+        if !Book.has(request.id) { Fail.raise(grpc.status(NotFound, "no parcel ${request.id}")) }
+        grpc.stream(scope, fn(out) {
+          for kind in [StepKind.Taken, StepKind.OnTheWay, StepKind.Delivered] {
+            out.send({ Step.empty() with kind: kind, at: Some(known.timestamp(Clock.now())) })
+            Async.sleep(Duration.millis(300))
+          }
+        })
+      },
+    )
+  }
+}

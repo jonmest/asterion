@@ -122,6 +122,10 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation("Sqlite", "commit", RuntimeFunction::DatabaseCommit),
     operation("Sqlite", "finish", RuntimeFunction::DatabaseFinish),
     operation("Sqlite", "close", RuntimeFunction::DatabaseClose),
+    operation("Grpc", "listen", RuntimeFunction::GrpcListen),
+    operation("Grpc", "next", RuntimeFunction::GrpcNext),
+    operation("Grpc", "stop", RuntimeFunction::GrpcStopServer),
+    operation("Grpc", "open", RuntimeFunction::GrpcOpen),
     operation("Kafka", "open", RuntimeFunction::KafkaOpen),
     operation("Kafka", "send", RuntimeFunction::KafkaSend),
     operation("Kafka", "join", RuntimeFunction::KafkaJoin),
@@ -150,6 +154,7 @@ pub(crate) const SYSTEM_EFFECTS: &[&str] = &[
     "Http",
     "Postgres",
     "Sqlite",
+    "Grpc",
     "Kafka",
 ];
 

@@ -2,8 +2,8 @@
 
 use asterion_abi::RuntimeFunction;
 use asterion_core::{
-    BitOperation as CoreBitOperation, BuiltIn, Float, FloatOperation as CoreFloatOperation, Number,
-    Ty, WrappingOperation,
+    BitOperation as CoreBitOperation, BuiltIn, Float, FloatOperation as CoreFloatOperation,
+    Integer, Number, Ty, WrappingOperation,
 };
 
 use crate::code::expressions;
@@ -168,6 +168,18 @@ impl Lowering<'_, '_> {
             };
             return self.assign("float", result, value);
         }
+        if matches!(
+            operation,
+            CoreFloatOperation::ToBits | CoreFloatOperation::FromBits
+        ) {
+            let result = match (operation, float) {
+                (CoreFloatOperation::ToBits, Float::F64) => Ty::Integer(Integer::U64),
+                (CoreFloatOperation::ToBits, Float::F32) => Ty::Integer(Integer::U32),
+                _ => ty,
+            };
+            let value = Value::Runtime(RuntimeFunction::FloatBits, vec![operand.local]);
+            return self.assign("bits", result, value);
+        }
         self.runtime_float(operation, number, operand, values)
     }
 
@@ -202,8 +214,10 @@ impl Lowering<'_, '_> {
             | CoreFloatOperation::Ceil
             | CoreFloatOperation::Trunc
             | CoreFloatOperation::IsNan
-            | CoreFloatOperation::IsFinite => {
-                return Err(Problem::Broken("a float function that is done inline"));
+            | CoreFloatOperation::IsFinite
+            | CoreFloatOperation::ToBits
+            | CoreFloatOperation::FromBits => {
+                return Err(Problem::Broken("a float function that is done elsewhere"));
             }
         };
         self.assign(
@@ -230,7 +244,9 @@ fn inline_float(operation: CoreFloatOperation) -> Option<FloatOperator> {
         | CoreFloatOperation::Cos
         | CoreFloatOperation::Tan
         | CoreFloatOperation::Exp
-        | CoreFloatOperation::Ln => None,
+        | CoreFloatOperation::Ln
+        | CoreFloatOperation::ToBits
+        | CoreFloatOperation::FromBits => None,
     }
 }
 

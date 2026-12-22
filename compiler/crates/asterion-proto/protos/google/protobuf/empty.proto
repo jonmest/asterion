@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package google.protobuf;
+
+// A message without anything in it.
+message Empty {}

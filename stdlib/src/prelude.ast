@@ -228,6 +228,19 @@ impl Debug for String { fn debug(self) -> String { quote(self) } }
 impl Debug for Unit { fn debug(self) -> String { "()" } }
 impl Debug for Never { fn debug(self) -> String { match self {} } }
 
+/// `false` comes before `true`.
+impl Ord for Bool {
+  fn compare(self, other: Self) -> Ordering {
+    if self == other {
+      Ordering.Equal
+    } else if other {
+      Ordering.Less
+    } else {
+      Ordering.Greater
+    }
+  }
+}
+
 impl Ord for i8 {
   fn compare(self, other: Self) -> Ordering {
     if self < other {

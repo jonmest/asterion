@@ -41,11 +41,12 @@ image.
 
 ## The crates
 
-The workspace is the start program on top of twelve crates in layers (decision 0030). A crate uses
+The workspace is the start program on top of fourteen crates in layers (decision 0030). A crate uses
 only the crates below it, as `compiler/layers.toml` says, and each has a README of its own.
 
 ```text
 asterion-runtime (asterion-start)   the start, the table of exports, Ctrl-C        libc
+asterion-runtime-grpc               servers and calls of gRPC                      h2, tokio
 asterion-runtime-http               web servers and the client                     hyper, rustls, tokio
 asterion-runtime-inspect            what tasks do, profiles, numbers               flate2, tokio
 asterion-runtime-compress           making bytes smaller and back                  flate2, brotli, ruzstd
@@ -100,6 +101,7 @@ time.
 - **The web.** `asterion-runtime-http`.
 - **Databases.** `asterion-runtime-database`, and for one of them `asterion-runtime-postgres` or
   `asterion-runtime-sqlite`.
+- **gRPC.** `asterion-runtime-grpc`.
 - **Looking into a running program.** `asterion-runtime-inspect`.
 - **Kafka.** `asterion-runtime-kafka`.
 

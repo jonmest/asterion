@@ -43,6 +43,7 @@
   | `HttpSetup` | Answers requests for web servers with settings, also over TLS |
   | `Postgres` | Connections to a Postgres database |
   | `Kafka` | Connections to servers of Kafka |
+  | `Grpc` | Servers and calls of gRPC (`[PRG-75]`) |
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
@@ -1763,3 +1764,64 @@ Each effect is in the module of the standard library with its name, such as `std
   - **The cookie** is `__Host-session`, which only this host can set, with `Secure`, `HttpOnly`, and `SameSite=Lax`, and `session` without `Secure` if `is_secure` is `false`. An answer that sets it has `cache-control: private`, unless it says something else. An answer in parts begins after `start` or `stop`, or the browser does not hear of them.
   - **Forms:** `Session.form_token()` is a text for a hidden field `form_token`, and `check_form` refuses with 403 a form that does not have one for the same browser. The text is another one each time. It also works for somebody who is not signed in, whose browser gets a cookie for it. `around.same_site` (`[PRG-61]`) needs no field, and is enough where the headers of browsers arrive.
   - A value that does not fit `T` any more, as after an update, is as if nobody were signed in.
+
+## 12. Protocol Buffers and gRPC
+- **[PRG-74]** **Protocol Buffers:** A package has the messages of `.proto` files as modules, which `asterion proto [<folder>]` makes. They are ordinary code that is kept in the repository, so that an editor, a reader, and a build see it without another step:
+  ```proto
+  message Order {
+    int64 id = 1;
+    optional string note = 2;
+    repeated Item items = 3;
+  }
+  ```
+  ```ml
+  let order = { Order.empty() with id: 7, items: [{ Item.empty() with name: "tea" }] }
+  let bytes = proto.encode(order)
+  let same: Order = proto.decode(bytes)
+  ```
+  - **The files:** The command reads the `.proto` files in the folder `proto` of the package and writes `src/<path>.ast` for each `proto/<path>.proto`. It needs no other program. `[proto]` in `asterion.toml` can name other `folders`, in each of which imports are looked for, and the `files` to make modules from, instead of all in the first folder. A file whose types they use gets a module as well. An import that is not there is a mistake only if a type is missing because of it, since many files import what only the options of other tools need. A module that is made from a file that is gone is removed. `asterion proto --check` writes nothing and fails if a module is not what its file says, and `asterion build` and `asterion test` warn about it.
+  - **The language of the files:** `proto3`, the editions 2023 and 2024, and of `proto2` what is still met: `required`, default values, which the comment of the field names, and groups. Extensions are left out, and their fields are unknown ones. Comments become doc comments.
+  - **Types:** A message is a record, and an `enum` is a sum type with the variant `Other(i32)` for numbers that the program does not know. A type inside of a message has the name of the message before its own. The names of fields, variants, and operations have the form of the language, the variants without the name of the `enum` before them, and `_` stands after a name that is a word of the language or taken.
+
+    | In the file | In the record |
+    |---|---|
+    | `double`, `float`, `bool`, `string`, `bytes` | `f64`, `f32`, `Bool`, `String`, `Array[u8]` |
+    | `int32`, `sint32`, `sfixed32`, and those with `64` | `i32`, `i64` |
+    | `uint32`, `fixed32`, and those with `64` | `u32`, `u64` |
+    | A message, or a field with `optional` | `Option` of the type |
+    | `repeated`, `map` | `Array`, `Map` |
+    | `oneof` | `Option` of a sum type with one variant for each of its fields |
+
+  - **Messages in the program:** Each implements the trait `Message` of `std/proto`. `Order.empty()` is a message without anything in it, and `with` fills it, so that code still compiles when the message gets a field. `proto.encode(message)` gives its bytes, and `proto.decode(bytes)` the message, or fails with `ProtoError`. Fields that the program does not know are kept in the field `unknown` and written again.
+  - **Limits:** A message can have at most a million fields, and messages can be at most 100 deep inside of each other. Bytes that go beyond, or that are no message, are a failure and never a panic.
+  - **Known messages:** `std/proto/known` has the messages of `google/protobuf` that files import: `Timestamp`, `Duration`, `Any`, `Struct`, `Value`, `ListValue`, `FieldMask`, `Empty`, and those around plain values, such as `StringValue`. `known.timestamp(time)` and `time(timestamp)` go between a `Timestamp` and a `Time`, `known.duration` and `span` between a `Duration` and that of `std/clock`, and `known.any(message)` and `unpacked(any)` put a message into an `Any` and take it out.
+  - **JSON:** `to_json(message)`, `to_text(message)`, `from_json(json)`, and `from_text(text)` of `std/proto/json` are the JSON form of `proto3`, with those of the known messages. It is another form than that of `[TYP-26]`, because programs in other languages read it. A field that a message does not have is a failure with its place. The bytes of an `Any` whose type the files of the message do not have stay in base64.
+  - `std/proto` works on both targets.
+- **[PRG-75]** **gRPC:** `asterion proto` (`[PRG-74]`) makes an effect from each `service` of a `.proto` file. The caller performs it, a server handles it, and `std/grpc` carries each operation from one to the other, so that programs in all languages can be on the other side:
+  ```ml
+  pub effect Orders {
+    fn place(request: PlaceRequest) -> Order does Fail[grpc.Status]
+    fn watch(request: WatchRequest) -> grpc.Stream[Order] does Fail[grpc.Status]
+    fn place_all(requests: grpc.Stream[PlaceRequest]) -> Summary does Fail[grpc.Status]
+  }
+  ```
+  ```ml
+  fn main() -> Unit does Grpc, Async, Env, Fail[Status] {
+    if Env.args() == ["serve"] {
+      grpc.serve("0.0.0.0:50051", [orders.orders_service(taking_orders)])
+    } else {
+      with orders.orders_at(grpc.target("https://orders.example.com:443"))
+      let order = Orders.place({ PlaceRequest.empty() with customer: "Ada" })
+    }
+  }
+  ```
+  - **Two functions for each service:** `orders_at(target, body)` is a handler function (`[PRG-09]`) that sends each operation to a server. `orders_service(code)` is the service for `grpc.serve`, where `code` is the handler function that does the work. It is around each call, and can perform the effect `Caller`, whose operations give the `headers`, the `address`, and the `name` in the certificate of the caller, and send headers before and after the answer. A test needs neither: it runs the code of the caller under the handler of the service, with `grpc.called_with(headers)` for `Caller`.
+  - **Streams:** `Stream[T]` is messages one after the other. `next()` waits for the next one and gives `None` at the end, `each`, `all`, and `close` use the rest or end it. `grpc.stream(scope, fn(out) ...)` makes one of what the function sends with `out.send(message)`, as a task of the scope, `stream_of(scope, items)` makes one of an array, and `from_channel(channel)` one of a channel. Who sends waits until the other side has room, and stops with `Cancelled` when the other side wants no more.
+  - **Failures:** An operation fails with a `Status`: a `Code`, such as `NotFound`, a message for people, and details for programs, which are messages such as `BadRequest` of `std/grpc/details`. `status.with_detail(message)` adds one, and `status.detail()` finds one by its type. A call that gets no answer fails in the same way, for example with `Unavailable`, so it ends that call and nothing around it. `is_transient(status)` says whether another try can work.
+  - **Time:** A call whose answer is one message fails with `DeadlineExceeded` after the `limit` of its target, which is 30 seconds. `async.timeout` and `grpc.within(limit)` set another limit for what is inside of them, and the server hears how much time is left. There, the code of the call is under an `async.timeout` of that length, so calls that it makes itself have no more time either.
+  - **Cancelling:** When the task of a call is cancelled, or its stream is closed, the server hears it, and the code there is cancelled. When a server stops, its calls end.
+  - **Targets:** `grpc.target(url)` is a record to change with `with`: `headers` for every call, `limit`, `keys` for a server that asks for a certificate, `most`, and `compresses`. The URL starts with `https://` for TLS or `http://` without it. Connections are kept and shared by the calls to a server. `grpc.with_headers(headers)` around `orders_at` adds headers to the calls inside.
+  - **Servers:** `serve(address, services)` answers each call in a task of its own. `serve_with(address, settings, services)` takes settings: 10000 `connections`, 10000 `calls` at once, and `tls` as for `[PRG-18]`. `health.added(services)` of `std/grpc/health` adds the service `grpc.health.v1.Health`, and `reflection.added(services)` of `std/grpc/reflection` the one with which tools find out what the server has. A failure of another type that the handler names ends `serve`, as in `[PRG-18]`.
+  - **Limits:** A message has at most `most` bytes, 4 MiB, also after it was made larger again, and a longer one fails with `ResourceExhausted` before it is read. The headers of a call have at most 16 KiB. A client can have 100 calls open on one connection of a server, and what comes of a call before the program takes it is at most 256 KiB. A server waits at most 30 seconds for the message of a call that sends one. Each side asks once a minute whether the other is there, and closes the connection if no answer comes in 20 seconds, or after five minutes without a call.
+  - **On the way** a call is one of gRPC over HTTP/2, with gzip if the caller uses it. Header names are in lower case, and the value of one whose name ends in `-bin` is base64. A header that cannot be sent is left out by a server, and is `InvalidArgument` for a caller.
+  - `Grpc` is a system effect of `std/grpc` with the operations `listen`, `next`, `stop`, and `open`. Only native programs have it (`[PKG-03]`): a page talks to its service as in `[PRG-20]`.

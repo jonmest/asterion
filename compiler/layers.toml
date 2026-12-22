@@ -25,6 +25,7 @@ internal = [
     "asterion-runtime-compress",
     "asterion-runtime-database",
     "asterion-runtime-fibers",
+    "asterion-runtime-grpc",
     "asterion-runtime-http",
     "asterion-runtime-inspect",
     "asterion-runtime-io",
@@ -105,6 +106,18 @@ external = [
     "tokio-postgres",
     "tokio-rustls",
 ]
+
+# Servers and calls of gRPC on h2 (decision 0054).
+[crates.asterion-runtime-grpc]
+internal = [
+    "asterion-runtime-http",
+    "asterion-runtime-io",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-tasks",
+    "asterion-runtime-values",
+]
+external = ["bytes", "h2", "http", "tokio"]
 
 # The client of Kafka on librdkafka, and the members of its groups (decision 0036).
 [crates.asterion-runtime-kafka]
@@ -270,6 +283,11 @@ external = []
 internal = ["asterion-diag", "asterion-span", "asterion-spec"]
 external = ["serde_json"]
 
+# Asterion code from `.proto` files (decision 0054).
+[crates.asterion-proto]
+internal = []
+external = []
+
 [crates.asterion-lsp]
 internal = [
   "asterion-diag",
@@ -294,10 +312,11 @@ internal = [
   "asterion-mir-counts",
   "asterion-mir-lower",
   "asterion-mir-verify",
+  "asterion-proto",
   "asterion-render",
 ]
 external = ["clap", "rustix", "sha2", "toml"]
 
 [crates.xtask]
-internal = ["asterion-syntax"]
+internal = ["asterion-fmt", "asterion-proto", "asterion-syntax"]
 external = ["serde_json", "toml"]

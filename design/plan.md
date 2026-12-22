@@ -4,7 +4,7 @@ Asterion is a functional language for writing applications that are correct and 
 
 So the language comes with what applications need:
 - a web framework in Asterion whose use is obvious: pages, services, and typed calls between them;
-- libraries in the standard library for what most software is built on, such as PostgreSQL, Kafka, and DynamoDB;
+- libraries in the standard library for what most software is built on, such as PostgreSQL, Kafka, DynamoDB, and gRPC;
 - tools that work from the first minute: one command to start a project, clear messages, and support in editors.
 
 Whether this is reached is found out with programs, not with more rules.
@@ -19,7 +19,7 @@ Whether this is reached is found out with programs, not with more rules.
 | Data | JSON, TOML, YAML, CSV, regular expressions, exact decimal numbers, compression, cryptography, and settings from files, the environment, and the command line |
 | Accounts | Signing in at providers with OpenID Connect, sessions, and tokens for and from other services ([decision 0053](decisions/0053-accounts-at-providers-and-sessions.md)) |
 | Other services | PostgreSQL, SQLite, Redis, Kafka, DynamoDB, and object storage, with functions for trying again, limits, and caches |
-| Calls between programs | A page and its service share an effect as their API ([decision 0026](decisions/0026-an-api-is-an-effect.md)), with values over time and a check of its versions |
+| Calls between programs | A page and its service share an effect as their API ([decision 0026](decisions/0026-an-api-is-an-effect.md)), with values over time and a check of its versions. Programs in other languages call and are called with gRPC ([decision 0054](decisions/0054-protocol-buffers-and-grpc.md)) |
 | Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)), and a page with its service as one project |
 | Packages | Dependencies by path and from Git with versions and a lock file, publishing, workspaces, trust, and a comparison of public declarations |
 | Tools | `asterion new`, `dev`, `fmt`, `test`, `audit`, `publish`, a language server, and the files of a release |

@@ -1,0 +1,299 @@
+//! The parts of the JSON of Protocol Buffers that need no description of a message: the values of
+//! plain types, and the messages of `google/protobuf` that have a JSON of their own. Programs use
+//! `std/proto/json` instead.
+
+import std/clock with Time
+import std/crypto/encoding
+import std/json with Json
+import std/number with ParseError
+import std/proto with Kind, ProtoError
+import std/proto/wire with Field, Wire
+
+fn failed[T](problem: String) -> T does Fail[ProtoError] { wire.broken(problem) }
+
+/// Whether the JSON of a message is something else than an object with its fields.
+pub fn is_special(name: local String) -> Bool {
+  match name.strip_prefix("google.protobuf.") {
+    Some("Any") | Some("Struct") | Some("Value") | Some("ListValue") => true
+    Some("Timestamp") | Some("Duration") | Some("FieldMask") => true
+    Some(name) => wrapped(name).is_some()
+    None => false
+  }
+}
+
+/// The plain type that a message such as `StringValue` is around.
+fn wrapped(name: local String) -> Option[String] {
+  match name {
+    "DoubleValue" | "FloatValue" | "Int64Value" | "UInt64Value" | "Int32Value" | "UInt32Value" | "BoolValue" | "StringValue" | "BytesValue" =>
+      name.strip_suffix("Value").map(fn(kind) kind.to_lower())
+    _ => None
+  }
+}
+
+fn value_of[T](fields: Array[Field], number: u32, kind: Kind[T]) -> Option[T] {
+  match try proto.fields_of(fields).read_one(number, kind) {
+    Ok(value) => Some(value)
+    Err(_) => None
+  }
+}
+
+/// The JSON of a value of a plain type.
+pub fn plain_written(kind: String, value: Wire) -> Json {
+  let fields = [Field { number: 1, value }]
+  let small =
+    fn(kind: Kind[i32]) value_of(fields, 1, kind).map(fn(value) Json.Number(value.to_f64()))
+  let large = fn(kind: Kind[i64]) value_of(fields, 1, kind).map(fn(value) Json.Text("${value}"))
+  let whole =
+    fn(kind: Kind[u32]) value_of(fields, 1, kind).map(fn(value) Json.Number(value.to_f64()))
+  let huge = fn(kind: Kind[u64]) value_of(fields, 1, kind).map(fn(value) Json.Text("${value}"))
+  let found = match kind {
+    "int32" => small(proto.int32)
+    "sint32" => small(proto.sint32)
+    "sfixed32" => small(proto.sfixed32)
+    "int64" => large(proto.int64)
+    "sint64" => large(proto.sint64)
+    "sfixed64" => large(proto.sfixed64)
+    "uint32" => whole(proto.uint32)
+    "fixed32" => whole(proto.fixed32)
+    "uint64" => huge(proto.uint64)
+    "fixed64" => huge(proto.fixed64)
+    "bool" => value_of(fields, 1, proto.bool).map(fn(value) Json.Boolean(value))
+    "string" => value_of(fields, 1, proto.string).map(fn(value) Text(value))
+    "bytes" => value_of(fields, 1, proto.bytes).map(fn(value) Text(encoding.base64(value)))
+    "double" => value_of(fields, 1, proto.double).map(float_written)
+    "float" => value_of(fields, 1, proto.float).map(fn(value) {
+      // The shortest text of the `f32`, so that 0.1 is not 0.10000000149011612.
+      float_written((try f64.parse("${value}")).unwrap_or(value.to_f64()))
+    })
+    _ => None
+  }
+  found.unwrap_or(Null)
+}
+
+fn float_written(value: f64) -> Json {
+  if value.is_finite() { Json.Number(value) } else { Text("${value}") }
+}
+
+/// The value of a plain type in JSON.
+pub fn plain_read(kind: String, json: Json) -> Wire does Fail[ProtoError] {
+  let one = fn(fields: Array[Field]) match fields.first() {
+    Some(field) => field.value
+    None => Varint(0)
+  }
+  let small = fn(json: Json) {
+    whole(json).try_to_i32().or_fail(ProtoError { place: "", problem: "the number does not fit" })
+  }
+  let natural = fn(json: Json) {
+    whole(json).try_to_u32().or_fail(ProtoError { place: "", problem: "the number does not fit" })
+  }
+  one(match kind {
+    "int32" => proto.always(1, proto.int32, small(json))
+    "sint32" => proto.always(1, proto.sint32, small(json))
+    "sfixed32" => proto.always(1, proto.sfixed32, small(json))
+    "int64" => proto.always(1, proto.int64, whole(json))
+    "sint64" => proto.always(1, proto.sint64, whole(json))
+    "sfixed64" => proto.always(1, proto.sfixed64, whole(json))
+    "uint32" => proto.always(1, proto.uint32, natural(json))
+    "fixed32" => proto.always(1, proto.fixed32, natural(json))
+    "uint64" => proto.always(1, proto.uint64, huge(json))
+    "fixed64" => proto.always(1, proto.fixed64, huge(json))
+    "double" => proto.always(1, proto.double, float_read(json))
+    "float" => proto.always(1, proto.float, single(float_read(json)))
+    "bool" => match json {
+      Boolean(value) => proto.always(1, proto.bool, value)
+      _ => failed("expected `true` or `false`")
+    }
+    "string" => match json {
+      Text(text) => proto.always(1, proto.string, text)
+      _ => failed("expected a text")
+    }
+    "bytes" => proto.always(1, proto.bytes, bytes_read(json))
+    _ => failed("the type `${kind}` is not known")
+  })
+}
+
+fn bytes_read(json: Json) -> Array[u8] does Fail[ProtoError] {
+  let Text(text) = json else { failed("expected bytes in base64") }
+  let plain = text.replace("-", "+").replace("_", "/")
+  encoding.from_base64(plain).or_fail(ProtoError { place: "", problem: "expected bytes in base64" })
+}
+
+/// A whole number, which can be a text as well. Above 2^53 it has to be one, because a number in
+/// JSON may have been rounded.
+fn whole(json: Json) -> i64 does Fail[ProtoError] {
+  let number = match json {
+    Text(text) => match try i64.parse(text) {
+      Ok(value) => return value
+      Err(_) => float_read(json)
+    }
+    Number(number) => number
+    _ => failed("expected a whole number")
+  }
+  if number != number.trunc() || number.abs() > 9007199254740991.0 {
+    failed("expected a whole number")
+  }
+  number.try_to_i64().unwrap_or(0)
+}
+
+fn huge(json: Json) -> u64 does Fail[ProtoError] {
+  let read: Result[u64, ParseError] = match json {
+    Text(text) => try u64.parse(text)
+    _ => Err(NotANumber)
+  }
+  match read {
+    Ok(value) => value
+    Err(_) => whole(json).try_to_u64().or_fail(ProtoError {
+      place: "",
+      problem: "the number does not fit",
+    })
+  }
+}
+
+fn float_read(json: Json) -> f64 does Fail[ProtoError] {
+  match json {
+    Number(number) => number
+    Text("NaN") => f64.from_bits(9221120237041090560)
+    Text("Infinity") => f64.from_bits(9218868437227405312)
+    Text("-Infinity") => f64.from_bits(18442240474082181120)
+    Text(text) => match try f64.parse(text) {
+      Ok(number) if number.is_finite() => number
+      _ => failed("expected a number")
+    }
+    _ => failed("expected a number")
+  }
+}
+
+fn single(value: f64) -> f32 does Fail[ProtoError] {
+  let single = value.round_to_f32()
+  if value.is_finite() && !single.is_finite() { failed("the number does not fit") }
+  single
+}
+
+/// The JSON of a message that is a text or a plain value there.
+pub fn written(name: String, fields: Array[Field]) -> Option[Json] {
+  let short = name.strip_prefix("google.protobuf.").unwrap_or("")
+  let seconds = value_of(fields, 1, proto.int64).unwrap_or(0)
+  let nanos = value_of(fields, 2, proto.int32).unwrap_or(0)
+  match short {
+    "Timestamp" => {
+      let moment = "${Time.from_unix_millis(seconds.saturating_mul(1000))}"
+      let start = moment.split(".").first().unwrap_or(moment)
+      Some(Text("${start}${fraction(nanos)}Z"))
+    }
+    "Duration" => {
+      let sign = if seconds < 0 || nanos < 0 { "-" } else { "" }
+      let seconds = "${seconds}".strip_prefix("-").unwrap_or("${seconds}")
+      Some(Text("${sign}${seconds}${fraction(nanos)}s"))
+    }
+    "FieldMask" => {
+      let paths = (try proto.fields_of(fields).read_repeated(1, proto.string)).unwrap_or([])
+      Some(Text(paths.map(camel).join(",")))
+    }
+    _ => match wrapped(short) {
+      Some(kind) => {
+        let found = fields.filter(fn(field) field.number == 1).last()
+        let value = found.map(fn(field) field.value)
+        Some(plain_written(kind, value.unwrap_or(nothing(kind))))
+      }
+      None => None
+    }
+  }
+}
+
+fn nothing(kind: String) -> Wire {
+  match kind {
+    "string" | "bytes" => Bytes([])
+    "double" => Fixed64(0)
+    "float" => Fixed32(0)
+    _ => Varint(0)
+  }
+}
+
+/// The billionths of a second with three, six, or nine digits, or nothing for none.
+fn fraction(nanos: i32) -> String {
+  if nanos == 0 { return "" }
+  let digits = "${nanos}".strip_prefix("-").unwrap_or("${nanos}").pad_start(9, '0')
+  let digits = digits.strip_suffix("000").unwrap_or(digits)
+  ".${digits.strip_suffix("000").unwrap_or(digits)}"
+}
+
+/// `unit_price` as `unitPrice`.
+fn camel(path: String) -> String {
+  let mut out: Array[Char] = []
+  let mut is_after = false
+  for letter in path.chars() {
+    if letter == '_' {
+      is_after = true
+    } else {
+      let letter = if is_after { "${letter}".to_upper().chars() } else { [letter] }
+      out = out.concat(letter)
+      is_after = false
+    }
+  }
+  String.from_chars(out)
+}
+
+/// `unitPrice` as `unit_price`.
+fn snake(path: String) -> String {
+  let mut out = ""
+  for letter in path.chars() {
+    out = if letter >= 'A' && letter <= 'Z' {
+      "${out}_${"${letter}".to_lower()}"
+    } else {
+      "${out}${letter}"
+    }
+  }
+  out
+}
+
+/// The fields of a message whose JSON is a text or a plain value.
+pub fn read(name: String, json: Json) -> Option[Array[Field]] does Fail[ProtoError] {
+  let short = name.strip_prefix("google.protobuf.").unwrap_or("")
+  match short {
+    "Timestamp" => {
+      let Text(text) = json else { failed("expected a time such as `2026-12-22T09:30:00Z`") }
+      let (rest, nanos) = without_fraction(text)
+      let Ok(time) = try Time.parse(rest) else {
+        failed("expected a time such as `2026-12-22T09:30:00Z`")
+      }
+      Some(seconds_and_nanos(time.unix_millis() / 1000, nanos))
+    }
+    "Duration" => {
+      let Text(text) = json else { failed("expected a length of time such as `1.5s`") }
+      let (rest, nanos) = without_fraction(text)
+      let seconds = rest.strip_suffix("s").and_then(fn(text) (try i64.parse(text)).ok())
+      let seconds = seconds.filter(fn(seconds) seconds.abs() <= 315576000000)
+      let seconds = seconds.or_fail(ProtoError {
+        place: "",
+        problem: "expected a length of time such as `1.5s`",
+      })
+      Some(seconds_and_nanos(seconds, if text.starts_with("-") { -nanos } else { nanos }))
+    }
+    "FieldMask" => {
+      let Text(text) = json else { failed("expected names of fields with `,` between them") }
+      if text.is_empty() { return Some([]) }
+      Some(proto.repeated(1, proto.string, text.split(",").map(snake)))
+    }
+    _ => match wrapped(short) {
+      Some(kind) => Some([Field { number: 1, value: plain_read(kind, json) }])
+      None => None
+    }
+  }
+}
+
+fn seconds_and_nanos(seconds: i64, nanos: i32) -> Array[Field] {
+  proto.one(1, proto.int64, seconds).concat(proto.one(2, proto.int32, nanos))
+}
+
+/// A text such as `12.25s` without its digits after the point, and those as billionths.
+fn without_fraction(text: String) -> (String, i32) does Fail[ProtoError] {
+  let Some((start, rest)) = text.split_once(".") else { return (text, 0) }
+  let mut count = 0_usize
+  for letter in rest.chars() {
+    if !letter.is_digit() { break }
+    count = count + 1
+  }
+  if count == 0 || count > 9 { failed("expected at most nine digits after the point") }
+  let nanos = (try i32.parse(rest.take(count).pad_end(9, '0'))).unwrap_or(0)
+  ("${start}${rest.skip(count)}", nanos)
+}

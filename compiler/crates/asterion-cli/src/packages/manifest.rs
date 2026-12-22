@@ -8,6 +8,7 @@ use asterion_compile::{Layer, PackageTargets};
 use toml::de::Error;
 
 use crate::build::image::settings;
+use crate::changes::proto;
 use crate::packages::layers;
 use crate::packages::search::targets;
 use crate::packages::version::{Requirement, Version};
@@ -277,6 +278,7 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
             "trust",
             "layers",
             "image",
+            "proto",
         ],
     )?;
     let package = section(&table, "package")?.ok_or(ManifestError::NoName)?;
@@ -311,6 +313,7 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
     let layers = layers::parse(&table, &dependencies_of_package)?;
     // Only `asterion build --image` needs what it says, but every command shows its mistakes.
     settings::parse(&table)?;
+    proto::parse(&table)?;
     Ok(Manifest {
         name,
         version,

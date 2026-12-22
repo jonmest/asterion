@@ -1,10 +1,10 @@
 //! Which start program a native program gets (decisions 0029 and 0036). There are three. The full
 //! one has everything that talks to other machines and that not every program needs: TLS, HTTP/2,
-//! the client of Postgres, `SQLite`, compression, and regular expressions. It is about three times
+//! the client of Postgres, `SQLite`, gRPC, compression, and regular expressions. It is about three times
 //! the size of the plain one, so a program gets it only if code that it can reach performs
 //! `Http.open`, `HttpsClient.open`, or `HttpParts.send`, which can send requests to `https` URLs,
 //! `Net.connect_tls`, an operation of `HttpSetup`, whose settings may have keys, or
-//! an operation of `Postgres` or `Sqlite`, or calls a function that makes bytes smaller or back, one
+//! an operation of `Postgres`, `Sqlite`, or `Grpc`, or calls a function that makes bytes smaller or back, one
 //! of `std/regex`, or one for a database in memory. The third one is the full one with the client of
 //! Kafka, for a program that can perform an operation of `Kafka`.
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
@@ -25,9 +25,10 @@ const WITH_TLS: [(&str, &str); 5] = [
 
 /// The effects whose operations need the client of another server: the module, the name, and the
 /// start program that has the client.
-const CLIENTS: [(&str, &str, Start); 3] = [
+const CLIENTS: [(&str, &str, Start); 4] = [
     ("std/postgres", "Postgres", Start::Full),
     ("std/sqlite", "Sqlite", Start::Full),
+    ("std/grpc", "Grpc", Start::Full),
     ("std/kafka", "Kafka", Start::Kafka),
 ];
 
@@ -36,7 +37,7 @@ const CLIENTS: [(&str, &str, Start); 3] = [
 pub(crate) enum Start {
     /// What every program needs.
     Plain,
-    /// TLS, HTTP/2, databases, compression, and regular expressions as well.
+    /// TLS, HTTP/2, databases, gRPC, compression, and regular expressions as well.
     Full,
     /// The client of Kafka as well.
     Kafka,

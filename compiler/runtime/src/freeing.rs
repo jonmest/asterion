@@ -32,6 +32,10 @@ pub(crate) fn freed(object: u64) {
             #[cfg(feature = "full")]
             asterion_runtime_database::unused(handle, number);
         }
+        Handle::GrpcServer | Handle::GrpcCall => {
+            #[cfg(feature = "full")]
+            asterion_runtime_grpc::unused(handle, number);
+        }
     }
     handles::let_go(handle, number);
 }

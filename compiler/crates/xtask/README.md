@@ -35,7 +35,7 @@ patterns, the repository checks, and the specification checker.
 |---|---|
 | `src/main.rs` | Command parsing, dispatch, and `check` |
 | `src/files.rs` | Repository root, paths, and file reading/writing |
-| `src/codegen.rs`, `src/codegen/` | Generation for spec rules, syntax kinds/AST, and library docs |
+| `src/codegen.rs`, `src/codegen/` | Generation for spec rules, syntax kinds/AST, modules of the library from `.proto` files, and library docs |
 | `src/spec.rs`, `src/coverage.rs` | Reading specification rules and matching them to tests |
 | `src/layers.rs`, `src/layout.rs`, `src/sizes.rs` | Crate dependency, file layout, and size checks |
 | `src/examples.rs` | Checking Asterion code blocks in documentation |

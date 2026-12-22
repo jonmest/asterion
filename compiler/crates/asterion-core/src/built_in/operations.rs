@@ -93,11 +93,15 @@ pub enum FloatOperation {
     Exp,
     /// Its natural logarithm.
     Ln,
+    /// The bits of the number, as an unsigned whole number of the same size (TYP-48).
+    ToBits,
+    /// The number with these bits (TYP-48).
+    FromBits,
 }
 
 impl FloatOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 14] = [
+    pub(super) const ALL: [Self; 16] = [
         Self::Sqrt,
         Self::Pow,
         Self::Abs,
@@ -112,6 +116,8 @@ impl FloatOperation {
         Self::Tan,
         Self::Exp,
         Self::Ln,
+        Self::ToBits,
+        Self::FromBits,
     ];
 
     /// Its name in code.
@@ -131,6 +137,8 @@ impl FloatOperation {
             Self::Tan => "tan",
             Self::Exp => "exp",
             Self::Ln => "ln",
+            Self::ToBits => "to_bits",
+            Self::FromBits => "from_bits",
         }
     }
 }

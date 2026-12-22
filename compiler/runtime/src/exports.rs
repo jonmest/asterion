@@ -28,9 +28,11 @@ pub(crate) use asterion_runtime_tasks::{
 };
 pub(crate) use clients::{
     ast_database_begin, ast_database_close, ast_database_commit, ast_database_finish,
-    ast_database_run, ast_kafka_close, ast_kafka_done, ast_kafka_join, ast_kafka_leave,
-    ast_kafka_next, ast_kafka_open, ast_kafka_send, ast_postgres_open, ast_sqlite_memory,
-    ast_sqlite_open,
+    ast_database_run, ast_grpc_done, ast_grpc_end, ast_grpc_head, ast_grpc_left, ast_grpc_listen,
+    ast_grpc_next, ast_grpc_open, ast_grpc_receive, ast_grpc_send, ast_grpc_start, ast_grpc_stop,
+    ast_grpc_stop_server, ast_grpc_trail, ast_kafka_close, ast_kafka_done, ast_kafka_join,
+    ast_kafka_leave, ast_kafka_next, ast_kafka_open, ast_kafka_send, ast_postgres_open,
+    ast_sqlite_memory, ast_sqlite_open,
 };
 pub(crate) use compress::{
     ast_compress_add, ast_compress_crc32, ast_compress_problem, ast_compress_start,
@@ -54,9 +56,10 @@ pub(crate) use http::{
     ast_https_open,
 };
 pub(crate) use numbers::{
-    ast_fits, ast_float_cos, ast_float_exp, ast_float_ln, ast_float_pow, ast_float_remainder,
-    ast_float_round, ast_float_shown, ast_float_sin, ast_float_tan, ast_float_text,
-    ast_integer_text, ast_read_float, ast_read_integer, ast_shift_too_wide, ast_try_convert,
+    ast_fits, ast_float_bits, ast_float_cos, ast_float_exp, ast_float_ln, ast_float_pow,
+    ast_float_remainder, ast_float_round, ast_float_shown, ast_float_sin, ast_float_tan,
+    ast_float_text, ast_integer_text, ast_read_float, ast_read_integer, ast_shift_too_wide,
+    ast_try_convert,
 };
 pub(crate) use objects::{
     ast_alloc, ast_callee_handlers, ast_drop, ast_handler, ast_make_static, ast_release,

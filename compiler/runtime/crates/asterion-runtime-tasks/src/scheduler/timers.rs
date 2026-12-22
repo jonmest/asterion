@@ -18,6 +18,13 @@ pub(crate) struct TimerKey {
     pub(super) set: u64,
 }
 
+impl TimerKey {
+    /// When it is due, on the clock of its scheduler.
+    pub(crate) fn due(self) -> i64 {
+        self.due
+    }
+}
+
 /// What a timer does when it is due.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Timer {

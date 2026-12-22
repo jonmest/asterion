@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package grpc.reflection.v1;
+
+// Says which services a server has and what their messages are, for tools such as `grpcurl`.
+service ServerReflection {
+  rpc ServerReflectionInfo(stream ServerReflectionRequest)
+      returns (stream ServerReflectionResponse);
+}
+
+// A question about the services of a server.
+message ServerReflectionRequest {
+  string host = 1;
+  oneof message_request {
+    string file_by_filename = 3;
+    string file_containing_symbol = 4;
+    ExtensionRequest file_containing_extension = 5;
+    string all_extension_numbers_of_type = 6;
+    string list_services = 7;
+  }
+}
+
+// Asks for a field that a file adds to a message of another one.
+message ExtensionRequest {
+  string containing_type = 1;
+  int32 extension_number = 2;
+}
+
+// The answer to a question.
+message ServerReflectionResponse {
+  string valid_host = 1;
+  ServerReflectionRequest original_request = 2;
+  oneof message_response {
+    FileDescriptorResponse file_descriptor_response = 4;
+    ExtensionNumberResponse all_extension_numbers_response = 5;
+    ListServiceResponse list_services_response = 6;
+    ErrorResponse error_response = 7;
+  }
+}
+
+// Descriptions of files, each a `FileDescriptorProto`.
+message FileDescriptorResponse {
+  repeated bytes file_descriptor_proto = 1;
+}
+
+// The numbers of the fields that others add to a message.
+message ExtensionNumberResponse {
+  string base_type_name = 1;
+  repeated int32 extension_number = 2;
+}
+
+// The services of the server.
+message ListServiceResponse {
+  repeated ServiceResponse service = 1;
+}
+
+// A service of the server.
+message ServiceResponse {
+  string name = 1;
+}
+
+// Why a question has no answer.
+message ErrorResponse {
+  int32 error_code = 1;
+  string error_message = 2;
+}
