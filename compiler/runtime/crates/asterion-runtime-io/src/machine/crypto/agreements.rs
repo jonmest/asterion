@@ -59,7 +59,10 @@ fn curve(name: &[u8]) -> Option<&'static agreement::Algorithm> {
     deprecated,
     reason = "ring has no other way to use a private key again, and its version is fixed (decision 0041)"
 )]
-fn given(curve: &'static agreement::Algorithm, private: &[u8]) -> Option<EphemeralPrivateKey> {
+pub(crate) fn given(
+    curve: &'static agreement::Algorithm,
+    private: &[u8],
+) -> Option<EphemeralPrivateKey> {
     let length = if *curve == agreement::ECDH_P384 {
         48
     } else {

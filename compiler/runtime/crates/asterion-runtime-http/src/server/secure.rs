@@ -7,8 +7,8 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::tls;
 use asterion_runtime_panics::console;
-use rustls::crypto::ring;
 use rustls::server::{ServerConfig, WebPkiClientVerifier};
 use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -133,7 +133,7 @@ impl Keys {
 /// The settings of TLS for what is in the files of a server, or why they cannot be used.
 fn acceptor(tls: &Tls, files: &Files) -> Result<TlsAcceptor, HttpProblem> {
     let pair = files.keys.pair(&tls.keys)?;
-    let provider = Arc::new(ring::default_provider());
+    let provider = tls::provider();
     let builder = ServerConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()
         .map_err(|error| HttpProblem::NoAnswer(error.to_string()))?;
