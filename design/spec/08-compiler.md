@@ -21,3 +21,6 @@ How the compiler is built is explained in `docs/2-compiler.md`. These are the pr
 - **[ARC-18]** **Targets:** A target is what a program is turned into: JavaScript or machine code. The same program SHALL give the same results on every target.
   - Machine code is an executable for Linux on one kind of machine: `linux-x64` is x86-64, and `linux-arm64` is 64-bit ARM. `native` is the one of these that the compiler runs on. Each can be built on the other.
   - An executable for `linux-arm64` SHALL run on kernels with pages of 4, 16, and 64 KiB.
+- **[ARC-30]** **Releases:** A release has one archive for each machine of `[ARC-18]`. The `asterion` in it SHALL compile for all of these machines without other software.
+  - `asterion --version` says the version, and the commit that `asterion` was built from with its date, or that the commit is not known.
+  - `install.sh` SHALL install only files whose checksum is right, and change no other files. Running it again installs a newer version.

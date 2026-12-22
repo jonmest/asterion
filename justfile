@@ -157,9 +157,16 @@ advisories:
     cargo deny check advisories
     cargo deny --manifest-path runtime/Cargo.toml check --config deny.toml advisories
 
+# The commit and its date, which `asterion --version` says, with `-changed` if files differ from it.
+# Nothing outside of a Git repository.
+_built-from:
+    #!/usr/bin/env bash
+    commit=$(git describe --always --exclude '*' --abbrev=12 --dirty=-changed 2>/dev/null) || exit 0
+    echo "$commit $(TZ=UTC git log -1 --date=format-local:%F --format=%cd)"
+
 # Installs `asterion` for this user, and `ast` as a short name for it.
 install:
-    cargo install --locked --path crates/asterion-cli
+    ASTERION_BUILT_FROM="$(just _built-from)" cargo install --locked --path crates/asterion-cli
     cd runtime && cargo build --release --target {{musl}} --no-default-features
     cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/asterion-start-plain"
     cd runtime && cargo build --release --target {{musl}}

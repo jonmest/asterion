@@ -19,6 +19,7 @@ mod text;
 use std::io::{self, StderrLock, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::LazyLock;
 
 use asterion_compile::Library;
 use asterion_lsp::Ending;
@@ -31,6 +32,15 @@ use crate::changes::commands;
 use crate::packages::new::{self, Kind};
 use crate::packages::{editor, workspace};
 use crate::run::Replace;
+
+/// What `asterion --version` says after the name (ARC-30). The recipes that build an `asterion` to
+/// install set `ASTERION_BUILT_FROM` to a commit and its date.
+static VERSION: LazyLock<String> = LazyLock::new(|| {
+    version(
+        env!("CARGO_PKG_VERSION"),
+        option_env!("ASTERION_BUILT_FROM"),
+    )
+});
 
 fn main() -> io::Result<ExitCode> {
     let matches = command().get_matches();
@@ -273,7 +283,7 @@ fn each(
 /// The command line: what `asterion` accepts.
 fn command() -> Command {
     Command::new("asterion")
-        .version(env!("CARGO_PKG_VERSION"))
+        .version(VERSION.as_str())
         .about("The Asterion compiler and tools")
         .arg_required_else_help(true)
         .arg(color_argument())
@@ -433,4 +443,25 @@ fn program_argument() -> Arg {
 fn program_path(arguments: &ArgMatches) -> &Path {
     let path = arguments.get_one::<PathBuf>("path");
     path.map_or(Path::new("."), PathBuf::as_path)
+}
+
+fn version(number: &str, built_from: Option<&str>) -> String {
+    let built_from = built_from.filter(|text| !text.is_empty());
+    format!("{number} ({})", built_from.unwrap_or("commit not known"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::version;
+
+    // [ARC-30]
+    #[test]
+    fn the_version_names_the_commit_and_its_date() {
+        assert_eq!(
+            version("0.1.0", Some("fce2cbd1a2b3 2026-12-22")),
+            "0.1.0 (fce2cbd1a2b3 2026-12-22)"
+        );
+        assert_eq!(version("0.1.0", None), "0.1.0 (commit not known)");
+        assert_eq!(version("0.1.0", Some("")), "0.1.0 (commit not known)");
+    }
 }
