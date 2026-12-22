@@ -427,10 +427,10 @@ fn with_keys[T, E](
   body: fn() -> T does (AwsKeys, E),
 ) -> T does Http, Async, Clock, E
 
-/// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb`, and
-/// with the header `x-amz-date`. The signature covers every header that the request has, so it is
-/// the last step before sending. It is that of every service except S3, which wants more headers
-/// and another form of the path.
+/// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb` or
+/// `s3`, and with the header `x-amz-date`. The signature covers every header that the request has, so
+/// it is the last step before sending. For `s3`, the request also gets the digest of its body in the
+/// header `x-amz-content-sha256`, with which the server checks the body.
 fn sign(
   request: Request,
   keys: local Keys,
@@ -438,6 +438,18 @@ fn sign(
   service: local String,
   time: Time,
 ) -> Request
+
+/// The URL of `request` with a signature in its query, so that who has no keys can send the request
+/// for `length` from `time` on, such as a browser. Temporary keys can end before that. Whoever sends
+/// it sends the same method and the same headers. The body is not signed.
+fn sign_url(
+  request: Request,
+  keys: local Keys,
+  region: local String,
+  service: local String,
+  time: Time,
+  length: local Duration,
+) -> String
 ```
 
 ## `std/char`

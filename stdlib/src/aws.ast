@@ -234,10 +234,10 @@ fn read_keys(text: String) -> Loaded does Fail[AwsError] {
   Loaded { keys, until: Some(until) }
 }
 
-/// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb`, and
-/// with the header `x-amz-date`. The signature covers every header that the request has, so it is
-/// the last step before sending. It is that of every service except S3, which wants more headers
-/// and another form of the path.
+/// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb` or
+/// `s3`, and with the header `x-amz-date`. The signature covers every header that the request has, so
+/// it is the last step before sending. For `s3`, the request also gets the digest of its body in the
+/// header `x-amz-content-sha256`, with which the server checks the body.
 pub fn sign(
   request: Request,
   keys: local Keys,
@@ -245,15 +245,67 @@ pub fn sign(
   service: local String,
   time: Time,
 ) -> Request {
-  let moment = "${"${time}".take(19).replace("-", "").replace(":", "")}Z"
-  let day = moment.take(8)
-  let dated = request.with_header("x-amz-date", moment)
-  let request = match keys.session {
+  let body = hex(sha256(request.body))
+  let dated = request.with_header("x-amz-date", moment(time))
+  let dated = match keys.session {
     Some(session) => dated.with_header("x-amz-security-token", session)
     None => dated
   }
-  let (host, path, query) = parts(request.url)
-  let mut headers: Map[String, String] = Map.from_array([("host", host)])
+  let request =
+    if service == "s3" { dated.with_header("x-amz-content-sha256", body) } else { dated }
+  let place = scope(region, service, time)
+  let (names, signature) = signature(request, keys, place, service, time, body)
+  request.with_header(
+    "authorization",
+    "AWS4-HMAC-SHA256 Credential=${keys.id}/${place}, SignedHeaders=${names}, Signature=${signature}",
+  )
+}
+
+/// The URL of `request` with a signature in its query, so that who has no keys can send the request
+/// for `length` from `time` on, such as a browser. Temporary keys can end before that. Whoever sends
+/// it sends the same method and the same headers. The body is not signed.
+pub fn sign_url(
+  request: Request,
+  keys: local Keys,
+  region: local String,
+  service: local String,
+  time: Time,
+  length: local Duration,
+) -> String {
+  let place = scope(region, service, time)
+  let session = match keys.session {
+    Some(session) => [("X-Amz-Security-Token", session)]
+    None => []
+  }
+  let query = http.encode_query(
+    [
+      ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
+      ("X-Amz-Credential", "${keys.id}/${place}"),
+      ("X-Amz-Date", moment(time)),
+      ("X-Amz-Expires", "${length.to_millis() / 1000}"),
+      ("X-Amz-SignedHeaders", names_of(signed_headers(request))),
+    ].concat(session),
+  )
+  let mark = if request.url.contains("?") { "&" } else { "?" }
+  let url = "${request.url}${mark}${query}"
+  let body = if service == "s3" { "UNSIGNED-PAYLOAD" } else { hex(sha256([])) }
+  let (_, signature) = signature({ request with url: url }, keys, place, service, time, body)
+  "${url}&X-Amz-Signature=${signature}"
+}
+
+/// A time as a signature has it, such as `20130524T000000Z`.
+fn moment(time: Time) -> String {
+  "${"${time}".take(19).replace("-", "").replace(":", "")}Z"
+}
+
+/// What a signature is good for: the day, the region, and the service.
+fn scope(region: local String, service: local String, time: Time) -> String {
+  "${moment(time).take(8)}/${region}/${service}/aws4_request"
+}
+
+/// The headers that are signed, in the order of their names, which are in small letters.
+fn signed_headers(request: Request) -> Map[String, String] {
+  let mut headers: Map[String, String] = Map.from_array([("host", host_of(request.url))])
   for header in request.headers {
     let name = header.name.to_lower()
     let value = header.value.split(" ").filter(fn(word) !word.is_empty()).join(" ")
@@ -262,39 +314,59 @@ pub fn sign(
       _ => value
     })
   }
-  let names = headers.keys().join(";")
+  headers
+}
+
+fn names_of(headers: local Map[String, String]) -> String { headers.keys().join(";") }
+
+/// The names of the headers that are signed, and the signature. `body` stands for the body.
+fn signature(
+  request: Request,
+  keys: local Keys,
+  scope: String,
+  service: local String,
+  time: Time,
+  body: String,
+) -> (String, String) {
+  let headers = signed_headers(request)
+  let names = names_of(headers)
   let lines = headers.to_array().map(fn(header) "${header.0}:${header.1}\n").join("")
-  let body = hex(sha256(request.body))
+  let (path, query) = path_and_query(request.url, service)
   let whole = "${request.method}\n${path}\n${query}\n${lines}\n${names}\n${body}"
-  let scope = "${day}/${region}/${service}/aws4_request"
-  let text = "AWS4-HMAC-SHA256\n${moment}\n${scope}\n${hex(sha256(whole.to_bytes()))}"
-  let steps = [day, "${region}", "${service}", "aws4_request", text]
+  let text = "AWS4-HMAC-SHA256\n${moment(time)}\n${scope}\n${hex(sha256(whole.to_bytes()))}"
+  let steps = scope.split("/").push(text)
   let signature = steps.fold("AWS4${keys.secret}".to_bytes(), fn(key, step) {
     hmac_sha256(key, step.to_bytes())
   })
-  request.with_header(
-    "authorization",
-    "AWS4-HMAC-SHA256 Credential=${keys.id}/${scope}, SignedHeaders=${names}, Signature=${hex(signature)}",
-  )
+  (names, hex(signature))
 }
 
-/// The host, the path, and the query of a URL as they are signed: the host as the header `host` has
-/// it, the segments of the path with `%` codes, and the query in the order of its names.
-fn parts(url: String) -> (String, String, String) {
+/// The host of a URL as the header `host` has it.
+fn host_of(url: String) -> String {
   let (scheme, rest) = url.split_once("://").unwrap_or(("", url))
-  let (before, query) = rest.split_once("?").unwrap_or((rest, ""))
-  let (host, path) = before.split_once("/").unwrap_or((before, ""))
-  let host = host.to_lower()
-  let host = match (scheme, host.strip_suffix(":443"), host.strip_suffix(":80")) {
+  let host = rest.split("?")[0].split("/")[0].to_lower()
+  match (scheme, host.strip_suffix(":443"), host.strip_suffix(":80")) {
     ("https", Some(name), _) | ("http", _, Some(name)) => name
     _ => host
   }
-  let path = path.split("/").map(fn(segment) http.encode_segment(segment)).join("/")
+}
+
+/// The path and the query of a URL as they are signed: the segments of the path with `%` codes once
+/// more, except for `s3`, and the query in the order of its names.
+fn path_and_query(url: String, service: local String) -> (String, String) {
+  let (_, rest) = url.split_once("://").unwrap_or(("", url))
+  let (before, query) = rest.split_once("?").unwrap_or((rest, ""))
+  let (_, path) = before.split_once("/").unwrap_or((before, ""))
+  let path = if service == "s3" {
+    path
+  } else {
+    path.split("/").map(fn(segment) http.encode_segment(segment)).join("/")
+  }
   let pairs = query
     .split("&")
     .filter(fn(pair) !pair.is_empty())
     .map(fn(pair) {
       pair.split_once("=").unwrap_or((pair, ""))
     })
-  (host, "/${path}", pairs.sort().map(fn(pair) "${pair.0}=${pair.1}").join("&"))
+  ("/${path}", pairs.sort().map(fn(pair) "${pair.0}=${pair.1}").join("&"))
 }

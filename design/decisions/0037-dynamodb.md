@@ -26,4 +26,4 @@ Many services on AWS keep their data in DynamoDB. Its protocol is JSON over HTTP
 
 ## Reconsider if
 - A service has its keys from a file with a token, as in Kubernetes (`AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE`). They need `Files`, and the first one a request to another service. `options_from_env` says that they are not supported.
-- Another service of AWS is added. `std/aws` is ready for it, except for S3.
+- Another service of AWS is added. `std/aws` is ready for it.

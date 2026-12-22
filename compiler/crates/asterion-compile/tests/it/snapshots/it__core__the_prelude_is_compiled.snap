@@ -3371,27 +3371,55 @@ fn read_keys(#0 text: String) does Fail[AwsError] {
   Loaded { keys: #11, until: Option[Time].Some { _0: #10 } }
 }
 fn sign(#0 request: Request, #1 keys: Keys, #2 region: String, #3 service: String, #4 time: Time) {
-  let #5 moment: String = join(replace(replace(take(join(impl Display for Time.display(#4)), 19usize), "-", ""), ":", ""), "Z")
-  let #6 day: String = take(#5, 8usize)
-  let #7 dated: Request = with_header[Request] by {impl HasHeaders for Request}(#0, "x-amz-date", #5)
-  let #9 request: Request = match #1.session {
-    Some{_0: #8 session: String} => with_header[Request] by {impl HasHeaders for Request}(#7, "x-amz-security-token", #8)
-    None{} => #7
+  let #5 body: String = hex(sha256(#0.body))
+  let #6 dated: Request = with_header[Request] by {impl HasHeaders for Request}(#0, "x-amz-date", moment(#4))
+  let #8 dated: Request = match #1.session {
+    Some{_0: #7 session: String} => with_header[Request] by {impl HasHeaders for Request}(#6, "x-amz-security-token", #7)
+    None{} => #6
   }
-  let (#10 host: String, #11 path: String, #12 query: String) = parts(#9.url)
-  let mut #13 headers: Map[String, String] = from_array[String, String] by {impl Ord for String}(Array[(String, String)].of(("host", #10)))
+  let #9 request: Request = match String.equal(#3, "s3") {
+    true => with_header[Request] by {impl HasHeaders for Request}(#8, "x-amz-content-sha256", #5)
+    false => #8
+  }
+  let #10 place: String = scope(#2, #3, #4)
+  let (#11 names: String, #12 signature: String) = signature(#9, #1, #10, #3, #4, #5)
+  with_header[Request] by {impl HasHeaders for Request}(#9, "authorization", join("AWS4-HMAC-SHA256 Credential=", #1.id, "/", #10, ", SignedHeaders=", #11, ", Signature=", #12))
+}
+fn sign_url(#0 request: Request, #1 keys: Keys, #2 region: String, #3 service: String, #4 time: Time, #5 length: Duration) {
+  let #6 place: String = scope(#2, #3, #4)
+  let #8 session: Array[(String, String)] = match #1.session {
+    Some{_0: #7 session: String} => Array[(String, String)].of(("X-Amz-Security-Token", #7))
+    None{} => Array[(String, String)].of()
+  }
+  let #9 query: String = encode_query(concat[(String, String)](Array[(String, String)].of(("X-Amz-Algorithm", "AWS4-HMAC-SHA256"), ("X-Amz-Credential", join(#1.id, "/", #6)), ("X-Amz-Date", moment(#4)), ("X-Amz-Expires", join(i64.text(i64.divide(to_millis(#5), 1000i64)))), ("X-Amz-SignedHeaders", names_of(signed_headers(#0)))), #8))
+  let #10 mark: String = match contains(#0.url, "?") {
+    true => "&"
+    false => "?"
+  }
+  let #11 url: String = join(#0.url, #10, #9)
+  let #12 body: String = match String.equal(#3, "s3") {
+    true => "UNSIGNED-PAYLOAD"
+    false => hex(sha256(Array[u8].of()))
+  }
+  let (_, #13 signature: String) = signature(Request { url: #11, method: #0.method, headers: #0.headers, body: #0.body }, #1, #6, #3, #4, #12)
+  join(#11, "&X-Amz-Signature=", #13)
+}
+fn moment(#0 time: Time) join(replace(replace(take(join(impl Display for Time.display(#0)), 19usize), "-", ""), ":", ""), "Z")
+fn scope(#0 region: String, #1 service: String, #2 time: Time) join(take(moment(#2), 8usize), "/", #0, "/", #1, "/aws4_request")
+fn signed_headers(#0 request: Request) {
+  let mut #1 headers: Map[String, String] = from_array[String, String] by {impl Ord for String}(Array[(String, String)].of(("host", host_of(#0.url))))
   {
-    let #14 items: Array[Header] = #9.headers
-    let mut #15 state: usize = impl Iter for Array[T].start[Header](#14)
-    loop0 match impl Iter for Array[T].next[Header](#14, #15) {
-      Some{_0: (#17 header: Header, #16 next: usize)} => {
-        #15 = #16
+    let #2 items: Array[Header] = #0.headers
+    let mut #3 state: usize = impl Iter for Array[T].start[Header](#2)
+    loop0 match impl Iter for Array[T].next[Header](#2, #3) {
+      Some{_0: (#5 header: Header, #4 next: usize)} => {
+        #3 = #4
         {
-          let #18 name: String = to_lower(#17.name)
-          let #20 value: String = join(filter[String, ()](split(#17.value, " "), fn(#19 word: String) not(is_empty(#19))), " ")
-          #13 = insert[String, String] by {impl Ord for String}(#13, #18, match get[String, String] by {impl Ord for String}(#13, #18) {
-            Some{_0: #21 before: String} if String.not_equal(#18, "host") => join(#21, ",", #20)
-            _ => #20
+          let #6 name: String = to_lower(#5.name)
+          let #8 value: String = join(filter[String, ()](split(#5.value, " "), fn(#7 word: String) not(is_empty(#7))), " ")
+          #1 = insert[String, String] by {impl Ord for String}(#1, #6, match get[String, String] by {impl Ord for String}(#1, #6) {
+            Some{_0: #9 before: String} if String.not_equal(#6, "host") => join(#9, ",", #8)
+            _ => #8
           })
           ()
         }
@@ -3399,28 +3427,38 @@ fn sign(#0 request: Request, #1 keys: Keys, #2 region: String, #3 service: Strin
       _ => break loop0
     }
   }
-  let #22 names: String = join(keys[String, String](#13), ";")
-  let #24 lines: String = join(map[(String, String), String, ()](to_array[String, String](#13), fn(#23 header: (String, String)) join(#23.0, ":", #23.1, "\n")), "")
-  let #25 body: String = hex(sha256(#9.body))
-  let #26 whole: String = join(impl Display for Method.display(#9.method), "\n", #11, "\n", #12, "\n", #24, "\n", #22, "\n", #25)
-  let #27 scope: String = join(#6, "/", #2, "/", #3, "/aws4_request")
-  let #28 text: String = join("AWS4-HMAC-SHA256\n", #5, "\n", #27, "\n", hex(sha256(to_bytes(#26))))
-  let #29 steps: Array[String] = Array[String].of(#6, join(#2), join(#3), "aws4_request", #28)
-  let #32 signature: Array[u8] = fold[String, Array[u8], ()](#29, to_bytes(join("AWS4", #1.secret)), fn(#30 key: Array[u8], #31 step: String) hmac_sha256(#30, to_bytes(#31)))
-  with_header[Request] by {impl HasHeaders for Request}(#9, "authorization", join("AWS4-HMAC-SHA256 Credential=", #1.id, "/", #27, ", SignedHeaders=", #22, ", Signature=", hex(#32)))
+  #1
 }
-fn parts(#0 url: String) {
+fn names_of(#0 headers: Map[String, String]) join(keys[String, String](#0), ";")
+fn signature(#0 request: Request, #1 keys: Keys, #2 scope: String, #3 service: String, #4 time: Time, #5 body: String) {
+  let #6 headers: Map[String, String] = signed_headers(#0)
+  let #7 names: String = names_of(#6)
+  let #9 lines: String = join(map[(String, String), String, ()](to_array[String, String](#6), fn(#8 header: (String, String)) join(#8.0, ":", #8.1, "\n")), "")
+  let (#10 path: String, #11 query: String) = path_and_query(#0.url, #3)
+  let #12 whole: String = join(impl Display for Method.display(#0.method), "\n", #10, "\n", #11, "\n", #9, "\n", #7, "\n", #5)
+  let #13 text: String = join("AWS4-HMAC-SHA256\n", moment(#4), "\n", #2, "\n", hex(sha256(to_bytes(#12))))
+  let #14 steps: Array[String] = push[String](split(#2, "/"), #13)
+  let #17 signature: Array[u8] = fold[String, Array[u8], ()](#14, to_bytes(join("AWS4", #1.secret)), fn(#15 key: Array[u8], #16 step: String) hmac_sha256(#15, to_bytes(#16)))
+  (#7, hex(#17))
+}
+fn host_of(#0 url: String) {
   let (#1 scheme: String, #2 rest: String) = unwrap_or[(String, String)](split_once(#0, "://"), ("", #0))
-  let (#3 before: String, #4 query: String) = unwrap_or[(String, String)](split_once(#2, "?"), (#2, ""))
-  let (#5 host: String, #6 path: String) = unwrap_or[(String, String)](split_once(#3, "/"), (#3, ""))
-  let #7 host: String = to_lower(#5)
-  let #9 host: String = match (#1, strip_suffix(#7, ":443"), strip_suffix(#7, ":80")) {
-    (("https", Some{_0: #8 name: String}, _) | ("http", _, Some{_0: #8 name: String})) => #8
-    _ => #7
+  let #3 host: String = to_lower(array_element(split(array_element(split(#2, "?"), 0usize), "/"), 0usize))
+  match (#1, strip_suffix(#3, ":443"), strip_suffix(#3, ":80")) {
+    (("https", Some{_0: #4 name: String}, _) | ("http", _, Some{_0: #4 name: String})) => #4
+    _ => #3
   }
-  let #11 path: String = join(map[String, String, ()](split(#6, "/"), fn(#10 segment: String) encode_segment(#10)), "/")
-  let #14 pairs: Array[(String, String)] = map[String, (String, String), ()](filter[String, ()](split(#4, "&"), fn(#12 pair: String) not(is_empty(#12))), fn(#13 pair: String) unwrap_or[(String, String)](split_once(#13, "="), (#13, "")))
-  (#9, join("/", #11), join(map[(String, String), String, ()](sort[(String, String)] by {impl Ord for (A,B)[String, String] by {impl Ord for String, impl Ord for String}}(#14), fn(#15 pair: (String, String)) join(#15.0, "=", #15.1)), "&"))
+}
+fn path_and_query(#0 url: String, #1 service: String) {
+  let (_, #2 rest: String) = unwrap_or[(String, String)](split_once(#0, "://"), ("", #0))
+  let (#3 before: String, #4 query: String) = unwrap_or[(String, String)](split_once(#2, "?"), (#2, ""))
+  let (_, #5 path: String) = unwrap_or[(String, String)](split_once(#3, "/"), (#3, ""))
+  let #7 path: String = match String.equal(#1, "s3") {
+    true => #5
+    false => join(map[String, String, ()](split(#5, "/"), fn(#6 segment: String) encode_segment(#6)), "/")
+  }
+  let #10 pairs: Array[(String, String)] = map[String, (String, String), ()](filter[String, ()](split(#4, "&"), fn(#8 pair: String) not(is_empty(#8))), fn(#9 pair: String) unwrap_or[(String, String)](split_once(#9, "="), (#9, "")))
+  (join("/", #7), join(map[(String, String), String, ()](sort[(String, String)] by {impl Ord for (A,B)[String, String] by {impl Ord for String, impl Ord for String}}(#10), fn(#11 pair: (String, String)) join(#11.0, "=", #11.1)), "&"))
 }
 fn impl Eq for Weekday.eq(#0 self: Weekday, #1 other: Weekday) match #0 {
   Monday{} => match #1 {
