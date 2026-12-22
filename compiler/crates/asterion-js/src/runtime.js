@@ -3706,6 +3706,7 @@ const $ = (() => {
       watchTimers();
       let passed = 0;
       for (const { name, effects = [], run } of tests) {
+        const start = performance.now();
         let found = problem((fail) => run(Object.fromEntries(effects.map((key) => [key, fail]))));
         reportLate = (late) => {
           found ??= late;
@@ -3714,12 +3715,15 @@ const $ = (() => {
         if (!(await timersAreDone(seconds * 1000))) {
           found ??= { panic: `its timers did not end after ${seconds} seconds` };
         }
+        const took = (performance.now() - start) / 1000;
+        // The result of a slow test says how long it took (MOD-22).
+        const time = took < 1 ? "" : ` (${took.toFixed(1)}s)`;
         if (found === undefined) {
           passed += 1;
-          console.log(`${painted("38;5;33", "ok")} ${name}`);
+          console.log(`${painted("38;5;33", "ok")} ${name}${time}`);
         } else {
           const message = found.panic ?? `it failed with ${show(found.error)}`;
-          console.log(`${painted("1;31", "failed")} ${name}: ${paintedMessage(message)}`);
+          console.log(`${painted("1;31", "failed")} ${name}${time}: ${paintedMessage(message)}`);
         }
       }
       console.log(`${passed} of ${tests.length} tests passed`);

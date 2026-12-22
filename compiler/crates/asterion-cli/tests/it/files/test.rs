@@ -51,6 +51,36 @@ fn a_failing_test_fails_the_command() {
     assert_eq!(outcome.code, Some(1));
 }
 
+// [MOD-22]
+#[test]
+fn only_the_tests_with_a_text_in_their_module_or_name_run() {
+    let folder = folder::empty("test_only");
+    let cart = "test \"is empty\" {}\ntest \"adds\" {}\n";
+    fs::write(folder.join("src/cart.ast"), cart).unwrap();
+    fs::write(folder.join("src/order.ast"), "test \"is empty\" {}\n").unwrap();
+    let folder = folder.to_str().unwrap();
+    for target in ["native", "browser"] {
+        let only = |text| {
+            let command = ["test", folder, "--target", target, "--only", text];
+            let output = program::asterion(&command);
+            assert_eq!(output.status.code(), Some(0), "{target}: {text}");
+            let results = String::from_utf8(output.stdout).unwrap();
+            (results, String::from_utf8(output.stderr).unwrap())
+        };
+        let (results, messages) = only("empty");
+        let expected = "ok cart: is empty\nok order: is empty\n2 of 2 tests passed\n";
+        assert_eq!((results.as_str(), messages.as_str()), (expected, ""));
+        let (results, _) = only("cart: ");
+        assert_eq!(
+            results,
+            "ok cart: is empty\nok cart: adds\n2 of 2 tests passed\n"
+        );
+        let (results, messages) = only("order: adds");
+        assert_eq!(results, "0 of 0 tests passed\n");
+        assert_eq!(messages, "no test has `order: adds` in its module and name\n");
+    }
+}
+
 // [ARC-22]
 #[test]
 fn results_have_colors_only_when_asked_for() {

@@ -150,7 +150,7 @@ test "a discount is saved" {
 }
 ```
 
-`asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built.
+`asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built. `asterion test --only total` runs only the tests with `total` in their module or name.
 
 `resume(x)` means: go back to where `Store.load` was called, and continue there with `x`. A handler can do this only once for each call, because continuing the same code twice would also run its cleanup twice.
 
