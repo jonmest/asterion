@@ -268,7 +268,7 @@ test "a line that the shop would not take says why beside it, and Pay sends noth
     let refused = page.click("Pay")
     assert(
       refused.written().contains(
-        "100 × Tea <button>-</button><span class=\"error\">the quantity must be 1 to 99</span>",
+        "100 × Tea <button type=\"button\">-</button><span class=\"error\">the quantity must be 1 to 99</span>",
       ),
     )
     assert(!refused.click("-").written().contains("class=\"error\""))

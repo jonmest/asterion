@@ -19,15 +19,17 @@ fn begun(part: Part) -> Option[String] {
 fn shown[Event](piece: Piece[Event]) -> String {
   match piece {
     Field { label, value, size: _, on_change: _ } => "${label}: [${value}]"
-    Action { label, kind, on_press } => {
+    Check { label, is_on, on_change: _ } => "[${if is_on { "x" } else { " " }}] ${label}"
+    Choice { label, value, all: _, on_change: _ } => "${label}: <${value}>"
+    Action { label, kind, press: _, ready } => {
       let mark = match kind {
         Main => "*"
         Plain => ""
         Danger => "!"
       }
-      match on_press {
-        Some(_) => "[${mark}${label}]"
-        None => "(${label})"
+      match ready {
+        Ready => "[${mark}${label}]"
+        Busy | Off => "(${label})"
       }
     }
     Line(content) => content

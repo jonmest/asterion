@@ -9,21 +9,31 @@
 import std/async with Async, Channel, Scope
 import std/clock with Duration
 import std/foreign with IO
-import std/http with Http
-import browser
-import components with Event
-import flow with Flow, Input, Started, Step
+import browser with Runs
+import flow with Input, Step, Story
 import html with Html
-import render with Shown, as_flow, loading, settled, shown
+import parts with Event
+import render with Shown, as_flow, loading, settled
 import requests
 import routes with Routes
 import session with Session
 
 extern "js" from "./screen.js" {
-  /// The path of the address of the page, such as `/notes/3`.
+  /// The path and the query of the address of the page, such as `/notes/3?show=text`.
   fn address() -> String does IO
   /// Makes `address` the address of the page, as a new entry of the history of the browser.
   fn push_address(address: String) -> Unit does IO
+  /// Makes `address` the address of the page, in place of the one that is there.
+  fn replace_address(address: String) -> Unit does IO
+  /// Puts the focus on the field or the button with this label that is nearest to what has it now.
+  /// Gives whether there is one.
+  fn focus_on(label: String) -> Bool does IO
+  /// The texts that the browser keeps, by name.
+  fn stored() -> Array[(String, String)] does IO
+  /// Keeps `text` as `name`, or nothing for `None`.
+  fn store(name: String, text: Option[String]) -> Unit does IO
+  /// Posts what `kept` gives when another tab changes what the browser keeps.
+  fn on_stored[E](kept: kept fn(String, Option[String]) -> E) -> Unit does IO
   /// Posts `back` when the browser goes back or forward, and lets links go without loading.
   fn on_back[E](back: E) -> Unit does IO
 }
@@ -43,6 +53,8 @@ type Loop = {
   waiting: Array[String],
   /// The address that the browser shows.
   location: String,
+  /// The field or button that is to get the focus once the page shows it.
+  focus: Option[String],
 }
 
 /// How long a stream that ended or broke waits before it listens again, in milliseconds.
@@ -51,12 +63,16 @@ pub fn pause_ms() -> i32 { 2000 }
 /// Shows the app of `app` in the page, at the address of the page. A page that a server wrote with
 /// `first_page` is taken over: the loads that the server did are answered from the page, and its
 /// elements stay.
-pub fn run(app: Routes) -> Unit does IO, Http, Async {
+pub fn run(app: Routes) -> Unit does Runs, Async {
   let location = address()
   let current =
     settled(app, session.start(location), fn(request) browser.take_answer(request).first())
-  let (current, shown) = shown(app, current)
+  let (current, shown) = render.shown(app, current)
   on_back(Event.Back)
+  browser.show(shown.nodes)
+  // The server did not know what this browser keeps, so the page shows it after it took over.
+  on_stored(fn(name, text) Event.Kept { name, text })
+  let (current, shown) = render.shown(app, { current with stored: Map.from_array(stored()) })
   browser.show(shown.nodes)
   async.scope(fn(scope) {
     let inbox: Channel[Input[Session, Event]] = scope.channel(64)
@@ -71,6 +87,7 @@ pub fn run(app: Routes) -> Unit does IO, Http, Async {
       open: [],
       waiting: [],
       location,
+      focus: None,
     }
     while true {
       state = started(scope, inbox, handles, state)
@@ -100,29 +117,57 @@ fn changed(state: Loop, change: session.Change) -> Loop {
 /// The loop after `input`, with the page drawn again and the address of the browser changed to the
 /// address of the session, unless the browser changed it itself.
 fn handled(
-  scope: local Scope[(IO, Http)],
+  scope: local Scope[Runs],
   inbox: Channel[Input[Session, Event]],
   handles: Channel[Channel[Unit]],
   state: Loop,
   input: Input[Session, Event],
-) -> Loop does IO, Http, Async {
+) -> Loop does Runs, Async {
+  let is_end = if let Ended(_) = input { true } else { false }
   let after = match input {
     Happened(Act { key, overlap, run }) =>
-      begin(scope, inbox, handles, state, None, as_flow(key, overlap, run))
+      begin(scope, inbox, handles, { state with focus: None }, None, as_flow(key, overlap, run))
     Happened(Go(address)) => changed(state, Went(address))
     Happened(Back) => changed({ state with location: address() }, Went(address()))
+    Happened(Kept { name, text }) => changed(state, Kept { name, text })
     Happened(Streamed { stream, heard }) => changed(state, Streamed { stream, heard })
     Happened(ListenAgain(stream)) => {
       let waiting = state.waiting.filter(fn(other) other != stream)
       changed({ state with waiting }, ListenAgain(stream))
     }
     Stepped(step) => stepped(state, step)
+    Started(body) => begin(scope, inbox, handles, state, None, body)
     Ended(id) => { state with running: state.running.filter(fn(flow) flow.id != id) }
   }
-  let (current, shown) = shown(after.app, after.current)
+  // The start of an event and a read change nothing. A draw then would put the old text back into the
+  // field that a person types into, and move its cursor. The end of an event draws, so that a field
+  // whose change was not taken over shows the state again.
+  if after.current.log.is_empty() && !is_end { return after }
+  let (current, shown) = render.shown(after.app, after.current)
   browser.show(shown.nodes)
-  if current.address != after.location { push_address(current.address) }
-  { after with current: { current with log: [] }, shown, location: current.address }
+  let next = { after with current: { current with log: [] }, shown, location: current.address }
+  { next with focus: told(after, current) }
+}
+
+/// Tells the browser what the changes in the log of `current` mean for it: its address, what it
+/// keeps, and where the focus goes. Gives the label that no field or button has yet.
+fn told(before: Loop, current: Session) -> Option[String] does IO {
+  let mut focus = before.focus
+  let mut is_new = false
+  for change in current.log {
+    match change {
+      Set { place, value: _, named: _ } => {
+        if let Some(name) = session.name_in_storage(place) { store(name, current.stored.get(name)) }
+      }
+      Went(_) => is_new = true
+      Focused(label) => focus = Some(label)
+      _ => ()
+    }
+  }
+  if current.address != before.location {
+    if is_new { push_address(current.address) } else { replace_address(current.address) }
+  }
+  focus.filter(fn(label) !focus_on(label))
 }
 
 /// Applies a step of a flow, unless a newer load of the same place stopped it, and gives the flow
@@ -136,11 +181,11 @@ fn stepped(state: Loop, step: Step[Session]) -> Loop does Async {
 /// The loop after it started the loads that the last draw wants, stopped those that it no longer
 /// wants, opened and closed streams, and set a time for each stream that waits to listen again.
 fn started(
-  scope: local Scope[(IO, Http)],
+  scope: local Scope[Runs],
   inbox: Channel[Input[Session, Event]],
   handles: Channel[Channel[Unit]],
   state: Loop,
-) -> Loop does IO, Http, Async {
+) -> Loop does Runs, Async {
   let wanted = state.shown.drawing.wanted
   for flow in state.running {
     if !wanted.any(fn(load) load.place == flow.key) { flow.stop.close() }
@@ -177,16 +222,16 @@ fn started(
 /// Starts `body` in `scope`. A flow with a key and the request it answers stops the one with the
 /// same key that still runs.
 fn begin(
-  scope: local Scope[(IO, Http)],
+  scope: local Scope[Runs],
   inbox: Channel[Input[Session, Event]],
   handles: Channel[Channel[Unit]],
   state: Loop,
   keyed: Option[(String, String)],
-  body: kept fn() -> Unit does Flow[Session],
-) -> Loop does IO, Http, Async {
+  body: kept Story[Session],
+) -> Loop does Runs, Async {
   let id = state.count + 1
   let key = keyed.map(fn(keyed) keyed.0)
-  scope.start { flow.story(inbox, handles, Started { id, key, body }, browser.exchanged) }
+  scope.start { flow.story(inbox, handles, flow.Running { id, key, body }, browser.exchanged) }
   let Some(stop) = handles.receive() else { panic("the loop of the page ended") }
   let running = match keyed {
     None => state.running

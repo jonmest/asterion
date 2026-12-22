@@ -2,10 +2,15 @@
 /// sending the requests of the page, and keeping its streams open.
 
 import std/async with Async, Channel, Scope
+import std/clock with Clock
 import std/foreign with IO
 import std/http with Http, HttpError, Request, Response
+import std/random with Random
 import html with Html
 import requests with Wanted, answered, compare, follow
+
+/// What the tasks of a page use besides waiting.
+pub effect Runs = IO, Http, Clock, Random
 
 extern "js" from "./page.js" {
   /// Makes the container of the page hold `view`, which are the nodes at its top.
@@ -42,7 +47,7 @@ type Stopped =
 /// Follows `stream` in a task of `scope` until the channel that it gives through `handles` is
 /// closed.
 fn open_stream[E](
-  scope: local Scope[(IO, Http)],
+  scope: local Scope[Runs],
   handles: Channel[Channel[Unit]],
   stream: Wanted[E],
 ) -> Open does IO, Http, Async {
@@ -66,7 +71,7 @@ fn open_stream[E](
 /// Stops the streams of `open` that `wanted` does not ask for, and opens in `scope` those that it
 /// asks for and are not open. Gives the streams that are open afterwards.
 pub(pkg) fn keep_open[E](
-  scope: local Scope[(IO, Http)],
+  scope: local Scope[Runs],
   handles: Channel[Channel[Unit]],
   open: Array[Open],
   wanted: Array[Wanted[E]],

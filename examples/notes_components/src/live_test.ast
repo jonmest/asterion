@@ -21,7 +21,7 @@ fn at(version: u64, change: Change) -> Heard[Versioned[Change]] {
 fn opened(notes: Array[NoteView], query: String) -> Visit {
   pretend_api(notes) {
     let page = visit.open(app.app(), "/")
-    if query.is_empty() { page } else { page.type_into("search", query) }
+    if query.is_empty() { page } else { page.type_into("Search", query) }
   }
 }
 

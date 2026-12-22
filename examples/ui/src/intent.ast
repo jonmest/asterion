@@ -7,6 +7,8 @@
 /// the parts of `Ui`, in the order in which the view emits them. A design handles only `Ui`, so
 /// those elements pass through it.
 
+import page with Page
+
 /// How much an action stands out.
 pub type Kind =
   /// The action that the part is for, such as Add in a form.
@@ -38,12 +40,33 @@ pub type Size =
   /// One line that nobody can read over a shoulder, as a password.
   | Secret
 
+/// What a press on an action does.
+pub type Press[Event] =
+  /// Gives the event.
+  | Gives(Event)
+  /// Sends the form around the action.
+  | Sends
+  deriving (Eq, Debug)
+
+/// Whether people can press an action now.
+pub type Ready =
+  | Ready
+  /// The code of the last press still runs, so another one does nothing. The action keeps the focus.
+  | Busy
+  /// It cannot be used now.
+  | Off
+  deriving (Eq, Debug)
+
 /// A part without parts inside.
 pub type Piece[Event] =
   /// A field for text. `on_change` gives the event for the new text.
   | Field { label: String, value: String, size: Size, on_change: fn(String) -> Event }
-  /// A button. Without an event it is there but cannot be used now, as while a form is sent.
-  | Action { label: String, kind: Kind, on_press: Option[Event] }
+  /// A box that is ticked or not. `on_change` gives the event for the new state.
+  | Check { label: String, is_on: Bool, on_change: fn(Bool) -> Event }
+  /// A list of texts in which `value` is chosen. `on_change` gives the event for another one.
+  | Choice { label: String, value: String, all: Array[String], on_change: fn(String) -> Event }
+  /// A button.
+  | Action { label: String, kind: Kind, press: Press[Event], ready: Ready }
   /// A line of ordinary text.
   | Line(String)
   /// What the screen is doing or why it is empty, such as "Loading notes...".
@@ -126,14 +149,36 @@ pub fn secret_field[Event](
   Ui.show(Field { label, value, size: Secret, on_change })
 }
 
-/// A button that people can press, which gives `on_press`.
-pub fn action[Event](label: String, kind: Kind, on_press: Event) -> Unit does Ui[Event] {
-  Ui.show(Action { label, kind, on_press: Some(on_press) })
+/// A box that is ticked while `is_on`, with its label and change event.
+pub fn checkbox[Event](
+  label: String,
+  is_on: Bool,
+  on_change: kept fn(Bool) -> Event,
+) -> Unit does Ui[Event] {
+  Ui.show(Check { label, is_on, on_change })
 }
 
-/// An action that is there but cannot be used now.
-pub fn waiting[Event](label: String, kind: Kind) -> Unit does Ui[Event] {
-  Ui.show(Action { label, kind, on_press: None })
+/// A list of the texts `all` in which `value` is chosen, with its label and change event.
+pub fn choice[Event](
+  label: String,
+  value: String,
+  all: Array[String],
+  on_change: kept fn(String) -> Event,
+) -> Unit does Ui[Event] {
+  for (at, text) in all.enumerate() {
+    if all.take(at).contains(text) { panic("the choice `${label}` has `${text}` twice") }
+  }
+  Ui.show(Choice { label, value, all, on_change })
+}
+
+/// A button with its label, what a press on it does, and whether people can press it now.
+pub fn action[Event](
+  label: String,
+  kind: Kind,
+  press: Press[Event],
+  ready: Ready,
+) -> Unit does Ui[Event] {
+  Ui.show(Action { label, kind, press, ready })
 }
 
 /// A line of ordinary text.
@@ -145,6 +190,32 @@ pub fn state[Event](content: String) -> Unit does Ui[Event] { Ui.show(State(cont
 /// Something that went wrong, for people to read.
 pub fn problem[Event](message: String) -> Unit does Ui[Event] { Ui.show(Problem(message)) }
 
-/// The name of a field with `label`, for its attribute `name` and for tests: `"New title"` gives
-/// `"new-title"`.
+/// What a design says about a button, whatever it looks like: what a press on it does, and what a
+/// browser and a screen reader know of it. A busy button is not `disabled`, because a browser takes
+/// the focus from a button that is.
+pub fn pressed[Event](press: Press[Event], ready: Ready) -> Unit does Page[Event] {
+  page.attribute("type", if let Sends = press { "submit" } else { "button" })
+  match (ready, press) {
+    (Ready, Gives(event)) => page.on_click(event)
+    (Ready, Sends) => ()
+    (Busy, _) => {
+      page.attribute("aria-disabled", "true")
+      page.attribute("aria-busy", "true")
+    }
+    (Off, _) => page.disabled()
+  }
+}
+
+/// The options of a choice as elements of a `select`, with the chosen one marked.
+pub fn options[Event](value: String, all: Array[String]) -> Unit does Page[Event] {
+  for text in all {
+    page.element("option") {
+      page.value(text)
+      if text == value { page.selected() }
+      page.text(text)
+    }
+  }
+}
+
+/// The name of a field with `label`, for its attribute `name`: `"New title"` gives `"new-title"`.
 pub fn name_of(label: String) -> String = label.to_lower().replace(" ", "-")

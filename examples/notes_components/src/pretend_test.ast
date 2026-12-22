@@ -5,7 +5,7 @@ import notes_shared with NoteProblem, NotesCall, NoteView, Notes, Stats
 import std/http with Http, HttpError, Request, Response
 import std/json
 import std/remote with Versioned
-import ui/components with Event
+import ui/parts with Event
 import ui/html with Html
 import ui/visit with Visit
 

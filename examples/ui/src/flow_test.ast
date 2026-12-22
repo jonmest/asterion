@@ -2,9 +2,10 @@
 /// the runner stops while it waits, with its `defer`s.
 
 import std/async with Async, Channel
-import std/clock with Duration
+import std/clock with Clock, Duration, Time
 import std/http with HttpError, Request, Response
-import flow with Flow, Input, Started
+import std/random with Random
+import flow with Flow, Input
 
 /// Counts in the state: 1 at the start, 10 after the answer, and 100 in a `defer` at the end.
 fn counting() -> Unit does Flow[i32] {
@@ -14,19 +15,27 @@ fn counting() -> Unit does Flow[i32] {
   flow.change(fn(count) count + 10)
 }
 
+/// Runs `body` with a clock and random numbers for a test.
+fn timed[T, E](body: fn() -> T does (Async, Clock, Random, E)) -> T does E {
+  async.simulate_at(Time.from_unix_millis(0)) { random.seeded(1, body) }
+}
+
 fn ok() -> Result[Response, HttpError] { Ok(http.response(200, "")) }
 
 test "finished runs a flow to its end, defer included" {
-  let count = http.answered(fn(_) http.response(200, "")) { flow.finished(1000, counting) }
-  assert(count == 1111)
+  let done = http.answered(fn(_) http.response(200, "")) {
+    timed { flow.finished(1000, counting) }
+  }
+  assert(done.state == 1111)
 }
 
 test "answered stops a flow at the wait that has no answer, without the changes of its defers" {
-  let waiting = flow.answered(0, counting, [])
+  let waiting = timed { flow.answered(0, counting, []) }
   assert(waiting.state == 1 && waiting.waiting.map(fn(request) request.url) == Some("/slow"))
-  let done = flow.answered(0, counting, [ok()])
+  let done = timed { flow.answered(0, counting, [ok()]) }
   assert(done.state == 111 && done.waiting == None)
-  assert(flow.answered_while(0, counting, [ok()], fn(count) count * 2).state == 112)
+  let changed = timed { flow.answered_while(0, counting, [ok()], fn(count) count * 2) }
+  assert(changed.state == 112)
 }
 
 /// A service that answers after a minute.
@@ -36,11 +45,11 @@ fn slow(_request: Request) -> Result[Response, HttpError] does Async {
 }
 
 test "a flow that the runner stops ends at its wait, and its defers run" {
-  let seen = async.simulate {
+  let seen = timed {
     async.scope(fn(scope) {
       let inbox: Channel[Input[i32, Unit]] = scope.channel(8)
       let handles: Channel[Channel[Unit]] = scope.channel(1)
-      let started = Started { id: 7, key: Some("count"), body: counting }
+      let started = flow.Running { id: 7, key: Some("count"), body: counting }
       scope.start { flow.story(inbox, handles, started, slow) }
       let stop = handles.receive().unwrap_or(scope.channel(1))
       // The runner's part: give each step the model, apply it, and stop the flow after the first.
@@ -58,7 +67,7 @@ test "a flow that the runner stops ends at its wait, and its defers run" {
             seen = seen.push("ended ${id}")
             inbox.close()
           }
-          Happened(_) => ()
+          Happened(_) | Started(_) => ()
         }
       }
       seen

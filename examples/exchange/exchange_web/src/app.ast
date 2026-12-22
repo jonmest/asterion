@@ -12,33 +12,18 @@ import exchange_api with
   BookView,
   Change,
   Exchange,
-  OrderKind,
   OrderProblem,
   OrderStatus,
   OrderView,
-  Side,
   Symbol,
   TradeView,
   known_symbols,
   known_traders,
-  symbol_text,
   trader_text
 import forms with Edit, Form, checked, describe, edited, errors_of, initial, on_the_way
 import std/remote with Problem, Versioned
-import ui/components with
-  Action,
-  Cell,
-  Listen,
-  Run,
-  Updates,
-  View,
-  ask,
-  button,
-  field,
-  keyed,
-  listen,
-  state
-import ui/data with Data, live
+import ui/components with Action, Cell, Run, View, ask, button, choice, field, keyed, state, submit
+import ui/data with Data, Listen, Updates, listen, live
 import ui/intent
 import ui/named with Named, state_with
 import ui/routes with Routes, route
@@ -191,55 +176,30 @@ fn order_form(
   refresh: Run,
 ) -> Unit does View {
   let shown = form.now()
+  let send = fn() {
+    if let Some(input) = ready(form) {
+      let result = ask(Exchange.exchange) { Exchange.submit(input) }
+      if let Some(order) = accepted(form, result) {
+        notice.set(
+          Some("Order ${order.id}: ${order.status}, filled ${order.filled} of ${order.quantity}"),
+        )
+        form.send(Cleared)
+        refresh()
+      }
+    }
+  }
   intent.section("New order") {
-    intent.actions {
-      for symbol in known_symbols() {
-        button(symbol_text(symbol), kind: if shown.draft.symbol == symbol { Main } else { Plain }) {
-          form.send(UseSymbol(symbol))
-        }
-      }
-    }
-    intent.actions {
-      button("Buy", kind: if shown.draft.side == Side.Buy { Main } else { Plain }) {
-        form.send(UseSide(Side.Buy))
-      }
-      button("Sell", kind: if shown.draft.side == Side.Sell { Main } else { Plain }) {
-        form.send(UseSide(Side.Sell))
-      }
-      button("Good till cancelled", kind: if shown.draft.kind == OrderKind.Resting {
-        Main
-      } else {
-        Plain
-      }) {
-        form.send(UseKind(OrderKind.Resting))
-      }
-      button("Fill or kill", kind: if shown.draft.kind == OrderKind.AllOrNothing {
-        Main
-      } else {
-        Plain
-      }) {
-        form.send(UseKind(OrderKind.AllOrNothing))
-      }
-    }
-    field("Client id", shown.draft.client_id, fn(text) form.send(ClientId(text)))
-    if let Some(reason) = shown.errors.client_id { intent.problem(reason) }
-    field("Price", shown.draft.price, fn(text) form.send(Price(text)))
-    if let Some(reason) = shown.errors.price { intent.problem(reason) }
-    field("Quantity", shown.draft.quantity, fn(text) form.send(Quantity(text)))
-    if let Some(reason) = shown.errors.quantity { intent.problem(reason) }
-    button("Submit order") {
-      if let Some(input) = ready(form) {
-        let result = ask(Exchange.exchange) { Exchange.submit(input) }
-        if let Some(order) = accepted(form, result) {
-          notice.set(
-            Some(
-              "Order ${order.id}: ${order.status.display()}, filled ${order.filled} of ${order.quantity}",
-            ),
-          )
-          form.send(Cleared)
-          refresh()
-        }
-      }
+    components.form(send) {
+      choice("Symbol", shown.draft.symbol, known_symbols(), fn(next) form.send(UseSymbol(next)))
+      choice("Side", shown.draft.side, [Buy, Sell], fn(next) form.send(UseSide(next)))
+      choice("Kind", shown.draft.kind, [Resting, AllOrNothing], fn(next) form.send(UseKind(next)))
+      field("Client id", shown.draft.client_id, fn(text) form.send(ClientId(text)))
+      if let Some(reason) = shown.errors.client_id { intent.problem(reason) }
+      field("Price", shown.draft.price, fn(text) form.send(Price(text)))
+      if let Some(reason) = shown.errors.price { intent.problem(reason) }
+      field("Quantity", shown.draft.quantity, fn(text) form.send(Quantity(text)))
+      if let Some(reason) = shown.errors.quantity { intent.problem(reason) }
+      submit("Submit order")
     }
     if let Some(message) = shown.errors.other { intent.problem(message) }
   }

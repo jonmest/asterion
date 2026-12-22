@@ -47,7 +47,7 @@ test "a person signs in, and sees the projects" {
     assert(page.shows("Sign in with Keycloak") && page.written().contains("href=\"/sign-in\""))
     assert(page.written().contains("type=\"password\""))
     let filled = page.type_into("Name", "Ada").type_into("Password", "correct horse")
-    let inside = filled.click("Sign in")
+    let inside = filled.press("Enter")
     assert(inside.shows("Signed in as Ada") && inside.shows("Bo, planned"))
     assert(inside.click("Sign out").shows("Password"))
   }
@@ -80,7 +80,7 @@ test "a new project needs a title, and a project that is gone says so in its row
   pretend(Some("Ada")) {
     let page = visit.open(app.app(), "/")
     assert(page.click("Add").shows("a project needs a title"))
-    let added = page.type_into("Title", "Cake").click("Add")
+    let added = page.type_into("Title", "Cake").press("Enter")
     assert(!added.shows("a project needs a title"))
     assert(page.click_in("1", "Start").shows("There is no project 1 any more."))
   }

@@ -37,7 +37,9 @@ pub fn nodes[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Array[Html[E
     }
     Page.attribute(attribute) => {
       let last = stack.len() - 1
-      if !stack[last].children.is_empty() { panic(page.late(stack[last].name)) }
+      if html.is_written(attribute) && !stack[last].children.is_empty() {
+        panic(page.late(stack[last].name))
+      }
       stack[last] = { stack[last] with attributes: stack[last].attributes.push(attribute) }
       resume(())
     }

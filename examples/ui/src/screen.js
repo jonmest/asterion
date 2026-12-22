@@ -1,11 +1,39 @@
 // The address of the page for `ui/screen`: reading it, changing it without loading the page again,
 // and hearing the browser's buttons for back and forward.
 import { post } from "./page.js";
+export { focus_on } from "./page.js";
 
-export const address = () => globalThis.location.pathname;
+export const address = () => globalThis.location.pathname + globalThis.location.search;
 
-export const push_address = (address) => {
-  if (globalThis.location.pathname !== address) globalThis.history.pushState(null, "", address);
+export const push_address = (address) => globalThis.history.pushState(null, "", address);
+
+export const replace_address = (address) => globalThis.history.replaceState(null, "", address);
+
+// What the browser keeps for this server, or null if a person or a setting forbids it.
+const storage = () => {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+export const stored = () => Object.entries(storage() ?? {});
+
+export const store = (name, text) => {
+  try {
+    if (text === null) storage()?.removeItem(name);
+    else storage()?.setItem(name, text);
+  } catch (error) {
+    // The storage is full. The page still has the value.
+    console.warn(`the browser does not keep \`${name}\`: ${error.message}`);
+  }
+};
+
+export const on_stored = (kept) => {
+  globalThis.addEventListener("storage", (event) => {
+    if (event.key !== null && event.storageArea === storage()) post(kept(event.key, event.newValue));
+  });
 };
 
 // A click on a link of `component.link` is handled by the page, which goes to the address without

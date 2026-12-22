@@ -9,7 +9,30 @@
 import std/http with HttpError, Request, Response
 import std/json with Decode, Encode, Json
 import std/remote with CallProblem, Heard, Problem, Versioned
-import components with Call, Exchange, Follow, Got, Listen, Parts, State, Stream, Updates, Wanted
+import components with Call, Exchange
+import parts with Changes, Follow, Got, Parts, State, Stream, Wanted
+
+/// A stream of changes that the page listens to: the request that opens it, and how what is heard
+/// on it is read.
+pub type Listen[C] = { request: Request, heard: fn(remote.Event) -> Heard[C] }
+
+/// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
+pub type Listening[C, R] = fn(
+  kept fn() -> remote.Stream[C] does R,
+  kept fn(Heard[C]) -> Heard[C],
+) -> (Request, fn(remote.Event) -> Heard[C])
+
+/// The stream of an operation of an API that gives one: `listen(Notes.listen) { Notes.changes() }`.
+pub fn listen[C, R](
+  listening: Listening[C, R],
+  body: kept fn() -> remote.Stream[C] does R,
+) -> Listen[C] {
+  let (request, heard) = listening(body, fn(heard) heard)
+  Listen { request, heard }
+}
+
+/// Whether the page hears the changes of a stream (`updates`).
+pub type Updates = parts.Updates
 
 /// Data that a component loads, read with `now`.
 pub type Data[T] = { place: String }
@@ -113,9 +136,7 @@ pub fn now[T: Decode](data: Data[T]) -> Load[T] does State {
 }
 
 /// Loads the data again, from the code of an event, as after the service was down.
-pub fn reload[T](data: Data[T]) -> Unit does components.Changes {
-  components.Changes.reload(data.place)
-}
+pub fn reload[T](data: Data[T]) -> Unit does Changes { Changes.reload(data.place) }
 
 /// Whether the page hears the changes of `changes` now.
 pub fn updates[C](changes: Listen[C]) -> Updates does State {

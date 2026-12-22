@@ -45,11 +45,11 @@ test "adding sends the draft, Add waits while it is on its way, and the note emp
   let page = typed("Shopping", "tea")
   let waiting = page.halfway("Add", [])
   assert(call_of(waiting.waiting) == Add { input: input("Shopping", "tea") })
-  assert(waiting.visit.written().contains("<button class=\"main\" disabled>Add</button>"))
+  assert(waiting.visit.written().contains("aria-busy=\"true\">Add</button>"))
   let done = page.halfway("Add", [took(note(3, "Shopping", "tea"))])
   assert(done.waiting == None)
   assert(form_of(done.visit) == draft.filled("", ""))
-  assert(done.visit.written().contains("<button class=\"main\">Add</button>"))
+  assert(done.visit.written().contains("<button class=\"main\" type=\"submit\">Add</button>"))
   // The list and the stats are loaded again once the code has ended.
   assert(done.visit.changes().contains("reload /#1") && done.visit.changes().contains("reload /#2"))
 }
@@ -65,7 +65,7 @@ test "a draft with two wrong fields shows each reason beside its field, and send
   assert(form_of(wrong.visit).errors == both)
   assert(
     wrong.visit.written().contains(
-      "<span>Title</span><input class=\"title\" name=\"title\" value=\" \"></input></label><p class=\"error\">a note needs a title</p>",
+      "<span>Title</span><input name=\"title\" value=\" \"></input></label><p class=\"error\">a note needs a title</p>",
     ),
   )
   // Fixing one field takes its reason away as it is typed; the other one stays.
@@ -83,7 +83,7 @@ test "a refused new note shows the service's reason next to the form and keeps t
   let stricter = added([invalid("input\",\"title", "a title has at most 2 characters")])
   assert(form_of(stricter).errors.title == Some("a title has at most 2 characters"))
   assert(form_of(stricter).draft == draft.Draft { title: "Tea", text: "green" })
-  assert(stricter.written().contains("<button class=\"main\">Add</button>"))
+  assert(stricter.written().contains("<button class=\"main\" type=\"submit\">Add</button>"))
   let again = stricter.halfway("Add", [])
   assert(form_of(again.visit).errors == draft.no_errors())
   assert(added([down("/api/notes/add")]).shows("cannot be reached"))

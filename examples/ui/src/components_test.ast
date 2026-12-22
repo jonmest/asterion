@@ -2,13 +2,17 @@
 /// comes back, which mistakes are said, how two presses overlap, and that the code of an event
 /// reads the state at that moment.
 
+import std/async with Async
+import std/clock with Clock, Time
 import std/http with Http, HttpError, Response
 import std/json with Json
+import std/random with Random
 import std/testing
 import components with Call, View, button, keyed, state
 import data with Data, load_call
 import flow
 import page
+import parts
 import std/remote
 import intent
 import routes with Routes, route
@@ -20,6 +24,11 @@ fn app(view: kept fn() -> Unit does View) -> Routes { routes.routes([route("/", 
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
   visit.without_calls { visit.open(app(view), "/") }
+}
+
+/// Runs `body` with a clock and random numbers for a test.
+fn timed[T](body: fn() -> T does (Async, Clock, Random)) -> T {
+  async.simulate_at(Time.from_unix_millis(0)) { random.seeded(1, body) }
 }
 
 /// A component with a state of its own, which a plain function keeps.
@@ -99,7 +108,7 @@ test "a function with state that is drawn twice in one part is an error that say
     })
   }
   assert(message.contains("is drawn inside `keyed(key) { ... }` with a key of its own"))
-  assert(message.starts_with("the code at `src/components_test.ast:27:15` made two states in `/`"))
+  assert(message.starts_with("the code at `src/components_test.ast:36:15` made two states in `/`"))
 }
 
 /// A call of `/x` that gives nothing.
@@ -124,7 +133,11 @@ test "the code of an event reads the state at that moment, also after a wait" {
   let page = opened(asking)
   let waiting = page.halfway("Ask", [])
   assert(waiting.waiting.map(fn(request) request.url) == Some("/x"))
-  assert(waiting.visit.written().contains("<button class=\"main\" disabled>Ask</button>"))
+  assert(
+    waiting.visit.written().contains(
+      "<button class=\"main\" type=\"button\" aria-disabled=\"true\" aria-busy=\"true\">Ask</button>",
+    ),
+  )
   // While the code waits, another event changes the other state.
   let other = page.current.places.get(1).unwrap_or("")
   let meanwhile = fn(current: Session) -> Session {
@@ -141,7 +154,7 @@ test "a second press while the code of the first runs does nothing" {
   let again = render.as_flow("/Ask", Once, fn() {
     let _ = components.wait_for(nothing())
   })
-  let second = flow.answered(first.visit.current, again, [])
+  let second = timed { flow.answered(first.visit.current, again, []) }
   assert(second.waiting == None && second.state.log == first.visit.current.log)
 }
 
@@ -169,7 +182,7 @@ fn searching() -> Unit does View {
     Failed(_) => "failed"
   }}")
   page.input {
-    page.class("input")
+    page.placeholder("Search")
     components.on_input(fn(text) query.set(text))
   }
 }
@@ -184,11 +197,11 @@ fn items[T, E](body: fn() -> T does (Http, E)) -> T does E {
 test "a load follows the request, and the answer for an older one is dropped" {
   let page = items { visit.open(app(searching), "/") }
   assert(page.shows("items for "))
-  let typed = items { page.type_into("input", "tea") }
+  let typed = items { page.type_into("Search", "tea") }
   assert(typed.shows("items for tea"))
   let place = page.current.places.get(1).unwrap_or("")
   let old = page.current.wanted.get(place).unwrap_or("")
-  let got = components.Got { value: Json.Text("old"), version: None }
+  let got = parts.Got { value: Json.Text("old"), version: None }
   let late = session.Change.Loaded { place, asked: old, got: Ok(got) }
   let after = session.applied(typed.current, late)
   assert(after.log == typed.current.log && after.slots == typed.current.slots)

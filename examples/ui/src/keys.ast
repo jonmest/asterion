@@ -1,0 +1,59 @@
+/// The names of keys, as browsers give them (`KeyboardEvent.key`).
+
+/// What stands before the name of a key for the ones that are held with it, in this order.
+fn held() -> Array[String] { ["Control+", "Alt+", "Shift+", "Meta+"] }
+
+fn named() -> Array[String] {
+  [
+    "Enter",
+    "Escape",
+    "Tab",
+    "Backspace",
+    "Delete",
+    "Insert",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+  ]
+}
+
+/// Why no key has `name`, or `None` if one does.
+pub fn mistake(name: String) -> Option[String] {
+  let mut key = name
+  for before in held() { key = key.strip_prefix(before).unwrap_or(key) }
+  if name.contains("Shift+") && is_letter(key) {
+    return Some("a letter with Shift is another letter, such as `K` or `?`")
+  }
+  if is_letter(key) || named().contains(key) || is_function_key(key) { return None }
+  Some(
+    "a key is a letter such as `k`, `F1` to `F12`, or ${", ".join(named())}, after ${", ".join(held())} in this order",
+  )
+}
+
+/// Whether the key writes a letter or a sign.
+pub fn is_letter(key: String) -> Bool { key.chars().len() == 1 }
+
+fn is_function_key(key: String) -> Bool { (1..=12).any(fn(number) key == "F${number}") }
+
+test "a key has the name that a browser gives it" {
+  for name in [
+    "Enter",
+    "Escape",
+    "k",
+    "?",
+    "F12",
+    "Control+k",
+    "Shift+Enter",
+    "Control+Shift+Tab",
+  ] {
+    assert(mistake(name) == None)
+  }
+  for name in ["Esc", "enter", "F13", "Ctrl+k", "Shift+Control+Tab", "Shift+k", ""] {
+    assert(mistake(name).is_some())
+  }
+}

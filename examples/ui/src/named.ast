@@ -22,7 +22,8 @@
 /// ```
 
 import std/json with Decode, Encode
-import components with Cell, Changes, Parts, State
+import components with Cell
+import parts with Changes, Parts, State
 
 /// A state of type `T` that changes with values of type `C`.
 pub type Named[T, C] = { cell: Cell[T], apply: fn(T, C) -> T }
@@ -44,14 +45,6 @@ pub fn now[T: Decode, C](named: Named[T, C]) -> T does State { named.cell.now() 
 /// recorded with its name.
 pub fn send[T: Encode + Decode, C: Encode](named: Named[T, C], change: C) -> Unit does Changes {
   let Named { cell, apply } = named
-  let first = cell.first
-  let place = cell.place
-  let next = fn(old) {
-    let value = match old {
-      Some(json) => components.decoded(json, place)
-      None => first
-    }
-    apply(value, change).encode()
-  }
-  Changes.change(place, next, Some(change.encode()))
+  let next = fn(old) apply(cell.held(old), change).encode()
+  Changes.change(cell.place, next, Some(change.encode()))
 }

@@ -69,12 +69,10 @@ pub fn route_with[P](
   Route { pattern, view: matches }
 }
 
-/// The view of `address`, or a page that says that there is none. The query is not part of it.
+/// The view of `address`, or a page that says that there is none. Its query says nothing about
+/// that: `components.query` reads it.
 pub fn view_of(routes: Routes, address: String) -> fn() -> Unit does View {
-  let path = match address.split_once("?") {
-    Some((before, _)) => before
-    None => address
-  }
+  let path = path_of(address)
   for route in routes.all {
     if let Some(view) = (route.view)(path) { return view }
   }
@@ -83,5 +81,9 @@ pub fn view_of(routes: Routes, address: String) -> fn() -> Unit does View {
 
 /// Whether some page has `address`, so that a server knows which addresses are pages.
 pub fn has(routes: Routes, address: String) -> Bool {
-  routes.all.any(fn(route) (route.view)(address).is_some())
+  let path = path_of(address)
+  routes.all.any(fn(route) (route.view)(path).is_some())
 }
+
+/// The path of `address`, without its query.
+pub fn path_of(address: String) -> String { address.split("?")[0] }

@@ -56,12 +56,27 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
         page.on_input(on_change)
       }
     }
-    Action { label, kind, on_press } => page.button {
-      page.class(button_class(kind))
-      match on_press {
-        Some(event) => page.on_click(event)
-        None => page.disabled()
+    Check { label, is_on, on_change } => page.label {
+      page.class("c-check")
+      page.input {
+        page.attribute("type", "checkbox")
+        page.attribute("name", intent.name_of(label))
+        if is_on { page.checked() }
+        page.on_check(on_change)
       }
+      page.text(label)
+    }
+    Choice { label, value, all, on_change } => page.element("select") {
+      page.class("c-field")
+      page.attribute("name", intent.name_of(label))
+      page.attribute("aria-label", label)
+      page.value(value)
+      page.on_input(on_change)
+      intent.options(value, all)
+    }
+    Action { label, kind, press, ready } => page.button {
+      page.class(button_class(kind))
+      intent.pressed(press, ready)
       page.text(label)
     }
     Line(content) => page.span {

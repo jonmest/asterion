@@ -1,7 +1,8 @@
 /// Tests of `Ui` and of its handlers `plain`, `compact`, and `terminal`.
 
 import compact
-import html
+import find
+import html with Html
 import intent with Ui
 import markup
 import page with Page
@@ -24,8 +25,8 @@ fn form(name: String, rows: Array[i32]) -> Unit does Ui[Used] {
       for id in rows {
         intent.row("${id}", "Row ${id}") {
           intent.actions {
-            intent.action("Drop", Danger, Drop(id))
-            intent.waiting("Save", Main)
+            intent.action("Drop", Danger, Gives(Drop(id)), Ready)
+            intent.action("Save", Main, Gives(Save), Off)
           }
         }
       }
@@ -40,31 +41,37 @@ fn mixed() -> Unit does Ui[Used], Page[Used] {
     page.span { page.text("first") }
     intent.line("second")
     page.span { page.text("third") }
-    intent.action("Save", Main, Save)
+    intent.action("Save", Main, Gives(Save), Ready)
   }
   page.p { page.text("after") }
+}
+
+/// The events of the fields and buttons called `label`, for a click or for typing `text`.
+fn events(page: Html[Used], label: String, text: String) -> Array[Used] {
+  let all = find.all(page)
+  let found = find.called(all, find.usable(all, [Typed, Pressed]), label)
+  found.flat_map(fn(spot) find.input_events(spot, text).concat(find.press_events(spot)))
 }
 
 test "the plain design shows a section with a title, a labelled field, and the rows" {
   assert(
     markup.markup { plain.design { form("Ann", [4]) } }
-      == "<section class=\"section\"><h2>Person</h2><label class=\"field\"><span>Name</span><input class=\"name\" name=\"name\" value=\"Ann\"></label><ul class=\"list\"><li class=\"row\"><h2>Row 4</h2><div class=\"actions\"><button class=\"danger\">Drop</button><button class=\"main\" disabled>Save</button></div></li></ul></section>",
+      == "<section class=\"section\"><h2>Person</h2><label class=\"field\"><span>Name</span><input name=\"name\" value=\"Ann\"></label><ul class=\"list\"><li class=\"row\"><h2>Row 4</h2><div class=\"actions\"><button class=\"danger\" type=\"button\">Drop</button><button class=\"main\" type=\"button\" disabled>Save</button></div></li></ul></section>",
   )
   let shown = tree.tree { plain.design { form("", [4, 5]) } }
-  assert(html.click(shown, "Drop") == Some(Drop(4)))
-  assert(html.click(shown, "Save") == None)
-  assert(html.type_into(shown, "name", "Bo") == Some(Named("Bo")))
+  assert(events(shown, "Name", "Bo") == [Named("Bo")])
+  assert(events(shown, "Drop", "") == [Drop(4), Drop(5)] && events(shown, "Save", "") == [])
   assert(html.text_of(shown).contains("a person needs a name"))
 }
 
 test "the compact design shows the same view with other elements, and the same events" {
   assert(
     markup.markup { compact.design { form("Ann", [4]) } }
-      == "<fieldset class=\"c-section\"><legend>Person</legend><input class=\"c-field\" name=\"name\" placeholder=\"Name\" aria-label=\"Name\" value=\"Ann\"><div class=\"c-list\"><div class=\"c-row\"><strong>Row 4</strong><span class=\"c-actions\"><button class=\"c-button c-danger\">Drop</button><button class=\"c-button c-main\" disabled>Save</button></span></div></div></fieldset>",
+      == "<fieldset class=\"c-section\"><legend>Person</legend><input class=\"c-field\" name=\"name\" placeholder=\"Name\" aria-label=\"Name\" value=\"Ann\"><div class=\"c-list\"><div class=\"c-row\"><strong>Row 4</strong><span class=\"c-actions\"><button class=\"c-button c-danger\" type=\"button\">Drop</button><button class=\"c-button c-main\" type=\"button\" disabled>Save</button></span></div></div></fieldset>",
   )
   let shown = tree.tree { compact.design { form("", [4, 5]) } }
-  assert(html.click(shown, "Drop") == Some(Drop(4)))
-  assert(html.type_into(shown, "c-field", "Bo") == Some(Named("Bo")))
+  assert(events(shown, "Name", "Bo") == [Named("Bo")])
+  assert(events(shown, "Drop", "") == [Drop(4), Drop(5)])
 }
 
 test "the terminal writes the same view as lines of text" {
@@ -83,7 +90,7 @@ test "the terminal writes the same view as lines of text" {
 }
 
 test "elements of Page between words of Ui keep their order" {
-  let expected = "<p>before</p><section class=\"section\"><h2>Mixed</h2><span>first</span><p>second</p><span>third</span><button class=\"main\">Save</button></section><p>after</p>"
+  let expected = "<p>before</p><section class=\"section\"><h2>Mixed</h2><span>first</span><p>second</p><span>third</span><button class=\"main\" type=\"button\">Save</button></section><p>after</p>"
   assert(markup.markup { plain.design { mixed() } } == expected)
   let all = tree.nodes { plain.design { mixed() } }
   assert(all.map(fn(node) html.render(node)).join("") == expected)

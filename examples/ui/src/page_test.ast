@@ -1,5 +1,6 @@
 /// Tests of `Page` and of its handlers `tree` and `markup`.
 
+import find
 import html with Attribute, Html
 import markup
 import page with Page, button, div, input, li, p, span, text, textarea, ul
@@ -52,9 +53,10 @@ test "the tree of an emitted view has its elements, and their events" {
     html.render(emitted)
       == "<div class=\"form\"><p>a &lt; b &amp; &quot;c&quot;</p><input class=\"title wide\" value=\"it's &quot;x&quot; &amp; &lt;y&gt;\"></input><ul></ul><button>Add</button></div>",
   )
-  assert(html.click(emitted, "Add") == Some("add"))
-  assert(html.type_into(emitted, "wide", "y") == Some("typed y"))
-  assert(html.click(tree.tree { form([], true) }, "Add") == None)
+  let events = find.all(emitted).flat_map(fn(spot) {
+    find.input_events(spot, "y").concat(find.press_events(spot))
+  })
+  assert(events == ["typed y", "add"])
 }
 
 test "a key is kept in the tree and is not written into HTML" {

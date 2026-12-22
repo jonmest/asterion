@@ -3,14 +3,14 @@
 
 import std/http with Request, Response
 import answers with Answered
-import components with Action, Changes, Event, Overlap, State
-import flow with Flow
+import parts with Changes, Event, Overlap, Run, State
+import flow with Flow, Story
 import html with Html
+import routes with Routes
 import intent with Ui
 import markup
 import page with Page
 import plain
-import routes with Routes
 import session with Drawing, Pending, Session
 import terminal
 import tree
@@ -21,9 +21,9 @@ pub type Shown = { nodes: Array[Html[Event]], drawing: Drawing }
 /// Draws `current`, and gives the session after the draw.
 pub fn shown(app: Routes, current: Session) -> (Session, Shown) {
   let view = routes.view_of(app, current.address)
-  let mut drawing = Drawing { wanted: [], places: [] }
+  let mut drawing = Drawing { wanted: [], places: [], named: Map.new() }
   let nodes = tree.nodes {
-    plain.design { drawing = session.drawn(current, current.address, view) }
+    plain.design { drawing = session.drawn(current, routes.path_of(current.address), view) }
   }
   (session.redrawn(current, drawing), Shown { nodes, drawing })
 }
@@ -33,7 +33,7 @@ pub fn written(app: Routes, current: Session) -> String {
   let view = routes.view_of(app, current.address)
   markup.markup {
     plain.design {
-      let _ = session.drawn(current, current.address, view)
+      let _ = session.drawn(current, routes.path_of(current.address), view)
     }
   }
 }
@@ -44,7 +44,7 @@ pub fn lines(app: Routes, current: Session) -> Array[String] {
   let view = routes.view_of(app, current.address)
   terminal.lines {
     as_text {
-      let _ = session.drawn(current, current.address, view)
+      let _ = session.drawn(current, routes.path_of(current.address), view)
     }
   }
 }
@@ -61,11 +61,7 @@ fn as_text[E](body: fn() -> Unit does (Page[Event], Ui[Event], E)) -> Unit does 
 /// The code of an event as a flow of the session: each change and each read is a step of the
 /// loop, and a call waits for its answer in the task of the flow. With `Once`, the code does
 /// nothing while the code of the same key runs, and the session knows that it runs.
-pub fn as_flow(
-  key: String,
-  overlap: Overlap,
-  run: kept fn() -> Unit does Action,
-) -> fn() -> Unit does Flow[Session] {
+pub fn as_flow(key: String, overlap: Overlap, run: kept Run) -> Story[Session] {
   fn() {
     let is_first = Flow.decide(fn(current) began(current, key, overlap))
     if !is_first { return }
@@ -73,7 +69,7 @@ pub fn as_flow(
     handle run() {
       Changes.change(place, next, named) => {
         let set = fn(current: Session) -> Session {
-          let value = next(current.cells.get(place))
+          let value = next(session.value_at(current, place))
           session.applied(current, Set { place, value, named })
         }
         resume(flow.change(set))
@@ -83,7 +79,12 @@ pub fn as_flow(
       Changes.send(request) => resume(Flow.send(request))
       Changes.go(address) =>
         resume(flow.change(fn(current) session.applied(current, Went(address))))
-      State.read(place) => resume(Flow.decide(fn(current) (current, current.cells.get(place))))
+      Changes.focus(label) =>
+        resume(flow.change(fn(current) session.applied(current, Focused(label))))
+      Changes.start(run) => resume(Flow.start(as_flow(key, Beside, run)))
+      State.read(place) => {
+        resume(Flow.decide(fn(current) (current, session.value_at(current, place))))
+      }
       State.slot(place) => resume(Flow.decide(fn(current) (current, current.slots.get(place))))
       State.updates(stream) => {
         let updates = Flow.decide(fn(current) (current, current.streams.get(stream)))
@@ -109,7 +110,7 @@ fn finished(current: Session, key: String, overlap: Overlap) -> Session {
 }
 
 /// The flow that does a load and puts what came into the session.
-pub fn loading(pending: Pending) -> fn() -> Unit does Flow[Session] {
+pub fn loading(pending: Pending) -> Story[Session] {
   let Pending { load, asked } = pending
   fn() {
     let got = (load.read)(Flow.send(load.request))

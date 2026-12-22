@@ -24,9 +24,10 @@
 ///
 /// The attributes of an element come before its first child. Every handler of this library stops
 /// with a panic at an attribute after a child, so that HTML text can be written while the view
-/// runs.
+/// runs. Events and keys are not in that text, so they stand anywhere in the element.
 
 import html with Attribute
+import keys
 
 /// What a view can say. Only these four operations exist: the words below are ordinary functions.
 pub effect Page[Event] {
@@ -132,6 +133,17 @@ pub fn disabled[Event]() -> Unit does Page[Event] {
   Page.attribute(Flag { name: "disabled", is_on: true })
 }
 
+/// Ticks a box: an `input` with the type `checkbox`.
+pub fn checked[Event]() -> Unit does Page[Event] {
+  Page.attribute(Flag { name: "checked", is_on: true })
+}
+
+/// Chooses the `option` that is open, in the first page of a server. In the browser, the attribute
+/// `value` of the `select` says which one is chosen.
+pub fn selected[Event]() -> Unit does Page[Event] {
+  Page.attribute(Flag { name: "selected", is_on: true })
+}
+
 /// Gives the element that is open the event `event` for a click.
 pub fn on_click[Event](event: Event) -> Unit does Page[Event] { Page.attribute(OnClick(event)) }
 
@@ -139,6 +151,26 @@ pub fn on_click[Event](event: Event) -> Unit does Page[Event] { Page.attribute(O
 pub fn on_input[Event](event: kept fn(String) -> Event) -> Unit does Page[Event] {
   Page.attribute(OnInput(event))
 }
+
+/// Gives the event for a box, an `input` with the type `checkbox`, that people tick or take the tick
+/// from. The attribute `checked` says whether it is ticked, and the page always shows that.
+pub fn on_check[Event](event: kept fn(Bool) -> Event) -> Unit does Page[Event] {
+  Page.attribute(OnCheck(event))
+}
+
+/// Gives a `form` the event for being sent: with a button inside of it, or with Enter in a field for
+/// one line. The browser does not load the page again.
+pub fn on_submit[Event](event: Event) -> Unit does Page[Event] { Page.attribute(OnSubmit(event)) }
+
+/// Gives the element that is open the event for the key `name`, pressed while the focus is inside of
+/// it or nowhere. `on_key` of `ui/components` says how keys are named.
+pub fn on_key[Event](name: String, event: Event) -> Unit does Page[Event] {
+  if let Some(better) = keys.mistake(name) { panic("there is no key `${name}`: ${better}") }
+  Page.attribute(OnKey { key: name, event })
+}
+
+/// Gives the element that is open the event for the focus going to something outside of it.
+pub fn on_leave[Event](event: Event) -> Unit does Page[Event] { Page.attribute(OnLeave(event)) }
 
 /// Says which item of a list this element shows, such as the id of a note. When the list changes,
 /// the page keeps the element of each key, with its focus and the text that people typed, and

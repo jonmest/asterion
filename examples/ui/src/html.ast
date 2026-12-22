@@ -14,6 +14,14 @@ pub type Attribute[Event] =
   | OnClick(Event)
   /// Gives the event for the new text of a field each time people change it.
   | OnInput(fn(String) -> Event)
+  /// Gives the event for a box that people tick (`true`) or take the tick from.
+  | OnCheck(fn(Bool) -> Event)
+  /// The event for a form that people send.
+  | OnSubmit(Event)
+  /// The event for a key that people press while the focus is inside of the element, or nowhere.
+  | OnKey { key: String, event: Event }
+  /// The event for the focus going from the inside of the element to something outside.
+  | OnLeave(Event)
   /// Which item of a list the element shows. It is not written into HTML; the page uses it to
   /// keep the element of the same item when the list changes.
   | Key(String)
@@ -22,13 +30,19 @@ fn escaped(content: String) -> String {
   content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 }
 
+/// Whether HTML text has the attribute. The others are for the script of the page alone.
+pub fn is_written[Event](attribute: Attribute[Event]) -> Bool {
+  match attribute {
+    Property { name: _, value: _ } | Flag { name: _, is_on: _ } => true
+    _ => false
+  }
+}
+
 fn attribute_text[Event](attribute: Attribute[Event]) -> String {
   match attribute {
     Property { name, value } => " ${name}=\"${escaped(value)}\""
     Flag { name, is_on } => if is_on { " ${name}" } else { "" }
-    OnClick(_) => ""
-    OnInput(_) => ""
-    Key(_) => ""
+    _ => ""
   }
 }
 
@@ -53,80 +67,21 @@ pub fn text_of[Event](page: Html[Event]) -> String {
   }
 }
 
-/// The event of a click on the first button with the text `label`, as a test that
-/// presses it would see it. `None` if there is no such button, or it is disabled.
-pub fn click[Event](page: Html[Event], label: String) -> Option[Event] {
-  match page {
-    Text(_) => None
-    Element { name, attributes, children } => {
-      let is_on = !attributes.any(fn(attribute) match attribute {
-        Flag { name: "disabled", is_on } => is_on
-        _ => false
-      })
-      let event = attributes.find_map(fn(attribute) match attribute {
-        OnClick(event) => Some(event)
-        _ => None
-      })
-      match event {
-        Some(event) if name == "button" && text_of(page) == label && is_on => Some(event)
-        _ => children.find_map(fn(child) click(child, label))
-      }
-    }
-  }
-}
-
-/// The event of typing `content` into the first field with the class `name`.
-pub fn type_into[Event](page: Html[Event], name: String, content: String) -> Option[Event] {
-  match page {
-    Text(_) => None
-    Element { name: _, attributes, children } => {
-      let is_named = attributes.any(fn(attribute) match attribute {
-        Property { name: "class", value } => value.split(" ").contains(name)
-        _ => false
-      })
-      let event = attributes.find_map(fn(attribute) match attribute {
-        OnInput(event) => Some(event(content))
-        _ => None
-      })
-      match event {
-        Some(event) if is_named => Some(event)
-        _ => children.find_map(fn(child) type_into(child, name, content))
-      }
-    }
-  }
-}
-
-test "a page is written as HTML, and its buttons and fields give their events" {
-  let field = fn(content: String) "typed ${content}"
+test "a page is written as HTML, without its events" {
   let page: Html[String] = Element {
     name: "div",
     attributes: [Property { name: "class", value: "form" }],
     children: [
       Element { name: "p", attributes: [], children: [Text("a < b & \"c\"")] },
       Element {
-        name: "input",
-        attributes: [Property { name: "class", value: "title wide" }, OnInput(field)],
-        children: [],
-      },
-      Element {
         name: "button",
         attributes: [OnClick("off"), Flag { name: "disabled", is_on: true }],
-        children: [Text("Add")],
-      },
-      Element {
-        name: "button",
-        attributes: [OnClick("add"), Flag { name: "disabled", is_on: false }],
         children: [Text("Add")],
       },
     ],
   }
   assert(
     render(page)
-      == "<div class=\"form\"><p>a &lt; b &amp; &quot;c&quot;</p><input class=\"title wide\"></input><button disabled>Add</button><button>Add</button></div>",
+      == "<div class=\"form\"><p>a &lt; b &amp; &quot;c&quot;</p><button disabled>Add</button></div>",
   )
-  assert(click(page, "Add") == Some("add"))
-  assert(click(page, "Remove") == None)
-  assert(type_into(page, "title", "x") == Some("typed x"))
-  assert(type_into(page, "wide", "y") == Some("typed y"))
-  assert(type_into(page, "other", "x") == None)
 }

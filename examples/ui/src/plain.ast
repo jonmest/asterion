@@ -56,7 +56,6 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
           Long => "textarea"
         }
         page.element(tag) {
-          page.class(intent.name_of(label))
           page.attribute("name", intent.name_of(label))
           if let Secret = size { page.attribute("type", "password") }
           page.value(value)
@@ -64,12 +63,29 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
         }
       }
     }
-    Action { label, kind, on_press } => page.button {
-      if kind != Plain { page.class(kind_class(kind)) }
-      match on_press {
-        Some(event) => page.on_click(event)
-        None => page.disabled()
+    Check { label, is_on, on_change } => page.label {
+      page.class("check")
+      page.input {
+        page.attribute("type", "checkbox")
+        page.attribute("name", intent.name_of(label))
+        if is_on { page.checked() }
+        page.on_check(on_change)
       }
+      page.span { page.text(label) }
+    }
+    Choice { label, value, all, on_change } => page.label {
+      page.class("field")
+      page.span { page.text(label) }
+      page.element("select") {
+        page.attribute("name", intent.name_of(label))
+        page.value(value)
+        page.on_input(on_change)
+        intent.options(value, all)
+      }
+    }
+    Action { label, kind, press, ready } => page.button {
+      if kind != Plain { page.class(kind_class(kind)) }
+      intent.pressed(press, ready)
       page.text(label)
     }
     Line(content) => page.p { page.text(content) }

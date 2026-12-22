@@ -53,6 +53,11 @@ fn read(text: String) -> Array[Answered]
 What the runner of `ui/screen` needs of the browser: showing elements, hearing what people do,
 sending the requests of the page, and keeping its streams open.
 
+```ml
+/// What the tasks of a page use besides waiting.
+pub effect Runs = IO, Http, Clock, Random
+```
+
 ## `ui/compact`
 A compact design for `Ui`, to show that a view in words of intent can change its look without
 a change of its own: the labels are inside the fields, a section is a `fieldset`, a list is
@@ -96,110 +101,10 @@ fn counter() -> Unit does View {
 /// What a component can do while it is drawn: say what is on the page, keep state, and load data.
 pub effect View = Ui[Event], Page[Event], Parts, State
 
-/// What the code of an event can do: read and change state, call a service and wait for it, and go
-/// to another address of the page.
-pub effect Action = Changes, State
-
-/// What people do with the page, as the elements of a draw hold it. A component makes them with
-/// `button`, `field`, `on_input`, and `link`; the runner makes the others.
-pub type Event =
-  /// Runs `run`. With `Once`, a second event with the same key does nothing while the first runs.
-  | Act { key: String, overlap: Overlap, run: fn() -> Unit does Action }
-  /// Goes to an address of the page, as a link does.
-  | Go(String)
-  /// The browser went to another address, with its buttons for back and forward.
-  | Back
-  /// The page heard something on the stream with this key.
-  | Streamed { stream: String, heard: Heard[Versioned[Json]] }
-  /// Listens to the stream with this key again, after a pause.
-  | ListenAgain(String)
-
-/// What happens when an event comes while the code of an earlier one with the same key runs.
-pub type Overlap =
-  /// Both run, as two keys that are typed.
-  | Beside
-  /// The second does nothing, as a second click on Add while the note is sent.
-  | Once
-  deriving (Eq, Debug)
-
-/// What only a draw can do: mark where a part with a key starts and ends, find the place of a
-/// state, and say which data the page wants.
-pub effect Parts {
-  /// Starts the part with `key` inside the one that is drawn.
-  fn enter(key: String) -> Unit
-  /// Ends the part that was entered last.
-  fn leave() -> Unit
-  /// The place of the state or load that the code at `at` makes in the part that is drawn.
-  fn place(at: String) -> String
-  /// The part that is drawn, as its path from the page, such as `/` or `/3`.
-  fn here() -> String
-  /// Asks for a load. The runner starts it when the request or the round of the place changed.
-  fn want(wanted: Wanted) -> Unit
-  /// Whether the code of the event with this key runs now.
-  fn running(key: String) -> Bool
-}
-
-/// What a draw and the code of an event can both read.
-pub effect State {
-  /// The value of the state at `place`, or `None` while it has its first value.
-  fn read(place: String) -> Option[Json]
-  /// What was loaded for the place, or `None` before anything was asked.
-  fn slot(place: String) -> Option[Slot]
-  /// Whether the page hears the stream with this key.
-  fn updates(stream: String) -> Updates
-}
-
-/// What only the code of an event can do.
-pub effect Changes {
-  /// Makes the state at `place` what `next` gives for its value now (`None` while it has its first
-  /// value). `named` is the change that was sent to a state with named changes (`state_with`).
-  fn change(place: String, next: kept fn(Option[Json]) -> Json, named: Option[Json]) -> Unit
-  /// Loads the data of `place` again.
-  fn reload(place: String) -> Unit
-  /// Sends `request`, and waits for its response.
-  fn send(request: Request) -> Result[Response, HttpError]
-  /// Goes to `address`, as a link does.
-  fn go(address: String) -> Unit
-}
-
-/// A load that a component wants: the request, how its answer is read, and the stream whose changes
-/// it follows.
-pub type Wanted = {
-  place: String,
-  request: Request,
-  read: fn(Result[Response, HttpError]) -> Result[Got, CallProblem],
-  follows: Option[Follow],
-}
-
-/// A value that was loaded, with the version of the service that made it, if it has one.
-pub type Got = { value: Json, version: Option[u64] } deriving (Eq, Debug)
-
-/// The stream whose changes a load follows, and how a change is applied to the value: `None` means
-/// that only a new load can say what the value is now.
-pub type Follow = { stream: Stream, apply: fn(Json, Json) -> Option[Json] }
-
-/// A stream of changes: the request that opens it, and how what is heard on it is read.
-pub type Stream = { request: Request, heard: fn(remote.Event) -> Heard[Versioned[Json]] }
-
-/// What the page knows of a load: what it asked last, what came, and the versions of the stream.
-pub type Slot = {
-  /// The request and the round of the answer that is shown, or of the load that failed.
-  asked: String,
-  /// Goes up by one for each `reload`, so that the same request is sent again.
-  round: i32,
-  value: Option[Json],
-  problem: Option[CallProblem],
-  versions: remote.Live[Json],
-} deriving (Eq, Debug)
-
-/// Whether the page hears the changes of a stream.
-pub type Updates =
-  | Listening
-  /// The stream ended (`None`) or broke, and the page listens again in a moment.
-  | Paused(Option[CallProblem])
-  /// The page does not listen any more, as when it is older than the service.
-  | Stopped(CallProblem)
-  deriving (Eq, Debug)
+/// What the code of an event can do: read and change state, call a service and wait for it, go to
+/// another address of the page, wait for a time, and ask for the time and for random numbers.
+/// Nothing else is in it, so that a test can answer all of it.
+pub effect Action = Changes, State, Async, Clock, Random
 
 /// State that a component keeps between draws. Read it with `now`, in a draw and in the code of an
 /// event alike: there it is the value at that moment, also after a wait.
@@ -227,15 +132,11 @@ pub type Exchange[T, X, R] = fn(
   kept fn(Result[T, Problem[X]]) -> Result[T, Problem[X]],
 ) -> (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]])
 
-/// A stream of changes that the page listens to: the request that opens it, and how what is heard
-/// on it is read.
-pub type Listen[C] = { request: Request, heard: fn(remote.Event) -> Heard[C] }
-
-/// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
-pub type Listening[C, R] = fn(
-  kept fn() -> remote.Stream[C] does R,
-  kept fn(Heard[C]) -> Heard[C],
-) -> (Request, fn(remote.Event) -> Heard[C])
+/// What only the inside of a `form` can do.
+pub effect Form {
+  /// The key of the code that the form runs.
+  fn key() -> String
+}
 ```
 
 ```ml
@@ -247,6 +148,18 @@ pub type Listening[C, R] = fn(
 /// `keyed`. A state that a draw does not make is gone, and comes back with `first`.
 fn state[T: Encode + Decode](first: T, at: String = caller) -> Cell[T] does Parts
 
+/// A state that is kept in the address of the page, as `?name=value`, so that it is there after a
+/// reload and for whoever gets the link: `let show = query("show", All)`. While it has its first
+/// value, the address does not name it. A change of it makes no new entry in the history of the
+/// browser; `go` and `link` do. The same name is the same state everywhere on the page.
+fn query[T: Encode](name: String, first: T) -> Cell[T] does Parts
+
+/// A state that the browser keeps for the next visit, and for the other tabs with a page of the same
+/// server: `let me = stored("me", "")`. The same name is the same state everywhere on the page. A
+/// service that writes the first page does not have it, so there it has its first value. A browser
+/// may keep nothing, as when a person forbids it; the state is then as one of `state`.
+fn stored[T: Encode](name: String, first: T) -> Cell[T] does Parts
+
 /// The value of the state now.
 fn now[T: Decode](cell: Cell[T]) -> T does State
 
@@ -256,6 +169,11 @@ fn set[T: Encode](cell: Cell[T], value: T) -> Unit does Changes
 /// Makes the state what `next` gives for its value at this moment, in one step, so that no other
 /// change comes between reading and writing it.
 fn change[T: Encode + Decode](cell: Cell[T], next: kept fn(T) -> T) -> Unit does Changes
+
+/// The value of `cell`, for which the session has `json`. What comes from outside of the page, from
+/// the address or from an earlier visit, may not have the type of the state, which then has its
+/// first value.
+fn held[T: Decode](cell: Cell[T], json: Option[Json]) -> T
 
 /// The value that `json` holds, which `state` wrote, so that it has the type of the state. A place
 /// whose value has another type is a mistake of the library, not of the page.
@@ -286,24 +204,41 @@ fn ask[T, X, R](
 /// Sends `call` and waits for it, as `ask` does with a call that is made by hand.
 fn wait_for[T, X](call: Call[T, X]) -> Result[T, Problem[X]] does Changes
 
-/// The stream of an operation of an API that gives one: `listen(Notes.listen) { Notes.changes() }`.
-fn listen[C, R](
-  listening: Listening[C, R],
-  body: kept fn() -> remote.Stream[C] does R,
-) -> Listen[C]
-
 /// Goes to `address` of the page, from the code of an event.
 fn go(address: String) -> Unit does Changes
 
+/// Puts the focus on the field or the button `label`, from the code of an event, once the page
+/// shows it: `is_editing.set(true)` and then `focus("Title")`. If several have this label, it is the
+/// one nearest to what has the focus now.
+fn focus(label: String) -> Unit does Changes
+
+/// Runs `run` beside the code of this event, which goes on at once. So a button is not busy while a
+/// message waits to go away: `start { Async.sleep(Duration.seconds(3))  message.set("") }`.
+fn start(run: kept fn() -> Unit does Action) -> Unit does Changes
+
 /// A button that runs `run` when it is pressed. While that code runs, as while it waits for a
-/// service, the button cannot be pressed, and a second press does nothing. With `disabled`, it
-/// cannot be pressed either.
+/// service, a second press does nothing, and the button keeps the focus. With `disabled`, it cannot
+/// be pressed.
 fn button(
   label: String,
   kind: Kind = Main,
   disabled: Bool = false,
   run: kept fn() -> Unit does Action,
 ) -> Unit does View
+
+/// Fields that are sent together: `form(add) { field(...)  submit("Add") }` runs `add` when a person
+/// presses the button of `submit`, or Enter in a field for one line. While that code runs, sending
+/// the form again does nothing. The page is not loaded again. `at` is where the call is written,
+/// which the compiler fills in.
+fn form[E](
+  run: kept fn() -> Unit does Action,
+  at: String = caller,
+  body: fn() -> Unit does (Form, Ui[Event], Page[Event], Parts, State, E),
+) -> Unit does View, E
+
+/// The button that sends the `form` around it. While the code of the form runs, it is as a `button`
+/// whose code runs. With `disabled`, the form cannot be sent, also not with Enter.
+fn submit(label: String, kind: Kind = Main, disabled: Bool = false) -> Unit does View, Form
 
 /// A field for one line of text with `value`, and the code that runs for each change of its text.
 fn field(
@@ -326,9 +261,43 @@ fn secret_field(
   changed: kept fn(String) -> Unit does Action,
 ) -> Unit does View
 
+/// A box that is ticked while `is_on`, and the code that runs when a person ticks it or takes the
+/// tick away: `checkbox("Done", done.now(), fn(is_done) done.set(is_done))`. The box always shows
+/// `is_on`, so a change that `changed` does not take over is gone at once.
+fn checkbox(
+  label: String,
+  is_on: Bool,
+  changed: kept fn(Bool) -> Unit does Action,
+) -> Unit does View
+
+/// A list of `all` in which `value` is chosen, and the code that runs when a person chooses another
+/// one: `choice("Stage", stage.now(), [Planned, Active], fn(next) stage.set(next))`. Each value is
+/// shown as its `Display` text, and no two of them have the same one.
+fn choice[T: Eq + Display](
+  label: String,
+  value: T,
+  all: Array[T],
+  changed: kept fn(T) -> Unit does Action,
+) -> Unit does View
+
 /// The code that runs for each change of the text of the element that is open, such as a search
 /// box made of elements of `Page`.
 fn on_input(changed: kept fn(String) -> Unit does Action) -> Unit does View
+
+/// The code that runs when a person clicks the element that is open.
+fn on_click(run: kept fn() -> Unit does Action) -> Unit does View
+
+/// The code that runs when a person presses `key` while the focus is inside the element around it, or
+/// nowhere: `on_key("Escape") { is_editing.set(false) }`. A key has the name that browsers give it,
+/// such as `Enter`, `Escape`, `ArrowDown`, `F2`, or `k`, with `Control+`, `Alt+`, `Shift+`, and
+/// `Meta+` before it for those that are held, in this order: `Control+Enter`, `Control+k`. Of
+/// several elements with the same key, the innermost one runs its code. A letter that a person types
+/// into a field is only text.
+fn on_key(key: String, run: kept fn() -> Unit does Action) -> Unit does View
+
+/// The code that runs when the focus leaves the element around it, as when a person goes on to a
+/// field outside of it.
+fn on_leave(run: kept fn() -> Unit does Action) -> Unit does View
 
 /// A link to `address` of the page. The page goes there without loading again, and the browser's
 /// back button comes back.
@@ -345,6 +314,19 @@ which the service made them, with the versions of `std/remote`. A server draws t
 with what it loaded, and the page starts from the same answers without loading again.
 
 ```ml
+/// A stream of changes that the page listens to: the request that opens it, and how what is heard
+/// on it is read.
+pub type Listen[C] = { request: Request, heard: fn(remote.Event) -> Heard[C] }
+
+/// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
+pub type Listening[C, R] = fn(
+  kept fn() -> remote.Stream[C] does R,
+  kept fn(Heard[C]) -> Heard[C],
+) -> (Request, fn(remote.Event) -> Heard[C])
+
+/// Whether the page hears the changes of a stream (`updates`).
+pub type Updates = parts.Updates
+
 /// Data that a component loads, read with `now`.
 pub type Data[T] = { place: String }
 
@@ -359,6 +341,12 @@ pub type Load[T] =
 ```
 
 ```ml
+/// The stream of an operation of an API that gives one: `listen(Notes.listen) { Notes.changes() }`.
+fn listen[C, R](
+  listening: Listening[C, R],
+  body: kept fn() -> remote.Stream[C] does R,
+) -> Listen[C]
+
 /// The data that `body` asks the service of `exchange` for, as `load(Notes.exchange) {
 /// Notes.stats() }`, loaded when the component appears and whenever the request changes. Like a
 /// state, it is found by where `load` is called (`at`).
@@ -393,13 +381,106 @@ fn stream[C: Encode](changes: Listen[Versioned[C]]) -> Stream
 fn now[T: Decode](data: Data[T]) -> Load[T] does State
 
 /// Loads the data again, from the code of an event, as after the service was down.
-fn reload[T](data: Data[T]) -> Unit does components.Changes
+fn reload[T](data: Data[T]) -> Unit does Changes
 
 /// Whether the page hears the changes of `changes` now.
 fn updates[C](changes: Listen[C]) -> Updates does State
 
 /// The key of a request: what tells two loads or two streams apart.
 fn key_of(request: Request) -> String
+```
+
+## `ui/find`
+Where things are on a page, as a person finds them: a field by its label, and a button by its
+text. `ui/visit` uses this in tests, and `page.js` finds a field in the same way.
+
+```ml
+/// An element of a page, and where it is.
+pub type Spot[Event] = {
+  node: Html[Event],
+  /// The elements around it, the outermost first, and it itself as the last one.
+  within: Array[Html[Event]],
+  /// Which child leads to it from each of the elements around it.
+  path: Array[usize],
+}
+
+/// What a person can do with an element.
+pub type Use =
+  /// Type text into it.
+  | Typed
+  /// Tick it, or take the tick away.
+  | Ticked
+  /// Choose one of its options.
+  | Chosen
+  /// Press it.
+  | Pressed
+  /// Follow it to another address.
+  | Followed
+  deriving (Eq, Debug)
+```
+
+```ml
+/// How many elements are around both `one` and `other`.
+fn shared[Event](one: Spot[Event], other: Spot[Event]) -> usize
+
+/// Every element of the page, in the order of its text.
+fn all[Event](page: Html[Event]) -> Array[Spot[Event]]
+
+fn attributes[Event](node: Html[Event]) -> Array[Attribute[Event]]
+
+/// The value of the attribute `name`.
+fn value_of[Event](node: Html[Event], name: String) -> Option[String]
+
+/// Whether the attribute `name`, which has no value, is there.
+fn has_flag[Event](node: Html[Event], name: String) -> Bool
+
+/// Whether a person cannot use it now, because it is turned off or its code still runs.
+fn is_off[Event](node: Html[Event]) -> Bool
+
+/// The event of a click on the element itself.
+fn click_of[Event](node: Html[Event]) -> Option[Event]
+
+/// What a person can do with the element, or `None` if it is only there to be read.
+fn use_of[Event](node: Html[Event]) -> Option[Use]
+
+/// The elements that people can use in one of the ways `uses`.
+fn usable[Event](spots: Array[Spot[Event]], uses: Array[Use]) -> Array[Spot[Event]]
+
+/// The elements among `some` that are called `name`, those with a better kind of name first.
+/// `spots` is the whole page, which has their labels.
+fn called[Event](
+  spots: Array[Spot[Event]],
+  some: Array[Spot[Event]],
+  name: String,
+) -> Array[Spot[Event]]
+
+/// The best name of each of `some`, for a message.
+fn best_names[Event](spots: Array[Spot[Event]], some: Array[Spot[Event]]) -> Array[String]
+
+/// The key of the innermost element around `spot` that has one, such as the row of a note.
+fn row_of[Event](spot: Spot[Event]) -> Option[String]
+
+/// The key of an element (`page.key`).
+fn key_of[Event](node: Html[Event]) -> Option[String]
+
+/// The events of a press on a button, or a click on an element that hears one.
+fn press_events[Event](spot: Spot[Event]) -> Array[Event]
+
+/// The events of a click on a button or a box to tick.
+fn click_events[Event](spot: Spot[Event]) -> Array[Event]
+
+/// The events of a field that gets the text `content`.
+fn input_events[Event](spot: Spot[Event], content: String) -> Array[Event]
+
+/// Whether `spot` is a field for one line, in which Enter sends the form around it.
+fn is_line[Event](spot: Spot[Event]) -> Bool
+
+/// What Enter does in a field of a form: a press on the first button that sends the form, as in a
+/// browser, or without one, only the event of the form.
+fn sent_by_enter[Event](spot: Spot[Event]) -> Array[Event]
+
+/// Whether a form that hears that it is sent is around `spot`.
+fn is_in_form[Event](spot: Spot[Event]) -> Bool
 ```
 
 ## `ui/flow`
@@ -425,37 +506,45 @@ pub effect Flow[S] {
   fn decide[T](change: kept fn(S) -> (S, T)) -> T
   /// Sends `request`, and waits for its response.
   fn send(request: Request) -> Result[Response, HttpError]
+  /// Runs `body` as a flow of its own beside this one, which goes on at once.
+  fn start(body: kept Story[S]) -> Unit
 }
 
-/// Where a flow is, for a test: the state, and the request that the flow waits for, or `None`
-/// when it ended.
-pub type Point[S] = { state: S, waiting: Option[Request] }
+/// The code of a flow. It may also wait for a time, and ask for the time and for random numbers.
+pub type Story[S] = fn() -> Unit does (Flow[S], Async, Clock, Random)
+
+/// The state after a flow, and the flows that it started, which did not run yet.
+pub type Done[S] = { state: S, started: Array[Story[S]] }
+
+/// Where a flow is, for a test: the state, the request that the flow waits for, or `None` when it
+/// ended, and the flows that it started, which did not run yet.
+pub type Point[S] = { state: S, waiting: Option[Request], started: Array[Story[S]] }
 ```
 
 ```ml
 /// Makes the state what `change` gives for the state as it is now.
 fn change[S](change: kept fn(S) -> S) -> Unit does Flow[S]
 
-/// The state after `body` ran to its end, with its requests sent with `Http`.
-fn finished[S](state: S, body: fn() -> Unit does Flow[S]) -> S does Http
+/// Runs `body` from `state` to its end, with its requests sent with `Http`.
+fn finished[S](state: S, body: Story[S]) -> Done[S] does Http, Async, Clock, Random
 
 /// Runs `body` from `state`, with `answers` as the responses to its requests, one after another,
 /// until it waits for one more or ends. So a test sees the state between a click and the answer,
 /// and the next request. The flow starts from the beginning for each call: it is a value.
 fn answered[S](
   state: S,
-  body: fn() -> Unit does Flow[S],
+  body: Story[S],
   answers: Array[Result[Response, HttpError]],
-) -> Point[S]
+) -> Point[S] does Async, Clock, Random
 
 /// `answered`, where `meanwhile` changes the state just before the last answer comes, as another
 /// event would while the flow waits.
 fn answered_while[S](
   state: S,
-  body: fn() -> Unit does Flow[S],
+  body: Story[S],
   answers: Array[Result[Response, HttpError]],
   meanwhile: fn(S) -> S,
-) -> Point[S]
+) -> Point[S] does Async, Clock, Random
 ```
 
 ## `ui/html`
@@ -476,25 +565,29 @@ pub type Attribute[Event] =
   | OnClick(Event)
   /// Gives the event for the new text of a field each time people change it.
   | OnInput(fn(String) -> Event)
+  /// Gives the event for a box that people tick (`true`) or take the tick from.
+  | OnCheck(fn(Bool) -> Event)
+  /// The event for a form that people send.
+  | OnSubmit(Event)
+  /// The event for a key that people press while the focus is inside of the element, or nowhere.
+  | OnKey { key: String, event: Event }
+  /// The event for the focus going from the inside of the element to something outside.
+  | OnLeave(Event)
   /// Which item of a list the element shows. It is not written into HTML; the page uses it to
   /// keep the element of the same item when the list changes.
   | Key(String)
 ```
 
 ```ml
+/// Whether HTML text has the attribute. The others are for the script of the page alone.
+fn is_written[Event](attribute: Attribute[Event]) -> Bool
+
 /// The page as HTML text, without what happens on a click or on typing. A test compares it, or
 /// looks for a part of it.
 fn render[Event](page: Html[Event]) -> String
 
 /// The text inside of a part of the page, without the elements.
 fn text_of[Event](page: Html[Event]) -> String
-
-/// The event of a click on the first button with the text `label`, as a test that
-/// presses it would see it. `None` if there is no such button, or it is disabled.
-fn click[Event](page: Html[Event], label: String) -> Option[Event]
-
-/// The event of typing `content` into the first field with the class `name`.
-fn type_into[Event](page: Html[Event], name: String, content: String) -> Option[Event]
 ```
 
 ## `ui/intent`
@@ -539,12 +632,33 @@ pub type Size =
   /// One line that nobody can read over a shoulder, as a password.
   | Secret
 
+/// What a press on an action does.
+pub type Press[Event] =
+  /// Gives the event.
+  | Gives(Event)
+  /// Sends the form around the action.
+  | Sends
+  deriving (Eq, Debug)
+
+/// Whether people can press an action now.
+pub type Ready =
+  | Ready
+  /// The code of the last press still runs, so another one does nothing. The action keeps the focus.
+  | Busy
+  /// It cannot be used now.
+  | Off
+  deriving (Eq, Debug)
+
 /// A part without parts inside.
 pub type Piece[Event] =
   /// A field for text. `on_change` gives the event for the new text.
   | Field { label: String, value: String, size: Size, on_change: fn(String) -> Event }
-  /// A button. Without an event it is there but cannot be used now, as while a form is sent.
-  | Action { label: String, kind: Kind, on_press: Option[Event] }
+  /// A box that is ticked or not. `on_change` gives the event for the new state.
+  | Check { label: String, is_on: Bool, on_change: fn(Bool) -> Event }
+  /// A list of texts in which `value` is chosen. `on_change` gives the event for another one.
+  | Choice { label: String, value: String, all: Array[String], on_change: fn(String) -> Event }
+  /// A button.
+  | Action { label: String, kind: Kind, press: Press[Event], ready: Ready }
   /// A line of ordinary text.
   | Line(String)
   /// What the screen is doing or why it is empty, such as "Loading notes...".
@@ -607,11 +721,28 @@ fn secret_field[Event](
   on_change: kept fn(String) -> Event,
 ) -> Unit does Ui[Event]
 
-/// A button that people can press, which gives `on_press`.
-fn action[Event](label: String, kind: Kind, on_press: Event) -> Unit does Ui[Event]
+/// A box that is ticked while `is_on`, with its label and change event.
+fn checkbox[Event](
+  label: String,
+  is_on: Bool,
+  on_change: kept fn(Bool) -> Event,
+) -> Unit does Ui[Event]
 
-/// An action that is there but cannot be used now.
-fn waiting[Event](label: String, kind: Kind) -> Unit does Ui[Event]
+/// A list of the texts `all` in which `value` is chosen, with its label and change event.
+fn choice[Event](
+  label: String,
+  value: String,
+  all: Array[String],
+  on_change: kept fn(String) -> Event,
+) -> Unit does Ui[Event]
+
+/// A button with its label, what a press on it does, and whether people can press it now.
+fn action[Event](
+  label: String,
+  kind: Kind,
+  press: Press[Event],
+  ready: Ready,
+) -> Unit does Ui[Event]
 
 /// A line of ordinary text.
 fn line[Event](content: String) -> Unit does Ui[Event]
@@ -622,9 +753,27 @@ fn state[Event](content: String) -> Unit does Ui[Event]
 /// Something that went wrong, for people to read.
 fn problem[Event](message: String) -> Unit does Ui[Event]
 
-/// The name of a field with `label`, for its attribute `name` and for tests: `"New title"` gives
-/// `"new-title"`.
+/// What a design says about a button, whatever it looks like: what a press on it does, and what a
+/// browser and a screen reader know of it. A busy button is not `disabled`, because a browser takes
+/// the focus from a button that is.
+fn pressed[Event](press: Press[Event], ready: Ready) -> Unit does Page[Event]
+
+/// The options of a choice as elements of a `select`, with the chosen one marked.
+fn options[Event](value: String, all: Array[String]) -> Unit does Page[Event]
+
+/// The name of a field with `label`, for its attribute `name`: `"New title"` gives `"new-title"`.
 fn name_of(label: String) -> String
+```
+
+## `ui/keys`
+The names of keys, as browsers give them (`KeyboardEvent.key`).
+
+```ml
+/// Why no key has `name`, or `None` if one does.
+fn mistake(name: String) -> Option[String]
+
+/// Whether the key writes a letter or a sign.
+fn is_letter(key: String) -> Bool
 ```
 
 ## `ui/markup`
@@ -718,7 +867,7 @@ fn add(is_adding: Bool) -> Unit does Page[Message] {
 
 The attributes of an element come before its first child. Every handler of this library stops
 with a panic at an attribute after a child, so that HTML text can be written while the view
-runs.
+runs. Events and keys are not in that text, so they stand anywhere in the element.
 
 ```ml
 /// What a view can say. Only these four operations exist: the words below are ordinary functions.
@@ -795,11 +944,33 @@ fn value[Event](text: String) -> Unit does Page[Event]
 /// Turns the element off. Where it is on, the view leaves this out: `if busy { disabled() }`.
 fn disabled[Event]() -> Unit does Page[Event]
 
+/// Ticks a box: an `input` with the type `checkbox`.
+fn checked[Event]() -> Unit does Page[Event]
+
+/// Chooses the `option` that is open, in the first page of a server. In the browser, the attribute
+/// `value` of the `select` says which one is chosen.
+fn selected[Event]() -> Unit does Page[Event]
+
 /// Gives the element that is open the event `event` for a click.
 fn on_click[Event](event: Event) -> Unit does Page[Event]
 
 /// Gives the event for the new text of a field each time people change it.
 fn on_input[Event](event: kept fn(String) -> Event) -> Unit does Page[Event]
+
+/// Gives the event for a box, an `input` with the type `checkbox`, that people tick or take the tick
+/// from. The attribute `checked` says whether it is ticked, and the page always shows that.
+fn on_check[Event](event: kept fn(Bool) -> Event) -> Unit does Page[Event]
+
+/// Gives a `form` the event for being sent: with a button inside of it, or with Enter in a field for
+/// one line. The browser does not load the page again.
+fn on_submit[Event](event: Event) -> Unit does Page[Event]
+
+/// Gives the element that is open the event for the key `name`, pressed while the focus is inside of
+/// it or nowhere. `on_key` of `ui/components` says how keys are named.
+fn on_key[Event](name: String, event: Event) -> Unit does Page[Event]
+
+/// Gives the element that is open the event for the focus going to something outside of it.
+fn on_leave[Event](event: Event) -> Unit does Page[Event]
 
 /// Says which item of a list this element shows, such as the id of a note. When the list changes,
 /// the page keeps the element of each key, with its focus and the text that people typed, and
@@ -811,6 +982,138 @@ fn is_void(name: String) -> Bool
 
 /// The text of the panic for an attribute that comes after a child of `element`.
 fn late(element: String) -> String
+```
+
+## `ui/parts`
+What a draw and the code of an event can do, as effects, and the values that they pass on. A page
+is written with the words of `ui/components` and `ui/data`, which use these; the runner in
+`ui/screen` and `ui/visit` handle them.
+
+```ml
+/// The code of an event, with the effects that `Action` of `ui/components` stands for.
+pub type Run = fn() -> Unit does (Changes, State, Async, Clock, Random)
+
+/// What people do with the page, as the elements of a draw hold it. A component makes them with
+/// `button`, `field`, `on_input`, and `link`; the runner makes the others.
+pub type Event =
+  /// Runs `run`. With `Once`, a second event with the same key does nothing while the first runs.
+  | Act { key: String, overlap: Overlap, run: Run }
+  /// Goes to an address of the page, as a link does.
+  | Go(String)
+  /// The browser went to another address, with its buttons for back and forward.
+  | Back
+  /// The page heard something on the stream with this key.
+  | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+  /// The browser keeps another text under this name, or none, as another tab changed it.
+  | Kept { name: String, text: Option[String] }
+  /// Listens to the stream with this key again, after a pause.
+  | ListenAgain(String)
+
+/// What happens when an event comes while the code of an earlier one with the same key runs.
+pub type Overlap =
+  /// Both run, as two keys that are typed.
+  | Beside
+  /// The second does nothing, as a second click on Add while the note is sent.
+  | Once
+  deriving (Eq, Debug)
+
+/// What only a draw can do: mark where a part with a key starts and ends, find the place of a
+/// state, and say which data the page wants.
+pub effect Parts {
+  /// Starts the part with `key` inside the one that is drawn.
+  fn enter(key: String) -> Unit
+  /// Ends the part that was entered last.
+  fn leave() -> Unit
+  /// The place of the state or load that the code at `at` makes in the part that is drawn.
+  fn place(at: String) -> String
+  /// The draw reads the state at `place`, which has a name of its own (`in_address`, `in_storage`),
+  /// and `first` as its first value.
+  fn name(place: String, first: Json) -> Unit
+  /// The part that is drawn, as its path from the page, such as `/` or `/3`.
+  fn here() -> String
+  /// Asks for a load. The runner starts it when the request or the round of the place changed.
+  fn want(wanted: Wanted) -> Unit
+  /// Whether the code of the event with this key runs now.
+  fn running(key: String) -> Bool
+}
+
+/// What a draw and the code of an event can both read.
+pub effect State {
+  /// The value of the state at `place`, or `None` while it has its first value.
+  fn read(place: String) -> Option[Json]
+  /// What was loaded for the place, or `None` before anything was asked.
+  fn slot(place: String) -> Option[Slot]
+  /// Whether the page hears the stream with this key.
+  fn updates(stream: String) -> Updates
+}
+
+/// What only the code of an event can do.
+pub effect Changes {
+  /// Makes the state at `place` what `next` gives for its value now (`None` while it has its first
+  /// value). `named` is the change that was sent to a state with named changes (`state_with`).
+  fn change(place: String, next: kept fn(Option[Json]) -> Json, named: Option[Json]) -> Unit
+  /// Loads the data of `place` again.
+  fn reload(place: String) -> Unit
+  /// Sends `request`, and waits for its response.
+  fn send(request: Request) -> Result[Response, HttpError]
+  /// Goes to `address`, as a link does.
+  fn go(address: String) -> Unit
+  /// Puts the focus on the field or the button `label`.
+  fn focus(label: String) -> Unit
+  /// Runs `run` beside the code that asks for it.
+  fn start(run: kept Run) -> Unit
+}
+
+/// A load that a component wants: the request, how its answer is read, and the stream whose changes
+/// it follows.
+pub type Wanted = {
+  place: String,
+  request: Request,
+  read: fn(Result[Response, HttpError]) -> Result[Got, CallProblem],
+  follows: Option[Follow],
+}
+
+/// A value that was loaded, with the version of the service that made it, if it has one.
+pub type Got = { value: Json, version: Option[u64] } deriving (Eq, Debug)
+
+/// The stream whose changes a load follows, and how a change is applied to the value: `None` means
+/// that only a new load can say what the value is now.
+pub type Follow = { stream: Stream, apply: fn(Json, Json) -> Option[Json] }
+
+/// A stream of changes: the request that opens it, and how what is heard on it is read.
+pub type Stream = { request: Request, heard: fn(remote.Event) -> Heard[Versioned[Json]] }
+
+/// What the page knows of a load: what it asked last, what came, and the versions of the stream.
+pub type Slot = {
+  /// The request and the round of the answer that is shown, or of the load that failed.
+  asked: String,
+  /// Goes up by one for each `reload`, so that the same request is sent again.
+  round: i32,
+  value: Option[Json],
+  problem: Option[CallProblem],
+  versions: remote.Live[Json],
+} deriving (Eq, Debug)
+
+/// Whether the page hears the changes of a stream.
+pub type Updates =
+  | Listening
+  /// The stream ended (`None`) or broke, and the page listens again in a moment.
+  | Paused(Option[CallProblem])
+  /// The page does not listen any more, as when it is older than the service.
+  | Stopped(CallProblem)
+  deriving (Eq, Debug)
+```
+
+```ml
+/// The place of the state that the address keeps as `name`.
+fn in_address(name: String) -> String
+
+/// The place of the state that the browser keeps as `name`.
+fn in_storage(name: String) -> String
+
+/// Whether what the state at `place` holds comes from outside of the page. The other places start
+/// with the path of a page.
+fn is_from_outside(place: String) -> Bool
 ```
 
 ## `ui/plain`
@@ -853,14 +1156,10 @@ fn lines(app: Routes, current: Session) -> Array[String]
 /// The code of an event as a flow of the session: each change and each read is a step of the
 /// loop, and a call waits for its answer in the task of the flow. With `Once`, the code does
 /// nothing while the code of the same key runs, and the session knows that it runs.
-fn as_flow(
-  key: String,
-  overlap: Overlap,
-  run: kept fn() -> Unit does Action,
-) -> fn() -> Unit does Flow[Session]
+fn as_flow(key: String, overlap: Overlap, run: kept Run) -> Story[Session]
 
 /// The flow that does a load and puts what came into the session.
-fn loading(pending: Pending) -> fn() -> Unit does Flow[Session]
+fn loading(pending: Pending) -> Story[Session]
 
 /// How many loads `settled` answers at most, so that a page whose loads never end cannot keep its
 /// first page from being written. The loads after them are left for the page.
@@ -950,11 +1249,15 @@ fn route_with[P](
   view: kept fn(P) -> Unit does View,
 ) -> Route
 
-/// The view of `address`, or a page that says that there is none. The query is not part of it.
+/// The view of `address`, or a page that says that there is none. Its query says nothing about
+/// that: `components.query` reads it.
 fn view_of(routes: Routes, address: String) -> fn() -> Unit does View
 
 /// Whether some page has `address`, so that a server knows which addresses are pages.
 fn has(routes: Routes, address: String) -> Bool
+
+/// The path of `address`, without its query.
+fn path_of(address: String) -> String
 ```
 
 ## `ui/screen`
@@ -973,7 +1276,7 @@ fn pause_ms() -> i32
 /// Shows the app of `app` in the page, at the address of the page. A page that a server wrote with
 /// `first_page` is taken over: the loads that the server did are answered from the page, and its
 /// elements stay.
-fn run(app: Routes) -> Unit does IO, Http, Async
+fn run(app: Routes) -> Unit does Runs, Async
 ```
 
 ## `ui/session`
@@ -988,8 +1291,10 @@ changes of a session, and the same changes on the same draws give the same sessi
 ```ml
 /// What the components of a page keep.
 pub type Session = {
-  /// The address of the page that is shown, such as `/notes/3`.
+  /// The address of the page that is shown with its query, such as `/notes/3?show=text`.
   address: String,
+  /// The texts that the browser keeps, by name.
+  stored: Map[String, String],
   /// The states that were changed, by place. A state that is not here has its first value.
   cells: Map[String, Json],
   /// What was loaded, by place.
@@ -998,6 +1303,8 @@ pub type Session = {
   streams: Map[String, Updates],
   /// The places of the states and loads that the last draw made.
   places: Array[String],
+  /// The first value of each state with a name of its own that the last draw read, by place.
+  named: Map[String, Json],
   /// The keys of the events whose code runs.
   running: Array[String],
   /// How the loads of the last draw apply the changes of their streams.
@@ -1016,6 +1323,8 @@ pub type Watch = { place: String, stream: String, apply: fn(Json, Json) -> Optio
 pub type Change =
   /// The state at `place` is now `value`. `named` is the change that was sent, for `state_with`.
   | Set { place: String, value: Json, named: Option[Json] }
+  /// The browser keeps another text as `name`, or none, because another tab changed it.
+  | Kept { name: String, text: Option[String] }
   /// The load at `place`, for the request and round `asked`, came.
   | Loaded { place: String, asked: String, got: Result[Got, CallProblem] }
   /// The load at the place is to be done again.
@@ -1026,6 +1335,8 @@ pub type Change =
   | ListenAgain(String)
   /// The page shows another address.
   | Went(String)
+  /// The focus is to go to the field or button with this label.
+  | Focused(String)
   /// The code of the event with this key started.
   | Began(String)
   /// The code of the event with this key ended.
@@ -1039,6 +1350,8 @@ pub type Drawing = {
   wanted: Array[Wanted],
   /// The places of the states and loads that the draw made, in their order.
   places: Array[String],
+  /// The first values of the states with a name of their own that the draw read, by place.
+  named: Map[String, Json],
 }
 
 /// A load that is to be done: what the components want, with the request and round it answers.
@@ -1056,6 +1369,12 @@ fn start(address: String) -> Session
 /// not make is dropped, as from the code of an event that ended after its row was deleted, and so
 /// is a load that the last draw does not want.
 fn applied(session: Session, change: Change) -> Session
+
+/// The value of the state at `place` in `session`, or `None` while it has its first value.
+fn value_at(session: Session, place: String) -> Option[Json]
+
+/// The name under which the browser keeps the state at `place`, if it does.
+fn name_in_storage(place: String) -> Option[String]
 
 /// Runs `body`, the components of the page, as one draw of `session`, with the page as the part
 /// `root`: every place is found from it.
@@ -1080,6 +1399,9 @@ fn paused(session: Session) -> Array[String]
 
 /// A change as a line for people, as a test prints the log.
 fn said(change: Change) -> String
+
+/// The places of the states and loads that a change is about.
+fn places_of(change: Change) -> Array[String]
 ```
 
 ## `ui/terminal`
@@ -1115,11 +1437,31 @@ a test answers them with a pretend service, as with `http.answered`. Nothing wai
 of an event and every load that the page wants run to their end before the call returns, and
 `halfway` stops the code of an event at a call that has no answer yet.
 
+A test has a clock and random numbers of its own (`Visit`): waiting takes no time, and every run
+does the same. The page knows what has the focus: the field that was typed into or the button
+that was pressed last, or what `focus` or the key `Tab` went to.
+
 The session keeps the log of its changes, which `changes` gives as lines.
 
 ```ml
 /// A page in a test: the app, the session, and what the page shows.
-pub type Visit = { app: Routes, current: Session, shown: Shown }
+pub type Visit = {
+  app: Routes,
+  current: Session,
+  shown: Shown,
+  /// What has the focus.
+  focus: Option[Focus],
+  /// The code that `start` began, which `later` runs.
+  started: Array[Story[Session]],
+  /// The time that the page sees: noon on the first of January 2026 at first, and later with
+  /// everything that waits. A test can set it.
+  time: Time,
+  /// What the next random numbers follow from.
+  seed: u64,
+}
+
+/// A field or a button that has the focus, by its label, and the key of the row that it is in.
+pub type Focus = { row: Option[String], label: String } deriving (Eq, Debug)
 
 /// Where the code of an event stopped: the page there, and the call that it waits for.
 pub type Halfway = { visit: Visit, waiting: Option[Request] }
@@ -1129,8 +1471,13 @@ pub type Halfway = { visit: Visit, waiting: Option[Request] }
 /// Runs `body` with `Http` for a page that calls no service: every request is a panic that names it.
 fn without_calls[T, E](body: fn() -> T does (Http, E)) -> T does E
 
-/// The page at `address` after its first draw and every load that it wants.
+/// The page at `address`, such as `/notes/3?show=text`, after its first draw and every load that it
+/// wants.
 fn open(app: Routes, address: String) -> Visit does Http
+
+/// `open` in a browser that keeps `kept` from an earlier visit: the name and the JSON of each state
+/// of `components.stored`.
+fn open_with(app: Routes, address: String, kept: Array[(String, String)]) -> Visit does Http
 
 /// The page as HTML text, without what happens on a click or on typing.
 fn written(visit: Visit) -> String
@@ -1141,21 +1488,43 @@ fn text(visit: Visit) -> String
 /// The page as lines of text, as a terminal shows it (`render.lines`).
 fn lines(visit: Visit) -> Array[String]
 
+/// The JSON of the state that the browser keeps as `name` (`components.stored`), or `None` while it
+/// has its first value.
+fn stored(visit: Visit, name: String) -> Option[String]
+
 /// Whether the page shows `content` somewhere in its text.
 fn shows(visit: Visit, content: String) -> Bool
 
-/// `visit` after a press on the first button `label` that can be pressed.
+/// `visit` after the code that `start` began ran to its end, as when time goes by.
+fn later(visit: Visit) -> Visit does Http
+
+/// The label of the field or the button that has the focus.
+fn focused(visit: Visit) -> Option[String]
+
+/// `visit` after a click on the button or the box to tick that is called `label`.
 fn click(visit: Visit, label: String) -> Visit does Http
 
-/// `visit` after a press on the button `label` inside the element with the key `key`, such as the
-/// row of one note.
+/// `click` for what is inside the element with the key `key`, such as the row of one note.
 fn click_in(visit: Visit, key: String, label: String) -> Visit does Http
 
-/// `visit` after `content` was typed into the field `label`, or the one with the class `label`.
+/// `visit` after `content` was typed into the field `label`, in place of what was in it. A field is
+/// found by the text of its `label`, or else by its `aria-label`, `placeholder`, or `name`.
 fn type_into(visit: Visit, label: String, content: String) -> Visit does Http
 
 /// `type_into` for the field inside the element with the key `key`.
 fn type_in(visit: Visit, key: String, label: String, content: String) -> Visit does Http
+
+/// `visit` after a person chose `option` in the choice `label`.
+fn choose(visit: Visit, label: String, option: String) -> Visit does Http
+
+/// `choose` for the choice inside the element with the key `key`.
+fn choose_in(visit: Visit, key: String, label: String, option: String) -> Visit does Http
+
+/// `visit` after a press on the key `key`, named as for `components.on_key`, where the focus is:
+/// `page.type_into("Title", "Tea").press("Enter")`. The code of `on_key` hears it, `Enter` in a
+/// field sends its form, `Enter` presses a button, and `Tab` goes to the next field or button. A key
+/// that nothing hears is a mistake of the test.
+fn press(visit: Visit, key: String) -> Visit does Http
 
 /// `visit` after a click on the link `label`.
 fn follow(visit: Visit, label: String) -> Visit does Http

@@ -6,16 +6,21 @@
 /// applies with pure functions and writes into the log of the session. So a test lists the
 /// changes of a session, and the same changes on the same draws give the same session.
 
+import std/http
 import std/json with Json
 import std/map with Map
 import std/remote with CallProblem, Heard, Versioned
-import components with Got, Parts, Slot, State, Stream, Updates, Wanted
+import parts with Got, Parts, Slot, State, Stream, Updates, Wanted
+import components
 import data
+import routes
 
 /// What the components of a page keep.
 pub type Session = {
-  /// The address of the page that is shown, such as `/notes/3`.
+  /// The address of the page that is shown with its query, such as `/notes/3?show=text`.
   address: String,
+  /// The texts that the browser keeps, by name.
+  stored: Map[String, String],
   /// The states that were changed, by place. A state that is not here has its first value.
   cells: Map[String, Json],
   /// What was loaded, by place.
@@ -24,6 +29,8 @@ pub type Session = {
   streams: Map[String, Updates],
   /// The places of the states and loads that the last draw made.
   places: Array[String],
+  /// The first value of each state with a name of its own that the last draw read, by place.
+  named: Map[String, Json],
   /// The keys of the events whose code runs.
   running: Array[String],
   /// How the loads of the last draw apply the changes of their streams.
@@ -42,6 +49,8 @@ pub type Watch = { place: String, stream: String, apply: fn(Json, Json) -> Optio
 pub type Change =
   /// The state at `place` is now `value`. `named` is the change that was sent, for `state_with`.
   | Set { place: String, value: Json, named: Option[Json] }
+  /// The browser keeps another text as `name`, or none, because another tab changed it.
+  | Kept { name: String, text: Option[String] }
   /// The load at `place`, for the request and round `asked`, came.
   | Loaded { place: String, asked: String, got: Result[Got, CallProblem] }
   /// The load at the place is to be done again.
@@ -52,6 +61,8 @@ pub type Change =
   | ListenAgain(String)
   /// The page shows another address.
   | Went(String)
+  /// The focus is to go to the field or button with this label.
+  | Focused(String)
   /// The code of the event with this key started.
   | Began(String)
   /// The code of the event with this key ended.
@@ -64,10 +75,12 @@ pub type Change =
 pub fn start(address: String) -> Session {
   Session {
     address,
+    stored: map.new(),
     cells: map.new(),
     slots: map.new(),
     streams: map.new(),
     places: [],
+    named: map.new(),
     running: [],
     follows: [],
     wanted: map.new(),
@@ -88,7 +101,9 @@ fn slot_of(session: Session, place: String) -> Slot {
 /// is a load that the last draw does not want.
 pub fn applied(session: Session, change: Change) -> Session {
   let is_dropped = match change {
-    Set { place, value: _, named: _ } => !session.places.contains(place)
+    Set { place, value: _, named: _ } => {
+      !session.places.contains(place) && !session.named.get(place).is_some()
+    }
     Loaded { place, asked, got: _ } => session.wanted.get(place) != Some(asked)
     _ => false
   }
@@ -99,7 +114,9 @@ pub fn applied(session: Session, change: Change) -> Session {
 
 fn apply(session: Session, change: Change) -> Session {
   match change {
-    Set { place, value, named: _ } => { session with cells: session.cells.insert(place, value) }
+    Set { place, value, named: _ } => with_value(session, place, value)
+    Kept { name, text: Some(text) } => { session with stored: session.stored.insert(name, text) }
+    Kept { name, text: None } => { session with stored: session.stored.remove(name) }
     Loaded { place, asked, got } => {
       let slot = loaded(session, place, { slot_of(session, place) with asked }, got)
       { session with slots: session.slots.insert(place, slot) }
@@ -111,10 +128,90 @@ fn apply(session: Session, change: Change) -> Session {
     }
     Streamed { stream, heard } => heard_on(session, stream, heard)
     ListenAgain(stream) => { session with streams: session.streams.remove(stream) }
-    Went(address) => { session with address }
+    Went(address) => { session with address: gone_to(session.address, address) }
+    Focused(_) => session
     Began(key) => { session with running: session.running.push(key) }
     Finished(key) => { session with running: session.running.filter(fn(other) other != key) }
     Forgot(places) => forgot(session, places)
+  }
+}
+
+/// The address that a link to `address` leads to from the page at `from`: `?show=all` is the same page
+/// with another query.
+fn gone_to(from: String, address: String) -> String {
+  if address.starts_with("?") { "${routes.path_of(from)}${address}" } else { address }
+}
+
+/// The value of the state at `place` in `session`, or `None` while it has its first value.
+pub fn value_at(session: Session, place: String) -> Option[Json] {
+  match place_of(place) {
+    InPage => session.cells.get(place)
+    InAddress(name) => {
+      let found = query_of(session.address).find(fn(pair) pair.0 == name)
+      found.map(fn(pair) Text(pair.1))
+    }
+    InStorage(name) => session.stored.get(name).and_then(fn(text) (try Json.parse(text)).ok())
+  }
+}
+
+/// `session` with `value` as the value of the state at `place`. Outside of the page, the first value
+/// of a state is not kept, so that the address says only what differs from it.
+fn with_value(session: Session, place: String, value: Json) -> Session {
+  let kept = Some(value).filter(fn(value) session.named.get(place) != Some(value))
+  match (place_of(place), kept) {
+    (InPage, _) => { session with cells: session.cells.insert(place, value) }
+    (InAddress(name), kept) => {
+      let others = query_of(session.address).filter(fn(pair) pair.0 != name)
+      let all = match kept {
+        Some(value) => others.push((name, text_of(value)))
+        None => others
+      }
+      let query = if all.is_empty() { "" } else { "?${http.encode_query(all)}" }
+      { session with address: "${routes.path_of(session.address)}${query}" }
+    }
+    (InStorage(name), Some(value)) => {
+      { session with stored: session.stored.insert(name, json.to_text(value)) }
+    }
+    (InStorage(name), None) => { session with stored: session.stored.remove(name) }
+  }
+}
+
+/// Where the value of a state is.
+type Place =
+  | InPage
+  | InAddress(String)
+  | InStorage(String)
+
+fn place_of(place: String) -> Place {
+  match (place.strip_prefix(parts.in_address("")), place.strip_prefix(parts.in_storage(""))) {
+    (Some(name), _) => InAddress(name)
+    (None, Some(name)) => InStorage(name)
+    (None, None) => InPage
+  }
+}
+
+/// The name under which the browser keeps the state at `place`, if it does.
+pub fn name_in_storage(place: String) -> Option[String] {
+  match place_of(place) {
+    InStorage(name) => Some(name)
+    _ => None
+  }
+}
+
+fn query_of(address: String) -> Array[(String, String)] {
+  match address.split_once("?") {
+    Some((_, query)) => http.decode_query(query)
+    None => []
+  }
+}
+
+/// The text of a value in an address: a text and a variant without values as they are, and
+/// everything else as JSON. `components.held` reads it.
+fn text_of(value: Json) -> String {
+  match value {
+    Text(text) => text
+    Object([("type", Text(name))]) => name
+    _ => json.to_text(value)
   }
 }
 
@@ -220,6 +317,8 @@ pub type Drawing = {
   wanted: Array[Wanted],
   /// The places of the states and loads that the draw made, in their order.
   places: Array[String],
+  /// The first values of the states with a name of their own that the draw read, by place.
+  named: Map[String, Json],
 }
 
 /// Runs `body`, the components of the page, as one draw of `session`, with the page as the part
@@ -233,6 +332,7 @@ pub fn drawn[E](
   let mut parts = [root]
   let mut places: Array[String] = []
   let mut wanted: Array[Wanted] = []
+  let mut named: Map[String, Json] = map.new()
   let top = fn() -> String { path.last().unwrap_or(root) }
   handle body() {
     Parts.enter(key) => {
@@ -258,17 +358,24 @@ pub fn drawn[E](
       places = places.push(place)
       resume(place)
     }
+    Parts.name(place, first) => {
+      if named.get(place).unwrap_or(first) != first {
+        panic("the state `${place}` has two first values on this page; give it one, or two names")
+      }
+      named = named.insert(place, first)
+      resume(())
+    }
     Parts.here() => resume(top())
     Parts.want(load) => {
       wanted = wanted.push(load)
       resume(())
     }
     Parts.running(key) => resume(session.running.contains(key))
-    State.read(place) => resume(session.cells.get(place))
+    State.read(place) => resume(value_at(session, place))
     State.slot(place) => resume(session.slots.get(place))
     State.updates(stream) => resume(session.streams.get(stream).unwrap_or(Listening))
   }
-  Drawing { wanted, places }
+  Drawing { wanted, places, named }
 }
 
 /// `session` after `drawing`: the states and loads that the draw did not make are forgotten, and
@@ -279,7 +386,7 @@ pub fn redrawn(session: Session, drawing: Drawing) -> Session {
   let remaining = if gone.is_empty() { session } else { applied(session, Forgot(gone)) }
   let mut wanted: Map[String, String] = map.new()
   for load in drawing.wanted { wanted = wanted.insert(load.place, asked_of(remaining, load)) }
-  { remaining with places: drawing.places, follows, wanted }
+  { remaining with places: drawing.places, named: drawing.named, follows, wanted }
 }
 
 /// The request and round of `load` for its slot in `session`.
@@ -346,9 +453,31 @@ pub fn said(change: Change) -> String {
     Reload(place) => "reload ${place}"
     Streamed { stream, heard } => "heard on ${stream}: ${heard.debug()}"
     ListenAgain(stream) => "listen again to ${stream}"
+    Kept { name, text: Some(text) } => "another tab stored ${name} as ${text}"
+    Kept { name, text: None } => "another tab removed ${name}"
     Went(address) => "go to ${address}"
-    Began(key) => "start ${key}"
-    Finished(key) => "end ${key}"
+    Focused(label) => "focus ${label}"
+    Began(key) => "start ${short_key(key)}"
+    Finished(key) => "end ${short_key(key)}"
     Forgot(places) => "forget ${", ".join(places)}"
+  }
+}
+
+/// The key of an event without the place in the code that the key of a form ends with.
+fn short_key(key: String) -> String {
+  match key.split_once("/form@") {
+    Some((part, _)) => "${part}/form"
+    None => key
+  }
+}
+
+/// The places of the states and loads that a change is about.
+pub fn places_of(change: Change) -> Array[String] {
+  match change {
+    Set { place, value: _, named: _ } => [place]
+    Loaded { place, asked: _, got: _ } => [place]
+    Reload(place) => [place]
+    Forgot(places) => places
+    _ => []
   }
 }

@@ -30,9 +30,7 @@ fn written[Event](attribute: Attribute[Event]) -> String {
   match attribute {
     Property { name, value } => " ${name}=\"${escaped_value(value)}\""
     Flag { name, is_on } => if is_on { " ${name}" } else { "" }
-    OnClick(_) => ""
-    OnInput(_) => ""
-    Key(_) => ""
+    _ => ""
   }
 }
 
@@ -74,6 +72,7 @@ pub fn markup[Event, E](body: fn() -> Unit does (Page[Event], E)) -> String does
     Page.attribute(attribute) => {
       match top_of(stack) {
         None => panic("an attribute outside of every element")
+        Some(_) if !html.is_written(attribute) => ()
         Some(top) if top.is_started => panic(page.late(top.name))
         Some(top) => match attribute {
           Property { name: "value", value } if top.name == "textarea" => {

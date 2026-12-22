@@ -10,21 +10,22 @@ import ui/components with
   Action,
   Cell,
   Handler,
-  Listen,
   Run,
-  Updates,
   View,
   ask,
   button,
   field,
   keyed,
+  focus,
+  form,
   link,
-  listen,
   long_field,
   on_input,
-  state
+  on_key,
+  state,
+  submit
 import ui/intent
-import ui/data with Data, live
+import ui/data with Data, Listen, Updates, listen, live
 import ui/named with Named, state_with
 import ui/page
 import ui/routes with Routes, route, route_with
@@ -135,19 +136,23 @@ fn notes_part(list: Data[Array[NoteView]], searched: String, refresh: Run) -> Un
 
 /// The form for a new note. `on_added` gets the note once the service has it.
 fn note_form(on_added: Handler[NoteView]) -> Unit does View {
-  let form = state_with(draft.filled("", ""), draft.edited)
-  intent.section("New note") {
-    note_fields(form)
-    button("Add") {
-      if let Some(input) = checked(form) {
-        let added = ask(Notes.exchange) { Notes.add(input) }
-        if let Some(note) = taken(form, added) {
-          form.send(Cleared)
-          on_added(note)
-        }
+  let draft = state_with(draft.filled("", ""), draft.edited)
+  let add = fn() {
+    if let Some(input) = checked(draft) {
+      let added = ask(Notes.exchange) { Notes.add(input) }
+      if let Some(note) = taken(draft, added) {
+        draft.send(Cleared)
+        focus("Title")
+        on_added(note)
       }
     }
-    if let Some(message) = form.now().errors.other { intent.problem(message) }
+  }
+  intent.section("New note") {
+    form(add) {
+      note_fields(draft)
+      submit("Add")
+    }
+    if let Some(message) = draft.now().errors.other { intent.problem(message) }
   }
 }
 
@@ -215,7 +220,10 @@ fn note_row(note: NoteView, on_changed: Run) -> Unit does View {
     } else {
       intent.line(note.text)
       intent.actions {
-        button("Edit", kind: Plain) { is_editing.set(true) }
+        button("Edit", kind: Plain) {
+          is_editing.set(true)
+          focus("Title")
+        }
         button("Delete", kind: Danger) { is_confirming.set(true) }
         link("Open", note_address(note.id))
       }
@@ -226,21 +234,25 @@ fn note_row(note: NoteView, on_changed: Run) -> Unit does View {
 
 /// The form that changes `note`. `close` ends the edit.
 fn note_editor(note: NoteView, close: Run, on_changed: Run) -> Unit does View {
-  let form = state_with(draft.filled(note.title, note.text), draft.edited)
-  note_fields(form)
-  intent.actions {
-    button("Save") {
-      if let Some(input) = checked(form) {
-        let changed = ask(Notes.exchange) { Notes.change(note.id, input) }
-        if let Some(_) = taken(form, changed) {
-          close()
-          on_changed()
-        }
+  let draft = state_with(draft.filled(note.title, note.text), draft.edited)
+  let save = fn() {
+    if let Some(input) = checked(draft) {
+      let changed = ask(Notes.exchange) { Notes.change(note.id, input) }
+      if let Some(_) = taken(draft, changed) {
+        close()
+        on_changed()
       }
     }
-    button("Cancel", kind: Plain) { close() }
   }
-  if let Some(message) = form.now().errors.other { intent.problem(message) }
+  form(save) {
+    note_fields(draft)
+    intent.actions {
+      submit("Save")
+      button("Cancel", kind: Plain) { close() }
+    }
+    on_key("Escape") { close() }
+  }
+  if let Some(message) = draft.now().errors.other { intent.problem(message) }
 }
 
 /// The list after `change`, or `None` when only the service can say it. Without a search, a change
