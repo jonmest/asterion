@@ -58,7 +58,7 @@ external = [
     "tokio-rustls",
 ]
 
-# The client of Postgres on tokio-postgres, its pool, and its transactions (decision 0031).
+# The client of Postgres on tokio-postgres, its pool, and its transactions (decision 0034).
 [crates.asterion-runtime-postgres]
 internal = [
     "asterion-abi",

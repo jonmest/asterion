@@ -1,7 +1,7 @@
 # `asterion-runtime-postgres`
 
 The client of Postgres of the runtime library of the native target, on `tokio-postgres` and the
-threads of the reactor (PRG-28, decision 0031). Only the start program `asterion-start-postgres`
+threads of the reactor (PRG-28, decision 0034). Only the start program `asterion-start-postgres`
 has it. It uses `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`,
 `asterion-runtime-panics`, `asterion-runtime-io`, `tokio-postgres`, `tokio`, and for TLS `rustls`,
 `tokio-rustls`, and `rustls-native-certs`.

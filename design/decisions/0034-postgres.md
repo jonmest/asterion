@@ -1,4 +1,4 @@
-# 0031 — Postgres Is an Effect on `tokio-postgres`
+# 0034 — Postgres Is an Effect on `tokio-postgres`
 
 **Date:** 2026-12-22
 

@@ -1,4 +1,4 @@
-# 0031 — Passwords
+# 0032 — Passwords
 
 **Date:** 2026-12-22
 

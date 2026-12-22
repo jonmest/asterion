@@ -25,7 +25,7 @@ tokio.workspace = true
 tokio-rustls = { workspace = true, optional = true }
 
 # TLS and HTTP/2, which a program needs only for `https` (decision 0029), and brotli and zstd for
-# answers of the client, which only the start program with the client has (decision 0031).
+# answers of the client, which only the start program with the client has (decision 0035).
 [features]
 default = ["tls", "compression"]
 tls = ["dep:rustls", "dep:rustls-native-certs", "dep:tokio-rustls", "hyper/http2"]

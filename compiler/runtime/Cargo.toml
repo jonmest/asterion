@@ -29,7 +29,7 @@ asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 libc = "=0.2.191"
 
 # `tls` gives the start program TLS and HTTP/2, and `compression` gives it brotli and zstd for the
-# answers of the client (decisions 0029 and 0031). `asterion` uses the start program without them
+# answers of the client (decisions 0029 and 0035). `asterion` uses the start program without them
 # for a program that cannot send requests, which is about half the size.
 [features]
 default = ["tls", "compression"]

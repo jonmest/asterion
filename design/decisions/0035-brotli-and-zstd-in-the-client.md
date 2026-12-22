@@ -1,4 +1,4 @@
-# 0031 — Brotli and Zstd for Answers of the Client
+# 0035 — Brotli and Zstd for Answers of the Client
 
 **Date:** 2026-12-22
 
