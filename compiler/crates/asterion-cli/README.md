@@ -77,10 +77,9 @@ and the native runner start external programs.
 - **Only `disk.rs` should do file I/O.** New file access goes through it so the exception stays
   reviewable and the language server can use its own `Host`.
 - **Native builds need the runtime library.** `asterion` finds `asterion-start`,
-  `asterion-start-plain`, or one with the clients that its name says, such as
-  `asterion-start-postgres-kafka`, next to itself, as `build/starts.rs` chooses, or the file at the
-  path in `ASTERION_RUNTIME`. `just runtime` puts them in `target/debug` and `target/release`, and
-  `just runtime-kafka` those with the client of Kafka. Those for another machine have its name at the end
+  `asterion-start-plain`, or `asterion-start-kafka` next to itself, as `build/starts.rs` chooses, or
+  the file at the path in `ASTERION_RUNTIME`. `just runtime` puts the first two in `target/debug` and
+  `target/release`, and `just runtime-kafka` the one with the client of Kafka. Those for another machine have its name at the end
   (`just runtime-for`).
 - **Debug switches are read here.** `ASTERION_DEBUG_CORE`, `ASTERION_DEBUG_MIR`,
   `ASTERION_DEBUG_CLIF`, `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` affect

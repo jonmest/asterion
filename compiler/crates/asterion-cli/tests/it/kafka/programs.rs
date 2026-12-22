@@ -1,6 +1,6 @@
 //! Programs that use Kafka (PRG-31), on the native target. A server of the tests speaks the
-//! protocol, so they need no Kafka. Those that run a program need the start programs with the client
-//! of Kafka next to `asterion`, which `just runtime-kafka` builds. Without them they pass and do
+//! protocol, so they need no Kafka. Those that run a program need the start program with the client
+//! of Kafka next to `asterion`, which `just runtime-kafka` builds. Without it they pass and do
 //! nothing, and the last lines of `just test` say so. One more test runs only when `ASTERION_TEST_KAFKA` holds the
 //! servers of a real one, such as `plaintext://127.0.0.1:9092`, with a topic `asterion-test` that
 //! has several partitions. `KAFKA_USER` and `KAFKA_PASSWORD` are for a login with SCRAM-SHA-256.
@@ -15,23 +15,19 @@ use std::process::{self, Child, ChildStdout, Command, Output, Stdio};
 use super::server::Server;
 use crate::files::folder;
 
-/// Whether the start programs with the client of Kafka are there. `just test` prints the answer.
+/// Whether the start program with the client of Kafka is there. `just test` prints the answer.
 fn has_client() -> bool {
     let compiler = Path::new(env!("CARGO_BIN_EXE_asterion"));
-    let names = ["asterion-start-kafka", "asterion-start-postgres-kafka"];
-    let missing = names
-        .iter()
-        .find(|name| !compiler.with_file_name(name).is_file());
-    let line = match missing {
-        None => "the tests of programs with Kafka ran".to_owned(),
-        Some(name) => format!(
-            "the tests of programs with Kafka were skipped: there is no `{name}`, which \
-             `just runtime-kafka` builds"
-        ),
+    let is_there = compiler.with_file_name("asterion-start-kafka").is_file();
+    let line = if is_there {
+        "the tests of programs with Kafka ran"
+    } else {
+        "the tests of programs with Kafka were skipped: there is no `asterion-start-kafka`, which \
+         `just runtime-kafka` builds"
     };
     let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("kafka-tests.txt");
     folder::write(&file, &format!("{line}\n"));
-    missing.is_none()
+    is_there
 }
 
 /// Runs `asterion` with these arguments and the servers of Kafka.
@@ -153,7 +149,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
                 with postgres.connect(\"postgres://127.0.0.1:1/a\")\n  ()\n}\n";
     assert!(starts_with(
         &built("kafka_and_postgres", both),
-        "asterion-start-postgres-kafka"
+        "asterion-start-kafka"
     ));
 }
 

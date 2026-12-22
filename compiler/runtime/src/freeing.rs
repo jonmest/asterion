@@ -24,7 +24,7 @@ pub(crate) fn freed(object: u64) {
             http::unused(handle, number);
         }
         Handle::Pool | Handle::Transaction => {
-            #[cfg(feature = "postgres")]
+            #[cfg(feature = "full")]
             asterion_runtime_postgres::unused(handle, number);
         }
     }

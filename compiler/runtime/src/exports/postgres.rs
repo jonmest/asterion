@@ -1,8 +1,8 @@
-//! The client of Postgres (PRG-28), which only a start program with the feature `postgres` has.
+//! The client of Postgres (PRG-28), which only a start program with the feature `full` has.
 //! `asterion` gives that one to a program that performs an operation of `Postgres`.
 
 use asterion_runtime_objects::pair::Pair;
-#[cfg(feature = "postgres")]
+#[cfg(feature = "full")]
 use asterion_runtime_postgres as client;
 
 pub(crate) extern "C" fn ast_postgres_open(options: u64) -> Pair {
@@ -30,7 +30,7 @@ pub(crate) extern "C" fn ast_postgres_close(pool: u64) {
 }
 
 /// What a start program without the client has of it: `open` fails, so nothing else is reached.
-#[cfg(not(feature = "postgres"))]
+#[cfg(not(feature = "full"))]
 mod client {
     use asterion_runtime_io::results;
     use asterion_runtime_objects::pair::Pair;
