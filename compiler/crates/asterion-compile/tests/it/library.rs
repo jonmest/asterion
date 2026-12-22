@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use asterion_compile::{Compilation, Library, Origin, Source};
+use asterion_compile::{Compilation, Indexed, Library, LibraryChange, Origin, Source};
 use asterion_diag::Location;
 
 use crate::program;
@@ -269,4 +269,78 @@ fn a_trait_after_deriving_is_found_in_a_program_that_reaches_few_modules() {
         let few = compile(&Library::for_few(), &text);
         assert_eq!(said(&few), said(&compile(&whole, &text)), "{name}");
     }
+}
+
+/// The files of the library, with `added` at the end of `module`.
+fn sources(module: &str, added: &str) -> Vec<Source> {
+    let all = asterion_compile::library();
+    let sources = all.map(|(name, text)| Source {
+        path: format!("/work/{name}.ast"),
+        module: name.to_owned(),
+        text: if name == module {
+            format!("{text}{added}")
+        } else {
+            text.to_owned()
+        },
+        origin: Origin::Source,
+    });
+    sources.collect()
+}
+
+/// Compiles the library with a changed file, once with what the steps found out about the others
+/// before, and once with the steps on all of it. Both have the same problems, and some.
+fn is_the_same_alone(module: &str, added: &str) {
+    let nothing = BTreeSet::new();
+    let changed = sources(module, added);
+    let alone = Library::new().analyze(changed.clone(), Indexed::These(&nothing));
+    let alone = program::problems(&alone.unwrap());
+    let whole = Library::of(changed.clone()).analyze(changed, Indexed::These(&nothing));
+    assert_eq!(alone, program::problems(&whole.unwrap()));
+    assert!(!alone.is_empty());
+}
+
+// [PKG-24], [TST-17]
+#[test]
+fn a_changed_module_of_the_library_gives_the_same_alone() {
+    is_the_same_alone("std/path", "\nfn _added(a: i32) -> i32 { a + true }\n");
+}
+
+// [PKG-24], [TST-17]
+#[test]
+fn a_changed_prelude_gives_the_same_alone() {
+    let added = "\nfn _added(a: Option[i32]) -> i32 { a.unwrap_or(\"\") }\n";
+    is_the_same_alone("prelude", added);
+}
+
+// [PKG-24], [TST-17]
+#[test]
+fn a_module_of_the_library_that_cannot_be_parsed_gives_the_same_alone() {
+    is_the_same_alone("std/csv", "\nfn broken(\n");
+}
+
+// [PKG-24], [PAT-02]
+#[test]
+fn only_a_changed_declaration_matters_to_other_files_of_the_library() {
+    let library = Library::for_few();
+    let compare = |module: &str, added: &str| library.compare(&sources(module, added));
+    assert_eq!(compare("std/path", ""), LibraryChange::Nothing);
+    assert_eq!(
+        compare("std/path", "\n// A comment.\n"),
+        LibraryChange::Inside
+    );
+    assert_eq!(compare("std/path", "\nfn broken(\n"), LibraryChange::Inside);
+    let function = "\nfn _added() -> i32 { 1 }\n";
+    assert_eq!(compare("std/path", function), LibraryChange::Declarations);
+    let mut fewer = sources("std/path", "");
+    fewer.pop();
+    assert_eq!(library.compare(&fewer), LibraryChange::Files);
+    assert!(library.analyze(fewer, Indexed::All).is_none());
+}
+
+// [PKG-24]
+#[test]
+fn a_library_without_a_prelude_gives_nothing() {
+    let library = Library::of(sources("std/path", "").split_off(1));
+    let rest = sources("std/path", "").split_off(1);
+    assert!(library.analyze(rest, Indexed::All).is_none());
 }

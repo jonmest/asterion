@@ -4,14 +4,13 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
-use asterion_check::Implementations;
 use asterion_core::Program;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
     EffectNames, Item, ItemTree, Layer, Mentions, ModuleScope, Modules, Offer, PackageId,
     PackageTargets, SignatureKind,
 };
-use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable};
+use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable, UnorderedSet};
 
 use crate::code::text::packed::ReadPacked;
 use crate::compilation::Unfinished;
@@ -21,6 +20,7 @@ use crate::project::checking::{self, FindChecked, Known};
 use crate::project::completion::Kept;
 use crate::project::declarations::Resolution;
 use crate::project::index::{self, Index};
+use crate::project::library::Found;
 use crate::project::reuse::{self, Reuse};
 use crate::project::{Prepared, Resolved};
 use crate::surface::{self, Apis, Surface, View};
@@ -43,6 +43,16 @@ pub(crate) struct Project<'program> {
     pub(crate) has_coverage: bool,
     /// The modules of the standard library that are only there for messages.
     pub(crate) left_out: Vec<LeftOut>,
+    pub(crate) looked_at: LookedAt,
+}
+
+/// Which code a project is about.
+pub(crate) enum LookedAt {
+    /// The files outside of the standard library.
+    Program,
+    /// The standard library itself. The files outside of it are its own with another text, and stand
+    /// for those that have the same number. These files get an index.
+    Library(Vec<FileId>),
 }
 
 /// What a package is called, and what it may import.
@@ -95,34 +105,36 @@ impl Project<'_> {
         let tree = |file| self.tree(file);
         let mentions = |file, name: &str| self.mentions(file, name);
         let program = self.names(&modules, &tree, &mentions);
-        let scopes = self.own_scopes(library, program, found);
+        let own_files = self.own_files();
+        let earlier = library.found.without(&own_files);
+        let scopes = self.own_scopes(&earlier, program, found);
         let resolution = self.resolve_own(library, &scopes, program, found);
-        let standard = library.declarations();
+        found.extend(earlier.resolve.iter().cloned());
+        let mut declarations = library.declarations(&own_files);
         let prelude = library.scopes.first();
         let own = resolution.views(self.others.iter(), &scopes, prelude, self.prelude.id);
-        let declarations: Vec<_> = standard.iter().chain(&own).copied().collect();
+        declarations.extend(&own);
         found.push(unused::parameters(self, &declarations));
         let signatures = checking::signatures(&declarations);
         let find = |item| signatures.get(&item).copied();
-        let all = declarations.iter();
-        let all = all.map(|declaration| (declaration.item, declaration.signature));
         let known = Known {
             program,
             signatures: &find,
-            implementations: &Implementations::new(all),
+            implementations: &checking::implementations(&declarations),
         };
-        let reuse = reuse::decide(known, &own, &library.trait_functions);
+        let reuse = self.reuse(known, &own, library);
         let checked = match reuse {
             Reuse::Checked => {
-                found.extend(library.found.check.iter().cloned());
+                found.extend(earlier.check.iter().cloned());
                 checking::check_code(known, &own, found)
             }
             Reuse::Again => checking::check_code(known, &declarations, found),
         };
         let compiled = {
-            let checked_of = |item| checked.get(&item).or_else(|| library.checked.get(&item));
+            let in_library = |item| library.checked(item, &own_files);
+            let checked_of = |item| checked.get(&item).or_else(|| in_library(item));
             if let Some(slot) = index.as_deref_mut() {
-                *slot = index::build(self, known, &own, &checked_of);
+                *slot = index::build(self, known, &declarations, &checked_of);
             }
             let whole = Whole {
                 known,
@@ -133,7 +145,10 @@ impl Project<'_> {
                 library,
                 checked: &checked_of,
             };
-            let compiled = self.finish(&whole, found);
+            let compiled = match self.looked_at {
+                LookedAt::Program => self.finish(&whole, found),
+                LookedAt::Library(_) => self.finish_library(&whole, &earlier, found),
+            };
             if let Some(slot) = index.as_deref_mut() {
                 slot.kept = Some(Kept::new(modules, scopes, resolution));
             }
@@ -147,16 +162,24 @@ impl Project<'_> {
         compiled
     }
 
+    /// Whether what the checker found out about the standard library holds with `own`.
+    fn reuse(&self, known: Known<'_>, own: &[Resolved<'_>], library: &Prepared) -> Reuse {
+        match self.looked_at {
+            LookedAt::Program => reuse::decide(known, own, &library.trait_functions),
+            LookedAt::Library(_) => Reuse::Checked,
+        }
+    }
+
     /// The names that each file outside of the standard library declares and imports.
     fn own_scopes(
         &self,
-        library: &Prepared,
+        library: &Found,
         program: asterion_resolve::Program<'_>,
         found: &mut Vec<Diagnostics>,
     ) -> Vec<ModuleScope> {
         found.push(clashes::of(self));
         found.push(asterion_resolve::import_cycles(&program));
-        found.extend(library.found.scopes.iter().cloned());
+        found.extend(library.scopes.iter().cloned());
         self.scopes(self.others.iter(), program, found)
     }
 
@@ -168,7 +191,6 @@ impl Project<'_> {
         program: asterion_resolve::Program<'names>,
         found: &mut Vec<Diagnostics>,
     ) -> Resolution {
-        found.extend(library.found.resolve.iter().cloned());
         let prelude = library.scopes.first();
         let (mut resolution, problems) = self.resolve(self.others.iter(), scopes, prelude, program);
         found.extend(problems);
@@ -227,6 +249,27 @@ impl Project<'_> {
             effects: effects.unwrap_or_default(),
             unfinished: self.unfinished(whole),
         })
+    }
+
+    /// The steps after checking each declaration of the standard library itself. It has no `main`,
+    /// and nobody runs it alone, so its Core is only made to find what cannot be compiled, and the
+    /// result is always `None`.
+    fn finish_library(
+        &self,
+        whole: &Whole<'_>,
+        earlier: &Found,
+        found: &mut Vec<Diagnostics>,
+    ) -> Option<Compiled> {
+        found.extend(earlier.lower.iter().cloned());
+        checking::check_together(whole.known, whole.declarations, whole.checked, found);
+        if checking::has_errors(found) {
+            return None;
+        }
+        found.push(unreached::warnings(self, whole.declarations, whole.checked));
+        let core = &mut Program::default();
+        let lowered = self.lower(whole.known, whole.own, whole.checked, core);
+        found.extend(lowered.found);
+        None
     }
 
     /// Where the program uses `echo` and `todo`, without its tests (PRG-77).
@@ -310,7 +353,10 @@ impl Project<'_> {
     /// Which module is where, and which package may import which.
     pub(crate) fn modules(&self) -> Modules {
         let mut modules = Modules::default();
-        for file in self.others.iter().chain(self.library) {
+        let all = self.others.iter().chain(self.library);
+        // A changed prelude is no module either.
+        let all = all.filter(|file| file.id != self.prelude.id);
+        for file in all {
             match file.origin {
                 Origin::Source => modules.insert_into(file.package, file.module.clone(), file.id),
                 Origin::Tests => {
@@ -369,6 +415,23 @@ impl Project<'_> {
             modules,
             trees,
             mentions,
+        }
+    }
+
+    /// The files outside of the standard library, or those that stand for one of its files.
+    fn own_files(&self) -> UnorderedSet<FileId> {
+        let mut own = UnorderedSet::default();
+        for file in &self.others {
+            own.insert(file.id);
+        }
+        own
+    }
+
+    /// The files that get an index.
+    pub(crate) fn indexed(&self) -> Vec<&File> {
+        match &self.looked_at {
+            LookedAt::Program => self.others.iter().collect(),
+            LookedAt::Library(files) => files.iter().map(|file| self.file(*file)).collect(),
         }
     }
 
