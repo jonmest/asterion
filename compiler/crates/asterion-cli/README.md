@@ -18,7 +18,7 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 - **`doc`** shows documentation, which `asterion-doc` makes from the source text, in the terminal or as
   a website in `dist/doc`. The examples that `asterion-doc` finds in comments are compiled with the
   tests, as `Excerpt`s (`program/sources.rs`).
-- **`new`, `init`** create a new program, library, or page package. **`fmt`** formats files or
+- **`new`** creates a new program, library, page, or app. **`fmt`** formats files or
   checks them. **`explain`** prints a specification rule, after a wrong and a right program for it if `docs/9-mistakes.md` has them. **`audit`** reports what dependencies
   can do and where the program reaches their foreign code.
 - **`build`, `run`, `test`** compile the package in a folder. `packages/search/targets.rs` says for

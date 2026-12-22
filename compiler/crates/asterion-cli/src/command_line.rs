@@ -39,7 +39,6 @@ pub(crate) fn commands() -> Command {
         .arg_required_else_help(true)
         .arg(color_argument())
         .subcommand(new_command())
-        .subcommand(init_command())
         .subcommand(check::command())
         .subcommand(run_command())
         .subcommand(test::with_arguments(
@@ -182,19 +181,12 @@ fn image_flag() -> Arg {
         .help("Writes a container image of the executable instead, for each machine that `asterion` can build for")
 }
 
-fn init_command() -> Command {
-    Command::new("init")
-        .about("Makes a new program in this folder, named after it, and keeps its files")
-        .arg(library_flag())
-        .arg(page_flag())
-}
-
 fn new_command() -> Command {
     let name = Arg::new("name")
         .required(true)
-        .help("The name of the package and of its folder");
+        .help("The name of the package and of its folder, or `.` for a package in this folder");
     Command::new("new")
-        .about("Makes a new program in a new folder")
+        .about("Makes a new program in a new folder, or in this one")
         .arg(name)
         .arg(library_flag())
         .arg(page_flag())

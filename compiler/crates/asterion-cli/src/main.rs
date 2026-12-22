@@ -58,7 +58,6 @@ fn run() -> io::Result<ExitCode> {
             let name = (arguments.get_one::<String>("name")).map_or("", String::as_str);
             new::new(name, Kind::of(arguments), out, err)
         }
-        Some(("init", arguments)) => new::init(Kind::of(arguments), out, err),
         Some(("check", arguments)) => check::run(arguments),
         Some(("run", arguments)) => run_program(arguments),
         Some(("test", arguments)) => test_program(arguments),

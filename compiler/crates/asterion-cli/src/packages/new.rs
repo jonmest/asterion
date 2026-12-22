@@ -1,4 +1,4 @@
-//! `asterion new` and `asterion init`: a new package (PKG-20).
+//! `asterion new`: a new package (PKG-20).
 
 use std::borrow::Cow;
 use std::ffi::OsStr;
@@ -30,21 +30,22 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    /// The kind that the arguments of `asterion new` or `asterion init` ask for (PKG-20).
+    /// The kind that the arguments of `asterion new` ask for (PKG-20).
     pub(crate) fn of(arguments: &ArgMatches) -> Self {
-        // `asterion init` has no `--app`.
-        let is_given = |flag| matches!(arguments.try_get_one(flag), Ok(Some(true)));
-        if is_given("library") {
+        if arguments.get_flag("library") {
             Self::Library
-        } else if is_given("page") {
+        } else if arguments.get_flag("page") {
             Self::Page
-        } else if is_given("app") {
+        } else if arguments.get_flag("app") {
             Self::App
         } else {
             Self::Program
         }
     }
 }
+
+/// What `asterion new` is given instead of a name, for a package in the current folder.
+const HERE: &str = ".";
 
 /// Where the text of a template has the name of the package.
 const NAME: &str = "PACKAGE_NAME";
@@ -147,15 +148,15 @@ const IGNORED: &str = "dist/\n";
 
 /// Why no package was made.
 enum NewError {
-    /// The name given to `asterion new` is not the name of a package (PKG-02).
+    /// The name that was given is not the name of a package (PKG-02).
     Name(ManifestError, Option<String>),
-    /// The name of the folder of `asterion init` is not the name of a package.
+    /// The name of the current folder is not the name of a package.
     FolderName(ManifestError, Option<String>),
-    /// The folder of `asterion new` is there already.
+    /// The new folder is there already.
     Exists(String),
-    /// The folder of `asterion init` has an `asterion.toml`.
+    /// The current folder has an `asterion.toml`.
     Package,
-    /// The folder of `asterion init` has no name, as `/`, or one that is not Unicode.
+    /// The current folder has no name, as `/`, or one that is not Unicode.
     NoFolderName,
 }
 
@@ -172,7 +173,7 @@ impl Display for NewError {
             Self::FolderName(error, suggestion) => {
                 write!(
                     f,
-                    "{error}; `asterion init` uses the name of the folder, so rename it"
+                    "{error}; `asterion new .` uses the name of the folder, so rename it"
                 )?;
                 match suggestion {
                     Some(name) => write!(f, ", for example to `{name}`"),
@@ -181,7 +182,7 @@ impl Display for NewError {
             }
             Self::Exists(name) => write!(
                 f,
-                "`{name}` exists already: choose another name, or use `asterion init` in that \
+                "`{name}` exists already: choose another name, or use `asterion new .` in that \
                  folder"
             ),
             Self::Package => write!(
@@ -204,13 +205,17 @@ pub(super) struct File {
     pub(super) text: String,
 }
 
-/// `asterion new <name>`: makes the folder `name` with a new package in it.
+/// `asterion new <name>`: makes the folder `name` with a new package in it, or with `.` a package in
+/// the current folder.
 pub(crate) fn new(
     name: &str,
     kind: Kind,
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
+    if name == HERE {
+        return here(kind, out, err);
+    }
     if let Err(error) = manifest::check_name(name) {
         return refuse(&NewError::Name(error, suggestion(name)), err);
     }
@@ -222,19 +227,11 @@ pub(crate) fn new(
         }
         Err(error) => return Err(error),
     }
-    if matches!(kind, Kind::App) {
-        write(folder, &app::files(name), Some(name), out)?;
-        next(kind, Some(name), out)?;
-        return Ok(ExitCode::SUCCESS);
-    }
-    write(folder, &files(name, kind), Some(name), out)?;
-    workspace_edit::add(folder)?;
-    next(kind, Some(name), out)?;
-    Ok(ExitCode::SUCCESS)
+    make(folder, name, kind, Some(name), out)
 }
 
-/// `asterion init`: makes a new package in the current folder, and keeps the files there.
-pub(crate) fn init(kind: Kind, out: &mut impl Write, err: &mut impl Write) -> io::Result<ExitCode> {
+/// Makes a new package in the current folder, and keeps the files there.
+fn here(kind: Kind, out: &mut impl Write, err: &mut impl Write) -> io::Result<ExitCode> {
     let folder = disk::current_folder()?;
     if disk::exists(&folder.join(FILE))? {
         return refuse(&NewError::Package, err);
@@ -245,9 +242,24 @@ pub(crate) fn init(kind: Kind, out: &mut impl Write, err: &mut impl Write) -> io
     if let Err(error) = manifest::check_name(name) {
         return refuse(&NewError::FolderName(error, suggestion(name)), err);
     }
-    write(&folder, &files(name, kind), None, out)?;
-    workspace_edit::add(&folder)?;
-    next(kind, None, out)?;
+    make(&folder, name, kind, None, out)
+}
+
+/// Makes the package `name` in `folder`. `shown` is the folder as the user named it, if it is not
+/// the current one.
+fn make(
+    folder: &Path,
+    name: &str,
+    kind: Kind,
+    shown: Option<&str>,
+    out: &mut impl Write,
+) -> io::Result<ExitCode> {
+    write(folder, &files(name, kind), shown, out)?;
+    // An app is a workspace of its own.
+    if !matches!(kind, Kind::App) {
+        workspace_edit::add(folder)?;
+    }
+    next(kind, shown, out)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -259,17 +271,13 @@ fn refuse(error: &NewError, err: &mut impl Write) -> io::Result<ExitCode> {
 /// The files of a new package called `name`, in the order in which they are written.
 fn files(name: &str, kind: Kind) -> Vec<File> {
     // A program is for `native` and a library for both targets without the key (PKG-03).
-    let targets = match kind {
-        Kind::Program | Kind::Library | Kind::App => "",
-        Kind::Page => "targets = [\"browser\"]\n",
+    let (targets, path, template) = match kind {
+        Kind::Program => ("", "src/main.ast", MAIN),
+        Kind::Library => ("", "src/lib.ast", LIBRARY),
+        Kind::Page => ("targets = [\"browser\"]\n", "src/main.ast", PAGE),
+        Kind::App => return app::files(name),
     };
     let manifest = format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{targets}");
-    let (path, template) = match kind {
-        Kind::Program => ("src/main.ast", MAIN),
-        Kind::Library => ("src/lib.ast", LIBRARY),
-        Kind::Page => ("src/main.ast", PAGE),
-        Kind::App => ("", ""),
-    };
     vec![
         File {
             path: FILE.to_owned(),

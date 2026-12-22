@@ -1528,7 +1528,7 @@ foreign = ["json_extra"]
 - **A workspace** is a folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]`. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of all. `asterion new` in it adds a package to the list.
 - Nothing from a package runs when it is fetched or built.
 
-`asterion new shop` makes a package with a small program and its test. `--library` makes one without `main`, `--page` a page, and `--app` a page with its service. `asterion init` does the same in the current folder.
+`asterion new shop` makes a package with a small program and its test. `--library` makes one without `main`, `--page` a page, and `--app` a page with its service. `asterion new .` does the same in the current folder, and keeps the files that are there.
 
 `asterion publish` makes the Git tag of a version. It runs the tests first, compares the public declarations with those of earlier versions, and refuses a number that is too low for what changed. There is no place yet where all packages are listed.
 
