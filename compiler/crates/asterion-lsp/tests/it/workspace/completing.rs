@@ -104,6 +104,27 @@ pub fn wait() -> Unit does Async, Clo^ { let _ = json.parse }
     ));
 }
 
+// [PKG-24], [ARC-24]
+#[test]
+fn imports_stay_as_the_formatter_leaves_them() {
+    for imports in [
+        "import std/http/route\n\n",
+        "import std/async with Async\nimport std/http\n\nimport prices\n\n",
+        "import prices\n\n",
+        "",
+    ] {
+        let text = format!("{imports}pub fn wait(clock: Clo^) -> Unit {{ let _ = clock }}\n");
+        let prices = member(
+            "shop",
+            &[],
+            &[("main", &text), ("prices", "pub fn one() -> i32 { 1 }\n")],
+        );
+        let changed = chosen(&World::new(&[prices]), "Clock");
+        let main = changed.module("shop", "main");
+        assert_eq!(asterion_fmt::format(main).as_deref(), Ok(main));
+    }
+}
+
 // [PKG-24]
 #[test]
 fn a_function_of_another_module_is_written_with_the_module() {

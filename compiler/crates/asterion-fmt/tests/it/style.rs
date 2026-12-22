@@ -122,7 +122,8 @@ fn empty_files_stay_empty() {
 fn a_closure_has_no_space_after_fn() {
     let code =
         "fn f() -> fn(i32) -> i32 { fn  ( a ,)a+1 }\nlet g: fn() -> i32 = fn ( ) -> i32 { 1 }\n";
-    let tidy = "fn f() -> fn(i32) -> i32 { fn(a) a + 1 }\nlet g: fn() -> i32 = fn() -> i32 { 1 }\n";
+    let tidy =
+        "fn f() -> fn(i32) -> i32 { fn(a) a + 1 }\n\nlet g: fn() -> i32 = fn() -> i32 { 1 }\n";
     assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
 }
 
@@ -148,7 +149,7 @@ fn an_update_keeps_fields_without_values() {
         "a".repeat(90)
     );
     let broken = format!(
-        "fn f(p: P) -> P {{\n  {{\n    p with\n      {},\n      x,\n  }}\n}}\n",
+        "fn f(p: P) -> P {{\n  {{ p with\n    {},\n    x,\n  }}\n}}\n",
         "a".repeat(90)
     );
     assert_eq!(tidy(&long), broken);
@@ -168,8 +169,8 @@ fn the_names_of_an_import_follow_with() {
     );
     let long = "import ui/html with Html, button, class, disabled, div, h1, h2, li, on_click, \
                 paragraph, text, ul, more\n";
-    let wrapped = "import ui/html with\n  Html,\n  button,\n  class,\n  disabled,\n  div,\n  h1,\n  \
-                   h2,\n  li,\n  on_click,\n  paragraph,\n  text,\n  ul,\n  more\n";
+    let wrapped = "import ui/html with\n  Html, button, class, disabled, div, h1, h2, li, more, \
+                   on_click, paragraph, text, ul\n";
     assert_eq!(format(long), wrapped);
     assert_eq!(format(wrapped), wrapped);
     let commented = "import ui/html with\n  // the page\n  Html,\n  button // a button\n";
@@ -189,7 +190,7 @@ fn effects_that_do_not_fit_fill_the_next_lines() {
                    Fail[HttpError]";
     let code = format!("fn main() -> Unit does {effects} {{\n  run()\n}}\n");
     let filled = "fn main() -> Unit\n  does Env, Console, Clock, Files, Http, HttpServer, Async, \
-                  Fail[String], Fail[FileError],\n    Fail[HttpError] {\n  run()\n}\n";
+                  Fail[String], Fail[FileError],\n    Fail[HttpError]\n{\n  run()\n}\n";
     assert_eq!(tidy(&code), filled);
     let short = "fn main() -> Unit does Env, Fail[FileError], Fail[HttpError] { run() }\n";
     assert_eq!(tidy(short), short);
@@ -208,7 +209,7 @@ fn a_long_signature_puts_each_parameter_on_a_line() {
     let code = "fn position_from[T, E](items: List[T], condition: fn(T) -> Bool does E, start_index: \
                 usize) -> Option[usize] does E { f() }\n";
     let broken = "fn position_from[T, E](\n  items: List[T],\n  condition: fn(T) -> Bool does E,\n  \
-                  start_index: usize,\n) -> Option[usize] does E { f() }\n";
+                  start_index: usize,\n) -> Option[usize] does E {\n  f()\n}\n";
     assert_eq!(tidy(code), broken);
 }
 
@@ -221,7 +222,7 @@ fn effects_hang_when_the_closing_line_is_too_long() {
         "fn serve_all_of_them(first_item: Array[Item], second_item: Array[Item]) -> Unit does {effects} {{ f() }}\n"
     );
     let hung = format!(
-        "fn serve_all_of_them(\n  first_item: Array[Item],\n  second_item: Array[Item],\n) -> Unit\n  does {effects_first},\n    Fail[HttpError] {{ f() }}\n"
+        "fn serve_all_of_them(\n  first_item: Array[Item],\n  second_item: Array[Item],\n) -> Unit\n  does {effects_first},\n    Fail[HttpError]\n{{\n  f()\n}}\n"
     );
     assert_eq!(tidy(&code), hung);
 }
@@ -241,7 +242,7 @@ fn calls_are_on_one_line_when_they_fit() {
     let params = "fn f(\n  a: i32,\n  b: i32,\n) -> i32 { a }\n";
     assert_eq!(tidy(params), "fn f(a: i32, b: i32) -> i32 { a }\n");
     // Data written on several lines stays there.
-    let data = "let a: Array[i32] = [\n  1,\n  2,\n]\nlet p: P = P {\n  x: 1,\n  y: 2,\n}\n";
+    let data = "let a: Array[i32] = [\n  1,\n  2,\n]\n\nlet p: P = P {\n  x: 1,\n  y: 2,\n}\n";
     assert_eq!(tidy(data), data);
 }
 

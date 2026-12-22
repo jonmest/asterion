@@ -130,18 +130,23 @@ impl<'source> Imports<'source> {
         changes
     }
 
-    /// Puts a new import among those of the standard library, or among the others, before the first
-    /// one with a later path, or after them.
+    /// Puts a new import where the formatter puts it: in the group of the standard library, which is
+    /// first, or in that of the others, and there before the first one with a later path.
     fn inserted(&self, new: &str) -> Change {
-        let is_library = |line: &str| line.starts_with("import std/");
+        let is_standard = is_standard(new);
         let group = self.written.iter();
-        let mut group = group.filter(|import| is_library(&import.start) == is_library(new));
-        let later = group.clone().find(|import| *import.start > *new);
-        let after = group.next_back().or(self.written.last());
+        let mut group = group.filter(|import| self::is_standard(&import.start) == is_standard);
+        let later = group
+            .clone()
+            .find(|import| words(&import.start).gt(words(new)));
         let (at, text) = if let Some(later) = later {
             (later.range.start(), format!("{new}\n"))
-        } else if let Some(after) = after {
-            (after.range.end(), format!("\n{new}"))
+        } else if let Some(last) = group.next_back() {
+            (last.range.end(), format!("\n{new}"))
+        } else if let (true, Some(first)) = (is_standard, self.written.first()) {
+            (first.range.start(), format!("{new}\n\n"))
+        } else if let Some(last) = self.written.last() {
+            (last.range.end(), format!("\n\n{new}"))
         } else {
             (self.declarations, format!("{new}\n\n"))
         };
@@ -158,6 +163,16 @@ impl<'source> Imports<'source> {
         let end = range.end() + TextSize::from(u32::from(has_end));
         TextRange::new(range.start(), end)
     }
+}
+
+fn is_standard(import: &str) -> bool {
+    import.starts_with("import std/")
+}
+
+/// The words of the path of an import, by which the formatter sorts.
+fn words(import: &str) -> impl Iterator<Item = &str> {
+    let path = import.split(' ').nth(1).unwrap_or_default();
+    path.split('/')
 }
 
 impl Written {

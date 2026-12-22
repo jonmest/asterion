@@ -92,7 +92,7 @@ fn arms_that_are_missing_are_added() {
     let main = fixed(&some, "Add the missing arms");
     let arms = "  match shape {\n    Point => 0.0\n    Square { side } => todo()\n    Circle(_) => todo()\n  }\n";
     assert!(main.contains(arms), "{main}");
-    let short = "pub fn has(value: Option[i32]) -> Bool { ^match value { Some(_) => true } }\n";
+    let short = "pub fn has(value: Option[i32]) -> Bool {\n  ^match value { Some(_) => true }\n}\n";
     let main = fixed(short, "Add an arm for `None`");
     let arms = "    Some(_) => true\n    None => todo()\n";
     assert!(main.contains(arms), "{main}");
@@ -355,7 +355,7 @@ fn traits_that_are_missing_are_asked_for_or_derived() {
     let bound = "pub fn largest[T](a: T, b: T) -> T { if ^a > b { a } else { b } }\n";
     assert!(fixed(bound, "Ask for `T: Ord`").contains("fn largest[T: Ord](a: T, b: T)"));
     let second =
-        "pub fn show[T: Eq](a: T, b: T) -> String { if a == b { \"\" } else { \"${^a}\" } }\n";
+        "pub fn show[T: Eq](a: T, b: T) -> String {\n  if a == b { \"\" } else { \"${^a}\" }\n}\n";
     assert!(fixed(second, "Ask for `T: Display`").contains("[T: Eq + Display]"));
     // The type is in another module of the package.
     let main = "import user with User\n\npub fn is_same(a: User, b: User) -> Bool { ^a == b }\n";
