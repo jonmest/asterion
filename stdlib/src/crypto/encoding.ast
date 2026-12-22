@@ -88,7 +88,7 @@ fn letters(bytes: local Array[u8], last: local String) -> String {
     text = text.push(characters[first % 4 * 16 + second / 16])
     if at + 1 < bytes.len() { text = text.push(characters[second % 16 * 4 + third / 64]) }
     if at + 2 < bytes.len() { text = text.push(characters[third % 64]) }
-    at = at + 3
+    at += 3
   }
   String.from_bytes(text).unwrap_or("")
 }
@@ -114,12 +114,12 @@ fn from_letters(text: local String, plus: u8, slash: u8) -> Option[Array[u8]] {
       return None
     }
     held = held * 64 + value.to_u32()
-    bits = bits + 6
+    bits += 6
     if bits >= 8 {
-      bits = bits - 8
+      bits -= 8
       let above = power(bits)
       bytes = bytes.push((held / above).try_to_u8().unwrap_or(0))
-      held = held % above
+      held %= above
     }
   }
   if bits == 6 || held != 0 { None } else { Some(bytes) }

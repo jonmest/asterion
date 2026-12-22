@@ -7,7 +7,8 @@ use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::modules::item_tree::{Import, ItemKind, ItemTree, Visibility};
-use crate::modules::names::Program;
+use crate::modules::module_scope::ModuleScope;
+use crate::modules::names::{Definition, Program};
 
 /// Warns about imports whose names do not occur in the rest of the file. An import also counts as
 /// used if a local variable has the same name, and a trait if one of its functions is called, as in
@@ -16,6 +17,7 @@ use crate::modules::names::Program;
 pub fn unused_imports(
     source: &ast::SourceFile,
     tree: &ItemTree,
+    scope: &ModuleScope,
     program: &Program<'_>,
 ) -> Diagnostics {
     let tokens = source
@@ -32,9 +34,15 @@ pub fn unused_imports(
         used.insert(program.symbols.intern(token.text()));
     }
     let mut diagnostics = Diagnostics::default();
+    let from = tree.imports_id.file;
     for import in &tree.imports {
+        // An import that failed was reported (MOD-31).
+        if program.modules.find_from(from, &import.path).is_none() {
+            continue;
+        }
         for (name, node) in unused(import, &used) {
-            if is_trait_in_use(import, name, (tree, program), &used) {
+            let has_failed = matches!(scope.find(name), Some(Definition::Error(_)));
+            if has_failed || is_trait_in_use(import, name, (tree, program), &used) {
                 continue;
             }
             let place = Location::node(tree.imports_id, node);

@@ -147,6 +147,7 @@ impl<'code, 'program> Walk<'code, 'program> {
             | Expr::Unary { .. }
             | Expr::Index { .. }
             | Expr::Assign { .. }
+            | Expr::Current(_)
             | Expr::Call { .. }
             | Expr::MethodCall { .. } => self.operation(id),
         }
@@ -281,6 +282,9 @@ impl<'code, 'program> Walk<'code, 'program> {
         }
         if let Expr::Index { value, position } = content {
             return self.index(id, *value, *position);
+        }
+        if let Expr::Current(place) = content {
+            return self.current(*place);
         }
         if let Expr::Assign { place, value } = content {
             self.assign(*place, *value);

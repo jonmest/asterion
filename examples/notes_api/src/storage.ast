@@ -59,7 +59,7 @@ pub fn memory_notes[T, E](
     Store.find(id) => resume(notes.find(fn(note) note.id == id))
     Store.create(title, text) => {
       let note = make_note(next_id, title, text, Clock.now().unix_millis())
-      next_id = next_id + 1
+      next_id += 1
       notes = notes.push(note)
       resume(note)
     }
@@ -67,7 +67,7 @@ pub fn memory_notes[T, E](
       let mut created: Array[Note] = []
       for item in items {
         let note = make_note(next_id, item.title, item.text, Clock.now().unix_millis())
-        next_id = next_id + 1
+        next_id += 1
         notes = notes.push(note)
         created = created.push(note)
       }
@@ -149,7 +149,7 @@ pub fn file_notes[T, E](
         let note = make_note(next_id, title, text, Clock.now().unix_millis())
         let changed = notes.push(note)
         let _ = save_file(folder, StoredFile { next_id: next_id + 1, notes: changed })
-        next_id = next_id + 1
+        next_id += 1
         notes = changed
         note
       }
@@ -168,7 +168,7 @@ pub fn file_notes[T, E](
           let mut id = next_id
           for item in items {
             let note = make_note(id, item.title, item.text, Clock.now().unix_millis())
-            id = id + 1
+            id += 1
             changed = changed.push(note)
             created = created.push(note)
           }

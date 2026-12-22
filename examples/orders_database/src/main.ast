@@ -181,7 +181,7 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[Entry]) {
   let mut last: u8 = 0
   handle run() {
     Random.bytes(count) => {
-      last = last + 1
+      last += 1
       resume(some_bytes(count, last))
     }
   }

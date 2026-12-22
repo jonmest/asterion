@@ -145,6 +145,8 @@ expressions/EXP_50_blocks_after_named_arguments.ast
 expressions/EXP_51_with.ast
 expressions/EXP_52_positions_in_arrays_in_the_code.ast
 expressions/EXP_53_let_with_else.ast
+expressions/EXP_54_assignments_with_an_operator.ast
+expressions/GRM_06_words_that_are_also_names.ast
 expressions/GRM_13_blocks_after_calls_in_headers.ast
 expressions/exp_39_shapes.ast
 expressions/template_log.ast
@@ -314,6 +316,7 @@ types/TYP_40_variants_that_effects_place.ast
 types/TYP_40_variants_that_other_arguments_place.ast
 types/TYP_40_variants_that_written_closures_place.ast
 types/TYP_41_closure_types_from_later_uses.ast
+types/TYP_41_types_from_later_code.ast
 types/TYP_42_large_json.ast
 types/TYP_42_limits_of_json.ast
 types/TYP_43_arithmetic_at_the_edges.ast

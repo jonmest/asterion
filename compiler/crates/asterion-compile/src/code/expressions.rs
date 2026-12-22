@@ -9,6 +9,9 @@ use asterion_span::NodeId;
 use crate::code::effects::handlers::Operation;
 use crate::code::lowering::Lowering;
 
+/// For a bug in the compiler.
+const NO_CURRENT: &str = "the value of a place was not read before its assignment";
+
 impl Lowering<'_, '_> {
     pub(crate) fn expr(&mut self, id: ExprId) -> Result<asterion_core::ExprId, ErrorReported> {
         let expr = self.content(id)?;
@@ -262,6 +265,11 @@ impl Lowering<'_, '_> {
             return self
                 .if_let_else(*pattern, value, *then, *otherwise)
                 .map(Some);
+        }
+        if let asterion_resolve::Expr::Current(place) = content {
+            let current = self.current.get(place).copied();
+            let current = current.ok_or_else(|| self.broken(self.node(id), NO_CURRENT))?;
+            return Ok(Some(self.expressions[current].clone()));
         }
         if let asterion_resolve::Expr::Assign { place, value } = *content {
             return self.assign(place, value).map(Some);

@@ -5,12 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::files;
 use crate::read::tree::{Enum, EnumValue, File, Message};
 
-/// The words of the language, which cannot be names.
-const KEYWORDS: [&str; 39] = [
-    "break", "continue", "defer", "deriving", "does", "effect", "else", "extern", "false", "fn",
-    "for", "handle", "if", "impl", "import", "in", "kept", "let", "local", "match", "module",
-    "mut", "once", "opaque", "pub", "resume", "return", "self", "test", "trait", "true", "try",
-    "type", "unboxed", "unique", "while", "with", "Self", "_",
+/// The words that cannot be names (LEX-11), and `resume`, which cannot be one in the clauses of a
+/// `handle` (GRM-06).
+const KEYWORDS: [&str; 23] = [
+    "break", "continue", "defer", "deriving", "does", "else", "false", "fn", "for", "if", "in",
+    "let", "match", "mut", "resume", "return", "self", "true", "try", "while", "with", "Self", "_",
 ];
 
 /// The types and variants that every module has, and those that the made code uses.
@@ -193,6 +192,7 @@ mod tests {
             "UnitPrice",
             "HTTPServer",
             "type",
+            "match",
             "x2",
             "URL",
         ];
@@ -203,7 +203,8 @@ mod tests {
                 "unit_price",
                 "unit_price",
                 "http_server",
-                "type_",
+                "type",
+                "match_",
                 "x2",
                 "url"
             ]

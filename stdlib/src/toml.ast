@@ -35,7 +35,7 @@ fn check_controls(characters: local Array[Char]) -> Unit does Fail[DecodeError] 
     if (code < 32 && characters[position] != '\t' && characters[position] != '\n') || code == 127 {
       fail(characters, position, "a control character is not allowed here")
     }
-    position = position + 1
+    position += 1
   }
 }
 
@@ -75,12 +75,12 @@ fn fail[T](text: local Array[Char], at: usize, problem: String) -> T does Fail[D
   let mut position = 0
   while position < at && position < text.len() {
     if text[position] == '\n' {
-      line = line + 1
+      line += 1
       column = 1
     } else {
-      column = column + 1
+      column += 1
     }
-    position = position + 1
+    position += 1
   }
   Fail.raise(DecodeError {
     place: "line ${line}, column ${column}",
@@ -106,14 +106,14 @@ fn is_bare_key(character: Char) -> Bool {
 
 fn skip_space(text: local Array[Char], at: usize) -> usize {
   let mut at = at
-  while at < text.len() && is_blank(text[at]) { at = at + 1 }
+  while at < text.len() && is_blank(text[at]) { at += 1 }
   at
 }
 
 fn skip_comment(text: local Array[Char], at: usize) -> usize {
   let mut at = at
   if at < text.len() && text[at] == '#' {
-    while at < text.len() && text[at] != '\n' && text[at] != '\r' { at = at + 1 }
+    while at < text.len() && text[at] != '\n' && text[at] != '\r' { at += 1 }
   }
   at
 }
@@ -159,12 +159,12 @@ fn document(text: local Array[Char]) -> Node does Fail[DecodeError] {
         if !(after + 1 < text.len() && text[after] == ']' && text[after + 1] == ']') {
           fail(text, after, "expected `]]` after the name of the table")
         }
-        after = after + 2
+        after += 2
       } else {
         if !(after < text.len() && text[after] == ']') {
           fail(text, after, "expected `]` after the name of the table")
         }
-        after = after + 1
+        after += 1
       }
       let end = skip_space(text, after)
       if end < text.len() && !is_newline(text[end]) && text[end] != '#' {
@@ -232,7 +232,7 @@ fn key_part(text: local Array[Char], at: usize) -> (String, usize) does Fail[Dec
     string_part(text, at + 1, true, false)
   } else {
     let mut end = at
-    while end < text.len() && is_bare_key(text[end]) { end = end + 1 }
+    while end < text.len() && is_bare_key(text[end]) { end += 1 }
     if end == at { fail(text, at, "expected a name") }
     (String.from_chars(text.slice(at, end)), end)
   }
@@ -243,7 +243,7 @@ fn find_child(fields: local Array[(String, Node)], name: local String) -> Option
   let mut found: Option[usize] = None
   while position < fields.len() && found == None {
     if fields[position].0 == name { found = Some(position) }
-    position = position + 1
+    position += 1
   }
   found
 }
@@ -475,7 +475,7 @@ fn word(
     if at + position >= text.len() || text[at + position] != letters[position] {
       fail(text, at, "this is not a value")
     }
-    position = position + 1
+    position += 1
   }
   let end = at + letters.len()
   if end < text.len() && is_value_char(text[end]) {
@@ -512,7 +512,7 @@ fn string_part(
       let mut index = 0
       while index < extra.len() {
         characters = [extra[index], ..characters]
-        index = index + 1
+        index += 1
       }
       position = end
     } else {
@@ -520,7 +520,7 @@ fn string_part(
         fail(text, position, "a text cannot have this control character")
       }
       characters = [character, ..characters]
-      position = position + 1
+      position += 1
     }
   }
   fail(text, position, "the text is not closed")
@@ -577,7 +577,7 @@ fn hex_digits(
       Some(value) => result = result * 16 + value
       None => fail(text, at, "this is not a hexadecimal number")
     }
-    position = position + 1
+    position += 1
   }
   (result, at + count)
 }
@@ -607,13 +607,13 @@ fn multiline_basic(text: local Array[Char], at: usize) -> (String, usize) does F
       && text[position + 1] == '"'
       && text[position + 2] == '"' {
       let mut quotes = 3
-      while position + quotes < text.len() && text[position + quotes] == '"' { quotes = quotes + 1 }
+      while position + quotes < text.len() && text[position + quotes] == '"' { quotes += 1 }
       let extra = quotes - 3
       let mut index = 0
       while index < extra {
         if extra > 2 { fail(text, position, "too many `\"` at the end of a text") }
         characters = ['"', ..characters]
-        index = index + 1
+        index += 1
       }
       let string = String.from_chars(reverse(characters).to_array())
       return (string, position + quotes)
@@ -636,7 +636,7 @@ fn multiline_basic(text: local Array[Char], at: usize) -> (String, usize) does F
           position = end
         } else {
           let mut end = next
-          while end < text.len() && is_blank(text[end]) { end = end + 1 }
+          while end < text.len() && is_blank(text[end]) { end += 1 }
           fail(text, next, "a backslash needs a line end to join two lines")
         }
       } else {
@@ -645,7 +645,7 @@ fn multiline_basic(text: local Array[Char], at: usize) -> (String, usize) does F
         let mut index = 0
         while index < extra.len() {
           characters = [extra[index], ..characters]
-          index = index + 1
+          index += 1
         }
         position = end
       }
@@ -655,7 +655,7 @@ fn multiline_basic(text: local Array[Char], at: usize) -> (String, usize) does F
         fail(text, position, "a text cannot have this control character")
       }
       characters = [current, ..characters]
-      position = position + 1
+      position += 1
     }
   }
   fail(text, position, "the text is not closed")
@@ -674,14 +674,14 @@ fn multiline_literal(text: local Array[Char], at: usize) -> (String, usize) does
       && text[position + 2] == '\'' {
       let mut quotes = 3
       while position + quotes < text.len() && text[position + quotes] == '\'' {
-        quotes = quotes + 1
+        quotes += 1
       }
       let extra = quotes - 3
       if extra > 2 { fail(text, position, "too many `'` at the end of a text") }
       let mut index = 0
       while index < extra {
         characters = ['\'', ..characters]
-        index = index + 1
+        index += 1
       }
       return (String.from_chars(reverse(characters).to_array()), position + quotes)
     }
@@ -689,7 +689,7 @@ fn multiline_literal(text: local Array[Char], at: usize) -> (String, usize) does
       fail(text, position, "a text cannot have this control character")
     }
     characters = [text[position], ..characters]
-    position = position + 1
+    position += 1
   }
   fail(text, position, "the text is not closed")
 }
@@ -778,7 +778,7 @@ fn scalar(text: local Array[Char], at: usize) -> (Node, usize) does Fail[DecodeE
 
 fn digit_count(text: local Array[Char], at: usize) -> usize {
   let mut count = 0
-  while at + count < text.len() && text[at + count].is_digit() { count = count + 1 }
+  while at + count < text.len() && text[at + count].is_digit() { count += 1 }
   count
 }
 
@@ -803,7 +803,7 @@ fn date_time(text: local Array[Char], at: usize) -> (String, usize) does Fail[De
     && text[end] != ','
     && text[end] != ']'
     && text[end] != '}' {
-    end = end + 1
+    end += 1
   }
   let written = String.from_chars(text.slice(at, end))
   let trimmed = written.trim_end()
@@ -872,7 +872,7 @@ fn digits_value(
         Some(digit) => digit.to_i64()
         None => 0
       }
-    position = position + 1
+    position += 1
   }
   value
 }
@@ -896,10 +896,10 @@ fn check_time_part(
   }
   let mut position = start + 8
   if position < characters.len() && characters[position] == '.' {
-    position = position + 1
+    position += 1
     let before = position
     while position < characters.len() && characters[position].is_digit() {
-      position = position + 1
+      position += 1
     }
     if position == before { fail(text, at, "a time has digits after its `.`") }
   }
@@ -927,7 +927,7 @@ fn check_time_part(
 fn local_time(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
   let mut end = at
   while end < text.len() && (text[end].is_digit() || text[end] == ':' || text[end] == '.') {
-    end = end + 1
+    end += 1
   }
   let written = String.from_chars(text.slice(at, end))
   check_time_part(text, at, written.chars(), 0, false)
@@ -936,11 +936,11 @@ fn local_time(text: local Array[Char], at: usize) -> (String, usize) does Fail[D
 
 fn number(text: local Array[Char], at: usize) -> (Node, usize) does Fail[DecodeError] {
   let mut end = at
-  if end < text.len() && (text[end] == '+' || text[end] == '-') { end = end + 1 }
+  if end < text.len() && (text[end] == '+' || text[end] == '-') { end += 1 }
   let start_of_body = end
   while end < text.len()
     && (is_bare_key(text[end]) || text[end] == '.' || text[end] == '+' || text[end] == '-') {
-    end = end + 1
+    end += 1
   }
   if end == start_of_body { fail(text, at, "this is not a value") }
   let written = String.from_chars(text.slice(at, end))
@@ -1017,7 +1017,7 @@ fn check_underscores(
         fail(text, at, "`_` has to stand between two digits")
       }
     }
-    position = position + 1
+    position += 1
   }
 }
 
@@ -1036,7 +1036,7 @@ fn check_decimal_syntax(
   while position < characters.len() {
     let character = characters[position]
     if character.is_digit() {
-      digits_only = digits_only + 1
+      digits_only += 1
     } else if character != '_' {
       fail(text, at, "this is not a whole number")
     }
@@ -1047,7 +1047,7 @@ fn check_decimal_syntax(
         !characters[position + 1].is_digit()) {
       fail(text, at, "`_` has to stand between two digits")
     }
-    position = position + 1
+    position += 1
   }
   if digits_only > 1 && characters[0] == '0' {
     fail(text, at, "a whole number has no `0` in front")
@@ -1068,8 +1068,8 @@ fn check_float_syntax(
   let mut digits_before = 0
   while position < characters.len()
     && (characters[position].is_digit() || characters[position] == '_') {
-    if characters[position].is_digit() { digits_before = digits_before + 1 }
-    position = position + 1
+    if characters[position].is_digit() { digits_before += 1 }
+    position += 1
   }
   if digits_before == 0 { fail(text, at, "this is not a number") }
   if digits_before > 1 && characters[integer_start] == '0' {
@@ -1078,29 +1078,29 @@ fn check_float_syntax(
   check_underscores(text, at, written, integer_start, position)
   if position < characters.len() && characters[position] == '.' {
     has_dot = true
-    position = position + 1
+    position += 1
     let fraction_start = position
     let mut count = 0
     while position < characters.len()
       && (characters[position].is_digit() || characters[position] == '_') {
-      if characters[position].is_digit() { count = count + 1 }
-      position = position + 1
+      if characters[position].is_digit() { count += 1 }
+      position += 1
     }
     if count == 0 { fail(text, at, "a number has digits after its `.`") }
     check_underscores(text, at, written, fraction_start, position)
   }
   if position < characters.len() && (characters[position] == 'e' || characters[position] == 'E') {
     has_exp = true
-    position = position + 1
+    position += 1
     if position < characters.len() && (characters[position] == '+' || characters[position] == '-') {
-      position = position + 1
+      position += 1
     }
     let exp_start = position
     let mut count = 0
     while position < characters.len()
       && (characters[position].is_digit() || characters[position] == '_') {
-      if characters[position].is_digit() { count = count + 1 }
-      position = position + 1
+      if characters[position].is_digit() { count += 1 }
+      position += 1
     }
     if count == 0 { fail(text, at, "an exponent needs digits") }
     check_underscores(text, at, written, exp_start, position)
@@ -1138,12 +1138,12 @@ fn digits_in_base(
         }
         None => fail(text, at, "the whole number does not fit an `i64`")
       }
-      count = count + 1
+      count += 1
     }
     if position + 1 < characters.len() && characters[position + 1] == '_' && character == '_' {
       fail(text, at, "`_` has to stand between two digits")
     }
-    position = position + 1
+    position += 1
   }
   if count == 0 { fail(text, at, "this base needs digits") }
   value

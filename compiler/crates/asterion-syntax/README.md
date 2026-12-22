@@ -12,6 +12,8 @@ tree prints back to exactly the original text, including spaces and comments.
 1. **Lex.** `lexer/lex.rs` cuts text into tokens. Every byte belongs to some token: whitespace
    and comments are tokens too. Strings and expressions inside `${...}` switch the lexer into
    another mode, and malformed input still produces a token and an error.
+   Words that are keywords only at certain places, such as `type`, are names here, and
+   `parser/words.rs` decides what they are (GRM-06).
 2. **Parse.** `grammar/` has one function per part of the grammar, such as expressions, types,
    patterns, and declarations. These functions do not build a tree directly. They write parser
    events (`parser/events.rs`, PAT-05). When something is missing, `parser/recover.rs` records an

@@ -42,7 +42,7 @@ pub fn in_memory[V, T, E](
     Cache.begin(key, now) => {
       match entries.get(key) {
         Some(entry) if now < entry.expires => {
-          next_order = next_order + 1
+          next_order += 1
           entries =
             entries.insert(key, { entry with uses: entry.uses + 1, last: now, order: next_order })
           resume(Hit(entry.value))
@@ -68,7 +68,7 @@ pub fn in_memory[V, T, E](
     }
     Cache.finish(key, value, now) => {
       loading = loading.remove(key)
-      next_order = next_order + 1
+      next_order += 1
       let entry: Entry[V] = Entry {
         value,
         expires: plus_or_far(now, ttl),

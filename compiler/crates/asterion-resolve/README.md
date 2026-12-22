@@ -20,7 +20,8 @@ The work is split into rounds so that an edit repeats as little as possible (PAT
    kinds without looking into bodies. Editing code inside a function leaves this unchanged.
 2. **Find names per module.** `modules/module_scope.rs` builds what each module declares and
    imports, adds the prelude, and reports missing, ambiguous, or unused imports. Related files
-   handle import cycles, visibility, package boundaries, layers, and spelling suggestions.
+   handle import cycles, visibility, package boundaries, layers, and spelling suggestions. `modules/elsewhere.rs` finds a name in the
+   modules that a file could import, for the message that shows the import to write (MOD-31).
 3. **Resolve declarations and bodies.** `signature.rs` resolves types, bounds, and effects in a
    declaration. `code/` resolves the body into arenas with `ExprId`, `PatternId`, and `LocalId`.
    Type-independent shorthand is written out here: pipelines become calls, grouping parentheses

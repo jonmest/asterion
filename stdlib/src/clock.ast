@@ -423,7 +423,7 @@ fn written_year(characters: local Array[Char]) -> (i64, usize) does Fail[TimePro
   match characters.get(0) {
     Some(sign) if sign == '+' || sign == '-' => {
       let mut end = 1
-      while end < characters.len() && characters[end].is_digit() { end = end + 1 }
+      while end < characters.len() && characters[end].is_digit() { end += 1 }
       if end < 7 || end > 10 {
         Fail.raise(NotATime)
       }
@@ -470,9 +470,9 @@ fn fraction(characters: local Array[Char], at: usize) -> (i64, usize) does Fail[
   let mut millis: i64 = 0
   let mut weight: i64 = 100
   while end < characters.len() && characters[end].is_digit() {
-    millis = millis + weight * digits(characters, end, 1)
-    weight = weight / 10
-    end = end + 1
+    millis += weight * digits(characters, end, 1)
+    weight /= 10
+    end += 1
   }
   if end == at + 1 {
     Fail.raise(NotATime)

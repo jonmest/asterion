@@ -23,11 +23,11 @@ fn sorted_items[T: Ord](items: local Array[T]) -> Option[Array[T]] {
   let mut position = 0
   while position < items.len() {
     let key = items[position]
-    position = position + 1
+    position += 1
     while position < items.len() {
       match Ord.compare(items[position], key) {
         Less => return None
-        Equal => position = position + 1
+        Equal => position += 1
         Greater => break
       }
     }
@@ -46,7 +46,7 @@ pub fn from_array[T: Ord](items: local Array[T]) -> Set[T] {
       let mut position = 0
       while position < items.len() {
         set = set.insert(items[position])
-        position = position + 1
+        position += 1
       }
       set
     }
@@ -134,12 +134,12 @@ pub fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
   let mut j: usize = 0
   while i < left.len() && j < right.len() {
     match Ord.compare(left[i], right[j]) {
-      Less => i = i + 1
-      Greater => j = j + 1
+      Less => i += 1
+      Greater => j += 1
       Equal => {
         chosen = array_grow(chosen, left[i])
-        i = i + 1
-        j = j + 1
+        i += 1
+        j += 1
       }
     }
   }
@@ -166,18 +166,18 @@ pub fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T] {
     match Ord.compare(left[i], right[j]) {
       Less => {
         chosen = array_grow(chosen, left[i])
-        i = i + 1
+        i += 1
       }
-      Greater => j = j + 1
+      Greater => j += 1
       Equal => {
-        i = i + 1
-        j = j + 1
+        i += 1
+        j += 1
       }
     }
   }
   while i < left.len() {
     chosen = array_grow(chosen, left[i])
-    i = i + 1
+    i += 1
   }
   Set(map_mod.from_sorted_keys(chosen))
 }

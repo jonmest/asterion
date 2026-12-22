@@ -1,6 +1,6 @@
 //! Diagnostics as JSON, one object each.
 
-use asterion_diag::{Diagnostic, Location, Part, Severity, Side};
+use asterion_diag::{Diagnostic, Edit, Location, Part, Severity, Side};
 use asterion_spec::SpecRule;
 use serde_json::{Value, json};
 
@@ -16,7 +16,19 @@ pub fn to_json(diagnostic: &Diagnostic, sources: &Sources<'_>) -> Value {
     let hints: Vec<_> = (report.hints().iter())
         .map(|hint| {
             let edits: Vec<_> = (hint.edits.iter())
-                .map(|edit| json!({ "location": place(edit.location), "replacement": edit.replacement }))
+                .map(|edit| match edit {
+                    Edit::Replace {
+                        location,
+                        replacement,
+                    } => {
+                        json!({ "location": place(*location), "replacement": replacement })
+                    }
+                    Edit::Import { file, path, name } => {
+                        let file = sources.files[*file].path();
+                        json!({ "path": file, "import": path, "name": name })
+                    }
+                    Edit::DropImported(location) => json!({ "drop_imported": place(*location) }),
+                })
                 .collect();
             json!({ "message": hint.message, "edits": edits })
         })

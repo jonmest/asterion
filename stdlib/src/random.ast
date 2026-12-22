@@ -62,7 +62,7 @@ fn text_at(place: local String, length: usize, characters: local String) -> Stri
       Some(character) => { result = "${result}${character}" }
       None => {}
     }
-    count = count + 1
+    count += 1
   }
   result
 }

@@ -37,7 +37,8 @@ const UNARY: &[(SyntaxKind, UnaryOperator)] = &[
     (SyntaxKind::Bang, UnaryOperator::Not),
 ];
 
-fn operator<T: Copy>(node: &impl AstNode, table: &[(SyntaxKind, T)]) -> Option<T> {
+/// The operator of `node`, which is one of its own tokens.
+pub(crate) fn operator<T: Copy>(node: &impl AstNode, table: &[(SyntaxKind, T)]) -> Option<T> {
     asterion_syntax::child_tokens(node.syntax()).find_map(|token| {
         let found = table.iter().find(|(kind, _)| *kind == token.kind());
         found.map(|(_, operator)| *operator)

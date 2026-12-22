@@ -97,7 +97,7 @@ impl<'program> Checker<'program, '_> {
         node: NodeId,
     ) -> Result<ItemId, TyId> {
         let text = self.text(name);
-        self.check_closures_for(ty);
+        self.find_out(ty, self.node(receiver));
         if let Ty::Error(_) = self.unifier.get(ty) {
             return Err(ty);
         }
@@ -111,6 +111,9 @@ impl<'program> Checker<'program, '_> {
         }
         if let Some(found) = self.trait_function(ty, name, Form::Value, node) {
             return found;
+        }
+        if let Some(error) = self.trait_of_failed_import(name) {
+            return Err(self.poison(error));
         }
         let report = self.no_such_function(ty, name, Form::Value, node);
         let error = self.report(report);

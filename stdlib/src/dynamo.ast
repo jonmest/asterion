@@ -116,13 +116,13 @@ fn names_in(text: local String) -> Array[Fragment] {
   let mut at = 0
   while at < characters.len() {
     let start = at
-    while at < characters.len() && is_in_word(characters[at]) { at = at + 1 }
+    while at < characters.len() && is_in_word(characters[at]) { at += 1 }
     if at == start {
-      at = at + 1
+      at += 1
     } else {
       let word = String.from_chars(characters.slice(start, at))
       let mut next = at
-      while characters.get(next) == Some(' ') { next = next + 1 }
+      while characters.get(next) == Some(' ') { next += 1 }
       if is_name(word, characters.get(next)) {
         fragments = fragments.push(Words(String.from_chars(characters.slice(from, start))))
         fragments = fragments.push(Name(word))
@@ -1026,7 +1026,7 @@ fn until_done[E](
     let mut round = 0
     while !rest.is_empty() {
       pause(round)
-      round = round + 1
+      round += 1
       rest = send(rest)
     }
   })
@@ -1259,7 +1259,7 @@ fn call(
           if again == Never || again == IfRepeatable && !is_repeatable { Fail.raise(error) }
           problem = error
           pause(round)
-          round = round + 1
+          round += 1
           // If the time runs out from here on, this request may have been done.
           if !is_repeatable { problem = unknown }
         }

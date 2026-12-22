@@ -4,6 +4,7 @@ use asterion_diag::{Diagnostics, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Span, Symbol, TextRange, UnorderedMap};
 use asterion_spec::SpecRule;
 
+use crate::modules::elsewhere::{self, Missing};
 use crate::modules::item_tree::{Foreign, Import, Item, ItemKind, ItemTree, Visibility};
 use crate::modules::layers::LayerDenial;
 use crate::modules::names::{Definition, Program};
@@ -127,6 +128,16 @@ impl Builder<'_> {
     }
 
     fn add(&mut self, name: Symbol, definition: Definition, place: Location, rule: SpecRule) {
+        let known = self.scope.definitions.get(&name).copied();
+        if let Some(Definition::Error(_)) = known {
+            // The first import failed, which was reported.
+            self.places.insert(name, place);
+            self.scope.definitions.insert(name, definition);
+            return;
+        }
+        if let (Some(_), Definition::Error(_)) = (known, definition) {
+            return;
+        }
         if let Some(first) = self.places.get(&name).copied() {
             let text = self.program.text(name);
             let mut report = Report::new(
@@ -184,21 +195,22 @@ impl Builder<'_> {
             self.error_import(import, binding, report, tree);
             return;
         }
-        let definition = match module {
-            Some(file) => Definition::Module(file),
-            None => Definition::Error(
-                self.diagnostics
-                    .error(self.unknown_module(import, at(import.node))),
-            ),
+        let Some(file) = module else {
+            let report = self.unknown_module(import, at(import.node));
+            self.error_import(import, binding, report, tree);
+            return;
         };
+        let definition = Definition::Module(file);
         self.add(binding, definition, at(import.node), SpecRule::MOD_08);
         for imported in &import.names {
             let place = at(imported.node);
-            let item = module.map(|file| self.importable(file, imported.name, place));
-            let definition = match item {
-                Some(Ok(item)) => self::definition(&item),
-                Some(Err(report)) => Definition::Error(self.diagnostics.error(*report)),
-                None => definition,
+            let module = Module {
+                path: &import.path,
+                file,
+            };
+            let definition = match self.importable(module, imported.name, place) {
+                Ok(item) => self::definition(&item),
+                Err(report) => Definition::Error(self.diagnostics.error(*report)),
             };
             self.add(imported.name, definition, place, SpecRule::MOD_08);
         }
@@ -235,6 +247,9 @@ impl Builder<'_> {
                 None => format!("add `{first}` to the dependencies in `asterion.toml`"),
             });
         }
+        if let Some(advice) = elsewhere::right_module(self.program, self.file, import, place) {
+            return advice.on(report);
+        }
         let report = suggest::did_you_mean(report, path, modules.importable_from(self.file));
         if modules.starts_an_import(self.file, first) {
             return report;
@@ -270,11 +285,19 @@ impl Builder<'_> {
     }
 
     /// Finds `name` in the module `file`, if this module may use it.
-    fn importable(&self, file: FileId, name: Symbol, place: Location) -> Result<Item, Box<Report>> {
+    fn importable(
+        &self,
+        module: Module<'_>,
+        name: Symbol,
+        place: Location,
+    ) -> Result<Item, Box<Report>> {
+        let file = module.file;
         let tree = (self.program.trees)(file);
         let text = self.program.text(name);
-        let Some(item) = tree.named(name) else {
-            return Err(Box::new(self.not_declared(tree, name, place)));
+        let items = tree.items.iter();
+        let mut named = items.filter(|item| item.id.name == name && item.has_own_name());
+        let Some(item) = named.next() else {
+            return Err(Box::new(self.not_declared(module, name, place)));
         };
         if item.visibility == Visibility::Private {
             return Err(Box::new(private(item, &text, place)));
@@ -290,19 +313,24 @@ impl Builder<'_> {
         Ok(item.clone())
     }
 
-    fn not_declared(&self, tree: &ItemTree, name: Symbol, place: Location) -> Report {
+    fn not_declared(&self, module: Module<'_>, name: Symbol, place: Location) -> Report {
         let text = self.program.text(name);
-        let mut items = tree.items.iter();
-        let owner = items.find(|item| item.variants(self.file).contains(&name));
-        if let Some(owner) = owner {
-            let owner = self.program.text(owner.id.name);
-            let message = format!("`{text}` is a variant, and only whole types can be imported");
-            return Report::new(SpecRule::TYP_40, place, message).note(format!(
-                "write `{text}` where a `{owner}` is expected, and `{owner}.{text}` elsewhere"
-            ));
+        let missing = Missing {
+            program: self.program,
+            from: self.file,
+            name,
+            imported: Some(place),
+        };
+        if let Some(part) = missing.part_of(module.path, module.file) {
+            let message = format!("`{text}` cannot be imported on its own");
+            return Report::new(SpecRule::TYP_40, place, message).hint(part);
         }
-        let message = format!("that module does not declare `{text}`");
+        let message = format!("`{}` does not declare `{text}`", module.path);
         let report = Report::new(SpecRule::MOD_08, place, message);
+        if let Some(advice) = missing.advice() {
+            return advice.on(report);
+        }
+        let tree = (self.program.trees)(module.file);
         let visible = tree.items.iter();
         let visible =
             visible.filter(|item| item.has_own_name() && item.visibility != Visibility::Private);
@@ -312,6 +340,13 @@ impl Builder<'_> {
             visible.map(|item| self.program.text(item.id.name)),
         )
     }
+}
+
+/// The module that an import names.
+#[derive(Clone, Copy)]
+struct Module<'tree> {
+    path: &'tree str,
+    file: FileId,
 }
 
 /// The report about using a declaration that belongs to another module alone.

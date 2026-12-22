@@ -146,10 +146,6 @@
         "named": true
       },
       {
-        "type": "resume_expression",
-        "named": true
-      },
-      {
         "type": "return_expression",
         "named": true
       },
@@ -395,6 +391,36 @@
           {
             "type": "tuple_index_expression",
             "named": true
+          }
+        ]
+      },
+      "operator": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "%=",
+            "named": false
+          },
+          {
+            "type": "*=",
+            "named": false
+          },
+          {
+            "type": "+=",
+            "named": false
+          },
+          {
+            "type": "-=",
+            "named": false
+          },
+          {
+            "type": "/=",
+            "named": false
+          },
+          {
+            "type": "=",
+            "named": false
           }
         ]
       },
@@ -2940,6 +2966,10 @@
     "named": false
   },
   {
+    "type": "%=",
+    "named": false
+  },
+  {
     "type": "&&",
     "named": false
   },
@@ -2960,7 +2990,15 @@
     "named": false
   },
   {
+    "type": "*=",
+    "named": false
+  },
+  {
     "type": "+",
+    "named": false
+  },
+  {
+    "type": "+=",
     "named": false
   },
   {
@@ -2969,6 +3007,10 @@
   },
   {
     "type": "-",
+    "named": false
+  },
+  {
+    "type": "-=",
     "named": false
   },
   {
@@ -2989,6 +3031,10 @@
   },
   {
     "type": "/",
+    "named": false
+  },
+  {
+    "type": "/=",
     "named": false
   },
   {
@@ -3208,10 +3254,6 @@
     "named": true
   },
   {
-    "type": "resume_expression",
-    "named": true
-  },
-  {
     "type": "return",
     "named": false
   },
@@ -3273,10 +3315,6 @@
   },
   {
     "type": "u8",
-    "named": false
-  },
-  {
-    "type": "unboxed",
     "named": false
   },
   {

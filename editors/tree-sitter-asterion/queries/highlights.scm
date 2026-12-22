@@ -5,40 +5,33 @@
 
 ; Keywords
 [
-  "import"
-  "type"
-  "opaque"
-  "unboxed"
-  "trait"
-  "impl"
-  "effect"
   "fn"
   "let"
-  "extern"
-  "test"
   "deriving"
   "does"
 ] @keyword
 
-; Contextual keywords (only in keyword positions per [GRM-06])
-(import_declaration "as" @keyword)
-(extern_declaration "from" @keyword)
-(visibility "pkg" @keyword.modifier)
+; Words that are names everywhere but in these positions (GRM-06)
+(import_declaration ["import" "as"] @keyword)
+(type_declaration ["type" "opaque"] @keyword)
+(associated_type_declaration "type" @keyword)
+(associated_type_binding "type" @keyword)
+(trait_declaration "trait" @keyword)
+(impl_declaration "impl" @keyword)
+(effect_declaration "effect" @keyword)
+(extern_declaration ["extern" "from"] @keyword)
+(test_declaration "test" @keyword)
+(visibility ["pub" "pkg"] @keyword.modifier)
+(mode_modifier) @keyword.modifier
+(type_parameter "once" @keyword.modifier)
+(handle_expression "handle" @keyword.conditional)
 
-[
-  "pub"
-  "mut"
-  "local"
-  "kept"
-  "unique"
-  "once"
-] @keyword.modifier
+"mut" @keyword.modifier
 
 [
   "if"
   "else"
   "match"
-  "handle"
   "with"
 ] @keyword.conditional
 
@@ -53,7 +46,6 @@
 [
   "return"
   "defer"
-  (resume_expression)
   "try"
 ] @keyword.return
 
@@ -97,6 +89,10 @@
 (handle_clause operation: (identifier) @function.method)
 (tagged_template tag: (identifier) @function.call)
 
+; A call of `resume` goes on with the handled code
+((call_expression function: (identifier) @keyword.return)
+  (#eq? @keyword.return "resume"))
+
 ; Literals
 (integer_literal) @number
 (tuple_index) @number
@@ -134,6 +130,11 @@
   ".."
   "..="
   "="
+  "+="
+  "-="
+  "*="
+  "/="
+  "%="
   "->"
   "=>"
   "|"

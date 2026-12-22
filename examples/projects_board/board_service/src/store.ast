@@ -71,7 +71,7 @@ pub fn for_person(stored: Stored, person: String, wanted: String) -> (Stored, St
     let name = if count == 1 { wanted } else { "${wanted} ${count}" }
     let account = Account { name, password: None, person: Some(person) }
     if let Some(changed) = with_account(stored, account) { return (changed, name) }
-    count = count + 1
+    count += 1
   }
   panic("unreachable")
 }
@@ -209,7 +209,7 @@ pub fn holding[T, E](
         watching = active
         stored = changed
         for change in all {
-          version = version + 1
+          version += 1
           changes.publish(Versioned { version, value: change })
         }
         learned

@@ -55,7 +55,7 @@ fn short_code(number: u32) -> String {
       }
       None => panic("a base 36 digit is not a character")
     }
-    rest = rest / 36
+    rest /= 36
   }
   String.from_chars(characters.to_array())
 }
@@ -67,7 +67,7 @@ pub fn in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
   handle body() {
     Links.create(url) => {
       let code = short_code(next)
-      next = next + 1
+      next += 1
       let link = Link { code, url, hits: 0 }
       links = links.insert(code, link)
       resume(link)

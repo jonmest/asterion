@@ -23,7 +23,6 @@ pub use checked::{
     Checked, ClauseFixing, ClauseTypes, ConstantUse, Creator, Defaulted, Evidence, Performed,
     Placed, Use,
 };
-pub use checker::check_body;
 pub use code::effects::generics::needs_of_clauses;
 pub use context::Context;
 pub use declaration::{Effects, check_signature, effects};
@@ -43,5 +42,6 @@ pub use traits::functions::needs;
 pub use traits::implementations::Implementations;
 pub use traits::search::{Need, path};
 pub use types::display::type_text;
+pub use types::mismatch::check_body;
 pub use types::ty::{Associated, Function, Row, Ty, TyId, Types};
 pub use types::unify::VariableId;

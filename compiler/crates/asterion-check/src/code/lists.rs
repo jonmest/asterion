@@ -77,7 +77,7 @@ impl Checker<'_, '_> {
     // [EXP-42]
     pub(crate) fn index(&mut self, value: ExprId, position: ExprId, node: NodeId) -> TyId {
         let array = self.expr(value, None);
-        self.check_closures_for(array);
+        self.find_out(array, self.node(value));
         let ty = self.unifier.types.primitive(Primitive::Usize);
         let because = Because::Position;
         self.expr(position, Some(Want { ty, because }));
@@ -89,6 +89,9 @@ impl Checker<'_, '_> {
             return array;
         }
         if self.unifier.kind(array) == Some(VariableKind::Any) {
+            if let Some(element) = self.find_out_array(array, node) {
+                return element;
+            }
             return self.needs_type(SpecRule::EXP_42, self.node(value), array, " before `[`");
         }
         let found = self.writer().text(array);
@@ -116,6 +119,7 @@ impl Checker<'_, '_> {
         ty: TyId,
         node: NodeId,
     ) {
+        self.find_out(ty, node);
         let element = if let Ty::Array(element) = *self.unifier.get(ty) {
             self.no_rest_of_array(rest);
             element

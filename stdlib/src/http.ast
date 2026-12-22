@@ -428,7 +428,7 @@ fn read_whole(
       let problem = NoAnswer("no answer came, because its body has more than ${most} bytes")
       Fail.raise(HttpError { url, problem })
     }
-    left = left - part.len()
+    left -= part.len()
     parts = [part, ..parts]
     part = Http.read(stream, 1048576)
   }
@@ -660,7 +660,7 @@ fn collected[E](
     } else if bytes.len() > left {
       resume(Err(HttpError { url: "", problem: Closed("the client went away") }))
     } else {
-      left = left - bytes.len()
+      left -= bytes.len()
       parts = [bytes, ..parts]
       resume(Ok(()))
     }
@@ -1088,21 +1088,21 @@ fn decode_codes(text: String, plus: u8) -> String {
     let character = characters[index]
     if character == '+' {
       bytes = bytes.push(plus)
-      index = index + 1
+      index += 1
     } else if character == '%' && index + 2 < characters.len() {
       match (hex_value(characters[index + 1]), hex_value(characters[index + 2])) {
         (Some(high), Some(low)) => {
           bytes = bytes.push(high * 16 + low)
-          index = index + 3
+          index += 3
         }
         _ => {
           bytes = bytes.concat("${character}".to_bytes())
-          index = index + 1
+          index += 1
         }
       }
     } else {
       bytes = bytes.concat("${character}".to_bytes())
-      index = index + 1
+      index += 1
     }
   }
   match String.from_bytes(bytes) {
@@ -1211,7 +1211,7 @@ fn fitted(steps: Array[Step], words: Array[String]) -> Option[Array[(String, Str
         parts = parts.push((name, words[at]))
       }
     }
-    at = at + 1
+    at += 1
   }
   if at == words.len() { Some(parts) } else { None }
 }
@@ -1412,7 +1412,7 @@ fn leave_out(asked: local Asked, request: Request, response: Response) -> Unit d
   let mut left = most_left_out()
   while left > 0 {
     match try HttpServer.read(asked, left.min(65536)) {
-      Ok(part) if !part.is_empty() => left = left - part.len()
+      Ok(part) if !part.is_empty() => left -= part.len()
       _ => return ()
     }
   }
@@ -1448,7 +1448,7 @@ fn whole_body(
   let mut part = HttpServer.read(asked, 65536)
   while !part.is_empty() {
     if part.len() > left { return None }
-    left = left - part.len()
+    left -= part.len()
     parts = [part, ..parts]
     part = HttpServer.read(asked, 65536)
   }
@@ -1488,7 +1488,7 @@ pub fn answered[T, X, E](
   let mut open: Array[Exchange] = []
   let mut count = 0
   let keep = fn(request: Request, bytes: Array[u8]) {
-    count = count + 1
+    count += 1
     open = open.push(Exchange { number: count, request, body: [bytes] })
     count
   }

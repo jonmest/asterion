@@ -29,7 +29,7 @@ fn secret() -> i32 { 1 }
 //! file: main
 import order with Ordre, secret
 fn f(x: Ordre) -> i32 { order.secret() + secret() + order.missing }
-=> main:1 error[MOD-08] `Ordre`: that module does not declare `Ordre` (did you mean `Order`?)
+=> main:1 error[MOD-08] `Ordre`: `order` does not declare `Ordre` (did you mean `Order`?)
 => main:1 error[MOD-10] `secret`: `secret` is private to its module (to use it in other modules of this package, write `pub(pkg)` before it) [order:2: declared here without `pub`]
 => main:2 error[MOD-10] `secret`: `secret` is private to its module (to use it in other modules of this package, write `pub(pkg)` before it) [order:2: declared here without `pub`]
 => main:2 error[MOD-24] `missing`: `order` does not declare `missing`
@@ -39,7 +39,7 @@ pub type Status = | Open | Closed
 //! file: main
 import order with Open
 fn f() -> i32 { let _ = Open; 1 }
-=> main:1 error[TYP-40] `Open`: `Open` is a variant, and only whole types can be imported (write `Open` where a `Status` is expected, and `Status.Open` elsewhere)
+=> main:1 error[TYP-40] `Open`: `Open` cannot be imported on its own (hint: `Open` is a variant of `Status` in `order`: write `import order with Status`, and then `Status.Open`, or only `Open` where its type is known)
 
 //! file: a
 pub type A = | Open | Other

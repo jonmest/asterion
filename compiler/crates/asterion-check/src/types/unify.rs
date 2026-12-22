@@ -87,6 +87,7 @@ pub(crate) enum Mismatch {
 }
 
 /// Types, some of which are still to be found out.
+#[derive(Default)]
 pub(crate) struct Unifier {
     pub(crate) types: Types,
     pub(super) variables: Arena<Variable>,
@@ -101,14 +102,11 @@ pub(crate) struct Unifier {
 }
 
 impl Unifier {
-    pub(crate) fn new() -> Self {
+    /// Starts with types that have no variables.
+    pub(crate) fn with(types: Types) -> Self {
         Self {
-            types: Types::default(),
-            variables: Arena::default(),
-            history: Vec::new(),
-            bindings: 0,
-            steps: 0,
-            fixed: Vec::new(),
+            types,
+            ..Self::default()
         }
     }
 

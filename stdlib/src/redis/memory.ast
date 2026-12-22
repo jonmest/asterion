@@ -31,14 +31,14 @@ pub fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E {
         is_done = left <= 0 || replies != [Nothing]
         if !is_done {
           let pause = left.min(10)
-          left = left - pause
+          left -= pause
           Async.sleep(Duration.millis(pause))
         }
       }
       resume(Ok(replies))
     }
     Redis.listen(topics) => {
-      last = last + 1
+      last += 1
       ears = ears.push(Ear { number: last, topics, waiting: [] })
       resume(Ok(redis.listener(last)))
     }

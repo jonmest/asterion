@@ -34,7 +34,7 @@ pub fn memory_with_failures[T, E](
     }
     Clearing.settle(trade) => {
       if failing > 0 {
-        failing = failing - 1
+        failing -= 1
         resume(Err(simulated_outage(trade)))
       } else {
         match current.settle(trade) {

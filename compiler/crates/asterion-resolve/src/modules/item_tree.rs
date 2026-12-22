@@ -130,6 +130,28 @@ pub enum Abstraction {
     Opaque,
 }
 
+impl Import {
+    /// The import as it is written, with `path` in place of its own path.
+    pub(crate) fn written(&self, path: &str, symbols: &SymbolTable) -> String {
+        let text = |path: &str| path.rsplit('/').next().map(|last| symbols.intern(last));
+        let mut line = format!("import {path}");
+        if let Some(binding) = self.binding.filter(|_| self.binding != text(&self.path)) {
+            line.push_str(" as ");
+            line.push_str(&symbols.text(binding));
+        }
+        let names = self
+            .names
+            .iter()
+            .map(|imported| symbols.text(imported.name));
+        let names: Vec<_> = names.collect();
+        if !names.is_empty() {
+            line.push_str(" with ");
+            line.push_str(&names.join(", "));
+        }
+        line
+    }
+}
+
 impl Item {
     /// The variants that code in the file `from` can use (MOD-14).
     #[must_use]

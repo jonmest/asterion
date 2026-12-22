@@ -55,7 +55,7 @@ pub fn regex(fragments: Array[String], values: Array[String]) -> Pattern {
       Some(value) => text = "${text}${value}"
       None => ()
     }
-    index = index + 1
+    index += 1
   }
   match try compile(text) {
     Ok(pattern) => pattern
@@ -91,7 +91,7 @@ fn matches_of(pattern: local Pattern, text: local String) -> Array[Match] {
       let to = position(end)
       matches = matches.push(Match { start: from, end: to, text: slice(text, from, to) })
     }
-    index = index + 2
+    index += 2
   }
   matches
 }
@@ -144,7 +144,7 @@ pub fn captures(pattern: local Pattern, text: String) -> Option[Captures] {
       })
     }
     groups = groups.push(Group { name, capture })
-    group = group + 1
+    group += 1
   }
   Some(Captures { whole, groups })
 }

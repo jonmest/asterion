@@ -152,7 +152,7 @@ fn greet(name: String) -> String does Log {
           operation: (identifier)
           (identifier)
           body: (call_expression
-            function: (resume_expression)
+            function: (identifier)
             arguments: (arguments
               (argument
                 (tuple_expression)))))
@@ -379,23 +379,23 @@ fn name(id: i32) -> String {
 (source_file
   (function_declaration
     (function_signature
-      (identifier)
-      (parameters
+      name: (identifier)
+      parameters: (parameters
         (parameter
-          (identifier)
-          (type_name
+          name: (identifier)
+          type: (type_name
             (primitive_type))))
-      (type_name
+      return_type: (type_name
         (type_identifier)))
-    (block
+    body: (block
       (let_statement
         pattern: (constructor_pattern
-          (type_name
+          type: (type_name
             (type_identifier))
           (identifier))
         value: (call_expression
-          (identifier)
-          (arguments
+          function: (identifier)
+          arguments: (arguments
             (argument
               (identifier))))
         alternative: (block
@@ -425,3 +425,59 @@ let pattern = regex"\w+\\\d${n}\."
         (identifier))
       (string_content)
       (string_content))))
+
+================================================================================
+Assignments with an operator, and words that are also names
+================================================================================
+
+fn f(local: local Items) -> Unit {
+  state.type += 1
+  let handle = 1
+  handle(2)
+  handle (g()) {
+    A.b() => type -= 1
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (mode_type
+            (mode_modifier)
+            (type_name
+              (type_identifier)))))
+      (type_name
+        (type_identifier)))
+    (block
+      (assignment_statement
+        (field_expression
+          (identifier)
+          (identifier))
+        (integer_literal))
+      (let_statement
+        (identifier)
+        (integer_literal))
+      (call_expression
+        (identifier)
+        (arguments
+          (argument
+            (integer_literal))))
+      (handle_expression
+        (parenthesized_expression
+          (call_expression
+            (identifier)
+            (arguments)))
+        (handle_clause
+          (effect_ref
+            (type_name
+              (type_identifier)))
+          (identifier)
+          (assignment_statement
+            (identifier)
+            (integer_literal)))))))

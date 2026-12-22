@@ -15,7 +15,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
   let mut requests = 0
   handle body() {
     Notes.list(query) => {
-      requests = requests + 1
+      requests += 1
       let found = stored.filter(fn(note) note.title.contains(query) || note.text.contains(query))
       resume(Versioned { version: 0, value: found.sort_by(fn(a, b) Ord.compare(b.id, a.id)) })
     }
@@ -47,7 +47,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
       None => resume(Err(NoNote { id }))
     }
     Notes.stats() => {
-      requests = requests + 1
+      requests += 1
       resume(Versioned { version: 0, value: Stats { notes: stored.len(), requests } })
     }
     Notes.changes() => panic("the pretend service sends no changes")

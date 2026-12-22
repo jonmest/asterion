@@ -345,9 +345,9 @@ mod tests {
     }
 
     #[test]
-    fn keywords_are_keywords() {
+    fn keywords_are_words_of_the_language() {
         for word in IN_CODE.iter().chain(&AT_TOP) {
-            assert!(asterion_compile::is_keyword(word), "{word}");
+            assert!(asterion_compile::is_word(word), "{word}");
         }
     }
 }

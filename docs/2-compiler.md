@@ -92,7 +92,7 @@ For `x * 2`, it notes:
 
 The result has to be an `i32`, and it is. Done.
 
-You rarely have to write types inside of functions, because the checker finds them out. If it does not know one yet, it writes down a question mark and goes on. In `let a = None`, it knows only "an `Option` of something". Later code answers the question, or the checker asks you to write the type.
+You rarely have to write types inside of functions, because the checker finds them out. If it does not know one yet, it writes down a question mark and goes on. In `let a = None`, it knows only "an `Option` of something". Later code answers the question, or the checker asks you to write the type. If code needs the answer before that, as in `match a { Some(user) => user.name, ... }` in a loop that sets `a` further down, the checker reads the function to its end first, and then once more with what it learned.
 
 This step also checks that a `match` covers every case:
 

@@ -34,7 +34,7 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
   let store = fn(key: String, bytes: Array[u8], about: About, has_digest: Bool) {
     let digest = hex(sha256(bytes))
     let changed = Time.from_unix_millis(1767225600000 + count * 1000)
-    count = count + 1
+    count += 1
     let info = Info {
       key,
       size: bytes.len().to_u64(),
@@ -80,7 +80,7 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
     Objects.link(purpose, lasting) => resume(Ok(link(purpose, lasting)))
     Objects.begin(key, about) => {
       let upload = Upload { key, id: "${count}" }
-      count = count + 1
+      count += 1
       begun = begun.insert(upload.id, Begun { upload, about, parts: Map.new() })
       resume(Ok(upload))
     }
@@ -187,7 +187,7 @@ pub fn page_of(items: Array[Item], search: Search) -> Page {
           key
         }
       }
-      count = count + 1
+      count += 1
     }
   }
   Page {

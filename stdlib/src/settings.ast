@@ -200,7 +200,7 @@ pub fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sourc
         place: "",
         problem: "an argument is not a setting with `--name`",
       })
-      position = position + 1
+      position += 1
     } else {
       let (flag, inline) = match argument.split_once("=") {
         Some((name, value)) => (name, Some(value))
@@ -213,7 +213,7 @@ pub fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sourc
             place: "",
             problem: "there is no setting `${flag}`",
           })
-          position = position + 1
+          position += 1
         }
         Some(leaf) => match command_value(inline, leaf.value, arguments, position) {
           Ok((text, next)) => {
@@ -238,7 +238,7 @@ pub fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sourc
               place: "",
               problem,
             })
-            position = position + 1
+            position += 1
           }
         }
       }
@@ -281,7 +281,7 @@ fn find_leaf(leaves: local Array[Leaf], flag: local String) -> Option[Leaf] {
     let dotted = normalize_flag(leaf.path.join("-"))
     let dots = normalize_flag(leaf.path.join("."))
     if wanted == dotted || wanted == dots { found = Some(leaf) }
-    position = position + 1
+    position += 1
   }
   found
 }
@@ -408,7 +408,7 @@ fn advance_candidate(skeleton: Json, path: Array[String]) -> Option[Json] {
         if candidate(index) == current {
           if index + 1 < 6 { next = Some(index + 1) }
         }
-        index = index + 1
+        index += 1
       }
       match next {
         Some(index) => replace_at(skeleton, path, 0, candidate(index))
@@ -503,7 +503,7 @@ fn field_position(fields: local Array[(String, Json)], name: local String) -> Op
   let mut found: Option[usize] = None
   while position < fields.len() && found == None {
     if fields[position].0 == name { found = Some(position) }
-    position = position + 1
+    position += 1
   }
   found
 }

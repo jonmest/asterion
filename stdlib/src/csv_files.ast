@@ -40,7 +40,7 @@ fn split_utf8(bytes: Array[u8], place: (usize, usize)) -> (String, Array[u8]) do
       while drop <= 3 && drop <= len {
         match String.from_bytes(bytes.slice(0, len - drop)) {
           Some(text) => return (text, bytes.slice(len - drop, len))
-          None => drop = drop + 1
+          None => drop += 1
         }
       }
       Fail.raise(not_text(place))

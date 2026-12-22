@@ -113,7 +113,7 @@ fn counted(body: fn() -> Unit does Ui[Used]) -> i32 {
     Ui.begin(_) => resume(())
     Ui.end() => resume(())
     Ui.show(_) => {
-      count = count + 1
+      count += 1
       resume(())
     }
   }

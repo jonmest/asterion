@@ -64,7 +64,7 @@ pub fn keep[T, E](
       None => Err(Invalid("this storage has no links, because `folder.keep` was given no `links`"))
     })
     Objects.begin(key, about) => {
-      count = count + 1
+      count += 1
       let id = "${Clock.now().unix_millis()}-${count}"
       resume(
         try failing(key, fn() {
@@ -273,7 +273,7 @@ fn read(
       while left > 0 {
         let part = Files.read(file, left)
         if part.is_empty() { break }
-        left = left - part.len()
+        left -= part.len()
         parts = [part, ..parts]
       }
     })

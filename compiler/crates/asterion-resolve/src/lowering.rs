@@ -11,6 +11,7 @@ use asterion_syntax::{SyntaxElement, SyntaxToken};
 
 use crate::code::tree::Located;
 use crate::derive::remote::{self, Origin};
+use crate::modules::elsewhere::Missing;
 use crate::modules::item_tree::{Item, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Names, Primitive};
@@ -207,11 +208,15 @@ impl<'program> Lowering<'program> {
         }
         let text = token.text();
         let place = self.place(self.node(token.clone()));
-        if let Some(report) = self.not_imported(token, place) {
+        let foreign = suggest::foreign(text);
+        let is_called = after(token) == After::Arguments;
+        if (foreign.is_none() || !is_called)
+            && let Some(report) = self.not_imported(token, place)
+        {
             return self.diagnostics.error(report);
         }
         let message = format!("there is no {what} called `{text}` here");
-        if let Some(advice) = suggest::foreign(text) {
+        if let Some(advice) = foreign {
             let report = Report::new(SpecRule::MOD_24, place, message).note(advice);
             return self.diagnostics.error(report);
         }
@@ -243,15 +248,11 @@ impl<'program> Lowering<'program> {
     /// a module before a dot, if this module only has to import it. The words are the same
     /// wherever the name stands in the file, and it is reported once.
     fn not_imported(&self, token: &SyntaxToken, place: Location) -> Option<Report> {
-        let after = match token.next_token() {
-            Some(next) if next.text() == "." => After::Dot,
-            _ => After::Other,
-        };
         not_imported(
             &self.names,
             self.item.file,
             self.symbol(token),
-            after,
+            after(token),
             place,
         )
     }
@@ -276,7 +277,16 @@ impl<'program> Lowering<'program> {
             let names = visible.map(|item| &item.id.name).chain(more);
             let names = names.map(|name| self.text(*name));
             let report = Report::new(SpecRule::MOD_24, place, missing);
-            let report = suggest::did_you_mean(report, token.text(), names);
+            let elsewhere = Missing {
+                program: self.names.program,
+                from: self.item.file,
+                name: self.symbol(token),
+                imported: None,
+            };
+            let report = match elsewhere.advice() {
+                Some(advice) => advice.on(report),
+                None => suggest::did_you_mean(report, token.text(), names),
+            };
             return Err(self.diagnostics.error(report));
         };
         if !item.visible_to(self.item.file, modules) {
@@ -361,16 +371,29 @@ impl<'program> Lowering<'program> {
     }
 }
 
+/// What stands after the name `token`.
+fn after(token: &SyntaxToken) -> After {
+    match token.next_token() {
+        Some(next) if next.text() == "." => After::Dot,
+        Some(next) if next.text() == "(" => After::Arguments,
+        _ => After::Other,
+    }
+}
+
 /// What stands after a name that is not known.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum After {
     /// A dot, so that the name can be that of a module.
     Dot,
+    /// A `(`, so that the name is that of a function or a variant.
+    Arguments,
     Other,
 }
 
-/// The report about `name`, if modules that can be imported into the file `from` declare a type or
-/// something like it with this name, or are called so and it stands before a dot.
+/// The report about `name`, if modules that can be imported into the file `from` have something
+/// with this name, or are called so and it stands before a dot. A name in lower case that is not
+/// called is most likely a variable, so nothing is said about functions with this name.
+// [MOD-31]
 pub(crate) fn not_imported(
     names: &Names<'_>,
     from: FileId,
@@ -378,33 +401,28 @@ pub(crate) fn not_imported(
     after: After,
     place: Location,
 ) -> Option<Report> {
-    let modules = names.program.modules;
     let text = names.program.text(name);
-    let text = text.as_str();
+    let missing = Missing {
+        program: names.program,
+        from,
+        name,
+        imported: None,
+    };
     let is_upper = text.starts_with(|first: char| first.is_ascii_uppercase());
-    let mut imports = Vec::new();
-    for path in modules.importable_from(from) {
-        let is_module = after == After::Dot && path.rsplit('/').next() == Some(text);
-        let declares = |file| {
-            let found = (names.program.trees)(file).named(name);
-            found.is_some_and(|item| item.visible_to(from, modules))
-        };
-        if is_module {
-            imports.push(format!("`import {path}`"));
-        } else if is_upper && modules.find_from(from, &path).is_some_and(declares) {
-            imports.push(format!("`import {path} with {text}`"));
-        }
-    }
-    if imports.is_empty() {
-        return None;
-    }
-    let message = format!("`{text}` is not imported here");
-    let advice = format!("write {} at the top of the file", imports.join(" or "));
-    let report = Report::new(SpecRule::MOD_24, place, message).note(advice);
+    let advice = match after {
+        After::Dot if !is_upper => missing.as_module()?,
+        After::Other if !is_upper => return None,
+        After::Dot | After::Arguments | After::Other => missing.advice()?,
+    };
+    let message = if is_upper || after == After::Dot {
+        format!("`{text}` is not imported here")
+    } else {
+        format!("there is no function called `{text}` here")
+    };
+    let report = advice.on(Report::new(SpecRule::MOD_24, place, message).once());
     // `console.log` is written differently, and not a missing import.
-    let report = match suggest::foreign(text) {
+    Some(match suggest::foreign(&text) {
         Some(advice) => report.note(advice),
         None => report,
-    };
-    Some(report.once())
+    })
 }

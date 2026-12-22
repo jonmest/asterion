@@ -1,11 +1,17 @@
 # The tokens and nodes of the syntax tree. `cargo xtask codegen` turns this into `SyntaxKind` and
 # the typed wrappers in `ast` (PAT-08).
 
+# Words that are never a name (LEX-11).
 keywords = [
-  "break", "continue", "defer", "deriving", "does", "effect", "else", "extern", "false", "fn", "for",
-  "handle", "if", "impl", "import", "in", "kept", "let", "local", "match", "module", "mut", "once",
-  "opaque", "pub", "resume", "return", "self", "Self", "test", "trait", "true", "try", "type",
-  "unboxed", "unique", "while", "with",
+  "break", "continue", "defer", "deriving", "does", "else", "false", "fn", "for", "if", "in", "let",
+  "match", "mut", "return", "self", "Self", "true", "try", "while", "with",
+]
+
+# Words that the parser understands only at certain places, and that are names everywhere else
+# (GRM-06).
+words = [
+  "effect", "extern", "handle", "impl", "import", "kept", "local", "once", "opaque", "pub",
+  "resume", "test", "trait", "type", "unique",
 ]
 
 # Other tokens, with the words that describe them in error messages.
@@ -43,6 +49,11 @@ EqEq = "=="
 BangEq = "!="
 LtEq = "<="
 GtEq = ">="
+PlusEq = "+="
+MinusEq = "-="
+StarEq = "*="
+SlashEq = "/="
+PercentEq = "%="
 AmpAmp = "&&"
 PipePipe = "||"
 DotDot = ".."

@@ -678,12 +678,12 @@ fn reading[T](
       let mut end = at
       while end >= buffer.len() || buffer[end] != 10 {
         if end < buffer.len() {
-          end = end + 1
+          end += 1
         } else {
           let part = next_part(connection, most - count, most)
-          count = count + part.len()
+          count += part.len()
           buffer = buffer.skip(at).concat(part)
-          end = end - at
+          end -= at
           at = 0
         }
       }
@@ -703,15 +703,15 @@ fn reading[T](
         let mut length = buffer.len() - at
         while length < wanted + 2 {
           let part = next_part(connection, most - count, most)
-          count = count + part.len()
-          length = length + part.len()
+          count += part.len()
+          length += part.len()
           parts = parts.push(part)
         }
         buffer = parts.flatten()
         at = 0
       }
       let bytes = buffer.slice(at, at + wanted)
-      at = at + wanted + 2
+      at += wanted + 2
       resume(bytes)
     }
     return result => (result, buffer.skip(at))

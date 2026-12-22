@@ -41,7 +41,7 @@ pub(crate) fn actions(
 }
 
 /// Whether the selected range touches the place of a hint.
-fn touches(hint: TextRange, range: TextRange) -> bool {
+pub(super) fn touches(hint: TextRange, range: TextRange) -> bool {
     range.start() <= hint.end() && hint.start() <= range.end()
 }
 

@@ -131,9 +131,9 @@ fn a_trait_of_the_program_does_not_change_the_standard_library() {
 /// methods of a type. The last one has a warning, whose advice can name any module.
 const REACHING: [&str; 4] = [
     r#"
-import std/json
+import std/json with Json
 
-fn main() -> Unit does Console { print_line(json.parse("[1]").debug()) }
+fn main() -> Unit does Console { print_line(Json.List([Text("a")]).debug()) }
 "#,
     r"
 type Point = { x: i32 } deriving (Encode, Decode)
@@ -168,12 +168,12 @@ fn lines(compilation: &Compilation) -> BTreeSet<String> {
     text.lines().map(ToOwned::to_owned).collect()
 }
 
-// [STD-14]
-#[test]
-fn a_program_that_only_gets_the_modules_it_can_reach_becomes_the_same() {
+/// Compiles each program with the modules that it can reach, and with all of them. Both say the same,
+/// and make the same code. Gives back how many got fewer modules, which are those without a message.
+fn smaller(programs: &[&str]) -> usize {
     let whole = Library::new();
     let mut smaller = 0;
-    for text in PROGRAMS.into_iter().chain(REACHING) {
+    for text in programs {
         let few = compile(&Library::for_few(), text);
         let all = compile(&whole, text);
         assert_eq!(said(&few), said(&all), "{text}");
@@ -181,6 +181,23 @@ fn a_program_that_only_gets_the_modules_it_can_reach_becomes_the_same() {
         assert_eq!(few.difference(&all).next(), None, "{text}");
         smaller += usize::from(few.len() < all.len());
     }
-    // Those without a message.
-    assert_eq!(smaller, 6);
+    smaller
+}
+
+// [STD-14]
+#[test]
+fn a_program_that_gets_the_modules_it_can_reach_becomes_the_same() {
+    assert_eq!(smaller(&PROGRAMS[..3]), 2);
+}
+
+// [STD-14]
+#[test]
+fn a_program_with_effects_and_traits_that_gets_few_modules_becomes_the_same() {
+    assert_eq!(smaller(&PROGRAMS[3..]), 2);
+}
+
+// [STD-14]
+#[test]
+fn a_program_that_reaches_modules_without_an_import_becomes_the_same() {
+    assert_eq!(smaller(&REACHING), 3);
 }

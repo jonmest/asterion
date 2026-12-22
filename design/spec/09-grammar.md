@@ -9,6 +9,7 @@ Notation: `"x"` is a literal token, `[ a ]` is optional, `{ a }` is zero or more
   - The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record or record update.
   - The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.
   - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `does`, or `deriving`. It also does not end when the next line starts with the `with` of an import, or with `with`, a lower-case name, and `:`, `,`, or `}`, and no `=` follows on that line outside of brackets. These go on with the fields of a record update (`[EXP-23]`); a `with` statement always has a `=` after its parameters, and a statement after it.
+  So a statement after a block on the same line, as in `for x in items { ... } finish()`, needs a `;` between them. The message SHALL offer to put it on a line of its own, where the formatter puts it as well.
 - **[GRM-02]** A line starting with `-`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. A line in a block starting with `with` begins a new statement too (`[EXP-51]`), unless `[GRM-01]` makes it go on with a record update. To split a long expression at `-`, put the operator at the end of the line.
 - **[GRM-03]** A line starting with `|` continues the previous line inside a sum type declaration or a pattern.
 - **[GRM-04]** Match arms, handler clauses, and the signatures inside `effect`, `trait`, and `extern` are separated by a newline, `,`, or `;`. Record fields and arguments are separated by `,`.
@@ -45,7 +46,12 @@ test        = "test" string block ;
 extern      = "extern" string [ "from" string ] "{" { [ visibility ] signature } "}" ;
 ```
 - **[GRM-05]** The variants of a sum type have `|` between them: `type Caller = Anyone | Customer(String)`. A `|` MAY also be before the first one, and it SHALL be there if the type has only one variant. `type A = B` is therefore always an alias, and `type A = | B` is always a sum type with one variant. `type A = B(i32)` is an error, because a name followed by `(` cannot be an alias, and the message says that the `|` is missing. If the `B` of `type A = B` is not a name that exists, the message says the same, as the writer may have meant a variant. The formatter writes the first `|` when each variant is on its own line, and leaves it out when all are on one line.
-- **[GRM-06]** `as`, `from`, and `pkg` have special meaning only in the positions shown and are otherwise ordinary identifiers.
+- **[GRM-06]** **Words with a meaning only at certain places:** Everywhere else, these are ordinary names of variables, fields, parameters, functions, and modules:
+  - `import`, `pub`, `type`, `opaque`, `trait`, `impl`, `effect`, `extern`, and `test` begin a declaration, and `type` a type in a `trait` or an `impl`. In code, they are names.
+  - `as` and `from` stand in an import and an `extern` block, and `pkg` in `pub(pkg)`.
+  - `local`, `kept`, `unique`, and `once` stand before a type, before `self`, or before a type parameter: `items: local Items`, but also `local: i32`.
+  - `handle` begins an expression when a value follows it on its line. Before `(` and `[`, where a call of a function `handle` or an element of an array looks the same, it does so only if the `{ }` with the clauses follows as well. So `handle(request)`, `handle.close()`, and `if handle { ... }` use a name.
+  - `resume` goes on with the handled code everywhere in the clauses of a `handle`, except after a `.` and as the name of a field or an argument. A variable declared there SHALL NOT have this name.
 
 ## 3. Types
 ```ebnf
@@ -71,9 +77,10 @@ statement   = "let" ( "mut" lower | pattern ) [ ":" type ] "=" expr [ "else" blo
             | "with" [ closure_param { "," closure_param } "=" ] expr
             | body ;
 body        = assignment | expr ;
-assignment  = lower { "." lower | "." digits | "[" expr "]" } "=" expr ;
+assignment  = lower { "." lower | "." digits | "[" expr "]" }
+              ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ) expr ;
 ```
-- **[GRM-10]** An assignment may appear only as a statement, the body of a match arm or handler clause, or the body of a closure. It SHALL NOT appear inside a larger expression.
+- **[GRM-10]** An assignment, with `=` or with an operator such as `+=`, may appear only as a statement, the body of a match arm or handler clause, or the body of a closure. It SHALL NOT appear inside a larger expression.
 
 ## 5. Expressions
 ```ebnf

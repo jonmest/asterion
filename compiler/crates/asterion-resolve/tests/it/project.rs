@@ -113,13 +113,14 @@ impl Project {
         let mut found = vec![asterion_resolve::import_cycles(&program)];
         for file in files {
             let (scope, diagnostics) = asterion_resolve::module_scope(file.id, &program);
-            self.scopes.push(scope);
             found.push(diagnostics);
             found.push(asterion_resolve::unused_imports(
                 &file.source,
                 &file.tree,
+                &scope,
                 &program,
             ));
+            self.scopes.push(scope);
         }
         for (file, own) in files.iter().zip(&self.scopes) {
             let names = Names {
@@ -171,6 +172,9 @@ impl Project {
             );
             for note in report.notes() {
                 write!(text, " ({note})").unwrap();
+            }
+            for hint in report.hints() {
+                write!(text, " (hint: {})", hint.message).unwrap();
             }
             for label in report.labels() {
                 let (file, range) = self.position(label.location);

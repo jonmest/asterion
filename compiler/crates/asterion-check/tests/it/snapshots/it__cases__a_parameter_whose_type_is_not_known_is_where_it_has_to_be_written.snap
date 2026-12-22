@@ -10,20 +10,17 @@ fn e() -> Unit { let f = fn(x) x(1); let _ = f }
 fn g() -> Unit does Fail[String] { let f = fn(x) x?; let _ = f }
 fn h() -> Unit { let f = fn(x) match x { [a, ..] => a, _ => 0 }; let _ = f }
 fn i() -> Unit { let f = fn(x) "${x}"; let _ = f }
-=> main:1 error[EXP-39] `x`: the type of `x` has to be known before `.max()` (write it after the parameter, as in `fn(x: i32)`) [line 1: it is needed here]
-=> main:2 error[TYP-41] `x`: the type of `x` has to be known before its fields can be used (write it after the parameter, as in `fn(x: i32)`) [line 2: it is needed here]
-=> main:3 error[EXP-42] `x`: the type of `x` has to be known before `[` (write it after the parameter, as in `fn(x: i32)`) [line 3: it is needed here]
-=> main:4 error[TYP-41] `x`: the type of `x` has to be known before its elements can be used (write it after the parameter, as in `fn(x: i32)`) [line 4: it is needed here]
-=> main:5 error[TYP-41] `x`: the type of `x` has to be known before it is called (write it after the parameter, as in `fn(x: i32)`) [line 5: it is needed here]
-=> main:6 error[EFF-18] `x`: the type of `x` has to be known before `?` (write it after the parameter, as in `fn(x: i32)`) [line 6: it is needed here]
-=> main:7 error[TYP-41] `x`: the type of `x` has to be known, because it can be a list or an array (write it after the parameter, as in `fn(x: i32)`) [line 7: it is needed here]
-=> main:8 error[TYP-41] `x`: the type of `x` is not known here (write it after the parameter, as in `fn(x: i32)`)
+=> main:1 error[EXP-39] `x`: the type of `x` has to be known before `.max()` (hint: write it after the parameter, as in `fn(x: i32)`) [line 1: it is needed here]
+=> main:2 error[TYP-41] `x`: the type of `x` has to be known before its fields can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 2: it is needed here]
+=> main:3 error[EXP-42] `x`: the type of `x` has to be known before `[` (hint: write it after the parameter, as in `fn(x: Array[i32])`) [line 3: it is needed here]
+=> main:4 error[TYP-41] `x`: the type of `x` has to be known before its elements can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 4: it is needed here]
+=> main:5 error[TYP-41] `x`: the type of `x` has to be known before it is called (hint: write it after the parameter, as in `fn(x: i32)`) [line 5: it is needed here]
+=> main:6 error[EFF-18] `x`: the type of `x` has to be known before `?` (hint: write it after the parameter, as in `fn(x: i32)`) [line 6: it is needed here]
+=> main:7 error[TYP-41] `x`: the type of `x` has to be known, because it can be a list or an array (hint: write it after the parameter, as in `fn(x: i32)`) [line 7: it is needed here]
+=> main:8 error[TYP-41] `x`: the type of `x` is not known here (hint: write it after the parameter, as in `fn(x: i32)`)
 
 fn a() -> i32 { let fs = [fn(x) x.max(5)]; fs.map(fn(f) f(1)).len().try_to_i32().unwrap_or(0) }
 fn b() -> i32 { let f = if true { fn(x) x.max(5) } else { fn(x: i32) x }; f(1) }
 fn c() -> i32 { let f = { let g = fn(x) x.max(5); g }; f(1) }
 fn d() -> i32 { let f = fn(x) x.max(5); let _ = f; f("a") }
-=> main:1 error[EXP-39] `x`: the type of `x` has to be known before `.max()` (write it after the parameter, as in `fn(x: i32)`) [line 1: it is needed here]
-=> main:2 error[EXP-39] `x`: the type of `x` has to be known before `.max()` (write it after the parameter, as in `fn(x: i32)`) [line 2: it is needed here]
-=> main:3 error[EXP-39] `x`: the type of `x` has to be known before `.max()` (write it after the parameter, as in `fn(x: i32)`) [line 3: it is needed here]
 => main:4 error[EXP-39] `x.max(5)`: there is no function `max` for the type `String`

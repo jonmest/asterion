@@ -33,10 +33,12 @@ the individual declarations.
 1. **Check a signature.** `declaration::check_signature` reads the types written in a signature,
    checks their bounds, and checks the shape of traits, implementations, effects, and foreign
    functions. It reports problems but produces no checked code.
-2. **Check one body.** `checker::check_body` walks a resolved body with a `Context` that answers
+2. **Check one body.** `types/mismatch/rounds.rs` has `check_body`, which walks a resolved body with a `Context` that answers
    "what does this name mean?" and "what is the signature of that declaration?". It creates types
    in `Types`, fills in unknown types with a `Unifier`, and records what it finds in a `Checked`
-   side table keyed by `ExprId`, `PatternId`, and `LocalId`.
+   side table keyed by `ExprId`, `PatternId`, and `LocalId`. If code needs a type that only code
+   after it says, the round goes on without it, and `check_body` starts again with what the whole
+   body said about that place (TYP-41). A body without such a place is checked once.
 3. **Check across the program.** The separate functions in `program/` find facts that cannot be
    seen in one declaration: top-level values that need themselves, types that would grow without
    end, the requirements on `main`, and the shapes of data that crosses foreign code.
@@ -49,12 +51,12 @@ rather than causing a chain of follow-on messages.
 
 | Path | What is in it |
 |---|---|
-| `src/checker.rs` | `check_body`, and the state of checking one declaration |
+| `src/checker.rs` | The state of checking one declaration |
 | `src/declaration.rs` | `check_signature` for declarations and their types |
 | `src/checked.rs` | `Checked`: the facts produced for later stages |
 | `src/context.rs` | What the checker may ask about the rest of the program |
 | `src/code/` | One part for each kind of expression and statement; start at `expressions.rs` |
-| `src/types/` | Complete types, written types, unification, effect rows, and type messages |
+| `src/types/` | Complete types, written types, unification, effect rows, and type messages; `mismatch/rounds.rs` has `check_body` |
 | `src/matches/` | Whether a `match` covers every case and finds unreachable cases |
 | `src/traits/` | Implementations, bounds, associated types, and trait evidence |
 | `src/modes/` | `local` and `kept`: what may be kept, and closures that use it |

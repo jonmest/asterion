@@ -148,6 +148,7 @@ impl Checker<'_, '_> {
             } => self.method_call(MethodCall::new(id, *receiver, *name, arguments), want),
             E::Text(_) | E::Display(_) => self.text_with_values(id),
             E::Index { value, position } => self.index(*value, *position, n),
+            E::Current(place) => self.current(*place, n),
             E::Embedded(value) => self.embedded(id, *value, want),
             E::Template {
                 function,
@@ -160,6 +161,16 @@ impl Checker<'_, '_> {
         match self.found.locals.get(&local) {
             Some(ty) => *ty,
             None => self.lost_variable(node),
+        }
+    }
+
+    /// The value that the place of an assignment has before it. The type of the place is known,
+    /// because it is found first.
+    // [EXP-54]
+    fn current(&mut self, place: ExprId, node: NodeId) -> TyId {
+        match self.found.type_of(place) {
+            Some(ty) => ty,
+            None => self.fail_broken(node, "the place of an assignment has no type"),
         }
     }
 
