@@ -8,7 +8,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build;
 use crate::build::target;
-use crate::changes::commands;
+use crate::changes::{commands, proto};
 use crate::test;
 use crate::tools::{check, completions, doc, explain, watch};
 
@@ -47,6 +47,7 @@ pub(crate) fn commands() -> Command {
         .subcommand(commands::update_command())
         .subcommand(commands::publish_command().arg(program_argument()))
         .subcommand(api_command())
+        .subcommand(proto::command())
         .subcommand(lsp_command())
         .subcommand(completions::command())
 }

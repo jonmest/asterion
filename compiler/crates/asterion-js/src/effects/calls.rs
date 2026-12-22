@@ -144,7 +144,8 @@ impl Code<'_> {
             | AsyncOperation::Publisher
             | AsyncOperation::Subscribe
             | AsyncOperation::Publish
-            | AsyncOperation::Subscribers => {
+            | AsyncOperation::Subscribers
+            | AsyncOperation::Elapsed => {
                 format!("$.{}{at}({args})", BuiltIn::Async(operation).name())
             }
         }

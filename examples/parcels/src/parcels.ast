@@ -1,0 +1,225 @@
+/// Made by `asterion proto` from `parcels.proto`. Change that file, and not this one.
+
+import std/async with Async
+import std/grpc
+import std/proto
+import std/proto/known
+
+/// A parcel to carry.
+pub type Parcel = {
+  to: String,
+  /// In grams.
+  weight: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+pub type Receipt = {
+  /// Finds the parcel again.
+  id: i64,
+  /// In cents.
+  price: i64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+pub type TrackRequest = {
+  id: i64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Where a parcel is.
+pub type Step = {
+  kind: StepKind,
+  at: Option[known.Timestamp],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+pub type StepKind =
+  | Unspecified
+  | Taken
+  | OnTheWay
+  | Delivered
+  /// A number that this program does not know.
+  | Other(i32)
+  deriving (Eq, Debug)
+
+/// Carries parcels.
+pub effect Parcels {
+  /// Takes a parcel, and says what it costs.
+  fn send(request: Parcel) -> Receipt does Fail[grpc.Status]
+  /// Every step of a parcel, each when it happens.
+  fn track(request: TrackRequest) -> grpc.Stream[Step] does Fail[grpc.Status]
+}
+
+/// Runs `body` with each operation of `Parcels` sent to the server at `target`.
+pub fn parcels_at[T, E](
+  target: grpc.Target,
+  body: fn() -> T does (Parcels, E),
+) -> T does grpc.Grpc, Async, E {
+  handle body() {
+    Parcels.send(request) => resume(try grpc.ask(target, "/parcels.v1.Parcels/Send", request))
+    Parcels.track(request) =>
+      resume(try grpc.ask_for_many(target, "/parcels.v1.Parcels/Track", request))
+  }
+}
+
+/// The service `Parcels` for `grpc.serve`. `code` is the handler of `Parcels` that answers, and
+/// is around each call.
+pub fn parcels_service[E](
+  code: kept fn(fn() -> grpc.Answered does (Parcels, Async)) -> grpc.Answered does (
+    grpc.Caller,
+    Async,
+    E,
+  ),
+) -> grpc.Service[E] {
+  grpc.service(
+    "parcels.v1.Parcels",
+    parcels_file,
+    fn(call) code(fn() {
+      match call.method() {
+        "Send" => call.answer(fn(request) Parcels.send(request))
+        "Track" => call.answer_with_many(fn(request) Parcels.track(request))
+        _ => call.answer_unknown()
+      }
+    }),
+  )
+}
+
+impl proto.Message for Parcel {
+  fn full_name() -> String { "parcels.v1.Parcel" }
+  fn file() -> proto.File { parcels_file }
+  fn empty() -> Parcel {
+    Parcel {
+      to: "",
+      weight: 0,
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.one(1, proto.string, self.to),
+        proto.one(2, proto.int32, self.weight),
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> Parcel does Fail[proto.ProtoError] {
+    Parcel {
+      to: read.read_one(1, proto.string),
+      weight: read.read_one(2, proto.int32),
+      unknown: read.read_unknown([1, 2]),
+    }
+  }
+}
+
+impl proto.Message for Receipt {
+  fn full_name() -> String { "parcels.v1.Receipt" }
+  fn file() -> proto.File { parcels_file }
+  fn empty() -> Receipt {
+    Receipt {
+      id: 0,
+      price: 0,
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.one(1, proto.int64, self.id),
+        proto.one(2, proto.int64, self.price),
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> Receipt does Fail[proto.ProtoError] {
+    Receipt {
+      id: read.read_one(1, proto.int64),
+      price: read.read_one(2, proto.int64),
+      unknown: read.read_unknown([1, 2]),
+    }
+  }
+}
+
+impl proto.Message for TrackRequest {
+  fn full_name() -> String { "parcels.v1.TrackRequest" }
+  fn file() -> proto.File { parcels_file }
+  fn empty() -> TrackRequest {
+    TrackRequest {
+      id: 0,
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.one(1, proto.int64, self.id),
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> TrackRequest does Fail[proto.ProtoError] {
+    TrackRequest {
+      id: read.read_one(1, proto.int64),
+      unknown: read.read_unknown([1]),
+    }
+  }
+}
+
+impl proto.Message for Step {
+  fn full_name() -> String { "parcels.v1.Step" }
+  fn file() -> proto.File { parcels_file }
+  fn empty() -> Step {
+    Step {
+      kind: StepKind.from_number(0),
+      at: None,
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.one(1, proto.enumeration(), self.kind),
+        proto.optional(2, proto.message(), self.at),
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> Step does Fail[proto.ProtoError] {
+    Step {
+      kind: read.read_one(1, proto.enumeration()),
+      at: read.read_optional(2, proto.message()),
+      unknown: read.read_unknown([1, 2]),
+    }
+  }
+}
+
+impl proto.Enumeration for StepKind {
+  fn number(self) -> i32 {
+    match self {
+      Unspecified => 0
+      Taken => 1
+      OnTheWay => 2
+      Delivered => 3
+      Other(number) => number
+    }
+  }
+  fn from_number(number: i32) -> StepKind {
+    match number {
+      0 => StepKind.Unspecified
+      1 => StepKind.Taken
+      2 => StepKind.OnTheWay
+      3 => StepKind.Delivered
+      _ => StepKind.Other(number)
+    }
+  }
+}
+
+/// What `parcels.proto` says, for JSON and for tools.
+pub let parcels_file: proto.File = proto.file(
+  "Cg1wYXJjZWxzLnByb3RvEgpwYXJjZWxzLnYxGh9nb29nbGUvcHJvdG9idWYvdGltZXN0YW1wLnByb3RvIjAKBlBhcmNlbBIOCgJ0bxgBIAEoCVICdG8SFgoGd2VpZ2h0GAIgASgFUgZ3ZWlnaHQiLwoHUmVjZWlwdBIOCgJpZBgBIAEoA1ICaWQSFAoFcHJpY2UYAiABKANSBXByaWNlIh4KDFRyYWNrUmVxdWVzdBIOCgJpZBgBIAEoA1ICaWQitAEKBFN0ZXASKQoEa2luZBgBIAEoDjIVLnBhcmNlbHMudjEuU3RlcC5LaW5kUgRraW5kEioKAmF0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFICYXQiVQoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASDgoKS0lORF9UQUtFThABEhMKD0tJTkRfT05fVEhFX1dBWRACEhIKDktJTkRfREVMSVZFUkVEEAMycQoHUGFyY2VscxIvCgRTZW5kEhIucGFyY2Vscy52MS5QYXJjZWwaEy5wYXJjZWxzLnYxLlJlY2VpcHQSNQoFVHJhY2sSGC5wYXJjZWxzLnYxLlRyYWNrUmVxdWVzdBoQLnBhcmNlbHMudjEuU3RlcDABYgZwcm90bzM=",
+  [known.timestamp_file],
+)

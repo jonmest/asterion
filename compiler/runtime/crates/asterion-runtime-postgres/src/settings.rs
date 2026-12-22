@@ -2,12 +2,11 @@
 
 use std::time::Duration;
 
+use asterion_runtime_database::Problem;
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::text;
 use tokio_postgres::Config;
 use tokio_postgres::config::{Host, SslMode};
-
-use crate::problems::Problem;
 
 /// How long a connection without traffic waits before it asks whether the server is still there.
 const KEEPALIVE: Duration = Duration::from_secs(30);
@@ -88,8 +87,9 @@ impl Settings {
 mod tests {
     use std::time::Duration;
 
+    use asterion_runtime_database::Problem;
+
     use super::Settings;
-    use crate::problems::Problem;
 
     fn settings(url: &str) -> Result<Settings, Problem> {
         Settings::new(url, 0, Duration::ZERO, Duration::ZERO)

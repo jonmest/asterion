@@ -62,6 +62,12 @@ pub fn object_array(values: &[u64]) -> u64 {
     array
 }
 
+/// The variant of an object, by its place in the declaration of its type.
+#[must_use]
+pub fn tag(object: u64) -> u16 {
+    Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
+}
+
 #[cfg(test)]
 mod tests {
     use asterion_abi::{Kind, SHAPE, Shape};
@@ -99,6 +105,7 @@ mod tests {
 /// The tests of counts that tasks share, which make objects with fields.
 #[cfg(test)]
 mod shared {
+    use asterion_abi::HANDLERS;
     use asterion_runtime_objects::objects::{count, release, retain, share};
 
     use crate::{text, values};
@@ -146,5 +153,17 @@ mod shared {
         for object in held {
             release(object);
         }
+    }
+
+    // [EFF-32]
+    #[test]
+    fn sharing_handlers_reaches_those_around_them_that_are_not_counted() {
+        let around = values::fields(HANDLERS, &[0], 0);
+        let handlers = values::fields(HANDLERS, &[around], 0);
+        share(handlers);
+        assert_eq!((count(handlers), count(around)), (-1, -1));
+        release(handlers);
+        assert_eq!(count(around), -1);
+        release(around);
     }
 }

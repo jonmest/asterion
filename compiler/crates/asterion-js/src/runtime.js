@@ -947,10 +947,31 @@ const $ = (() => {
     ln: Math.log,
   };
 
+  // The bits of a floating-point number (TYP-48). An `f64` has them as a `BigInt`, as `u64` is.
+  const bitsView = new DataView(new ArrayBuffer(8));
+  const bitsOfFloat = (type, value) => {
+    if (type === "f32") {
+      bitsView.setFloat32(0, value);
+      return bitsView.getUint32(0);
+    }
+    bitsView.setFloat64(0, value);
+    return bitsView.getBigUint64(0);
+  };
+  const floatOfBits = (type, bits) => {
+    if (type === "f32") {
+      bitsView.setUint32(0, bits);
+      return bitsView.getFloat32(0);
+    }
+    bitsView.setBigUint64(0, bits);
+    return bitsView.getFloat64(0);
+  };
+
   const floatsOf = (type) => {
     const functions = {
       [`is_nan_${type}`]: (value) => Number.isNaN(value),
       [`is_finite_${type}`]: (value) => Number.isFinite(value),
+      [`to_bits_${type}`]: (value) => bitsOfFloat(type, value),
+      [`from_bits_${type}`]: (bits) => floatOfBits(type, bits),
     };
     const round = type === "f32" ? Math.fround : (value) => value;
     for (const [name, operation] of Object.entries(floatOperations)) {
@@ -2905,6 +2926,8 @@ const $ = (() => {
     }
   };
 
+  const asyncElapsed = () => BigInt(currentTask?.scheduler.now ?? 0);
+
   const asyncSubscribers = (publisher) => publisher.subscribers.size;
 
   Object.assign(exported, {
@@ -2913,6 +2936,7 @@ const $ = (() => {
     async_subscribe: asyncSubscribe,
     async_publish: asyncPublish,
     async_subscribers: asyncSubscribers,
+    async_elapsed: asyncElapsed,
   });
   // part: catching needs: core
   // The message of the panic that ended `body`, as `Some`, or `None` if `body` came to its end. The

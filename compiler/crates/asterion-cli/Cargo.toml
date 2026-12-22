@@ -22,6 +22,7 @@ asterion-mir.workspace = true
 asterion-mir-counts.workspace = true
 asterion-mir-lower.workspace = true
 asterion-mir-verify.workspace = true
+asterion-proto.workspace = true
 asterion-render.workspace = true
 asterion-span.workspace = true
 asterion-spec.workspace = true

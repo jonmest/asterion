@@ -24,14 +24,14 @@ pub fn page(start: &str, modules: &[Module]) -> String {
             let items = module.items.iter();
             items.filter(|item| kinds.contains(&item.kind)).collect()
         };
-        let opaque = of(&[Kind::Opaque]);
-        if !opaque.is_empty() {
-            let lines: Vec<_> = opaque.into_iter().map(opaque_line).collect();
+        let without_code = of(&[Kind::Opaque, Kind::Value]);
+        if !without_code.is_empty() {
+            let lines: Vec<_> = without_code.into_iter().map(as_line).collect();
             write!(out, "\n{}\n", lines.join("\n")).ok();
         }
         for kinds in [
             &[Kind::Type, Kind::Effect, Kind::Trait][..],
-            &[Kind::Function, Kind::Value],
+            &[Kind::Function],
         ] {
             let items = of(kinds);
             if !items.is_empty() {
@@ -43,15 +43,19 @@ pub fn page(start: &str, modules: &[Module]) -> String {
     out
 }
 
-/// An opaque type as an item of a list, as there is no code of it to show.
-fn opaque_line(item: &Item) -> String {
-    // The name with its parameters, such as `Map[K, V]`.
-    let name = item
-        .code
-        .split_once("type ")
-        .map_or(&*item.code, |(_, name)| name);
+/// An opaque type or a value as an item of a list, as what they are made of is not shown.
+fn as_line(item: &Item) -> String {
+    let (word, what) = match item.kind {
+        Kind::Value => ("let ", "a value"),
+        Kind::Type | Kind::Opaque | Kind::Effect | Kind::Trait | Kind::Function => {
+            ("type ", "an opaque type")
+        }
+    };
+    // The name with its parameters, such as `Map[K, V]`, or with its type.
+    let name = item.code.split_once(word);
+    let name = name.map_or(&*item.code, |(_, name)| name);
     let words: Vec<_> = item.comment.split_whitespace().collect();
-    let mut line = format!("- `{name}`, an opaque type. {}", words.join(" "));
+    let mut line = format!("- `{name}`, {what}. {}", words.join(" "));
     if !item.traits.is_empty() {
         let quoted: Vec<_> = item.traits.iter().map(|name| format!("`{name}`")).collect();
         write!(line, " Traits: {}.", quoted.join(", ")).ok();

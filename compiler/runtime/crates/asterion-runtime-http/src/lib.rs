@@ -18,6 +18,8 @@ mod streams;
 mod timer;
 mod writers;
 
+#[cfg(feature = "tls")]
+pub use client::shared;
 pub use client::{close_all as close_connections, open, open_tls, send};
 pub use kept::{keep, kept};
 pub use server::answers::{answer, answer_parts};

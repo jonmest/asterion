@@ -73,6 +73,10 @@ pub effect Net {
   fn accept(listener: local Listener) -> Connection does Fail[NetError]
   /// Opens a connection to another program at `address`.
   fn connect(address: String) -> Connection does Fail[NetError]
+  /// Opens an encrypted connection (TLS) to a server at `address`. Its certificate has to be for the
+  /// host in the address and lead to a root certificate of the system, or of the file that
+  /// `SSL_CERT_FILE` names.
+  fn connect_tls(address: String) -> Connection does Fail[NetError]
   /// The next bytes, at most `count`, and at least one unless the other side has ended its
   /// sending. At the end, the array is empty.
   fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]

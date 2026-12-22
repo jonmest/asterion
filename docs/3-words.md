@@ -97,6 +97,8 @@ Every technical word we use, sorted by where you meet it.
 | **HTTP/2**, **ALPN** | A newer form of HTTP that sends many requests over one connection at once, with the same methods, headers, and bodies. Over TLS, client and server pick HTTP/2 or HTTP/1.1 during the handshake, which is called ALPN |
 | **Hash of a password**, **salt**, **Argon2id**, **PBKDF2** | What a service keeps instead of a password: a text made from it by a function that is slow on purpose, and that nobody can turn back. Argon2id also needs much memory for each try; PBKDF2 is older and needs none. The *salt* is random bytes that go into it, so that two people with the same password have different hashes |
 | **Postgres**, **SQL** | A database server that many services use, and the language in which it is asked. `std/postgres` is its client |
+| **Redis**, **Valkey** | Two servers that keep values in memory for all programs of a system, each value under a key and with an end if it needs one. They speak the same language. `std/redis` is the client |
+| **SQLite** | A database in SQL that is a file and a part of the program instead of a server. `std/sqlite` has it |
 | **Parameter** (of a statement) | A value that goes to a database apart from the text of the statement, so that it cannot change what the statement does. The text has `$1` in its place |
 | **Transaction** | Several changes of a database that are kept together or not at all. A *savepoint* is a point inside one to which it can go back |
 | **Migration** | A change of the tables of a database, applied once and remembered there |
@@ -133,6 +135,10 @@ Every technical word we use, sorted by where you meet it.
 | **Pool** | Connections that are kept open and used again |
 | **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/kafka` is its client |
 | **Group**, **member** (of Kafka) | Programs that share out the messages of topics: each partition belongs to one *member* of the group, and the servers keep how far the group is done with it |
+| **Protocol Buffers**, **`.proto` file**, **message** | A way to write data as few bytes that programs in all languages read. A *`.proto` file* says which fields each *message* has, each with a number that stands for its name in the bytes. `asterion proto` makes records from it |
+| **gRPC** | Calls between programs in any language, with messages of Protocol Buffers over HTTP/2. A `.proto` file names the calls of a service, and `asterion proto` makes an effect of them |
+| **Metadata**, **trailers** | What goes with a call of gRPC besides its messages, as names and values. *Trailers* are those at the end, where the server says how the call went |
+| **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
 | **rustls**, **ring** | A Rust library for TLS, and the library of cryptography in Rust, C, and assembly under it |
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
@@ -225,7 +231,7 @@ Every technical word we use, sorted by where you meet it.
 | **Registry**, **digest** | A server that keeps images and gives them to other servers. It knows each one by its digest, the SHA-256 of its description |
 | **Root certificates** | The list of those whose signature makes the certificate of a server valid. A system has one, and a program needs it to use TLS |
 | **Program image** | The code, data, and list of runtime functions of a native program, put after the start program in one executable. The runtime library maps it into memory and runs it |
-| **Start program** | `asterion-start`, the part of the runtime library that starts a native program. The image of the program is appended to a copy of it, and it finds the image through a trailer at the end of the file. `asterion-start-plain` is the same without TLS, HTTP/2, the client of Postgres, and compression, for a program that needs none of them, and `asterion-start-kafka` also has the client of Kafka. There is one of each for every kind of machine that native programs are built for |
+| **Start program** | `asterion-start`, the part of the runtime library that starts a native program. The image of the program is appended to a copy of it, and it finds the image through a trailer at the end of the file. `asterion-start-plain` is the same without TLS, HTTP/2, the client of Postgres, gRPC, and compression, for a program that needs none of them, and `asterion-start-kafka` also has the client of Kafka. There is one of each for every kind of machine that native programs are built for |
 | **Property**, **seed** (of a test) | A *property* is what a function promises for every input, such as that sorting keeps all elements. `forall` of `std/property` tries it with inputs that are made up. They follow from a number, the *seed*, so the same seed gives the same inputs |
 | **Test runner** | The part of the start program that runs each test of a native program in a child process |
 | **Trailer** | A short record at the end of a native executable that says where the program image starts and how long it is |

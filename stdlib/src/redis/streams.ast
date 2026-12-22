@@ -1,0 +1,162 @@
+/// Streams of Redis: a log of values that groups of programs read, each value one of the group, and
+/// again until somebody is done with it.
+
+import std/clock with Duration
+import std/json with Decode, Encode
+import std/redis with Redis, RedisError, ask, ask_waiting, cmd, read
+import std/redis/values with stored
+import std/redis/wire with Reply
+
+/// A value in a stream, with the name that the server gave it, such as `1798104600250-0`.
+pub type Entry = { id: String, content: Array[u8] }
+  deriving (Eq, Debug)
+
+/// Reads the value of an entry.
+pub fn decode[T: Decode](entry: local Entry) -> T does Fail[RedisError] { read(entry.content) }
+
+/// Adds a value at the end, and gives its name. With `most`, the oldest values go when there are
+/// about that many.
+pub fn add[T: Encode](
+  stream: String,
+  value: T,
+  most: usize = 0,
+) -> String does Redis, Fail[RedisError] {
+  let limit = if most == 0 { [] } else { ["maxlen", "~", "${most}"] }
+  ask(cmd"xadd ${stream} ${limit} * value ${stored(value)}")
+}
+
+/// How many values there are.
+pub fn len(stream: String) -> usize does Redis, Fail[RedisError] { ask(cmd"xlen ${stream}") }
+
+/// The values after the one with the name `after`, or from the first one, the oldest first.
+pub fn entries(
+  stream: String,
+  after: String = "",
+  most: usize = 100,
+) -> Array[Entry] does Redis, Fail[RedisError] {
+  let from = if after.is_empty() { "-" } else { "(${after}" }
+  entries_of(ask(cmd"xrange ${stream} ${from} + count ${most}"))
+}
+
+/// Where a group that is new begins.
+pub type Start =
+  | Oldest
+  /// With what is added after the group was made.
+  | Newest
+  deriving (Eq, Debug)
+
+/// A member of a group.
+pub type Group = {
+  stream: String,
+  name: String,
+  /// The name of this program in the group, which no other member has at the same time. After a
+  /// restart with the same name, it begins with what it was not done with.
+  member: String,
+  start: Start,
+  /// How many values it takes at once. The others wait in the program.
+  at_once: usize,
+  /// After this time without a sign of being done, a value goes to another member.
+  again: Duration,
+}
+
+/// A member of the group `name`, which begins with the oldest value, takes 10 at once, and gets what
+/// another member was not done with for a minute.
+pub fn group(stream: String, name: String, member: String) -> Group {
+  Group { stream, name, member, start: Oldest, at_once: 10, again: Duration.seconds(60) }
+}
+
+/// Calls `handle` with each value that comes to this member, one after the other, until the task is
+/// cancelled or something fails. A value is done when `handle` returned for it. One that is not
+/// done comes again, to this member or to another one, so none is lost and one can come twice.
+pub fn consume[E](
+  group: Group,
+  handle_entry: fn(Entry) -> Unit does E,
+) -> Unit does Redis, Fail[RedisError], E {
+  let start = match group.start {
+    Oldest => "0"
+    Newest => "$"
+  }
+  let made: Result[Unit, RedisError] =
+    try ask(cmd"xgroup create ${group.stream} ${group.name} ${start} mkstream")
+  match made {
+    Err(Rejected { code: "BUSYGROUP", .. }) => ()
+    Err(error) => Fail.raise(error)
+    Ok(()) => ()
+  }
+  let each = fn(entries: Array[Entry]) {
+    for entry in entries {
+      handle_entry(entry)
+      let _: Unit = ask(cmd"xack ${group.stream} ${group.name} ${entry.id}")
+    }
+  }
+  // What this member got before it was started again.
+  let mut old = came(group, "0", Duration.millis(0))
+  while !old.is_empty() {
+    each(old)
+    old = came(group, "0", Duration.millis(0))
+  }
+  while true {
+    let (left, gone) = left_behind(group)
+    if !gone.is_empty() {
+      let _: Unit = ask(cmd"xack ${group.stream} ${group.name} ${gone}")
+    }
+    each(left)
+    each(came(group, ">", Duration.seconds(5)))
+  }
+}
+
+/// What the group has for this member: after `from`, or new with `>`, for which it waits.
+fn came(
+  group: local Group,
+  from: String,
+  wait: Duration,
+) -> Array[Entry] does Redis, Fail[RedisError] {
+  let block = if from == ">" { ["block", "${wait.to_millis()}"] } else { [] }
+  let reply: Reply = ask_waiting(
+    cmd"xreadgroup group ${group.name} ${group.member} count ${group.at_once} ${block} streams ${group.stream} ${from}",
+    wait,
+  )
+  match reply {
+    Several([Several([_, found])]) => entries_of(found)
+    _ => []
+  }
+}
+
+/// What a member has not been done with for too long, and the names of values that are not in the
+/// stream any more.
+fn left_behind(group: local Group) -> (Array[Entry], Array[String]) does Redis, Fail[RedisError] {
+  let reply: Reply = ask(
+    cmd"xautoclaim ${group.stream} ${group.name} ${group.member} ${group.again} 0 count ${group.at_once}",
+  )
+  match reply {
+    Several([_, found, gone]) => (entries_of(found), names_of(gone))
+    Several([_, found]) => (entries_of(found), [])
+    _ => ([], [])
+  }
+}
+
+/// The entries in a reply. One whose value was removed from the stream has none, and is empty.
+fn entries_of(reply: Reply) -> Array[Entry] {
+  match reply {
+    Several(items) => items.filter_map(fn(item) {
+      match item {
+        Several([Data(id), Several([_, Data(content), ..])]) =>
+          Some(Entry { id: String.from_bytes(id).unwrap_or(""), content })
+        _ => None
+      }
+    })
+    _ => []
+  }
+}
+
+fn names_of(reply: Reply) -> Array[String] {
+  match reply {
+    Several(items) => items.filter_map(fn(item) {
+      match item {
+        Data(id) => String.from_bytes(id)
+        _ => None
+      }
+    })
+    _ => []
+  }
+}

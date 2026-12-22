@@ -8,7 +8,7 @@ use asterion_resolve::PackageId;
 use asterion_span::{FileId, SourceFiles, SymbolTable};
 
 use crate::files::{File, Origin, Package, Read, Source};
-use crate::library::files;
+use crate::library::{files, reached};
 use crate::project::Prepared;
 
 /// The standard library after every step that does not depend on the program that uses it: parsed,
@@ -77,7 +77,7 @@ impl Library {
             return None;
         }
         let sources = packages.iter().flat_map(|package| &package.sources);
-        let reached = files::reached(sources.map(|source| source.text.as_str()));
+        let reached = reached::reached(sources.map(|source| source.text.as_str()));
         let (modules, part) = self.first.get_or_init(|| {
             let part = self.part(&|module| reached.contains(module));
             (reached.clone(), part)

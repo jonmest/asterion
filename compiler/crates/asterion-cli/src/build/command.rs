@@ -29,6 +29,7 @@ pub(crate) fn run(path: &Path, library: &Library, err: &mut impl Write) -> io::R
         return Ok(ExitCode::FAILURE);
     };
     changes::api::warn(path, &compiled.compilation.apis, err)?;
+    changes::proto::warn(path, err)?;
     let program = program.for_main();
     let places = &compiled.places;
     let folders = places.iter().enumerate();

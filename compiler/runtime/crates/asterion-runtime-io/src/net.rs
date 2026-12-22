@@ -6,5 +6,5 @@ mod connections;
 mod listeners;
 mod problems;
 
-pub use connections::{close, connect, read, unused as unused_connection, write};
+pub use connections::{close, connect, connect_tls, read, unused as unused_connection, write};
 pub use listeners::{accept, listen, stop, unused as unused_listener};

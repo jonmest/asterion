@@ -1,0 +1,189 @@
+//! What gRPC has in common with web servers and the client: addresses, connections with TLS or
+//! without it, and headers. So keys, root certificates, and names of clients work the same for
+//! both.
+
+use std::fmt::{self, Display, Formatter};
+use std::io;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+
+use hyper::HeaderMap;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::net::TcpStream;
+use tokio_rustls::{client, server};
+
+use super::connections;
+use super::target::{self, Scheme, Target};
+use super::tls::{self, Identity};
+use crate::problems::HttpProblem;
+use crate::server::secure::{self, Keys};
+use crate::shapes;
+
+/// Why an address, a server, or keys cannot be used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem(HttpProblem);
+
+impl Display for Problem {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0.message())
+    }
+}
+
+/// The server that a client connects to, and the certificate that it presents there.
+pub struct Address(Target);
+
+impl Address {
+    /// Reads a URL such as `https://shop.example.com:443`. `keys` is a `TlsKeys` of the program.
+    ///
+    /// # Errors
+    ///
+    /// Says why if the URL or a file cannot be used.
+    pub fn read(url: &str, keys: Option<u64>) -> Result<Address, Problem> {
+        let mut target = target::target(url).map_err(|problem| {
+            if matches!(problem, HttpProblem::NoAnswer(_)) {
+                return Problem(problem);
+            }
+            let text = format!("`{url}` is not a URL such as `https://example.com:443`");
+            Problem(HttpProblem::NoAnswer(text))
+        })?;
+        if let Some(keys) = keys {
+            target.identity = Some(tls::identity(&shapes::tls_keys(keys)).map_err(Problem)?);
+        }
+        Ok(Address(target))
+    }
+
+    /// What connections can be shared for: the server, and the certificate of the client.
+    #[must_use]
+    pub fn origin(&self) -> String {
+        let identity = self.0.identity.as_ref().map_or(0, Identity::number);
+        format!("{}#{identity}", self.url(""))
+    }
+
+    /// The URL of a path at the server.
+    #[must_use]
+    pub fn url(&self, path: &str) -> String {
+        let scheme = match self.0.scheme {
+            Scheme::Plain => "http",
+            Scheme::Tls => "https",
+        };
+        format!("{scheme}://{}{path}", self.0.authority)
+    }
+
+    /// Connects to the server.
+    ///
+    /// # Errors
+    ///
+    /// Says why if the server cannot be reached, or its certificate is not accepted.
+    pub async fn connect(&self) -> Result<Connection, Problem> {
+        let stream = connections::connect(&self.0).await.map_err(Problem)?;
+        drop(stream.set_nodelay(true));
+        if self.0.scheme == Scheme::Plain {
+            return Ok(Connection::Plain(stream));
+        }
+        let config = tls::config(self.0.identity.as_ref()).map_err(Problem)?;
+        let secure = tls::connect(config, &self.0.host, stream)
+            .await
+            .map_err(Problem)?;
+        if tls::is_http2(&secure) {
+            Ok(Connection::ToServer(Box::new(secure)))
+        } else {
+            let text = "the server does not speak HTTP/2".to_owned();
+            Err(Problem(HttpProblem::NoAnswer(text)))
+        }
+    }
+}
+
+/// A connection with TLS or without it.
+pub enum Connection {
+    /// Without TLS.
+    Plain(TcpStream),
+    /// One of the client.
+    ToServer(Box<client::TlsStream<TcpStream>>),
+    /// One of a server.
+    ToClient(Box<server::TlsStream<TcpStream>>),
+}
+
+impl AsyncRead for Connection {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Connection::Plain(stream) => Pin::new(stream).poll_read(context, buffer),
+            Connection::ToServer(stream) => Pin::new(stream).poll_read(context, buffer),
+            Connection::ToClient(stream) => Pin::new(stream).poll_read(context, buffer),
+        }
+    }
+}
+
+impl AsyncWrite for Connection {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.get_mut() {
+            Connection::Plain(stream) => Pin::new(stream).poll_write(context, bytes),
+            Connection::ToServer(stream) => Pin::new(stream).poll_write(context, bytes),
+            Connection::ToClient(stream) => Pin::new(stream).poll_write(context, bytes),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Connection::Plain(stream) => Pin::new(stream).poll_flush(context),
+            Connection::ToServer(stream) => Pin::new(stream).poll_flush(context),
+            Connection::ToClient(stream) => Pin::new(stream).poll_flush(context),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Connection::Plain(stream) => Pin::new(stream).poll_shutdown(context),
+            Connection::ToServer(stream) => Pin::new(stream).poll_shutdown(context),
+            Connection::ToClient(stream) => Pin::new(stream).poll_shutdown(context),
+        }
+    }
+}
+
+/// The keys of a server, whose files it looks at again while it runs.
+#[derive(Clone)]
+pub struct ServerKeys(Arc<Keys>);
+
+impl ServerKeys {
+    /// Reads the files of a `Tls` of the program.
+    ///
+    /// # Errors
+    ///
+    /// Says why if they cannot be used.
+    pub fn read(tls: u64) -> Result<ServerKeys, Problem> {
+        let keys = secure::keys(&shapes::tls(tls)).map_err(Problem)?;
+        Ok(ServerKeys(Arc::new(keys)))
+    }
+
+    /// The handshake of a connection that came, and the name in the certificate of the client.
+    /// `None` if the client does not speak TLS and HTTP/2.
+    pub async fn accept(&self, stream: TcpStream) -> Option<(Connection, Option<String>)> {
+        let secure = secure::accept(Arc::clone(&self.0), stream).await?;
+        if secure.get_ref().1.alpn_protocol() != Some(b"h2") {
+            return None;
+        }
+        let name = secure::client_name(&secure);
+        Some((Connection::ToClient(Box::new(secure)), name))
+    }
+}
+
+/// Headers as an array of `Header`.
+#[must_use]
+pub fn headers(map: &HeaderMap) -> u64 {
+    shapes::headers(&shapes::from_map(map))
+}
+
+/// Adds the headers in an array of `Header` to a map. Gives back `None` if a name or a value is not
+/// allowed.
+#[must_use]
+pub fn add_headers(array: u64, map: &mut HeaderMap) -> Option<()> {
+    shapes::into_map(&shapes::header_list(array), map)
+}

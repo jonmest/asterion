@@ -1,0 +1,479 @@
+/// Databases that speak SQL as an effect: queries whose values are always parameters, rows as
+/// records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
+
+import std/clock with Time
+import std/date with Date, DateTime, TimeOfDay
+import std/database/types with Cell, FromColumn, Value
+import std/decimal with Decimal
+import std/json with Json
+import std/uuid with Uuid
+
+/// A statement and its values, which go to the server apart from its text. `sql` makes one.
+pub opaque type Query = { text: Array[String], values: Array[Value] }
+  deriving (Eq, Debug)
+
+/// What a `${}` of `sql` stands for: a value, or a piece of a query.
+pub type Part =
+  | Single(Value)
+  | Piece(Query)
+
+/// Types whose values can stand in a `${}` of `sql`.
+pub trait ToPart {
+  /// The part that `self` stands for.
+  fn to_part(self) -> Part
+
+  /// The part that an array of the type stands for: one value, which is an array of the database.
+  fn array_to_part(items: Array[Self]) -> Part {
+    Single(Items(items.map(fn(item) item.to_part().single())))
+  }
+}
+
+/// The value of a part. A piece of a query is none, so an array of optional pieces is a panic.
+fn single(part: local Part) -> Value {
+  match part {
+    Single(value) => value
+    Piece(_) => panic("a piece of a query cannot be an element of an array of the database")
+  }
+}
+
+/// Makes a query of a template such as `sql"select name from users where id = ${id}"`. A value
+/// becomes a parameter, and never a part of the text. A query in a `${}` becomes a piece of the
+/// new one, with its own values.
+pub fn sql(text: Array[String], parts: Array[Part]) -> Query {
+  let mut pieces: Array[String] = []
+  let mut values: Array[Value] = []
+  let mut last = text.first().unwrap_or("")
+  for (index, part) in parts.enumerate() {
+    let after = text.get(index + 1).unwrap_or("")
+    match part {
+      Single(value) => {
+        pieces = pieces.push(last)
+        values = values.push(value)
+        last = after
+      }
+      Piece(piece) => {
+        let count = piece.text.len()
+        if count == 1 {
+          last = "${last}${piece.text[0]}${after}"
+        } else {
+          pieces = pieces.push("${last}${piece.text[0]}").concat(piece.text.slice(1, count - 1))
+          values = values.concat(piece.values)
+          last = "${piece.text[count - 1]}${after}"
+        }
+      }
+    }
+  }
+  Query { text: pieces.push(last), values }
+}
+
+/// Makes a part of what stands in a `${}` of `sql`.
+pub fn embed[T: ToPart](value: T) -> Part { value.to_part() }
+
+/// The text of a query, with `$1` for its first value.
+pub fn text(query: local Query) -> String {
+  let mut text = query.text[0]
+  for (index, piece) in query.text.skip(1).enumerate() {
+    text = "${text}$${index + 1}${piece}"
+  }
+  text
+}
+
+/// The values of a query, in order.
+pub fn values(query: local Query) -> Array[Value] { query.values }
+
+/// The pieces with `between` between them, as in `join(conditions, sql" and ")`.
+pub fn join(pieces: Array[Query], between: Query) -> Query {
+  let mut joined = sql""
+  for (index, piece) in pieces.enumerate() {
+    joined = if index == 0 { piece } else { sql"${joined}${between}${piece}" }
+  }
+  joined
+}
+
+/// The name of a table, a column, or something else as a piece of a query, in quotes, so that
+/// any text is only a name.
+pub fn name(name: local String) -> Query {
+  Query { text: ["\"${name.replace("\"", "\"\"")}\""], values: [] }
+}
+
+/// A piece of a query stands for itself.
+impl ToPart for Query {
+  fn to_part(self) -> Part { Piece(self) }
+
+  /// The pieces with a comma between them.
+  fn array_to_part(items: Array[Query]) -> Part { Piece(join(items, sql", ")) }
+}
+
+impl ToPart for Value { fn to_part(self) -> Part { Single(self) } }
+
+impl ToPart for Bool { fn to_part(self) -> Part { Single(Flag(self)) } }
+
+impl ToPart for i8 { fn to_part(self) -> Part { Single(Whole(self.to_i64())) } }
+
+impl ToPart for i16 { fn to_part(self) -> Part { Single(Whole(self.to_i64())) } }
+
+impl ToPart for i32 { fn to_part(self) -> Part { Single(Whole(self.to_i64())) } }
+
+impl ToPart for i64 { fn to_part(self) -> Part { Single(Whole(self)) } }
+
+/// An array of `u8` is one value with bytes.
+impl ToPart for u8 {
+  fn to_part(self) -> Part { Single(Whole(self.to_i64())) }
+  fn array_to_part(items: Array[u8]) -> Part { Single(Bytes(items)) }
+}
+
+impl ToPart for u16 { fn to_part(self) -> Part { Single(Whole(self.to_i64())) } }
+
+impl ToPart for u32 { fn to_part(self) -> Part { Single(Whole(self.to_i64())) } }
+
+/// A number that is too large for `i64` can only stand where Postgres needs a `numeric`.
+impl ToPart for u64 {
+  fn to_part(self) -> Part {
+    match self.try_to_i64() {
+      Some(number) => Single(Whole(number))
+      None => Single(Exact("${self}"))
+    }
+  }
+}
+
+impl ToPart for usize { fn to_part(self) -> Part { self.to_u64().to_part() } }
+
+impl ToPart for f32 { fn to_part(self) -> Part { Single(Float(self.to_f64())) } }
+
+impl ToPart for f64 { fn to_part(self) -> Part { Single(Float(self)) } }
+
+impl ToPart for Decimal { fn to_part(self) -> Part { Single(Exact("${self}")) } }
+
+impl ToPart for String { fn to_part(self) -> Part { Single(Text(self)) } }
+
+impl ToPart for Time { fn to_part(self) -> Part { Single(Moment(self)) } }
+
+impl ToPart for Date { fn to_part(self) -> Part { Single(Day(self)) } }
+
+impl ToPart for TimeOfDay { fn to_part(self) -> Part { Single(Hours(self)) } }
+
+impl ToPart for DateTime {
+  fn to_part(self) -> Part { Single(Shown { date: self.date, time: self.time }) }
+}
+
+impl ToPart for Uuid { fn to_part(self) -> Part { Single(Id(self)) } }
+
+impl ToPart for Json { fn to_part(self) -> Part { Single(Document(self.to_text())) } }
+
+/// `None` is `null`.
+impl[T: ToPart] ToPart for Option[T] {
+  fn to_part(self) -> Part {
+    match self {
+      Some(value) => value.to_part()
+      None => Single(Null)
+    }
+  }
+}
+
+impl[T: ToPart] ToPart for Array[T] { fn to_part(self) -> Part { T.array_to_part(self) } }
+
+/// The name of a column of an answer, and the name of its type in the database, as in `Cell`.
+pub type Column = { name: String, kind: String }
+  deriving (Eq, Debug)
+
+/// The answer of the database to a statement.
+pub opaque type Rows = { columns: Array[Column], rows: Array[Array[Value]], count: usize }
+  deriving (Eq, Debug)
+
+/// One row of an answer.
+pub opaque type Row = { columns: Array[Column], values: Array[Value] }
+  deriving (Eq, Debug)
+
+/// Makes an answer with rows, for an own handler of `Database`. Each row has a value for each
+/// column.
+pub fn rows(columns: Array[Column], rows: Array[Array[Value]]) -> Rows {
+  Rows { columns, rows, count: rows.len() }
+}
+
+/// Makes the answer of a statement that changed `count` rows, for an own handler of `Database`.
+pub fn changed(count: usize) -> Rows { Rows { columns: [], rows: [], count } }
+
+/// The rule that a change broke.
+pub type Constraint =
+  /// `unique` or `primary key`.
+  | Unique
+  | ForeignKey
+  | Check
+  | NotNull
+  | Exclusion
+  deriving (Eq, Debug)
+
+/// Why the database did not do what was asked.
+pub type DatabaseError =
+  /// No connection could be opened, or no file, with the reason.
+  | NotConnected(String)
+  /// The connection was lost. Whether the last statement had an effect is not known.
+  | ConnectionLost(String)
+  /// A time limit ran out: that of `Options`, one of the server, or that for other programs that
+  /// use the same file.
+  | TimedOut(String)
+  /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
+  /// `NotNull`. SQLite names no table for `Check` and `ForeignKey`, and no `ForeignKey`.
+  | Violated { constraint: Constraint, name: String, table: String, message: String }
+  /// Another transaction came in between, or two waited for each other. The same transaction can
+  /// succeed when it runs again.
+  | Conflict(String)
+  /// The database refused the statement for another reason, with the code of Postgres (SQLSTATE)
+  /// or the name that SQLite gives its code, such as `SQLITE_FULL`.
+  | Rejected { code: String, message: String }
+  /// A value does not fit the place in the statement where it stands.
+  | BadValue(String)
+  /// A column cannot be read as the type of its field, or is not there.
+  | BadColumn { column: String, problem: String }
+  /// `one` or `value` found no row.
+  | NoRow
+  /// `one`, `maybe`, or `value` found this many rows.
+  | ManyRows(usize)
+  /// The migrations that were applied are not the first ones of the list.
+  | BadMigration { name: String, problem: String }
+  deriving (Eq, Debug)
+
+impl Display for DatabaseError {
+  fn display(self) -> String {
+    match self {
+      NotConnected(message) => "no connection to the database: ${message}"
+      ConnectionLost(message) => "the connection to the database was lost: ${message}"
+      TimedOut(message) => "the time to wait for the database ran out: ${message}"
+      Violated { message, .. } => message
+      Conflict(message) => message
+      Rejected { code, message } => "${message} (${code})"
+      BadValue(message) => message
+      BadColumn { column, problem } => "the column `${column}`: ${problem}"
+      NoRow => "there is no row"
+      ManyRows(count) => "there are ${count} rows, and only one was expected"
+      BadMigration { name, problem } => "the migration `${name}` ${problem}"
+    }
+  }
+}
+
+/// How a transaction runs beside others. In SQLite only one transaction that can change something
+/// runs at a time, so the first three are the same there.
+pub type Isolation =
+  /// What the database is set to. In Postgres that is `read committed` unless somebody changed it:
+  /// each statement sees what others have kept by then.
+  | AsSet
+  /// The data as it was when the transaction began.
+  | RepeatableRead
+  /// As if the transactions ran one after the other. A transaction for which that is not possible
+  /// fails with `Conflict`.
+  | Serializable
+  /// The data as it was when the transaction began, for several queries that belong together. It
+  /// can change nothing, and in SQLite it does not wait for those that do.
+  | ReadOnly
+  /// For changes of the tables, as `migrate` makes them: one after the other among all programs.
+  /// SQLite looks at the references between tables at its end instead of meanwhile, so that a table
+  /// can be made anew under its old name.
+  | Migrating
+  deriving (Eq, Debug)
+
+/// What keeps a transaction in use. The native target puts a value of its own here, and finishes it
+/// when the last reference to it goes.
+type Held = { number: i32 }
+
+/// A transaction that has begun. `Database.finish` ends its use.
+pub opaque type Transaction = { number: i64, held: Held }
+
+/// Makes a transaction from a number, so an own handler of `Database` can return one.
+pub fn transaction_of(number: i64) -> Transaction {
+  Transaction { number, held: Held { number: 0 } }
+}
+
+/// The number of a transaction, which the handler of `Database` gave it.
+pub fn number(transaction: local Transaction) -> i64 { transaction.number }
+
+/// A database. Its operations wait, so other tasks can run meanwhile. Programs use the functions
+/// of this module, which perform them.
+pub effect Database {
+  /// Runs a statement inside a transaction, or on its own.
+  fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+  /// Begins a transaction, or a part of `within` that can be taken back alone.
+  fn begin(
+    within: Option[Transaction],
+    isolation: Isolation,
+  ) -> Transaction does Fail[DatabaseError]
+  /// Keeps the changes of a transaction.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
+  /// not wait.
+  fn finish(transaction: Transaction) -> Unit
+}
+
+/// Runs `body` with a database that is only a function from a statement to its answer, for tests.
+/// Transactions do nothing.
+pub fn answered[T, E](
+  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
+  body: fn() -> T does (Database, E),
+) -> T does E {
+  handle body() {
+    Database.run(_, query) => resume(try answer(query))
+    Database.begin(_, _) => resume(Ok(Transaction { number: 0, held: Held { number: 0 } }))
+    Database.commit(_) => resume(Ok(()))
+    Database.finish(_) => resume(())
+  }
+}
+
+/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
+/// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
+/// taken back.
+pub fn transaction[T, E](
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E {
+  transaction_at(AsSet, body)
+}
+
+/// `transaction` with a level. Only the outermost transaction can have one.
+pub fn transaction_at[T, E](
+  isolation: Isolation,
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E {
+  let own = Database.begin(None, isolation)
+  defer Database.finish(own)
+  let value = handle body() {
+    Database.run(within, query) => resume(try Database.run(within.or(Some(own)), query))
+    Database.begin(within, inner) => resume(try Database.begin(within.or(Some(own)), inner))
+    Database.commit(inner) => resume(try Database.commit(inner))
+    Database.finish(inner) => resume(Database.finish(inner))
+  }
+  Database.commit(own)
+  value
+}
+
+/// Types that a whole row can be read as. `deriving (FromRow)` writes it for a record: each field
+/// is read from the column with its name.
+pub trait FromRow {
+  /// Reads a value of this type.
+  fn from_row(row: Row) -> Self does Fail[DatabaseError]
+}
+
+/// Reads the column `name` of a row. Fails with `BadColumn` if there is none, or more than one.
+pub fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[DatabaseError] {
+  let found = row.columns.enumerate().filter(fn(numbered) numbered.1.name == name)
+  match found.first() {
+    None => Fail.raise(BadColumn { column: "${name}", problem: "the answer has no such column" })
+    Some(_) if found.len() > 1 =>
+      Fail.raise(BadColumn { column: "${name}", problem: "the answer has more than one" })
+    Some((position, column)) => read(column, row.values[position])
+  }
+}
+
+/// Reads one value.
+fn read[T: FromColumn](column: Column, value: Value) -> T does Fail[DatabaseError] {
+  match try T.from_column(Cell { value, kind: column.kind }) {
+    Ok(read) => read
+    Err(problem) => Fail.raise(BadColumn { column: column.name, problem })
+  }
+}
+
+/// The rows of an answer.
+fn each(rows: local Rows) -> Array[Row] {
+  let columns = rows.columns
+  rows.rows.map(fn(values) Row { columns, values })
+}
+
+/// Runs a query and reads each row of its answer.
+pub fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError] {
+  Database.run(None, query).each().map(fn(row) T.from_row(row))
+}
+
+/// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
+pub fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError] {
+  maybe(query).or_fail(NoRow)
+}
+
+/// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
+pub fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError] {
+  let rows = Database.run(None, query).each()
+  if rows.len() > 1 { Fail.raise(ManyRows(rows.len())) }
+  match rows.first() {
+    Some(row) => Some(T.from_row(row))
+    None => None
+  }
+}
+
+/// Runs a query whose answer has one column, and reads it for each row.
+pub fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[DatabaseError] {
+  let rows = Database.run(None, query)
+  let column = match rows.columns {
+    [only] => only
+    [] => Fail.raise(BadColumn { column: "1", problem: "the answer has no such column" })
+    [_, second, ..] =>
+      Fail.raise(BadColumn { column: second.name, problem: "only one column was expected" })
+  }
+  rows.rows.map(fn(values) read(column, values[0]))
+}
+
+/// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
+pub fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError] {
+  let values = column_of(query)
+  if values.len() > 1 { Fail.raise(ManyRows(values.len())) }
+  values.first().or_fail(NoRow)
+}
+
+/// Runs a statement and gives the number of rows that it changed, or found.
+pub fn execute(query: Query) -> usize does Database, Fail[DatabaseError] {
+  Database.run(None, query).count
+}
+
+/// A change of the tables, with a name that no other one in its list has.
+pub type Migration = { name: String, statements: Array[Query] }
+
+/// Applies the migrations that the database does not have yet, in order and in one transaction,
+/// and gives their names. Programs that start at the same time wait for each other. The table
+/// `asterion_migrations` remembers the applied ones. Fails with `BadMigration` if they are not
+/// the first ones of the list, or if a statement of one has changed since.
+pub fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[DatabaseError] {
+  transaction_at(Migrating) {
+    // Both Postgres and SQLite read this.
+    let _ = execute(sql"""
+      create table if not exists asterion_migrations (
+        position integer primary key,
+        name text not null unique,
+        statements text not null,
+        applied_at text not null default current_timestamp
+      )
+      """)
+    let known = Database.run(
+      None,
+      sql"select name, statements from asterion_migrations order by position",
+    ).each()
+    for (position, row) in known.enumerate() {
+      check_applied(migrations.get(position), column(row, "name"), column(row, "statements"))
+    }
+    let new = migrations.skip(known.len())
+    for (position, migration) in new.enumerate() {
+      for statement in migration.statements { let _ = execute(statement) }
+      let place = known.len() + position
+      let _ = execute(
+        sql"insert into asterion_migrations (position, name, statements) values (${place}, ${migration.name}, ${written(migration)})",
+      )
+    }
+    new.map(fn(migration) migration.name)
+  }
+}
+
+/// The statements of a migration as one text, so that every database can keep them.
+fn written(migration: local Migration) -> String {
+  json.encode_text(migration.statements.map(fn(statement) statement.text()))
+}
+
+/// Fails unless `migration` is the applied one with this name and these statements.
+fn check_applied(
+  migration: Option[Migration],
+  name: String,
+  statements: String,
+) -> Unit does Fail[DatabaseError] {
+  match migration {
+    Some(found) if found.name == name => if found.written() != statements {
+      Fail.raise(BadMigration { name, problem: "was changed after it was applied" })
+    }
+    _ => Fail.raise(BadMigration {
+      name,
+      problem: "was applied, but is not at the same place in the list",
+    })
+  }
+}

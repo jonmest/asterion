@@ -1,0 +1,75 @@
+/// Notes in a database, and how they are found.
+
+import std/clock with Clock, Time
+import std/database with Database, DatabaseError, Migration, sql
+
+/// A note.
+pub type Note = { id: i64, title: String, text: String, tags: Array[String], changed_at: Time }
+  deriving (Eq, Debug, FromRow, Encode)
+
+/// What a note is made of.
+pub type NewNote = { title: String, text: String, tags: Array[String] }
+  deriving (Decode)
+
+/// All changes of the tables. `search` has every word of the notes, which two triggers keep up to
+/// date.
+pub fn migrations() -> Array[Migration] {
+  [
+    Migration {
+      name: "notes",
+      statements: [
+        sql"""
+        create table notes (
+          id integer primary key,
+          title text not null unique check (title <> ''),
+          text text not null,
+          tags text not null,
+          changed_at text not null
+        )
+        """,
+        sql"create virtual table search using fts5 (title, text, content = notes, content_rowid = id)",
+        sql"""
+        create trigger note_added after insert on notes begin
+          insert into search (rowid, title, text) values (new.id, new.title, new.text);
+        end
+        """,
+        sql"""
+        create trigger note_removed after delete on notes begin
+          insert into search (search, rowid, title, text) values ('delete', old.id, old.title, old.text);
+        end
+        """,
+      ],
+    },
+  ]
+}
+
+/// Keeps a note, in place of an older one with the same title.
+pub fn keep(note: NewNote) -> Note does Database, Clock, Fail[DatabaseError] {
+  database.transaction {
+    let _ = database.execute(sql"delete from notes where title = ${note.title}")
+    database.one(sql"""
+      insert into notes (title, text, tags, changed_at)
+      values (${note.title}, ${note.text}, ${note.tags}, ${Clock.now()})
+      returning *
+      """)
+  }
+}
+
+/// The notes that have all of the words, the best first, or the newest ones without words.
+pub fn find(words: String) -> Array[Note] does Database, Fail[DatabaseError] {
+  let wanted = words.split(" ").filter(fn(word) !word.is_empty())
+  if wanted.is_empty() {
+    return database.query(sql"select * from notes order by changed_at desc, id desc limit 50")
+  }
+  // In quotes, a word is no command of the search.
+  let quoted = wanted.map(fn(word) "\"${word.replace("\"", "\"\"")}\"*").join(" ")
+  database.query(sql"""
+    select notes.* from search join notes on notes.id = search.rowid
+    where search match ${quoted} order by search.rank limit 50
+    """)
+}
+
+/// Removes a note, and says whether it was there.
+pub fn remove(id: i64) -> Bool does Database, Fail[DatabaseError] {
+  database.execute(sql"delete from notes where id = ${id}") > 0
+}

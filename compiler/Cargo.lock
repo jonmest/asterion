@@ -54,6 +54,7 @@ dependencies = [
  "asterion-mir-counts",
  "asterion-mir-lower",
  "asterion-mir-verify",
+ "asterion-proto",
  "asterion-render",
  "asterion-span",
  "asterion-spec",
@@ -172,6 +173,10 @@ version = "0.1.0"
 dependencies = [
  "asterion-mir",
 ]
+
+[[package]]
+name = "asterion-proto"
+version = "0.1.0"
 
 [[package]]
 name = "asterion-render"
@@ -980,6 +985,8 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "asterion-doc",
+ "asterion-fmt",
+ "asterion-proto",
  "asterion-syntax",
  "serde_json",
  "toml",

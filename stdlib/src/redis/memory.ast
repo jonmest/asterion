@@ -1,0 +1,136 @@
+/// A server of Redis in memory, for tests: `with memory.keep` handles `Redis` of `std/redis` without
+/// a server. It knows the commands of `std/redis` and of the modules below it, and a few more.
+
+import std/async with Async
+import std/clock with Clock, Duration
+import std/redis with Command, Heard, Redis, Topic
+import std/redis/stock with Kept, Stock, answer, fits
+import std/redis/wire with Reply
+
+/// Somebody who listens, and what they did not take yet.
+type Ear = { number: i32, topics: Array[Topic], waiting: Array[Heard] }
+
+/// Runs `body` with a server that is empty at the beginning. Values end by `Clock`, so in
+/// `async.simulate_at` they end with the time that the code sleeps. A command that it does not
+/// know, and a script, is refused as Redis refuses an unknown command.
+pub fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E {
+  let mut table: Map[String, Kept] = Map.new()
+  let mut ears: Array[Ear] = []
+  let mut last: i32 = 0
+  handle body() {
+    Redis.send(commands, wait) => {
+      let mut left = wait.to_millis()
+      let mut replies: Array[Reply] = [Nothing]
+      let mut is_done = false
+      while !is_done {
+        let (new_table, new_ears, answers) = run(table, ears, Clock.now(), commands)
+        table = new_table
+        ears = new_ears
+        replies = answers
+        // A command that waits looks again until something is there.
+        is_done = left <= 0 || replies != [Nothing]
+        if !is_done {
+          let pause = left.min(10)
+          left = left - pause
+          Async.sleep(Duration.millis(pause))
+        }
+      }
+      resume(Ok(replies))
+    }
+    Redis.listen(topics) => {
+      last = last + 1
+      ears = ears.push(Ear { number: last, topics, waiting: [] })
+      resume(Ok(redis.listener(last)))
+    }
+    Redis.hear(listener) => {
+      let mine = listener.number()
+      while waiting_for(ears, mine).is_empty() { Async.sleep(Duration.millis(10)) }
+      let heard = waiting_for(ears, mine)
+      ears = ears.map(fn(ear) if ear.number == mine { { ear with waiting: [] } } else { ear })
+      resume(Ok(heard))
+    }
+    Redis.leave(listener) => {
+      let mine = listener.number()
+      ears = ears.filter(fn(ear) ear.number != mine)
+      resume(())
+    }
+  }
+}
+
+fn waiting_for(ears: local Array[Ear], number: i32) -> Array[Heard] {
+  match ears.find(fn(ear) ear.number == number) {
+    Some(ear) => ear.waiting
+    None => panic("the listener was closed")
+  }
+}
+
+/// Runs commands with nothing in between, and gives what is stored and heard after them.
+fn run(
+  before: Map[String, Kept],
+  ears: Array[Ear],
+  now: clock.Time,
+  commands: Array[Command],
+) -> (Map[String, Kept], Array[Ear], Array[Reply]) {
+  let mut table = before.filter(fn(_, kept_value) {
+    match kept_value.ends {
+      Some(end) => end > now
+      None => true
+    }
+  })
+  let mut listening = ears
+  let replies = handle all(commands) {
+    Stock.now() => resume(now)
+    Stock.find(key) => resume(table.get(key))
+    Stock.keys() => resume(table.keys())
+    Stock.put(key, value) => {
+      table = table.insert(key, value)
+      resume(())
+    }
+    Stock.remove(key) => {
+      let was_there = table.contains(key)
+      table = table.remove(key)
+      resume(was_there)
+    }
+    Stock.publish(topic, content) => {
+      let hears = fn(ear: Ear) ear.topics.any(fn(wanted) {
+        match wanted {
+          Named(name) => name == topic
+          Like(pattern) => fits(pattern, topic)
+        }
+      })
+      let count = listening.count(hears)
+      listening = listening.map(fn(ear) {
+        if hears(ear) {
+          { ear with waiting: ear.waiting.push(Message { topic, content }) }
+        } else {
+          ear
+        }
+      })
+      resume(count)
+    }
+  }
+  (table, listening, replies)
+}
+
+/// The reply to each command. After `multi`, they run at `exec`.
+fn all(commands: Array[Command]) -> Array[Reply] does Stock {
+  let mut queued: Option[Array[Command]] = None
+  commands.map(fn(command) {
+    let name = String.from_bytes(command.parts().first().unwrap_or([])).unwrap_or("").to_lower()
+    match (name, queued) {
+      ("multi", _) => {
+        queued = Some([])
+        Data("OK".to_bytes())
+      }
+      ("exec", Some(waiting)) => {
+        queued = None
+        Several(waiting.map(fn(command) answer(command.parts())))
+      }
+      (_, Some(waiting)) => {
+        queued = Some(waiting.push(command))
+        Data("QUEUED".to_bytes())
+      }
+      (_, None) => answer(command.parts())
+    }
+  })
+}

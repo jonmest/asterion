@@ -84,13 +84,15 @@ pub(super) fn settings(settings: u64) -> Settings {
     let tls = objects::field(settings, 1);
     Settings {
         connections: usize::try_from(objects::field(settings, 0)).unwrap_or(usize::MAX),
-        tls: (tag(tls) == 0).then(|| {
-            let tls = objects::field(tls, 0);
-            Tls {
-                keys: tls_keys(objects::field(tls, 0)),
-                clients: clients(objects::field(tls, 1)),
-            }
-        }),
+        tls: (tag(tls) == 0).then(|| self::tls(objects::field(tls, 0))),
+    }
+}
+
+/// A `Tls` as Rust values.
+pub(super) fn tls(tls: u64) -> Tls {
+    Tls {
+        keys: tls_keys(objects::field(tls, 0)),
+        clients: clients(objects::field(tls, 1)),
     }
 }
 

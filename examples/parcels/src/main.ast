@@ -1,0 +1,39 @@
+/// `parcels serve` carries parcels, and `parcels send Lund 500` sends one of 500 grams and follows
+/// it.
+
+import carrier
+import parcels with Parcel, Parcels, TrackRequest
+import std/async with Async
+import std/clock with Clock
+import std/env with Env
+import std/grpc with Grpc, Status
+import std/grpc/health
+import std/grpc/reflection
+import std/proto
+
+/// Sends a parcel, and writes each step on its way.
+pub fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
+  let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })
+  print_line("parcel ${receipt.id} costs ${receipt.price} cents")
+  let steps = Parcels.track({ TrackRequest.empty() with id: receipt.id })
+  while let Some(step) = steps.next() {
+    let time = step.at.map(fn(at) "${at.time()}").unwrap_or("some time")
+    print_line("${time} ${step.kind.debug()}")
+  }
+}
+
+fn main() -> Unit does Grpc, Env, Clock, Async, Console, Fail[Status] {
+  let command = Env.args()
+  match (command.first(), command.get(1), command.get(2)) {
+    (Some("serve"), _, _) => {
+      with carrier.in_memory
+      let services = [parcels.parcels_service(carrier.carrying)]
+      grpc.serve("127.0.0.1:50051", services |> health.added() |> reflection.added())
+    }
+    (Some("send"), Some(to), Some(weight)) => {
+      with parcels.parcels_at(grpc.target("http://127.0.0.1:50051"))
+      send(to, (try i32.parse(weight)).unwrap_or(0))
+    }
+    _ => print_line("parcels serve, or parcels send Lund 500")
+  }
+}

@@ -9,6 +9,11 @@ import std/settings
 /// What the service needs to start.
 pub type Config = {
   database_url: Secret[String],
+  redis_url: Secret[String],
+  /// The secret of the service, 32 bytes in base64.
+  session_key: Secret[String],
+  /// Whether browsers send the cookie of a session only over `https`.
+  is_secure: Bool,
   address: String,
   traces_url: Option[String],
 } deriving (Decode, Debug)
@@ -18,6 +23,8 @@ pub type Config = {
 pub fn load() -> Config does Env, Files, Fail[String] {
   let defaults = Json.Object([
     ("database_url", Json.Text("postgres://postgres:pw@127.0.0.1:5432/postgres?sslmode=disable")),
+    ("redis_url", Json.Text("redis://127.0.0.1:6379")),
+    ("is_secure", Json.Boolean(true)),
     ("address", Json.Text("127.0.0.1:8084")),
     ("traces_url", Json.Null),
   ])

@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package parcels.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// A parcel to carry.
+message Parcel {
+  string to = 1;
+  // In grams.
+  int32 weight = 2;
+}
+
+message Receipt {
+  // Finds the parcel again.
+  int64 id = 1;
+  // In cents.
+  int64 price = 2;
+}
+
+message TrackRequest {
+  int64 id = 1;
+}
+
+// Where a parcel is.
+message Step {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_TAKEN = 1;
+    KIND_ON_THE_WAY = 2;
+    KIND_DELIVERED = 3;
+  }
+  Kind kind = 1;
+  google.protobuf.Timestamp at = 2;
+}
+
+// Carries parcels.
+service Parcels {
+  // Takes a parcel, and says what it costs.
+  rpc Send(Parcel) returns (Receipt);
+  // Every step of a parcel, each when it happens.
+  rpc Track(TrackRequest) returns (stream Step);
+}

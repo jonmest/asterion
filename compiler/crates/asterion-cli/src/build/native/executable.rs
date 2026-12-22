@@ -14,7 +14,7 @@ use asterion_span::{FileId, UnorderedSet};
 
 use crate::build::dist;
 use crate::build::record::{Build, File};
-use crate::changes::api;
+use crate::changes::{api, proto};
 use crate::disk::{self, Use};
 use crate::program::{self, Code, Compiled};
 use crate::run::Replace;
@@ -196,6 +196,7 @@ fn prepare(
     // The accepted APIs are compared by a build and by the tests (PRG-27).
     if wanted != Wanted::Run && compiled.compilation.program.is_some() {
         api::warn(path, &compiled.compilation.apis, err)?;
+        proto::warn(path, err)?;
     }
     let Some(mut program) = compiled.compilation.program.take() else {
         return Ok(None);

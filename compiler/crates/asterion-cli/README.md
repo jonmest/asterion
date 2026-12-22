@@ -79,7 +79,7 @@ and the native runner start external programs.
 | `src/build/dist.rs`, `src/build/record.rs` | The folder `dist` and its `build.json`, for every kind of build |
 | `src/build/image/` | The container image of `build --image` |
 | `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |
-| `src/changes/` | API and public-surface comparison for `api`, `publish`, and `update` |
+| `src/changes/` | API and public-surface comparison for `api`, `publish`, and `update`, and modules from `.proto` files for `proto` |
 | `src/audit.rs` | Foreign-code reachability and trust checks |
 | `src/disk.rs`, `src/text.rs` | File access and small terminal message helpers |
 

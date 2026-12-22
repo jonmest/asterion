@@ -26,7 +26,7 @@ use clap::ArgMatches;
 
 use crate::build::app;
 use crate::build::target::{self, Target};
-use crate::changes::commands;
+use crate::changes::{commands, proto};
 use crate::packages::new::{self, Kind};
 use crate::packages::search::targets::Purpose;
 use crate::packages::{editor, workspace};
@@ -79,6 +79,9 @@ fn run() -> io::Result<ExitCode> {
             commands::publish(command_line::program_path(arguments), arguments)
         }
         Some(("api", arguments)) => api(arguments),
+        Some(("proto", arguments)) => {
+            proto::start(command_line::program_path(arguments), arguments)
+        }
         Some(("lsp", _)) => lsp(),
         Some(("completions", arguments)) => completions::run(arguments, out),
         Some((watch::COMMAND, arguments)) => watch::keep(arguments, err),

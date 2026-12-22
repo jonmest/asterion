@@ -29,6 +29,8 @@ extern "intrinsic" {
   fn tan_f64(value: f64) -> f64 does ()
   fn exp_f64(value: f64) -> f64 does ()
   fn ln_f64(value: f64) -> f64 does ()
+  fn to_bits_f64(value: f64) -> u64 does ()
+  fn from_bits_f64(bits: u64) -> f64 does ()
 }
 
 /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
@@ -85,6 +87,12 @@ pub fn exp(value: f64) -> f64 { exp_f64(value) }
 
 /// The natural logarithm of `value`.
 pub fn ln(value: f64) -> f64 { ln_f64(value) }
+
+/// The bits of `value` as IEEE 754 has them: the sign, the exponent, and the fraction.
+pub fn to_bits(value: f64) -> u64 { to_bits_f64(value) }
+
+/// The number with these bits.
+pub fn from_bits(bits: u64) -> f64 { from_bits_f64(bits) }
 
 /// The nearest `f32`. A number beyond the largest `f32` becomes infinity, and `NaN` stays `NaN`.
 pub fn round_to_f32(value: f64) -> f32 { convert_f64_to_f32(value) }

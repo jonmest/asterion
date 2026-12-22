@@ -1,0 +1,47 @@
+/// Sets of Redis: different values without an order.
+
+import std/json with Decode, Encode
+import std/redis with Redis, RedisError, ask, cmd, read, read_maybe
+import std/redis/values with stored
+
+/// Adds a value, and says whether it was not there before.
+pub fn add[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"sadd ${set} ${stored(value)}")
+}
+
+/// Removes a value, and says whether it was there.
+pub fn remove[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"srem ${set} ${stored(value)}")
+}
+
+/// Whether a value is there.
+pub fn has[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"sismember ${set} ${stored(value)}")
+}
+
+/// Takes any one of the values away.
+pub fn take[T: Decode](set: String) -> Option[T] does Redis, Fail[RedisError] {
+  read_maybe(ask(cmd"spop ${set}"))
+}
+
+/// All values, in no order.
+pub fn items[T: Decode](set: String) -> Array[T] does Redis, Fail[RedisError] {
+  read_all(ask(cmd"smembers ${set}"))
+}
+
+/// The values that are in every one of the sets.
+pub fn in_all[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[RedisError] {
+  if sets.is_empty() { [] } else { read_all(ask(cmd"sinter ${sets}")) }
+}
+
+/// The values that are in at least one of the sets.
+pub fn in_any[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[RedisError] {
+  if sets.is_empty() { [] } else { read_all(ask(cmd"sunion ${sets}")) }
+}
+
+/// How many values there are.
+pub fn len(set: String) -> usize does Redis, Fail[RedisError] { ask(cmd"scard ${set}") }
+
+fn read_all[T: Decode](found: Array[Array[u8]]) -> Array[T] does Fail[RedisError] {
+  found.map(fn(bytes) read(bytes))
+}

@@ -43,6 +43,7 @@
   | `HttpSetup` | Answers requests for web servers with settings, also over TLS |
   | `Postgres` | Connections to a Postgres database |
   | `Kafka` | Connections to servers of Kafka |
+  | `Grpc` | Servers and calls of gRPC (`[PRG-75]`) |
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
@@ -553,6 +554,7 @@ Each effect is in the module of the standard library with its name, such as `std
     fn listen(address: String) -> Listener does Fail[NetError]
     fn accept(listener: local Listener) -> Connection does Fail[NetError]
     fn connect(address: String) -> Connection does Fail[NetError]
+    fn connect_tls(address: String) -> Connection does Fail[NetError]
     fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]
     fn write(connection: local Connection, bytes: Array[u8]) -> Unit does Fail[NetError]
     fn close(connection: Connection) -> Unit
@@ -584,6 +586,7 @@ Each effect is in the module of the standard library with its name, such as `std
     })
   }
   ```
+  - `connect_tls` opens an encrypted connection to a server. Its certificate has to be for the host in the address and lead to a root certificate of the system, or of the file that `SSL_CERT_FILE` names, and nothing turns this check off. Otherwise it fails with `Other` and the reason. Reading and writing are the same as without TLS.
   - An address is a host and a port with `:` between them, as in `127.0.0.1:8080`, `localhost:80`, or `[::1]:80`. Port 0 in `listen` lets the system choose, and `address(listener)` says which port it chose.
   - `listen` starts to take connections (TCP). `accept` waits for the next one. `connect` opens a connection to another program. `read` gives the next bytes, at most `count`, and at least one unless the other side has ended its sending; then the array is empty. `write` returns when the system has taken all bytes. `close` ends a connection, and `stop` a listener; using either afterwards, or ending it twice, is a panic.
   - `serve` listens, and starts a task for each connection in a scope of its own (`[EFF-21]`), so that a slow connection does not hold up the others. A failure in one connection's task that the function does not handle ends `serve` as `[EFF-35]` says; a server that should go on handles failures inside the function. `serve` ends only by a failure or by being cancelled, and then stops the listener and cancels the tasks.
@@ -1108,12 +1111,12 @@ Each effect is in the module of the standard library with its name, such as `std
 
   So `check` fails until `api.lock` is the API as it is, and an accepted API that is out of date is noticed where `check` runs. `accept` writes `api.lock` in every case except the fourth, which it refuses with the same error. An effect that is gone can be used by no caller, which no version helps: `accept` refuses it too, and a person removes its lines from `api.lock` when no caller is left. A package without an effect with `deriving (Remote)` has nothing to accept, which is an error of `accept`; without `api.lock` as well, `check` says so and passes.
 - **[PRG-27]** **The check during work:** When a package has an `api.lock`, `asterion build` and `asterion test` compare its API with it after a compilation without errors, and write a warning on the standard error for each change that an older caller cannot use while the version stayed the same, as `check` would. They say nothing about other differences, and their exit code stays the same, so work that is not finished is not stopped, and a change that needs a new version is heard about at the first build. `asterion api check` is the command that fails, for a release and for the checks of a repository.
-- **[PRG-28]** **Postgres:** `std/postgres` has the application effect `Database`, which code that asks a database performs, and the system effect `Postgres`, with which `connect` handles it:
+- **[PRG-28]** **Databases and Postgres:** `std/database` has the application effect `Database`, which code that asks a database in SQL performs. It is the same for every database. `std/postgres` has the system effect `Postgres`, with which its `connect` handles `Database` (for SQLite see `[PRG-70]`):
   ```ml
   type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
   fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-    postgres.query(sql"select id, customer, note from orders where customer = ${customer}")
+    database.query(sql"select id, customer, note from orders where customer = ${customer}")
   }
 
   fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
@@ -1123,10 +1126,10 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
 
-  | Function | Type |
+  | Function of `std/database` | Type |
   |---|---|
-  | `connect[T, E]` | `fn(String, fn() -> T does (Database, E)) -> T does (Postgres, Fail[DatabaseError], E)` |
-  | `connect_with[T, E]` | The same with `Options`: `url`, `connections`, `wait`, and `limit` |
+  | `postgres.connect[T, E]` | `fn(String, fn() -> T does (Database, E)) -> T does (Postgres, Fail[DatabaseError], E)` |
+  | `postgres.connect_with[T, E]` | The same with `Options`: `url`, `connections`, `wait`, and `limit` |
   | `query[T: FromRow]`, `one[T: FromRow]`, `maybe[T: FromRow]` | `fn(Query) -> Array[T]`, `T`, or `Option[T]`, `does (Database, Fail[DatabaseError])` |
   | `value[T: FromColumn]`, `column_of[T: FromColumn]` | `fn(Query) -> T` or `Array[T]`, for an answer with one column |
   | `execute` | `fn(Query) -> usize`, the number of rows that were changed or found |
@@ -1135,8 +1138,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | `join`, `name` | `fn(Array[Query], Query) -> Query`, and `fn(local String) -> Query` for the name of a table or a column |
   | `answered[T, E]`, `rows`, `changed` | For tests: a handler of `Database` that is a function from a `Query` to its `Rows`, and two ways to make `Rows` |
 
-  - **Queries:** `sql` is a tag (`[EXP-29]`). Each `${}` becomes a parameter that the server gets apart from the text, whatever is in it, so no value can become a part of a statement. A `Query` in a `${}` becomes a piece of the new one with its own values, an array of them the pieces with a comma between them, and `name(text)` a name in quotes.
-  - **Values** are of the types with `ToPart` and `FromColumn`:
+  - **Queries:** `sql` is a tag (`[EXP-29]`). Each `${}` becomes a parameter that the database gets apart from the text, whatever is in it, so no value can become a part of a statement. A `Query` in a `${}` becomes a piece of the new one with its own values, an array of them the pieces with a comma between them, and `name(text)` a name in quotes.
+  - **Values** are of the types with `ToPart` and `FromColumn` of `std/database/types`:
 
     | Asterion | Postgres |
     |---|---|
@@ -1151,11 +1154,11 @@ Each effect is in the module of the standard library with its name, such as `std
 
     A value goes only to a place of its type: a whole number also to `numeric`, and a `String` also to `date`, `time`, `timestamp`, and types that are not in the table, such as `interval`. Otherwise the operation fails with `BadValue`, which names the value and the type, before the statement runs. A type that is not in the table is read after a cast in the query, as in `length::text`.
   - **Rows:** `deriving (FromRow)` reads each field of a record that is not `opaque` from the column with its name. The name `FromRow` after `deriving` needs no import, as `[TYP-39]` says for `Decode`. Other columns are ignored. A column that is missing, is there twice, has another type, or is null where the field is not an `Option` fails with `BadColumn`, which names the column, and for another type both types.
-  - **Transactions:** The changes of the body of `transaction` are kept when it ends, and taken back when it fails, panics, or is cancelled. Inside another transaction, it is a savepoint: only its own changes are taken back, and statements of the outer one from other tasks wait for its end. A transaction inside another keeps the one around it alive; finishing the outer one while an inner one is open makes each later operation of the inner one fail, and says that the transaction around it has ended. After a statement in a transaction failed, Postgres takes no other one, so a transaction whose body goes on and ends still fails; a body that goes on after a failure puts the statement that can fail into a transaction of its own. `transaction_at` takes `RepeatableRead` or `Serializable`, only for the outermost one.
-  - **Failures** are the variants of `DatabaseError`: `NotConnected`, `ConnectionLost`, `TimedOut`, `Violated` with the kind of constraint (`Unique`, `ForeignKey`, `Check`, `NotNull`, `Exclusion`), its name, and the table, `Conflict` for a transaction that can succeed when it runs again, `Rejected` with the code of Postgres for every other one, `BadValue`, `BadColumn`, `NoRow`, `ManyRows`, and `BadMigration`. No message holds the password. An address that cannot be read fails with `NotConnected` and says only that it cannot be read, without its text. `Rejected` keeps the detail apart from its text, because the detail can hold values.
+  - **Transactions:** The changes of the body of `transaction` are kept when it ends, and taken back when it fails, panics, or is cancelled. Inside another transaction, it is a savepoint: only its own changes are taken back, and statements of the outer one from other tasks wait for its end. A transaction inside another keeps the one around it alive; finishing the outer one while an inner one is open makes each later operation of the inner one fail, and says that the transaction around it has ended. After a statement in a transaction failed, no other one runs, as Postgres does it, so a transaction whose body goes on and ends still fails; a body that goes on after a failure puts the statement that can fail into a transaction of its own. `transaction_at` takes `RepeatableRead` or `Serializable`, only for the outermost one, as are the two others: `ReadOnly` sees the data as it was when the transaction began and changes nothing, and `Migrating` is for changes of the tables, one after the other among all programs.
+  - **Failures** are the variants of `DatabaseError`: `NotConnected`, `ConnectionLost`, `TimedOut`, `Violated` with the kind of constraint (`Unique`, `ForeignKey`, `Check`, `NotNull`, `Exclusion`), its name, and the table, `Conflict` for a transaction that can succeed when it runs again, `Rejected` with the code of the database for every other one, `BadValue`, `BadColumn`, `NoRow`, `ManyRows`, and `BadMigration`. No message holds the password. An address that cannot be read fails with `NotConnected` and says only that it cannot be read, without its text. `Rejected` keeps the detail apart from its text, because the detail can hold values.
   - **Connections:** `connect` opens one at once, so that a wrong address fails there, and more when they are needed, at most `connections` (10). A statement waits for a free one for at most `wait` (10 seconds), and may take `limit` (30 seconds). A statement that takes longer, or whose task is cancelled, is stopped on the server, and its connection closed. A connection goes back to the others only when the server says that it is outside a transaction and nothing is left to undo; otherwise it is closed. A pool or a transaction whose last reference goes without `close` or `finish` is closed or taken back then, as a file is (`[PRG-13]`).
   - **Encryption:** Connections use TLS, and the certificate of the server and its name are checked against the root certificates of the system, or those that `SSL_CERT_FILE` names. Only `?sslmode=disable` in the address turns this off; a server without TLS is a failure otherwise.
-  - **Migrations:** `migrate` applies those of its list that the database does not have, in order, in one transaction and under a lock, so that programs that start together wait for each other. The table `asterion_migrations` remembers their names and statements. If the applied ones are not the first of the list, or one was changed since, it fails with `BadMigration` and changes nothing.
+  - **Migrations:** `migrate` applies those of its list that the database does not have, in order, in one transaction that is `Migrating`, so that programs that start together wait for each other. The table `asterion_migrations` remembers their names and statements. If the applied ones are not the first of the list, or one was changed since, it fails with `BadMigration` and changes nothing.
 - **[PRG-31]** **Kafka:** `std/kafka` has the application effect `Messages`, which code that sends and reads messages performs, and the system effect `Kafka`, with which `connect` handles it:
   ```ml
   type Placed = { id: i64, customer: String } deriving (Codec)
@@ -1370,7 +1373,7 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-57]** **What fills the memory:** `Inspect.memory()` gives the objects that live, as a profile in the same format: how many there are and their bytes, by their types, as in `new Order`, and by the calls that made them.
   - It is made from samples, about one for each 512 KiB that the program takes for objects, so the numbers are estimates. An object that an earlier one was changed into in place keeps the place and the type of that one. The memory of the runtime library itself, such as that of connections, is not in it.
   - Only a program that can call `processor` or `memory` contains the names that these need, and only its objects are sampled.
-  - `Inspect.numbers()` gives a record `Numbers`: the memory of the whole program, its tasks, its threads and those that run a task, its open files and connections, and for each database of `std/postgres` its open, used, and possible connections and the tasks that wait for one. `inspect.measure()` puts these numbers into `Metrics` (`[PRG-34]`), as gauges whose names start with `asterion_`, right before `metrics.page()`.
+  - `Inspect.numbers()` gives a record `Numbers`: the memory of the whole program, its tasks, its threads and those that run a task, its open files and connections, and for each database of `std/postgres`, and each file of `std/sqlite`, its open, used, and possible connections and the tasks that wait for one. `inspect.measure()` puts these numbers into `Metrics` (`[PRG-34]`), as gauges whose names start with `asterion_`, right before `metrics.page()`.
 
 ## 8. Cryptography
 - **[PRG-36]** **`std/crypto`** hides bytes, signs them, and makes keys, with nothing to choose. The modules below it leave every choice to the program, for formats that others have set:
@@ -1489,6 +1492,76 @@ Each effect is in the module of the standard library with its name, such as `std
   - **In memory:** `memory.keep` starts empty, needs no other effect, and gives the same times in each test. Its links lead nowhere.
   - **Failures** are the variants of `ObjectError`: `NotFound`, `Changed`, `NotAllowed`, `TooLarge`, `Damaged`, `Invalid`, `NoAnswer`, and `Rejected` with the name that the server has for every other one. The secret key is in no text that these modules make.
   - The modules use `std/crypto`, so only the native target has them (`[PRG-36]`).
+- **[PRG-69]** **Redis:** `std/redis` has the application effect `Redis`, which code that uses Redis 7 or Valkey performs. `connect` handles it with `Net`:
+  ```ml
+  fn visits(name: String) -> i64 does Redis, Fail[RedisError] {
+    redis.increase("visits:${name}")
+  }
+
+  fn profile(id: i64) -> Profile does Redis, Database, Fail[RedisError], Fail[DatabaseError] {
+    redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id) }
+  }
+
+  fn main() -> Unit does Net, Async, Clock, Env, Console, Fail[EnvError], Fail[RedisError] {
+    with redis.connect(Env.var("REDIS_URL"))
+    Console.print_line("visit ${visits("Ada")}")
+  }
+  ```
+
+  | Function | What it does |
+  |---|---|
+  | `connect[T, E]`, `connect_with[T, E]` | Handles `Redis` for the function after an address, or after `Options`: `url`, `connections`, `wait`, `limit`, and `most` |
+  | `get`, `get_all`, `set`, `set_if_absent`, `take`, `has`, `remove`, `remove_all` | Values by key. `set` and `set_if_absent` have `ends: Ends = Never` |
+  | `increase` | Adds `by: i64 = 1` to a number, and gives the sum |
+  | `set_end`, `time_left`, `each_key` | When a key is gone, and all keys that fit a pattern |
+  | `cached[T, E]` | The value of a key, or what the function gives, which is kept |
+  | `ask[T: FromReply]`, `ask_all`, `transaction`, `script[T: FromReply]` | Any command, several at once, several with nothing in between, and a script in Lua |
+  | `publish`, `listen[E]`, `read` | Messages to those who listen now, and reading what is in one |
+  | `lists`, `sets`, `hashes`, `scores` | Modules below `std/redis` for these kinds of values |
+  | `streams.add`, `streams.consume[E]`, `streams.entries` | A log that the members of a group share out |
+  | `locks.alone[T, E]` | Code that one program at a time runs |
+  | `sessions.keep[T, E]` | Handles `SessionStore` of `std/session` (`[PRG-72]`) |
+  | `memory.keep[T, E]` | For tests: a server in memory |
+
+  - **Values** are of the types with `Encode` and `Decode`. A `String` is stored as it is, a number as its digits, and everything else as JSON, so other programs and the commands for numbers can use them. What cannot be read as the type fails with `Unreadable`.
+  - **Commands:** `cmd` is a tag (`[EXP-29]`). Its words are the parts of a command, and each `${}` is one part or a piece of one, whatever is in it, and an array as many as it has elements. So no value can become a command. A refusal of a single command fails with `Rejected`, which has the word of the server for the reason; in `ask_all` and `transaction`, it is a reply like the others.
+  - **Ends:** A value is there forever with `Never`, for a time with `After`, until a time with `At`, and as long as the one before it with `AsBefore`. `set` without `ends` takes the end of the old value away.
+  - **Connections:** At most `connections` (10) are open. Commands wait at most `wait` (5 seconds) for one, and take at most `limit` (5 seconds), and their replies have at most `most` bytes (64 MiB); then the connection is closed. After a lost connection, the next command opens a new one. One that was not used for a second is asked first whether it still works. Commands are never sent a second time on their own, because nobody knows whether they had an effect. `connect` opens the first connection, so that a wrong address or password fails there with `NotConnected`, whose text never has the address with the password.
+  - **Encryption:** An address with `rediss://` uses TLS, as `Net.connect_tls` does (`[PRG-17]`), and one with `redis://` does not. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
+  - **Listening:** `listen` calls its function with `Listening` and then with each `Message` to its topics, which are `Named` or `Like` a pattern. When the connection is lost, or nothing comes for 40 seconds although it is asked, it connects again, and `Listening` comes again, because messages from meanwhile are missing. It ends only when it is cancelled or its function fails. It has a connection of its own.
+  - **Streams:** `consume` makes the group if it is not there, and calls its function with each entry, one after the other. An entry is done when the function returned for it. One that is not comes again: to the same member when it starts again, or to another one after `again` (a minute). So none is lost, and one can come twice.
+  - **Locks:** `alone(name, ends, wait, body)` waits up to `wait`, and fails with `NotFree` after it. The lock ends after `ends` if the program stops without giving it back, and is kept while `body` runs. If it cannot be kept, `body` is cancelled before it ends, and `alone` fails with `Lost`. `body` gets a number that is larger for everybody who has the lock later, so that what it writes to can refuse somebody who is late.
+  - **Sessions:** With `sessions.keep` around `session.stored`, every machine of a service knows who is signed in. A session is gone when it ends, and `SessionStore.delete_all` finds those of a person. A change of a value and a note that the session was used do not take each other back.
+  - **In memory**, `keep` handles `Redis` with a server that has the commands behind all of these functions. Values end by `Clock`, so in `async.simulate_at` (`[EFF-24]`) they end with what the code sleeps. It refuses scripts, other than those of the locks.
+  - Clusters are not supported.
+- **[PRG-70]** **SQLite:** `std/sqlite` runs the same SQL on a database in the process of the program, which is one file or only in memory. Code performs `Database` (`[PRG-28]`), and `connect` handles it with the system effect `Sqlite`:
+  ```ml
+  fn main() -> Unit does Sqlite, Console, Fail[DatabaseError] {
+    with sqlite.connect("notes.db")
+    let _ = database.migrate(tables())
+    let count: i64 = database.value(sql"select count(*) from notes")
+    Console.print_line("${count} notes")
+  }
+
+  test "a new note is there" {
+    with sqlite.in_memory
+    // ... `database.migrate` and real SQL, without a file and without a server
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `connect[T, E]` | `fn(String, fn() -> T does (Database, E)) -> T does (Sqlite, Fail[DatabaseError], E)`, for the path of a file |
+  | `connect_with[T, E]` | The same with `Options`: `path`, `readers`, `wait`, and `limit` |
+  | `in_memory[T, E]` | `fn(fn() -> T does (Database, E)) -> T does E`, with a new database that is gone afterwards |
+
+  - **Values:** SQLite has five types. A `Bool` is stored as `integer` with 0 or 1, whole numbers as `integer`, `f32` and `f64` as `real`, `Array[u8]` as `blob`, and everything else as `text`: a `Decimal` as its digits, a `Time` in UTC as `2026-12-24 09:30:00.250`, which is how the functions of SQLite write it and which sorts by time, a `Date`, `TimeOfDay`, and `DateTime` in the same form, a `Uuid`, `Json`, and an `Array[T]` as an array of JSON, so that `id in (select value from json_each(${ids}))` finds each of some. Reading takes them back, also the text of `current_timestamp`, and a whole number for `f64`. Whole numbers are read if they fit. SQLite sorts and adds the text of a `Decimal` as text and as `real`, so amounts that it calculates with are whole numbers of the smallest unit. A number that is not one (`NaN`), a `Time` outside of the years 0 to 9999, and bytes in an array fail with `BadValue`.
+  - **Strict tables:** The columns of a new table take only values of their type. A `create table` that does not end with `strict` runs as if it did, so its types are `integer`, `real`, `text`, `blob`, and `any`, which takes everything. Text in double quotes is only ever a name.
+  - **Transactions** are those of `[PRG-28]`, with the same rules after a statement that failed. One transaction that can change something runs at a time. Those of a program take turns in the order in which they came, and for other programs that have the file open it waits. One that is `ReadOnly` waits for nobody. While a transaction is `Migrating`, references between tables are not checked and nothing is deleted through them, so that a table can be made anew under its old name; at its end, a reference that leads nowhere fails with `Violated`.
+  - **Connections:** One connection writes and at most `readers` (4) read at the same time, each on a thread for work that blocks, so other tasks run. A query outside of a transaction goes to one that reads. A statement waits for a connection, and for other programs, for at most `wait` (10 seconds), and may take `limit` (30 seconds). A statement that takes longer, or whose task is cancelled, stops soon after, and its changes are taken back.
+  - **The file** is made if it is not there, but its folder is not. It is in the mode `wal`, so that reading goes on while something is written, which keeps two more files next to it while it is open. References are checked (`foreign_keys`), and what a transaction kept is there also after a power failure (`synchronous = full`). `vacuum into ${path}` copies a database that is in use into a new file.
+  - **Failures** are those of `[PRG-28]`. The name of a broken rule is the one that Postgres gives it, such as `notes_title_key` for a column `title` that is `unique`, or that of a `create unique index`. SQLite names a `check` by its name or its text, and says no table for it and nothing about a reference. `Rejected` has the name that SQLite gives its code, such as `SQLITE_FULL`. A file that is no database fails with `NotConnected`.
+  - **In memory**, there is one connection. A statement outside of an open transaction waits for its end, and fails with `Conflict` where no task can end it meanwhile, as in a simulation. It needs no effect of the system, so tests can use it.
 - **[PRG-73]** **Smaller bytes:** `std/compress` makes bytes smaller and back, in the forms `Gzip` (RFC 1952), `Zlib` (RFC 1950), `Deflate` (RFC 1951), `Zstd` (RFC 8878), and `Brotli` (RFC 7932), and `std/compress/zip` reads and writes zip files:
   ```ml
   fn album(photos: Array[Photo], out: local Writer) -> Unit does HttpParts, Fail[HttpError], Fail[ZipError] {
@@ -1691,3 +1764,64 @@ Each effect is in the module of the standard library with its name, such as `std
   - **The cookie** is `__Host-session`, which only this host can set, with `Secure`, `HttpOnly`, and `SameSite=Lax`, and `session` without `Secure` if `is_secure` is `false`. An answer that sets it has `cache-control: private`, unless it says something else. An answer in parts begins after `start` or `stop`, or the browser does not hear of them.
   - **Forms:** `Session.form_token()` is a text for a hidden field `form_token`, and `check_form` refuses with 403 a form that does not have one for the same browser. The text is another one each time. It also works for somebody who is not signed in, whose browser gets a cookie for it. `around.same_site` (`[PRG-61]`) needs no field, and is enough where the headers of browsers arrive.
   - A value that does not fit `T` any more, as after an update, is as if nobody were signed in.
+
+## 12. Protocol Buffers and gRPC
+- **[PRG-74]** **Protocol Buffers:** A package has the messages of `.proto` files as modules, which `asterion proto [<folder>]` makes. They are ordinary code that is kept in the repository, so that an editor, a reader, and a build see it without another step:
+  ```proto
+  message Order {
+    int64 id = 1;
+    optional string note = 2;
+    repeated Item items = 3;
+  }
+  ```
+  ```ml
+  let order = { Order.empty() with id: 7, items: [{ Item.empty() with name: "tea" }] }
+  let bytes = proto.encode(order)
+  let same: Order = proto.decode(bytes)
+  ```
+  - **The files:** The command reads the `.proto` files in the folder `proto` of the package and writes `src/<path>.ast` for each `proto/<path>.proto`. It needs no other program. `[proto]` in `asterion.toml` can name other `folders`, in each of which imports are looked for, and the `files` to make modules from, instead of all in the first folder. A file whose types they use gets a module as well. An import that is not there is a mistake only if a type is missing because of it, since many files import what only the options of other tools need. A module that is made from a file that is gone is removed. `asterion proto --check` writes nothing and fails if a module is not what its file says, and `asterion build` and `asterion test` warn about it.
+  - **The language of the files:** `proto3`, the editions 2023 and 2024, and of `proto2` what is still met: `required`, default values, which the comment of the field names, and groups. Extensions are left out, and their fields are unknown ones. Comments become doc comments.
+  - **Types:** A message is a record, and an `enum` is a sum type with the variant `Other(i32)` for numbers that the program does not know. A type inside of a message has the name of the message before its own. The names of fields, variants, and operations have the form of the language, the variants without the name of the `enum` before them, and `_` stands after a name that is a word of the language or taken.
+
+    | In the file | In the record |
+    |---|---|
+    | `double`, `float`, `bool`, `string`, `bytes` | `f64`, `f32`, `Bool`, `String`, `Array[u8]` |
+    | `int32`, `sint32`, `sfixed32`, and those with `64` | `i32`, `i64` |
+    | `uint32`, `fixed32`, and those with `64` | `u32`, `u64` |
+    | A message, or a field with `optional` | `Option` of the type |
+    | `repeated`, `map` | `Array`, `Map` |
+    | `oneof` | `Option` of a sum type with one variant for each of its fields |
+
+  - **Messages in the program:** Each implements the trait `Message` of `std/proto`. `Order.empty()` is a message without anything in it, and `with` fills it, so that code still compiles when the message gets a field. `proto.encode(message)` gives its bytes, and `proto.decode(bytes)` the message, or fails with `ProtoError`. Fields that the program does not know are kept in the field `unknown` and written again.
+  - **Limits:** A message can have at most a million fields, and messages can be at most 100 deep inside of each other. Bytes that go beyond, or that are no message, are a failure and never a panic.
+  - **Known messages:** `std/proto/known` has the messages of `google/protobuf` that files import: `Timestamp`, `Duration`, `Any`, `Struct`, `Value`, `ListValue`, `FieldMask`, `Empty`, and those around plain values, such as `StringValue`. `known.timestamp(time)` and `time(timestamp)` go between a `Timestamp` and a `Time`, `known.duration` and `span` between a `Duration` and that of `std/clock`, and `known.any(message)` and `unpacked(any)` put a message into an `Any` and take it out.
+  - **JSON:** `to_json(message)`, `to_text(message)`, `from_json(json)`, and `from_text(text)` of `std/proto/json` are the JSON form of `proto3`, with those of the known messages. It is another form than that of `[TYP-26]`, because programs in other languages read it. A field that a message does not have is a failure with its place. The bytes of an `Any` whose type the files of the message do not have stay in base64.
+  - `std/proto` works on both targets.
+- **[PRG-75]** **gRPC:** `asterion proto` (`[PRG-74]`) makes an effect from each `service` of a `.proto` file. The caller performs it, a server handles it, and `std/grpc` carries each operation from one to the other, so that programs in all languages can be on the other side:
+  ```ml
+  pub effect Orders {
+    fn place(request: PlaceRequest) -> Order does Fail[grpc.Status]
+    fn watch(request: WatchRequest) -> grpc.Stream[Order] does Fail[grpc.Status]
+    fn place_all(requests: grpc.Stream[PlaceRequest]) -> Summary does Fail[grpc.Status]
+  }
+  ```
+  ```ml
+  fn main() -> Unit does Grpc, Async, Env, Fail[Status] {
+    if Env.args() == ["serve"] {
+      grpc.serve("0.0.0.0:50051", [orders.orders_service(taking_orders)])
+    } else {
+      with orders.orders_at(grpc.target("https://orders.example.com:443"))
+      let order = Orders.place({ PlaceRequest.empty() with customer: "Ada" })
+    }
+  }
+  ```
+  - **Two functions for each service:** `orders_at(target, body)` is a handler function (`[PRG-09]`) that sends each operation to a server. `orders_service(code)` is the service for `grpc.serve`, where `code` is the handler function that does the work. It is around each call, and can perform the effect `Caller`, whose operations give the `headers`, the `address`, and the `name` in the certificate of the caller, and send headers before and after the answer. A test needs neither: it runs the code of the caller under the handler of the service, with `grpc.called_with(headers)` for `Caller`.
+  - **Streams:** `Stream[T]` is messages one after the other. `next()` waits for the next one and gives `None` at the end, `each`, `all`, and `close` use the rest or end it. `grpc.stream(scope, fn(out) ...)` makes one of what the function sends with `out.send(message)`, as a task of the scope, `stream_of(scope, items)` makes one of an array, and `from_channel(channel)` one of a channel. Who sends waits until the other side has room, and stops with `Cancelled` when the other side wants no more.
+  - **Failures:** An operation fails with a `Status`: a `Code`, such as `NotFound`, a message for people, and details for programs, which are messages such as `BadRequest` of `std/grpc/details`. `status.with_detail(message)` adds one, and `status.detail()` finds one by its type. A call that gets no answer fails in the same way, for example with `Unavailable`, so it ends that call and nothing around it. `is_transient(status)` says whether another try can work.
+  - **Time:** A call whose answer is one message fails with `DeadlineExceeded` after the `limit` of its target, which is 30 seconds. `async.timeout` and `grpc.within(limit)` set another limit for what is inside of them, and the server hears how much time is left. There, the code of the call is under an `async.timeout` of that length, so calls that it makes itself have no more time either.
+  - **Cancelling:** When the task of a call is cancelled, or its stream is closed, the server hears it, and the code there is cancelled. When a server stops, its calls end.
+  - **Targets:** `grpc.target(url)` is a record to change with `with`: `headers` for every call, `limit`, `keys` for a server that asks for a certificate, `most`, and `compresses`. The URL starts with `https://` for TLS or `http://` without it. Connections are kept and shared by the calls to a server. `grpc.with_headers(headers)` around `orders_at` adds headers to the calls inside.
+  - **Servers:** `serve(address, services)` answers each call in a task of its own. `serve_with(address, settings, services)` takes settings: 10000 `connections`, 10000 `calls` at once, and `tls` as for `[PRG-18]`. `health.added(services)` of `std/grpc/health` adds the service `grpc.health.v1.Health`, and `reflection.added(services)` of `std/grpc/reflection` the one with which tools find out what the server has. A failure of another type that the handler names ends `serve`, as in `[PRG-18]`.
+  - **Limits:** A message has at most `most` bytes, 4 MiB, also after it was made larger again, and a longer one fails with `ResourceExhausted` before it is read. The headers of a call have at most 16 KiB. A client can have 100 calls open on one connection of a server, and what comes of a call before the program takes it is at most 256 KiB. A server waits at most 30 seconds for the message of a call that sends one. Each side asks once a minute whether the other is there, and closes the connection if no answer comes in 20 seconds, or after five minutes without a call.
+  - **On the way** a call is one of gRPC over HTTP/2, with gzip if the caller uses it. Header names are in lower case, and the value of one whose name ends in `-bin` is base64. A header that cannot be sent is left out by a server, and is `InvalidArgument` for a caller.
+  - `Grpc` is a system effect of `std/grpc` with the operations `listen`, `next`, `stop`, and `open`. Only native programs have it (`[PKG-03]`): a page talks to its service as in `[PRG-20]`.

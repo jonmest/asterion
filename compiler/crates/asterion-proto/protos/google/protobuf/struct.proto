@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package google.protobuf;
+
+// A JSON object. `to_json` and `from_json` of `std/proto/json` go between it and `Json`.
+message Struct {
+  map<string, Value> fields = 1;
+}
+
+// A JSON value.
+message Value {
+  oneof kind {
+    NullValue null_value = 1;
+    double number_value = 2;
+    string string_value = 3;
+    bool bool_value = 4;
+    Struct struct_value = 5;
+    ListValue list_value = 6;
+  }
+}
+
+// The `null` of JSON.
+enum NullValue {
+  NULL_VALUE = 0;
+}
+
+// A JSON list.
+message ListValue {
+  repeated Value values = 1;
+}

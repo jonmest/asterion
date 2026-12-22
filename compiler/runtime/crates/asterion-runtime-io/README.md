@@ -3,7 +3,8 @@
 The effects of the system for the runtime library of the native target (decisions 0029 and 0030):
 files, the network, other programs, the reactor that they wait on, and the effects that need no reactor. It uses
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-panics`,
-`asterion-runtime-tasks`, `argon2`, `libc`, `ring`, `tokio`, and `zeroize`.
+`asterion-runtime-tasks`, `argon2`, `libc`, `ring`, `tokio`, and `zeroize`, and with the feature `tls`
+`rustls`, `rustls-native-certs`, and `tokio-rustls`.
 
 ## What is in it
 
@@ -21,6 +22,8 @@ files, the network, other programs, the reactor that they wait on, and the effec
   `Held` in each of these values, which tells the runtime library when its last reference goes.
 - **`files.rs` and `files/`.** The file system (PRG-13): open files, paths, and what went wrong.
 - **`net.rs` and `net/`.** Network connections and listeners (PRG-17), and what went wrong.
+- **`tls.rs`.** The settings of TLS for every connection that a program opens, which the clients of
+  HTTP and Postgres use too: the certificate of a server is always checked (decision 0051).
 - **`processes.rs` and `processes/`.** Other programs (PRG-60, decision 0047): starting one
   (`start.rs`), its life on a thread of its own and its end (`child.rs`), and its input and outputs
   (`pipes.rs`). `end_processes` stops all of them before the program ends.

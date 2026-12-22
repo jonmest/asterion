@@ -172,9 +172,24 @@ async fn refuse(mut stream: TcpStream) {
 }
 
 /// The name in the certificate that a client presented, which rustls has checked.
-fn client_name(secure: &TlsStream<TcpStream>) -> Option<String> {
+pub(crate) fn client_name(secure: &TlsStream<TcpStream>) -> Option<String> {
     let certificate = secure.get_ref().1.peer_certificates()?.first()?;
     names::common_name(certificate)
+}
+
+/// The handshake of a connection, or `None` if it does not end in time or the client does not speak
+/// TLS.
+pub(crate) async fn accept(keys: Arc<Keys>, stream: TcpStream) -> Option<TlsStream<TcpStream>> {
+    drop(stream.set_nodelay(true));
+    let accepting = keys.current().await.accept(stream).into_fallible();
+    match time::timeout(HANDSHAKE, accepting).await {
+        Ok(Ok(secure)) => Some(secure),
+        Ok(Err((_, stream))) => {
+            refuse(stream).await;
+            None
+        }
+        Err(_) => None,
+    }
 }
 
 /// Answers the requests of one connection over TLS, with HTTP/2 or HTTP/1.1. A connection that does
@@ -185,14 +200,10 @@ pub(crate) fn serve(
     from: Arc<str>,
     arrival: Arc<Arrival>,
 ) -> impl Future<Output = ()> + use<> {
-    drop(stream.set_nodelay(true));
     let keys = Arc::clone(keys);
     async move {
-        let accepting = keys.current().await.accept(stream).into_fallible();
-        let secure = match time::timeout(HANDSHAKE, accepting).await {
-            Ok(Ok(secure)) => secure,
-            Ok(Err((_, stream))) => return refuse(stream).await,
-            Err(_) => return,
+        let Some(secure) = accept(keys, stream).await else {
+            return;
         };
         let peer = Arc::new(Peer {
             from,
