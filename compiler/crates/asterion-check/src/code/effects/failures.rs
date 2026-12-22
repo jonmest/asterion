@@ -100,9 +100,12 @@ impl Checker<'_, '_> {
             (Version::Unknown(error), _) => error,
             (Version::Several(one, other), _) => {
                 let (one, other) = (error(self, one), error(self, other));
-                let ok = self.writer().text(ok);
-                let first = self.one_after_the_other(performed);
-                self.several_errors(one, other, (&ok, first), node)
+                let mut report = self.several_errors(one, other, ok, node);
+                if let Some(first) = self.one_after_the_other(performed) {
+                    report = report.note(first);
+                }
+                let error = self.report(report);
+                self.poison(error)
             }
             (Version::Missing, Some(wanted)) => {
                 let wanted = self.writer().text(error(self, wanted));
@@ -139,25 +142,14 @@ impl Checker<'_, '_> {
         ))
     }
 
-    /// `ok` is the type of the value, and `first` says how to look at one failure first.
-    fn several_errors(
-        &mut self,
-        one: TyId,
-        other: TyId,
-        (ok, first): (&str, Option<String>),
-        node: NodeId,
-    ) -> TyId {
+    /// `ok` is the type of the value that `try` stands before.
+    fn several_errors(&mut self, one: TyId, other: TyId, ok: TyId, node: NodeId) -> Report {
+        let ok = self.writer().text(ok);
         let (one, other) = self.writer().both(one, other);
         let message = format!("this can fail with `{one}` and with `{other}`");
         let advice =
             format!("write down which one to catch, as in `let x: Result[{ok}, {one}] = ...`");
-        let place = self.place(node);
-        let mut report = Report::new(SpecRule::EFF_19, place, message).note(advice);
-        if let Some(first) = first {
-            report = report.note(first);
-        }
-        let error = self.report(report);
-        self.poison(error)
+        Report::new(SpecRule::EFF_19, self.place(node), message).note(advice)
     }
 
     // [EFF-18]

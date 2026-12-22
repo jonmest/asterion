@@ -3,7 +3,7 @@
 type Problem[X] =
   | Refused(X)
   | Broken
-deriving (Eq, Debug)
+  deriving (Eq, Debug)
 
 fn ask[T, X, E](body: fn() -> T does (Fail[X], E)) -> Result[T, Problem[X]] does E {
   match try body() {

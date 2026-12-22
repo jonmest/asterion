@@ -383,7 +383,8 @@ pub(crate) fn imported_twice(program: &Program<'_>, same: &[&Import], place: Loc
         format!(" as {binding}")
     };
     let mut names: Vec<String> = Vec::new();
-    for imported in same.iter().flat_map(|import| &import.names) {
+    let all = same.iter().flat_map(|import| &import.names);
+    for imported in all {
         let name = program.text(imported.name);
         if !names.contains(&name) {
             names.push(name);
