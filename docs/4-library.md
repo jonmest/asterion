@@ -215,6 +215,14 @@ fn parse_with[T: Arguments](
 Arrays, whose elements can be read by their position.
 
 ```ml
+/// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
+/// elements differ.
+///
+/// ```ml
+/// assert(Array.repeat(0, 3) == [0, 0, 0])
+/// ```
+fn repeat[T](item: T, count: usize) -> Array[T]
+
 /// The number of elements.
 fn len[T](items: local Array[T]) -> usize
 
@@ -319,6 +327,66 @@ fn take[T](items: local Array[T], count: usize) -> Array[T]
 
 /// The elements after the first `count`, or an empty array if there are fewer.
 fn skip[T](items: local Array[T], count: usize) -> Array[T]
+
+/// The elements before the first one for which `condition` is false.
+///
+/// ```ml
+/// assert([1, 2, 9, 3].take_while(fn(number) number < 5) == [1, 2])
+/// ```
+fn take_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// The elements from the first one for which `condition` is false.
+///
+/// ```ml
+/// assert([1, 2, 9, 3].skip_while(fn(number) number < 5) == [9, 3])
+/// ```
+fn skip_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// The elements in groups of `size`, in order. The last group has fewer if there are not enough.
+/// Panics if `size` is 0.
+///
+/// ```ml
+/// assert([1, 2, 3, 4, 5].chunks(2) == [[1, 2], [3, 4], [5]])
+/// ```
+fn chunks[T](items: local Array[T], size: usize) -> Array[Array[T]]
+
+/// Each run of `size` elements that are next to each other, from the left. There is none if the
+/// array has fewer. Panics if `size` is 0.
+///
+/// ```ml
+/// assert([3, 5, 9].windows(2).map(fn(pair) pair[1] - pair[0]) == [2, 4])
+/// ```
+fn windows[T](items: local Array[T], size: usize) -> Array[Array[T]]
+
+/// The elements without those that are equal to an earlier one by `Ord`.
+///
+/// ```ml
+/// assert(["b", "a", "b"].distinct() == ["b", "a"])
+/// ```
+fn distinct[T: Ord](items: local Array[T]) -> Array[T]
+
+/// The elements in groups with the same key. In each group, they are in their order.
+///
+/// ```ml
+/// let words = ["tea", "bread", "toast"]
+/// let by_letter = words.group_by(fn(word) word.take(1))
+/// assert(by_letter.get("t") == Some(["tea", "toast"]))
+/// ```
+fn group_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, Array[T]] does E
+
+/// How many elements have each key.
+///
+/// ```ml
+/// let counts = "hello".chars().count_by(fn(letter) letter)
+/// assert(counts.get('l') == Some(2))
+/// ```
+fn count_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, usize] does E
 
 /// Pairs of elements from both arrays, up to the end of the shorter one.
 ///
@@ -6218,6 +6286,35 @@ fn take[T](items: local List[T], count: usize) -> List[T]
 
 /// The elements after the first `count`, or an empty list if there are fewer.
 fn skip[T](items: List[T], count: usize) -> List[T]
+
+/// The elements before the first one for which `condition` is false.
+fn take_while[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> List[T] does E
+
+/// The elements from the first one for which `condition` is false.
+fn skip_while[T, E](items: List[T], condition: fn(T) -> Bool does E) -> List[T] does E
+
+/// The elements in groups of `size`, in order. The last group has fewer if there are not enough.
+/// Panics if `size` is 0.
+fn chunks[T](items: local List[T], size: usize) -> List[List[T]]
+
+/// Each run of `size` elements that are next to each other, from the first one. There is none if
+/// the list has fewer. Panics if `size` is 0.
+fn windows[T](items: local List[T], size: usize) -> List[List[T]]
+
+/// The elements without those that are equal to an earlier one by `Ord`.
+fn distinct[T: Ord](items: local List[T]) -> List[T]
+
+/// The elements in groups with the same key. In each group, they are in their order.
+fn group_by[T, K: Ord, E](
+  items: local List[T],
+  key: fn(T) -> K does E,
+) -> Map[K, List[T]] does E
+
+/// How many elements have each key.
+fn count_by[T, K: Ord, E](
+  items: local List[T],
+  key: fn(T) -> K does E,
+) -> Map[K, usize] does E
 
 /// Pairs of elements from both lists, up to the end of the shorter one.
 fn zip[A, B](items: List[A], others: List[B]) -> List[(A, B)]

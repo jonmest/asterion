@@ -14,6 +14,18 @@ extern "intrinsic" {
   fn array_sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T] does ()
 }
 
+/// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
+/// elements differ.
+///
+/// ```ml
+/// assert(Array.repeat(0, 3) == [0, 0, 0])
+/// ```
+pub fn repeat[T](item: T, count: usize) -> Array[T] {
+  let mut result: Array[T] = array_from_list([])
+  for _ in 0..count { result = array_grow(result, item) }
+  result
+}
+
 /// The number of elements.
 pub fn len[T](items: local Array[T]) -> usize { array_length(items) }
 
@@ -233,6 +245,147 @@ pub fn take[T](items: local Array[T], count: usize) -> Array[T] { array_take(ite
 pub fn skip[T](items: local Array[T], count: usize) -> Array[T] {
   let start = if count < items.len() { count } else { items.len() }
   array_slice(items, start, items.len())
+}
+
+/// The elements before the first one for which `condition` is false.
+///
+/// ```ml
+/// assert([1, 2, 9, 3].take_while(fn(number) number < 5) == [1, 2])
+/// ```
+pub fn take_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E {
+  array_slice(items, 0, end_of_start(items, condition))
+}
+
+/// The elements from the first one for which `condition` is false.
+///
+/// ```ml
+/// assert([1, 2, 9, 3].skip_while(fn(number) number < 5) == [9, 3])
+/// ```
+pub fn skip_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E {
+  array_slice(items, end_of_start(items, condition), items.len())
+}
+
+/// How many elements come before the first one for which `condition` is false.
+fn end_of_start[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> usize does E {
+  let mut count: usize = 0
+  while count < items.len() && condition(items[count]) { count += 1 }
+  count
+}
+
+/// The elements in groups of `size`, in order. The last group has fewer if there are not enough.
+/// Panics if `size` is 0.
+///
+/// ```ml
+/// assert([1, 2, 3, 4, 5].chunks(2) == [[1, 2], [3, 4], [5]])
+/// ```
+pub fn chunks[T](items: local Array[T], size: usize) -> Array[Array[T]] {
+  chunks_at("", items, size)
+}
+
+/// `chunks`, for a caller that says where the call is (MODE-26).
+fn chunks_at[T](place: local String, items: local Array[T], size: usize) -> Array[Array[T]] {
+  if size == 0 { panic_at(place, "a group needs at least one element") }
+  let mut result: Array[Array[T]] = array_from_list([])
+  let mut from: usize = 0
+  while from < items.len() {
+    let to = if items.len() - from > size { from + size } else { items.len() }
+    result = array_grow(result, array_slice(items, from, to))
+    from = to
+  }
+  result
+}
+
+/// Each run of `size` elements that are next to each other, from the left. There is none if the
+/// array has fewer. Panics if `size` is 0.
+///
+/// ```ml
+/// assert([3, 5, 9].windows(2).map(fn(pair) pair[1] - pair[0]) == [2, 4])
+/// ```
+pub fn windows[T](items: local Array[T], size: usize) -> Array[Array[T]] {
+  windows_at("", items, size)
+}
+
+/// `windows`, for a caller that says where the call is (MODE-26).
+fn windows_at[T](place: local String, items: local Array[T], size: usize) -> Array[Array[T]] {
+  if size == 0 { panic_at(place, "a group needs at least one element") }
+  let mut result: Array[Array[T]] = array_from_list([])
+  let mut from: usize = 0
+  while size <= items.len() - from {
+    result = array_grow(result, array_slice(items, from, from + size))
+    from += 1
+  }
+  result
+}
+
+/// The elements without those that are equal to an earlier one by `Ord`.
+///
+/// ```ml
+/// assert(["b", "a", "b"].distinct() == ["b", "a"])
+/// ```
+pub fn distinct[T: Ord](items: local Array[T]) -> Array[T] {
+  // Equal elements are next to each other here, the earliest one first.
+  let sorted = items.enumerate().sort_by(fn(left, right) Ord.compare(left.1, right.1))
+  let mut is_first = repeat(true, items.len())
+  for place in 1..sorted.len() {
+    let (position, item) = sorted[place]
+    if Ord.compare(item, sorted[place - 1].1) == Ordering.Equal { is_first[position] = false }
+  }
+  let mut result: Array[T] = array_from_list([])
+  for position in 0..items.len() {
+    if is_first[position] { result = array_grow(result, items[position]) }
+  }
+  result
+}
+
+/// The elements in groups with the same key. In each group, they are in their order.
+///
+/// ```ml
+/// let words = ["tea", "bread", "toast"]
+/// let by_letter = words.group_by(fn(word) word.take(1))
+/// assert(by_letter.get("t") == Some(["tea", "toast"]))
+/// ```
+pub fn group_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, Array[T]] does E {
+  let sorted = items
+    .map(fn(item) (key(item), item))
+    .sort_by(fn(left, right) Ord.compare(left.0, right.0))
+  let mut groups: Array[(K, Array[T])] = array_from_list([])
+  let mut position = 0
+  while position < sorted.len() {
+    let shared = sorted[position].0
+    let mut group: Array[T] = array_from_list([])
+    while position < sorted.len() && Ord.compare(sorted[position].0, shared) == Ordering.Equal {
+      group = array_grow(group, sorted[position].1)
+      position += 1
+    }
+    groups = array_grow(groups, (shared, group))
+  }
+  Map.from_array(groups)
+}
+
+/// How many elements have each key.
+///
+/// ```ml
+/// let counts = "hello".chars().count_by(fn(letter) letter)
+/// assert(counts.get('l') == Some(2))
+/// ```
+pub fn count_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, usize] does E {
+  let keys = items.map(key).sort()
+  let mut counts: Array[(K, usize)] = array_from_list([])
+  let mut position: usize = 0
+  while position < keys.len() {
+    let start = position
+    while position < keys.len() && Ord.compare(keys[position], keys[start]) == Ordering.Equal {
+      position += 1
+    }
+    counts = array_grow(counts, (keys[start], position - start))
+  }
+  Map.from_array(counts)
 }
 
 /// Pairs of elements from both arrays, up to the end of the shorter one.
