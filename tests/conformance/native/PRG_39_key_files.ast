@@ -1,0 +1,264 @@
+//! Keys in the files of OpenSSL, which were made for this test, and signatures that OpenSSL made with
+//! them of the text `tea for two`.
+
+import std/crypto with from_hex
+import std/crypto/digest with Hash
+import std/crypto/keys
+import std/crypto/signature with Scheme
+import std/random with Random
+
+fn message() -> Array[u8] { "tea for two".to_bytes() }
+
+/// Whether the keys belong together, a signature of OpenSSL is right, and one made here as well.
+fn works(
+  private: String,
+  public: String,
+  scheme: Scheme,
+  made: Option[String],
+) -> Bool does Random {
+  let private = keys.private_from_pem(private).expect("a private key cannot be read")
+  let public = keys.public_from_pem(public).expect("a public key cannot be read")
+  let own = signature.sign(private, scheme, message()).expect("the scheme is of another kind")
+  let is_right = made.and_then(fn(made) from_hex(made)).map(fn(made) {
+    signature.verify(public, scheme, message(), made)
+  })
+  keys.public_key(private) == public
+    && signature.verify(public, scheme, message(), own)
+    && !signature.verify(public, scheme, "tea for one".to_bytes(), own)
+    && is_right != Some(false)
+}
+
+/// `Random` whose bytes are all 7. Signatures do not depend on it.
+fn fixed[T, E](body: fn() -> T does (Random, E)) -> T does E {
+  handle body() { Random.bytes(count) => resume(filled(7, count)) }
+}
+
+fn filled(byte: u8, count: usize) -> Array[u8] {
+  let mut bytes: Array[u8] = []
+  while bytes.len() < count { bytes = bytes.push(byte) }
+  bytes
+}
+
+test "the keys and signatures of OpenSSL for Ed25519 and ECDSA" {
+  fixed {
+    assert(
+      works(
+        ed25519(),
+        ed25519_public(),
+        EdDsa,
+        Some(
+          "7780cceb50496678c4c40407bb976209ae8f9e7004a04bf27cef65c79b46dd66269c368bb7cba3b24677c37dc885e6b04858a74c1af2ea7a9a0a9c2801baab04",
+        ),
+      ),
+    )
+    assert(
+      works(
+        p256(),
+        p256_public(),
+        EcDsa(Fixed),
+        Some(
+          "36e50abbbc0b58b8434bf09bca5590b119b182fc4caf1186cff49562410b39f9f4183d9d2136c214e4b572d420cfb2053ac955c60263baf4361d296474162221",
+        ),
+      ),
+    )
+    assert(
+      works(
+        p256(),
+        p256_public(),
+        EcDsa(Der),
+        Some(
+          "304502202ef78eeda578092c6d21cff199255ec8582de27c438a7c7341de7d03039c5b9f022100ad71e29a738061cebc3fc453183fbfedc48eefe8c512330b54ba2fa5c374c0f8",
+        ),
+      ),
+    )
+    assert(
+      works(
+        p384(),
+        p384_public(),
+        EcDsa(Fixed),
+        Some(
+          "72b957627a6ba34aa60f6e90ad9c9b061cf948bad25b42e469ed96df8e6755466f9728201ddf2a26c260623b4a07e5cb53aa2b2f12a7689a68dd68edda8a8f8544683a881575667272a94d24dfcae013cb2761b07e705070c662ab439c4068dc",
+        ),
+      ),
+    )
+  }
+}
+
+test "an RSA key signs in every form" {
+  fixed {
+    for hash in [Hash.Sha256, Sha384, Sha512] {
+      assert(works(rsa(), rsa_public(), RsaPkcs1(hash), None))
+      assert(works(rsa(), rsa_public(), RsaPss(hash), None))
+    }
+  }
+}
+
+test "a key is written as OpenSSL writes it" {
+  for text in [ed25519(), p256()] {
+    let key = keys.private_from_pem(text).expect("a private key cannot be read")
+    assert(keys.private_to_pem(key).trim() == text.trim())
+  }
+  for text in [ed25519_public(), p256_public(), p384_public(), rsa_public()] {
+    let key = keys.public_from_pem(text).expect("a public key cannot be read")
+    assert(keys.public_to_pem(key).trim() == text.trim())
+  }
+}
+
+test "every kind of key comes back from its files and its bytes" {
+  fixed {
+    let rsa = keys.private_from_pem(rsa()).expect("a private key cannot be read")
+    let made = [keys.new_ed25519(), keys.new_x25519(), keys.new_p256(), keys.new_p384(), rsa]
+    for key in made {
+      let (kind, public) = (keys.private_kind(key), keys.public_key(key))
+      let bytes = keys.private_to_bytes(key)
+      let again = [
+        keys.private_from_pem(keys.private_to_pem(key)),
+        keys.private_from_der(keys.private_to_der(key)),
+        keys.private_from_bytes(kind, bytes),
+      ]
+      for other in again {
+        assert(other.map(fn(other) keys.private_to_bytes(other)) == Some(bytes))
+      }
+      assert(keys.public_from_pem(keys.public_to_pem(public)) == Some(public))
+      assert(keys.public_from_bytes(kind, keys.public_to_bytes(public)) == Some(public))
+      assert(!key.debug().contains("${bytes[0]}, ${bytes[1]}") && key.debug().contains("hidden"))
+    }
+  }
+}
+
+test "an RSA key from its two numbers" {
+  let key = keys.public_from_pem(rsa_public()).expect("a public key cannot be read")
+  // The DER of PKCS#1 has 9 bytes before the number of 256 bytes, and 2 between the two.
+  let bytes = keys.public_to_bytes(key)
+  assert(keys.rsa_public_key(bytes.slice(9, 265), bytes.skip(267)) == Some(key))
+  assert(keys.rsa_public_key(bytes.slice(9, 200), bytes.skip(267)) == None)
+}
+
+test "what is not a key is none, and no other scheme signs with it" {
+  assert(keys.private_from_pem("").is_none())
+  assert(keys.private_from_pem(ed25519_public()).is_none())
+  assert(keys.public_from_pem(ed25519()).is_none())
+  assert(keys.public_from_bytes(P256, filled(4, 64)).is_none())
+  assert(keys.private_from_bytes(Ed25519, filled(4, 31)).is_none())
+  // Zero, and a number above that of the curve.
+  assert(keys.private_from_bytes(P256, filled(0, 32)).is_none())
+  assert(keys.private_from_bytes(P384, filled(255, 48)).is_none())
+  let key = keys.private_from_pem(p256()).expect("a private key cannot be read")
+  let der = keys.private_to_der(key)
+  for length in 0..der.len() { assert(keys.private_from_der(der.take(length)).is_none()) }
+  assert(keys.private_from_der(der.push(0)).is_none())
+  // The public key inside does not belong to the private one.
+  let last = der.len() - 1
+  assert(keys.private_from_der(der.set(last, der[last].wrapping_add(1))).is_none())
+  fixed {
+    for scheme in [Scheme.EdDsa, RsaPkcs1(Sha256), RsaPss(Sha1)] {
+      assert(signature.sign(key, scheme, message()) == None)
+      assert(!signature.verify(keys.public_key(key), scheme, message(), message()))
+    }
+  }
+}
+
+fn ed25519() -> String {
+  """
+  -----BEGIN PRIVATE KEY-----
+  MC4CAQAwBQYDK2VwBCIEIGEvmNaJwMcabkJJ52TN+l9bLo+RhTSDmiMa/wL4XIYW
+  -----END PRIVATE KEY-----
+  """
+}
+
+fn ed25519_public() -> String {
+  """
+  -----BEGIN PUBLIC KEY-----
+  MCowBQYDK2VwAyEAIOzr1E5abyx0ZYR1Mx8lYHfHLpf3IfaxOGtTk3gRZG8=
+  -----END PUBLIC KEY-----
+  """
+}
+
+fn p256() -> String {
+  """
+  -----BEGIN PRIVATE KEY-----
+  MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg43567zMgOgrSyEr/
+  BdvcfuKY0TfeGQoOCZVNoNP0HMmhRANCAARSHb3CH0mO2S5U1VbWhPo9ixQ7we9C
+  qqTOtt3vQ3QNPLcKvcFeMBE+XYcPgL8W0LZn27phHmOkigWphR6ItQBB
+  -----END PRIVATE KEY-----
+  """
+}
+
+fn p256_public() -> String {
+  """
+  -----BEGIN PUBLIC KEY-----
+  MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEUh29wh9JjtkuVNVW1oT6PYsUO8Hv
+  Qqqkzrbd70N0DTy3Cr3BXjARPl2HD4C/FtC2Z9u6YR5jpIoFqYUeiLUAQQ==
+  -----END PUBLIC KEY-----
+  """
+}
+
+fn p384() -> String {
+  """
+  -----BEGIN EC PARAMETERS-----
+  BgUrgQQAIg==
+  -----END EC PARAMETERS-----
+  -----BEGIN EC PRIVATE KEY-----
+  MIGkAgEBBDDCU49Xb97tOzsrz/IsEGVjojNeu6niNSy5CPJpaHrGE9bXmSTc1v9R
+  anm0TfUEdRGgBwYFK4EEACKhZANiAAT4K8ESIhOD0mPlq2Wt0lGAnv7MCH280PM6
+  /uxl37OKavVyuRfpQmVoCPr5/NyDroOcLiBy559jxKpyls6RQmpqrDpRKRgZ9lac
+  CFPadFmNb+EUTvSMJbUQfd3MEMK/u9A=
+  -----END EC PRIVATE KEY-----
+  """
+}
+
+fn p384_public() -> String {
+  """
+  -----BEGIN PUBLIC KEY-----
+  MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE+CvBEiITg9Jj5atlrdJRgJ7+zAh9vNDz
+  Ov7sZd+zimr1crkX6UJlaAj6+fzcg66DnC4gcuefY8SqcpbOkUJqaqw6USkYGfZW
+  nAhT2nRZjW/hFE70jCW1EH3dzBDCv7vQ
+  -----END PUBLIC KEY-----
+  """
+}
+
+fn rsa() -> String {
+  """
+  -----BEGIN RSA PRIVATE KEY-----
+  MIIEoQIBAAKCAQEA2JdUl0zcV1z0baZaybScBwh2jLrtv/TlNsmNmwJ7YtIPBewG
+  yWNu9WvUKSpBkLPKZNIllNcDmQsGk2maZk52GL+PTRibML5CDZZ4fDXcq4rIBVvn
+  fXm25OeJWJ1ws3fsnfuUcnp4wPrvRd9O0jlz2H7XIQdDALeNq5BChzaJd4WXPsJB
+  LeOI/Jz97IjDGquoAeSpJsBeMQnIFWdkLafieIbYb2LUxP0iuHKcv2pd0wBgWQlG
+  yi9jD97PnqceKqrs1xa1uKUkO0UlnPEj9I9MzPk9IMas5M9Ia0RYQWTBbWvWY51S
+  4WvIIsH8g1+XO60sgeWR2i4P1hJQTt2Xiz4ZrwIDAQABAoH/TMBd2WZ03jMmXTDX
+  jgJLOoS3AvkR0wNp+O6TYSAo/mhNPZ8LudXD95ujEftMF60KneGxNZUuE5/a2/Fv
+  tf7RTG2Ne/lpMFpo8VWBdIl2d75nHVzonACXS79LigZeL5gXWcAVQ/W0CSdOCERF
+  iKWlzpWYJLmy4M5zkVsjMnY/Ka9rrXZhLhPup5We0ZKdVL+RRfuBMgEOB5D/G9KF
+  IWcjKt7Gi52niOwIxPqXc9Nms5g8bKOQpMWXKYHzmxODcWkX1bNG2J9XYAEzVxbl
+  y4/DpuHenE+k/cv4ytWJa4kq3+3eNcRKM/Xd83JFzaMg25CPnVIiJ7TLTQxhNdXv
+  aunFAoGBAPKJs6YF/bugnozKG7kgvGnVx3/rLTqwtns7FN5YryFn+wfVbL7GVFjS
+  i5bT3cp0FYnfYd977KhOhE7x0UholX74J8rcpUgJjJmWBM7foTr/RGq/ypmGaJP3
+  qu24O0P6ZErovpki4jMusGdYu3B8Bkb/PrDunRvJan20aHeCfjmtAoGBAOSc8V9X
+  vv6FGNAbHVkGHGRLjCNE3/kyQTD5MpQzPcTnlnrAbTW7vUAPoUyn98iPLyeEiSal
+  DBtrqOUd/4IBUlGa7KI3iG7xNpfyafo6OCmocC6OoRD6jRllFxeUtxrgpJzNetRL
+  EOmnma17t0BWCXlGiHxey9/XxYnyA2XhXoRLAoGBAOj+W/SMINpUTLvXlJZd2mKZ
+  mhNK66JMDKGJely3OVaQO1mlL9h9Up4ZdTupwJEyv1Y5oB4/QHPXKcdlCrXSsnrN
+  Df0VxjnT4pvQwEG0F4FDpIggQxMFSgWLkUrZByYgrqQ/vooCNucQXSqK1VYT7zvZ
+  DHKQZ6E/9utXmlvkojnpAoGAN1P4Yr/EvKqPn8YAK0x8UJWsG9kOb6wG9QhKgm2I
+  VIBL/fdWNvvxyHA/9GJuaH6mxeSgoNavAG/k11aUQO16878P6A6SmW8NbGbB2Up/
+  zy0xwULJnmdVAMFjflSCoCGgFUbxpDFqrXHfkonvhsWL02sLmzYCF3GMIF+PDPgn
+  PNMCgYACToaMvtMjkcMxD74Jw0ksHNr2Sm4mKqWPbiWWO1MzQX6nU/aRi1yCiKxh
+  4HlJEpPdCUDeFWuuv68cf5y7ydYMsw1wFzDgo/tUyzAhjWWKw/azuekI/4/kOI5O
+  FZ/3nI5vZg65KM99YMYWCUgmHd/hjjdOtWvCy/igaCNuscRD8g==
+  -----END RSA PRIVATE KEY-----
+  """
+}
+
+fn rsa_public() -> String {
+  """
+  -----BEGIN PUBLIC KEY-----
+  MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2JdUl0zcV1z0baZaybSc
+  Bwh2jLrtv/TlNsmNmwJ7YtIPBewGyWNu9WvUKSpBkLPKZNIllNcDmQsGk2maZk52
+  GL+PTRibML5CDZZ4fDXcq4rIBVvnfXm25OeJWJ1ws3fsnfuUcnp4wPrvRd9O0jlz
+  2H7XIQdDALeNq5BChzaJd4WXPsJBLeOI/Jz97IjDGquoAeSpJsBeMQnIFWdkLafi
+  eIbYb2LUxP0iuHKcv2pd0wBgWQlGyi9jD97PnqceKqrs1xa1uKUkO0UlnPEj9I9M
+  zPk9IMas5M9Ia0RYQWTBbWvWY51S4WvIIsH8g1+XO60sgeWR2i4P1hJQTt2Xiz4Z
+  rwIDAQAB
+  -----END PUBLIC KEY-----
+  """
+}

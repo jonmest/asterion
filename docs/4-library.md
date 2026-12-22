@@ -810,6 +810,97 @@ fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
 fn hex(bytes: local Array[u8]) -> String
 ```
 
+## `std/crypto/keys`
+Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making them, and reading and writing them as PEM, as DER, or as plain bytes.
+
+- `PrivateKey`, an opaque type. The secret half of a pair of keys. Traits: `Debug`.
+- `PublicKey`, an opaque type. The half that everyone can have. Traits: `Eq`, `Debug`.
+
+```ml
+/// What a pair of keys is for.
+pub type Kind =
+  /// Signatures. The usual one, small and fast.
+  | Ed25519
+  /// Agreeing on a secret. The usual one for that.
+  | X25519
+  /// Signatures (ECDSA) and agreeing on a secret (ECDH) on the curve P-256 of NIST.
+  | P256
+  /// The same on the larger curve P-384.
+  | P384
+  /// Signatures with RSA. Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can
+  /// check.
+  | Rsa
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The kind of a private key.
+fn private_kind(key: local PrivateKey) -> Kind
+
+/// The kind of a public key.
+fn public_kind(key: local PublicKey) -> Kind
+
+/// The other half of a pair.
+fn public_key(key: local PrivateKey) -> PublicKey
+
+/// A new random pair of keys for signatures.
+fn new_ed25519() -> PrivateKey does Random
+
+/// A new random pair of keys for agreeing on a secret.
+fn new_x25519() -> PrivateKey does Random
+
+/// A new random pair of keys on the curve P-256.
+fn new_p256() -> PrivateKey does Random
+
+/// A new random pair of keys on the curve P-384.
+fn new_p384() -> PrivateKey does Random
+
+/// A private key from its plain bytes: 32 for `Ed25519`, `X25519`, and `P256`, 48 for `P384`, and
+/// the DER of PKCS#1 for `Rsa`. `None` if they are not a key of this kind.
+fn private_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PrivateKey]
+
+/// The plain bytes of a private key, as `private_from_bytes` reads them.
+fn private_to_bytes(key: local PrivateKey) -> Array[u8]
+
+/// A public key from its plain bytes: 32 for `Ed25519` and `X25519`, the point with the byte 4 in
+/// front for `P256` (65 bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if
+/// they do not have this form.
+fn public_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PublicKey]
+
+/// The plain bytes of a public key, as `public_from_bytes` reads them.
+fn public_to_bytes(key: local PublicKey) -> Array[u8]
+
+/// An RSA key from its two numbers, the first byte first, as a JSON Web Key has them.
+fn rsa_public_key(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey]
+
+/// A private key from PEM: `PRIVATE KEY`, `EC PRIVATE KEY`, or `RSA PRIVATE KEY`. `None` if there is
+/// none, or if it is encrypted. `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072`
+/// prints a new RSA key, which this module cannot make.
+fn private_from_pem(text: local String) -> Option[PrivateKey]
+
+/// A private key as PEM, with `PRIVATE KEY` (PKCS#8).
+fn private_to_pem(key: local PrivateKey) -> String
+
+/// A public key from PEM: `PUBLIC KEY` or `RSA PUBLIC KEY`.
+fn public_from_pem(text: local String) -> Option[PublicKey]
+
+/// A public key as PEM, with `PUBLIC KEY`.
+fn public_to_pem(key: local PublicKey) -> String
+
+/// A public key as DER (SubjectPublicKeyInfo).
+fn public_to_der(key: local PublicKey) -> Array[u8]
+
+/// A public key from DER: SubjectPublicKeyInfo, or PKCS#1 for RSA.
+fn public_from_der(bytes: local Array[u8]) -> Option[PublicKey]
+
+/// A private key as DER (PKCS#8).
+fn private_to_der(key: local PrivateKey) -> Array[u8]
+
+/// A private key from DER: PKCS#8, PKCS#1 for RSA, or the form of SEC 1 for `P256` and `P384`.
+fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey]
+```
+
 ## `std/crypto/password`
 What a service keeps of a password.
 
@@ -823,6 +914,52 @@ fn hash(password: local String) -> String does Random, Async
 /// about a tenth of a second on purpose, also for a text that it cannot read, and other tasks run
 /// meanwhile.
 fn matches(password: local String, hash: local String) -> Bool does Async
+```
+
+## `std/crypto/signature`
+Signatures with an algorithm that the program chooses, with the keys of `std/crypto/keys`, for formats that others have set. `std/crypto` has `sign` and `verify`, which choose Ed25519.
+
+```ml
+/// How a signature is made, and how it is written.
+pub type Scheme =
+  /// Ed25519, for a key of that kind.
+  | EdDsa
+  /// ECDSA, for a key of the kind `P256` with SHA-256, or `P384` with SHA-384.
+  | EcDsa(Form)
+  /// RSA with the padding of PKCS#1 version 1.5, which most old formats have.
+  | RsaPkcs1(Hash)
+  /// RSA with the padding PSS, whose salt is as long as the digest.
+  | RsaPss(Hash)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How the two numbers of a signature of ECDSA are written.
+pub type Form =
+  /// One after the other, each with all of its bytes, as in tokens and in WebCrypto.
+  | Fixed
+  /// As DER, as in certificates and in OpenSSL.
+  | Der
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The signature of `bytes`, or `None` if the scheme is not one for this kind of key, or has SHA-1.
+/// ECDSA and PSS take random bytes from the system itself, also under another handler of `Random`,
+/// because a bad one would give the key away.
+fn sign(
+  key: local PrivateKey,
+  scheme: Scheme,
+  bytes: local Array[u8],
+) -> Option[Array[u8]] does Random
+
+/// Whether `signature` was made of `bytes` with the other half of `key` and this scheme.
+fn verify(
+  key: local PublicKey,
+  scheme: Scheme,
+  bytes: local Array[u8],
+  signature: local Array[u8],
+) -> Bool
 ```
 
 ## `std/decimal`
