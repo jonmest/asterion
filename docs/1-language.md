@@ -633,11 +633,13 @@ fn total(count: i32) -> i32 does Async {
 
 A value that is sent cannot be changed by anyone, so the sender and the receiver can both go on using it. A channel cannot carry a `local` value, or a closure that shares a `mut` variable. `examples/account_actor` is a task that owns a bank account and answers messages, each question with a channel for its answer.
 
-If every task waits and nothing can wake one, such as a receiver whose channel nobody closes, the program stops with a panic that lists what each task waits for:
+If every task waits and nothing can wake one, such as a receiver whose channel nobody closes, the program stops with a panic that lists what each task waits for, and its calls:
 
 ```text
 panic: the program cannot go on: every task waits, and nothing can wake one
   `main` waits to receive from channel 1
+  src/main.ast:9 in a function in main
+  src/main.ast:5 in main
 ```
 
 ## 7. The Network

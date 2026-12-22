@@ -7,6 +7,29 @@ use crate::files::folder;
 
 /// Runs a program on both targets, which do the same.
 fn run_and_build(name: &str, source: &str, code: i32, stdout: &str, stderr: &str) {
+    let expected = Expected {
+        code,
+        stdout,
+        stderr,
+    };
+    run(name, source, &expected);
+    build(name, source, &expected);
+}
+
+/// How a program ends, and what it writes.
+struct Expected<'text> {
+    code: i32,
+    stdout: &'text str,
+    stderr: &'text str,
+}
+
+/// Runs a program on the native target.
+fn run(name: &str, source: &str, expected: &Expected<'_>) {
+    let Expected {
+        code,
+        stdout,
+        stderr,
+    } = *expected;
     let dir = folder::empty(name);
     fs::write(dir.join("src/main.ast"), source).unwrap();
     let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -24,7 +47,17 @@ fn run_and_build(name: &str, source: &str, code: i32, stdout: &str, stderr: &str
         stderr,
         "{name} run stderr"
     );
+}
 
+/// Builds a program for the browser, and runs it with Node.
+fn build(name: &str, source: &str, expected: &Expected<'_>) {
+    let Expected {
+        code,
+        stdout,
+        stderr,
+    } = *expected;
+    let dir = folder::empty(name);
+    fs::write(dir.join("src/main.ast"), source).unwrap();
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .args(["build", "--target", "browser", dir.to_str().unwrap()])
         .output()
@@ -469,12 +502,15 @@ fn main() -> Unit does Async, Console {
   })
 }
 "#;
-    run_and_build(
-        "waiting_forever",
-        source,
-        101,
-        "waiting\n",
-        "panic: the program cannot go on: every task waits, and nothing can wake one\n  \
-         `main` waits to receive from channel 2\n",
-    );
+    let stuck = "panic: the program cannot go on: every task waits, and nothing can wake one\n  \
+                 `main` waits to receive from channel 2\n";
+    let calls = "  src/main.ast:16 in a function in main\n  src/main.ast:14 in main\n";
+    let with_calls = format!("{stuck}{calls}");
+    let expected = |stderr| Expected {
+        code: 101,
+        stdout: "waiting\n",
+        stderr,
+    };
+    run("waiting_forever", source, &expected(&with_calls));
+    build("waiting_forever", source, &expected(stuck));
 }
