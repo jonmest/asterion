@@ -1,6 +1,6 @@
 # `asterion-js`
 
-`asterion-js` turns Core into JavaScript text for Node or a browser.
+`asterion-js` turns Core into JavaScript text for a browser.
 
 It has two entry points: `start(program, folders)` produces a module that runs `main`, and
 `tests(program, folders)` produces a module that runs the program's tests. `folders` gives the

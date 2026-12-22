@@ -69,15 +69,8 @@ impl Code<'_> {
         };
         let (function, at) = (*function, self.mark(id));
         let args = self.list(arguments, depth);
-        if function == BuiltIn::HttpCallHandler {
-            let handlers = self.handlers(effects);
-            return format!("yield* $.{}{at}({args}, {handlers})", function.name());
-        }
         if function == BuiltIn::CatchPanic {
             return self.catch_panic_expr(&args, effects, &at);
-        }
-        if function == BuiltIn::PasswordKey {
-            return format!("yield* $.{}{at}({args})", function.name());
         }
         let BuiltIn::Async(operation) = function else {
             return format!("$.{}{at}({args})", function.name());

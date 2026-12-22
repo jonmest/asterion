@@ -72,7 +72,7 @@ fn in_core(
     })
 }
 
-/// The system effects whose real handler in `main` waits (PRG-11, PRG-13, PRG-16, PRG-17, PRG-18).
+/// The system effects whose real handler in `main` waits on JavaScript (PRG-11, PRG-16).
 pub(crate) fn waiting_effects(program: &Program, context: &Context<'_>) -> Vec<ItemId> {
     let Some(start) = &program.main else {
         return Vec::new();
@@ -97,33 +97,7 @@ pub(crate) fn waiting_effects(program: &Program, context: &Context<'_>) -> Vec<I
         })
         .collect();
     let waits_with_async = context.async_effect().is_some_and(|id| named.contains(&id));
-    let mut effects = Vec::new();
-    for effect in [
-        context.net_effect(),
-        context.http_effect(),
-        context.http_server_effect(),
-        context.https_server_effect(),
-        context.http_setup_effect(),
-        context.https_client_effect(),
-        context.http_parts_effect(),
-        context.postgres_effect(),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        if named.contains(&effect) {
-            effects.push(effect);
-        }
-    }
-    if waits_with_async {
-        for effect in [context.files_effect(), context.console_effect()]
-            .into_iter()
-            .flatten()
-        {
-            if named.contains(&effect) {
-                effects.push(effect);
-            }
-        }
-    }
-    effects
+    let console = context.console_effect().filter(|_| waits_with_async);
+    let waiting = [context.http_effect(), console].into_iter().flatten();
+    waiting.filter(|effect| named.contains(effect)).collect()
 }
