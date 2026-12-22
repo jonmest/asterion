@@ -216,7 +216,7 @@ fn main() -> Unit does Console, Env, Fail[String] {
 }
 ```
 
-What stands after the folder in `asterion run report sales.csv` are the arguments of the program, which `Env.args()` of `std/env` gives.
+What stands after the folder in `asterion run report sales.csv` are the arguments of the program, which `Env.args()` of `std/env` gives. A program with options reads them into a record instead ([A Program for the Command Line](#a-program-for-the-command-line)), and can end with an exit code of its own.
 
 A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program with exit code 101 and cannot be caught. The functions in [Functions that cannot stop the program](5-safe.md) give `None` or `Err` instead of a panic when a value comes from outside.
 
@@ -343,6 +343,71 @@ i32.min(3, 4)   // 3
 A divisor or a result that comes from outside can be zero or too large: the `checked_*` functions, such as `checked_div` and `checked_add`, give `None` instead of stopping the program; see [Functions that cannot stop the program](5-safe.md).
 
 Every function that the standard library has is in [`4-library.md`](4-library.md).
+
+### A Program for the Command Line
+`std/args` reads the arguments of a program into a record. The type of a field says how it is read, and the comment above it is its help:
+
+```ml
+import std/args with Program
+import std/console with StandardError
+import std/env with Env
+
+/// Shrinks pictures.
+type Options = {
+  /// Says what it does.
+  verbose: Bool,
+  /// The longest side in pixels.
+  size: u32,
+  /// Where to write them, instead of beside the old ones.
+  folder: Option[String],
+  /// The pictures.
+  pictures: Array[String],
+} deriving (Arguments)
+
+fn program() -> Program {
+  args.program("shrink").short("verbose", 'v').default("size", "800").positional("pictures")
+}
+
+fn main() -> ExitCode does Env, Console, StandardError {
+  with options: Options = args.run(program())
+  for picture in options.pictures { print_line("${picture} to ${options.size}") }
+  exit_code(if options.pictures.is_empty() { 1 } else { 0 })
+}
+```
+
+`shrink -v --size=400 a.png b.png` runs the code after `with`. `shrink --help` writes the help, and `shrink --sise 400` ends with the exit code 2 after one message:
+
+```text
+error: there is no option `--sise`: did you mean `--size`?
+`shrink --help` shows what can be given
+```
+
+A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its own options. A sum type whose variants hold nothing is a choice, as in `--color never`. A test needs no arguments of the system, because `args.parse(program(), ["-v", "a.png"])` is a function without effects that gives a `Result`.
+
+`std/path` puts paths together and takes them apart, and `std/files` works with whole files and folders:
+
+```ml
+for entry in files.walk("notes") {
+  if path.extension(entry.path) == Some("md") { print_line(files.read_text(entry.path)) }
+}
+files.save_text("report.txt", report)   // the whole old file or the whole new one, also after a crash
+files.with_temporary_folder(fn(folder) {
+  files.copy("report.txt", path.join(folder, "copy.txt"))
+})   // the folder is gone, also after a failure
+```
+
+What `files.walk` and temporary folders need is the effect `FileSystem`, which only native programs have.
+
+A program can carry files inside itself, so that it is one file to install. `packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` at the time when the program was built, and a file that is missing is an error then:
+
+```ml
+import std/packed
+
+let schema: String = packed.text("schema.sql")
+let logo: Array[u8] = packed.bytes("logo.png")
+```
+
+`examples/log_report` uses all of this, and `examples/word_count` is a small one with options.
 
 ## 6. Waiting and Tasks
 Waiting is an effect too, called `Async`. A function that waits says so in its type, like every other effect:
