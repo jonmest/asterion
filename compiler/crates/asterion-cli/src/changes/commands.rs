@@ -7,15 +7,16 @@ use std::process::ExitCode;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::changes::publish;
+use crate::changes::release::{self, Goal};
 use crate::packages::update;
 
-/// Runs `asterion publish`, which can only compare versions so far.
+/// Runs `asterion publish` (PKG-25), or only compares two folders (PKG-14).
 pub(crate) fn publish(path: &Path, arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let earlier = arguments.get_one::<PathBuf>("against");
-    let err = &mut io::stderr().lock();
-    match earlier.filter(|_| arguments.get_flag("check")) {
-        Some(earlier) => publish::check(path, earlier, &mut io::stdout().lock(), err),
-        None => publish::not_yet(err),
+    let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+    match arguments.get_one::<PathBuf>("against") {
+        Some(earlier) => publish::check(path, earlier, out, err),
+        None if arguments.get_flag("check") => release::run(path, Goal::Check, out, err),
+        None => release::run(path, Goal::Tag, out, err),
     }
 }
 
@@ -38,18 +39,19 @@ pub(crate) fn update(arguments: &ArgMatches) -> io::Result<ExitCode> {
 /// Its path comes from the caller.
 pub(crate) fn publish_command() -> Command {
     Command::new("publish")
-        .about("Says which number of the version a change to a package needs")
+        .about("Tests a package, compares it with its earlier versions, and makes the Git tag of its version")
         .arg(
             Arg::new("check")
                 .long("check")
                 .action(ArgAction::SetTrue)
-                .help("Only reports, and publishes nothing"),
+                .help("Only reports, and makes no Git tag"),
         )
         .arg(
             Arg::new("against")
                 .long("against")
                 .value_parser(value_parser!(PathBuf))
-                .help("A folder with an earlier state of the package"),
+                .requires("check")
+                .help("Only compares the package with this folder, which has an earlier state of it"),
         )
 }
 

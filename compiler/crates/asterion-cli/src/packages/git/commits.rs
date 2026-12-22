@@ -141,6 +141,11 @@ pub(super) fn git(folder: &Path, arguments: &[&str]) -> Result<String, GitError>
     // Git fails instead of asking for a password in the middle of a build.
     command.env("GIT_TERMINAL_PROMPT", "0");
     command.env("GIT_ALLOW_PROTOCOL", PROTOCOLS);
+    printed(command)
+}
+
+/// Starts Git, and returns what it printed.
+pub(super) fn printed(mut command: Command) -> Result<String, GitError> {
     // Git may run inside of another call of Git, such as a hook, which tells it where its
     // repository is. The one here is always the folder that it gets.
     for name in OUTSIDE {

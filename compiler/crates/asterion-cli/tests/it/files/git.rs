@@ -2,6 +2,7 @@
 
 mod commits;
 mod links;
+mod publish;
 mod releases;
 pub(crate) mod setup;
 mod update;

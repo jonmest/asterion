@@ -73,6 +73,26 @@ impl Version {
         Some(self.numbers.least_after(number))
     }
 
+    /// The lowest version that can be published after this one, with a change that needs `number`.
+    pub(crate) fn next_after(&self, number: Number) -> Numbers {
+        let least = self.numbers.least_after(number);
+        if least > self.numbers {
+            return least;
+        }
+        Numbers {
+            third: least.third.saturating_add(1),
+            ..least
+        }
+    }
+
+    /// The version without its tag.
+    pub(crate) fn finished(&self) -> Self {
+        Self {
+            numbers: self.numbers,
+            tag: Vec::new(),
+        }
+    }
+
     /// What a version after this one has to be, when its changes need `least`, as words after
     /// "it has to be". A version with a tag promises nothing, so a later one with the same
     /// numbers is always enough (PKG-14).

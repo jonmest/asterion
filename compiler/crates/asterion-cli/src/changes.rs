@@ -4,3 +4,4 @@
 pub(crate) mod api;
 pub(crate) mod commands;
 pub(crate) mod publish;
+pub(crate) mod release;

@@ -22,7 +22,7 @@ Until then, each of these keys is an error, so that nobody takes a key for a che
 - **[PKG-03]** Every module of a package SHALL compile for each of its targets. Using a system effect that a target does not provide is an error when the package is checked, not when someone uses it.
 
 ## 2. Versions
-`[PKG-07]`, `[PKG-08]`, `[PKG-14]`, `[PKG-15]`, and `[PKG-17]` are in the specification: one version of each package in a program, the lock file, the numbers that a change needs, and `asterion update`.
+`[PKG-07]`, `[PKG-08]`, `[PKG-14]`, `[PKG-15]`, `[PKG-17]`, and `[PKG-25]` are in the specification: one version of each package in a program, the lock file, the numbers that a change needs, `asterion update`, and `asterion publish`.
 
 - **Versions side by side:** Two versions that are not compatible are an error today (`[PKG-07]`). They could exist side by side in one program, as long as no package can see both. Their types, effects, and traits are then unrelated and can never meet. Today, the compiler, `[trust]`, `asterion.lock`, and the folders of foreign code all know a package by its name alone.
   - A package **sees** its own dependencies, and any package named in the public declarations of a package it sees. Public declarations include signatures, public types, and trait implementations for public types, but not what an `opaque` type wraps.

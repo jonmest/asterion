@@ -1,4 +1,4 @@
-//! `asterion publish`
+//! `asterion publish --check --against`: compares two states of a package (PKG-14).
 
 use std::cmp::Ordering;
 use std::io::{self, Write};
@@ -39,10 +39,7 @@ impl Comparison {
 
     /// Writes each change with the number that it needs.
     pub(crate) fn list(&self, out: &mut impl Write) -> io::Result<()> {
-        for change in &self.changes {
-            writeln!(out, "  {} number: {}", change.number, change.reason)?;
-        }
-        Ok(())
+        list(&self.changes, out)
     }
 }
 
@@ -139,16 +136,7 @@ pub(crate) fn check(
         return Ok(ExitCode::FAILURE);
     };
     let comparison = compare(&now, &before);
-    match asterion_compile::number(&comparison.changes) {
-        Number::Third => writeln!(
-            out,
-            "other packages see no change: the third number of the version is enough"
-        )?,
-        number @ (Number::Second | Number::First) => {
-            writeln!(out, "the {number} number of the version has to change:")?;
-        }
-    }
-    comparison.list(out)?;
+    describe(&comparison.changes, out)?;
     let (Some(before), Some(now)) = (&comparison.before, &comparison.now) else {
         return Ok(ExitCode::SUCCESS);
     };
@@ -168,14 +156,26 @@ pub(crate) fn check(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Says that packages cannot be published yet.
-pub(crate) fn not_yet(err: &mut impl Write) -> io::Result<ExitCode> {
-    writeln!(
-        err,
-        "packages cannot be published yet. `asterion publish --check --against <folder>` \
-         compares a package with an earlier state of it"
-    )?;
-    Ok(ExitCode::FAILURE)
+/// Says which number of the version has to change, and why.
+pub(crate) fn describe(changes: &[Change], out: &mut impl Write) -> io::Result<()> {
+    match asterion_compile::number(changes) {
+        Number::Third => writeln!(
+            out,
+            "other packages see no change: the third number of the version is enough"
+        )?,
+        number @ (Number::Second | Number::First) => {
+            writeln!(out, "the {number} number of the version has to change:")?;
+        }
+    }
+    list(changes, out)
+}
+
+/// Writes each change with the number that it needs.
+fn list(changes: &[Change], out: &mut impl Write) -> io::Result<()> {
+    for change in changes {
+        writeln!(out, "  {} number: {}", change.number, change.reason)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

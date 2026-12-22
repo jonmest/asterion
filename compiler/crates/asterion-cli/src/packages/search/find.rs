@@ -451,6 +451,11 @@ pub(crate) fn git_folder(
     inside_checkout(checkout, checkout, path).map_err(|problem| path_problem(from, name, problem))
 }
 
+/// What the `asterion.toml` of the package in `folder` says. `None` if there is none.
+pub(crate) fn manifest(folder: &Path) -> Result<Option<Manifest>, PackageError> {
+    read(&folder.join(manifest::FILE))
+}
+
 /// Reads an `asterion.toml`. `None` if there is none.
 fn read(file: &Path) -> Result<Option<Manifest>, PackageError> {
     let failed = |error| PackageError::Read {

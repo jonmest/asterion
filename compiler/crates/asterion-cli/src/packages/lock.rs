@@ -350,7 +350,11 @@ pub(crate) fn hash(bytes: &[u8]) -> String {
 
 /// The SHA-256 of all files in a folder: the path, the length, and the content of each, in the
 /// order of the paths. Two paths that differ only in upper and lower case are an error (PKG-13).
-fn hash_of_folder(folder: &Path, package: &str, lock_file: &Path) -> Result<String, LockError> {
+pub(crate) fn hash_of_folder(
+    folder: &Path,
+    package: &str,
+    lock_file: &Path,
+) -> Result<String, LockError> {
     let failed = |error| LockError::Disk {
         path: lock_file.to_owned(),
         error,

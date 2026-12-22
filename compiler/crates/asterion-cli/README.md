@@ -16,8 +16,9 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   `--target native` selects machine code, and `linux-x64` or `linux-arm64` names the machine.
 - **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads
   connected pages or shows their errors. It can pass requests to a backend under `--api`.
-- **`api describe|check|accept`**, **`publish --check`**, and **`update`** compare public
-  surfaces and APIs, keep `api.lock`, and move packages from Git to newer versions.
+- **`api describe|check|accept`**, **`publish`**, and **`update`** compare public
+  surfaces and APIs, keep `api.lock`, make the Git tag
+  of a new version, and move packages from Git to newer versions.
 - **`lsp`** starts the language server on the standard streams, giving it the disk-backed
   `Host` from `packages/editor.rs`.
 
@@ -58,7 +59,7 @@ and the native runner start external programs.
 | `src/build/` | `build`, page files, `build.json`, and the `dev` server |
 | `src/build/native.rs` | The native pipeline from compile to executable |
 | `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |
-| `src/changes/` | API and public-surface comparison for `api`, `publish --check`, and `update` |
+| `src/changes/` | API and public-surface comparison for `api`, `publish`, and `update` |
 | `src/audit.rs` | Foreign-code reachability and trust checks |
 | `src/explain.rs`, `src/fmt.rs` | Rule text and file formatting commands |
 | `src/disk.rs`, `src/text.rs` | File access and small terminal message helpers |
