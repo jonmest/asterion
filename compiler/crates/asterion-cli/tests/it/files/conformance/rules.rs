@@ -331,13 +331,13 @@ fn types_3_of_3_do_what_the_rules_say() {
     programs_say("types", 2, 3);
 }
 
-/// Runs the tests of every eighth example, from the one at `index` in the sorted list.
+/// Runs the tests of every sixteenth example, from the one at `index` in the sorted list.
 fn examples_pass(index: usize) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let mut folders: Vec<_> = fs::read_dir(root).unwrap().map(Result::unwrap).collect();
     folders.sort_by_key(fs::DirEntry::file_name);
     assert!(!folders.is_empty());
-    for folder in folders.iter().skip(index).step_by(8) {
+    for folder in folders.iter().skip(index).step_by(16) {
         let output = program::asterion(&["test", folder.path().to_str().unwrap()]);
         assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
         assert_eq!(output.status.code(), Some(0), "{:?}", folder.path());
@@ -355,41 +355,81 @@ fn examples_pass(index: usize) {
 }
 
 #[test]
-fn examples_1_of_8_pass_their_tests() {
+fn examples_1_of_16_pass_their_tests() {
     examples_pass(0);
 }
 
 #[test]
-fn examples_2_of_8_pass_their_tests() {
+fn examples_2_of_16_pass_their_tests() {
     examples_pass(1);
 }
 
 #[test]
-fn examples_3_of_8_pass_their_tests() {
+fn examples_3_of_16_pass_their_tests() {
     examples_pass(2);
 }
 
 #[test]
-fn examples_4_of_8_pass_their_tests() {
+fn examples_4_of_16_pass_their_tests() {
     examples_pass(3);
 }
 
 #[test]
-fn examples_5_of_8_pass_their_tests() {
+fn examples_5_of_16_pass_their_tests() {
     examples_pass(4);
 }
 
 #[test]
-fn examples_6_of_8_pass_their_tests() {
+fn examples_6_of_16_pass_their_tests() {
     examples_pass(5);
 }
 
 #[test]
-fn examples_7_of_8_pass_their_tests() {
+fn examples_7_of_16_pass_their_tests() {
     examples_pass(6);
 }
 
 #[test]
-fn examples_8_of_8_pass_their_tests() {
+fn examples_8_of_16_pass_their_tests() {
     examples_pass(7);
+}
+
+#[test]
+fn examples_9_of_16_pass_their_tests() {
+    examples_pass(8);
+}
+
+#[test]
+fn examples_10_of_16_pass_their_tests() {
+    examples_pass(9);
+}
+
+#[test]
+fn examples_11_of_16_pass_their_tests() {
+    examples_pass(10);
+}
+
+#[test]
+fn examples_12_of_16_pass_their_tests() {
+    examples_pass(11);
+}
+
+#[test]
+fn examples_13_of_16_pass_their_tests() {
+    examples_pass(12);
+}
+
+#[test]
+fn examples_14_of_16_pass_their_tests() {
+    examples_pass(13);
+}
+
+#[test]
+fn examples_15_of_16_pass_their_tests() {
+    examples_pass(14);
+}
+
+#[test]
+fn examples_16_of_16_pass_their_tests() {
+    examples_pass(15);
 }
