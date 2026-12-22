@@ -8,7 +8,7 @@
     "tree-sitter",
     "asterion"
   ],
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "main": "bindings/node",
   "files": [
     "grammar.js",
