@@ -8,6 +8,7 @@ mod context;
 mod events;
 mod input;
 mod mistakes;
+mod operators;
 mod recover;
 mod state;
 

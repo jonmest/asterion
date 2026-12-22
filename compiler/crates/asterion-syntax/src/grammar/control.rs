@@ -54,9 +54,16 @@ fn condition(p: &mut Parser<'_>) {
 pub(super) fn for_expr(p: &mut Parser<'_>) -> Completed {
     let for_expr = p.start();
     p.bump();
+    if p.skip_counting_loop() {
+        return for_expr.complete(p, SyntaxKind::Error);
+    }
+    let has_parentheses = p.skip_loop_parenthesis();
     patterns::pattern(p);
     if p.expect(SyntaxKind::InKw) {
         p.in_header(expressions::any_expr);
+    }
+    if has_parentheses && p.at(SyntaxKind::RParen) {
+        p.skip_token();
     }
     statements::block(p);
     for_expr.complete(p, SyntaxKind::ForExpr)

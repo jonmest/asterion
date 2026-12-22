@@ -141,7 +141,14 @@ impl Lexer<'_> {
                 let message = "names consist of the letters a to z, digits, and `_`";
                 self.error_from(SpecRule::LEX_07, start, message);
             } else {
-                let message = format!("`{}` has no meaning here", first.escape_debug());
+                let advice = match first {
+                    '#' => ": a comment starts with `//`",
+                    '`' => {
+                        ": text is written in `\"`, also with values in it, as in `\"${a} and ${b}\"`"
+                    }
+                    _ => "",
+                };
+                let message = format!("`{}` has no meaning here{advice}", first.escape_debug());
                 self.error_from(SpecRule::LEX_23, start, message);
             }
             return SyntaxKind::Unknown;

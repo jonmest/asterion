@@ -96,6 +96,56 @@ fn code_of_other_languages_gives_one_error_that_says_how_to_write_it() {
     insta::assert_snapshot!(shown);
 }
 
+// [ARC-22], [GRM-13], [GRM-21], [LEX-23]
+#[test]
+fn operators_and_brackets_of_other_languages_say_what_to_write() {
+    let statements = [
+        ("if a and b or c { 1 }", 2, "there is no `and`; write `&&`"),
+        ("ok or c", 1, "there is no `or`; write `||`"),
+        ("let a = not b", 1, "there is no `not`; write `!`"),
+        ("if a === b { 1 }", 1, "there is no `===`; write `==`"),
+        ("a !== b", 1, "there is no `!==`; write `!=`"),
+        ("i++", 1, "write `value = value + 1`"),
+        ("for i in a { i-- }", 1, "write `value = value - 1`"),
+        ("a ** 2 + 1", 1, "write `value.pow(3)`"),
+        (
+            "let a = b > 1 ? 2 : 3",
+            1,
+            "write `if condition { a } else { b }`",
+        ),
+        ("f(a ?? 2)", 1, "write `value.unwrap_or(other)`"),
+        ("try { f() } catch e { g() }", 1, "`try` has no `catch`"),
+        ("try { f() } catch (e) { g() }", 1, "`try` has no `catch`"),
+        ("let a = try f() else { 1 }", 1, "`try` has no `else`"),
+        ("for (x in items) { f(x) }", 1, "write `for item in items"),
+        ("for (let i = 0; i < 3; i++) { f(i) }", 1, "`for i in 0..n"),
+        ("if A { x: 1 } == b { 1 }", 1, "`if (Point { x: 1 }) =="),
+        ("let a: Array<i32> = b", 1, "types go in `[ ]`"),
+        ("let a = 1 # one", 2, "a comment starts with `//`"),
+    ];
+    let declarations = [
+        ("fn id<T>(x: T) -> T { x }", 1, "types go in `[ ]`"),
+        ("fn f(x: i32): i32 { x }", 1, "goes after `->`"),
+        ("type A = { x?: i32 }", 1, "`note: Option[String]`"),
+        ("export fn f() -> Unit {}", 1, "write `pub`"),
+        ("async fn f() -> Unit {}", 1, "there is no `async`"),
+        (
+            "import { A } from \"a\"",
+            1,
+            "imported names have no braces",
+        ),
+        ("import a with { A }", 1, "imported names have no braces"),
+        ("from a import b", 1, "are imported with `import"),
+    ];
+    let statements = statements.map(|case| (Entry::Fragment, case));
+    let declarations = declarations.map(|case| (Entry::File, case));
+    for (entry, (code, count, advice)) in statements.into_iter().chain(declarations) {
+        let shown = errors(entry, code);
+        assert!(shown.contains(advice), "{code}\n{shown}");
+        assert_eq!(shown.lines().count(), count, "{code}\n{shown}");
+    }
+}
+
 // [GRM-21], [PRG-04]
 #[test]
 fn constants_are_written_with_let() {
