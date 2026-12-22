@@ -115,6 +115,16 @@ pub fn rsa_public_key(modulus: local Array[u8], exponent: local Array[u8]) -> Op
   public_from_bytes(Rsa, item(48, number(modulus).concat(number(exponent))))
 }
 
+/// The two numbers of an RSA key, the first byte first, or `None` for a key of another kind.
+pub fn rsa_numbers(key: local PublicKey) -> Option[(Array[u8], Array[u8])] {
+  if key.kind != Rsa { return None }
+  let plain = fn(item: Item) item.content.skip(if item.content.get(0) == Some(0) { 1 } else { 0 })
+  match items_of(48, key.bytes).unwrap_or([]) {
+    [modulus, exponent] => Some((plain(modulus), plain(exponent)))
+    _ => None
+  }
+}
+
 /// A private key from PEM: `PRIVATE KEY`, `EC PRIVATE KEY`, or `RSA PRIVATE KEY`. `None` if there is
 /// none, or if it is encrypted. `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072`
 /// prints a new RSA key, which this module cannot make.

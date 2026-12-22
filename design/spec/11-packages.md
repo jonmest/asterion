@@ -35,6 +35,7 @@
     | `std/crypto/aead` | `native` |
     | `std/crypto/agreement` | `native` |
     | `std/crypto/digest` | `native` |
+    | `std/crypto/key_set` | `native` |
     | `std/crypto/keys` | `native` |
     | `std/crypto/password` | `native` |
     | `std/crypto/signature` | `native` |

@@ -1294,6 +1294,26 @@ fn from_base64(text: local String) -> Option[Array[u8]]
 fn from_base64_url(text: local String) -> Option[Array[u8]]
 ```
 
+## `std/crypto/key_set`
+The public keys that somebody signs tokens with, as JSON (JSON Web Key Set, RFC 7517), which a provider of accounts has at an address. `std/oauth` asks for them and keeps them.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// The keys of a set that check the tokens of `issuer`, or of any issuer with `None`. Each has the
+/// name that the set gives it, and the algorithm that it says, or for RSA RS256 if it says none.
+///
+/// What the set has besides these is left out: keys that are not for signatures, those of a kind that
+/// `std/crypto/token` does not know, and all after the first hundred. A key that says itself which
+/// issuer it is for, as those of Microsoft do, checks only the tokens of that one.
+fn read(set: Json, issuer: Option[String]) -> Array[CheckingKey]
+
+/// A set of these keys, each with its name (`kid`), for others who check the tokens that this program
+/// signs. The algorithm is the one that `token.signing_key` has for the kind. Keys that cannot sign
+/// are left out.
+fn write(all: Array[(String, PublicKey)]) -> Json
+```
+
 ## `std/crypto/keys`
 Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making them, and reading and writing them as PEM, as DER, or as plain bytes.
 
@@ -1359,6 +1379,9 @@ fn public_to_bytes(key: local PublicKey) -> Array[u8]
 
 /// An RSA key from its two numbers, the first byte first, as a JSON Web Key has them.
 fn rsa_public_key(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey]
+
+/// The two numbers of an RSA key, the first byte first, or `None` for a key of another kind.
+fn rsa_numbers(key: local PublicKey) -> Option[(Array[u8], Array[u8])]
 
 /// A private key from PEM: `PRIVATE KEY`, `EC PRIVATE KEY`, or `RSA PRIVATE KEY`. `None` if there is
 /// none, or if it is encrypted. `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072`
@@ -1606,6 +1629,9 @@ fn named(key: SigningKey, id: String) -> SigningKey
 
 /// The same for a key that checks. It takes no token that has another name.
 fn checking_named(key: CheckingKey, id: String) -> CheckingKey
+
+/// The name of a key that checks, if it has one.
+fn name_of_key(key: local CheckingKey) -> Option[String]
 
 /// Claims about `subject` that end at `expires`, to change with `with`. Whoever has the token can
 /// use it until then, and can read all of it, so it ends soon and holds no secret.

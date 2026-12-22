@@ -256,6 +256,10 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/zone.ast"),
     ),
     (
+        "std/crypto/key_set",
+        include_str!("../../../../../stdlib/src/crypto/key_set.ast"),
+    ),
+    (
         "std/cache",
         include_str!("../../../../../stdlib/src/cache.ast"),
     ),

@@ -1338,6 +1338,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - Then it checks the claims: `Unreadable` if one does not have its form, `Expired` and `NotYetValid` with the time, `NoEnd` for a token without `exp`, `WrongIssuer`, `WrongKind`, and `WrongAudience`. A number of 2^53 or more among the other claims is `Unreadable`, because it could stand for another one.
   - **A key belongs to an issuer:** a token is taken only if its `iss` is that of the key that signed it, so with the keys of several issuers none can speak for another one.
   - The kind (`typ`) is `JWT`, or missing, unless `kind` in the rules says another one, so that a token to renew others is not taken as one to sign in with.
+  - **Sets of keys:** `std/crypto/key_set` has `read`, `fn(Json, Option[String]) -> Array[CheckingKey]`, for the public keys that an issuer publishes as JSON (RFC 7517), and `write`, `fn(Array[(String, PublicKey)]) -> Json`, for those of the program. `read` leaves out keys that do not check signatures, that cannot be read, and all after the first 100. An RSA key that names no algorithm is for RS256. A key that names its own issuer checks only the tokens of that one.
   - The program turns a check off by name, as in `{ rules with audience: None }`. `leeway` is how much the clocks may differ, which is nothing at first.
 
 ## 9. Text in Other Forms
