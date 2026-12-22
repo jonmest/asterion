@@ -30,8 +30,8 @@ pub(crate) fn warnings(
     for declaration in own {
         let item = declaration.item;
         if let Some(checked) = checked(item) {
-            let used = checked.uses.iter().map(|used| used.item);
-            uses.insert(item, used.collect());
+            let functions = checked.uses.iter().map(|function| function.item);
+            uses.insert(item, functions.collect());
         }
         let Some(found) = project.item(item) else {
             continue;
@@ -91,10 +91,10 @@ fn first_of<'project>(functions: &[&'project Item], uses: &Uses) -> Vec<&'projec
         if covered.contains(&function.id) {
             continue;
         }
-        let used = reached(&[function.id], uses);
-        first.retain(|earlier| !used.contains(&earlier.id));
+        let below = reached(&[function.id], uses);
+        first.retain(|earlier| !below.contains(&earlier.id));
         for other in functions {
-            if used.contains(&other.id) {
+            if below.contains(&other.id) {
                 covered.insert(other.id);
             }
         }

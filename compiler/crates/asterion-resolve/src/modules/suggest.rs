@@ -140,6 +140,7 @@ pub enum Listing {
 /// have: a name with almost the same letters, else those with the same words, and else what
 /// `listing` says.
 // [MOD-32]
+#[must_use]
 pub fn nearest(report: Report, written: &str, names: &[String], listing: Listing) -> Report {
     let is_upper = |name: &str| name.starts_with(|first: char| first.is_ascii_uppercase());
     let mut names = names.to_vec();

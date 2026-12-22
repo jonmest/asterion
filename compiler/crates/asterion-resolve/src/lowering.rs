@@ -15,6 +15,7 @@ use crate::modules::elsewhere::Missing;
 use crate::modules::item_tree::{Item, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Names, Primitive};
+use crate::modules::other_names::Parts;
 use crate::modules::suggest::Listing;
 use crate::modules::{module_scope, other_names, suggest};
 use crate::signature::Binding;
@@ -242,8 +243,14 @@ impl<'program> Lowering<'program> {
         let is_called = after(token) == After::Arguments;
         let is_upper = text.starts_with(|first: char| first.is_ascii_uppercase());
         let missing = Missing::used(self.names.program, self.item.file, self.symbol(token));
+        // A type is no variant, and a function can be an operation.
+        let parts = if is_upper {
+            Parts::LeftOut
+        } else {
+            Parts::Included
+        };
         if (is_called || is_upper)
-            && let Some(advice) = missing.other_name_of_known(!is_upper)
+            && let Some(advice) = missing.other_name_of_known(parts)
         {
             return Some(advice.on(report.clone()));
         }

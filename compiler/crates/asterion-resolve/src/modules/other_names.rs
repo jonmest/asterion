@@ -12,6 +12,13 @@ use crate::modules::packages::Modules;
 use crate::modules::suggest;
 use crate::source_map::{Declaration, Parent};
 
+/// Whether the names of variants and operations count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Parts {
+    Included,
+    LeftOut,
+}
+
 /// Another name for a declaration, a variant, or an operation, from the line `/// also: drop` of
 /// its comment.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,9 +150,8 @@ impl OtherName {
 }
 
 impl Missing<'_> {
-    /// Says what every module knows and has this as its other name (MOD-32), also a variant or an
-    /// operation if `parts` says so.
-    pub(crate) fn other_name_of_known(&self, parts: bool) -> Option<Advice> {
+    /// Says what every module knows and has this as its other name (MOD-32).
+    pub(crate) fn other_name_of_known(&self, parts: Parts) -> Option<Advice> {
         let name = self.program.text(self.name);
         let known = self.known_by_other_name(&name, parts);
         let note = called(&name, &known)?;
@@ -157,7 +163,7 @@ impl Missing<'_> {
     }
 
     /// What every module knows and people may call `written`.
-    fn known_by_other_name(&self, written: &str, parts: bool) -> Vec<String> {
+    fn known_by_other_name(&self, written: &str, parts: Parts) -> Vec<String> {
         let modules = self.program.modules;
         let Some(prelude) = modules.prelude() else {
             return Vec::new();
@@ -165,7 +171,7 @@ impl Missing<'_> {
         let tree = (self.program.trees)(prelude);
         let symbols = self.program.symbols;
         let known = tree.known_as(written, self.from, modules);
-        let known = known.filter(|other| parts || other.owner.is_none());
+        let known = known.filter(|other| parts == Parts::Included || other.owner.is_none());
         let mut known: Vec<_> = known.map(|other| other.real(symbols)).collect();
         for import in &tree.imports {
             let Some(file) = modules.find(&import.path) else {

@@ -16,7 +16,7 @@ use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange, Unorder
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
-const LIBRARY: [(&str, &str); 31] = [
+const LIBRARY: [(&str, &str); 32] = [
     (
         "std/option",
         include_str!("../../../../../stdlib/src/option.ast"),
@@ -28,6 +28,10 @@ const LIBRARY: [(&str, &str); 31] = [
     (
         "std/array",
         include_str!("../../../../../stdlib/src/array.ast"),
+    ),
+    (
+        "std/range",
+        include_str!("../../../../../stdlib/src/range.ast"),
     ),
     (
         "std/list",
@@ -136,6 +140,16 @@ struct LibraryFile {
     tree: Arc<ItemTree>,
 }
 
+impl From<File> for LibraryFile {
+    fn from(file: File) -> Self {
+        Self {
+            id: file.id,
+            map: file.map,
+            tree: file.tree,
+        }
+    }
+}
+
 /// The standard library, read, resolved, and checked once for every test.
 struct Library {
     /// The names of the standard library and the programs that use it.
@@ -203,15 +217,7 @@ impl Library {
             implementations: &implementations,
         };
         let bodies = check_all(&context, bodies, &mut diagnostics);
-        let files = builder
-            .files
-            .into_iter()
-            .map(|file| LibraryFile {
-                id: file.id,
-                map: file.map,
-                tree: file.tree,
-            })
-            .collect();
+        let files = builder.files.into_iter().map(LibraryFile::from).collect();
         Self {
             symbols: builder.symbols,
             modules,

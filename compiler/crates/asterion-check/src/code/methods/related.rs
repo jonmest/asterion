@@ -121,9 +121,10 @@ impl Checker<'_, '_> {
             let needed = declared.parameters.iter();
             let needed = needed.filter(|parameter| parameter.default.is_none());
             parameters.extend(needed.map(|parameter| {
-                match without_modes(signature, parameter.ty) {
-                    TypeRef::Function(_) => "fn(...) ...".to_owned(),
-                    _ => self.text(parameter.name),
+                if let TypeRef::Function(_) = without_modes(signature, parameter.ty) {
+                    "fn(...) ...".to_owned()
+                } else {
+                    self.text(parameter.name)
                 }
             }));
         }
@@ -277,10 +278,10 @@ impl Checker<'_, '_> {
 
     /// The name of a variable, or a word for any other code.
     fn receiver_text(&self, receiver: ExprId) -> String {
-        match self.body.expressions[receiver].content {
-            Expr::Local(local) => self.text(self.body.locals[local].name),
-            _ => "value".to_owned(),
-        }
+        let Expr::Local(local) = self.body.expressions[receiver].content else {
+            return "value".to_owned();
+        };
+        self.text(self.body.locals[local].name)
     }
 
     /// Whether the first parameter of a function takes values of the type `ty`, without a look at

@@ -37,9 +37,9 @@ pub use modules::item_tree::{
     item_tree,
 };
 pub use modules::layers::{Foreign as LayerForeign, Layer, LayerDenial};
-pub use modules::left_out::{TraitElsewhere, trait_elsewhere};
+pub use modules::left_out::{CalledOn, TraitElsewhere, trait_elsewhere};
 pub use modules::module_scope::{ModuleScope, module_scope};
-pub use modules::names::{Constructor, Definition, Names, Primitive, Program};
+pub use modules::names::{Constructor, Definition, Mentions, Names, Primitive, Program};
 pub use modules::other_names::{OtherName, called, snake_case, with_variant};
 pub use modules::packages::{Modules, Offer, OnlyForTests, PackageId};
 pub use modules::suggest::{Listing, did_you_mean, nearest, similar, with_names};

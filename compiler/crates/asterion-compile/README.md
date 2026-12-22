@@ -86,7 +86,7 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 | `src/shapes.rs`, `src/clashes.rs` | Type parameter questions and package/module name clashes |
 | `src/trust.rs` | Auditing effects and foreign code of dependencies |
 | `src/surface/` | Public declarations, APIs, and comparisons between versions |
-| `src/warnings/` | Unused parameters, array copies, and values from outside that reach an operation that can panic (`outside/`) |
+| `src/warnings/` | Unused parameters and functions, array copies, and values from outside that reach an operation that can panic (`outside/`) |
 | `tests/cases/unsupported.ast` | Program using syntax that is checked but not lowered yet |
 
 ## Heads-up when changing it

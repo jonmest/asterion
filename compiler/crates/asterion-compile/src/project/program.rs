@@ -8,8 +8,8 @@ use asterion_check::Implementations;
 use asterion_core::Program;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
-    EffectNames, Item, ItemTree, Layer, ModuleScope, Modules, Offer, PackageId, PackageTargets,
-    SignatureKind,
+    EffectNames, Item, ItemTree, Layer, Mentions, ModuleScope, Modules, Offer, PackageId,
+    PackageTargets, SignatureKind,
 };
 use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable};
 
@@ -362,7 +362,7 @@ impl Project<'_> {
         &'program self,
         modules: &'program Modules,
         trees: &'program dyn Fn(FileId) -> &'program ItemTree,
-        mentions: &'program dyn Fn(FileId, &str) -> bool,
+        mentions: &'program Mentions<'program>,
     ) -> asterion_resolve::Program<'program> {
         asterion_resolve::Program {
             symbols: self.symbols,
