@@ -310,6 +310,42 @@ pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(from, to)
 }
 
+/// The files in a folder that a build takes along.
+#[derive(Debug, Default)]
+pub(crate) struct Taken {
+    /// Those in the folder and the folders in it, in a fixed order.
+    pub(crate) files: Vec<PathBuf>,
+    /// The files and folders that were left out because their names start with `.`, as those of
+    /// `.env` and `.git` do. Such files are for the person who works there, and often secret.
+    pub(crate) hidden: Vec<PathBuf>,
+}
+
+/// The files that a build takes along for `path`: itself, or those of the folder that it is. Links
+/// are not followed.
+pub(crate) fn taken(path: &Path) -> io::Result<Taken> {
+    let mut taken = Taken::default();
+    if !path.is_dir() {
+        taken.files.push(path.to_owned());
+        return Ok(taken);
+    }
+    let mut folders = vec![path.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder)? {
+            let entry = entry?;
+            if entry.file_name().as_encoded_bytes().starts_with(b".") {
+                taken.hidden.push(entry.path());
+            } else if entry.file_type()?.is_dir() {
+                folders.push(entry.path());
+            } else {
+                taken.files.push(entry.path());
+            }
+        }
+    }
+    taken.files.sort();
+    taken.hidden.sort();
+    Ok(taken)
+}
+
 /// All files in `folder` and the folders in it, in a fixed order. Links are not followed.
 pub(crate) fn all_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();

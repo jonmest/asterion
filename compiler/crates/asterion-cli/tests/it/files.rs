@@ -6,7 +6,7 @@ mod file_system;
 mod fmt;
 pub(crate) mod folder;
 mod foreign;
-mod git;
+pub(crate) mod git;
 mod packages;
 mod run;
 mod strangers;

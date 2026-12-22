@@ -1,7 +1,7 @@
 //! Source files as text, and messages about them.
 
 use std::io::{self, IsTerminal, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use clap::ArgMatches;
 
@@ -63,6 +63,18 @@ pub(crate) fn show_all<'a>(
         shown.push('\n');
     }
     err.write_all(shown.as_bytes())
+}
+
+/// Says which files and folders a build left out because their names start with `.`.
+pub(crate) fn say_left_out(hidden: &[PathBuf], err: &mut impl Write) -> io::Result<()> {
+    if hidden.is_empty() {
+        return Ok(());
+    }
+    writeln!(err, "left out, because their names start with `.`:")?;
+    for path in hidden {
+        writeln!(err, "  {}", path.display())?;
+    }
+    Ok(())
 }
 
 /// The variable that tells the program that runs the tests to use colors, if it should (ARC-22).

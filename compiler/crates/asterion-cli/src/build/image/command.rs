@@ -12,7 +12,8 @@ use toml::Table;
 use crate::build;
 use crate::build::app::{self, App};
 use crate::build::dist;
-use crate::build::image::content::{self, Certificates, Commit, FOLDER};
+use crate::build::image::commit::{self, Commit};
+use crate::build::image::content::{self, Certificates, FOLDER, Files};
 use crate::build::image::layout::{self, Digest, Image, Layer, Written};
 use crate::build::image::name::Name;
 use crate::build::image::settings::{self, Settings, Variable};
@@ -21,6 +22,7 @@ use crate::build::native::{self, Prepared};
 use crate::build::record::{self, Build, File};
 use crate::disk::{self, Use};
 use crate::packages::manifest;
+use crate::text;
 
 /// The user and the group that the program runs as: not root, and by number, so that the image
 /// needs no list of users and Kubernetes can see that it is not root.
@@ -33,11 +35,13 @@ const PAGE: &str = "page";
 struct Subject<'build> {
     /// Its package, or its single file.
     program: &'build Path,
+    /// The app that it is the service of.
+    app: Option<&'build App>,
     /// The folder that the image is written into.
     dist: PathBuf,
     settings: Settings,
-    /// The files of the page, if it is the service of an app.
-    page: Vec<Item>,
+    /// The files of the page of the app.
+    page: Files,
 }
 
 /// Writes the image of the program at `path` into its `dist`, for `machine` or for every machine
@@ -50,9 +54,10 @@ pub(crate) fn build(
 ) -> io::Result<ExitCode> {
     let subject = Subject {
         program: path,
+        app: None,
         dist: native::folder_of(path).join("dist"),
         settings: settings(path),
-        page: Vec::new(),
+        page: Files::default(),
     };
     write(&subject, machine, library, err)
 }
@@ -98,15 +103,26 @@ pub(crate) fn build_app(
     if build::run(&app.page, library, err)? != ExitCode::SUCCESS {
         return Ok(ExitCode::FAILURE);
     }
-    let page = app::page_files(app)?.into_iter().map(|file| Item {
+    let app::Page {
+        files,
+        from,
+        hidden,
+    } = app::page(app)?;
+    let items = files.into_iter().map(|file| Item {
         path: format!("{PAGE}/{}", file.name),
         kind: Kind::File(file.content),
     });
+    let page = Files {
+        items: items.collect(),
+        from,
+        hidden,
+    };
     let subject = Subject {
         program: &app.service,
+        app: Some(app),
         dist: app.root.join("dist"),
         settings,
-        page: page.collect(),
+        page,
     };
     write(&subject, machine, library, err)
 }
@@ -141,7 +157,7 @@ fn write(
     let Some(locked) = dist::locked(subject.program, err)? else {
         return Ok(ExitCode::FAILURE);
     };
-    let commit = commit(subject.program, err)?;
+    let commit = commit(subject, &shared.from, err)?;
     let start = start(subject, &prepared, commit.as_deref());
     let read = [
         File {
@@ -213,6 +229,8 @@ fn name(
 /// The layer that is the same for all machines.
 struct Shared {
     tar: Vec<u8>,
+    /// Where the files of the packages in it are.
+    from: Vec<PathBuf>,
     /// Where its root certificates are from, if the program needs them.
     certificates: Option<PathBuf>,
 }
@@ -229,15 +247,22 @@ fn shared(
         kind: Kind::Folder,
     };
     let mut items = vec![folder];
-    items.extend(subject.page.iter().cloned());
+    items.extend(subject.page.items.iter().cloned());
+    let mut from = subject.page.from.clone();
+    let mut hidden = subject.page.hidden.clone();
     let named = content::files(subject.program, &subject.settings.files);
     let read = named.and_then(|files| {
-        items.extend(files);
+        items.extend(files.items);
+        from.extend(files.from);
+        hidden.extend(files.hidden);
         let needed = prepared.has_tls().then(content::certificates);
         needed.transpose()
     });
     let certificates = match read {
-        Ok(certificates) => certificates,
+        Ok(certificates) => {
+            text::say_left_out(&hidden, err)?;
+            certificates
+        }
         Err(error) => {
             writeln!(err, "error: {error}")?;
             return Ok(None);
@@ -249,21 +274,25 @@ fn shared(
     });
     Ok(Some(Shared {
         tar: tar::written(items),
+        from,
         certificates,
     }))
 }
 
-/// The commit that the image is of. If files differ from the last one, it says so, and the image
-/// names none.
-fn commit(program: &Path, err: &mut impl Write) -> io::Result<Option<String>> {
-    match content::commit(native::folder_of(program)) {
+/// The commit that the image is of. If something else than the last one is in it, it says so, and
+/// the image names none. `taken` are the files besides the code.
+fn commit(
+    subject: &Subject<'_>,
+    taken: &[PathBuf],
+    err: &mut impl Write,
+) -> io::Result<Option<String>> {
+    let mut programs = vec![subject.program];
+    programs.extend(subject.app.map(|app| &*app.page));
+    match commit::of(native::folder_of(subject.program), &programs, taken) {
         Commit::Id(id) => Ok(Some(id)),
         Commit::None => Ok(None),
-        Commit::Changed => {
-            writeln!(
-                err,
-                "the image names no commit, because files of the repository differ from the last one"
-            )?;
+        Commit::Other(why) => {
+            writeln!(err, "{why}")?;
             Ok(None)
         }
     }

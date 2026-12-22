@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::files::folder;
+use crate::files::git::setup;
 use crate::image::archive::{self, Entry, Layout};
 
 const HELLO: &str = "fn main() -> Unit does Console { print_line(\"hello\") }\n";
@@ -279,6 +280,73 @@ fn an_image_names_the_commit_that_has_all_its_files() {
     let printed = built(&folder, &HERE, None);
     assert!(printed.contains("the image names no commit"), "{printed}");
     assert!(!config().contains("image.revision"), "{}", config());
+}
+
+// [PKG-31]
+#[test]
+fn hidden_files_stay_out_of_an_image_unless_they_are_named() {
+    let settings = "files = [\"site\", \"site/.well-known\", \".settings\"]\n";
+    let folder = package("image_hidden", settings, HELLO);
+    for name in [
+        ".settings",
+        "site/index.html",
+        "site/.env",
+        "site/.git/config",
+        "site/.well-known/a.txt",
+        "site/.well-known/.env",
+        "site/deep/.env",
+    ] {
+        let path = folder.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        folder::write(&path, name);
+    }
+    let printed = built(&folder, &HERE, None);
+    let expected = [
+        "app/.settings",
+        "app/site/.well-known/a.txt",
+        "app/site/index.html",
+        "bin/hello",
+    ];
+    assert_eq!(names(&read(&folder).2), expected);
+    let (_, left) = printed.split_once("left out, because").unwrap();
+    for name in [
+        "site/.env",
+        "site/.git",
+        "site/.well-known/.env",
+        "site/deep/.env",
+    ] {
+        assert!(left.contains(&format!("{name}\n")), "{printed}");
+    }
+    assert!(!left.contains("site/.well-known\n"), "{printed}");
+}
+
+// [PKG-31]
+#[test]
+fn an_image_with_a_file_that_git_ignores_names_no_commit() {
+    let folder = package("image_ignored", "files = [\"conf\"]\n", HELLO);
+    fs::create_dir_all(folder.join("conf")).unwrap();
+    folder::write(&folder.join("conf/a.json"), "{}");
+    let ignored = "dist/\nconf/local.json\nsrc/made.ast\n";
+    folder::write(&folder.join(".gitignore"), ignored);
+    setup::git(&folder, &["init", "--quiet"]);
+    setup::git(&folder, &["add", "."]);
+    setup::git(&folder, &["commit", "--quiet", "-m", "one"]);
+    let names_commit = || {
+        let record = String::from_utf8(folder::read(&folder.join("dist/build.json"))).unwrap();
+        !record.contains("\"commit\": null")
+    };
+    built(&folder, &HERE, None);
+    assert!(names_commit());
+    // The code of the package counts as its files do.
+    for name in ["conf/local.json", "src/made.ast"] {
+        let path = folder.join(name);
+        folder::write(&path, "// mine\n");
+        let printed = built(&folder, &HERE, None);
+        assert!(printed.contains("does not have these files"), "{printed}");
+        assert!(printed.contains(&format!("{name}\n")), "{printed}");
+        assert!(!names_commit());
+        fs::remove_file(path).unwrap();
+    }
 }
 
 // [PKG-31]

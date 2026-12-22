@@ -3,6 +3,7 @@
 //! settings that stays complete. So it runs with a Git folder of our own, which has no settings,
 //! and takes only the objects of the repository.
 
+use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process;
@@ -17,6 +18,17 @@ const ATTRIBUTES: &str = "* -filter\n";
 /// The settings of a repository that say how its files are on this disk. None of them starts a
 /// program.
 const HARMLESS: &str = "^core\\.(autocrlf|eol|filemode|ignorecase|symlinks)$";
+
+/// How files differ from the last commit of a repository.
+#[derive(Debug)]
+pub(crate) struct State {
+    /// The files that differ, as `git status` lists them. Files that Git ignores are not among
+    /// them.
+    pub(crate) uncommitted: String,
+    /// Those of the files that were asked for that the commit does not have, such as files that
+    /// Git ignores.
+    pub(crate) missing: Vec<PathBuf>,
+}
 
 /// A Git folder of our own for the files of a repository.
 struct View<'repository> {
@@ -79,7 +91,7 @@ impl<'repository> View<'repository> {
         commits::printed(command)
     }
 
-    /// See [`uncommitted`].
+    /// See [`State::uncommitted`].
     fn uncommitted(&self) -> Result<String, GitError> {
         // Without the last option, Git would run in each repository inside, with its settings.
         let status = self.git(&[
@@ -99,6 +111,26 @@ impl<'repository> View<'repository> {
             }
         }
         Ok(lines.join("\n"))
+    }
+
+    /// See [`State::missing`]. For a link, the commit has to have it and what it leads to.
+    fn missing(&self, files: &[PathBuf]) -> Result<Vec<PathBuf>, GitError> {
+        let known = self.git(&["ls-files", "-z"])?;
+        let known: BTreeSet<_> = known.split_terminator('\0').map(Path::new).collect();
+        let is_known = |file: &Path| {
+            let inside = file.strip_prefix(self.root);
+            inside.is_ok_and(|inside| known.contains(inside))
+        };
+        let is_missing = |file: &&PathBuf| {
+            let folder = file.parent().map(disk::full_path);
+            let itself = folder.and_then(Result::ok).zip(file.file_name());
+            let itself = itself.map(|(folder, name)| folder.join(name));
+            let paths = [itself, disk::full_path(file).ok()];
+            !paths
+                .iter()
+                .all(|path| path.as_deref().is_some_and(is_known))
+        };
+        Ok(files.iter().filter(is_missing).cloned().collect())
     }
 }
 
@@ -129,13 +161,17 @@ fn kept(settings: &str) -> Vec<String> {
     kept
 }
 
-/// The files of the repository in `root` that differ from its last commit, as `git status` lists
-/// them. Files that Git ignores are not among them.
-pub(super) fn uncommitted(root: &Path) -> Result<String, GitError> {
+/// How the files of the repository in `root`, and `files`, differ from its last commit.
+pub(super) fn of(root: &Path, files: &[PathBuf]) -> Result<State, GitError> {
     let folder = temporary_folder()?;
-    let listed = View::new(root, folder.clone()).and_then(|view| view.uncommitted());
+    let state = View::new(root, folder.clone()).and_then(|view| {
+        Ok(State {
+            uncommitted: view.uncommitted()?,
+            missing: view.missing(files)?,
+        })
+    });
     disk::remove_folder(&folder).map_err(GitError::Disk)?;
-    listed
+    state
 }
 
 /// A new folder in the one of the system for files that are needed only for a short time.

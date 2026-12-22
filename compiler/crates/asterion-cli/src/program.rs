@@ -407,7 +407,7 @@ pub(crate) fn sources(
 }
 
 /// The folder that the paths of modules start from (MOD-01), or a single file.
-fn root(path: &Path) -> PathBuf {
+pub(crate) fn root(path: &Path) -> PathBuf {
     let src = path.join("src");
     if src.is_dir() { src } else { path.to_owned() }
 }

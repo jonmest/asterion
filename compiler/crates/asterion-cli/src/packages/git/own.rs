@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::disk;
 use crate::packages::git::GitError;
 use crate::packages::git::commits;
-use crate::packages::git::state;
+use crate::packages::git::state::{self, State};
 
 /// The repository of a package.
 #[derive(Debug)]
@@ -47,7 +47,12 @@ impl Own {
     /// The files that differ from the last commit, as `git status` lists them. Files that Git
     /// ignores are not among them.
     pub(crate) fn uncommitted(&self) -> Result<String, GitError> {
-        state::uncommitted(&self.root)
+        self.state(&[]).map(|state| state.uncommitted)
+    }
+
+    /// How the files of the repository, and `files`, differ from the last commit.
+    pub(crate) fn state(&self, files: &[PathBuf]) -> Result<State, GitError> {
+        state::of(&self.root, files)
     }
 
     /// Makes a Git tag with a message. Only `asterion publish` does this, after it ran the tests of

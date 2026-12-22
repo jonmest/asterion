@@ -134,7 +134,14 @@ fn the_build_of_an_app_stays_in_its_folder() {
     assert!(said.contains("app/dist is a link"), "{said}");
     assert_eq!(fs::read_to_string(home.join("page/file")).unwrap(), MINE);
     fs::remove_file(app.join("dist")).unwrap();
+    // A hidden file is not for whoever opens the page.
     fs::remove_file(app.join("page/icon")).unwrap();
+    fs::create_dir(app.join("page/icon")).unwrap();
+    folder::write(&app.join("page/icon/.env"), "secret");
+    works(&build, &app);
+    assert!(app.join("dist/page/index.html").is_file());
+    assert!(!app.join("dist/page/icon").exists());
+    fs::remove_dir_all(app.join("page/icon")).unwrap();
     symlink(home.join("page/file"), app.join("page/icon")).unwrap();
     let said = fails(&build, &app);
     assert!(
