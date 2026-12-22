@@ -26,9 +26,9 @@ type B = { x: i32 } deriving (Show)
 type C = { x: i32 } deriving (Missing)
 type D = { x: i32 } deriving (Ord(check))
 => main:3 error[TYP-24] `Eq`: only the trait `Eq` of the prelude can be derived, and this is another one
-=> main:4 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, and `FromRow`, and an `opaque` type around another type passes on the other traits of that type)
+=> main:4 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, `ToAttribute`, and `FromAttribute`, and an `opaque` type around another type passes on the other traits of that type)
 => main:5 error[MOD-24] `Missing`: there is no trait called `Missing` here
-=> main:6 error[TYP-24] `Ord(check)`: `Ord` cannot have a function in parentheses (only `Decode` has one, as in `Decode(parse)`)
+=> main:6 error[TYP-24] `Ord(check)`: `Ord` cannot have a function in parentheses (only `Decode` and `FromAttribute` have one, as in `Decode(parse)`)
 
 type A = i32 deriving (Eq)
 type B = { x: i32, x: i32, y: Missing } deriving (Eq)
@@ -103,4 +103,4 @@ opaque type J = { x: i32 } deriving (Show)
 => main:17 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
 => main:18 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
 => main:19 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
-=> main:20 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, and `FromRow`, and an `opaque` type around another type passes on the other traits of that type)
+=> main:20 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, `ToAttribute`, and `FromAttribute`, and an `opaque` type around another type passes on the other traits of that type)

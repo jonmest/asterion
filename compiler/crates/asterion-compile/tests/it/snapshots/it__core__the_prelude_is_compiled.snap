@@ -3098,6 +3098,278 @@ fn publisher[T, E](#0 scope: Scope[E]) does Async async_publisher(#0)
 fn subscribe[T](#0 publisher: Publisher[T], #1 capacity: usize) does Async async_subscribe(#0, #1)
 fn publish[T](#0 publisher: Publisher[T], #1 value: T) does Async async_publish(#0, #1)
 fn subscribers[T](#0 publisher: Publisher[T]) does Async async_subscribers(#0)
+fn impl Eq for Keys.eq(#0 self: Keys, #1 other: Keys) match String.equal(#0.id, #1.id) {
+  true => match String.equal(#0.secret, #1.secret) {
+    true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.session, #1.session)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Keys.debug(#0 self: Keys) join("Keys(", #0.id, ")")
+fn keys(#0 id: String, #1 secret: String) Keys { id: #0, secret: #1, session: Option[String].None { } }
+fn with_session(#0 keys: Keys, #1 session: String) Keys { session: Option[String].Some { _0: #1 }, id: #0.id, secret: #0.secret }
+fn impl Eq for Source.eq(#0 self: Source, #1 other: Source) match #0 {
+  Given{_0: #2 left_0: Keys} => match #1 {
+    Given{_0: #3 right_0: Keys} => impl Eq for Keys.eq(#2, #3)
+    _ => false
+  }
+  Container{url: #4 left_url: String, token: #5 left_token: Option[String]} => match #1 {
+    Container{url: #6 right_url: String, token: #7 right_token: Option[String]} => match String.equal(#4, #6) {
+      true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#5, #7)
+      false => false
+    }
+    _ => false
+  }
+  Machine{_0: #8 left_0: String} => match #1 {
+    Machine{_0: #9 right_0: String} => String.equal(#8, #9)
+    _ => false
+  }
+}
+fn impl Eq for AwsError.eq(#0 self: AwsError, #1 other: AwsError) match #0 {
+  NotSet{_0: #2 left_0: String} => match #1 {
+    NotSet{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+  NoKeys{_0: #4 left_0: String} => match #1 {
+    NoKeys{_0: #5 right_0: String} => String.equal(#4, #5)
+    _ => false
+  }
+}
+fn impl Debug for AwsError.debug(#0 self: AwsError) match #0 {
+  NotSet{_0: #1 part_0: String} => join("NotSet(", impl Debug for String.debug(#1), ")")
+  NoKeys{_0: #2 part_0: String} => join("NoKeys(", impl Debug for String.debug(#2), ")")
+}
+fn impl Display for AwsError.display(#0 self: AwsError) match #0 {
+  NotSet{_0: #1 message: String} => #1
+  NoKeys{_0: #2 message: String} => join("no keys of AWS: ", #2)
+}
+fn variable(#0 name: String) does Env filter[String, ()](ok[String, EnvError](try #1 handler: Fail[EnvError] match perform Env.var(#0) {
+  Ok{_0: #2 value: String} => #2
+  Err{_0: #3 error: EnvError} => perform Fail[EnvError].raise(#3) with #1
+}), fn(#4 value: String) not(is_empty(#4)))
+fn region_from_env() does (Env, Fail[AwsError]) match variable("AWS_REGION") {
+  Some{_0: #0 region: String} => #0
+  None{} => or_fail[String, AwsError](variable("AWS_DEFAULT_REGION"), AwsError.NotSet { _0: "the environment variable `AWS_REGION` is not set" })
+}
+fn source_from_env() does (Env, Fail[AwsError]) {
+  match (variable("AWS_ACCESS_KEY_ID"), variable("AWS_SECRET_ACCESS_KEY")) {
+    (Some{_0: #0 id: String}, Some{_0: #1 secret: String}) => return Source.Given { _0: Keys { id: #0, secret: #1, session: variable("AWS_SESSION_TOKEN") } }
+    (Some{_0: _}, None{}) => perform Fail[AwsError].raise(AwsError.NotSet { _0: "`AWS_ACCESS_KEY_ID` is set without `AWS_SECRET_ACCESS_KEY`" })
+    (None{}, _) => ()
+  }
+  {
+    let #2 items: Array[String] = Array[String].of("AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE")
+    let mut #3 state: usize = impl Iter for Array[T].start[String](#2)
+    loop0 match impl Iter for Array[T].next[String](#2, #3) {
+      Some{_0: (#5 name: String, #4 next: usize)} => {
+        #3 = #4
+        match is_some[String](variable(#5)) {
+          true => perform Fail[AwsError].raise(AwsError.NotSet { _0: join("keys by way of `", #5, "` are not supported") })
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  let #6 token: Option[String] = variable("AWS_CONTAINER_AUTHORIZATION_TOKEN")
+  match variable("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") {
+    Some{_0: #7 path: String} => return Source.Container { url: join("http://169.254.170.2", #7), token: #6 }
+    _ => ()
+  }
+  match variable("AWS_CONTAINER_CREDENTIALS_FULL_URI") {
+    Some{_0: #8 url: String} => return Source.Container { url: #8, token: #6 }
+    _ => ()
+  }
+  match impl Eq for Option[T].eq[String] by {impl Eq for String}(map[String, String, ()](variable("AWS_EC2_METADATA_DISABLED"), fn(#9 value: String) to_lower(#9)), Option[String].Some { _0: "true" }) {
+    true => perform Fail[AwsError].raise(AwsError.NotSet { _0: "the environment variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are not set" })
+    false => ()
+  }
+  Source.Machine { _0: unwrap_or[String](variable("AWS_EC2_METADATA_SERVICE_ENDPOINT"), "http://169.254.169.254") }
+}
+fn with_keys[T, E](#0 source: Source, #1 body: fn() -> T does (E, AwsKeys)) does (Async, E, Clock, Http) {
+  let mut #2 held: Option[Loaded] = Option[Loaded].None { }
+  let #3 loading: Lock = lock()
+  handle #1() with #12 {
+    #12 handler: AwsKeys
+      current() => match #0 {
+        Given{_0: #4 keys: Keys} => resume(Result[Keys, AwsError].Ok { _0: #4 })
+        (Container{} | Machine{_0: _}) => {
+          let #5 now: Time = perform Clock.now()
+          let #9 found: Result[Option[Loaded], AwsError] = match lasts(#2, #5, seconds(300i64)) {
+            true => Result[Option[Loaded], AwsError].Ok { _0: #2 }
+            false => alone[Result[Option[Loaded], AwsError], Http](#3, fn() does (Async, Http) {
+              match lasts(#2, #5, seconds(300i64)) {
+                true => return Result[Option[Loaded], AwsError].Ok { _0: #2 }
+                false => ()
+              }
+              match try #6 handler: Fail[AwsError] load(#0) with #6 {
+                Ok{_0: #7 loaded: Loaded} => {
+                  #2 = Option[Loaded].Some { _0: #7 }
+                  Result[Option[Loaded], AwsError].Ok { _0: #2 }
+                }
+                Err{_0: #8 error: AwsError} => match lasts(#2, #5, seconds(0i64)) {
+                  true => Result[Option[Loaded], AwsError].Ok { _0: #2 }
+                  false => Result[Option[Loaded], AwsError].Err { _0: #8 }
+                }
+              }
+            })
+          }
+          resume(match #9 {
+            Ok{_0: Some{_0: #10 loaded: Loaded}} => Result[Keys, AwsError].Ok { _0: #10.keys }
+            Ok{_0: None{}} => Result[Keys, AwsError].Err { _0: AwsError.NoKeys { _0: "there are none" } }
+            Err{_0: #11 error: AwsError} => Result[Keys, AwsError].Err { _0: #11 }
+          })
+        }
+      }
+      refused(#13 keys: Keys) => match #0 {
+        Given{_0: _} => resume(false)
+        (Container{} | Machine{_0: _}) => {
+          match impl Eq for Option[T].eq[Keys] by {impl Eq for Keys}(map[Loaded, Keys, ()](#2, fn(#14 loaded: Loaded) #14.keys), Option[Keys].Some { _0: #13 }) {
+            true => {
+              #2 = Option[Loaded].None { }
+              ()
+            }
+            false => ()
+          }
+          resume(true)
+        }
+      }
+  }
+}
+fn lasts(#0 loaded: Option[Loaded], #1 now: Time, #2 length: Duration) match #0 {
+  Some{_0: {until: Some{_0: #3 end: Time}}} => match compare[Time] by {impl Ord for Time}(plus(#1, #2), #3) {
+    Less{} => true
+    _ => false
+  }
+  Some{_0: {until: None{}}} => true
+  None{} => false
+}
+fn load(#0 source: Source) does (Fail[AwsError], Http, Async) match #0 {
+  Given{_0: #1 keys: Keys} => Loaded { keys: #1, until: Option[Time].None { } }
+  Container{url: #2 url: String, token: #3 token: Option[String]} => {
+    let #4 request: Request = request(Method.Get { }, #2)
+    read_keys(asked(match #3 {
+      Some{_0: #5 token: String} => with_header[Request] by {impl HasHeaders for Request}(#4, "authorization", #5)
+      None{} => #4
+    }))
+  }
+  Machine{_0: #6 address: String} => {
+    let #7 first: Request = request(Method.Put { }, join(#6, "/latest/api/token"))
+    let #8 token: String = asked(with_header[Request] by {impl HasHeaders for Request}(#7, "x-aws-ec2-metadata-token-ttl-seconds", "21600"))
+    let #9 folder: String = join(#6, "/latest/meta-data/iam/security-credentials/")
+    let #11 get: fn(String) -> String does (Fail[AwsError], Http, Async) = fn(#10 url: String) does (Fail[AwsError], Http, Async) asked(with_header[Request] by {impl HasHeaders for Request}(request(Method.Get { }, #10), "x-aws-ec2-metadata-token", #8))
+    let #12 role: String = trim(#11(#9))
+    read_keys(#11(join(#9, #12)))
+  }
+}
+fn asked(#0 request: Request) does (Async, Http, Fail[AwsError]) {
+  let #1 url: String = #0.url
+  let mut #2 problem: String = ""
+  {
+    let #3 items: Range[i32] = range[i32] by {impl Step for i32}(0i32, 3i32)
+    let mut #4 state: Option[i32] = impl Iter for Range[T].start[i32] by {impl Step for i32}(#3)
+    loop0 match impl Iter for Range[T].next[i32] by {impl Step for i32}(#3, #4) {
+      Some{_0: (#6 count: i32, #5 next: Option[i32])} => {
+        #4 = #5
+        {
+          match i32.greater(#6, 0i32) {
+            true => perform Async.sleep(millis(200i64))
+            false => ()
+          }
+          match timeout[Result[Response, HttpError], Http](seconds(2i64), fn() does (Async, Http) try #7 handler: Fail[HttpError] send(#0) with #7) {
+            Some{_0: Ok{_0: #8 response: Response}} if is_ok(#8) => match try #9 handler: Fail[HttpError] text(#8) with #9 {
+              Ok{_0: #10 text: String} => return #10
+              Err{_0: #11 error: HttpError} => {
+                #2 = join(impl Display for HttpError.display(#11))
+                ()
+              }
+            }
+            Some{_0: Ok{_0: #12 response: Response}} => {
+              #2 = join("`", #1, "` answered with the status ", u16.text(#12.status))
+              ()
+            }
+            Some{_0: Err{_0: #13 error: HttpError}} => {
+              #2 = join(impl Display for HttpError.display(#13))
+              ()
+            }
+            None{} => {
+              #2 = join("`", #1, "` did not answer")
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  perform Fail[AwsError].raise(AwsError.NoKeys { _0: #2 })
+}
+fn read_keys(#0 text: String) does Fail[AwsError] {
+  let #2 json: Json = unwrap_or[Json, DecodeError](try #1 handler: Fail[DecodeError] parse(#0) with #1, Json.Null { })
+  let #5 field: fn(String) -> String does Fail[AwsError] = fn(#3 name: String) does Fail[AwsError] match field(#2, #3) {
+    Some{_0: Text{_0: #4 value: String}} => #4
+    _ => perform Fail[AwsError].raise(AwsError.NoKeys { _0: join("the answer with the keys has no `", #3, "`") })
+  }
+  let #6 ends: String = #5("Expiration")
+  let #10 until: Time = match try #7 handler: Fail[TimeError] parse(#6) with #7 {
+    Ok{_0: #8 time: Time} => #8
+    Err{_0: #9 error: TimeError} => perform Fail[AwsError].raise(AwsError.NoKeys { _0: join(impl Display for TimeError.display(#9)) })
+  }
+  let #11 keys: Keys = Keys { id: #5("AccessKeyId"), secret: #5("SecretAccessKey"), session: Option[String].Some { _0: #5("Token") } }
+  Loaded { keys: #11, until: Option[Time].Some { _0: #10 } }
+}
+fn sign(#0 request: Request, #1 keys: Keys, #2 region: String, #3 service: String, #4 time: Time) {
+  let #5 moment: String = join(replace(replace(take(join(impl Display for Time.display(#4)), 19usize), "-", ""), ":", ""), "Z")
+  let #6 day: String = take(#5, 8usize)
+  let #7 dated: Request = with_header[Request] by {impl HasHeaders for Request}(#0, "x-amz-date", #5)
+  let #9 request: Request = match #1.session {
+    Some{_0: #8 session: String} => with_header[Request] by {impl HasHeaders for Request}(#7, "x-amz-security-token", #8)
+    None{} => #7
+  }
+  let (#10 host: String, #11 path: String, #12 query: String) = parts(#9.url)
+  let mut #13 headers: Map[String, String] = from_array[String, String] by {impl Ord for String}(Array[(String, String)].of(("host", #10)))
+  {
+    let #14 items: Array[Header] = #9.headers
+    let mut #15 state: usize = impl Iter for Array[T].start[Header](#14)
+    loop0 match impl Iter for Array[T].next[Header](#14, #15) {
+      Some{_0: (#17 header: Header, #16 next: usize)} => {
+        #15 = #16
+        {
+          let #18 name: String = to_lower(#17.name)
+          let #20 value: String = join(filter[String, ()](split(#17.value, " "), fn(#19 word: String) not(is_empty(#19))), " ")
+          #13 = insert[String, String] by {impl Ord for String}(#13, #18, match get[String, String] by {impl Ord for String}(#13, #18) {
+            Some{_0: #21 before: String} if String.not_equal(#18, "host") => join(#21, ",", #20)
+            _ => #20
+          })
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  let #22 names: String = join(keys[String, String](#13), ";")
+  let #24 lines: String = join(map[(String, String), String, ()](to_array[String, String](#13), fn(#23 header: (String, String)) join(#23.0, ":", #23.1, "\n")), "")
+  let #25 body: String = hex(sha256(#9.body))
+  let #26 whole: String = join(impl Display for Method.display(#9.method), "\n", #11, "\n", #12, "\n", #24, "\n", #22, "\n", #25)
+  let #27 scope: String = join(#6, "/", #2, "/", #3, "/aws4_request")
+  let #28 text: String = join("AWS4-HMAC-SHA256\n", #5, "\n", #27, "\n", hex(sha256(to_bytes(#26))))
+  let #29 steps: Array[String] = Array[String].of(#6, join(#2), join(#3), "aws4_request", #28)
+  let #32 signature: Array[u8] = fold[String, Array[u8], ()](#29, to_bytes(join("AWS4", #1.secret)), fn(#30 key: Array[u8], #31 step: String) hmac_sha256(#30, to_bytes(#31)))
+  with_header[Request] by {impl HasHeaders for Request}(#9, "authorization", join("AWS4-HMAC-SHA256 Credential=", #1.id, "/", #27, ", SignedHeaders=", #22, ", Signature=", hex(#32)))
+}
+fn parts(#0 url: String) {
+  let (#1 scheme: String, #2 rest: String) = unwrap_or[(String, String)](split_once(#0, "://"), ("", #0))
+  let (#3 before: String, #4 query: String) = unwrap_or[(String, String)](split_once(#2, "?"), (#2, ""))
+  let (#5 host: String, #6 path: String) = unwrap_or[(String, String)](split_once(#3, "/"), (#3, ""))
+  let #7 host: String = to_lower(#5)
+  let #9 host: String = match (#1, strip_suffix(#7, ":443"), strip_suffix(#7, ":80")) {
+    (("https", Some{_0: #8 name: String}, _) | ("http", _, Some{_0: #8 name: String})) => #8
+    _ => #7
+  }
+  let #11 path: String = join(map[String, String, ()](split(#6, "/"), fn(#10 segment: String) encode_segment(#10)), "/")
+  let #14 pairs: Array[(String, String)] = map[String, (String, String), ()](filter[String, ()](split(#4, "&"), fn(#12 pair: String) not(is_empty(#12))), fn(#13 pair: String) unwrap_or[(String, String)](split_once(#13, "="), (#13, "")))
+  (#9, join("/", #11), join(map[(String, String), String, ()](sort[(String, String)] by {impl Ord for (A,B)[String, String] by {impl Ord for String, impl Ord for String}}(#14), fn(#15 pair: (String, String)) join(#15.0, "=", #15.1)), "&"))
+}
 fn impl Eq for Weekday.eq(#0 self: Weekday, #1 other: Weekday) match #0 {
   Monday{} => match #1 {
     Monday{} => true
@@ -3553,6 +3825,1423 @@ fn moment(#0 parts: Written) does Fail[TimeProblem] {
 }
 fn print[T: Display](#0 value: T) does Console perform Console.print(display[T] by {#0}(#0))
 fn print_line[T: Display](#0 value: T) does Console perform Console.print_line(display[T] by {#0}(#0))
+fn sha256(#0 bytes: Array[u8]) digest_sha256(#0)
+fn hmac_sha256(#0 key: Array[u8], #1 bytes: Array[u8]) digest_hmac_sha256(#0, #1)
+fn is_same(#0 digest: Array[u8], #1 other: Array[u8]) {
+  let mut #2 is_same: Bool = usize.equal(len[u8](#0), len[u8](#1))
+  {
+    let #3 items: Array[(u8, u8)] = zip[u8, u8](#0, #1)
+    let mut #4 state: usize = impl Iter for Array[T].start[(u8, u8)](#3)
+    loop0 match impl Iter for Array[T].next[(u8, u8)](#3, #4) {
+      Some{_0: ((#6 left: u8, #7 right: u8), #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = match u8.equal(#6, #7) {
+            true => #2
+            false => false
+          }
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
+fn hex(#0 bytes: Array[u8]) {
+  let #1 digits: Array[Char] = chars("0123456789abcdef")
+  let mut #2 text: Array[Char] = Array[Char].of()
+  {
+    let #3 items: Array[u8] = #0
+    let mut #4 state: usize = impl Iter for Array[T].start[u8](#3)
+    loop0 match impl Iter for Array[T].next[u8](#3, #4) {
+      Some{_0: (#6 byte: u8, #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = push[Char](push[Char](#2, array_element(#1, to_usize(u8.divide(#6, 16u8)))), array_element(#1, to_usize(u8.remainder(#6, 16u8))))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  from_chars(#2)
+}
+fn impl Eq for Attribute.eq(#0 self: Attribute, #1 other: Attribute) match #0 {
+  Null{} => match #1 {
+    Null{} => true
+    _ => false
+  }
+  Boolean{_0: #2 left_0: Bool} => match #1 {
+    Boolean{_0: #3 right_0: Bool} => Bool.equal(#2, #3)
+    _ => false
+  }
+  Number{_0: #4 left_0: String} => match #1 {
+    Number{_0: #5 right_0: String} => String.equal(#4, #5)
+    _ => false
+  }
+  Text{_0: #6 left_0: String} => match #1 {
+    Text{_0: #7 right_0: String} => String.equal(#6, #7)
+    _ => false
+  }
+  Binary{_0: #8 left_0: Array[u8]} => match #1 {
+    Binary{_0: #9 right_0: Array[u8]} => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#8, #9)
+    _ => false
+  }
+  List{_0: #10 left_0: Array[Attribute]} => match #1 {
+    List{_0: #11 right_0: Array[Attribute]} => impl Eq for Array[T].eq[Attribute] by {impl Eq for Attribute}(#10, #11)
+    _ => false
+  }
+  Object{_0: #12 left_0: Array[(String, Attribute)]} => match #1 {
+    Object{_0: #13 right_0: Array[(String, Attribute)]} => impl Eq for Array[T].eq[(String, Attribute)] by {impl Eq for (A,B)[String, Attribute] by {impl Eq for String, impl Eq for Attribute}}(#12, #13)
+    _ => false
+  }
+  TextSet{_0: #14 left_0: Array[String]} => match #1 {
+    TextSet{_0: #15 right_0: Array[String]} => impl Eq for Array[T].eq[String] by {impl Eq for String}(#14, #15)
+    _ => false
+  }
+  NumberSet{_0: #16 left_0: Array[String]} => match #1 {
+    NumberSet{_0: #17 right_0: Array[String]} => impl Eq for Array[T].eq[String] by {impl Eq for String}(#16, #17)
+    _ => false
+  }
+  BinarySet{_0: #18 left_0: Array[Array[u8]]} => match #1 {
+    BinarySet{_0: #19 right_0: Array[Array[u8]]} => impl Eq for Array[T].eq[Array[u8]] by {impl Eq for Array[T][u8] by {impl Eq for u8}}(#18, #19)
+    _ => false
+  }
+}
+fn impl Debug for Attribute.debug(#0 self: Attribute) match #0 {
+  Null{} => join("Null")
+  Boolean{_0: #1 part_0: Bool} => join("Boolean(", impl Debug for Bool.debug(#1), ")")
+  Number{_0: #2 part_0: String} => join("Number(", impl Debug for String.debug(#2), ")")
+  Text{_0: #3 part_0: String} => join("Text(", impl Debug for String.debug(#3), ")")
+  Binary{_0: #4 part_0: Array[u8]} => join("Binary(", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#4), ")")
+  List{_0: #5 part_0: Array[Attribute]} => join("List(", impl Debug for Array[T].debug[Attribute] by {impl Debug for Attribute}(#5), ")")
+  Object{_0: #6 part_0: Array[(String, Attribute)]} => join("Object(", impl Debug for Array[T].debug[(String, Attribute)] by {impl Debug for (A,B)[String, Attribute] by {impl Debug for String, impl Debug for Attribute}}(#6), ")")
+  TextSet{_0: #7 part_0: Array[String]} => join("TextSet(", impl Debug for Array[T].debug[String] by {impl Debug for String}(#7), ")")
+  NumberSet{_0: #8 part_0: Array[String]} => join("NumberSet(", impl Debug for Array[T].debug[String] by {impl Debug for String}(#8), ")")
+  BinarySet{_0: #9 part_0: Array[Array[u8]]} => join("BinarySet(", impl Debug for Array[T].debug[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#9), ")")
+}
+fn object(#0 fields: Array[(String, Attribute)]) Attribute.Object { _0: filter[(String, Attribute), ()](#0, fn(#1 field: (String, Attribute)) not(impl Eq for Attribute.eq(#1.1, Attribute.Null { }))) }
+fn field(#0 item: Attribute, #1 name: String) match #0 {
+  Object{_0: #2 fields: Array[(String, Attribute)]} => find_map[(String, Attribute), Attribute, ()](#2, fn(#3 field: (String, Attribute)) match String.equal(#3.0, #1) {
+    true => Option[Attribute].Some { _0: #3.1 }
+    false => Option[Attribute].None { }
+  })
+  _ => Option[Attribute].None { }
+}
+fn key[T: ToAttribute](#0 name: String, #1 value: T) Attribute.Object { _0: Array[(String, Attribute)].of((#0, to_attribute[T] by {#0}(#1))) }
+fn and[T: ToAttribute](#0 key: Attribute, #1 name: String, #2 value: T) match #0 {
+  Object{_0: #3 fields: Array[(String, Attribute)]} => Attribute.Object { _0: push[(String, Attribute)](#3, (#1, to_attribute[T] by {#0}(#2))) }
+  _ => Attribute.Object { _0: Array[(String, Attribute)].of((#1, to_attribute[T] by {#0}(#2))) }
+}
+fn impl Eq for Fragment.eq(#0 self: Fragment, #1 other: Fragment) match #0 {
+  Words{_0: #2 left_0: String} => match #1 {
+    Words{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+  Name{_0: #4 left_0: String} => match #1 {
+    Name{_0: #5 right_0: String} => String.equal(#4, #5)
+    _ => false
+  }
+  Value{_0: #6 left_0: Attribute} => match #1 {
+    Value{_0: #7 right_0: Attribute} => impl Eq for Attribute.eq(#6, #7)
+    _ => false
+  }
+}
+fn impl Debug for Fragment.debug(#0 self: Fragment) match #0 {
+  Words{_0: #1 part_0: String} => join("Words(", impl Debug for String.debug(#1), ")")
+  Name{_0: #2 part_0: String} => join("Name(", impl Debug for String.debug(#2), ")")
+  Value{_0: #3 part_0: Attribute} => join("Value(", impl Debug for Attribute.debug(#3), ")")
+}
+fn impl Eq for Expression.eq(#0 self: Expression, #1 other: Expression) impl Eq for Array[T].eq[Fragment] by {impl Eq for Fragment}(#0.fragments, #1.fragments)
+fn impl Debug for Expression.debug(#0 self: Expression) join("Expression { fragments: ", impl Debug for Array[T].debug[Fragment] by {impl Debug for Fragment}(#0.fragments), " }")
+fn expr(#0 text: Array[String], #1 values: Array[Expression]) {
+  let mut #2 fragments: Array[Fragment] = Array[Fragment].of()
+  {
+    let #3 items: Array[(usize, String)] = enumerate[String](#0)
+    let mut #4 state: usize = impl Iter for Array[T].start[(usize, String)](#3)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#3, #4) {
+      Some{_0: ((#6 index: usize, #7 piece: String), #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = followed(#2, names_in(#7))
+          match get[Expression](#1, #6) {
+            Some{_0: #8 value: Expression} => {
+              #2 = followed(#2, #8.fragments)
+              ()
+            }
+            _ => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Expression { fragments: #2 }
+}
+fn embed[T: ToAttribute](#0 value: T) to_expression[T] by {#0}(#0)
+fn name(#0 name: String) Expression { fragments: Array[Fragment].of(Fragment.Name { _0: #0 }) }
+fn join(#0 pieces: Array[Expression], #1 between: Expression) {
+  let mut #2 fragments: Array[Fragment] = Array[Fragment].of()
+  {
+    let #3 items: Array[(usize, Expression)] = enumerate[Expression](#0)
+    let mut #4 state: usize = impl Iter for Array[T].start[(usize, Expression)](#3)
+    loop0 match impl Iter for Array[T].next[(usize, Expression)](#3, #4) {
+      Some{_0: ((#6 index: usize, #7 piece: Expression), #5 next: usize)} => {
+        #4 = #5
+        {
+          match usize.greater(#6, 0usize) {
+            true => {
+              #2 = followed(#2, #1.fragments)
+              ()
+            }
+            false => ()
+          }
+          #2 = followed(#2, #7.fragments)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Expression { fragments: #2 }
+}
+fn followed(#0 fragments: Array[Fragment], #1 more: Array[Fragment]) match (last[Fragment](#0), first[Fragment](#1)) {
+  (Some{_0: Words{_0: #2 last: String}}, Some{_0: Words{_0: #3 first: String}}) => concat[Fragment](push[Fragment](take[Fragment](#0, usize.subtract(len[Fragment](#0), 1usize)), Fragment.Words { _0: join(#2, #3) }), skip[Fragment](#1, 1usize))
+  _ => concat[Fragment](#0, #1)
+}
+fn names_in(#0 text: String) {
+  let #1 characters: Array[Char] = chars(#0)
+  let mut #2 fragments: Array[Fragment] = Array[Fragment].of()
+  let mut #3 from: usize = 0usize
+  let mut #4 at: usize = 0usize
+  loop0 match usize.less(#4, len[Char](#1)) {
+    true => {
+      let #5 start: usize = #4
+      loop1 match match usize.less(#4, len[Char](#1)) {
+        true => is_in_word(array_element(#1, #4))
+        false => false
+      } {
+        true => {
+          #4 = usize.add(#4, 1usize)
+          ()
+        }
+        false => break loop1
+      }
+      match usize.equal(#4, #5) {
+        true => {
+          #4 = usize.add(#4, 1usize)
+          ()
+        }
+        false => {
+          let #6 word: String = from_chars(slice[Char](#1, #5, #4))
+          let mut #7 next: usize = #4
+          loop2 match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#1, #7), Option[Char].Some { _0: ' ' }) {
+            true => {
+              #7 = usize.add(#7, 1usize)
+              ()
+            }
+            false => break loop2
+          }
+          match is_name(#6, get[Char](#1, #7)) {
+            true => {
+              #2 = array_push_owned(#2, Fragment.Words { _0: from_chars(slice[Char](#1, #3, #5)) })
+              #2 = array_push_owned(#2, Fragment.Name { _0: #6 })
+              #3 = #4
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+    }
+    false => break loop0
+  }
+  #2 = array_push_owned(#2, Fragment.Words { _0: from_chars(slice[Char](#1, #3, len[Char](#1))) })
+  filter[Fragment, ()](#2, fn(#8 fragment: Fragment) not(impl Eq for Fragment.eq(#8, Fragment.Words { _0: "" })))
+}
+fn is_in_word(#0 character: Char) match match is_ascii_letter(#0) {
+  true => true
+  false => is_digit(#0)
+} {
+  true => true
+  false => Char.equal(#0, '_')
+}
+fn is_name(#0 word: String, #1 next: Option[Char]) {
+  let #2 keywords: Array[String] = Array[String].of("and", "or", "not", "between", "in", "set", "remove", "add", "delete")
+  let #4 is_number: Bool = unwrap_or[Bool](map[Char, Bool, ()](first[Char](chars(#0)), fn(#3 first: Char) is_digit(#3)), false)
+  match match not(#4) {
+    true => not(contains[String] by {impl Eq for String}(#2, to_lower(#0)))
+    false => false
+  } {
+    true => not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(#1, Option[Char].Some { _0: '(' }))
+    false => false
+  }
+}
+fn ToAttribute.array_to_attribute[Self: ToAttribute](#0 items: Array[Self]) Attribute.List { _0: map[Self, Attribute, ()](#0, fn(#1 item: Self) to_attribute[Self] by {#0}(#1)) }
+fn ToAttribute.to_expression[Self: ToAttribute](#0 self: Self) Expression { fragments: Array[Fragment].of(Fragment.Value { _0: to_attribute[Self] by {#0}(#0) }) }
+fn FromAttribute.array_from_attribute[Self: FromAttribute](#0 attribute: Attribute) does Fail[DecodeError] match #0 {
+  List{_0: #1 items: Array[Attribute]} => map[(usize, Attribute), Self, Fail[DecodeError]](enumerate[Attribute](#1), fn(#2 numbered: (usize, Attribute)) does Fail[DecodeError] inside_element[Self](#2.0, fn() does Fail[DecodeError] from_attribute[Self] by {#0}(#2.1)))
+  _ => unfit[Array[Self]]("a list", #0)
+}
+fn FromAttribute.missing[Self: FromAttribute]() Option[Self].None { }
+fn failed[T](#0 problem: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: "", at: Array[String].of(), problem: #0, by_check: false })
+fn unfit[T](#0 wanted: String, #1 found: Attribute) does Fail[DecodeError] {
+  let #2 kind: String = match #1 {
+    Null{} => "null"
+    Boolean{_0: _} => "true or false"
+    Number{_0: _} => "a number"
+    Text{_0: _} => "a string"
+    Binary{_0: _} => "bytes"
+    List{_0: _} => "a list"
+    Object{_0: _} => "a map"
+    TextSet{_0: _} => "a set of strings"
+    NumberSet{_0: _} => "a set of numbers"
+    BinarySet{_0: _} => "a set of bytes"
+  }
+  failed[T](join("expected ", #0, ", found ", #2))
+}
+fn decode_field[T: FromAttribute](#0 item: Attribute, #1 name: String) does Fail[DecodeError] match (#0, field(#0, #1)) {
+  (_, Some{_0: #2 value: Attribute}) => inside[T](#1, fn() does Fail[DecodeError] from_attribute[T] by {#0}(#2))
+  (Object{_0: _}, None{}) => unwrap_or_else[T, Fail[DecodeError]](missing[T] by {#0}(), fn() does Fail[DecodeError] failed[T](join("the attribute `", #1, "` is missing")))
+  (#3 other: Attribute, None{}) => unfit[T]("a map", #3)
+}
+fn decode_variant(#0 item: Attribute) does Fail[DecodeError] decode_field[String] by {impl FromAttribute for String}(#0, "type")
+fn decode_value[T: FromAttribute](#0 item: Attribute, #1 position: usize, #2 count: usize) does Fail[DecodeError] match field(#0, "values") {
+  Some{_0: List{_0: #3 values: Array[Attribute]}} if usize.equal(len[Attribute](#3), #2) => inside[T]("values", fn() does Fail[DecodeError] inside_element[T](#1, fn() does Fail[DecodeError] from_attribute[T] by {#0}(array_element(#3, #1))))
+  _ => failed[T](join("the attribute `values` is not a list with ", usize.text(#2), " values"))
+}
+fn unknown_variant[T](#0 name: String) does Fail[DecodeError] unknown_variant[T](#0)
+fn checked[A, T, X: Display](#0 value: A, #1 check: fn(A) -> T does Fail[X]) does Fail[DecodeError] checked[A, T, X] by {#0}(#0, #1)
+fn impl ToAttribute for Expression.to_attribute(#0 self: Expression) panic("an expression of DynamoDB cannot be kept as a value")
+fn impl ToAttribute for Expression.to_expression(#0 self: Expression) #0
+fn impl ToAttribute for Attribute.to_attribute(#0 self: Attribute) #0
+fn impl FromAttribute for Attribute.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] #0
+fn impl ToAttribute for Bool.to_attribute(#0 self: Bool) Attribute.Boolean { _0: #0 }
+fn impl FromAttribute for Bool.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] match #0 {
+  Boolean{_0: #1 value: Bool} => #1
+  _ => unfit[Bool]("true or false", #0)
+}
+fn read_number[T](#0 attribute: Attribute, #1 wanted: String, #2 parse: fn(String) -> T does Fail[ParseError]) does Fail[DecodeError] match #0 {
+  Number{_0: #3 digits: String} => match try #4 handler: Fail[ParseError] #2(plain(#3)) with #4 {
+    Ok{_0: #5 number: T} => #5
+    Err{_0: _} => failed[T](join("the number ", #3, " does not fit `", #1, "`"))
+  }
+  _ => unfit[T]("a number", #0)
+}
+fn plain(#0 number: String) {
+  let (#4 digits: String, #5 power: Result[i32, ParseError]) = match split_once(to_lower(#0), "e") {
+    None{} => return #0
+    Some{_0: (#1 digits: String, #2 power: String)} => (#1, try #3 handler: Fail[ParseError] parse(unwrap_or[String](strip_prefix(#2, "+"), #2)) with #3)
+  }
+  let #7 power: i32 = match #5 {
+    Ok{_0: #6 power: i32} if i32.less(abs(#6), 200i32) => #6
+    _ => return #0
+  }
+  let (#9 sign: String, #10 digits: String) = match strip_prefix(#4, "-") {
+    Some{_0: #8 rest: String} => ("-", #8)
+    None{} => ("", #4)
+  }
+  let (#11 whole: String, #12 rest: String) = unwrap_or[(String, String)](split_once(#10, "."), (#10, ""))
+  let (#15 zeros: String, #16 point: usize) = match (try_to_usize(#7), try_to_usize(i32.negate(#7))) {
+    (Some{_0: #13 up: usize}, _) => ("", usize.add(char_count(#11), #13))
+    (None{}, Some{_0: #14 down: usize}) => (repeat("0", #14), char_count(#11))
+    (None{}, None{}) => ("", char_count(#11))
+  }
+  let #17 all: String = pad_end(join(#15, #11, #12), #16, '0')
+  let (#18 before: String, #19 after: String) = (take(#17, #16), skip(#17, #16))
+  join(#9, #18, match is_empty(#19) {
+    true => ""
+    false => join(".", #19)
+  })
+}
+fn impl ToAttribute for i8.to_attribute(#0 self: i8) Attribute.Number { _0: join(i8.text(#0)) }
+fn impl FromAttribute for i8.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[i8](#0, "i8", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl ToAttribute for i16.to_attribute(#0 self: i16) Attribute.Number { _0: join(i16.text(#0)) }
+fn impl FromAttribute for i16.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[i16](#0, "i16", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl ToAttribute for i32.to_attribute(#0 self: i32) Attribute.Number { _0: join(i32.text(#0)) }
+fn impl FromAttribute for i32.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[i32](#0, "i32", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl ToAttribute for i64.to_attribute(#0 self: i64) Attribute.Number { _0: join(i64.text(#0)) }
+fn impl FromAttribute for i64.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[i64](#0, "i64", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl ToAttribute for u8.to_attribute(#0 self: u8) Attribute.Number { _0: join(u8.text(#0)) }
+fn impl ToAttribute for u8.array_to_attribute(#0 items: Array[u8]) Attribute.Binary { _0: #0 }
+fn impl FromAttribute for u8.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[u8](#0, "u8", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl FromAttribute for u8.array_from_attribute(#0 attribute: Attribute) does Fail[DecodeError] match #0 {
+  Binary{_0: #1 bytes: Array[u8]} => #1
+  _ => unfit[Array[u8]]("bytes", #0)
+}
+fn impl ToAttribute for u16.to_attribute(#0 self: u16) Attribute.Number { _0: join(u16.text(#0)) }
+fn impl FromAttribute for u16.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[u16](#0, "u16", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl ToAttribute for u32.to_attribute(#0 self: u32) Attribute.Number { _0: join(u32.text(#0)) }
+fn impl FromAttribute for u32.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[u32](#0, "u32", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl ToAttribute for u64.to_attribute(#0 self: u64) Attribute.Number { _0: join(u64.text(#0)) }
+fn impl FromAttribute for u64.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[u64](#0, "u64", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl ToAttribute for usize.to_attribute(#0 self: usize) Attribute.Number { _0: join(usize.text(#0)) }
+fn impl FromAttribute for usize.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[usize](#0, "usize", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl ToAttribute for f32.to_attribute(#0 self: f32) Attribute.Number { _0: join(f32.text(#0)) }
+fn impl FromAttribute for f32.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[f32](#0, "f32", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl ToAttribute for f64.to_attribute(#0 self: f64) Attribute.Number { _0: join(f64.text(#0)) }
+fn impl FromAttribute for f64.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[f64](#0, "f64", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn impl ToAttribute for Decimal.to_attribute(#0 self: Decimal) Attribute.Number { _0: join(impl Display for Decimal.display(#0)) }
+fn impl FromAttribute for Decimal.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] read_number[Decimal](#0, "Decimal", fn(#1 digits: String) does Fail[ParseError] parse(#1))
+fn text(#0 attribute: Attribute) does Fail[DecodeError] match #0 {
+  Text{_0: #1 text: String} => #1
+  _ => unfit[String]("a string", #0)
+}
+fn impl ToAttribute for String.to_attribute(#0 self: String) Attribute.Text { _0: #0 }
+fn impl FromAttribute for String.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] text(#0)
+fn impl ToAttribute for Time.to_attribute(#0 self: Time) Attribute.Text { _0: join(impl Display for Time.display(#0)) }
+fn impl FromAttribute for Time.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] checked[String, Time, TimeError] by {impl Display for TimeError}(text(#0), fn(#1 text: String) does Fail[TimeError] parse(#1))
+fn impl ToAttribute for Uuid.to_attribute(#0 self: Uuid) Attribute.Text { _0: join(impl Display for Uuid.display(#0)) }
+fn impl FromAttribute for Uuid.from_attribute(#0 attribute: Attribute) does Fail[DecodeError] checked[String, Uuid, UuidError] by {impl Display for UuidError}(text(#0), fn(#1 text: String) does Fail[UuidError] parse(#1))
+fn impl ToAttribute for Option[T].to_attribute[T: ToAttribute](#0 self: Option[T]) match #0 {
+  Some{_0: #1 value: T} => to_attribute[T] by {#0}(#1)
+  None{} => Attribute.Null { }
+}
+fn impl FromAttribute for Option[T].from_attribute[T: FromAttribute](#0 attribute: Attribute) does Fail[DecodeError] match impl Eq for Attribute.eq(#0, Attribute.Null { }) {
+  true => Option[T].None { }
+  false => Option[T].Some { _0: from_attribute[T] by {#0}(#0) }
+}
+fn impl FromAttribute for Option[T].missing[T: FromAttribute]() Option[Option[T]].Some { _0: Option[T].None { } }
+fn impl ToAttribute for Array[T].to_attribute[T: ToAttribute](#0 self: Array[T]) array_to_attribute[T] by {#0}(#0)
+fn impl FromAttribute for Array[T].from_attribute[T: FromAttribute](#0 attribute: Attribute) does Fail[DecodeError] array_from_attribute[T] by {#0}(#0)
+fn impl ToAttribute for Set[T].to_attribute[T: ToAttribute](#0 self: Set[T]) {
+  let #2 items: Array[Attribute] = map[T, Attribute, ()](to_array[T](#0), fn(#1 item: T) to_attribute[T] by {#0}(#1))
+  let #5 texts: Array[String] = filter_map[Attribute, String, ()](#2, fn(#3 item: Attribute) match #3 {
+    Text{_0: #4 text: String} => Option[String].Some { _0: #4 }
+    _ => Option[String].None { }
+  })
+  let #8 numbers: Array[String] = filter_map[Attribute, String, ()](#2, fn(#6 item: Attribute) match #6 {
+    Number{_0: #7 text: String} => Option[String].Some { _0: #7 }
+    _ => Option[String].None { }
+  })
+  let #11 bytes: Array[Array[u8]] = filter_map[Attribute, Array[u8], ()](#2, fn(#9 item: Attribute) match #9 {
+    Binary{_0: #10 bytes: Array[u8]} => Option[Array[u8]].Some { _0: #10 }
+    _ => Option[Array[u8]].None { }
+  })
+  match is_empty[Attribute](#2) {
+    true => Attribute.Null { }
+    false => match usize.equal(len[String](#5), len[Attribute](#2)) {
+      true => Attribute.TextSet { _0: #5 }
+      false => match usize.equal(len[String](#8), len[Attribute](#2)) {
+        true => Attribute.NumberSet { _0: #8 }
+        false => match usize.equal(len[Array[u8]](#11), len[Attribute](#2)) {
+          true => Attribute.BinarySet { _0: #11 }
+          false => Attribute.List { _0: #2 }
+        }
+      }
+    }
+  }
+}
+fn impl FromAttribute for Set[T].from_attribute[T: FromAttribute + Ord](#0 attribute: Attribute) does Fail[DecodeError] {
+  let #8 items: Array[Attribute] = match #0 {
+    Null{} => Array[Attribute].of()
+    TextSet{_0: #1 texts: Array[String]} => map[String, Attribute, ()](#1, fn(#2 text: String) Attribute.Text { _0: #2 })
+    NumberSet{_0: #3 numbers: Array[String]} => map[String, Attribute, ()](#3, fn(#4 number: String) Attribute.Number { _0: #4 })
+    BinarySet{_0: #5 all: Array[Array[u8]]} => map[Array[u8], Attribute, ()](#5, fn(#6 bytes: Array[u8]) Attribute.Binary { _0: #6 })
+    List{_0: #7 items: Array[Attribute]} => #7
+    _ => unfit[Array[Attribute]]("a set", #0)
+  }
+  from_array[T] by {#1}(map[Attribute, T, Fail[DecodeError]](#8, fn(#9 item: Attribute) does Fail[DecodeError] from_attribute[T] by {#0}(#9)))
+}
+fn impl FromAttribute for Set[T].missing[T: FromAttribute + Ord]() Option[Set[T]].Some { _0: new[T]() }
+fn impl ToAttribute for Map[String,T].to_attribute[T: ToAttribute](#0 self: Map[String, T]) object(map[(String, T), (String, Attribute), ()](to_array[String, T](#0), fn(#1 entry: (String, T)) (#1.0, to_attribute[T] by {#0}(#1.1))))
+fn impl FromAttribute for Map[String,T].from_attribute[T: FromAttribute](#0 attribute: Attribute) does Fail[DecodeError] match #0 {
+  Object{_0: #1 fields: Array[(String, Attribute)]} => from_array[String, T] by {impl Ord for String}(map[(String, Attribute), (String, T), Fail[DecodeError]](#1, fn(#2 field: (String, Attribute)) does Fail[DecodeError] {
+    let (#3 name: String, #4 value: Attribute) = #2
+    (#3, inside[T](#3, fn() does Fail[DecodeError] from_attribute[T] by {#0}(#4)))
+  }))
+  _ => unfit[Map[String, T]]("a map", #0)
+}
+fn impl Eq for Write.eq(#0 self: Write, #1 other: Write) match match String.equal(#0.table, #1.table) {
+  true => impl Eq for Attribute.eq(#0.item, #1.item)
+  false => false
+} {
+  true => match impl Eq for Action.eq(#0.action, #1.action) {
+    true => impl Eq for Option[T].eq[Expression] by {impl Eq for Expression}(#0.only_if, #1.only_if)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Write.debug(#0 self: Write) join("Write { table: ", impl Debug for String.debug(#0.table), ", item: ", impl Debug for Attribute.debug(#0.item), ", action: ", impl Debug for Action.debug(#0.action), ", only_if: ", impl Debug for Option[T].debug[Expression] by {impl Debug for Expression}(#0.only_if), " }")
+fn impl Eq for Action.eq(#0 self: Action, #1 other: Action) match #0 {
+  Put{} => match #1 {
+    Put{} => true
+    _ => false
+  }
+  Update{_0: #2 left_0: Expression} => match #1 {
+    Update{_0: #3 right_0: Expression} => impl Eq for Expression.eq(#2, #3)
+    _ => false
+  }
+  Delete{} => match #1 {
+    Delete{} => true
+    _ => false
+  }
+  Check{} => match #1 {
+    Check{} => true
+    _ => false
+  }
+}
+fn impl Debug for Action.debug(#0 self: Action) match #0 {
+  Put{} => join("Put")
+  Update{_0: #1 part_0: Expression} => join("Update(", impl Debug for Expression.debug(#1), ")")
+  Delete{} => join("Delete")
+  Check{} => join("Check")
+}
+fn put[T: ToAttribute](#0 table: String, #1 item: T) Write { table: #0, item: to_attribute[T] by {#0}(#1), action: Action.Put { }, only_if: Option[Expression].None { } }
+fn update(#0 table: String, #1 key: Attribute, #2 change: Expression) Write { table: #0, item: #1, action: Action.Update { _0: #2 }, only_if: Option[Expression].None { } }
+fn delete(#0 table: String, #1 key: Attribute) Write { table: #0, item: #1, action: Action.Delete { }, only_if: Option[Expression].None { } }
+fn check(#0 table: String, #1 key: Attribute, #2 condition: Expression) Write { table: #0, item: #1, action: Action.Check { }, only_if: Option[Expression].Some { _0: #2 } }
+fn only_if(#0 write: Write, #1 condition: Expression) {
+  let #3 all: Expression = match #0.only_if {
+    Some{_0: #2 first: Expression} => expr(Array[String].of("(", ") and (", ")"), Array[Expression].of(embed[Expression] by {impl ToAttribute for Expression}(#2), embed[Expression] by {impl ToAttribute for Expression}(#1)))
+    None{} => #1
+  }
+  Write { only_if: Option[Expression].Some { _0: #3 }, table: #0.table, item: #0.item, action: #0.action }
+}
+fn impl Eq for Search.eq(#0 self: Search, #1 other: Search) match match match String.equal(#0.table, #1.table) {
+  true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.index, #1.index)
+  false => false
+} {
+  true => match impl Eq for Option[T].eq[Expression] by {impl Eq for Expression}(#0.key, #1.key) {
+    true => impl Eq for Option[T].eq[Expression] by {impl Eq for Expression}(#0.filter, #1.filter)
+    false => false
+  }
+  false => false
+} {
+  true => match match Bool.equal(#0.backwards, #1.backwards) {
+    true => impl Eq for Option[T].eq[i32] by {impl Eq for i32}(#0.limit, #1.limit)
+    false => false
+  } {
+    true => match Bool.equal(#0.consistent, #1.consistent) {
+      true => impl Eq for Option[T].eq[Attribute] by {impl Eq for Attribute}(#0.start, #1.start)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Search.debug(#0 self: Search) join("Search { table: ", impl Debug for String.debug(#0.table), ", index: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.index), ", key: ", impl Debug for Option[T].debug[Expression] by {impl Debug for Expression}(#0.key), ", filter: ", impl Debug for Option[T].debug[Expression] by {impl Debug for Expression}(#0.filter), ", backwards: ", impl Debug for Bool.debug(#0.backwards), ", limit: ", impl Debug for Option[T].debug[i32] by {impl Debug for i32}(#0.limit), ", consistent: ", impl Debug for Bool.debug(#0.consistent), ", start: ", impl Debug for Option[T].debug[Attribute] by {impl Debug for Attribute}(#0.start), " }")
+fn query(#0 table: String, #1 key: Expression) {
+  let #2 record: Search = scan(#0)
+  Search { key: Option[Expression].Some { _0: #1 }, table: #2.table, index: #2.index, filter: #2.filter, backwards: #2.backwards, limit: #2.limit, consistent: #2.consistent, start: #2.start }
+}
+fn scan(#0 table: String) Search { table: #0, index: Option[String].None { }, key: Option[Expression].None { }, filter: Option[Expression].None { }, backwards: false, limit: Option[i32].None { }, consistent: false, start: Option[Attribute].None { } }
+fn impl Eq for KeyType.eq(#0 self: KeyType, #1 other: KeyType) match #0 {
+  TextKey{} => match #1 {
+    TextKey{} => true
+    _ => false
+  }
+  NumberKey{} => match #1 {
+    NumberKey{} => true
+    _ => false
+  }
+  BinaryKey{} => match #1 {
+    BinaryKey{} => true
+    _ => false
+  }
+}
+fn impl Debug for KeyType.debug(#0 self: KeyType) match #0 {
+  TextKey{} => join("TextKey")
+  NumberKey{} => join("NumberKey")
+  BinaryKey{} => join("BinaryKey")
+}
+fn impl Eq for KeyShape.eq(#0 self: KeyShape, #1 other: KeyShape) match impl Eq for (A,B).eq[String, KeyType] by {impl Eq for String, impl Eq for KeyType}(#0.partition, #1.partition) {
+  true => impl Eq for Option[T].eq[(String, KeyType)] by {impl Eq for (A,B)[String, KeyType] by {impl Eq for String, impl Eq for KeyType}}(#0.sort, #1.sort)
+  false => false
+}
+fn impl Debug for KeyShape.debug(#0 self: KeyShape) join("KeyShape { partition: ", impl Debug for (A,B).debug[String, KeyType] by {impl Debug for String, impl Debug for KeyType}(#0.partition), ", sort: ", impl Debug for Option[T].debug[(String, KeyType)] by {impl Debug for (A,B)[String, KeyType] by {impl Debug for String, impl Debug for KeyType}}(#0.sort), " }")
+fn impl Eq for Table.eq(#0 self: Table, #1 other: Table) match String.equal(#0.name, #1.name) {
+  true => match impl Eq for KeyShape.eq(#0.key, #1.key) {
+    true => impl Eq for Array[T].eq[(String, KeyShape)] by {impl Eq for (A,B)[String, KeyShape] by {impl Eq for String, impl Eq for KeyShape}}(#0.indexes, #1.indexes)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Table.debug(#0 self: Table) join("Table { name: ", impl Debug for String.debug(#0.name), ", key: ", impl Debug for KeyShape.debug(#0.key), ", indexes: ", impl Debug for Array[T].debug[(String, KeyShape)] by {impl Debug for (A,B)[String, KeyShape] by {impl Debug for String, impl Debug for KeyShape}}(#0.indexes), " }")
+fn impl Eq for Request.eq(#0 self: Request, #1 other: Request) match #0 {
+  Get{table: #2 left_table: String, keys: #3 left_keys: Array[Attribute], consistent: #4 left_consistent: Bool} => match #1 {
+    Get{table: #5 right_table: String, keys: #6 right_keys: Array[Attribute], consistent: #7 right_consistent: Bool} => match String.equal(#2, #5) {
+      true => match impl Eq for Array[T].eq[Attribute] by {impl Eq for Attribute}(#3, #6) {
+        true => Bool.equal(#4, #7)
+        false => false
+      }
+      false => false
+    }
+    _ => false
+  }
+  TransactGet{_0: #8 left_0: Array[(String, Attribute)]} => match #1 {
+    TransactGet{_0: #9 right_0: Array[(String, Attribute)]} => impl Eq for Array[T].eq[(String, Attribute)] by {impl Eq for (A,B)[String, Attribute] by {impl Eq for String, impl Eq for Attribute}}(#8, #9)
+    _ => false
+  }
+  Find{_0: #10 left_0: Search} => match #1 {
+    Find{_0: #11 right_0: Search} => impl Eq for Search.eq(#10, #11)
+    _ => false
+  }
+  Change{write: #12 left_write: Write, wants_item: #13 left_wants_item: Bool} => match #1 {
+    Change{write: #14 right_write: Write, wants_item: #15 right_wants_item: Bool} => match impl Eq for Write.eq(#12, #14) {
+      true => Bool.equal(#13, #15)
+      false => false
+    }
+    _ => false
+  }
+  PutAll{table: #16 left_table: String, items: #17 left_items: Array[Attribute]} => match #1 {
+    PutAll{table: #18 right_table: String, items: #19 right_items: Array[Attribute]} => match String.equal(#16, #18) {
+      true => impl Eq for Array[T].eq[Attribute] by {impl Eq for Attribute}(#17, #19)
+      false => false
+    }
+    _ => false
+  }
+  DeleteAll{table: #20 left_table: String, keys: #21 left_keys: Array[Attribute]} => match #1 {
+    DeleteAll{table: #22 right_table: String, keys: #23 right_keys: Array[Attribute]} => match String.equal(#20, #22) {
+      true => impl Eq for Array[T].eq[Attribute] by {impl Eq for Attribute}(#21, #23)
+      false => false
+    }
+    _ => false
+  }
+  TransactWrite{_0: #24 left_0: Array[Write]} => match #1 {
+    TransactWrite{_0: #25 right_0: Array[Write]} => impl Eq for Array[T].eq[Write] by {impl Eq for Write}(#24, #25)
+    _ => false
+  }
+  Create{_0: #26 left_0: Table} => match #1 {
+    Create{_0: #27 right_0: Table} => impl Eq for Table.eq(#26, #27)
+    _ => false
+  }
+}
+fn impl Debug for Request.debug(#0 self: Request) match #0 {
+  Get{table: #1 part_table: String, keys: #2 part_keys: Array[Attribute], consistent: #3 part_consistent: Bool} => join("Get { table: ", impl Debug for String.debug(#1), ", keys: ", impl Debug for Array[T].debug[Attribute] by {impl Debug for Attribute}(#2), ", consistent: ", impl Debug for Bool.debug(#3), " }")
+  TransactGet{_0: #4 part_0: Array[(String, Attribute)]} => join("TransactGet(", impl Debug for Array[T].debug[(String, Attribute)] by {impl Debug for (A,B)[String, Attribute] by {impl Debug for String, impl Debug for Attribute}}(#4), ")")
+  Find{_0: #5 part_0: Search} => join("Find(", impl Debug for Search.debug(#5), ")")
+  Change{write: #6 part_write: Write, wants_item: #7 part_wants_item: Bool} => join("Change { write: ", impl Debug for Write.debug(#6), ", wants_item: ", impl Debug for Bool.debug(#7), " }")
+  PutAll{table: #8 part_table: String, items: #9 part_items: Array[Attribute]} => join("PutAll { table: ", impl Debug for String.debug(#8), ", items: ", impl Debug for Array[T].debug[Attribute] by {impl Debug for Attribute}(#9), " }")
+  DeleteAll{table: #10 part_table: String, keys: #11 part_keys: Array[Attribute]} => join("DeleteAll { table: ", impl Debug for String.debug(#10), ", keys: ", impl Debug for Array[T].debug[Attribute] by {impl Debug for Attribute}(#11), " }")
+  TransactWrite{_0: #12 part_0: Array[Write]} => join("TransactWrite(", impl Debug for Array[T].debug[Write] by {impl Debug for Write}(#12), ")")
+  Create{_0: #13 part_0: Table} => join("Create(", impl Debug for Table.debug(#13), ")")
+}
+fn impl Eq for Answer.eq(#0 self: Answer, #1 other: Answer) match impl Eq for Array[T].eq[Option[Attribute]] by {impl Eq for Option[T][Attribute] by {impl Eq for Attribute}}(#0.items, #1.items) {
+  true => impl Eq for Option[T].eq[Attribute] by {impl Eq for Attribute}(#0.next, #1.next)
+  false => false
+}
+fn impl Debug for Answer.debug(#0 self: Answer) join("Answer { items: ", impl Debug for Array[T].debug[Option[Attribute]] by {impl Debug for Option[T][Attribute] by {impl Debug for Attribute}}(#0.items), ", next: ", impl Debug for Option[T].debug[Attribute] by {impl Debug for Attribute}(#0.next), " }")
+fn found[T: ToAttribute](#0 items: Array[T]) Answer { items: map[T, Option[Attribute], ()](#0, fn(#1 item: T) Option[Attribute].Some { _0: to_attribute[T] by {#0}(#1) }), next: Option[Attribute].None { } }
+fn nothing() Answer { items: Array[Option[Attribute]].of(), next: Option[Attribute].None { } }
+fn impl Eq for DynamoError.eq(#0 self: DynamoError, #1 other: DynamoError) match #0 {
+  ConditionFailed{write: #2 left_write: usize} => match #1 {
+    ConditionFailed{write: #3 right_write: usize} => usize.equal(#2, #3)
+    _ => false
+  }
+  Throttled{_0: #4 left_0: String} => match #1 {
+    Throttled{_0: #5 right_0: String} => String.equal(#4, #5)
+    _ => false
+  }
+  Conflict{_0: #6 left_0: String} => match #1 {
+    Conflict{_0: #7 right_0: String} => String.equal(#6, #7)
+    _ => false
+  }
+  NoTable{_0: #8 left_0: String} => match #1 {
+    NoTable{_0: #9 right_0: String} => String.equal(#8, #9)
+    _ => false
+  }
+  NotAllowed{_0: #10 left_0: String} => match #1 {
+    NotAllowed{_0: #11 right_0: String} => String.equal(#10, #11)
+    _ => false
+  }
+  NotSetUp{_0: #12 left_0: AwsError} => match #1 {
+    NotSetUp{_0: #13 right_0: AwsError} => impl Eq for AwsError.eq(#12, #13)
+    _ => false
+  }
+  NoAnswer{_0: #14 left_0: String} => match #1 {
+    NoAnswer{_0: #15 right_0: String} => String.equal(#14, #15)
+    _ => false
+  }
+  Rejected{code: #16 left_code: String, message: #17 left_message: String} => match #1 {
+    Rejected{code: #18 right_code: String, message: #19 right_message: String} => match String.equal(#16, #18) {
+      true => String.equal(#17, #19)
+      false => false
+    }
+    _ => false
+  }
+  BadAttribute{place: #20 left_place: String, problem: #21 left_problem: String} => match #1 {
+    BadAttribute{place: #22 right_place: String, problem: #23 right_problem: String} => match String.equal(#20, #22) {
+      true => String.equal(#21, #23)
+      false => false
+    }
+    _ => false
+  }
+}
+fn impl Debug for DynamoError.debug(#0 self: DynamoError) match #0 {
+  ConditionFailed{write: #1 part_write: usize} => join("ConditionFailed { write: ", impl Debug for usize.debug(#1), " }")
+  Throttled{_0: #2 part_0: String} => join("Throttled(", impl Debug for String.debug(#2), ")")
+  Conflict{_0: #3 part_0: String} => join("Conflict(", impl Debug for String.debug(#3), ")")
+  NoTable{_0: #4 part_0: String} => join("NoTable(", impl Debug for String.debug(#4), ")")
+  NotAllowed{_0: #5 part_0: String} => join("NotAllowed(", impl Debug for String.debug(#5), ")")
+  NotSetUp{_0: #6 part_0: AwsError} => join("NotSetUp(", impl Debug for AwsError.debug(#6), ")")
+  NoAnswer{_0: #7 part_0: String} => join("NoAnswer(", impl Debug for String.debug(#7), ")")
+  Rejected{code: #8 part_code: String, message: #9 part_message: String} => join("Rejected { code: ", impl Debug for String.debug(#8), ", message: ", impl Debug for String.debug(#9), " }")
+  BadAttribute{place: #10 part_place: String, problem: #11 part_problem: String} => join("BadAttribute { place: ", impl Debug for String.debug(#10), ", problem: ", impl Debug for String.debug(#11), " }")
+}
+fn impl Display for DynamoError.display(#0 self: DynamoError) match #0 {
+  ConditionFailed{write: 0usize} => "the condition of the write is not true"
+  ConditionFailed{write: #1 write: usize} => join("the condition of the write ", usize.text(#1), " is not true")
+  Throttled{_0: #2 message: String} => join("DynamoDB got too many requests: ", #2)
+  Conflict{_0: #3 message: String} => join("another transaction was in the way: ", #3)
+  NoTable{_0: #4 message: String} => join("there is no such table or index: ", #4)
+  NotAllowed{_0: #5 message: String} => join("DynamoDB did not allow it: ", #5)
+  NotSetUp{_0: #6 error: AwsError} => join(impl Display for AwsError.display(#6))
+  NoAnswer{_0: #7 message: String} => join("no answer from DynamoDB: ", #7)
+  Rejected{code: #8 code: String, message: #9 message: String} => join(#9, " (", #8, ")")
+  BadAttribute{place: "", problem: #10 problem: String} => #10
+  BadAttribute{place: #11 place: String, problem: #12 problem: String} => join(#11, ": ", #12)
+}
+fn read[T: FromAttribute](#0 item: Attribute) does Fail[DynamoError] match try #1 handler: Fail[DecodeError] from_attribute[T] by {#0}(#0) with #1 {
+  Ok{_0: #2 value: T} => #2
+  Err{_0: #3 error: DecodeError} => perform Fail[DynamoError].raise(DynamoError.BadAttribute { place: #3.place, problem: #3.problem })
+}
+fn read_each[T: FromAttribute](#0 items: Array[Option[Attribute]]) does Fail[DynamoError] map[Option[Attribute], Option[T], Fail[DynamoError]](#0, fn(#1 item: Option[Attribute]) does Fail[DynamoError] match #1 {
+  Some{_0: #2 item: Attribute} => Option[T].Some { _0: read[T] by {#0}(#2) }
+  None{} => Option[T].None { }
+})
+fn get[T: FromAttribute](#0 table: String, #1 key: Attribute, #2 consistent: Bool) does (Fail[DynamoError], Dynamo) flatten[T](first[Option[T]](read_each[T] by {#0}(match perform Dynamo.run(Request.Get { table: #0, keys: Array[Attribute].of(#1), consistent: #2 }) {
+  Ok{_0: #3 value: Answer} => #3
+  Err{_0: #4 error: DynamoError} => perform Fail[DynamoError].raise(#4)
+}.items)))
+fn get_all[T: FromAttribute](#0 table: String, #1 keys: Array[Attribute], #2 consistent: Bool) does (Fail[DynamoError], Dynamo) read_each[T] by {#0}(match perform Dynamo.run(Request.Get { table: #0, keys: #1, consistent: #2 }) {
+  Ok{_0: #3 value: Answer} => #3
+  Err{_0: #4 error: DynamoError} => perform Fail[DynamoError].raise(#4)
+}.items)
+fn transact_get(#0 keys: Array[(String, Attribute)]) does (Dynamo, Fail[DynamoError]) match perform Dynamo.run(Request.TransactGet { _0: #0 }) {
+  Ok{_0: #1 value: Answer} => #1
+  Err{_0: #2 error: DynamoError} => perform Fail[DynamoError].raise(#2)
+}.items
+fn write(#0 write: Write) does (Dynamo, Fail[DynamoError]) {
+  match perform Dynamo.run(Request.Change { write: #0, wants_item: false }) {
+    Ok{_0: #1 value: Answer} => #1
+    Err{_0: #2 error: DynamoError} => perform Fail[DynamoError].raise(#2)
+  }
+  ()
+}
+fn write_and_get[T: FromAttribute](#0 write: Write) does (Fail[DynamoError], Dynamo) flatten[T](first[Option[T]](read_each[T] by {#0}(match perform Dynamo.run(Request.Change { write: #0, wants_item: true }) {
+  Ok{_0: #1 value: Answer} => #1
+  Err{_0: #2 error: DynamoError} => perform Fail[DynamoError].raise(#2)
+}.items)))
+fn transact_write(#0 writes: Array[Write]) does (Dynamo, Fail[DynamoError]) {
+  match perform Dynamo.run(Request.TransactWrite { _0: #0 }) {
+    Ok{_0: #1 value: Answer} => #1
+    Err{_0: #2 error: DynamoError} => perform Fail[DynamoError].raise(#2)
+  }
+  ()
+}
+fn put_all[T: ToAttribute](#0 table: String, #1 items: Array[T]) does (Dynamo, Fail[DynamoError]) {
+  let #3 items: Array[Attribute] = map[T, Attribute, ()](#1, fn(#2 item: T) to_attribute[T] by {#0}(#2))
+  match perform Dynamo.run(Request.PutAll { table: #0, items: #3 }) {
+    Ok{_0: #4 value: Answer} => #4
+    Err{_0: #5 error: DynamoError} => perform Fail[DynamoError].raise(#5)
+  }
+  ()
+}
+fn delete_all(#0 table: String, #1 keys: Array[Attribute]) does (Dynamo, Fail[DynamoError]) {
+  match perform Dynamo.run(Request.DeleteAll { table: #0, keys: #1 }) {
+    Ok{_0: #2 value: Answer} => #2
+    Err{_0: #3 error: DynamoError} => perform Fail[DynamoError].raise(#3)
+  }
+  ()
+}
+fn impl Eq for Page[T].eq[T: Eq](#0 self: Page[T], #1 other: Page[T]) match impl Eq for Array[T].eq[T] by {#0}(#0.items, #1.items) {
+  true => impl Eq for Option[T].eq[Search] by {impl Eq for Search}(#0.next, #1.next)
+  false => false
+}
+fn impl Debug for Page[T].debug[T: Debug](#0 self: Page[T]) join("Page { items: ", impl Debug for Array[T].debug[T] by {#0}(#0.items), ", next: ", impl Debug for Option[T].debug[Search] by {impl Debug for Search}(#0.next), " }")
+fn page[T: FromAttribute](#0 search: Search) does (Dynamo, Fail[DynamoError]) {
+  let #3 answer: Answer = match perform Dynamo.run(Request.Find { _0: #0 }) {
+    Ok{_0: #1 value: Answer} => #1
+    Err{_0: #2 error: DynamoError} => perform Fail[DynamoError].raise(#2)
+  }
+  let #6 items: Array[T] = map[Attribute, T, Fail[DynamoError]](filter_map[Option[Attribute], Attribute, ()](#3.items, fn(#4 item: Option[Attribute]) #4), fn(#5 item: Attribute) does Fail[DynamoError] read[T] by {#0}(#5))
+  let #8 next: Option[Search] = map[Attribute, Search, ()](#3.next, fn(#7 key: Attribute) Search { start: Option[Attribute].Some { _0: #7 }, table: #0.table, index: #0.index, key: #0.key, filter: #0.filter, backwards: #0.backwards, limit: #0.limit, consistent: #0.consistent })
+  Page[T] { items: #6, next: #8 }
+}
+fn each[T: FromAttribute, E](#0 search: Search, #1 visit: fn(T) -> Unit does (Dynamo, Fail[DynamoError], E)) does (Dynamo, Fail[DynamoError], E) {
+  let mut #2 rest: Option[Search] = Option[Search].Some { _0: #0 }
+  loop0 match #2 {
+    Some{_0: #3 search: Search} => {
+      let #4 page: Page[T] = page[T] by {#0}(#3)
+      {
+        let #5 items: Array[T] = #4.items
+        let mut #6 state: usize = impl Iter for Array[T].start[T](#5)
+        loop1 match impl Iter for Array[T].next[T](#5, #6) {
+          Some{_0: (#8 item: T, #7 next: usize)} => {
+            #6 = #7
+            #1(#8)
+          }
+          _ => break loop1
+        }
+      }
+      #2 = #4.next
+      ()
+    }
+    _ => break loop0
+  }
+}
+fn all[T: FromAttribute](#0 search: Search) does (Dynamo, Fail[DynamoError]) {
+  let mut #1 items: Array[T] = Array[T].of()
+  each[T, ()] by {#0}(#0, fn(#2 item: T) does (Dynamo, Fail[DynamoError]) {
+    #1 = array_push_owned(#1, #2)
+    ()
+  })
+  array_share(#1)
+}
+fn create_table(#0 table: Table) does (Dynamo, Fail[DynamoError]) not(is_empty[Option[Attribute]](match perform Dynamo.run(Request.Create { _0: #0 }) {
+  Ok{_0: #1 value: Answer} => #1
+  Err{_0: #2 error: DynamoError} => perform Fail[DynamoError].raise(#2)
+}.items))
+fn answered[T, E](#0 answer: fn(Request) -> Answer does (E, Fail[DynamoError]), #1 body: fn() -> T does (E, Dynamo)) does E handle #1() with #4 {
+  #4 handler: Dynamo
+    run(#2 request: Request) => resume(try #3 handler: Fail[DynamoError] #0(#2) with #3)
+}
+fn options(#0 region: String, #1 keys: Source) Options { region: #0, keys: #1, endpoint: Option[String].None { }, limit: seconds(15i64), request_limit: seconds(5i64) }
+fn options_from_env() does (Env, Fail[DynamoError]) {
+  let #1 found: Result[Options, AwsError] = try #0 handler: Fail[AwsError] options(region_from_env() with #0, source_from_env() with #0)
+  match #1 {
+    Ok{_0: #2 options: Options} => {
+      let #8 set: fn(String) -> Option[String] does Env = fn(#3 name: String) does Env filter[String, ()](ok[String, EnvError](try #4 handler: Fail[EnvError] match perform Env.var(#3) {
+        Ok{_0: #5 value: String} => #5
+        Err{_0: #6 error: EnvError} => perform Fail[EnvError].raise(#6) with #4
+      }), fn(#7 value: String) not(is_empty(#7)))
+      let #9 own: Option[String] = #8("AWS_ENDPOINT_URL_DYNAMODB")
+      Options { endpoint: or[String](#9, #8("AWS_ENDPOINT_URL")), region: #2.region, keys: #2.keys, limit: #2.limit, request_limit: #2.request_limit }
+    }
+    Err{_0: #10 error: AwsError} => perform Fail[DynamoError].raise(DynamoError.NotSetUp { _0: #10 })
+  }
+}
+fn connect[T, E](#0 options: Options, #1 body: fn() -> T does (E, Dynamo)) does (E, Http, Async, Clock, Random) with_keys[T, (E, Http, Async, Clock, Random)](#0.keys, fn() does (AwsKeys, E, Http, Async, Clock, Random) handle #1() with #4 {
+  #4 handler: Dynamo
+    run(#2 request: Request) => resume(try #3 handler: Fail[DynamoError] run(#0, #2) with #3)
+})
+fn run(#0 options: Options, #1 request: Request) does (AwsKeys, Http, Async, Clock, Random, Fail[DynamoError]) match #1 {
+  Get{table: #2 table: String, keys: [#3 key: Attribute], consistent: #4 consistent: Bool} => {
+    let #5 input: Array[(String, Json)] = Array[(String, Json)].of(("TableName", Json.Text { _0: #2 }), ("Key", item_json(#3)), ("ConsistentRead", Json.Boolean { _0: #4 }))
+    let #6 answer: Json = call(#0, "GetItem", #5, true)
+    Answer { items: Array[Option[Attribute]].of(map[Json, Attribute, ()](field(#6, "Item"), item_from)), next: Option[Attribute].None { } }
+  }
+  Get{table: #7 table: String, keys: #8 keys: Array[Attribute], consistent: #9 consistent: Bool} => in_parts[(AwsKeys, Http, Async, Clock, Random, Fail[DynamoError])](#8, 100usize, fn(#10 keys: Array[Attribute]) does (AwsKeys, Http, Async, Clock, Random, Fail[DynamoError]) get_part(#0, #7, #10, #9))
+  TransactGet{_0: #11 keys: Array[(String, Attribute)]} => {
+    let #14 gets: Array[Json] = map[(String, Attribute), Json, ()](#11, fn(#12 key: (String, Attribute)) {
+      let #13 get: Json = Json.Object { _0: Array[(String, Json)].of(("TableName", Json.Text { _0: #12.0 }), ("Key", item_json(#12.1))) }
+      Json.Object { _0: Array[(String, Json)].of(("Get", #13)) }
+    })
+    let #15 answer: Json = call(#0, "TransactGetItems", Array[(String, Json)].of(("TransactItems", Json.List { _0: #14 })), true)
+    let #16 items: Array[Json] = elements(field(#15, "Responses"))
+    Answer { items: map[Json, Option[Attribute], ()](#16, fn(#17 item: Json) map[Json, Attribute, ()](field(#17, "Item"), item_from)), next: Option[Attribute].None { } }
+  }
+  Find{_0: #18 search: Search} => {
+    let #19 action: String = match is_some[Expression](#18.key) {
+      true => "Query"
+      false => "Scan"
+    }
+    let #20 answer: Json = call(#0, #19, search_json(#18), true)
+    Answer { items: map[Json, Option[Attribute], ()](elements(field(#20, "Items")), fn(#21 item: Json) Option[Attribute].Some { _0: item_from(#21) }), next: map[Json, Attribute, ()](field(#20, "LastEvaluatedKey"), item_from) }
+  }
+  Change{write: #22 write: Write, wants_item: #23 wants_item: Bool} => change(#0, #22, #23)
+  PutAll{table: #24 table: String, items: #25 items: Array[Attribute]} => in_parts[(AwsKeys, Http, Async, Clock, Random, Fail[DynamoError])](#25, 25usize, fn(#26 items: Array[Attribute]) does (AwsKeys, Http, Async, Clock, Random, Fail[DynamoError]) {
+    let #28 puts: Array[Json] = map[Attribute, Json, ()](#26, fn(#27 item: Attribute) wrapped("PutRequest", "Item", #27))
+    write_part(#0, #24, #28)
+  })
+  DeleteAll{table: #29 table: String, keys: #30 keys: Array[Attribute]} => in_parts[(AwsKeys, Http, Async, Clock, Random, Fail[DynamoError])](#30, 25usize, fn(#31 keys: Array[Attribute]) does (AwsKeys, Http, Async, Clock, Random, Fail[DynamoError]) {
+    let #33 deletes: Array[Json] = map[Attribute, Json, ()](#31, fn(#32 key: Attribute) wrapped("DeleteRequest", "Key", #32))
+    write_part(#0, #29, #33)
+  })
+  TransactWrite{_0: #34 writes: Array[Write]} => {
+    let #38 changes: Array[Json] = map[Write, Json, ()](#34, fn(#35 write: Write) {
+      let (#36 name: String, #37 input: Array[(String, Json)]) = write_json(#35)
+      Json.Object { _0: Array[(String, Json)].of((#36, Json.Object { _0: #37 })) }
+    })
+    let #39 token: (String, Json) = ("ClientRequestToken", Json.Text { _0: join(impl Display for Uuid.display(new_random())) })
+    let #40 input: Array[(String, Json)] = Array[(String, Json)].of(("TransactItems", Json.List { _0: #38 }), #39)
+    call(#0, "TransactWriteItems", #40, true)
+    nothing()
+  }
+  Create{_0: #41 table: Table} => create(#0, #41)
+}
+fn in_parts[E](#0 items: Array[Attribute], #1 count: usize, #2 send: fn(Array[Attribute]) -> Array[Option[Attribute]] does E) does E {
+  let mut #3 found: Array[Option[Attribute]] = Array[Option[Attribute]].of()
+  let mut #4 rest: Array[Attribute] = #0
+  loop0 match not(is_empty[Attribute](#4)) {
+    true => {
+      #3 = array_concat_owned(#3, #2(take[Attribute](#4, #1)))
+      #4 = skip[Attribute](#4, #1)
+      ()
+    }
+    false => break loop0
+  }
+  Answer { items: array_share(#3), next: Option[Attribute].None { } }
+}
+fn get_part(#0 options: Options, #1 table: String, #2 keys: Array[Attribute], #3 consistent: Bool) does (Async, Random, AwsKeys, Http, Clock, Fail[DynamoError]) {
+  let mut #4 different: Array[Attribute] = Array[Attribute].of()
+  {
+    let #5 items: Array[Attribute] = #2
+    let mut #6 state: usize = impl Iter for Array[T].start[Attribute](#5)
+    loop0 match impl Iter for Array[T].next[Attribute](#5, #6) {
+      Some{_0: (#8 key: Attribute, #7 next: usize)} => {
+        #6 = #7
+        match not(any[Attribute, ()](#4, fn(#9 other: Attribute) has_key(#9, #8))) {
+          true => {
+            #4 = array_push_owned(#4, #8)
+            ()
+          }
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  let mut #10 items: Array[Attribute] = Array[Attribute].of()
+  until_done[(AwsKeys, Http, Clock, Fail[DynamoError])](#0, map[Attribute, Json, ()](#4, item_json), fn(#11 keys: Array[Json]) does (Async, Random, AwsKeys, Http, Clock, Fail[DynamoError]) {
+    let #12 asked: Json = Json.Object { _0: Array[(String, Json)].of(("Keys", Json.List { _0: #11 }), ("ConsistentRead", Json.Boolean { _0: #3 })) }
+    let #13 input: Array[(String, Json)] = Array[(String, Json)].of(("RequestItems", Json.Object { _0: Array[(String, Json)].of((#1, #12)) }))
+    let #14 answer: Json = call(#0, "BatchGetItem", #13, true)
+    let #16 found: Option[Json] = and_then[Json, Json, ()](field(#14, "Responses"), fn(#15 tables: Json) field(#15, #1))
+    #10 = concat[Attribute](#10, map[Json, Attribute, ()](elements(#16), item_from))
+    let #18 left: Option[Json] = and_then[Json, Json, ()](field(#14, "UnprocessedKeys"), fn(#17 tables: Json) field(#17, #1))
+    elements(and_then[Json, Json, ()](#18, fn(#19 left: Json) field(#19, "Keys")))
+  })
+  map[Attribute, Option[Attribute], ()](#2, fn(#20 key: Attribute) find[Attribute, ()](#10, fn(#21 item: Attribute) has_key(#21, #20)))
+}
+fn write_part(#0 options: Options, #1 table: String, #2 writes: Array[Json]) does (Async, Random, AwsKeys, Http, Clock, Fail[DynamoError]) {
+  until_done[(AwsKeys, Http, Clock, Fail[DynamoError])](#0, #2, fn(#3 writes: Array[Json]) does (Async, Random, AwsKeys, Http, Clock, Fail[DynamoError]) {
+    let #4 input: Array[(String, Json)] = Array[(String, Json)].of(("RequestItems", Json.Object { _0: Array[(String, Json)].of((#1, Json.List { _0: #3 })) }))
+    let #5 answer: Json = call(#0, "BatchWriteItem", #4, true)
+    elements(and_then[Json, Json, ()](field(#5, "UnprocessedItems"), fn(#6 tables: Json) field(#6, #1)))
+  })
+  Array[Option[Attribute]].of()
+}
+fn until_done[E](#0 options: Options, #1 items: Array[Json], #2 send: fn(Array[Json]) -> Array[Json] does (E, Async, Random)) does (E, Async, Random, Fail[DynamoError]) {
+  let mut #3 rest: Array[Json] = #2(#1)
+  let #5 done: Option[Unit] = timeout[Unit, (E, Random)](#0.limit, fn() does (E, Async, Random) {
+    let mut #4 round: i32 = 0i32
+    loop0 match not(is_empty[Json](#3)) {
+      true => {
+        pause(#4)
+        #4 = i32.add(#4, 1i32)
+        #3 = #2(#3)
+        ()
+      }
+      false => break loop0
+    }
+  })
+  or_fail[Unit, DynamoError](#5, DynamoError.Throttled { _0: join("not everything was taken within ", impl Display for Duration.display(#0.limit)) })
+}
+fn has_key(#0 item: Attribute, #1 key: Attribute) match #1 {
+  Object{_0: #2 fields: Array[(String, Attribute)]} => all[(String, Attribute), ()](#2, fn(#3 field: (String, Attribute)) match (field(#0, #3.0), #3.1) {
+    (Some{_0: Number{_0: #4 left: String}}, Number{_0: #5 right: String}) => impl Eq for Result[T,E].eq[Decimal, ParseError] by {impl Eq for Decimal, impl Eq for ParseError}(try #6 handler: Fail[ParseError] parse(plain(#4)) with #6, try #7 handler: Fail[ParseError] parse(plain(#5)) with #7)
+    (Some{_0: #8 found: Attribute}, #9 wanted: Attribute) => impl Eq for Attribute.eq(#8, #9)
+    (None{}, _) => false
+  })
+  _ => false
+}
+fn change(#0 options: Options, #1 write: Write, #2 wants_item: Bool) does (AwsKeys, Http, Async, Clock, Random, Fail[DynamoError]) {
+  let (_, #3 input: Array[(String, Json)]) = write_json(#1)
+  let (#4 action: String, #5 wanted: String) = match #1.action {
+    Put{} => ("PutItem", "ALL_OLD")
+    Update{_0: _} => ("UpdateItem", "ALL_NEW")
+    Delete{} => ("DeleteItem", "ALL_OLD")
+    Check{} => {
+      call(#0, "TransactWriteItems", Array[(String, Json)].of(("TransactItems", Json.List { _0: Array[Json].of(Json.Object { _0: Array[(String, Json)].of(("ConditionCheck", Json.Object { _0: #3 })) }) })), true)
+      return nothing()
+    }
+  }
+  let #6 is_repeatable: Bool = match #1.action {
+    (Put{} | Delete{}) => match is_none[Expression](#1.only_if) {
+      true => not(#2)
+      false => false
+    }
+    (Update{_0: _} | Check{}) => false
+  }
+  let #7 returned: (String, Json) = ("ReturnValues", Json.Text { _0: match #2 {
+    true => #5
+    false => "NONE"
+  } })
+  let #8 answer: Json = call(#0, #4, push[(String, Json)](#3, #7), #6)
+  Answer { items: Array[Option[Attribute]].of(map[Json, Attribute, ()](field(#8, "Attributes"), item_from)), next: Option[Attribute].None { } }
+}
+fn write_json(#0 write: Write) {
+  let mut #1 places: Places = Places { names: Array[String].of(), values: Array[Attribute].of() }
+  let #7 place: fn(String, Option[Expression]) -> Array[(String, Json)] = fn(#2 name: String, #3 expression: Option[Expression]) match #3 {
+    Some{_0: #4 expression: Expression} => {
+      let (#5 text: String, #6 after: Places) = placed(#4, #1)
+      #1 = #6
+      Array[(String, Json)].of((#2, Json.Text { _0: #5 }))
+    }
+    None{} => Array[(String, Json)].of()
+  }
+  let #8 item: Json = item_json(#0.item)
+  let (#10 name: String, #11 input: Array[(String, Json)]) = match #0.action {
+    Put{} => ("Put", Array[(String, Json)].of(("Item", #8)))
+    Update{_0: #9 change: Expression} => ("Update", concat[(String, Json)](Array[(String, Json)].of(("Key", #8)), #7("UpdateExpression", Option[Expression].Some { _0: #9 })))
+    Delete{} => ("Delete", Array[(String, Json)].of(("Key", #8)))
+    Check{} => ("ConditionCheck", Array[(String, Json)].of(("Key", #8)))
+  }
+  let #12 condition: Array[(String, Json)] = #7("ConditionExpression", #0.only_if)
+  let #13 table: Array[(String, Json)] = Array[(String, Json)].of(("TableName", Json.Text { _0: #0.table }))
+  (#10, concat[(String, Json)](concat[(String, Json)](concat[(String, Json)](#13, #11), #12), places_json(#1)))
+}
+fn search_json(#0 search: Search) {
+  let mut #1 places: Places = Places { names: Array[String].of(), values: Array[Attribute].of() }
+  let mut #2 input: Array[(String, Json)] = Array[(String, Json)].of(("TableName", Json.Text { _0: #0.table }), ("ConsistentRead", Json.Boolean { _0: #0.consistent }))
+  match #0.index {
+    Some{_0: #3 index: String} => {
+      #2 = array_push_owned(#2, ("IndexName", Json.Text { _0: #3 }))
+      ()
+    }
+    _ => ()
+  }
+  match #0.limit {
+    Some{_0: #4 limit: i32} => {
+      #2 = array_push_owned(#2, ("Limit", Json.Number { _0: to_f64(#4) }))
+      ()
+    }
+    _ => ()
+  }
+  match #0.start {
+    Some{_0: #5 start: Attribute} => {
+      #2 = array_push_owned(#2, ("ExclusiveStartKey", item_json(#5)))
+      ()
+    }
+    _ => ()
+  }
+  match #0.key {
+    Some{_0: #6 key: Expression} => {
+      let (#7 text: String, #8 after: Places) = placed(#6, #1)
+      #1 = #8
+      #2 = array_push_owned(#2, ("KeyConditionExpression", Json.Text { _0: #7 }))
+      #2 = array_push_owned(#2, ("ScanIndexForward", Json.Boolean { _0: not(#0.backwards) }))
+      ()
+    }
+    _ => ()
+  }
+  match #0.filter {
+    Some{_0: #9 filter: Expression} => {
+      let (#10 text: String, #11 after: Places) = placed(#9, #1)
+      #1 = #11
+      #2 = array_push_owned(#2, ("FilterExpression", Json.Text { _0: #10 }))
+      ()
+    }
+    _ => ()
+  }
+  concat[(String, Json)](array_share(#2), places_json(#1))
+}
+fn placed(#0 expression: Expression, #1 places: Places) {
+  let mut #2 names: Array[String] = #1.names
+  let mut #3 values: Array[Attribute] = #1.values
+  let mut #4 text: String = ""
+  {
+    let #5 items: Array[Fragment] = #0.fragments
+    let mut #6 state: usize = impl Iter for Array[T].start[Fragment](#5)
+    loop0 match impl Iter for Array[T].next[Fragment](#5, #6) {
+      Some{_0: (#8 fragment: Fragment, #7 next: usize)} => {
+        #6 = #7
+        match #8 {
+          Words{_0: #9 words: String} => {
+            #4 = join(#4, #9)
+            ()
+          }
+          Name{_0: #10 name: String} => {
+            let #12 place: usize = unwrap_or[usize](position[String, ()](#2, fn(#11 other: String) String.equal(#11, #10)), len[String](#2))
+            match usize.equal(#12, len[String](#2)) {
+              true => {
+                #2 = array_push_owned(#2, #10)
+                ()
+              }
+              false => ()
+            }
+            #4 = join(#4, "#n", usize.text(#12))
+            ()
+          }
+          Value{_0: #13 value: Attribute} => {
+            #4 = join(#4, ":v", usize.text(len[Attribute](#3)))
+            #3 = array_push_owned(#3, #13)
+            ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  (#4, Places { names: array_share(#2), values: array_share(#3) })
+}
+fn places_json(#0 places: Places) {
+  let #2 names: Array[(String, Json)] = map[(usize, String), (String, Json), ()](enumerate[String](#0.names), fn(#1 name: (usize, String)) (join("#n", usize.text(#1.0)), Json.Text { _0: #1.1 }))
+  let #4 values: Array[(String, Json)] = map[(usize, Attribute), (String, Json), ()](enumerate[Attribute](#0.values), fn(#3 value: (usize, Attribute)) (join(":v", usize.text(#3.0)), to_json(#3.1)))
+  map[(String, Array[(String, Json)]), (String, Json), ()](filter[(String, Array[(String, Json)]), ()](Array[(String, Array[(String, Json)])].of(("ExpressionAttributeNames", #2), ("ExpressionAttributeValues", #4)), fn(#5 part: (String, Array[(String, Json)])) not(is_empty[(String, Json)](#5.1))), fn(#6 part: (String, Array[(String, Json)])) (#6.0, Json.Object { _0: #6.1 }))
+}
+fn create(#0 options: Options, #1 table: Table) does (AwsKeys, Http, Async, Clock, Random, Fail[DynamoError]) {
+  let mut #2 attributes: Map[String, KeyType] = new[String, KeyType]()
+  {
+    let #4 items: Array[KeyShape] = push[KeyShape](map[(String, KeyShape), KeyShape, ()](#1.indexes, fn(#3 index: (String, KeyShape)) #3.1), #1.key)
+    let mut #5 state: usize = impl Iter for Array[T].start[KeyShape](#4)
+    loop0 match impl Iter for Array[T].next[KeyShape](#4, #5) {
+      Some{_0: (#7 shape: KeyShape, #6 next: usize)} => {
+        #5 = #6
+        {
+          let #8 items: Array[(String, KeyType)] = push[(String, KeyType)](to_array[(String, KeyType)](#7.sort), #7.partition)
+          let mut #9 state: usize = impl Iter for Array[T].start[(String, KeyType)](#8)
+          loop1 match impl Iter for Array[T].next[(String, KeyType)](#8, #9) {
+            Some{_0: ((#11 name: String, #12 kind: KeyType), #10 next: usize)} => {
+              #9 = #10
+              {
+                #2 = insert[String, KeyType] by {impl Ord for String}(#2, #11, #12)
+                ()
+              }
+            }
+            _ => break loop1
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  let #15 types: Array[Json] = map[(String, KeyType), Json, ()](to_array[String, KeyType](#2), fn(#13 attribute: (String, KeyType)) {
+    let #14 kind: String = match #13.1 {
+      TextKey{} => "S"
+      NumberKey{} => "N"
+      BinaryKey{} => "B"
+    }
+    Json.Object { _0: Array[(String, Json)].of(("AttributeName", Json.Text { _0: #13.0 }), ("AttributeType", Json.Text { _0: #14 })) }
+  })
+  let #20 shape: fn(KeyShape) -> (String, Json) = fn(#16 key: KeyShape) {
+    let #18 sort: Array[(String, String)] = map[(String, KeyType), (String, String), ()](to_array[(String, KeyType)](#16.sort), fn(#17 sort: (String, KeyType)) ("RANGE", #17.0))
+    ("KeySchema", Json.List { _0: map[(String, String), Json, ()](concat[(String, String)](Array[(String, String)].of(("HASH", #16.partition.0)), #18), fn(#19 part: (String, String)) Json.Object { _0: Array[(String, Json)].of(("AttributeName", Json.Text { _0: #19.1 }), ("KeyType", Json.Text { _0: #19.0 })) }) })
+  }
+  let #23 indexes: Array[Json] = map[(String, KeyShape), Json, ()](#1.indexes, fn(#21 index: (String, KeyShape)) {
+    let #22 everything: Json = Json.Object { _0: Array[(String, Json)].of(("ProjectionType", Json.Text { _0: "ALL" })) }
+    Json.Object { _0: Array[(String, Json)].of(("IndexName", Json.Text { _0: #21.0 }), #20(#21.1), ("Projection", #22)) }
+  })
+  let #24 named: Array[(String, Json)] = Array[(String, Json)].of(("TableName", Json.Text { _0: #1.name }))
+  let #25 input: Array[(String, Json)] = concat[(String, Json)](#24, Array[(String, Json)].of(("AttributeDefinitions", Json.List { _0: #15 }), #20(#1.key), ("BillingMode", Json.Text { _0: "PAY_PER_REQUEST" })))
+  let #26 input: Array[(String, Json)] = match is_empty[Json](#23) {
+    true => #25
+    false => push[(String, Json)](#25, ("GlobalSecondaryIndexes", Json.List { _0: #23 }))
+  }
+  let #29 is_new: Bool = match try #27 handler: Fail[DynamoError] call(#0, "CreateTable", #26, false) with #27 {
+    Ok{_0: _} => true
+    Err{_0: Rejected{code: "ResourceInUseException"}} => false
+    Err{_0: #28 error: DynamoError} => perform Fail[DynamoError].raise(#28)
+  }
+  let #31 ready: Option[Unit] = timeout[Unit, (AwsKeys, Http, Clock, Random, Fail[DynamoError])](seconds(120i64), fn() does (AwsKeys, Http, Async, Clock, Random, Fail[DynamoError]) loop2 match not(is_ready(try #30 handler: Fail[DynamoError] call(#0, "DescribeTable", #24, true) with #30)) {
+    true => perform Async.sleep(millis(500i64))
+    false => break loop2
+  })
+  or_fail[Unit, DynamoError](#31, DynamoError.NoAnswer { _0: join("the table `", #1.name, "` cannot be used after 2 minutes") })
+  match #29 {
+    true => Answer { items: Array[Option[Attribute]].of(Option[Attribute].None { }), next: Option[Attribute].None { } }
+    false => nothing()
+  }
+}
+fn is_ready(#0 described: Result[Json, DynamoError]) does Fail[DynamoError] {
+  let #3 table: Json = match #0 {
+    Ok{_0: #1 answer: Json} => unwrap_or[Json](field(#1, "Table"), Json.Null { })
+    Err{_0: NoTable{_0: _}} => Json.Null { }
+    Err{_0: #2 error: DynamoError} => perform Fail[DynamoError].raise(#2)
+  }
+  let #4 indexes: Array[Json] = elements(field(#3, "GlobalSecondaryIndexes"))
+  match impl Eq for Option[T].eq[Json] by {impl Eq for Json}(field(#3, "TableStatus"), Option[Json].Some { _0: Json.Text { _0: "ACTIVE" } }) {
+    true => all[Json, ()](#4, fn(#5 index: Json) impl Eq for Option[T].eq[Json] by {impl Eq for Json}(field(#5, "IndexStatus"), Option[Json].Some { _0: Json.Text { _0: "ACTIVE" } }))
+    false => false
+  }
+}
+fn impl Eq for Again.eq(#0 self: Again, #1 other: Again) match #0 {
+  Never{} => match #1 {
+    Never{} => true
+    _ => false
+  }
+  IfRepeatable{} => match #1 {
+    IfRepeatable{} => true
+    _ => false
+  }
+  Always{} => match #1 {
+    Always{} => true
+    _ => false
+  }
+}
+fn call(#0 options: Options, #1 action: String, #2 input: Array[(String, Json)], #3 is_repeatable: Bool) does (Async, AwsKeys, Http, Clock, Random, Fail[DynamoError]) {
+  let #4 body: Array[u8] = to_bytes(to_text(Json.Object { _0: #2 }))
+  let #5 unknown: DynamoError = DynamoError.NoAnswer { _0: join("none came within ", impl Display for Duration.display(#0.limit)) }
+  let mut #6 problem: DynamoError = #5
+  let #13 answer: Option[Option[Json]] = timeout[Option[Json], (AwsKeys, Http, Clock, Random, Fail[DynamoError])](#0.limit, fn() does (Async, AwsKeys, Http, Clock, Random, Fail[DynamoError]) {
+    let mut #7 round: i32 = 0i32
+    let mut #8 answer: Option[Json] = Option[Json].None { }
+    loop0 match is_none[Json](#8) {
+      true => match try #9 handler: Fail[Problem] send(#0, #1, #4) with #9 {
+        Ok{_0: #10 json: Json} => {
+          #8 = Option[Json].Some { _0: #10 }
+          ()
+        }
+        Err{_0: {error: #11 error: DynamoError, again: #12 again: Again}} => {
+          match match impl Eq for Again.eq(#12, Again.Never { }) {
+            true => true
+            false => match impl Eq for Again.eq(#12, Again.IfRepeatable { }) {
+              true => not(#3)
+              false => false
+            }
+          } {
+            true => perform Fail[DynamoError].raise(#11)
+            false => ()
+          }
+          #6 = #11
+          pause(#7)
+          #7 = i32.add(#7, 1i32)
+          match not(#3) {
+            true => {
+              #6 = #5
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      false => break loop0
+    }
+    #8
+  })
+  or_fail[Json, DynamoError](flatten[Json](#13), #6)
+}
+fn pause(#0 round: i32) does (Async, Random) {
+  let #1 longest: i32 = match i32.greater(#0, 5i32) {
+    true => 2000i32
+    false => i32.multiply(50i32, pow(2i32, unwrap_or[u32](try_to_u32(#0), 0u32)))
+  }
+  perform Async.sleep(millis(to_i64(between(0i32, #1))))
+}
+fn send(#0 options: Options, #1 action: String, #2 body: Array[u8]) does (Fail[Problem], AwsKeys, Clock, Async, Http, Random) {
+  let #5 stop: fn(DynamoError, Again) -> Never does Fail[Problem] = fn(#3 error: DynamoError, #4 again: Again) does Fail[Problem] perform Fail[Problem].raise(Problem { error: #3, again: #4 })
+  let #11 keys: Keys = match try #6 handler: Fail[AwsError] match perform AwsKeys.current() {
+    Ok{_0: #7 value: Keys} => #7
+    Err{_0: #8 error: AwsError} => perform Fail[AwsError].raise(#8) with #6
+  } {
+    Ok{_0: #9 keys: Keys} => #9
+    Err{_0: #10 error: AwsError} => #5(DynamoError.NotSetUp { _0: #10 }, Again.Never { })
+  }
+  let #12 region: String = #0.region
+  let #13 domain: String = match starts_with(#12, "cn-") {
+    true => "amazonaws.com.cn"
+    false => "amazonaws.com"
+  }
+  let #14 url: String = unwrap_or[String](#0.endpoint, join("https://dynamodb.", #12, ".", #13, "/"))
+  let #15 request: Request = with_header[Request] by {impl HasHeaders for Request}(with_header[Request] by {impl HasHeaders for Request}(with_body(request(Method.Post { }, #14), #2), "content-type", "application/x-amz-json-1.0"), "x-amz-target", join("DynamoDB_20120810.", #1))
+  let #16 signed: Request = sign(#15, #11, #12, "dynamodb", perform Clock.now())
+  let #20 response: Response = match timeout[Result[Response, HttpError], Http](#0.request_limit, fn() does (Async, Http) try #17 handler: Fail[HttpError] send(#16) with #17) {
+    Some{_0: Ok{_0: #18 response: Response}} => #18
+    Some{_0: Err{_0: #19 error: HttpError}} => #5(DynamoError.NoAnswer { _0: join(impl Display for HttpError.display(#19)) }, after(#19))
+    None{} => #5(DynamoError.NoAnswer { _0: join("none came within ", impl Display for Duration.display(#0.request_limit)) }, Again.IfRepeatable { })
+  }
+  let #21 text: String = unwrap_or[String](from_bytes(#20.body), "")
+  let #24 answer: Json = match try #22 handler: Fail[DecodeError] parse(#21) with #22 {
+    Ok{_0: #23 answer: Json} => #23
+    Err{_0: _} if is_ok(#20) => #5(DynamoError.NoAnswer { _0: "it is not JSON" }, Again.IfRepeatable { })
+    Err{_0: _} => Json.Null { }
+  }
+  match is_ok(#20) {
+    true => return #24
+    false => ()
+  }
+  let #25 problem: Problem = problem_of(#20.status, #24)
+  match impl Eq for DynamoError.eq(#25.error, DynamoError.NotAllowed { _0: ended() }) {
+    true => #5(#25.error, match perform AwsKeys.refused(#11) {
+      true => Again.Always { }
+      false => Again.Never { }
+    })
+    false => ()
+  }
+  perform Fail[Problem].raise(#25)
+}
+fn after(#0 error: HttpError) match #0.problem {
+  (Refused{_0: _} | NameNotFound{_0: _}) => Again.Always { }
+  (BadUrl{} | NotAllowed{} | InUse{} | NotText{}) => Again.Never { }
+  (TimedOut{_0: _} | Closed{_0: _} | NoAnswer{_0: _}) => Again.IfRepeatable { }
+}
+fn ended() "the time of the keys is over"
+fn problem_of(#0 status: u16, #1 answer: Json) {
+  let #4 text: fn(String) -> String = fn(#2 name: String) match field(#1, #2) {
+    Some{_0: Text{_0: #3 text: String}} => #3
+    _ => ""
+  }
+  let #5 kind: String = #4("__type")
+  let #6 code: String = unwrap_or[String](last[String](split(#5, "#")), #5)
+  let #7 message: String = match is_empty(#4("message")) {
+    true => #4("Message")
+    false => #4("message")
+  }
+  let #8 said: String = match is_empty(#7) {
+    true => trim(join("status ", u16.text(#0), " ", #6))
+    false => #7
+  }
+  match #6 {
+    "ConditionalCheckFailedException" => Problem { error: DynamoError.ConditionFailed { write: 0usize }, again: Again.Never { } }
+    ("ProvisionedThroughputExceededException" | "ThrottlingException" | "RequestLimitExceeded" | "LimitExceededException") => Problem { error: DynamoError.Throttled { _0: #8 }, again: Again.Always { } }
+    ("TransactionConflictException" | "TransactionInProgressException" | "ReplicatedWriteConflictException") => Problem { error: DynamoError.Conflict { _0: #8 }, again: Again.Always { } }
+    "TransactionCanceledException" => canceled(elements(field(#1, "CancellationReasons")), #8)
+    "ResourceNotFoundException" => Problem { error: DynamoError.NoTable { _0: #8 }, again: Again.Never { } }
+    "ExpiredTokenException" => Problem { error: DynamoError.NotAllowed { _0: ended() }, again: Again.Never { } }
+    ("AccessDeniedException" | "UnrecognizedClientException" | "InvalidSignatureException" | "IncompleteSignatureException" | "MissingAuthenticationTokenException") => Problem { error: DynamoError.NotAllowed { _0: #8 }, again: Again.Never { } }
+    _ if u16.greater_or_equal(#0, 500u16) => Problem { error: DynamoError.NoAnswer { _0: #8 }, again: Again.IfRepeatable { } }
+    _ => Problem { error: DynamoError.Rejected { code: #6, message: #8 }, again: Again.Never { } }
+  }
+}
+fn canceled(#0 reasons: Array[Json], #1 message: String) {
+  let #4 codes: Array[String] = map[Json, String, ()](#0, fn(#2 reason: Json) match field(#2, "Code") {
+    Some{_0: Text{_0: #3 code: String}} => #3
+    _ => "None"
+  })
+  let #5 conflicts: Array[String] = Array[String].of("TransactionConflict")
+  let #6 limits: Array[String] = Array[String].of("ThrottlingError", "ProvisionedThroughputExceeded")
+  let #7 passing: Array[String] = concat[String](concat[String](Array[String].of("None"), #5), #6)
+  match (position[String, ()](#4, fn(#8 code: String) String.equal(#8, "ConditionalCheckFailed")), #4) {
+    (Some{_0: #9 write: usize}, _) => Problem { error: DynamoError.ConditionFailed { write: #9 }, again: Again.Never { } }
+    (None{}, #10 codes: Array[String]) => match position[String, ()](#10, fn(#11 code: String) not(contains[String] by {impl Eq for String}(#7, #11))) {
+      Some{_0: #12 position: usize} => {
+        let #14 said: String = match field(array_element(#0, #12), "Message") {
+          Some{_0: Text{_0: #13 text: String}} => #13
+          _ => #1
+        }
+        Problem { error: DynamoError.Rejected { code: array_element(#10, #12), message: #14 }, again: Again.Never { } }
+      }
+      None{} if any[String, ()](#10, fn(#15 code: String) contains[String] by {impl Eq for String}(#6, #15)) => Problem { error: DynamoError.Throttled { _0: #1 }, again: Again.Always { } }
+      None{} => Problem { error: DynamoError.Conflict { _0: #1 }, again: Again.Always { } }
+    }
+  }
+}
+fn elements(#0 json: Option[Json]) match #0 {
+  Some{_0: List{_0: #1 items: Array[Json]}} => #1
+  _ => Array[Json].of()
+}
+fn wrapped(#0 outside: String, #1 inside: String, #2 item: Attribute) Json.Object { _0: Array[(String, Json)].of((#0, Json.Object { _0: Array[(String, Json)].of((#1, item_json(#2))) })) }
+fn item_json(#0 item: Attribute) match #0 {
+  Object{_0: #1 fields: Array[(String, Attribute)]} => Json.Object { _0: map[(String, Attribute), (String, Json), ()](#1, fn(#2 field: (String, Attribute)) (#2.0, to_json(#2.1))) }
+  #3 other: Attribute => to_json(#3)
+}
+fn item_from(#0 json: Json) match #0 {
+  Object{_0: #1 fields: Array[(String, Json)]} => Attribute.Object { _0: map[(String, Json), (String, Attribute), ()](#1, fn(#2 field: (String, Json)) (#2.0, from_json(#2.1))) }
+  _ => Attribute.Object { _0: Array[(String, Attribute)].of() }
+}
+fn to_json(#0 attribute: Attribute) {
+  let #3 texts: fn(Array[String]) -> Json = fn(#1 items: Array[String]) Json.List { _0: map[String, Json, ()](#1, fn(#2 item: String) Json.Text { _0: #2 }) }
+  let (#13 kind: String, #14 value: Json) = match #0 {
+    Null{} => ("NULL", Json.Boolean { _0: true })
+    Boolean{_0: #4 value: Bool} => ("BOOL", Json.Boolean { _0: #4 })
+    Number{_0: #5 digits: String} => ("N", Json.Text { _0: #5 })
+    Text{_0: #6 text: String} => ("S", Json.Text { _0: #6 })
+    Binary{_0: #7 bytes: Array[u8]} => ("B", Json.Text { _0: base64(#7) })
+    List{_0: #8 items: Array[Attribute]} => ("L", Json.List { _0: map[Attribute, Json, ()](#8, to_json) })
+    Object{_0: _} => ("M", item_json(#0))
+    TextSet{_0: #9 items: Array[String]} => ("SS", #3(#9))
+    NumberSet{_0: #10 items: Array[String]} => ("NS", #3(#10))
+    BinarySet{_0: #11 items: Array[Array[u8]]} => ("BS", #3(map[Array[u8], String, ()](#11, fn(#12 bytes: Array[u8]) base64(#12))))
+  }
+  Json.Object { _0: Array[(String, Json)].of((#13, #14)) }
+}
+fn from_json(#0 json: Json) {
+  let #4 texts: fn(Array[Json]) -> Array[String] = fn(#1 items: Array[Json]) map[Json, String, ()](#1, fn(#2 item: Json) match #2 {
+    Text{_0: #3 text: String} => #3
+    _ => ""
+  })
+  match #0 {
+    Object{_0: [("BOOL", Boolean{_0: #5 value: Bool})]} => Attribute.Boolean { _0: #5 }
+    Object{_0: [("N", Text{_0: #6 digits: String})]} => Attribute.Number { _0: #6 }
+    Object{_0: [("S", Text{_0: #7 text: String})]} => Attribute.Text { _0: #7 }
+    Object{_0: [("B", Text{_0: #8 text: String})]} => Attribute.Binary { _0: from_base64(#8) }
+    Object{_0: [("L", List{_0: #9 items: Array[Json]})]} => Attribute.List { _0: map[Json, Attribute, ()](#9, from_json) }
+    Object{_0: [("M", #10 item: Json)]} => item_from(#10)
+    Object{_0: [("SS", List{_0: #11 items: Array[Json]})]} => Attribute.TextSet { _0: #4(#11) }
+    Object{_0: [("NS", List{_0: #12 items: Array[Json]})]} => Attribute.NumberSet { _0: #4(#12) }
+    Object{_0: [("BS", List{_0: #13 items: Array[Json]})]} => Attribute.BinarySet { _0: map[String, Array[u8], ()](#4(#13), fn(#14 text: String) from_base64(#14)) }
+    _ => Attribute.Null { }
+  }
+}
+fn base64_characters() to_bytes("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+fn base64(#0 bytes: Array[u8]) {
+  let #1 characters: Array[u8] = base64_characters()
+  let mut #2 text: Array[u8] = Array[u8].of()
+  let mut #3 at: usize = 0usize
+  loop0 match usize.less(#3, len[u8](#0)) {
+    true => {
+      let #4 first: usize = to_usize(array_element(#0, #3))
+      let #5 second: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#3, 1usize)), 0u8))
+      let #6 third: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#3, 2usize)), 0u8))
+      #2 = push[u8](push[u8](array_share(#2), array_element(#1, usize.divide(#4, 4usize))), array_element(#1, usize.add(usize.multiply(usize.remainder(#4, 4usize), 16usize), usize.divide(#5, 16usize))))
+      #2 = array_push_owned(#2, match usize.less(usize.add(#3, 1usize), len[u8](#0)) {
+        true => array_element(#1, usize.add(usize.multiply(usize.remainder(#5, 16usize), 4usize), usize.divide(#6, 64usize)))
+        false => 61u8
+      })
+      #2 = array_push_owned(#2, match usize.less(usize.add(#3, 2usize), len[u8](#0)) {
+        true => array_element(#1, usize.remainder(#6, 64usize))
+        false => 61u8
+      })
+      #3 = usize.add(#3, 3usize)
+      ()
+    }
+    false => break loop0
+  }
+  unwrap_or[String](from_bytes(array_share(#2)), "")
+}
+fn from_base64(#0 text: String) {
+  let mut #1 bytes: Array[u8] = Array[u8].of()
+  let mut #2 held: u32 = 0u32
+  let mut #3 count: i32 = 0i32
+  {
+    let #4 items: Array[u8] = to_bytes(#0)
+    let mut #5 state: usize = impl Iter for Array[T].start[u8](#4)
+    loop0 match impl Iter for Array[T].next[u8](#4, #5) {
+      Some{_0: (#7 character: u8, #6 next: usize)} => {
+        #5 = #6
+        {
+          let #8 value: u8 = match match u8.greater_or_equal(#7, 65u8) {
+            true => u8.less_or_equal(#7, 90u8)
+            false => false
+          } {
+            true => u8.subtract(#7, 65u8)
+            false => match match u8.greater_or_equal(#7, 97u8) {
+              true => u8.less_or_equal(#7, 122u8)
+              false => false
+            } {
+              true => u8.subtract(#7, 71u8)
+              false => match match u8.greater_or_equal(#7, 48u8) {
+                true => u8.less_or_equal(#7, 57u8)
+                false => false
+              } {
+                true => u8.add(#7, 4u8)
+                false => match u8.equal(#7, 43u8) {
+                  true => 62u8
+                  false => match u8.equal(#7, 47u8) {
+                    true => 63u8
+                    false => break loop0
+                  }
+                }
+              }
+            }
+          }
+          #2 = u32.add(u32.multiply(u32.remainder(#2, 256u32), 64u32), to_u32(#8))
+          #3 = i32.add(#3, 1i32)
+          match i32.remainder(#3, 4i32) {
+            2i32 => {
+              #1 = array_push_owned(#1, unwrap_or[u8](try_to_u8(u32.remainder(u32.divide(#2, 16u32), 256u32)), 0u8))
+              ()
+            }
+            3i32 => {
+              #1 = array_push_owned(#1, unwrap_or[u8](try_to_u8(u32.remainder(u32.divide(#2, 4u32), 256u32)), 0u8))
+              ()
+            }
+            0i32 => {
+              #1 = array_push_owned(#1, unwrap_or[u8](try_to_u8(u32.remainder(#2, 256u32)), 0u8))
+              ()
+            }
+            _ => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  array_share(#1)
+}
 fn impl Eq for EnvError.eq(#0 self: EnvError, #1 other: EnvError) match #0 {
   Missing{_0: #2 left_0: String} => match #1 {
     Missing{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -10328,6 +12017,24 @@ impl Debug for Closed {
 impl Display for Closed {
   display = impl Display for Closed.display
 }
+impl Eq for Keys {
+  eq = impl Eq for Keys.eq
+}
+impl Debug for Keys {
+  debug = impl Debug for Keys.debug
+}
+impl Eq for Source {
+  eq = impl Eq for Source.eq
+}
+impl Eq for AwsError {
+  eq = impl Eq for AwsError.eq
+}
+impl Debug for AwsError {
+  debug = impl Debug for AwsError.debug
+}
+impl Display for AwsError {
+  display = impl Display for AwsError.display
+}
 impl Eq for Time {
   eq = impl Eq for i64.eq
 }
@@ -10381,6 +12088,305 @@ impl Display for Time {
 }
 impl Debug for Time {
   debug = impl Debug for Time.debug
+}
+impl Eq for Attribute {
+  eq = impl Eq for Attribute.eq
+}
+impl Debug for Attribute {
+  debug = impl Debug for Attribute.debug
+}
+impl Eq for Fragment {
+  eq = impl Eq for Fragment.eq
+}
+impl Debug for Fragment {
+  debug = impl Debug for Fragment.debug
+}
+impl Eq for Expression {
+  eq = impl Eq for Expression.eq
+}
+impl Debug for Expression {
+  debug = impl Debug for Expression.debug
+}
+impl ToAttribute for Expression {
+  to_attribute = impl ToAttribute for Expression.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[Expression] by {own}
+  to_expression = impl ToAttribute for Expression.to_expression
+}
+impl ToAttribute for Attribute {
+  to_attribute = impl ToAttribute for Attribute.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[Attribute] by {own}
+  to_expression = ToAttribute.to_expression[Attribute] by {own}
+}
+impl FromAttribute for Attribute {
+  from_attribute = impl FromAttribute for Attribute.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[Attribute] by {own}
+  missing = FromAttribute.missing[Attribute] by {own}
+}
+impl ToAttribute for Bool {
+  to_attribute = impl ToAttribute for Bool.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[Bool] by {own}
+  to_expression = ToAttribute.to_expression[Bool] by {own}
+}
+impl FromAttribute for Bool {
+  from_attribute = impl FromAttribute for Bool.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[Bool] by {own}
+  missing = FromAttribute.missing[Bool] by {own}
+}
+impl ToAttribute for i8 {
+  to_attribute = impl ToAttribute for i8.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[i8] by {own}
+  to_expression = ToAttribute.to_expression[i8] by {own}
+}
+impl FromAttribute for i8 {
+  from_attribute = impl FromAttribute for i8.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[i8] by {own}
+  missing = FromAttribute.missing[i8] by {own}
+}
+impl ToAttribute for i16 {
+  to_attribute = impl ToAttribute for i16.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[i16] by {own}
+  to_expression = ToAttribute.to_expression[i16] by {own}
+}
+impl FromAttribute for i16 {
+  from_attribute = impl FromAttribute for i16.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[i16] by {own}
+  missing = FromAttribute.missing[i16] by {own}
+}
+impl ToAttribute for i32 {
+  to_attribute = impl ToAttribute for i32.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[i32] by {own}
+  to_expression = ToAttribute.to_expression[i32] by {own}
+}
+impl FromAttribute for i32 {
+  from_attribute = impl FromAttribute for i32.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[i32] by {own}
+  missing = FromAttribute.missing[i32] by {own}
+}
+impl ToAttribute for i64 {
+  to_attribute = impl ToAttribute for i64.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[i64] by {own}
+  to_expression = ToAttribute.to_expression[i64] by {own}
+}
+impl FromAttribute for i64 {
+  from_attribute = impl FromAttribute for i64.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[i64] by {own}
+  missing = FromAttribute.missing[i64] by {own}
+}
+impl ToAttribute for u8 {
+  to_attribute = impl ToAttribute for u8.to_attribute
+  array_to_attribute = impl ToAttribute for u8.array_to_attribute
+  to_expression = ToAttribute.to_expression[u8] by {own}
+}
+impl FromAttribute for u8 {
+  from_attribute = impl FromAttribute for u8.from_attribute
+  array_from_attribute = impl FromAttribute for u8.array_from_attribute
+  missing = FromAttribute.missing[u8] by {own}
+}
+impl ToAttribute for u16 {
+  to_attribute = impl ToAttribute for u16.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[u16] by {own}
+  to_expression = ToAttribute.to_expression[u16] by {own}
+}
+impl FromAttribute for u16 {
+  from_attribute = impl FromAttribute for u16.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[u16] by {own}
+  missing = FromAttribute.missing[u16] by {own}
+}
+impl ToAttribute for u32 {
+  to_attribute = impl ToAttribute for u32.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[u32] by {own}
+  to_expression = ToAttribute.to_expression[u32] by {own}
+}
+impl FromAttribute for u32 {
+  from_attribute = impl FromAttribute for u32.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[u32] by {own}
+  missing = FromAttribute.missing[u32] by {own}
+}
+impl ToAttribute for u64 {
+  to_attribute = impl ToAttribute for u64.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[u64] by {own}
+  to_expression = ToAttribute.to_expression[u64] by {own}
+}
+impl FromAttribute for u64 {
+  from_attribute = impl FromAttribute for u64.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[u64] by {own}
+  missing = FromAttribute.missing[u64] by {own}
+}
+impl ToAttribute for usize {
+  to_attribute = impl ToAttribute for usize.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[usize] by {own}
+  to_expression = ToAttribute.to_expression[usize] by {own}
+}
+impl FromAttribute for usize {
+  from_attribute = impl FromAttribute for usize.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[usize] by {own}
+  missing = FromAttribute.missing[usize] by {own}
+}
+impl ToAttribute for f32 {
+  to_attribute = impl ToAttribute for f32.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[f32] by {own}
+  to_expression = ToAttribute.to_expression[f32] by {own}
+}
+impl FromAttribute for f32 {
+  from_attribute = impl FromAttribute for f32.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[f32] by {own}
+  missing = FromAttribute.missing[f32] by {own}
+}
+impl ToAttribute for f64 {
+  to_attribute = impl ToAttribute for f64.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[f64] by {own}
+  to_expression = ToAttribute.to_expression[f64] by {own}
+}
+impl FromAttribute for f64 {
+  from_attribute = impl FromAttribute for f64.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[f64] by {own}
+  missing = FromAttribute.missing[f64] by {own}
+}
+impl ToAttribute for Decimal {
+  to_attribute = impl ToAttribute for Decimal.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[Decimal] by {own}
+  to_expression = ToAttribute.to_expression[Decimal] by {own}
+}
+impl FromAttribute for Decimal {
+  from_attribute = impl FromAttribute for Decimal.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[Decimal] by {own}
+  missing = FromAttribute.missing[Decimal] by {own}
+}
+impl ToAttribute for String {
+  to_attribute = impl ToAttribute for String.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[String] by {own}
+  to_expression = ToAttribute.to_expression[String] by {own}
+}
+impl FromAttribute for String {
+  from_attribute = impl FromAttribute for String.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[String] by {own}
+  missing = FromAttribute.missing[String] by {own}
+}
+impl ToAttribute for Time {
+  to_attribute = impl ToAttribute for Time.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[Time] by {own}
+  to_expression = ToAttribute.to_expression[Time] by {own}
+}
+impl FromAttribute for Time {
+  from_attribute = impl FromAttribute for Time.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[Time] by {own}
+  missing = FromAttribute.missing[Time] by {own}
+}
+impl ToAttribute for Uuid {
+  to_attribute = impl ToAttribute for Uuid.to_attribute
+  array_to_attribute = ToAttribute.array_to_attribute[Uuid] by {own}
+  to_expression = ToAttribute.to_expression[Uuid] by {own}
+}
+impl FromAttribute for Uuid {
+  from_attribute = impl FromAttribute for Uuid.from_attribute
+  array_from_attribute = FromAttribute.array_from_attribute[Uuid] by {own}
+  missing = FromAttribute.missing[Uuid] by {own}
+}
+impl ToAttribute for Option[T][T: ToAttribute] {
+  to_attribute = impl ToAttribute for Option[T].to_attribute[T] by {#0}
+  array_to_attribute = ToAttribute.array_to_attribute[Option[T]] by {own}
+  to_expression = ToAttribute.to_expression[Option[T]] by {own}
+}
+impl FromAttribute for Option[T][T: FromAttribute] {
+  from_attribute = impl FromAttribute for Option[T].from_attribute[T] by {#0}
+  array_from_attribute = FromAttribute.array_from_attribute[Option[T]] by {own}
+  missing = impl FromAttribute for Option[T].missing[T] by {#0}
+}
+impl ToAttribute for Array[T][T: ToAttribute] {
+  to_attribute = impl ToAttribute for Array[T].to_attribute[T] by {#0}
+  array_to_attribute = ToAttribute.array_to_attribute[Array[T]] by {own}
+  to_expression = ToAttribute.to_expression[Array[T]] by {own}
+}
+impl FromAttribute for Array[T][T: FromAttribute] {
+  from_attribute = impl FromAttribute for Array[T].from_attribute[T] by {#0}
+  array_from_attribute = FromAttribute.array_from_attribute[Array[T]] by {own}
+  missing = FromAttribute.missing[Array[T]] by {own}
+}
+impl ToAttribute for Set[T][T: ToAttribute] {
+  to_attribute = impl ToAttribute for Set[T].to_attribute[T] by {#0}
+  array_to_attribute = ToAttribute.array_to_attribute[Set[T]] by {own}
+  to_expression = ToAttribute.to_expression[Set[T]] by {own}
+}
+impl FromAttribute for Set[T][T: FromAttribute + Ord] {
+  from_attribute = impl FromAttribute for Set[T].from_attribute[T] by {#0, #1}
+  array_from_attribute = FromAttribute.array_from_attribute[Set[T]] by {own}
+  missing = impl FromAttribute for Set[T].missing[T] by {#0, #1}
+}
+impl ToAttribute for Map[String,T][T: ToAttribute] {
+  to_attribute = impl ToAttribute for Map[String,T].to_attribute[T] by {#0}
+  array_to_attribute = ToAttribute.array_to_attribute[Map[String, T]] by {own}
+  to_expression = ToAttribute.to_expression[Map[String, T]] by {own}
+}
+impl FromAttribute for Map[String,T][T: FromAttribute] {
+  from_attribute = impl FromAttribute for Map[String,T].from_attribute[T] by {#0}
+  array_from_attribute = FromAttribute.array_from_attribute[Map[String, T]] by {own}
+  missing = FromAttribute.missing[Map[String, T]] by {own}
+}
+impl Eq for Write {
+  eq = impl Eq for Write.eq
+}
+impl Debug for Write {
+  debug = impl Debug for Write.debug
+}
+impl Eq for Action {
+  eq = impl Eq for Action.eq
+}
+impl Debug for Action {
+  debug = impl Debug for Action.debug
+}
+impl Eq for Search {
+  eq = impl Eq for Search.eq
+}
+impl Debug for Search {
+  debug = impl Debug for Search.debug
+}
+impl Eq for KeyType {
+  eq = impl Eq for KeyType.eq
+}
+impl Debug for KeyType {
+  debug = impl Debug for KeyType.debug
+}
+impl Eq for KeyShape {
+  eq = impl Eq for KeyShape.eq
+}
+impl Debug for KeyShape {
+  debug = impl Debug for KeyShape.debug
+}
+impl Eq for Table {
+  eq = impl Eq for Table.eq
+}
+impl Debug for Table {
+  debug = impl Debug for Table.debug
+}
+impl Eq for Request {
+  eq = impl Eq for Request.eq
+}
+impl Debug for Request {
+  debug = impl Debug for Request.debug
+}
+impl Eq for Answer {
+  eq = impl Eq for Answer.eq
+}
+impl Debug for Answer {
+  debug = impl Debug for Answer.debug
+}
+impl Eq for DynamoError {
+  eq = impl Eq for DynamoError.eq
+}
+impl Debug for DynamoError {
+  debug = impl Debug for DynamoError.debug
+}
+impl Display for DynamoError {
+  display = impl Display for DynamoError.display
+}
+impl Eq for Page[T][T: Eq] {
+  eq = impl Eq for Page[T].eq[T] by {#0}
+}
+impl Debug for Page[T][T: Debug] {
+  debug = impl Debug for Page[T].debug[T] by {#0}
+}
+impl Eq for Again {
+  eq = impl Eq for Again.eq
 }
 impl Eq for EnvError {
   eq = impl Eq for EnvError.eq
