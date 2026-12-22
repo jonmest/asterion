@@ -27,7 +27,7 @@
 ## 4. Generics & Type Inference
 - **[TYP-14]** Parametric polymorphism uses square brackets (`fn swap[A, B](pair: (A, B)) -> (B, A)`).
 - **[TYP-15]** Type inference is bidirectional Hindley-Milner: local `let` bindings, closures, and expressions are inferred without annotations.
-- **[TYP-41]** A local `let` binding SHALL NOT be generic: a closure such as `fn(x) x` gets one concrete type from its uses. If a type cannot be determined, the compiler asks for an annotation, at the parameter if it is the type of a parameter of a closure. In a call, closures are checked after all other arguments, so `items.map(fn(item) item.price)` knows the type of `item`.
+- **[TYP-41]** A local `let` binding SHALL NOT be generic: a closure such as `fn(x) x` gets one concrete type from its uses. If a type cannot be determined, the compiler asks for an annotation, at the parameter if it is the type of a parameter of a closure. The type of a failure is never missing: if a function takes one that can fail with `X`, as `ask[T, X](body: fn() -> T does Fail[X]) -> Result[T, Problem[X]]` does, and nothing decides `X`, it is `Never`, because the function that it gets does not fail. In a call, closures are checked after all other arguments, so `items.map(fn(item) item.price)` knows the type of `item`.
   - **Later code counts:** Code can use a field, a function, an element, or a call of a value whose type only the code after it says, in the same function:
     ```ml
     let mut oldest = None

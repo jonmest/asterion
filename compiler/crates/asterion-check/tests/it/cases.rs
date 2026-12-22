@@ -95,13 +95,9 @@ fn a() -> String { guard(fn() 1) }
 fn attempt[T, X](f: fn() -> T does Fail[X]) -> Result[T, X] { try f() }
 fn a() -> Unit { let _ = attempt(fn() 1) }
 ";
-    let problems = Project::new(also_in_result).problems();
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(
-        problems
-            .iter()
-            .all(|problem| problem.contains("`X` of `attempt`")),
-        "{problems:?}"
+    assert_eq!(
+        Project::new(also_in_result).problems(),
+        Vec::<String>::new()
     );
 }
 

@@ -274,7 +274,8 @@ impl<'program> Checker<'program, '_> {
         let variables = signature.generics.iter().enumerate();
         let variables = variables.map(|(position, generic)| {
             let name = generic.name;
-            let origin = parameters::origin(signature, ParamId::new(position), name, of);
+            let origin =
+                parameters::origin(signature, ParamId::new(position), name, of, &self.context);
             let kind = if parameters::is_row_in(signature, ParamId::new(position), &self.context) {
                 VariableKind::Row
             } else {

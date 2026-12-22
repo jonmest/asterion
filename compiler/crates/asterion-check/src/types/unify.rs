@@ -50,9 +50,9 @@ pub(crate) enum Origin {
     Effects,
     /// The type parameter `name` of `of`, where `of` is used.
     Generic { name: Symbol, of: Symbol },
-    /// A type parameter that only names the type of an effect of a function parameter. It is
-    /// `Never` if the function that is passed does not have that effect (EFF-09).
-    OnlyInEffects { name: Symbol, of: Symbol },
+    /// A type parameter that names the type of an effect of a function parameter. It is `Never`
+    /// if the function that is passed does not have that effect (EFF-09, TYP-41).
+    OfEffect { name: Symbol, of: Symbol },
 }
 
 /// A variable whose type was never found out.
@@ -236,8 +236,10 @@ impl Unifier {
         match pair {
             (Ty::Variable(variable), Ty::Variable(other)) => {
                 let kinds = (self.variables[variable].kind, self.variables[other].kind);
-                // The stricter one stays.
-                if matches!(kinds, (VariableKind::Any, _) | (_, VariableKind::Float)) {
+                // One that is `Never` if nothing decides it stays, and otherwise the stricter one.
+                let stays = kinds == (VariableKind::Any, VariableKind::Any)
+                    && self.variables[variable].origin.is_never_by_default();
+                if !stays && matches!(kinds, (VariableKind::Any, _) | (_, VariableKind::Float)) {
                     self.bind(variable, right);
                 } else {
                     self.bind(other, left);
@@ -383,7 +385,7 @@ impl Unifier {
 
     /// Gives numbers their usual types (LEX-13), holes the type `Never`, because code never gets
     /// past them, and functions no more effects than they were found to have. A type that only an
-    /// effect that is not there names is `Never` too, because no value of it is made (EFF-09).
+    /// effect that is not there names is `Never` too, because no value of it is made (EFF-09, TYP-41).
     pub(crate) fn use_defaults(&mut self) {
         let unknown: Vec<_> = self.unknown().collect();
         for Unknown { id, origin, .. } in unknown {
@@ -408,6 +410,14 @@ impl Unifier {
                 // This stays when an attempt around it is undone.
                 self.variables[variable].binding = Some(unit);
             }
+        }
+    }
+
+    /// Why there is a variable, if `ty` is one that does not stand for anything yet.
+    pub(crate) fn origin(&self, ty: TyId) -> Option<Origin> {
+        match self.get(ty) {
+            Ty::Variable(variable) => Some(self.variables[*variable].origin),
+            _ => None,
         }
     }
 

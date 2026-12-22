@@ -33,3 +33,9 @@ fn b() -> i32 does Fail { 1 }
 fn c() -> i32 does Fail[i32, i32] { 1 }
 type Job[E] = { run: fn() -> Unit does E }
 fn d(job: Job[Fail[i32]]) -> Unit {}
+----
+fn again[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E {
+  match try body() { Ok(value) => value, Err(_) => body() }
+}
+fn a() -> i32 { again { 4 } }
+fn b() -> i32 does Fail[String] { again { Fail.raise("no") } }

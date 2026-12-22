@@ -64,3 +64,10 @@ fn d(job: Job[Fail[i32]]) -> Unit {}
 => main:1 error[EFF-38] `E`: this type parameter stands for effects, so it cannot be a type
 => main:2 error[EFF-02] `Fail`: `Fail` needs the type of the error, as in `Fail[String]`
 => main:3 error[EFF-02] `Fail[i32, i32]`: `Fail` needs the type of the error, as in `Fail[String]`
+
+fn again[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E {
+  match try body() { Ok(value) => value, Err(_) => body() }
+}
+fn a() -> i32 { again { 4 } }
+fn b() -> i32 does Fail[String] { again { Fail.raise("no") } }
+=> main:4 error[EFF-06] `again { 4 }`: `again` passes on a failure, but the code that it gets here cannot fail (do the same without `again`, or give it code that can fail)

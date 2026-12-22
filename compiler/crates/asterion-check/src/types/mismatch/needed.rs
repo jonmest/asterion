@@ -215,7 +215,7 @@ impl Checker<'_, '_> {
             | Origin::Element
             | Origin::Effects
             | Origin::Hole
-            | Origin::OnlyInEffects { .. } => "the type of this is not known here".to_owned(),
+            | Origin::OfEffect { .. } => "the type of this is not known here".to_owned(),
         };
         let report = Report::new(SpecRule::TYP_41, place, what);
         if unknown.origin == Origin::Parameter {

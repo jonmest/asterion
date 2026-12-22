@@ -2,7 +2,7 @@
 
 use asterion_diag::Report;
 use asterion_resolve::{ExprId, Primitive};
-use asterion_span::{ItemId, NodeId};
+use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
@@ -11,7 +11,7 @@ use crate::code::effects::scopes::{Performed, Scope};
 use crate::found::TypeAt;
 use crate::types::mismatch::Want;
 use crate::types::ty::{Row, Ty, TyId};
-use crate::types::unify::VariableKind;
+use crate::types::unify::{Origin, VariableKind};
 
 impl Checker<'_, '_> {
     /// `{Fail[X]}`
@@ -175,5 +175,29 @@ impl Checker<'_, '_> {
             }
         };
         self.fail(SpecRule::EFF_18, node, message)
+    }
+}
+impl Checker<'_, '_> {
+    /// Whether an effect is a failure that nothing makes, as that of a function which passes on
+    /// the failures of another one, and gets one without any (TYP-41).
+    pub(crate) fn never_happens(&self, effect: TyId) -> bool {
+        let Some(error) = self.error_of(effect) else {
+            return false;
+        };
+        let origin = self.unifier.origin(error);
+        origin.is_some_and(Origin::is_never_by_default) || self.unifier.is(error, Primitive::Never)
+    }
+
+    /// Reports the call of a function that passes on failures with a function that has none.
+    pub(crate) fn report_nothing_to_pass_on(&mut self, name: Option<Symbol>, node: NodeId) {
+        let name = name.map_or_else(
+            || "this".to_owned(),
+            |name| format!("`{}`", self.text(name)),
+        );
+        let message =
+            format!("{name} passes on a failure, but the code that it gets here cannot fail");
+        let note = format!("do the same without {name}, or give it code that can fail");
+        let report = Report::new(SpecRule::EFF_06, self.place(node), message);
+        self.report(report.note(note));
     }
 }

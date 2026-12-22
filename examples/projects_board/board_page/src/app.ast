@@ -40,7 +40,7 @@ fn board_page() -> Unit does View {
       Loaded(Some(name)) => {
         intent.line("Signed in as ${name}")
         button("Sign out", kind: Plain) {
-          let _: Result[Unit, Problem[Never]] = ask(Board.exchange) { Board.sign_out() }
+          let _ = ask(Board.exchange) { Board.sign_out() }
           me.reload()
         }
         add_form()
@@ -96,7 +96,7 @@ fn add_form() -> Unit does View {
       match try board_api.title(title.now()) {
         Err(reason) => problem.set(Some(reason))
         Ok(checked) => {
-          let added: Result[Project, Problem[Never]] = ask(Board.exchange) { Board.add(checked) }
+          let added = ask(Board.exchange) { Board.add(checked) }
           if added.is_ok() { title.set("") }
           problem.set(added.err().map(described))
         }

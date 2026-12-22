@@ -1,6 +1,6 @@
 //! Tests of the rules of the board, with the calls that a page sends and what is stored in memory.
 
-import board_api with Board, Name, Password, Project, Title
+import board_api with Board, Name, Password, Title
 import std/async with Async
 import std/clock with Clock, from_unix_millis
 import std/crypto with Key
@@ -81,8 +81,7 @@ test "an account is made once, and only its password signs in" {
     let made = called("", Board.exchange(sign_up, fn(result) result))
     assert(made.result == Ok(()) && made.cookie.starts_with("__Host-session="))
     let me = called(made.cookie, Board.exchange(fn() Board.me(), fn(result) result))
-    let who: Result[Option[String], Problem[Never]] = me.result
-    assert(who == Ok(Some("Ada")))
+    assert(me.result == Ok(Some("Ada")))
     assert(called("", Board.exchange(sign_up, fn(result) result)).result == Err(Failed(NameTaken)))
     let enter = fn(name_text: String, secret: String) {
       let sign_in = fn() Board.sign_in(name(name_text), password(secret))
@@ -100,8 +99,8 @@ test "an account is made once, and only its password signs in" {
 test "the projects are for those who are signed in" {
   board {
     let add = Board.exchange(fn() Board.add(title("Tea")), fn(result) result)
-    let denied: Result[Project, Problem[Never]] = called("__Host-session=guess", add).result
-    assert(denied == Err(OnTheWay(Denied("Sign in first."))))
+    let denied = called("__Host-session=guess", add)
+    assert(denied.result == Err(OnTheWay(Denied("Sign in first."))))
     let sign_up = fn() Board.sign_up(name("Ada"), password("correct horse"))
     let ada = called("", Board.exchange(sign_up, fn(result) result)).cookie
     assert(called(ada, add).result.map(fn(project) project.owner) == Ok("Ada"))

@@ -324,6 +324,10 @@ impl Checker<'_, '_> {
     }
 
     pub(crate) fn report_missing_effect(&mut self, effect: TyId, need: &Need) {
+        if self.never_happens(effect) {
+            self.report_nothing_to_pass_on(need.performed.name, need.performed.node);
+            return;
+        }
         let text = self.writer().text(effect);
         let can = self.can(effect, need.performed.name);
         let handle = if self.error_of(effect).is_some() {
