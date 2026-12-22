@@ -1,7 +1,7 @@
 //! What compiled code calls for cryptography (PRG-30, PRG-36).
 
 use asterion_runtime_io::machine::crypto;
-use asterion_runtime_io::reactor;
+use asterion_runtime_io::reactor::{self, Waited};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::text;
@@ -95,7 +95,14 @@ pub(crate) extern "C" fn ast_crypto_slow_key(
             status: 0,
         };
     };
-    let waited = reactor::wait_blocking(move || crypto::derive(&work));
+    let place = match reactor::wait(crypto::place()) {
+        Waited::Done(place) => place,
+        Waited::Stopped(stop) => return stop,
+    };
+    let waited = reactor::wait_blocking(move || {
+        let _place = place;
+        crypto::derive(&work)
+    });
     results::answer(waited, |key| {
         crypto::secret_option(key.as_ref().map(|key| key.as_slice()))
     })

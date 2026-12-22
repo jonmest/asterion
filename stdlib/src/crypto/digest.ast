@@ -108,7 +108,8 @@ pub fn hex(bytes: local Array[u8]) -> String {
   let digits = "0123456789abcdef".chars()
   let mut text: Array[Char] = []
   for byte in bytes {
-    text = text.push(digits[(byte / 16).to_usize()]).push(digits[(byte % 16).to_usize()])
+    text = text.push(digits[(byte / 16).to_usize()])
+    text = text.push(digits[(byte % 16).to_usize()])
   }
   String.from_chars(text)
 }

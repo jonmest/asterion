@@ -38,3 +38,11 @@ test "bytes are the same only if every one is" {
   assert(crypto.is_same([1, 2, 3], [1, 2, 3]) && crypto.is_same([], []))
   assert(!crypto.is_same([1, 2, 3], [1, 2, 4]) && !crypto.is_same([1, 2, 3], [1, 2]))
 }
+
+test "a large array becomes text and comes back" {
+  // With a copy for each character, this would take many minutes.
+  let bytes = "0123456789abcdef".repeat(20000).to_bytes()
+  assert(crypto.from_hex(crypto.hex(bytes)) == Some(bytes))
+  assert(crypto.from_base64(crypto.base64(bytes)) == Some(bytes))
+  assert(crypto.from_base64_url(crypto.base64_url(bytes)) == Some(bytes))
+}

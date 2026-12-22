@@ -824,16 +824,50 @@ fn main() -> Unit does Random, Console {
 }
 ```
 
-A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well. `std/crypto/password` keeps passwords: `hash`, `matches`, and `needs_new`, which says when to make a hash again.
+A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well.
 
-`std/crypto/token` makes the signed tokens (JWT) that many services send to each other, and checks them. The key says the algorithm, never the token, and `rules` asks for an issuer, an audience, and an end:
+`std/crypto/password` keeps passwords. `matches` takes what the store has for a name, also `None`, and then takes as long as for a wrong password, so that nobody can find out from the time which names exist. After a right one, `needs_new` says whether to keep a new hash, because the old one has less work than new ones have:
 
 ```ml
-import std/clock with Clock
-import std/crypto/token with CheckingKey, TokenError
+import std/async with Async
+import std/crypto/password
+import std/random with Random
+
+effect Accounts {
+  fn hash_of(name: String) -> Option[String]
+  fn keep(name: String, hash: String) -> Unit
+}
+
+fn sign_in(name: String, secret: String) -> Bool does Accounts, Random, Async {
+  let stored = Accounts.hash_of(name)
+  if !password.matches(secret, stored) { return false }
+  if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
+    Accounts.keep(name, password.hash(secret))
+  }
+  true
+}
+```
+
+`std/crypto/token` makes the signed tokens (JWT) that many services send to each other, and checks them. The key says the algorithm, never the token, and it belongs to one issuer, so a list with the keys of several issuers is safe. `rules` asks for an audience and an end:
+
+```ml
+import std/clock with Clock, Duration
+import std/crypto/keys
+import std/crypto/token with CheckingKey, SigningKey, TokenError
+import std/random with Random
+
+fn made(name: String, key: SigningKey) -> String does Clock, Random {
+  let claims = token.claims(name, Clock.now().plus(Duration.seconds(600)))
+  token.sign({ claims with issuer: Some("accounts"), audience: ["board"] }, key)
+}
+
+fn key_of_accounts(pem: String) -> Option[CheckingKey] {
+  keys.public_from_pem(pem).and_then(fn(key) token.checking_key(key, issuer: "accounts"))
+}
 
 fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
-  token.check(text, [key], token.rules(issuer: "accounts", audience: "board")).subject
+  let rules = { token.rules(audience: "board") with leeway: Duration.seconds(60) }
+  token.check(text, [key], rules).subject
 }
 ```
 

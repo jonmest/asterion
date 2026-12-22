@@ -1,14 +1,15 @@
 //! Keys that are made of passwords, slowly (PRG-30).
 
 use std::num::NonZeroU32;
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::OnceLock;
 use std::thread;
 
 use argon2::{Algorithm, Argon2, Block, Params, Version};
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{arrays, bytes, text};
 use ring::pbkdf2;
-use zeroize::Zeroizing;
+use tokio::sync::{Semaphore, SemaphorePermit};
+use zeroize::{Zeroize, Zeroizing};
 
 use super::secrets::secret;
 
@@ -66,48 +67,33 @@ pub fn derive(work: &Work) -> Option<Zeroizing<Vec<u8>>> {
             pbkdf2::derive(*algorithm, *rounds, &work.salt, &work.password, &mut key);
         }
         Function::Argon2id(params) => {
-            let _place = Place::take();
             let mut memory: Vec<Block> = Vec::new();
             if memory.try_reserve_exact(params.block_count()).is_err() {
                 failure::panic("there is no memory left to make the key of a password");
             }
             memory.resize(params.block_count(), Block::default());
-            Argon2::new(Algorithm::Argon2id, Version::V0x13, params.clone())
-                .hash_password_into_with_memory(&work.password, &work.salt, &mut key, &mut memory)
-                .ok()?;
+            let made = Argon2::new(Algorithm::Argon2id, Version::V0x13, params.clone())
+                .hash_password_into_with_memory(&work.password, &work.salt, &mut key, &mut memory);
+            // The last block gives the key.
+            memory.zeroize();
+            made.ok()?;
         }
     }
     Some(key)
 }
 
-/// How many keys of Argon2 are being made. Each needs much memory, so that many people who sign in
-/// at once would need all of it: only as many are made at once as there are processors.
-static BUSY: Mutex<usize> = Mutex::new(0);
+/// The right to make a key, which ends when this is dropped.
+pub type Place = SemaphorePermit<'static>;
 
-/// Says that a key is made, so that another one can start.
-static FREE: Condvar = Condvar::new();
-
-/// The right to make a key of Argon2.
-struct Place;
-
-impl Place {
-    /// Waits until there is a place.
-    fn take() -> Place {
-        let places = thread::available_parallelism().map_or(1, usize::from);
-        let busy = BUSY.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut busy = FREE
-            .wait_while(busy, |busy| *busy >= places)
-            .unwrap_or_else(PoisonError::into_inner);
-        *busy += 1;
-        Place
-    }
-}
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        *BUSY.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
-        FREE.notify_one();
-    }
+/// Waits for the right to make a key. Making one keeps a processor busy, and one of Argon2 needs much
+/// memory, so only as many are made at once as there are processors. A caller waits for this in its
+/// task and takes it along into the work: so a task that is cancelled leaves the queue, and waiting
+/// keys need no threads, which files need as well.
+pub async fn place() -> Option<Place> {
+    static PLACES: OnceLock<Semaphore> = OnceLock::new();
+    let processors = || thread::available_parallelism().map_or(1, usize::from);
+    let places = PLACES.get_or_init(|| Semaphore::new(processors()));
+    places.acquire().await.ok()
 }
 
 #[cfg(test)]

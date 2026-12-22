@@ -67,19 +67,18 @@ fn sign_in(
   let now_ms = Clock.now().unix_millis()
   if !store.may_try(Store.now().value, name, now_ms) { Fail.raise(WrongPassword) }
   let account = Store.now().value.accounts.find(fn(account) account.name == name)
-  let fits = match account {
-    Some(account) => password.matches(secret, account.password)
-    None => {
-      // An unknown name takes as long as a wrong password, so that the time does not tell them apart.
-      let _ = password.hash(secret)
-      false
-    }
-  }
-  if !fits {
+  let stored = account.map(fn(account) account.password)
+  // An unknown name, which has `None`, takes as long as a wrong password.
+  if !password.matches(secret, stored) {
     Store.change(fn(stored) (store.failed_try(stored, name, now_ms), ()))
     Fail.raise(WrongPassword)
   }
   Store.change(fn(stored) (store.successful_try(stored, name), ()))
+  // A hash with less work than new ones have is made again while the password is there.
+  if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
+    let renewed = Account { name, password: password.hash(secret) }
+    Store.change(fn(stored) (store.with_new_hash(stored, renewed), ()))
+  }
   enter(name)
 }
 
