@@ -204,6 +204,7 @@ From an operation of an effect, "go to implementation" leads to the clauses that
 | VS Code | The extension in [`editors/vscode`](../editors/vscode) |
 | Neovim | The lines below. `grn` renames, `gra` shows the fixes, `grr` the uses, and `gri` the clauses |
 | Helix | The lines below in `languages.toml`. `space r` renames, and `space a` shows the fixes |
+| Zed | Nothing yet: Zed knows a new language only through an extension, and there is none for Asterion |
 
 ```lua
 -- ~/.config/nvim/init.lua
