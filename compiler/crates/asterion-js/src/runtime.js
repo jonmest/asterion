@@ -3737,6 +3737,42 @@ const $ = (() => {
     }
   };
 
+  // Says after a sixth of the time limit that a test still runs, and after all of it that the test
+  // failed (MOD-22). A test that calculates for ever never lets this thread do anything else, so
+  // another one looks at the time, and then ends Node, because nothing else stops the test. Gives
+  // the function that says which test starts.
+  const watchTests = (names) => {
+    const threads = globalThis.process?.getBuiltinModule?.("node:worker_threads");
+    if (threads === undefined) return () => {};
+    const running = new Int32Array(new SharedArrayBuffer(4)).fill(-1);
+    const seconds = Number(process.env.ASTERION_TEST_LIMIT ?? 60);
+    const watching = ({ running, names, seconds, failed }) => {
+      const { writeSync } = require("node:fs");
+      while (true) {
+        const test = Atomics.load(running, 0);
+        const isOver = (time) => Atomics.wait(running, 0, test, time * 1000) === "timed-out";
+        if (test < 0) {
+          Atomics.wait(running, 0, test);
+        } else if (isOver(seconds / 6)) {
+          const name = names[test];
+          writeSync(2, `still running: ${name} (${Math.floor(seconds / 6)}s)\n`);
+          if (!isOver((seconds * 5) / 6)) continue;
+          const time = `${seconds} second${seconds === 1 ? "" : "s"}`;
+          const why = `it did not end within ${time}, and the tests after it did not run`;
+          writeSync(1, `${failed} ${name} (${seconds.toFixed(1)}s): ${why}\n`);
+          process.kill(process.pid, "SIGTERM");
+        }
+      }
+    };
+    const data = { running, names, seconds, failed: painted("1;31", "failed") };
+    const code = `(${watching})(require("node:worker_threads").workerData)`;
+    new threads.Worker(code, { eval: true, execArgv: [], workerData: data }).unref();
+    return (test) => {
+      Atomics.store(running, 0, test);
+      Atomics.notify(running, 0);
+    };
+  };
+
   // Colors for the result of a test, if `asterion` asks for them: blue for what only the left value
   // has and orange for the right one, as in the messages of the compiler.
   const hasColors = globalThis.process?.env?.ASTERION_COLORS !== undefined;
@@ -3762,9 +3798,11 @@ const $ = (() => {
         setExitCode(101);
         return;
       }
+      const starts = watchTests(tests.map(({ name }) => name));
       watchTimers();
       let passed = 0;
-      for (const { name, effects = [], run } of tests) {
+      for (const [test, { name, effects = [], run }] of tests.entries()) {
+        starts(test);
         const start = performance.now();
         let found = problem((fail) => run(Object.fromEntries(effects.map((key) => [key, fail]))));
         reportLate = (late) => {

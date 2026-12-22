@@ -81,8 +81,9 @@ time.
    runner, on a thread with a guarded stack.
 5. A normal end returns the program's exit code. A failure is printed. If object checking is on,
    live objects at the end are reported and the exit code is failure.
-6. `tests.rs` runs each test in a child process, so a panic or a failed check ends only that
-   test. Output matches the JavaScript test runner.
+6. `tests.rs` runs each test in a child process (`tests/running.rs`), so a panic or a failed check
+   ends only that test, and a thread of the child ends it when its time is up. Output matches the
+   JavaScript test runner.
 
 ## Where to change what
 

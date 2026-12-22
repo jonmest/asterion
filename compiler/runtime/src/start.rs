@@ -47,12 +47,13 @@ pub(crate) fn run() -> ! {
 
 fn run_image(image: &Image) -> i32 {
     stack::guard_this_thread();
-    threads::enter();
     let header = image.header;
-    Image::call(image.address(header.start));
     if header.main == 0 {
+        Image::call(image.address(header.start));
         return tests::run(image);
     }
+    threads::enter();
+    Image::call(image.address(header.start));
     let ended = Image::call(image.address(header.main));
     // Connections that the client kept for later requests end with `main`.
     asterion_runtime_http::close_connections();

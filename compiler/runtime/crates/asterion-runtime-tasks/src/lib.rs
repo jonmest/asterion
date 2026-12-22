@@ -44,7 +44,7 @@ pub use outside::{Parked, Work, cancel_task, park};
 pub use running::{in_task, running_task};
 pub use scheduler::tokio;
 pub use scopes::time_left;
-pub use seen::{Does, Seen, all as all_tasks, count as count_tasks};
+pub use seen::{Does, Seen, all as all_tasks, all_in_test, count as count_tasks};
 pub use stopping::{
     Request, after_writing, ask, asked, calculates, main_ended, main_must_stop, stop_main,
     stop_main_here,
