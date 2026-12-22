@@ -63,7 +63,7 @@ fn a_module_that_a_target_does_not_have_is_an_error_at_its_import() {
 // [PKG-03]
 #[test]
 fn an_effect_that_a_target_does_not_have_is_an_error_wherever_it_is_named() {
-    let imported = "import std/http with HttpServer, Http, Request\n\n\
+    let imported = "import std/http with HttpServer\n\n\
                     pub fn stop(server: http.Server) -> Unit does HttpServer { HttpServer.stop(server) }\n";
     let qualified = "import std/http\n\n\
                      pub fn stop(server: http.Server) -> Unit does http.HttpServer {\n  \
@@ -148,7 +148,7 @@ fn a_dependency_has_every_target_of_the_module_that_imports_it() {
 fn an_api_with_derived_calls_works_everywhere() {
     let api = "import std/remote with Api\n\n\
                pub effect Notes {\n  fn count() -> i32\n} deriving (Remote)\n\n\
-               pub fn api() -> Api { remote.api(\"/api\") }\n";
+               pub fn api() -> Api { Api { path: \"/api/notes\", version: \"1\" } }\n";
     let found = problems(package(&[Native, Browser], &[], &[("lib", api)]));
     assert_eq!(found, [""; 0]);
 }
