@@ -1,5 +1,6 @@
 import std/clock with Time
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
+import std/date with Date, DateError, DateTime, TimeOfDay
 import std/decimal with Decimal
 import std/json with Json
 import std/sqlite
@@ -29,7 +30,7 @@ fn titles() -> Array[String] does Database, Fail[DatabaseError] {
 }
 
 /// Runs `body` with a new database in memory that has the tables.
-fn with_notes[T](body: fn() -> T does (Database, Fail[DatabaseError])) -> T {
+fn with_notes[T, E](body: fn() -> T does (Database, Fail[DatabaseError], E)) -> T does E {
   let ended = sqlite.in_memory {
     try {
       let _ = database.migrate(tables())
@@ -112,6 +113,25 @@ test "a value of each type comes back as it was" {
   assert(read == it)
   let now: Time = with_notes { database.value(sql"select current_timestamp") }
   assert(now.year() >= 2026)
+}
+
+test "days and times of day are text, and are read from what SQLite calculates" {
+  let read: Result[(), DateError] = try with_notes {
+    let day = date.of(2024, 2, 29)
+    let hour = date.time(9, 30, 0)
+    let both = DateTime { date: day, time: hour }
+    let written: String = database.value(sql"select ${day} || '|' || ${hour} || '|' || ${both}")
+    assert(written == "2024-02-29|09:30:00.000|2024-02-29 09:30:00.000")
+    let next: Date = database.value(sql"select date(${day}, '+1 day')")
+    assert(next == date.of(2024, 3, 1))
+    let later: TimeOfDay = database.value(sql"select time(${hour}, '+1 hour')")
+    assert(later == date.time(10, 30, 0))
+    let after: DateTime = database.value(sql"select datetime(${day}, '+90 minutes')")
+    assert("${after}" == "2024-02-29T01:30:00")
+    let wrong: Result[Date, DatabaseError] = try database.value(sql"select 'soon'")
+    assert(wrong.is_err())
+  }
+  assert(read == Ok(()))
 }
 
 test "a column that does not fit is a failure with its name and the types" {

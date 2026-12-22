@@ -32,6 +32,17 @@ pub enum Value {
     Items(Vec<Value>),
     /// A value of a type that is not read.
     Unread,
+    /// The days since the start of 1970 of a `date`.
+    Day(i64),
+    /// The milliseconds since midnight of a `time`.
+    Hours(i64),
+    /// The day and the milliseconds since midnight of a `timestamp`.
+    Shown {
+        /// The days since the start of 1970.
+        day: i64,
+        /// The milliseconds since midnight.
+        millis: i64,
+    },
 }
 
 /// The name of a column and the name of its type.
@@ -115,7 +126,7 @@ impl Value {
     #[must_use]
     pub fn from_object(object: u64) -> Value {
         let tag = tag(object);
-        if tag == 0 || tag > 10 {
+        if tag == 0 || tag == 11 {
             return if tag == 0 { Value::Null } else { Value::Unread };
         }
         let field = objects::field(object, 0);
@@ -129,6 +140,12 @@ impl Value {
             7 => Value::Id(text::string(field)),
             8 => Value::Document(text::string(field)),
             9 => Value::Bytes(bytes::to_vec(field)),
+            12 => Value::Day(field.cast_signed()),
+            13 => Value::Hours(field.cast_signed()),
+            14 => Value::Shown {
+                day: field.cast_signed(),
+                millis: objects::field(object, 1).cast_signed(),
+            },
             _ => Value::Items(
                 elements(field)
                     .into_iter()
@@ -157,6 +174,12 @@ impl Value {
                 values::fields(10, &[values::object_array(&made)], 1)
             }
             Value::Unread => values::fields(11, &[], 0),
+            Value::Day(day) => values::fields(12, &[day.cast_unsigned()], 0),
+            Value::Hours(millis) => values::fields(13, &[millis.cast_unsigned()], 0),
+            Value::Shown { day, millis } => {
+                let fields = [day.cast_unsigned(), millis.cast_unsigned()];
+                values::fields(14, &fields, 0)
+            }
         }
     }
 }
@@ -211,6 +234,9 @@ mod tests {
             Value::Document("{}".into()),
             Value::Bytes(vec![0, 255]),
             Value::Unread,
+            Value::Day(-1),
+            Value::Hours(1),
+            Value::Shown { day: -2, millis: 3 },
         ];
         let value = Value::Items(all);
         let object = value.object();

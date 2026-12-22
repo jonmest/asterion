@@ -5,7 +5,8 @@ import std/async with Async
 import std/clock with Clock, Duration, Time
 import std/console with StandardError
 import std/database with Column, Database, DatabaseError, Query, Rows
-import std/env with Env, EnvError
+import std/env with Env
+import std/files with Files
 import std/http with Http, HttpError, HttpServer, Request, Response
 import std/json with DecodeError
 import std/log with Entry, Log
@@ -17,6 +18,7 @@ import std/redis with Redis, RedisError
 import std/redis/memory
 import std/trace with Trace
 
+import config
 import orders with NewOrder, Order, OrderError
 import sessions with Visitor
 import tables
@@ -113,29 +115,31 @@ fn find(id: i64) -> Response does Database, Redis, Fail[DatabaseError], Fail[Red
   }
 }
 
-/// Sends the traces to the address in `TRACES_URL`, if there is one.
+/// Sends the traces to `url`, if there is one.
 fn traced[T, E](
+  url: Option[String],
   body: fn() -> T does (Trace, Async, E),
-) -> T does Env, Http, Async, Clock, Random, Log, E {
-  match try Env.var("TRACES_URL") {
-    Ok(url) => trace.sent_to(url, "orders", body)
-    Err(_) => trace.ignored(body)
+) -> T does Http, Async, Clock, Random, Log, E {
+  match url {
+    Some(url) => trace.sent_to(url, "orders", body)
+    None => trace.ignored(body)
   }
 }
 
 fn main() -> Unit
-  does Env, Console, StandardError, Clock, Random, Postgres, Net, Http, HttpServer, Async,
-    Fail[EnvError], Fail[DatabaseError], Fail[RedisError], Fail[HttpError] {
+  does Env, Files, Console, StandardError, Clock, Random, Postgres, Net, Http, HttpServer, Async,
+    Fail[String], Fail[DatabaseError], Fail[RedisError], Fail[HttpError] {
+  let config = config.load()
   with log.to_standard_error(Info, ByTerminal)
   with metrics.in_memory
-  with traced
-  with postgres.connect(Env.var("DATABASE_URL"))
-  with redis.connect(Env.var("REDIS_URL"))
+  with traced(config.traces_url)
+  with postgres.connect(config.database_url.reveal())
+  with redis.connect(config.redis_url.reveal())
   for name in database.migrate(tables.migrations()) {
     Console.print_line("applied `${name}`")
   }
-  Console.print_line("the service is at http://127.0.0.1:8084")
-  http.serve("127.0.0.1:8084", serve)
+  Console.print_line("the service is at http://${config.address}")
+  http.serve(config.address, serve)
 }
 
 /// Answers as a database would that has 10 of each item and no order.

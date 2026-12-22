@@ -17,6 +17,10 @@ pub enum BuiltIn {
     QuoteCharacter,
     /// A value of `Json` of `std/json` as text without spaces, written into one buffer (TYP-26).
     JsonText,
+    /// Whether the database of time zones has a name (PRG-58).
+    ZoneIsKnown,
+    /// The seconds that a time zone is ahead of UTC at a moment, as an `i64` (PRG-58).
+    ZoneOffset,
     /// Digests, keys, signatures, and hiding bytes.
     Crypto(CryptoOperation),
     /// A function of `std/regex` (PRG-51).
@@ -181,6 +185,8 @@ impl BuiltIn {
             Self::Quote,
             Self::QuoteCharacter,
             Self::JsonText,
+            Self::ZoneIsKnown,
+            Self::ZoneOffset,
             Self::CharCode,
             Self::CharFromCode,
             Self::ByteLength,
@@ -232,6 +238,8 @@ impl BuiltIn {
             Self::Quote => "quote".to_owned(),
             Self::QuoteCharacter => "quote_character".to_owned(),
             Self::JsonText => "json_text".to_owned(),
+            Self::ZoneIsKnown => "zone_is_known".to_owned(),
+            Self::ZoneOffset => "zone_offset".to_owned(),
             Self::Crypto(operation) => operation.name().to_owned(),
             Self::Regex(operation) => operation.name().to_owned(),
             Self::Sqlite(operation) => operation.name().to_owned(),

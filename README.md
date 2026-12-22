@@ -61,7 +61,7 @@ This builds a page and the service behind it, and prints an address to open. The
 ## What Works
 - **The language**: records, sum types, `match`, generics, traits, effects and handlers, failures, tasks, and channels
 - **Programs**: files, arguments, the clock, random numbers, network connections, an HTTP client, and a web server with TLS and HTTP/2, as one executable for x86-64 or arm64 Linux
-- **Data**: JSON, exact decimal numbers, Postgres, SQLite, Redis, Kafka, and DynamoDB
+- **Data**: JSON, exact decimal numbers, dates and time zones, Postgres, SQLite, Redis, Kafka, and DynamoDB
 - **Pages**: components with state and data, written first by the server if you want, and tested without a browser
 - **Packages**: from folders and Git repositories, with a lock file, and a list of what each one can do
 - **Tools**: formatting, tests, `asterion dev`, and a language server for editors
@@ -71,7 +71,7 @@ This builds a page and the service behind it, and prints an address to open. The
 - There is no place where packages are published, and there are few packages.
 - The library for pages, `ui`, is an example in this repository and not a package with versions.
 - There are no executables for macOS or Windows. Asterion has only been tried on Linux.
-- The library has no dates without a time, no time zones, no WebSockets, and no way to start other programs.
+- The library has no WebSockets, and no way to start other programs.
 
 [The plan](design/plan.md) says what comes next.
 

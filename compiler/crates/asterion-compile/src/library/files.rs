@@ -271,6 +271,38 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/crypto/encoding",
         include_str!("../../../../../stdlib/src/crypto/encoding.ast"),
     ),
+    (
+        "std/date",
+        include_str!("../../../../../stdlib/src/date.ast"),
+    ),
+    (
+        "std/format",
+        include_str!("../../../../../stdlib/src/format.ast"),
+    ),
+    (
+        "std/zone",
+        include_str!("../../../../../stdlib/src/zone.ast"),
+    ),
+    (
+        "std/cache",
+        include_str!("../../../../../stdlib/src/cache.ast"),
+    ),
+    (
+        "std/resilience",
+        include_str!("../../../../../stdlib/src/resilience.ast"),
+    ),
+    (
+        "std/settings",
+        include_str!("../../../../../stdlib/src/settings.ast"),
+    ),
+    (
+        "std/toml",
+        include_str!("../../../../../stdlib/src/toml.ast"),
+    ),
+    (
+        "std/yaml",
+        include_str!("../../../../../stdlib/src/yaml.ast"),
+    ),
 ];
 
 /// The standard library that the compiler brings: the path and the text of each module, in a

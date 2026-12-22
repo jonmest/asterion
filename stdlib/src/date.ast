@@ -1,0 +1,297 @@
+//! Dates, times of day, and the two together, without a time zone.
+//!
+//! A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment:
+//! it starts at another moment in each time zone. `std/zone` goes from one to the other.
+
+import std/clock with Duration, Time, Weekday
+import std/json with Decode, DecodeError, Encode, Json
+
+/// A day in the Gregorian calendar: the days since the start of 1970.
+pub opaque type Date = i64
+  deriving (Eq, Ord)
+
+/// A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since
+/// midnight on the clocks.
+pub opaque type TimeOfDay = i64
+  deriving (Eq, Ord)
+
+/// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
+/// depends on the time zone.
+pub type DateTime = { date: Date, time: TimeOfDay }
+  deriving (Eq, Ord)
+
+/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
+/// days of January can be in the last week of the year before.
+pub type Week = { year: i32, number: i32 }
+  deriving (Eq, Ord, Debug)
+
+/// Why text or numbers are not a date or a time.
+pub type DateError =
+  /// The text has another form than the one that was asked for, such as "a date such as
+  /// `2026-12-22`".
+  | NotRead { text: String, form: String }
+  /// A part is too large or too small, as in the 30th of February, or does not fit the others.
+  | OutOfRange { text: String }
+  deriving (Eq, Debug)
+
+impl Display for DateError {
+  fn display(self) -> String {
+    match self {
+      NotRead { text, form } => "`${text}` is not ${form}"
+      OutOfRange { text } => "a part of `${text}` is out of range"
+    }
+  }
+}
+
+/// The date with these numbers. The month is from 1 to 12.
+pub fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError] {
+  match clock.start_of(year, month, day) {
+    Some(start) => in_utc(start).date
+    None => Fail.raise(OutOfRange { text: "${year}-${two(month)}-${two(day)}" })
+  }
+}
+
+/// Reads a date such as `2026-12-22`.
+pub fn parse(text: String) -> Date does Fail[DateError] {
+  in_utc(read("${text}T00:00:00Z", text, "a date such as `2026-12-22`")).date
+}
+
+/// The year. The year before 1 is 0.
+pub fn year(date: local Date) -> i32 { start(date).year() }
+
+/// The month, from 1 to 12.
+pub fn month(date: local Date) -> i32 { start(date).month() }
+
+/// The day of the month, from 1 to 31.
+pub fn day(date: local Date) -> i32 { start(date).day() }
+
+/// The day of the week.
+pub fn weekday(date: local Date) -> Weekday { start(date).weekday() }
+
+/// The week of ISO 8601.
+pub fn week(date: local Date) -> Week {
+  // The week belongs to the year of its Thursday.
+  let Date(days) = date
+  let of_week = (days + 3) % 7
+  let since_monday = if of_week < 0 { of_week + 7 } else { of_week }
+  let thursday = nearest(days - since_monday + 3)
+  let year = thursday.year()
+  let first = clock.start_of(year, 1, 1).map(fn(start) in_utc(start).date).unwrap_or(thursday)
+  // The number of days between two dates of one year fits.
+  let number = (thursday.days_since(first) / 7 + 1).try_to_i32().unwrap_or(0)
+  Week { year, number }
+}
+
+/// The date this many days later, or earlier if the number is negative. Panics if the result is not
+/// a `Date`, whose years go to about 292 million.
+pub fn plus_days(date: local Date, count: i64) -> Date {
+  let Date(days) = date
+  match days.checked_add(count) {
+    Some(later) if later >= -last_day() && later <= last_day() => Date(later)
+    _ => panic("the date is out of range")
+  }
+}
+
+/// The same day this many months later, or earlier if the number is negative. If that month has no
+/// such day, it is the last one of the month: one month after the 31st of January is the 28th or
+/// 29th of February. Panics if the result is not a `Date`.
+pub fn plus_months(date: local Date, count: i32) -> Date {
+  let from = start(date)
+  let months = from.year().to_i64() * 12 + from.month().to_i64() - 1 + count.to_i64()
+  let year = if months % 12 < 0 { months / 12 - 1 } else { months / 12 }
+  let month = (months - year * 12 + 1).try_to_i32().unwrap_or(1)
+  let year = year.try_to_i32().expect("the date is out of range")
+  let mut day = from.day()
+  while day > 28 && clock.start_of(year, month, day).is_none() { day = day - 1 }
+  match clock.start_of(year, month, day) {
+    Some(start) => in_utc(start).date
+    None => panic("the date is out of range")
+  }
+}
+
+/// The same day this many years later, or earlier if the number is negative. The 29th of February
+/// becomes the 28th in a year without one. Panics if the result is not a `Date`.
+pub fn plus_years(date: local Date, count: i32) -> Date {
+  plus_months(date, count.checked_mul(12).expect("the date is out of range"))
+}
+
+/// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
+pub fn days_since(later: local Date, earlier: local Date) -> i64 {
+  let Date(days) = later
+  let Date(from) = earlier
+  days - from
+}
+
+/// The time of day with these numbers.
+pub fn time(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError] {
+  if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 {
+    Fail.raise(OutOfRange { text: "${two(hour)}:${two(minute)}:${two(second)}" })
+  }
+  TimeOfDay(((hour * 60 + minute) * 60 + second).to_i64() * 1000)
+}
+
+/// The start of a day on the clocks, `00:00:00`.
+pub fn midnight() -> TimeOfDay { TimeOfDay(0) }
+
+/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
+/// milliseconds are dropped.
+pub fn parse_time(text: String) -> TimeOfDay does Fail[DateError] {
+  let read = in_utc(read("1970-01-01T${with_seconds(text)}Z", text, "a time such as `09:30:00`"))
+  // The second 60 of the last minute is on the next day.
+  if read.date != Date(0) { Fail.raise(OutOfRange { text }) }
+  read.time
+}
+
+/// The time of day this long after midnight, or `None` if that is a day or more.
+pub fn after_midnight(duration: local Duration) -> Option[TimeOfDay] {
+  let millis = duration.to_millis()
+  if millis < day_millis() { Some(TimeOfDay(millis)) } else { None }
+}
+
+/// The length of time from midnight, on a day without a change of the clocks.
+pub fn since_midnight(time: local TimeOfDay) -> Duration { Duration.millis(millis_of(time)) }
+
+/// The hour, from 0 to 23.
+pub fn hour(time: local TimeOfDay) -> i32 { clock.from_unix_millis(millis_of(time)).hour() }
+
+/// The minute, from 0 to 59.
+pub fn minute(time: local TimeOfDay) -> i32 { clock.from_unix_millis(millis_of(time)).minute() }
+
+/// The second, from 0 to 59.
+pub fn second(time: local TimeOfDay) -> i32 { clock.from_unix_millis(millis_of(time)).second() }
+
+/// The milliseconds of the second, from 0 to 999.
+pub fn millis(time: local TimeOfDay) -> i32 {
+  (millis_of(time) % 1000).try_to_i32().unwrap_or(0)
+}
+
+/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
+/// form in a page writes it, and with digits after a point.
+pub fn parse_date_time(text: String) -> DateTime does Fail[DateError] {
+  let full = match text.checked_split_once("T") {
+    Some((day, time)) => "${day}T${with_seconds(time)}Z"
+    None => text
+  }
+  in_utc(read(full, text, "a date and a time such as `2026-12-22T09:30:00`"))
+}
+
+/// The date and the time of day of a moment in UTC.
+pub fn in_utc(time: local Time) -> DateTime {
+  let millis = time.unix_millis()
+  let rest = millis % day_millis()
+  let (days, rest) = if rest < 0 {
+    (millis / day_millis() - 1, rest + day_millis())
+  } else {
+    (millis / day_millis(), rest)
+  }
+  DateTime { date: nearest(days), time: TimeOfDay(rest) }
+}
+
+/// The moment of a date and a time of day in UTC.
+pub fn as_utc(local_time: local DateTime) -> Time {
+  start(local_time.date).checked_plus(since_midnight(local_time.time)).unwrap_or(last_time())
+}
+
+/// `2026-12-22`, with a sign and at least six digits for a year before 0 or after 9999.
+impl Display for Date {
+  fn display(self) -> String {
+    let text = "${start(self)}"
+    // What is left out is the time of the day.
+    text.take(text.byte_len() - "T00:00:00.000Z".byte_len())
+  }
+}
+
+/// The same text, as for `Time`.
+impl Debug for Date {
+  fn debug(self) -> String { "${self}" }
+}
+
+/// `09:30:00`, or `09:30:00.250` if there are milliseconds.
+impl Display for TimeOfDay {
+  fn display(self) -> String {
+    let text = "${two(hour(self))}:${two(minute(self))}:${two(second(self))}"
+    let millis = millis(self)
+    if millis == 0 { text } else { "${text}.${"${millis}".pad_start(3, '0')}" }
+  }
+}
+
+/// The same text, as for `Time`.
+impl Debug for TimeOfDay {
+  fn debug(self) -> String { "${self}" }
+}
+
+/// `2026-12-22T09:30:00`.
+impl Display for DateTime {
+  fn display(self) -> String { "${self.date}T${self.time}" }
+}
+
+/// The same text, as for `Time`.
+impl Debug for DateTime {
+  fn debug(self) -> String { "${self}" }
+}
+
+/// `2026-W52`.
+impl Display for Week {
+  fn display(self) -> String { "${"${self.year}".pad_start(4, '0')}-W${two(self.number)}" }
+}
+
+impl Encode for Date { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for Date {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    json.checked(String.decode(value), fn(text) parse(text))
+  }
+}
+
+impl Encode for TimeOfDay { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for TimeOfDay {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    json.checked(String.decode(value), fn(text) parse_time(text))
+  }
+}
+
+impl Encode for DateTime { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for DateTime {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    json.checked(String.decode(value), fn(text) parse_date_time(text))
+  }
+}
+
+fn day_millis() -> i64 { 86400000 }
+
+/// The last day whose start a `Time` can hold. The first one is as far away on the other side.
+fn last_day() -> i64 { 106751991167 }
+
+fn last_time() -> Time { clock.from_unix_millis(9223372036854775807) }
+
+/// The date of a day, or the first or the last one if the day is further away.
+fn nearest(days: i64) -> Date {
+  Date(if days < -last_day() { -last_day() } else if days > last_day() { last_day() } else { days })
+}
+
+/// The start of a date in UTC, whose parts are those of the date.
+fn start(date: local Date) -> Time {
+  let Date(days) = date
+  clock.from_unix_millis(days * day_millis())
+}
+
+fn millis_of(time: local TimeOfDay) -> i64 {
+  let TimeOfDay(millis) = time
+  millis
+}
+
+fn two(number: i32) -> String { "${number}".pad_start(2, '0') }
+
+/// A time of day with `:00` for the seconds if it has none.
+fn with_seconds(time: String) -> String { if time.byte_len() == 5 { "${time}:00" } else { time } }
+
+/// Reads `full` as a time of RFC 3339. A failure is about `text`, which is not `form`.
+fn read(full: String, text: String, form: String) -> Time does Fail[DateError] {
+  match try clock.parse(full) {
+    Ok(time) => time
+    Err({ problem: NotATime, .. }) => Fail.raise(NotRead { text, form })
+    Err({ problem: OutOfRange, .. }) => Fail.raise(OutOfRange { text })
+  }
+}

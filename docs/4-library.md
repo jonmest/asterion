@@ -575,6 +575,57 @@ fn sign_url(
 ) -> String
 ```
 
+## `std/cache`
+Values in memory by key: each has an end, a limit on how many are kept, the least used go first, and many callers that ask for one key at the same time share one computation.
+
+```ml
+/// The answer of a cache to an ask.
+pub type Lookup[V] =
+  | Hit(V)
+  | Miss
+  | Waiting
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a cache keeps, wherever its handler keeps it.
+pub effect Cache[V] {
+  /// Looks for `key` at `now`. A `Hit` counts as a use; a `Miss` says that the caller computes it.
+  fn begin(key: String, now: Time) -> Lookup[V]
+  /// Keeps `value` under `key` until `ttl` after `now`.
+  fn finish(key: String, value: V, now: Time) -> Unit
+  /// Says that the computation of `key` did not finish, so another caller may try.
+  fn fail(key: String) -> Unit
+  /// Removes `key` from the cache.
+  fn forget(key: String) -> Unit
+  /// Removes all values from the cache.
+  fn forget_all() -> Unit
+}
+```
+
+```ml
+/// Runs `body` with a cache of at most `most` values, each kept for `ttl`. Panics if `most` is
+/// zero.
+fn in_memory[V, T, E](
+  most: usize,
+  ttl: Duration,
+  body: fn() -> T does (Cache[V], Clock, E),
+) -> T does (Clock, E)
+
+/// Removes `key` from the cache.
+fn forget[V](key: String) -> Unit does Cache[V]
+
+/// Removes all values from the cache.
+fn forget_all[V]() -> Unit does Cache[V]
+
+/// Gives the value under `key`. If it is not there, or its time has ended, `compute` makes it:
+/// one computation for all callers that ask for the same key at the same time. If `compute` fails
+/// or is stopped, nothing is kept and a waiting caller tries again.
+fn get_or_compute[V, E](
+  key: String,
+  compute: fn() -> V does (Async, E),
+) -> V does (Async, Clock, Cache[V], E)
+```
+
 ## `std/char`
 Functions for `Char`.
 
@@ -638,6 +689,16 @@ pub type TimeProblem =
   | OutOfRange
   deriving (Eq, Debug)
 // Traits: Eq, Debug
+
+/// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
+pub type DurationParts = { days: i64, hours: i64, minutes: i64, seconds: i64, millis: i64 }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Text that is not a length of time.
+pub type DurationError = { text: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 ```
 
 ```ml
@@ -657,6 +718,25 @@ fn seconds(count: i64) -> Duration
 /// `seconds`, or `None` if the milliseconds do not fit an `i64`.
 fn checked_seconds(count: i64) -> Option[Duration]
 
+/// A length of time of this many minutes. A negative number gives zero. Panics if the milliseconds
+/// do not fit an `i64`, as `hours` and `days` do.
+fn minutes(count: i64) -> Duration
+
+/// A length of time of this many hours, of 60 minutes each. A negative number gives zero.
+fn hours(count: i64) -> Duration
+
+/// A length of time of this many days, of 24 hours each. A negative number gives zero. A day in a
+/// time zone can be shorter or longer: `Date.plus_days` of `std/date` counts those.
+fn days(count: i64) -> Duration
+
+/// The units of a length of time.
+fn parts(duration: local Duration) -> DurationParts
+
+/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
+/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
+/// space between them. Only seconds can have up to three digits after a point.
+fn parse_duration(text: String) -> Duration does Fail[DurationError]
+
 /// The length of time in milliseconds.
 fn to_millis(duration: local Duration) -> i64
 
@@ -672,6 +752,10 @@ fn checked_plus(time: local Time, duration: local Duration) -> Option[Time]
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
 fn since(later: local Time, earlier: local Time) -> Duration
+
+/// The start of a day in UTC, or `None` if there is no such day, as for the 30th of February, or if
+/// it is too far away for a `Time`.
+fn start_of(year: i32, month: i32, day: i32) -> Option[Time]
 
 /// The year in UTC. The year before 1 is 0.
 fn year(time: local Time) -> i32
@@ -1890,6 +1974,12 @@ pub type Value =
   /// A value of a type that this module does not read. A cast in the query makes it one that it
   /// does, as in `day::text`.
   | Unread
+  /// `date`, or `text` such as `2026-12-24`.
+  | Day(Date)
+  /// `time`, or `text` such as `09:30:00.250`.
+  | Hours(TimeOfDay)
+  /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
+  | Shown { date: Date, time: TimeOfDay }
   deriving (Eq, Debug)
 // Traits: Eq, Debug, ToPart
 
@@ -1921,6 +2011,113 @@ pub trait FromColumn {
 ```ml
 /// Fails because a value cannot be read as the type `wanted`.
 fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
+```
+
+## `std/date`
+Dates, times of day, and the two together, without a time zone.  A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment: it starts at another moment in each time zone. `std/zone` goes from one to the other.
+
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
+- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
+
+```ml
+/// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
+/// depends on the time zone.
+pub type DateTime = { date: Date, time: TimeOfDay }
+  deriving (Eq, Ord)
+// Traits: Eq, Ord, Display, Debug, ToPart, FromColumn, Encode, Decode
+
+/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
+/// days of January can be in the last week of the year before.
+pub type Week = { year: i32, number: i32 }
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// Why text or numbers are not a date or a time.
+pub type DateError =
+  /// The text has another form than the one that was asked for, such as "a date such as
+  /// `2026-12-22`".
+  | NotRead { text: String, form: String }
+  /// A part is too large or too small, as in the 30th of February, or does not fit the others.
+  | OutOfRange { text: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The date with these numbers. The month is from 1 to 12.
+fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError]
+
+/// Reads a date such as `2026-12-22`.
+fn parse(text: String) -> Date does Fail[DateError]
+
+/// The year. The year before 1 is 0.
+fn year(date: local Date) -> i32
+
+/// The month, from 1 to 12.
+fn month(date: local Date) -> i32
+
+/// The day of the month, from 1 to 31.
+fn day(date: local Date) -> i32
+
+/// The day of the week.
+fn weekday(date: local Date) -> Weekday
+
+/// The week of ISO 8601.
+fn week(date: local Date) -> Week
+
+/// The date this many days later, or earlier if the number is negative. Panics if the result is not
+/// a `Date`, whose years go to about 292 million.
+fn plus_days(date: local Date, count: i64) -> Date
+
+/// The same day this many months later, or earlier if the number is negative. If that month has no
+/// such day, it is the last one of the month: one month after the 31st of January is the 28th or
+/// 29th of February. Panics if the result is not a `Date`.
+fn plus_months(date: local Date, count: i32) -> Date
+
+/// The same day this many years later, or earlier if the number is negative. The 29th of February
+/// becomes the 28th in a year without one. Panics if the result is not a `Date`.
+fn plus_years(date: local Date, count: i32) -> Date
+
+/// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
+fn days_since(later: local Date, earlier: local Date) -> i64
+
+/// The time of day with these numbers.
+fn time(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
+
+/// The start of a day on the clocks, `00:00:00`.
+fn midnight() -> TimeOfDay
+
+/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
+/// milliseconds are dropped.
+fn parse_time(text: String) -> TimeOfDay does Fail[DateError]
+
+/// The time of day this long after midnight, or `None` if that is a day or more.
+fn after_midnight(duration: local Duration) -> Option[TimeOfDay]
+
+/// The length of time from midnight, on a day without a change of the clocks.
+fn since_midnight(time: local TimeOfDay) -> Duration
+
+/// The hour, from 0 to 23.
+fn hour(time: local TimeOfDay) -> i32
+
+/// The minute, from 0 to 59.
+fn minute(time: local TimeOfDay) -> i32
+
+/// The second, from 0 to 59.
+fn second(time: local TimeOfDay) -> i32
+
+/// The milliseconds of the second, from 0 to 999.
+fn millis(time: local TimeOfDay) -> i32
+
+/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
+/// form in a page writes it, and with digits after a point.
+fn parse_date_time(text: String) -> DateTime does Fail[DateError]
+
+/// The date and the time of day of a moment in UTC.
+fn in_utc(time: local Time) -> DateTime
+
+/// The moment of a date and a time of day in UTC.
+fn as_utc(local_time: local DateTime) -> Time
 ```
 
 ## `std/decimal`
@@ -2736,6 +2933,89 @@ Works only in the browser (`[PKG-03]`).
 ```ml
 /// Marks functions that call foreign code. It has no operations, so a test cannot replace it.
 pub effect IO {}
+```
+
+## `std/format`
+Patterns for the text of dates and times, which write it and read it.  A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`. The parts are variants of `DatePart`, so the compiler finds one that does not exist.
+
+- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`.
+
+```ml
+/// A piece of a date or a time in a pattern.
+pub type DatePart =
+  /// Four digits, such as `2026`, or a sign and at least six.
+  | Year
+  /// `07`
+  | Month
+  /// `7`
+  | MonthNumber
+  /// `July`
+  | MonthName
+  /// `Jul`
+  | MonthShort
+  /// `05`
+  | Day
+  /// `5`
+  | DayNumber
+  /// `Sunday`
+  | WeekdayName
+  /// `Sun`
+  | WeekdayShort
+  /// The week of ISO 8601, `27`.
+  | Week
+  /// The year that the week belongs to, `2026`.
+  | WeekYear
+  /// From `00` to `23`.
+  | Hour
+  /// From `0` to `23`.
+  | HourNumber
+  /// From `1` to `12`, which needs `AmPm` as well.
+  | Hour12
+  /// `AM` or `PM`
+  | AmPm
+  | Minute
+  | Second
+  /// Three digits.
+  | Millis
+  /// How far the clocks are ahead of UTC, such as `+01:00`, or `Z` if they are not.
+  | Offset
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Makes a pattern, as in `pattern"${Year}-${Month}-${Day}"`.
+fn pattern(fragments: Array[String], parts: Array[DatePart]) -> Pattern
+
+/// RFC 3339 with seconds, such as `2026-12-22T09:30:00+01:00`. `Time.parse` reads it as well, also
+/// with digits after the seconds.
+fn rfc3339() -> Pattern
+
+/// The form of dates in the headers of HTTP, such as `Tue, 22 Dec 2026 08:30:00 GMT`. It is for the
+/// zone `zone.utc()`, whose time is GMT.
+fn http() -> Pattern
+
+/// The text of a moment, as the calendars and clocks of a zone show it.
+fn format(pattern: local Pattern, time: local Time, zone: local Zone) -> String
+
+/// The text of a date. Panics if the pattern has a part for the time of day or the offset, which a
+/// date does not have.
+fn format_date(pattern: local Pattern, date: Date) -> String
+
+/// The text of a date and a time of day. Panics if the pattern has the offset, which they do not
+/// have without a zone.
+fn format_date_time(pattern: local Pattern, shown: local DateTime) -> String
+
+/// Reads the text of a moment. Without `Offset` in the pattern, the text is about the clocks of
+/// `zone`, as for `zone.time`. Parts of the time of day that the pattern does not have are 0.
+/// Panics if the pattern has no year, month, or day, as the functions below do.
+fn parse(pattern: local Pattern, text: String, zone: local Zone) -> Time does Fail[DateError]
+
+/// Reads the text of a date. Parts of the time of day are read and left out.
+fn parse_date(pattern: local Pattern, text: String) -> Date does Fail[DateError]
+
+/// Reads the text of a date and a time of day. The offset is read and left out.
+fn parse_date_time(pattern: local Pattern, text: String) -> DateTime does Fail[DateError]
 ```
 
 ## `std/http`
@@ -5700,7 +5980,7 @@ fn reply() -> Reply does Incoming, Fail[Broken]
 ## `std/regex`
 Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple part that means the same there works; another pattern says that only the native target has it.
 
-- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Traits: `Eq`.
+- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Traits: `Eq`, `Debug`.
 
 ```ml
 /// Why a pattern is not a regular expression.
@@ -6108,6 +6388,193 @@ fn service[T, E](
 ) -> T does E
 ```
 
+## `std/resilience`
+Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a rate limit. They use `Async`, and `Clock` when they need the time.
+
+```ml
+/// How `retry` tries again.
+pub type Retry = {
+  /// How many tries there are together, the first one included.
+  most: usize,
+  /// The wait after the first failed try.
+  first: Duration,
+  /// The longest wait between two tries, before chance is taken off it.
+  largest: Duration,
+  /// What the wait is multiplied by after each failed try.
+  grow: f64,
+  /// How much of each wait is left to chance, from 0 to 1.
+  chance: f64,
+  /// The longest time from the first try to the start of the last one.
+  limit: Duration,
+  /// The number that makes the waits differ between two programs.
+  seed: i64,
+}
+
+/// What `retry` does after a failure that the program names.
+pub type Decision =
+  /// Try again after the wait that the policy gives.
+  | Again
+  /// Try again after at least this long, as `retry-after` of a response says.
+  | After(Duration)
+  /// Do not try again.
+  | Stop
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What `retry` tells the program, if it asks.
+pub type RetryEvent =
+  | WillRetry { next: usize, wait: Duration }
+  | GaveUp { tries: usize }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How `breaker` stops asking a service that keeps failing.
+pub type Breaker = {
+  /// How many failures in a row open the breaker.
+  failures: usize,
+  /// How long it stays open before a call is let through again.
+  open_for: Duration,
+}
+
+/// What `breaker` tells the program, if it asks.
+pub type BreakerEvent =
+  | Waited { wait: Duration }
+  | Opened { wait: Duration }
+  | Closed
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How the shared state of `breaker`, `at_most`, and `rate` decides.
+pub effect Shared {
+  /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
+  /// trial call to answer.
+  fn breaker_ask(key: String, now: Time, failures: usize, open_for: Duration) -> BreakerDecision
+  /// A channel that wakes when the trial call of the breaker `key` has answered, or `None` if it
+  /// has already answered.
+  fn breaker_wait(key: String) -> Option[Channel[Unit]]
+  /// What happened in a call of the breaker `key`.
+  fn breaker_end(key: String, now: Time, outcome: Outcome) -> BreakerEnd
+  /// Takes a place under the limit `key` if there is one.
+  fn slot_try(key: String, limit: usize) -> Option[i64]
+  /// Takes a place under the limit `key`, or queues for the next free one.
+  fn slot_enter(key: String, limit: usize) -> SlotTicket
+  /// Gives back a place, or leaves the queue before a place was given.
+  fn slot_leave(key: String, ticket: i64) -> Unit
+  /// Takes a place in the rate `key`, or says when the next place is free.
+  fn rate_ask(key: String, limit: usize, span: Duration, now: Time) -> RateDecision
+}
+
+/// What a call of the breaker did.
+pub type Outcome = Failed | Succeeded | Ignored
+
+/// The answer of the shared state to a breaker.
+pub type BreakerDecision = Allow | Until(Time) | ProbeWait deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The answer of the shared state to a rate limit.
+pub type RateDecision = Take | Next(Time) deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A place under `at_most`, or a place in the line for it.
+pub type SlotTicket =
+  | Taken(i64)
+  | Waiting { ticket: i64, channel: Channel[Unit] }
+
+/// What a finished call did to a breaker.
+pub type BreakerEnd = Nothing | Opened(Duration) | Closed
+
+/// Whether a full limit waits or refuses.
+pub type Full =
+  | Wait
+  | Refuse
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a call did not run under `at_most` or `rate`. `wait` says how long until a place may be
+/// free, if that is known.
+pub type Busy = { wait: Option[Duration] } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What `at_most` and `rate` tell the program, if it asks.
+pub type LimitEvent =
+  | Waited { wait: Option[Duration] }
+  | Refused { wait: Option[Duration] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How `rate` limits calls in a time.
+pub type Rate = { limit: usize, span: Duration }
+```
+
+```ml
+/// A retry setup with five tries, waits from 100 ms that double up to 5 s, a fifth left to
+/// chance, and a limit of 30 s.
+fn retry_policy() -> Retry
+
+/// Runs `body`, and tries it again when it fails with a failure that `decide` names. `decide`
+/// gives `Again` or `After` to try again, and `Stop` to give up. A wait grows from `first` by
+/// `grow`, stops at `largest`, and has `chance` of it taken at random from the try number and
+/// `seed`; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
+/// tries are used or `limit` time has passed. `report`, if given, sees each wait and the end.
+fn retry[T, X, E](
+  settings: Retry,
+  decide: fn(X) -> Decision,
+  report: Option[fn(RetryEvent) -> Unit does E] = None,
+  body: fn() -> T does (Async, Clock, Fail[X], E),
+) -> T does (Async, Clock, Fail[X], E)
+
+/// The `retry-after` header of a response, as a wait. It reads whole seconds or an HTTP date. It
+/// gives `None` if the header is not there or cannot be read.
+fn retry_after(response: Response, now: Time) -> Option[Duration]
+
+/// A breaker setup with 5 failures in a row and 30 seconds open.
+fn breaker_policy() -> Breaker
+
+/// Runs `body` with one shared state for all breakers, limits, and rates inside it. It wakes
+/// waiting tasks, so it needs `Async`.
+fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E)
+
+/// Runs `body` under the breaker `key`. When the service has failed `failures` times in a row, the
+/// breaker opens for `open_for`: calls then wait for that time instead of asking. After that time
+/// exactly one call tries `body`; the others wait until it answered, then run if it succeeded or
+/// wait again if it failed. `counts` names the failures that count for this service; other
+/// failures leave the breaker as it was. A call that succeeds closes the breaker. `report`, if
+/// given, sees waits and the opening.
+fn breaker[T, X, E](
+  key: String,
+  settings: Breaker,
+  counts: fn(X) -> Bool,
+  report: Option[fn(BreakerEvent) -> Unit does E] = None,
+  body: fn() -> T does (Async, Clock, Shared, Fail[X], E),
+) -> T does (Async, Clock, Shared, Fail[X], E)
+
+/// Runs `body` when fewer than `limit` calls under `key` are running. Other calls wait for a
+/// place when `when_full` is `Wait`, in the order in which they came and woken when a place is
+/// free, or the call gives `Err` with `Refused` when it is `Refuse`. A cancelled waiter leaves the
+/// queue. It gives `Ok` with the result of `body`. Under `Shared`.
+fn at_most[T, E](
+  key: String,
+  limit: usize,
+  when_full: Full,
+  report: Option[fn(LimitEvent) -> Unit does E] = None,
+  body: fn() -> T does (Async, Shared, E),
+) -> Result[T, Busy] does (Async, Shared, E)
+
+/// A rate of `limit` calls in each `span`.
+fn rate_policy(limit: usize, span: Duration) -> Rate
+
+/// Runs `body` when fewer than `policy.limit` calls under `key` were taken in the last
+/// `policy.span`. Other calls wait for the next place when `when_full` is `Wait`, or give `Err`
+/// with `Refused` when it is `Refuse`. Under `Clock` and `Shared`.
+fn rate[T, E](
+  key: String,
+  policy: Rate,
+  when_full: Full,
+  report: Option[fn(LimitEvent) -> Unit does E] = None,
+  body: fn() -> T does (Async, Clock, Shared, E),
+) -> Result[T, Busy] does (Async, Clock, Shared, E)
+```
+
 ## `std/result`
 Functions of `Result`. `value.is_ok()` finds them without an import.
 
@@ -6232,6 +6699,64 @@ fn fold[T, R, E](set: local Set[T], start: R, combine: fn(R, T) -> R does E) -> 
 
 /// The elements of the set, in order.
 fn to_array[T](set: local Set[T]) -> Array[T]
+```
+
+## `std/settings`
+Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a prefix, and the command line, in the order that the program writes. The fields of the type are found through `Decode`, so a field without a default is read from the environment and the command line too, and is reported by its name when it is nowhere.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Sources[T]`, an opaque type. The sources so far, and the object that they make together. `T` is the type that `read` will fill, whose field names are found through `Decode` before the environment and command line are read.
+
+```ml
+/// One thing that is wrong with a setting, and where the value came from.
+pub type Problem = { source: String, place: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// Starts the settings with a `Json` object of default values, and finds the fields of `T` through
+/// `Decode` so that fields without a default are read from the environment and the command line
+/// too.
+fn defaults[T: Decode](json: Json) -> Sources[T]
+
+/// The same as `defaults`, from a value that `Encode` writes.
+fn defaults_of[T: Encode + Decode](value: T) -> Sources[T]
+
+/// Adds a TOML text as one source, with `name` in its problems.
+fn with_toml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
+
+/// Adds a YAML text as one source, with `name` in its problems.
+fn with_yaml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
+
+/// Adds a JSON text as one source, with `name` in its problems.
+fn with_json[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
+
+/// Adds a file as one source. The name of the file says whether it is TOML, YAML, or JSON. A file
+/// that cannot be read is one of the problems.
+fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
+
+/// The same as `with_file`, but a file that is not there does nothing.
+fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
+
+/// Adds environment variables that start with `prefix` as one source. The name of each setting is
+/// the upper-case names of its path joined with `_`, so `database_url` is `PREFIX_DATABASE_URL`.
+/// A value of a setting whose default is text stays text; another value is read as YAML.
+fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env
+
+/// Adds the arguments of the command line as one source, such as `--port 8080` or
+/// `--port=8080`. `_` and `-` in a name are the same, and `--` may be left out only for values
+/// after a name. A Boolean setting may stand alone to mean `true`.
+fn with_args[T](sources: Sources[T]) -> Sources[T] does Env
+
+/// The same as `with_args`, with the arguments given.
+fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
+
+/// Reads the record of type `T` from the sources, and gives all the problems in one list. A
+/// value that fails is replaced by its default so that the next problem can be found. No value,
+/// and no `Secret`, is in a problem.
+fn read[T: Decode](sources: Sources[T]) -> Result[T, Array[Problem]]
 ```
 
 ## `std/sqlite`
@@ -6431,6 +6956,25 @@ What only tests can do.
 ///
 /// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+```
+
+## `std/toml`
+TOML 1.0: reading text into `Json` or values through `Decode`, and writing `Json` as TOML.
+
+```ml
+/// Reads TOML text into a `Json` value. A table becomes an object, an array of tables a list, and
+/// an integer that does not fit an `f64` exactly a text of its digits. A failure names the line
+/// and column.
+fn parse(text: local String) -> Json does Fail[DecodeError]
+
+/// Reads a value of a type from TOML text through `Decode`.
+fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+
+/// Writes a JSON value as TOML text. The value at the top has to be an object.
+fn to_text(json: local Json) -> String
+
+/// Writes a value of a type as TOML text through `Encode`.
+fn encode_text[T: Encode](value: T) -> String
 ```
 
 ## `std/trace`
@@ -7008,4 +7552,67 @@ fn parse(text: String) -> Uuid does Fail[UuidError]
 
 /// A new UUID of random bits (version 4).
 fn new_random() -> Uuid does Random
+```
+
+## `std/yaml`
+YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts, anchors with a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear failure.
+
+```ml
+/// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
+/// A text that holds more than one document is a failure; `parse_all` reads all of them.
+fn parse(text: local String) -> Json does Fail[DecodeError]
+
+/// Reads all documents of a YAML text, in order. An empty text has none.
+fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError]
+
+/// Reads a value of a type from YAML text through `Decode`.
+fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+
+/// Writes a JSON value as YAML text. Text is in double quotes, so `no` stays text.
+fn to_text(json: local Json) -> String
+
+/// Writes a value of a type as YAML text through `Encode`.
+fn encode_text[T: Encode](value: T) -> String
+```
+
+## `std/zone`
+Time zones, by their names in the database of the IANA, such as `Europe/Stockholm`.  A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a zone show at a moment, and at which moment they show something.
+
+- `Zone`, an opaque type. A time zone that the database has. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
+
+```ml
+/// A name that the database of time zones does not have.
+pub type ZoneError = { name: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The zone with a name, written as the database writes it.
+fn named(name: String) -> Zone does Fail[ZoneError]
+
+/// The zone of UTC, whose clocks never change.
+fn utc() -> Zone
+
+/// The seconds that the clocks of a zone are ahead of UTC at a moment: 3600 in Stockholm in
+/// winter, and -18000 in New York.
+fn offset(zone: local Zone, time: local Time) -> i64
+
+/// What the calendars and clocks of a zone show at a moment. `zone.at(Clock.now()).date` is the
+/// date of today there.
+fn at(zone: local Zone, time: local Time) -> DateTime
+
+/// The moments at which the calendars and clocks of a zone show this, the earliest first. Almost
+/// always there is one. There is none in the hour that clocks jump over in spring, and there are
+/// two in the hour that they show twice in autumn.
+fn times(zone: local Zone, shown: local DateTime) -> Array[Time]
+
+/// The moment at which the calendars and clocks of a zone show this. If they show it twice, it is
+/// the first time. If they jump over it, it is as much later as they jump: 02:30 becomes 03:30.
+/// A program that wants something else, or wants to ask, uses `times`.
+fn time(zone: local Zone, shown: local DateTime) -> Time
+
+/// The first moment of a date in a zone. That is midnight, or the end of the jump if the clocks
+/// jump over midnight.
+fn start_of_day(zone: local Zone, day: Date) -> Time
 ```

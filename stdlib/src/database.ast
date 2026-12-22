@@ -2,6 +2,7 @@
 //! records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
 
 import std/clock with Time
+import std/date with Date, DateTime, TimeOfDay
 import std/database/types with Cell, FromColumn, Value
 import std/decimal with Decimal
 import std/json with Json
@@ -146,6 +147,14 @@ impl ToPart for Decimal { fn to_part(self) -> Part { Single(Exact("${self}")) } 
 impl ToPart for String { fn to_part(self) -> Part { Single(Text(self)) } }
 
 impl ToPart for Time { fn to_part(self) -> Part { Single(Moment(self)) } }
+
+impl ToPart for Date { fn to_part(self) -> Part { Single(Day(self)) } }
+
+impl ToPart for TimeOfDay { fn to_part(self) -> Part { Single(Hours(self)) } }
+
+impl ToPart for DateTime {
+  fn to_part(self) -> Part { Single(Shown { date: self.date, time: self.time }) }
+}
 
 impl ToPart for Uuid { fn to_part(self) -> Part { Single(Id(self)) } }
 

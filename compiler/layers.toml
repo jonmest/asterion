@@ -147,6 +147,7 @@ internal = [
 ]
 external = [
     "argon2",
+    "jiff-tzdb",
     "libc",
     "ring",
     "rustls",

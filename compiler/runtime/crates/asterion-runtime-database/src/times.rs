@@ -1,34 +1,40 @@
-//! Moments as databases write them.
+//! Days and times of day as databases write them.
 
-const DAY: i64 = 86_400_000;
+/// The milliseconds of a day.
+pub const DAY: i64 = 86_400_000;
 
-/// A moment in UTC, in two parts.
+/// A day of the Gregorian calendar, in two parts.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Moment {
+pub struct Day {
     /// The year. The one before 1 is 0.
     pub year: i64,
-    /// The rest, such as `-12-21 09:30:00.250`.
+    /// The month and the day, such as `-12-21`.
     pub rest: String,
 }
 
-impl Moment {
-    /// The moment this many milliseconds after the start of 1970.
+impl Day {
+    /// The day this many days after the start of 1970.
     #[must_use]
-    pub fn of(millis: i64) -> Moment {
-        let rest = millis.rem_euclid(DAY);
-        let (year, month, day) = date(millis.div_euclid(DAY));
-        let seconds = rest / 1000;
-        Moment {
+    pub fn of(days: i64) -> Day {
+        let (year, month, day) = date(days);
+        Day {
             year,
-            rest: format!(
-                "-{month:02}-{day:02} {:02}:{:02}:{:02}.{:03}",
-                seconds / 3600,
-                seconds / 60 % 60,
-                seconds % 60,
-                rest % 1000,
-            ),
+            rest: format!("-{month:02}-{day:02}"),
         }
     }
+}
+
+/// The text of a time of day, given in milliseconds since midnight, such as `09:30:00.250`.
+#[must_use]
+pub fn hours_text(millis: i64) -> String {
+    let seconds = millis / 1000;
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60,
+        millis % 1000,
+    )
 }
 
 /// The year, month, and day of the Gregorian calendar, this many days after the start of 1970.

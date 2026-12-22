@@ -21,18 +21,15 @@ macro_rules! with_runtime_functions {
             /// Lets go of a reference to an object whose count is not above one: frees it if this
             /// was the last reference, and then lets go of its fields. Takes the object.
             fn ast_release(object) -> Nothing = Release;
-            /// Adds a reference to any object, as the inline code does: a plain count goes up by
-            /// one, a shared count down by one, a static object stays. Compiled code calls it on
-            /// the paths that are rarely taken, instead of making the code longer.
+            /// Adds a reference to any object, as the inline code does. Compiled code calls it on the
+            /// paths that are rarely taken, instead of making the code longer.
             fn ast_retain(object) -> Nothing = Retain;
-            /// Lets go of one reference to any object, as the inline code does: a count above one
-            /// goes down by one, anything else not static goes through `ast_release`. Takes the
-            /// object. Compiled code calls it on the paths that are rarely taken.
+            /// Lets go of a reference to any object, as the inline code does, on the paths that are
+            /// rarely taken. Takes the object.
             fn ast_drop(object) -> Nothing = Drop;
             /// Adds a reference to an object that is shared between tasks.
             fn ast_retain_shared(object) -> Nothing = RetainShared;
-            /// Marks an object and everything that it holds as shared between tasks, after it
-            /// was stored into an object that is shared already.
+            /// Marks an object and all that it holds as shared, after a shared object got it.
             fn ast_share(object) -> Nothing = Share;
             /// Makes an object and everything that it holds static: they are never freed, and no
             /// longer count as alive. Used for the values outside of functions (PRG-04).
@@ -64,11 +61,9 @@ macro_rules! with_runtime_functions {
             /// `async.scope(body)` with the handlers of the call and the key of `Async`. `objects`
             /// is 1 if the result is an object (EFF-21).
             fn ast_async_scope(body, handlers, key, objects) -> Pair = AsyncScope;
-            /// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is
-            /// an object.
+            /// `async.spawn(scope, task)`. `objects` is 1 if the result of the task is an object.
             fn ast_async_spawn(scope, task, objects) -> Pair = AsyncSpawn;
-            /// `async.start(scope, task)`: starts a task that nothing waits for, which needs no
-            /// object.
+            /// `async.start(scope, task)`: starts a task that nothing waits for.
             fn ast_async_start(scope, task) -> Pair = AsyncStart;
             /// `async.wait(task)`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
@@ -268,6 +263,11 @@ macro_rules! with_runtime_functions {
             fn ast_env_var(name) -> Word = EnvVar;
             /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
+            /// One if the database of time zones has the name, otherwise zero (PRG-58).
+            fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
+            /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds
+            /// since the start of 1970 in UTC (PRG-58).
+            fn ast_zone_offset(name, seconds) -> Word = ZoneOffset;
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
             // Cryptography (PRG-30, PRG-36 to PRG-41). An algorithm is a text such as `sha256`, and

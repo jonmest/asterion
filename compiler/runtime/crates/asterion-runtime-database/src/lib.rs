@@ -13,5 +13,5 @@ pub use operations::{
 };
 pub use problems::{Constraint, Problem};
 pub use sessions::{Isolation, Line, Session};
-pub use times::Moment;
+pub use times::{DAY, Day, hours_text};
 pub use values::{Answer, Column, Statement, Value, elements, tag};

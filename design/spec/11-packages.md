@@ -67,6 +67,7 @@
     | `std/redis/streams` | `native` |
     | `std/redis/values` | `native` |
     | `std/redis/wire` | `native` |
+    | `std/settings` | `native` |
     | `std/sqlite` | `native` |
     | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |

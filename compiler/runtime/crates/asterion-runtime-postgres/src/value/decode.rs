@@ -70,6 +70,9 @@ fn value(ty: &Type, raw: &[u8]) -> Option<Value> {
             let micros = i64::from_be_bytes(raw.try_into().ok()?);
             times::from_postgres(micros).map(Value::Moment)
         }
+        "date" => times::day_from_postgres(i32::from_be_bytes(raw.try_into().ok()?)),
+        "time" => times::hours_from_postgres(i64::from_be_bytes(raw.try_into().ok()?)),
+        "timestamp" => times::shown_from_postgres(i64::from_be_bytes(raw.try_into().ok()?)),
         "uuid" => uuid(raw).map(Value::Id),
         "json" => text(raw).map(Value::Document),
         // The first byte is the version of the form, and the only one is 1.
@@ -257,7 +260,7 @@ mod tests {
         let id = "00010203-0405-0607-0809-0a0b0c0d0e0f";
         let raw: Vec<u8> = (0..16).collect();
         assert_eq!(read(&Type::UUID, &raw), Some(Value::Id(id.into())));
-        assert_eq!(read(&Type::DATE, &[0; 4]), None);
+        assert_eq!(read(&Type::INTERVAL, &[0; 16]), None);
     }
 
     // [PRG-28]

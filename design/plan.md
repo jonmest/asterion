@@ -14,13 +14,14 @@ Whether this is reached is found out with programs, not with more rules.
 |---|---|
 | The language | Types, records, `match`, traits, effects and handlers, tasks, `local`, text with `${...}`, loops, arrays, `Map`, `Set`, and numbers of every size (`spec/`) |
 | JavaScript | Pages for the browser, and nothing else ([decision 0042](decisions/0042-javascript-is-for-the-browser.md)). A page contains only the parts of the runtime that it uses (`[PKG-23]`) |
-| Machine code | Services and commands: one executable for Linux, which needs nothing else installed ([decision 0027](decisions/0027-the-native-target.md)). What works in a page works there with the same results |
-| What programs need | Arguments, options with help, exit codes, input, files, time, random numbers, JSON, connections, an HTTP client and a web server with TLS and HTTP/2, logs, measurements, and traces |
+| Machine code | Services and commands: one executable for x86-64 or arm64 Linux, which needs nothing else installed ([decision 0027](decisions/0027-the-native-target.md)), and images for containers. What works in a page works there with the same results |
+| What programs need | Arguments, options with help, exit codes, input, files, time, dates and time zones, random numbers, connections, an HTTP client and a web server with TLS and HTTP/2, logs, measurements, and traces |
+| Data | JSON, TOML, YAML, CSV, regular expressions, exact decimal numbers, compression, cryptography, and settings from files, the environment, and the command line |
+| Other services | PostgreSQL, SQLite, Redis, Kafka, DynamoDB, and object storage, with functions for trying again, limits, and caches |
 | Calls between programs | A page and its service share an effect as their API ([decision 0026](decisions/0026-an-api-is-an-effect.md)), with values over time and a check of its versions |
-| Data | Postgres, SQLite, Redis, Kafka, DynamoDB, and object storage, each an effect that a test handles without a server |
-| Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)) |
-| Packages | Dependencies by path and from Git with a lock file, workspaces, trust, and a comparison of public declarations |
-| Tools | `asterion new`, `dev`, `fmt`, `test`, `audit`, and a language server |
+| Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)), and a page with its service as one project |
+| Packages | Dependencies by path and from Git with versions and a lock file, publishing, workspaces, trust, and a comparison of public declarations |
+| Tools | `asterion new`, `dev`, `fmt`, `test`, `audit`, `publish`, a language server, and the files of a release |
 
 `effects.md` says which effects there are, and what is missing.
 
@@ -29,12 +30,13 @@ The order is the order of the table. Parts that do not touch each other are buil
 
 | Part | Result |
 |---|---|
-| 1. Machine code that can run for years | Executables for arm64 Linux. A limit on open connections, files and connections that close when nothing uses them, certificates that are read again, and client certificates. A panic prints the calls that led to it |
-| 2. One project for a page and its service | `asterion dev` runs both, `asterion build` writes one folder for a server, and an example with sign-in, forms, and a list that changes live |
-| 3. Tools | Messages that compare what is expected with what is there, and renaming in editors |
-| 4. Packages with versions | Versions from the tags of Git repositories, and `asterion publish`, which refuses a version number that is too low. A registry comes later, as one more source with the same rules |
-| 5. PostgreSQL | An effect with typed rows, transactions, and migrations |
-| 6. Kafka and DynamoDB | The same, once PostgreSQL has shown the shape |
+| 1. HTTP | Routes with typed parts, bodies read into records, files from forms, WebSockets, and a client that is as short to use |
+| 2. Looking into running programs | A profile, the list of tasks, and memory, of a program that runs |
+| 3. More services | Redis and SQLite, with one effect for both SQL databases |
+| 4. Other programs | Starting them, with their input and output |
+| 5. Signing in | OAuth 2 and OpenID Connect, and sessions |
+| 6. gRPC | Protocol Buffers and calls to and from services in other languages |
+| 7. The first release | A license, files to install without Rust, and a guide that was tried by people who did not write the language |
 
 Speed is good enough for now, and the parts above come first. A program that got much slower, or needs far more time than it should, is a mistake to fix. The web server keeps one runtime for all cores: one for each core would be faster for short answers, but one slow request would hold up every connection of its core.
 
