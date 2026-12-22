@@ -5,50 +5,60 @@ use asterion_span::ItemId;
 
 use crate::code::tree::{Expr, ExprId, LocalId};
 use crate::derive::code::{Definition, Writer};
-use crate::derive::signature::{self, DATABASE_TYPES};
+use crate::derive::signature::{self, CSV, DATABASE_TYPES, Derivable};
 use crate::modules::names::{Constructor, Names};
 
-/// The function of a module that reads a column of a row.
-pub(crate) fn column(names: &Names<'_>, module: &str) -> Option<ItemId> {
-    signature::in_library(names, module, "column")
-}
-
-/// The function that calls the check of an `opaque` type with what a column holds, and the one that
-/// refuses the name of a variant.
-pub(crate) fn checks(names: &Names<'_>) -> Option<[ItemId; 2]> {
-    let find = |name| signature::in_library(names, DATABASE_TYPES, name);
-    Some([find("checked")?, find("unknown_variant")?])
-}
-
 impl Writer<'_> {
-    /// The value of a type that a column holds, after the function `check` of the module has seen it
-    /// if the type is `opaque` (MOD-21): `types.checked(FromColumn.from_column(cell), check)`. A value
-    /// of a type whose variants all hold nothing is its name, which `unknown` refuses.
-    pub(super) fn read_column(
+    /// What the function of the trait gives for its parameter `value`: the row, the cell, the text of a
+    /// field, or the value that is written. `check` is the function of an `opaque` type.
+    pub(super) fn of_rows(
+        &mut self,
+        definition: &Definition,
+        value: LocalId,
+        check: Option<ItemId>,
+        names: &Names<'_>,
+    ) -> Option<ExprId> {
+        let find = |module, name| signature::in_library(names, module, name);
+        if self.of == Derivable::FromColumn {
+            let read = self.column_of(definition, value, names)?;
+            let Some(check) = check else {
+                return Some(read);
+            };
+            let check = self.add(Expr::Function(check), self.node);
+            Some(self.call_function(find(DATABASE_TYPES, "checked")?, &[read, check]))
+        } else if self.of == Derivable::FromField {
+            let name = self.read(value);
+            let unknown = find(CSV, "unknown_variant")?;
+            Some(self.choice_named(definition.choices()?, name, unknown, None))
+        } else if self.of == Derivable::ToPart {
+            let name = self.name_of_choice(definition.choices()?, value);
+            Some(self.call(&[name], self.node))
+        } else {
+            let column = find(self.of.module()?, "column")?;
+            Some(self.read_row(definition, value, column))
+        }
+    }
+
+    /// The value of a type that a column holds: `FromColumn.from_column(cell)`, which gives the value
+    /// inside of an `opaque` type, or the name of a variant if all of them hold nothing.
+    fn column_of(
         &mut self,
         definition: &Definition,
         cell: LocalId,
-        check: Option<ItemId>,
-        [checked, unknown]: [ItemId; 2],
-    ) -> ExprId {
+        names: &Names<'_>,
+    ) -> Option<ExprId> {
         let cell = self.read(cell);
-        let mut value = self.call(&[cell], self.node);
-        if let Some(all) = definition.choices() {
-            value = self.choice_named(all, value, unknown, None);
-        }
-        let Some(check) = check else { return value };
-        let check = self.add(Expr::Function(check), self.node);
-        self.call_function(checked, &[value, check])
+        let value = self.call(&[cell], self.node);
+        let Some(all) = definition.choices() else {
+            return Some(value);
+        };
+        let unknown = signature::in_library(names, DATABASE_TYPES, "unknown_variant")?;
+        Some(self.choice_named(all, value, unknown, None))
     }
 
     /// The record that a row stands for: `Order { id: database.column(row, "id") }`. For another
     /// type, the implementation reports that it has no trait for rows.
-    pub(super) fn read_row(
-        &mut self,
-        definition: &Definition,
-        row: LocalId,
-        column: ItemId,
-    ) -> ExprId {
+    fn read_row(&mut self, definition: &Definition, row: LocalId, column: ItemId) -> ExprId {
         let fields = match definition {
             Definition::Record(fields) => fields.as_slice(),
             Definition::Variants(_) => &[],

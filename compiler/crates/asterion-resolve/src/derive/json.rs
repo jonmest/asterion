@@ -4,13 +4,13 @@
 mod choices;
 mod shapes;
 
-use asterion_span::{ItemId, NodeId, Symbol};
+use asterion_span::{ItemId, NodeId};
 
 use crate::code::pattern_tree::{Pattern, Sign};
 use crate::code::tree::{
     Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue, Literal, LocalId,
 };
-use crate::derive::code::{Definition, Parts, Writer};
+use crate::derive::code::{Definition, Parts, RecordField, Writer};
 use crate::derive::signature::{self, DYNAMO, Derivable};
 use crate::modules::names::{Constructor, Names};
 
@@ -116,10 +116,10 @@ impl Writer<'_> {
         match definition {
             Definition::Record(fields) => {
                 let mut entries = Vec::new();
-                for (name, node) in fields {
-                    let value = self.field(of, *name, *node);
-                    let value = self.call(&[value], *node);
-                    entries.push(self.entry(&self.symbols.text(*name), value));
+                for field in fields {
+                    let value = self.field(of, field.name, field.node);
+                    let value = self.call(&[value], field.node);
+                    entries.push(self.entry(&self.symbols.text(field.outside), value));
                 }
                 self.object(entries, json)
             }
@@ -138,7 +138,7 @@ impl Writer<'_> {
     /// `{"type": "Placed", "id": 1}` or `{"type": "Paid", "values": [1, 2]}`. If a field has the name
     /// `type`, which only `Debug` allows, the fields are an object in `values` (PRG-33).
     fn encoded_variant(&mut self, parts: &Parts, values: &[ExprId], json: &Tree) -> ExprId {
-        let name = self.string(&self.symbols.text(parts.variant));
+        let name = self.string(&self.symbols.text(parts.outside));
         let name = self.json(json, "Text", name);
         let mut entries = vec![self.entry("type", name)];
         let encoded = values.iter().zip(&parts.nodes);
@@ -146,7 +146,7 @@ impl Writer<'_> {
             .map(|(value, node)| self.call(&[*value], *node))
             .collect();
         if let Some(labels) = &parts.labels {
-            let labels = labels.iter().map(|label| self.symbols.text(*label));
+            let labels = labels.iter().map(|label| self.symbols.text(label.outside));
             let labels: Vec<_> = labels.collect();
             let mut fields = Vec::new();
             for (label, value) in labels.iter().zip(encoded) {
@@ -208,7 +208,7 @@ impl Writer<'_> {
         let whole = self.local(self.symbols.intern("whole"));
         let mut arms = Vec::new();
         for parts in all {
-            let name = Literal::String(parts.variant);
+            let name = Literal::String(parts.outside);
             let pattern = self.pattern(Pattern::Literal(Sign::Plus, name));
             arms.push((pattern, self.decoded_variant(parts, whole, json)));
         }
@@ -231,7 +231,12 @@ impl Writer<'_> {
             name: parts.variant,
         };
         if let Some(labels) = &parts.labels {
-            let fields = labels.iter().copied().zip(parts.nodes.iter().copied());
+            let fields = labels.iter().zip(&parts.nodes);
+            let fields = fields.map(|(label, node)| RecordField {
+                name: label.name,
+                outside: label.outside,
+                node: *node,
+            });
             let fields: Vec<_> = fields.collect();
             return self.fields(constructor, &fields, of, json);
         }
@@ -269,7 +274,7 @@ impl Writer<'_> {
     fn fields(
         &mut self,
         constructor: Constructor,
-        fields: &[(Symbol, NodeId)],
+        fields: &[RecordField],
         of: LocalId,
         json: &Json,
     ) -> ExprId {
@@ -277,13 +282,18 @@ impl Writer<'_> {
             return self.record(constructor, fields.iter().copied(), of, json.decode_field);
         };
         let mut results = Vec::new();
-        for (name, node) in fields {
+        for RecordField {
+            name,
+            outside,
+            node,
+        } in fields.iter().copied()
+        {
             let whole = self.read(of);
-            let text = self.string(&self.symbols.text(*name));
+            let text = self.string(&self.symbols.text(outside));
             // At the field, so that a type without `Decode` is reported there.
-            let function = self.add(Expr::Function(each.try_field), *node);
-            let read = self.apply(function, &[whole, text], *node);
-            results.push((self.local(*name), read));
+            let function = self.add(Expr::Function(each.try_field), node);
+            let read = self.apply(function, &[whole, text], node);
+            results.push((self.local(name), read));
         }
         let mistakes: Vec<_> = results
             .iter()
@@ -294,14 +304,14 @@ impl Writer<'_> {
             .collect();
         let mut mistakes = Some(mistakes);
         let mut values = Vec::new();
-        for ((name, node), (result, _)) in fields.iter().zip(&results) {
+        for (field, (result, _)) in fields.iter().zip(&results) {
             let mistakes = self.array(mistakes.take().unwrap_or_default());
             let result = self.read(*result);
             let value = self.call_function(each.without, &[mistakes, result]);
             values.push(FieldValue {
-                name: *name,
+                name: field.name,
                 value,
-                node: *node,
+                node: field.node,
             });
         }
         let record = Expr::Record {
@@ -320,14 +330,19 @@ impl Writer<'_> {
     pub(super) fn record(
         &mut self,
         constructor: Constructor,
-        fields: impl Iterator<Item = (Symbol, NodeId)>,
+        fields: impl Iterator<Item = RecordField>,
         of: LocalId,
         read: ItemId,
     ) -> ExprId {
         let mut values = Vec::new();
-        for (name, node) in fields {
+        for RecordField {
+            name,
+            outside,
+            node,
+        } in fields
+        {
             let whole = self.read(of);
-            let text = self.string(&self.symbols.text(name));
+            let text = self.string(&self.symbols.text(outside));
             // At the field, so that a type without `Decode` is reported there.
             let function = self.add(Expr::Function(read), node);
             let value = self.apply(function, &[whole, text], node);

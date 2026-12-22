@@ -40,6 +40,7 @@ const ALWAYS: [&str; 27] = [
 const DERIVED: &[(&str, &str)] = &[
     ("Arbitrary", "std/property"),
     ("Arguments", "std/args"),
+    ("Codec", "std/json"),
     ("Decode", "std/json"),
     ("Encode", "std/json"),
     ("FromAttribute", "std/dynamo"),

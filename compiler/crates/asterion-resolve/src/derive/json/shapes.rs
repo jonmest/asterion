@@ -40,7 +40,7 @@ impl Writer<'_> {
                 self.shape_of(*inside, &json)
             }
             TypeDefinition::Record(fields) => {
-                let fields = fields.iter().map(|field| (field.name, field.ty));
+                let fields = fields.iter().map(|field| (field.outside, field.ty));
                 let parts = self.shapes_of(fields, &json);
                 self.shape_with("Fields", parts, &json)
             }
@@ -50,7 +50,7 @@ impl Writer<'_> {
                     let parts = match &variant.payload {
                         Payload::Nothing => self.array(Vec::new()),
                         Payload::Labeled(fields) => {
-                            let fields = fields.iter().map(|field| (field.name, field.ty));
+                            let fields = fields.iter().map(|field| (field.outside, field.ty));
                             self.shapes_of(fields, &json)
                         }
                         Payload::Positional(_) => {
@@ -59,7 +59,7 @@ impl Writer<'_> {
                             self.array(vec![values])
                         }
                     };
-                    choices.push(self.entry(&self.symbols.text(variant.name), parts));
+                    choices.push(self.entry(&self.symbols.text(variant.outside), parts));
                 }
                 let choices = self.array(choices);
                 self.shape_with("Variants", choices, &json)

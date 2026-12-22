@@ -320,6 +320,27 @@ fn a_field_with_another_name_is_one_removed_and_one_added() {
     assert_eq!(found, [gets("Unreadable"), gets("Unreadable")]);
 }
 
+// [PRG-26], [TYP-67]
+#[test]
+fn only_the_name_for_the_outside_reaches_the_other_program() {
+    let renamed = "pub type Input = { heading as \"title\": String } deriving (Eq, Debug, Codec)";
+    let same = apis(&package(renamed, ADD)).changes_since(&apis(&package(INPUT, ADD)));
+    assert!(same.is_empty(), "{same:?}");
+    let outside = "pub type Input = { title as \"heading\": String } deriving (Eq, Debug, Codec)";
+    assert_eq!(
+        outcomes((INPUT, ADD), (outside, ADD)),
+        [gets("Refused"), gets("Refused")]
+    );
+    let odd = "pub type Input as \"camelCase\" =\n  \
+        | NoTitle | Named { first_name: String, other as \"a \\\"b\\\"\": String }\n  \
+        deriving (Eq, Debug, Codec)";
+    let described = apis(&package(odd, ADD));
+    let text = described.to_string();
+    let shape = "= | named { \"a \\\"b\\\"\": String, firstName: String } | noTitle\n";
+    assert!(text.contains(shape), "{text}");
+    assert_eq!(Apis::read(&text), Ok(described));
+}
+
 // [PRG-26]
 #[test]
 fn a_type_with_another_name_is_the_same_on_the_way() {

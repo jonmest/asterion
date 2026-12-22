@@ -33891,9 +33891,10 @@ fn variable(#0 prefix: String, #1 at: Array[String]) {
     true => ""
     false => "_"
   }
-  join(#0, #2, to_upper(join(#1, "_")))
+  join(#0, #2, to_upper(replace(words(#1), "-", "_")))
 }
-fn flag(#0 at: Array[String]) join("--", replace(join(#0, "-"), "_", "-"))
+fn flag(#0 at: Array[String]) join("--", words(#0))
+fn words(#0 at: Array[String]) join(map[String, String, ()](#0, dashed), "-")
 fn is_flag(#0 shape: Shape) match #0 {
   Flag{} => true
   Nullable{_0: #1 inside: fn() -> Shape} => is_flag(#1())

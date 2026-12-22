@@ -133,9 +133,10 @@ pub fn with_text[T](sources: Sources[T], name: String, text: local String) -> So
 }
 
 /// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
-/// `SHOP`, and the field `url` of the record `database` too. Text is taken as it is. A `Bool` is
-/// `true`, `false`, `1`, or `0`, a variant that holds nothing its name as `std/args` writes it, and
-/// a list or a map is YAML, as `[1, 2]`. An empty variable is `None` for an `Option`.
+/// `SHOP`, also if files call it `databaseUrl`, and so is the field `url` of the record `database`.
+/// Text is taken as it is. A `Bool` is `true`, `false`, `1`, or `0`, a variant that holds nothing its
+/// name as `std/args` writes it, and a list or a map is YAML, as `[1, 2]`. An empty variable is
+/// `None` for an `Option`.
 pub fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env {
   let mut sources = { sources with prefix: Some(prefix) }
   for setting in settings_in(sources.shape, []) {
@@ -220,14 +221,18 @@ fn settings_in(shape: Shape, at: Array[String]) -> Array[Setting] {
   }
 }
 
-/// The environment variable for a setting.
+/// The environment variable for a setting: `SHOP_DATABASE_URL` for `database_url`, also if its name
+/// outside is `databaseUrl`.
 fn variable(prefix: local String, at: Array[String]) -> String {
   let between = if prefix.is_empty() || prefix.ends_with("_") { "" } else { "_" }
-  "${prefix}${between}${at.join("_").to_upper()}"
+  "${prefix}${between}${words(at).replace("-", "_").to_upper()}"
 }
 
 /// The option of the command line for a setting.
-fn flag(at: Array[String]) -> String { "--${at.join("-").replace("_", "-")}" }
+fn flag(at: Array[String]) -> String { "--${words(at)}" }
+
+/// The words in the names of a setting, with a `-` between them.
+fn words(at: Array[String]) -> String { at.map(args.dashed).join("-") }
 
 fn is_flag(shape: Shape) -> Bool {
   match shape {

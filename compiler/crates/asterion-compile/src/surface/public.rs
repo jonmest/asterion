@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_resolve::{
-    Abstraction, Bound, DefaultValue, FunctionSignature, Generic, Implementation, ItemKind,
+    Abstraction, Bound, DefaultValue, Field, FunctionSignature, Generic, Implementation, ItemKind,
     Literal, Mode, Modules, Operation, PackageId, PackageTarget, ParamId, Payload, Row, Signature,
     SignatureKind, Trait, TypeDefinition, TypeId, TypeRef, Visibility,
 };
@@ -345,20 +345,21 @@ impl Writer<'_, '_> {
     }
 
     fn definition(&self, definition: &TypeDefinition) -> String {
-        let field = |name, ty| format!("{}: {}", self.view.project.text(name), self.ty(ty));
+        let named = |name, outside| shapes::with_outside(self.view.project, name, outside);
+        let field = |one: &Field| format!("{}: {}", named(one.name, one.outside), self.ty(one.ty));
         match definition {
             TypeDefinition::Record(fields) => {
-                let fields: Vec<_> = fields.iter().map(|one| field(one.name, one.ty)).collect();
+                let fields: Vec<_> = fields.iter().map(field).collect();
                 format!("{{ {} }}", fields.join(", "))
             }
             TypeDefinition::Sum(variants) => {
                 let variants = variants.iter().map(|variant| {
-                    let name = self.view.project.text(variant.name);
+                    let name = named(variant.name, variant.outside);
                     match &variant.payload {
                         Payload::Nothing => name,
                         Payload::Positional(types) => format!("{name}({})", self.types(types)),
                         Payload::Labeled(fields) => {
-                            let fields = fields.iter().map(|one| field(one.name, one.ty));
+                            let fields = fields.iter().map(field);
                             format!("{name} {{ {} }}", fields.collect::<Vec<_>>().join(", "))
                         }
                     }

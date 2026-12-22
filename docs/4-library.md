@@ -11554,9 +11554,10 @@ fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does F
 fn with_text[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
 
 /// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
-/// `SHOP`, and the field `url` of the record `database` too. Text is taken as it is. A `Bool` is
-/// `true`, `false`, `1`, or `0`, a variant that holds nothing its name as `std/args` writes it, and
-/// a list or a map is YAML, as `[1, 2]`. An empty variable is `None` for an `Option`.
+/// `SHOP`, also if files call it `databaseUrl`, and so is the field `url` of the record `database`.
+/// Text is taken as it is. A `Bool` is `true`, `false`, `1`, or `0`, a variant that holds nothing its
+/// name as `std/args` writes it, and a list or a map is YAML, as `[1, 2]`. An empty variable is
+/// `None` for an `Option`.
 fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env
 
 /// Adds the arguments of a command line, which `Env.args()` gives: `--database-url x` or

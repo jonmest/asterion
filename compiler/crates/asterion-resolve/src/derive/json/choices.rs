@@ -24,7 +24,7 @@ impl Writer<'_> {
         let mut arms = Vec::new();
         for parts in all {
             let (pattern, _) = self.open(parts, "part");
-            arms.push((pattern, self.string(&self.symbols.text(parts.variant))));
+            arms.push((pattern, self.string(&self.symbols.text(parts.outside))));
         }
         let value = self.read(of);
         self.choose(value, arms)
@@ -42,7 +42,7 @@ impl Writer<'_> {
     ) -> ExprId {
         let mut arms = Vec::new();
         for parts in all {
-            let text = Literal::String(parts.variant);
+            let text = Literal::String(parts.outside);
             let pattern = self.pattern(Pattern::Literal(Sign::Plus, text));
             arms.push((pattern, self.choice(parts)));
         }
