@@ -113,6 +113,38 @@ test "an order is found, or there is none" {
 }
 ```
 
+### Pages Without a Script
+A service can write HTML itself, such as a page for signing in. `html"..."` makes it out of text and values, as `sql"..."` makes a query:
+
+```ml
+import std/html with Html
+import std/http with Request, Response
+
+fn frame(title: String, content: Html) -> Html {
+  html"""
+    <!doctype html>
+    <title>${title}</title>
+    <h1>${title}</h1>
+    ${content}
+    """
+}
+
+fn hello(request: Request) -> Response {
+  let who = request.query("who").unwrap_or("you")
+  let fruits = ["pears", "plums"].map(fn(name) html"<li>${name}</li>")
+  http.html(200, frame("Hello ${who}", html"<ul>${fruits}</ul>"))
+}
+
+test "a name is only text" {
+  let page = hello(http.request(Get, "/?who=<script>"))
+  assert(page.text().contains("<h1>Hello &lt;script&gt;</h1>"))
+}
+```
+
+A value is always text, whatever is in it, and an `Html` stays as it is, so a page is put together from pieces. A value goes into the text of an element or into an attribute between quotes. In other places, such as inside of `<script>`, no value is safe, and the template panics the first time it is used, so a test finds it. A script reads a value from an attribute such as `data-price="${price}"`.
+
+`http.html` takes nothing but an `Html`. A page that is text already, such as a file, is `html.trusted(text)`: write that only for text that nobody else can change. A page that does something in the browser is made with [`std/page`](6-pages.md).
+
 ### Around Routes
 `route.around` puts a function around routes. `next()` is the answer of the route inside. The function can also handle an effect of the routes, which is how they learn who asks:
 
@@ -214,9 +246,19 @@ test "a failed save is a failure of the one who saves" {
 ## Running a Service
 `asterion build shop` writes one executable, `shop/dist/shop`. Copy it to a server; nothing else has to be installed. In a container or for others, it has to listen at `0.0.0.0:8080`, because `127.0.0.1` is only the machine itself.
 
-**It ends** when it gets `SIGTERM` or Ctrl-C. `http.serve` then stops: requests that still run are cancelled, and their `defer` expressions run, so a transaction is taken back. If you need to finish them, let your load balancer send no new requests before you stop the service.
+**It ends** when it gets `SIGTERM`, as from systemd, Docker, or Kubernetes, or Ctrl-C. `http.serve` then takes no more connections, and the requests that run have up to 10 seconds to end. Web sockets and events over time are ended at once, because their clients connect again. After that, what still runs is cancelled, and all `defer` expressions run, also those of `main`: a transaction is taken back. A second Ctrl-C waits for nothing. `docker stop` ends a program by force after 10 seconds, so give it a little more: `docker stop -t 15 shop`.
 
-**It has to be started again** by something else. A panic, such as `items[9]`, ends the program, also in the function of one route. With systemd, this file in `/etc/systemd/system/shop.service` does it, and starts the service with the machine:
+**A panic ends one request.** If the function of a route runs into a bug, such as `items[9]`, that request gets the status 500 and an empty body. Its `defer` expressions run, its locks are free, and a transaction that it began is taken back. The server goes on, and the standard error says what happened:
+
+```text
+panic in the request GET /share/0: division by zero
+  src/main.ast:8 in share
+  src/main.ast:16 in main
+```
+
+What the request changed before that stays, unless it was in a transaction: a line in a file, or the first of two operations of a handler. So make one operation, or one transaction, of what belongs together.
+
+**It has to be started again** by something else when it ends. That happens when a handler *around* the server panics, because all requests use the variables of that handler, and when the program runs out of stack or memory. With systemd, this file in `/etc/systemd/system/shop.service` does it, and starts the service with the machine:
 
 ```ini
 [Service]
@@ -453,10 +495,10 @@ fn main() {
 }
 ```
 
-**A key for a service** is 32 random bytes, written as `base64url` without `=` at its end. This makes one:
+**A key for a service** is 32 random bytes, written in base64. This makes one:
 
 ```sh
-openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
+openssl rand -base64 32
 ```
 
 Put it into the environment, and never into the code. The program reads it at its start:
@@ -470,15 +512,11 @@ import std/env with Env
 
 fn key() -> Key does Env, Fail[String] {
   let text = (try Env.var("SHOP_KEY")).ok().or_fail("set SHOP_KEY")
-  crypto.key_from_text(text).or_fail("SHOP_KEY is not a key: it needs 32 bytes in base64url")
-}
-
-test "the form of a key" {
-  let made = "x8Hn2Yw0m1b3kq9VtJrLcE5zP7uSdG4fAoQiN6hUeKM"
-  assert(crypto.key_from_text(made).is_some())
-  assert(crypto.key_from_text("${made}=").is_none())
+  (try crypto.key_from_text(text)).map_err(fn(error) "SHOP_KEY: ${error}")?
 }
 ```
+
+A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key has 32`. With [settings](1-language.md#settings), a field `key: Key` reads it, and neither a log nor `echo` shows it.
 
 `crypto.derive(key, "cookies")` makes another key for each purpose out of one. `sha256`, `hmac_sha256`, `hex`, and `is_same` are there as well. When another system wants a certain algorithm, look into `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto`.
 
@@ -514,7 +552,7 @@ fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 }
 ```
 
-`Session.start(person, value)` signs somebody in, after a password was right. `sealed` keeps everything in a cookie that only the service can read, with [the key of the service](#passwords-and-keys). `session.stored` keeps sessions in a store, so that one ends at once when it is deleted there: `with sessions.keep` of `std/redis/sessions` is one in Redis, and for your own database you handle `SessionStore`.
+`Session.start(person, value)` signs somebody in, after a password was right. `sealed` keeps everything in a cookie that only the service can read, with [the key of the service](#passwords-and-keys), which `openssl rand -base64 32` makes. `session.stored` keeps sessions in a store, so that one ends at once when it is deleted there: `with sessions.keep` of `std/redis/sessions` is one in Redis, and for your own database you handle `SessionStore`.
 
 The route of a form begins with `Session.check_form(request)`, and the page has `Session.form_token()` in a hidden field `form_token`. So no other site can send the form for the person. `with around.same_site(request, [])` does it without a field, where no proxy changes the headers.
 
@@ -841,6 +879,21 @@ fn repeat(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
   socket.accept(request, socket.settings(), fn(chat) {
     while let Some(message) = chat.next() { chat.send(message) }
   })
+}
+```
+
+The client is a `with`, and the socket is closed at the end of the block:
+
+```ml
+import std/async with Async
+import std/http with HttpParts
+import std/http/socket with Message, SocketError
+import std/random with Random
+
+fn greet(address: String) -> Option[Message] does HttpParts, Async, Random, Fail[SocketError] {
+  with chat = socket.connect(address)
+  chat.send(Text("hello"))
+  chat.next()
 }
 ```
 

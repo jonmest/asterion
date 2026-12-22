@@ -17,7 +17,7 @@ pub(crate) fn report(warning: &Warning, program: Program<'_>) -> Report {
     );
     let can = can(sink.danger);
     let from = from(warning.source);
-    let message = format!("{} can stop the program here", whole(warning.source));
+    let message = format!("{} here", whole(warning.source));
     let place = Location::node(sink.item, sink.node);
     let operand = Location::node(sink.item, sink.operand);
     let mut report = Report::new(SpecRule::TYP_65, place, message);
@@ -41,16 +41,16 @@ pub fn is_from_outside(report: &Report) -> bool {
     report.rule() == Some(SpecRule::TYP_65)
 }
 
-/// The start of the message: what can stop the program.
+/// What the value does: a panic ends the program, but in a request usually only that (PRG-100).
 fn whole(source: Source) -> &'static str {
     match source {
-        Source::Request => "a request",
-        Source::Argument => "a command-line argument",
-        Source::Variable => "an environment variable",
-        Source::File => "the content of a file",
-        Source::Network => "data from the network",
-        Source::Input => "the standard input",
-        Source::Answer => "the answer of another server",
+        Source::Request => "a request can cause a panic",
+        Source::Argument => "a command-line argument can stop the program",
+        Source::Variable => "an environment variable can stop the program",
+        Source::File => "the content of a file can stop the program",
+        Source::Network => "data from the network can stop the program",
+        Source::Input => "the standard input can stop the program",
+        Source::Answer => "the answer of another server can stop the program",
     }
 }
 
