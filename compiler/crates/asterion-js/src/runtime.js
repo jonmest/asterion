@@ -3756,6 +3756,15 @@ const $ = (() => {
   const openStream = waiting(function* (request) {
     return yield* sendRequest(request, {});
   });
+  // Whether `fetch` can send these headers. Its message about one that it cannot send has the value
+  // of the header, which can be a secret.
+  const canSend = (headers) => {
+    try {
+      return new globalThis.Headers(headers) !== null;
+    } catch {
+      return false;
+    }
+  };
   // Sends a request with `fetch`, and more options for it.
   function* sendRequest(request, more) {
     const url = request.url;
@@ -3773,6 +3782,12 @@ const $ = (() => {
     const has = (name) => request.headers.some((header) => header.name.toLowerCase() === name);
     if (!has("accept-encoding")) headers.push(["accept-encoding", "gzip, deflate, br, zstd"]);
     if (!has("user-agent")) headers.push(["user-agent", "asterion"]);
+    if (!canSend(headers)) {
+      return httpError(url, {
+        tag: "NoAnswer",
+        _0: "no answer came (the request is not valid)",
+      });
+    }
     const options = {
       method,
       headers,

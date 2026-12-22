@@ -1,4 +1,5 @@
-//! Answers that point to another address, for requests that are only for this one.
+//! What of a request only its server gets: answers that point to another address, for requests that
+//! are only for this one, and headers that cannot be sent.
 
 use crate::files::conformance::same;
 
@@ -58,6 +59,25 @@ fn ask(url: String) -> Unit
   print_line(loaded.is_err().debug())
 }
 "#;
+
+/// A request with a header that cannot be sent.
+const HEADER: &str = r#"import std/http with Http
+
+fn main() -> Unit does Http, Console {
+  for value in ["SECRET\nPART", "SECRET\u{0}"] {
+    let request = http.request(Get, "http://127.0.0.1:18399/").with_header("x-token", value)
+    print_line((try http.send(request)).map_err(fn(error) error.problem).debug())
+  }
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn the_value_of_a_header_that_cannot_be_sent_is_in_no_message() {
+    let printed = same::same_on_both("secret_header", HEADER);
+    let line = "Err(NoAnswer(\"no answer came (the request is not valid)\"))\n";
+    assert_eq!(printed, line.repeat(2));
+}
 
 // [PRG-16], [PRG-32]
 #[test]
