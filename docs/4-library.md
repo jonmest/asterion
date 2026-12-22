@@ -593,7 +593,7 @@ fn print[T: Display](value: local T) -> Unit does Console
 fn print_line[T: Display](value: local T) -> Unit does Console
 ```
 
-## `std/digest`
+## `std/crypto/digest`
 Digests of bytes with SHA-256, and signatures of bytes with a shared secret.
 
 ```ml
@@ -613,7 +613,7 @@ fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
 fn hex(bytes: local Array[u8]) -> String
 ```
 
-## `std/password`
+## `std/crypto/password`
 What a service keeps of a password.
 
 ```ml

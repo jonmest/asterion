@@ -39,7 +39,7 @@ pub(super) fn page(repository: &Repository) -> Result<String> {
     files.sort_by_key(|file| !file.path.ends_with("/prelude.ast"));
     let traits = Traits::collect(files.iter().map(|file| file.text.as_str()));
     for TextFile { path, text } in files {
-        let name = path.rsplit('/').next().unwrap_or(&path);
+        let name = path.strip_prefix("stdlib/src/").unwrap_or(&path);
         let name = name.strip_suffix(".ast").unwrap_or(name);
         let items = items(&text, &traits);
         if name == "prelude" {
