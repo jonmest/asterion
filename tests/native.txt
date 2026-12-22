@@ -161,6 +161,7 @@ modules/MOD_08_imports_with_names.ast
 modules/MOD_15_opaque_types.ast
 modules/MOD_19_functions_of_lists.ast
 modules/MOD_23_assertion_messages.ast
+modules/MOD_23_differences_of_long_values.ast
 modules/MOD_23_failing_tests.ast
 modules/MOD_23_failures_in_tests.ast
 modules/MOD_23_failures_with_floats_and_collections.ast

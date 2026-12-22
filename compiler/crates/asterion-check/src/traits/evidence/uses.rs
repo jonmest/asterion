@@ -102,14 +102,19 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Whether this is the code of a test, or of a test file, which a program leaves out.
+    fn is_in_test(&self) -> bool {
+        let modules = self.context.program().modules;
+        matches!(self.signature.kind, SignatureKind::Test) || modules.is_test_file(self.item.file)
+    }
+
     /// Reports a use of `assert_panics` outside of a test and of a test file, because a program
     /// cannot catch a panic (MOD-30).
     pub(crate) fn check_test_only_functions(&mut self) {
-        let modules = self.context.program().modules;
-        let is_test = matches!(self.signature.kind, SignatureKind::Test);
-        if is_test || modules.is_test_file(self.item.file) {
+        if self.is_in_test() {
             return;
         }
+        let modules = self.context.program().modules;
         let mut reports = Vec::new();
         for UseAt { used, .. } in &self.found.functions {
             let is_library = modules.package_of(used.item.file) == PackageId::LIBRARY;
@@ -219,7 +224,12 @@ impl Checker<'_, '_> {
                 self.unifier.get(ty),
                 Ty::Variable(_) | Ty::Primitive(Primitive::Never)
             );
-        let item = self.context.prelude_function("comparison_failed")?;
+        let function = if self.is_in_test() {
+            "comparison_in_test_failed"
+        } else {
+            "comparison_failed"
+        };
+        let item = self.context.prelude_function(function)?;
         let debug = self.context.prelude_trait("Debug")?;
         if !is_known {
             return None;

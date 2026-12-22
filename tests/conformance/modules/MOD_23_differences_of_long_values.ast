@@ -1,0 +1,86 @@
+// The panic of an assertion about long values shows the lines in which they differ.
+
+type Item = { id: i32, tags: Array[String] } deriving (Eq, Debug)
+
+type Order = { id: i32, name: String, items: Array[Item], sign: Char } deriving (Eq, Debug)
+
+fn item(id: i32) -> Item { Item { id, tags: ["(first", "second]"] } }
+
+fn order() -> Order {
+  Order { id: 1, name: "Ada", items: [1, 2, 3, 4, 5, 6].map(item), sign: '"' }
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_differences_of_long_values.ast:36: assert(one == other)
+// |     left (-) and right (+):
+// |       Order {
+// |         id: 1,
+// |     -   name: "Ada",
+// |     +   name: "Bob",
+// |                ^^^
+// |         items: [
+// |           Item { id: 1, tags: ["(first", "second]"] },
+// |       ...
+// |           Item { id: 4, tags: ["(first", "second]"] },
+// |           Item { id: 5, tags: ["(first", "second]"] },
+// |     -     Item { id: 6, tags: ["(first", "second]"] },
+// |     +     Item { id: 60, tags: ["(first", "second]"] },
+// |                       +
+// |         ],
+// |         sign: '"',
+// |       }
+test "only the lines near a difference are shown" {
+  let one = order()
+  let items = one.items.take(5).push(item(60))
+  let other = { one with name: "Bob", items }
+  assert(one == other)
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_differences_of_long_values.ast:50: assert(items == items.take(1).concat(items.skip(2)))
+// |     left (-) and right (+):
+// |       [
+// |         Item { id: 1, tags: ["(first", "second]"] },
+// |     -   Item { id: 2, tags: ["(first", "second]"] },
+// |         Item { id: 3, tags: ["(first", "second]"] },
+// |         Item { id: 4, tags: ["(first", "second]"] },
+// |       ...
+test "an element that is missing is one line" {
+  let items = order().items
+  assert(items == items.take(1).concat(items.skip(2)))
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_differences_of_long_values.ast:63: assert(text == text.replace("third", "last"))
+// |     left (-) and right (+):
+// |       "the first line of the text\n
+// |       the second line of the text\n
+// |     - the third line of the text"
+// |     + the last line of the text"
+// |           ^^^^^
+test "a long text is compared line by line" {
+  let text = "the first line of the text\nthe second line of the text\nthe third line of the text"
+  assert(text == text.replace("third", "last"))
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_differences_of_long_values.ast:74: assert(text == "${text}!")
+// |     left (-) and right (+):
+// |     - ...01234567890123456789"
+// |     + ...01234567890123456789!"
+// |                              +
+test "a long line is cut" {
+  let text = "0123456789".repeat(12)
+  assert(text == "${text}!")
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_differences_of_long_values.ast:85: assert(items != items)
+// |     left:
+// |       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+// |     right:
+// |       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+test "values that are the same have no differences" {
+  let items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+  assert(items != items)
+}

@@ -5,6 +5,7 @@ import std/console with Console, print, print_line
 import std/list with List
 import std/map with Map
 import std/set with Set
+import std/testing with differences
 
 /// A value that may be missing.
 pub type Option[T] =
@@ -142,6 +143,18 @@ fn comparison_failed[T: Debug](place: local String, left: T, right: T) -> Never 
     "    left:  ${left}\n    right: ${right}"
   }
   stop("an assertion does not hold\n  ${place}\n${values}")
+}
+
+/// The same in a test, where the message shows the lines in which two long values differ. A
+/// program does not need the code for that.
+fn comparison_in_test_failed[T: Debug](place: local String, left: T, right: T) -> Never {
+  let (left_text, right_text) = (left.debug(), right.debug())
+  if is_long(left_text) || is_long(right_text) {
+    if let Some(lines) = differences(left_text, right_text) {
+      stop("an assertion does not hold\n  ${place}\n    left (-) and right (+):\n${lines}")
+    }
+  }
+  comparison_failed(place, left, right)
 }
 
 /// Whether a value in the message of an assertion goes on lines of its own.
