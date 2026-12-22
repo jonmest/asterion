@@ -19,7 +19,7 @@ import std/console with Console
 import std/crypto
 import std/env with Env
 import std/files with Files
-import std/http with Http, HttpParts, Request, Response, Route, TlsKeys
+import std/http with Http, HttpParts, Request, Response, TlsKeys
 import std/http/route
 import std/json
 import std/log with Log
@@ -81,8 +81,7 @@ fn main() {
   let is_open = plan.map(fn(plan) plan.back.starts_with("https://")).unwrap_or(false)
   let sessions = { session.settings(key) with is_secure: is_open || scheme == "https" }
   Console.print_line("the board is at ${scheme}://${address}")
-  let board: Array[Route[App]] =
-    [route.all(fn(request) answer(folder, request))].concat(elsewhere.routes(plan))
+  let board = [route.all(fn(request) answer(folder, request))].concat(elsewhere.routes(plan))
   http.serve_with(
     address,
     settings,

@@ -17,8 +17,8 @@ mod values;
 
 pub use built_in::{
     Arithmetic, AsyncOperation, BitOperation, BuiltIn, Comparison, CompressOperation,
-    CryptoOperation, FloatOperation, GrpcOperation, RegexOperation, SqliteOperation, TextOperation,
-    WrappingOperation,
+    CryptoOperation, FloatOperation, GrpcOperation, HttpOperation, RegexOperation, SqliteOperation,
+    TextOperation, WrappingOperation,
 };
 pub use calls::{Listed, Place, Places, Point};
 pub use foreign::{FieldShape, Foreign, FunctionShape, Shape, VariantShape, Variants};

@@ -667,7 +667,7 @@ user.at(["user", "age"]).and_then(json.as_number)   // Some(36.0)
 ```ml
 import std/env with Env
 import std/files with Files
-import std/log with Secret
+import std/secret with Secret
 import std/settings with SettingsError
 
 type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
@@ -691,7 +691,7 @@ error: shop.toml: prot: there is no setting `prot`: did you mean `port`?
 settings: `token` is missing: set `SHOP_TOKEN` or give `--token`
 ```
 
-A `Secret` cannot be written into a text, a log, or JSON. `log.reveal(config.token)` gives the value where it is needed.
+A `Secret` cannot be written into a text, a log, or JSON. `config.token.reveal()` gives the value where it is needed.
 
 ### Dates and Time Zones
 A `Duration` is a length of time, a `Time` a moment, and a `Date` a day in a calendar:

@@ -6730,7 +6730,6 @@ fn join(items: local List[String], separator: local String) -> String
 What a program says about its work: entries with a level, a message, and fields.
 
 - `Field`, an opaque type. A name and a value that belong to an entry. `field` makes one. Traits: `Eq`, `Debug`.
-- `Secret[T]`, an opaque type. A value that must not be read by accident, such as a password or a key. It has no `Encode` and no `Display`, so a program that puts it into a log, a text, or JSON does not compile, and neither does `deriving (Encode)` for a record that holds one. Its `Debug` is `(secret)`. Traits: `Debug`, `Decode`.
 
 ```ml
 /// How much an entry matters. A later one matters more.
@@ -6791,12 +6790,6 @@ fn warning(message: String, fields: Array[Field]) -> Unit does Log
 
 /// Writes an entry with the level `Error`.
 fn error(message: String, fields: Array[Field]) -> Unit does Log
-
-/// Hides a value from logs.
-fn secret[T](value: T) -> Secret[T]
-
-/// The value of a secret, for the one place that needs it.
-fn reveal[T](secret: Secret[T]) -> T
 
 /// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks
 /// that it starts.
@@ -10738,6 +10731,19 @@ fn or_else[T, E, F, X](
 ) -> Result[T, F] does X
 ```
 
+## `std/secret`
+A value that must not be seen by accident, such as a password or a key.
+
+- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`.
+
+```ml
+/// Hides a value.
+fn new[T](value: T) -> Secret[T]
+
+/// The value of a secret, for the one place that needs it.
+fn reveal[T](secret: Secret[T]) -> T
+```
+
 ## `std/session`
 Who is signed in: a session for each browser, in a cookie that nobody can read or change, or in a
 store of the program.
@@ -10971,7 +10977,7 @@ variables, and the command line. A later source replaces what an earlier one say
 ```ml
 import std/env with Env
 import std/files with Files
-import std/log with Secret
+import std/secret with Secret
 import std/settings with SettingsError
 
 type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
