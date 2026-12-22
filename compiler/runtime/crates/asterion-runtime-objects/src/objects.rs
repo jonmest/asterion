@@ -103,35 +103,41 @@ fn marked() -> bool {
     checking() == Checking::Marked
 }
 
-/// Reserves memory for an object of `bytes` bytes.
+/// Reserves memory for an object of `bytes` bytes, or gives `None` when there is none.
 #[must_use]
-pub fn allocate(bytes: u64) -> u64 {
+pub fn try_allocate(bytes: u64) -> Option<u64> {
     let checking = checking();
-    if checking == Checking::No {
-        let pointer = reuse::allocate(usize::try_from(bytes.max(8)).unwrap_or(usize::MAX));
-        if pointer.is_null() {
-            upward::panic("there is no memory left");
-        }
-        return memory::address(pointer);
-    }
     let marks = if checking == Checking::Marked {
         MARKS
     } else {
         0
     };
-    let size = usize::try_from(bytes.max(8).saturating_add(marks)).unwrap_or(usize::MAX);
+    let needed = bytes.max(8).checked_add(marks)?;
+    let size = usize::try_from(needed).ok()?;
     let pointer = reuse::allocate(size);
     if pointer.is_null() {
-        upward::panic("there is no memory left");
+        return None;
+    }
+    let start = memory::address(pointer);
+    if checking == Checking::No {
+        return Some(start);
     }
     count_alive(1);
-    let start = memory::address(pointer);
     if marks == 0 {
-        return start;
+        return Some(start);
     }
     memory::write(start, 0, ALIVE_MARK);
     memory::write(start, 8, bytes.max(8));
-    start + MARKS
+    Some(start.wrapping_add(MARKS))
+}
+
+/// Reserves memory for an object of `bytes` bytes.
+#[must_use]
+pub fn allocate(bytes: u64) -> u64 {
+    match try_allocate(bytes) {
+        Some(object) => object,
+        None => upward::panic("there is no memory left"),
+    }
 }
 
 /// Stops the program if objects are marked and `object` does not have the mark of one that is

@@ -31,10 +31,10 @@ A panic of code that the program wrote prints its message, and then the file and
 | `items.slice(from, to)` when `to` is larger than the length | `slice end 5 is larger than array length 3` + place | `items.checked_slice(from, to) -> Option[Array[T]]` |
 | `take`, `skip`, `zip`, `enumerate`, ranges, and `Map` or `Set` lookups | none: they stop at the length, give an empty array, or give `Option` | no check is needed |
 | `text.split(separator)` or `text.split_once(separator)` with an empty separator | `text cannot be split at an empty separator` + place | `text.checked_split(separator) -> Option[Array[String]]`, `text.checked_split_once(separator) -> Option[(String, String)]` (`checked_split_once` also gives `None` when the separator is not there) |
-| `text.replace(part, new)` with an empty `part` | `text cannot be replaced at an empty part` + place | `text.checked_replace(part, new) -> Option[String]` |
-| `text.repeat(count)` when the result is longer than 268,435,456 bytes in UTF-8 | `the text is too long` | `text.checked_repeat(count) -> Option[String]` |
-| `text.pad_start(count, fill)` or `text.pad_end(count, fill)` when the result is too long | `the text is too long` | `text.checked_pad_start(count, fill) -> Option[String]`, `text.checked_pad_end(count, fill) -> Option[String]` |
-| `text.join(separator, parts)` or joining with `text` longer than 268,435,456 bytes | `the text is too long` | No checked join; it needs data of more than 256 MiB |
+| `text.replace(part, new)` with an empty `part`, or when the result is too long | `text cannot be replaced at an empty part` + place, or `the text is too long` | `text.checked_replace(part, new) -> Option[String]` |
+| `text.repeat(count)` when the result is too long for the target | `the text is too long` | `text.checked_repeat(count) -> Option[String]` |
+| `text.pad_start(count, fill)` or `text.pad_end(count, fill)` when the result is too long for the target | `the text is too long` | `text.checked_pad_start(count, fill) -> Option[String]`, `text.checked_pad_end(count, fill) -> Option[String]` |
+| `text.join(separator, parts)` when the result is too long for the target | `the text is too long` | No checked join; it needs parts whose total is too large for the target |
 | Interpolating `"${...}"` until the text is too long | `the text is too long` | No function; it is an operator |
 | `option.expect(message)` or `result.expect(message)` | `message` + place | For `Option`: `unwrap_or`, `unwrap_or_else`, `ok_or`, `or_fail`, or `match`. For `Result`: `unwrap_or`, `unwrap_or_else`, `or_fail`, `ok`, or `match` |
 | `assert(condition)` or `assert(a == b)` that does not hold | `an assertion does not hold` + place (and the two values for `==`) | None: an assertion checks a bug, not input |

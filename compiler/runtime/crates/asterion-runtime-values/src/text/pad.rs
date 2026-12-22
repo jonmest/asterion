@@ -11,35 +11,30 @@ enum Side {
     End,
 }
 
-/// The text repeated `count` times, or `None` if it would be too long.
+/// The text repeated `count` times, or `None` if the text cannot be that long.
 #[must_use]
 pub fn repeat(text: u64, count: u64) -> Option<u64> {
     let bytes = base::bytes(text);
-    let length = u64::try_from(bytes.len()).unwrap_or(0);
-    let total = length.saturating_mul(count);
-    if !base::fits(total) {
-        return None;
-    }
+    let length = u64::try_from(bytes.len()).ok()?;
+    let total = length.checked_mul(count)?;
     if bytes.is_empty() || count == 0 {
-        return Some(base::from_bytes(&[]));
+        return base::try_text(0);
     }
-    let count = usize::try_from(count).unwrap_or(usize::MAX);
-    let mut repeated = Vec::with_capacity(usize::try_from(total).unwrap_or(0));
-    for _ in 0..count {
-        repeated.extend_from_slice(bytes);
-    }
-    Some(base::from_bytes(&repeated))
+    let object = base::try_text(total)?;
+    let total = usize::try_from(total).ok()?;
+    base::repeat_into(object, 0, bytes, total);
+    Some(object)
 }
 
-/// The text with `fill` added at the start until it has `count` characters, or `None` if it would
-/// be too long.
+/// The text with `fill` added at the start until it has `count` characters, or `None` if the text
+/// cannot be that long.
 #[must_use]
 pub fn pad_start(text: u64, count: u64, fill: u64) -> Option<u64> {
     pad(text, count, fill, Side::Start)
 }
 
-/// The text with `fill` added at the end until it has `count` characters, or `None` if it would be
-/// too long.
+/// The text with `fill` added at the end until it has `count` characters, or `None` if the text
+/// cannot be that long.
 #[must_use]
 pub fn pad_end(text: u64, count: u64, fill: u64) -> Option<u64> {
     pad(text, count, fill, Side::End)
@@ -47,43 +42,31 @@ pub fn pad_end(text: u64, count: u64, fill: u64) -> Option<u64> {
 
 fn pad(text: u64, count: u64, fill: u64, side: Side) -> Option<u64> {
     let bytes = base::bytes(text);
-    let length = u64::try_from(base::as_str(text).chars().count()).unwrap_or(u64::MAX);
+    let length = u64::try_from(base::as_str(text).chars().count()).ok()?;
     if length >= count {
         return Some(base::from_bytes(bytes));
     }
-    let missing = count - length;
+    let missing = count.checked_sub(length)?;
     let fill = base::character(fill).to_string();
     let fill = fill.as_bytes();
-    let per = u64::try_from(fill.len()).unwrap_or(0);
-    let extra = per.saturating_mul(missing);
-    let total = u64::try_from(bytes.len())
-        .unwrap_or(0)
-        .saturating_add(extra);
-    if !base::fits(total) {
-        return None;
-    }
-    let missing = usize::try_from(missing).unwrap_or(usize::MAX);
-    let mut padded = Vec::with_capacity(usize::try_from(total).unwrap_or(0));
-    append_padding(&mut padded, bytes, fill, missing, side);
-    Some(base::from_bytes(&padded))
-}
-
-/// Writes the text and the fill characters into `padded` in their order.
-fn append_padding(padded: &mut Vec<u8>, text: &[u8], fill: &[u8], count: usize, side: Side) {
+    let per = u64::try_from(fill.len()).ok()?;
+    let extra = per.checked_mul(missing)?;
+    let original = u64::try_from(bytes.len()).ok()?;
+    let total = original.checked_add(extra)?;
+    let original = usize::try_from(original).ok()?;
+    let extra = usize::try_from(extra).ok()?;
+    let object = base::try_text(total)?;
     match side {
         Side::Start => {
-            for _ in 0..count {
-                padded.extend_from_slice(fill);
-            }
-            padded.extend_from_slice(text);
+            base::repeat_into(object, 0, fill, extra);
+            base::put(object, extra, bytes);
         }
         Side::End => {
-            padded.extend_from_slice(text);
-            for _ in 0..count {
-                padded.extend_from_slice(fill);
-            }
+            base::put(object, 0, bytes);
+            base::repeat_into(object, original, fill, extra);
         }
     }
+    Some(object)
 }
 
 #[cfg(test)]

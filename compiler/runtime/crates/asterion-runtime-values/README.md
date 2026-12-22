@@ -8,8 +8,9 @@ arrays, lists, records, arrays of bytes, and objects of handlers. It uses `aster
 
 - **`text.rs` and `text/`.** Text is the UTF-8 bytes of one object, with their number in the
   length word. The functions of `std` on text work on those bytes with the same results as the
-  JavaScript target. A function that could make text longer than the limit (`base.rs`) gives back
-  `TOO_LONG` instead of panicking, so that the export that calls it decides how to panic.
+  JavaScript target. A function that cannot make text because the size overflows or the system
+  refuses the memory gives back `None`, or panics with `TOO_LONG` where it has no `Option`, so
+  that the export can give the panic of the program or `None` of a checked function.
 - **`numbers.rs` and `numbers/`.** Numbers as text, reading them, converting them, and the
   operations on floating-point numbers that are not one machine instruction.
 - **`arrays.rs` and `lists.rs`.** New arrays from others, and changes in place where nothing else
@@ -23,9 +24,9 @@ arrays, lists, records, arrays of bytes, and objects of handlers. It uses `aster
 
 - Arguments are borrowed, and an object that a function gives back is a new reference, as in the
   list of `asterion-abi`.
-- Nothing here panics on purpose. The `unsafe` blocks turn the comparing closure of
-  `arrays::sort_by` into a function, read and write the words of an array directly, and treat the
-  bytes of a text as UTF-8 because every text is made from valid UTF-8.
+- The only panic on purpose is `TOO_LONG` when text cannot be made. The `unsafe` blocks turn the
+  comparing closure of `arrays::sort_by` into a function, read and write the words of an array
+  directly, and treat the bytes of a text as UTF-8 because every text is made from valid UTF-8.
 
 ## Tests
 

@@ -188,11 +188,19 @@ pub enum TextOperation {
     /// The text with the escapes that a string of JSON needs, or the text itself if it needs none
     /// (TYP-26).
     JsonEscaped,
+    /// `replace`, or `None` when the text cannot be that long (TYP-62).
+    CheckedReplace,
+    /// `repeat`, or `None` when the text cannot be that long (TYP-62).
+    CheckedRepeat,
+    /// `pad_start`, or `None` when the text cannot be that long (TYP-62).
+    CheckedPadStart,
+    /// `pad_end`, or `None` when the text cannot be that long (TYP-62).
+    CheckedPadEnd,
 }
 
 impl TextOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 22] = [
+    pub(super) const ALL: [Self; 26] = [
         Self::Contains,
         Self::StartsWith,
         Self::EndsWith,
@@ -215,6 +223,10 @@ impl TextOperation {
         Self::WithoutStart,
         Self::WithoutEnd,
         Self::JsonEscaped,
+        Self::CheckedReplace,
+        Self::CheckedRepeat,
+        Self::CheckedPadStart,
+        Self::CheckedPadEnd,
     ];
 
     /// Its name in code.
@@ -242,6 +254,10 @@ impl TextOperation {
             Self::WithoutStart => "text_without_start",
             Self::WithoutEnd => "text_without_end",
             Self::JsonEscaped => "text_json_escaped",
+            Self::CheckedReplace => "text_replace_checked",
+            Self::CheckedRepeat => "text_repeat_checked",
+            Self::CheckedPadStart => "text_pad_start_checked",
+            Self::CheckedPadEnd => "text_pad_end_checked",
         }
     }
 }

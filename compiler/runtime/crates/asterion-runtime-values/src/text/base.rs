@@ -4,10 +4,7 @@ use std::fmt::Write;
 use std::str;
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
-
-/// The most bytes that a text can have, so that it fits every target (TYP-62).
-pub(crate) const LIMIT: u64 = 1 << 28;
+use asterion_runtime_objects::{memory, objects, upward};
 
 /// New text with these bytes.
 #[must_use]
@@ -20,12 +17,34 @@ pub(crate) fn from_bytes(bytes: &[u8]) -> u64 {
     from_parts(&[bytes])
 }
 
+/// New text with the bytes of these parts after each other, or `None` if there is no memory.
+pub(crate) fn try_from_parts(parts: &[&[u8]]) -> Option<u64> {
+    let mut total = 0u64;
+    for part in parts {
+        total = total.checked_add(u64::try_from(part.len()).ok()?)?;
+    }
+    let object = try_text(total)?;
+    let mut at = 0usize;
+    for part in parts {
+        put(object, at, part);
+        at = at.checked_add(part.len())?;
+    }
+    Some(object)
+}
+
 /// New text with the bytes of these parts after each other, which together are UTF-8: one object,
 /// and each byte copied once.
 pub(crate) fn from_parts(parts: &[&[u8]]) -> u64 {
-    let total: usize = parts.iter().map(|part| part.len()).sum();
-    let length = u64::try_from(total).unwrap_or(u64::MAX);
-    let object = objects::allocate(length.saturating_add(24));
+    match try_from_parts(parts) {
+        Some(text) => text,
+        None => upward::panic(TOO_LONG),
+    }
+}
+
+/// A new text object with room for `length` bytes, or `None` if it cannot be made.
+pub(crate) fn try_text(length: u64) -> Option<u64> {
+    let header = u64::try_from(FIELDS).ok()?;
+    let object = objects::try_allocate(length.checked_add(header)?)?;
     let shape = Shape {
         kind: Kind::Text,
         tag: 0,
@@ -34,12 +53,34 @@ pub(crate) fn from_parts(parts: &[&[u8]]) -> u64 {
     memory::write(object, COUNT, 1);
     memory::write(object, SHAPE, shape.word());
     memory::write(object, LENGTH, length);
-    let mut offset = FIELDS;
-    for part in parts {
-        memory::copy(object, offset, part);
-        offset = offset.saturating_add(i32::try_from(part.len()).unwrap_or(i32::MAX));
+    Some(object)
+}
+
+/// Copies `bytes` into a new text object at a byte position after its start.
+pub(crate) fn put(object: u64, at: usize, bytes: &[u8]) {
+    let start = usize::try_from(FIELDS)
+        .unwrap_or_default()
+        .saturating_add(at);
+    memory::copy_at(object, start, bytes);
+}
+
+/// Writes `pattern` into a new text object at `at`, until `total` bytes are filled.
+pub(crate) fn repeat_into(object: u64, at: usize, pattern: &[u8], total: usize) {
+    if total == 0 || pattern.is_empty() {
+        return;
     }
-    object
+    let first = pattern.len().min(total);
+    let first_bytes = pattern.get(..first).unwrap_or_default();
+    put(object, at, first_bytes);
+    let start = usize::try_from(FIELDS)
+        .unwrap_or_default()
+        .saturating_add(at);
+    let mut written = first;
+    while written < total {
+        let take = written.min(total - written);
+        memory::copy_within(object, start, start.saturating_add(written), take);
+        written = written.saturating_add(take);
+    }
 }
 
 /// Another reference to the same text, which never changes.
@@ -70,11 +111,6 @@ pub fn string(text: u64) -> String {
 
 /// The message of a panic for text that would be too long (TYP-62).
 pub const TOO_LONG: &str = "the text is too long";
-
-/// Whether text with this many bytes is not too long (TYP-62).
-pub(crate) fn fits(bytes: u64) -> bool {
-    bytes <= LIMIT
-}
 
 /// The character with this Unicode scalar value, or the replacement character.
 pub(crate) fn character(code: u64) -> char {
@@ -118,21 +154,50 @@ pub fn find(text: &[u8], part: &[u8]) -> Option<usize> {
     None
 }
 
+/// The text with every part, which is not empty, changed to `by`, from the left, or `None` if it
+/// cannot be made.
+#[must_use]
+pub fn try_replace(text: u64, part: u64, by: u64) -> Option<u64> {
+    let (text_bytes, part_bytes, by_bytes) = (bytes(text), bytes(part), bytes(by));
+    if part_bytes.is_empty() {
+        return Some(shared(text));
+    }
+    let total = replaced_length(text_bytes, part_bytes, by_bytes)?;
+    let object = try_text(total)?;
+    let mut at = 0usize;
+    let mut rest = text_bytes;
+    while let Some(found) = find(rest, part_bytes) {
+        let before = rest.get(..found)?;
+        put(object, at, before);
+        at = at.checked_add(before.len())?;
+        put(object, at, by_bytes);
+        at = at.checked_add(by_bytes.len())?;
+        rest = rest.get(found.checked_add(part_bytes.len())?..)?;
+    }
+    put(object, at, rest);
+    Some(object)
+}
+
 /// The text with every part, which is not empty, changed to `by`, from the left.
 #[must_use]
 pub fn replace(text: u64, part: u64, by: u64) -> u64 {
-    let (mut rest, part, by) = (bytes(text), bytes(part), bytes(by));
-    if part.is_empty() {
-        return shared(text);
+    match try_replace(text, part, by) {
+        Some(text) => text,
+        None => upward::panic(TOO_LONG),
     }
-    let mut replaced = Vec::with_capacity(rest.len());
-    while let Some(at) = find(rest, part) {
-        replaced.extend_from_slice(rest.get(..at).unwrap_or_default());
-        replaced.extend_from_slice(by);
-        rest = rest.get(at + part.len()..).unwrap_or_default();
+}
+
+/// How many bytes the text has after every part is changed to `by`.
+fn replaced_length(text: &[u8], part: &[u8], by: &[u8]) -> Option<u64> {
+    let mut total = 0u64;
+    let mut rest = text;
+    while let Some(found) = find(rest, part) {
+        let before = rest.get(..found)?;
+        total = total.checked_add(u64::try_from(before.len()).ok()?)?;
+        total = total.checked_add(u64::try_from(by.len()).ok()?)?;
+        rest = rest.get(found.checked_add(part.len())?..)?;
     }
-    replaced.extend_from_slice(rest);
-    from_bytes(&replaced)
+    total.checked_add(u64::try_from(rest.len()).ok()?)
 }
 
 /// Text as it is written in code: in quotes, with `\n`, `\r`, `\t`, `\"`, `\\`, and `\${`

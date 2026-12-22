@@ -167,6 +167,22 @@ impl Lowering<'_, '_> {
             TextOperation::PadEnd => (RuntimeFunction::TextPadEnd, Ty::String),
             TextOperation::WithoutStart => (RuntimeFunction::TextWithoutStart, Ty::String),
             TextOperation::WithoutEnd => (RuntimeFunction::TextWithoutEnd, Ty::String),
+            TextOperation::CheckedReplace => (
+                RuntimeFunction::TextReplaceChecked,
+                self.option_type(Ty::String)?,
+            ),
+            TextOperation::CheckedRepeat => (
+                RuntimeFunction::TextRepeatChecked,
+                self.option_type(Ty::String)?,
+            ),
+            TextOperation::CheckedPadStart => (
+                RuntimeFunction::TextPadStartChecked,
+                self.option_type(Ty::String)?,
+            ),
+            TextOperation::CheckedPadEnd => (
+                RuntimeFunction::TextPadEndChecked,
+                self.option_type(Ty::String)?,
+            ),
         };
         let arguments = values.iter().map(|value| value.local).collect();
         self.assign("text", ty, Value::Runtime(runtime, arguments))

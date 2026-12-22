@@ -70,6 +70,25 @@ pub fn copy(object: u64, offset: i32, bytes: &[u8]) {
     unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), start, bytes.len()) }
 }
 
+/// Copies `bytes` to `at` bytes after `object`.
+pub fn copy_at(object: u64, at: usize, bytes: &[u8]) {
+    let offset = u64::try_from(at).unwrap_or(u64::MAX);
+    let start = pointer::<u8>(object.wrapping_add(offset));
+    // SAFETY: the caller reserved room for `bytes` at that place of a new object, which nothing
+    // else refers to yet.
+    unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), start, bytes.len()) }
+}
+
+/// Copies `length` bytes inside `object` from `from` to `to`, which may overlap.
+pub fn copy_within(object: u64, from: usize, to: usize, length: usize) {
+    let from = u64::try_from(from).unwrap_or(u64::MAX);
+    let to = u64::try_from(to).unwrap_or(u64::MAX);
+    let source = pointer::<u8>(object.wrapping_add(from));
+    let target = pointer::<u8>(object.wrapping_add(to));
+    // SAFETY: both ranges lie within the object the caller owns, and `copy` handles overlap.
+    unsafe { ptr::copy(source, target, length) }
+}
+
 /// Overwrites the `length` bytes from `object` with `byte`.
 pub fn fill(object: u64, length: usize, byte: u8) {
     let start = pointer::<u8>(object);

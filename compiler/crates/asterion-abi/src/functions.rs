@@ -403,6 +403,14 @@ macro_rules! with_runtime_functions {
             fn ast_float_ln(value, number) -> Word = FloatLn;
             /// A panic because a shift is by the width of its type or more (TYP-48).
             fn ast_shift_too_wide(count, number) -> Panic = ShiftTooWide;
+            /// `ast_text_replace`, but `None` when the text cannot be that long (TYP-62).
+            fn ast_text_replace_checked(text, part, by) -> Word = TextReplaceChecked;
+            /// `ast_text_repeat`, but `None` when the text cannot be that long (TYP-62).
+            fn ast_text_repeat_checked(text, count) -> Word = TextRepeatChecked;
+            /// `ast_text_pad_start`, but `None` when the text cannot be that long (TYP-62).
+            fn ast_text_pad_start_checked(text, count, fill) -> Word = TextPadStartChecked;
+            /// `ast_text_pad_end`, but `None` when the text cannot be that long (TYP-62).
+            fn ast_text_pad_end_checked(text, count, fill) -> Word = TextPadEndChecked;
         }
     };
 }

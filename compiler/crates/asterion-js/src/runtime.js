@@ -270,8 +270,8 @@ const $ = (() => {
   const panicText = (error) => {
     if (error instanceof Panic) return error.message;
     if (!(error instanceof RangeError)) return undefined;
-    // The functions that can make a very long text check its length themselves (`sized`), so this
-    // is only for a text that grows too long piece by piece. The words differ between engines.
+    // A text that grows too long piece by piece is refused by the engine. The words differ
+    // between engines.
     if (/string length|allocation size|Out of memory/i.test(error.message)) {
       return "the text is too long";
     }
@@ -1163,13 +1163,17 @@ const $ = (() => {
     return left.length - right.length;
   };
 
-  // The most UTF-16 units that a text can have. Every engine allows more, so a text that is too
-  // long is refused in the same way on all of them.
-  const TEXT_LIMIT = 2 ** 28;
+  // The most units that a text can have is the limit of the engine, which refuses a longer one with
+  // a `RangeError` that `panicText` turns into the panic of the program.
 
-  // Stops the program if a text of `length` units would be too long, before it is made.
-  const sized = (length) => {
-    if (length > TEXT_LIMIT) throw new Panic("the text is too long");
+  // Runs `make` and gives back `Some` with its text, or `None` if the engine refuses the length.
+  const checkedText = (make) => {
+    try {
+      return { tag: "Some", _0: make() };
+    } catch (error) {
+      if (error instanceof RangeError) return { tag: "None" };
+      throw error;
+    }
   };
 
   // The position in `text` after `count` characters, starting at `from`. A character above U+FFFF
@@ -1245,16 +1249,11 @@ const $ = (() => {
     },
     // A function, because `$&` in a text would stand for what was found.
     text_replace: (text, part, replacement) => text.replaceAll(part, () => replacement),
-    text_join: (separator, parts) => {
-      let length = separator.length * Math.max(parts.length - 1, 0);
-      for (const part of parts) length += part.length;
-      sized(length);
-      return parts.join(separator);
-    },
-    text_repeat: (text, count) => {
-      sized(text.length * count);
-      return text.repeat(count);
-    },
+    text_replace_checked: (text, part, replacement) =>
+      checkedText(() => text.replaceAll(part, () => replacement)),
+    text_join: (separator, parts) => parts.join(separator),
+    text_repeat: (text, count) => text.repeat(count),
+    text_repeat_checked: (text, count) => checkedText(() => text.repeat(count)),
     text_reverse: (text) => Array.from(text).reverse().join(""),
     text_to_upper: (text) => text.toUpperCase(),
     text_to_lower: (text) => text.toLowerCase(),
@@ -1264,15 +1263,25 @@ const $ = (() => {
     text_pad_start: (text, count, fill) => {
       const length = textCount(text);
       if (length >= count) return text;
-      sized(text.length + fill.length * (count - length));
       return fill.repeat(count - length) + text;
     },
+    text_pad_start_checked: (text, count, fill) =>
+      checkedText(() => {
+        const length = textCount(text);
+        if (length >= count) return text;
+        return fill.repeat(count - length) + text;
+      }),
     text_pad_end: (text, count, fill) => {
       const length = textCount(text);
       if (length >= count) return text;
-      sized(text.length + fill.length * (count - length));
       return text + fill.repeat(count - length);
     },
+    text_pad_end_checked: (text, count, fill) =>
+      checkedText(() => {
+        const length = textCount(text);
+        if (length >= count) return text;
+        return text + fill.repeat(count - length);
+      }),
     text_without_start: (text, start) => text.slice(start.length),
     text_without_end: (text, end) => text.slice(0, text.length - end.length),
     compareText,

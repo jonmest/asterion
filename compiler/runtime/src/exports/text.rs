@@ -100,6 +100,34 @@ fn long_text(made: Option<u64>) -> Pair {
     }
 }
 
+/// `ast_text_replace`, but `None` when the text cannot be that long (TYP-62).
+pub(crate) extern "C" fn ast_text_replace_checked(text: u64, part: u64, by: u64) -> u64 {
+    text_option(text::try_replace(text, part, by))
+}
+
+/// `ast_text_repeat`, but `None` when the text cannot be that long (TYP-62).
+pub(crate) extern "C" fn ast_text_repeat_checked(text: u64, count: u64) -> u64 {
+    text_option(text::repeat(text, count))
+}
+
+/// `ast_text_pad_start`, but `None` when the text cannot be that long (TYP-62).
+pub(crate) extern "C" fn ast_text_pad_start_checked(text: u64, count: u64, fill: u64) -> u64 {
+    text_option(text::pad_start(text, count, fill))
+}
+
+/// `ast_text_pad_end`, but `None` when the text cannot be that long (TYP-62).
+pub(crate) extern "C" fn ast_text_pad_end_checked(text: u64, count: u64, fill: u64) -> u64 {
+    text_option(text::pad_end(text, count, fill))
+}
+
+/// `Some` with the text, or `None`.
+fn text_option(made: Option<u64>) -> u64 {
+    match made {
+        Some(text) => text::some_object(text),
+        None => text::none(),
+    }
+}
+
 pub(crate) extern "C" fn ast_json_text(json: u64) -> u64 {
     text::json_text(json)
 }

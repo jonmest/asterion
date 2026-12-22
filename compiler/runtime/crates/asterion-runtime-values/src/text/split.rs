@@ -1,6 +1,6 @@
 //! Splitting text, its lines, and joining an array of texts.
 
-use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
+use asterion_abi::LENGTH;
 use asterion_runtime_objects::{memory, objects};
 
 use crate::text::{base, make};
@@ -148,49 +148,26 @@ fn line_count(bytes: &[u8]) -> u64 {
     count
 }
 
-/// The texts of an array with a separator between them.
-/// `None` if the result would be too long.
+/// The texts of an array with a separator between them, or `None` if the text cannot be that long.
 #[must_use]
 pub fn join_parts(separator: u64, parts: u64) -> Option<u64> {
     let separator = base::bytes(separator);
     let length = memory::read(parts, LENGTH);
     let count = u32::try_from(length).unwrap_or(0);
     let total = join_length(separator.len(), parts, count);
-    if !base::fits(total) {
-        return None;
-    }
-    Some(join_words(separator, parts, count, total))
-}
-
-/// New text with all the parts and the separator between them.
-fn join_words(separator: &[u8], parts: u64, count: u32, total: u64) -> u64 {
-    let object = objects::allocate(total.saturating_add(24));
-    let shape = Shape {
-        kind: Kind::Text,
-        tag: 0,
-        fields: 0,
-    };
-    memory::write(object, COUNT, 1);
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, LENGTH, total);
+    let object = base::try_text(total)?;
     let mut at = 0usize;
     for position in 0..count {
         if position > 0 {
-            copy_at(object, at, separator);
+            base::put(object, at, separator);
             at = at.saturating_add(separator.len());
         }
         let part = memory::read(parts, objects::field_offset(position));
         let bytes = base::bytes(part);
-        copy_at(object, at, bytes);
+        base::put(object, at, bytes);
         at = at.saturating_add(bytes.len());
     }
-    object
-}
-
-/// Copies bytes into new text at an offset from its start.
-fn copy_at(object: u64, at: usize, bytes: &[u8]) {
-    let offset = FIELDS.saturating_add(i32::try_from(at).unwrap_or(i32::MAX));
-    memory::copy(object, offset, bytes);
+    Some(object)
 }
 
 /// How many bytes joining these parts with this separator gives.

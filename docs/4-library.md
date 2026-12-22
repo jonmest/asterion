@@ -3034,11 +3034,11 @@ fn trim_start(text: local String) -> String
 /// The text without spaces, tabs, and line ends at the end.
 fn trim_end(text: local String) -> String
 
-/// The text with every `part` changed to `new`, from the left. Panics if `part` is empty;
-/// `checked_replace` gives `None` instead.
+/// The text with every `part` changed to `new`, from the left. Panics if `part` is empty or the
+/// result is too long (`[TYP-62]`); `checked_replace` gives `None` instead.
 fn replace(text: local String, part: local String, new: local String) -> String
 
-/// `replace`, or `None` if `part` is empty.
+/// `replace`, or `None` if `part` is empty or the text cannot be that long.
 fn checked_replace(
   text: local String,
   part: local String,
@@ -3086,13 +3086,13 @@ fn pad_start(text: local String, count: usize, fill: Char) -> String
 /// instead.
 fn pad_end(text: local String, count: usize, fill: Char) -> String
 
-/// `repeat`, or `None` if the result would have more than 268435456 bytes in UTF-8.
+/// `repeat`, or `None` if the text cannot be that long.
 fn checked_repeat(text: local String, count: usize) -> Option[String]
 
-/// `pad_start`, or `None` if the result would have more than 268435456 bytes in UTF-8.
+/// `pad_start`, or `None` if the text cannot be that long.
 fn checked_pad_start(text: local String, count: usize, fill: Char) -> Option[String]
 
-/// `pad_end`, or `None` if the result would have more than 268435456 bytes in UTF-8.
+/// `pad_end`, or `None` if the text cannot be that long.
 fn checked_pad_end(text: local String, count: usize, fill: Char) -> Option[String]
 ```
 
