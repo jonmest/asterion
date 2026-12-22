@@ -194,6 +194,26 @@ fn a_secret_in_a_text_or_json_does_not_compile() {
     }
 }
 
+// [PRG-33]
+#[test]
+fn a_type_without_debug_in_a_log_gets_told_what_to_write() {
+    let imports = "import std/log with Log\n";
+    let log = "fn f(a: A) -> Unit does Log { log.info(\"a\", [log.field(\"a\", a)]) }";
+    let compilation = program::compile(&format!("{imports}type A = {{ b: i32 }}\n{log}"));
+    let problems = program::problems(&compilation).join("\n");
+    assert!(
+        problems.contains("`A` does not implement `Debug`"),
+        "{problems}"
+    );
+    let labels: Vec<_> = compilation
+        .diagnostics
+        .iter()
+        .flat_map(|diagnostic| diagnostic.report().labels())
+        .map(|label| label.message.as_str())
+        .collect();
+    assert_eq!(labels, ["add `deriving (Debug)` to this type"]);
+}
+
 // [EFF-07]
 #[test]
 fn an_implementation_with_one_effect_twice_is_only_warned_about() {

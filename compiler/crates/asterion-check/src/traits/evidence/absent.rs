@@ -110,7 +110,7 @@ impl Checker<'_, '_> {
     }
 
     /// Says where to add `deriving (Eq)`, `deriving (Ord)`, or `deriving (Debug)` when code
-    /// compares or shows a record or variant of this package that lacks it.
+    /// compares, shows, or logs a record or variant of this package that lacks it.
     pub(super) fn with_deriving(&self, report: Report, absent: &Absent) -> Report {
         let Missing::Implementation { ty, of } = absent.missing else {
             return report;
@@ -155,7 +155,8 @@ impl Checker<'_, '_> {
         }
         let is_display = self.context.prelude_trait("Display") == Some(of)
             && matches!(content, Expr::Display(_));
-        is_display.then_some("Debug")
+        let is_debug = self.context.prelude_trait("Debug") == Some(of);
+        (is_display || is_debug).then_some("Debug")
     }
 
     /// Whether `item` is a record or variant of this package that `deriving` can add `of` to.
