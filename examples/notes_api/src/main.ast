@@ -19,8 +19,8 @@ import std/async with Async, Publisher
 import std/clock with Clock
 import std/console with Console
 import std/env with Env
-import std/files with FileError, Files
-import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
+import std/files with Files
+import std/http with Http, HttpParts, Request, Response
 import std/http/route
 import std/remote with Versioned
 import components_page
@@ -80,9 +80,7 @@ fn log_request(
   response
 }
 
-fn main() -> Unit
-  does Env, Console, Clock, Files, Http, HttpParts, HttpServer, Async, Fail[String],
-    Fail[FileError], Fail[HttpError] {
+fn main() {
   let folder = notes_folder()
   let page_folder = page_folder()
   Console.print_line("the notes service is at http://${address()}")

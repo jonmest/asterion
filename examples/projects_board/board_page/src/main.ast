@@ -1,9 +1,6 @@
 //! The page of the projects board. `asterion dev examples/projects_board` runs it with its service.
 
-import std/async with Async
-import std/foreign with IO
-import std/http with Http
 import app
 import ui/screen
 
-fn main() -> Unit does IO, Http, Async { screen.run(app.app()) }
+fn main() { screen.run(app.app()) }

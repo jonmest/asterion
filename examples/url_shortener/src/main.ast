@@ -5,10 +5,9 @@
 //! /links/<code>/stats` answers `{"code": ..., "hits": ...}`. Tests ask the routes through the
 //! in-memory handler of `Links`, without sockets.
 
-import std/async with Async
 import std/char with from_code
 import std/console with Console
-import std/http with HttpError, HttpServer, Method, Refusal, Request, Response, Route
+import std/http with Method, Refusal, Request, Response, Route
 import std/http/route
 
 /// A URL that a link may lead to, checked when the JSON is read.
@@ -110,7 +109,7 @@ pub fn routes() -> Array[Route[Links]] {
   ]
 }
 
-fn main() -> Unit does Console, HttpServer, Async, Fail[HttpError] {
+fn main() {
   Console.print_line("the URL shortener listens at http://127.0.0.1:8083")
   in_memory { http.serve("127.0.0.1:8083", routes()) }
 }

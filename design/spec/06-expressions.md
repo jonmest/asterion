@@ -70,14 +70,14 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   - The block follows every rule of a closure: what it may use from outside (`[MODE-20]`), `local` and `kept` (`[MODE-41]`), and its effects, which the type of the function's parameter allows and passes on to the caller. Its value is its last expression. `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the call (`[EXP-22]`). `?` and `Fail` leave it as from any closure.
 - **[EXP-51]** **`with`:** `with` at the start of a statement passes the rest of its block to a call, so that functions that each take a block, such as handlers, do not nest one inside the other. `with f(a)` followed by the statements `rest` up to the end of the block means `f(a) { rest }` (`[EXP-50]`). With names of parameters before `=`, the rest becomes a closure with these parameters: `with x = f(a)` means `f(a, fn(x) { rest })`, and `with x, y = f(a)` means `f(a, fn(x, y) { rest })`. A parameter is a pattern and may have a type, as in a closure (`[EXP-26]`): `with (key, value): (String, i32) = f(a)` has one parameter, a tuple.
   ```ml
-  fn main() -> Unit does Store, Requests, Async, Http {
+  fn main() {
     with storage.file_notes(folder)
     with routes.counting_requests
     with scope = async.scope
     http.serve(address(), routes())
   }
   // means
-  fn main() -> Unit does Store, Requests, Async, Http {
+  fn main() {
     storage.file_notes(folder) {
       routes.counting_requests {
         async.scope(fn(scope) {

@@ -1,10 +1,10 @@
 //! Two tasks put money into an account that a third task owns, and then `main` asks it questions.
 
-import std/async with Async, Channel
+import std/async with Channel
 import std/console with Console
 import account with Message
 
-fn main() -> Unit does Async, Console {
+fn main() {
   async.scope(fn(s) {
     let inbox: Channel[Message] = s.channel(16)
     s.start(fn() account.serve(inbox))

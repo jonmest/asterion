@@ -53,7 +53,7 @@ A division with a divisor from outside. `Env.args().first()` gives the first com
 ```ml
 import std/env with Env
 
-fn main() -> Unit does Console, Env {
+fn main() {
   let text = Env.args().first().unwrap_or("0")
   let divisor = (try i32.parse(text)).unwrap_or(0)
   match i32.checked_div(100, divisor) {
@@ -68,7 +68,7 @@ A position in an array from outside. With `1`, the program prints `20`; with `5`
 ```ml
 import std/env with Env
 
-fn main() -> Unit does Console, Env {
+fn main() {
   let items = [10, 20, 30]
   let text = Env.args().first().unwrap_or("0")
   let position = (try usize.parse(text)).unwrap_or(0)
@@ -84,7 +84,7 @@ A separator for a text function. With `,`, the program prints `["a", "b", "c"]`;
 ```ml
 import std/env with Env
 
-fn main() -> Unit does Console, Env {
+fn main() {
   let text = "a,b,c"
   let separator = Env.args().first().unwrap_or(",")
   match text.checked_split(separator) {
@@ -103,7 +103,7 @@ fn total(value: i32) -> i32 { value / 0 }
 
 fn third() -> i32 { [1, 2, 3][3] }
 
-fn main() -> Unit {}
+fn main() {}
 ```
 
 ```text
@@ -135,7 +135,7 @@ A third warning, `[TYP-65]`, is about values that come from outside the program:
 ```ml
 import std/env with Env
 
-fn main() -> Unit does Console, Env {
+fn main() {
   let text = Env.args().first().unwrap_or("1")
   let count = (try i32.parse(text)).unwrap_or(1)
   print_line("${120 / count}")

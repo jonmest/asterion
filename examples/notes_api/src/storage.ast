@@ -130,7 +130,7 @@ fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileEr
 /// A change waits under a lock while another one is writing, so two requests at the same time do
 /// not lose a note. The file itself is replaced only by renaming a complete new file over it.
 ///
-/// When `main` names `Files` and `Async`, file operations wait, so two requests can interleave.
+/// When a program has `Files` and `Async`, file operations wait, so two requests can interleave.
 pub fn file_notes[T, E](
   folder: String,
   body: fn() -> T does (Store, E),

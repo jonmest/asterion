@@ -84,7 +84,7 @@
   }
 
   // in main.ast
-  fn main() -> Unit does Env, Net, Fail[StartupError], Fail[DbError] {
+  fn main() {
     let config = load_config()
     postgres.database(config.db_url, fn() {
       server.run(config.port, orders.handle_request)
@@ -289,7 +289,7 @@ Each effect is in the module of the standard library with its name, such as `std
   pub type Exit = Code(i32) | Signal(i32)
   pub type Source = Output | Errors
 
-  fn main() -> Unit does Processes, Console, Fail[ProcessError] {
+  fn main() {
     let git = process.command("git", ["status", "--short"])
     print(process.output({ git with folder: Some("shop") }))
   }
@@ -598,7 +598,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `listener`, `connection`, `number` | For an own handler of `Net`: make a listener from a number and an address, make a connection from a number and the address of the other side, and read the number of a connection |
 
   ```ml
-  fn main() -> Unit does Net, Async, Console, Fail[NetError] {
+  fn main() {
     net.serve("127.0.0.1:8080", fn(connection) {
       defer Net.close(connection)
       while let Some(line) = net.read_line(connection) { net.write_text(connection, "${line}\n") }
@@ -644,7 +644,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `server`, `asked` | For an own handler of `HttpServer`: make a server from a number and an address, and a waiting request from a number, a request, and the address it came from |
 
   ```ml
-  fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
+  fn main() {
     http.serve("127.0.0.1:8080", [route.get("/hello", fn(request) http.response(200, "hello"))])
   }
   ```
@@ -716,7 +716,7 @@ Each effect is in the module of the standard library with its name, such as `std
     })
   }
 
-  fn main() -> Unit does HttpParts, HttpServer, Async, Fail[HttpError] {
+  fn main() {
     http.serve("127.0.0.1:8080", [route.post("/upload", count).in_parts()])
   }
   ```
@@ -1138,7 +1138,7 @@ Each effect is in the module of the standard library with its name, such as `std
     database.query(sql"select id, customer, note from orders where customer = ${customer}")
   }
 
-  fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
+  fn main() {
     postgres.connect(Env.var("DATABASE_URL")) {
       Console.print_line("${orders_of("Ada").len()} orders")
     }
@@ -1194,7 +1194,7 @@ Each effect is in the module of the standard library with its name, such as `std
     }
   }
 
-  fn main() -> Unit does Kafka, Async, Env, Fail[EnvError], Fail[KafkaError] {
+  fn main() {
     kafka.connect(Env.var("KAFKA_SERVERS")) {
       kafka.consume(kafka.group("billing", ["orders"]), bill)
     }
@@ -1237,7 +1237,7 @@ Each effect is in the module of the standard library with its name, such as `std
     )
   }
 
-  fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoError] {
+  fn main() {
     with dynamo.connect(dynamo.options_from_env())
     Console.print_line(visit("tea").debug())
   }
@@ -1287,7 +1287,7 @@ Each effect is in the module of the standard library with its name, such as `std
     log.info("order placed", [log.field("item", item), log.field("count", count)])
   }
 
-  fn main() -> Unit does StandardError, Clock {
+  fn main() {
     with log.to_standard_error(Info, ByTerminal)
     place("tea", 2)
   }
@@ -1397,7 +1397,7 @@ Each effect is in the module of the standard library with its name, such as `std
 ## 8. Cryptography
 - **[PRG-36]** **`std/crypto`** hides bytes, signs them, and makes keys, with nothing to choose. The modules below it leave every choice to the program, for formats that others have set:
   ```ml
-  fn main() -> Unit does Random, Console {
+  fn main() {
     let key = crypto.new_key()
     let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
     print_line(crypto.base64_url(sealed))
@@ -1476,7 +1476,7 @@ Each effect is in the module of the standard library with its name, such as `std
     objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)
   }
 
-  fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[ObjectError] {
+  fn main() {
     with server.keep(server.options_from_env())
     keep_letter("tea.txt", "Dear Ada")
     print_line(objects.get("letters/tea.txt").text())
@@ -1521,7 +1521,7 @@ Each effect is in the module of the standard library with its name, such as `std
     redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id) }
   }
 
-  fn main() -> Unit does Net, Async, Clock, Env, Console, Fail[EnvError], Fail[RedisError] {
+  fn main() {
     with redis.connect(Env.var("REDIS_URL"))
     Console.print_line("visit ${visits("Ada")}")
   }
@@ -1555,7 +1555,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - Clusters are not supported.
 - **[PRG-70]** **SQLite:** `std/sqlite` runs the same SQL on a database in the process of the program, which is one file or only in memory. Code performs `Database` (`[PRG-28]`), and `connect` handles it with the system effect `Sqlite`:
   ```ml
-  fn main() -> Unit does Sqlite, Console, Fail[DatabaseError] {
+  fn main() {
     with sqlite.connect("notes.db")
     let _ = database.migrate(tables())
     let count: i64 = database.value(sql"select count(*) from notes")
@@ -1825,7 +1825,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
   ```ml
-  fn main() -> Unit does Grpc, Async, Env, Fail[Status] {
+  fn main() {
     if Env.args() == ["serve"] {
       grpc.serve("0.0.0.0:50051", [orders.orders_service(taking_orders)])
     } else {

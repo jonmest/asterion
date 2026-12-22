@@ -1,10 +1,8 @@
 //! The service: keeps the names while it runs, and sends the files of the page.
 
 import guests_api with Guests
-import std/async with Async
-import std/env with Env, EnvError
-import std/files with Files
-import std/http with HttpError, HttpParts, HttpServer
+import std/env with Env
+import std/http
 import std/http/route
 import std/remote
 
@@ -21,7 +19,7 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   }
 }
 
-fn main() -> Unit does Env, Files, HttpServer, HttpParts, Async, Fail[EnvError], Fail[HttpError] {
+fn main() {
   let folder = Env.var("GUESTS_FILES")
   with in_memory
   http.serve(Env.var("GUESTS_ADDRESS"), [

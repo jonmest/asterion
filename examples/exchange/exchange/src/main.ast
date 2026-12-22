@@ -137,9 +137,7 @@ fn run_exchange() -> Unit
   })
 }
 
-fn main() -> Unit
-  does Env, Console, Clock, Files, Http, HttpParts, HttpServer, Async, Fail[HttpError],
-    Fail[String] {
+fn main() {
   match Env.args().first() {
     Some("clearing") => run_clearing()
     Some("exchange") => run_exchange()

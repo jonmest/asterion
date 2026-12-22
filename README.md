@@ -18,7 +18,7 @@ fn share() -> Decimal does Ask, Fail[Mistake] {
   amount.divided(Decimal.from(count), 2).or_fail(NotAGroup(people))
 }
 
-fn main() -> Unit does Console, Fail[Mistake] {
+fn main() {
   let each = asking { share() }
   print_line("Each one pays ${each}.")
 }
