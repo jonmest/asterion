@@ -14,6 +14,7 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   can do and where the program reaches their foreign code.
 - **`build`, `run`, `test`** compile the package in a folder. The default target is JavaScript;
   `--target native` selects machine code, and `linux-x64` or `linux-arm64` names the machine.
+  `build --image` writes a container image of the executable.
 - **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads
   connected pages or shows their errors. It can pass requests to a backend under `--api`.
 - **`api describe|check|accept`**, **`publish`**, and **`update`** compare public
@@ -43,6 +44,9 @@ files, look at the environment or clock, and print (STD-12, STD-13).
      chooses, and joins
      them with `asterion_codegen_native::executable`. `run` uses a temporary executable; `test`
      enables the runtime's object checks.
+   - **Image:** `build/image/` gathers the files, certificates, and commit (`content.rs`), makes
+     the tar files (`tar.rs`) and the JSON that names them by their hashes (`layout.rs`), and
+     writes one file and `build.json`. `settings.rs` reads `[image]`.
 4. **Finish.** The exit code is the program's, or failure if diagnostics prevented a program.
 
 The only places that touch the filesystem or processes are the modules under this crate: `disk.rs`
@@ -58,6 +62,8 @@ and the native runner start external programs.
 | `src/run.rs`, `src/test.rs` | Running JavaScript programs and tests with Node |
 | `src/build/` | `build`, page files, `build.json`, and the `dev` server |
 | `src/build/native.rs` | The native pipeline from compile to executable |
+| `src/build/dist.rs`, `src/build/record.rs` | The folder `dist` and its `build.json`, for every kind of build |
+| `src/build/image/` | The container image of `build --image` |
 | `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |
 | `src/changes/` | API and public-surface comparison for `api`, `publish`, and `update` |
 | `src/audit.rs` | Foreign-code reachability and trust checks |

@@ -96,6 +96,9 @@ fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let is_chosen = arguments.value_source("target") == Some(ValueSource::CommandLine);
     let service = is_chosen.then_some(target);
     let path = program_path(arguments);
+    if arguments.get_flag("image") {
+        return build_image(path, service);
+    }
     if let Some(code) = app::build_at(path, service, &mut io::stderr().lock())? {
         return Ok(code);
     }
@@ -103,6 +106,35 @@ fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
         Target::JavaScript => build::run(path, std, err),
         Target::Native(machine) => build::native::build(path, machine, std, err),
     })
+}
+
+/// Runs `asterion build --image`, for the machine that the arguments choose or for all that are
+/// installed (PKG-31).
+fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
+    let machine = match target {
+        None => None,
+        Some(Target::Native(machine)) => Some(machine),
+        Some(Target::JavaScript) => {
+            writeln!(
+                io::stderr().lock(),
+                "error: an image holds an executable, not JavaScript: leave out `--target`, or name \
+                 a machine, such as `--target linux-x64`"
+            )?;
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    match app::at(path) {
+        Ok(None) => each(path, Heading::Errors, |path, std, _, err| {
+            build::image::build(path, machine, std, err)
+        }),
+        Ok(Some(app)) => {
+            build::image::build_app(&app, machine, &Library::new(), &mut io::stderr().lock())
+        }
+        Err(error) => {
+            writeln!(io::stderr().lock(), "{error}")?;
+            Ok(ExitCode::FAILURE)
+        }
+    }
 }
 
 /// Runs `asterion run`, on the target that the arguments choose.
@@ -252,7 +284,8 @@ fn command() -> Command {
                 "build",
                 "Writes a program as JavaScript that a page can load, or as an executable, into `dist`",
             )
-            .arg(target::argument()),
+            .arg(target::argument())
+            .arg(image_flag()),
         )
         .subcommand(build::dev::command())
         .subcommand(explain::command())
@@ -335,6 +368,13 @@ fn about_package(name: &'static str, about: &'static str) -> Command {
         .value_parser(value_parser!(PathBuf))
         .help("The folder of the package");
     Command::new(name).about(about).arg(path)
+}
+
+fn image_flag() -> Arg {
+    Arg::new("image")
+        .long("image")
+        .action(ArgAction::SetTrue)
+        .help("Writes a container image of the executable instead, for each machine that `asterion` can build for")
 }
 
 fn init_command() -> Command {

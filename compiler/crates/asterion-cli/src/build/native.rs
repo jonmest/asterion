@@ -74,6 +74,8 @@ pub(crate) fn built(
         added: &[&start],
         locked: &locked,
         foreign: &[],
+        read: &[],
+        image: None,
         made: &made,
     };
     let to = folder_of(path).join("dist");
@@ -85,7 +87,7 @@ pub(crate) fn built(
 }
 
 /// The folder that `dist` is in, for the program at `path`, which can be a single file.
-fn folder_of(path: &Path) -> &Path {
+pub(super) fn folder_of(path: &Path) -> &Path {
     if disk::is_folder(path) {
         path
     } else {
@@ -182,22 +184,22 @@ fn start(
 }
 
 /// A program that is ready to become an executable for any machine.
-struct Prepared {
-    compiled: Compiled,
+pub(super) struct Prepared {
+    pub(super) compiled: Compiled,
     program: Program,
     /// The files that belong to the standard library.
     standard: UnorderedSet<FileId>,
     /// The name of the file of its executable.
-    name: String,
+    pub(super) name: String,
     /// The start program that it needs.
     start: Start,
 }
 
 /// An executable.
-struct Executable {
-    bytes: Vec<u8>,
+pub(super) struct Executable {
+    pub(super) bytes: Vec<u8>,
     /// The start program that it begins with.
-    start: Vec<u8>,
+    pub(super) start: Vec<u8>,
 }
 
 /// Compiles the program at `path` up to where the machine matters, or `None` after the problems
@@ -236,9 +238,44 @@ fn prepare(
     }))
 }
 
+/// Compiles the program at `path` up to where the machine matters, or `None` after the problems
+/// were shown.
+pub(super) fn prepared(
+    path: &Path,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<Prepared>> {
+    prepare(path, library, Purpose::Main, err)
+}
+
 impl Prepared {
+    /// Whether the program can open connections with TLS, for which it needs root certificates.
+    pub(super) fn has_tls(&self) -> bool {
+        self.start > Start::Plain
+    }
+
+    /// The machines whose start program is installed, or this one if none is, so that building for
+    /// it says what is missing.
+    pub(super) fn machines(&self) -> Vec<Machine> {
+        let is_installed = |machine: &Machine| {
+            let path = runtime_path(self.start, *machine);
+            let start = path.and_then(|path| disk::read(&path));
+            start.is_ok_and(|start| Machine::of_executable(&start) == Some(*machine))
+        };
+        let machines: Vec<_> = Machine::ALL.into_iter().filter(is_installed).collect();
+        if machines.is_empty() {
+            vec![Machine::here().unwrap_or(Machine::X64)]
+        } else {
+            machines
+        }
+    }
+
     /// The executable for a machine, or `None` after the problems were shown.
-    fn executable(&self, machine: Machine, err: &mut impl Write) -> io::Result<Option<Executable>> {
+    pub(super) fn executable(
+        &self,
+        machine: Machine,
+        err: &mut impl Write,
+    ) -> io::Result<Option<Executable>> {
         let Some(image) = image(&self.program, machine, &self.standard, err)? else {
             return Ok(None);
         };

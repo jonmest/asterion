@@ -7,6 +7,7 @@ use std::path::{Component, Path};
 use asterion_compile::Layer;
 use toml::de::Error;
 
+use crate::build::image::settings;
 use crate::packages::layers;
 use crate::packages::version::{Requirement, Version};
 use toml::{Table, Value};
@@ -104,6 +105,12 @@ pub(crate) enum ManifestError {
     Twice(String),
     /// A key whose value has the wrong type.
     Value(String),
+    /// A key of `[image]` with a wrong value (PKG-31).
+    Image {
+        key: &'static str,
+        /// What the value has to be.
+        needs: &'static str,
+    },
     /// A layer in `uses` that the package does not declare (PKG-09).
     UnknownLayer {
         /// The layer that has `uses`.
@@ -187,6 +194,7 @@ impl Display for ManifestError {
                 "`{name}` is in `[dependencies]` and in `[dev_dependencies]`: remove one of them"
             ),
             Self::Value(key) => write!(f, "`{key}` has a value of the wrong type"),
+            Self::Image { key, needs } => write!(f, "`{key}` of `[image]` needs {needs}"),
             Self::UnknownLayer { layer, uses } => unknown_layer(f, layer, uses),
             Self::NotDependency { layer, package } => not_dependency(f, layer, package),
             Self::OverlappingModules { .. } => overlap(f, self),
@@ -254,6 +262,7 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
             "dev_dependencies",
             "trust",
             "layers",
+            "image",
         ],
     )?;
     let package = section(&table, "package")?.ok_or(ManifestError::NoName)?;
@@ -285,6 +294,8 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
         .map(|dependency| dependency.name.clone())
         .collect();
     let layers = layers::parse(&table, &dependencies_of_package)?;
+    // Only `asterion build --image` needs what it says, but every command shows its mistakes.
+    settings::parse(&table)?;
     Ok(Manifest {
         name,
         version,

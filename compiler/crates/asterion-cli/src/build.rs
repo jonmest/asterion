@@ -4,6 +4,7 @@ pub(crate) mod app;
 mod command;
 pub(crate) mod dev;
 mod dist;
+pub(crate) mod image;
 pub(crate) mod native;
 mod page;
 pub(crate) mod record;

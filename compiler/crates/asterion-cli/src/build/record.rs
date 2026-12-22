@@ -35,6 +35,10 @@ pub(crate) struct Build<'build> {
     pub(crate) locked: &'build [Entry],
     /// The files of foreign code, which the build copies. Sorted.
     pub(crate) foreign: &'build [File],
+    /// What else the build read: for an image, what it has besides the program (PKG-31).
+    pub(crate) read: &'build [File],
+    /// The image that the build wrote, as JSON.
+    pub(crate) image: Option<&'build str>,
     /// The files that the compiler wrote. Sorted.
     pub(crate) made: &'build [File],
 }
@@ -84,14 +88,14 @@ fn count(all: &mut Sha256, number: usize) {
 
 impl Build<'_> {
     /// The hash of everything that the build read: the compiler with its library, the target, the
-    /// source files, and the files of foreign code.
+    /// source files, the files of foreign code, and what else an image has.
     fn input(&self) -> String {
         let mut all = Sha256::new();
         part(&mut all, COMPILER);
         part(&mut all, self.target);
         part(&mut all, library(self.added));
         part(&mut all, &self.compiled.read);
-        for file in self.foreign {
+        for file in self.foreign.iter().chain(self.read) {
             part(&mut all, &file.name);
             part(&mut all, &file.content);
         }
@@ -128,6 +132,9 @@ impl Build<'_> {
         line("foreign", (!self.foreign.is_empty()).to_string());
         line("packages", block('[', &packages, ']'));
         line("input", text(&self.input()));
+        if let Some(image) = self.image {
+            line("image", image.to_owned());
+        }
         let _infallible = writeln!(record, "  \"output\": {}\n}}", block('{', &output, '}'));
         record
     }
@@ -228,17 +235,17 @@ fn block(open: char, lines: &[String], close: char) -> String {
     }
 }
 
-fn list(values: &[String]) -> String {
+pub(super) fn list(values: &[String]) -> String {
     let values: Vec<_> = values.iter().map(|value| text(value)).collect();
     format!("[{}]", values.join(", "))
 }
 
-fn optional(value: Option<&str>) -> String {
+pub(super) fn optional(value: Option<&str>) -> String {
     value.map_or_else(|| "null".to_owned(), text)
 }
 
 /// Text as JSON writes it.
-fn text(value: &str) -> String {
+pub(super) fn text(value: &str) -> String {
     let mut written = String::from('"');
     for character in value.chars() {
         match character {

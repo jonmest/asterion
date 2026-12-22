@@ -245,6 +245,7 @@ just runtime
 | Command | What it does | What it prints |
 |---|---|---|
 | `asterion build --target native <folder>` | compiles `main` and writes the executable to `<folder>/dist/<package name>` | `wrote <path>`; it exits with 0, or shows the errors and exits with 1 |
+| `asterion build --image <folder>` | compiles `main` for each installed machine, or for the one of `--target`, and writes a container image to `<folder>/dist/<package name>.tar` ([decision 0038](../design/decisions/0038-container-images.md)) | `wrote <path>`, the name of the image, and how to load and start it |
 | `asterion run --target native <folder> [-- arguments]` | writes the executable to a temporary file, runs it with the arguments, and removes it | what the program prints, and its exit code |
 | `asterion test --target native <folder>` | does the same for the tests, each in a child process of its own | `ok <module>: <name>` for each test that passes, then `<passed> of <total> tests passed`; exit 0 when all pass |
 

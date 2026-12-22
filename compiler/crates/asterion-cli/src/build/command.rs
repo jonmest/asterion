@@ -90,6 +90,8 @@ fn write(
         added: &[asterion_js::runtime().as_bytes()],
         locked: &locked,
         foreign,
+        read: &[],
+        image: None,
         made: &made,
     };
     let to = folder.join("dist");

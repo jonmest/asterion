@@ -178,6 +178,9 @@ Every technical word we use, sorted by where you meet it.
 | **Static program** | A program in one file that needs nothing else from the machine where it runs, not even its C library |
 | **musl** | A small C library that can be put into a static program. Most Linux systems use another one, glibc |
 | **Container**, **image** | A program packed with the files it needs, so that it runs the same on every server. An image built from **`scratch`** holds nothing but the program; a **distroless** image holds only a few files that programs often need |
+| **Layer** (of an image) | One of the packed folders that an image is made of, which are laid over each other. A server that has a layer already does not load it again |
+| **Registry**, **digest** | A server that keeps images and gives them to other servers. It knows each one by its digest, the SHA-256 of its description |
+| **Root certificates** | The list of those whose signature makes the certificate of a server valid. A system has one, and a program needs it to use TLS |
 | **Program image** | The code, data, and list of runtime functions of a native program, put after the start program in one executable. The runtime library maps it into memory and runs it |
 | **Start program** | `asterion-start`, the part of the runtime library that starts a native program. The image of the program is appended to a copy of it, and it finds the image through a trailer at the end of the file. `asterion-start-plain` is the same without TLS and HTTP/2, for a program that cannot send requests, and `asterion-start-postgres` also has the client of Postgres. There is one of each for every kind of machine that native programs are built for |
 | **Test runner** | The part of the start program that runs each test of a native program in a child process |
