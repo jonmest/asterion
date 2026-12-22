@@ -16,7 +16,7 @@
 - **[PRG-05]** The program ends when `main` ends:
   - If `main` returns `Unit`, the exit code is 0. If it returns an `ExitCode`, that code is used.
   - If a `Fail` reaches the end of `main`, the error is written to standard error and the exit code is 1.
-  - If the program panics, the message is written to standard error and the exit code is 101.
+  - If the program panics, the message and the calls that led there (`[MODE-42]`) are written to standard error and the exit code is 101.
   - If the program is about to end while `main`, or a task of it, still waits, because nothing is left that could wake it, such as a foreign function whose promise is never settled (`[FFI-12]`), that is a panic, not a success: the message says what was waited for if the runtime knows, as in ``the program ended while `main` waited for the foreign function `never` ``, and the exit code is 101. Node tells the runtime when this is the case, with its event `beforeExit`. A browser has no such moment, and the page just goes on waiting.
   - If the operating system asks the program to stop (Ctrl-C or `SIGTERM`), `main` is stopped and pending `defer` expressions run per `[EXP-33]`. A second request ends the program immediately.
   - There is no function that exits the program directly, because it would skip pending `defer` expressions.

@@ -61,3 +61,18 @@ A `local` value may be used, but not kept. Ordinary code does not need this word
   }
   ```
 - **[MODE-26]** **`panic`:** A `panic` signals a bug and cannot be caught. It ends the whole program, per `[PRG-05]`. Only a test can expect one, with `assert_panics` (`[MOD-30]`); no program can. Pending `defer` expressions are NOT guaranteed to run. When code outside of the standard library calls `panic(message)`, the message of the panic is followed by a line with the path of the file in its package and the line of the call. The same line follows the message of a panic that the program itself causes, with the place of the expression: an index that is not in the array, a division or a remainder by zero, and a result of a calculation that does not fit its type. And a function of the standard library that stops the program on behalf of its caller, such as `expect` of `Option` and `Result`, `slice`, `split`, `split_once`, and `replace` of text, and `between` and `text` of `std/random`, gives the line of the call in the code of the program. Code of the standard library gives no place, because its lines say nothing to the person who wrote the program.
+- **[MODE-42]** **The calls of a panic:** When a panic ends the program (`[PRG-05]`) or a test (`[MOD-23]`), the message is followed by the calls that have not ended, the innermost first, so the person sees how the program got there:
+  ```text
+  panic: there is no element at position 4 in an array with 3 elements
+    src/orders.ast:8 in a function in orders.total
+    src/orders.ast:8 in orders.total
+    src/orders.ast:4 in orders.each
+    src/main.ast:20 in main
+  ```
+  - Each line has the path of a file in its package and a line in it, and then the function that the line is in: with the last part of the name of its module, `orders.total`, or with the name of the package for the module `lib`; `orders.Order.show` for a function of an implementation for the type `Order`; the name alone in the module `main`; and `test "it adds"` for a test. Code in a function without a name is `a function in orders.total`, and code in a clause of a `handle` is `a handler in orders.total`. The first line stands for the line of the place that `[MODE-26]` asks for.
+  - Functions of the standard library are not in the list, for the reason in `[MODE-26]`. The function that calls them is, and so is a function of the program that they call.
+  - The list of a panic in a task goes from the function of the task on to the call that waits for the task, such as `async.scope`, and to the calls around that one.
+  - If the same calls, up to 8 of them, come three times or more directly after each other, they are listed once, and a line after them says how many times more they come: `... the same call 20 more times`, or `... the same 2 calls 19 more times`. A list with more than 60 lines has the first 40 and the last 20, and between them how many calls are left out. If the program ran out of stack (`[EXP-48]`), these numbers are `many`, because they only say how large the stack is.
+  - A function that calls itself in tail position (`[EXP-30]`) does not come again for each call. A target MAY leave out calls that it cannot know: JavaScript lists them only on V8, which Node and Chrome use, and only as long as no other tool changes the file that the compiler wrote.
+  - A panic that no code of the program causes, such as that every task waits (`[EFF-43]`), has no list. `assert_panics` gives the message with its place and without the list (`[MOD-30]`).
+  - Looking for the calls costs nothing before the panic. The program contains a table of its calls, which only a panic reads.

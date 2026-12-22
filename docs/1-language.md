@@ -182,6 +182,15 @@ defer file.close()
 
 A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program and cannot be caught. The functions in [Functions that cannot stop the program](5-safe.md) give `None` or `Err` instead of a panic when a value comes from outside.
 
+The message says how the program got there: the calls that have not ended, the innermost first, each with its line and its function. Functions of the standard library are left out, and calls that repeat are counted:
+
+```text
+panic: division by zero
+  src/main.ast:6 in depth
+  ... the same call 20 more times
+  src/main.ast:21 in main
+```
+
 Only a test can expect a panic. `assert_panics` of `std/testing` runs a function that has to panic, and gives the message of the panic. The compiler refuses it anywhere else, so a program still cannot catch one:
 
 ```ml
