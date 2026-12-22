@@ -23,13 +23,13 @@ use std::sync::LazyLock;
 
 use asterion_compile::Library;
 use asterion_lsp::Ending;
-use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build::app;
 use crate::build::target::{self, Target};
 use crate::changes::commands;
 use crate::packages::new::{self, Kind};
+use crate::packages::search::targets::Purpose;
 use crate::packages::{editor, workspace};
 use crate::run::Replace;
 use crate::text::Shown;
@@ -111,21 +111,24 @@ fn run() -> io::Result<ExitCode> {
 
 /// Runs `asterion build`, for the target that the arguments choose.
 fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let target = target::chosen(arguments);
-    // The page and the service of an app are built together (PKG-30).
-    let is_chosen = arguments.value_source("target") == Some(ValueSource::CommandLine);
-    let service = is_chosen.then_some(target);
+    let asked = target::asked(arguments);
     let path = program_path(arguments);
     if arguments.get_flag("image") {
-        return build_image(path, service);
+        return build_image(path, asked);
     }
-    if let Some(code) = app::build_at(path, service, &mut text::errors())? {
+    // The page and the service of an app are built together (PKG-30).
+    if let Some(code) = app::build_at(path, asked, &mut text::errors())? {
         return Ok(code);
     }
-    each(path, Heading::Errors, |path, std, _, err| match target {
-        Target::JavaScript => build::run(path, std, err),
-        Target::Native(machine) => build::native::build(path, machine, std, err),
-    })
+    each(
+        path,
+        Heading::Errors,
+        |path, std, _, err| match target::chosen(path, asked, Purpose::Program, err)? {
+            Some(Target::Browser) => build::run(path, std, err),
+            Some(Target::Native(machine)) => build::native::build(path, machine, std, err),
+            None => Ok(ExitCode::FAILURE),
+        },
+    )
 }
 
 /// Runs `asterion build --image`, for the machine that the arguments choose or for all that are
@@ -134,11 +137,11 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
     let machine = match target {
         None => None,
         Some(Target::Native(machine)) => Some(machine),
-        Some(Target::JavaScript) => {
+        Some(Target::Browser) => {
             writeln!(
                 text::errors(),
-                "error: an image holds an executable, not JavaScript: leave out `--target`, or name \
-                 a machine, such as `--target linux-x64`"
+                "error: an image holds an executable, not a page: leave out `--target`, or name a \
+                 machine, such as `--target linux-x64`"
             )?;
             return Ok(ExitCode::FAILURE);
         }
@@ -148,7 +151,7 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
             build::image::build(path, machine, std, err)
         }),
         Ok(Some(app)) => {
-            build::image::build_app(&app, machine, &Library::new(), &mut text::errors())
+            build::image::build_app(&app, machine, &Library::for_few(), &mut text::errors())
         }
         Err(error) => {
             writeln!(text::errors(), "{error}")?;
@@ -162,21 +165,25 @@ fn run_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let passed = arguments.get_many::<String>("arguments");
     let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
     let (path, err) = (program_path(arguments), &mut text::errors());
-    match target::chosen(arguments) {
-        Target::JavaScript => run::run(path, &passed, err),
-        Target::Native(machine) => build::native::run(path, machine, &passed, err),
+    match target::chosen(path, target::asked(arguments), Purpose::Program, err)? {
+        Some(Target::Browser) => run::run(path, &passed, err),
+        Some(Target::Native(machine)) => build::native::run(path, machine, &passed, err),
+        None => Ok(ExitCode::FAILURE),
     }
 }
 
 /// Runs `asterion test`, on the target that the arguments choose.
 fn test_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let path = program_path(arguments);
-    match target::chosen(arguments) {
-        Target::JavaScript => each(path, Heading::Output, test::run),
-        Target::Native(machine) => each(path, Heading::Output, |path, std, _, err| {
-            build::native::test(path, machine, std, err)
-        }),
-    }
+    let (path, asked) = (program_path(arguments), target::asked(arguments));
+    each(
+        path,
+        Heading::Output,
+        |path, std, replace, err| match target::chosen(path, asked, Purpose::Tests, err)? {
+            Some(Target::Browser) => test::run(path, std, replace, err),
+            Some(Target::Native(machine)) => build::native::test(path, machine, std, replace, err),
+            None => Ok(ExitCode::FAILURE),
+        },
+    )
 }
 
 /// Runs `asterion new` or `asterion init`, if it is one of them (PKG-20).
@@ -233,7 +240,7 @@ fn dev(arguments: &ArgMatches) -> io::Result<ExitCode> {
 /// Runs `asterion lsp`: the language server, which speaks with an editor over the standard input
 /// and output until the editor ends it (PKG-24).
 fn lsp() -> io::Result<ExitCode> {
-    let library = Library::new();
+    let library = Library::for_few();
     let input = io::stdin().lock();
     let output = &mut io::stdout().lock();
     match asterion_lsp::serve(input, output, &mut editor::Disk, &library)? {
@@ -274,7 +281,7 @@ fn each(
     };
     let is_workspace = programs.first().is_some_and(|program| program != path);
     // The programs of a workspace share the standard library.
-    let library = Library::new();
+    let library = Library::for_few();
     let mut all = ExitCode::SUCCESS;
     for (index, program) in programs.iter().enumerate() {
         let replace = if index + 1 == programs.len() && all == ExitCode::SUCCESS {
@@ -312,7 +319,7 @@ fn command() -> Command {
         .subcommand(
             about_program(
                 "build",
-                "Writes a program as JavaScript that a page can load, or as an executable, into `dist`",
+                "Writes a program into `dist`: an executable, or JavaScript for a page",
             )
             .arg(target::argument())
             .arg(image_flag()),

@@ -1,17 +1,16 @@
 //! Web servers over TLS (PRG-18), with the certificates for tests only (`certificates/`): keys that
-//! cannot be used, and a server that answers its own client, the same on both targets; and a
-//! server of each target that answers Node and curl over HTTP/2 and HTTP/1.1, closes a client of
-//! plain HTTP, and stops on `SIGTERM` while connections are open. No request leaves the machine.
+//! cannot be used, a server that answers its own client, and one that answers Node and curl over
+//! HTTP/2 and HTTP/1.1, closes a client of plain HTTP, and stops on `SIGTERM` while connections are open. No request leaves the machine.
 
 use std::io::{BufRead, BufReader, Read};
 use std::net::TcpStream;
 use std::os::unix::process::ExitStatusExt;
-use std::process::{Child, ChildStdout, Command, Output, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::thread::sleep;
 use std::time::Duration;
 
 use super::same;
-use super::tls::{certificates, run_both};
+use super::tls::{certificates, run_natively};
 
 /// Keys that cannot be used, then a server in parts that answers the client of the same program.
 const OWN: &str = r#"import std/async with Async
@@ -82,12 +81,10 @@ fn main() -> Unit does Http, HttpParts, HttpServer, HttpSetup, Async, Console, F
 
 // [PRG-18], [PRG-19]
 #[test]
-fn a_server_over_tls_reads_its_keys_and_answers_the_same_on_both_targets() {
+fn a_server_over_tls_reads_its_keys_and_answers_its_own_client() {
     let certificates = certificates();
     let source = OWN.replace("CERTS", certificates.to_str().unwrap());
-    let (javascript, native) = run_both("tls_server_own", &source);
-    let printed = |output: &Output| String::from_utf8_lossy(&output.stdout).into_owned();
-    let place = certificates.to_str().unwrap();
+    let ran = run_natively("tls_server_own", &source);
     let expected = "`127.0.0.1:0`: the key `./none.pem` cannot be read\n\
          `127.0.0.1:0`: the certificate `./none.pem` cannot be read\n\
          `127.0.0.1:0`: the key `./root.pem` cannot be read\n\
@@ -95,20 +92,10 @@ fn a_server_over_tls_reads_its_keys_and_answers_the_same_on_both_targets() {
          200 Get /hello?x=1 0 bytes, host localhost\n\
          200 Post /upload 5 bytes, host localhost\n\
          200 data: 1\n\ndata: 2\n\n\n\
-         Err(\"the end\")\n"
-        .to_owned();
-    assert_eq!(
-        printed(&javascript),
-        expected,
-        "{place}\n{}",
-        String::from_utf8_lossy(&javascript.stderr)
-    );
-    assert_eq!(
-        (printed(&native), native.status.code()),
-        (expected, javascript.status.code()),
-        "{}",
-        String::from_utf8_lossy(&native.stderr)
-    );
+         Err(\"the end\")\n";
+    let errors = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected, "{errors}");
+    assert!(ran.status.success(), "{errors}");
 }
 
 /// A server over TLS that says where it listens, with a `defer` outside of `serve_tls`.
@@ -199,7 +186,7 @@ const plain = () =>
 })();
 "#;
 
-/// What the client of Node prints, for both targets.
+/// What the client of Node prints.
 const BY_NODE: &str = "h2 200 \"Get /hello?x=1 0 bytes, host localhost\"\n\
                        h2 200 \"Post /upload 5 bytes, host localhost\"\n\
                        h2 200 \"data: 1\\n\\ndata: 2\\n\\n\"\n\
@@ -219,13 +206,13 @@ impl Drop for Started {
     }
 }
 
-/// Builds the server for `target` and starts it. Gives back the process, its output, and its port.
-fn started(target: &str) -> (Started, BufReader<ChildStdout>, String) {
-    let name = format!("tls_server_{target}");
+/// Builds the server and starts it. Gives back the process, its output, and its port.
+fn started() -> (Started, BufReader<ChildStdout>, String) {
+    let name = "tls_server";
     let source = SERVER.replace("CERTS", certificates().to_str().unwrap());
-    let place = same::package(&name, &source);
+    let place = same::package(name, &source);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", "--target", target])
+        .arg("build")
         .arg(&place)
         .output()
         .unwrap();
@@ -234,14 +221,7 @@ fn started(target: &str) -> (Started, BufReader<ChildStdout>, String) {
         "{}",
         String::from_utf8_lossy(&built.stderr)
     );
-    let mut command = if target == "native" {
-        Command::new(place.join("dist").join(&name))
-    } else {
-        let mut node = Command::new("node");
-        node.arg(place.join("dist/main.js"));
-        node
-    };
-    let mut server = command
+    let mut server = Command::new(place.join("dist").join(name))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -287,42 +267,40 @@ fn by_curl(port: &str) -> Option<String> {
 
 // [PRG-05], [PRG-18]
 #[test]
-fn a_server_over_tls_answers_node_and_curl_and_stops_on_sigterm_on_both_targets() {
-    for target in ["javascript", "native"] {
-        let (mut server, mut output, port) = started(target);
-        wait_for(&port);
-        let mut client = Command::new("node")
-            .args(["-e", NODE])
-            .env("ROOT", certificates().join("root.pem"))
-            .env("PORT", &port)
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut said = BufReader::new(client.stdout.take().unwrap());
-        let client = Started(client);
-        let mut lines = String::new();
-        while !lines.ends_with("open\n") {
-            if said.read_line(&mut lines).unwrap() == 0 {
-                break;
-            }
+fn a_server_over_tls_answers_node_and_curl_and_stops_on_sigterm() {
+    let (mut server, mut output, port) = started();
+    wait_for(&port);
+    let mut client = Command::new("node")
+        .args(["-e", NODE])
+        .env("ROOT", certificates().join("root.pem"))
+        .env("PORT", &port)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = BufReader::new(client.stdout.take().unwrap());
+    let client = Started(client);
+    let mut lines = String::new();
+    while !lines.ends_with("open\n") {
+        if said.read_line(&mut lines).unwrap() == 0 {
+            break;
         }
-        assert_eq!(lines, BY_NODE, "{target}");
-        if let Some(curl) = by_curl(&port) {
-            let expected = "Post /upload 5 bytes, host localhost (2)\n\
-                            Post /upload 5 bytes, host localhost (1.1)\n";
-            assert_eq!(curl, expected, "{target}");
-        }
-        let sent = Command::new("kill")
-            .args(["-s", "TERM", &server.0.id().to_string()])
-            .status()
-            .unwrap();
-        assert!(sent.success());
-        let status = server.0.wait().unwrap();
-        let mut rest = String::new();
-        output.read_to_string(&mut rest).unwrap();
-        drop(client);
-        assert_eq!(rest, "closed\n", "{target}");
-        // The number of `SIGTERM` on Linux.
-        assert_eq!(status.signal(), Some(15), "{target}");
     }
+    assert_eq!(lines, BY_NODE);
+    if let Some(curl) = by_curl(&port) {
+        let expected = "Post /upload 5 bytes, host localhost (2)\n\
+                            Post /upload 5 bytes, host localhost (1.1)\n";
+        assert_eq!(curl, expected);
+    }
+    let sent = Command::new("kill")
+        .args(["-s", "TERM", &server.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+    let status = server.0.wait().unwrap();
+    let mut rest = String::new();
+    output.read_to_string(&mut rest).unwrap();
+    drop(client);
+    assert_eq!(rest, "closed\n");
+    // The number of `SIGTERM` on Linux.
+    assert_eq!(status.signal(), Some(15));
 }

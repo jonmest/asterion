@@ -31,7 +31,7 @@ const NAME: &str = "PACKAGE_NAME";
 const MAIN: &str = "/// The program `PACKAGE_NAME`.
 ///
 /// `asterion run` runs `main`, and `asterion test` runs the tests at the end of this file.
-/// `asterion build` writes the program as JavaScript into the folder `dist`.
+/// `asterion build` writes it as one executable file into the folder `dist`.
 
 /// The greeting for `name`.
 fn greeting(name: String) -> String {
@@ -51,7 +51,8 @@ const LIBRARY: &str = "/// The library `PACKAGE_NAME`.
 ///
 /// Another package lists it under `[dependencies]` in its `asterion.toml`, with the path to
 /// this folder, and then uses it with `import PACKAGE_NAME`. `asterion test` runs the tests at
-/// the end of this file.
+/// the end of this file. A library works in native programs and in the browser, unless `targets`
+/// in its `asterion.toml` says otherwise.
 
 /// The greeting for `name`.
 pub fn greeting(name: String) -> String {
@@ -66,8 +67,8 @@ test \"the greeting names who it greets\" {
 const PAGE: &str = "/// The page `PACKAGE_NAME`.
 ///
 /// `asterion dev` serves it at an address that it prints, and builds and loads it again after
-/// each change. `asterion test` runs the tests at the end of this file, and `asterion build`
-/// writes the page into the folder `dist`.
+/// each change. `asterion test` runs the tests at the end of this file with Node, and
+/// `asterion build` writes the page into the folder `dist`.
 ///
 /// This page puts its text and its button on the page through `src/page.js`. Part 8 of
 /// `docs/1-language.md` in the repository of Asterion writes pages with the library `ui` instead,
@@ -251,7 +252,12 @@ fn refuse(error: &NewError, err: &mut impl Write) -> io::Result<ExitCode> {
 
 /// The files of a new package called `name`, in the order in which they are written.
 fn files(name: &str, kind: Kind) -> Vec<File> {
-    let manifest = format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n");
+    // A program is for `native` and a library for both targets without the key (PKG-03).
+    let targets = match kind {
+        Kind::Program | Kind::Library | Kind::App => "",
+        Kind::Page => "targets = [\"browser\"]\n",
+    };
+    let manifest = format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{targets}");
     let (path, template) = match kind {
         Kind::Program => ("src/main.ast", MAIN),
         Kind::Library => ("src/lib.ast", LIBRARY),

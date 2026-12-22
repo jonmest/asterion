@@ -176,7 +176,7 @@ impl<'core> Lowering<'_, 'core> {
             text.local
         } else {
             let owner = self.owner()?.id;
-            let key = self.context.text(&mark_text(owner, parameter))?;
+            let key = self.context.mark(owner, parameter)?;
             let local = self.local("key", Class::Number)?;
             self.prologue(Statement::Let(local, Value::Static(key)));
             local
@@ -256,11 +256,6 @@ fn fresh_mark<'core>(
     function: ItemId,
     parameter: &str,
 ) -> Lowered<LocalId> {
-    let key = builder.context().text(&mark_text(function, parameter))?;
+    let key = builder.context().mark(function, parameter)?;
     builder.let_local("key", Class::Number, Value::Static(key))
-}
-
-/// The text of the key of the row variable `parameter` of a function or an implementation.
-pub(crate) fn mark_text(item: ItemId, parameter: &str) -> String {
-    format!("&{item:?}.{parameter}")
 }

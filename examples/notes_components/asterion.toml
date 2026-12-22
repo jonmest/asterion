@@ -1,5 +1,7 @@
 [package]
 name = "notes_components"
+targets = ["native", "browser"]
+browser_modules = ["main"]
 
 [dependencies]
 notes_shared = { path = "../notes_shared" }

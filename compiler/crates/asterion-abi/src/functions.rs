@@ -256,10 +256,11 @@ macro_rules! with_runtime_functions {
             /// A copy of an array, ordered by a closure that gives an `Ordering`, whose variant
             /// `Greater` is at position `greater`. Equal elements keep their order.
             fn ast_array_sort_by(array, compare, greater) -> Word = ArraySortBy;
-            /// The next line of the standard input as `Some`, or `None` at the end (PRG-11).
-            fn ast_read_line() -> Word = ReadLine;
-            /// The rest of the standard input, as text (PRG-11).
-            fn ast_read_all() -> Word = ReadAll;
+            /// The next line of the standard input as `Some`, or `None` at the end (PRG-11). It gives
+            /// back the stop signal of a task that was cancelled meanwhile (EFF-36).
+            fn ast_read_line() -> Pair = ReadLine;
+            /// The rest of the standard input, as text (PRG-11), or a stop signal in the same way.
+            fn ast_read_all() -> Pair = ReadAll;
             /// The arguments of the program, without its name, as an array of text (PRG-12).
             fn ast_env_args() -> Word = EnvArgs;
             /// A variable of the environment as `Ok`, or `Err` with `Missing` (PRG-12).

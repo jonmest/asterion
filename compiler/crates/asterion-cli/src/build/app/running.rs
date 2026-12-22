@@ -33,22 +33,14 @@ pub(crate) enum Start {
 }
 
 impl Running {
-    /// Starts `program`, the executable or the JavaScript of the service of `app`, at a free port,
-    /// and waits until it listens there.
+    /// Starts `program`, the executable of the service of `app`, at a free port, and waits until it listens there.
     pub(crate) fn start(app: &App, program: &Path) -> io::Result<Start> {
         let root = disk::full_path(&app.root)?;
         let address = free_address()?;
         let mut command = Command::new(disk::self_path()?);
         command.arg(keeper::COMMAND);
-        let program = disk::full_path(program)?;
-        if program
-            .extension()
-            .is_some_and(|extension| extension == "js")
-        {
-            command.arg("node");
-        }
         let keeper = command
-            .arg(program)
+            .arg(disk::full_path(program)?)
             .env(&app.address, address.to_string())
             .env(&app.files, disk::full_path(&app.page)?)
             .current_dir(root)

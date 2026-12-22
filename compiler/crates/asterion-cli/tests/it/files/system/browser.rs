@@ -30,7 +30,7 @@ pub(super) fn run_in_page(name: &str, source: &str, page: &str, entries: usize) 
     let place = folder::empty(name);
     fs::write(place.join("src/main.ast"), source).unwrap();
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", place.to_str().unwrap()])
+        .args(["build", "--target", "browser", place.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(

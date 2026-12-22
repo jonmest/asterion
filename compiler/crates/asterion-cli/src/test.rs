@@ -1,13 +1,12 @@
-//! `asterion test`
+//! `asterion test` for the browser.
 
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use asterion_compile::Library;
+use asterion_compile::{Library, PackageTarget};
 
 use crate::build::foreign::{self, Wanted};
-use crate::build::starts;
 use crate::changes;
 use crate::program;
 use crate::run::{self, Replace};
@@ -20,7 +19,7 @@ pub(crate) fn run(
     replace: Replace,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let compiled = program::compile_tests(path, library, err)?;
+    let compiled = program::compile_tests(path, PackageTarget::Browser, library, err)?;
     if let Some(compiled) = compiled
         .as_ref()
         .filter(|compiled| compiled.compilation.program.is_some())
@@ -33,10 +32,6 @@ pub(crate) fn run(
         return Ok(ExitCode::FAILURE);
     };
     let program = program.for_tests();
-    if let Some(problem) = starts::only_native(&program, library) {
-        writeln!(err, "error: {problem}")?;
-        return Ok(ExitCode::FAILURE);
-    }
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,
         file: &function.file,

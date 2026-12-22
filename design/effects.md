@@ -4,7 +4,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 
 | Status | Meaning |
 |---|---|
-| **done** | Works in JavaScript, and has tests |
+| **done** | Works on every target that has it (`[PKG-03]`), and has tests |
 | **partial** | Works, but something is missing |
 | **planned** | Has a rule in `spec/`, but does not work yet |
 | **deferred** | Comes later. The last column says what it waits for. The order of work is in `plan.md` |
@@ -35,7 +35,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 | What `main` returns | `PRG-02`, `PRG-42` | done | |
 | Effects of `main` | `PRG-03` | done | |
 | Exit codes after a failure or a panic | `PRG-05` | done | |
-| Running `defer` after Ctrl-C | `PRG-05` | deferred | Tasks. Until then, the program ends at once, because Node cannot interrupt running code |
+| Running `defer` after Ctrl-C | `PRG-05` | done | Native programs only |
 | Own handlers for system effects, as in tests | `PRG-07` | done | |
 
 ## 3. System Effects
@@ -90,17 +90,17 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | A type for paths | | | open | Paths are text, which `std/path` changes (`PRG-53`) |
 | | Copy a file, and write at the end of one | `copy`, `append_text` of `std/files` | `PRG-53` | done | |
 | | Notice changes to files | | | open | `Async` |
-| `FileSystem` | What is in a folder without following links, permissions, and temporary folders | `entries`, `permissions`, `set_permissions`, `create_temporary_folder`, and `walk`, `remove_all`, `with_temporary_folder`, `with_temporary_file` of `std/files` | `PRG-53` | done | Machine code only |
-| `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Node only. In a browser, `listen` and `connect` fail |
+| `FileSystem` | What is in a folder without following links, permissions, and temporary folders | `entries`, `permissions`, `set_permissions`, `create_temporary_folder`, and `walk`, `remove_all`, `with_temporary_folder`, `with_temporary_file` of `std/files` | `PRG-53` | done | Native programs only |
+| `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Native programs only |
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |
 | | Look up the address of a name | | | open | The same |
 | | WebSocket in a page | | | deferred | Values over time (`PRG-24`) do what most pages need. Servers and native programs have `std/http/socket` (`PRG-63`) |
-| `HttpServer` | Answer requests | `listen`, `next`, `read`, `answer`, `stop`, and `serve` of `std/http` with the routes of `std/http/route` | `PRG-18`, `PRG-61` | done | On JavaScript only with Node |
+| `HttpServer` | Answer requests | `listen`, `next`, `read`, `answer`, `stop`, and `serve` of `std/http` with the routes of `std/http/route` | `PRG-18`, `PRG-61` | done | Native programs only |
 | `HttpsClient` | Send requests that present a certificate | `open`, and `with_certificate` of `std/http` | `PRG-16` | done | Answers are read with `Http` |
 | `HttpSetup` | Answer requests with settings: how many connections, TLS, and certificates of clients | `listen`, and `settings`, `serve_with` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer` |
 | `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `opened` of `std/http` | `PRG-16` | done | |
-| `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time and web sockets, and the client sends a request body in parts | `read`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `reading`, `each_part`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19`, `PRG-62`, `PRG-63` | done | On JavaScript only with Node. A browser cannot send a request body in parts |
+| `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time and web sockets, and the client sends a request body in parts | `read`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `reading`, `each_part`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19`, `PRG-62`, `PRG-63` | done | Native programs only. A browser cannot send a request body in parts |
 | `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
 | `Kafka` | Send messages, and read them as a member of a group | `open`, `send`, `join`, `next`, `done`, `leave`, `close`, and `connect`, `connect_with` of `std/kafka`, which handle `Messages` | `PRG-31` | done | Machine code only |
 | `Process` | Start a program, and wait for its exit code | | `later/backends.md` | deferred | `Async` |

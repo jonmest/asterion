@@ -12,7 +12,7 @@ import page
 import std/remote
 import intent
 import routes with Routes, route
-import screen
+import render
 import session with Session
 import visit with Visit
 
@@ -138,7 +138,7 @@ test "a second press while the code of the first runs does nothing" {
   let first = opened(asking).halfway("Ask", [])
   assert(first.visit.current.running == ["/Ask"])
   // Two presses that the page took before it drew again carry the same event.
-  let again = screen.as_flow("/Ask", Once, fn() {
+  let again = render.as_flow("/Ask", Once, fn() {
     let _ = components.wait_for(nothing())
   })
   let second = flow.answered(first.visit.current, again, [])

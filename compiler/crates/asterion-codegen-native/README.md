@@ -87,6 +87,6 @@ cargo nextest run -p asterion-codegen-native --locked
 For native programs:
 
 ```text
-asterion run --target native <folder>
-ASTERION_DEBUG_MIR=1 asterion build --target native <folder>
+asterion run <folder>
+ASTERION_DEBUG_MIR=1 asterion build <folder>
 ```

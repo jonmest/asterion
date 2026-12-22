@@ -42,18 +42,19 @@ fn many(rounds: u32) -> PathBuf {
 }
 
 /// Runs the tests of a program and gives back the largest resident size, in kB, that the program
-/// reached, from its `VmHWM`, read every few milliseconds. `asterion` runs the program from a file
-/// named `asterion-native-…`; before the new process starts that file, it is a copy of `asterion`,
-/// whose size does not count.
+/// reached, from its `VmHWM`, read every few milliseconds. `asterion` becomes the program, which runs
+/// from memory, is called `asterion-native`, and starts a process for each test; the size of
+/// `asterion` before that does not count.
 fn peak(program: &Path) -> (Output, u64) {
     let mut child = tested(program, &[("ASTERION_CHECK_OBJECTS", "1")]);
     let mut largest = 0;
     while child.try_wait().unwrap().is_none() {
-        for process in descendants(child.id()) {
-            let status = fs::read_to_string(format!("/proc/{process}/status")).unwrap_or_default();
-            if !status.starts_with("Name:\tasterion-native") {
+        for process in descendants(child.id()).into_iter().chain([child.id()]) {
+            let program = fs::read_link(format!("/proc/{process}/exe")).unwrap_or_default();
+            if !program.to_string_lossy().contains("asterion-native") {
                 continue;
             }
+            let status = fs::read_to_string(format!("/proc/{process}/status")).unwrap_or_default();
             let line = status.lines().find(|line| line.starts_with("VmHWM:"));
             let size = line.and_then(|line| line.split_whitespace().nth(1));
             largest = largest.max(size.and_then(|size| size.parse().ok()).unwrap_or(0));

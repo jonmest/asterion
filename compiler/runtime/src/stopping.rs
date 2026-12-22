@@ -6,6 +6,7 @@
 //! The two signals are blocked on every thread, and one thread of its own waits for them and notes
 //! the request with the tasks (`tasks::ask`), which stop `main`.
 
+use std::env;
 use std::mem;
 use std::ptr;
 use std::thread;
@@ -41,6 +42,27 @@ pub(crate) fn install() {
         .name("asterion-signals".to_owned())
         .spawn(wait_for_signals);
     drop(started);
+}
+
+/// Ends this program with the `asterion` that started it, if that one says that it waits: it gives
+/// its process in `ASTERION_PARENT`. However `asterion` ends, no program is left behind.
+pub(crate) fn end_with_asterion() {
+    let parent = env::var("ASTERION_PARENT").ok();
+    if let Some(parent) = parent.and_then(|parent| parent.parse().ok()) {
+        end_with(parent, libc::SIGTERM);
+    }
+}
+
+/// Asks the system to send `signal` to this process when the thread of `parent` that started it
+/// ends. If `parent` ended before that, this process ends now.
+pub(crate) fn end_with(parent: libc::pid_t, signal: i32) {
+    // SAFETY: `prctl` with `PR_SET_PDEATHSIG` changes only what happens to this process later.
+    unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, signal) };
+    // SAFETY: `getppid` has no conditions.
+    if unsafe { libc::getppid() } != parent {
+        // SAFETY: `_exit` ends the process, which nobody waits for any more.
+        unsafe { libc::_exit(128 + signal) }
+    }
 }
 
 /// Waits for the signals: the first one stops `main`, the second one ends the program.

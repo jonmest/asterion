@@ -284,64 +284,16 @@ impl<'program> Context<'program> {
         self.effect_item(&ASYNC)
     }
 
-    /// The standard effect `Files` from `std/files`, if loaded (PRG-13).
-    #[must_use]
-    pub fn files_effect(&self) -> Option<ItemId> {
-        self.effect_item(&FILES)
-    }
-
     /// The standard effect `Console` from `std/console`, if loaded (PRG-11).
     #[must_use]
     pub fn console_effect(&self) -> Option<ItemId> {
         self.effect_item(&CONSOLE)
     }
 
-    /// The standard effect `Net` from `std/net`, if loaded (PRG-17).
-    #[must_use]
-    pub fn net_effect(&self) -> Option<ItemId> {
-        self.effect_item(&NET)
-    }
-
     /// The standard effect `Http` from `std/http`, if loaded (PRG-16).
     #[must_use]
     pub fn http_effect(&self) -> Option<ItemId> {
         self.effect_item(&HTTP)
-    }
-
-    /// The standard effect `HttpServer` from `std/http`, if loaded (PRG-18).
-    #[must_use]
-    pub fn http_server_effect(&self) -> Option<ItemId> {
-        self.effect_item(&HTTP_SERVER)
-    }
-
-    /// The standard effect `HttpSetup` from `std/http`, if loaded (PRG-18).
-    #[must_use]
-    pub fn http_setup_effect(&self) -> Option<ItemId> {
-        self.effect_item(&HTTP_SETUP)
-    }
-
-    /// The standard effect `HttpsClient` from `std/http`, if loaded (PRG-16).
-    #[must_use]
-    pub fn https_client_effect(&self) -> Option<ItemId> {
-        self.effect_item(&HTTPS_CLIENT)
-    }
-
-    /// The standard effect `HttpParts` from `std/http`, if loaded (PRG-19).
-    #[must_use]
-    pub fn http_parts_effect(&self) -> Option<ItemId> {
-        self.effect_item(&HTTP_PARTS)
-    }
-
-    /// The standard effect `Postgres` from `std/postgres`, if loaded (PRG-28).
-    #[must_use]
-    pub fn postgres_effect(&self) -> Option<ItemId> {
-        self.effect_item(&POSTGRES)
-    }
-
-    /// The standard effect `Kafka` from `std/kafka`, if loaded (PRG-31).
-    #[must_use]
-    pub fn kafka_effect(&self) -> Option<ItemId> {
-        self.effect_item(&KAFKA)
     }
 
     /// The declaration of a standard effect, if its module is loaded.

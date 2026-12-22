@@ -350,37 +350,37 @@ fn each_part_names_the_parts_whose_names_it_uses() {
 #[test]
 fn a_part_that_does_not_name_what_it_uses_is_found() {
     let wrong = runtime().replace(
-        "// part: files needs: core, text",
-        "// part: files needs: core",
+        "// part: json needs: core, decimals",
+        "// part: json needs: core",
     );
     assert_eq!(
         wrong_needs(&wrong),
-        ["`files` needs: {\"core\", \"text\"}, but says {\"core\"}"]
+        ["`json` needs: {\"core\", \"decimals\"}, but says {\"core\"}"]
     );
     let more = runtime().replace(
-        "// part: files needs: core, text",
-        "// part: files needs: core, tasks, text",
+        "// part: json needs: core, decimals",
+        "// part: json needs: core, decimals, tasks",
     );
     assert_eq!(
         wrong_needs(&more),
-        ["`files` needs: {\"core\", \"text\"}, but says {\"core\", \"tasks\", \"text\"}"]
+        ["`json` needs: {\"core\", \"decimals\"}, but says {\"core\", \"decimals\", \"tasks\"}"]
     );
     let handler = runtime().replace(
         "// part: http needs: core\n",
-        "// part: http needs: core\n  const diskHandler = () => system.Files;\n",
+        "// part: http needs: core\n  const lineHandler = () => system.Console;\n",
     );
     assert_eq!(
         wrong_needs(&handler),
-        ["`http` needs: {\"core\", \"files\"}, but says {\"core\"}"]
+        ["`http` needs: {\"console\", \"core\"}, but says {\"core\"}"]
     );
     let unknown = runtime().replace(
-        "// part: files needs: core, text",
-        "// part: files needs: core, text, disk",
+        "// part: json needs: core, decimals",
+        "// part: json needs: core, decimals, disk",
     );
     assert_eq!(
         Parts::new(&unknown),
         Err(PartError::UnknownNeed {
-            part: "files".to_owned(),
+            part: "json".to_owned(),
             need: "disk".to_owned(),
         })
     );

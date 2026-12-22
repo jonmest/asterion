@@ -5,10 +5,18 @@ use std::ffi::OsString;
 use std::fmt::{self, Display, Formatter};
 use std::fs::{OpenOptions, Permissions};
 use std::io::Write;
+#[cfg(target_os = "linux")]
+use std::os::fd::AsRawFd;
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 use std::{env, fs, io, process};
+
+#[cfg(target_os = "linux")]
+use rustix::fs::{MemfdFlags, memfd_create};
+#[cfg(target_os = "linux")]
+use rustix::io as fd;
 
 pub(crate) fn read(path: &Path) -> io::Result<Vec<u8>> {
     fs::read(path)
@@ -427,6 +435,29 @@ pub(crate) fn temporary_executable(name: &str, content: &[u8]) -> io::Result<Pat
     write_alone(&path, content)?;
     fs::set_permissions(&path, Permissions::from_mode(0o755))?;
     Ok(path)
+}
+
+/// An executable that is only in memory, so that nothing is left of it, whatever ends it. The file
+/// goes with it. `None` where the system has no such files, or does not run them.
+#[cfg(target_os = "linux")]
+pub(crate) fn executable_in_memory(name: &str, content: &[u8]) -> Option<(OwnedFd, PathBuf)> {
+    let flags = MemfdFlags::CLOEXEC;
+    // A kernel before 6.3 does not know the flag that a later one can ask for.
+    let made = memfd_create(name, flags | MemfdFlags::EXEC).or_else(|_| memfd_create(name, flags));
+    let file = made.ok()?;
+    let mut rest = content;
+    while !rest.is_empty() {
+        let written = fd::retry_on_intr(|| fd::write(&file, rest)).ok()?;
+        rest = rest.get(written..).filter(|_| written > 0)?;
+    }
+    let path = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
+    Some((file, path))
+}
+
+/// The same for a system that no native program runs on.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn executable_in_memory(_name: &str, _content: &[u8]) -> Option<(OwnedFd, PathBuf)> {
+    None
 }
 
 /// The value of a variable of the environment, if it is set.

@@ -23,6 +23,7 @@ pub(crate) fn run() -> ! {
         panic_from_signal: failure::panic_from_signal,
         native_freed: freeing::freed,
     });
+    stopping::end_with_asterion();
     let image = match load::load() {
         Ok(image) => image,
         Err(problem) => {

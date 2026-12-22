@@ -588,7 +588,7 @@ pub fn response_stream[E](
 /// Answers the request whose function runs in this task with status 101 and `headers`, so that its
 /// connection goes on in another protocol, and gives `body` what comes from the connection, for
 /// `HttpParts.read`, and what goes to it. `std/http/socket` uses it. The connection is closed when
-/// `body` returns. Only the native target has it. Where there is no server, as in a test, it is
+/// `body` returns. Where there is no server, as in a test, it is
 /// refused with status 501.
 pub fn go_on[E](
   headers: Array[Header],
@@ -1403,9 +1403,12 @@ fn most_left_out() -> usize { 16777216 }
 /// Reads what is left of a body that is refused, up to a limit, because many clients only see an
 /// answer after they have sent all of it.
 fn leave_out(asked: local Asked, request: Request, response: Response) -> Unit does HttpServer {
-  if response.status < 400 || !has_body(request) || length_of(request) > most_left_out() {
-    return ()
-  }
+  let is_answered = response.status < 400
+    || !has_body(request)
+    || length_of(request) > most_left_out()
+    // This client sends its body only if it is told to.
+    || header(request, "expect").is_some()
+  if is_answered { return () }
   let mut left = most_left_out()
   while left > 0 {
     match try HttpServer.read(asked, left.min(65536)) {

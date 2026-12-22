@@ -102,15 +102,13 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
 
 // [PRG-61], [PRG-62]
 #[test]
-fn routes_answer_requests_over_a_network_on_both_targets() {
+fn routes_answer_requests_over_a_network() {
     let place = same::package("web_requests", PROGRAM);
     let public = place.join("work/public");
     fs::create_dir_all(&public).unwrap();
     fs::write(public.join("text.txt"), "0123456789").unwrap();
-    let javascript = same::run(&place, &[]);
-    let native = same::run(&place, &["--target", "native"]);
+    let native = same::run(&place, &[]);
     let printed = String::from_utf8_lossy(&native.stdout).into_owned();
-    assert_eq!(printed, String::from_utf8_lossy(&javascript.stdout));
     let expected = [
         "206 bytes 2-4/10 bytes 234",
         "206 bytes 7-9/10 bytes 789",
@@ -212,7 +210,7 @@ fn answers_go_over_a_network_in_a_smaller_form() {
     fs::create_dir_all(&public).unwrap();
     fs::write(public.join("text.txt"), "x".repeat(5000)).unwrap();
     fs::write(public.join("photo.png"), "x".repeat(5000)).unwrap();
-    let native = same::run(&place, &["--target", "native"]);
+    let native = same::run(&place, &[]);
     let printed = String::from_utf8_lossy(&native.stdout).into_owned();
     let problems = String::from_utf8_lossy(&native.stderr);
     let expected = [

@@ -2,7 +2,7 @@
 //! percentile of the answer time. The log lines have the form `METHOD path STATUS durationms`, such
 //! as `GET /books/1 200 12ms`; other lines are skipped.
 //!
-//! Run it with `asterion run --target native examples/log_report -- --help`.
+//! Run it with `asterion run examples/log_report -- --help`.
 
 import std/args with Program, Stop
 import std/console with StandardError

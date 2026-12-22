@@ -10,7 +10,6 @@ pub(crate) mod native;
 pub(crate) mod packed;
 mod page;
 pub(crate) mod record;
-pub(crate) mod starts;
 pub(crate) mod target;
 
 pub(crate) use command::run;

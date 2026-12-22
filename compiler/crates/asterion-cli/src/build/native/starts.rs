@@ -40,9 +40,6 @@ pub(crate) enum Start {
 }
 
 impl Start {
-    /// The start programs that `just runtime` builds, which are all but the one with Kafka.
-    pub(crate) const USUAL: [Start; 2] = [Start::Plain, Start::Full];
-
     /// Whether it can open connections with TLS.
     pub(crate) fn has_tls(self) -> bool {
         self >= Start::Full
@@ -100,35 +97,6 @@ pub(crate) fn needed(program: &Program, library: &Library) -> Start {
         .unwrap_or(Start::Plain)
 }
 
-/// Why `program` cannot become JavaScript, if it reaches something that only the native target has.
-pub(crate) fn only_native(program: &Program, library: &Library) -> Option<String> {
-    if let Some(server) = bodies(program).find_map(|body| client_of(body, library)) {
-        return Some(format!(
-            "this program connects to {server}, which only the native target can: use \
-             `--target native`"
-        ));
-    }
-    if bodies(program).any(|body| uses_file_system(body, library)) {
-        return Some(
-            "this program uses `FileSystem` of `std/files`, which only the native target has: use \
-             `--target native`"
-                .to_owned(),
-        );
-    }
-    let calls = |wanted: fn(BuiltIn) -> bool| bodies(program).any(|body| calls(body, wanted));
-    // Cryptography (PRG-36) and compression (PRG-73).
-    let what = if calls(|function| matches!(function, BuiltIn::Crypto(_))) {
-        "cryptography of `std/crypto`"
-    } else if calls(|function| matches!(function, BuiltIn::Compress(_))) {
-        "`std/compress`"
-    } else {
-        return None;
-    };
-    Some(format!(
-        "this program uses {what}, which only the native target has: use `--target native`"
-    ))
-}
-
 /// The code of the functions, values, and tests of `program`.
 fn bodies(program: &Program) -> impl Iterator<Item = &Body> {
     let functions = program.functions.iter().map(|function| &function.body);
@@ -164,22 +132,6 @@ fn performed<'program>(
         });
         named.collect()
     })
-}
-
-/// The server whose client some code needs.
-fn client_of(body: &Body, library: &Library) -> Option<&'static str> {
-    performed(body, library).find_map(|(module, effect, _)| {
-        let mut clients = CLIENTS.into_iter();
-        clients
-            .find(|client| (client.0, client.1) == (module, effect))
-            .map(|client| client.1)
-    })
-}
-
-/// Whether some code of the program itself performs an operation of `FileSystem`.
-fn uses_file_system(body: &Body, library: &Library) -> bool {
-    performed(body, library)
-        .any(|(module, effect, _)| (module, effect) == ("std/files", "FileSystem"))
 }
 
 /// The start program that some code needs.

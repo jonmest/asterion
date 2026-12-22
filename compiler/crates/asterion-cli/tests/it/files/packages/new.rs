@@ -113,7 +113,7 @@ fn a_new_program_is_formatted_and_builds() {
 
     let built = asterion_in(&hello, &["build"]);
     assert_eq!(built.code, Some(0), "{}", built.errors);
-    assert!(hello.join("dist/main.js").is_file());
+    assert!(hello.join("dist/hello").is_file());
 }
 
 /// Clicks the button of the page in `dist` three times, in Node with a page that only has what the
@@ -163,6 +163,10 @@ fn a_new_page_builds_its_test_passes_and_it_counts_clicks() {
          asterion build hello\n"
     );
     let hello = base.join("hello");
+    assert_eq!(
+        fs::read_to_string(hello.join("asterion.toml")).unwrap(),
+        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\ntargets = [\"browser\"]\n"
+    );
     assert_eq!(asterion_in(&hello, &["fmt", "--check"]).code, Some(0));
     let main = fs::read_to_string(hello.join("src/main.ast")).unwrap();
     assert!(
@@ -225,6 +229,9 @@ fn a_new_library_has_tests_and_no_main() {
         tested.output
     );
     assert_eq!(tested.code, Some(0));
+
+    let in_browser = asterion_in(&greetings, &["test", "--target", "browser"]);
+    assert_eq!(in_browser.output, tested.output, "{}", in_browser.errors);
 
     let formatted = asterion_in(&greetings, &["fmt", "--check"]);
     assert_eq!(formatted.code, Some(0), "{}", formatted.errors);

@@ -8,9 +8,9 @@
 
 mod blocking;
 mod client;
-mod lines;
 mod member;
 mod messages;
+mod native;
 mod open;
 mod operations;
 mod problems;

@@ -1,4 +1,4 @@
-//! Web sockets for real, which only the native target has (PRG-63): between two tasks of a program,
+//! Web sockets for real (PRG-63): between two tasks of a program,
 //! over plain TCP and TLS, and with the client of Node.
 
 use super::serving::{by_node, serving};
@@ -122,7 +122,7 @@ socket.onclose = ({ code, wasClean }) => console.log(JSON.stringify([...seen, co
 // [PRG-63], [PRG-18]
 #[test]
 fn web_sockets_carry_messages_between_programs() {
-    let server = serving("web_sockets", "native", ECHO);
+    let server = serving("web_sockets", ECHO);
     let by_node = by_node(NODE, &server.port);
     assert_eq!(by_node, "[\"smörgås\",70000,\"\",1000,true]\n");
     let printed = server.printed();

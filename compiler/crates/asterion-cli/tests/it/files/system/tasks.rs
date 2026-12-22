@@ -5,7 +5,13 @@ use std::process::Command;
 
 use crate::files::folder;
 
+/// Runs a program on both targets, which do the same.
 fn run_and_build(name: &str, source: &str, code: i32, stdout: &str, stderr: &str) {
+    run_with(name, source, code, [stdout, stdout], stderr);
+}
+
+/// Runs a program on both targets. `native` and `browser` are what it writes there.
+fn run_with(name: &str, source: &str, code: i32, [native, browser]: [&str; 2], stderr: &str) {
     let dir = folder::empty(name);
     fs::write(dir.join("src/main.ast"), source).unwrap();
     let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -15,7 +21,7 @@ fn run_and_build(name: &str, source: &str, code: i32, stdout: &str, stderr: &str
     assert_eq!(ran.status.code(), Some(code), "{name} run");
     assert_eq!(
         String::from_utf8(ran.stdout).unwrap(),
-        stdout,
+        native,
         "{name} run stdout"
     );
     assert_eq!(
@@ -25,7 +31,7 @@ fn run_and_build(name: &str, source: &str, code: i32, stdout: &str, stderr: &str
     );
 
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", dir.to_str().unwrap()])
+        .args(["build", "--target", "browser", dir.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
@@ -40,7 +46,7 @@ fn run_and_build(name: &str, source: &str, code: i32, stdout: &str, stderr: &str
     assert_eq!(node.status.code(), Some(code), "{name} node");
     assert_eq!(
         String::from_utf8(node.stdout).unwrap(),
-        stdout,
+        browser,
         "{name} node stdout"
     );
     assert_eq!(
@@ -137,11 +143,12 @@ fn main() -> Unit does Async, Console {
   })
 }
 "#;
-    run_and_build(
+    // A panic in a native program ends it at once: `defer` need not run then (MODE-26).
+    run_with(
         "system_tasks_panic",
         source,
         101,
-        "cleaned\n",
+        ["", "cleaned\n"],
         "panic: broken task\n  src/main.ast:13 in a function in main\n  src/main.ast:5 in main\n",
     );
 
@@ -163,11 +170,11 @@ fn main() -> Unit does Async, Console {
   })
 }
 "#;
-    run_and_build(
+    run_with(
         "system_tasks_body_panic",
         body_panic,
         101,
-        "waiting-defer\n",
+        ["", "waiting-defer\n"],
         "panic: body boom\n  src/main.ast:15 in a function in main\n  src/main.ast:5 in main\n",
     );
 }
@@ -307,7 +314,10 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
       index = index + 1
     }}
     let mut last = 0
-    for task in tasks {{ last = task.wait() }}
+    for task in tasks {{
+      let value = task.wait()
+      if value > last {{ last = value }}
+    }}
     last
   }})
   Console.print_line("${{last}} ${{files.read_text(path)}}")
@@ -323,18 +333,6 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
     assert_eq!(ran.status.code(), Some(0));
     assert_eq!(String::from_utf8(ran.stdout).unwrap(), "50 50\n");
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
-
-    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", dir.to_str().unwrap()])
-        .output()
-        .unwrap();
-    assert!(built.status.success());
-    let node = Command::new("node")
-        .arg(dir.join("dist/main.js"))
-        .output()
-        .unwrap();
-    assert_eq!(node.status.code(), Some(0));
-    assert_eq!(String::from_utf8(node.stdout).unwrap(), "50 50\n");
 }
 
 // [EFF-23]

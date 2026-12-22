@@ -85,9 +85,8 @@ fn main() -> Unit does Http, Console {
 }
 "#;
 
-/// The client against a server that offers HTTP/2: whole bodies, a body in parts, headers that
-/// come twice, and a stream of events whose first event comes before the server sends the rest.
-const BOTH: &str = r#"import std/http with HttpError, Http, HttpParts, Response
+/// The client against a server that offers HTTP/2: whole bodies, headers that come twice, and a stream of events whose first event comes before the server sends the rest.
+const BOTH: &str = r#"import std/http with HttpError, Http, Response
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
@@ -99,14 +98,10 @@ fn shown(result: Result[Response, HttpError]) -> String {
   }
 }
 
-fn main() -> Unit does Http, HttpParts, Console, Fail[HttpError] {
+fn main() -> Unit does Http, Console, Fail[HttpError] {
   let base = "https://localhost:BOTH"
   print_line(shown(try http.get("${base}/a")))
   print_line(shown(try http.post("${base}/b", "hello")))
-  print_line(shown(try http.send_stream(http.request(Put, "${base}/c"), fn(out) {
-    http.write_text(out, "abcde")
-    http.write_text(out, "fgh")
-  })))
   http.opened(http.request(Get, "${base}/events"), fn(stream) {
     let kinds = http.headers(stream).filter(fn(header) header.name == "content-type")
     print_line("events: ${http.status(stream)} ${kinds.map(fn(header) header.value).debug()}")
@@ -121,6 +116,19 @@ fn main() -> Unit does Http, HttpParts, Console, Fail[HttpError] {
     }
     print_line("rest: ${rest.trim().replace("\n\n", " ")}")
   })
+}
+"#;
+
+/// The same with a body in parts, which only the native target sends.
+const PARTS: &str = r#"import std/http with HttpError, Http, HttpParts
+
+fn main() -> Unit does Http, HttpParts, Console, Fail[HttpError] {
+  let request = http.request(Put, "https://localhost:BOTH/c")
+  let response = http.send_stream(request, fn(out) {
+    http.write_text(out, "abcde")
+    http.write_text(out, "fgh")
+  })
+  print_line("${response.status} ${http.text(response)}")
 }
 "#;
 
@@ -201,17 +209,22 @@ fn the_client_over_tls_on_native_does_what_fetch_of_node_does() {
     );
 }
 
+/// Runs `source` on the native target, which trusts the root of the tests.
+pub(super) fn run_natively(name: &str, source: &str) -> Output {
+    run(&same::package(name, source), &[], "SSL_CERT_FILE")
+}
+
 /// Runs `source` on JavaScript, which trusts the root of the tests through `NODE_EXTRA_CA_CERTS`,
 /// and on the native target, which trusts it through `SSL_CERT_FILE`.
-pub(super) fn run_both(name: &str, source: &str) -> (Output, Output) {
+fn run_both(name: &str, source: &str) -> (Output, Output) {
     let javascript = run(
         &same::package(&format!("{name}_javascript"), source),
-        &[],
+        &["--target", "browser"],
         "NODE_EXTRA_CA_CERTS",
     );
     let native = run(
         &same::package(&format!("{name}_native"), source),
-        &["--target", "native"],
+        &[],
         "SSL_CERT_FILE",
     );
     (javascript, native)
@@ -230,7 +243,6 @@ fn the_client_speaks_http2_where_the_server_offers_it_as_fetch_of_node_does() {
     let expected = format!(
         "200 [\"a, b\"] GET /a 0 bytes, HTTP 2.0, {host}\n\
          200 [\"a, b\"] POST /b 5 bytes, HTTP 2.0, {host}\n\
-         200 [\"a, b\"] PUT /c 8 bytes, HTTP 2.0, {host}\n\
          events: 200 [\"text/event-stream\"]\n\
          first: data: first\n\
          200 [\"a, b\"] GET /release 0 bytes, HTTP 2.0, {host}\n\
@@ -242,5 +254,10 @@ fn the_client_speaks_http2_where_the_server_offers_it_as_fetch_of_node_does() {
         (expected, javascript.status.code()),
         "{}",
         String::from_utf8_lossy(&native.stderr)
+    );
+    let parts = run_natively("native_http2_parts", &PARTS.replace("BOTH", both));
+    assert_eq!(
+        printed(&parts),
+        format!("200 PUT /c 8 bytes, HTTP 2.0, {host}\n")
     );
 }

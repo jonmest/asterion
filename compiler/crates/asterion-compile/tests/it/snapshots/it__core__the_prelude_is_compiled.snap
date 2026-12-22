@@ -6183,63 +6183,10 @@ fn parse(#0 text: String, #1 options: Options) does Fail[CsvError] {
   let (#2 next: Parser, #3 rows: Array[Row]) = feed(parser(#1), #0)
   concat[Row](#3, finish(#2))
 }
-fn chunk_size() 65536usize
-fn read_chunks(#0 file: File, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) {
-  let mut #2 current: Parser = parser(#1)
-  let mut #3 rows: Array[Row] = Array[Row].of()
-  let mut #4 rest: Array[u8] = Array[u8].of()
-  let mut #7 bytes: Array[u8] = match perform Files.read(#0, chunk_size()) {
-    Ok{_0: #5 value: Array[u8]} => #5
-    Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
-  }
-  loop0 match not(is_empty[u8](#7)) {
-    true => {
-      let #8 combined: Array[u8] = concat[u8](#4, #7)
-      let (#9 text: String, #10 leftover: Array[u8]) = split_utf8(#8, #2.line, #2.column)
-      let (#11 next: Parser, #12 found: Array[Row]) = feed(#2, #9)
-      #2 = #11
-      #3 = array_concat_owned(#3, #12)
-      #4 = #10
-      #7 = match perform Files.read(#0, chunk_size()) {
-        Ok{_0: #13 value: Array[u8]} => #13
-        Err{_0: #14 error: FileError} => perform Fail[FileError].raise(#14)
-      }
-      ()
-    }
-    false => break loop0
-  }
-  match not(is_empty[u8](#4)) {
-    true => perform Fail[CsvError].raise(CsvError { line: #2.line, column: join(usize.text(#2.column)), problem: "the text is not UTF-8" })
-    false => ()
-  }
-  concat[Row](array_share(#3), finish(#2))
-}
-fn split_utf8(#0 bytes: Array[u8], #1 line: usize, #2 column: usize) does Fail[CsvError] match from_bytes(#0) {
-  Some{_0: #3 text: String} => (#3, Array[u8].of())
-  None{} => {
-    let #4 len: usize = len[u8](#0)
-    let mut #5 drop: usize = 1usize
-    loop0 match match usize.less_or_equal(#5, 3usize) {
-      true => usize.less_or_equal(#5, #4)
-      false => false
-    } {
-      true => match from_bytes(slice[u8](#0, 0usize, usize.subtract(#4, #5))) {
-        Some{_0: #6 text: String} => return (#6, slice[u8](#0, usize.subtract(#4, #5), #4))
-        None{} => #5 = usize.add(#5, 1usize)
-      }
-      false => break loop0
-    }
-    perform Fail[CsvError].raise(CsvError { line: #1, column: join(usize.text(#2)), problem: "the text is not UTF-8" })
-  }
-}
-fn read(#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) opened[Array[Row], (Fail[FileError], Fail[CsvError])](#0, Mode.Read { }, fn(#2 file: File) does (Files, Fail[FileError], Fail[CsvError]) read_chunks(#2, #1))
+fn place(#0 parser: Parser) (#0.line, #0.column)
 fn records[T: FromCsv](#0 rows: Array[Row]) does Fail[CsvError] map[Row, T, Fail[CsvError]](#0, fn(#1 row: Row) does Fail[CsvError] from_csv[T] by {#0}(#1))
 fn parse_records[T: FromCsv](#0 text: String, #1 options: Options) does Fail[CsvError] {
   let #2 rows: Array[Row] = parse(#0, #1)
-  map[Row, T, Fail[CsvError]](#2, fn(#3 row: Row) does Fail[CsvError] from_csv[T] by {#0}(#3))
-}
-fn read_records[T: FromCsv](#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) {
-  let #2 rows: Array[Row] = read(#0, #1)
   map[Row, T, Fail[CsvError]](#2, fn(#3 row: Row) does Fail[CsvError] from_csv[T] by {#0}(#3))
 }
 fn needs_quotes(#0 text: String, #1 separator: Char) match match match contains(#0, join(Char.text(#1))) {
@@ -6379,174 +6326,11 @@ fn sha256(#0 bytes: Array[u8]) sha256(#0)
 fn hmac_sha256(#0 key: Array[u8], #1 bytes: Array[u8]) hmac_sha256(#0, #1)
 fn is_same(#0 bytes: Array[u8], #1 others: Array[u8]) is_same(#0, #1)
 fn hex(#0 bytes: Array[u8]) hex(#0)
-fn from_hex(#0 text: String) {
-  let #1 digits: Array[u8] = to_bytes(#0)
-  match usize.not_equal(usize.remainder(len[u8](#1), 2usize), 0usize) {
-    true => return Option[Array[u8]].None { }
-    false => ()
-  }
-  let mut #2 bytes: Array[u8] = Array[u8].of()
-  let mut #3 first: u8 = 0u8
-  {
-    let #4 items: Array[(usize, u8)] = enumerate[u8](#1)
-    let mut #5 state: usize = impl Iter for Array[T].start[(usize, u8)](#4)
-    loop0 match impl Iter for Array[T].next[(usize, u8)](#4, #5) {
-      Some{_0: ((#7 position: usize, #8 digit: u8), #6 next: usize)} => {
-        #5 = #6
-        {
-          let #9 value: u8 = match match u8.greater_or_equal(#8, 48u8) {
-            true => u8.less_or_equal(#8, 57u8)
-            false => false
-          } {
-            true => u8.subtract(#8, 48u8)
-            false => match match u8.greater_or_equal(#8, 97u8) {
-              true => u8.less_or_equal(#8, 102u8)
-              false => false
-            } {
-              true => u8.subtract(#8, 87u8)
-              false => match match u8.greater_or_equal(#8, 65u8) {
-                true => u8.less_or_equal(#8, 70u8)
-                false => false
-              } {
-                true => u8.subtract(#8, 55u8)
-                false => return Option[Array[u8]].None { }
-              }
-            }
-          }
-          match usize.equal(usize.remainder(#7, 2usize), 0usize) {
-            true => {
-              #3 = #9
-              ()
-            }
-            false => {
-              #2 = array_push_owned(#2, u8.add(u8.multiply(#3, 16u8), #9))
-              ()
-            }
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  Option[Array[u8]].Some { _0: array_share(#2) }
-}
-fn base64(#0 bytes: Array[u8]) {
-  let #1 text: String = letters(#0, "+/")
-  match usize.remainder(len[u8](#0), 3usize) {
-    1usize => join(#1, "==")
-    2usize => join(#1, "=")
-    _ => #1
-  }
-}
-fn base64_url(#0 bytes: Array[u8]) letters(#0, "-_")
-fn from_base64(#0 text: String) {
-  let #1 filled: Bool = usize.equal(usize.remainder(byte_len(#0), 4usize), 0usize)
-  let #3 short: String = match (#1, strip_suffix(#0, "==")) {
-    (true, Some{_0: #2 short: String}) => #2
-    (true, None{}) => unwrap_or[String](strip_suffix(#0, "="), join(#0))
-    (false, _) => join(#0)
-  }
-  from_letters(#3, 43u8, 47u8)
-}
-fn from_base64_url(#0 text: String) from_letters(#0, 45u8, 95u8)
-fn letters(#0 bytes: Array[u8], #1 last: String) {
-  let #2 most: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-  let #3 characters: Array[u8] = to_bytes(join(#2, #1))
-  let mut #4 text: Array[u8] = Array[u8].of()
-  let mut #5 at: usize = 0usize
-  loop0 match usize.less(#5, len[u8](#0)) {
-    true => {
-      let #6 first: usize = to_usize(array_element(#0, #5))
-      let #7 second: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 1usize)), 0u8))
-      let #8 third: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 2usize)), 0u8))
-      #4 = array_push_owned(#4, array_element(#3, usize.divide(#6, 4usize)))
-      #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#6, 4usize), 16usize), usize.divide(#7, 16usize))))
-      match usize.less(usize.add(#5, 1usize), len[u8](#0)) {
-        true => {
-          #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#7, 16usize), 4usize), usize.divide(#8, 64usize))))
-          ()
-        }
-        false => ()
-      }
-      match usize.less(usize.add(#5, 2usize), len[u8](#0)) {
-        true => {
-          #4 = array_push_owned(#4, array_element(#3, usize.remainder(#8, 64usize)))
-          ()
-        }
-        false => ()
-      }
-      #5 = usize.add(#5, 3usize)
-      ()
-    }
-    false => break loop0
-  }
-  unwrap_or[String](from_bytes(array_share(#4)), "")
-}
-fn from_letters(#0 text: String, #1 plus: u8, #2 slash: u8) {
-  let mut #3 bytes: Array[u8] = Array[u8].of()
-  let mut #4 held: u32 = 0u32
-  let mut #5 bits: u32 = 0u32
-  {
-    let #6 items: Array[u8] = to_bytes(#0)
-    let mut #7 state: usize = impl Iter for Array[T].start[u8](#6)
-    loop0 match impl Iter for Array[T].next[u8](#6, #7) {
-      Some{_0: (#9 character: u8, #8 next: usize)} => {
-        #7 = #8
-        {
-          let #10 value: u8 = match match u8.greater_or_equal(#9, 65u8) {
-            true => u8.less_or_equal(#9, 90u8)
-            false => false
-          } {
-            true => u8.subtract(#9, 65u8)
-            false => match match u8.greater_or_equal(#9, 97u8) {
-              true => u8.less_or_equal(#9, 122u8)
-              false => false
-            } {
-              true => u8.subtract(#9, 71u8)
-              false => match match u8.greater_or_equal(#9, 48u8) {
-                true => u8.less_or_equal(#9, 57u8)
-                false => false
-              } {
-                true => u8.add(#9, 4u8)
-                false => match u8.equal(#9, #1) {
-                  true => 62u8
-                  false => match u8.equal(#9, #2) {
-                    true => 63u8
-                    false => return Option[Array[u8]].None { }
-                  }
-                }
-              }
-            }
-          }
-          #4 = u32.add(u32.multiply(#4, 64u32), to_u32(#10))
-          #5 = u32.add(#5, 6u32)
-          match u32.greater_or_equal(#5, 8u32) {
-            true => {
-              #5 = u32.subtract(#5, 8u32)
-              let #11 above: u32 = power(#5)
-              #3 = array_push_owned(#3, unwrap_or[u8](try_to_u8(u32.divide(#4, #11)), 0u8))
-              #4 = u32.remainder(#4, #11)
-              ()
-            }
-            false => ()
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  match match u32.equal(#5, 6u32) {
-    true => true
-    false => u32.not_equal(#4, 0u32)
-  } {
-    true => Option[Array[u8]].None { }
-    false => Option[Array[u8]].Some { _0: array_share(#3) }
-  }
-}
-fn power(#0 bits: u32) {
-  let #1 two: u32 = 2u32
-  pow(#1, #0)
-}
+fn from_hex(#0 written: String) from_hex(#0)
+fn base64(#0 bytes: Array[u8]) base64(#0)
+fn base64_url(#0 bytes: Array[u8]) base64_url(#0)
+fn from_base64(#0 written: String) from_base64(#0)
+fn from_base64_url(#0 written: String) from_base64_url(#0)
 fn impl Eq for Algorithm.eq(#0 self: Algorithm, #1 other: Algorithm) match #0 {
   Aes128Gcm{} => match #1 {
     Aes128Gcm{} => true
@@ -6647,47 +6431,8 @@ fn add(#0 digest: Unfinished, #1 bytes: Array[u8]) Unfinished { held: crypto_dig
 fn finish(#0 digest: Unfinished) crypto_digest_end(#0.held)
 fn sha256(#0 bytes: Array[u8]) of(Hash.Sha256 { }, #0)
 fn hmac_sha256(#0 key: Array[u8], #1 bytes: Array[u8]) hmac(Hash.Sha256 { }, #0, #1)
-fn is_same(#0 digest: Array[u8], #1 other: Array[u8]) {
-  let mut #2 different: u8 = 0u8
-  {
-    let #3 items: Array[(u8, u8)] = zip[u8, u8](#0, #1)
-    let mut #4 state: usize = impl Iter for Array[T].start[(u8, u8)](#3)
-    loop0 match impl Iter for Array[T].next[(u8, u8)](#3, #4) {
-      Some{_0: ((#6 left: u8, #7 right: u8), #5 next: usize)} => {
-        #4 = #5
-        {
-          #2 = bit_or(#2, bit_xor(#6, #7))
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  match u8.equal(#2, 0u8) {
-    true => usize.equal(len[u8](#0), len[u8](#1))
-    false => false
-  }
-}
-fn hex(#0 bytes: Array[u8]) {
-  let #1 digits: Array[Char] = chars("0123456789abcdef")
-  let mut #2 text: Array[Char] = Array[Char].of()
-  {
-    let #3 items: Array[u8] = #0
-    let mut #4 state: usize = impl Iter for Array[T].start[u8](#3)
-    loop0 match impl Iter for Array[T].next[u8](#3, #4) {
-      Some{_0: (#6 byte: u8, #5 next: usize)} => {
-        #4 = #5
-        {
-          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.divide(#6, 16u8))))
-          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.remainder(#6, 16u8))))
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  from_chars(array_share(#2))
-}
+fn is_same(#0 digest: Array[u8], #1 other: Array[u8]) is_same(#0, #1)
+fn hex(#0 bytes: Array[u8]) hex(#0)
 fn impl Eq for Kind.eq(#0 self: Kind, #1 other: Kind) match #0 {
   Ed25519{} => match #1 {
     Ed25519{} => true
@@ -10824,23 +10569,27 @@ fn served[E](#0 asked: Asked, #1 routes: Array[Route[E]], #2 request: Request) d
 }
 fn most_left_out() 16777216usize
 fn leave_out(#0 asked: Asked, #1 request: Request, #2 response: Response) does HttpServer {
-  match match match u16.less(#2.status, 400u16) {
+  let #3 is_answered: Bool = match match match u16.less(#2.status, 400u16) {
     true => true
     false => not(has_body(#1))
   } {
     true => true
     false => usize.greater(length_of(#1), most_left_out())
   } {
+    true => true
+    false => is_some[String](header[Request] by {impl HasHeaders for Request}(#1, "expect"))
+  }
+  match #3 {
     true => return ()
     false => ()
   }
-  let mut #3 left: usize = most_left_out()
-  loop0 match usize.greater(#3, 0usize) {
-    true => match try #4 handler: Fail[HttpError] match perform HttpServer.read(#0, min(#3, 65536usize)) {
-      Ok{_0: #5 value: Array[u8]} => #5
-      Err{_0: #6 error: HttpError} => perform Fail[HttpError].raise(#6) with #4
+  let mut #4 left: usize = most_left_out()
+  loop0 match usize.greater(#4, 0usize) {
+    true => match try #5 handler: Fail[HttpError] match perform HttpServer.read(#0, min(#4, 65536usize)) {
+      Ok{_0: #6 value: Array[u8]} => #6
+      Err{_0: #7 error: HttpError} => perform Fail[HttpError].raise(#7) with #5
     } {
-      Ok{_0: #7 part: Array[u8]} if not(is_empty[u8](#7)) => #3 = usize.subtract(#3, len[u8](#7))
+      Ok{_0: #8 part: Array[u8]} if not(is_empty[u8](#8)) => #4 = usize.subtract(#4, len[u8](#8))
       _ => return ()
     }
     false => break loop0
@@ -16791,11 +16540,8 @@ fn answer[C: Decode + Call, E](#0 api: Api, #1 request: Request, #2 serve: fn(C)
 fn route[C: Decode + Call, E](#0 api: Api, #1 serve: fn(C) -> Answer does (E, Caller)) calls[E](#0, fn(#2 request: Request) does E answer[C, E] by {#0, #1}(#0, #2, #1))
 fn route_in_parts[C: Decode + Call, E](#0 api: Api, #1 serve: fn(C) -> Answer does (E, Caller)) calls[(E, Http, HttpParts, Async)](#0, fn(#2 request: Request) does (E, Http, HttpParts, Async) answer_in_parts[C, E] by {#0, #1}(#0, #2, #1))
 fn calls[E](#0 api: Api, #1 answer: fn(Request) -> Option[Response] does E) {
-  let #3 every: Route[E] = on[Never, E] by {impl Display for Never}(Method.Post { }, join(#0.path, "/*operation"), fn(#2 request: Request) does (Fail[Refusal], Fail[Never], E) unwrap_or[Response](#1(#2), finished(#0, #2, problem(404u16, "there is no such call"))))
-  {
-    let #4 record: Route[E] = at_most[E](#3, usize.multiply(2usize, longest_body()))
-    Route[E] { method: Option[Method].None { }, path: #4.path, body: #4.body, answer: #4.answer }
-  }
+  let #3 words: Array[Step] = map[String, Step, ()](skip[String](split(#0.path, "/"), 1usize), fn(#2 word: String) Step.Word { _0: #2 })
+  Route[E] { method: Option[Method].None { }, path: Path.Steps { _0: push[Step](#3, Step.Rest { _0: "operation" }) }, body: Body.Whole { most: usize.multiply(2usize, longest_body()) }, answer: fn(#4 request: Request) does (E, Fail[String]) unwrap_or[Response](#1(#4), finished(#0, #4, problem(404u16, "there is no such call"))) }
 }
 fn answer_within[C: Decode + Call, E](#0 api: Api, #1 request: Request, #2 limit: usize, #3 serve: fn(C) -> Answer does (Caller, E)) does E answer_within_from[C, E] by {#0, #1}(#0, Array[String].of(), #1, #2, #3)
 fn answer_from[C: Decode + Call, E](#0 api: Api, #1 origins: Array[String], #2 request: Request, #3 serve: fn(C) -> Answer does (Caller, E)) does E answer_within_from[C, E] by {#0, #1}(#0, #1, #2, longest_body(), #3)
@@ -21641,6 +21387,273 @@ fn clamp_at(#0 place: String, #1 value: f64, #2 low: f64, #3 high: f64) {
 fn checked_clamp(#0 value: f64, #1 low: f64, #2 high: f64) match f64.greater(#1, #2) {
   true => Option[f64].None { }
   false => Option[f64].Some { _0: clamp(#0, #1, #2) }
+}
+fn chunk_size() 65536usize
+fn read_chunks(#0 file: File, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) {
+  let mut #2 current: Parser = parser(#1)
+  let mut #3 rows: Array[Row] = Array[Row].of()
+  let mut #4 rest: Array[u8] = Array[u8].of()
+  let mut #7 bytes: Array[u8] = match perform Files.read(#0, chunk_size()) {
+    Ok{_0: #5 value: Array[u8]} => #5
+    Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
+  }
+  loop0 match not(is_empty[u8](#7)) {
+    true => {
+      let #8 combined: Array[u8] = concat[u8](#4, #7)
+      let (#9 text: String, #10 leftover: Array[u8]) = split_utf8(#8, place(#2))
+      let (#11 next: Parser, #12 found: Array[Row]) = feed(#2, #9)
+      #2 = #11
+      #3 = array_concat_owned(#3, #12)
+      #4 = #10
+      #7 = match perform Files.read(#0, chunk_size()) {
+        Ok{_0: #13 value: Array[u8]} => #13
+        Err{_0: #14 error: FileError} => perform Fail[FileError].raise(#14)
+      }
+      ()
+    }
+    false => break loop0
+  }
+  match not(is_empty[u8](#4)) {
+    true => perform Fail[CsvError].raise(not_text(place(#2)))
+    false => ()
+  }
+  concat[Row](array_share(#3), finish(#2))
+}
+fn split_utf8(#0 bytes: Array[u8], #1 place: (usize, usize)) does Fail[CsvError] match from_bytes(#0) {
+  Some{_0: #2 text: String} => (#2, Array[u8].of())
+  None{} => {
+    let #3 len: usize = len[u8](#0)
+    let mut #4 drop: usize = 1usize
+    loop0 match match usize.less_or_equal(#4, 3usize) {
+      true => usize.less_or_equal(#4, #3)
+      false => false
+    } {
+      true => match from_bytes(slice[u8](#0, 0usize, usize.subtract(#3, #4))) {
+        Some{_0: #5 text: String} => return (#5, slice[u8](#0, usize.subtract(#3, #4), #3))
+        None{} => #4 = usize.add(#4, 1usize)
+      }
+      false => break loop0
+    }
+    perform Fail[CsvError].raise(not_text(#1))
+  }
+}
+fn not_text(#0 place: (usize, usize)) {
+  let (#1 line: usize, #2 column: usize) = #0
+  CsvError { line: #1, column: join(usize.text(#2)), problem: "the text is not UTF-8" }
+}
+fn read(#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) opened[Array[Row], (Fail[FileError], Fail[CsvError])](#0, Mode.Read { }, fn(#2 file: File) does (Files, Fail[FileError], Fail[CsvError]) read_chunks(#2, #1))
+fn read_records[T: FromCsv](#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) {
+  let #2 rows: Array[Row] = read(#0, #1)
+  map[Row, T, Fail[CsvError]](#2, fn(#3 row: Row) does Fail[CsvError] from_csv[T] by {#0}(#3))
+}
+fn is_same(#0 bytes: Array[u8], #1 others: Array[u8]) {
+  let mut #2 different: u8 = 0u8
+  {
+    let #3 items: Array[(u8, u8)] = zip[u8, u8](#0, #1)
+    let mut #4 state: usize = impl Iter for Array[T].start[(u8, u8)](#3)
+    loop0 match impl Iter for Array[T].next[(u8, u8)](#3, #4) {
+      Some{_0: ((#6 left: u8, #7 right: u8), #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = bit_or(#2, bit_xor(#6, #7))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match u8.equal(#2, 0u8) {
+    true => usize.equal(len[u8](#0), len[u8](#1))
+    false => false
+  }
+}
+fn hex(#0 bytes: Array[u8]) {
+  let #1 digits: Array[Char] = chars("0123456789abcdef")
+  let mut #2 text: Array[Char] = Array[Char].of()
+  {
+    let #3 items: Array[u8] = #0
+    let mut #4 state: usize = impl Iter for Array[T].start[u8](#3)
+    loop0 match impl Iter for Array[T].next[u8](#3, #4) {
+      Some{_0: (#6 byte: u8, #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.divide(#6, 16u8))))
+          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.remainder(#6, 16u8))))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  from_chars(array_share(#2))
+}
+fn from_hex(#0 text: String) {
+  let #1 digits: Array[u8] = to_bytes(#0)
+  match usize.not_equal(usize.remainder(len[u8](#1), 2usize), 0usize) {
+    true => return Option[Array[u8]].None { }
+    false => ()
+  }
+  let mut #2 bytes: Array[u8] = Array[u8].of()
+  let mut #3 first: u8 = 0u8
+  {
+    let #4 items: Array[(usize, u8)] = enumerate[u8](#1)
+    let mut #5 state: usize = impl Iter for Array[T].start[(usize, u8)](#4)
+    loop0 match impl Iter for Array[T].next[(usize, u8)](#4, #5) {
+      Some{_0: ((#7 position: usize, #8 digit: u8), #6 next: usize)} => {
+        #5 = #6
+        {
+          let #9 value: u8 = match match u8.greater_or_equal(#8, 48u8) {
+            true => u8.less_or_equal(#8, 57u8)
+            false => false
+          } {
+            true => u8.subtract(#8, 48u8)
+            false => match match u8.greater_or_equal(#8, 97u8) {
+              true => u8.less_or_equal(#8, 102u8)
+              false => false
+            } {
+              true => u8.subtract(#8, 87u8)
+              false => match match u8.greater_or_equal(#8, 65u8) {
+                true => u8.less_or_equal(#8, 70u8)
+                false => false
+              } {
+                true => u8.subtract(#8, 55u8)
+                false => return Option[Array[u8]].None { }
+              }
+            }
+          }
+          match usize.equal(usize.remainder(#7, 2usize), 0usize) {
+            true => {
+              #3 = #9
+              ()
+            }
+            false => {
+              #2 = array_push_owned(#2, u8.add(u8.multiply(#3, 16u8), #9))
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[Array[u8]].Some { _0: array_share(#2) }
+}
+fn base64(#0 bytes: Array[u8]) {
+  let #1 text: String = letters(#0, "+/")
+  match usize.remainder(len[u8](#0), 3usize) {
+    1usize => join(#1, "==")
+    2usize => join(#1, "=")
+    _ => #1
+  }
+}
+fn base64_url(#0 bytes: Array[u8]) letters(#0, "-_")
+fn from_base64(#0 text: String) {
+  let #1 filled: Bool = usize.equal(usize.remainder(byte_len(#0), 4usize), 0usize)
+  let #3 short: String = match (#1, strip_suffix(#0, "==")) {
+    (true, Some{_0: #2 short: String}) => #2
+    (true, None{}) => unwrap_or[String](strip_suffix(#0, "="), join(#0))
+    (false, _) => join(#0)
+  }
+  from_letters(#3, 43u8, 47u8)
+}
+fn from_base64_url(#0 text: String) from_letters(#0, 45u8, 95u8)
+fn letters(#0 bytes: Array[u8], #1 last: String) {
+  let #2 most: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+  let #3 characters: Array[u8] = to_bytes(join(#2, #1))
+  let mut #4 text: Array[u8] = Array[u8].of()
+  let mut #5 at: usize = 0usize
+  loop0 match usize.less(#5, len[u8](#0)) {
+    true => {
+      let #6 first: usize = to_usize(array_element(#0, #5))
+      let #7 second: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 1usize)), 0u8))
+      let #8 third: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 2usize)), 0u8))
+      #4 = array_push_owned(#4, array_element(#3, usize.divide(#6, 4usize)))
+      #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#6, 4usize), 16usize), usize.divide(#7, 16usize))))
+      match usize.less(usize.add(#5, 1usize), len[u8](#0)) {
+        true => {
+          #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#7, 16usize), 4usize), usize.divide(#8, 64usize))))
+          ()
+        }
+        false => ()
+      }
+      match usize.less(usize.add(#5, 2usize), len[u8](#0)) {
+        true => {
+          #4 = array_push_owned(#4, array_element(#3, usize.remainder(#8, 64usize)))
+          ()
+        }
+        false => ()
+      }
+      #5 = usize.add(#5, 3usize)
+      ()
+    }
+    false => break loop0
+  }
+  unwrap_or[String](from_bytes(array_share(#4)), "")
+}
+fn from_letters(#0 text: String, #1 plus: u8, #2 slash: u8) {
+  let mut #3 bytes: Array[u8] = Array[u8].of()
+  let mut #4 held: u32 = 0u32
+  let mut #5 bits: u32 = 0u32
+  {
+    let #6 items: Array[u8] = to_bytes(#0)
+    let mut #7 state: usize = impl Iter for Array[T].start[u8](#6)
+    loop0 match impl Iter for Array[T].next[u8](#6, #7) {
+      Some{_0: (#9 character: u8, #8 next: usize)} => {
+        #7 = #8
+        {
+          let #10 value: u8 = match match u8.greater_or_equal(#9, 65u8) {
+            true => u8.less_or_equal(#9, 90u8)
+            false => false
+          } {
+            true => u8.subtract(#9, 65u8)
+            false => match match u8.greater_or_equal(#9, 97u8) {
+              true => u8.less_or_equal(#9, 122u8)
+              false => false
+            } {
+              true => u8.subtract(#9, 71u8)
+              false => match match u8.greater_or_equal(#9, 48u8) {
+                true => u8.less_or_equal(#9, 57u8)
+                false => false
+              } {
+                true => u8.add(#9, 4u8)
+                false => match u8.equal(#9, #1) {
+                  true => 62u8
+                  false => match u8.equal(#9, #2) {
+                    true => 63u8
+                    false => return Option[Array[u8]].None { }
+                  }
+                }
+              }
+            }
+          }
+          #4 = u32.add(u32.multiply(#4, 64u32), to_u32(#10))
+          #5 = u32.add(#5, 6u32)
+          match u32.greater_or_equal(#5, 8u32) {
+            true => {
+              #5 = u32.subtract(#5, 8u32)
+              let #11 above: u32 = power(#5)
+              #3 = array_push_owned(#3, unwrap_or[u8](try_to_u8(u32.divide(#4, #11)), 0u8))
+              #4 = u32.remainder(#4, #11)
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match match u32.equal(#5, 6u32) {
+    true => true
+    false => u32.not_equal(#4, 0u32)
+  } {
+    true => Option[Array[u8]].None { }
+    false => Option[Array[u8]].Some { _0: array_share(#3) }
+  }
+}
+fn power(#0 bits: u32) {
+  let #1 two: u32 = 2u32
+  pow(#1, #0)
 }
 impl Eq for Option[T][T: Eq] {
   eq = impl Eq for Option[T].eq[T] by {#0}

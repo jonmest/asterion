@@ -4,16 +4,16 @@
 //! (MOD-23).
 
 use asterion_abi::FAILED;
-use asterion_core::{Body, Failure, Ty};
+use asterion_core::{Body, Failure, Ty, Used};
 
 use crate::code::function::Lowering;
 use crate::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types;
-use asterion_mir::Value;
 use asterion_mir::{
     Class, Convention, Function, FunctionId, Statement, Static, StaticField, StaticId,
 };
+use asterion_mir::{LocalId, Value};
 
 /// How the failures of an entry are written.
 #[derive(Debug, Clone, Copy)]
@@ -22,6 +22,34 @@ pub(crate) enum Written<'core> {
     Main(&'core [Failure]),
     /// As their values are shown, for a test.
     Test,
+}
+
+impl Lowering<'_, '_> {
+    /// The call that gives the text of the failure `value`. `used` has no effects: it is `display` of
+    /// the type, or that of the evidence if an implementation is derived (MOD-17).
+    fn failure_text(&mut self, used: &Used, value: LocalId) -> Lowered<Value> {
+        if used.member.is_some() {
+            let (_, position) = self.context.member(used.function)?;
+            let position = u32::try_from(position).map_err(|_| Problem::Broken("many members"))?;
+            let hidden = self.member_hidden(used)?;
+            let evidence = *hidden.first().ok_or(Problem::Broken("no evidence"))?;
+            let member = Value::Field(evidence, position);
+            let member = self.local_value("member", Class::Object, member)?;
+            let empty = self.context.empty_variant(0)?;
+            let mut all = vec![self.empty_handlers(empty)?];
+            all.extend(hidden);
+            all.push(value);
+            return Ok(Value::CallClosure(member, all));
+        }
+        let code = self.context.code(used.function);
+        let code = code.ok_or(Problem::NotYet(Feature::ForeignCode))?;
+        if !types::effects_of(&code.body.effects)?.is_empty() {
+            return Err(Problem::NotYet(Feature::Program));
+        }
+        let mut all = self.hidden_arguments(used, &code.type_parameters)?;
+        all.push(value);
+        Ok(Value::Call(self.context.function(used.function)?, all))
+    }
 }
 
 impl<'core> Context<'core> {
@@ -64,18 +92,7 @@ impl<'core> Context<'core> {
             Written::Main(failures) => {
                 let failure = failures.iter().find(|failure| failure.effect == *effect);
                 let failure = failure.ok_or(Problem::Broken("a failure of main without text"))?;
-                let used = &failure.text;
-                if used.member.is_some() {
-                    return Err(Problem::NotYet(Feature::TraitFailureText));
-                }
-                let code = lowering.context.code(used.function);
-                let code = code.ok_or(Problem::NotYet(Feature::ForeignCode))?;
-                if !types::effects_of(&code.body.effects)?.is_empty() {
-                    return Err(Problem::NotYet(Feature::Program));
-                }
-                let mut all = lowering.hidden_arguments(used, &code.type_parameters)?;
-                all.push(value);
-                Value::Call(lowering.context.function(used.function)?, all)
+                lowering.failure_text(&failure.text, value)?
             }
             Written::Test => Value::Call(lowering.context.show(error)?, vec![value]),
         };

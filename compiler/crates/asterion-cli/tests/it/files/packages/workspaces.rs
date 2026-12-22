@@ -50,8 +50,8 @@ fn a_command_in_a_workspace_runs_for_each_of_its_packages() {
     );
     let built = program::asterion(&["build", folder.to_str().unwrap()]);
     assert!(built.status.success());
-    assert!(folder.join("shop/dist/main.js").is_file());
-    assert!(folder.join("tools/check/dist/main.js").is_file());
+    assert!(folder.join("shop/dist/shop").is_file());
+    assert!(folder.join("tools/check/dist/check").is_file());
     // A single package of it is used as before.
     assert_eq!(run(&folder.join("shop")).output, "here\n");
     let whole = run(&folder);
@@ -174,7 +174,7 @@ fn a_build_of_a_workspace_names_each_package_above_what_it_wrote() {
     let errors = errors.replace(&format!("{}/", folder.display()), "");
     assert_eq!(
         errors,
-        "shop:\nwrote shop/dist/main.js\ntools/check:\nwrote tools/check/dist/main.js\n"
+        "shop:\nwrote shop/dist/shop\ntools/check:\nwrote tools/check/dist/check\n"
     );
 }
 

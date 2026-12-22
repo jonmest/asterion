@@ -8,7 +8,8 @@ program. The command line supplies the files; targets receive the Core `Program`
 
 ## The main entry points
 
-- `Library::new()` prepares the standard library once. A `Library` can be passed to many
+- `Library::new()` prepares the standard library once, and `Library::for_few()` only what the first
+  program can reach. A `Library` can be passed to many
   compilations and never changes what a later compilation produces (STD-14).
 - `compile(library, sources)` compiles a single package from `Source` values.
 - `compile_packages(library, packages)` compiles a program and its dependencies from `Package`
@@ -65,7 +66,8 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 
 | Path | What is in it |
 |---|---|
-| `src/compilation.rs` | The public entry points, `Compilation`, and `Library` |
+| `src/compilation.rs` | The public entry points and `Compilation` |
+| `src/library.rs` | `Library`, and the files of the standard library |
 | `src/project/` | All files of a program together; checking, reuse, lowering, index, rename, and inlay hints |
 | `src/code/` | Source-level code and checked facts lowered into Core |
 | `src/files.rs` | Source, package, dependency, and origin types |

@@ -5,7 +5,7 @@ From nothing to a program with tests, and then to a page with its own service, i
 Every program here is whole, and is also a folder in [`examples/`](../examples): [`bill`](../examples/bill) and [`guest_book`](../examples/guest_book). The tests of the repository run them.
 
 ## 1. Install
-You need Linux, a C compiler, [Rust](https://rustup.rs), [`just`](https://just.systems), and [Node](https://nodejs.org), which runs programs that are compiled to JavaScript. Then, in a copy of this repository:
+You need Linux, a C compiler, [Rust](https://rustup.rs), [`just`](https://just.systems), and [Node](https://nodejs.org), which runs the tests of pages. Then, in a copy of this repository:
 
 ```text
 just install
@@ -142,7 +142,7 @@ The part to look at is the first line of each function:
 
 `asterion test bill` runs both tests. A test can handle the effects of the system, such as `Console`, in the same way.
 
-Arguments come from `Env.args()` of `std/env`, and are written after the folder: `asterion run bill 84.50`. `asterion build --target native bill` writes `bill/dist/bill`, one executable for this machine that needs nothing else.
+Arguments come from `Env.args()` of `std/env`, and are written after the folder: `asterion run bill 84.50`. `asterion build bill` writes `bill/dist/bill`, one executable for this machine that needs nothing else.
 
 ## 4. A Page and Its Service
 The page talks to its service through an effect as well. So there are three packages: one that declares the effect, the page, and the service. `asterion new guest_book --app` makes the whole workspace at once, with one call from the page to the service. Below, make a folder for them by hand, with an `asterion.toml` that says what they are:
@@ -200,7 +200,7 @@ test "a name is needed" {
 }
 ```
 
-The page uses the library `ui`, which is part of this repository and not of the standard library. It reaches the browser through JavaScript, so the page has to trust it. Add this to `guests_page/asterion.toml`, with the path to your copy of the repository, and only the line with `guests_api` to `guests_service/asterion.toml`:
+The page uses the library `ui`, which is part of this repository and not of the standard library. It reaches the browser through JavaScript, so the page has to trust it. `[app]` above already says that `guests_page` is for the browser, and the service becomes one executable; a page that is no part of an app says it with `targets = ["browser"]`. Add this to `guests_page/asterion.toml`, with the path to your copy of the repository, and only the line with `guests_api` to `guests_service/asterion.toml`:
 
 ```toml
 [dependencies]
@@ -367,7 +367,7 @@ The [page library `ui`](6-ui.md) lists every public function of [`examples/ui/sr
 
 ## 5. Where to Go On
 - [`examples/projects_board`](../examples/projects_board) is the same shape with accounts, sign-in, and a list that stays current on every open page.
-- [`examples/orders_database`](../examples/orders_database) is a service with Postgres. A program with Postgres runs with `--target native`.
+- [`examples/orders_database`](../examples/orders_database) is a service with Postgres.
 - [The language](1-language.md) explains everything in order; most programs need its parts 1 to 6.
 - `asterion explain EFF-06` shows the rule behind a message.
 - [`editors/`](../editors) has syntax colors for editors, and `asterion lsp` is the language server.

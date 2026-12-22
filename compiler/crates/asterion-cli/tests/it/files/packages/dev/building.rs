@@ -74,7 +74,11 @@ fn a_change_to_a_dependency_or_to_its_foreign_code_is_built() {
     let folder = helpers::package("with_dependency");
     let parts = folder.with_file_name("parts");
     fs::create_dir_all(parts.join("src")).unwrap();
-    fs::write(parts.join("asterion.toml"), "[package]\nname = \"parts\"\n").unwrap();
+    fs::write(
+        parts.join("asterion.toml"),
+        "[package]\nname = \"parts\"\ntargets = [\"browser\"]\n",
+    )
+    .unwrap();
     let parts_code = "import std/foreign with IO\n\n\
                       extern \"js\" from \"./parts.js\" {\n  fn word() -> String does IO\n}\n\n\
                       pub fn said() -> String does IO { word() }\n";
@@ -84,7 +88,7 @@ fn a_change_to_a_dependency_or_to_its_foreign_code_is_built() {
         "export const word = () => \"one\";\n",
     )
     .unwrap();
-    let manifest = "[package]\nname = \"with_dependency\"\n\n\
+    let manifest = "[package]\nname = \"with_dependency\"\ntargets = [\"browser\"]\n\n\
                     [dependencies]\nparts = { path = \"../parts\" }\n\n\
                     [trust]\nforeign = [\"parts\"]\n";
     fs::write(folder.join("asterion.toml"), manifest).unwrap();

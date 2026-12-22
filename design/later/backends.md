@@ -52,7 +52,7 @@
 - **[EXP-31]** **General & Mutual Tail Calls:** General and mutually recursive tail calls SHALL execute in constant stack space on Native targets (via Cranelift/LLVM tail-call conventions); general/mutual tail-call optimization is NOT guaranteed on the JS target in v1.
 - **[EXP-43]** **Tail calls and `local`:** A call is not a tail call if it is passed a `local` value that belongs to the calling function, or anything that holds one, because the caller's memory must stay until the call returns. `local` values the function itself received as arguments are fine.
 - **[EXP-44]** The compiler SHALL warn when a function calls itself in tail position but `[EXP-38]` or `[EXP-43]` prevents a tail call, since the recursion then uses stack space.
-- **[MOD-26]** A module MAY have a separate file for each platform: `clock.native.ast` and `clock.js.ast` both define the module `clock`. The suffixes are `native`, `js`, `browser`, and `node`; the last two are more specific than `js` and take priority over it.
+- **[MOD-26]** A module MAY have a separate file for each platform: `clock.native.ast` and `clock.browser.ast` both define the module `clock`. The suffixes are `native` and `browser`, the targets of `[PKG-03]`.
   - All files of one module SHALL have the same public declarations and signatures.
   - A module without a file for the platform being built is a compile-time error only if something imports it.
 

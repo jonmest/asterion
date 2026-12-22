@@ -5,7 +5,7 @@
 
 #[cfg(not(feature = "tls"))]
 use std::future::{self, Ready};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use asterion_runtime_io::reactor;
 use hyper::body::Incoming;
@@ -18,6 +18,7 @@ use hyper::header::HOST;
 use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
 use tokio::net::{TcpStream, lookup_host};
+use tokio::task::AbortHandle;
 #[cfg(feature = "tls")]
 use tokio_rustls::client::TlsStream;
 
@@ -40,9 +41,33 @@ pub(super) struct Connection {
     refusal: Refusal,
 }
 
+/// Closes the connection of an answer whose body the program stops reading. With HTTP/1.1, only that
+/// tells the server that nobody listens any more: hyper notices it when more of the body comes, which
+/// can be never. An answer over HTTP/2 needs nothing, because hyper ends its request alone.
+#[derive(Clone)]
+pub(crate) struct Leaving(Arc<Mutex<Option<AbortHandle>>>);
+
+impl Leaving {
+    /// Closes the connection, unless its answer came whole.
+    pub(crate) fn leave(&self) {
+        if let Some(running) = self.take() {
+            running.abort();
+        }
+    }
+
+    /// The answer came whole, so the connection is for other requests now.
+    pub(super) fn is_done(&self) {
+        drop(self.take());
+    }
+
+    fn take(&self) -> Option<AbortHandle> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+}
+
 /// What takes the requests of a connection.
 enum Sender {
-    Http1(http1::SendRequest<Outgoing>),
+    Http1(http1::SendRequest<Outgoing>, AbortHandle),
     #[cfg(feature = "tls")]
     Http2(http2::SendRequest<Outgoing>),
 }
@@ -61,7 +86,7 @@ impl Connection {
         request: Request<Outgoing>,
     ) -> Result<Response<Incoming>, Unanswered> {
         let sent = match &mut self.sender {
-            Sender::Http1(sender) => sender.try_send_request(request).await,
+            Sender::Http1(sender, _) => sender.try_send_request(request).await,
             #[cfg(feature = "tls")]
             Sender::Http2(sender) => match for_http2(request) {
                 Ok(request) => sender.try_send_request(request).await,
@@ -85,7 +110,7 @@ impl Connection {
     /// Whether the connection can take no more requests.
     pub(super) fn is_closed(&self) -> bool {
         match &self.sender {
-            Sender::Http1(sender) => sender.is_closed(),
+            Sender::Http1(sender, _) => sender.is_closed(),
             #[cfg(feature = "tls")]
             Sender::Http2(sender) => sender.is_closed(),
         }
@@ -94,7 +119,7 @@ impl Connection {
     /// Another handle of the connection, if requests share it: HTTP/2 carries many at once.
     pub(super) fn shared(&self) -> Option<Connection> {
         match &self.sender {
-            Sender::Http1(_) => None,
+            Sender::Http1(..) => None,
             #[cfg(feature = "tls")]
             Sender::Http2(sender) => Some(Connection {
                 sender: Sender::Http2(sender.clone()),
@@ -103,11 +128,21 @@ impl Connection {
         }
     }
 
+    /// What closes the connection while it carries an answer, if no other request shares it.
+    pub(super) fn leaving(&self) -> Leaving {
+        let running = match &self.sender {
+            Sender::Http1(_, running) => Some(running.clone()),
+            #[cfg(feature = "tls")]
+            Sender::Http2(_) => None,
+        };
+        Leaving(Arc::new(Mutex::new(running)))
+    }
+
     /// Waits until the connection can take the next request, which with HTTP/1.1 is after the
     /// answer to the last one was read to its end. False if the connection closed instead.
     pub(super) async fn ready(&mut self) -> bool {
         match &mut self.sender {
-            Sender::Http1(sender) => sender.ready().await.is_ok(),
+            Sender::Http1(sender, _) => sender.ready().await.is_ok(),
             #[cfg(feature = "tls")]
             Sender::Http2(sender) => sender.ready().await.is_ok(),
         }
@@ -187,8 +222,8 @@ where
         .handshake(stream)
         .await
         .map_err(|error| problems::of_hyper(&error))?;
-    drop(reactor::tokio().spawn(connection.with_upgrades()));
-    Ok(Sender::Http1(sender))
+    let running = reactor::tokio().spawn(connection.with_upgrades());
+    Ok(Sender::Http1(sender, running.abort_handle()))
 }
 
 /// The handshake of HTTP/2. The connection runs on the threads of the reactor.

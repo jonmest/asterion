@@ -1,0 +1,428 @@
+//! `asterion build`, `run`, and `test` for a machine: a static executable for Linux on
+//! x86-64 or arm64, made from the start program of the runtime library and the compiled program
+//! (`design/decisions/0029-the-native-spine.md`).
+
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use asterion_codegen_native::Machine;
+use asterion_compile::{Library, PackageTarget, Program};
+use asterion_mir_counts::Slip;
+use asterion_mir_verify::Stage;
+use asterion_span::{FileId, UnorderedSet};
+
+use crate::build::dist;
+use crate::build::record::{Build, File};
+use crate::changes::api;
+use crate::disk::{self, Use};
+use crate::program::{self, Compiled};
+use crate::run::Replace;
+use crate::text;
+
+use super::launch::{self, How, Objects};
+use super::starts::{self, Start};
+
+/// Writes the executable of the program at `path` into `dist`, named after the package.
+pub(crate) fn build(
+    path: &Path,
+    machine: Machine,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
+    let made = built(path, machine, library, err)?;
+    Ok(made.map_or(ExitCode::FAILURE, |_| ExitCode::SUCCESS))
+}
+
+/// Writes the executable as `build` does, and gives its path. `None` after its problems were shown.
+pub(crate) fn built(
+    path: &Path,
+    machine: Machine,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<PathBuf>> {
+    let Some(prepared) = prepare(path, library, Wanted::Build, err)? else {
+        return Ok(None);
+    };
+    let Some(Executable { bytes, start }) = prepared.executable(machine, err)? else {
+        return Ok(None);
+    };
+    let Some(locked) = dist::locked(path, err)? else {
+        return Ok(None);
+    };
+    let made = [File {
+        name: prepared.name,
+        content: bytes,
+    }];
+    let build = Build {
+        compiled: &prepared.compiled,
+        target: machine.name(),
+        added: &[&start],
+        locked: &locked,
+        foreign: &[],
+        read: &[],
+        image: None,
+        made: &made,
+    };
+    let to = folder_of(path).join("dist");
+    dist::write(&to, &build, Use::Running)?;
+    let [File { name, .. }] = made;
+    let to = to.join(name);
+    writeln!(err, "wrote {}", to.display())?;
+    Ok(Some(to))
+}
+
+/// The folder that `dist` is in, for the program at `path`, which can be a single file.
+pub(crate) fn folder_of(path: &Path) -> &Path {
+    if disk::is_folder(path) {
+        path
+    } else {
+        path.parent().unwrap_or(Path::new(""))
+    }
+}
+
+/// Runs the program at `path` with `arguments`, and ends with its exit code (PRG-05).
+pub(crate) fn run(
+    path: &Path,
+    machine: Machine,
+    arguments: &[String],
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
+    let library = Library::for_few();
+    let Some(prepared) = prepare(path, &library, Wanted::Run, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let how = How {
+        objects: Objects::Unchecked,
+        replace: Replace::Yes,
+    };
+    launch::start(&bytes, machine, arguments, how, err)
+}
+
+/// Runs the tests of the program at `path`. The runtime library counts the objects, and a test
+/// that leaves one alive fails. It also marks each object and keeps freed ones, so that a count
+/// that is one too low stops the test (`ASTERION_CHECK_OBJECTS=2`).
+pub(crate) fn test(
+    path: &Path,
+    machine: Machine,
+    library: &Library,
+    replace: Replace,
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
+    let Some(prepared) = prepare(path, library, Wanted::Test, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let how = How {
+        objects: Objects::Checked,
+        replace,
+    };
+    launch::start(&bytes, machine, &[], how, err)
+}
+
+/// What an executable is wanted for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wanted {
+    Build,
+    Run,
+    Test,
+}
+
+/// A program that is ready to become an executable for any machine.
+pub(crate) struct Prepared {
+    pub(crate) compiled: Compiled,
+    program: Program,
+    /// The files that belong to the standard library.
+    standard: UnorderedSet<FileId>,
+    /// The name of the file of its executable.
+    pub(crate) name: String,
+    /// The start program that it needs.
+    start: Start,
+}
+
+/// An executable.
+pub(crate) struct Executable {
+    pub(crate) bytes: Vec<u8>,
+    /// The start program that it begins with.
+    pub(crate) start: Vec<u8>,
+}
+
+/// Compiles the program at `path` up to where the machine matters, or `None` after the problems
+/// were shown.
+fn prepare(
+    path: &Path,
+    library: &Library,
+    wanted: Wanted,
+    err: &mut impl Write,
+) -> io::Result<Option<Prepared>> {
+    let compiled = match wanted {
+        Wanted::Build | Wanted::Run => {
+            program::compile(path, Some(PackageTarget::Native), library, err)?
+        }
+        Wanted::Test => program::compile_tests(path, PackageTarget::Native, library, err)?,
+    };
+    let Some(mut compiled) = compiled else {
+        return Ok(None);
+    };
+    // The accepted APIs are compared by a build and by the tests (PRG-27).
+    if wanted != Wanted::Run && compiled.compilation.program.is_some() {
+        api::warn(path, &compiled.compilation.apis, err)?;
+    }
+    let Some(mut program) = compiled.compilation.program.take() else {
+        return Ok(None);
+    };
+    // The tests of modules for the browser run there only (PKG-03).
+    program.tests.retain(|test| {
+        let is_for_browser = compiled.targets.is_browser_module(&test.module);
+        wanted != Wanted::Test || !is_for_browser
+    });
+    let name = compiled.places.first().and_then(|place| place.name.clone());
+    let program = match wanted {
+        Wanted::Test => program.for_tests(),
+        Wanted::Build | Wanted::Run if program.main.is_none() => {
+            text::no_main(path, err)?;
+            return Ok(None);
+        }
+        Wanted::Build | Wanted::Run => program.for_main(),
+    };
+    Ok(Some(Prepared {
+        standard: standard_files(&program, library),
+        name: name.unwrap_or_else(|| "main".to_owned()),
+        start: starts::needed(&program, library),
+        compiled,
+        program,
+    }))
+}
+
+/// Compiles the program at `path` up to where the machine matters, or `None` after the problems
+/// were shown.
+pub(crate) fn prepared(
+    path: &Path,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<Prepared>> {
+    prepare(path, library, Wanted::Build, err)
+}
+
+impl Prepared {
+    /// Whether the program can open connections with TLS, for which it needs root certificates.
+    pub(crate) fn has_tls(&self) -> bool {
+        self.start.has_tls()
+    }
+
+    /// The machines whose start program is installed, or this one if none is, so that building for
+    /// it says what is missing.
+    pub(crate) fn machines(&self) -> Vec<Machine> {
+        let is_installed = |machine: &Machine| {
+            let path = runtime_path(self.start, *machine);
+            let start = path.and_then(|path| disk::read(&path));
+            start.is_ok_and(|start| Machine::of_executable(&start) == Some(*machine))
+        };
+        let machines: Vec<_> = Machine::ALL.into_iter().filter(is_installed).collect();
+        if machines.is_empty() {
+            vec![Machine::here().unwrap_or(Machine::X64)]
+        } else {
+            machines
+        }
+    }
+
+    /// The executable for a machine, or `None` after the problems were shown.
+    pub(crate) fn executable(
+        &self,
+        machine: Machine,
+        err: &mut impl Write,
+    ) -> io::Result<Option<Executable>> {
+        let Some(image) = image(&self.program, machine, &self.standard, err)? else {
+            return Ok(None);
+        };
+        let Some(start) = runtime(self.start, machine, err)? else {
+            return Ok(None);
+        };
+        let bytes = asterion_codegen_native::executable(&start, &image, machine);
+        Ok(Some(Executable { bytes, start }))
+    }
+}
+
+/// The files of the program that belong to the standard library.
+fn standard_files(program: &Program, library: &Library) -> UnorderedSet<FileId> {
+    let mut files = UnorderedSet::default();
+    let mut add = |file: FileId| {
+        if library.module_of(file).is_some() {
+            files.insert(file);
+        }
+    };
+    for function in &program.functions {
+        add(function.id.file);
+    }
+    for declared in &program.declared.types {
+        add(declared.id.file);
+    }
+    for declared in &program.declared.functions {
+        add(declared.id.file);
+    }
+    files
+}
+
+/// The image of the compiled program, or `None` after its problem was shown.
+fn image(
+    program: &Program,
+    machine: Machine,
+    standard: &UnorderedSet<FileId>,
+    err: &mut impl Write,
+) -> io::Result<Option<Vec<u8>>> {
+    if disk::variable("ASTERION_DEBUG_CORE").is_some() {
+        writeln!(err, "{program}")?;
+    }
+    let Some(mir) = mir(program, standard, err)? else {
+        return Ok(None);
+    };
+    if disk::variable("ASTERION_DEBUG_SIZE").is_some() {
+        match asterion_codegen_native::size(&mir) {
+            Ok(size) => writeln!(
+                err,
+                "native code: {} blocks, {} instructions",
+                size.blocks, size.instructions
+            )?,
+            Err(problem) => writeln!(err, "error: the compiler made a mistake: {problem}")?,
+        }
+    }
+    if disk::variable("ASTERION_DEBUG_CLIF").is_some() {
+        match asterion_codegen_native::clif(&mir, machine) {
+            Ok(text) => writeln!(err, "{text}")?,
+            Err(problem) => writeln!(err, "error: the compiler made a mistake: {problem}")?,
+        }
+    }
+    match asterion_codegen_native::compile(&mir, machine) {
+        Ok(image) => {
+            if disk::variable("ASTERION_DEBUG_SIZE").is_some() {
+                writeln!(err, "native image: {} bytes", image.len())?;
+            }
+            Ok(Some(image))
+        }
+        Err(problem) => {
+            writeln!(err, "error: the compiler made a mistake: {problem}")?;
+            Ok(None)
+        }
+    }
+}
+
+/// MIR with reference counts, checked after each step unless `ASTERION_CHECK_MIR=0`, or `None`
+/// after the problem was shown.
+fn mir(
+    program: &Program,
+    standard: &UnorderedSet<FileId>,
+    err: &mut impl Write,
+) -> io::Result<Option<asterion_mir::Program>> {
+    let check = checks_mir();
+    let mir = match asterion_mir_lower::lower_with_standard(program, standard) {
+        Ok(mir) => mir,
+        Err(problem) => {
+            writeln!(err, "error: {problem}")?;
+            return Ok(None);
+        }
+    };
+    if check && !verified(&mir, Stage::Lowered, err)? {
+        return Ok(None);
+    }
+    let mut mir = asterion_mir_counts::add_counts(mir);
+    if let Some(slip) = slip() {
+        asterion_mir_counts::make_slip(&mut mir, slip);
+    }
+    let mir = asterion_mir_counts::release_early(mir);
+    let mir = asterion_mir_counts::remove_copies(mir);
+    let mir = asterion_mir_counts::remove_borrowed_counts(mir);
+    let mir = asterion_mir_counts::reuse_in_place(mir);
+    if check && !verified(&mir, Stage::Counted, err)? {
+        return Ok(None);
+    }
+    if disk::variable("ASTERION_DEBUG_MIR").is_some() {
+        write!(err, "{mir}")?;
+    }
+    Ok(Some(mir))
+}
+
+/// Whether MIR is checked (ARC-19): unless `ASTERION_CHECK_MIR=0`. The check takes less than one
+/// percent of the time of a native build, and it stops a mistake of the compiler in the counts
+/// before it becomes a program that crashes.
+fn checks_mir() -> bool {
+    disk::variable("ASTERION_CHECK_MIR").is_none_or(|value| value != "0")
+}
+
+/// Whether the check of MIR finds nothing, after showing what it found.
+fn verified(mir: &asterion_mir::Program, stage: Stage, err: &mut impl Write) -> io::Result<bool> {
+    let mistakes = asterion_mir_verify::verify(mir, stage);
+    if mistakes.is_empty() {
+        return Ok(true);
+    }
+    let after = match stage {
+        Stage::Lowered => "after the lowering",
+        Stage::Counted => "after adding reference counts",
+    };
+    writeln!(
+        err,
+        "error: the compiler made a mistake: the check of MIR {after} found:"
+    )?;
+    for mistake in mistakes {
+        writeln!(err, "  {mistake}")?;
+    }
+    if disk::variable("ASTERION_DEBUG_MIR").is_some() {
+        write!(err, "{mir}")?;
+    } else {
+        writeln!(
+            err,
+            "  `ASTERION_DEBUG_MIR=1` prints this MIR with the numbers of its statements"
+        )?;
+    }
+    Ok(false)
+}
+
+/// A mistake in the counts that a test makes on purpose with `ASTERION_COUNT_SLIP`, to show that
+/// the checks find it. Only a debug build of `asterion` reads it.
+fn slip() -> Option<Slip> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let value = disk::variable("ASTERION_COUNT_SLIP")?;
+    match value.to_str()? {
+        "leave-out-release" => Some(Slip::LeaveOutRelease),
+        "add-release" => Some(Slip::AddRelease),
+        "leave-out-release-on-panic" => Some(Slip::LeaveOutReleaseOnPanic),
+        _ => None,
+    }
+}
+
+/// Where the start program for a machine is: the file that `ASTERION_RUNTIME` names, or the one
+/// next to `asterion` that the program needs.
+fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
+    match disk::variable("ASTERION_RUNTIME") {
+        Some(path) => Ok(PathBuf::from(path)),
+        None => disk::next_to_self(&start.file(machine)),
+    }
+}
+
+/// The start program of the runtime library for a machine. `None` after the problem was shown.
+fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
+    let path = runtime_path(start, machine)?;
+    match disk::read(&path) {
+        Ok(bytes) if Machine::of_executable(&bytes) == Some(machine) => Ok(Some(bytes)),
+        Ok(_) => {
+            writeln!(
+                err,
+                "error: the runtime library at {} is not for {}",
+                path.display(),
+                machine.name()
+            )?;
+            Ok(None)
+        }
+        Err(error) => {
+            let reason = format!("{}: {error}", path.display());
+            writeln!(err, "error: {}", starts::missing(start, machine, &reason))?;
+            Ok(None)
+        }
+    }
+}

@@ -21,7 +21,7 @@ fn main() -> Unit does Console {
 ";
 
 /// The server, which is ended when the test ends, also when it fails.
-struct Server {
+pub(crate) struct Server {
     child: Child,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
@@ -37,7 +37,7 @@ impl Drop for Server {
 }
 
 impl Server {
-    fn start() -> Self {
+    pub(crate) fn start() -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
             .arg("lsp")
             .stdin(Stdio::piped())
@@ -54,7 +54,7 @@ impl Server {
         }
     }
 
-    fn send(&mut self, body: &str) {
+    pub(crate) fn send(&mut self, body: &str) {
         let message = format!("Content-Length: {}\r\n\r\n{body}", body.len());
         self.input.write_all(message.as_bytes()).unwrap();
         self.input.flush().unwrap();
@@ -84,7 +84,7 @@ impl Server {
 
     /// The next message that contains `part`. The server sends others meanwhile, such as
     /// diagnostics.
-    fn receive_with(&mut self, part: &str) -> String {
+    pub(crate) fn receive_with(&mut self, part: &str) -> String {
         loop {
             let message = self.receive();
             if message.contains(part) {
@@ -106,6 +106,18 @@ fn quoted(text: &str) -> String {
 fn uri(path: &Path) -> String {
     let path = fs::canonicalize(path).unwrap();
     format!("file://{}", path.display()).replace(' ', "%20")
+}
+
+/// The message that an editor opened `file` with `text`.
+pub(crate) fn opened(file: &Path, text: &str) -> String {
+    opened_at(&uri(file), text)
+}
+
+fn opened_at(uri: &str, text: &str) -> String {
+    format!(
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"asterion","version":1,"text":{}}}}}}}"#,
+        quoted(text)
+    )
 }
 
 fn at(id: u32, method: &str, uri: &str, line: u32, character: u32) -> String {
@@ -134,11 +146,7 @@ fn package() -> (String, String) {
 /// Opens `main.ast` with an error that the file on the disk does not have, and fixes it.
 fn diagnostics(server: &mut Server, main: &str) {
     let wrong = MAIN.replace("price(3)", "price(\"3\")");
-    let opened = format!(
-        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{main}","languageId":"asterion","version":1,"text":{}}}}}}}"#,
-        quoted(&wrong)
-    );
-    server.send(&opened);
+    server.send(&opened_at(main, &wrong));
     let found = server.receive_with("publishDiagnostics");
     assert!(found.contains(r#""code":"TYP-15""#), "{found}");
     assert!(

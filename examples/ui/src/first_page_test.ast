@@ -8,7 +8,7 @@ import components with Call, View, keyed
 import data with load_call
 import page
 import routes with Routes, route
-import screen
+import render
 import session
 
 fn read(result: Result[Response, HttpError]) -> Result[String, remote.Problem[Never]] {
@@ -41,9 +41,9 @@ fn counting(last: i32) -> fn(Request) -> Option[Response] {
 
 /// The page after `answer` did its loads, and the requests of the loads that are left for the page.
 fn settled(answer: fn(Request) -> Option[Response]) -> (String, Array[String]) {
-  let (current, shown) = screen.shown(app(), screen.settled(app(), session.start("/"), answer))
+  let (current, shown) = render.shown(app(), render.settled(app(), session.start("/"), answer))
   let left = session.pending(current, shown.drawing).map(fn(load) load.load.request.url)
-  (screen.written(app(), current), left)
+  (render.written(app(), current), left)
 }
 
 // [PRG-23]
@@ -55,13 +55,13 @@ test "a server does the loads of the first page at once" {
 test "a load without an answer, and every one after the most, is left for the page" {
   assert(settled(fn(_) None) == ("<ul></ul>", ["/api/count?n=1"]))
   let (written, left) = settled(counting(1000))
-  assert(written.split("<li>").len() == screen.most_first_calls() + 1)
+  assert(written.split("<li>").len() == render.most_first_calls() + 1)
   assert(left == ["/api/count?n=17"])
 }
 
 // [PRG-23]
 test "the first page has the view at the end, and the answers that the page needs" {
-  let first = screen.first_page(app(), "/", counting(1))
+  let first = render.first_page(app(), "/", counting(1))
   assert(first.content == "<ul><li>&lt;1&gt;</li><li>stop</li></ul>")
   let start = "<script type=\"application/json\" id=\"ui-answers\">"
   let json = first.answers.strip_prefix(start).and_then(fn(rest) rest.strip_suffix("</script>"))
@@ -69,12 +69,12 @@ test "the first page has the view at the end, and the answers that the page need
   assert(recorded.map(fn(answered) answered.url) == ["/api/count?n=1", "/api/count?n=2"])
   // The page asks for the same requests, and finds each answer in what the server wrote.
   let mut found = recorded
-  let taken = screen.settled(app(), session.start("/"), fn(request) {
+  let taken = render.settled(app(), session.start("/"), fn(request) {
     let (response, rest) = answers.take(found, request)
     found = rest
     response
   })
-  assert(screen.written(app(), taken) == first.content && found == [])
+  assert(render.written(app(), taken) == first.content && found == [])
 }
 
 /// A page whose load is not a `GET`, so that the service may change something for it.
@@ -86,7 +86,7 @@ fn saving() -> Unit does View {
 // [PRG-21]
 test "a first page sends no call that changes something" {
   let app = routes.routes([route("/", saving)])
-  let first = screen.first_page(app, "/", fn(_) Some(http.response(200, "")))
+  let first = render.first_page(app, "/", fn(_) Some(http.response(200, "")))
   assert(first.content == "<p>not saved</p>" && first.answers == "")
 }
 
@@ -97,7 +97,7 @@ test "a call of the first page carries the cookie and the authorization of the p
     |> http.with_header("accept", "text/html")
     |> http.with_header("authorization", "Bearer 7")
   let call = http.request(Get, "/api/count?n=1").with_header("api-version", "1")
-  let sent = screen.sent_by(page_request, call)
+  let sent = render.sent_by(page_request, call)
   assert(http.header(sent, "cookie") == Some("who=ada"))
   assert(http.header(sent, "authorization") == Some("Bearer 7"))
   assert(http.header(sent, "accept") == None)

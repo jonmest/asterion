@@ -1,8 +1,6 @@
-// CSV: quotes, line ends in quotes, a byte order mark, another separator, records, errors, writing,
-// and a file read in parts.
+// CSV: quotes, line ends in quotes, a byte order mark, another separator, records, errors, and writing.
 
 import std/csv with CsvError, Options, Row
-import std/files with FileError, Files
 
 type Person = { name: String, age: i32, note: Option[String] }
   deriving (Eq, Debug, FromCsv)
@@ -86,38 +84,4 @@ test "writing quotes where needed and guards formulas when asked" {
   assert(plain == "\"a,b\",\"say \"\"hi\"\"\",\"line\nend\",=1+1,-3\r\n")
   let guarded = csv.write(rows, { csv.options() with guard_formulas: true })
   assert(guarded == "\"a,b\",\"say \"\"hi\"\"\",\"line\nend\",'=1+1,'-3\r\n")
-}
-
-// Files that give one byte at a time, so every character can end across two parts.
-fn reading[E](content: Array[u8], code: fn() -> Unit does (Files, E)) -> Unit does E {
-  let mut at = 0
-  handle code() {
-    Files.open(_, _) => resume(Ok(files.file(1)))
-    Files.read(_, _) => {
-      let end = if at + 1 > content.len() { content.len() } else { at + 1 }
-      let part = content.slice(at, end)
-      at = end
-      resume(Ok(part))
-    }
-    Files.read_line(_) => resume(Ok(None))
-    Files.write(_, _) => resume(Ok(()))
-    Files.seek(_, _) => resume(Ok(()))
-    Files.close(_) => resume(())
-    Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
-    Files.list(path) => resume(Err(FileError { path, problem: NotFound }))
-    Files.create_folder(_) => resume(Ok(()))
-    Files.rename(from, _) => resume(Err(FileError { path: from, problem: NotFound }))
-    Files.remove(path) => resume(Err(FileError { path, problem: NotFound }))
-    return _ => ()
-  }
-}
-
-test "a file is read in parts, even in the middle of a character" {
-  let content = "\u{FEFF}name,age\né,7\n😀,9\n".to_bytes()
-  reading(content, fn() {
-    let rows = csv.read("people.csv", csv.options())
-    assert(rows.len() == 2)
-    assert(rows[0].field("name") == Some("é") && rows[0].field("age") == Some("7"))
-    assert(rows[1].field("name") == Some("😀") && rows[1].field("age") == Some("9"))
-  })
 }

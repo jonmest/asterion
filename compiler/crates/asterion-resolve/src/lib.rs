@@ -40,6 +40,7 @@ pub use modules::module_scope::{ModuleScope, module_scope};
 pub use modules::names::{Constructor, Definition, Names, Primitive, Program};
 pub use modules::packages::{Modules, Offer, OnlyForTests, PackageId};
 pub use modules::suggest::{did_you_mean, similar};
+pub use modules::targets::{PackageTarget, PackageTargets, TargetDenial};
 pub use modules::unused::unused_imports;
 pub use operations::{Operation, Sent};
 pub use signature::{

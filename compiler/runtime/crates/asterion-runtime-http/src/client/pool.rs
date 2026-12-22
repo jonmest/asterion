@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use asterion_runtime_io::reactor;
 use tokio::time;
 
-use super::connections::Connection;
+use super::connections::{Connection, Leaving};
 use super::target::{Scheme, Target};
 use super::tls::Identity;
 
@@ -88,8 +88,8 @@ pub(super) fn take(origin: &Origin) -> Option<Connection> {
 
 /// Keeps `connection` for later requests to `origin`: one of HTTP/2 at once, and one of HTTP/1.1
 /// once the answer that it carries was read to its end. A connection that the answer closed, or
-/// that is one too many, is let go.
-pub(super) fn keep(origin: Origin, connection: Connection) {
+/// that is one too many, is let go. `leaving` closes it until then.
+pub(super) fn keep(origin: Origin, connection: Connection, leaving: Leaving) {
     if connection.shared().is_some() {
         put(origin, connection);
         return;
@@ -97,6 +97,7 @@ pub(super) fn keep(origin: Origin, connection: Connection) {
     let mut connection = connection;
     drop(reactor::tokio().spawn(async move {
         if connection.ready().await {
+            leaving.is_done();
             put(origin, connection);
         }
     }));

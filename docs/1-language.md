@@ -785,9 +785,9 @@ fn echo(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
 }
 ```
 
-Only the native target has web sockets. `examples/web_server` sends files and events, and `examples/url_shortener` and `examples/orders_database` are services with JSON.
+`examples/web_server` sends files and events, and `examples/url_shortener` and `examples/orders_database` are services with JSON.
 
-`Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. A program should close what it opens, with `defer`. If it forgets, a native program closes a file, a connection, or a server when nothing refers to it anymore, and a JavaScript program when it ends. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
+`Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. A program should close what it opens, with `defer`. If it forgets, a file, a connection, or a server is closed when nothing refers to it anymore. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
 
 A server can also speak TLS itself, for `https` URLs, with the effect `HttpSetup`, which listens with settings. It needs two PEM files: the certificate of the server, with those that lead from it to a root, and its private key. `http.serve_with` reads them before it listens, and fails with `NoAnswer` if one cannot be read or the key does not belong to the certificate. It looks at the files again while it runs, so a new certificate needs no restart. Each client chooses HTTP/2 or HTTP/1.1, and the routes are the same as for `serve`:
 
@@ -816,7 +816,7 @@ A client presents its certificate with `http.with_certificate(keys, fn() http.ge
 
 A server has at most 10000 connections open at once, and more wait until one closes. `http.serve_with(address, { http.settings() with connections: 500 }, routes)` has at most 500. A connection on which no request was open for 5 seconds is closed, and so is one whose client sends nothing of a body for 10 seconds while the server waits for it.
 
-A program in a browser can ask servers, but cannot be one: `serve` fails there with `NotAllowed`. It cannot send a body in parts either, because `fetch` in a browser cannot do that everywhere.
+A page can ask servers, but cannot be one, and cannot send a body in parts, because `fetch` in a browser cannot do that everywhere. So naming `HttpServer` or `HttpParts` in a package for the browser is an error (part 11).
 
 ### A Database
 `std/postgres` asks a Postgres database. Code performs the effect `Database`, and `postgres.connect` connects it to a server:
@@ -848,9 +848,9 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
 
 A value in a `${}` goes to the server apart from the text, so no input can change what a statement does. A query in a `${}` becomes a piece of the new one, which is how conditions are put together. `deriving (FromRow)` reads each field from the column with its name, and a column that is missing or has another type is a failure that names it. The changes of a `transaction` are kept together at its end, or taken back if it fails or is cancelled. A broken rule of a table comes back as `Violated` with the name of the constraint.
 
-The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. Only the native target can connect, so such a program is run with `--target native`. A test needs no server: `postgres.answered` handles `Database` with a function that gives the rows for each query. `examples/orders_database` is a web service with all of this and with migrations, which `postgres.migrate` applies once.
+The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. A test needs no server: `postgres.answered` handles `Database` with a function that gives the rows for each query. `examples/orders_database` is a web service with all of this and with migrations, which `postgres.migrate` applies once.
 
-`std/dynamo` asks DynamoDB, the database of AWS, in the same way, also only on the native target. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
+`std/dynamo` asks DynamoDB, the database of AWS, in the same way. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
 
 ```ml
 import std/async with Async
@@ -951,7 +951,7 @@ fn main() -> Unit does Kafka, Async, Env, Console, Fail[EnvError], Fail[KafkaErr
 
 A message is done only when the function returned for it. If the program crashes before that, or the function fails, the message comes again, to this program or to another one of the group. So nothing is lost, but a message can come twice, and the function has to be safe to repeat, for example by keeping the number of an order that it handled. What becomes of a message that cannot be read or handled stands in the function: `bill` sends it to a topic of its own. A failure that the function lets go on ends `consume`.
 
-The servers look like `one.example.com:9093,two.example.com:9093`. The connection uses TLS unless `plaintext://` stands in front, which is for a server on the same machine. `kafka.connect_with` takes a user and a password as well. Only the native target can connect, and its runtime library for Kafka is built with `just runtime-kafka`. A test needs no server: `kafka.in_memory` keeps the topics in memory and gives back what was sent. `examples/orders_events` is a web service that writes events, and `examples/orders_billing` reads them.
+The servers look like `one.example.com:9093,two.example.com:9093`. The connection uses TLS unless `plaintext://` stands in front, which is for a server on the same machine. `kafka.connect_with` takes a user and a password as well. The runtime library for Kafka is built with `just runtime-kafka`. A test needs no server: `kafka.in_memory` keeps the topics in memory and gives back what was sent. `examples/orders_events` is a web service that writes events, and `examples/orders_billing` reads them.
 
 ### What a Service Says
 `std/log` writes what a program does. Code performs the effect `Log`, so its type shows that it logs, and `main` decides where the entries go:
@@ -1073,7 +1073,7 @@ fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenE
 }
 ```
 
-When another system says which algorithm, which nonce, or which form of a key it wants, the modules `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto` have each of these to choose. Only the native target has cryptography, so such a program is run with `--target native`; a page has bytes as text and `is_same`.
+When another system says which algorithm, which nonce, or which form of a key it wants, the modules `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto` have each of these to choose. A page has only `std/crypto/encoding`, with bytes as text and `is_same`.
 
 ### Smaller Bytes and Zip Files
 `std/compress` makes bytes smaller, and `unpack` brings them back. `Gzip` is the form that everything reads, `Zstd` is fast, and `Brotli` makes text the smallest:
@@ -1119,7 +1119,7 @@ ui = { path = "../asterion/examples/ui" }
 foreign = ["ui"]
 ```
 
-Without these lines, `import ui/page` says that there is no module `ui/page`. The program below is whole: it is the file `examples/names_page/src/main.ast`, and `asterion test examples/names_page` and `asterion dev examples/names_page` run it, so you can copy it into the `src/main.ast` of a package that `asterion new` wrote, and delete `src/page.js`, which the program does not use.
+`asterion new --page` has written `targets = ["browser"]` under `[package]`, because `main` of a page needs a browser. Without these lines, `import ui/page` says that there is no module `ui/page`. The program below is whole: it is the file `examples/names_page/src/main.ast`, and `asterion test examples/names_page` and `asterion dev examples/names_page` run it, so you can copy it into the `src/main.ast` of a package that `asterion new` wrote, and delete `src/page.js`, which the program does not use.
 
 A page is a function that says what is on the screen, one element after another, with the effect `Page` of `ui`. It gives back nothing. The body of an element is a block after the call, the attributes come first in it, and a condition or a loop is the `if` or `for` of the language:
 
@@ -1309,20 +1309,20 @@ fn answered(
   call: Request,
 ) -> Option[Response] does Store, Requests, Changes, Http, HttpParts, Async {
   let _ = Requests.next()
-  Notes.receive(screen.sent_by(page, call), routes.serving)
+  Notes.receive(render.sent_by(page, call), routes.serving)
 }
 
 pub fn for_request(
   request: Request,
 ) -> String does Store, Requests, Changes, Http, HttpParts, Async {
-  let page = screen.first_page(app.app(), http.path(request), fn(call) answered(request, call))
+  let page = render.first_page(app.app(), http.path(request), fn(call) answered(request, call))
   "<main id=\"app\">${page.content}</main>${page.answers}"
 }
 ```
 
-`screen.first_page` draws the page of the address, and does the loads that the draw wants with `screen.settled`: each request goes to `answered`, and the page is drawn again with its answer, until no load is left that the server should do. A stream, a call that changes something (only `GET` is answered), and every request after the sixteenth are left for the page. Here the API being an effect pays off: `routes.serving`, the handler that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. `screen.sent_by` gives each call the cookies of the request for the page, so a handler that asks `Caller` who calls sees the person who asked for the page.
+`render.first_page` draws the page of the address, and does the loads that the draw wants with `render.settled`: each request goes to `answered`, and the page is drawn again with its answer, until no load is left that the server should do. A stream, a call that changes something (only `GET` is answered), and every request after the sixteenth are left for the page. Here the API being an effect pays off: `routes.serving`, the handler that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. `screen.sent_by` gives each call the cookies of the request for the page, so a handler that asks `Caller` who calls sees the person who asked for the page.
 
-The last draw is the HTML. The answers that were used go after it, as JSON in `<script type="application/json" id="ui-answers">`, with every `<` written as `\u003c`, so that no text of a note can end the element. In the browser, `screen.run` plays the same first draws again with `screen.settled`, and each request that is the same as one in the page, with the same method, URL, headers, and body, gets its answer from there instead of from the network. So the page starts with what the server had, and does what is left. The first time it draws, it takes over the elements that the server wrote, one by one, so an element keeps its place, its focus, and the text that a person typed into it before the script ran, and the page hears that text as typing. The service sends such a page with `cache-control: no-store`, because it holds the notes of the moment.
+The last draw is the HTML. The answers that were used go after it, as JSON in `<script type="application/json" id="ui-answers">`, with every `<` written as `\u003c`, so that no text of a note can end the element. In the browser, `screen.run` plays the same first draws again with `render.settled`, and each request that is the same as one in the page, with the same method, URL, headers, and body, gets its answer from there instead of from the network. So the page starts with what the server had, and does what is left. The first time it draws, it takes over the elements that the server wrote, one by one, so an element keeps its place, its focus, and the text that a person typed into it before the script ran, and the page hears that text as typing. The service sends such a page with `cache-control: no-store`, because it holds the notes of the moment.
 
 A page that comes from a server of files has no answers in it, and loads its data with its script as before. A page that is written on the server has to obey two things: its first calls are reads, and what a component draws comes from its state and its loads, not from the browser. The effects of `View` see to the second one. A click before the script has run does nothing. The page still loads the list once when its stream of changes opens, because the stream starts at that moment and a note added between the first page and the stream would otherwise be missing.
 
@@ -1575,7 +1575,7 @@ fixtures = { path = "../fixtures" }
 foreign = ["ui"]
 ```
 
-- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with its JavaScript in `src/page.js`. With `--app`, `asterion new shop --app` makes a workspace with an API package, a page package, and a service package: one typed call from the page to the service, a test in each, and `asterion dev` and `asterion build` work at once. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
+- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with `targets = ["browser"]` and its JavaScript in `src/page.js`. With `--app`, `asterion new shop --app` makes a workspace with an API package, a page package, and a service package: one typed call from the page to the service, a test in each, and `asterion dev` and `asterion build` work at once. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
 - A dependency is a folder, or comes from a Git repository, as `json = { git = "https://example.com/json.git", version = "2.1" }`. This is the newest version that has the Git tag `v2.1.0` or a later one before `v3.0.0`. With `commit` instead of `version`, it is one commit. `asterion.lock` records the version, the commit, and the content hash of each one, so later builds use the same, and a build stops if the content is different.
 - A program has one version of each package. If two packages need versions that are not compatible, the build fails and shows who needs what.
 - `asterion update` moves packages to the newest compatible versions, and `asterion update json` only this one. `asterion update json@2` moves to a version that is not compatible, and changes `asterion.toml`. It lists what changed, and refuses a package that changed more than its version says.
@@ -1583,8 +1583,26 @@ foreign = ["ui"]
 - A folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]` is a **workspace**. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of each.
 - Nothing from a package runs when it is fetched or built.
 - A package with `extern` declarations can do what its types do not show. A function in an `extern` block can be `pub` or `pub(pkg)`, like any other function, so another module can call it without a wrapper. The program has to name a dependency under `[trust]` only when the program reaches one of its `extern` functions: from `main` for a build or run, or from a test for `asterion test`. The message says which function and the way there. `asterion audit` lists each dependency, its system effects, whether it has `extern` declarations, and for one that has them, whether `main` reaches one and the way there; without `main` it follows every public function, and with `--tests` it also follows the tests and lists under its own heading what only they reach.
-- `asterion build` writes the program into `dist`, where a browser or Node can load it, with a `dist/index.html` if the package has no `index.html` of its own. It also writes `dist/build.json` next to the program. It lists the system effects of `main`, whether the build contains foreign code, every package with its commit and content hash, one hash of all that the build read, and the hash of each file that it wrote. The same input gives the same bytes on every machine, so a build can be checked by building it again.
+- `asterion build` writes the program into `dist`: one executable file for Linux, or for a page `main.js`, which a browser loads, with a `dist/index.html` if the package has no `index.html` of its own. Next to a page it also writes `dist/build.json`, which lists the system effects of `main`, whether the build contains foreign code, every package with its commit and content hash, one hash of all that the build read, and the hash of each file that it wrote. The same input gives the same bytes on every machine, so a build can be checked by building it again.
 - `asterion publish` makes the Git tag of the version in `asterion.toml`, such as `v2.1.3`, and prints the command that sends it to others. It first compares the package with its earlier versions, and runs the tests. A version that is too low for what changed is refused, with the smallest one that is allowed. `asterion publish --check` does the same without the Git tag, and with `--against <folder>` it only compares two folders.
+
+A program becomes one of two things: **machine code**, for services and commands, or **JavaScript**, for pages in a browser. A package says which:
+
+```toml
+[package]
+name = "cart"
+targets = ["browser"]
+```
+
+- A program without the key is for `native`, which is machine code, and a library is for both. So only a page needs the line.
+- Files, connections, web servers, the environment, options of a command, cryptography, databases, and Kafka are only in native programs, and foreign code of JavaScript is only in the browser. The page of each module of [the library](4-library.md) says where it works. Using what a target of the package does not have is an error at the import, also in an editor:
+
+  ```text
+  error[PKG-03]: `std/files` works only in native programs, and this module is for the browser
+  ```
+- A library for both can keep a part for the browser: `browser_modules = ["screen"]` names its modules. `examples/ui` does that, so a service can write the first page with the components of the page.
+- `asterion test` runs the tests of a library for both as machine code, and checks it for both. `asterion test --target browser` runs them as JavaScript. That needs Node, as the tests of a page do. Nothing else needs it.
+- Native programs run on Linux. On another system, `asterion build --target linux-x64` writes one for a machine or a container that has it, and pages work as everywhere.
 
 A page is a program that runs in a browser. Three commands make one and show it:
 
@@ -1638,6 +1656,6 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 The image is for the machines whose runtime library is installed: this one, and the other one after `just runtime-for` ([part 2](2-compiler.md)). `--target linux-arm64` builds for that one alone. `asterion build --image` for an app, such as `examples/projects_board`, gives one image of the service with the files of the page in it.
 
 ## What Is Missing
-Replies that cannot be forgotten, and waiting on several channels at once. A date without a time of day, and times in a time zone. A server in a browser.
+Replies that cannot be forgotten, and waiting on several channels at once. A date without a time of day, and times in a time zone.
 
 A place that all packages are published to, and time limits, retries, and one log of all calls between a page and its service. They are ideas for later, in [`design/later/`](../design/later).

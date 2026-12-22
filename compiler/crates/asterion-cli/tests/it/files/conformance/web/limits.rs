@@ -1,12 +1,12 @@
 //! The limits of a server (PRG-18): how many connections are open at once, and connections of
-//! HTTP/2 on which no request is open, the same on both targets.
+//! HTTP/2 on which no request is open.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::thread;
 use std::time::Duration;
 
-use super::serving::{TARGETS, by_node, serving};
+use super::serving::{by_node, serving};
 
 /// A server that has two connections open at once.
 const TWO: &str = r#"import std/async with Async
@@ -61,30 +61,28 @@ pub(super) fn connect(port: &str) -> TcpStream {
 
 // [PRG-18]
 #[test]
-fn a_connection_over_the_limit_waits_until_another_one_closes_on_both_targets() {
+fn a_connection_over_the_limit_waits_until_another_one_closes() {
     let long = Duration::from_secs(4);
-    for target in TARGETS {
-        let server = serving("limit_connections", target, TWO);
-        let mut first = connect(&server.port);
-        let mut second = connect(&server.port);
-        ask(&mut first, "/first");
-        assert!(answer(&mut first, "/first", long), "{target}");
-        ask(&mut second, "/second");
-        assert!(answer(&mut second, "/second", long), "{target}");
-        let mut third = connect(&server.port);
-        let mut fourth = connect(&server.port);
-        ask(&mut third, "/third");
-        ask(&mut fourth, "/fourth");
-        let short = Duration::from_millis(300);
-        assert!(!answer(&mut third, "/third", short), "{target}");
-        drop(first);
-        assert!(answer(&mut third, "/third", long), "{target}");
-        assert!(!answer(&mut fourth, "/fourth", short), "{target}");
-        drop(third);
-        assert!(answer(&mut fourth, "/fourth", long), "{target}");
-        ask(&mut second, "/again");
-        assert!(answer(&mut second, "/again", long), "{target}");
-    }
+    let server = serving("limit_connections", TWO);
+    let mut first = connect(&server.port);
+    let mut second = connect(&server.port);
+    ask(&mut first, "/first");
+    assert!(answer(&mut first, "/first", long));
+    ask(&mut second, "/second");
+    assert!(answer(&mut second, "/second", long));
+    let mut third = connect(&server.port);
+    let mut fourth = connect(&server.port);
+    ask(&mut third, "/third");
+    ask(&mut fourth, "/fourth");
+    let short = Duration::from_millis(300);
+    assert!(!answer(&mut third, "/third", short));
+    drop(first);
+    assert!(answer(&mut third, "/third", long));
+    assert!(!answer(&mut fourth, "/fourth", short));
+    drop(third);
+    assert!(answer(&mut fourth, "/fourth", long));
+    ask(&mut second, "/again");
+    assert!(answer(&mut second, "/again", long));
 }
 
 /// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.
@@ -148,24 +146,10 @@ const get = (session, path) =>
 })();
 "#;
 
-/// Runs the two sessions against the server on `target`.
-fn sessions(target: &str) {
-    let server = serving("limit_unused", target, SLOW);
+// [PRG-18]
+#[test]
+fn an_unused_connection_of_http2_is_closed() {
+    let server = serving("limit_unused", SLOW);
     let printed = by_node(SESSIONS, &server.port);
-    assert_eq!(
-        printed, "100 /quick /quick closed\n/slow false\n",
-        "{target}"
-    );
-}
-
-// [PRG-18]
-#[test]
-fn an_unused_connection_of_http2_is_closed_on_native() {
-    sessions("native");
-}
-
-// [PRG-18]
-#[test]
-fn an_unused_connection_of_http2_is_closed_on_javascript() {
-    sessions("javascript");
+    assert_eq!(printed, "100 /quick /quick closed\n/slow false\n");
 }

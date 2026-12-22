@@ -127,6 +127,8 @@ fn assert(condition: Bool) -> Unit
 ## `std/args`
 Options, arguments, and commands of a program, read into a type of its own, and their help.
 
+Works only in native programs (`[PKG-03]`).
+
 - `Reader[T]`, an opaque type. How a value is read. `value` makes one from a function that reads text.
 - `Described`, an opaque type. A field: its name on the command line, what is said about it, and what there is to give for it. The name is empty for what a variant holds without a name.
 - `Variant`, an opaque type. A variant, as `deriving (Arguments)` describes it: its name in the code and as a command.
@@ -478,6 +480,8 @@ fn subscribers[T](publisher: Publisher[T]) -> usize does Async
 ## `std/aws`
 What every service of AWS asks for: keys, and requests that are signed with them.
 
+Works only in native programs (`[PKG-03]`).
+
 - `Keys`, an opaque type. Keys that requests are signed with. The secret one is in no text that this module makes. Traits: `Eq`, `Debug`.
 
 ```ml
@@ -695,6 +699,8 @@ fn parse(text: String) -> Time does Fail[TimeError]
 ## `std/compress`
 Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts. `std/compress/zip` has files with many files in them.
 
+Works only in native programs (`[PKG-03]`).
+
 ```ml
 /// A form of smaller bytes.
 pub type Format =
@@ -773,6 +779,8 @@ fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
 
 ## `std/compress/zip`
 Zip files: what is in them, reading and writing one file of them after the other, and unpacking them into a folder. A name that leads out of that folder is refused.
+
+Works only in native programs (`[PKG-03]`).
 
 - `Archive[E]`, an opaque type. A zip file that is read. `E` is what reading its bytes needs.
 
@@ -914,6 +922,8 @@ fn print_line[T: Display](value: local T) -> Unit does Console
 ## `std/crypto`
 Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program, for formats that others have set.
 
+Works only in native programs (`[PKG-03]`).
+
 - `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`.
 - `SigningKey`, an opaque type. The secret half of a pair of keys for signatures (Ed25519). Traits: `Debug`.
 - `VerifyingKey`, an opaque type. The half that everyone can have, to check signatures with. Traits: `Eq`, `Debug`.
@@ -997,9 +1007,9 @@ fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
 /// Bytes as hexadecimal digits in small letters, two for each.
 fn hex(bytes: local Array[u8]) -> String
 
-/// The bytes that the hexadecimal digits of `text` stand for, in small or capital letters, or
+/// The bytes that the hexadecimal digits of `written` stand for, in small or capital letters, or
 /// `None` if it is not that.
-fn from_hex(text: local String) -> Option[Array[u8]]
+fn from_hex(written: local String) -> Option[Array[u8]]
 
 /// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
 /// missing.
@@ -1008,16 +1018,18 @@ fn base64(bytes: local Array[u8]) -> String
 /// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
 fn base64_url(bytes: local Array[u8]) -> String
 
-/// The bytes that `text` in base64 stands for, or `None` if it is not that. The `=` at the end can
+/// The bytes that `written` in base64 stands for, or `None` if it is not that. The `=` at the end can
 /// be missing.
-fn from_base64(text: local String) -> Option[Array[u8]]
+fn from_base64(written: local String) -> Option[Array[u8]]
 
 /// The bytes that text of `base64_url` stands for, or `None` if it is not that.
-fn from_base64_url(text: local String) -> Option[Array[u8]]
+fn from_base64_url(written: local String) -> Option[Array[u8]]
 ```
 
 ## `std/crypto/aead`
 Hiding bytes and protecting them from changes (AEAD), where the program chooses the algorithm and the nonce, for formats that others have set. `std/crypto` has `seal` and `open`, which choose.
+
+Works only in native programs (`[PKG-03]`).
 
 - `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`.
 
@@ -1073,6 +1085,8 @@ fn open(
 ## `std/crypto/agreement`
 Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF), with the keys of `std/crypto/keys`.
 
+Works only in native programs (`[PKG-03]`).
+
 ```ml
 /// The secret that both sides get, each from its own private key and the public key of the other
 /// one: 32 bytes for `X25519` and `P256`, 48 for `P384`. `None` if the keys are not of the same one
@@ -1104,6 +1118,8 @@ fn agreed_key(
 
 ## `std/crypto/digest`
 Digests of bytes with an algorithm that the program chooses, and the same with a secret key (HMAC), at once or in parts.
+
+Works only in native programs (`[PKG-03]`).
 
 - `Unfinished`, an opaque type. A digest whose bytes come in parts, such as those of a large file.
 
@@ -1164,8 +1180,40 @@ fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
 fn hex(bytes: local Array[u8]) -> String
 ```
 
+## `std/crypto/encoding`
+Bytes as text, in hexadecimal digits and in base64, and comparing them. This part of `std/crypto` works in a page as well.
+
+```ml
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret.
+fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
+
+/// Bytes as hexadecimal digits in small letters, two for each.
+fn hex(bytes: local Array[u8]) -> String
+
+/// The bytes that the hexadecimal digits of `text` stand for, in small or capital letters, or
+/// `None` if it is not that.
+fn from_hex(text: local String) -> Option[Array[u8]]
+
+/// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
+/// missing.
+fn base64(bytes: local Array[u8]) -> String
+
+/// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
+fn base64_url(bytes: local Array[u8]) -> String
+
+/// The bytes that `text` in base64 stands for, or `None` if it is not that. The `=` at the end can
+/// be missing.
+fn from_base64(text: local String) -> Option[Array[u8]]
+
+/// The bytes that text of `base64_url` stands for, or `None` if it is not that.
+fn from_base64_url(text: local String) -> Option[Array[u8]]
+```
+
 ## `std/crypto/keys`
 Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making them, and reading and writing them as PEM, as DER, or as plain bytes.
+
+Works only in native programs (`[PKG-03]`).
 
 - `PrivateKey`, an opaque type. The secret half of a pair of keys. Traits: `Debug`.
 - `PublicKey`, an opaque type. The half that everyone can have. Traits: `Eq`, `Debug`.
@@ -1258,6 +1306,8 @@ fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey]
 ## `std/crypto/password`
 What a service keeps of a password.
 
+Works only in native programs (`[PKG-03]`).
+
 ```ml
 /// A function that makes a key of a password slowly, and how much work that is. The more work, the
 /// fewer passwords can someone try who has stolen the hashes.
@@ -1319,6 +1369,8 @@ fn needs_new_with(hash: local String, method: Method) -> Bool
 ## `std/crypto/signature`
 Signatures with an algorithm that the program chooses, with the keys of `std/crypto/keys`, for formats that others have set. `std/crypto` has `sign` and `verify`, which choose Ed25519.
 
+Works only in native programs (`[PKG-03]`).
+
 ```ml
 /// How a signature is made, and how it is written.
 pub type Scheme =
@@ -1364,6 +1416,8 @@ fn verify(
 
 ## `std/crypto/token`
 Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when, which only the holder of a key can make.
+
+Works only in native programs (`[PKG-03]`).
 
 - `SigningKey`, an opaque type. A key that makes tokens. It has one algorithm, and the token has no say in it. Traits: `Debug`.
 - `CheckingKey`, an opaque type. A key that checks tokens. It takes only tokens that say its own algorithm. Traits: `Debug`.
@@ -1495,7 +1549,7 @@ fn read_without_checking(token: local String) -> Option[(Json, Claims)]
 ```
 
 ## `std/csv`
-Comma-separated values: rows from text and from a file read in parts, records from rows, and writing with quotes where they are needed.
+Comma-separated values: rows from text, records from rows, and writing with quotes where they are needed. `std/csv_files` reads them from a file.
 
 - `Row`, an opaque type. One row of CSV, with the line on which it starts, the names of the columns, and its fields. Traits: `Eq`, `Debug`.
 - `Parser`, an opaque type. A parser of CSV that one text part after another can be fed into.
@@ -1561,29 +1615,36 @@ fn finish(parser: local Parser) -> Array[Row] does Fail[CsvError]
 /// Parses a whole text.
 fn parse(text: String, options: Options) -> Array[Row] does Fail[CsvError]
 
-/// Reads a file in parts and gives its rows.
-fn read(
-  path: String,
-  options: Options,
-) -> Array[Row] does Files, Fail[FileError], Fail[CsvError]
-
 /// Reads records of `T` from rows.
 fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError]
 
 /// Reads records of `T` from a text.
 fn parse_records[T: FromCsv](text: String, options: Options) -> Array[T] does Fail[CsvError]
 
-/// Reads records of `T` from a file read in parts.
-fn read_records[T: FromCsv](
-  path: String,
-  options: Options,
-) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
-
 /// One row as CSV text, without a line end.
 fn write_row(values: Array[String], options: Options) -> String
 
 /// Rows as CSV text, each on a line with `\r\n` at its end.
 fn write(rows: Array[Array[String]], options: Options) -> String
+```
+
+## `std/csv_files`
+Comma-separated values from a file, which is read in parts.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Reads a file in parts and gives its rows.
+fn read(
+  path: String,
+  options: Options,
+) -> Array[Row] does Files, Fail[FileError], Fail[CsvError]
+
+/// Reads records of `T` from a file read in parts.
+fn read_records[T: FromCsv](
+  path: String,
+  options: Options,
+) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
 ```
 
 ## `std/decimal`
@@ -1628,6 +1689,8 @@ fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Optio
 
 ## `std/dynamo`
 DynamoDB as an effect: items as records, conditions whose names and values never become a part of their text, answers page by page, and transactions.
+
+Works only in native programs (`[PKG-03]`).
 
 - `Expression`, an opaque type. A condition or a change in the language of DynamoDB. `expr` makes one. Names of attributes and values go to the server apart from its text. Traits: `Eq`, `Debug`, `ToAttribute`.
 
@@ -2001,6 +2064,8 @@ fn connect[T, E](
 ## `std/env`
 What a program is started with.
 
+Works only in native programs (`[PKG-03]`).
+
 ```ml
 /// Why a variable of the environment could not be read.
 pub type EnvError = | Missing(String)
@@ -2191,6 +2256,8 @@ fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 
 ## `std/files`
 Files and folders, and the files of a page.
+
+Works only in native programs (`[PKG-03]`).
 
 - `File`, an opaque type. A file that is open. `Files.close` ends its use.
 
@@ -2389,6 +2456,8 @@ fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fai
 ## `std/foreign`
 Code that is not written in Asterion.
 
+Works only in the browser (`[PKG-03]`).
+
 ```ml
 /// Marks functions that call foreign code. It has no operations, so a test cannot replace it.
 pub effect IO {}
@@ -2396,6 +2465,8 @@ pub effect IO {}
 
 ## `std/http`
 Requests to web servers, and web servers that answer them. The modules below it have the rest: `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with a base address and time limits, and `form`, `events`, `socket`, and `url` what their names say.
+
+`HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` work only in native programs (`[PKG-03]`).
 
 - `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use. Traits: `Debug`.
 - `Server`, an opaque type. A web server that takes requests. `HttpServer.stop` ends its use.
@@ -2825,7 +2896,7 @@ fn response_stream[E](
 /// Answers the request whose function runs in this task with status 101 and `headers`, so that its
 /// connection goes on in another protocol, and gives `body` what comes from the connection, for
 /// `HttpParts.read`, and what goes to it. `std/http/socket` uses it. The connection is closed when
-/// `body` returns. Only the native target has it. Where there is no server, as in a test, it is
+/// `body` returns. Where there is no server, as in a test, it is
 /// refused with status 501.
 fn go_on[E](
   headers: Array[Header],
@@ -3033,6 +3104,8 @@ next()
 })
 }
 ```
+
+Works only in native programs (`[PKG-03]`).
 
 ```ml
 /// Which pages of other sites may read the answers of a server (CORS). `for_pages_of` makes one, to
@@ -3375,6 +3448,8 @@ fn whole(parts: Array[(Part, Array[u8])]) -> (String, Array[u8])
 ## `std/http/route`
 The routes of a server: which function answers which requests.  A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and `request.part("id")` is the 7. `*` at the end stands for all that is left: `/files/*path`. If several routes fit, the one that says most counts, whatever their order: `/orders/new` before `/orders/:id`, and that before `/*path`.  The type of a route says which effects its function has, and those of one array are the same. An app gives them one name, `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it that is used elsewhere can leave the others open: `fn health[E]() -> Array[Route[(Clock, E)]]`.
 
+Works only in native programs (`[PKG-03]`).
+
 ```ml
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and
 /// another failure an answer with status 500, whose text goes to the people who run the server.
@@ -3458,7 +3533,9 @@ fn list[E](routes: Array[Route[E]]) -> Array[String]
 ```
 
 ## `std/http/socket`
-Web sockets (RFC 6455): a connection on which both sides send messages whenever they want, on a server and in a client. Only the native target has them. In a page, `std/remote` gives values over time, which most pages need.
+Web sockets (RFC 6455): a connection on which both sides send messages whenever they want, on a server and in a client. In a page, `std/remote` gives values over time, which most pages need.
+
+Works only in native programs (`[PKG-03]`).
 
 - `Socket`, an opaque type. A web socket that is open. Tasks can share it: one waits for messages, and others send some.
 
@@ -4186,6 +4263,8 @@ fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
 ## `std/kafka`
 Kafka as an effect: messages that are kept before the program goes on, and groups of programs that share out messages, each of which is done only when the function for it returned.
 
+Works only in native programs (`[PKG-03]`).
+
 - `Member`, an opaque type. A member of a group. `Messages.leave` ends the membership.
 - `Client`, an opaque type. Connections to servers. `Kafka.close` ends their use. Traits: `Eq`, `Debug`.
 
@@ -4806,6 +4885,8 @@ fn request[X, E](
 ## `std/net`
 Network connections (TCP).
 
+Works only in native programs (`[PKG-03]`).
+
 - `Listener`, an opaque type. A listener that takes connections. `Net.stop` ends its use.
 - `Connection`, an opaque type. A connection to another program. `Net.close` ends its use.
 
@@ -4907,6 +4988,8 @@ pub type ParseError =
 
 ## `std/objects`
 Object storage as an effect: files with a key, which many programs read and write, whole or in parts, and links that let somebody without a key use one of them. `std/objects/server` keeps them on a server, `std/objects/folder` in a folder during development, and `std/objects/memory` in memory for tests.
+
+Works only in native programs (`[PKG-03]`).
 
 ```ml
 /// What is said about an object when it is written. `about` makes one, to change with `with`.
@@ -5193,6 +5276,8 @@ fn part_link(
 ## `std/objects/folder`
 An object storage in a folder on the disk, for development: `with folder.keep("data")` handles `Objects` of `std/objects`. Each object is a file at its key, so an editor can open it, and a file that somebody puts there is an object. One program at a time uses a folder.
 
+Works only in native programs (`[PKG-03]`).
+
 ```ml
 /// Runs `body` with the objects in the folder at `path`, which is made if it is missing. The program
 /// answers the links itself, with `links.routes`; without `links` there are none. What is said about
@@ -5208,6 +5293,8 @@ fn keep[T, E](
 
 ## `std/objects/links`
 Links for a storage that has no server of its own, such as `std/objects/folder`: the program makes them itself, and answers those who use them.
+
+Works only in native programs (`[PKG-03]`).
 
 - `Links`, an opaque type. Where the links go, and the secret that shows that this program made them.
 
@@ -5230,6 +5317,8 @@ fn answer(links: Links, request: Request) -> Response does Objects, Clock
 ## `std/objects/memory`
 An object storage in memory, for tests: `with memory.keep` handles `Objects` of `std/objects` without a server.
 
+Works only in native programs (`[PKG-03]`).
+
 ```ml
 /// Runs `body` with a storage that is empty at the beginning. Its first object is written at the
 /// start of 2026, and each other one a second later. A link has the key in it and leads nowhere: a
@@ -5243,6 +5332,8 @@ fn page_of(items: Array[Item], search: Search) -> Page
 
 ## `std/objects/requests`
 Requests to a server that keeps objects and speaks the protocol of S3: their addresses, their signatures, sending them again, and reading what comes back. `std/objects/server` is what programs use.
+
+Works only in native programs (`[PKG-03]`).
 
 ```ml
 /// How to reach a bucket on a server. `options` of `std/objects/server` makes them.
@@ -5317,6 +5408,8 @@ fn escaped(text: String) -> String
 
 ## `std/objects/server`
 An object storage on a server that speaks the protocol of S3, as most of them do, their own or rented ones: `with server.keep(options)` handles `Objects` of `std/objects`.
+
+Works only in native programs (`[PKG-03]`).
 
 ```ml
 /// Keys that the server gave this program: the name of the key, and the secret.
@@ -5444,6 +5537,8 @@ fn relative(path: String, folder: String) -> Option[String]
 
 ## `std/postgres`
 Postgres as an effect: queries whose values are always parameters, rows as records, transactions, and migrations.
+
+Works only in native programs (`[PKG-03]`).
 
 - `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
 - `Rows`, an opaque type. The answer of the server to a statement. Traits: `Eq`, `Debug`.

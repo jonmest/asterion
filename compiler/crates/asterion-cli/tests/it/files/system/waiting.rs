@@ -143,7 +143,7 @@ fn waiting_handler_for_application_effect_runs_with_real_runtime() {
     let folder = folder::empty("system_waiting_db");
     fs::write(folder.join("src/main.ast"), WAITING_EFFECT_HANDLER).unwrap();
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", folder.to_str().unwrap()])
+        .args(["build", "--target", "browser", folder.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
@@ -192,7 +192,7 @@ fn main() -> Unit does Console {
     let folder = folder::empty("system_plain_db");
     fs::write(folder.join("src/main.ast"), source).unwrap();
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", folder.to_str().unwrap()])
+        .args(["build", "--target", "browser", folder.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(built.status.success());
@@ -214,7 +214,7 @@ fn build_and_run(name: &str, source: &str) -> (String, String) {
     let folder = folder::empty(name);
     fs::write(folder.join("src/main.ast"), source).unwrap();
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", folder.to_str().unwrap()])
+        .args(["build", "--target", "browser", folder.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(built.status.success(), "{built:?}");

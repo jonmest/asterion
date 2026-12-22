@@ -16,9 +16,9 @@ import std/http with
   Request,
   Response,
   Route,
+  Step,
   Writer
 import std/http/events
-import std/http/route as routes
 import std/json with Decode, DecodeError, Encode, Json
 
 /// Where a service answers the calls of an API, and the version of the API. Both programs use the
@@ -738,11 +738,16 @@ pub fn route_in_parts[C: Decode + Call, E](
 }
 
 fn calls[E](api: Api, answer: kept fn(Request) -> Option[Response] does E) -> Route[E] {
-  let every = routes.on(Post, "${api.path}/*operation", fn(request) {
-    answer(request).unwrap_or(finished(api, request, problem(404, "there is no such call")))
-  })
-  // `answer` says itself that a body is larger than its limit, so that the caller gets the reason.
-  { every.at_most(2 * longest_body()) with method: None }
+  let words = api.path.split("/").skip(1).map(fn(word) Step.Word(word))
+  Route {
+    method: None,
+    path: Steps(words.push(Rest("operation"))),
+    // `answer` says itself that a body is larger than its limit, so that the caller gets the reason.
+    body: Whole { most: 2 * longest_body() },
+    answer: fn(request) {
+      answer(request).unwrap_or(finished(api, request, problem(404, "there is no such call")))
+    },
+  }
 }
 
 /// `answer`, with `limit` bytes as the largest body that it takes. A larger body is answered with

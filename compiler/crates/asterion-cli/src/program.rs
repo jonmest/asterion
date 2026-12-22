@@ -3,9 +3,10 @@
 use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
 
-use asterion_compile::{Compilation, Library, Origin, Package, Source, Used};
+use asterion_compile::{
+    Compilation, Library, Origin, Package, PackageTarget, PackageTargets, Source, Used,
+};
 use asterion_render::Sources;
 
 use crate::build::packed;
@@ -24,6 +25,8 @@ pub(crate) struct Compiled {
     pub(crate) places: Vec<Place>,
     /// The version that its `asterion.toml` gives it.
     pub(crate) version: Option<Version>,
+    /// What it is compiled for (PKG-03).
+    pub(crate) targets: PackageTargets,
     /// The packages that its `asterion.toml` trusts (PKG-11).
     pub(crate) trusted: Vec<String>,
     /// The packages that only its tests can reach (PKG-18).
@@ -55,19 +58,28 @@ impl Place {
     }
 }
 
-/// Compiles the program at `path` with `library`, and shows its problems. `None` if its files
-/// cannot be read.
+/// Compiles the program at `path` with `library` for `target`, if a command chose one, and shows
+/// its problems. `None` if its files cannot be read.
 pub(crate) fn compile(
     path: &Path,
+    target: Option<PackageTarget>,
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
-    compile_as(path, Mode::Keep, library, err)
+    let request = Request {
+        mode: Mode::Keep,
+        files: Files::Program,
+        trust: Trust::Checked,
+        target,
+        library,
+    };
+    compile_files(&Target::Program(path), &request, err)
 }
 
 /// Compiles the program at `path` together with its test files (MOD-03).
 pub(crate) fn compile_tests(
     path: &Path,
+    target: PackageTarget,
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
@@ -75,6 +87,7 @@ pub(crate) fn compile_tests(
         mode: Mode::Keep,
         files: Files::WithTests,
         trust: Trust::Checked,
+        target: Some(target),
         library,
     };
     compile_files(&Target::Program(path), &request, err)
@@ -117,6 +130,8 @@ pub(crate) struct Request<'library> {
     pub(crate) mode: Mode,
     pub(crate) files: Files,
     pub(crate) trust: Trust,
+    /// The target that a command was told to use, or uses (PKG-03).
+    pub(crate) target: Option<PackageTarget>,
     /// The standard library, which the compilations of one process share.
     pub(crate) library: &'library Library,
 }
@@ -148,6 +163,7 @@ pub(crate) fn compile_as(
         mode,
         files: Files::Program,
         trust: Trust::Checked,
+        target: None,
         library,
     };
     compile_files(&Target::Program(path), &request, err)
@@ -171,7 +187,8 @@ pub(crate) fn compile_fetched(
         mode,
         files: Files::Program,
         trust: Trust::Checked,
-        library: &Library::new(),
+        target: None,
+        library: &Library::for_few(),
     };
     compile_files(&target, &request, err)
 }
@@ -196,9 +213,7 @@ pub(crate) fn compile_files(
     };
     let mut packages = Vec::new();
     let mut places = Vec::new();
-    let trusted = found
-        .first()
-        .map_or_else(Vec::new, |first| first.trusted.clone());
+    let trusted = found.first().map(|first| first.trusted.clone());
     let only_for_tests = only_for_tests(&found);
     for (offers, package) in offers::all(&found).into_iter().zip(found) {
         let files = files_of(request.files, &packages);
@@ -206,21 +221,23 @@ pub(crate) fn compile_files(
             return Ok(None);
         };
         places.push(Place::of(&package));
+        // Only the program itself is for what a command was told to use.
+        let asked = request.target.filter(|_| packages.is_empty());
         packages.push(Package {
             name: package.name,
             line: package.version.as_ref().map(Version::line),
             dependencies: package.dependencies,
             layers: package.layers,
+            targets: package.targets.or_asked(asked),
             offers,
             sources,
         });
     }
     let is_empty = |package: &Package| package.sources.is_empty();
     if packages.first().is_none_or(is_empty) {
-        let root = root(target.folder());
-        writeln!(err, "{}: there are no `.ast` files here", root.display())?;
-        return Ok(None);
+        return no_files(target.folder(), err);
     }
+    let targets = packages.first().map(|package| package.targets.clone());
     let (compilation, read) = packed::compile(request.library, packages, &places);
     let sources = Sources {
         files: &compilation.files,
@@ -232,20 +249,26 @@ pub(crate) fn compile_files(
         version: places.first().and_then(|place| place.version.clone()),
         compilation,
         places,
-        trusted,
+        targets: targets.unwrap_or_default(),
+        trusted: trusted.unwrap_or_default(),
         only_for_tests,
         read,
     };
-    let problems = if request.mode == Mode::Leave || request.trust == Trust::Skipped {
-        Vec::new()
-    } else {
-        audit::problems(&compiled, request.files)
-    };
-    if compiled.compilation.program.is_some() && !problems.is_empty() {
-        reject_problems(target.folder(), problems, err)?;
-        return Ok(None);
+    let is_checked = request.mode != Mode::Leave && request.trust == Trust::Checked;
+    if is_checked && compiled.compilation.program.is_some() {
+        let problems = audit::problems(&compiled, request.files);
+        if !problems.is_empty() {
+            reject_problems(target.folder(), problems, err)?;
+            return Ok(None);
+        }
     }
     Ok(Some(compiled))
+}
+
+/// Reports that the package in `folder` has no code.
+fn no_files(folder: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
+    let folder = root(folder).display().to_string();
+    writeln!(err, "{folder}: there are no `.ast` files here").map(|()| None)
 }
 
 /// Writes the problems about `[trust]` as errors of the manifest at `path`.
@@ -437,16 +460,4 @@ fn module(file: &Path, root: &Path) -> String {
     let path = path.with_extension("");
     let parts = path.iter().map(|part| part.to_string_lossy());
     parts.collect::<Vec<_>>().join("/")
-}
-
-/// Reports that a program cannot start, because it is a library (PRG-01).
-pub(crate) fn no_main(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
-    let place = if disk::is_file(path) {
-        ""
-    } else {
-        " in `main.ast`"
-    };
-    let path = path.display();
-    writeln!(err, "{path}: a program needs a function `main`{place}")?;
-    Ok(ExitCode::FAILURE)
 }

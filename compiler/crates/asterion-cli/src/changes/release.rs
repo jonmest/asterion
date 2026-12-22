@@ -147,7 +147,7 @@ pub(crate) fn run(
     };
     // The tests print their results themselves.
     out.flush()?;
-    let code = test::run(path, &Library::new(), Replace::No, err)?;
+    let code = test::run(path, &Library::for_few(), Replace::No, err)?;
     if code != ExitCode::SUCCESS {
         writeln!(err, "a test failed, so nothing was published")?;
         return Ok(code);

@@ -4,7 +4,6 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
-use std::process::Output;
 
 use crate::files::conformance::same;
 
@@ -79,15 +78,11 @@ fn page_package(name: &str) -> PathBuf {
 
 // [PRG-18]
 #[test]
-fn the_files_of_a_page_are_the_same_on_both_targets() {
-    let javascript = same::run(&page_package("page_files_javascript"), &[]);
-    let native = same::run(&page_package("page_files_native"), &["--target", "native"]);
-    let printed = |output: &Output| String::from_utf8_lossy(&output.stdout).into_owned();
-    assert_eq!(printed(&native), printed(&javascript));
+fn the_files_of_a_page_have_their_types_and_hidden_ones_are_not_sent() {
+    let native = same::run(&page_package("page_files"), &["--target", "native"]);
     assert_eq!(native.status.code(), Some(0));
-    assert_eq!(javascript.status.code(), Some(0));
     assert_eq!(
-        printed(&javascript),
+        String::from_utf8_lossy(&native.stdout),
         "200 text/html; charset=utf-8 5 5 true\n\
          200 text/html; charset=utf-8 5 0 true\n\
          200 text/javascript; charset=utf-8 7 7 true\n\

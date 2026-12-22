@@ -1,11 +1,11 @@
 //! Clients of a server that send slowly or stop in the middle (PRG-18, PRG-19): they hold up
-//! nobody else, the same on both targets.
+//! nobody else.
 
 use std::io::Write;
 use std::time::Duration;
 
 use super::limits::{answer, ask, connect};
-use super::serving::{TARGETS, by_node, serving};
+use super::serving::{by_node, serving};
 
 /// How long an answer may take that nothing holds up.
 const SOON: Duration = Duration::from_secs(4);
@@ -30,20 +30,18 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
 
 // [PRG-18]
 #[test]
-fn a_body_that_comes_slowly_holds_up_no_other_request_on_both_targets() {
-    for target in TARGETS {
-        let server = serving("slow_body", target, ECHO);
-        let mut slow = connect(&server.port);
-        let head = b"POST /slow HTTP/1.1\r\nhost: a\r\ncontent-length: 5\r\n\r\nhe";
-        slow.write_all(head).unwrap();
-        let mut quick = connect(&server.port);
-        for path in ["/first", "/second"] {
-            ask(&mut quick, path);
-            assert!(answer(&mut quick, path, SOON), "{target}");
-        }
-        slow.write_all(b"llo").unwrap();
-        assert!(answer(&mut slow, "hello/slow", SOON), "{target}");
+fn a_body_that_comes_slowly_holds_up_no_other_request() {
+    let server = serving("slow_body", ECHO);
+    let mut slow = connect(&server.port);
+    let head = b"POST /slow HTTP/1.1\r\nhost: a\r\ncontent-length: 5\r\n\r\nhe";
+    slow.write_all(head).unwrap();
+    let mut quick = connect(&server.port);
+    for path in ["/first", "/second"] {
+        ask(&mut quick, path);
+        assert!(answer(&mut quick, path, SOON));
     }
+    slow.write_all(b"llo").unwrap();
+    assert!(answer(&mut slow, "hello/slow", SOON));
 }
 
 /// Opens two connections that take both places of a server, then ten that wait and are reset, and
@@ -96,29 +94,25 @@ const ask = (socket, path) =>
 
 // [PRG-18]
 #[test]
-fn a_connection_that_is_reset_while_it_waits_costs_no_place_on_both_targets() {
-    for target in TARGETS {
-        let server = serving("slow_resets", target, ECHO);
-        let printed = by_node(RESETS, &server.port);
-        assert_eq!(printed, "/a /b\n/c /d\n", "{target}");
-        assert_eq!(server.problems(), "", "{target}");
-    }
+fn a_connection_that_is_reset_while_it_waits_costs_no_place() {
+    let server = serving("slow_resets", ECHO);
+    let printed = by_node(RESETS, &server.port);
+    assert_eq!(printed, "/a /b\n/c /d\n");
+    assert_eq!(server.problems(), "");
 }
 
 // [PRG-18]
 #[test]
-fn a_connection_without_a_whole_head_is_closed_on_both_targets() {
-    for target in TARGETS {
-        let server = serving("slow_heads", target, ECHO);
-        let mut half = connect(&server.port);
-        half.write_all(b"GET /half HTTP/1.1\r\nhost:").unwrap();
-        let silent = connect(&server.port);
-        let mut waiting = connect(&server.port);
-        ask(&mut waiting, "/waiting");
-        assert!(!answer(&mut waiting, "/waiting", SOON), "{target}");
-        assert!(answer(&mut waiting, "/waiting", SOON), "{target}");
-        drop((half, silent));
-    }
+fn a_connection_without_a_whole_head_is_closed() {
+    let server = serving("slow_heads", ECHO);
+    let mut half = connect(&server.port);
+    half.write_all(b"GET /half HTTP/1.1\r\nhost:").unwrap();
+    let silent = connect(&server.port);
+    let mut waiting = connect(&server.port);
+    ask(&mut waiting, "/waiting");
+    assert!(!answer(&mut waiting, "/waiting", SOON));
+    assert!(answer(&mut waiting, "/waiting", SOON));
+    drop((half, silent));
 }
 
 /// A server over TLS with five places, which reads bodies whole or in parts as `PARTS` says, and
@@ -229,25 +223,19 @@ const head = (path, size) =>
 })();
 "#;
 
-/// Runs the clients that stop against a server on `target`.
-fn stops(target: &str, parts: &str) -> Vec<String> {
+/// Runs the clients that stop against a server.
+fn stops(parts: &str) -> Vec<String> {
     let name = format!("slow_stops_{parts}");
-    let server = serving(&name, target, &SIZES.replace("PARTS", parts));
+    let server = serving(&name, &SIZES.replace("PARTS", parts));
     let printed = by_node(&STOPS.replace("PARTS", parts), &server.port);
-    assert_eq!(printed, "closed closed closed 7 4 0\n", "{target}");
+    assert_eq!(printed, "closed closed closed 7 4 0\n");
     server.printed()
 }
 
 // [PRG-18]
 #[test]
-fn a_body_that_stops_loses_its_place_on_native() {
-    stops("native", "false");
-}
-
-// [PRG-18]
-#[test]
-fn a_body_that_stops_loses_its_place_on_javascript() {
-    stops("javascript", "false");
+fn a_body_that_stops_loses_its_place() {
+    stops("false");
 }
 
 /// The functions of a server in parts that ended: all, also those whose client stopped.
@@ -261,12 +249,6 @@ const ENDED: [&str; 5] = [
 
 // [PRG-19]
 #[test]
-fn a_body_in_parts_that_stops_ends_its_function_on_native() {
-    assert_eq!(stops("native", "true"), ENDED);
-}
-
-// [PRG-19]
-#[test]
-fn a_body_in_parts_that_stops_ends_its_function_on_javascript() {
-    assert_eq!(stops("javascript", "true"), ENDED);
+fn a_body_in_parts_that_stops_ends_its_function() {
+    assert_eq!(stops("true"), ENDED);
 }

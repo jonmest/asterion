@@ -1,4 +1,4 @@
-//! The real `Http` server on `node:http`, driven by a raw HTTP/1.1 client.
+//! The real `HttpServer`, driven by a raw HTTP/1.1 client.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -29,18 +29,6 @@ pub(super) fn run_folder(place: &Path) -> Output {
 
 pub(super) fn run(name: &str, source: &str) -> Output {
     run_folder(&write_program(name, source))
-}
-
-pub(super) fn build_folder(place: &Path) {
-    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", place.to_str().unwrap()])
-        .output()
-        .unwrap();
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
 }
 
 pub(super) fn run_within(place: &Path, limit: Time) -> Output {
@@ -107,7 +95,7 @@ impl Server {
         }
     }
 
-    /// The number of the `asterion` process, whose children run the program.
+    /// The number of the process of the program, which `asterion` became.
     pub(super) fn id(&self) -> u32 {
         self.child.id()
     }
@@ -210,18 +198,28 @@ impl Client {
         headers: &[(&str, &str)],
         body: &[u8],
     ) {
+        self.head(method, target, headers, body.len());
+        self.stream.write_all(body).unwrap();
+        self.stream.flush().unwrap();
+    }
+
+    /// Sends a request that says that it has a body of `length` bytes, and no body.
+    pub(super) fn head(
+        &mut self,
+        method: &str,
+        target: &str,
+        headers: &[(&str, &str)],
+        length: usize,
+    ) {
         let mut head = format!(
-            "{method} {target} HTTP/1.1\r\nHost: {}\r\nContent-Length: {}\r\n",
-            self.host,
-            body.len()
+            "{method} {target} HTTP/1.1\r\nHost: {}\r\nContent-Length: {length}\r\n",
+            self.host
         );
         for (name, value) in headers {
             writeln!(head, "{name}: {value}\r").unwrap();
         }
         head.push_str("\r\n");
         self.stream.write_all(head.as_bytes()).unwrap();
-        self.stream.write_all(body).unwrap();
-        self.stream.flush().unwrap();
     }
 
     fn fill(&mut self) {

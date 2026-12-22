@@ -13,6 +13,7 @@ use std::time::Duration as Time;
 
 use super::browser;
 use super::deadline::DEADLINE;
+use super::deadline::TARGETS;
 use crate::files::folder;
 
 #[derive(Clone, Debug)]
@@ -258,14 +259,17 @@ fn run_folder(place: &Path) -> Output {
         .unwrap()
 }
 
+/// Runs a program on both targets, which do the same.
 fn run(name: &str, source: &str) -> Output {
     let place = write_program(name, source);
-    run_folder(&place)
+    let (native, browser) = (run_folder(&place), build_and_run_node(&place));
+    assert_eq!(native, browser);
+    native
 }
 
 fn build_and_run_node(place: &Path) -> Output {
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", place.to_str().unwrap()])
+        .args(["build", "--target", "browser", place.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
@@ -279,9 +283,9 @@ fn build_and_run_node(place: &Path) -> Output {
         .unwrap()
 }
 
-fn run_within(place: &Path, limit: Time) -> Output {
+fn run_within(place: &Path, target: &str, limit: Time) -> Output {
     let mut running = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["run", place.to_str().unwrap()])
+        .args(["run", "--target", target, place.to_str().unwrap()])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -505,17 +509,18 @@ fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
 // [PRG-16], [EFF-36], [EFF-46], [PRG-05]
 #[test]
 fn timeout_cancels_a_request_and_closes_its_connection() {
-    let closed = Arc::new(AtomicBool::new(false));
-    let server_closed = Arc::clone(&closed);
-    let arrived = Arc::new(AtomicBool::new(false));
-    let server_arrived = Arc::clone(&arrived);
-    let server = Server::start(move |_| {
-        server_arrived.store(true, Ordering::SeqCst);
-        Reply::Never {
-            closed: Arc::clone(&server_closed),
-        }
-    });
-    let source = r#"import std/async with Async
+    for target in TARGETS {
+        let closed = Arc::new(AtomicBool::new(false));
+        let server_closed = Arc::clone(&closed);
+        let arrived = Arc::new(AtomicBool::new(false));
+        let server_arrived = Arc::clone(&arrived);
+        let server = Server::start(move |_| {
+            server_arrived.store(true, Ordering::SeqCst);
+            Reply::Never {
+                closed: Arc::clone(&server_closed),
+            }
+        });
+        let source = r#"import std/async with Async
 import std/clock with Clock, Duration
 import std/console with Console
 import std/http with Http, HttpError
@@ -527,37 +532,39 @@ fn main() -> Unit does Async, Clock, Console, Http, Fail[HttpError] {
   Console.print_line("${result == None} ${elapsed < 30000}")
 }
 "#
-    .replace("__BASE__", &server.base());
-    let place = write_program("system_http_timeout", &source);
-    let output = run_within(&place, DEADLINE);
-    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), "true true\n");
-    assert!(
-        arrived.load(Ordering::SeqCst),
-        "the request did not reach the server before the program ended"
-    );
-    assert!(
-        wait_until_closed(&closed, DEADLINE),
-        "the server did not see the connection close"
-    );
+        .replace("__BASE__", &server.base());
+        let place = write_program("system_http_timeout", &source);
+        let output = run_within(&place, target, DEADLINE);
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "true true\n");
+        assert!(
+            arrived.load(Ordering::SeqCst),
+            "the request did not reach the server before the program ended"
+        );
+        assert!(
+            wait_until_closed(&closed, DEADLINE),
+            "the server did not see the connection close"
+        );
+    }
 }
 
 // [PRG-16], [EFF-36], [EFF-46], [PRG-05]
 #[test]
 fn timeout_cancels_a_slow_read_and_runs_the_deferred_close() {
-    let closed = Arc::new(AtomicBool::new(false));
-    let server_closed = Arc::clone(&closed);
-    let arrived = Arc::new(AtomicBool::new(false));
-    let server_arrived = Arc::clone(&arrived);
-    let server = Server::start(move |_| {
-        server_arrived.store(true, Ordering::SeqCst);
-        Reply::Partial {
-            total: 1_048_576,
-            first: b"abcd".to_vec(),
-            closed: Arc::clone(&server_closed),
-        }
-    });
-    let source = r#"import std/async with Async
+    for target in TARGETS {
+        let closed = Arc::new(AtomicBool::new(false));
+        let server_closed = Arc::clone(&closed);
+        let arrived = Arc::new(AtomicBool::new(false));
+        let server_arrived = Arc::clone(&arrived);
+        let server = Server::start(move |_| {
+            server_arrived.store(true, Ordering::SeqCst);
+            Reply::Partial {
+                total: 1_048_576,
+                first: b"abcd".to_vec(),
+                closed: Arc::clone(&server_closed),
+            }
+        });
+        let source = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
 import std/http with Http, HttpError
@@ -573,19 +580,20 @@ fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
   Console.print_line("${result == None}")
 }
 "#
-    .replace("__BASE__", &server.base());
-    let place = write_program("system_http_timeout_read", &source);
-    let output = run_within(&place, DEADLINE);
-    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\n");
-    assert!(
-        arrived.load(Ordering::SeqCst),
-        "the request did not reach the server before the program ended"
-    );
-    assert!(
-        wait_until_closed(&closed, DEADLINE),
-        "the timeout did not stop the transfer"
-    );
+        .replace("__BASE__", &server.base());
+        let place = write_program("system_http_timeout_read", &source);
+        let output = run_within(&place, target, DEADLINE);
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\n");
+        assert!(
+            arrived.load(Ordering::SeqCst),
+            "the request did not reach the server before the program ended"
+        );
+        assert!(
+            wait_until_closed(&closed, DEADLINE),
+            "the timeout did not stop the transfer"
+        );
+    }
 }
 
 // [PRG-16]
@@ -635,7 +643,7 @@ fn main() -> Unit does Console, Http {
 "#;
     let place = write_program("system_http_no_fetch", no_fetch);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", place.to_str().unwrap()])
+        .args(["build", "--target", "browser", place.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
@@ -703,9 +711,11 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
 "#
     .replace("__BASE__", &second.base());
     let place = write_program("system_http_stream_left_open", &open_source);
-    let open_output = run_within(&place, DEADLINE);
-    assert_eq!(String::from_utf8(open_output.stderr).unwrap(), "");
-    assert_eq!(String::from_utf8(open_output.stdout).unwrap(), "200 true\n");
+    for target in TARGETS {
+        let output = run_within(&place, target, DEADLINE);
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "200 true\n");
+    }
 }
 
 // [PRG-16], [EFF-26]
@@ -734,7 +744,7 @@ fn main() -> Unit does Console {
 "#;
     let place = write_program("system_http_plain_handler", plain);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", place.to_str().unwrap()])
+        .args(["build", "--target", "browser", place.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
@@ -776,7 +786,12 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
 "#;
     let waiting_place = write_program("system_http_waiting_handler", waiting);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", waiting_place.to_str().unwrap()])
+        .args([
+            "build",
+            "--target",
+            "browser",
+            waiting_place.to_str().unwrap(),
+        ])
         .output()
         .unwrap();
     assert!(
@@ -802,7 +817,7 @@ fn main() -> Unit does Console {
 "#;
     let place = write_program("system_http_unused", source);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", place.to_str().unwrap()])
+        .args(["build", "--target", "browser", place.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
@@ -820,7 +835,7 @@ fn build_with_page(name: &str, source: &str, page: &str) -> PathBuf {
     let place = write_program(name, source);
     fs::write(place.join("src/native.js"), page).unwrap();
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", place.to_str().unwrap()])
+        .args(["build", "--target", "browser", place.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
@@ -866,7 +881,7 @@ fn main() -> Unit does Async, Console, Http, IO {
     .replace("__BASE__", &server.base());
     let page = "export const later = (ms, f) => { setTimeout(f, ms); };\n";
     let place = build_with_page("system_http_late_panic", &source, page);
-    let ran = run_within(&place, DEADLINE);
+    let ran = run_within(&place, "browser", DEADLINE);
     assert_eq!(ran.status.code(), Some(101));
     assert_eq!(String::from_utf8(ran.stdout).unwrap(), "buffered:");
     assert_eq!(
@@ -898,7 +913,7 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
     .replace("__BASE__", &server.base());
     let place = write_program("system_http_browser", &source);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", place.to_str().unwrap()])
+        .args(["build", "--target", "browser", place.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(built.status.success());

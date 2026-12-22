@@ -126,7 +126,7 @@ pub(crate) fn warn(path: &Path, apis: &Apis, err: &mut impl Write) -> io::Result
 
 /// The APIs of the package at `path`. `None` if it has errors, which are then shown.
 fn apis_of(path: &Path, err: &mut impl Write) -> io::Result<Option<Apis>> {
-    let Some(compiled) = program::compile(path, &Library::new(), err)? else {
+    let Some(compiled) = program::compile(path, None, &Library::for_few(), err)? else {
         return Ok(None);
     };
     let compilation = compiled.compilation;

@@ -1,4 +1,5 @@
-//! The notes page in a real browser: `notes_page.mjs` drives it in headless Chrome. Chrome is the
+//! The notes page in a real browser, with its service, a native program: `notes_page.mjs` drives it
+//! in headless Chrome. Chrome is the
 //! one tool of the tests that may be missing. Without it the test passes, and says so in one line
 //! in `target/tmp/browser-test.txt`, which `just test` prints at its end, so that a test that did
 //! not run never looks like one that passed.
@@ -51,7 +52,7 @@ pub(crate) fn copy(from: &Path, to: &Path) {
     }
 }
 
-pub(super) fn build(folder: &Path) {
+fn build(folder: &Path) {
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .args(["build", folder.to_str().unwrap()])
         .output()
@@ -87,7 +88,7 @@ fn the_notes_page_works_in_a_browser() {
     let ran = Command::new("node")
         .arg(script)
         .env("CHROME", &chrome)
-        .env("SERVICE", place.join("notes_api/dist/main.js"))
+        .env("SERVICE", place.join("notes_api/dist/notes_api"))
         .env("PAGE", place.join("notes_components"))
         .env("WORK", &work)
         .output()

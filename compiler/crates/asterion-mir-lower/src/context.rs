@@ -36,6 +36,9 @@ pub(crate) struct Context<'core> {
     globals: UnorderedMap<ItemId, GlobalId>,
     /// Text that is already a static object.
     texts: UnorderedMap<String, StaticId>,
+    /// The functions and implementations whose row variables have keys, in the order of their first
+    /// one.
+    marked: Vec<ItemId>,
     /// The type parameters that each function gets the text of.
     pub(crate) type_texts: Texts,
     /// The static objects of evidence that is known before the program runs, once they are made.
@@ -76,6 +79,7 @@ impl<'core> Context<'core> {
             implementations: UnorderedMap::default(),
             globals: UnorderedMap::default(),
             texts: UnorderedMap::default(),
+            marked: Vec::new(),
             type_texts: Texts::new(core),
             evidence: Vec::new(),
             members: UnorderedMap::default(),
@@ -227,6 +231,17 @@ impl<'core> Context<'core> {
         let id = self.add_static(Static::Text(text.to_owned()))?;
         self.texts.insert(text.to_owned(), id);
         Ok(id)
+    }
+
+    /// The key of the row variable `parameter` of a function or an implementation. The number in it
+    /// says how many others had one before, so that it depends on nothing but the program.
+    pub(crate) fn mark(&mut self, of: ItemId, parameter: &str) -> Lowered<StaticId> {
+        let known = self.marked.iter().position(|item| *item == of);
+        let number = known.unwrap_or_else(|| {
+            self.marked.push(of);
+            self.marked.len() - 1
+        });
+        self.text(&format!("&{number}.{parameter}"))
     }
 
     /// The static object of a variant without fields.

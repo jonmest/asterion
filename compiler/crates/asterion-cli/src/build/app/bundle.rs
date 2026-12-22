@@ -4,45 +4,41 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asterion_codegen_native::Machine;
 use asterion_compile::Library;
 
 use crate::build::app::{self, App};
 use crate::build::record::File;
-use crate::build::target::Target;
+use crate::build::target::{self, Target};
 use crate::build::{self, native, record};
 use crate::disk::{self, Use};
 use crate::packages::manifest;
+use crate::packages::search::targets::Purpose;
 use crate::text;
 
-/// What the service of an app is compiled to where nothing else is asked for: an executable for this
-/// machine if `asterion` can build one here.
-pub(crate) fn usual_target() -> Target {
-    match Machine::here() {
-        Some(machine) if native::is_available(machine) => Target::Native(machine),
-        _ => Target::JavaScript,
-    }
-}
-
-/// Builds the service of `app` in its own package. Gives what runs it: the executable, or the
-/// JavaScript for Node. `None` after its problems were shown.
+/// Builds the service of `app` in its own package, for the machine of `asked` or for this one. Gives
+/// the executable. `None` after its problems were shown.
 pub(crate) fn service(
     app: &App,
-    target: Target,
+    asked: Option<Target>,
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<PathBuf>> {
-    match target {
-        Target::Native(machine) => native::built(&app.service, machine, library, err),
-        Target::JavaScript => {
-            let is_built = build::run(&app.service, library, err)? == ExitCode::SUCCESS;
-            Ok(is_built.then(|| app.service.join("dist/main.js")))
+    match target::chosen(&app.service, asked, Purpose::Program, err)? {
+        Some(Target::Native(machine)) => native::built(&app.service, machine, library, err),
+        Some(Target::Browser) => {
+            writeln!(
+                err,
+                "{}: the service of an app is a native program",
+                app.service.display()
+            )?;
+            Ok(None)
         }
+        None => Ok(None),
     }
 }
 
-/// Builds the app in the folder `path`, with its service for `target`, or for the
-/// usual one. `None` if there is no app there.
+/// Builds the app in the folder `path`, with its service for the machine of `target`, or for this
+/// one. `None` if there is no app there.
 pub(crate) fn build_at(
     path: &Path,
     target: Option<Target>,
@@ -50,10 +46,7 @@ pub(crate) fn build_at(
 ) -> io::Result<Option<ExitCode>> {
     match app::at(path) {
         Ok(None) => Ok(None),
-        Ok(Some(app)) => {
-            let target = target.unwrap_or_else(usual_target);
-            build(&app, target, &Library::new(), err).map(Some)
-        }
+        Ok(Some(app)) => build(&app, target, &Library::for_few(), err).map(Some),
         Err(error) => {
             writeln!(err, "{error}")?;
             Ok(Some(ExitCode::FAILURE))
@@ -64,7 +57,7 @@ pub(crate) fn build_at(
 /// Builds `app`, and writes the folder `dist` of its workspace.
 fn build(
     app: &App,
-    target: Target,
+    target: Option<Target>,
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
@@ -90,25 +83,12 @@ fn build(
     if disk::is_folder(&service) {
         disk::remove_folder(&service)?;
     }
-    let start = match target {
-        Target::Native(_) => {
-            disk::write_inside(&to, &name, &disk::read(&made)?, Use::Running)?;
-            format!("./{name}")
-        }
-        Target::JavaScript => {
-            if disk::is_file(&service) {
-                disk::remove(&service)?;
-            }
-            let files = build_files(&app.service.join("dist"), Files::Node)?;
-            copy(&files, &service)?;
-            format!("node {name}/main.js")
-        }
-    };
+    disk::write_inside(&to, &name, &disk::read(&made)?, Use::Running)?;
     writeln!(err, "wrote {}", service.display())?;
     writeln!(err, "wrote {}", page.display())?;
     writeln!(
         err,
-        "start it in {} with {}=127.0.0.1:8080 {}=page {start}",
+        "start it in {} with {}=127.0.0.1:8080 {}=page ./{name}",
         to.display(),
         app.address,
         app.files
@@ -146,7 +126,7 @@ pub(crate) struct Page {
 /// The files of the page of `app`, which was built.
 pub(crate) fn page(app: &App) -> io::Result<Page> {
     let mut files = Vec::new();
-    for file in build_files(&app.page.join("dist"), Files::Browser)? {
+    for file in build_files(&app.page.join("dist"))? {
         files.push(File {
             name: format!("dist/{}", file.name),
             content: file.content,
@@ -172,30 +152,15 @@ pub(crate) fn page(app: &App) -> io::Result<Page> {
     })
 }
 
-/// Who loads the files of a build.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Files {
-    Browser,
-    /// With `package.json`, which tells Node that they are modules, and without the page that a
-    /// build adds.
-    Node,
-}
-
 /// The files that the build in `from` wrote.
-fn build_files(from: &Path, files: Files) -> io::Result<Vec<File>> {
+fn build_files(from: &Path) -> io::Result<Vec<File>> {
     let written = disk::read(&from.join(record::FILE))?;
-    let other = match files {
-        Files::Browser => "package.json",
-        Files::Node => "index.html",
-    };
     let mut found = Vec::new();
     for file in record::files_of(&String::from_utf8_lossy(&written)) {
-        if file.name != other {
-            found.push(File {
-                content: disk::read(&from.join(&file.name))?,
-                name: file.name,
-            });
-        }
+        found.push(File {
+            content: disk::read(&from.join(&file.name))?,
+            name: file.name,
+        });
     }
     Ok(found)
 }

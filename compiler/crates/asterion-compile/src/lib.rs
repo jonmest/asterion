@@ -8,7 +8,7 @@ mod code;
 mod code_view;
 mod compilation;
 mod files;
-mod library_files;
+mod library;
 mod project;
 mod start;
 mod surface;
@@ -18,16 +18,16 @@ mod warnings;
 pub use asterion_check::{Checked, Ty};
 pub use asterion_core::{Entry, Program, Reach, ReachedFrom};
 pub use asterion_resolve::{Argument, BinaryOperator, Body, Expr, ExprId, Literal, Offer};
-pub use asterion_resolve::{Layer, LayerForeign};
+pub use asterion_resolve::{Layer, LayerForeign, PackageTarget, PackageTargets};
 pub use asterion_syntax;
 pub use asterion_syntax::is_keyword;
 pub use code::text::packed::{PackedError, ReadPacked};
 pub use code_view::Code;
 pub use compilation::{
-    Compilation, Library, analyze, analyze_with, compile, compile_packages, compile_with,
+    Compilation, analyze, analyze_with, compile, compile_packages, compile_with,
 };
 pub use files::{Dependency, Origin, Package, Source, Used};
-pub use library_files::library;
+pub use library::{Library, library};
 pub use project::{
     Candidate, CandidateKind, Index, Inlay, InlayKind, Outline, OutlineKind, Referred, RenameEdit,
     RenameKind, RenamePlan, RenameProblem, RenameTarget, Spot,

@@ -1,7 +1,7 @@
 //! The files of a program, and what can be found out about each one alone.
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
-use asterion_resolve::{Declaration, ItemTree, Layer, Offer, PackageId, SourceMap};
+use asterion_resolve::{Declaration, ItemTree, Layer, Offer, PackageId, PackageTargets, SourceMap};
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextRange, TextSize};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
@@ -40,6 +40,8 @@ pub struct Package {
     pub dependencies: Vec<Dependency>,
     /// The layers that its modules belong to (PKG-09).
     pub layers: Vec<Layer>,
+    /// What it is compiled for (PKG-03).
+    pub targets: PackageTargets,
     /// The other packages of the program that it does not depend on, and how it would list them.
     pub offers: Vec<Offer>,
     /// Its files.
@@ -94,13 +96,24 @@ impl File {
         symbols: &SymbolTable,
         diagnostics: &mut Diagnostics,
     ) -> Result<Self, ErrorReported> {
+        let file = files.add(source.path.clone(), source.text.clone());
+        Self::parse_added(source, package, file, symbols, diagnostics)
+    }
+
+    /// Parses a file that has its number already.
+    pub(crate) fn parse_added(
+        source: Source,
+        package: PackageId,
+        file: FileId,
+        symbols: &SymbolTable,
+        diagnostics: &mut Diagnostics,
+    ) -> Result<Self, ErrorReported> {
         let origin = source.origin;
         let shown = shown_path(&source.path, &source.module, origin);
         let parsed = asterion_syntax::parse(&source.text);
         let ends = source.text.match_indices('\n');
         let lines = ends.filter_map(|(at, _)| TextSize::try_from(at + 1).ok());
         let lines = lines.collect();
-        let file = files.add(source.path, source.text);
         let mut syntax_error = None;
         for error in parsed.errors() {
             syntax_error = Some(diagnostics.error(error.report(file)));

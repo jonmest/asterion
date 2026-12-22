@@ -1,11 +1,11 @@
-//! Certificates of clients (PRG-16, PRG-18): servers of each target that ask for one, and clients
-//! of each target that present one, none, or one that is not accepted.
+//! Certificates of clients (PRG-16, PRG-18): servers that ask for one, and clients that present
+//! one, none, or one that is not accepted.
 
 use std::process::Command;
 
 use crate::files::conformance::{same, tls};
 
-use super::serving::{TARGETS, by_node, serving};
+use super::serving::{by_node, serving};
 
 /// A server that asks for certificates as `CLIENTS` says, and answers with the name of the client.
 const SERVER: &str = r#"import std/async with Async
@@ -95,23 +95,21 @@ fn main() -> Unit does Async, Console, Http, HttpsClient {
 
 // [PRG-16], [PRG-18]
 #[test]
-fn a_server_knows_its_clients_by_their_certificates_on_both_targets() {
+fn a_server_knows_its_clients_by_their_certificates() {
     let certificates = tls::certificates();
     let certificates = certificates.to_str().unwrap();
-    for target in TARGETS {
-        let optional = SERVER.replace("CLIENTS", "Optional");
-        let optional = serving("clients_optional", target, &optional);
-        let required = SERVER.replace("CLIENTS", "Required");
-        let required = serving("clients_required", target, &required);
-        let source = CLIENT
-            .replace("OPTIONAL", &optional.port)
-            .replace("REQUIRED", &required.port)
-            .replace("CERTS", certificates);
-        let (javascript, native) = tls::run_both(&format!("clients_of_{target}"), &source);
-        for ran in [javascript, native] {
-            assert_eq!(
-                String::from_utf8_lossy(&ran.stdout),
-                "None\n\
+    let optional = SERVER.replace("CLIENTS", "Optional");
+    let optional = serving("clients_optional", &optional);
+    let required = SERVER.replace("CLIENTS", "Required");
+    let required = serving("clients_required", &required);
+    let source = CLIENT
+        .replace("OPTIONAL", &optional.port)
+        .replace("REQUIRED", &required.port)
+        .replace("CERTS", certificates);
+    let ran = tls::run_natively("clients_of_servers", &source);
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "None\n\
                  Some(\"Ada L\u{f6}velace\")\n\
                  None\n\
                  None\n\
@@ -122,11 +120,9 @@ fn a_server_knows_its_clients_by_their_certificates_on_both_targets() {
                  true\n\
                  Some(\"Ada L\u{f6}velace\")\n\
                  true\n",
-                "a server on {target}\n{}",
-                String::from_utf8_lossy(&ran.stderr)
-            );
-        }
-    }
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
 }
 
 /// Own handlers give a request function the name of a client, and see the certificate of one.
@@ -225,12 +221,10 @@ const patiently = async (name) => {
 
 // [PRG-18]
 #[test]
-fn a_client_without_exactly_one_clear_name_has_none_on_both_targets() {
+fn a_client_without_exactly_one_clear_name_has_none() {
     let source = SERVER
         .replace("clients.pem", "odd_clients.pem")
         .replace("CLIENTS", "Required");
-    for target in TARGETS {
-        let server = serving("clients_odd", target, &source);
-        assert_eq!(by_node(ODD, &server.port), "None None\n", "{target}");
-    }
+    let server = serving("clients_odd", &source);
+    assert_eq!(by_node(ODD, &server.port), "None None\n");
 }
