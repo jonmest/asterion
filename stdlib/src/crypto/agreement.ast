@@ -1,0 +1,62 @@
+//! Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF),
+//! with the keys of `std/crypto/keys`.
+
+import std/crypto/digest with Hash
+import std/crypto/keys with PrivateKey, PublicKey
+
+extern "intrinsic" {
+  fn crypto_agree(
+    kind: local String,
+    private: local Array[u8],
+    public: local Array[u8],
+  ) -> Option[Array[u8]] does ()
+  fn crypto_hkdf(
+    algorithm: local String,
+    secret: local Array[u8],
+    salt: local Array[u8],
+    info: local Array[u8],
+    length: usize,
+  ) -> Option[Array[u8]] does ()
+}
+
+/// The secret that both sides get, each from its own private key and the public key of the other
+/// one: 32 bytes for `X25519` and `P256`, 48 for `P384`. `None` if the keys are not of the same one
+/// of these kinds, or if `public` is not a point of the curve. The bytes are not random enough to
+/// be a key, so they go through `hkdf` first.
+pub fn shared_secret(private: local PrivateKey, public: local PublicKey) -> Option[Array[u8]] {
+  let kind = keys.private_kind(private)
+  if kind != keys.public_kind(public) { return None }
+  let name = match kind {
+    X25519 => "x25519"
+    P256 => "p256"
+    P384 => "p384"
+    Ed25519 | Rsa => return None
+  }
+  crypto_agree(name, keys.private_to_bytes(private), keys.public_to_bytes(public))
+}
+
+/// `length` bytes made of a secret with HKDF (RFC 5869): others for another `info`, which says what
+/// they are for, and for another `salt`, which can be empty. `None` for no bytes, for more than 255 times those of the digest, and for `Sha1`.
+/// It is fast, so the secret cannot be a password, which `std/crypto/password` has `key` for.
+pub fn hkdf(
+  hash: Hash,
+  secret: local Array[u8],
+  salt: local Array[u8],
+  info: local Array[u8],
+  length: usize,
+) -> Option[Array[u8]] {
+  crypto_hkdf(digest.name(hash), secret, salt, info, length)
+}
+
+/// A key of `length` bytes for both sides: `shared_secret` and `hkdf` with SHA-256 in one step.
+pub fn agreed_key(
+  private: local PrivateKey,
+  public: local PublicKey,
+  info: local String = "",
+  length: usize = 32,
+) -> Option[Array[u8]] {
+  match shared_secret(private, public) {
+    Some(secret) => hkdf(Sha256, secret, [], info.to_bytes(), length)
+    None => None
+  }
+}

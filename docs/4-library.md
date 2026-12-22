@@ -748,6 +748,36 @@ fn open(
 ) -> Option[Array[u8]]
 ```
 
+## `std/crypto/agreement`
+Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF), with the keys of `std/crypto/keys`.
+
+```ml
+/// The secret that both sides get, each from its own private key and the public key of the other
+/// one: 32 bytes for `X25519` and `P256`, 48 for `P384`. `None` if the keys are not of the same one
+/// of these kinds, or if `public` is not a point of the curve. The bytes are not random enough to
+/// be a key, so they go through `hkdf` first.
+fn shared_secret(private: local PrivateKey, public: local PublicKey) -> Option[Array[u8]]
+
+/// `length` bytes made of a secret with HKDF (RFC 5869): others for another `info`, which says what
+/// they are for, and for another `salt`, which can be empty. `None` for no bytes, for more than 255 times those of the digest, and for `Sha1`.
+/// It is fast, so the secret cannot be a password, which `std/crypto/password` has `key` for.
+fn hkdf(
+  hash: Hash,
+  secret: local Array[u8],
+  salt: local Array[u8],
+  info: local Array[u8],
+  length: usize,
+) -> Option[Array[u8]]
+
+/// A key of `length` bytes for both sides: `shared_secret` and `hkdf` with SHA-256 in one step.
+fn agreed_key(
+  private: local PrivateKey,
+  public: local PublicKey,
+  info: local String = "",
+  length: usize = 32,
+) -> Option[Array[u8]]
+```
+
 ## `std/crypto/digest`
 Digests of bytes with an algorithm that the program chooses, and the same with a secret key (HMAC), at once or in parts.
 
