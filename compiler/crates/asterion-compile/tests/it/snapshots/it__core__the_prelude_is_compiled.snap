@@ -5612,7 +5612,7 @@ fn replace_at(#0 place: String, #1 text: String, #2 part: String, #3 new: String
 }
 fn checked_replace(#0 text: String, #1 part: String, #2 new: String) match is_empty(#1) {
   true => Option[String].None { }
-  false => Option[String].Some { _0: text_replace(#0, #1, #2) }
+  false => text_replace_checked(#0, #1, #2)
 }
 fn join(#0 separator: String, #1 parts: Array[String]) text_join(#0, #1)
 fn repeat(#0 text: String, #1 count: usize) text_repeat(#0, #1)
@@ -5632,47 +5632,9 @@ fn take(#0 text: String, #1 count: usize) text_take(#0, #1)
 fn skip(#0 text: String, #1 count: usize) text_skip(#0, #1)
 fn pad_start(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_start(#0, #1, #2)
 fn pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end(#0, #1, #2)
-fn longest() 268435456usize
-fn checked_repeat(#0 text: String, #1 count: usize) {
-  let #2 size: usize = byte_len(#0)
-  match match usize.equal(#2, 0usize) {
-    true => true
-    false => usize.less_or_equal(#1, usize.divide(longest(), #2))
-  } {
-    true => Option[String].Some { _0: text_repeat(#0, #1) }
-    false => Option[String].None { }
-  }
-}
-fn checked_pad_start(#0 text: String, #1 count: usize, #2 fill: Char) match usize.greater(padded_size(#0, #1, #2), longest()) {
-  true => Option[String].None { }
-  false => Option[String].Some { _0: text_pad_start(#0, #1, #2) }
-}
-fn checked_pad_end(#0 text: String, #1 count: usize, #2 fill: Char) match usize.greater(padded_size(#0, #1, #2), longest()) {
-  true => Option[String].None { }
-  false => Option[String].Some { _0: text_pad_end(#0, #1, #2) }
-}
-fn padded_size(#0 text: String, #1 count: usize, #2 fill: Char) {
-  let #3 present: usize = char_count(#0)
-  let #4 missing: usize = match usize.greater(#1, #3) {
-    true => usize.subtract(#1, #3)
-    false => 0usize
-  }
-  match usize.greater(#4, longest()) {
-    true => return usize.add(longest(), 1usize)
-    false => ()
-  }
-  let #5 width: usize = match u32.less(code(#2), 128u32) {
-    true => 1usize
-    false => match u32.less(code(#2), 2048u32) {
-      true => 2usize
-      false => match u32.less(code(#2), 65536u32) {
-        true => 3usize
-        false => 4usize
-      }
-    }
-  }
-  usize.add(byte_len(#0), usize.multiply(#4, #5))
-}
+fn checked_repeat(#0 text: String, #1 count: usize) text_repeat_checked(#0, #1)
+fn checked_pad_start(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_start_checked(#0, #1, #2)
+fn checked_pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end_checked(#0, #1, #2)
 fn assert_panics[T, E](#0 body: fn() -> T does E) does E match catch_panic(#0) {
   Some{_0: #1 message: String} => #1
   None{} => panic("the function did not panic")
