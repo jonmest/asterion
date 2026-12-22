@@ -68,3 +68,13 @@ pub(crate) fn set_permissions(path: &Path, mode: u32) {
 pub(crate) fn can_be_listed(path: &Path) -> bool {
     fs::read_dir(path).is_ok()
 }
+
+/// The names of what is in a folder, each with whether it is a folder.
+pub(crate) fn entries(path: &Path) -> Vec<(String, bool)> {
+    let entries = fs::read_dir(path).unwrap().map(|entry| {
+        let entry = entry.unwrap();
+        let is_folder = entry.file_type().unwrap().is_dir();
+        (entry.file_name().into_string().unwrap(), is_folder)
+    });
+    entries.collect()
+}
