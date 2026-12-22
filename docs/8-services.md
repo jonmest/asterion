@@ -439,6 +439,9 @@ openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
 
 Put it into the environment, and never into the code. The program reads it at its start:
 
+<!-- with
+fn _read() -> Key does Env, Fail[String] { key() }
+-->
 ```ml
 import std/crypto with Key
 import std/env with Env
@@ -593,6 +596,9 @@ In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund ite
 
 `std/metrics` counts and measures for Prometheus, and `Metrics.page()` is the answer to it:
 
+<!-- with
+fn _answered(request: Request) -> Response does Metrics { answer(request) }
+-->
 ```ml
 import std/http with Request, Response
 import std/metrics with Counter, Metrics

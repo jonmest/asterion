@@ -77,6 +77,9 @@ The block is still a function: its last line is its value, and `return` cannot l
 
 At the top of a file, `let` makes a value for the whole file. Its type is written, except for a plain number or text. It cannot do anything outside of the program:
 
+<!-- with
+test "three more have room" { assert(has_room(3)) }
+-->
 ```ml
 let most: usize = 10
 let names: Array[String] = ["Ada", "Ben"]
