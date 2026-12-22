@@ -13151,6 +13151,304 @@ fn check_applied(#0 migration: Option[Migration], #1 name: String, #2 statements
   }
   _ => perform Fail[DatabaseError].raise(DatabaseError.BadMigration { name: #1, problem: "was applied, but is not at the same place in the list" })
 }
+fn impl Eq for Command.eq(#0 self: Command, #1 other: Command) match match match String.equal(#0.program, #1.program) {
+  true => impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.arguments, #1.arguments)
+  false => false
+} {
+  true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.folder, #1.folder) {
+    true => impl Eq for Variables.eq(#0.variables, #1.variables)
+    false => false
+  }
+  false => false
+} {
+  true => match match impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.input, #1.input) {
+    true => impl Eq for Destination.eq(#0.output, #1.output)
+    false => false
+  } {
+    true => match impl Eq for Destination.eq(#0.errors, #1.errors) {
+      true => match usize.equal(#0.most, #1.most) {
+        true => impl Eq for Option[T].eq[Duration] by {impl Eq for Duration}(#0.within, #1.within)
+        false => false
+      }
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Eq for Variables.eq(#0 self: Variables, #1 other: Variables) match #0 {
+  Added{_0: #2 left_0: Array[(String, String)]} => match #1 {
+    Added{_0: #3 right_0: Array[(String, String)]} => impl Eq for Array[T].eq[(String, String)] by {impl Eq for (A,B)[String, String] by {impl Eq for String, impl Eq for String}}(#2, #3)
+    _ => false
+  }
+  Only{_0: #4 left_0: Array[(String, String)]} => match #1 {
+    Only{_0: #5 right_0: Array[(String, String)]} => impl Eq for Array[T].eq[(String, String)] by {impl Eq for (A,B)[String, String] by {impl Eq for String, impl Eq for String}}(#4, #5)
+    _ => false
+  }
+}
+fn impl Eq for Destination.eq(#0 self: Destination, #1 other: Destination) match #0 {
+  Kept{} => match #1 {
+    Kept{} => true
+    _ => false
+  }
+  Shown{} => match #1 {
+    Shown{} => true
+    _ => false
+  }
+  Dropped{} => match #1 {
+    Dropped{} => true
+    _ => false
+  }
+}
+fn impl Debug for Destination.debug(#0 self: Destination) match #0 {
+  Kept{} => join("Kept")
+  Shown{} => join("Shown")
+  Dropped{} => join("Dropped")
+}
+fn impl Eq for Exit.eq(#0 self: Exit, #1 other: Exit) match #0 {
+  Code{_0: #2 left_0: i32} => match #1 {
+    Code{_0: #3 right_0: i32} => i32.equal(#2, #3)
+    _ => false
+  }
+  Signal{_0: #4 left_0: i32} => match #1 {
+    Signal{_0: #5 right_0: i32} => i32.equal(#4, #5)
+    _ => false
+  }
+}
+fn impl Debug for Exit.debug(#0 self: Exit) match #0 {
+  Code{_0: #1 part_0: i32} => join("Code(", impl Debug for i32.debug(#1), ")")
+  Signal{_0: #2 part_0: i32} => join("Signal(", impl Debug for i32.debug(#2), ")")
+}
+fn impl Eq for Finished.eq(#0 self: Finished, #1 other: Finished) match impl Eq for Exit.eq(#0.exit, #1.exit) {
+  true => match impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.output, #1.output) {
+    true => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.errors, #1.errors)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Finished.debug(#0 self: Finished) join("Finished { exit: ", impl Debug for Exit.debug(#0.exit), ", output: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.output), ", errors: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.errors), " }")
+fn impl Eq for Source.eq(#0 self: Source, #1 other: Source) match #0 {
+  Output{} => match #1 {
+    Output{} => true
+    _ => false
+  }
+  Errors{} => match #1 {
+    Errors{} => true
+    _ => false
+  }
+}
+fn impl Debug for Source.debug(#0 self: Source) match #0 {
+  Output{} => join("Output")
+  Errors{} => join("Errors")
+}
+fn process(#0 number: i32) Process { number: #0, held: Held { number: #0 } }
+fn number(#0 process: Process) #0.number
+fn impl Eq for ProcessError.eq(#0 self: ProcessError, #1 other: ProcessError) match String.equal(#0.program, #1.program) {
+  true => impl Eq for ProcessProblem.eq(#0.problem, #1.problem)
+  false => false
+}
+fn impl Debug for ProcessError.debug(#0 self: ProcessError) join("ProcessError { program: ", impl Debug for String.debug(#0.program), ", problem: ", impl Debug for ProcessProblem.debug(#0.problem), " }")
+fn impl Eq for ProcessProblem.eq(#0 self: ProcessProblem, #1 other: ProcessProblem) match #0 {
+  NotFound{} => match #1 {
+    NotFound{} => true
+    _ => false
+  }
+  NotAllowed{} => match #1 {
+    NotAllowed{} => true
+    _ => false
+  }
+  NoFolder{_0: #2 left_0: String} => match #1 {
+    NoFolder{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+  Failed{exit: #4 left_exit: Exit, errors: #5 left_errors: String} => match #1 {
+    Failed{exit: #6 right_exit: Exit, errors: #7 right_errors: String} => match impl Eq for Exit.eq(#4, #6) {
+      true => String.equal(#5, #7)
+      false => false
+    }
+    _ => false
+  }
+  TooMuchOutput{_0: #8 left_0: usize} => match #1 {
+    TooMuchOutput{_0: #9 right_0: usize} => usize.equal(#8, #9)
+    _ => false
+  }
+  TookTooLong{_0: #10 left_0: Duration} => match #1 {
+    TookTooLong{_0: #11 right_0: Duration} => eq[Duration] by {impl Eq for Duration}(#10, #11)
+    _ => false
+  }
+  InputEnded{} => match #1 {
+    InputEnded{} => true
+    _ => false
+  }
+  NotText{} => match #1 {
+    NotText{} => true
+    _ => false
+  }
+  Other{_0: #12 left_0: String} => match #1 {
+    Other{_0: #13 right_0: String} => String.equal(#12, #13)
+    _ => false
+  }
+}
+fn impl Debug for ProcessProblem.debug(#0 self: ProcessProblem) match #0 {
+  NotFound{} => join("NotFound")
+  NotAllowed{} => join("NotAllowed")
+  NoFolder{_0: #1 part_0: String} => join("NoFolder(", impl Debug for String.debug(#1), ")")
+  Failed{exit: #2 part_exit: Exit, errors: #3 part_errors: String} => join("Failed { exit: ", impl Debug for Exit.debug(#2), ", errors: ", impl Debug for String.debug(#3), " }")
+  TooMuchOutput{_0: #4 part_0: usize} => join("TooMuchOutput(", impl Debug for usize.debug(#4), ")")
+  TookTooLong{_0: #5 part_0: Duration} => join("TookTooLong(", impl Debug for Duration.debug(#5), ")")
+  InputEnded{} => join("InputEnded")
+  NotText{} => join("NotText")
+  Other{_0: #6 part_0: String} => join("Other(", impl Debug for String.debug(#6), ")")
+}
+fn impl Display for Exit.display(#0 self: Exit) match #0 {
+  Code{_0: #1 code: i32} => join("ended with the exit code ", i32.text(#1))
+  Signal{_0: 2i32} => "was ended by the signal SIGINT"
+  Signal{_0: 6i32} => "was ended by the signal SIGABRT"
+  Signal{_0: 9i32} => "was ended by the signal SIGKILL"
+  Signal{_0: 11i32} => "was ended by the signal SIGSEGV"
+  Signal{_0: 13i32} => "was ended by the signal SIGPIPE"
+  Signal{_0: 15i32} => "was ended by the signal SIGTERM"
+  Signal{_0: #2 number: i32} => join("was ended by the signal ", i32.text(#2))
+}
+fn impl Display for ProcessError.display(#0 self: ProcessError) {
+  let #1 program: String = #0.program
+  match #0.problem {
+    NotFound{} => join("there is no program `", #1, "`")
+    NotAllowed{} => join("the program `", #1, "` may not be run")
+    NoFolder{_0: #2 folder: String} => join("`", #1, "` cannot start in `", #2, "`, which is not a folder")
+    Failed{exit: #3 exit: Exit, errors: #4 errors: String} => {
+      let #5 message: String = trim(#4)
+      match is_empty(#5) {
+        true => join("`", #1, "` ", impl Display for Exit.display(#3))
+        false => join("`", #1, "` ", impl Display for Exit.display(#3), ": ", #5)
+      }
+    }
+    TooMuchOutput{_0: #6 most: usize} => join("`", #1, "` was stopped after more than ", usize.text(#6), " bytes of output")
+    TookTooLong{_0: #7 limit: Duration} => join("`", #1, "` was stopped after ", impl Display for Duration.display(#7))
+    InputEnded{} => join("`", #1, "` reads no more input")
+    NotText{} => join("the output of `", #1, "` is not text in UTF-8")
+    Other{_0: #8 message: String} => join("`", #1, "`: ", #8)
+  }
+}
+fn command(#0 program: String, #1 arguments: Array[String]) Command { program: #0, arguments: #1, folder: Option[String].None { }, variables: Variables.Added { _0: Array[(String, String)].of() }, input: Array[u8].of(), output: Destination.Kept { }, errors: Destination.Kept { }, most: 16777216usize, within: Option[Duration].None { } }
+fn succeed(#0 command: Command) does (Processes, Fail[ProcessError]) {
+  let #3 finished: Finished = match perform Processes.run(#0) {
+    Ok{_0: #1 value: Finished} => #1
+    Err{_0: #2 error: ProcessError} => perform Fail[ProcessError].raise(#2)
+  }
+  match not(impl Eq for Exit.eq(#3.exit, Exit.Code { _0: 0i32 })) {
+    true => {
+      let #4 errors: String = unwrap_or[String](from_bytes(#3.errors), "")
+      let #5 problem: ProcessProblem = ProcessProblem.Failed { exit: #3.exit, errors: #4 }
+      perform Fail[ProcessError].raise(ProcessError { program: #0.program, problem: #5 })
+    }
+    false => ()
+  }
+  #3
+}
+fn output(#0 command: Command) does (Processes, Fail[ProcessError]) {
+  let #1 finished: Finished = succeed(#0)
+  let #2 error: ProcessError = ProcessError { program: #0.program, problem: ProcessProblem.NotText { } }
+  or_fail[String, ProcessError](from_bytes(#1.output), #2)
+}
+fn started[T, E](#0 command: Command, #1 body: fn(Process) -> T does (Processes, E)) does (Processes, Fail[ProcessError], E) {
+  let #4 process: Process = match perform Processes.start(#0) {
+    Ok{_0: #2 value: Process} => #2
+    Err{_0: #3 error: ProcessError} => perform Fail[ProcessError].raise(#3)
+  }
+  defer perform Processes.stop(#4)
+  #1(#4)
+}
+fn write_text(#0 process: Process, #1 text: String) does (Processes, Fail[ProcessError]) match perform Processes.write(#0, to_bytes(#1)) {
+  Ok{_0: #2 value: Unit} => #2
+  Err{_0: #3 error: ProcessError} => perform Fail[ProcessError].raise(#3)
+}
+fn prints(#0 text: String) Finished { exit: Exit.Code { _0: 0i32 }, output: to_bytes(#0), errors: Array[u8].of() }
+fn answered[T, E](#0 answer: fn(Command) -> Result[Finished, ProcessProblem] does E, #1 body: fn() -> T does (E, Processes)) does E {
+  let mut #2 all: Array[Played] = Array[Played].of()
+  handle #1() with #6 {
+    #6 handler: Processes
+      run(#3 command: Command) => match #0(#3) {
+        Ok{_0: #4 finished: Finished} => resume(Result[Finished, ProcessError].Ok { _0: #4 })
+        Err{_0: #5 problem: ProcessProblem} => resume(Result[Finished, ProcessError].Err { _0: ProcessError { program: #3.program, problem: #5 } })
+      }
+      start(#7 command: Command) => match #0(#7) {
+        Ok{_0: #8 finished: Finished} => {
+          let {exit: #9 exit: Exit, output: #10 output: Array[u8], errors: #11 errors: Array[u8]} = #8
+          #2 = array_push_owned(#2, Played { program: #7.program, exit: #9, output: #10, errors: #11, is_open: true })
+          resume(Result[Process, ProcessError].Ok { _0: process(unwrap_or[i32](try_to_i32(len[Played](#2)), 0i32)) })
+        }
+        Err{_0: #12 problem: ProcessProblem} => resume(Result[Process, ProcessError].Err { _0: ProcessError { program: #7.program, problem: #12 } })
+      }
+      read(#13 process: Process, #14 from: Source, #15 count: usize) => {
+        let #16 played: Played = open(#2, #13)
+        let #17 bytes: Array[u8] = left(#16, #14)
+        let #18 end: usize = match usize.less(#15, len[u8](#17)) {
+          true => #15
+          false => len[u8](#17)
+        }
+        #2 = array_with_owned(#2, place(#13), after(#16, #14, #18))
+        resume(Result[Array[u8], ProcessError].Ok { _0: take[u8](#17, #18) })
+      }
+      read_line(#19 process: Process, #20 from: Source) => {
+        let #21 played: Played = open(#2, #19)
+        let #22 bytes: Array[u8] = left(#21, #20)
+        let (#23 line: Array[u8], #24 end: usize) = first_line(#22)
+        #2 = array_with_owned(#2, place(#19), after(#21, #20, #24))
+        match is_empty[u8](#22) {
+          true => resume(Result[Option[String], ProcessError].Ok { _0: Option[String].None { } })
+          false => match from_bytes(#23) {
+            Some{_0: #25 text: String} => resume(Result[Option[String], ProcessError].Ok { _0: Option[String].Some { _0: #25 } })
+            None{} => resume(Result[Option[String], ProcessError].Err { _0: ProcessError { program: #21.program, problem: ProcessProblem.NotText { } } })
+          }
+        }
+      }
+      write(#26 process: Process, #27 value: Array[u8]) => {
+        open(#2, #26)
+        resume(Result[Unit, ProcessError].Ok { _0: () })
+      }
+      end_input(#28 process: Process) => {
+        open(#2, #28)
+        resume(())
+      }
+      wait(#29 process: Process) => resume(open(#2, #29).exit)
+      stop(#30 process: Process) => {
+        let #31 played: Played = open(#2, #30)
+        #2 = array_with_owned(#2, place(#30), Played { is_open: false, program: #31.program, exit: #31.exit, output: #31.output, errors: #31.errors })
+        resume(())
+      }
+  }
+}
+fn place(#0 process: Process) usize.subtract(unwrap_or[usize](try_to_usize(#0.number), 0usize), 1usize)
+fn open(#0 all: Array[Played], #1 process: Process) {
+  let #2 played: Played = array_element(#0, place(#1))
+  match not(#2.is_open) {
+    true => panic("the process was stopped")
+    false => ()
+  }
+  #2
+}
+fn left(#0 played: Played, #1 from: Source) match #1 {
+  Output{} => #0.output
+  Errors{} => #0.errors
+}
+fn after(#0 played: Played, #1 from: Source, #2 count: usize) match #1 {
+  Output{} => Played { output: skip[u8](#0.output, #2), program: #0.program, exit: #0.exit, errors: #0.errors, is_open: #0.is_open }
+  Errors{} => Played { errors: skip[u8](#0.errors, #2), program: #0.program, exit: #0.exit, output: #0.output, is_open: #0.is_open }
+}
+fn first_line(#0 bytes: Array[u8]) match position[u8, ()](#0, fn(#1 byte: u8) u8.equal(#1, 10u8)) {
+  None{} => (#0, len[u8](#0))
+  Some{_0: #2 end: usize} => {
+    let #3 has_return: Bool = match usize.greater(#2, 0usize) {
+      true => u8.equal(array_element(#0, usize.subtract(#2, 1usize)), 13u8)
+      false => false
+    }
+    (take[u8](#0, match #3 {
+      true => usize.subtract(#2, 1usize)
+      false => #2
+    }), usize.add(#2, 1usize))
+  }
+}
 fn impl Eq for Api.eq(#0 self: Api, #1 other: Api) match String.equal(#0.path, #1.path) {
   true => String.equal(#0.version, #1.version)
   false => false
@@ -27968,6 +28266,54 @@ impl Eq for Isolation {
 }
 impl Debug for Isolation {
   debug = impl Debug for Isolation.debug
+}
+impl Eq for Command {
+  eq = impl Eq for Command.eq
+}
+impl Eq for Variables {
+  eq = impl Eq for Variables.eq
+}
+impl Eq for Destination {
+  eq = impl Eq for Destination.eq
+}
+impl Debug for Destination {
+  debug = impl Debug for Destination.debug
+}
+impl Eq for Exit {
+  eq = impl Eq for Exit.eq
+}
+impl Debug for Exit {
+  debug = impl Debug for Exit.debug
+}
+impl Eq for Finished {
+  eq = impl Eq for Finished.eq
+}
+impl Debug for Finished {
+  debug = impl Debug for Finished.debug
+}
+impl Eq for Source {
+  eq = impl Eq for Source.eq
+}
+impl Debug for Source {
+  debug = impl Debug for Source.debug
+}
+impl Eq for ProcessError {
+  eq = impl Eq for ProcessError.eq
+}
+impl Debug for ProcessError {
+  debug = impl Debug for ProcessError.debug
+}
+impl Eq for ProcessProblem {
+  eq = impl Eq for ProcessProblem.eq
+}
+impl Debug for ProcessProblem {
+  debug = impl Debug for ProcessProblem.debug
+}
+impl Display for Exit {
+  display = impl Display for Exit.display
+}
+impl Display for ProcessError {
+  display = impl Display for ProcessError.display
 }
 impl Eq for Api {
   eq = impl Eq for Api.eq
