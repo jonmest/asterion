@@ -13,17 +13,24 @@ import std/remote with Versioned
 /// An account, with the hash of its password (`std/password`).
 pub type Account = { name: String, password: String } deriving (Eq, Debug, Codec)
 
-/// Somebody who is signed in, until `ends_ms`, in milliseconds since the start of 1970.
+/// Somebody who is signed in, until `ends_ms`, in milliseconds since the start of 1970. `token`
+/// is the SHA-256 hash of the token of the cookie, not the token itself.
 pub type Session = { token: String, name: String, ends_ms: i64 } deriving (Eq, Debug, Codec)
+
+/// The failed sign-in tries of one name since its last success, and when it may try again.
+pub type Try = { name: String, failures: i32, until_ms: i64 } deriving (Eq, Debug, Codec)
 
 pub type Stored = {
   accounts: Array[Account],
   sessions: Array[Session],
   projects: Array[Project],
   next_id: i32,
+  tries: Array[Try],
 } deriving (Eq, Debug, Codec)
 
-pub fn nothing() -> Stored { Stored { accounts: [], sessions: [], projects: [], next_id: 1 } }
+pub fn nothing() -> Stored {
+  Stored { accounts: [], sessions: [], projects: [], next_id: 1, tries: [] }
+}
 
 pub effect Store {
   /// What is stored now, and its version: the number of changes of projects so far.
@@ -31,8 +38,8 @@ pub effect Store {
   /// Stores the first part of what `next` gives for what is stored, in one step, and gives the
   /// second part.
   fn change[T](next: kept fn(Stored) -> (Stored, T)) -> T
-  /// A channel that gets every change of the projects from now on.
-  fn subscribe() -> Channel[Versioned[Change]]
+  /// A channel that gets every change of the projects from now on, until the session `token` ends.
+  fn subscribe(token: String) -> Channel[Versioned[Change]]
 }
 
 /// Adds an account. `None` if its name is taken.
@@ -49,6 +56,44 @@ pub fn with_session(stored: Stored, session: Session, now_ms: i64) -> Stored {
 
 pub fn without_session(stored: Stored, token: String) -> Stored {
   { stored with sessions: stored.sessions.filter(fn(session) session.token != token) }
+}
+
+/// How many failed tries a name may make before it has to wait.
+fn most_tries() -> i32 { 5 }
+
+/// How long a name has to wait after too many failed tries: one minute.
+fn try_wait_ms() -> i64 { 60000 }
+
+fn try_of(stored: Stored, name: String, now_ms: i64) -> Option[Try] {
+  stored.tries.find(fn(entry) entry.name == name && entry.until_ms > now_ms)
+}
+
+/// Whether `name` may try a password now.
+pub fn may_try(stored: Stored, name: String, now_ms: i64) -> Bool {
+  match try_of(stored, name, now_ms) {
+    None => true
+    Some(entry) => entry.failures < most_tries()
+  }
+}
+
+/// Notes a failed try of `name`.
+pub fn failed_try(stored: Stored, name: String, now_ms: i64) -> Stored {
+  let current = try_of(stored, name, now_ms)
+  let failures = match current {
+    Some(entry) => entry.failures + 1
+    None => 1
+  }
+  let until = now_ms + try_wait_ms()
+  let made = Try { name, failures, until_ms: until }
+  let tries = stored.tries
+    .filter(fn(entry) entry.name != name && entry.until_ms > now_ms)
+    .push(made)
+  { stored with tries }
+}
+
+/// Forgets the failed tries of `name` after a success.
+pub fn successful_try(stored: Stored, name: String) -> Stored {
+  { stored with tries: stored.tries.filter(fn(entry) entry.name != name) }
 }
 
 /// The name of whoever has the session `token` at `now_ms`.
@@ -103,6 +148,7 @@ pub fn holding[T, E](
   let mut stored = start
   let mut version: u64 = 0
   let changing = async.lock()
+  let mut watching: Array[(String, Channel[Versioned[Change]])] = []
   handle body() {
     Store.now() => resume(Versioned { version, value: stored })
     Store.change(next) => resume(
@@ -110,6 +156,16 @@ pub fn holding[T, E](
         let (changed, learned) = next(stored)
         if changed != stored { save(changed) }
         let all = changes_between(stored.projects, changed.projects)
+        let still = changed.sessions.map(fn(session) session.token)
+        let mut active: Array[(String, Channel[Versioned[Change]])] = []
+        for (token, channel) in watching {
+          if still.contains(token) {
+            active = active.push((token, channel))
+          } else {
+            async.close(channel)
+          }
+        }
+        watching = active
         stored = changed
         for change in all {
           version = version + 1
@@ -118,7 +174,11 @@ pub fn holding[T, E](
         learned
       },
     )
-    Store.subscribe() => resume(changes.subscribe(waiting_changes()))
+    Store.subscribe(token) => {
+      let channel = changes.subscribe(waiting_changes())
+      watching = watching.push((token, channel))
+      resume(channel)
+    }
   }
 }
 

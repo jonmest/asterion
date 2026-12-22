@@ -3,9 +3,11 @@
 
 use asterion_runtime_io as io;
 use asterion_runtime_io::machine::{clock, digests, env, input, passwords, random};
+use asterion_runtime_io::reactor;
+use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
-use asterion_runtime_values::text;
+use asterion_runtime_values::{bytes, text};
 
 pub(crate) extern "C" fn ast_print_line(text: u64) {
     console::print(text::bytes(text), console::Ending::Line);
@@ -39,8 +41,11 @@ pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
     random::bytes(count)
 }
 
-pub(crate) extern "C" fn ast_password_key(password: u64, salt: u64) -> u64 {
-    passwords::key(password, salt)
+pub(crate) extern "C" fn ast_password_key(password: u64, salt: u64) -> Pair {
+    let password = text::bytes(password).to_vec();
+    let salt = bytes::to_vec(salt);
+    let waited = reactor::wait_blocking(move || passwords::derive(&password, &salt));
+    results::answer(waited, |key| bytes::array(&key))
 }
 
 pub(crate) extern "C" fn ast_digest_sha256(bytes: u64) -> u64 {

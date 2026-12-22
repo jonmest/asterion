@@ -25,4 +25,4 @@ cd examples/projects_board/dist
 BOARD_ADDRESS=127.0.0.1:8443 BOARD_FILES=page BOARD_CERTIFICATE=cert.pem BOARD_KEY=key.pem ./board_service
 ```
 
-The file with the data holds the tokens of those who are signed in, so only the user of the service should be able to read it. Nothing limits how often a password can be tried.
+The board is shared: anybody who signs in can move or delete any project. The file with the data holds the hashes of the sessions of those who are signed in, not their tokens, and only the user of the service can read it. A name can try a password only a few times a minute.

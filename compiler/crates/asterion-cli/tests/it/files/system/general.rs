@@ -209,7 +209,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
         (
             "panic",
             "fn main() -> Unit does Console {\n  defer Console.print_line(\"skipped\")\n  panic(\"a bug\")\n}\n",
-            "fn main() -> Unit does Async, Console {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
+            "fn main() -> Unit does Async, Console, Random {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
             101,
             "",
             "panic: a bug\n  src/main.ast:LINE in main\n",
@@ -417,4 +417,53 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
         "BadUrl `/notes` is not a whole URL: a URL without `http://` or `https://` can only be \
          used in a page in a browser"
     );
+}
+
+const WAITING_PASSWORD: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+import std/password
+import std/random with Random
+
+effect Ready {
+  fn done() -> Unit
+  fn seen() -> Bool
+}
+
+fn main() -> Unit does Async, Console, Random {
+  let mut ran = false
+  handle async.scope(fn(scope) {
+    scope.start(fn() {
+      Async.sleep(Duration.millis(5))
+      Ready.done()
+    })
+    let hash = password.hash("correct horse")
+    assert(password.matches("correct horse", hash))
+    Console.print_line("${Ready.seen()}")
+  }) {
+    Ready.done() => {
+      ran = true
+      resume(())
+    }
+    Ready.seen() => resume(ran)
+  }
+}
+"#;
+
+// [PRG-30]
+#[test]
+fn hashing_a_password_lets_other_tasks_run() {
+    let folder = folder::empty("system_password_waiting");
+    fs::write(folder.join("src/main.ast"), WAITING_PASSWORD).unwrap();
+    for target in ["native", "javascript"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", "--target", target, folder.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert_eq!(output.status.code(), Some(0), "{target}: {printed}{errors}");
+        assert_eq!(errors, "", "{target}");
+        assert_eq!(printed, "true\n", "{target}");
+    }
 }

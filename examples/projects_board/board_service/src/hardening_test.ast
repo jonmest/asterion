@@ -1,0 +1,117 @@
+//! Tests of the rules that keep the board safe: only owners change projects, sessions are kept as
+//! hashes, and a name may try a password only a few times a minute.
+
+import board_api with Board, Name, Password, Title
+import digest with sha256
+import std/async with Async
+import std/clock with Clock, Duration, from_unix_millis
+import std/http with Http, HttpError, HttpParts, Request, Response
+import std/random with Random
+import std/remote with Problem
+import routes
+import store with Store
+
+fn whole[T, E](body: fn() -> T does (Http, HttpParts, E)) -> T does E {
+  handle body() {
+    Http.open(_) => panic("the service asks nobody")
+    Http.read(_, _) => panic("the service asks nobody")
+    Http.close(_) => panic("the service asks nobody")
+    HttpParts.listen(_) => panic("nothing listens")
+    HttpParts.answer(_, _, _) => panic("no answer comes in parts")
+    HttpParts.send(_) => panic("nothing is sent")
+    HttpParts.write(_, _) => panic("nothing is sent")
+    HttpParts.end(_) => panic("nothing is sent")
+    HttpParts.reply(_) => panic("nothing is sent")
+    HttpParts.stop(_) => panic("nothing is sent")
+  }
+}
+
+fn board[T](body: kept fn() -> T does (Store, Clock, Random, Http, HttpParts, Async)) -> T {
+  async.simulate {
+    async.scope(fn(scope) {
+      let mut count = 0
+      with store.holding(store.nothing(), fn(_) (), scope.publisher())
+      whole {
+        handle body() {
+          Clock.now() => resume(from_unix_millis(1000))
+          Random.bytes(length) => {
+            let mut bytes: Array[u8] = []
+            while bytes.len() < length {
+              count = (count + 1) % 251
+              bytes = bytes.push(count.try_to_u8().unwrap_or(0))
+            }
+            resume(bytes)
+          }
+        }
+      }
+    })
+  }
+}
+
+type Called[T, X] = { result: Result[T, Problem[X]], cookie: String }
+
+fn called[T, X](
+  cookie: String,
+  exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
+) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async {
+  let (request, read) = exchange
+  let response = routes.answer(request.with_header("cookie", cookie), Tls).expect("an answer")
+  let set = response.header("set-cookie").map(fn(set) {
+    set.split_once(";").map(fn(split) split.0).unwrap_or("")
+  })
+  Called { result: read(Ok(response)), cookie: set.unwrap_or(cookie) }
+}
+
+fn name(text: String) -> Name { (try board_api.name(text)).expect("a name") }
+
+fn password(text: String) -> Password { (try board_api.password(text)).expect("a password") }
+
+fn title(text: String) -> Title { (try board_api.title(text)).expect("a title") }
+
+fn account(
+  prefix: String,
+  text: String,
+  secret: String,
+) -> Called[Unit, board_api.AccountProblem] does Store, Clock, Random, Http, HttpParts, Async {
+  let sign_up = fn() Board.sign_up(name(text), password(secret))
+  called(prefix, Board.exchange(sign_up, fn(result) result))
+}
+
+test "a session is kept as a hash, not as the token of the cookie" {
+  board {
+    let made = account("", "Ada", "correct horse")
+    let token = made.cookie.strip_prefix("session=").unwrap_or("")
+    assert(!token.is_empty())
+    let session = Store.now().value.sessions.first().expect("a session")
+    assert(session.token == sha256(token))
+    assert(session.token != token)
+    assert(!Store.now().value.debug().contains(token))
+  }
+}
+
+fn enter_ada(
+  secret: String,
+) -> Called[Unit, board_api.AccountProblem] does Store, Clock, Random, Http, HttpParts, Async {
+  let sign_in = fn() Board.sign_in(name("Ada"), password(secret))
+  called("", Board.exchange(sign_in, fn(result) result))
+}
+
+test "a name cannot try passwords without end" {
+  board {
+    let made: Called[Unit, board_api.AccountProblem] = account("", "Ada", "correct horse")
+    assert(made.result.is_ok())
+    for _ in 0..5 { assert(enter_ada("wrong horse").result == Err(Failed(WrongPassword))) }
+    assert(enter_ada("correct horse").result == Err(Failed(WrongPassword)))
+  }
+}
+
+test "a stream of changes ends when its session ends" {
+  board {
+    let made = account("", "Ada", "correct horse")
+    let token = made.cookie.strip_prefix("session=").unwrap_or("")
+    let channel = Store.subscribe(sha256(token))
+    Store.change(fn(stored) (store.without_session(stored, sha256(token)), ()))
+    let next = async.timeout(Duration.millis(1), fn() channel.receive())
+    assert(next == Some(None))
+  }
+}

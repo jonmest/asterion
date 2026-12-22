@@ -264,8 +264,9 @@ macro_rules! with_runtime_functions {
             fn ast_clock_now() -> Word = ClockNow;
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
-            /// The 64 bytes that PBKDF2 makes of a text and the bytes of a salt (PRG-30).
-            fn ast_password_key(password, salt) -> Word = PasswordKey;
+            /// The key that PBKDF2 makes of the text `password` and the bytes `salt`, as an array of
+            /// 64 bytes (PRG-30). It waits on a thread of the reactor, so other tasks run meanwhile.
+            fn ast_password_key(password, salt) -> Pair = PasswordKey;
             /// The 32 bytes that SHA-256 makes of an array of `u8`, as another one (PRG-32).
             fn ast_digest_sha256(bytes) -> Word = DigestSha256;
             /// The 32 bytes that HMAC-SHA-256 makes of an array of `u8` with another one (PRG-32).

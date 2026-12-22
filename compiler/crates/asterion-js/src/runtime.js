@@ -1345,12 +1345,23 @@ const $ = (() => {
   });
 
   // part: passwords needs: core
-  // The key that PBKDF2 makes of a password. Only Node has it, not a browser.
-  const passwordKey = (password, salt) => {
+  // The key that PBKDF2 makes of a password. Only Node has it, not a browser. It waits for the
+  // asynchronous form, so that other tasks run meanwhile.
+  const passwordKey = waiting(function* (password, salt) {
     const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
     if (crypto === undefined) panic("a password cannot be hashed in a browser");
-    return Array.from(crypto.pbkdf2Sync(password, Uint8Array.from(salt), 210_000, 64, "sha512"));
-  };
+    if (currentTask?.scheduler.isSim) {
+      // A simulation has no real time to wait in, and no other task of it runs.
+      return Array.from(crypto.pbkdf2Sync(password, Uint8Array.from(salt), 210_000, 64, "sha512"));
+    }
+    const promise = new Promise((resolve, fail) => {
+      crypto.pbkdf2(password, Uint8Array.from(salt), 210_000, 64, "sha512", (error, key) => {
+        if (error) fail(error);
+        else resolve(Array.from(key));
+      });
+    });
+    return yield new PromiseWait(promise);
+  });
 
   const passwordSame = (made, key) => {
     const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
@@ -3312,7 +3323,7 @@ const $ = (() => {
   const fileFlags = { Read: "r", Write: "w", Append: "a", CreateNew: "wx" };
   const openFile = (path, mode) =>
     withFiles(path, (files) => {
-      const handle = files.openSync(path, fileFlags[mode.tag]);
+      const handle = files.openSync(path, fileFlags[mode.tag], 0o600);
       if (files.fstatSync(handle).isDirectory()) {
         files.closeSync(handle);
         return fileError(path, { tag: "IsFolder" });
@@ -3466,7 +3477,7 @@ const $ = (() => {
   const openFileWaiting = waiting(function* (path, mode) {
     return yield waitForFile(
       fileOperation(path, async (files) => {
-        const handle = await files.open(path, fileFlags[mode.tag]);
+        const handle = await files.open(path, fileFlags[mode.tag], 0o600);
         let info;
         try {
           info = await handle.stat();

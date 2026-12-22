@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::FileExt;
+use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_abi::{SHAPE, Shape};
@@ -87,6 +87,7 @@ fn mode_of(mode: u64) -> Mode {
 /// Opens a file as Node does with the flags `r`, `w`, `a`, and `wx`. A folder is `IsFolder`.
 fn open_file(path: String, mode: Mode) -> Result<OpenFile, FileProblem> {
     let mut options = OpenOptions::new();
+    options.mode(0o600);
     match mode {
         Mode::Read => options.read(true),
         Mode::Write => options.write(true).create(true).truncate(true),

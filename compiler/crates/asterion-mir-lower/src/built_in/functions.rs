@@ -37,16 +37,12 @@ impl Lowering<'_, '_> {
                 let written = Value::Runtime(RuntimeFunction::JsonText, vec![json.local]);
                 self.assign("written", Ty::String, written)
             }
-            (BuiltIn::PasswordKey, _) => self.bytes_of(RuntimeFunction::PasswordKey, &values),
+            (BuiltIn::PasswordKey, [password, salt]) => self.password_key(password, salt),
             (BuiltIn::DigestSha256, _) => self.bytes_of(RuntimeFunction::DigestSha256, &values),
             (BuiltIn::DigestHmacSha256, _) => {
                 self.bytes_of(RuntimeFunction::DigestHmacSha256, &values)
             }
-            (BuiltIn::PasswordSame, [made, key]) => {
-                let locals = vec![made.local, key.local];
-                let same = Value::Runtime(RuntimeFunction::PasswordSame, locals);
-                self.assign("same", Ty::Bool, same)
-            }
+            (BuiltIn::PasswordSame, [made, key]) => self.password_same(made, key),
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)
@@ -82,6 +78,26 @@ impl Lowering<'_, '_> {
         let ty = Ty::Array(Box::new(Ty::Integer(Integer::U8)));
         let locals = values.iter().map(|value| value.local).collect();
         self.assign("bytes", ty, Value::Runtime(function, locals))
+    }
+
+    /// `password_key(password, salt)`, which waits on a thread of the reactor.
+    fn password_key(&mut self, password: &Valued, salt: &Valued) -> Lowered<Valued> {
+        let ty = Ty::Array(Box::new(Ty::Integer(Integer::U8)));
+        let locals = vec![password.local, salt.local];
+        let key = self.assign(
+            "key",
+            ty,
+            Value::Runtime(RuntimeFunction::PasswordKey, locals),
+        )?;
+        self.check_stop()?;
+        Ok(key)
+    }
+
+    /// `password_same(made, key)`, compared in constant time.
+    fn password_same(&mut self, made: &Valued, key: &Valued) -> Lowered<Valued> {
+        let locals = vec![made.local, key.local];
+        let same = Value::Runtime(RuntimeFunction::PasswordSame, locals);
+        self.assign("same", Ty::Bool, same)
     }
 
     /// A built-in function of characters or bytes, or text as characters or bytes.
