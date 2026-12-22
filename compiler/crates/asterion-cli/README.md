@@ -11,6 +11,8 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 
 - **`check`** shows the errors and warnings of a package with its tests, and builds nothing. It
   compiles with `Files::Everything`, and shows each problem of a workspace once.
+- **`--watch`** of `check`, `run`, and `test` starts `asterion` again without it after each change
+  (`tools/watch/`). `dev` uses the same code to find changes and to end what it started.
 - **`new`, `init`** create a new program, library, or page package. **`fmt`** formats files or
   checks them. **`explain`** prints a specification rule. **`audit`** reports what dependencies
   can do and where the program reaches their foreign code.
@@ -63,6 +65,7 @@ and the native runner start external programs.
 | `src/main.rs` | Starting the command that the arguments name |
 | `src/command_line.rs` | What `asterion` accepts, and what `--version` says; `build.rs` asks Git for the commit |
 | `src/tools/` | `check`, `explain`, and `fmt` |
+| `src/tools/watch/` | `--watch`: which files changed, ending a program with `asterion`, and which tests can have another result |
 | `src/program.rs`, `src/program/` | Turning a folder into packages, sources, and a `Compilation` |
 | `src/run.rs`, `src/test.rs` | Running the JavaScript of pages and of their tests with Node |
 | `src/build/` | `build`, page files, `build.json`, and the `dev` server |

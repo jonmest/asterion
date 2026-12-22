@@ -18,7 +18,7 @@ use crate::changes::api;
 use crate::disk::{self, Use};
 use crate::program::{self, Compiled};
 use crate::run::Replace;
-use crate::test::Chosen;
+use crate::test::{self, Chosen};
 use crate::text;
 
 use super::launch::{self, How, Objects};
@@ -117,6 +117,9 @@ pub(crate) fn test(
     let Some(prepared) = prepare(path, library, Wanted::Test(chosen), err)? else {
         return Ok(ExitCode::FAILURE);
     };
+    if test::is_done(&prepared.program) {
+        return Ok(ExitCode::SUCCESS);
+    }
     let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
         return Ok(ExitCode::FAILURE);
     };
@@ -186,7 +189,7 @@ fn prepare(
     });
     let name = compiled.places.first().and_then(|place| place.name.clone());
     let program = match wanted {
-        Wanted::Test(chosen) => chosen.tests_of(program, err)?,
+        Wanted::Test(chosen) => chosen.tests_of(program, 0, err)?,
         Wanted::Build | Wanted::Run if program.main.is_none() => {
             text::no_main(path, err)?;
             return Ok(None);

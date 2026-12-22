@@ -33,6 +33,7 @@ use crate::packages::{editor, workspace};
 use crate::run::Replace;
 use crate::test::Chosen;
 use crate::text::Shown;
+use crate::tools::watch::{self, Watching};
 use crate::tools::{check, explain, fmt};
 
 fn main() -> ExitCode {
@@ -47,6 +48,9 @@ fn main() -> ExitCode {
 fn run() -> io::Result<ExitCode> {
     let matches = command_line::command().get_matches();
     let (out, err) = (&mut text::output(), &mut text::errors());
+    if let Some(watching) = Watching::asked(&matches) {
+        return watching.run(err);
+    }
     match matches.subcommand() {
         Some(("new", arguments)) => {
             let name = (arguments.get_one::<String>("name")).map_or("", String::as_str);
@@ -75,7 +79,7 @@ fn run() -> io::Result<ExitCode> {
         }
         Some(("api", arguments)) => api(arguments),
         Some(("lsp", _)) => lsp(),
-        Some((app::COMMAND, arguments)) => app::keep(arguments, err),
+        Some((watch::COMMAND, arguments)) => watch::keep(arguments, err),
         Some(_) | None => {
             write!(err, "{}", command_line::command().render_help())?;
             Ok(ExitCode::from(2))

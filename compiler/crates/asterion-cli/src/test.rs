@@ -12,6 +12,7 @@ use crate::changes;
 use crate::program;
 use crate::run::{self, Replace};
 use crate::text;
+use crate::tools::watch;
 
 /// Which tests run, and how.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,20 +57,32 @@ impl<'arguments> Chosen<'arguments> {
     }
 
     /// The program with only the chosen tests and what they need. Says so if there is none, as a
-    /// mistyped text would otherwise look like tests that pass.
-    pub(crate) fn tests_of(self, program: Program, err: &mut impl Write) -> io::Result<Program> {
-        let Some(only) = self.only else {
-            return Ok(program.for_tests());
-        };
-        let mut program = program;
-        program
-            .tests
-            .retain(|test| format!("{}: {}", test.module, test.name).contains(only));
-        if program.tests.is_empty() {
-            writeln!(err, "no test has `{only}` in its module and name")?;
+    /// mistyped text would otherwise look like tests that pass. `also` stands for what the tests
+    /// use besides the code.
+    pub(crate) fn tests_of(
+        self,
+        mut program: Program,
+        also: u64,
+        err: &mut impl Write,
+    ) -> io::Result<Program> {
+        if let Some(only) = self.only {
+            program
+                .tests
+                .retain(|test| format!("{}: {}", test.module, test.name).contains(only));
+            if program.tests.is_empty() {
+                writeln!(err, "no test has `{only}` in its module and name")?;
+            }
         }
+        let mut program = program.for_tests();
+        watch::not_passed(&mut program, also, err)?;
         Ok(program.for_tests())
     }
+}
+
+/// Whether `asterion test --watch` has nothing to run after a change, because no test can have
+/// another result.
+pub(crate) fn is_done(program: &Program) -> bool {
+    program.tests.is_empty() && watch::is_watching()
 }
 
 /// An environment variable.
@@ -113,7 +126,15 @@ pub(crate) fn run(
     else {
         return Ok(ExitCode::FAILURE);
     };
-    let program = chosen.tests_of(program, err)?;
+    let also = if watch::is_watching() {
+        foreign::hash(&places)
+    } else {
+        0
+    };
+    let program = chosen.tests_of(program, also, err)?;
+    if is_done(&program) {
+        return Ok(ExitCode::SUCCESS);
+    }
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,
         file: &function.file,

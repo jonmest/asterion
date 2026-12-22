@@ -7,11 +7,10 @@ use std::sync::LazyLock;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build;
-use crate::build::app;
 use crate::build::target;
 use crate::changes::commands;
 use crate::test;
-use crate::tools::{check, explain};
+use crate::tools::{check, explain, watch};
 
 /// What `asterion --version` says after the name (ARC-30). `build.rs` finds the commit and its date.
 static VERSION: LazyLock<String> =
@@ -30,7 +29,9 @@ pub(crate) fn command() -> Command {
         .subcommand(check::command())
         .subcommand(run_command())
         .subcommand(test::with_arguments(
-            about_program("test", "Runs the tests of a program").arg(target::argument()),
+            about_program("test", "Runs the tests of a program")
+                .arg(target::argument())
+                .arg(watch::flag()),
         ))
         .subcommand(build::dev::command())
         .subcommand(build_command())
@@ -41,7 +42,7 @@ pub(crate) fn command() -> Command {
         .subcommand(commands::publish_command().arg(program_argument()))
         .subcommand(api_command())
         .subcommand(lsp_command())
-        .subcommand(app::command())
+        .subcommand(watch::command())
 }
 
 fn run_command() -> Command {
@@ -49,6 +50,7 @@ fn run_command() -> Command {
         .about("Runs a program")
         .arg(program_argument())
         .arg(target::argument())
+        .arg(watch::flag())
         .arg(
             Arg::new("arguments")
                 .num_args(0..)

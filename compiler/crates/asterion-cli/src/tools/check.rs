@@ -16,6 +16,7 @@ use crate::changes::api;
 use crate::packages::lock::Mode;
 use crate::packages::{manifest, workspace};
 use crate::program::{self, Compiled, Files, Request, Target, Trust};
+use crate::tools::watch;
 use crate::{command_line, disk, text};
 
 /// What `asterion check` accepts.
@@ -23,6 +24,7 @@ pub(crate) fn command() -> Command {
     Command::new("check")
         .about("Shows the errors and warnings of a program and its tests, without building it")
         .arg(command_line::program_argument())
+        .arg(watch::flag())
         .arg(
             Arg::new("deny-warnings")
                 .long("deny-warnings")
@@ -204,7 +206,7 @@ impl Found {
 
 /// The folder of the package that the file at `path` is a module of. Such a file is checked as a
 /// part of it, as it can import the others.
-fn package_around(path: &Path) -> Option<PathBuf> {
+pub(crate) fn package_around(path: &Path) -> Option<PathBuf> {
     if !disk::is_file(path) {
         return None;
     }

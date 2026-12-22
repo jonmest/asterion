@@ -76,6 +76,16 @@ pub(crate) fn output() -> Shown<StdoutLock<'static>> {
     Shown(io::stdout().lock())
 }
 
+/// Clears the terminal, if the standard output is one, for what `--watch` shows next.
+pub(crate) fn clear_screen() -> io::Result<()> {
+    let mut output = io::stdout();
+    if output.is_terminal() {
+        output.write_all(b"\x1b[2J\x1b[H")?;
+        output.flush()?;
+    }
+    Ok(())
+}
+
 /// Where the text of `asterion` goes. Names, paths, and what Git says can come from a stranger, so
 /// what would change the terminal is written as code (ARC-22), except for the colors of messages.
 pub(crate) struct Shown<W>(W);
