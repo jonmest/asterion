@@ -233,7 +233,10 @@ fn definition_leads_into_the_files_of_the_standard_library() {
     // `Option` is declared in the prelude.
     assert_eq!(
         place(1),
-        (library("prelude.ast"), json!({ "line": 9, "character": 9 }))
+        (
+            library("prelude.ast"),
+            json!({ "line": 10, "character": 9 })
+        )
     );
     // A module leads to the start of its file.
     assert_eq!(

@@ -536,7 +536,7 @@ impl Debug for Name { fn debug(kept self) -> String { self.text } }
 => main:13 error[MODE-17] `self`: `self` is `local`, so it cannot be put into another value (the trait `Ord` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
 => main:14 error[MODE-17] `fn() other.text`: this closure uses `other`, which is `local`, so it cannot be passed to a parameter that may keep it (the trait `Ord` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
 => main:17 error[MODE-05] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it
-=> main:18 error[MODE-17] `kept self`: the trait does not keep this argument, so this function cannot either [line 76: the function in the trait `Debug`]
+=> main:18 error[MODE-17] `kept self`: the trait does not keep this argument, so this function cannot either [line 77: the function in the trait `Debug`]
 => main:18 error[MODE-41] `kept self`: `kept` is written only before the type of a function
 
 type Name = { text: String }

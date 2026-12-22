@@ -8,7 +8,7 @@ test shop/price: a \"total\" {
   let #1 right: i32 = 4i32
   match i32.equal(#0, #1) {
     true => ()
-    false => comparison_failed[i32] by {impl Debug for i32}("shop/price.ast:2: assert(total(2) == 4)", #0, #1)
+    false => comparison_in_test_failed[i32] by {impl Debug for i32}("shop/price.ast:2: assert(total(2) == 4)", #0, #1)
   }
 }
 test main: other modules {
@@ -16,6 +16,6 @@ test main: other modules {
   let #1 right: i32 = 2i32
   match i32.equal(#0, #1) {
     true => ()
-    false => comparison_failed[i32] by {impl Debug for i32}("main.ast:2: assert(price.total(1) == 2)", #0, #1)
+    false => comparison_in_test_failed[i32] by {impl Debug for i32}("main.ast:2: assert(price.total(1) == 2)", #0, #1)
   }
 }
