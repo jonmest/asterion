@@ -65,9 +65,9 @@ pub(crate) struct Performed {
 
 /// Effects that have to be among others.
 pub(crate) struct Need {
-    performed: Performed,
-    to: TyId,
-    limit: Limit,
+    pub(crate) performed: Performed,
+    pub(crate) to: TyId,
+    pub(crate) limit: Limit,
     waiting: Waiting,
 }
 
@@ -244,14 +244,14 @@ impl Checker<'_, '_> {
             self.report_unclear(unclear, &need);
             return;
         }
-        for effect in included.missing {
-            // It is reported for the bound, and adding it to the signature would not help.
-            if !self.breaks_bound(effect) {
-                self.report_missing_effect(effect, &need);
-            }
-            // Once is enough.
-            need.performed.caught.push(effect);
-        }
+        // One that breaks a bound is reported for it, and adding it to the signature would not help.
+        let missing = included.missing.iter().copied();
+        let missing: Vec<_> = missing
+            .filter(|effect| !self.breaks_bound(*effect))
+            .collect();
+        self.report_missing_effects(&missing, &need);
+        // Once is enough.
+        need.performed.caught.extend(included.missing);
         if included.waiting != Waiting::No {
             need.waiting = included.waiting;
             self.needs.push(need);
@@ -323,7 +323,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn report_missing_effect(&mut self, effect: TyId, need: &Need) {
+    pub(crate) fn report_missing_effect(&mut self, effect: TyId, need: &Need) {
         let text = self.writer().text(effect);
         let can = self.can(effect, need.performed.name);
         let handle = if self.error_of(effect).is_some() {

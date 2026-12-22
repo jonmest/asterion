@@ -6,8 +6,8 @@ use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
+use crate::code::calls::compared::{Problem, WrongNumber};
 use crate::code::calls::{self, Callable};
-use crate::code::closures;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::TyId;
 
@@ -29,21 +29,20 @@ impl Checker<'_, '_> {
     /// Finds the parameter for each argument (EXP-08). The first `taken` parameters already have
     /// one. A block after the call is for the last parameter (EXP-50), and the other arguments
     /// without a name are for the parameters without a default value, in their order. Returns
-    /// `None` after an error.
+    /// `None` after an error, and what is wrong with their number if that is still to be reported.
     pub(super) fn positions(
         &mut self,
-        call: ExprId,
         callable: &Callable,
         arguments: &[Argument],
         taken: usize,
-    ) -> Option<Matched> {
+    ) -> Result<Matched, Option<WrongNumber>> {
         let label = arguments.iter().find(|argument| argument.label.is_some());
         if let Some(label) = label
             && callable.names.is_none()
         {
             let message = "only functions that are declared with `fn` have names for arguments";
             self.fail(SpecRule::EXP_08, label.node, message);
-            return None;
+            return Err(None);
         }
         let expected = callable.parameters.len();
         let block = arguments
@@ -76,8 +75,10 @@ impl Checker<'_, '_> {
                 None if is_block => last,
                 None => {
                     let Some(position) = open.next() else {
-                        let message = self.wrong_number(callable, arguments.len(), taken);
-                        return self.too_many(callable, arguments, index, message);
+                        return Err(Some(WrongNumber {
+                            message: self.wrong_number(callable, arguments.len(), taken),
+                            problem: Problem::Extra(index),
+                        }));
                     };
                     Some(position)
                 }
@@ -93,20 +94,19 @@ impl Checker<'_, '_> {
             positions.push(position);
         }
         if !is_complete {
-            return None;
+            return Err(None);
         }
-        self.leave_out(call, callable, positions, taken)
+        self.leave_out(callable, positions, taken)
     }
 
     /// The parameters that `positions` leaves out get their default values; one without a default
     /// is an error.
     fn leave_out(
-        &mut self,
-        call: ExprId,
+        &self,
         callable: &Callable,
         positions: Vec<usize>,
         taken: usize,
-    ) -> Option<Matched> {
+    ) -> Result<Matched, Option<WrongNumber>> {
         let left: Vec<_> = (taken..callable.parameters.len())
             .filter(|position| !positions.contains(position))
             .collect();
@@ -114,7 +114,7 @@ impl Checker<'_, '_> {
             .into_iter()
             .partition(|position| callable.default_of(*position).is_some());
         if missing.is_empty() {
-            return Some(Matched {
+            return Ok(Matched {
                 positions,
                 defaulted,
             });
@@ -123,9 +123,10 @@ impl Checker<'_, '_> {
             .iter()
             .filter(|position| callable.default_of(**position).is_none())
             .count();
-        let message = self.wrong_number(callable, given, taken);
-        self.report_missing(call, callable, &missing, message);
-        None
+        Err(Some(WrongNumber {
+            message: self.wrong_number(callable, given, taken),
+            problem: Problem::Missing(missing),
+        }))
     }
 
     fn given_twice(&mut self, callable: &Callable, position: usize, node: NodeId) {
@@ -134,31 +135,6 @@ impl Checker<'_, '_> {
         let name = name.map_or(String::new(), |name| self.text(*name));
         let message = format!("`{name}` is given twice");
         self.fail(SpecRule::EXP_08, node, message);
-    }
-
-    /// Reports the argument at `extra`, which no parameter is left for.
-    fn too_many(
-        &mut self,
-        callable: &Callable,
-        arguments: &[Argument],
-        extra: usize,
-        message: String,
-    ) -> Option<Matched> {
-        let node = arguments.get(extra)?.node;
-        let mut report = Report::new(SpecRule::EXP_08, self.place(node), message);
-        let last = arguments
-            .last()
-            .and_then(|last| self.block_form(last.value));
-        if let Some(note) = last.and_then(closures::last_argument_note) {
-            report = report.note(note);
-        }
-        if callable.has_defaults() {
-            report = report.note(
-                "a parameter with a default value is given only by its name, as in `kind: Main`",
-            );
-        }
-        self.report(report);
-        None
     }
 
     fn labeled(&mut self, callable: &Callable, label: Symbol, node: NodeId) -> Option<usize> {
@@ -198,25 +174,6 @@ impl Checker<'_, '_> {
             " besides the value before the dot"
         };
         format!("{name} needs {needed}{besides}, but gets {found}")
-    }
-
-    fn report_missing(
-        &mut self,
-        call: ExprId,
-        callable: &Callable,
-        missing: &[usize],
-        message: String,
-    ) {
-        let mut report = Report::new(SpecRule::EXP_08, self.place(self.node(call)), message);
-        for position in missing {
-            let names = callable.names.as_ref();
-            let name = names.and_then(|names| names.get(*position));
-            if let (Some(name), Some(ty)) = (name, callable.parameters.get(*position)) {
-                let (name, ty) = (self.text(*name), self.writer().text(*ty));
-                report = report.note(format!("`{name}: {ty}` is missing"));
-            }
-        }
-        self.report(report);
     }
 
     pub(super) fn check_arguments(

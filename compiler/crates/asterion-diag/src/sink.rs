@@ -82,6 +82,17 @@ impl Diagnostics {
         ErrorReported(())
     }
 
+    /// Adds everything that `other` collected.
+    pub fn append(&mut self, mut other: Self) {
+        self.emitted.append(&mut other.emitted);
+    }
+
+    /// Takes out what `keep` refuses, because another report says it better. There has to be one:
+    /// an [`ErrorReported`] may exist for what is taken out.
+    pub fn retain(&mut self, mut keep: impl FnMut(&Report) -> bool) {
+        self.emitted.retain(|diagnostic| keep(&diagnostic.report));
+    }
+
     /// Whether nothing has been emitted yet.
     #[must_use]
     pub fn is_empty(&self) -> bool {

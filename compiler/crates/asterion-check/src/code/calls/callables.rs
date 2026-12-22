@@ -268,16 +268,24 @@ impl Checker<'_, '_> {
     /// Matches arguments to parameters (skipping the first `call.taken` already bound), checks
     /// them, and returns the result type.
     pub(crate) fn finish_call(&mut self, call: Call<'_>, callable: &Callable) -> TyId {
-        let Some(matched) = self.positions(call.id, callable, call.arguments, call.taken) else {
-            self.check_alone(call.arguments);
-            return callable.result;
+        let matched = match self.positions(callable, call.arguments, call.taken) {
+            Ok(matched) => matched,
+            Err(wrong) => {
+                self.check_alone(call.arguments);
+                if let Some(wrong) = wrong {
+                    self.report_wrong_number(&call, callable, wrong);
+                }
+                return callable.result;
+            }
         };
         self.record_defaults(call.id, callable, &matched.defaulted);
         let positions = matched.positions;
         self.use_result(callable, call.want);
         self.settle_associated_types();
         let within = self.within.len();
-        self.check_arguments(callable, call.arguments, &positions);
+        self.find_swapped(callable, call.arguments, &positions, |checker| {
+            checker.check_arguments(callable, call.arguments, &positions);
+        });
         self.within.truncate(within);
         self.check_decided_closures();
         self.found.arguments.insert(call.id, positions.into());

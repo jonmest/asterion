@@ -241,6 +241,33 @@ pub(crate) fn needed_here(
     Report::new(SpecRule::TYP_19, place, message)
 }
 
+/// Two types next to each other.
+pub(crate) fn compare(writer: &Writer<'_, '_, Unifier>, expected: TyId, found: TyId) -> Difference {
+    Difference::new(Comparer::new(writer).compare(expected, found).part, None)
+}
+
+/// The type of a whole function of an implementation, `name`, that is not the one that the trait
+/// needs (TYP-19).
+pub(crate) fn needed_function(
+    writer: &Writer<'_, '_, Unifier>,
+    name: &str,
+    [expected, found]: [TyId; 2],
+    place: Location,
+) -> Report {
+    let compared = Comparer::new(writer).compare(expected, found);
+    let headline = Headline {
+        writer,
+        subject: name,
+    };
+    let sentence = match &compared.found[..] {
+        [first, rest @ ..] => headline.sentence(first, expected) + &more(rest.len()),
+        [] => format!("{name} should have another type"),
+    };
+    let message = format!("the trait needs another type here: {sentence}");
+    let difference = Difference::new(compared.part, None);
+    Report::new(SpecRule::TYP_19, place, message).difference(difference)
+}
+
 /// How many more parts differ, after the first one.
 fn more(count: usize) -> String {
     match count {
@@ -415,7 +442,7 @@ fn quoted(effects: &[String]) -> String {
 }
 
 /// "A, B and C"
-fn listed(texts: &[String]) -> String {
+pub(crate) fn listed(texts: &[String]) -> String {
     match texts.split_last() {
         Some((last, [])) => last.clone(),
         Some((last, before)) => format!("{} and {last}", before.join(", ")),

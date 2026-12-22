@@ -239,10 +239,22 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// The trait that a type of the program would need for a calculation and does not implement.
+    /// That is said right away, so that nothing else is said about what the calculation gives.
+    fn missing_arithmetic(&mut self, ability: Ability, ty: TyId) -> Option<&'static str> {
+        let Ability::Arithmetic(function) = ability else {
+            return None;
+        };
+        let is_known = has_traits(self.unifier.get(ty)) && self.unifier.variables_in(ty).is_empty();
+        (is_known && !self.implements(ty, function.of)).then_some(function.of)
+    }
+
     /// Reports an operator that does not work for a type, and returns the type of the error.
     fn demand(&mut self, Demand { ability, ty, id }: Demand) -> Result<(), TyId> {
+        let missing = self.missing_arithmetic(ability, ty);
         let content = self.unifier.get(ty);
         let is_supported = match content {
+            Ty::Named(..) | Ty::Tuple(_) | Ty::Array(_) if missing.is_some() => false,
             // Whether a type of the program implements the trait is checked later.
             Ty::Error(_)
             | Ty::Primitive(Primitive::Never)
@@ -277,6 +289,12 @@ impl Checker<'_, '_> {
         let is_text = matches!(content, Ty::Primitive(Primitive::String));
         let adds = ability == Ability::Arithmetic(TraitFunction::new("Add", "add"));
         let mut report = Report::new(rule, self.place(self.node(id)), message);
+        if let Some(name) = missing {
+            let advice = self.advice_for_wrapped(ty);
+            report = report.note(
+                advice.unwrap_or_else(|| format!("the type would have to implement `{name}`")),
+            );
+        }
         if is_text && adds {
             report = report.hint(Hint {
                 message: "to join text, write `\"${a}${b}\"`".to_owned(),

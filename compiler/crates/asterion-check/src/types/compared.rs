@@ -354,15 +354,58 @@ impl<'writer, 'program, 'types> Comparer<'writer, 'program, 'types> {
             path,
             kind: Kind::Effects { extra, missing },
         });
-        match (expected.is_empty(), actual.is_empty()) {
-            (true, _) => Part::Only(Side::Actual, actual_text),
-            (_, true) => Part::Only(Side::Expected, expected_text),
-            (false, false) => Part::Changed {
-                expected: expected_text,
-                actual: actual_text,
-            },
+        match (&expected[..], &actual[..]) {
+            ([], _) => Part::Only(Side::Actual, actual_text),
+            (_, []) => Part::Only(Side::Expected, expected_text),
+            ([expected], [actual]) => Part::Sequence(vec![
+                Part::Same(" does ".to_owned()),
+                Part::Changed {
+                    expected: expected.clone(),
+                    actual: actual.clone(),
+                },
+            ]),
+            (_, _) if is_whole => several_effects(&expected, &actual, Missing::Allowed),
+            (_, _) => several_effects(&expected, &actual, Missing::Problem),
         }
     }
+}
+
+/// What it means that a function does not have an effect of the type that is needed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Missing {
+    /// Nothing, because a function that is passed can have fewer (EFF-09).
+    Allowed,
+    /// The types differ.
+    Problem,
+}
+
+/// The effects of two functions, of which one has several: first those that both have, then those
+/// of one.
+fn several_effects(expected: &[String], actual: &[String], is_missing: Missing) -> Part {
+    let item = |only, text: &String| Item {
+        only,
+        part: Part::Same(text.clone()),
+    };
+    let (both, missing): (Vec<_>, Vec<_>) =
+        expected.iter().partition(|effect| actual.contains(effect));
+    let extra = actual.iter().filter(|effect| !expected.contains(effect));
+    let missing = missing.into_iter().map(|text| {
+        if is_missing == Missing::Problem {
+            return item(Some(Side::Expected), text);
+        }
+        let part = Part::Fits {
+            expected: text.clone(),
+            actual: String::new(),
+        };
+        let only = Some(Side::Expected);
+        Item { only, part }
+    });
+    let items = both.into_iter().map(|text| item(None, text));
+    let items = items.chain(missing);
+    let items = items.chain(extra.map(|text| item(Some(Side::Actual), text)));
+    let (open, close) = (" does (".to_owned(), ")".to_owned());
+    let items = items.collect();
+    Part::List(List { open, items, close })
 }
 
 /// Two functions.

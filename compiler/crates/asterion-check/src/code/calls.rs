@@ -2,6 +2,7 @@
 
 mod arguments;
 mod callables;
+mod compared;
 mod defaults;
 
 pub(crate) use callables::{Call, Callable, count};

@@ -1,7 +1,7 @@
 //! Records, their fields, and the elements of tuples (section 6 of the expressions chapter).
 
-use asterion_diag::Report;
-use asterion_resolve::{Constructor, ExprId, FieldValue, TypeDefinition};
+use asterion_diag::{Difference, Item, List, Part, Report, Side};
+use asterion_resolve::{Constructor, Expr, ExprId, FieldValue, TypeDefinition};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -9,9 +9,13 @@ use crate::checked::Creator;
 use crate::checker::Checker;
 use crate::code::calls;
 use crate::code::constructors::{Content, TypedField};
+use crate::types::headline;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
+
+/// How many fields a message lists at most.
+const MANY: usize = 8;
 
 /// What is inside of a record or variant.
 pub(crate) struct Record {
@@ -59,22 +63,19 @@ impl Checker<'_, '_> {
             self.check_values(values);
             return error;
         };
-        self.set_fields(&fields, values, instance.name);
+        let unknown = self.set_fields(&fields, values);
         let given = |name: Symbol| values.iter().any(|value| value.name == name);
         let missing = fields.iter().filter(|field| !given(field.name));
-        let missing: Vec<_> = missing
-            .map(|field| {
-                let (name, ty) = (self.text(field.name), self.writer().text(field.ty));
-                format!("`{name}: {ty}`")
-            })
-            .collect();
-        if !missing.is_empty() {
-            let name = self.text(instance.name);
-            let verb = if missing.len() == 1 { "is" } else { "are" };
-            let fields = missing.join(", ");
-            let message = format!("{fields} {verb} missing in this `{name}`");
-            self.fail(SpecRule::TYP_06, node, message);
-        }
+        let missing: Vec<_> = missing.copied().collect();
+        self.report_fields(
+            &Record {
+                name: instance.name,
+                fields,
+            },
+            &missing,
+            &unknown,
+            node,
+        );
         instance.ty
     }
 
@@ -85,8 +86,11 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn set_fields(&mut self, fields: &[TypedField], values: &[FieldValue], owner: Symbol) {
-        for FieldValue { name, value, node } in values {
+    /// Checks the values of fields, and returns those whose field does not exist.
+    fn set_fields(&mut self, fields: &[TypedField], values: &[FieldValue]) -> Vec<FieldValue> {
+        let mut unknown = Vec::new();
+        for field_value in values {
+            let FieldValue { name, value, .. } = field_value;
             let because = Because::Field(*name);
             let field = fields.iter().find(|field| field.name == *name);
             let want = field.map(|field| Want {
@@ -94,11 +98,119 @@ impl Checker<'_, '_> {
                 because,
             });
             if want.is_none() {
-                let owner = self.text(owner);
-                self.unknown_field(&owner, *name, fields, *node);
+                unknown.push(*field_value);
             }
             self.expr(*value, want);
         }
+        unknown
+    }
+
+    /// Reports the fields that a value of `record` has too many, or too few. If the name of one
+    /// is only misspelled, or one kind of mistake is all there is, a sentence says it. Otherwise
+    /// one message shows all fields.
+    fn report_fields(
+        &mut self,
+        record: &Record,
+        missing: &[TypedField],
+        unknown: &[FieldValue],
+        node: NodeId,
+    ) {
+        let owner = self.text(record.name);
+        // What each field that does not exist probably stands for.
+        let mut meant: Vec<Symbol> = Vec::new();
+        let (mut similar_ones, mut others) = (Vec::new(), Vec::new());
+        for field in unknown {
+            let free = missing.iter().filter(|field| !meant.contains(&field.name));
+            let names: Vec<_> = free.map(|field| self.text(field.name)).collect();
+            let similar = asterion_resolve::similar(&self.text(field.name), names.into_iter());
+            let mut fields = missing.iter().map(|field| field.name);
+            let similar = fields.find(|name| Some(self.text(*name)) == similar);
+            match similar {
+                Some(name) => {
+                    meant.push(name);
+                    similar_ones.push(*field);
+                }
+                None => others.push(*field),
+            }
+        }
+        similar_ones.append(&mut others);
+        let unknown = &similar_ones[..];
+        let left = missing.len() - meant.len();
+        if left == 0 || unknown.is_empty() {
+            for field in unknown {
+                self.unknown_field(&owner, field.name, &record.fields, field.node);
+            }
+        }
+        if left == 0 {
+            return;
+        }
+        let is_missing = |field: &&TypedField| !meant.contains(&field.name);
+        let texts = missing.iter().filter(is_missing);
+        let texts = texts.map(|field| format!("`{}`", self.field_text(*field)));
+        let texts: Vec<_> = texts.collect();
+        let verb = if texts.len() == 1 { "is" } else { "are" };
+        let missing_here = format!("{} {verb} missing", headline::listed(&texts));
+        if unknown.is_empty() {
+            let message = format!("{missing_here} in this `{owner}`");
+            self.fail(SpecRule::TYP_06, node, message);
+            return;
+        }
+        let name = |name: &Symbol| format!("`{}`", self.text(*name));
+        let mut problems = vec![missing_here];
+        let pairs = unknown.iter().zip(&meant);
+        problems.extend(
+            pairs.map(|(field, meant)| format!("{} should be {}", name(&field.name), name(meant))),
+        );
+        let others = unknown.iter().skip(meant.len());
+        problems.extend(others.map(|field| format!("there is no field {}", name(&field.name))));
+        let message = format!(
+            "the fields of this `{owner}` are not the right ones: {}",
+            headline::listed(&problems)
+        );
+        let difference = self.compare_fields(record, missing, unknown, &meant);
+        let mut report = Report::new(SpecRule::TYP_06, self.place(node), message);
+        report = report.difference(difference);
+        self.report(report);
+    }
+
+    /// `name: Type`
+    fn field_text(&self, field: TypedField) -> String {
+        let ty = self.writer().text(field.ty);
+        format!("{}: {ty}", self.text(field.name))
+    }
+
+    /// The fields of a record next to those that its value has. `meant` are the fields that the
+    /// first of `unknown` stand for.
+    fn compare_fields(
+        &self,
+        record: &Record,
+        missing: &[TypedField],
+        unknown: &[FieldValue],
+        meant: &[Symbol],
+    ) -> Difference {
+        let others = unknown.iter().skip(meant.len());
+        let mut items = Vec::new();
+        for field in &record.fields {
+            let is_missing = missing.iter().any(|other| other.name == field.name);
+            let at = meant.iter().position(|name| *name == field.name);
+            let (only, part) = if let Some(other) = at.and_then(|at| unknown.get(at)) {
+                let (expected, actual) = (self.text(field.name), self.text(other.name));
+                (None, Part::Changed { expected, actual })
+            } else if is_missing {
+                let text = self.field_text(*field);
+                (Some(Side::Expected), Part::Same(text))
+            } else {
+                (None, Part::Same(self.text(field.name)))
+            };
+            items.push(Item { only, part });
+        }
+        items.extend(others.map(|other| Item {
+            only: Some(Side::Actual),
+            part: Part::Same(self.text(other.name)),
+        }));
+        let open = format!("{} {{ ", self.text(record.name));
+        let close = " }".to_owned();
+        Difference::new(Part::List(List { open, items, close }), None)
     }
 
     pub(crate) fn unknown_field(
@@ -111,8 +223,15 @@ impl Checker<'_, '_> {
         let name = self.text(name);
         let message = format!("`{owner}` has no field called `{name}`");
         let report = Report::new(SpecRule::TYP_06, self.place(node), message);
-        let names = fields.iter().map(|field| self.text(field.name));
-        let report = asterion_resolve::did_you_mean(report, &name, names);
+        let names: Vec<_> = fields.iter().map(|field| self.text(field.name)).collect();
+        let report = match asterion_resolve::similar(&name, names.iter().cloned()) {
+            Some(similar) => report.note(format!("did you mean `{similar}`?")),
+            None if (1..=MANY).contains(&names.len()) => {
+                let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
+                report.note(format!("`{owner}` has {}", headline::listed(&names)))
+            }
+            None => report,
+        };
         let error = self.report(report);
         self.poison(error)
     }
@@ -122,7 +241,10 @@ impl Checker<'_, '_> {
         let ty = self.expr(base, None);
         match self.record_of(ty, self.node(base)) {
             Ok(record) => {
-                self.set_fields(&record.fields, values, record.name);
+                let owner = self.text(record.name);
+                for field in self.set_fields(&record.fields, values) {
+                    self.unknown_field(&owner, field.name, &record.fields, field.node);
+                }
                 ty
             }
             Err(error) => {
@@ -182,9 +304,28 @@ impl Checker<'_, '_> {
     }
 
     fn no_record(&mut self, ty: TyId, node: NodeId) -> TyId {
-        let ty = self.writer().text(ty);
-        let message = format!("this is `{ty}`, which is not a record");
-        self.fail(SpecRule::TYP_06, node, message)
+        let text = self.writer().text(ty);
+        let message = format!("this is `{text}`, which is not a record");
+        let mut report = Report::new(SpecRule::TYP_06, self.place(node), message);
+        if let Some(advice) = self.advice_for_wrapped(ty) {
+            report = report.note(advice);
+        } else if let Some(name) = self.field_of(node) {
+            let advice = self.advice_for_field(ty, name);
+            report = advice.map_or(report.clone(), |advice| report.note(advice));
+        }
+        let error = self.report(report);
+        self.poison(error)
+    }
+
+    /// The name after the dot, if the code at `node` is what stands before it.
+    fn field_of(&self, node: NodeId) -> Option<Symbol> {
+        let mut expressions = self.body.expressions.iter();
+        expressions.find_map(|(_, expr)| {
+            let Expr::Field { value, name } = expr.content else {
+                return None;
+            };
+            (self.node(value) == node).then_some(name)
+        })
     }
 
     pub(crate) fn has_field(&self, ty: TyId, name: Symbol) -> bool {

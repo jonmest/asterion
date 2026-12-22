@@ -172,6 +172,12 @@ fn variants_that_effects_place() {
     assert_snapshot!(report(include_str!("../cases/variants_from_effects.txt")));
 }
 
+// [ARC-22], [EXP-08], [TYP-06], [TYP-19], [EFF-06], [MOD-24]
+#[test]
+fn mistakes_that_newcomers_make() {
+    assert_snapshot!(report(include_str!("../cases/newcomers.txt")));
+}
+
 // [ARC-22], [TYP-15]
 #[test]
 fn differences_inside_types() {

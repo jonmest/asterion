@@ -116,7 +116,8 @@ impl<T: Lookup> Writer<'_, '_, T> {
             Ty::Function(function) => {
                 let result = self.write(function.result, style, depth + 1);
                 let effects = match self.write(function.row, style, depth + 1) {
-                    row if row == "()" => String::new(),
+                    // `{}` stands for effects that are not known.
+                    row if row == "()" || row == "{}" => String::new(),
                     row => format!(" does {row}"),
                 };
                 let parameters = function.parameters.iter().enumerate();
