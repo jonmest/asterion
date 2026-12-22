@@ -7,12 +7,13 @@ use std::process::ExitCode;
 use asterion_compile::Library;
 
 use crate::build::dist;
+use crate::build::foreign::{self, Wanted};
 use crate::build::page;
 use crate::build::record::{Build, File};
 use crate::build::starts;
 use crate::changes;
 use crate::disk::{self, Use};
-use crate::program::{self, Compiled, Place, Wanted};
+use crate::program::{self, Compiled, Place};
 
 /// Writes the program at `path` as a JavaScript module that a page or Node can load: `dist/main.js`,
 /// with the files of foreign code in `dist/foreign`, a `dist/package.json` for Node, and a
@@ -47,7 +48,7 @@ pub(crate) fn run(path: &Path, library: &Library, err: &mut impl Write) -> io::R
         file: &function.file,
         package: function.package,
     });
-    if !program::has_foreign_files(functions.clone(), places, err)? {
+    if !foreign::has_foreign_files(functions.clone(), places, err)? {
         return Ok(ExitCode::FAILURE);
     }
     let mut foreign = Vec::new();
