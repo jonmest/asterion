@@ -953,6 +953,29 @@ A message is done only when the function returned for it. If the program crashes
 
 The servers look like `one.example.com:9093,two.example.com:9093`. The connection uses TLS unless `plaintext://` stands in front, which is for a server on the same machine. `kafka.connect_with` takes a user and a password as well. The runtime library for Kafka is built with `just runtime-kafka`. A test needs no server: `kafka.in_memory` keeps the topics in memory and gives back what was sent. `examples/orders_events` is a web service that writes events, and `examples/orders_billing` reads them.
 
+### Dates and Time Zones
+`std/date` has dates, which are days in a calendar and not moments, and `std/zone` says what the clocks of a place show at a moment, and at which moment they show something:
+
+```ml
+import std/clock with Clock, Time
+import std/date with DateError, DateTime
+import std/format with pattern
+import std/zone with Zone, ZoneError
+
+fn reminder(zone: local Zone) -> Time does Clock, Fail[DateError] {
+  let today = zone.at(Clock.now()).date
+  zone.time(DateTime { date: today.plus_months(1), time: date.time(9, 0, 0) })
+}
+
+fn main() -> Unit does Clock, Console, Fail[DateError], Fail[ZoneError] {
+  let stockholm = zone.named("Europe/Stockholm")
+  let long = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year} at ${Hour}:${Minute}"
+  print_line(long.format(reminder(stockholm), stockholm))
+}
+```
+
+One month after the 31st of January is the last day of February. A time in the hour that the clocks jump over in spring becomes one hour later, and of the hour that they show twice in autumn, `time` takes the first one. A program that wants something else asks `times`, which gives all moments: none, one, or two. A pattern also reads text, as in `pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")`. The database of time zones is part of the program, so it needs no files of the system; a page uses the one of the browser. Keep the name of the zone with a date in the future, because countries change their clocks. `Clock` is the only way to the present time, so a test chooses which day it is.
+
 ### What a Service Says
 `std/log` writes what a program does. Code performs the effect `Log`, so its type shows that it logs, and `main` decides where the entries go:
 
@@ -1656,6 +1679,6 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 The image is for the machines whose runtime library is installed: this one, and the other one after `just runtime-for` ([part 2](2-compiler.md)). `--target linux-arm64` builds for that one alone. `asterion build --image` for an app, such as `examples/projects_board`, gives one image of the service with the files of the page in it.
 
 ## What Is Missing
-Replies that cannot be forgotten, and waiting on several channels at once. A date without a time of day, and times in a time zone.
+Replies that cannot be forgotten, and waiting on several channels at once.
 
 A place that all packages are published to, and time limits, retries, and one log of all calls between a page and its service. They are ideas for later, in [`design/later/`](../design/later).

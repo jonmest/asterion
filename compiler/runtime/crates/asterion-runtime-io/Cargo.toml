@@ -12,6 +12,7 @@ asterion-runtime-panics.workspace = true
 asterion-runtime-tasks.workspace = true
 asterion-runtime-values.workspace = true
 argon2.workspace = true
+jiff-tzdb.workspace = true
 libc.workspace = true
 ring.workspace = true
 tokio.workspace = true

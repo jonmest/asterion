@@ -70,23 +70,50 @@ fn everything(compilation: &Compilation) -> String {
     format!("{program:?}\n{compilation:?}")
 }
 
+/// Compiles one of the programs with a library of its own, and with one that compiled the others
+/// before, in both orders, and itself. Each gives the same.
+fn is_the_same_after_others(wanted: usize) {
+    let alone = everything(&compile(&Library::new(), PROGRAMS[wanted]));
+    let library = Library::new();
+    let others = (0..PROGRAMS.len()).filter(|index| *index != wanted);
+    let orders: [Vec<usize>; 3] = [others.clone().collect(), others.rev().collect(), Vec::new()];
+    for before in orders {
+        for index in &before {
+            compile(&library, PROGRAMS[*index]);
+        }
+        let compilation = compile(&library, PROGRAMS[wanted]);
+        assert_eq!(everything(&compilation), alone, "after {before:?}");
+    }
+}
+
 // [STD-14]
 #[test]
-fn what_was_compiled_before_changes_nothing() {
-    let alone: Vec<String> = PROGRAMS
-        .iter()
-        .map(|text| everything(&compile(&Library::new(), text)))
-        .collect();
-    let forward: Vec<usize> = (0..PROGRAMS.len()).collect();
-    let backward: Vec<usize> = forward.iter().rev().copied().collect();
-    let twice: Vec<usize> = forward.iter().chain(&forward).copied().collect();
-    for order in [forward, backward, twice] {
-        let library = Library::new();
-        for index in order {
-            let compilation = compile(&library, PROGRAMS[index]);
-            assert_eq!(everything(&compilation), alone[index], "program {index}");
-        }
-    }
+fn what_was_compiled_before_does_not_change_program_one() {
+    is_the_same_after_others(0);
+}
+
+// [STD-14]
+#[test]
+fn what_was_compiled_before_does_not_change_program_two() {
+    is_the_same_after_others(1);
+}
+
+// [STD-14]
+#[test]
+fn what_was_compiled_before_does_not_change_program_three() {
+    is_the_same_after_others(2);
+}
+
+// [STD-14]
+#[test]
+fn what_was_compiled_before_does_not_change_program_four() {
+    is_the_same_after_others(3);
+}
+
+// [STD-14]
+#[test]
+fn what_was_compiled_before_does_not_change_program_five() {
+    is_the_same_after_others(4);
 }
 
 // [EXP-39]

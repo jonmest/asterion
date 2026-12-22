@@ -267,6 +267,11 @@ macro_rules! with_runtime_functions {
             fn ast_env_var(name) -> Word = EnvVar;
             /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
+            /// One if the database of time zones has the name, otherwise zero (PRG-58).
+            fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
+            /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds
+            /// since the start of 1970 in UTC (PRG-58).
+            fn ast_zone_offset(name, seconds) -> Word = ZoneOffset;
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
             // Cryptography (PRG-30, PRG-36 to PRG-41). An algorithm is a text such as `sha256`, and

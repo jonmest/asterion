@@ -125,7 +125,7 @@ internal = [
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
-external = ["argon2", "libc", "ring", "tokio", "zeroize"]
+external = ["argon2", "jiff-tzdb", "libc", "ring", "tokio", "zeroize"]
 
 # Tasks, schedulers, scopes, channels, publishers, locks, turns, and the park interface.
 [crates.asterion-runtime-tasks]

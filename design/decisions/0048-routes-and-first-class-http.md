@@ -21,7 +21,7 @@ A server was a function from a request to a response. Every program split paths 
 - **`http.answered` replaces `remote.service`**, and `std/remote` uses `std/http/events` for its streams, so that each is written once.
 
 ## Packages
-None is new. The full start program is 7,243,728 bytes instead of 7,215,056, and the plain one 2,852,400 instead of 2,836,016.
+None is new. The full start program is 7,526,352 bytes instead of 7,497,680, and the plain one 3,126,832 instead of 3,110,448.
 
 ## What we did not choose
 - **A description for OpenAPI.** The routes know paths and methods, but not the types that a function reads and writes: these are inside of it. Types would have to describe themselves, with a derived trait, and each route would have to name them. `asterion api describe` (`[PRG-25]`) has types for a page and its service. `route.list` gives the paths, for a test.

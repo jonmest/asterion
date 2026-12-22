@@ -1,0 +1,1279 @@
+//! TOML 1.0: reading text into `Json` or values through `Decode`, and writing `Json` as TOML.
+
+import std/json with Decode, DecodeError, Encode, Json
+
+type Kind =
+  | Root
+  | Header
+  | Implicit
+  | Dotted
+  | Inline
+  deriving (Eq)
+
+type Node =
+  | Scalar(Json)
+  | ArrayTables(Array[Node])
+  | Table(Array[(String, Node)], Kind)
+
+/// Reads TOML text into a `Json` value. A table becomes an object, an array of tables a list, and
+/// an integer that does not fit an `f64` exactly a text of its digits. A failure names the line
+/// and column.
+pub fn parse(text: local String) -> Json does Fail[DecodeError] {
+  let normalized = text.replace("\r\n", "\n")
+  let characters = normalized.chars()
+  check_controls(characters)
+  let root = document(characters)
+  to_json(root)
+}
+
+/// Fails on a raw control character that TOML does not allow, such as a carriage return that is
+/// not part of a line end or a DEL.
+fn check_controls(characters: local Array[Char]) -> Unit does Fail[DecodeError] {
+  let mut position = 0
+  while position < characters.len() {
+    let code = characters[position].code()
+    if (code < 32 && characters[position] != '\t' && characters[position] != '\n') || code == 127 {
+      fail(characters, position, "a control character is not allowed here")
+    }
+    position = position + 1
+  }
+}
+
+/// Reads a value of a type from TOML text through `Decode`.
+pub fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
+  T.decode(parse(text))
+}
+
+/// Writes a JSON value as TOML text. The value at the top has to be an object.
+pub fn to_text(json: local Json) -> String {
+  match json {
+    Object(_) => {
+      let pieces = write_table([], [], json)
+      reverse(pieces).join("")
+    }
+    other => panic("TOML has a table at the top, not ${kind_of(other)}")
+  }
+}
+
+/// Writes a value of a type as TOML text through `Encode`.
+pub fn encode_text[T: Encode](value: T) -> String { to_text(value.encode()) }
+
+fn kind_of(json: local Json) -> String {
+  match json {
+    Null => "null"
+    Boolean(_) => "a boolean"
+    Number(_) => "a number"
+    Text(_) => "a string"
+    List(_) => "a list"
+    Object(_) => "an object"
+  }
+}
+
+fn fail[T](text: local Array[Char], at: usize, problem: String) -> T does Fail[DecodeError] {
+  let mut line: usize = 1
+  let mut column: usize = 1
+  let mut position = 0
+  while position < at && position < text.len() {
+    if text[position] == '\n' {
+      line = line + 1
+      column = 1
+    } else {
+      column = column + 1
+    }
+    position = position + 1
+  }
+  Fail.raise(DecodeError {
+    place: "line ${line}, column ${column}",
+    at: [],
+    problem,
+    by_check: false,
+    others: [],
+  })
+}
+
+fn is_blank(character: Char) -> Bool { character == ' ' || character == '\t' }
+
+fn is_newline(character: Char) -> Bool { character == '\n' || character == '\r' }
+
+fn is_bare_key(character: Char) -> Bool {
+  let code = character.code()
+  character.is_digit() ||
+    character == '_' ||
+    character == '-' ||
+    code >= 65 && code <= 90 ||
+    code >= 97 && code <= 122
+}
+
+fn skip_space(text: local Array[Char], at: usize) -> usize {
+  let mut at = at
+  while at < text.len() && is_blank(text[at]) { at = at + 1 }
+  at
+}
+
+fn skip_comment(text: local Array[Char], at: usize) -> usize {
+  let mut at = at
+  if at < text.len() && text[at] == '#' {
+    while at < text.len() && text[at] != '\n' && text[at] != '\r' { at = at + 1 }
+  }
+  at
+}
+
+fn skip_line_end(text: local Array[Char], at: usize) -> usize {
+  let at = skip_comment(text, skip_space(text, at))
+  if at >= text.len() { return at }
+  if text[at] == '\r' {
+    if at + 1 < text.len() && text[at + 1] == '\n' { return at + 2 }
+    return at + 1
+  }
+  if text[at] == '\n' { return at + 1 }
+  at
+}
+
+/// Skips spaces, line ends, and comments, and gives the position of the next piece of TOML.
+fn skip_blank(text: local Array[Char], at: usize) -> usize {
+  let mut at = at
+  let mut moving = true
+  while moving {
+    let before = at
+    at = skip_space(text, at)
+    if at < text.len() && text[at] == '#' { at = skip_comment(text, at) }
+    if at < text.len() && (text[at] == '\n' || text[at] == '\r') {
+      at = skip_line_end(text, at)
+    }
+    moving = at != before
+  }
+  at
+}
+
+fn document(text: local Array[Char]) -> Node does Fail[DecodeError] {
+  let mut root: Node = Table([], Root)
+  let mut current: Array[String] = []
+  let mut at = skip_blank(text, 0)
+  while at < text.len() {
+    if text[at] == '[' {
+      let is_array = at + 1 < text.len() && text[at + 1] == '['
+      let start = if is_array { at + 2 } else { at + 1 }
+      let (path, after) = key_path(text, skip_space(text, start))
+      let mut after = skip_space(text, after)
+      if is_array {
+        if !(after + 1 < text.len() && text[after] == ']' && text[after + 1] == ']') {
+          fail(text, after, "expected `]]` after the name of the table")
+        }
+        after = after + 2
+      } else {
+        if !(after < text.len() && text[after] == ']') {
+          fail(text, after, "expected `]` after the name of the table")
+        }
+        after = after + 1
+      }
+      let end = skip_space(text, after)
+      if end < text.len() && !is_newline(text[end]) && text[end] != '#' {
+        fail(text, end, "expected the end of the line after the table")
+      }
+      let line_end = skip_line_end(text, end)
+      if line_end == end && end < text.len() {
+        fail(text, end, "expected the end of the line after the table")
+      }
+      root = set_header(root, path, is_array, text, at)
+      current = path
+      at = skip_blank(text, line_end)
+    } else {
+      let key_at = at
+      let (keys, after_key) = key_path(text, at)
+      let after_space = skip_space(text, after_key)
+      if !(after_space < text.len() && text[after_space] == '=') {
+        fail(text, after_space, "expected `=` after the name of a setting")
+      }
+      let (value, end) = value(text, skip_space(text, after_space + 1), 0)
+      let end = skip_space(text, end)
+      if end < text.len() && !is_newline(text[end]) && text[end] != '#' {
+        fail(text, end, "expected the end of the line after the value")
+      }
+      let line_end = skip_line_end(text, end)
+      if line_end == end && end < text.len() {
+        fail(text, end, "expected the end of the line after the value")
+      }
+      root = assign_current(root, current, keys, value, text, key_at)
+      at = skip_blank(text, line_end)
+    }
+  }
+  root
+}
+
+fn key_path(text: local Array[Char], at: usize) -> (Array[String], usize) does Fail[DecodeError] {
+  let mut keys: Array[String] = []
+  let mut at = at
+  let mut more = true
+  while more {
+    let (key, after) = key_part(text, at)
+    keys = keys.push(key)
+    let space = skip_space(text, after)
+    if space < text.len() && text[space] == '.' {
+      at = skip_space(text, space + 1)
+    } else {
+      at = space
+      more = false
+    }
+  }
+  (keys, at)
+}
+
+fn key_part(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
+  if at >= text.len() { fail(text, at, "expected a name") }
+  if text[at] == '"' {
+    if at + 2 < text.len() && text[at + 1] == '"' && text[at + 2] == '"' {
+      fail(text, at, "a name cannot be a text of several lines")
+    }
+    string_part(text, at + 1, false, false)
+  } else if text[at] == '\'' {
+    if at + 2 < text.len() && text[at + 1] == '\'' && text[at + 2] == '\'' {
+      fail(text, at, "a name cannot be a text of several lines")
+    }
+    string_part(text, at + 1, true, false)
+  } else {
+    let mut end = at
+    while end < text.len() && is_bare_key(text[end]) { end = end + 1 }
+    if end == at { fail(text, at, "expected a name") }
+    (String.from_chars(text.slice(at, end)), end)
+  }
+}
+
+fn find_child(fields: local Array[(String, Node)], name: local String) -> Option[usize] {
+  let mut position = 0
+  let mut found: Option[usize] = None
+  while position < fields.len() && found == None {
+    if fields[position].0 == name { found = Some(position) }
+    position = position + 1
+  }
+  found
+}
+
+fn put_field(
+  fields: local Array[(String, Node)],
+  name: String,
+  child: Node,
+) -> Array[(String, Node)] {
+  match find_child(fields, name) {
+    Some(position) => fields.set(position, (name, child))
+    None => fields.push((name, child))
+  }
+}
+
+fn to_json(node: local Node) -> Json {
+  match node {
+    Scalar(json) => json
+    Table(fields, _) => Object(
+      fields.map(fn(field) {
+        let (name, child) = field
+        (name, to_json(child))
+      }),
+    )
+    ArrayTables(items) => List(items.map(to_json))
+  }
+}
+
+fn set_header(
+  node: Node,
+  path: Array[String],
+  is_array: Bool,
+  text: local Array[Char],
+  at: usize,
+) -> Node does Fail[DecodeError] {
+  if path.len() == 0 { fail(text, at, "expected the name of a table") }
+  if path.len() == 1 {
+    let name = path[0]
+    match node {
+      Table(fields, kind) => {
+        match find_child(fields, name) {
+          Some(position) => {
+            let (_, child) = fields[position]
+            match child {
+              Table(inner, inner_kind) if !is_array && inner_kind == Implicit => {
+                Table(fields.set(position, (name, Table(inner, Header))), kind)
+              }
+              ArrayTables(items) if is_array => {
+                let items = items.push(Table([], Header))
+                Table(fields.set(position, (name, ArrayTables(items))), kind)
+              }
+              Table(_, _) => fail(text, at, "the table `${name}` is already defined")
+              ArrayTables(_) => fail(text, at, "`${name}` is an array of tables already")
+              Scalar(_) => fail(text, at, "`${name}` is a value already")
+            }
+          }
+          None => {
+            let child = if is_array {
+              ArrayTables([Table([], Header)])
+            } else {
+              Table([], Header)
+            }
+            Table(fields.push((name, child)), kind)
+          }
+        }
+      }
+      Scalar(_) | ArrayTables(_) => fail(text, at, "the name of a table is not a table")
+    }
+  } else {
+    let name = path[0]
+    let rest = path.slice(1, path.len())
+    match node {
+      Table(fields, kind) => {
+        match find_child(fields, name) {
+          Some(position) => {
+            let (_, child) = fields[position]
+            let updated = match child {
+              Table(_, inner_kind) => {
+                if inner_kind == Inline {
+                  fail(text, at, "the table `${name}` is an inline table")
+                } else {
+                  set_header(child, rest, is_array, text, at)
+                }
+              }
+              ArrayTables(items) => {
+                if items.len() == 0 {
+                  fail(text, at, "the array of tables `${name}` has no table")
+                }
+                let position = items.len() - 1
+                let last = items[position]
+                let updated = set_header(last, rest, is_array, text, at)
+                ArrayTables(items.set(position, updated))
+              }
+              Scalar(_) => fail(text, at, "`${name}` is a value, not a table")
+            }
+            Table(fields.set(position, (name, updated)), kind)
+          }
+          None => {
+            let created = set_header(Table([], Implicit), rest, is_array, text, at)
+            Table(fields.push((name, created)), kind)
+          }
+        }
+      }
+      Scalar(_) | ArrayTables(_) => fail(text, at, "the name of a table is not a table")
+    }
+  }
+}
+
+fn assign_current(
+  node: Node,
+  current: Array[String],
+  keys: Array[String],
+  value: Node,
+  text: local Array[Char],
+  at: usize,
+) -> Node does Fail[DecodeError] {
+  if current.len() == 0 {
+    return assign_fields(node, keys, value, text, at)
+  }
+  let name = current[0]
+  let rest = current.slice(1, current.len())
+  match node {
+    Table(fields, kind) => match find_child(fields, name) {
+      Some(position) => {
+        let (_, child) = fields[position]
+        let updated = match child {
+          Table(_, _) => assign_current(child, rest, keys, value, text, at)
+          ArrayTables(items) if items.len() > 0 => {
+            let last = items.len() - 1
+            let updated = assign_current(items[last], rest, keys, value, text, at)
+            ArrayTables(items.set(last, updated))
+          }
+          ArrayTables(_) => fail(text, at, "the array of tables `${name}` has no table")
+          Scalar(_) => fail(text, at, "`${name}` is a value, not a table")
+        }
+        Table(fields.set(position, (name, updated)), kind)
+      }
+      None => fail(text, at, "the table `${name}` is not there")
+    }
+    Scalar(_) | ArrayTables(_) => fail(text, at, "the name of a table is not a table")
+  }
+}
+
+fn assign_fields(
+  node: Node,
+  keys: Array[String],
+  value: Node,
+  text: local Array[Char],
+  at: usize,
+) -> Node does Fail[DecodeError] {
+  let name = keys[0]
+  if keys.len() == 1 {
+    match node {
+      Table(fields, kind) => {
+        match find_child(fields, name) {
+          Some(_) => fail(text, at, "the setting `${name}` is there twice")
+          None => Table(fields.push((name, value)), kind)
+        }
+      }
+      Scalar(_) | ArrayTables(_) => fail(text, at, "a setting is not inside a table")
+    }
+  } else {
+    let rest = keys.slice(1, keys.len())
+    match node {
+      Table(fields, kind) => {
+        match find_child(fields, name) {
+          Some(position) => {
+            let (_, child) = fields[position]
+            match child {
+              Table(_, inner_kind) if inner_kind == Dotted || inner_kind == Implicit => {
+                let updated = assign_fields(child, rest, value, text, at)
+                Table(fields.set(position, (name, updated)), kind)
+              }
+              Table(_, _) => fail(text, at, "the table `${name}` is already defined")
+              ArrayTables(_) => fail(text, at, "`${name}` is an array of tables")
+              Scalar(_) => fail(text, at, "`${name}` is a value, not a table")
+            }
+          }
+          None => {
+            let created = assign_fields(Table([], Dotted), rest, value, text, at)
+            Table(fields.push((name, created)), kind)
+          }
+        }
+      }
+      Scalar(_) | ArrayTables(_) => fail(text, at, "a setting is not inside a table")
+    }
+  }
+}
+
+fn value(text: local Array[Char], at: usize, depth: usize) -> (Node, usize) does Fail[DecodeError] {
+  if at >= text.len() { fail(text, at, "a value is missing") }
+  if depth >= 128 { fail(text, at, "the values are more than 128 deep") }
+  let character = text[at]
+  match character {
+    '"' => {
+      if at + 2 < text.len() && text[at + 1] == '"' && text[at + 2] == '"' {
+        let (string, end) = multiline_basic(text, at + 3)
+        (Scalar(Text(string)), end)
+      } else {
+        let (string, end) = string_part(text, at + 1, false, false)
+        (Scalar(Text(string)), end)
+      }
+    }
+    '\'' => {
+      if at + 2 < text.len() && text[at + 1] == '\'' && text[at + 2] == '\'' {
+        let (string, end) = multiline_literal(text, at + 3)
+        (Scalar(Text(string)), end)
+      } else {
+        let (string, end) = string_part(text, at + 1, true, false)
+        (Scalar(Text(string)), end)
+      }
+    }
+    '[' => array_value(text, at + 1, depth)
+    '{' => inline_table(text, at + 1, depth)
+    't' => (Scalar(Boolean(true)), word(text, at, "true"))
+    'f' => (Scalar(Boolean(false)), word(text, at, "false"))
+    _ => scalar(text, at)
+  }
+}
+
+fn word(
+  text: local Array[Char],
+  at: usize,
+  expected: local String,
+) -> usize does Fail[DecodeError] {
+  let letters = expected.chars()
+  let mut position = 0
+  while position < letters.len() {
+    if at + position >= text.len() || text[at + position] != letters[position] {
+      fail(text, at, "this is not a value")
+    }
+    position = position + 1
+  }
+  let end = at + letters.len()
+  if end < text.len() && is_value_char(text[end]) {
+    fail(text, at, "this is not a value")
+  }
+  end
+}
+
+fn is_value_char(character: Char) -> Bool { is_bare_key(character) || character == '.' }
+
+fn string_part(
+  text: local Array[Char],
+  at: usize,
+  literal: Bool,
+  multiline: Bool,
+) -> (String, usize) does Fail[DecodeError] {
+  let mut position = at
+  let mut characters: List[Char] = []
+  while position < text.len() {
+    let character = text[position]
+    if character == (if literal { '\'' } else { '"' }) {
+      return (String.from_chars(reverse(characters).to_array()), position + 1)
+    }
+    if character == '\n' || character == '\r' {
+      fail(text, position, if multiline {
+        "the text is not closed"
+      } else {
+        "a text of one line cannot have a line end"
+      })
+    }
+    if character == '\\' && !literal {
+      let (piece, end) = escape(text, position + 1)
+      let extra = piece.chars()
+      let mut index = 0
+      while index < extra.len() {
+        characters = [extra[index], ..characters]
+        index = index + 1
+      }
+      position = end
+    } else {
+      if character.code() < 32 && character != '\t' {
+        fail(text, position, "a text cannot have this control character")
+      }
+      characters = [character, ..characters]
+      position = position + 1
+    }
+  }
+  fail(text, position, "the text is not closed")
+}
+
+fn escape(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
+  if at >= text.len() { fail(text, at, "a text ends after `\\`") }
+  match text[at] {
+    'b' => (character(8), at + 1)
+    't' => (character(9), at + 1)
+    'n' => (character(10), at + 1)
+    'f' => (character(12), at + 1)
+    'r' => (character(13), at + 1)
+    '"' => ("\"", at + 1)
+    '\\' => ("\\", at + 1)
+    'u' => {
+      let (code, end) = hex_digits(text, at + 1, 4)
+      (character(code), end)
+    }
+    'U' => {
+      let (code, end) = hex_digits(text, at + 1, 8)
+      (character(code), end)
+    }
+    _ => fail(text, at, "this is not an escape in TOML")
+  }
+}
+
+fn character(code: u32) -> String does Fail[DecodeError] {
+  match Char.from_code(code) {
+    Some(character) => "${character}"
+    None => Fail.raise(DecodeError {
+      place: "",
+      at: [],
+      problem: "the escape is not a character",
+      by_check: false,
+      others: [],
+    })
+  }
+}
+
+fn hex_digits(
+  text: local Array[Char],
+  at: usize,
+  count: usize,
+) -> (u32, usize) does Fail[DecodeError] {
+  let mut result: u32 = 0
+  let mut position = 0
+  while position < count {
+    let digit = match text.get(at + position) {
+      Some(character) => hex_digit(character)
+      None => None
+    }
+    match digit {
+      Some(value) => result = result * 16 + value
+      None => fail(text, at, "this is not a hexadecimal number")
+    }
+    position = position + 1
+  }
+  (result, at + count)
+}
+
+fn hex_digit(character: Char) -> Option[u32] {
+  let code = character.code()
+  if character.is_digit() {
+    Some(code - 48)
+  } else if code >= 97 && code <= 102 {
+    Some(code - 87)
+  } else if code >= 65 && code <= 70 {
+    Some(code - 55)
+  } else {
+    None
+  }
+}
+
+fn multiline_basic(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
+  let mut position = at
+  if position < text.len() && (text[position] == '\n' || text[position] == '\r') {
+    position = skip_line_end(text, position)
+  }
+  let mut characters: List[Char] = []
+  while position < text.len() {
+    if text[position] == '"'
+      && position + 2 < text.len()
+      && text[position + 1] == '"'
+      && text[position + 2] == '"' {
+      let mut quotes = 3
+      while position + quotes < text.len() && text[position + quotes] == '"' { quotes = quotes + 1 }
+      let extra = quotes - 3
+      let mut index = 0
+      while index < extra {
+        if extra > 2 { fail(text, position, "too many `\"` at the end of a text") }
+        characters = ['"', ..characters]
+        index = index + 1
+      }
+      let string = String.from_chars(reverse(characters).to_array())
+      return (string, position + quotes)
+    }
+    if text[position] == '\\' {
+      let next = position + 1
+      if next < text.len() && (text[next] == '\n' || text[next] == '\r' || is_blank(text[next])) {
+        let mut end = skip_space(text, next)
+        if end < text.len() && (text[end] == '\n' || text[end] == '\r') {
+          end = skip_line_end(text, end)
+          let mut moving = true
+          while moving {
+            let before = end
+            end = skip_space(text, end)
+            if end < text.len() && (text[end] == '\n' || text[end] == '\r') {
+              end = skip_line_end(text, end)
+            }
+            moving = end != before
+          }
+          position = end
+        } else {
+          let mut end = next
+          while end < text.len() && is_blank(text[end]) { end = end + 1 }
+          fail(text, next, "a backslash needs a line end to join two lines")
+        }
+      } else {
+        let (piece, end) = escape(text, next)
+        let extra = piece.chars()
+        let mut index = 0
+        while index < extra.len() {
+          characters = [extra[index], ..characters]
+          index = index + 1
+        }
+        position = end
+      }
+    } else {
+      let current = text[position]
+      if current.code() < 32 && current != '\t' && current != '\n' {
+        fail(text, position, "a text cannot have this control character")
+      }
+      characters = [current, ..characters]
+      position = position + 1
+    }
+  }
+  fail(text, position, "the text is not closed")
+}
+
+fn multiline_literal(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
+  let mut position = at
+  if position < text.len() && (text[position] == '\n' || text[position] == '\r') {
+    position = skip_line_end(text, position)
+  }
+  let mut characters: List[Char] = []
+  while position < text.len() {
+    if text[position] == '\''
+      && position + 2 < text.len()
+      && text[position + 1] == '\''
+      && text[position + 2] == '\'' {
+      let mut quotes = 3
+      while position + quotes < text.len() && text[position + quotes] == '\'' {
+        quotes = quotes + 1
+      }
+      let extra = quotes - 3
+      if extra > 2 { fail(text, position, "too many `'` at the end of a text") }
+      let mut index = 0
+      while index < extra {
+        characters = ['\'', ..characters]
+        index = index + 1
+      }
+      return (String.from_chars(reverse(characters).to_array()), position + quotes)
+    }
+    if text[position].code() < 32 && text[position] != '\t' && text[position] != '\n' {
+      fail(text, position, "a text cannot have this control character")
+    }
+    characters = [text[position], ..characters]
+    position = position + 1
+  }
+  fail(text, position, "the text is not closed")
+}
+
+fn array_value(
+  text: local Array[Char],
+  at: usize,
+  depth: usize,
+) -> (Node, usize) does Fail[DecodeError] {
+  let mut at = skip_blank(text, at)
+  let mut items: Array[Json] = []
+  if at < text.len() && text[at] == ']' { return (Scalar(List(items)), at + 1) }
+  let mut more = true
+  while more {
+    let (item, end) = value(text, at, depth + 1)
+    items = items.push(node_value(item, text, at))
+    at = skip_blank(text, end)
+    if at < text.len() && text[at] == ',' {
+      at = skip_blank(text, at + 1)
+      if at < text.len() && text[at] == ']' {
+        return (Scalar(List(items)), at + 1)
+      }
+    } else if at < text.len() && text[at] == ']' {
+      more = false
+    } else {
+      fail(text, at, "expected `,` or `]` in an array")
+    }
+  }
+  (Scalar(List(items)), at + 1)
+}
+
+fn node_value(node: local Node, text: local Array[Char], at: usize) -> Json does Fail[DecodeError] {
+  match node {
+    Scalar(json) => json
+    _ => fail(text, at, "a table cannot be inside another value")
+  }
+}
+
+fn inline_table(
+  text: local Array[Char],
+  at: usize,
+  depth: usize,
+) -> (Node, usize) does Fail[DecodeError] {
+  let mut at = skip_space(text, at)
+  let mut table: Node = Table([], Inline)
+  if at < text.len() && text[at] == '}' { return (Scalar(to_json(table)), at + 1) }
+  let mut more = true
+  while more {
+    if at >= text.len() || is_newline(text[at]) {
+      fail(text, at, "an inline table has to be on one line")
+    }
+    let key_at = at
+    let (keys, after) = key_path(text, at)
+    let after = skip_space(text, after)
+    if !(after < text.len() && text[after] == '=') {
+      fail(text, after, "expected `=` after the name of a setting")
+    }
+    let (item, end) = value(text, skip_space(text, after + 1), depth + 1)
+    table = assign_fields(table, keys, item, text, key_at)
+    at = skip_space(text, end)
+    if at < text.len() && text[at] == ',' {
+      at = skip_space(text, at + 1)
+      if at < text.len() && text[at] == '}' {
+        fail(text, at, "an inline table has no `,` before its `}`")
+      }
+    } else if at < text.len() && text[at] == '}' {
+      more = false
+    } else {
+      fail(text, at, "expected `,` or `}` in an inline table")
+    }
+  }
+  (Scalar(to_json(table)), at + 1)
+}
+
+fn scalar(text: local Array[Char], at: usize) -> (Node, usize) does Fail[DecodeError] {
+  if looks_like_date(text, at) {
+    let (written, end) = date_time(text, at)
+    return (Scalar(Text(written)), end)
+  }
+  if looks_like_time(text, at) {
+    let (written, end) = local_time(text, at)
+    return (Scalar(Text(written)), end)
+  }
+  number(text, at)
+}
+
+fn digit_count(text: local Array[Char], at: usize) -> usize {
+  let mut count = 0
+  while at + count < text.len() && text[at + count].is_digit() { count = count + 1 }
+  count
+}
+
+fn looks_like_date(text: local Array[Char], at: usize) -> Bool {
+  digit_count(text, at) == 4 && at + 4 < text.len() && text[at + 4] == '-'
+}
+
+fn looks_like_time(text: local Array[Char], at: usize) -> Bool {
+  digit_count(text, at) == 2
+    && at + 2 < text.len()
+    && text[at + 2] == ':'
+    && at + 5 < text.len()
+    && text[at + 5] == ':'
+}
+
+fn date_time(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
+  let mut end = at
+  while end < text.len()
+    && text[end] != '\n'
+    && text[end] != '\r'
+    && text[end] != '#'
+    && text[end] != ','
+    && text[end] != ']'
+    && text[end] != '}' {
+    end = end + 1
+  }
+  let written = String.from_chars(text.slice(at, end))
+  let trimmed = written.trim_end()
+  check_date_time(text, at, trimmed)
+  (trimmed, at + trimmed.chars().len())
+}
+
+fn check_date_time(
+  text: local Array[Char],
+  at: usize,
+  written: local String,
+) -> Unit does Fail[DecodeError] {
+  let characters = written.chars()
+  if characters.len() < 10 { fail(text, at, "this is not a date or a time") }
+  check_date(text, at, characters)
+  if characters.len() == 10 { return () }
+  if characters[10] != 'T' && characters[10] != 't' && characters[10] != ' ' {
+    fail(text, at, "this is not a date or a time")
+  }
+  check_time_part(text, at, characters, 11, true)
+}
+
+fn check_date(
+  text: local Array[Char],
+  at: usize,
+  characters: local Array[Char],
+) -> Unit does Fail[DecodeError] {
+  if characters[4] != '-' || characters[7] != '-' {
+    fail(text, at, "this is not a date")
+  }
+  let year = digits_value(text, at, characters, 0, 4)
+  let month = digits_value(text, at, characters, 5, 2)
+  let day = digits_value(text, at, characters, 8, 2)
+  if year < 0 || month < 1 || month > 12 {
+    fail(text, at, "the month is not from 1 to 12")
+  }
+  let days = days_in_month(year, month)
+  if day < 1 || day > days { fail(text, at, "the day is not in this month") }
+}
+
+fn days_in_month(year: i64, month: i64) -> i64 {
+  match month {
+    2 => if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) { 29 } else { 28 }
+    4 | 6 | 9 | 11 => 30
+    _ => 31
+  }
+}
+
+fn digits_value(
+  text: local Array[Char],
+  at: usize,
+  characters: local Array[Char],
+  start: usize,
+  count: usize,
+) -> i64 does Fail[DecodeError] {
+  let mut value: i64 = 0
+  let mut position = 0
+  while position < count {
+    let character = match characters.get(start + position) {
+      Some(character) => character
+      None => fail(text, at, "a date is too short")
+    }
+    if !character.is_digit() { fail(text, at, "this is not a date or a time") }
+    value = value * 10
+      + match character.to_digit() {
+        Some(digit) => digit.to_i64()
+        None => 0
+      }
+    position = position + 1
+  }
+  value
+}
+
+fn check_time_part(
+  text: local Array[Char],
+  at: usize,
+  characters: local Array[Char],
+  start: usize,
+  allow_offset: Bool,
+) -> Unit does Fail[DecodeError] {
+  if start + 8 > characters.len() { fail(text, at, "this is not a time") }
+  if characters[start + 2] != ':' || characters[start + 5] != ':' {
+    fail(text, at, "this is not a time")
+  }
+  let hour = digits_value(text, at, characters, start, 2)
+  let minute = digits_value(text, at, characters, start + 3, 2)
+  let second = digits_value(text, at, characters, start + 6, 2)
+  if hour > 23 || minute > 59 || second > 60 {
+    fail(text, at, "this is not a time")
+  }
+  let mut position = start + 8
+  if position < characters.len() && characters[position] == '.' {
+    position = position + 1
+    let before = position
+    while position < characters.len() && characters[position].is_digit() {
+      position = position + 1
+    }
+    if position == before { fail(text, at, "a time has digits after its `.`") }
+  }
+  if position == characters.len() { return () }
+  if characters[position] == 'Z' || characters[position] == 'z' {
+    if !allow_offset || position + 1 != characters.len() {
+      fail(text, at, "a local time cannot have an offset")
+    }
+    return ()
+  }
+  if !allow_offset { fail(text, at, "there is more after a local time") }
+  if (characters[position] == '+' || characters[position] == '-')
+    && position + 6 == characters.len() {
+    if characters[position + 3] != ':' {
+      fail(text, at, "the offset of a time is not `+HH:MM`")
+    }
+    let hour = digits_value(text, at, characters, position + 1, 2)
+    let minute = digits_value(text, at, characters, position + 4, 2)
+    if hour > 23 || minute > 59 { fail(text, at, "the offset of a time is out of range") }
+    return ()
+  }
+  fail(text, at, "there is more after a time")
+}
+
+fn local_time(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
+  let mut end = at
+  while end < text.len() && (text[end].is_digit() || text[end] == ':' || text[end] == '.') {
+    end = end + 1
+  }
+  let written = String.from_chars(text.slice(at, end))
+  check_time_part(text, at, written.chars(), 0, false)
+  (written, end)
+}
+
+fn number(text: local Array[Char], at: usize) -> (Node, usize) does Fail[DecodeError] {
+  let mut end = at
+  if end < text.len() && (text[end] == '+' || text[end] == '-') { end = end + 1 }
+  let start_of_body = end
+  while end < text.len()
+    && (is_bare_key(text[end]) || text[end] == '.' || text[end] == '+' || text[end] == '-') {
+    end = end + 1
+  }
+  if end == start_of_body { fail(text, at, "this is not a value") }
+  let written = String.from_chars(text.slice(at, end))
+  let unsigned = if text[at] == '+' || text[at] == '-' {
+    String.from_chars(text.slice(at + 1, end))
+  } else {
+    written
+  }
+  if unsigned == "inf" || unsigned == "nan" {
+    let value = if unsigned == "nan" {
+      0.0 / 0.0
+    } else if text[at] == '-' {
+      -1.0 / 0.0
+    } else {
+      1.0 / 0.0
+    }
+    return (Scalar(Number(value)), end)
+  }
+  if unsigned.starts_with("0x") || unsigned.starts_with("0o") || unsigned.starts_with("0b") {
+    if text[at] == '+' || text[at] == '-' {
+      fail(text, at, "a number in another base cannot have a sign")
+    }
+    let radix =
+      if unsigned.starts_with("0x") { 16 } else if unsigned.starts_with("0o") { 8 } else { 2 }
+    let value = digits_in_base(text, at, unsigned, radix)
+    return (Scalar(integer_json(value)), end)
+  }
+  if unsigned.contains(".") || unsigned.contains("e") || unsigned.contains("E") {
+    check_float_syntax(text, at, written)
+    let cleaned = written.replace("_", "")
+    let cleaned = if cleaned.starts_with("+") {
+      String.from_chars(cleaned.chars().skip(1))
+    } else {
+      cleaned
+    }
+    match try f64.parse(cleaned) {
+      Ok(value) => (Scalar(Number(value)), end)
+      Err(_) => fail(text, at, "this is not a number")
+    }
+  } else {
+    check_decimal_syntax(text, at, unsigned)
+    let cleaned = unsigned.replace("_", "")
+    let digits = if text[at] == '-' { "-${cleaned}" } else { cleaned }
+    match try i64.parse(digits) {
+      Ok(value) => (Scalar(integer_json(value)), end)
+      Err(_) => fail(text, at, "the whole number does not fit an `i64`")
+    }
+  }
+}
+
+fn integer_json(value: i64) -> Json {
+  if value <= 9007199254740991 && value >= -9007199254740991 {
+    Number(value.round_to_f64())
+  } else {
+    Text("${value}")
+  }
+}
+
+fn check_underscores(
+  text: local Array[Char],
+  at: usize,
+  digits: local String,
+  start: usize,
+  end: usize,
+) -> Unit does Fail[DecodeError] {
+  let characters = digits.chars()
+  let mut position = start
+  while position < end {
+    if characters[position] == '_' {
+      if position == start ||
+        position + 1 >= end ||
+        !characters[position - 1].is_digit() ||
+        !characters[position + 1].is_digit() {
+        fail(text, at, "`_` has to stand between two digits")
+      }
+    }
+    position = position + 1
+  }
+}
+
+fn check_decimal_syntax(
+  text: local Array[Char],
+  at: usize,
+  digits: local String,
+) -> Unit does Fail[DecodeError] {
+  let characters = digits.chars()
+  if characters.len() == 0 { fail(text, at, "this is not a number") }
+  let mut position = 0
+  if characters[0] == '_' || characters[characters.len() - 1] == '_' {
+    fail(text, at, "`_` has to stand between two digits")
+  }
+  let mut digits_only = 0
+  while position < characters.len() {
+    let character = characters[position]
+    if character.is_digit() {
+      digits_only = digits_only + 1
+    } else if character != '_' {
+      fail(text, at, "this is not a whole number")
+    }
+    if character == '_'
+      && (position == 0 ||
+        position + 1 >= characters.len() ||
+        !characters[position - 1].is_digit() ||
+        !characters[position + 1].is_digit()) {
+      fail(text, at, "`_` has to stand between two digits")
+    }
+    position = position + 1
+  }
+  if digits_only > 1 && characters[0] == '0' {
+    fail(text, at, "a whole number has no `0` in front")
+  }
+}
+
+fn check_float_syntax(
+  text: local Array[Char],
+  at: usize,
+  written: local String,
+) -> Unit does Fail[DecodeError] {
+  let characters = written.chars()
+  let mut position = 0
+  if characters[0] == '+' || characters[0] == '-' { position = 1 }
+  let integer_start = position
+  let mut has_dot = false
+  let mut has_exp = false
+  let mut digits_before = 0
+  while position < characters.len()
+    && (characters[position].is_digit() || characters[position] == '_') {
+    if characters[position].is_digit() { digits_before = digits_before + 1 }
+    position = position + 1
+  }
+  if digits_before == 0 { fail(text, at, "this is not a number") }
+  if digits_before > 1 && characters[integer_start] == '0' {
+    fail(text, at, "a number has no `0` in front")
+  }
+  check_underscores(text, at, written, integer_start, position)
+  if position < characters.len() && characters[position] == '.' {
+    has_dot = true
+    position = position + 1
+    let fraction_start = position
+    let mut count = 0
+    while position < characters.len()
+      && (characters[position].is_digit() || characters[position] == '_') {
+      if characters[position].is_digit() { count = count + 1 }
+      position = position + 1
+    }
+    if count == 0 { fail(text, at, "a number has digits after its `.`") }
+    check_underscores(text, at, written, fraction_start, position)
+  }
+  if position < characters.len() && (characters[position] == 'e' || characters[position] == 'E') {
+    has_exp = true
+    position = position + 1
+    if position < characters.len() && (characters[position] == '+' || characters[position] == '-') {
+      position = position + 1
+    }
+    let exp_start = position
+    let mut count = 0
+    while position < characters.len()
+      && (characters[position].is_digit() || characters[position] == '_') {
+      if characters[position].is_digit() { count = count + 1 }
+      position = position + 1
+    }
+    if count == 0 { fail(text, at, "an exponent needs digits") }
+    check_underscores(text, at, written, exp_start, position)
+  }
+  if position != characters.len() || !(has_dot || has_exp) {
+    fail(text, at, "this is not a number")
+  }
+}
+
+fn digits_in_base(
+  text: local Array[Char],
+  at: usize,
+  written: local String,
+  radix: i64,
+) -> i64 does Fail[DecodeError] {
+  let characters = written.chars()
+  let mut position = 2
+  let mut value: i64 = 0
+  let mut count = 0
+  while position < characters.len() {
+    let character = characters[position]
+    if character == '_' {
+      if position == 2 || position + 1 >= characters.len() {
+        fail(text, at, "`_` has to stand between two digits")
+      }
+    } else {
+      let digit = match radix_digit(character) {
+        Some(digit) if digit < radix => digit
+        _ => fail(text, at, "this is not a number in this base")
+      }
+      value = match value.checked_mul(radix) {
+        Some(next) => match next.checked_add(digit) {
+          Some(found) => found
+          None => fail(text, at, "the whole number does not fit an `i64`")
+        }
+        None => fail(text, at, "the whole number does not fit an `i64`")
+      }
+      count = count + 1
+    }
+    if position + 1 < characters.len() && characters[position + 1] == '_' && character == '_' {
+      fail(text, at, "`_` has to stand between two digits")
+    }
+    position = position + 1
+  }
+  if count == 0 { fail(text, at, "this base needs digits") }
+  value
+}
+
+fn radix_digit(character: Char) -> Option[i64] {
+  match char_digit(character) {
+    Some(digit) => Some(digit)
+    None => None
+  }
+}
+
+fn char_digit(character: Char) -> Option[i64] {
+  if character.is_digit() {
+    match character.to_digit() {
+      Some(digit) => Some(digit.to_i64())
+      None => None
+    }
+  } else if character.code() >= 97 && character.code() <= 102 {
+    Some(character.code().to_i64() - 87)
+  } else if character.code() >= 65 && character.code() <= 70 {
+    Some(character.code().to_i64() - 55)
+  } else {
+    None
+  }
+}
+
+fn reverse[T](items: List[T]) -> List[T] {
+  let mut result: List[T] = []
+  for item in items { result = [item, ..result] }
+  result
+}
+
+// Writing starts here.
+
+fn bare_key(key: local String) -> Bool {
+  if key.is_empty() { return false }
+  let mut ok = true
+  for character in key.chars() {
+    if !is_bare_key(character) { ok = false }
+  }
+  ok
+}
+
+fn key_text(key: String) -> String {
+  if bare_key(key) { key } else { quoted(key) }
+}
+
+fn quoted(text: String) -> String {
+  json.to_text(Text(text))
+}
+
+fn is_table_array(json: local Json) -> Bool {
+  match json {
+    List(items) if items.len() > 0 => items.all(fn(item) match item {
+      Object(_) => true
+      Null | Boolean(_) | Number(_) | Text(_) | List(_) => false
+    })
+    Null | Boolean(_) | Number(_) | Text(_) | List(_) | Object(_) => false
+  }
+}
+
+fn inline_text(json: local Json) -> String {
+  match json {
+    Null => panic("TOML has no null")
+    Boolean(value) => if value { "true" } else { "false" }
+    Number(value) => number_text(value)
+    Text(text) => quoted(text)
+    List(items) => "[${items.map(inline_text).join(", ")}]"
+    Object(fields) => {
+      let parts = fields.map(fn(field) {
+        let (name, value) = field
+        "${key_text(name)} = ${inline_text(value)}"
+      })
+      "{ ${parts.join(", ")} }"
+    }
+  }
+}
+
+fn number_text(value: f64) -> String {
+  if value.is_nan() {
+    "nan"
+  } else if !value.is_finite() {
+    if value > 0.0 { "inf" } else { "-inf" }
+  } else if value == value.trunc() && value.abs() < 1000000000000000.0 {
+    "${value.trunc().try_to_i64().unwrap_or(0)}"
+  } else {
+    "${value}"
+  }
+}
+
+fn is_table(json: local Json) -> Bool {
+  match json {
+    Object(_) => true
+    Null | Boolean(_) | Number(_) | Text(_) | List(_) => false
+  }
+}
+
+fn path_text(path: local Array[String]) -> String {
+  path.map(key_text).join(".")
+}
+
+fn write_table(lines: List[String], path: Array[String], json: local Json) -> List[String] {
+  match json {
+    Object(fields) => {
+      let mut lines = lines
+      for field in fields {
+        let (name, value) = field
+        if !is_table(value) && !is_table_array(value) {
+          lines = ["${key_text(name)} = ${inline_text(value)}\n", ..lines]
+        }
+      }
+      for field in fields {
+        let (name, value) = field
+        let child_path = path.push(name)
+        if is_table(value) {
+          lines = ["\n[${path_text(child_path)}]\n", ..lines]
+          lines = write_table(lines, child_path, value)
+        } else if is_table_array(value) {
+          match value {
+            List(items) => for item in items {
+              lines = ["\n[[${path_text(child_path)}]]\n", ..lines]
+              lines = write_table(lines, child_path, item)
+            }
+            Null | Boolean(_) | Number(_) | Text(_) | Object(_) => ()
+          }
+        }
+      }
+      lines
+    }
+    Null | Boolean(_) | Number(_) | Text(_) | List(_) => lines
+  }
+}

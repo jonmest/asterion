@@ -1,0 +1,130 @@
+//! Time zones, by their names in the database of the IANA, such as `Europe/Stockholm`.
+//!
+//! A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a
+//! zone show at a moment, and at which moment they show something.
+
+import std/clock with Time
+import std/date with Date, DateTime, TimeOfDay
+
+extern "intrinsic" {
+  fn zone_is_known(name: local String) -> Bool does ()
+  fn zone_offset(name: local String, seconds: i64) -> i64 does ()
+}
+
+/// A time zone that the database has.
+pub opaque type Zone = String
+  deriving (Eq, Ord, Encode, Decode(named))
+
+/// Its name.
+impl Display for Zone {
+  fn display(self) -> String {
+    let Zone(name) = self
+    name
+  }
+}
+
+/// The same text, as for `Time`.
+impl Debug for Zone {
+  fn debug(self) -> String { "${self}" }
+}
+
+/// A name that the database of time zones does not have.
+pub type ZoneError = { name: String }
+  deriving (Eq, Debug)
+
+impl Display for ZoneError {
+  fn display(self) -> String { "`${self.name}` is not a time zone such as `Europe/Stockholm`" }
+}
+
+/// The zone with a name, written as the database writes it.
+pub fn named(name: String) -> Zone does Fail[ZoneError] {
+  if !zone_is_known(name) {
+    Fail.raise(ZoneError { name })
+  }
+  Zone(name)
+}
+
+/// The zone of UTC, whose clocks never change.
+pub fn utc() -> Zone { Zone("UTC") }
+
+/// The seconds that the clocks of a zone are ahead of UTC at a moment: 3600 in Stockholm in
+/// winter, and -18000 in New York.
+pub fn offset(zone: local Zone, time: local Time) -> i64 {
+  let Zone(name) = zone
+  let millis = time.unix_millis()
+  zone_offset(name, if millis % 1000 < 0 { millis / 1000 - 1 } else { millis / 1000 })
+}
+
+/// What the calendars and clocks of a zone show at a moment. `zone.at(Clock.now()).date` is the
+/// date of today there.
+pub fn at(zone: local Zone, time: local Time) -> DateTime {
+  date.in_utc(moved(time, zone.offset(time)))
+}
+
+/// The moments at which the calendars and clocks of a zone show this, the earliest first. Almost
+/// always there is one. There is none in the hour that clocks jump over in spring, and there are
+/// two in the hour that they show twice in autumn.
+pub fn times(zone: local Zone, shown: local DateTime) -> Array[Time] {
+  let at = date.as_utc(shown)
+  let mut found: Array[Time] = []
+  for offset in [zone.offset(before(at)), zone.offset(at), zone.offset(after(at))] {
+    let time = moved(at, -offset)
+    if zone.offset(time) == offset && !found.contains(time) { found = found.push(time) }
+  }
+  found.sort()
+}
+
+/// The moment at which the calendars and clocks of a zone show this. If they show it twice, it is
+/// the first time. If they jump over it, it is as much later as they jump: 02:30 becomes 03:30.
+/// A program that wants something else, or wants to ask, uses `times`.
+pub fn time(zone: local Zone, shown: local DateTime) -> Time {
+  match zone.times(shown).first() {
+    Some(time) => time
+    None => {
+      let at = date.as_utc(shown)
+      moved(at, -zone.offset(before(at)))
+    }
+  }
+}
+
+/// The first moment of a date in a zone. That is midnight, or the end of the jump if the clocks
+/// jump over midnight.
+pub fn start_of_day(zone: local Zone, day: Date) -> Time {
+  let midnight = DateTime { date: day, time: TimeOfDay.midnight() }
+  match zone.times(midnight).first() {
+    Some(time) => time
+    None => {
+      let at = date.as_utc(midnight)
+      change(zone, before(at), after(at))
+    }
+  }
+}
+
+/// The moment between two others at which the offset of a zone changes.
+fn change(zone: local Zone, start: Time, end: Time) -> Time {
+  let old = zone.offset(start)
+  let mut last_old = start.unix_millis()
+  let mut first_new = end.unix_millis()
+  while first_new - last_old > 1 {
+    let middle = last_old + (first_new - last_old) / 2
+    if zone.offset(clock.from_unix_millis(middle)) == old {
+      last_old = middle
+    } else {
+      first_new = middle
+    }
+  }
+  clock.from_unix_millis(first_new)
+}
+
+/// A moment before every one that a zone can show as `time` in UTC: no zone is 16 hours from UTC.
+fn before(time: local Time) -> Time { moved(time, -57600) }
+
+/// A moment after every one that a zone can show as `time` in UTC.
+fn after(time: local Time) -> Time { moved(time, 57600) }
+
+/// The moment that is this many seconds later, or the first or the last `Time` there is.
+fn moved(time: local Time, seconds: i64) -> Time {
+  let last = 9223372036854775807
+  let end = if seconds < 0 { -last - 1 } else { last }
+  clock.from_unix_millis(time.unix_millis().checked_add(seconds * 1000).unwrap_or(end))
+}

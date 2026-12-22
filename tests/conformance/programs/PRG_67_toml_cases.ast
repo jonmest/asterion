@@ -1,0 +1,61 @@
+//! Cases from toml-test (https://github.com/toml-lang/toml-test, MIT licence), the official
+//! tests for TOML 1.0, chosen for unusual parts and for cases that failed before.
+
+import std/json with Json
+import std/toml
+
+fn check(condition: Bool, message: String) -> Unit {
+  if !condition { panic(message) }
+}
+
+fn parsed(text: String) -> Json {
+  match try toml.parse(text) {
+    Ok(value) => value
+    Err(error) => panic("${error}")
+  }
+}
+
+fn failure(text: String) -> String {
+  match try toml.parse(text) {
+    Ok(_) => panic("there was no failure")
+    Err(error) => "${error.place}: ${error.problem}"
+  }
+}
+
+test "floats with a leading plus and exponent signs from toml-test" {
+  let json =
+    parsed("pospi = +3.14\nzero = +0.0\nexp = +0e2\nexponent = 0e0\nexponent-two-0 = 0e00\n")
+  assert(json.field("pospi") == Some(Json.Number(3.14)))
+  assert(json.field("zero") == Some(Json.Number(0.0)))
+  assert(json.field("exp") == Some(Json.Number(0.0)))
+  assert(json.field("exponent") == Some(Json.Number(0.0)))
+  assert(json.field("exponent-two-0") == Some(Json.Number(0.0)))
+}
+
+test "control characters and a bare carriage return from toml-test are refused" {
+  assert(failure("a = 1 # \u{0}\n").contains("control"))
+  assert(failure("a = 1 # \u{7f}\n").contains("control"))
+  assert(failure("a = \"\u{7f}\"\n").contains("control"))
+  assert(failure("a = '''\u{7f}'''\n").contains("control"))
+  assert(failure("a = 1 # \rcomment\n").contains("control"))
+  assert(failure("a = 1\rb = 2\r").contains("control"))
+}
+
+test "unusual valid cases from toml-test" {
+  let json = parsed(
+    "empty = \"\"\nquotes = \"\"\"\n\"a\" \"\"\nb\"\"\"\nraw = '''\n\\n'''\ntab = \"a\tb\"\narray = [ 1, 2, ]\ninline = { a = 1, b.c = 2 }\nspaces = 1987-07-05 17:45:00Z\nlower = 1987-07-05t17:45:00z\nnan = nan\ninf = inf\nbig = 9223372036854775807\n",
+  )
+  assert(json.field("empty") == Some(Json.Text("")))
+  assert(json.field("quotes") == Some(Json.Text("\"a\" \"\"\nb")))
+  assert(json.field("raw") == Some(Json.Text("\\n")))
+  assert(json.field("tab") == Some(Json.Text("a\tb")))
+  assert(
+    json.field("inline").and_then(fn(v) v.field("b")).and_then(fn(v) v.field("c"))
+      == Some(Json.Number(2.0)),
+  )
+  assert(json.field("big") == Some(Json.Text("9223372036854775807")))
+  match json.field("nan") {
+    Some(Json.Number(value)) => check(value.is_nan(), "nan")
+    other => panic("${other.debug()}")
+  }
+}
