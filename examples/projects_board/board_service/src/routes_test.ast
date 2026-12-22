@@ -22,7 +22,9 @@ fn whole[T, E](body: fn() -> T does (Http, HttpParts, E)) -> T does E {
 }
 
 /// Runs `body` with an empty board in memory, at one moment, with random bytes that count up.
-fn board[T](body: kept fn() -> T does (Store, Clock, Random, Http, HttpParts, Async)) -> T {
+fn board[T](
+  body: kept fn() -> T does (Store, Clock, Random, Http, HttpParts, Async, Fail[String]),
+) -> T does Fail[String] {
   async.simulate {
     async.scope(fn(scope) {
       let mut count = 0
@@ -52,7 +54,7 @@ type Called[T, X] = { result: Result[T, Problem[X]], cookie: String }
 fn called[T, X](
   cookie: String,
   exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
-) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async {
+) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async, Fail[String] {
   let (request, read) = exchange
   let request = request.with_header("cookie", cookie)
   let response = {
@@ -114,5 +116,24 @@ test "the projects are for those who are signed in" {
     assert(out.cookie == "__Host-session=")
     // The old cookie is worth nothing any more.
     assert(called(ada, start).result == Err(OnTheWay(Denied("Sign in first."))))
+  }
+}
+
+test "a change that cannot be saved fails alone, and changes nothing" {
+  let mut is_full = false
+  async.simulate {
+    with scope = async.scope
+    let save = fn(_) { if is_full { Fail.raise("the disk is full") } }
+    with store.holding(store.nothing(), save, scope.publisher())
+    let add = fn(title: String) {
+      try Store.change(fn(stored) store.with_project(stored, title, "Ada"))
+    }
+    assert(add("Tea").is_ok())
+    is_full = true
+    assert(add("Cake") == Err("the disk is full"))
+    is_full = false
+    assert(add("Bread").is_ok())
+    let titles = Store.now().value.projects.map(fn(project) "${project.title}")
+    assert(titles == ["Tea", "Bread"])
   }
 }

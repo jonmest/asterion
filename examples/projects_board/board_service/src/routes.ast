@@ -22,28 +22,28 @@ fn signed_in() -> SignedIn[Unit] does Session[Unit], Caller {
 fn sign_up(
   name: String,
   secret: String,
-) -> Unit does Store, Clock, Random, Session[Unit], Async, Fail[AccountProblem] {
+) -> Unit does Store, Clock, Random, Session[Unit], Async, Fail[AccountProblem], Fail[String] {
   let account = Account { name, password: Some(password.hash(secret)), person: None }
   let is_new = Store.change(fn(stored) match store.with_account(stored, account) {
     Some(changed) => (changed, true)
     None => (stored, false)
   })
-  if !is_new { Fail.raise(NameTaken) }
+  if !is_new { Fail.raise(AccountProblem.NameTaken) }
   Session.start(name, ())
 }
 
 fn sign_in(
   name: String,
   secret: String,
-) -> Unit does Store, Clock, Random, Session[Unit], Async, Fail[AccountProblem] {
+) -> Unit does Store, Clock, Random, Session[Unit], Async, Fail[AccountProblem], Fail[String] {
   let now_ms = Clock.now().unix_millis()
-  if !store.may_try(Store.now().value, name, now_ms) { Fail.raise(WrongPassword) }
+  if !store.may_try(Store.now().value, name, now_ms) { Fail.raise(AccountProblem.WrongPassword) }
   let account = Store.now().value.accounts.find(fn(account) account.name == name)
   let stored = account.and_then(fn(account) account.password)
   // An unknown name, which has `None`, takes as long as a wrong password.
   if !password.matches(secret, stored) {
     Store.change(fn(stored) (store.failed_try(stored, name, now_ms), ()))
-    Fail.raise(WrongPassword)
+    Fail.raise(AccountProblem.WrongPassword)
   }
   Store.change(fn(stored) (store.successful_try(stored, name), ()))
   // A hash with less work than new ones have is made again while the password is there.
@@ -57,7 +57,7 @@ fn sign_in(
 /// Runs `body` with `Board` done by what is stored, for one caller.
 fn serving[T, E](
   body: fn() -> T does (Board, E),
-) -> T does Store, Clock, Random, Session[Unit], Provider, Caller, Async, E {
+) -> T does Store, Clock, Random, Session[Unit], Provider, Caller, Async, Fail[String], E {
   handle body() {
     Board.me() => resume(Session.current().map(fn(found) found.person))
     Board.provider() => resume(Provider.name())
@@ -90,6 +90,7 @@ fn serving[T, E](
 /// The answer to a call of the API, or `None` for another request.
 pub fn answer(
   request: Request,
-) -> Option[Response] does Store, Clock, Random, Session[Unit], Provider, Http, HttpParts, Async {
+) -> Option[Response]
+  does (Store, Clock, Random, Session[Unit], Provider, Http, HttpParts, Async, Fail[String]) {
   Board.receive(request, serving)
 }

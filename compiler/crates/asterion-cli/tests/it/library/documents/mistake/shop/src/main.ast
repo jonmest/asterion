@@ -1,0 +1,3 @@
+import cart
+
+fn main() { print_line("${cart.total([4, 2])} cents") }

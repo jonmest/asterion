@@ -23,7 +23,7 @@ pub fn error_response(status: u16, message: String) -> Response {
 }
 
 fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
-  let response = match try http.get(url) {
+  let response = match try Http.get(url) {
     Ok(response) => response
     Err(error) => return Err("the other server could not be reached: ${error.display()}")
   }
