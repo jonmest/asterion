@@ -29,6 +29,36 @@ fn a_session_starts_and_ends_as_the_protocol_says() {
 
 // [PKG-24]
 #[test]
+fn an_editor_that_watches_files_is_asked_to_and_a_change_is_looked_at() {
+    let watches =
+        json!({ "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": true } } });
+    let first = memory::request(0, "initialize", &json!({ "capabilities": watches }));
+    let text = "fn main() -> Unit {}\n";
+    let changed = |path| {
+        let changes = json!({ "changes": [{ "uri": memory::uri(path), "type": 2 }] });
+        memory::notification("workspace/didChangeWatchedFiles", &changes)
+    };
+    let look = |id| memory::at(id, "textDocument/hover", "src/main.ast", 0, 0);
+    for (path, reads) in [("src/main.ast", 1), ("src/other.ast", 2)] {
+        let mut host = Memory::new(&[("src/main.ast", text)]);
+        let messages = [
+            first.clone(),
+            memory::notification("initialized", &json!({})),
+            memory::open("src/main.ast", text),
+            look(1),
+            // The text of an open file is that in the editor.
+            changed(path),
+            look(2),
+        ];
+        let (answers, _) = memory::session(&mut host, &messages);
+        let mut asked = answers.iter().map(|message| &message["method"]);
+        assert!(asked.any(|method| method == "client/registerCapability"));
+        assert_eq!(host.reads, reads, "{path}");
+    }
+}
+
+// [PKG-24]
+#[test]
 fn utf_16_is_used_unless_utf_8_is_offered() {
     let mut host = Memory::new(&[]);
     let (answers, _) = memory::session(&mut host, &[memory::initialize(&[])]);

@@ -68,6 +68,30 @@ pub(crate) fn foreign(written: &str) -> Option<&'static str> {
     found.map(|(_, advice)| *advice)
 }
 
+/// The type of this language for one of another language, if one is meant most of the time.
+const TYPES: &[(&str, &str)] = &[
+    ("Int", "i32"),
+    ("Integer", "i32"),
+    ("Long", "i64"),
+    ("Float", "f64"),
+    ("Double", "f64"),
+    ("Boolean", "Bool"),
+    ("Str", "String"),
+    ("Text", "String"),
+    ("Void", "Unit"),
+    ("Vec", "Array"),
+];
+
+/// Adds what to write instead of a name that another language has.
+pub(crate) fn with_foreign(report: Report, written: &str) -> Report {
+    let Some(advice) = foreign(written) else {
+        return report;
+    };
+    let ty = TYPES.iter().find(|(word, _)| *word == written);
+    let names: Vec<_> = ty.map(|(_, name)| (*name).to_owned()).into_iter().collect();
+    with_names(report.note(advice), written, &names)
+}
+
 /// Adds the most similar candidate to a report, if one is similar enough.
 pub fn did_you_mean(
     report: Report,

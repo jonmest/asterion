@@ -1,12 +1,20 @@
 //! What other packages can notice of a package, as text.
 
 use asterion_resolve::PackageId;
+use asterion_span::FileId;
 use asterion_syntax::SyntaxNode;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::compilation::Compilation;
 
 impl Compilation {
+    /// Whether a file is a test file (MOD-03).
+    #[must_use]
+    pub fn is_test_file(&self, file: FileId) -> bool {
+        let kept = self.index.kept.as_ref();
+        kept.is_some_and(|kept| kept.modules.is_test_file(file))
+    }
+
     /// The declarations of the package itself without the code in them, comments, and tests. As
     /// long as this text stays the same, the packages that use this one have the same errors: the
     /// inside of a function never matters to others (PAT-02).

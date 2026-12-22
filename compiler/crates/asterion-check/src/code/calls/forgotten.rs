@@ -122,7 +122,7 @@ impl Checker<'_, '_> {
     }
 
     /// Whether `value.name()` finds a function for a value of the type `ty`.
-    fn has_function(&mut self, ty: TyId, name: Symbol) -> bool {
+    pub(crate) fn has_function(&mut self, ty: TyId, name: Symbol) -> bool {
         self.module_function(ty, name).is_some()
             || self.traits_with(name, Form::Value).into_iter().any(|of| {
                 let mut search = Search::new(self.context, self.signature, &mut self.unifier);

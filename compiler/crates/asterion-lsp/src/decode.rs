@@ -158,7 +158,9 @@ pub(crate) enum Notification {
         uri: String,
     },
     /// Files changed on the disk.
-    FilesChanged,
+    FilesChanged {
+        uris: Vec<String>,
+    },
 }
 
 /// A change of a document: its whole text, or the text of a range.
@@ -288,7 +290,13 @@ fn notification(method: &str, params: &Value) -> Option<Notification> {
         "textDocument/didSave" => Some(Notification::Saved {
             uri: document(params)?,
         }),
-        "workspace/didChangeWatchedFiles" => Some(Notification::FilesChanged),
+        "workspace/didChangeWatchedFiles" => {
+            let changes = params.get("changes")?.as_array()?;
+            let uris = changes.iter().filter_map(|change| text(change.get("uri")));
+            Some(Notification::FilesChanged {
+                uris: uris.collect(),
+            })
+        }
         _ => None,
     }
 }

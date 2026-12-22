@@ -96,10 +96,14 @@ pub(crate) fn called_in(
     written: &str,
     program: &Program<'_>,
     from: FileId,
-) -> Option<String> {
+) -> Option<Advice> {
     let others = (program.trees)(file).known_as(written, from, program.modules);
-    let others = others.map(|other| other.real(program.symbols));
-    called(written, &others.collect::<Vec<_>>())
+    let names: Vec<_> = others.map(|other| other.real(program.symbols)).collect();
+    Some(Advice::Names {
+        note: called(written, &names)?,
+        written: written.to_owned(),
+        names,
+    })
 }
 
 /// The names that code in the file `from` can use of the module `file`.

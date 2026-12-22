@@ -32,7 +32,8 @@ messages on the given streams.
    declaration header, doc comment), definition (including files of the standard library that
    the host wrote to disk), outline, and formatting through `asterion-fmt`. `typing/` handles
    completion after a dot, variants in patterns, fields of record literals, modules and names in
-   imports, and names and keywords in scope, plus signature help for the innermost open call. `hints/` walks the checked code of each file without errors
+   imports, names and keywords in scope, and names that need an import, which come with the change
+   of the imports, plus signature help for the innermost open call. `hints/` walks the checked code of each file without errors
    and adds quiet hints, with severity Hint and code `can-panic`, where an operation can stop the
    program, such as a division by a variable, an index, or a call of `expect`. These hints are
    sent after the ordinary diagnostics of the file and never appear in the compiler's own output.
@@ -99,9 +100,10 @@ Diagnostics are sent as `textDocument/publishDiagnostics` notifications.
 | `src/server.rs` | The message loop, lifecycle, capabilities, dispatch |
 | `src/workspace.rs` | Open documents, package analyses, diagnostic publication |
 | `src/answers.rs` | Hover, definition, outline, formatting, and code action answers |
-| `src/requests/` | References, highlights, rename, inlay hints, folding ranges, workspace symbols, capabilities, and semantic tokens |
+| `src/workspace/dependents.rs` | The packages that use a changed one |
+| `src/requests/` | Uses, highlights, rename with its check, moved files, inlay hints, folding ranges, workspace symbols, capabilities, and semantic tokens |
 | `src/typing/` | Completion candidates and signature help |
-| `src/hints/` | Hints for checked code that can panic, their fixes, and the functions of the library and their hints |
+| `src/hints/` | The fixes of messages and where their text goes, and hints for checked code that can panic with their fixes |
 | `src/host.rs` | The `Host` trait for packages, real paths, standard-library files, and workspace packages |
 | `src/diagnostics.rs` | Converting compiler diagnostics to editor diagnostics |
 | `src/decode.rs`, `src/reply.rs`, `src/wire.rs` | JSON-RPC and LSP message encoding |
@@ -122,9 +124,13 @@ Diagnostics are sent as `textDocument/publishDiagnostics` notifications.
 - **Keep the loop single-threaded and non-blocking.** Analyze only when the editor is idle or a
   request needs the answer. Do not wait on a background thread the protocol cannot interrupt.
 - **Only `decode.rs` reads arbitrary JSON.** Keep the rest of the server typed.
-- **Fixes of errors come from the message.** `hints/reported.rs` offers each hint of a report that
-  has edits, and `hints/imports.rs` puts an import where it belongs. What to change is decided
-  where the message is made, never here.
+- **Fixes of errors come from the message.** `hints/reported.rs` offers each hint and fix of a
+  report that has edits. What to change is decided where the message is made, never here: an edit
+  says "these arms are missing" or "this effect". `hints/layout.rs` and `hints/imports.rs` find out
+  where that goes in the text. If the file has the form of `asterion fmt`, the result has it too.
+- **Answer before analyzing.** `Host::has_input` waits a moment for a question about a change, such
+  as completion after a letter. It is answered from the analysis before, and the change is analyzed
+  after it.
 - **Quick fixes use the hint data.** A quick fix reads the ranges that `hints/` kept when it
   found the hint, not the text again.
 

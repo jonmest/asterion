@@ -133,7 +133,7 @@ fn an_effect_is_renamed_before_each_of_its_operations() {
 
 // [PKG-24]
 #[test]
-fn types_and_their_fields_are_renamed_in_every_package() {
+fn a_type_is_renamed_in_every_package() {
     let task = renamed("Task =", "Job");
     assert!(
         task.module("board_page", "lib")
@@ -143,7 +143,11 @@ fn types_and_their_fields_are_renamed_in_every_package() {
         task.module("board_service", "lib")
             .contains("pub type Row = { task: Job }")
     );
+}
 
+// [PKG-24]
+#[test]
+fn a_field_is_renamed_in_every_package() {
     let title = renamed("title: String }", "name");
     let service = title.module("board_service", "lib");
     assert!(service.contains("Task { id: 1, name: title }"), "{service}");
@@ -158,12 +162,16 @@ fn types_and_their_fields_are_renamed_in_every_package() {
 
 // [PKG-24]
 #[test]
-fn variants_and_their_fields_are_renamed_in_every_package() {
+fn a_variant_is_renamed_in_every_package() {
     let missing = renamed("Missing", "Absent");
     let service = missing.module("board_service", "lib");
     assert!(service.contains("    Absent { id } => id"));
     assert!(service.contains("why(Absent { id: 3 })"));
+}
 
+// [PKG-24]
+#[test]
+fn a_field_of_a_variant_is_renamed_in_every_package() {
     let id = renamed("id: i32 }\n  | Closed", "number");
     let service = id.module("board_service", "lib");
     assert!(service.contains("    Missing { number: id } => id"));
@@ -172,16 +180,26 @@ fn variants_and_their_fields_are_renamed_in_every_package() {
 
 // [PKG-24]
 #[test]
-fn a_trait_its_function_and_a_parameter_are_renamed() {
+fn a_trait_is_renamed_where_it_is_implemented() {
     let named = renamed("Titled {", "Named");
     assert!(
         named
             .module("board_service", "lib")
             .contains("impl Named for Row")
     );
+}
+
+// [PKG-24]
+#[test]
+fn a_function_of_a_trait_is_renamed_in_its_implementations() {
     let name = renamed("title(self)", "name");
     let service = name.module("board_service", "lib");
     assert!(service.contains("  fn name(self) -> String { self.task.title }"));
+}
+
+// [PKG-24]
+#[test]
+fn a_parameter_is_renamed_where_a_call_names_it() {
     let number = renamed("id: i32) -> Task {", "number");
     assert!(
         number

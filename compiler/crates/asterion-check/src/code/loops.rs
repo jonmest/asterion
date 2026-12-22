@@ -81,13 +81,24 @@ impl Checker<'_, '_> {
         };
         let report = Report::new(SpecRule::EXP_45, place, message);
         let advice = self.ignored_advice(value, ty);
-        let edit = Edit::Insert {
-            location: place,
-            side: Edge::Before,
-            text: "let _ = ".to_owned(),
+        let before = |title: String, text: String| {
+            let edit = Edit::Insert {
+                location: place,
+                side: Edge::Before,
+                text,
+            };
+            Fix::new(title, edit)
         };
-        let fix = Fix::new("ignore it with `let _ = `", edit);
-        self.report(report.note(advice).fix(fix));
+        let variable = self.changed_variable(value, ty).map(|name| {
+            let title = format!("give the new array to `{name}`");
+            before(title, format!("{name} = "))
+        });
+        let ignored = before(
+            "ignore it with `let _ = `".to_owned(),
+            "let _ = ".to_owned(),
+        );
+        let report = variable.into_iter().fold(report.note(advice), Report::fix);
+        self.report(report.fix(ignored));
     }
 
     /// Whether an expression is a call of `echo`.

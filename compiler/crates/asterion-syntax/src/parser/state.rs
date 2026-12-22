@@ -11,7 +11,7 @@ use super::events::Event;
 use super::input::{Input, InputToken, Spacing};
 use crate::kind::TokenSet;
 use crate::lexer::Token;
-use crate::{Entry, SyntaxError, SyntaxFix, SyntaxKind, grammar};
+use crate::{Entry, Said, SyntaxError, SyntaxFix, SyntaxKind, grammar};
 
 /// How deeply code can be nested before the parser gives up (ARC-20).
 const MAX_NESTING: u32 = 200;
@@ -333,6 +333,17 @@ impl Parser<'_> {
     /// because the others are usually caused by it.
     pub(crate) fn error(&mut self, rule: SpecRule, message: impl Into<String>) {
         self.error_with(rule, message, None);
+    }
+
+    /// Reports the current token, for which the message says to write `meant`.
+    pub(crate) fn error_meant(&mut self, rule: SpecRule, message: String, meant: &str) {
+        let fix = SyntaxFix {
+            message: format!("change it to `{meant}`"),
+            range: self.input.range(self.position),
+            text: meant.to_owned(),
+            said: Said::InMessage,
+        };
+        self.error_with(rule, message, Some(fix));
     }
 
     /// Like [`Parser::error`], with a change that solves it.

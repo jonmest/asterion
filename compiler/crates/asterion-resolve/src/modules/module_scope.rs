@@ -367,7 +367,7 @@ impl Builder<'_> {
         let report = Report::new(SpecRule::MOD_08, place, message);
         let (program, file) = (&self.program, module.file);
         if let Some(called) = other_names::called_in(file, &text, program, self.file) {
-            return report.note(called);
+            return called.on(report);
         }
         if let Some(advice) = missing.advice() {
             return advice.on(report);

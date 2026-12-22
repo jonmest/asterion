@@ -159,7 +159,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
                 ))?;
             }
             Notification::Initialized | Notification::Exit => {}
-            Notification::FilesChanged => self.workspace.files_changed(),
+            Notification::FilesChanged { uris } => self.workspace.files_changed(&uris),
             Notification::Opened { uri, text } => self.workspace.open(uri, text, self.host),
             Notification::Changed { uri, changes } => {
                 self.workspace.change(&uri, changes, self.client.encoding);

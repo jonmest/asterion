@@ -165,7 +165,7 @@ fn a_misspelled_field_is_corrected() {
     let title = "Change it to `name`";
     let read = format!("{user}pub fn show(user: User) -> String {{ user.^nam }}\n");
     assert!(fixed(&read, title).contains("{ user.name }"));
-    let made = format!("{user}pub fn ada() -> User {{ ^User {{ nam: \"Ada\" }} }}\n");
+    let made = format!("{user}pub fn ada() -> User {{ User {{ ^nam: \"Ada\" }} }}\n");
     assert!(fixed(&made, title).contains("User { name: \"Ada\" }"));
 }
 
@@ -189,7 +189,7 @@ fn a_name_that_is_not_there_becomes_the_right_one() {
             "{ a.skip(1) }",
         ),
         (
-            "pub fn f(a: Array[i32]) -> bool { a.is_empty() }\n",
+            "pub fn f(a: Array[i32]) -> ^Boolean { a.is_empty() }\n",
             "Change it to `Bool`",
             "-> Bool {",
         ),
@@ -204,10 +204,20 @@ fn a_name_that_is_not_there_becomes_the_right_one() {
             "{ Log.write(\"a\") }",
         ),
     ] {
-        let text = text.replace("-> bool", "-> ^bool");
-        let main = fixed(&text, title);
+        let main = fixed(text, title);
         assert!(main.contains(wanted), "{main}");
     }
+}
+
+// [PKG-24], [LEX-08], [LEX-15], [GRM-21]
+#[test]
+fn what_other_languages_write_is_changed() {
+    let types = "pub fn f(n: ^int) -> i32 { n }\n";
+    assert!(fixed(types, "Change it to `i32`").contains("n: i32"));
+    let text = "pub fn f() -> String { ^'abc' }\n";
+    assert!(fixed(text, "Write it as text: `\"abc\"`").contains("{ \"abc\" }"));
+    let chain = "pub fn f(n: i32) -> i32 {\n  if n > 2 { 1 } ^elif n > 1 { 2 } else { 3 }\n}\n";
+    assert!(fixed(chain, "Change it to `else if`").contains("else if n > 1 { 2 }"));
 }
 
 // [PKG-24], [MOD-10]
@@ -334,6 +344,12 @@ fn small_words_that_are_missing_are_written() {
     assert!(fixed(mutable, "Declare `one` with `mut`").contains("let mut one = 1"));
     let ignored = "pub fn two() -> i32 {\n  ^[1].len()\n  2\n}\n";
     assert!(fixed(ignored, "Ignore it with `let _ = `").contains("  let _ = [1].len()\n"));
+    let array =
+        "pub fn two() -> Array[i32] {\n  let mut items = [1]\n  ^items.push(2)\n  items\n}\n";
+    let main = fixed(array, "Give the new array to `items`");
+    assert!(main.contains("  items = items.push(2)\n"), "{main}");
+    let without = "pub fn two(n: i32) -> i32 { ^if n > 1 { 2 } }\n";
+    assert!(fixed(without, "Add an `else`").contains("{ 2 } else { todo() }"));
     let result = "pub fn name^() { \"Ada\" }\n";
     assert!(fixed(result, "Write `-> String`").contains("fn name() -> String {"));
     let large = "pub let ^limit = 3000000000\n";

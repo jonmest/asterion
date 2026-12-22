@@ -30,6 +30,7 @@ program. The command line supplies the files; targets receive the Core `Program`
 - `Compilation::declared` says what the name at a place stands for, `Compilation::uses_in` what each
   name in a file stands for, and `Compilation::can_rename` whether a declaration can have another
   name. `project/editor/names.rs` is the one search behind all of them.
+- `Compilation::importable` finds names that a file could use after an import, for completion.
 
 All return a `Compilation`:
 

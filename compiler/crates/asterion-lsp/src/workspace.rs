@@ -144,8 +144,12 @@ impl Workspace {
         }
     }
 
-    /// Analyses all packages again, because files changed on the disk.
-    pub(crate) fn files_changed(&mut self) {
+    /// Analyses all packages again, because files changed on the disk. For those that are open, the
+    /// text in the editor counts, so nothing is new.
+    pub(crate) fn files_changed(&mut self, uris: &[String]) {
+        if uris.iter().all(|uri| self.documents.contains_key(uri)) {
+            return;
+        }
         self.changed.extend(self.documents.keys().cloned());
         self.saved.extend(self.documents.keys().cloned());
     }

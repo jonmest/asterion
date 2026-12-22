@@ -96,6 +96,11 @@ impl Checker<'_, '_> {
             );
             return Some(fix.and(edit(Edge::After, ")".to_owned())));
         }
+        if name(found) == "Option" && is_same(first(found), want) {
+            let title = "say what to use for `None`";
+            let text = ".unwrap_or(todo())".to_owned();
+            return Some(Fix::new(title, Edit::Follow { location, text }));
+        }
         if name(found) == "Result" && is_same(first(found), want) {
             let text = "?".to_owned();
             return Some(Fix::new(

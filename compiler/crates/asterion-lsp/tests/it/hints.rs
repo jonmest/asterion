@@ -278,6 +278,20 @@ fn a_file_with_an_error_gets_no_hints() {
     }
 }
 
+// [PKG-24]
+#[test]
+fn a_helper_in_a_test_file_gets_no_hints() {
+    let text = "pub fn first(items: Array[i32]) -> i32 { items.first().expect(\"one\") }\n";
+    for (path, count) in [("src/main.ast", 1), ("src/main_test.ast", 0)] {
+        let messages = [memory::initialize(&[]), memory::open(path, text)];
+        let (said, _) = memory::session(&mut Memory::new(&[(path, text)]), &messages);
+        let hints = memory::published(&said)
+            .into_iter()
+            .flat_map(|(_, shown)| shown);
+        assert_eq!(hints.count(), count, "{path}");
+    }
+}
+
 const OTHER: &str = r"pub fn grouped(left: i32, offset: i32, right: i32) -> i32 {
   (left + offset) / right
 }
@@ -736,7 +750,9 @@ fn an_import_that_is_wrong_can_be_changed() {
         ),
     ] {
         let (_, changed) = fixed(&format!("{before}{end}"), part);
-        assert_eq!(changed, format!("{after}{end}"), "{before}");
+        let wanted = format!("{after}{end}");
+        // Without the import, the file does not start with an empty line.
+        assert_eq!(changed, wanted.trim_start(), "{before}");
     }
 }
 

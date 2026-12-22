@@ -407,22 +407,30 @@ impl Checker<'_, '_> {
         let mut report = Report::new(SpecRule::TYP_06, self.place(node), message);
         if let Some(advice) = self.advice_for_wrapped(ty) {
             report = report.note(advice);
-        } else if let Some(name) = self.field_of(node) {
+        } else if let Some((name, whole)) = self.field_of(node) {
             let advice = self.advice_for_field(ty, name);
             report = advice.map_or(report.clone(), |advice| report.note(advice));
+            if self.has_function(ty, name) {
+                let edit = Edit::Follow {
+                    location: self.place(whole),
+                    text: "()".to_owned(),
+                };
+                report = report.fix(Fix::new("call the function", edit));
+            }
         }
         let error = self.report(report);
         self.poison(error)
     }
 
-    /// The name after the dot, if the code at `node` is what stands before it.
-    fn field_of(&self, node: NodeId) -> Option<Symbol> {
+    /// The name after the dot, if the code at `node` is what stands before it, and the place of the
+    /// whole.
+    fn field_of(&self, node: NodeId) -> Option<(Symbol, NodeId)> {
         let mut expressions = self.body.expressions.iter();
         expressions.find_map(|(_, expr)| {
             let Expr::Field { value, name } = expr.content else {
                 return None;
             };
-            (self.node(value) == node).then_some(name)
+            (self.node(value) == node).then_some((name, expr.node))
         })
     }
 
