@@ -112,9 +112,21 @@ impl[T] Debug for Secret[T] {
   fn debug(self) -> String { "(secret)" }
 }
 
-/// Reads the value and hides it, so that a record with a secret can be read from JSON.
+/// Reads the value and hides it, so that a record with a secret can be read from JSON. A failure does
+/// not say what is wrong with the value or where in it, because it is logged or sent back, and a
+/// secret with one wrong character is still almost all of it.
 impl[T: Decode] Decode for Secret[T] {
-  fn decode(json: Json) -> Self does Fail[DecodeError] { secret(T.decode(json)) }
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match try T.decode(json) {
+      Ok(value) => secret(value)
+      Err(error) => Fail.raise({
+        error with
+          place: "",
+          at: [],
+          problem: "the secret does not have the right form",
+      })
+    }
+  }
   fn can_be_null() -> Bool { T.can_be_null() }
 }
 
@@ -288,11 +300,11 @@ fn is_plain(character: Char) -> Bool {
 /// a command, or turns the direction of text. The compiler has the same list for its messages.
 fn changes_terminal(character: Char) -> Bool {
   let code = character.code()
-  code < 32
-    || code >= 127 && code < 160
-    || code == 1564
-    || code == 8206
-    || code == 8207
-    || code >= 8232 && code <= 8238
-    || code >= 8294 && code <= 8297
+  code < 32 ||
+    code >= 127 && code < 160 ||
+    code == 1564 ||
+    code == 8206 ||
+    code == 8207 ||
+    code >= 8232 && code <= 8238 ||
+    code >= 8294 && code <= 8297
 }

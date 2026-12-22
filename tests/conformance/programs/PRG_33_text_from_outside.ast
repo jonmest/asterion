@@ -1,8 +1,10 @@
 //! What a log for a person shows of text that a stranger sends.
 
-import std/log with Field
+import std/json with DecodeError
+import std/log with Field, Secret
 import std/clock with Clock, Time
 import std/console with StandardError
+import std/uuid with Uuid
 
 /// The line that a terminal gets for an entry.
 fn line(message: String, fields: Array[Field]) -> String {
@@ -31,4 +33,26 @@ test "a character that changes the terminal is a code in a value and in a messag
 test "the name of a field cannot end the line" {
   let shown = line("a", [log.field("a\n1970 ERROR forged x", 1), log.field("\u{1b}[31mb", 2)])
   assert(shown == "${start()}a \"a\\n1970 ERROR forged x\"=1 \"\\u001b[31mb\"=2")
+}
+
+type Sent = { user: String, key: Secret[Uuid], names: Secret[Map[String, i32]] }
+  deriving (Decode)
+
+fn problem(key: String, names: String) -> String {
+  let sent: Result[Sent, DecodeError] =
+    try json.decode_text("{\"user\":\"ada\",\"key\":${key},\"names\":${names}}")
+  match sent {
+    Ok(_) => "none"
+    Err(error) => "${error} ${error.debug()}"
+  }
+}
+
+test "a secret that cannot be read is not in the failure" {
+  let good = "\"00000000-0000-4000-8000-000000000000\""
+  assert(problem(good, "{}") == "none")
+  let wrong = problem("\"hunter2\"", "{}")
+  assert(wrong.contains("the secret does not have the right form") && wrong.contains("key"))
+  assert(!wrong.contains("hunter2"))
+  assert(!problem("7123", "{}").contains("7123"))
+  assert(!problem(good, "{\"hunter2\":\"x\"}").contains("hunter2"))
 }
