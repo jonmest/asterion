@@ -32,6 +32,7 @@ a { color: var(--link); text-decoration: none; }
 a:hover, a:focus-visible { text-decoration: underline; }
 h2 { margin-top: 2.5rem; font-size: 1.15rem; }
 h2 a { color: inherit; }
+h2.group { margin-top: 3.5rem; font-size: 1.35rem; }
 pre {
   overflow-x: auto;
   padding: 0.75rem 1rem;

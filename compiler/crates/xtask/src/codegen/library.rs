@@ -70,8 +70,9 @@ fn page_of(
     Ok(markdown::page(start, &modules))
 }
 
-/// The name of the module in the file `path`, such as `http/route`.
+/// The name of the module in the file `path`, such as `http/route`, or `yaml` for `yaml/lib.ast`.
 fn name_of(path: &str) -> &str {
     let name = path.strip_prefix("stdlib/src/").unwrap_or(path);
-    name.trim_end_matches(".ast")
+    let name = name.trim_end_matches(".ast");
+    name.strip_suffix("/lib").unwrap_or(name)
 }
