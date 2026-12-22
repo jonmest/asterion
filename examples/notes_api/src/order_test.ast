@@ -14,7 +14,7 @@ import std/remote with Heard, Versioned
 import routes with Changes, Requests
 import storage with Store
 import ui/data
-import ui/screen
+import ui/render
 import ui/session with Pending, Session
 
 fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
@@ -43,7 +43,7 @@ fn service_in_process[T](
 type Drawn = { current: Session, loads: Array[Pending] }
 
 fn drawn(current: Session) -> Drawn {
-  let (after, shown) = screen.shown(app.app(), current)
+  let (after, shown) = render.shown(app.app(), current)
   Drawn { current: after, loads: session.pending(after, shown.drawing) }
 }
 
@@ -78,7 +78,7 @@ fn add(title: String, published: Channel[Versioned[Change]]) -> session.Change d
 }
 
 fn titles(page: Drawn) -> Array[String] {
-  screen
+  render
     .written(app.app(), page.current)
     .split("<li ")
     .filter_map(fn(row: String) -> Option[String] {
