@@ -181,6 +181,6 @@ fn a_program_that_only_gets_the_modules_it_can_reach_becomes_the_same() {
         assert_eq!(few.difference(&all).next(), None, "{text}");
         smaller += usize::from(few.len() < all.len());
     }
-    // Those without a message.
-    assert_eq!(smaller, 6);
+    // Those without an error.
+    assert_eq!(smaller, 7);
 }

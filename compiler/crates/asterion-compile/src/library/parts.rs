@@ -18,8 +18,8 @@ use crate::project::Prepared;
 /// library was used for before.
 ///
 /// A program that is compiled first, with [`Library::for_few`], only gets the modules that it can
-/// reach. If there is anything to say about it, it is compiled again with all of them, because a
-/// message can name a module that the program does not import.
+/// reach. If it has an error, it is compiled again with all of them, because the message can name a
+/// module that the program does not import.
 pub struct Library {
     /// All of its files, also those that no program needed. Those of a program come after them.
     files: SourceFiles,

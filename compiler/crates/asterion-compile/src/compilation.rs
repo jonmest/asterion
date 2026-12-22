@@ -179,8 +179,9 @@ fn run(
         && let Some(part) = library.part_for(&packages)
     {
         let compilation = run_with(part, library.files(), packages.clone(), packed, wanted);
-        // A message may name a module that the program does not import, so it is made with all.
-        if compilation.program.is_some() && compilation.diagnostics.is_empty() {
+        // An error may name a module that the program does not import, so it is made with all.
+        // Warnings are only about code that is there.
+        if compilation.program.is_some() {
             return compilation;
         }
     }
