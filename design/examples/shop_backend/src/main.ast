@@ -8,6 +8,7 @@ import std/console with Console
 import std/env with Env, EnvError
 import std/foreign with IO
 import std/http with ServerError
+import std/http/route
 import std/log
 import std/net with Net
 import std/random with Random
@@ -31,7 +32,7 @@ fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
     postgres.connect(config.database, fn() {
       store.postgres_orders(fn() {
         Async.scope(fn(s) {
-          s.start(fn() http.serve(config.port, [api.route()]))
+          s.start(fn() http.serve(config.port, [route.all([api.route()])]))
           s.start(fn() kafka.consumer(config.brokers, "payments", payments.consume))
         })
       })

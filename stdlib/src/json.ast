@@ -21,7 +21,8 @@ pub type Json =
   | Object(Array[(String, Json)])
   deriving (Eq, Debug)
 
-/// Why JSON could not be read, or does not fit a type.
+/// Why JSON could not be read, or does not fit a type. It is the first mistake, and has the others
+/// that were found with it: `mistakes` gives all of them.
 pub type DecodeError = {
   /// Where in the input the problem is, for people, such as `items[3].price` or `character 17`.
   place: String,
@@ -33,6 +34,8 @@ pub type DecodeError = {
   /// Whether the JSON has the form of the type, and the function that checks the values of an
   /// opaque type refused it (MOD-21), so that the value is wrong rather than its form.
   by_check: Bool,
+  /// The other mistakes in the same value, in their order. Text that is not JSON has only one.
+  others: Array[DecodeError],
 } deriving (Eq, Debug)
 
 impl Display for DecodeError {
@@ -43,7 +46,29 @@ impl Display for DecodeError {
 
 /// Fails with `problem`, at the place of the value that is being read.
 fn failed[T](problem: String) -> T does Fail[DecodeError] {
-  Fail.raise(DecodeError { place: "", at: [], problem, by_check: false })
+  Fail.raise(DecodeError { place: "", at: [], problem, by_check: false, others: [] })
+}
+
+/// All mistakes that were found in a value, as for a form that shows each beside its field.
+pub fn mistakes(error: DecodeError) -> Array[DecodeError] {
+  [{ error with others: [] }].concat(error.others)
+}
+
+/// How many mistakes are told at once.
+fn most_mistakes() -> usize { 50 }
+
+/// One failure with all of `mistakes`, each only once.
+fn together(mistakes: Array[DecodeError]) -> DecodeError {
+  let mut different: Array[DecodeError] = []
+  for mistake in mistakes {
+    if different.len() < most_mistakes() && !different.contains(mistake) {
+      different = different.push(mistake)
+    }
+  }
+  match different.first() {
+    Some(first) => { first with others: different.skip(1) }
+    None => panic("a failure without a mistake")
+  }
 }
 
 /// How deep lists and objects can be inside of each other.
@@ -158,15 +183,21 @@ fn within[T](
 ) -> T does Fail[DecodeError] {
   match try decode() {
     Ok(value) => value
-    Err(error) => {
-      let place = if error.place.is_empty() || error.place.starts_with("[") {
-        "${part}${error.place}"
-      } else {
-        "${part}.${error.place}"
-      }
-      Fail.raise({ error with place: place, at: [step].concat(error.at) })
-    }
+    Err(error) => Fail.raise({
+      placed(error, part, step) with
+        others: error.others.map(fn(other) placed(other, part, step)),
+    })
   }
+}
+
+/// `error` inside of `part`, which is `step` as data.
+fn placed(error: DecodeError, part: local String, step: String) -> DecodeError {
+  let place = if error.place.is_empty() || error.place.starts_with("[") {
+    "${part}${error.place}"
+  } else {
+    "${part}.${error.place}"
+  }
+  { error with place: place, at: [step].concat(error.at) }
 }
 
 /// Whether a name consists of letters of English, digits, and `_`, and has at least one of them.
@@ -188,9 +219,40 @@ pub fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[De
   match (json, json.field(name)) {
     (_, Some(value)) => inside(name, fn() T.decode(value))
     (Object(_), None) if T.can_be_null() => inside(name, fn() T.decode(Null))
-    (Object(_), None) => failed("the field `${name}` is missing")
+    (Object(_), None) => Fail.raise(DecodeError {
+      place: "",
+      at: ["${name}"],
+      problem: "the field `${name}` is missing",
+      by_check: false,
+      others: [],
+    })
     (other, None) => expected("an object", other)
   }
+}
+
+/// `decode_field` with its failure as a value, for a record that tells every mistake (TYP-39).
+pub fn try_field[T: Decode](json: Json, name: local String) -> Result[T, DecodeError] {
+  try decode_field(json, name)
+}
+
+/// The mistake in a field that was read (TYP-39).
+pub fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError] {
+  match read {
+    Ok(_) => None
+    Err(error) => Some(error)
+  }
+}
+
+/// The value of a field that was read, or a failure with all the mistakes in `found` if there are some
+/// (TYP-39).
+pub fn without[T](
+  found: Array[Option[DecodeError]],
+  read: Result[T, DecodeError],
+) -> T does Fail[DecodeError] {
+  if found.any(fn(mistake) mistake.is_some()) {
+    Fail.raise(together(found.filter_map(fn(mistake) mistake).flat_map(mistakes)))
+  }
+  read?
 }
 
 /// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
@@ -218,7 +280,8 @@ pub fn checked[A, T, X: Display](
 ) -> T does Fail[DecodeError] {
   match try check(value) {
     Ok(checked) => checked
-    Err(error) => Fail.raise(DecodeError { place: "", at: [], problem: "${error}", by_check: true })
+    Err(error) =>
+      Fail.raise(DecodeError { place: "", at: [], problem: "${error}", by_check: true, others: [] })
   }
 }
 
@@ -229,6 +292,7 @@ pub fn unknown_variant[T](name: local String) -> T does Fail[DecodeError] {
     at: ["type"],
     problem: "there is no variant `${name}`",
     by_check: false,
+    others: [],
   })
 }
 
@@ -535,12 +599,17 @@ impl[T: Decode] Decode for Array[T] {
     match json {
       List(items) => {
         let mut decoded: List[T] = []
+        let mut wrong: Array[DecodeError] = []
         let mut position = 0
-        while position < items.len() {
+        while position < items.len() && wrong.len() < most_mistakes() {
           let item = items[position]
-          decoded = [inside_element(position, fn() T.decode(item)), ..decoded]
+          match try inside_element(position, fn() T.decode(item)) {
+            Ok(value) => decoded = [value, ..decoded]
+            Err(error) => wrong = wrong.concat(mistakes(error))
+          }
           position = position + 1
         }
+        if !wrong.is_empty() { Fail.raise(together(wrong)) }
         reversed(decoded)
       }
       other => expected("a list", other)
@@ -653,7 +722,13 @@ impl[A: Decode, B: Decode, C: Decode] Decode for (A, B, C) {
 }
 
 fn wrong[T](at: usize, problem: String) -> T does Fail[DecodeError] {
-  Fail.raise(DecodeError { place: "character ${at + 1}", at: [], problem, by_check: false })
+  Fail.raise(DecodeError {
+    place: "character ${at + 1}",
+    at: [],
+    problem,
+    by_check: false,
+    others: [],
+  })
 }
 
 /// The position of the first character from `at` on that is not space.

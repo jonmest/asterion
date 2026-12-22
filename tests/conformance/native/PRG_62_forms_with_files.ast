@@ -1,0 +1,129 @@
+// A form with files is read in parts, with limits for each part, all of them, and their number, and
+// the client writes one.
+
+import std/http with HttpError, HttpParts, Refusal, Request
+import std/http/form with Limits
+
+/// The parts of the form in `request`: the name of the field, that of the file, the kind, and how
+/// many bytes it has.
+fn parts(
+  request: Request,
+  limits: Limits,
+) -> Array[(String, Option[String], Option[String], usize)]
+  does HttpParts, Fail[HttpError], Fail[Refusal] {
+  let mut seen: Array[(String, Option[String], Option[String], usize)] = []
+  http.each_part(request, limits, fn(part, next) {
+    let mut size = 0
+    let mut some = next()
+    while !some.is_empty() {
+      size = size + some.len()
+      some = next()
+    }
+    seen = seen.push((part.name, part.file, part.kind, size))
+  })
+  seen
+}
+
+/// The parts, or the status and the message that the form is refused with.
+fn read(
+  request: Request,
+  limits: Limits,
+) -> Result[Array[(String, Option[String], Option[String], usize)], (u16, String)] {
+  let read: Result[
+    Result[Array[(String, Option[String], Option[String], usize)], HttpError],
+    Refusal,
+  ] = http.without_server { try { try parts(request, limits) } }
+  match read {
+    Ok(Ok(seen)) => Ok(seen)
+    Ok(Err(error)) => panic("${error}")
+    Err(refusal) => Err((refusal.status, refusal.message))
+  }
+}
+
+fn upload() -> Request {
+  http
+    .request(Post, "/photos")
+    .with_form_parts([
+      form.text("title", "tea & cake"),
+      form.file("photo", "../a \"b\".png", "image/png", "0123456789".repeat(20000).to_bytes()),
+      form.text("empty", ""),
+    ])
+}
+
+test "every part comes with its name, its kind, and its content" {
+  assert(
+    read(upload(), form.limits())
+      == Ok([
+        ("title", None, None, 10),
+        ("photo", Some("a %22b%22.png"), Some("image/png"), 200000),
+        ("empty", None, None, 0),
+      ]),
+  )
+}
+
+test "what the program does not read is left out" {
+  let names = http.without_server {
+    let mut names: Array[String] = []
+    let _: Result[Result[Unit, HttpError], Refusal] = try {
+      try http.each_part(upload(), form.limits(), fn(part, _) names = names.push(part.name))
+    }
+    names
+  }
+  assert(names == ["title", "photo", "empty"])
+}
+
+test "a form with more than the limits is refused with 413" {
+  let limits = form.limits()
+  let reason = fn(limits: Limits) read(upload(), limits).map(fn(_) ())
+  assert(
+    reason({ limits with parts: 2 })
+      == Err((413, "the form is too large: it has more than 2 parts")),
+  )
+  assert(
+    reason({ limits with text: 9 })
+      == Err((413, "the form is too large: `title` has more than 9 bytes")),
+  )
+  assert(
+    reason({ limits with file: 199999 }).is_err() && reason({ limits with file: 200000 }).is_ok(),
+  )
+  assert(reason({ limits with whole: 200000 }).is_err())
+}
+
+/// A request with this body and a boundary `x`.
+fn raw(body: String) -> Request {
+  http.request(Post, "/").with_text(body.replace("\n", "\r\n"))
+    |> http.with_header("content-type", "multipart/form-data; boundary=\"x\"")
+}
+
+test "a name of a file never has a folder, and says nothing to a terminal" {
+  let name = fn(given: String) {
+    let head = "--x\nContent-Disposition: form-data; filename=\"${given}\"; name=a"
+    read(raw("${head}\n\nabc\n--x--\n"), form.limits()).map(fn(parts) parts[0].1)
+  }
+  assert(name("/etc/passwd") == Ok(Some("passwd")) && name("C:\\a\\b.txt") == Ok(Some("b.txt")))
+  assert(name("../..") == Ok(Some("file")) && name(".ssh") == Ok(Some("ssh")))
+  assert(name("a\u{202e}gpj.exe") == Ok(Some("agpj.exe")) && name("") == Ok(Some("file")))
+}
+
+test "a form that is broken or none is refused, and never stops the program" {
+  let status = fn(request: Request) read(request, form.limits()).map_err(fn(told) told.0)
+  assert(status(http.request(Post, "/").with_text("a=1")) == Err(415))
+  let head = "--x\nContent-Disposition: form-data; name=a\n\n"
+  assert(status(raw("${head}abc")) == Err(400) && status(raw("--x\n\nabc\n--x--")) == Err(400))
+  assert(status(raw("")) == Err(400) && status(raw("--x\nA: b\n\nabc\n--x--")) == Err(400))
+  assert(status(raw("--x--")) == Ok([]) && status(raw("before\n--x--after")) == Ok([]))
+  assert(status(raw("${head}a\n--y\n--x--")).map(fn(parts) parts[0].3) == Ok(6))
+}
+
+type Photo = { title: String, is_open: Bool } deriving (Eq, Debug, Decode)
+
+test "the texts of a form with files are read into a record" {
+  let photo: Result[Photo, Refusal] = try upload().read_form()
+  assert(photo == Ok(Photo { title: "tea & cake", is_open: false }))
+}
+
+test "a boundary is one that no part has" {
+  let (kind, body) = form.whole([form.text("a", "--asterion-1")])
+  assert(kind == "multipart/form-data; boundary=asterion-2")
+  assert(form.texts(kind, body) == [("a", "--asterion-1")])
+}

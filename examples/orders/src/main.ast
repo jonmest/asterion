@@ -13,6 +13,7 @@ import std/async with Async
 import std/console with Console
 import std/env with Env
 import std/http with Http, HttpError, HttpServer, Request, Response
+import std/http/route
 import std/remote
 import orders_api with Orders
 import stock_api with Stock
@@ -25,7 +26,7 @@ fn stock_url() -> String does Env { (try Env.var("STOCK_URL")).unwrap_or("http:/
 fn main() -> Unit does Env, Console, Http, HttpServer, Async, Fail[HttpError] {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
-    http.serve(address(), fn(request) logged(request, answer(request)))
+    http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])
   }
 }
 

@@ -24,13 +24,14 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::JoinHandle;
 use tokio::time;
 
-use super::answers;
-use super::arrived::{self, Arrival, Arrived, Bodies, Peer};
+use super::answers::{self, Waiting};
+use super::arrived::{self, Arrival, Arrived, Peer};
 use super::open_files;
 use super::secure::{self, Keys};
 use crate::io::Io;
+use crate::io::upgraded::Running;
 use crate::problems::{self, HttpProblem};
-use crate::shapes::{self, Settings, Tls};
+use crate::shapes::{self, Settings};
 use crate::streams;
 use crate::timer;
 
@@ -57,34 +58,20 @@ const AFTER_A_REFUSAL: Duration = Duration::from_millis(50);
 /// The servers that listen, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
 
-/// `HttpServer.listen(address)`, or `HttpParts.listen(address)` for bodies in parts.
+/// `HttpServer.listen(address)`.
 #[must_use]
-pub fn listen(address: u64, bodies: Bodies) -> Pair {
-    listen_settings(address, &settings(bodies, None))
-}
-
-/// `HttpsServer.listen(address, keys)`, or `HttpsServer.listen_in_parts(address, keys)`.
-#[must_use]
-pub fn listen_tls(address: u64, keys: u64, bodies: Bodies) -> Pair {
-    listen_settings(
-        address,
-        &settings(bodies, Some(shapes::tls_without_clients(keys))),
-    )
+pub fn listen(address: u64) -> Pair {
+    let settings = Settings {
+        connections: MOST_CONNECTIONS,
+        tls: None,
+    };
+    listen_settings(address, &settings)
 }
 
 /// `HttpSetup.listen(address, settings)`.
 #[must_use]
 pub fn listen_setup(address: u64, settings: u64) -> Pair {
     listen_settings(address, &shapes::settings(settings))
-}
-
-/// The settings of a server that the program gave none.
-fn settings(bodies: Bodies, tls: Option<Tls>) -> Settings {
-    Settings {
-        connections: MOST_CONNECTIONS,
-        bodies,
-        tls,
-    }
 }
 
 /// Listens at an address with these settings. Reads the keys, if there are any, before.
@@ -98,7 +85,6 @@ fn listen_settings(address: u64, settings: &Settings) -> Pair {
     };
     let setup = Setup {
         connections: settings.connections,
-        bodies: settings.bodies,
         keys,
     };
     listen_with(&address, setup)
@@ -107,7 +93,6 @@ fn listen_settings(address: u64, settings: &Settings) -> Pair {
 /// How a server listens.
 struct Setup {
     connections: usize,
-    bodies: Bodies,
     /// The keys of a server that speaks TLS.
     keys: Option<Arc<Keys>>,
 }
@@ -141,10 +126,7 @@ fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
         stopped: Stopper::new(),
         taking: Mutex::new(None),
     });
-    let arrival = Arc::new(Arrival {
-        bodies: setup.bodies,
-        queue: sender,
-    });
+    let arrival = Arc::new(Arrival { queue: sender });
     let stopped = server.stopped.stopped();
     let taking = reactor::tokio().spawn(race::unless(
         take(listener, setup, arrival, Arc::clone(&server)),
@@ -196,11 +178,16 @@ async fn until_closed(
 /// Answers the requests of one connection.
 fn serve(stream: TcpStream, from: Arc<str>, arrival: Arc<Arrival>) -> impl Future<Output = ()> {
     drop(stream.set_nodelay(true));
-    let peer = Peer { from, client: None };
+    let peer = Peer {
+        from,
+        client: None,
+        running: Running::default(),
+    };
     serve_http1(stream, Arc::new(peer), arrival)
 }
 
-/// Answers the requests of one connection with HTTP/1.1, also over TLS.
+/// Answers the requests of one connection with HTTP/1.1, also over TLS, and runs what goes on in
+/// another protocol on it afterwards.
 pub(crate) fn serve_http1<S>(
     stream: S,
     peer: Arc<Peer>,
@@ -209,15 +196,18 @@ pub(crate) fn serve_http1<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    let of_connection = Arc::clone(&peer);
     let service = service_fn(move |request| {
         arrived::arrived(request, Arc::clone(&peer), Arc::clone(&arrival))
     });
     let connection = http1::Builder::new()
         .timer(timer::Tokio)
         .header_read_timeout(WAITING_FOR_A_HEAD)
-        .serve_connection(Io(stream), service);
+        .serve_connection(Io(stream), service)
+        .with_upgrades();
     async move {
         drop(connection.await);
+        of_connection.running.ended().await;
     }
 }
 
@@ -249,13 +239,12 @@ pub fn next(server: u64) -> Pair {
 /// The `Asked` of a request that arrived, which then waits for its answer.
 fn asked(arrived: Arrived) -> u64 {
     let number = handles::number(Handle::Asked);
-    if let Some(in_parts) = arrived.in_parts {
-        let gone = Arc::clone(&arrived.gone);
-        streams::keep_request(number, &in_parts.url, in_parts.body, gone);
-    }
+    let gone = Arc::clone(&arrived.gone);
+    streams::keep_request(number, &arrived.in_parts.url, arrived.in_parts.body, gone);
     let request = arrived.request.take();
     let asked = shapes::asked(number, request, &arrived.peer);
-    answers::waits(number, arrived.answer, arrived.gone, arrived.peer);
+    let waiting = Waiting::new(arrived.answer, arrived.gone, arrived.peer, arrived.upgrade);
+    answers::waits(number, waiting);
     asked
 }
 

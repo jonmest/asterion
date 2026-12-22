@@ -35,6 +35,7 @@
     | `std/crypto/aead` | `native` |
     | `std/crypto/agreement` | `native` |
     | `std/crypto/digest` | `native` |
+    | `std/crypto/key_set` | `native` |
     | `std/crypto/keys` | `native` |
     | `std/crypto/password` | `native` |
     | `std/crypto/signature` | `native` |
@@ -43,8 +44,11 @@
     | `std/dynamo` | `native` |
     | `std/env` | `native` |
     | `std/files` | `native` |
-    | `HttpParts`, `HttpServer`, `HttpSetup`, `HttpsClient`, and `HttpsServer` of `std/http` | `native` |
+    | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
     | `std/inspect` | `native` |
+    | `std/http/around` | `native` |
+    | `std/http/route` | `native` |
+    | `std/http/socket` | `native` |
     | `std/kafka` | `native` |
     | `std/net` | `native` |
     | `std/objects` | `native` |
@@ -53,8 +57,16 @@
     | `std/objects/memory` | `native` |
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
+    | `std/oauth` | `native` |
+    | `std/oauth/access` | `native` |
+    | `std/oauth/api` | `native` |
+    | `std/oauth/pretend` | `native` |
+    | `std/oauth/providers` | `native` |
+    | `std/oauth/shared` | `native` |
+    | `std/oauth/sign_in` | `native` |
     | `std/postgres` | `native` |
     | `std/process` | `native` |
+    | `std/session` | `native` |
     | `std/settings` | `native` |
     | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |

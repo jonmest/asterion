@@ -50,6 +50,8 @@ pub(super) struct Target {
     pub(super) path: String,
     /// The certificate that the client presents, if the server asks for one.
     pub(super) identity: Option<Identity>,
+    /// Whether the connection goes on in another protocol, which only HTTP/1.1 has.
+    pub(super) goes_on: bool,
 }
 
 /// A host as it is written in a URL: a name, or an IPv6 address between brackets.
@@ -122,6 +124,7 @@ pub(super) fn target(url: &str) -> Result<Target, HttpProblem> {
         authority: authority_text(&host, port, default_port),
         path: request_path(remainder),
         identity: None,
+        goes_on: false,
     })
 }
 

@@ -7,6 +7,7 @@ use std::time::Duration;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
+use asterion_runtime_tasks::Work;
 use asterion_runtime_values::{bytes, text, values};
 use tokio::time;
 
@@ -41,7 +42,7 @@ pub fn run(command: u64) -> Pair {
     let (start, rest) = command::read(command);
     let program = start.program.clone();
     let (child, answer) = child::launch(start);
-    let waited = reactor::wait_there(finish(answer, Arc::clone(&child), rest));
+    let waited = reactor::wait_there(Work::Program, finish(answer, Arc::clone(&child), rest));
     results::answer(gone_if_stopped(waited, &child), |finished| match finished {
         Ok(finished) => {
             let fields = [
@@ -60,7 +61,7 @@ pub fn run(command: u64) -> Pair {
 fn gone_if_stopped<T>(waited: Waited<T>, child: &Arc<Child>) -> Waited<T> {
     if matches!(waited, Waited::Stopped(_)) {
         let child = Arc::clone(child);
-        reactor::wait(async move { child.gone().await });
+        reactor::wait(Work::Program, async move { child.gone().await });
     }
     waited
 }
@@ -127,7 +128,10 @@ pub fn start(command: u64) -> Pair {
     let (start, rest) = command::read(command);
     let program = start.program.clone();
     let (child, answer) = child::launch(start);
-    let waited = gone_if_stopped(reactor::wait(child::launched(answer)), &child);
+    let waited = gone_if_stopped(
+        reactor::wait(Work::Program, child::launched(answer)),
+        &child,
+    );
     results::answer(waited, |launched| match launched {
         Ok(Launched { guard, pipes }) => {
             pipes.input.begin(rest.input, &child);
@@ -174,7 +178,7 @@ pub fn read(process: u64, from: u64, count: u64) -> Pair {
     let open = open_of(process);
     let source = source_of(from);
     let count = usize::try_from(count).unwrap_or(usize::MAX);
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Program, async move {
         let mut output = open.pipes.output_of(source).lock().await;
         output.read(count, &open.child).await
     });
@@ -187,7 +191,7 @@ pub fn read_line(process: u64, from: u64) -> Pair {
     let open = open_of(process);
     let program = open.program.clone();
     let source = source_of(from);
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Program, async move {
         let mut output = open.pipes.output_of(source).lock().await;
         output.read_line(&open.child).await
     });
@@ -204,7 +208,9 @@ pub fn write(process: u64, bytes: u64) -> Pair {
     let open = open_of(process);
     let program = open.program.clone();
     let bytes = bytes::to_vec(bytes);
-    let waited = reactor::wait(async move { open.pipes.input.write(&bytes, &open.child).await });
+    let waited = reactor::wait(Work::Program, async move {
+        open.pipes.input.write(&bytes, &open.child).await
+    });
     results::answer(waited, |written| match written {
         Ok(()) => results::ok_number(0),
         Err(problem) => problem.failure(&program),
@@ -220,7 +226,7 @@ pub fn end_input(process: u64) {
 #[must_use]
 pub fn wait(process: u64) -> Pair {
     let child = Arc::clone(&open_of(process).child);
-    let waited = reactor::wait(async move { child.exit().await });
+    let waited = reactor::wait(Work::Program, async move { child.exit().await });
     results::answer(waited, exit_object)
 }
 
@@ -232,7 +238,7 @@ pub fn stop(process: u64) -> Pair {
     };
     let child = Arc::clone(&open.child);
     child.end();
-    let waited = reactor::wait(async move { child.gone().await });
+    let waited = reactor::wait(Work::Program, async move { child.gone().await });
     results::answer(gone_if_stopped(waited, &open.child), |()| 0)
 }
 

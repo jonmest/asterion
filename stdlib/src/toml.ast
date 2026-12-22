@@ -87,6 +87,7 @@ fn fail[T](text: local Array[Char], at: usize, problem: String) -> T does Fail[D
     at: [],
     problem,
     by_check: false,
+    others: [],
   })
 }
 
@@ -555,6 +556,7 @@ fn character(code: u32) -> String does Fail[DecodeError] {
       at: [],
       problem: "the escape is not a character",
       by_check: false,
+      others: [],
     })
   }
 }

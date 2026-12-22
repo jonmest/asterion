@@ -10,8 +10,9 @@ use super::serving::{by_node, serving};
 /// A server that asks for certificates as `CLIENTS` says, and answers with the name of the client.
 const SERVER: &str = r#"import std/async with Async
 import std/http with HttpError, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
+import std/http/route
 
-fn route(request: Request) -> Response {
+fn answer(request: Request) -> Response {
   if let Some(url) = http.query(request, "to") { return http.redirect(302, url) }
   http.response(200, http.client_name(request).debug())
 }
@@ -19,7 +20,7 @@ fn route(request: Request) -> Response {
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let tls = Tls { keys, clients: CLIENTS("CERTS/clients.pem") }
-  let settings = { http.settings() with tls: Some(tls), in_parts: true }
+  let settings = { http.settings() with tls: Some(tls) }
   let missing = Tls { keys, clients: CLIENTS("none.pem") }
   let tried = try HttpSetup.listen("127.0.0.1:0", { settings with tls: Some(missing) })
   match tried {
@@ -29,7 +30,7 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
       let address = http.address(server)
       HttpServer.stop(server)
       print_line(address)
-      http.serve_with(address, settings, route)
+      http.serve_with(address, settings, [route.all(answer)])
     } else {
       print_line(error.display())
     }
@@ -128,6 +129,7 @@ fn a_server_knows_its_clients_by_their_certificates() {
 const HANDLED: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/http with Http, HttpError, HttpsClient, HttpServer, Request, TlsKeys
+import std/http/route
 
 fn main() -> Unit does Console { print_line("only tests") }
 
@@ -136,7 +138,7 @@ test "an own handler gives the name of a client" {
   let result: Result[Option[Unit], HttpError] = async.simulate(fn() {
     let mut given = false
     try handle async.timeout(Duration.millis(20), fn() {
-      http.serve("a:1", fn(request: Request) http.response(200, http.client_name(request).debug()))
+      http.serve("a:1", [route.all(fn(request: Request) http.response(200, http.client_name(request).debug()))])
     }) {
       HttpServer.listen(address) => resume(Ok(http.server(1, address)))
       HttpServer.next(_) => {
@@ -146,7 +148,8 @@ test "an own handler gives the name of a client" {
         assert(http.client(asked) == Some("Ada"))
         resume(Ok(asked))
       }
-      HttpServer.answer(_, response) => {
+      HttpServer.read(_, _) => resume(Ok([]))
+    HttpServer.answer(_, response) => {
         answers = answers.push((try http.text(response)).unwrap_or("?"))
         resume(Ok(()))
       }

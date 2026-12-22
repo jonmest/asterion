@@ -2,7 +2,7 @@
 //! has everything that talks to other machines and that not every program needs: TLS, HTTP/2, the
 //! client of Postgres, compression, and regular expressions. It is about twice the size of the plain one, so a program
 //! gets it only if code that it can reach performs `Http.open`, `HttpsClient.open`, or
-//! `HttpParts.send`, which can send requests to `https` URLs, an operation of `HttpsServer` or
+//! `HttpParts.send`, which can send requests to `https` URLs, an operation of
 //! `HttpSetup`, whose settings may have keys, or an operation of `Postgres`, or calls a function
 //! that makes bytes smaller or back or one of `std/regex`. The third one is the full one with the client of Kafka, for a
 //! program that can perform an operation of `Kafka`.
@@ -14,11 +14,9 @@ use asterion_compile::{Library, Program};
 use asterion_core::{Body, BuiltIn, Expr, Ty};
 
 /// The operations that need TLS, with their effects.
-const WITH_TLS: [(&str, &str); 6] = [
+const WITH_TLS: [(&str, &str); 4] = [
     ("Http", "open"),
     ("HttpParts", "send"),
-    ("HttpsServer", "listen"),
-    ("HttpsServer", "listen_in_parts"),
     ("HttpSetup", "listen"),
     ("HttpsClient", "open"),
 ];

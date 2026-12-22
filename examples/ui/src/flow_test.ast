@@ -4,7 +4,6 @@
 import std/async with Async, Channel
 import std/clock with Duration
 import std/http with HttpError, Request, Response
-import std/remote
 import flow with Flow, Input, Started
 
 /// Counts in the state: 1 at the start, 10 after the answer, and 100 in a `defer` at the end.
@@ -18,7 +17,7 @@ fn counting() -> Unit does Flow[i32] {
 fn ok() -> Result[Response, HttpError] { Ok(http.response(200, "")) }
 
 test "finished runs a flow to its end, defer included" {
-  let count = remote.service(fn(_) http.response(200, "")) { flow.finished(1000, counting) }
+  let count = http.answered(fn(_) http.response(200, "")) { flow.finished(1000, counting) }
   assert(count == 1111)
 }
 

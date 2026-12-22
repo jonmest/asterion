@@ -5,6 +5,7 @@
 
 import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn number(request: Request, name: String) -> i32 {
   (try i32.parse(request.query(name).unwrap_or("x"))).unwrap_or(0)
@@ -40,7 +41,7 @@ fn answer(request: Request) -> Response {
 
 /// Serves `answer`, so that its parameter is a request.
 pub fn listen() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:0", answer)
+  http.serve("127.0.0.1:0", [route.all(answer)])
 }
 
 fn text(response: Response) -> String { (try response.text()).unwrap_or("not text") }

@@ -7,67 +7,39 @@ import std/http with Http, HttpParts, Request, Response
 import std/crypto/password
 import std/random with Random
 import std/remote with Caller, Versioned
-import store with Account, Session, Store, hashed
+import std/session with Session, SignedIn
+import elsewhere with Provider
+import store with Account, Store
 
-/// The cookie of an answer.
-effect Cookies {
-  /// Sets the cookie `session` for `seconds`. With 0, the browser drops it.
-  fn set(value: String, seconds: i32) -> Unit
-}
-
-/// How long somebody stays signed in: 30 days.
-fn session_seconds() -> i32 { 30 * 24 * 60 * 60 }
-
-/// The value of the cookie `session` of the caller.
-fn token() -> Option[String] does Caller { remote.cookie("session") }
-
-fn who() -> Option[String] does Caller, Store, Clock {
-  let now_ms = Clock.now().unix_millis()
-  token().and_then(fn(token) store.name_of(Store.now().value, hashed(token), now_ms))
-}
-
-/// The name of the caller. The call is denied if nobody is signed in.
-fn signed_in() -> String does Caller, Store, Clock {
-  match who() {
-    Some(name) => name
+/// The session of the caller. The call is denied if nobody is signed in.
+fn signed_in() -> SignedIn[Unit] does Session[Unit], Caller {
+  match Session.current() {
+    Some(found) => found
     None => Caller.deny("Sign in first.")
   }
-}
-
-/// Signs `name` in: a new session, whose token only the browser of the caller gets.
-fn enter(name: String) -> Unit does Store, Clock, Random, Cookies {
-  let token = random.text(43, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
-  let now_ms = Clock.now().unix_millis()
-  let session = Session {
-    token: hashed(token),
-    name,
-    ends_ms: now_ms + session_seconds().to_i64() * 1000,
-  }
-  Store.change(fn(stored) (store.with_session(stored, session, now_ms), ()))
-  Cookies.set(token, session_seconds())
 }
 
 fn sign_up(
   name: String,
   secret: String,
-) -> Unit does Store, Clock, Random, Cookies, Async, Fail[AccountProblem] {
-  let account = Account { name, password: password.hash(secret) }
+) -> Unit does Store, Clock, Random, Session[Unit], Async, Fail[AccountProblem] {
+  let account = Account { name, password: Some(password.hash(secret)), person: None }
   let is_new = Store.change(fn(stored) match store.with_account(stored, account) {
     Some(changed) => (changed, true)
     None => (stored, false)
   })
   if !is_new { Fail.raise(NameTaken) }
-  enter(name)
+  Session.start(name, ())
 }
 
 fn sign_in(
   name: String,
   secret: String,
-) -> Unit does Store, Clock, Random, Cookies, Async, Fail[AccountProblem] {
+) -> Unit does Store, Clock, Random, Session[Unit], Async, Fail[AccountProblem] {
   let now_ms = Clock.now().unix_millis()
   if !store.may_try(Store.now().value, name, now_ms) { Fail.raise(WrongPassword) }
   let account = Store.now().value.accounts.find(fn(account) account.name == name)
-  let stored = account.map(fn(account) account.password)
+  let stored = account.and_then(fn(account) account.password)
   // An unknown name, which has `None`, takes as long as a wrong password.
   if !password.matches(secret, stored) {
     Store.change(fn(stored) (store.failed_try(stored, name, now_ms), ()))
@@ -76,34 +48,29 @@ fn sign_in(
   Store.change(fn(stored) (store.successful_try(stored, name), ()))
   // A hash with less work than new ones have is made again while the password is there.
   if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
-    let renewed = Account { name, password: password.hash(secret) }
-    Store.change(fn(stored) (store.with_new_hash(stored, renewed), ()))
+    let renewed = password.hash(secret)
+    Store.change(fn(stored) (store.with_new_hash(stored, name, renewed), ()))
   }
-  enter(name)
+  Session.start(name, ())
 }
 
 /// Runs `body` with `Board` done by what is stored, for one caller.
 fn serving[T, E](
   body: fn() -> T does (Board, E),
-) -> T does Store, Clock, Random, Cookies, Caller, Async, E {
+) -> T does Store, Clock, Random, Session[Unit], Provider, Caller, Async, E {
   handle body() {
-    Board.me() => resume(who())
+    Board.me() => resume(Session.current().map(fn(found) found.person))
+    Board.provider() => resume(Provider.name())
     Board.sign_up(name, password) => resume(try sign_up("${name}", board_api.secret(password)))
     Board.sign_in(name, password) => resume(try sign_in("${name}", board_api.secret(password)))
-    Board.sign_out() => {
-      if let Some(token) = token() {
-        Store.change(fn(stored) (store.without_session(stored, hashed(token)), ()))
-      }
-      Cookies.set("", 0)
-      resume(())
-    }
+    Board.sign_out() => resume(Session.stop())
     Board.projects() => {
       let _ = signed_in()
       let { version, value } = Store.now()
       resume(Versioned { version, value: value.projects })
     }
     Board.add(title) => {
-      let owner = signed_in()
+      let owner = signed_in().person
       resume(Store.change(fn(stored) store.with_project(stored, "${title}", owner)))
     }
     Board.move_to(id, stage) => {
@@ -116,41 +83,13 @@ fn serving[T, E](
       let was_there = Store.change(fn(stored) store.deleted(stored, id))
       resume(if was_there { Ok(()) } else { Err(NoProject { id }) })
     }
-    Board.changes() => {
-      let _ = signed_in()
-      let session = match token() {
-        Some(token) => hashed(token)
-        None => panic("the session has no token")
-      }
-      resume(remote.stream(Store.subscribe(session)))
-    }
+    Board.changes() => resume(remote.stream(Store.subscribe(signed_in().id)))
   }
 }
-
-/// Whether the service speaks TLS, so that the browser sends its cookie over TLS only.
-pub type Connection =
-  | Plain
-  | Tls
 
 /// The answer to a call of the API, or `None` for another request.
 pub fn answer(
   request: Request,
-  connection: Connection,
-) -> Option[Response] does Store, Clock, Random, Http, HttpParts, Async {
-  let mut cookie: Option[String] = None
-  let response = handle Board.receive(request, serving) {
-    Cookies.set(value, seconds) => {
-      let secure = match connection {
-        Plain => ""
-        Tls => "; Secure"
-      }
-      let rules = "HttpOnly; SameSite=Strict; Path=/; Max-Age=${seconds}${secure}"
-      cookie = Some("session=${value}; ${rules}")
-      resume(())
-    }
-  }
-  match cookie {
-    Some(cookie) => response.map(fn(response) http.with_header(response, "set-cookie", cookie))
-    None => response
-  }
+) -> Option[Response] does Store, Clock, Random, Session[Unit], Provider, Http, HttpParts, Async {
+  Board.receive(request, serving)
 }

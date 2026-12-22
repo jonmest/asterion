@@ -48,9 +48,8 @@ pub(crate) use fibers::{
 pub(crate) use http::{
     ast_http_answer, ast_http_answering, ast_http_asked, ast_http_call_handler, ast_http_close,
     ast_http_keep, ast_http_kept, ast_http_listen, ast_http_next, ast_http_open,
-    ast_http_parts_answer, ast_http_parts_end, ast_http_parts_listen, ast_http_parts_reply,
-    ast_http_parts_send, ast_http_parts_stop, ast_http_parts_write, ast_http_read,
-    ast_http_setup_listen, ast_http_stop, ast_https_listen, ast_https_listen_in_parts,
+    ast_http_parts_answer, ast_http_parts_end, ast_http_parts_reply, ast_http_parts_send,
+    ast_http_parts_stop, ast_http_parts_write, ast_http_read, ast_http_setup_listen, ast_http_stop,
     ast_https_open,
 };
 pub(crate) use numbers::{

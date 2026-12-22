@@ -1,0 +1,86 @@
+//! What `ASTERION_CHECK_OBJECTS` asks for, and how many objects there are while it is set.
+
+use std::env;
+use std::sync::atomic::{AtomicI64, AtomicU8, Ordering};
+
+/// How many objects are alive: made, and not freed or made static. Only counted while objects are
+/// checked: every thread that makes or frees an object would change these words.
+static ALIVE: AtomicI64 = AtomicI64::new(0);
+
+/// How many objects were made, while objects are checked.
+static MADE: AtomicI64 = AtomicI64::new(0);
+
+/// The number of objects that are alive, and the number that were made, while objects are checked.
+pub fn alive() -> (i64, i64) {
+    (ALIVE.load(Ordering::Relaxed), MADE.load(Ordering::Relaxed))
+}
+
+/// What `ASTERION_CHECK_OBJECTS` asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Checking {
+    /// Unset or `0`: nothing.
+    No,
+    /// Nothing, but some objects are samples, for a list of those that live (`samples`).
+    Sampled,
+    /// The objects that are alive are counted.
+    Counted,
+    /// `2`: they are counted and marked.
+    Marked,
+}
+
+/// What is done with every object. Every object that is made or freed asks, so the answer is one
+/// atomic byte: 0 before `ASTERION_CHECK_OBJECTS` was read.
+static CHECKING: AtomicU8 = AtomicU8::new(0);
+
+pub(crate) fn checking() -> Checking {
+    match CHECKING.load(Ordering::Relaxed) {
+        1 => Checking::No,
+        2 => Checking::Counted,
+        3 => Checking::Marked,
+        4 => Checking::Sampled,
+        _ => {
+            let read = match env::var_os("ASTERION_CHECK_OBJECTS") {
+                None => Checking::No,
+                Some(value) if value == "0" => Checking::No,
+                Some(value) if value == "2" => Checking::Marked,
+                Some(_) => Checking::Counted,
+            };
+            set_checking(read);
+            read
+        }
+    }
+}
+
+fn set_checking(checking: Checking) {
+    let code = match checking {
+        Checking::No => 1,
+        Checking::Counted => 2,
+        Checking::Marked => 3,
+        Checking::Sampled => 4,
+    };
+    CHECKING.store(code, Ordering::Relaxed);
+}
+
+/// Takes samples of the objects from now on (`samples`), unless they are checked: a checked object
+/// is where its marks are.
+pub fn sample() {
+    if checking() == Checking::No {
+        set_checking(Checking::Sampled);
+    }
+}
+
+/// Counts objects that became alive or stopped being alive, while objects are checked.
+pub(crate) fn count_alive(change: i64) {
+    if matches!(checking(), Checking::No | Checking::Sampled) {
+        return;
+    }
+    ALIVE.fetch_add(change, Ordering::Relaxed);
+    if change > 0 {
+        MADE.fetch_add(change, Ordering::Relaxed);
+    }
+}
+
+/// Whether objects are marked: `ASTERION_CHECK_OBJECTS=2`.
+pub(crate) fn marked() -> bool {
+    checking() == Checking::Marked
+}

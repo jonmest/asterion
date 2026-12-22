@@ -10,15 +10,16 @@ use super::serving::{by_node, serving};
 
 /// A server over TLS with the keys in the folder `KEYS`.
 const SERVER: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, HttpsServer, Request, TlsKeys
+import std/http with HttpError, HttpServer, HttpSetup, Request, TlsKeys
+import std/http/route
 
-fn main() -> Unit does Async, Console, HttpServer, HttpsServer, Fail[HttpError] {
+fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let keys = TlsKeys { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
-  let probe = HttpsServer.listen("127.0.0.1:0", keys)
+  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_tls(address, keys, fn(request: Request) http.response(200, request.url))
+  http.serve_with(address, http.settings().with_keys(keys), [route.all(fn(request: Request) http.response(200, request.url))])
 }
 "#;
 
@@ -120,6 +121,7 @@ fn a_server_takes_new_keys_without_a_restart() {
 /// A server over TLS with the keys in the folder `KEYS`, which asks its clients for certificates.
 const ASKING: &str = r#"import std/async with Async
 import std/http with HttpError, HttpServer, HttpSetup, Request, Tls, TlsKeys
+import std/http/route
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let keys = TlsKeys { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
@@ -129,7 +131,7 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, settings, fn(request: Request) http.response(200, request.url))
+  http.serve_with(address, settings, [route.all(fn(request: Request) http.response(200, request.url))])
 }
 "#;
 

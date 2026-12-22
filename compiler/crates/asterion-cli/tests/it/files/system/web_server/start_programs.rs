@@ -65,11 +65,11 @@ fn only_a_program_that_sends_requests_or_serves_over_tls_gets_the_start_program_
                  fn(out) { http.write_text(out, \"a\") })\n}\n";
     assert!(program("start_program_parts", parts).starts_with(&full));
     let tls = "import std/async with Async\n\
-               import std/http with HttpError, HttpServer, HttpsServer, Request, Response, \
-               TlsKeys\n\n\
-               fn main() -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError] {\n  \
+               import std/http with HttpError, HttpServer, HttpSetup, TlsKeys\n\
+               import std/http/route\n\n\
+               fn main() -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError] {\n  \
                let keys = TlsKeys { certificate: \"a.pem\", key: \"b.pem\" }\n  \
-               http.serve_tls(\"127.0.0.1:0\", keys, fn(request: Request) -> Response { \
-               http.response(200, request.url) })\n}\n";
+               http.serve_with(\"127.0.0.1:0\", http.settings().with_keys(keys), \
+               [route.all(fn(request) http.response(200, request.url))])\n}\n";
     assert!(program("start_program_tls_server", tls).starts_with(&full));
 }

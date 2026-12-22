@@ -182,7 +182,7 @@ pub trait FromAttribute {
 }
 
 fn failed[T](problem: String) -> T does Fail[DecodeError] {
-  Fail.raise(DecodeError { place: "", at: [], problem, by_check: false })
+  Fail.raise(DecodeError { place: "", at: [], problem, by_check: false, others: [] })
 }
 
 /// Fails because an attribute is not what a type needs.
@@ -1319,7 +1319,7 @@ fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, 
 fn after(error: HttpError) -> Again {
   match error.problem {
     Refused(_) | NameNotFound(_) => Always
-    BadUrl | NotAllowed | InUse | NotText => Never
+    BadUrl | NotAllowed | InUse | NotText | Unexpected(_) | Unreadable(_) => Never
     TimedOut(_) | Closed(_) | NoAnswer(_) => IfRepeatable
   }
 }

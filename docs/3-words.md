@@ -126,6 +126,9 @@ Every technical word we use, sorted by where you meet it.
 | **Public key**, **signature** | Keys that come in pairs: the *private* half stays secret, and everyone can have the *public* half. A *signature* is made with the private half and checked with the public one, so it shows who wrote something. Ed25519, ECDSA, and RSA do it |
 | **Agreeing on a secret**, **HKDF** | Two sides that send each other only their public keys get the same secret, which nobody else can find. X25519 and ECDH do it. HKDF makes keys of such a secret, another one for each use |
 | **Token**, **JWT**, **claim** | A short text that says who someone is and until when, with a signature. JSON Web Tokens (JWT) are the usual form. A *claim* is one thing that it says |
+| **OAuth**, **OpenID Connect**, **provider**, **scope** | OAuth 2 lets a program use a service in the name of a person without their password: a *provider*, which has the account, gives it a token. A *scope* is one thing that the token is good for, such as `orders:read`. OpenID Connect adds an *ID token*, which says who the person is, so that they can sign in with this account elsewhere. `std/oauth` has both |
+| **PKCE**, **state**, **nonce** of a sign-in | Three secrets for one use that tie an answer of a provider to the browser that asked. PKCE shows the provider that the same program asks for the token, `state` shows the program that the answer belongs to this browser, and the nonce that the ID token was made for this sign-in |
+| **Session** | What a service knows of a browser between two requests, above all who is signed in. `std/session` keeps it in a cookie or in a store |
 | **DER**, **PKCS#8** | DER is the form in bytes that keys and certificates have inside of PEM. PKCS#8 says how a private key is written in it |
 | **Pool** | Connections that are kept open and used again |
 | **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/kafka` is its client |
@@ -142,7 +145,13 @@ Every technical word we use, sorted by where you meet it.
 | **App** | A workspace whose `asterion.toml` has `[app]`: a page and the service that it talks to, which `asterion dev` and `asterion build` put together |
 | **Session** | Everything that the components of a page keep, as one value, with the *log* of the changes that made it. Each change is a value that a pure function applies |
 | **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `ui/data`, loaded again when its request changes. Live data also follows a stream of changes |
-| **Route**, **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |
+| **Route** (of a server) | Which requests a function answers, as a value: `route.get("/orders/:id", find)`. An array of routes is a server |
+| **Around** (of routes) | What a server does for several routes in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
+| **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function of a route |
+| **Multipart** | How a browser sends a form with files: each field is a part with a few headers and its content |
+| **Web socket** | A connection between a page or a program and a server on which both sides send messages whenever they want |
+| **CORS** | The headers with which a server lets pages of other sites read its answers |
+| **Route** (of a page), **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |
 | **Version** (of a value that a page keeps live) | The number of changes that a service had made when it made a value, as a `Versioned[T]` of `std/remote`. A page compares versions to put a value that it loaded and the changes of a stream in the right order; a value that is older than what the page shows is *stale* |
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
 | **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |

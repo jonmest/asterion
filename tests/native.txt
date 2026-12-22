@@ -308,6 +308,7 @@ types/TYP_30_arrays_from_arrays.ast
 types/TYP_30_collection_balance.ast
 types/TYP_30_maps.ast
 types/TYP_39_derived_json.ast
+types/TYP_39_every_mistake.ast
 types/TYP_39_names_after_deriving.ast
 types/TYP_40_variants_that_effects_place.ast
 types/TYP_40_variants_that_other_arguments_place.ast
@@ -358,3 +359,4 @@ types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
 types/messages.ast
 programs/PRG_50_csv.ast
+programs/PRG_61_answers.ast

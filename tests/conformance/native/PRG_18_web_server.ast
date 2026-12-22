@@ -3,6 +3,7 @@
 import std/async with Async
 import std/clock with Duration
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 /// The request function that a test can call without a server.
 fn greet(request: Request) -> Response {
@@ -57,6 +58,7 @@ fn fake_server[T, E](
         resume(Err(HttpError { url: listening, problem: NoAnswer("no more requests") }))
       }
     }
+    HttpServer.read(_, _) => resume(Ok([]))
     HttpServer.answer(asked, response) => {
       let request = http.request_of(asked)
       answers = answers.push(Answer {
@@ -148,14 +150,16 @@ test "serve starts one task per request and stops the server when cancelled" {
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
     try fake_server(requests, fn() {
       async.timeout(Duration.millis(20), fn() {
-        http.serve("127.0.0.1:0", fn(request) {
-          if request.path() == "/slow" {
-            Async.sleep(Duration.millis(100))
-            http.response(200, "slow")
-          } else {
-            http.response(200, "fast")
-          }
-        })
+        http.serve("127.0.0.1:0", [
+          route.all(fn(request) {
+            if request.path() == "/slow" {
+              Async.sleep(Duration.millis(100))
+              http.response(200, "slow")
+            } else {
+              http.response(200, "fast")
+            }
+          }),
+        ])
       })
     })
   })
@@ -181,7 +185,7 @@ test "a failing request function gives 500 and the next request is still answere
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
     try fake_server(requests, fn() {
       async.timeout(Duration.millis(50), fn() {
-        http.serve("127.0.0.1:0", failing)
+        http.serve("127.0.0.1:0", [route.all(failing)])
       })
     })
   })

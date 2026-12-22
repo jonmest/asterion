@@ -96,13 +96,14 @@ const ZERO: &str = "fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Uni
 
 const REQUEST: &str = r#"import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn answer(request: Request) -> Response {
   let count = (try i32.parse(http.query(request, "count").unwrap_or("1"))).unwrap_or(1)
   http.response(200, "${120 / count} ${count / 2}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] { http.serve("127.0.0.1:8080", answer) }
+fn main() -> Unit does HttpServer, Async, Fail[HttpError] { http.serve("127.0.0.1:8080", [route.all(answer)]) }
 "#;
 
 const BROKEN: &str = r#"fn divide(left: i32, right: i32) -> i32 { left / right }

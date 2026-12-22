@@ -1,5 +1,6 @@
 import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn answer(request: Request) -> Response {
   let text = http.query(request, "count").unwrap_or("1")
@@ -8,7 +9,7 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", answer)
+  http.serve("127.0.0.1:8080", [route.get("/", answer)])
 }
 ----
 import std/env with Env
@@ -41,13 +42,14 @@ fn main() -> Unit does Console, Env {
 ----
 import std/async with Async
 import std/http with HttpError, HttpServer
+import std/http/route
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", fn(request) {
+  http.serve("127.0.0.1:8080", [route.get("/", fn(request) {
     let separator = http.query(request, "by").unwrap_or(",")
     let parts = "a,b,c".split(separator)
     http.response(200, "${parts.len()}")
-  })
+  })])
 }
 ----
 import std/console with Console
@@ -75,6 +77,7 @@ fn main() -> Unit does Console, Env, Random {
 ----
 import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn average(total: i32, count: i32) -> i32 { total / count }
 
@@ -88,11 +91,12 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", fn(request) answer(request))
+  http.serve("127.0.0.1:8080", [route.get("/", fn(request) answer(request))])
 }
 ----
 import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 type Page = { size: usize, number: usize }
 
@@ -104,7 +108,7 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", answer)
+  http.serve("127.0.0.1:8080", [route.get("/", answer)])
 }
 ----
 import std/http with Request, Response
@@ -149,3 +153,16 @@ pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
 }
 
 fn main() -> Unit {}
+----
+import std/async with Async
+import std/http with HttpError, HttpServer, Refusal, Request, Response
+import std/http/route
+
+fn answer(request: Request) -> Response does Fail[Refusal] {
+  let count: i32 = request.part("count")
+  http.response(200, "${100 / count}")
+}
+
+fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
+  http.serve("127.0.0.1:8080", [route.post("/:count", answer)])
+}

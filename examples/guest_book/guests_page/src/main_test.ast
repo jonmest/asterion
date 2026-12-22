@@ -12,7 +12,7 @@ fn answer(request: Request) -> Response does Guests {
 
 test "a person signs, and sees the name" {
   let mut names = ["Ada"]
-  handle remote.service(answer, fn() {
+  handle http.answered(answer, fn() {
     let page = visit.open(main.app(), "/").type_into("Your name", "Bo").click("Sign")
     assert(page.shows("Ada") && page.shows("Bo"))
     assert(page.click("Sign").shows("Write a name first."))

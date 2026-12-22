@@ -2,11 +2,13 @@
 
 import std/http
 
-test "json makes a text answer with a JSON content type" {
-  let made = http.json(200, "{\"ok\":true}")
+type Done = { ok: Bool } deriving (Encode)
+
+test "json writes any value with a JSON content type" {
+  let made = http.json(200, Done { ok: true })
   assert(made.status == 200)
   assert(made.body == "{\"ok\":true}".to_bytes())
-  assert(http.header(made, "content-type") == Some("application/json; charset=utf-8"))
+  assert(http.header(made, "content-type") == Some("application/json"))
 }
 
 test "redirect makes an empty answer with the location and no content type" {

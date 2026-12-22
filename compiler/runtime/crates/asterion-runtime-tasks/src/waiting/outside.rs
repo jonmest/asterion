@@ -53,6 +53,8 @@ pub enum Work {
     Password,
     /// The end of a profile.
     Profile,
+    /// Another program.
+    Program,
 }
 
 impl Work {
@@ -60,6 +62,7 @@ impl Work {
     pub(super) fn text(self) -> &'static str {
         match self {
             Work::File => "for a file",
+            Work::Program => "for another program",
             Work::Input => "for the standard input",
             Work::Connection => "for a network connection",
             Work::Request => "for a request",

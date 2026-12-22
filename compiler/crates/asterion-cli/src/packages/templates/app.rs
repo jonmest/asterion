@@ -81,7 +81,7 @@ fn answer(request: Request) -> Response does Greeting {
 
 test "the page shows the greeting of the service" {
   let shown = async.simulate(fn() {
-    handle remote.service(answer, fn() main.greeting()) {
+    handle http.answered(answer, fn() main.greeting()) {
       Greeting.greet() => resume("Hello from the service!")
     }
   })
@@ -110,7 +110,8 @@ import PACKAGE_NAME_api with Greeting
 import std/async with Async
 import std/env with Env, EnvError
 import std/files with Files
-import std/http with HttpError, HttpParts, HttpServer, Request, Response
+import std/http with HttpError, HttpParts, HttpServer
+import std/http/route
 import std/remote
 
 /// Runs `body` with the greeting in memory.
@@ -120,20 +121,13 @@ fn in_memory[T, E](body: fn() -> T does (Greeting, E)) -> T does E {
   }
 }
 
-fn answer(
-  folder: String,
-  request: Request,
-) -> Response does Greeting, Files, HttpParts, Fail[HttpError] {
-  match remote.answer(PACKAGE_NAME_api.api(), request, Greeting.serve) {
-    Some(response) => response
-    None => files.page(folder, request)
-  }
-}
-
 fn main() -> Unit does Env, Files, HttpServer, HttpParts, Async, Fail[EnvError], Fail[HttpError] {
   let folder = Env.var("PACKAGE_UPPER_FILES")
   with in_memory
-  http.serve(Env.var("PACKAGE_UPPER_ADDRESS"), fn(request) answer(folder, request))
+  http.serve(Env.var("PACKAGE_UPPER_ADDRESS"), [
+    remote.route(PACKAGE_NAME_api.api(), Greeting.serve),
+    route.files("/", folder),
+  ])
 }
 
 test "the service answers the call of the page" {

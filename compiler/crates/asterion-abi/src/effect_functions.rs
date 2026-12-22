@@ -80,8 +80,6 @@ macro_rules! with_effect_functions {
             fn ast_http_answer(asked, response) -> Pair = HttpAnswer;
             /// `HttpServer.stop(server)`.
             fn ast_http_stop(server) -> Nothing = HttpStop;
-            /// `HttpParts.listen(address)`.
-            fn ast_http_parts_listen(address) -> Pair = HttpPartsListen;
             /// `HttpParts.answer(asked, status, headers)`.
             fn ast_http_parts_answer(asked, status, headers) -> Pair = HttpPartsAnswer;
             /// `HttpParts.send(request)`.
@@ -96,14 +94,11 @@ macro_rules! with_effect_functions {
             fn ast_http_parts_stop(writer) -> Nothing = HttpPartsStop;
             /// `Http.open(request)`.
             fn ast_http_open(request) -> Pair = HttpOpen;
-            /// `Http.read(stream, count)`.
+            /// `Http.read(stream, count)`, `HttpParts.read(stream, count)`, or
+            /// `HttpServer.read(asked, count)`: a stream and an `Asked` both start with their number.
             fn ast_http_read(stream, count) -> Pair = HttpRead;
             /// `Http.close(stream)`.
             fn ast_http_close(stream) -> Nothing = HttpClose;
-            /// `HttpsServer.listen(address, keys)`.
-            fn ast_https_listen(address, keys) -> Pair = HttpsListen;
-            /// `HttpsServer.listen_in_parts(address, keys)`.
-            fn ast_https_listen_in_parts(address, keys) -> Pair = HttpsListenInParts;
             /// `HttpsClient.open(request, keys)`.
             fn ast_https_open(request, keys) -> Pair = HttpsOpen;
             /// `HttpSetup.listen(address, settings)`.

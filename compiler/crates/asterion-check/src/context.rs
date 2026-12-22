@@ -28,7 +28,6 @@ const SYSTEM_EFFECTS: &[SystemEffect] = &[
     NET,
     HTTP,
     HTTP_SERVER,
-    HTTPS_SERVER,
     HTTP_SETUP,
     HTTPS_CLIENT,
     HTTP_PARTS,
@@ -108,12 +107,6 @@ const HTTP: SystemEffect = SystemEffect {
 const HTTP_SERVER: SystemEffect = SystemEffect {
     module: "std/http",
     name: "HttpServer",
-};
-
-/// Web servers that speak TLS (PRG-18).
-const HTTPS_SERVER: SystemEffect = SystemEffect {
-    module: "std/http",
-    name: "HttpsServer",
 };
 
 /// Requests that present a certificate (PRG-16).

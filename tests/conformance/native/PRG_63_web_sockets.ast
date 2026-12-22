@@ -1,0 +1,54 @@
+// The function of a web socket runs without a server, and a request that asks for none is refused.
+
+import std/async with Async
+import std/http with HttpParts, Refusal, Request, Response
+import std/http/socket with Message, Socket, SocketError
+
+fn echo(chat: Socket) -> Unit does HttpParts, Async, Fail[SocketError] {
+  while let Some(message) = chat.next() {
+    match message {
+      Text(text) => chat.send_text(text.to_upper())
+      Bytes(_) => chat.send(message)
+    }
+  }
+}
+
+test "messages of every length come and go" {
+  let long = "a".repeat(70000)
+  let given = [Message.Text("tea"), Bytes([1, 2]), Text(long), Text("ö".repeat(100))]
+  let sent = async.simulate { try socket.tried(given, echo) }
+  assert(sent == Ok([Text("TEA"), Bytes([1, 2]), Text(long.to_upper()), Text("Ö".repeat(100))]))
+}
+
+test "a message that is too large ends the socket" {
+  let sent = async.simulate { try socket.tried([Text("a".repeat(1048577))], echo) }
+  assert(sent == Err(SocketError.TooLarge { most: 1048576 }))
+}
+
+fn asking(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
+  socket.accept(request, socket.settings(), echo)
+}
+
+fn status(request: Request) -> Option[u16] {
+  let answered = async.simulate { http.without_server { try asking(request) } }
+  answered
+    .map_err(fn(refusal) refusal.status)
+    .map(fn(_) ())
+    .map(fn(_) None)
+    .unwrap_or_else(fn(status) Some(status))
+}
+
+test "a request that is not for a socket, or comes from another site, is refused" {
+  let plain = http.request(Get, "/")
+  assert(status(plain) == Some(426))
+  let asks = [
+    ("upgrade", "websocket"),
+    ("connection", "keep-alive, Upgrade"),
+    ("sec-websocket-version", "13"),
+    ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ=="),
+    ("host", "shop.example"),
+  ].fold(plain, fn(request, header) http.with_header(request, header.0, header.1))
+  assert(status(asks |> http.with_header("origin", "https://evil.example")) == Some(403))
+  // Without a server, there is no connection to go on with.
+  assert(status(asks |> http.with_header("origin", "https://shop.example")) == Some(501))
+}
