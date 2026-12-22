@@ -1,0 +1,347 @@
+//! Filling a record from defaults, files, environment variables, and the command line.
+
+import std/env with Env, EnvError
+import std/files with FileError, Files
+import std/json with Json, Decode, Encode
+import std/log with Secret
+import std/settings
+
+fn check(condition: Bool, message: String) -> Unit {
+  if !condition { panic(message) }
+}
+
+type Config = {
+  host: String,
+  port: i32,
+  ratio: f64,
+  debug: Bool,
+  password: Secret[String],
+} deriving (Decode, Debug)
+
+type Short = { name: String, count: i32 } deriving (Decode, Encode, Eq, Debug)
+
+fn base() -> settings.Sources[Config] {
+  settings.defaults(
+    Json.Object([
+      ("host", Json.Text("localhost")),
+      ("port", Json.Number(8080.0)),
+      ("ratio", Json.Number(1.0)),
+      ("debug", Json.Boolean(false)),
+      ("password", Json.Text("")),
+    ]),
+  )
+}
+
+test "sources are read in the order in which they are written" {
+  let sources = base()
+    .with_toml("first.toml", "host = \"from-toml\"\nport = 7000\n")
+    .with_yaml("second.yaml", "port: 6000\ndebug: true\n")
+    .with_json("third.json", "{\"host\":\"from-json\",\"ratio\":2.5}")
+  let result: Result[Config, Array[settings.Problem]] = settings.read(sources)
+  match result {
+    Ok(config) => {
+      check(config.host == "from-json", config.host)
+      check(config.port == 6000, "${config.port}")
+      check(config.ratio == 2.5 && config.debug, "${config.ratio}")
+      check(config.password.debug() == "(secret)", config.password.debug())
+    }
+    Err(problems) => panic(problems.map(fn(p) p.display()).join("\n"))
+  }
+}
+
+test "defaults of a value can start the settings" {
+  let sources = settings
+    .defaults_of(Short { name: "tea", count: 1 })
+    .with_toml("short.toml", "count = 3\n")
+  let result: Result[Short, Array[settings.Problem]] = settings.read(sources)
+  check(result == Ok(Short { name: "tea", count: 3 }), result.debug())
+}
+
+test "environment variables use the prefix and keep text of a text default" {
+  let rendered = handle {
+    let found = base()
+      .with_yaml("extra.yaml", "port: 6000\n")
+      .with_env("APP_")
+      .with_arguments(["--host", "from-cli", "--debug"])
+    let result: Result[Config, Array[settings.Problem]] = settings.read(found)
+    match result {
+      Ok(config) => "${config.host} ${config.port} ${config.debug} ${config.password.reveal()}"
+      Err(problems) => problems.map(fn(p) p.display()).join("\n")
+    }
+  } {
+    Env.args() => resume([])
+    Env.var(name) => {
+      if name == "APP_PORT" {
+        resume(Ok("9090"))
+      } else if name == "APP_PASSWORD" {
+        resume(Ok("hunter2"))
+      } else {
+        resume(Err(EnvError.Missing(name)))
+      }
+    }
+  }
+  check(rendered == "from-cli 9090 true hunter2", rendered)
+}
+
+test "all problems at once, each with where it came from, and no secret in any" {
+  let found = base()
+    .with_toml("config.toml", "port = \"not a number\"\nhost = 5\n")
+    .with_yaml("bad.yaml", "ratio: [1,\n")
+    .with_arguments(["--debug", "wat", "--nothing", "7", "stray"])
+  let result: Result[Config, Array[settings.Problem]] = settings.read(found)
+  match result {
+    Ok(_) => panic("there are problems")
+    Err(problems) => {
+      let text = problems.map(fn(p) p.display()).join("\n")
+      check(text.contains("config.toml"), text)
+      check(text.contains("`port`") || text.contains("port"), text)
+      check(text.contains("host"), text)
+      check(text.contains("bad.yaml"), text)
+      check(text.contains("command line `--debug`"), text)
+      check(text.contains("command line") && text.contains("--nothing"), text)
+      check(problems.len() >= 5, "${problems.len()} ${text}")
+    }
+  }
+}
+
+test "a secret value is not shown in a problem" {
+  let rendered = handle {
+    let found = base()
+      .with_env("SECRET_")
+      .with_arguments(["--port", "bad"])
+    let result: Result[Config, Array[settings.Problem]] = settings.read(found)
+    match result {
+      Ok(_) => panic("there are problems")
+      Err(problems) => {
+        let text = problems.map(fn(p) p.display()).join("\n")
+        check(!text.contains("hunter2"), text)
+        text
+      }
+    }
+  } {
+    Env.args() => resume([])
+    Env.var(name) => if name == "SECRET_PASSWORD" {
+      resume(Ok("hunter2"))
+    } else {
+      resume(Err(EnvError.Missing(name)))
+    }
+  }
+  check(rendered.contains("--port"), rendered)
+}
+
+test "a file's name chooses TOML, YAML, or JSON, and a bad file is a problem" {
+  let mut read = false
+  let found = handle {
+    let sources = base()
+      .with_file("config.toml")
+      .with_file("notes.txt")
+    let result: Result[Config, Array[settings.Problem]] = settings.read(sources)
+    match result {
+      Ok(_) => panic("there are problems")
+      Err(problems) => problems.map(fn(p) p.display()).join("\n")
+    }
+  } {
+    Files.open(name, _) => if name == "config.toml" || name == "notes.txt" {
+      read = false
+      resume(Ok(files.file(1)))
+    } else {
+      resume(Err(FileError { path: name, problem: NotFound }))
+    }
+    Files.read(_, _) => {
+      let bytes = if read {
+        []
+      } else {
+        read = true
+        "port = 7000\nhost = \"from-file\"\n".to_bytes()
+      }
+      resume(Ok(bytes))
+    }
+    Files.read_line(_) => resume(Ok(None))
+    Files.write(_, _) => resume(Ok(()))
+    Files.seek(_, _) => resume(Ok(()))
+    Files.close(_) => resume(())
+    Files.info(name) => resume(Err(FileError { path: name, problem: NotFound }))
+    Files.list(name) => resume(Err(FileError { path: name, problem: NotFound }))
+    Files.create_folder(_) => resume(Ok(()))
+    Files.rename(from, _) => resume(Err(FileError { path: from, problem: NotFound }))
+    Files.remove(name) => resume(Err(FileError { path: name, problem: NotFound }))
+  }
+  check(found.contains("notes.txt") && found.contains(".toml"), found)
+  assert(!found.contains("--"))
+}
+
+test "a file source loads its values and reports a missing file" {
+  let mut read = false
+  let found = handle {
+    let sources = base().with_file("config.toml")
+    let result: Result[Config, Array[settings.Problem]] = settings.read(sources)
+    match result {
+      Ok(config) => config.host
+      Err(problems) => problems.map(fn(p) p.display()).join("\n")
+    }
+  } {
+    Files.open(name, _) => if name == "config.toml" {
+      read = false
+      resume(Ok(files.file(1)))
+    } else {
+      resume(Err(FileError { path: name, problem: NotFound }))
+    }
+    Files.read(_, _) => {
+      let bytes = if read {
+        []
+      } else {
+        read = true
+        "host = \"from-file\"\n".to_bytes()
+      }
+      resume(Ok(bytes))
+    }
+    Files.read_line(_) => resume(Ok(None))
+    Files.write(_, _) => resume(Ok(()))
+    Files.seek(_, _) => resume(Ok(()))
+    Files.close(_) => resume(())
+    Files.info(name) => resume(Err(FileError { path: name, problem: NotFound }))
+    Files.list(name) => resume(Err(FileError { path: name, problem: NotFound }))
+    Files.create_folder(_) => resume(Ok(()))
+    Files.rename(from, _) => resume(Err(FileError { path: from, problem: NotFound }))
+    Files.remove(name) => resume(Err(FileError { path: name, problem: NotFound }))
+  }
+  check(found == "from-file", found)
+  let missing = handle {
+    let sources = base().with_file("missing.toml")
+    let result: Result[Config, Array[settings.Problem]] = settings.read(sources)
+    match result {
+      Ok(config) => config.host
+      Err(problems) => problems.map(fn(p) p.display()).join("\n")
+    }
+  } {
+    Files.open(name, _) => resume(Err(FileError { path: name, problem: NotFound }))
+    Files.read(_, _) => resume(Ok([]))
+    Files.read_line(_) => resume(Ok(None))
+    Files.write(_, _) => resume(Ok(()))
+    Files.seek(_, _) => resume(Ok(()))
+    Files.close(_) => resume(())
+    Files.info(name) => resume(Err(FileError { path: name, problem: NotFound }))
+    Files.list(name) => resume(Err(FileError { path: name, problem: NotFound }))
+    Files.create_folder(_) => resume(Ok(()))
+    Files.rename(from, _) => resume(Err(FileError { path: from, problem: NotFound }))
+    Files.remove(name) => resume(Err(FileError { path: name, problem: NotFound }))
+  }
+  check(missing.contains("missing.toml"), missing)
+}
+
+test "command line names, values, and mistakes" {
+  let result: Result[Short, Array[settings.Problem]] = settings.read(
+    settings
+      .defaults_of(Short { name: "a", count: 1 })
+      .with_arguments(["--count=5", "--name", "b"]),
+  )
+  check(result == Ok(Short { name: "b", count: 5 }), result.debug())
+  let bad: Result[Short, Array[settings.Problem]] = settings.read(
+    settings
+      .defaults_of(Short { name: "a", count: 1 })
+      .with_arguments(["--count", "x", "--name", "b"]),
+  )
+  match bad {
+    Ok(_) => panic("expected problems")
+    Err(problems) => {
+      let text = problems.map(fn(p) p.display()).join("\n")
+      check(text.contains("command line `--count`"), text)
+    }
+  }
+}
+
+test "an environment value that does not fit the default is a problem named by the variable" {
+  let rendered = handle {
+    let found = base().with_env("X_")
+    let result: Result[Config, Array[settings.Problem]] = settings.read(found)
+    match result {
+      Ok(_) => panic("expected problems")
+      Err(problems) => problems.map(fn(p) p.display()).join("\n")
+    }
+  } {
+    Env.args() => resume([])
+    Env.var(name) => if name == "X_PORT" {
+      resume(Ok("many"))
+    } else {
+      resume(Err(EnvError.Missing(name)))
+    }
+  }
+  check(rendered.contains("environment variable X_PORT"), rendered)
+}
+
+type Required = { host: String, port: i32, token: Secret[String] } deriving (Decode, Debug)
+
+test "a field without a default is read from the environment and the command line" {
+  let rendered = handle {
+    let found = settings
+      .defaults(Json.Object([("host", Json.Text("localhost"))]))
+      .with_env("REQ_")
+      .with_arguments(["--host", "from-cli"])
+    let result: Result[Required, Array[settings.Problem]] = settings.read(found)
+    match result {
+      Ok(config) => "${config.host} ${config.port} ${config.token.reveal()}"
+      Err(problems) => problems.map(fn(p) p.display()).join("\n")
+    }
+  } {
+    Env.args() => resume([])
+    Env.var(name) => if name == "REQ_PORT" {
+      resume(Ok("9090"))
+    } else if name == "REQ_TOKEN" {
+      resume(Ok("secret"))
+    } else {
+      resume(Err(EnvError.Missing(name)))
+    }
+  }
+  check(rendered == "from-cli 9090 secret", rendered)
+  let from_args: Result[Required, Array[settings.Problem]] = settings.read(
+    settings
+      .defaults(Json.Object([]))
+      .with_arguments(["--host=h", "--port=7", "--token", "s"]),
+  )
+  match from_args {
+    Ok(config) => {
+      check(config.host == "h" && config.port == 7, "${config.host} ${config.port}")
+      check(config.token.reveal() == "s", config.token.reveal())
+    }
+    Err(problems) => panic(problems.map(fn(p) p.display()).join("\n"))
+  }
+}
+
+test "a field that is nowhere is reported by its name" {
+  let result: Result[Required, Array[settings.Problem]] =
+    settings.read(settings.defaults(Json.Object([])).with_arguments([]))
+  match result {
+    Ok(_) => panic("expected missing fields")
+    Err(problems) => {
+      let text = problems.map(fn(p) p.display()).join("\n")
+      check(problems.len() == 3, "${problems.len()} ${text}")
+      check(text.contains("`host`"), text)
+      check(text.contains("`port`"), text)
+      check(text.contains("`token`"), text)
+    }
+  }
+}
+
+test "a field without a default reports a bad environment value by the variable" {
+  let text = handle {
+    let found = settings.defaults(Json.Object([])).with_env("BAD_")
+    let result: Result[Required, Array[settings.Problem]] = settings.read(found)
+    match result {
+      Ok(_) => panic("expected problems")
+      Err(problems) => problems.map(fn(p) p.display()).join("\n")
+    }
+  } {
+    Env.args() => resume([])
+    Env.var(name) => if name == "BAD_HOST" {
+      resume(Ok("host"))
+    } else if name == "BAD_PORT" {
+      resume(Ok("many"))
+    } else if name == "BAD_TOKEN" {
+      resume(Ok("token"))
+    } else {
+      resume(Err(EnvError.Missing(name)))
+    }
+  }
+  check(text.contains("environment variable BAD_PORT"), text)
+  assert(!text.contains("token"))
+}

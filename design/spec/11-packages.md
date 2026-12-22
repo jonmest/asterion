@@ -53,6 +53,7 @@
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
     | `std/postgres` | `native` |
+    | `std/settings` | `native` |
     | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 
