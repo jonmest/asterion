@@ -181,17 +181,14 @@ impl Settings {
 
     /// The client of a member of a group. It tells the servers nothing on its own about what is done.
     pub(crate) fn member(&self, group: &Group) -> ClientConfig {
-        let first = if group.from_oldest {
-            "earliest"
-        } else {
-            "latest"
-        };
         let mut config = self.config();
         config
             .set("group.id", &group.name)
             .set("session.timeout.ms", millis(group.silence))
             .set("heartbeat.interval.ms", millis(group.silence / WORDS))
-            .set("auto.offset.reset", first)
+            // Where the servers know no place, or one whose message they deleted, no message may be
+            // left out. A group that wants only the newest ones notes places before (`starts.rs`).
+            .set("auto.offset.reset", "earliest")
             .set("enable.auto.commit", "false")
             .set("isolation.level", "read_committed")
             // The checksum of every batch, which `librdkafka` leaves out otherwise.

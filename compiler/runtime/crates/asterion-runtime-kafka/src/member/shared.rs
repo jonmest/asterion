@@ -6,12 +6,12 @@ use std::time::{Duration, Instant};
 
 use rdkafka::consumer::Consumer as _;
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
-use rdkafka::topic_partition_list::TopicPartitionList;
 use tokio::sync::{Notify, oneshot};
 
 use super::lines::{Lines, Partition};
 use super::notes::{Done, Notes};
 use super::queue::Queue;
+use super::starts::Starts;
 use super::watcher::{Consumer, Watcher, is_lasting};
 use crate::messages::Received;
 use crate::native;
@@ -39,6 +39,8 @@ const LONGEST_NAME: usize = 249;
 
 /// What the thread of a member and the program share.
 pub(super) struct Shared {
+    /// Whether a group that is new begins with the messages that are there already.
+    from_oldest: bool,
     pub(super) state: Mutex<State>,
     /// Why no more messages come. It has a lock of its own, because `librdkafka` can report a
     /// problem while a message is taken.
@@ -52,6 +54,7 @@ pub(super) struct Shared {
 pub(super) struct State {
     pub(super) lines: Lines<Queue, Received>,
     pub(super) notes: Notes,
+    pub(super) starts: Starts,
     going: Option<Going>,
     /// It is there until the membership ends, on the thread of the member.
     pub(super) consumer: Option<Arc<Consumer>>,
@@ -70,11 +73,13 @@ pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Shared {
-    pub(super) fn new() -> Shared {
+    pub(super) fn new(group: &Group) -> Shared {
         Shared {
+            from_oldest: group.from_oldest,
             state: Mutex::new(State {
                 lines: Lines::new(),
                 notes: Notes::new(),
+                starts: Starts::new(),
                 going: None,
                 consumer: None,
                 is_leaving: false,
@@ -149,7 +154,7 @@ impl Shared {
     }
 
     /// Hears what happened, and does what follows from it.
-    fn turn(&self, consumer: &Consumer) {
+    fn turn(self: &Arc<Shared>, consumer: &Consumer) {
         match consumer.poll(POLL) {
             Some(Err(KafkaError::MessageConsumptionFatal(code))) => {
                 self.fail(Problem::of_code("", code));
@@ -162,6 +167,7 @@ impl Shared {
             // `Watcher::error` heard of any other error already.
             None | Some(Err(_)) => {}
         }
+        self.settle(consumer);
         self.tell(consumer);
         self.let_go(consumer);
     }
@@ -208,19 +214,32 @@ impl Shared {
         Ok(consumer)
     }
 
-    /// Begins the lines of partitions that the member got, before their first message comes.
-    pub(super) fn open(self: &Arc<Shared>, partitions: Vec<Partition>) {
-        let mut state = lock(&self.state);
-        let Some(consumer) = state.consumer.clone() else {
+    /// Takes partitions that the group gave the member.
+    pub(super) fn assigned(self: &Arc<Shared>, consumer: &Consumer, partitions: Vec<Partition>) {
+        if self.from_oldest {
+            self.read(consumer, &partitions);
             return;
-        };
-        for partition in partitions {
-            let Some(queue) = Queue::new(&consumer, &partition, Arc::downgrade(self)) else {
-                continue;
-            };
-            state.lines.open(partition, queue);
+        }
+        lock(&self.state).starts.add(partitions, Instant::now());
+        // The group has to hear that the member took them, also before it reads them.
+        self.read(consumer, &[]);
+    }
+
+    /// Reads partitions from the places that the servers know, or else from their first messages.
+    pub(super) fn read(self: &Arc<Shared>, consumer: &Consumer, partitions: &[Partition]) {
+        let mut state = lock(&self.state);
+        // Their lines begin before their first message can come.
+        if let Some(consumer) = state.consumer.clone() {
+            for partition in partitions {
+                let queue = Queue::new(&consumer, partition, Arc::downgrade(self));
+                if let Some(queue) = queue {
+                    state.lines.open(partition.clone(), queue);
+                }
+            }
         }
         drop(state);
+        // It fails only if the member has them already.
+        drop(consumer.incremental_assign(&native::list(partitions)));
         self.came.notify_waiters();
     }
 
@@ -254,13 +273,14 @@ impl Shared {
         };
         state.lines.let_go(&partitions);
         state.notes.forget(&partitions);
+        let forgotten = state.starts.forget(&partitions);
+        state.notes.forget_topics(&forgotten.topics);
         drop(state);
-        let mut list = TopicPartitionList::with_capacity(partitions.len());
-        for Partition { topic, number } in &partitions {
-            list.add_partition(topic, *number);
-        }
+        let read = partitions.into_iter();
+        let read = read.filter(|partition| !forgotten.unread.contains(partition));
+        let read: Vec<Partition> = read.collect();
         // It fails only if they have gone already.
-        drop(consumer.incremental_unassign(&list));
+        drop(consumer.incremental_unassign(&native::list(&read)));
     }
 }
 

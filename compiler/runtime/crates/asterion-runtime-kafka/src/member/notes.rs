@@ -110,6 +110,12 @@ impl Notes {
         self.open
             .retain(|partition, _| !partitions.contains(partition));
     }
+
+    /// Forgets notes about topics, whose ends another member notes from now on.
+    pub(super) fn forget_topics(&mut self, topics: &[String]) {
+        self.open
+            .retain(|partition, _| !topics.contains(&partition.topic));
+    }
 }
 
 #[cfg(test)]

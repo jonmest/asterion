@@ -155,6 +155,25 @@ fn a_member_without_partitions_leaves_its_group_as_well() {
 
 // [PRG-31]
 #[test]
+fn a_group_whose_place_was_deleted_goes_on_with_the_first_message_that_is_kept() {
+    if !has_client() {
+        return;
+    }
+    let program = built("kafka_deleted", include_str!("deleted/main.ast"));
+    Server::during(Fault::Deleted, |server| {
+        let output = Command::new(&program)
+            .env("KAFKA_SERVERS", server.servers())
+            .output()
+            .unwrap();
+        assert_eq!(
+            text(&output.stdout),
+            "orders/0/2\norders/0/3\nErr(Stopped)\n"
+        );
+    });
+}
+
+// [PRG-31]
+#[test]
 fn servers_that_cannot_be_reached_are_a_failure_at_once() {
     if !has_client() {
         return;

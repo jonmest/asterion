@@ -29,6 +29,9 @@ const KNOWN: [(i16, i16); 13] = [
 /// The error `UNSUPPORTED_VERSION`.
 const UNSUPPORTED: i16 = 35;
 
+/// The error `OFFSET_OUT_OF_RANGE`.
+const OFFSET_OUT_OF_RANGE: i16 = 1;
+
 /// The error `REBALANCE_IN_PROGRESS`.
 const REBALANCE_IN_PROGRESS: i16 = 27;
 
@@ -52,6 +55,8 @@ pub(super) enum Fault {
     Refuse,
     /// It gives the member no partition, as if another one had it.
     Idle,
+    /// The group was done with the first message long ago, and the first two were deleted since.
+    Deleted,
 }
 
 /// What the server keeps.
@@ -76,7 +81,10 @@ impl Server {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let server = Server {
             address: listener.local_addr().unwrap(),
-            kept: Mutex::default(),
+            kept: Mutex::new(Kept {
+                done: (fault == Fault::Deleted).then_some(1),
+                ..Kept::default()
+            }),
             has_ended: AtomicBool::new(false),
             fault,
         };
@@ -134,7 +142,7 @@ impl Server {
         match kind {
             0 => self.keep(request, answer),
             1 => self.fetch(request, answer),
-            2 => list_offsets(request, answer),
+            2 => self.list_offsets(request, answer),
             3 => self.metadata(answer),
             8 => self.commit(request, answer),
             9 => self.committed(answer),
@@ -210,6 +218,17 @@ impl Server {
         request.text();
         request.take(4 + 4);
         let from = request.long();
+        if from < self.first() {
+            answer
+                .int(0)
+                .place()
+                .short(OFFSET_OUT_OF_RANGE)
+                .long(-1)
+                .long(-1)
+                .int(0);
+            answer.bytes(&[]);
+            return;
+        }
         let kept = self.kept.lock().unwrap();
         let mut found = Vec::new();
         let ends = kept.batches.iter().skip(1).map(|(first, _)| *first);
@@ -226,6 +245,21 @@ impl Server {
         }
         answer.int(0).place().short(0).long(next).long(next).int(0);
         answer.bytes(&found);
+    }
+
+    /// The number of the first message that is still kept.
+    fn first(&self) -> i64 {
+        if self.fault == Fault::Deleted { 2 } else { 0 }
+    }
+
+    fn list_offsets(&self, request: &mut Request<'_>, answer: &mut Answer) {
+        request.take(4 + 1);
+        let time = request.place(Request::long);
+        assert_eq!(
+            time, -2,
+            "without a place, a group reads from the first message"
+        );
+        answer.int(0).place().short(0).long(-1).long(self.first());
     }
 
     /// The one member of a group shares out the partitions, unless there seems to be another one.
@@ -294,14 +328,6 @@ impl Drop for End<'_> {
         // The server waits for a connection, so it gets one.
         TcpStream::connect(self.0.address).ok();
     }
-}
-
-/// The first message that is there has the number 0.
-fn list_offsets(request: &mut Request<'_>, answer: &mut Answer) {
-    request.take(4 + 1);
-    let time = request.place(Request::long);
-    assert_eq!(time, -2, "a new group starts with the oldest messages");
-    answer.int(0).place().short(0).long(-1).long(0);
 }
 
 /// The rest of a request.

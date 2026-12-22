@@ -12,6 +12,7 @@ mod membership;
 mod notes;
 mod queue;
 mod shared;
+mod starts;
 mod watcher;
 
 pub(crate) use lines::Partition;

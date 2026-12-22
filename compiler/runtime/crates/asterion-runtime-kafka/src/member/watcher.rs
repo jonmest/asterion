@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use rdkafka::config::RDKafkaLogLevel;
-use rdkafka::consumer::{BaseConsumer, Consumer as _, ConsumerContext};
+use rdkafka::consumer::{BaseConsumer, ConsumerContext};
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
 use rdkafka::types::RDKafkaRespErr;
 use rdkafka::{ClientContext, TopicPartitionList};
@@ -64,9 +64,7 @@ impl ConsumerContext for Watcher {
     ) {
         let partitions = native::partitions(list);
         if change == RDKafkaRespErr::RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS {
-            self.shared.open(partitions);
-            // It fails only if the group shares out its partitions again already.
-            drop(consumer.incremental_assign(list));
+            self.shared.assigned(consumer, partitions);
         } else {
             self.shared.close(consumer, partitions);
         }

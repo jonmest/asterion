@@ -21,7 +21,8 @@ it. It uses `asterion-abi`, `asterion-runtime-objects`,
   and the program takes them from there without waiting. `lines.rs` says which partition gives the
   next message: at most one message of a partition is being handled, which keeps their order.
   `notes.rs` is what the servers do not know yet: it is sent until they take it, and while it is
-  late, no new message begins. `watcher.rs` is what `librdkafka` calls.
+  late, no new message begins. `starts.rs` gives a group that wants the newest messages its first
+  places, before it reads. `watcher.rs` is what `librdkafka` calls.
 - **`blocking.rs`.** Calls that block, on threads that may.
 - **`messages.rs`.** `Message`, `Place`, and `Received` of `std/kafka` as Rust values and as objects.
 - **`native.rs`.** Headers, lists of partitions, and names, read from the memory of `librdkafka`
@@ -51,6 +52,7 @@ it. It uses `asterion-abi`, `asterion-runtime-objects`,
   group. Nothing else may keep it.
 - **A member leaves by `unsubscribe` first, and is dropped then.** `librdkafka` 2.16.0 does not tell the
   servers that a member without partitions ends (its pull request 5613, decision 0036).
+- **`auto.offset.reset` stays `earliest`.** `latest` loses messages after a crash.
 - **A partition gets its queue before it is assigned.** Later, its first messages could already be
   in the queue that all partitions share.
 

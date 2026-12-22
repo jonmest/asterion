@@ -77,6 +77,14 @@ fn group(topic: &str) -> Group {
     }
 }
 
+/// A group that begins with the messages that are sent after its first member came.
+fn newest() -> Group {
+    Group {
+        from_oldest: false,
+        ..group("orders")
+    }
+}
+
 /// The text of the next message of a member, and its place.
 async fn next(member: &Member) -> Result<(String, Place), Problem> {
     let message = member.next().await?.into_message();
@@ -206,6 +214,70 @@ fn a_second_member_gets_a_partition_after_the_message_that_is_being_handled() {
             assert_eq!((place.offset, told), (0, None), "{place:?}");
         }
         panic!("the second member never began where the first one ended");
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_group_with_the_newest_messages_gets_again_what_it_did_not_finish() {
+    run(async {
+        let server = server(1)?;
+        let client = client(&server).await?;
+        client.send(messages(&["old", "older"])).await?;
+        let member = Member::join(&client, newest()).await?;
+        // The place where the group begins is noted before anything is read.
+        told(&server, 0, 2).await?;
+        client.send(messages(&["a", "b"])).await?;
+        assert_eq!(next(&member).await?.0, "a");
+        member.leave().await;
+
+        client.send(messages(&["c"])).await?;
+        let member = Member::join(&client, newest()).await?;
+        for expected in ["a", "b", "c"] {
+            let (value, place) = next(&member).await?;
+            assert_eq!(value, expected);
+            member.done(&place);
+        }
+        member.leave().await;
+        Ok(())
+    });
+}
+
+// [PRG-31]
+#[test]
+fn two_first_members_begin_with_the_same_newest_messages() {
+    run(async {
+        let server = server(2)?;
+        let client = client(&server).await?;
+        let keys = ["a", "b", "c", "d", "e", "f"];
+        client.send(messages(&keys)).await?;
+        // The server waits for more members before it shares out the partitions.
+        let first = Member::join(&client, newest()).await?;
+        let members = [first, Member::join(&client, newest()).await?];
+        while done(&server, 0).await?.is_none() || done(&server, 1).await?.is_none() {
+            time::sleep(Duration::from_millis(50)).await;
+        }
+        let sent = client.send(messages(&keys)).await?;
+        let mut came = Vec::new();
+        while came.len() < sent.len() {
+            for member in &members {
+                let given = time::timeout(Duration::from_millis(100), next(member)).await;
+                if let Ok(given) = given {
+                    let (_, place) = given?;
+                    member.done(&place);
+                    came.push(place);
+                }
+            }
+        }
+        let in_order = |mut places: Vec<Place>| {
+            places.sort_by_key(|place| (place.partition, place.offset));
+            places
+        };
+        assert_eq!(in_order(came), in_order(sent));
+        for member in &members {
+            member.leave().await;
+        }
+        Ok(())
     });
 }
 

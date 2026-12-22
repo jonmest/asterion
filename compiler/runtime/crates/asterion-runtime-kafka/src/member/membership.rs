@@ -62,7 +62,7 @@ impl Drop for Given {
 impl Member {
     /// Joins a group. The first messages come when the group has shared out its partitions.
     pub(crate) async fn join(client: &Client, group: Group) -> Result<Member, Problem> {
-        let shared = Arc::new(Shared::new());
+        let shared = Arc::new(Shared::new(&group));
         let (joined, has_joined) = oneshot::channel();
         let (left, has_left) = oneshot::channel();
         // It ends the membership if this function is not waited for any longer.

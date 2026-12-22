@@ -101,6 +101,15 @@ pub(crate) fn done(list: &TopicPartitionList) -> Vec<Done> {
     named.collect()
 }
 
+/// A list of partitions, with no places in them.
+pub(crate) fn list(partitions: &[Partition]) -> TopicPartitionList {
+    let mut list = TopicPartitionList::with_capacity(partitions.len());
+    for Partition { topic, number } in partitions {
+        list.add_partition(topic, *number);
+    }
+    list
+}
+
 /// Tells the servers what is done. The answer comes to `ConsumerContext::commit_callback`, which
 /// it would not if `rdkafka` sent this. The result is whether one will come.
 pub(crate) fn tell<C: ConsumerContext>(consumer: &BaseConsumer<C>, done: &[Done]) -> bool {
