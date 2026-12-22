@@ -6,6 +6,8 @@ mod connections;
 mod decoding;
 mod pool;
 mod redirects;
+#[cfg(feature = "tls")]
+mod refusals;
 mod requests;
 mod target;
 #[cfg(feature = "tls")]

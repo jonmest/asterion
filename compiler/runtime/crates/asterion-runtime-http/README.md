@@ -54,6 +54,9 @@ files), `rustls` with `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`
     start program closes the kept connections when `main` ends.
   - A request can present a certificate (`tls.rs`). Its files are read for each request, and a kept
     connection is only used for requests with the same certificate.
+  - With TLS 1.3 a server refuses the certificate of the client after the client is done with the
+    handshake. `refusals.rs` keeps what the server said, also when the connection ends before it
+    took the request, so that the request fails with the reason.
   - The certificate of the server and its name are always checked, against the root certificates
     of the system: the file that `SSL_CERT_FILE` names or the folders of `SSL_CERT_DIR`, as
     OpenSSL and curl read them, or else the usual places of Linux, such as

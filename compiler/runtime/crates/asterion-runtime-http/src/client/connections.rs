@@ -5,6 +5,7 @@
 
 #[cfg(not(feature = "tls"))]
 use std::future::{self, Ready};
+use std::sync::{Arc, OnceLock};
 
 use asterion_runtime_io::reactor;
 use hyper::body::Incoming;
@@ -17,7 +18,11 @@ use hyper::header::HOST;
 use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
 use tokio::net::{TcpStream, lookup_host};
+#[cfg(feature = "tls")]
+use tokio_rustls::client::TlsStream;
 
+#[cfg(feature = "tls")]
+use super::refusals::Listening;
 use super::target::{Scheme, Target};
 use super::tls;
 #[cfg(feature = "tls")]
@@ -26,8 +31,17 @@ use crate::io::Io;
 use crate::outgoing::Outgoing;
 use crate::problems::{self, HttpProblem};
 
+/// Why the server refused the certificate of the client, once it said so.
+pub(super) type Refusal = Arc<OnceLock<HttpProblem>>;
+
 /// A connection that can send requests.
-pub(super) enum Connection {
+pub(super) struct Connection {
+    sender: Sender,
+    refusal: Refusal,
+}
+
+/// What takes the requests of a connection.
+enum Sender {
     Http1(http1::SendRequest<Outgoing>),
     #[cfg(feature = "tls")]
     Http2(http2::SendRequest<Outgoing>),
@@ -46,10 +60,10 @@ impl Connection {
         &mut self,
         request: Request<Outgoing>,
     ) -> Result<Response<Incoming>, Unanswered> {
-        let sent = match self {
-            Connection::Http1(sender) => sender.try_send_request(request).await,
+        let sent = match &mut self.sender {
+            Sender::Http1(sender) => sender.try_send_request(request).await,
             #[cfg(feature = "tls")]
-            Connection::Http2(sender) => match for_http2(request) {
+            Sender::Http2(sender) => match for_http2(request) {
                 Ok(request) => sender.try_send_request(request).await,
                 Err(problem) => {
                     let unsent = None;
@@ -59,36 +73,43 @@ impl Connection {
         };
         sent.map_err(|mut error| {
             let unsent = error.take_message().map(for_http1);
-            let problem = problems::of_hyper(&error.into_error());
+            // A connection that ended before it took the request says no more than that.
+            let problem = match self.refusal.get() {
+                Some(refusal) => refusal.clone(),
+                None => problems::of_hyper(&error.into_error()),
+            };
             Unanswered { problem, unsent }
         })
     }
 
     /// Whether the connection can take no more requests.
     pub(super) fn is_closed(&self) -> bool {
-        match self {
-            Connection::Http1(sender) => sender.is_closed(),
+        match &self.sender {
+            Sender::Http1(sender) => sender.is_closed(),
             #[cfg(feature = "tls")]
-            Connection::Http2(sender) => sender.is_closed(),
+            Sender::Http2(sender) => sender.is_closed(),
         }
     }
 
     /// Another handle of the connection, if requests share it: HTTP/2 carries many at once.
     pub(super) fn shared(&self) -> Option<Connection> {
-        match self {
-            Connection::Http1(_) => None,
+        match &self.sender {
+            Sender::Http1(_) => None,
             #[cfg(feature = "tls")]
-            Connection::Http2(sender) => Some(Connection::Http2(sender.clone())),
+            Sender::Http2(sender) => Some(Connection {
+                sender: Sender::Http2(sender.clone()),
+                refusal: Arc::clone(&self.refusal),
+            }),
         }
     }
 
     /// Waits until the connection can take the next request, which with HTTP/1.1 is after the
     /// answer to the last one was read to its end. False if the connection closed instead.
     pub(super) async fn ready(&mut self) -> bool {
-        match self {
-            Connection::Http1(sender) => sender.ready().await.is_ok(),
+        match &mut self.sender {
+            Sender::Http1(sender) => sender.ready().await.is_ok(),
             #[cfg(feature = "tls")]
-            Connection::Http2(sender) => sender.ready().await.is_ok(),
+            Sender::Http2(sender) => sender.ready().await.is_ok(),
         }
     }
 }
@@ -99,7 +120,11 @@ pub(super) async fn open(target: &Target) -> Result<Connection, HttpProblem> {
     let stream = connect(target).await?;
     drop(stream.set_nodelay(true));
     match target.scheme {
-        Scheme::Plain => http1_on(Io(stream)).await,
+        Scheme::Plain => {
+            let sender = http1_on(Io(stream)).await?;
+            let refusal = Arc::new(OnceLock::new());
+            Ok(Connection { sender, refusal })
+        }
         Scheme::Tls => secure(target, stream).await,
     }
 }
@@ -107,12 +132,21 @@ pub(super) async fn open(target: &Target) -> Result<Connection, HttpProblem> {
 /// TLS on a connection, and HTTP/2 or HTTP/1.1 on top, as the server chose.
 #[cfg(feature = "tls")]
 async fn secure(target: &Target, stream: TcpStream) -> Result<Connection, HttpProblem> {
-    let secure = tls::connect(tls::config(target.identity.as_ref())?, &target.host, stream).await?;
-    if tls::is_http2(&secure) {
-        http2_on(Io(secure)).await
+    let config = tls::config(target.identity.as_ref())?;
+    over_tls(tls::connect(config, &target.host, stream).await?).await
+}
+
+/// HTTP/2 or HTTP/1.1 on a TLS connection.
+#[cfg(feature = "tls")]
+pub(super) async fn over_tls(secure: TlsStream<TcpStream>) -> Result<Connection, HttpProblem> {
+    let http2 = tls::is_http2(&secure);
+    let (stream, refusal) = Listening::new(secure);
+    let sender = if http2 {
+        http2_on(Io(stream)).await?
     } else {
-        http1_on(Io(secure)).await
-    }
+        http1_on(Io(stream)).await?
+    };
+    Ok(Connection { sender, refusal })
 }
 
 /// Without TLS, an `https` URL is not answered. `asterion` gives a program that sends requests the
@@ -140,7 +174,7 @@ async fn connect(target: &Target) -> Result<TcpStream, HttpProblem> {
 const MOST_HEADER: usize = 16 * 1024;
 
 /// The handshake of HTTP/1.1. The connection runs on the threads of the reactor.
-async fn http1_on<S>(stream: S) -> Result<Connection, HttpProblem>
+async fn http1_on<S>(stream: S) -> Result<Sender, HttpProblem>
 where
     S: Read + Write + Unpin + Send + 'static,
 {
@@ -151,12 +185,12 @@ where
         .await
         .map_err(|error| problems::of_hyper(&error))?;
     drop(reactor::tokio().spawn(connection));
-    Ok(Connection::Http1(sender))
+    Ok(Sender::Http1(sender))
 }
 
 /// The handshake of HTTP/2. The connection runs on the threads of the reactor.
 #[cfg(feature = "tls")]
-async fn http2_on<S>(stream: S) -> Result<Connection, HttpProblem>
+async fn http2_on<S>(stream: S) -> Result<Sender, HttpProblem>
 where
     S: Read + Write + Unpin + Send + 'static,
 {
@@ -164,7 +198,7 @@ where
         .await
         .map_err(|error| problems::of_hyper(&error))?;
     drop(reactor::tokio().spawn(connection));
-    Ok(Connection::Http2(sender))
+    Ok(Sender::Http2(sender))
 }
 
 /// The request in the form of HTTP/2, which carries the host in the URL instead of the header
