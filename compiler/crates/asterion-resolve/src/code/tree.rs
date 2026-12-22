@@ -78,6 +78,13 @@ pub enum FunctionOwner {
     Own,
     /// A trait.
     Trait(ItemId),
+    /// An effect. Its module has the function, which is no operation of the effect.
+    Effect {
+        /// The effect.
+        effect: ItemId,
+        /// The function.
+        function: ItemId,
+    },
 }
 
 /// An expression.

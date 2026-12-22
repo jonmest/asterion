@@ -41,6 +41,7 @@ All return a `Compilation`:
 | `apis` | The APIs of effects that other programs can call over a boundary |
 | `audit` | What the dependencies can do, and whether they contain foreign code |
 | `effects` | The system effects in the row of `main` |
+| `unfinished` | Where the program uses `echo` and `todo` outside of its tests, which a build refuses |
 | `public_functions` | The package's public functions |
 | `index` | Types, definitions, outlines, completion data, and inlay hints, made by `analyze` |
 

@@ -35,6 +35,20 @@ fn the_first_bar_of_a_sum_type_depends_on_the_lines() {
     assert_eq!(tidy(&long), broken);
 }
 
+// [PRG-76]
+#[test]
+fn a_main_without_a_result_has_one_space_before_its_body() {
+    let tidy = |code: &str| asterion_fmt::format(code).unwrap();
+    let smallest = "fn main() { print_line(\"hi\") }\n";
+    assert_eq!(tidy("fn main(){print_line(\"hi\")}\n"), smallest);
+    assert_eq!(tidy(smallest), smallest);
+    assert_eq!(tidy("fn main()=run()\n"), "fn main() = run()\n");
+    assert_eq!(
+        tidy("fn main()does Console{}\n"),
+        "fn main() does Console {}\n"
+    );
+}
+
 // [EXP-29]
 #[test]
 fn the_text_of_a_template_stays_as_it_is() {

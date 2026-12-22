@@ -165,7 +165,7 @@ fn closure_hints(declared: &Declared<'_>, root: &SyntaxNode, body: &Body) -> Vec
         let Expr::Closure(closure) = &expression.content else {
             continue;
         };
-        if closure.effects.is_some() || closure.result.is_some() {
+        if closure.effects.is_some() {
             continue;
         }
         let Some(ty) = checked.expressions.get(&id).copied() else {
@@ -192,9 +192,9 @@ fn closure_hints(declared: &Declared<'_>, root: &SyntaxNode, body: &Body) -> Vec
         else {
             continue;
         };
-        let offset = node
-            .params()
-            .map_or(range.end(), |params| params.syntax().text_range().end());
+        let params = node.params().map(|params| params.syntax().text_range());
+        let result = node.return_type().map(|ty| ty.syntax().text_range());
+        let offset = result.or(params).unwrap_or(range).end();
         hints.push(Inlay {
             offset,
             label: format!("does {text}"),

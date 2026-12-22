@@ -3,19 +3,31 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, ExprId};
-use asterion_span::{NodeId, Symbol};
+use asterion_resolve::{Argument, Clause, Expr, ExprId, Primitive};
+use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Function, Ty, TyId};
+use crate::types::unify::Comparison;
 
 /// Whether `resume` can be called.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Resume {
     Possible(Answer),
     Impossible(Impossible),
+}
+
+/// A clause that ends without `resume`, and so stops the code that performed the operation.
+pub(crate) struct Stopping {
+    /// The operation as it is written, such as `Store.save`.
+    operation: String,
+    /// What to write to go on.
+    resume: &'static str,
+    /// The type of the whole `handle`.
+    result: TyId,
+    node: NodeId,
 }
 
 /// What `resume` does in a clause.
@@ -68,12 +80,111 @@ impl Checker<'_, '_> {
         self.with_resume(resume, check)
     }
 
+    /// Remembers a clause that never calls `resume` and has a value, for `warn_about_stopping`.
+    pub(crate) fn note_stopping(&mut self, effect: ItemId, clause: &Clause) {
+        let Resume::Possible(answer) = self.resume else {
+            return;
+        };
+        if answer.called.is_some() || self.never_ends(clause.value) {
+            return;
+        }
+        let operation = self.text(answer.operation);
+        self.found.stopping.push(Stopping {
+            operation: format!("{}.{operation}", self.text(effect.name)),
+            resume: self.answer_to_write(answer.value),
+            result: answer.result,
+            node: clause.node,
+        });
+    }
+
+    /// Warns about clauses that stop the code without a value that says so: whoever wants the code
+    /// to go on forgets `resume` easily, and then the rest of it silently never runs.
+    // [EFF-13]
+    pub(crate) fn warn_about_stopping(&mut self) {
+        if self.error.is_some() {
+            return;
+        }
+        for stopping in mem::take(&mut self.found.stopping) {
+            if !self.unifier.is(stopping.result, Primitive::Unit) {
+                continue;
+            }
+            let Stopping {
+                operation, resume, ..
+            } = stopping;
+            let message = format!(
+                "this clause does not call `resume`, so the code after `{operation}(...)` never runs"
+            );
+            let note = format!(
+                "write `{resume}` to go on, or stop on purpose with a value other than `()`, such \
+                 as `false`"
+            );
+            let report = Report::new(SpecRule::EFF_13, self.place(stopping.node), message);
+            self.diagnostics.warning(report.note(note));
+        }
+    }
+
+    /// How `resume` is called with an answer of the type `ty`.
+    fn answer_to_write(&self, ty: TyId) -> &'static str {
+        let is_unit = |ty| self.unifier.is(ty, Primitive::Unit);
+        match self.ok_of(ty) {
+            Some(ok) if is_unit(ok) => "resume(Ok(()))",
+            Some(_) => "resume(Ok(...))",
+            None if is_unit(ty) => "resume(())",
+            None => "resume(...)",
+        }
+    }
+
+    /// The type of the value in a `Result`.
+    fn ok_of(&self, ty: TyId) -> Option<TyId> {
+        let Ty::Named(item, parts) = self.unifier.get(ty) else {
+            return None;
+        };
+        let is_result = Some(*item) == self.context.result();
+        parts.first().copied().filter(|_| is_result)
+    }
+
+    /// What to write if the value of a clause is the answer of its operation, and `resume` was
+    /// forgotten: `Ask.name() => "Ada"`.
+    pub(crate) fn advice_for_answer(&mut self, found: TyId, want: TyId) -> Option<String> {
+        let Resume::Possible(answer) = self.resume else {
+            return None;
+        };
+        if answer.called.is_some() || answer.result != want {
+            return None;
+        }
+        let ok = self.ok_of(answer.value);
+        let write = if self.unifier.compare(found, answer.value) != Comparison::Different {
+            "resume(...)"
+        } else if ok.is_some_and(|ok| self.unifier.compare(found, ok) != Comparison::Different) {
+            "resume(Ok(...))"
+        } else {
+            return None;
+        };
+        let operation = self.text(answer.operation);
+        Some(format!(
+            "to give this to the code that called `{operation}`, write `{write}` around it"
+        ))
+    }
+
     /// Where `resume` may have been called already.
     pub(crate) fn resumed(&self) -> Option<NodeId> {
         if let Resume::Possible(answer) = self.resume {
             return answer.called;
         }
         None
+    }
+
+    /// Goes back to where `resume` had been called `before` a branch that ends with a mistake, such
+    /// as a `return` that cannot leave a clause: what was meant may not reach the code after it.
+    pub(crate) fn forget_after_error(&mut self, branch: ExprId, before: Option<NodeId>) {
+        let mut last = branch;
+        while let Expr::Block { value, .. } = &self.body.expressions[last].content {
+            let Some(value) = value else { return };
+            last = *value;
+        }
+        if let Expr::Error(_) = self.body.expressions[last].content {
+            self.set_resumed(before);
+        }
     }
 
     pub(crate) fn set_resumed(&mut self, node: Option<NodeId>) {

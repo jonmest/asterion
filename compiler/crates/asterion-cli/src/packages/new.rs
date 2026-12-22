@@ -57,7 +57,7 @@ fn greeting(name: String) -> String {
   \"Hello, ${name}!\"
 }
 
-fn main() -> Unit does Console {
+fn main() {
   print_line(greeting(\"world\"))
 }
 
@@ -118,7 +118,7 @@ fn message(clicks: i32) -> String {
   }
 }
 
-fn main() -> Unit does IO, Async {
+fn main() {
   let mut clicks = 0
   show(message(clicks))
   while true {

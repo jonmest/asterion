@@ -1,8 +1,5 @@
 import shop with Product
 import shop_api with Item, NewOrder, OrderApi, OrderError, OrderId, quantity
-import std/async with Async
-import std/foreign with IO
-import std/http with Http
 import std/remote with Problem
 import ui/components with View, ask, button, keyed
 import ui/named with state_with
@@ -208,7 +205,7 @@ fn describe(order: Order) -> String {
 
 fn app() -> Routes { routes.routes([route("/", cart_page)]) }
 
-fn main() -> Unit does IO, Http, Async {
+fn main() {
   shop.open_slowly { screen.run(app()) }
 }
 

@@ -3,13 +3,32 @@
 ## 1. The `main` Function
 - **[PRG-01]** A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library. A single file that `asterion run` or `asterion build` is given is the module `main`, whatever its name.
   ```ml
-  fn main() -> Unit does Console {
+  fn main() {
     print_line("Hello!")
   }
   ```
+- **[PRG-78]** **What `main` can leave out:** `main` MAY leave out its result, which is then `Unit`, and its effects, which are then those that its code has. This is for `main` alone, because nothing calls it: every other function, and a `main` that is `pub`, says what it gives and does (`[TYP-16]`, `[EFF-05]`).
+  ```ml
+  fn main() { print_line("Hello!") }                         // the code says `Console`
+  fn main() -> ExitCode { exit_code(3) }                     // the same with an exit code
+  fn main() -> Unit does Console { print_line("Hello!") }    // any other effect is an error
+  ```
+  - Effects that are written are checked, as those of every function, so `main` can also state all that a program may ever do.
+  - An effect of the system needs no import for this. An effect that only a handler of the program can handle, and a failure whose type does not implement `Display`, are errors as in `[PRG-03]`, at the place where the code has them.
+  - `asterion audit` and `asterion build` list the effects of `main`, and an editor shows them after `main()`.
+  - Nothing can call a `main` that leaves out its effects, or use it as a value: that is an error at the call.
 - **[PRG-02]** `main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`.
 - **[PRG-42]** `ExitCode` is an opaque type of the prelude around a whole number from 0 to 255. `exit_code(number)` makes one from such a number, and panics for another; `exit_number(exit_code)` gives its number. Values of `ExitCode` are equal when their numbers are equal.
-- **[PRG-03]** The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main` therefore lists everything the program can do to the outside world.
+- **[PRG-03]** The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main`, written or found out (`[PRG-78]`), therefore lists everything the program can do to the outside world.
+- **[PRG-77]** **Code that is being worked on:** Two functions of the prelude are for the time before a program is finished:
+  ```ml
+  fn echo[T: Debug](value: T) -> T
+  fn todo() -> Never
+  ```
+  - `echo(value)` writes one line to the standard error and gives the value back: the path of the file in its package, the line, the code of the value, and its `Debug` text, as in `src/cart.ast:12: price * count = 36`. In a browser it is a line of the console. It can stand around any part of an expression, and as a statement of its own, also at the end of a block without a value, where its value may be left alone (`[EXP-45]`).
+  - `echo` works in every function and in every test, also in a pure one, and is no effect: a look at a value would otherwise change the type of every function up to `main`. How often and in which order pure code writes is not specified (`[EFF-06]`).
+  - `todo()` stands for code that is still to be written, whatever its type is. It is a panic with the place of the call (`[MODE-26]`).
+  - Every use gets a warning. `asterion build` and `asterion publish` refuse a program or package that uses one of them outside of its tests, so nothing that others get writes what its types do not say. `asterion run`, `asterion test`, and `asterion dev` allow both.
 - **[PRG-10]** Library code SHALL NOT assume which handlers `main` installs. Its signatures name the effects it needs, and nothing else is available to it.
 
 ## 2. Startup & Exit
@@ -67,7 +86,7 @@
   }
 
   // in main.ast
-  fn main() -> Unit does Env, Net, Fail[StartupError], Fail[DbError] {
+  fn main() {
     let config = load_config()
     postgres.database(config.db_url, fn() {
       server.run(config.port, orders.handle_request)
@@ -317,7 +336,7 @@ Each effect is in the module of the standard library with its name, such as `std
   pub type Exit = Code(i32) | Signal(i32)
   pub type Source = Output | Errors
 
-  fn main() -> Unit does Processes, Console, Fail[ProcessError] {
+  fn main() {
     let git = process.command("git", ["status", "--short"])
     print(process.output({ git with folder: Some("shop") }))
   }
@@ -635,7 +654,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `listener`, `connection`, `number` | For an own handler of `Net`: make a listener from a number and an address, make a connection from a number and the address of the other side, and read the number of a connection |
 
   ```ml
-  fn main() -> Unit does Net, Async, Console, Fail[NetError] {
+  fn main() {
     net.serve("127.0.0.1:8080", fn(connection) {
       defer Net.close(connection)
       while let Some(line) = net.read_line(connection) { net.write_text(connection, "${line}\n") }
@@ -681,7 +700,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `server`, `asked` | For an own handler of `HttpServer`: make a server from a number and an address, and a waiting request from a number, a request, and the address it came from |
 
   ```ml
-  fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
+  fn main() {
     http.serve("127.0.0.1:8080", [route.get("/hello", fn(request) http.response(200, "hello"))])
   }
   ```
@@ -753,7 +772,7 @@ Each effect is in the module of the standard library with its name, such as `std
     })
   }
 
-  fn main() -> Unit does HttpParts, HttpServer, Async, Fail[HttpError] {
+  fn main() {
     http.serve("127.0.0.1:8080", [route.post("/upload", count).in_parts()])
   }
   ```
@@ -1000,7 +1019,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
   ```
   - `exchange` runs `body` under `through` until its first call, which it stops; that call becomes the request, with the address of the page. `answer` reads the response, and runs `body` once more, with the answer as the result of the call. `body` is therefore a function without other effects that makes one call.
-  - The message gets one `Result`: the result of the operation, or a `Problem[X]` of `std/remote`, which is `OnTheWay` with a `CallProblem`, or `Failed` with the failure that the operation declares, as `Fail[X]` of the operation names it. `OnTheWay` is everything that kept the call itself from working, so a value that the check of the service refused is `OnTheWay(Invalid { at, reason })` too, and a page that knows the place shows the reason beside the field. `exchange` catches that failure itself, so the body has no `try`. For an operation that declares no failure, the type of the message says `Problem[Never]`: the type of `message` decides `X`, and a `message` that leaves it open is an error where `X` cannot be decided. `Problem[X]` implements `Display` when `X` does, with the text of its part.
+  - The message gets one `Result`: the result of the operation, or a `Problem[X]` of `std/remote`, which is `OnTheWay` with a `CallProblem`, or `Failed` with the failure that the operation declares, as `Fail[X]` of the operation names it. `OnTheWay` is everything that kept the call itself from working, so a value that the check of the service refused is `OnTheWay(Invalid { at, reason })` too, and a page that knows the place shows the reason beside the field. `exchange` catches that failure itself, so the body has no `try`. For an operation that declares no failure, `X` is `Never` (`[TYP-41]`), and the type of the message says `Problem[Never]`. `Problem[X]` implements `Display` when `X` does, with the text of its part.
   - A body that makes no call is a panic. If it makes a second call, the message gets `OnTheWay(Unreadable(reason))`.
   - A test compares `remote.call_of(api, request)` with the call that it expects, and gives `answer` a response that it made itself, without sending anything.
   - **A time limit:** A page of `examples/ui` waits at most `requests.waiting_time()`, 30 seconds, for the whole answer to a request. Then the request is stopped, and the function gets the `HttpError` `TimedOut` with the text `no answer within 30s`, which `read` gives as `Unreachable`, as for a service that cannot be reached: so a service that takes the connection and never answers does not leave the page waiting. A stream (`[PRG-24]`) has no time limit, because it is open as long as the page listens. Code that is not a page and waits, with `Async`, uses `at`, which waits at most `remote.waiting_time()` for each answer, or the long form with `remote.send_within` for another limit (`[PRG-20]`).
@@ -1175,7 +1194,7 @@ Each effect is in the module of the standard library with its name, such as `std
     database.query(sql"select id, customer, note from orders where customer = ${customer}")
   }
 
-  fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
+  fn main() {
     postgres.connect(Env.var("DATABASE_URL")) {
       Console.print_line("${orders_of("Ada").len()} orders")
     }
@@ -1233,7 +1252,7 @@ Each effect is in the module of the standard library with its name, such as `std
     }
   }
 
-  fn main() -> Unit does Kafka, Async, Env, Fail[EnvError], Fail[KafkaError] {
+  fn main() {
     kafka.connect(Env.var("KAFKA_SERVERS")) {
       kafka.consume(kafka.group("billing", ["orders"]), bill)
     }
@@ -1276,7 +1295,7 @@ Each effect is in the module of the standard library with its name, such as `std
     )
   }
 
-  fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoError] {
+  fn main() {
     with dynamo.connect(dynamo.options_from_env())
     Console.print_line(visit("tea").debug())
   }
@@ -1326,7 +1345,7 @@ Each effect is in the module of the standard library with its name, such as `std
     log.info("order placed", [log.field("item", item), log.field("count", count)])
   }
 
-  fn main() -> Unit does StandardError, Clock {
+  fn main() {
     with log.to_standard_error(Info, ByTerminal)
     place("tea", 2)
   }
@@ -1455,7 +1474,7 @@ Each effect is in the module of the standard library with its name, such as `std
 ## 8. Cryptography
 - **[PRG-36]** **`std/crypto`** hides bytes, signs them, and makes keys, with nothing to choose. The modules below it leave every choice to the program, for formats that others have set:
   ```ml
-  fn main() -> Unit does Random, Console {
+  fn main() {
     let key = crypto.new_key()
     let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
     print_line(crypto.base64_url(sealed))
@@ -1534,7 +1553,7 @@ Each effect is in the module of the standard library with its name, such as `std
     objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)
   }
 
-  fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[ObjectError] {
+  fn main() {
     with server.keep(server.options_from_env())
     keep_letter("tea.txt", "Dear Ada")
     print_line(objects.get("letters/tea.txt").text())
@@ -1579,7 +1598,7 @@ Each effect is in the module of the standard library with its name, such as `std
     redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id) }
   }
 
-  fn main() -> Unit does Net, Async, Clock, Env, Console, Fail[EnvError], Fail[RedisError] {
+  fn main() {
     with redis.connect(Env.var("REDIS_URL"))
     Console.print_line("visit ${visits("Ada")}")
   }
@@ -1613,7 +1632,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - Clusters are not supported.
 - **[PRG-70]** **SQLite:** `std/sqlite` runs the same SQL on a database in the process of the program, which is one file or only in memory. Code performs `Database` (`[PRG-28]`), and `connect` handles it with the system effect `Sqlite`:
   ```ml
-  fn main() -> Unit does Sqlite, Console, Fail[DatabaseError] {
+  fn main() {
     with sqlite.connect("notes.db")
     let _ = database.migrate(tables())
     let count: i64 = database.value(sql"select count(*) from notes")
@@ -1882,7 +1901,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
   ```ml
-  fn main() -> Unit does Grpc, Async, Env, Fail[Status] {
+  fn main() {
     if Env.args() == ["serve"] {
       grpc.serve("0.0.0.0:50051", [orders.orders_service(taking_orders)])
     } else {

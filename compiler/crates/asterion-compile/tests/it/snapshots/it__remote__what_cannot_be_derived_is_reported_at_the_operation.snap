@@ -75,8 +75,11 @@ effect Notes {
 } deriving (Remote)
 => 3:6 error[PRG-20] `item_2` and `item2` both become the variant `Item2` of `NotesCall`; rename one of them
    at `item2`
-=> 4:37 error[PRG-20] an operation that another program calls fails with one type at most, which its answer names; put the failures into one type
-   at `(Fail[String], Fail[i32])`
+=> 4:52 error[EFF-44] `add` has the effects `Fail[String]` and `Fail[i32]`, but an operation has at most one `Fail`
+   at `Fail[i32]`
+   label at 4:38: the first one
+   at `Fail[String]`
+   note: make one type of both, as in `type Problem = SoldOut | Broken(String)`, and write `Fail[Problem]`
 
 type Note = { title: String }
 effect Notes { fn add(note: Note) -> i32 } deriving (Remote)

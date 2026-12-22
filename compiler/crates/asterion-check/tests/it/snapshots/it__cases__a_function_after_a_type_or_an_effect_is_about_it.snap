@@ -1,0 +1,30 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/functions_after_a_name.txt\"))"
+---
+//! file: units
+pub type Meters = { value: i32 }
+pub type Seconds = { value: i32 }
+pub effect Screen { fn show(text: String) -> Unit }
+pub effect Printer { fn feed() -> Unit }
+pub fn parse(_text: String) -> Seconds { Seconds { value: 1 } }
+pub fn parse_meters(_text: String) -> Option[Meters] { None }
+pub fn version() -> i32 { 1 }
+pub fn draw(text: String) -> Unit does Screen { Screen.show(text) }
+//! file: main
+import units with Meters, Seconds, Screen, Printer
+fn fine() -> Seconds does Screen {
+  Screen.draw("a")
+  let _ = Meters.parse_meters("1")
+  Seconds.parse("1")
+}
+fn a() -> Seconds { Meters.parse("1") }
+fn b() -> i32 { Meters.version() }
+fn c() -> Unit does Screen, Printer { Printer.draw("a") }
+fn d() -> i32 { Screen.version() }
+fn e() -> Array[Seconds] { ["1"].map(Meters.parse) }
+=> main:7 error[EXP-40] `Meters.parse`: there is no `Meters.parse`: `parse` in `units` gives `Seconds` (for `Meters`, write `units.parse_meters(...)`) (for `Seconds`, write `Seconds.parse(...)`)
+=> main:8 error[EXP-40] `Meters.version`: there is no `Meters.version`: `version` in `units` neither takes nor gives `Meters` (write `units.version(...)`)
+=> main:9 error[EXP-40] `Printer.draw`: `Printer` has no operation `draw`, and `draw` in `units` does not use `Printer` (`draw` uses `Screen`: write `Screen.draw(...)`) (the operation of `Printer` is `feed`)
+=> main:10 error[EXP-40] `Screen.version`: `Screen` has no operation `version`, and `version` in `units` does not use `Screen` (it uses no effect of this module: write `units.version(...)`) (the operation of `Screen` is `show`)
+=> main:11 error[EXP-40] `Meters.parse`: there is no `Meters.parse`: `parse` in `units` gives `Seconds` (for `Meters`, write `units.parse_meters(...)`) (for `Seconds`, write `Seconds.parse(...)`)

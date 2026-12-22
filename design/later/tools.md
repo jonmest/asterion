@@ -24,14 +24,7 @@ Types, effects, and layers (`[PKG-09]`) express most rules of a project. Lints a
   - `where` requires the expression to have the given type. The compiler checks that every type and name in a lint exists.
 - **[TOL-03]** A match is reported as a warning with the lint's name (`[ARC-21]`), in the editor as well. Lints apply only to the package or workspace that defines them, never to its dependencies or users.
 
-## 2. Tracing
-- **[TOL-04]** `trace(value)`, in the prelude, prints the value with its position to the error output and returns it. It works everywhere, including pure functions, and is not part of the effect row:
-  ```ml
-  fn trace[T: Debug](value: T) -> T
-  ```
-  It is only for finding bugs. The compiler warns about every use, and release builds reject it. How often and in which order pure code prints is not specified.
-
-## 3. Debugging
+## 2. Debugging
 - **[TOL-05]** `asterion debug` lets editors set breakpoints, step through the source, and look at variables, using the Debug Adapter Protocol. Values are shown as Asterion values. Development builds SHALL contain the information needed for this: source maps on JS, and DWARF on native targets.
 - **[TOL-06]** **Recording:** `asterion run --record file` stores everything a program receives from outside: the answers of all system effects, and the order in which tasks received messages and answers. This is complete, because pure code always gives the same result (`[EFF-06]`).
 - **[TOL-07]** **Replaying:** `asterion replay file` runs the program again with the recorded answers and without touching the outside world. In the debugger, replaying also allows stepping backwards.

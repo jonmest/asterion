@@ -52,10 +52,13 @@ impl Checker<'_, '_> {
         let ty = self.unifier.resolve(ty);
         let fits = match self.unifier.get(ty).clone() {
             Ty::Error(_) => return,
+            Ty::Array(_) => default.value == DefaultValue::Empty,
             Ty::Primitive(primitive) => fits_primitive(default.value, primitive),
+            Ty::Named(item, _) if default.value == DefaultValue::Empty => {
+                self.context.list().is_some_and(|list| list.item == item)
+            }
             Ty::Named(item, _) => self.is_plain_variant(default.value, item),
             Ty::Variable(_)
-            | Ty::Array(_)
             | Ty::Param(_)
             | Ty::Associated(_)
             | Ty::Tuple(_)
@@ -75,7 +78,7 @@ impl Checker<'_, '_> {
                         "`caller` gives the place of the call as a `String`, but this is `{ty}`"
                     )
                 }
-                DefaultValue::Literal(_) | DefaultValue::Negative(_) => {
+                DefaultValue::Literal(_) | DefaultValue::Negative(_) | DefaultValue::Empty => {
                     format!("this default value is not a value of `{ty}`")
                 }
             };
@@ -106,7 +109,7 @@ fn fits_primitive(value: DefaultValue, primitive: Primitive) -> bool {
         .is_some_and(|range| *range.start() < 0);
     match value {
         DefaultValue::Caller => primitive == Primitive::String,
-        DefaultValue::Variant(_) => false,
+        DefaultValue::Variant(_) | DefaultValue::Empty => false,
         DefaultValue::Literal(literal) => fits_literal(literal, primitive),
         DefaultValue::Negative(literal) => {
             (is_signed || primitive.is_float()) && fits_literal(literal, primitive)

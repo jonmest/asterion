@@ -120,6 +120,15 @@ fn exit_number(code: local ExitCode) -> i32
 /// Stops the program, because it has a bug. The message also says where the call is.
 fn panic(message: local String) -> Never
 
+/// Writes a value to the standard error and gives it back, to find a mistake: the place and the code
+/// of the call, and the `Debug` text of the value. It works in every function and test, and is no
+/// effect. Every use gets a warning, and `asterion build` and `asterion publish` refuse it.
+fn echo[T: Debug](value: T) -> T
+
+/// Stands for code that still has to be written, whatever its type is, and stops the program when
+/// it runs. Every use gets a warning, and `asterion build` and `asterion publish` refuse it.
+fn todo() -> Never
+
 /// Stops the program if `condition` is false. The message says where the call is and how it is
 /// written, and for a comparison of values with `Debug`, what the values are.
 fn assert(condition: Bool) -> Unit
@@ -6884,16 +6893,13 @@ they say. `std/oauth/providers` has the providers that many use, `std/oauth/sign
 in, `std/oauth/api` checks the tokens of requests, and `std/oauth/access` gets tokens for them.
 
 ```ml
-import std/async with Async
-import std/clock with Clock
 import std/crypto
-import std/http with Http, HttpError, HttpServer
+import std/http
 import std/oauth
 import std/oauth/providers
 import std/oauth/sign_in
-import std/random with Random
 
-fn main() -> Unit does Async, Clock, Http, HttpServer, Random, Fail[HttpError] {
+fn main() {
   let app = oauth.app(providers.google(), "id", "secret")
   let google = sign_in.at(app, "https://shop.example.com/sign-in/back", crypto.new_key())
   with oauth.connect

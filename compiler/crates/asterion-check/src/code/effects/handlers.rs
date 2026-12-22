@@ -326,7 +326,10 @@ impl<'program> Checker<'program, '_> {
                     checker.found.passed.local.insert(*pattern);
                 }
             }
-            checker.with_resume(resume, |checker| checker.expr(clause.value, Some(want)));
+            checker.with_resume(resume, |checker| {
+                checker.expr(clause.value, Some(want));
+                checker.note_stopping(handled.effect, clause);
+            });
         });
         self.check_escape(clause.node, before);
     }

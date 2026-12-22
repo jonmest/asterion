@@ -4,18 +4,17 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
-    Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, Item, ItemKind, Operation,
-    ParamId, Payload, Signature, SignatureKind, TypeDefinition, TypeId,
+    Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, Item, ItemKind, ParamId,
+    Payload, Signature, SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::checker;
-use crate::code::effects::generics;
+use crate::code::effects::{declarations, generics};
 use crate::context::Context;
 use crate::program::foreign;
 use crate::traits::calls::Within;
-use crate::traits::evidence::remote;
 use crate::traits::{bounds, declared, functions, implementations, named, required};
 use crate::types::parameters;
 use crate::types::ty::{self, Ty, TyId, Types};
@@ -50,7 +49,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
             functions::check(item, signature, context, &mut diagnostics);
             foreign::check(item, signature, context, &mut diagnostics);
         }
-        SignatureKind::Effect(_) => check_operations(item, signature, context, &mut diagnostics),
+        SignatureKind::Effect(_) => declarations::check(item, signature, context, &mut diagnostics),
         SignatureKind::Trait(declared) => {
             declared::check(item, declared, context, &mut diagnostics);
         }
@@ -306,60 +305,6 @@ fn effect_with_row(item: ItemId, signature: &Signature, context: &Context<'_>) -
     Some(report.note("only a type can have a parameter that stands for effects"))
 }
 
-/// An operation can fail, but has no other effects (EFF-44).
-fn check_operation(
-    item: ItemId,
-    operation: &Operation,
-    context: &Context<'_>,
-    diagnostics: &mut Diagnostics,
-) {
-    let row = &operation.function.effects;
-    let mut effects = row.effects.iter();
-    let other = effects.find(|effect| context.fail() != Some(effect.effect));
-    let node = match (other, row.variable) {
-        (Some(effect), _) => effect.node,
-        (None, Some(_)) => operation.node,
-        (None, None) => return,
-    };
-    let message = "an operation can have only the effect `Fail`";
-    let report = Report::new(SpecRule::EFF_44, Location::node(item, node), message);
-    diagnostics.error(report.note("what it needs to do its work belongs to its handler"));
-}
-
-/// Checks the effects and the type parameters of operations (EFF-02, EFF-44). The bounds of type
-/// parameters are those of functions.
-fn check_operations(
-    item: ItemId,
-    signature: &Signature,
-    context: &Context<'_>,
-    diagnostics: &mut Diagnostics,
-) {
-    if let SignatureKind::Effect(operations) = &signature.kind {
-        for operation in operations {
-            check_operation(item, operation, context, diagnostics);
-        }
-        remote::check(item, signature, *context, diagnostics);
-    }
-    let all = generics::all_generics(signature);
-    for (position, generic) in all.iter().enumerate().skip(signature.generics.len()) {
-        let parameter = ParamId::new(position);
-        let mut problem = bounds::problem_of_generic(generic, context);
-        if problem.is_none() && generic.is_once {
-            let message = written::not_supported("`once` is");
-            problem = Some((generic.node, SpecRule::MODE_01, message));
-        }
-        if problem.is_none() && parameters::is_row_in(signature, parameter, context) {
-            let what = "type parameters of operations that stand for effects are";
-            let message = written::not_supported(what);
-            problem = Some((generic.node, SpecRule::EFF_02, message));
-        }
-        problem = problem.or_else(|| bound_of_type(generic, context));
-        if let Some((node, rule, message)) = problem {
-            diagnostics.error(Report::new(rule, Location::node(item, node), message));
-        }
-    }
-}
-
 /// What is not supported yet about a type parameter, or wrong with the types that its bounds fix.
 fn problem_of_generic(
     generic: &Generic,
@@ -373,7 +318,10 @@ fn problem_of_generic(
 }
 
 /// `NoFail` after a type parameter that does not stand for effects (EFF-45).
-fn bound_of_type(generic: &Generic, context: &Context<'_>) -> Option<(NodeId, SpecRule, String)> {
+pub(crate) fn bound_of_type(
+    generic: &Generic,
+    context: &Context<'_>,
+) -> Option<(NodeId, SpecRule, String)> {
     let mut bounds = generic.bounds.iter();
     let bound = bounds.find(|bound| bound.of.is_ok_and(|of| context.is_no_fail(of)))?;
     let name = context.text(generic.name);

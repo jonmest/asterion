@@ -11,6 +11,7 @@ use asterion_compile::{Library, PackageTarget, Program};
 use asterion_mir_lower::Paths;
 use asterion_span::{FileId, UnorderedSet};
 
+use crate::build::Aim;
 use crate::build::dist;
 use crate::build::record::{Build, File};
 use crate::changes::{api, proto};
@@ -32,7 +33,7 @@ pub(crate) fn build(
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let made = built(path, machine, library, err)?;
+    let made = built(path, machine, library, Aim::Finished, err)?;
     Ok(made.map_or(ExitCode::FAILURE, |_| ExitCode::SUCCESS))
 }
 
@@ -41,9 +42,10 @@ pub(crate) fn built(
     path: &Path,
     machine: Machine,
     library: &Library,
+    aim: Aim,
     err: &mut impl Write,
 ) -> io::Result<Option<PathBuf>> {
-    let Some(prepared) = prepare(path, library, Wanted::Build, err)? else {
+    let Some(prepared) = prepare(path, library, Wanted::Build(aim), err)? else {
         return Ok(None);
     };
     let Some(Executable { bytes, start }) = prepared.executable(machine, err)? else {
@@ -71,6 +73,7 @@ pub(crate) fn built(
     let [File { name, .. }] = made;
     let to = to.join(name);
     writeln!(err, "wrote {}", to.display())?;
+    writeln!(err, "{}", text::uses(&prepared.compiled.compilation))?;
     Ok(Some(to))
 }
 
@@ -166,7 +169,7 @@ pub(crate) fn for_debugger(
 /// What an executable is wanted for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Wanted<'arguments> {
-    Build,
+    Build(Aim),
     Run,
     Test(Chosen<'arguments>),
 }
@@ -199,7 +202,7 @@ fn prepare(
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
     let compiled = match wanted {
-        Wanted::Build => program::compile(path, Some(PackageTarget::Native), library, err)?,
+        Wanted::Build(_) => program::compile(path, Some(PackageTarget::Native), library, err)?,
         Wanted::Run => program::compile_to_run(path, PackageTarget::Native, library, err)?,
         Wanted::Test(chosen) => {
             let code = if chosen.has_coverage {
@@ -213,6 +216,11 @@ fn prepare(
     let Some(mut compiled) = compiled else {
         return Ok(None);
     };
+    if let Wanted::Build(aim) = wanted
+        && text::refuses_unfinished(&compiled.compilation, aim, err)?
+    {
+        return Ok(None);
+    }
     // The accepted APIs are compared by a build and by the tests (PRG-27).
     if wanted != Wanted::Run && compiled.compilation.program.is_some() {
         api::warn(path, &compiled.compilation.apis, err)?;
@@ -229,11 +237,11 @@ fn prepare(
     let name = compiled.places.first().and_then(|place| place.name.clone());
     let program = match wanted {
         Wanted::Test(chosen) => chosen.tests_of(program, 0, err)?,
-        Wanted::Build | Wanted::Run if program.main.is_none() => {
+        Wanted::Build(_) | Wanted::Run if program.main.is_none() => {
             text::no_main(path, err)?;
             return Ok(None);
         }
-        Wanted::Build | Wanted::Run => program.for_main(),
+        Wanted::Build(_) | Wanted::Run => program.for_main(),
     };
     Ok(Some(Prepared {
         standard: standard_files(&program, library),
@@ -251,7 +259,7 @@ pub(crate) fn prepared(
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
-    prepare(path, library, Wanted::Build, err)
+    prepare(path, library, Wanted::Build(Aim::Finished), err)
 }
 
 impl Prepared {

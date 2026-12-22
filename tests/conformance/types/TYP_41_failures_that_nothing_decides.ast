@@ -1,0 +1,42 @@
+// A failure that nothing decides is `Never`: the code that is passed does not fail.
+
+type Problem[X] =
+  | Refused(X)
+  | Broken
+  deriving (Eq, Debug)
+
+fn ask[T, X, E](body: fn() -> T does (Fail[X], E)) -> Result[T, Problem[X]] does E {
+  match try body() {
+    Ok(value) => Ok(value)
+    Err(reason) => Err(Refused(reason))
+  }
+}
+
+fn reason[X: Display](problem: Problem[X]) -> String {
+  match problem {
+    Refused(why) => "refused: ${why}"
+    Broken => "broken"
+  }
+}
+
+fn even(number: i32) -> i32 does Fail[String] {
+  if number % 2 == 0 { number } else { Fail.raise("odd") }
+}
+
+test "code that cannot fail needs no type for its failure" {
+  let _ = ask { 1 }
+  assert(ask { 2 } == Ok(2))
+  assert(ask(fn() 3).debug() == "Ok(3)")
+  let answer = ask { 4 }
+  assert(answer.is_ok() && answer.err().map(reason) == None)
+}
+
+test "what the code says still decides" {
+  let odd = ask { even(3) }
+  assert(odd.err().map(reason) == Some("refused: odd"))
+  let written: Result[i32, Problem[i32]] = ask { 5 }
+  assert(written.err().map(reason) == None)
+  let mut last = ask { 6 }
+  last = Err(Refused("late"))
+  assert(last == Err(Refused("late")))
+}

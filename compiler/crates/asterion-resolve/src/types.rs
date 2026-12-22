@@ -2,6 +2,7 @@
 
 mod copy;
 mod effect_names;
+mod left_out;
 mod literal;
 mod missing;
 mod rows;
@@ -10,6 +11,7 @@ mod written;
 pub use copy::{Target, copy_effect, copy_row, copy_type};
 pub use effect_names::{EffectNames, stands_for_itself};
 
+pub use left_out::{MAIN, PUBLIC_MAIN};
 pub(crate) use literal::of_constant;
 pub(crate) use missing::of_result;
 pub use written::{EffectRef, FunctionType, Mode, ParamId, Row, TypeId, TypeRef};

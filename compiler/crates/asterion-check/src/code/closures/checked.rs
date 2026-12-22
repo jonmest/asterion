@@ -20,7 +20,8 @@ use crate::types::unify::{Origin, VariableKind};
 
 impl Checker<'_, '_> {
     // [EXP-26], [EXP-27]
-    pub(crate) fn closure(&mut self, closure: &Closure, node: NodeId, want: Option<Want>) -> TyId {
+    pub(crate) fn closure(&mut self, id: ExprId, closure: &Closure, want: Option<Want>) -> TyId {
+        let node = self.node(id);
         let wanted = match want.map(|want| self.unifier.get(want.ty)) {
             Some(Ty::Function(function)) => Some(function.clone()),
             _ => None,
@@ -67,7 +68,7 @@ impl Checker<'_, '_> {
             let parameters = parameters.iter().map(|parameter| parameter.ty).collect();
             let row = checker.closure_row(closure, wanted.as_ref(), node);
             let wanted = wanted.map(|function| function.result);
-            let result = checker.in_function(row, limit(closure.form), |checker| {
+            let result = checker.in_code_of(Some(id), row, limit(closure.form), |checker| {
                 checker.without_resume(Impossible::Closure, |checker| {
                     checker.closure_result(closure, wanted)
                 })

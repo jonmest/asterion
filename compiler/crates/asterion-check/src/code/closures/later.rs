@@ -142,7 +142,7 @@ impl Checker<'_, '_> {
         let within = mem::take(&mut self.within);
         let visible = mem::replace(&mut self.visible, later.visible.clone());
         self.lets.push(Some(later.pattern));
-        let ty = self.closure(closure, self.node(later.value), Some(want));
+        let ty = self.closure(later.value, closure, Some(want));
         self.lets.pop();
         self.visible = visible;
         self.within = within;

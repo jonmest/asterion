@@ -532,6 +532,7 @@ const $ = (() => {
     list: (elements, rest = { tag: "Empty" }) =>
       elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
     quote,
+    write_note: (text) => console.error("%s", text),
     handle,
     cleanUp,
     rethrow,
