@@ -9,7 +9,8 @@ program. The command line supplies the files; targets receive the Core `Program`
 ## The main entry points
 
 - `Library::new()` prepares the standard library once, and `Library::for_few()` only what the first
-  program can reach. A `Library` can be passed to many
+  program can reach. The modules that a program does not reach are only read when a message
+  looks for a name in them (`library/left_out.rs`), so a mistake takes no longer than a right program. A `Library` can be passed to many
   compilations and never changes what a later compilation produces (STD-14).
 - `compile(library, sources)` compiles a single package from `Source` values.
 - `compile_packages(library, packages)` compiles a program and its dependencies from `Package`

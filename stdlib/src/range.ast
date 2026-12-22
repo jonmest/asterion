@@ -7,6 +7,7 @@ extern "intrinsic" {
 }
 
 /// The same numbers from the last one to the first.
+/// also: rev, reversed, backwards
 ///
 /// ```ml
 /// assert((0..3).reverse().to_array() == [2, 1, 0])
@@ -14,6 +15,7 @@ extern "intrinsic" {
 pub fn reverse[T](range: Range[T]) -> Range[T] { range_backwards(range) }
 
 /// The first number, and every `count`th one after it. Panics if `count` is 0.
+/// also: step, by, every
 ///
 /// ```ml
 /// assert((0..10).step_by(4).to_array() == [0, 4, 8])

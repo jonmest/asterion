@@ -67,6 +67,14 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
         operation.contains("fn close(file: File) -> Unit"),
         "{operation}"
     );
+    // [MOD-32]
+    let deleted = doc(&folder, &["Files.delete"]).output;
+    assert!(
+        deleted.contains("fn remove(path: String) -> Unit"),
+        "{deleted}"
+    );
+    let dropped = doc(&folder, &["drop"]).output;
+    assert!(dropped.contains("\nlist.skip") && dropped.contains("\nstring.skip"));
     let several = doc(&folder, &["map"]).output;
     assert!(several.contains("\nlist.map") && several.contains("\noption.map"));
 }

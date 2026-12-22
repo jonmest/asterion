@@ -1,13 +1,13 @@
 // A clause changes `items` with a value from a call with effects, which could run a clause that
 // changes `items` too. The array is copied each time the clause runs.
-effect Emit { fn item(n: i32) -> Unit }
-effect Ask { fn number() -> i32 }
+pub effect Emit { fn item(n: i32) -> Unit }
+pub effect Ask { fn number() -> i32 }
 
-fn emitted(count: i32) -> Unit does Emit {
+pub fn emitted(count: i32) -> Unit does Emit {
   for i in 0..count { Emit.item(i) }
 }
 
-fn collect() -> Array[i32] does Ask {
+pub fn collect() -> Array[i32] does Ask {
   let mut items: Array[i32] = []
   handle emitted(5) {
     Emit.item(n) => {

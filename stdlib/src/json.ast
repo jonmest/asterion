@@ -12,12 +12,18 @@ extern "intrinsic" {
 }
 
 /// A JSON value. The fields of an object keep their order.
+/// also: JsonValue
 pub type Json =
   | Null
+  /// also: boolean, Bool
   | Boolean(Bool)
+  /// also: number
   | Number(f64)
+  /// also: string, String
   | Text(String)
+  /// also: array
   | List(Array[Json])
+  /// also: object, dict
   | Object(Array[(String, Json)])
   deriving (Eq, Debug)
 
@@ -75,6 +81,7 @@ fn together(mistakes: Array[DecodeError]) -> DecodeError {
 fn deepest() -> usize { 128 }
 
 /// Reads a JSON value from text.
+/// also: loads
 pub fn parse(text: local String) -> Json does Fail[DecodeError] {
   let characters = text.chars()
   let (json, end) = value(characters, space(characters, 0), 0)
@@ -91,6 +98,7 @@ pub fn parse(text: local String) -> Json does Fail[DecodeError] {
 /// another one as its text. It has no spaces and is on one line, unless `indent` is above 0: then
 /// each element and field has its own line, with that many spaces for each list or object around
 /// it.
+/// also: dumps, stringify
 pub fn to_text(json: local Json, indent: usize = 0) -> String {
   if indent == 0 { json_text(json) } else { indented(json, " ".repeat(indent), "\n") }
 }
@@ -129,6 +137,7 @@ pub fn field(json: local Json, name: local String) -> Option[Json] {
 
 /// The value inside of objects and lists, by the names of the fields and the positions in lists:
 /// `json.at(["items", "0", "price"])`. `None` if there is none.
+/// also: get_in, pointer
 pub fn at(json: Json, path: local Array[String]) -> Option[Json] {
   let mut found = Some(json)
   for step in path {
@@ -142,6 +151,7 @@ pub fn at(json: Json, path: local Array[String]) -> Option[Json] {
 }
 
 /// The text, if the value is one.
+/// also: as_string, as_str
 pub fn as_text(json: local Json) -> Option[String] {
   match json {
     Text(text) => Some(text)
@@ -174,6 +184,7 @@ pub fn as_list(json: local Json) -> Option[Array[Json]] {
 }
 
 /// Types whose values can be written as JSON (TYP-26).
+/// also: Serialize, Serializable, ToJson
 pub trait Encode {
   /// Returns the JSON value of `self`.
   fn encode(self) -> Json
@@ -188,6 +199,7 @@ pub trait Encode {
 }
 
 /// Types whose values can be read from JSON (TYP-26).
+/// also: Deserialize, Deserializable, FromJson
 pub trait Decode {
   /// Reads a value of this type from `json`. Fails with `DecodeError` if `json` is not a value of
   /// this type.
@@ -240,11 +252,13 @@ fn takes_null(shape: local Shape) -> Bool {
 }
 
 /// Writes a value as JSON text, on one line, or with an `indent` for people as `to_text` does.
+/// also: serialize, marshal
 pub fn encode_text[T: Encode](value: T, indent: usize = 0) -> String {
   value.encode().to_text(indent: indent)
 }
 
 /// Reads a value from JSON text.
+/// also: deserialize, unmarshal
 pub fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
   T.decode(parse(text))
 }
@@ -253,6 +267,7 @@ pub fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
 pub fn encode_bytes[T: Encode](value: T) -> Array[u8] { encode_text(value).to_bytes() }
 
 /// Reads a value from the bytes of JSON text in UTF-8.
+/// also: from_bytes
 pub fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError] {
   match String.from_bytes(bytes) {
     Some(text) => decode_text(text)

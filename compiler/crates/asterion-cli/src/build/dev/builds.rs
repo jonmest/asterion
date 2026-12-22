@@ -5,13 +5,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asterion_compile::Library;
-
 use crate::build::app::{self, App, Running, Start};
 use crate::build::dev::events::Outcome;
 use crate::build::dev::proxy::Api;
 use crate::build::{self, Aim};
 use crate::packages::search::targets;
+use crate::program::Session;
 use crate::tools::watch::{Directly, Watched};
 
 /// A package that is built again after its changes.
@@ -35,7 +34,7 @@ pub(crate) struct Builds {
     page: Part,
     service: Option<Service>,
     /// The standard library, which every build uses again.
-    library: Library,
+    library: Session,
 }
 
 /// Who answers the requests for the service of an app.
@@ -60,9 +59,10 @@ impl Part {
 
 impl Service {
     /// Builds the service, and starts it in place of the one that runs, if the build is good.
-    fn build(&mut self, library: &Library, err: &mut impl Write) -> io::Result<()> {
+    fn build(&mut self, library: &Session, err: &mut impl Write) -> io::Result<()> {
         let mut made = None;
         let app = &self.app;
+        library.start_again();
         self.part.outcome = shown(err, |err| {
             made = app::service(app, None, library, Aim::Working, err)?;
             Ok(made.is_some())
@@ -105,7 +105,7 @@ impl Service {
 impl Builds {
     /// Builds the package in `path`, or the page and the service of `app`, and starts the service.
     pub(crate) fn new(path: &Path, app: Option<App>, err: &mut impl Write) -> io::Result<Self> {
-        let library = Library::for_few();
+        let library = Session::new();
         let folder = app.as_ref().map_or(path, |app| &app.page);
         let mut page = Part::new(folder, Directly::Watched);
         page.outcome = built(folder, &library, err)?;
@@ -181,7 +181,8 @@ impl Builds {
 }
 
 /// Builds the package at `path`, and prints what `asterion build` prints.
-fn built(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<Outcome> {
+fn built(path: &Path, library: &Session, err: &mut impl Write) -> io::Result<Outcome> {
+    library.start_again();
     shown(err, |err| {
         if let Some(problem) = targets::not_a_page(path) {
             writeln!(

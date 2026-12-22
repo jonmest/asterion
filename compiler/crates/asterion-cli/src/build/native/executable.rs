@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use asterion_codegen_native::{Machine, StartMark};
-use asterion_compile::{Library, PackageTarget, Program};
+use asterion_compile::{PackageTarget, Program};
 use asterion_mir_lower::Paths;
 use asterion_span::{FileId, UnorderedSet};
 
@@ -16,7 +16,7 @@ use crate::build::dist;
 use crate::build::record::{Build, File};
 use crate::changes::{api, proto};
 use crate::disk::{self, Use};
-use crate::program::{self, Code, Compiled};
+use crate::program::{self, Code, Compiled, Session};
 use crate::run::Replace;
 use crate::test::{self, Chosen};
 use crate::text;
@@ -30,7 +30,7 @@ use super::starts::{self, Start};
 pub(crate) fn build(
     path: &Path,
     machine: Machine,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     let made = built(path, machine, library, Aim::Finished, err)?;
@@ -41,7 +41,7 @@ pub(crate) fn build(
 pub(crate) fn built(
     path: &Path,
     machine: Machine,
-    library: &Library,
+    library: &Session,
     aim: Aim,
     err: &mut impl Write,
 ) -> io::Result<Option<PathBuf>> {
@@ -93,7 +93,7 @@ pub(crate) fn run(
     arguments: &[String],
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let library = Library::for_few();
+    let library = Session::new();
     let Some(prepared) = prepare(path, &library, Wanted::Run, err)? else {
         return Ok(ExitCode::FAILURE);
     };
@@ -114,7 +114,7 @@ pub(crate) fn run(
 pub(crate) fn test(
     path: &Path,
     machine: Machine,
-    library: &Library,
+    library: &Session,
     chosen: Chosen<'_>,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
@@ -156,7 +156,7 @@ pub(crate) fn for_debugger(
     err: &mut impl Write,
 ) -> io::Result<Option<Vec<u8>>> {
     let wanted = test.map_or(Wanted::Run, |text| Wanted::Test(Chosen::only(text)));
-    let Some(mut prepared) = prepare(path, &Library::for_few(), wanted, err)? else {
+    let Some(mut prepared) = prepare(path, &Session::new(), wanted, err)? else {
         return Ok(None);
     };
     prepared.program.tests.truncate(1);
@@ -197,7 +197,7 @@ pub(crate) struct Executable {
 /// were shown.
 fn prepare(
     path: &Path,
-    library: &Library,
+    library: &Session,
     wanted: Wanted<'_>,
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
@@ -256,7 +256,7 @@ fn prepare(
 /// were shown.
 pub(crate) fn prepared(
     path: &Path,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
     prepare(path, library, Wanted::Build(Aim::Finished), err)
@@ -336,7 +336,7 @@ impl Prepared {
 }
 
 /// The files of the program that belong to the standard library.
-fn standard_files(program: &Program, library: &Library) -> UnorderedSet<FileId> {
+fn standard_files(program: &Program, library: &Session) -> UnorderedSet<FileId> {
     let mut files = UnorderedSet::default();
     let mut add = |file: FileId| {
         if library.module_of(file).is_some() {

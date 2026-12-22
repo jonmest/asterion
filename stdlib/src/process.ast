@@ -161,6 +161,7 @@ pub effect Processes {
 
 /// A program and its arguments, to run in the folder of this program with its variables, without
 /// input. `run` keeps up to 16 MiB of each output.
+/// also: exec, spawn, system
 pub fn command(program: String, arguments: Array[String]) -> Command {
   Command {
     program,

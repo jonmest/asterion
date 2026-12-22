@@ -22,6 +22,7 @@ test "closures are written with fn" {
     1,
   )
   assert(long == 4 && (fn(n) n)(1) == 1)
+  assert(long_list() == 10)
 }
 
 fn long_list() -> i32 {

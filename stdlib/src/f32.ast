@@ -35,6 +35,7 @@ extern "intrinsic" {
 
 /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
 /// spaces. The result is the nearest number of the type.
+/// also: from_string, from_str, parse_int, value_of
 pub fn parse(text: local String) -> f32 does Fail[ParseError] {
   if !is_decimal_number(text) {
     Fail.raise(ParseError.NotANumber)
@@ -59,9 +60,11 @@ pub fn with_places(value: f32, places: usize) -> String {
 pub fn pi() -> f32 { 3.1415927 }
 
 /// The smallest finite value of the type, -3.4028235e38.
+/// also: MIN, MIN_VALUE, min_value
 pub fn smallest() -> f32 { -3.4028235e38 }
 
 /// The largest finite value of the type, 3.4028235e38.
+/// also: MAX, MAX_VALUE, max_value
 pub fn largest() -> f32 { 3.4028235e38 }
 
 /// The square root. A negative number gives `NaN`.

@@ -6,7 +6,6 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asterion_compile::Library;
 use asterion_diag::Severity;
 use asterion_render::Sources;
 use clap::{Arg, ArgAction, ArgMatches, Command};
@@ -15,7 +14,7 @@ use crate::build::foreign::{self, Wanted};
 use crate::changes::api;
 use crate::packages::lock::Mode;
 use crate::packages::{manifest, workspace};
-use crate::program::{self, Compiled, Files, Request, Target, Trust};
+use crate::program::{self, Compiled, Files, Request, Session, Target, Trust};
 use crate::tools::watch;
 use crate::{command_line, disk, text};
 
@@ -53,9 +52,6 @@ struct Found {
     form: Form,
     /// The file that was asked about, if it is only one of its package.
     only: Option<PathBuf>,
-    /// The file, the place in it, and the text of each problem that was written, as packages of a
-    /// workspace can use each other.
-    written: BTreeSet<(PathBuf, u32, String)>,
     files: BTreeSet<String>,
     errors: usize,
     warnings: usize,
@@ -78,7 +74,6 @@ pub(crate) fn run(arguments: &ArgMatches) -> io::Result<ExitCode> {
             .is_some()
             .then(|| disk::full_path(path))
             .transpose()?,
-        written: BTreeSet::new(),
         files: BTreeSet::new(),
         errors: 0,
         warnings: 0,
@@ -92,9 +87,9 @@ pub(crate) fn run(arguments: &ArgMatches) -> io::Result<ExitCode> {
         }
     };
     // The programs of a workspace share the standard library.
-    let library = Library::for_few();
+    let session = Session::new();
     for program in &programs {
-        found.look_at(program, &library, err)?;
+        found.look_at(program, &session, err)?;
     }
     if !found.files.is_empty() {
         writeln!(err, "{}", found.summary())?;
@@ -109,7 +104,7 @@ pub(crate) fn run(arguments: &ArgMatches) -> io::Result<ExitCode> {
 
 impl Found {
     /// Checks one package.
-    fn look_at(&mut self, path: &Path, library: &Library, err: &mut impl Write) -> io::Result<()> {
+    fn look_at(&mut self, path: &Path, library: &Session, err: &mut impl Write) -> io::Result<()> {
         let request = Request {
             mode: Mode::Keep,
             files: Files::Everything,
@@ -124,7 +119,7 @@ impl Found {
             return Ok(());
         };
         self.files.extend(compiled.files.iter().cloned());
-        self.write(&compiled, err)?;
+        self.write(&compiled, library, err)?;
         let Some(program) = &compiled.compilation.program else {
             return Ok(());
         };
@@ -140,7 +135,12 @@ impl Found {
     }
 
     /// Writes the errors and warnings that were not written before.
-    fn write(&mut self, compiled: &Compiled, err: &mut impl Write) -> io::Result<()> {
+    fn write(
+        &mut self,
+        compiled: &Compiled,
+        session: &Session,
+        err: &mut impl Write,
+    ) -> io::Result<()> {
         let compilation = &compiled.compilation;
         let sources = Sources {
             files: &compilation.files,
@@ -152,11 +152,12 @@ impl Found {
             if let Some(span) = sources.span(report.location()) {
                 let path = disk::full_path(Path::new(sources.files[span.file].path()))?;
                 let is_asked_about = self.only.as_ref().is_none_or(|only| *only == path);
-                let start = u32::from(span.range.start());
-                let key = (path, start, report.message().to_owned());
-                if !is_asked_about || !self.written.insert(key) {
+                if !is_asked_about {
                     continue;
                 }
+            }
+            if !session.is_new(diagnostic, &sources) {
+                continue;
             }
             match diagnostic.severity() {
                 Severity::Error | Severity::InternalError => self.errors += 1,

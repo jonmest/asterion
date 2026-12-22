@@ -4,13 +4,13 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use asterion_compile::{Audited, Compilation, Entry, Library, Program, Reach, ReachedFrom};
+use asterion_compile::{Audited, Compilation, Entry, Program, Reach, ReachedFrom};
 use asterion_span::ItemId;
 use clap::ArgMatches;
 
 use crate::packages;
 use crate::packages::lock::Mode;
-use crate::program::{self, Compiled, Files, Place};
+use crate::program::{self, Compiled, Files, Place, Session};
 use crate::text;
 
 /// What the program reaches of the foreign code of its dependencies (PKG-11).
@@ -107,7 +107,7 @@ pub(crate) fn files(arguments: &ArgMatches) -> Files {
 pub(crate) fn run(
     path: &Path,
     files: Files,
-    library: &Library,
+    library: &Session,
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {

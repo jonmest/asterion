@@ -4,10 +4,6 @@
 effect Ask { fn ask(n: i32) -> i32 }
 effect Log { fn write(text: String) -> Unit }
 
-fn later[T](code: fn() -> T does Ask) -> T {
-  handle code() { Ask.ask(n) => { let rest = resume(n * 2); rest } }
-}
-
 fn found(limit: i32) -> i32 does Log {
   let mut i = 0
   let mut total = 0

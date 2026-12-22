@@ -6,51 +6,51 @@ use crate::memory::{self, Memory};
 
 const ALL: &str = r#"import std/random with Random
 
-fn divide(left: i32, right: i32) -> i32 { left / right }
+pub fn divide(left: i32, right: i32) -> i32 { left / right }
 
-fn remainder(left: i32, right: i32) -> i32 { left % right }
+pub fn remainder(left: i32, right: i32) -> i32 { left % right }
 
-fn at(items: Array[i32], position: usize) -> i32 { items[position] }
+pub fn at(items: Array[i32], position: usize) -> i32 { items[position] }
 
-fn option_value(option: Option[i32], message: String) -> i32 { option.expect(message) }
+pub fn option_value(option: Option[i32], message: String) -> i32 { option.expect(message) }
 
-fn result_value(result: Result[i32, String], message: String) -> i32 {
+pub fn result_value(result: Result[i32, String], message: String) -> i32 {
   result.expect(message)
 }
 
-fn cut(items: Array[i32], from: usize, to: usize) -> Array[i32] {
+pub fn cut(items: Array[i32], from: usize, to: usize) -> Array[i32] {
   items.slice(from, to)
 }
 
-fn split_by(text: String, separator: String) -> Array[String] {
+pub fn split_by(text: String, separator: String) -> Array[String] {
   text.split(separator)
 }
 
-fn split_once_by(text: String, separator: String) -> Option[(String, String)] {
+pub fn split_once_by(text: String, separator: String) -> Option[(String, String)] {
   text.split_once(separator)
 }
 
-fn replace_part(text: String, part: String) -> String {
+pub fn replace_part(text: String, part: String) -> String {
   text.replace(part, "x")
 }
 
-fn clamp_to(value: i32, low: i32, high: i32) -> i32 {
+pub fn clamp_to(value: i32, low: i32, high: i32) -> i32 {
   value.clamp(low, high)
 }
 
-fn between(low: i32, high: i32) -> i32 does Random {
+pub fn between(low: i32, high: i32) -> i32 does Random {
   random.between(low, high)
 }
 
-fn random_text(length: usize, characters: String) -> String does Random {
+pub fn random_text(length: usize, characters: String) -> String does Random {
   random.text(length, characters)
 }
 
-fn clamp_assoc(value: i32, low: i32, high: i32) -> i32 {
+pub fn clamp_assoc(value: i32, low: i32, high: i32) -> i32 {
   i32.clamp(value, low, high)
 }
 
-fn split_assoc(text: String, separator: String) -> Array[String] {
+pub fn split_assoc(text: String, separator: String) -> Array[String] {
   String.split(text, separator)
 }
 
@@ -59,23 +59,23 @@ fn main() -> Unit {
 }
 "#;
 
-const SAFE: &str = r#"fn divide(left: i32) -> i32 {
+const SAFE: &str = r#"pub fn divide(left: i32) -> i32 {
   left / 2 + left % 3 + 4 / 2
 }
 
-fn float_divide(value: f64) -> f64 {
+pub fn float_divide(value: f64) -> f64 {
   value / 2.0 + value % 0.0 + 1.0 / 0.0
 }
 
-fn index_in_array() -> i32 {
+pub fn index_in_array() -> i32 {
   [1, 2, 3][1]
 }
 
-fn literal_separator(text: String) -> Array[String] {
+pub fn literal_separator(text: String) -> Array[String] {
   text.split(",")
 }
 
-fn literal_part(text: String) -> String {
+pub fn literal_part(text: String) -> String {
   text.replace("a", "b")
 }
 
@@ -92,7 +92,8 @@ test "a test block gets no hints" {
 }
 "#;
 
-const ZERO: &str = "fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Unit { let _ = 1 }\n";
+const ZERO: &str =
+    "pub fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Unit { let _ = 1 }\n";
 
 const REQUEST: &str = r#"import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
@@ -277,23 +278,23 @@ fn a_file_with_an_error_gets_no_hints() {
     }
 }
 
-const OTHER: &str = r"fn grouped(left: i32, offset: i32, right: i32) -> i32 {
+const OTHER: &str = r"pub fn grouped(left: i32, offset: i32, right: i32) -> i32 {
   (left + offset) / right
 }
 
-fn negative(left: i32, right: i32) -> i32 {
+pub fn negative(left: i32, right: i32) -> i32 {
   -left / right
 }
 
-fn right_group(left: i32, right: i32) -> i32 {
+pub fn right_group(left: i32, right: i32) -> i32 {
   left / (right + 1)
 }
 
-fn at_offset(items: Array[i32], position: usize) -> i32 {
+pub fn at_offset(items: Array[i32], position: usize) -> i32 {
   items[position + 1]
 }
 
-fn assign(items: Array[i32], position: usize, value: i32) -> Array[i32] {
+pub fn assign(items: Array[i32], position: usize, value: i32) -> Array[i32] {
   let mut copy = items
   copy[position] = value
   copy
@@ -671,10 +672,7 @@ fn fixed(source: &str, part: &str) -> (Vec<String>, String) {
 fn an_import_that_is_missing_can_be_added() {
     let code = "fn f(a: Route) -> Unit {}\n\nfn main() -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
-    assert_eq!(
-        titles,
-        ["`Route` is in `std/http`: write `import std/http with Route` at the top of the file"]
-    );
+    assert_eq!(titles, ["Import `Route` from `std/http`"]);
     assert_eq!(changed, format!("import std/http with Route\n\n{code}"));
     let code = "/// About this module.\n\n/// About f.\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
@@ -689,7 +687,7 @@ fn an_import_that_is_missing_can_be_added() {
     let code = "import std/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
     let line = "import std/http as web with Request, Route";
-    assert!(titles[0].contains(line), "{titles:?}");
+    assert_eq!(titles, ["Import `Route` from `std/http`"]);
     assert!(changed.starts_with(&format!("{line}\n\n")), "{changed}");
     let code = "fn f() -> Unit { let _ = json.parse(\"1\") }\n";
     assert!(fixed(code, "json").1.starts_with("import std/json\n\nfn"));
@@ -734,7 +732,7 @@ fn an_import_that_is_wrong_can_be_changed() {
         (
             "import std/clock with Json\nimport std/json with parse\n",
             "Json",
-            "import std/json with parse, Json\n",
+            "import std/json with Json, parse\n",
         ),
     ] {
         let (_, changed) = fixed(&format!("{before}{end}"), part);
@@ -747,7 +745,7 @@ fn an_import_that_is_wrong_can_be_changed() {
 fn a_statement_after_a_block_can_go_on_its_own_line() {
     let code = "fn main() -> Unit {\n  for x in [1] { let _ = x } exit(1)\n}\n";
     let (titles, changed) = fixed(code, "exit");
-    assert_eq!(titles, ["put `exit` on a line of its own"]);
+    assert_eq!(titles, ["Put `exit` on a line of its own"]);
     let after = "fn main() -> Unit {\n  for x in [1] { let _ = x }\n  exit(1)\n}\n";
     assert_eq!(changed, after);
     let arms = "fn f(n: i32) -> i32 {\n  match n { 1 => { 2 } _ => 3 }\n}\n";
@@ -766,7 +764,7 @@ fn a_type_that_has_to_be_written_can_be_added() {
     let line = "let found: Result[User, DecodeError] = ";
     assert_eq!(
         titles,
-        [format!("write its type after the name: `{line}...`")]
+        [format!("Write its type after the name: `{line}...`")]
     );
     assert_eq!(changed, code.replace("let found = ", line));
     let code = "type User = { name: String }\nfn f() -> Unit { let _ = fn(it) it.name }\n";

@@ -102,8 +102,8 @@ fn f(user: User) -> String { user.greet() }
 fn g(items: Array[i32]) -> i32 { items.length() }
 fn h(text: String) -> i32 { text.size }
 => main:2 error[EXP-39] `user.greet()`: there is no function `greet` for the type `User`
-=> main:3 error[EXP-39] `items.length()`: there is no function `length` for the type `Array[i32]` (the functions of `Array[i32]` that count are `len()` and `count()`)
-=> main:4 error[TYP-06] `text`: this is `String`, which is not a record (the functions of `String` that count are `byte_len()` and `char_count()`)
+=> main:3 error[EXP-39] `items.length()`: there is no function `length` for the type `Array[i32]` (`length` is called `len` here, as in `value.len()`)
+=> main:4 error[TYP-06] `text`: this is `String`, which is not a record (`size` is called `byte_len()` or `char_count()` here)
 
 fn main() -> Unit does Async { Async.sleep(Duration.millis(5)) }
 => main:1 error[MOD-24] `Async`: `Async` is not imported here (hint: `Async` is in `std/async`: write `import std/async with Async` at the top of the file)
@@ -156,7 +156,7 @@ fn main() { match i32.parse("x") { Ok(n) => print_line(n), Err(_) => print_line(
 => main:6 error[EFF-19] `read("x")`: `read` fails instead of giving a `Result` (write `try` to look at both cases: `let Ok(...) = try read(...)`)
 => main:7 error[EFF-19] `read("x")`: `read` fails instead of giving a `Result` (write `try` to get one: `try read(...)`)
 => main:8 error[EFF-19] `read(" x ".trim())`: `read` fails instead of giving a `Result` (write `try` to get one: `try read(...)`)
-=> main:9 error[EXP-39] `" 1 ".trim().display().parsed()`: there is no function `parsed` for the type `String`
+=> main:9 error[EXP-39] `" 1 ".trim().display().parsed()`: there is no function `parsed` for the type `String` (only functions of the module of `String` are called with a dot: write `parsed(value)`)
 => main:11 error[EFF-19] `read("x")`: `read` fails instead of giving a `Result` (write `try` to look at both cases: `while let Ok(...) = try read(...)`)
 => main:12 error[EFF-19] `i32.parse("x")`: `i32.parse` fails instead of giving a `Result` (write `try` to look at both cases: `match try i32.parse(...) {`)
 

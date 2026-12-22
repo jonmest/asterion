@@ -30,6 +30,7 @@ fn fail[T](line: usize, column: usize, problem: String) -> T does Fail[DecodeErr
 
 /// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
 /// A text that holds more than one document is a failure; `parse_all` reads all of them.
+/// also: loads
 pub fn parse(text: local String) -> Json does Fail[DecodeError] {
   let (lines, final_newline) = lines_of(text)
   parse_lines(lines, final_newline)
@@ -116,11 +117,13 @@ fn parse_lines(lines: local Array[String], final_newline: Bool) -> Json does Fai
 }
 
 /// Reads a value of a type from YAML text through `Decode`.
+/// also: deserialize, unmarshal
 pub fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
   T.decode(parse(text))
 }
 
 /// Writes a JSON value as YAML text. Text is in double quotes, so `no` stays text.
+/// also: dumps, stringify
 pub fn to_text(json: local Json) -> String {
   let pieces = write_value([], json, 0, false)
   let text = reverse(pieces).join("")
@@ -128,6 +131,7 @@ pub fn to_text(json: local Json) -> String {
 }
 
 /// Writes a value of a type as YAML text through `Encode`.
+/// also: serialize, marshal
 pub fn encode_text[T: Encode](value: T) -> String { to_text(value.encode()) }
 
 fn parse_root(

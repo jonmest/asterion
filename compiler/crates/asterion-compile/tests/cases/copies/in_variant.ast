@@ -1,7 +1,7 @@
 // The array is in a variant that a `match` takes apart.
-type Node = | Leaf | Branch(String, Array[i32])
+pub type Node = | Leaf | Branch(String, Array[i32])
 
-fn grow(n: i32) -> Node {
+pub fn grow(n: i32) -> Node {
   let mut node = Branch("a", [])
   for i in 0..n {
     node = match node {

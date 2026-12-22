@@ -1,11 +1,10 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, Expr, ExprId, Item, ItemKind, Primitive, Visibility};
-use asterion_span::{FileId, ItemId, NodeId, Symbol};
+use asterion_resolve::{Argument, Expr, ExprId, Item, ItemKind, Primitive};
+use asterion_span::{FileId, ItemId, Symbol};
 use asterion_spec::SpecRule;
 
-use super::foreign;
 use crate::checked::Evidence;
 use crate::checker::Checker;
 use crate::code::calls::Call;
@@ -56,7 +55,7 @@ impl<'program> Checker<'program, '_> {
         } else {
             self.expr(receiver, None)
         };
-        let callable = match self.method(ty, receiver, name, self.node(id)) {
+        let callable = match self.method(ty, call) {
             Ok(item) => self.function(id, item, self.node(id)),
             Err(error) => Err(error),
         };
@@ -72,6 +71,13 @@ impl<'program> Checker<'program, '_> {
             let message = format!("`{name}` has no parameters, so it cannot be called on a value");
             return self.fail(SpecRule::EXP_39, self.node(id), message);
         };
+        if arguments.len() >= callable.parameters.len()
+            && let Some(report) = self.hidden_module(call)
+        {
+            self.check_alone(arguments);
+            let error = self.report(report);
+            return self.poison(error);
+        }
         let names = callable.names.as_ref();
         let because = Because::Argument {
             function: callable.name,
@@ -95,13 +101,9 @@ impl<'program> Checker<'program, '_> {
 
     /// Finds the function `name` in the module that declares the type of the receiver, or in the
     /// traits that the type implements.
-    fn method(
-        &mut self,
-        ty: TyId,
-        receiver: ExprId,
-        name: Symbol,
-        node: NodeId,
-    ) -> Result<ItemId, TyId> {
+    fn method(&mut self, ty: TyId, call: MethodCall<'_>) -> Result<ItemId, TyId> {
+        let MethodCall { receiver, name, .. } = call;
+        let node = self.node(call.id);
         let text = self.text(name);
         self.find_out(ty, self.node(receiver));
         if let Ty::Error(_) = self.unifier.get(ty) {
@@ -121,47 +123,18 @@ impl<'program> Checker<'program, '_> {
         if let Some(error) = self.trait_of_failed_import(name) {
             return Err(self.poison(error));
         }
-        let report = self.no_such_function(ty, name, Form::Value, node);
+        let report = if let Some(report) = self.hidden_module(call) {
+            report
+        } else if !self.has_field(ty, name)
+            && let Some(beside) = self.function_beside(call, ty)
+        {
+            let message = self.no_function(ty, name);
+            Report::new(SpecRule::EXP_39, self.place(node), message).note(beside)
+        } else {
+            self.no_such_function(ty, name, Form::Value, node)
+        };
         let error = self.report(report);
         Err(self.poison(error))
-    }
-
-    /// The report about a function that neither the module of a type nor its traits have.
-    pub(crate) fn no_such_function(
-        &mut self,
-        ty: TyId,
-        name: Symbol,
-        form: Form,
-        node: NodeId,
-    ) -> Report {
-        let rule = form.rule();
-        let report = match *self.unifier.get(ty) {
-            Ty::Named(..) | Ty::Primitive(_) | Ty::Array(_) => {
-                let report = self.missing_function(ty, name, rule, node);
-                report.unwrap_or_else(|| self.no_function(ty, name, rule, node))
-            }
-            Ty::Param(_)
-            | Ty::Associated(_)
-            | Ty::Tuple(_)
-            | Ty::Function(_)
-            | Ty::Row(_)
-            | Ty::Effect(..)
-            | Ty::Error(_)
-            | Ty::Variable(_) => self.no_function(ty, name, rule, node),
-        };
-        if form == Form::Value && self.has_field(ty, name) {
-            let text = self.text(name);
-            let advice = format!("to call the function in the field, write `(value.{text})(...)`");
-            return report.note(advice);
-        }
-        let report = if form == Form::Value
-            && let Some(advice) = self.related_methods(ty, name)
-        {
-            report.note(advice)
-        } else {
-            report
-        };
-        self.with_advice_about_traits(report, ty, name, form)
     }
 
     /// What to write when an expression that gives back a new array is ignored (EXP-45).
@@ -286,14 +259,18 @@ impl<'program> Checker<'program, '_> {
         else {
             return None;
         };
-        let items = (self.context.program().trees)(self.home(found)?)
-            .items
-            .iter();
+        self.conversion(found, *from, &format!("to_{}", to.name()))
+    }
+
+    /// What to say about the conversion `name` of the type `ty`, which is `from`, if the type has
+    /// another one (TYP-46).
+    pub(super) fn conversion(&self, ty: TyId, from: Primitive, name: &str) -> Option<String> {
+        let items = (self.context.program().trees)(self.home(ty)?).items.iter();
         let modules = self.context.program().modules;
         let functions = items
             .filter(|item| is_function(&item.kind) && item.visible_to(self.item.file, modules));
         let names: Vec<_> = functions.map(|item| self.text(item.id.name)).collect();
-        conversion(*from, &format!("to_{}", to.name()), &names)
+        conversion(from, name, &names)
     }
 
     /// How to turn a value into text, when a `String` was wanted and the value has a type that
@@ -382,69 +359,6 @@ impl<'program> Checker<'program, '_> {
     ) -> Option<&'program Item> {
         let tree = (self.context.program().trees)(module);
         tree.named(name).filter(|item| is_function(&item.kind))
-    }
-
-    /// The report about a function that a type without a module does not have.
-    fn no_function(&self, ty: TyId, name: Symbol, rule: SpecRule, node: NodeId) -> Report {
-        let (text, ty) = (self.text(name), self.writer().text(ty));
-        let message = format!("there is no function `{text}` for the type `{ty}`");
-        Report::new(rule, self.place(node), message)
-    }
-
-    /// The report about a function that the module of a type does not have. Returns `None` if the type
-    /// has no module.
-    fn missing_function(
-        &self,
-        ty: TyId,
-        name: Symbol,
-        rule: SpecRule,
-        node: NodeId,
-    ) -> Option<Report> {
-        let module = self.home(ty)?;
-        let text = self.text(name);
-        let type_name = if let Ty::Named(owner, _) = self.unifier.get(ty) {
-            self.text(owner.name)
-        } else {
-            self.writer().text(ty)
-        };
-        // One that can be used here would have been found.
-        let hidden = self.function_of_module(module, name);
-        let is_private = hidden.is_some();
-        let message = if hidden.is_some_and(|item| item.visibility == Visibility::Package) {
-            format!("`{text}` can only be used inside of the package of `{type_name}`")
-        } else if is_private {
-            format!("`{text}` is private to the module of `{type_name}`")
-        } else {
-            format!("there is no function `{text}` for the type `{type_name}`")
-        };
-        let report = Report::new(rule, self.place(node), message);
-        if is_private {
-            return Some(report);
-        }
-        let items = (self.context.program().trees)(module).items.iter();
-        let modules = self.context.program().modules;
-        let functions = items
-            .filter(|item| is_function(&item.kind) && item.visible_to(self.item.file, modules));
-        let names: Vec<_> = functions.map(|item| self.text(item.id.name)).collect();
-        if let Ty::Primitive(from) = *self.unifier.get(ty)
-            && let Some(note) = conversion(from, &text, &names)
-        {
-            let report = Report::new(SpecRule::TYP_46, self.place(node), report.message());
-            return Some(report.note(note));
-        }
-        if text == "to_string" {
-            // [EXP-28]
-            let advice = "the text of a value for people is `value.display()`, or `\"${value}\"`";
-            return Some(report.note(advice));
-        }
-        if let Some(advice) = foreign::advice(&type_name, &text) {
-            return Some(report.note(advice));
-        }
-        Some(asterion_resolve::did_you_mean(
-            report,
-            &text,
-            names.into_iter(),
-        ))
     }
 }
 

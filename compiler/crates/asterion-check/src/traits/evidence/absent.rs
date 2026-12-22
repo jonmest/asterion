@@ -1,7 +1,10 @@
 //! Traits that a type does not implement, reported once for each type parameter (TYP-20).
 
-use asterion_diag::{Edit, Fix, Report};
-use asterion_resolve::{BinaryOperator, Expr, ExprId, Item, PackageId, ParamId, TypeDefinition};
+use asterion_diag::{Edit, ErrorReported, Fix, Report};
+use asterion_resolve::{
+    BinaryOperator, Definition, Expr, ExprId, Item, PackageId, ParamId, Primitive, SignatureKind,
+    TypeDefinition,
+};
 use asterion_span::ItemId;
 
 use crate::checked::Use;
@@ -73,6 +76,31 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Whether a type lacks a trait only because the trait could not be found where the type is
+    /// declared, which was reported there.
+    pub(super) fn follows_from_failed_trait(&mut self, missing: &Missing) -> bool {
+        let Missing::Implementation { ty, of } = *missing else {
+            return false;
+        };
+        let is_error = |found: Option<Definition>| matches!(found, Some(Definition::Error(_)));
+        let error = match *self.unifier.get(ty) {
+            Ty::Named(item, _) => self.failed_deriving(item),
+            _ => None,
+        };
+        self.note_failed(error);
+        // Nothing says what the type is, because of another mistake.
+        let is_lost = self.error.is_some() && self.unifier.is(ty, Primitive::Never);
+        is_lost || error.is_some() || is_error(self.context.names.own.find(of.name))
+    }
+
+    /// The mistake in a trait after `deriving` of a type, if one could not be found.
+    fn failed_deriving(&self, item: ItemId) -> Option<ErrorReported> {
+        let SignatureKind::Type(_, derived) = &(self.context.signatures)(item)?.kind else {
+            return None;
+        };
+        derived.iter().find_map(|derived| derived.of.err())
+    }
+
     /// For a type that has `Debug` where `Display` is missing, how to show it as text for
     /// developers (TYP-50). A type parameter gets a bound instead.
     fn debug_instead(&mut self, missing: &Missing) -> Option<String> {
@@ -125,13 +153,20 @@ impl Checker<'_, '_> {
             return report;
         }
         let location = self.context.name_of(item);
+        let name = self.text(item.name);
         let edit = Edit::Derive {
             location,
             name: derived.to_owned(),
         };
-        let title = format!("add `deriving ({derived})` to `{}`", self.text(item.name));
+        let title = format!("add `deriving ({derived})` to `{name}`");
         let label = format!("add `deriving ({derived})` to this type");
-        report.label(location, label).fix(Fix::new(title, edit))
+        let report = report.label(location, label).fix(Fix::new(title, edit));
+        if derived != "Debug" {
+            return report;
+        }
+        report.note(format!(
+            "then `.debug()` gives its text for developers; for people, write `impl Display for {name}`"
+        ))
     }
 
     /// The trait to derive for the expression that needs `of`, if one can be added.
@@ -157,9 +192,7 @@ impl Checker<'_, '_> {
         if self.context.prelude_trait("Ord") == Some(of) && is_binary(&ordering) {
             return Some("Ord");
         }
-        let is_display = self.context.prelude_trait("Display") == Some(of)
-            && matches!(content, Expr::Display(_));
-        is_display.then_some("Debug")
+        (self.context.prelude_trait("Display") == Some(of)).then_some("Debug")
     }
 
     /// Whether `item` is a record or variant of this package that `deriving` can add `of` to.

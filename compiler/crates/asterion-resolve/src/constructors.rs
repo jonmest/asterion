@@ -9,10 +9,11 @@ use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::paths;
 use crate::lowering::{self, After, Lowering};
+use crate::modules::elsewhere::Missing;
 use crate::modules::item_tree::Item;
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Constructor, Definition, Names};
-use crate::modules::{module_scope, suggest};
+use crate::modules::{module_scope, other_names, suggest};
 use crate::types::{Owner, TypeRef};
 
 impl Lowering<'_> {
@@ -157,8 +158,11 @@ impl Lowering<'_> {
         let message = format!("this type has no variant called `{}`", name.text());
         let place = self.place(self.node(name.clone()));
         let report = Report::new(SpecRule::TYP_40, place, message);
-        let names = variants.iter().map(|name| self.text(*name));
-        let report = suggest::did_you_mean(report, name.text(), names);
+        let (program, file) = (&self.names.program, self.item.file);
+        let report = match item {
+            Some(item) => other_names::with_variant(report, name.text(), item, program, file),
+            None => report,
+        };
         Err(self.diagnostics.error(report))
     }
 }
@@ -184,13 +188,15 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
     let mut options: Vec<String> = Vec::new();
     for (owner, variant) in &variants {
         if *variant == name {
-            options.push(format!("`{owner}.{text}`"));
+            options.push(format!("{owner}.{text}"));
         }
     }
     if !options.is_empty() {
         let message = format!("it is not clear which type the variant `{text}` belongs to");
+        let quoted: Vec<_> = options.iter().map(|name| format!("`{name}`")).collect();
         let report = Report::new(SpecRule::TYP_40, location, message)
-            .note(format!("write {}", options.join(" or ")));
+            .note(format!("write {}", quoted.join(" or ")));
+        let report = suggest::with_names(report, &text, &options);
         // A trait, an effect, or a type is not a value, so it does not hide the variant.
         return match found.and_then(kind) {
             Some(what) => report.note(format!("`{text}` is also {what}, which is not a value")),
@@ -200,10 +206,19 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
     if let Some(report) = found.and_then(|found| creates_nothing(found, &text, names, location)) {
         return report;
     }
+    let message = format!("there is no type or variant called `{text}` here");
+    let report = Report::new(SpecRule::MOD_24, location, message);
+    let missing = Missing::used(names.program, place.item.file, name);
+    if let Some(advice) = missing.other_name_of_known(true) {
+        return advice.on(report);
+    }
     if let Some(report) =
         lowering::not_imported(names, place.item.file, name, After::Other, location)
     {
         return report;
+    }
+    if let Some(advice) = missing.other_name() {
+        return advice.on(report);
     }
     let own = names.own.names().iter();
     let prelude = names.prelude.into_iter().flat_map(ModuleScope::names);
@@ -212,8 +227,6 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
     let candidates = candidates
         .map(|name| names.program.text(*name))
         .filter(|name| name.starts_with(|first: char| first.is_ascii_uppercase()));
-    let message = format!("there is no type or variant called `{text}` here");
-    let report = Report::new(SpecRule::MOD_24, location, message);
     suggest::did_you_mean(report, &text, candidates)
 }
 

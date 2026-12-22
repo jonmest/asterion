@@ -16,6 +16,7 @@ use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable};
 use crate::code::text::packed::ReadPacked;
 use crate::compilation::Unfinished;
 use crate::files::{Dependency, File, Origin, Used};
+use crate::library::LeftOut;
 use crate::project::checking::{self, FindChecked, Known};
 use crate::project::completion::Kept;
 use crate::project::declarations::Resolution;
@@ -24,7 +25,7 @@ use crate::project::reuse::{self, Reuse};
 use crate::project::{Prepared, Resolved};
 use crate::surface::{self, Apis, Surface, View};
 use crate::trust::{self, Audit, Audited};
-use crate::warnings::{copies, outside, unused};
+use crate::warnings::{copies, outside, unreached, unused};
 use crate::{clashes, start};
 
 /// The files of a program after parsing.
@@ -40,6 +41,8 @@ pub(crate) struct Project<'program> {
     pub(crate) packed: &'program ReadPacked<'program>,
     /// Whether its code notes where the program was (CMD-03).
     pub(crate) has_coverage: bool,
+    /// The modules of the standard library that are only there for messages.
+    pub(crate) left_out: Vec<LeftOut>,
 }
 
 /// What a package is called, and what it may import.
@@ -89,8 +92,9 @@ impl Project<'_> {
         mut index: Option<&mut Index>,
     ) -> Option<Compiled> {
         let modules = self.modules();
-        let tree = |file| &self.file(file).tree;
-        let program = self.names(&modules, &tree);
+        let tree = |file| self.tree(file);
+        let mentions = |file, name: &str| self.mentions(file, name);
+        let program = self.names(&modules, &tree, &mentions);
         let scopes = self.own_scopes(library, program, found);
         let resolution = self.resolve_own(library, &scopes, program, found);
         let standard = library.declarations();
@@ -189,6 +193,7 @@ impl Project<'_> {
                 whole.own,
                 whole.checked,
             ));
+            found.push(unreached::warnings(self, whole.own, whole.checked));
         }
         let context = known.context(whole.declarations.last()?);
         let main = start::check(&context, whole.checked, found);
@@ -318,6 +323,9 @@ impl Project<'_> {
             };
         }
         modules.add_to_library(self.prelude.id);
+        for module in &self.left_out {
+            modules.leave_out(module.module, module.id);
+        }
         for link in &self.packages {
             if let Some(name) = &link.name {
                 modules.name(link.package, name.clone());
@@ -354,11 +362,13 @@ impl Project<'_> {
         &'program self,
         modules: &'program Modules,
         trees: &'program dyn Fn(FileId) -> &'program ItemTree,
+        mentions: &'program dyn Fn(FileId, &str) -> bool,
     ) -> asterion_resolve::Program<'program> {
         asterion_resolve::Program {
             symbols: self.symbols,
             modules,
             trees,
+            mentions,
         }
     }
 
@@ -366,6 +376,34 @@ impl Project<'_> {
     pub(crate) fn files(&self) -> impl Iterator<Item = &File> {
         let library = iter::once(self.prelude).chain(self.library);
         library.chain(&self.others)
+    }
+
+    /// The module of the standard library in the file `id`, if the program does not reach it.
+    fn left_out(&self, id: FileId) -> Option<&LeftOut> {
+        self.left_out.iter().find(|module| module.id == id)
+    }
+
+    /// Whether an import of the program names a module that is only there for messages.
+    pub(crate) fn imports_left_out(&self) -> bool {
+        let mut imports = self.others.iter().flat_map(|file| &file.tree.imports);
+        imports.any(|import| {
+            let mut left_out = self.left_out.iter();
+            left_out.any(|module| module.module == import.path)
+        })
+    }
+
+    /// What a file declares and imports.
+    pub(crate) fn tree(&self, id: FileId) -> &ItemTree {
+        let left_out = self.left_out(id);
+        let tree = left_out.and_then(|module| module.tree(self.symbols));
+        tree.unwrap_or_else(|| &self.file(id).tree)
+    }
+
+    /// Whether a name can occur in a file. It surely does not in a module that the program does not
+    /// reach and whose text is without it.
+    pub(crate) fn mentions(&self, id: FileId, name: &str) -> bool {
+        let left_out = self.left_out(id);
+        left_out.is_none_or(|module| module.mentions(name))
     }
 
     pub(crate) fn file(&self, id: FileId) -> &File {

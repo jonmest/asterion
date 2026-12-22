@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_diag::Report;
+use asterion_diag::{Fix, Report};
 
 /// Words that people write who know other languages, and what to write instead.
 const FOREIGN: &[(&str, &str)] = &[
@@ -10,11 +10,6 @@ const FOREIGN: &[(&str, &str)] = &[
     ("nil", ABSENT),
     ("undefined", ABSENT),
     ("Null", ABSENT),
-    ("println", "a line is written with `print_line(...)`"),
-    (
-        "printf",
-        "a line is written with `print_line(\"${a} and ${b}\")`",
-    ),
     ("console", "a line is written with `print_line(...)`"),
     ("assert_eq", EQUAL),
     ("assertEquals", EQUAL),
@@ -55,8 +50,6 @@ const FOREIGN: &[(&str, &str)] = &[
     ("Text", "text has the type `String`"),
     ("Void", "the type of nothing is `Unit`"),
     ("Vec", ARRAY),
-    ("Dict", "keys with values have the type `Map`"),
-    ("HashMap", "keys with values have the type `Map`"),
 ];
 
 const ABSENT: &str = "there is no `null`: a value that may be missing is an `Option`, which is \
@@ -82,18 +75,121 @@ pub fn did_you_mean(
     candidates: impl Iterator<Item = String>,
 ) -> Report {
     match similar(written, candidates) {
-        Some(name) => report.note(format!("did you mean `{name}`?")),
+        Some(name) => {
+            let report = report.note(format!("did you mean `{name}`?"));
+            with_names(report, written, &[name])
+        }
         None => report,
     }
 }
 
-/// The candidate that is most similar to `written`, if one is similar enough.
+/// Offers to write one of `names` instead of `written`, which is at the place of the report.
+#[must_use]
+pub fn with_names(report: Report, written: &str, names: &[String]) -> Report {
+    let place = report.location();
+    let fixes = names.iter().map(|name| Fix::rename(place, written, name));
+    fixes.fold(report, Report::fix)
+}
+
+/// The most names that a message lists when none of them is close to what was written.
+const FEW: usize = 10;
+
+/// The most names that a message calls close.
+const CLOSE: usize = 3;
+
+/// Words that say too little to connect two names.
+const SMALL_WORDS: [&str; 16] = [
+    "all", "and", "as", "at", "by", "for", "from", "in", "is", "new", "of", "on", "one", "or",
+    "to", "with",
+];
+
+/// What to say if no name is close to what was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listing {
+    /// All names, if they are few.
+    Few,
+    /// Nothing.
+    Close,
+}
+
+/// Adds what may have been meant by the name `written`, which something with these `names` does not
+/// have: a name with almost the same letters, else those with the same words, and else what
+/// `listing` says.
+// [MOD-32]
+pub fn nearest(report: Report, written: &str, names: &[String], listing: Listing) -> Report {
+    let is_upper = |name: &str| name.starts_with(|first: char| first.is_ascii_uppercase());
+    let mut names = names.to_vec();
+    names.retain(|name| is_upper(name) == is_upper(written));
+    names.sort();
+    names.dedup();
+    if let Some(name) = similar(written, names.iter().cloned()) {
+        let report = report.note(format!("did you mean `{name}`?"));
+        return with_names(report, written, &[name]);
+    }
+    let close = with_same_words(written, &names);
+    if !close.is_empty() {
+        let report = report.note(format!("did you mean {}?", either(&close)));
+        return with_names(report, written, &close);
+    }
+    if listing == Listing::Close || names.is_empty() || names.len() > FEW {
+        return report;
+    }
+    let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
+    report.note(format!("it has {}", names.join(", ")))
+}
+
+/// Names in a sentence, as `` `a`, `b` or `c` ``.
+pub(crate) fn either(names: &[String]) -> String {
+    let mut names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
+    let last = names.pop().unwrap_or_default();
+    if names.is_empty() {
+        last
+    } else {
+        format!("{} or {last}", names.join(", "))
+    }
+}
+
+/// The names that have all the words of `written`, or only words of it: `contains` for
+/// `contains_key`, and `read_text` for `read`. If there are too many, there are none.
+fn with_same_words(written: &str, names: &[String]) -> Vec<String> {
+    let words = |name: &str| name.split('_').map(str::to_owned).collect::<Vec<_>>();
+    let wanted = words(written);
+    let says_enough = |shorter: &[String]| {
+        let mut shorter = shorter.iter();
+        shorter.any(|word| word.len() > 1 && !SMALL_WORDS.contains(&&**word))
+    };
+    let mut close = Vec::new();
+    for name in names {
+        let own = words(name);
+        let (shorter, longer) = if own.len() < wanted.len() {
+            (&own, &wanted)
+        } else {
+            (&wanted, &own)
+        };
+        if says_enough(shorter) && shorter.iter().all(|word| longer.contains(word)) {
+            close.push((longer.len() - shorter.len(), name.clone()));
+        }
+    }
+    let least = close.iter().map(|(more, _)| *more).min();
+    close.retain(|(more, _)| Some(*more) == least);
+    if close.len() > CLOSE {
+        return Vec::new();
+    }
+    close.into_iter().map(|(_, name)| name).collect()
+}
+
+/// The candidate that is `written` with a small typing mistake: one letter, or two in a long name.
 pub fn similar(written: &str, candidates: impl Iterator<Item = String>) -> Option<String> {
     // With fewer letters, almost everything is similar.
-    let length = written.chars().count();
-    let allowed = if length < 3 { 0 } else { length.div_ceil(4) };
+    let allowed = match written.chars().count() {
+        0..3 => 0,
+        3..8 => 1,
+        _ => 2,
+    };
+    // `MAX` is a constant in other languages, and not the function `max`.
+    let is_lower = |text: &str| text.chars().any(|letter| letter.is_ascii_lowercase());
     let similar = candidates
-        .filter(|candidate| candidate != written)
+        .filter(|candidate| candidate != written && is_lower(candidate) == is_lower(written))
         .map(|candidate| (distance(written, &candidate), candidate))
         .filter(|(distance, _)| *distance <= allowed)
         .min();
@@ -131,7 +227,11 @@ fn distance(left: &str, right: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::distance;
+    use asterion_diag::{Location, Report};
+    use asterion_span::{SourceFiles, Span, TextRange};
+    use asterion_spec::SpecRule;
+
+    use super::{Listing, distance, nearest, similar};
 
     #[test]
     fn distance_counts_changes() {
@@ -141,5 +241,44 @@ mod tests {
         assert_eq!(distance("Order", "order"), 0);
         assert_eq!(distance("", "abc"), 3);
         assert_eq!(distance("kitten", "sitting"), 3);
+    }
+
+    fn noted(written: &str, names: &[&str]) -> Vec<String> {
+        let place = Location::Text(Span {
+            file: SourceFiles::default().add("main.ast", ""),
+            range: TextRange::default(),
+        });
+        let report = Report::new(SpecRule::MOD_24, place, "it is not there");
+        let names: Vec<_> = names.iter().map(|name| (*name).to_owned()).collect();
+        let report = nearest(report, written, &names, Listing::Few);
+        report.notes().to_vec()
+    }
+
+    // [MOD-32]
+    #[test]
+    fn a_name_that_only_looks_alike_is_not_suggested() {
+        assert_eq!(similar("cancel", ["channel".to_owned()].into_iter()), None);
+        assert_eq!(similar("filled", ["filter".to_owned()].into_iter()), None);
+        let typed = similar("channeel", ["channel".to_owned()].into_iter());
+        assert_eq!(typed.as_deref(), Some("channel"));
+        let typed = similar("ends_wihh", ["ends_with".to_owned()].into_iter());
+        assert_eq!(typed.as_deref(), Some("ends_with"));
+    }
+
+    // [MOD-32]
+    #[test]
+    fn a_name_with_the_same_words_is_suggested() {
+        let names = ["read_text", "read_bytes", "walk", "is_empty"];
+        assert_eq!(
+            noted("read", &names),
+            ["did you mean `read_bytes` or `read_text`?"]
+        );
+        assert_eq!(noted("walk_all", &names), ["did you mean `walk`?"]);
+        assert_eq!(noted("wlak", &names), ["did you mean `walk`?"]);
+        let all = "it has `is_empty`, `read_bytes`, `read_text`, `walk`";
+        assert_eq!(noted("is_new", &names), [all]);
+        let many: Vec<_> = (0..12).map(|number| format!("f{number}x")).collect();
+        let many: Vec<_> = many.iter().map(String::as_str).collect();
+        assert_eq!(noted("other", &many), [""; 0]);
     }
 }

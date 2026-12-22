@@ -8,14 +8,20 @@ import std/set with Set
 import std/testing with differences
 
 /// A value that may be missing.
+/// also: Optional, Maybe, Nullable
 pub type Option[T] =
+  /// also: Just
   | Some(T)
+  /// also: Nothing, Null, Nil
   | None
   deriving (Eq, Debug)
 
 /// The result of something that can fail.
+/// also: Either
 pub type Result[T, E] =
+  /// also: Success
   | Ok(T)
+  /// also: Error, Failure
   | Err(E)
   deriving (Eq, Debug)
 
@@ -43,11 +49,13 @@ pub type Ordering =
   deriving (Eq, Ord, Debug)
 
 /// Types whose values can be equal. `==` and `!=` call it.
+/// also: Equatable, PartialEq
 pub trait Eq {
   fn eq(local self, other: local Self) -> Bool
 }
 
 /// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it.
+/// also: Comparable, PartialOrd
 pub trait Ord: Eq {
   fn compare(local self, other: local Self) -> Ordering
 }
@@ -83,6 +91,7 @@ pub trait Neg {
 }
 
 /// Types whose values can be written as text for people. `"${value}"` calls it.
+/// also: Show, ToString
 pub trait Display {
   fn display(local self) -> String
 }
@@ -105,6 +114,7 @@ pub trait Iter {
 
 /// Functions with this effect can fail. `try` catches the failure.
 pub effect Fail[E] {
+  /// also: throw, fail
   fn raise(err: E) -> Never
 }
 
@@ -127,6 +137,7 @@ extern "intrinsic" {
 // The compiler calls the twin when the caller is not in the standard library.
 
 /// Stops the program, because it has a bug. The message also says where the call is.
+/// also: abort, unreachable, crash
 pub fn panic(message: local String) -> Never { stop(message) }
 
 /// Stops the program with a message, and then the path of the file and the line at `place`. Without
@@ -138,6 +149,7 @@ pub(pkg) fn panic_at(place: local String, message: local String) -> Never {
 /// Writes a value to the standard error and gives it back, to find a mistake: the place and the code
 /// of the call, and the `Debug` text of the value. It works in every function and test, and is no
 /// effect. Every use gets a warning, and `asterion build` and `asterion publish` refuse it.
+/// also: dbg, inspect
 pub fn echo[T: Debug](value: T) -> T {
   write_note(value.debug())
   value
@@ -151,6 +163,7 @@ fn echo_at[T: Debug](place: local String, value: T) -> T {
 
 /// Stands for code that still has to be written, whatever its type is, and stops the program when
 /// it runs. Every use gets a warning, and `asterion build` and `asterion publish` refuse it.
+/// also: unimplemented, not_implemented
 pub fn todo() -> Never { stop("this still has to be written") }
 
 fn todo_at(place: local String) -> Never { panic_at(place, "this still has to be written") }
@@ -786,6 +799,7 @@ fn narrow(number: u64) -> i64 { number.try_to_i64().unwrap_or(0) }
 
 /// Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b`
 /// is with `b`. If `last` is smaller than `first`, the numbers go down.
+/// also: Interval
 pub opaque type Range[T] = { first: T, last: T, step: u64, is_empty: Bool }
 
 /// `from..to`

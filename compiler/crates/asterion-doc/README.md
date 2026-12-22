@@ -12,8 +12,8 @@ documentation too. It reads and writes no files.
    its comment, and its public declarations with their comments, their code without what only the
    module has to know, the traits that a type implements (`traits.rs`), and the operations of effects.
    `names.rs` keeps the imports, which say what a type name in the code means.
-2. **Find.** `find` takes a name as code writes it, or words, and gives what has the name, or what
-   has the words, the best ones first.
+2. **Find.** `find` takes a name as code writes it, or words, and gives what has the name, what has it
+   as another name (`/// also: ...`, MOD-32), or what has the words, the best ones first.
 3. **Show.** `terminal` writes plain text, `markdown` one page with all modules, and `website` the
    files of a website. `asterion doc` uses the first and the last one, and `cargo xtask codegen` the
    second one for `docs/4-library.md` and `docs/6-ui.md`.

@@ -107,16 +107,21 @@ pub effect Files {
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close(file: File) -> Unit
   /// Describes a file or folder.
+  /// also: stat, metadata
   fn info(path: String) -> Info does Fail[FileError]
   /// The names in a folder, without the path, in the order of `Ord` for `String`. Fails if a name is
   /// not UTF-8.
+  /// also: read_dir, readdir, list_files
   fn list(path: String) -> Array[String] does Fail[FileError]
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
+  /// also: mkdir, create_dir, make_dir
   fn create_folder(path: String) -> Unit does Fail[FileError]
   /// Gives a file or folder a new path, also on another disk, and replaces a file that has this path.
   /// It keeps its permissions and its date.
+  /// also: rename, mv
   fn move(from: String, to: String) -> Unit does Fail[FileError]
   /// Deletes a file, or a folder that is empty.
+  /// also: delete, unlink
   fn remove(path: String) -> Unit does Fail[FileError]
 }
 
@@ -151,6 +156,7 @@ pub effect FileSystem {
   fn create_temporary_folder() -> String does Fail[FileError]
   /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
   /// stays. Does nothing if there is nothing at the path.
+  /// also: remove_dir_all, delete_all, rmtree
   fn remove_all(path: String) -> Unit does Fail[FileError]
 }
 
@@ -166,6 +172,7 @@ pub fn opened[T, E](
 }
 
 /// The whole content of a file.
+/// also: read, read_file
 pub fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError] {
   opened(path, Read, fn(file) {
     let mut all: Array[u8] = []
@@ -179,6 +186,7 @@ pub fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError] {
 }
 
 /// The whole content of a file. Fails with `NotText` if it is not UTF-8.
+/// also: read, read_file, read_to_string, slurp
 pub fn read_text(path: String) -> String does Files, Fail[FileError] {
   let parts = opened(path, Read, fn(file) { read_text_parts(file, path) })
   String.join("", parts.reverse().to_array())
@@ -265,6 +273,7 @@ pub fn exists(path: String) -> Bool does Files, Fail[FileError] {
 }
 
 /// Writes text to a file as UTF-8.
+/// also: write, write_file
 pub fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError] {
   Files.write(file, text.to_bytes())
 }
@@ -310,6 +319,7 @@ fn mode_for(mode: Mode, private: Bool) -> Mode { if private { Private(mode) } el
 
 /// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed. With
 /// `private: true`, only the user can read and write the file, also one that is there already.
+/// also: append
 pub fn append_text(
   path: String,
   text: local String,
@@ -337,6 +347,7 @@ pub fn copy(from: String, to: String) -> Unit does Files, FileSystem, Fail[FileE
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
 /// Links are in it and are not followed, so a circle of links is no problem. Fails if one of the
 /// folders cannot be read: `each` goes on then.
+/// also: walk_dir, list_recursive, glob
 pub fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError] {
   let mut found: Array[Entry] = []
   let mut left = FileSystem.entries(path).to_list()
@@ -387,6 +398,7 @@ fn found_in(
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
 /// folder with everything in it however `body` ends.
+/// also: temp_dir, tempdir, mkdtemp
 pub fn with_temporary_folder[T, E](
   body: fn(String) -> T does (Files, FileSystem, E),
 ) -> T does Files, FileSystem, Fail[FileError], E {

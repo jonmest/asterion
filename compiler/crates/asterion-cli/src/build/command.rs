@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use asterion_compile::{Library, PackageTarget};
+use asterion_compile::PackageTarget;
 
 use crate::build::dist;
 use crate::build::foreign::{self, Wanted};
@@ -12,7 +12,7 @@ use crate::build::page;
 use crate::build::record::{Build, File};
 use crate::changes;
 use crate::disk::{self, Use};
-use crate::program::{self, Compiled, Place};
+use crate::program::{self, Compiled, Place, Session};
 use crate::text;
 
 /// What a build is for.
@@ -31,7 +31,7 @@ pub(crate) enum Aim {
 /// the build (PKG-19). If `path` is a single file, `dist` is next to it.
 pub(crate) fn run(
     path: &Path,
-    library: &Library,
+    library: &Session,
     aim: Aim,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {

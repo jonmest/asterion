@@ -218,7 +218,7 @@ fn origin(asked: &Asked<'_>, file: FileId) -> Origin {
 /// Whether a declaration of a module is something to import: the file can see it and has nothing
 /// of that name, and it is not called on a value.
 fn is_offered(asked: &Asked<'_>, module: &Module, item: &Item, name: &str) -> bool {
-    if !completion::has_own_name(item) || !item.visible_to(asked.from, &asked.kept.modules) {
+    if !item.has_own_name() || !item.visible_to(asked.from, &asked.kept.modules) {
         return false;
     }
     if is_upper_name(name) {

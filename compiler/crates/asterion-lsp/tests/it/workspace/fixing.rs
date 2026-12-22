@@ -99,7 +99,8 @@ fn arms_that_are_missing_are_added() {
     let numbers = "pub fn is_one(value: i32) -> Bool {\n  ^match value { 1 => true }\n}\n";
     assert!(fixed(numbers, "Add an arm for the rest").contains("    _ => todo()\n"));
     // A message names three of them, and all are added.
-    let days = "pub type Day = A | B | C | D | E\n\npub fn next(day: Day) -> Day {\n  ^match day {}\n}\n";
+    let days =
+        "pub type Day = A | B | C | D | E\n\npub fn next(day: Day) -> Day {\n  ^match day {}\n}\n";
     assert_eq!(
         fixed(days, "Add the missing arms")
             .matches("todo()")
@@ -166,6 +167,59 @@ fn a_misspelled_field_is_corrected() {
     assert!(fixed(&read, title).contains("{ user.name }"));
     let made = format!("{user}pub fn ada() -> User {{ ^User {{ nam: \"Ada\" }} }}\n");
     assert!(fixed(&made, title).contains("User { name: \"Ada\" }"));
+}
+
+// [PKG-24], [MOD-24], [MOD-32], [TYP-40]
+#[test]
+fn a_name_that_is_not_there_becomes_the_right_one() {
+    for (text, title, wanted) in [
+        (
+            "pub fn f() -> i32 {\n  let count = 1\n  let _ = count\n  ^coutn\n}\n",
+            "Change it to `count`",
+            "  count\n}",
+        ),
+        (
+            "pub fn f(a: ^Strng) -> String { a }\n",
+            "Change it to `String`",
+            "a: String",
+        ),
+        (
+            "pub fn f(a: Array[i32]) -> Array[i32] { a.^drop(1) }\n",
+            "Change it to `skip`",
+            "{ a.skip(1) }",
+        ),
+        (
+            "pub fn f(a: Array[i32]) -> bool { a.is_empty() }\n",
+            "Change it to `Bool`",
+            "-> Bool {",
+        ),
+        (
+            "pub type A = One | Two\n\npub type B = One | Three\n\npub fn f() -> Unit { let _ = ^One }\n",
+            "Change it to `B.One`",
+            "let _ = B.One",
+        ),
+        (
+            "pub effect Log {\n  fn write(text: String) -> Unit\n}\n\npub fn f() -> Unit does Log { Log.^wrte(\"a\") }\n",
+            "Change it to `write`",
+            "{ Log.write(\"a\") }",
+        ),
+    ] {
+        let text = text.replace("-> bool", "-> ^bool");
+        let main = fixed(&text, title);
+        assert!(main.contains(wanted), "{main}");
+    }
+}
+
+// [PKG-24], [MOD-10]
+#[test]
+fn a_private_name_becomes_one_of_the_package() {
+    let main = "import user\n\npub fn f() -> i32 { user.^age() }\n";
+    let user = "/// How old.\nfn age() -> i32 { 1 }\n";
+    let world = World::new(&[member("shop", &[], &[("main", main), ("user", user)])]);
+    let changed = chosen(&world, "Write `pub(pkg)` before `age` where it is declared");
+    changed.is_right();
+    let wanted = "/// How old.\npub(pkg) fn age() -> i32 { 1 }\n";
+    assert_eq!(changed.module("shop", "user"), wanted);
 }
 
 // [PKG-24], [ARC-21]

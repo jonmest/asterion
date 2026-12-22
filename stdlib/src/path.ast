@@ -14,6 +14,7 @@ pub fn join(folder: String, path: String) -> String {
 }
 
 /// The path without its last name: `Some("a")` for `a/b`, and `None` for `a` and `/`.
+/// also: dirname, directory
 pub fn parent(path: String) -> Option[String] {
   let path = without_end(path)
   let names = path.split("/")
@@ -28,10 +29,12 @@ pub fn parent(path: String) -> Option[String] {
 }
 
 /// The last name of the path: `b.txt` for `a/b.txt`, and `""` for `/`.
+/// also: basename, file_name, filename
 pub fn name(path: String) -> String { without_end(path).split("/").last().unwrap_or("") }
 
 /// What comes after the last `.` of the name: `Some("gz")` for `a.tar.gz`. `None` for a name without
 /// one, and for one that only begins or ends with it, such as `.profile`.
+/// also: extname, ext
 pub fn extension(path: String) -> Option[String] {
   match name(path).split(".") {
     [_] | ["", _] => None
@@ -41,6 +44,7 @@ pub fn extension(path: String) -> Option[String] {
 
 /// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
 /// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.
+/// also: clean
 pub fn normalize(path: String) -> String {
   let names = names_of(path).join("/")
   if path.starts_with("/") {
@@ -55,6 +59,7 @@ pub fn normalize(path: String) -> String {
 /// The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one of them starts
 /// at the root, or if `folder` goes up further than `path`, so that the way has a name that the
 /// text does not say.
+/// also: relative_to
 pub fn relative(path: String, folder: String) -> Option[String] {
   if path.starts_with("/") != folder.starts_with("/") { return None }
   let to = names_of(path)

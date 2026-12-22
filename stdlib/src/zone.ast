@@ -12,6 +12,7 @@ extern "intrinsic" {
 }
 
 /// A time zone that the database has.
+/// also: TimeZone, Timezone, ZoneId
 pub opaque type Zone = String
   deriving (Eq, Ord, Encode, Decode(named))
 

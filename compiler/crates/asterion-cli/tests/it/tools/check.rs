@@ -91,6 +91,21 @@ fn a_problem_of_a_package_that_others_use_is_shown_once() {
         1
     );
     assert!(outcome.errors.ends_with("\n1 warning in 2 files\n"));
+
+    let prices = folder.join("prices/src/all.ast");
+    folder::write(&prices, "pub fn price() -> i32 { true }\n");
+    for command in ["test", "build", "audit"] {
+        let outcome = commands::asterion(&[command], &folder);
+        assert_eq!(outcome.code, Some(1), "{command}");
+        let count = outcome.errors.matches("error[TYP-15]").count();
+        assert_eq!(count, 1, "{command}: {}", outcome.errors);
+        let said = "shop: this uses a package with the errors above\n";
+        assert!(
+            outcome.errors.contains(said),
+            "{command}: {}",
+            outcome.errors
+        );
+    }
 }
 
 // [CMD-01]

@@ -1,6 +1,7 @@
 /// The time of the system, and moments as text and as dates in UTC.
 
 /// A moment: the milliseconds since the start of 1970 in UTC.
+/// also: Instant, Timestamp
 pub opaque type Time = i64
   deriving (Eq, Ord)
 
@@ -12,6 +13,7 @@ pub opaque type Duration = i64
 pub effect Clock {
   /// The moment of the call. The clock of the system can be set, so a later call can give an
   /// earlier time.
+  /// also: utc_now
   fn now() -> Time
   /// The nanoseconds since some moment of this run, for measuring: it never goes back, and only the
   /// difference of two calls means something.
@@ -65,6 +67,7 @@ pub fn at[T, E](time: Time, body: fn() -> T does (Clock, E)) -> T does E {
 }
 
 /// The milliseconds from the start of 1970 in UTC to a moment.
+/// also: to_unix_millis, epoch_millis, timestamp
 pub fn unix_millis(time: local Time) -> i64 {
   let Time(millis) = time
   millis
@@ -129,12 +132,14 @@ impl Display for DurationError {
 }
 
 /// The length of time in milliseconds.
+/// also: as_millis, total_millis
 pub fn to_millis(duration: local Duration) -> i64 {
   let Duration(count) = duration
   count
 }
 
 /// The length of time in whole seconds. What is left of the last one is dropped.
+/// also: as_seconds, total_seconds
 pub fn to_seconds(duration: local Duration) -> i64 { duration.to_millis() / 1000 }
 
 /// The two largest units of the length that are not zero, such as `1m 30s`.
@@ -227,6 +232,7 @@ pub fn times(duration: local Duration, count: i64) -> Duration {
 
 /// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
 /// `None` instead.
+/// also: add
 pub fn plus(time: local Time, duration: local Duration) -> Time {
   Time(time.unix_millis() + duration.to_millis())
 }
@@ -241,6 +247,7 @@ pub fn checked_plus(time: local Time, duration: local Duration) -> Option[Time] 
 
 /// The moment that is `duration` earlier. Panics if the result is not a `Time`; `checked_minus`
 /// gives `None` instead.
+/// also: subtract, sub
 pub fn minus(time: local Time, duration: local Duration) -> Time {
   Time(time.unix_millis() - duration.to_millis())
 }
@@ -254,6 +261,7 @@ pub fn checked_minus(time: local Time, duration: local Duration) -> Option[Time]
 }
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
+/// also: elapsed, duration_since
 pub fn since(later: local Time, earlier: local Time) -> Duration {
   Duration((later.unix_millis() - earlier.unix_millis()).max(0))
 }

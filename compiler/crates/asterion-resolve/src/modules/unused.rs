@@ -86,7 +86,7 @@ fn is_trait_in_use(
     };
     (program.trees)(file).items.iter().any(|item| {
         let whole = program.text(item.id.name);
-        item.kind == ItemKind::TraitFunction
+        matches!(item.kind, ItemKind::TraitFunction { .. })
             && item.visibility != Visibility::Private
             && whole.starts_with(&start)
             && whole
