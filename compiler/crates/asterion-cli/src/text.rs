@@ -1,12 +1,12 @@
 //! Source files as text, and messages about them.
 
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal, StderrLock, StdoutLock, Write};
 use std::path::{Path, PathBuf};
 
 use clap::ArgMatches;
 
 use asterion_diag::{Diagnostic, Diagnostics, Location, Report};
-use asterion_render::{Color, Sources};
+use asterion_render::{Color, Sources, visible};
 use asterion_span::{FileId, SourceFiles, Span, TextRange, TextSize};
 use asterion_spec::SpecRule;
 
@@ -63,6 +63,43 @@ pub(crate) fn show_all<'a>(
         shown.push('\n');
     }
     err.write_all(shown.as_bytes())
+}
+
+/// The standard error, for messages.
+pub(crate) fn errors() -> Shown<StderrLock<'static>> {
+    Shown(io::stderr().lock())
+}
+
+/// The standard output, for what a command says.
+pub(crate) fn output() -> Shown<StdoutLock<'static>> {
+    Shown(io::stdout().lock())
+}
+
+/// Where the text of `asterion` goes. Names, paths, and what Git says can come from a stranger, so
+/// what would change the terminal is written as code (ARC-22), except for the colors of messages.
+pub(crate) struct Shown<W>(W);
+
+impl<W: Write> Write for Shown<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let text = String::from_utf8_lossy(bytes);
+        let mut rest = &*text;
+        while !rest.is_empty() {
+            let color = asterion_render::starts_with_color(rest).unwrap_or(0);
+            let (color, after) = rest.split_at(color);
+            self.0.write_all(color.as_bytes())?;
+            // Up to the next color. An `ESC` that starts none is the first character here.
+            let next = after.match_indices('\u{1b}').map(|(at, _)| at);
+            let next = next.filter(|at| *at > 0).min().unwrap_or(after.len());
+            let (plain, after) = after.split_at(next);
+            self.0.write_all(visible(plain).as_bytes())?;
+            rest = after;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
 }
 
 /// `text` as one word of a command for a shell: in quotes if it has more than letters, digits, and
@@ -127,7 +164,25 @@ fn not_utf8(file: FileId, offset: usize) -> Report {
 
 #[cfg(test)]
 mod tests {
-    use super::shell_word;
+    use std::io::Write as _;
+
+    use super::{Shown, shell_word};
+
+    // [ARC-22]
+    #[test]
+    fn only_the_colors_of_messages_reach_the_terminal() {
+        let shown = |text: &str| {
+            let mut written = Vec::new();
+            write!(Shown(&mut written), "{text}").unwrap();
+            String::from_utf8(written).unwrap()
+        };
+        let message = "\u{1b}[1;31merror\u{1b}[0m: å\n";
+        assert_eq!(shown(message), message);
+        assert_eq!(
+            shown("\u{1b}]0;x\u{7}\u{1b}[2J\u{1b}[1;34m\u{1b}\u{9b}"),
+            "\\u{1b}]0;x\\u{7}\\u{1b}[2J\u{1b}[1;34m\\u{1b}\\u{9b}"
+        );
+    }
 
     // [PKG-31]
     #[test]

@@ -76,7 +76,9 @@ impl Eq for Field {
 
 /// As the field stands in a log for a person: `order=7`.
 impl Debug for Field {
-  fn debug(self) -> String { "${self.name}=${readable_value(value(self))}" }
+  fn debug(self) -> String {
+    "${readable_value(Text(self.name))}=${readable_value(value(self))}"
+  }
 }
 
 /// Writes an entry with the level `Debug`. It is not named `debug`, which is the function of the trait
@@ -243,8 +245,8 @@ fn json_line(time: Time, entry: Entry) -> String {
 }
 
 fn readable_line(time: Time, entry: Entry) -> String {
-  let message = if has_control(entry.message) {
-    json.encode_text(entry.message)
+  let message = if entry.message.chars().any(changes_terminal) {
+    with_codes(json.encode_text(entry.message))
   } else {
     entry.message
   }
@@ -256,8 +258,25 @@ fn readable_line(time: Time, entry: Entry) -> String {
 fn readable_value(value: Json) -> String {
   match value {
     Text(text) if !text.is_empty() && text.chars().all(is_plain) => text
-    _ => value.to_text()
+    _ => with_codes(value.to_text())
   }
+}
+
+/// JSON with a code for each character that changes the terminal, which JSON itself asks for only
+/// below U+0020. Outside of its texts, JSON has none of them.
+fn with_codes(json: String) -> String {
+  if !json.chars().any(changes_terminal) { return json }
+  let shown = json.chars().map(fn(character) {
+    if changes_terminal(character) { code(character.code()) } else { "${character}" }
+  })
+  shown.join("")
+}
+
+/// The code of a character below U+10000 in JSON.
+fn code(number: u32) -> String {
+  let digits = "0123456789abcdef".chars()
+  let digit = fn(place: u32) digits.get((number / place % 16).to_usize()).unwrap_or('0')
+  "\\u${digit(4096)}${digit(256)}${digit(16)}${digit(1)}"
 }
 
 /// Whether a character can stand in a value without quotes.
@@ -265,10 +284,15 @@ fn is_plain(character: Char) -> Bool {
   character > ' ' && character != '"' && character != '=' && character.code() < 127
 }
 
-/// Whether text has characters that could end the line or change what a terminal shows.
-fn has_control(text: String) -> Bool {
-  text.chars().any(fn(character) {
-    let code = character.code()
-    code < 32 || code >= 127 && code < 160
-  })
+/// Whether a character does something to a terminal instead of standing in its line: ends it, starts
+/// a command, or turns the direction of text. The compiler has the same list for its messages.
+fn changes_terminal(character: Char) -> Bool {
+  let code = character.code()
+  code < 32
+    || code >= 127 && code < 160
+    || code == 1564
+    || code == 8206
+    || code == 8207
+    || code >= 8232 && code <= 8238
+    || code >= 8294 && code <= 8297
 }

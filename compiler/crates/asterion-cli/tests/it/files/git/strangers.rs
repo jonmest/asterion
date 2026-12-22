@@ -193,3 +193,47 @@ fn accepting_an_api_replaces_a_link_and_not_what_it_leads_to() {
     assert_eq!(fs::read_to_string(home.join("new")).unwrap(), accepted);
     assert!(!folder.join("api.lock").is_symlink());
 }
+
+// [ARC-22], [PKG-10]
+#[test]
+fn messages_show_what_would_change_the_terminal_as_code() {
+    let folder = folder::empty("strangers_terminal");
+    let main = "fn main() -> Unit { \u{1b}[2J \u{9b}31m \u{202e} }\n";
+    let name = folder.join("src/a\u{9b}\u{1b}]0;x.ast");
+    folder::write(&name, main);
+    let said = fails(&["build"], &folder);
+    assert!(said.contains("src/a\\u{9b}\\u{1b}]0;x.ast"), "{said}");
+    assert!(said.contains("\\u{1b}[2J \\u{9b}31m \\u{202e}"), "{said}");
+    let is_bad = |character| character != '\n' && asterion_render::changes_terminal(character);
+    assert!(!said.contains(is_bad), "{said:?}");
+    // Not only messages about code have names in them.
+    let said = fails(&["build"], &folder.join("no\u{9b}\u{1b}[8m"));
+    assert!(!said.contains(is_bad), "{said:?}");
+}
+
+// [ARC-22], [PRG-33]
+#[test]
+fn messages_and_logs_have_the_same_list_of_what_changes_the_terminal() {
+    let folder = folder::empty("strangers_list");
+    let characters = || (0..0x2100).filter_map(char::from_u32);
+    let text: String = characters().flat_map(char::escape_unicode).collect();
+    let main = format!(
+        "fn main() -> Unit does Console {{\n  for character in \"{text}\".chars() {{\n    \
+         let shown = log.field(\"a\", \"${{character}}\").debug()\n    \
+         if !shown.contains(\"${{character}}\") {{ print_line(\"${{character.code()}}\") }}\n  \
+         }}\n}}\n"
+    );
+    folder::write(
+        &folder.join("src/main.ast"),
+        &format!("import std/log\n\n{main}"),
+    );
+    let output = program::asterion(&["run", folder.to_str().unwrap()]);
+    let said = String::from_utf8(output.stderr).unwrap();
+    assert!(output.status.success(), "{said}");
+    let listed = characters().filter(|character| asterion_render::changes_terminal(*character));
+    let expected: Vec<_> = listed
+        .map(|character| u32::from(character).to_string())
+        .collect();
+    let printed = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(printed.lines().collect::<Vec<_>>(), expected);
+}
