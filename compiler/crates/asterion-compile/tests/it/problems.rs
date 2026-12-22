@@ -176,13 +176,9 @@ fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
 
 // [PRG-33]
 #[test]
-fn a_secret_in_a_log_a_text_or_json_does_not_compile() {
-    let imports = "import std/log with Log\nimport std/secret with Secret\n";
+fn a_secret_in_a_text_or_json_does_not_compile() {
+    let imports = "import std/secret with Secret\n";
     for (code, message) in [
-        (
-            "fn f(key: Secret[String]) -> Unit does Log { log.info(\"a\", [log.field(\"k\", key)]) }",
-            "`Secret[String]` does not implement `Encode`",
-        ),
         (
             "fn f(key: Secret[String]) -> String { \"${key}\" }",
             "`Secret[String]` does not implement `Display`",
@@ -196,6 +192,26 @@ fn a_secret_in_a_log_a_text_or_json_does_not_compile() {
         assert!(problems.contains(message), "{code}\n{problems}");
         assert!(problems.contains("secret.reveal()"), "{code}\n{problems}");
     }
+}
+
+// [PRG-33]
+#[test]
+fn a_type_without_debug_in_a_log_gets_told_what_to_write() {
+    let imports = "import std/log with Log\n";
+    let log = "fn f(a: A) -> Unit does Log { log.info(\"a\", [log.field(\"a\", a)]) }";
+    let compilation = program::compile(&format!("{imports}type A = {{ b: i32 }}\n{log}"));
+    let problems = program::problems(&compilation).join("\n");
+    assert!(
+        problems.contains("`A` does not implement `Debug`"),
+        "{problems}"
+    );
+    let labels: Vec<_> = compilation
+        .diagnostics
+        .iter()
+        .flat_map(|diagnostic| diagnostic.report().labels())
+        .map(|label| label.message.as_str())
+        .collect();
+    assert_eq!(labels, ["add `deriving (Debug)` to this type"]);
 }
 
 // [EFF-07]

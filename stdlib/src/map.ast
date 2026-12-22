@@ -3,6 +3,8 @@
 /// The entries are kept in a balanced tree, so finding, adding, and removing a key take
 /// logarithmic time. Going through a map visits its entries in the order of the keys.
 
+import std/debug
+
 extern "intrinsic" {
   fn array_from_list[T](items: local List[T]) -> Array[T] does ()
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
@@ -934,6 +936,20 @@ impl[K: Eq, V: Eq] Eq for Map[K, V] {
 /// The code that makes the map, such as `Map.from_array([(1, "a")])` (TYP-61).
 impl[K: Debug, V: Debug] Debug for Map[K, V] {
   fn debug(self) -> String { "Map.from_array(${Debug.debug(self.to_array())})" }
+
+  /// An object, also if the keys are no texts.
+  fn debug_parts(self) -> debug.DebugParts {
+    Object(
+      self.to_array().map(fn(entry) {
+        let (key, value) = entry
+        let name = match Debug.debug_parts(key) {
+          Text(name) => name
+          Null | Boolean(_) | Number(_) | List(_) | Object(_) => Debug.debug(key)
+        }
+        (name, Debug.debug_parts(value))
+      }),
+    )
+  }
 }
 
 /// The state is the position of the next entry in the sorted array of entries.

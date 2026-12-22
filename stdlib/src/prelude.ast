@@ -2,6 +2,7 @@
 /// functions `print` and `print_line` of `std/console`.
 
 import std/console with Console, print, print_line
+import std/debug
 import std/list with List
 import std/map with Map
 import std/set with Set
@@ -11,7 +12,7 @@ import std/testing with differences
 pub type Option[T] =
   | Some(T)
   | None
-  deriving (Eq, Debug)
+  deriving (Eq)
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -91,6 +92,9 @@ pub trait Display {
 /// the value.
 pub trait Debug {
   fn debug(local self) -> String
+
+  /// The same value as data, for the JSON of a log (`std/log`).
+  fn debug_parts(local self) -> debug.DebugParts { Text(self.debug()) }
 }
 
 /// Types that `for` can go through.
@@ -232,21 +236,66 @@ impl Display for Char { fn display(self) -> String { "${self}" } }
 impl Display for String { fn display(self) -> String { "${self}" } }
 impl Display for Never { fn display(self) -> String { match self {} } }
 
-impl Debug for i8 { fn debug(self) -> String { "${self}" } }
-impl Debug for i16 { fn debug(self) -> String { "${self}" } }
-impl Debug for i32 { fn debug(self) -> String { "${self}" } }
-impl Debug for i64 { fn debug(self) -> String { "${self}" } }
-impl Debug for u8 { fn debug(self) -> String { "${self}" } }
-impl Debug for u16 { fn debug(self) -> String { "${self}" } }
-impl Debug for u32 { fn debug(self) -> String { "${self}" } }
-impl Debug for u64 { fn debug(self) -> String { "${self}" } }
-impl Debug for usize { fn debug(self) -> String { "${self}" } }
-impl Debug for f32 { fn debug(self) -> String { "${self}" } }
-impl Debug for f64 { fn debug(self) -> String { "${self}" } }
-impl Debug for Bool { fn debug(self) -> String { "${self}" } }
-impl Debug for Char { fn debug(self) -> String { quote_character(self) } }
-impl Debug for String { fn debug(self) -> String { quote(self) } }
-impl Debug for Unit { fn debug(self) -> String { "()" } }
+impl Debug for i8 {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+}
+impl Debug for i16 {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+}
+impl Debug for i32 {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+}
+impl Debug for i64 {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { debug.of_whole(self.round_to_f64(), "${self}") }
+}
+impl Debug for u8 {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+}
+impl Debug for u16 {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+}
+impl Debug for u32 {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+}
+impl Debug for u64 {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { debug.of_whole(self.round_to_f64(), "${self}") }
+}
+impl Debug for usize {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+}
+impl Debug for f32 {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { debug.of_float(self.to_f64()) }
+}
+impl Debug for f64 {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { debug.of_float(self) }
+}
+impl Debug for Bool {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> debug.DebugParts { Boolean(self) }
+}
+impl Debug for Char {
+  fn debug(self) -> String { quote_character(self) }
+  fn debug_parts(self) -> debug.DebugParts { Text("${self}") }
+}
+impl Debug for String {
+  fn debug(self) -> String { quote(self) }
+  fn debug_parts(self) -> debug.DebugParts { Text("${self}") }
+}
+impl Debug for Unit {
+  fn debug(self) -> String { "()" }
+  fn debug_parts(self) -> debug.DebugParts { Null }
+}
 impl Debug for Never { fn debug(self) -> String { match self {} } }
 
 /// `false` comes before `true`.
@@ -646,6 +695,26 @@ impl[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord] Ord for (A, B, C, D, E, F) 
   }
 }
 
+/// As `deriving` writes it, but the value of `Some` stands for itself in a log.
+impl[T: Debug] Debug for Option[T] {
+  fn debug(self) -> String {
+    match self {
+      Some(value) => "Some(${Debug.debug(value)})"
+      None => "None"
+    }
+  }
+
+  fn debug_parts(self) -> debug.DebugParts {
+    match self {
+      Some(value) => match Debug.debug_parts(value) {
+        Null => Object([("some", Null)])
+        parts => parts
+      }
+      None => Null
+    }
+  }
+}
+
 impl[T: Debug] Debug for List[T] {
   fn debug(self) -> String {
     match self {
@@ -653,6 +722,8 @@ impl[T: Debug] Debug for List[T] {
       [first, ..rest] => debug_rest("[${Debug.debug(first)}", rest)
     }
   }
+
+  fn debug_parts(self) -> debug.DebugParts { Debug.debug_parts(self.to_array()) }
 }
 
 fn debug_rest[T: Debug](before: local String, list: local List[T]) -> String {
@@ -664,15 +735,24 @@ fn debug_rest[T: Debug](before: local String, list: local List[T]) -> String {
 
 impl[T: Debug] Debug for Array[T] {
   fn debug(self) -> String { Debug.debug(self.to_list()) }
+  fn debug_parts(self) -> debug.DebugParts { List(self.map(fn(item) Debug.debug_parts(item))) }
 }
 
 impl[A: Debug, B: Debug] Debug for (A, B) {
   fn debug(self) -> String { "(${Debug.debug(self.0)}, ${Debug.debug(self.1)})" }
+
+  fn debug_parts(self) -> debug.DebugParts {
+    List([Debug.debug_parts(self.0), Debug.debug_parts(self.1)])
+  }
 }
 
 impl[A: Debug, B: Debug, C: Debug] Debug for (A, B, C) {
   fn debug(self) -> String {
     "(${Debug.debug(self.0)}, ${Debug.debug(self.1)}, ${Debug.debug(self.2)})"
+  }
+
+  fn debug_parts(self) -> debug.DebugParts {
+    List([Debug.debug_parts(self.0), Debug.debug_parts(self.1), Debug.debug_parts(self.2)])
   }
 }
 
@@ -680,17 +760,47 @@ impl[A: Debug, B: Debug, C: Debug, D: Debug] Debug for (A, B, C, D) {
   fn debug(self) -> String {
     "(${Debug.debug(self.0)}, ${Debug.debug(self.1)}, ${Debug.debug(self.2)}, ${Debug.debug(self.3)})"
   }
+
+  fn debug_parts(self) -> debug.DebugParts {
+    List([
+      Debug.debug_parts(self.0),
+      Debug.debug_parts(self.1),
+      Debug.debug_parts(self.2),
+      Debug.debug_parts(self.3),
+    ])
+  }
 }
 
 impl[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug] Debug for (A, B, C, D, E) {
   fn debug(self) -> String {
     "(${Debug.debug(self.0)}, ${Debug.debug(self.1)}, ${Debug.debug(self.2)}, ${Debug.debug(self.3)}, ${Debug.debug(self.4)})"
   }
+
+  fn debug_parts(self) -> debug.DebugParts {
+    List([
+      Debug.debug_parts(self.0),
+      Debug.debug_parts(self.1),
+      Debug.debug_parts(self.2),
+      Debug.debug_parts(self.3),
+      Debug.debug_parts(self.4),
+    ])
+  }
 }
 
 impl[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug] Debug for (A, B, C, D, E, F) {
   fn debug(self) -> String {
     "(${Debug.debug(self.0)}, ${Debug.debug(self.1)}, ${Debug.debug(self.2)}, ${Debug.debug(self.3)}, ${Debug.debug(self.4)}, ${Debug.debug(self.5)})"
+  }
+
+  fn debug_parts(self) -> debug.DebugParts {
+    List([
+      Debug.debug_parts(self.0),
+      Debug.debug_parts(self.1),
+      Debug.debug_parts(self.2),
+      Debug.debug_parts(self.3),
+      Debug.debug_parts(self.4),
+      Debug.debug_parts(self.5),
+    ])
   }
 }
 

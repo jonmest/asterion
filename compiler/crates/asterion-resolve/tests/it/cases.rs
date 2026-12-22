@@ -21,6 +21,11 @@ fn report(cases: &'static str) -> String {
     report
 }
 
+/// What derived code needs of `std/debug`.
+const DEBUG: &str = "\
+pub type DebugParts = | Text(String) | List(Array[DebugParts]) | Object(Array[(String, DebugParts)])
+";
+
 /// What derived code needs of `std/json`.
 const JSON: &str = "
 pub type Json = | Null
@@ -119,7 +124,7 @@ fn example_programs() {
     let decimal = "pub type Decimal = | Zero\npub fn zero() -> Decimal { Zero }";
     let program = format!(
         "//! file: shop_api\n{api}//! file: domain/order\n{order}//! file: std/decimal\n{decimal}\n\
-         //! file: std/json\n{JSON}//! file: std/remote\n{REMOTE}"
+         //! file: std/debug\n{DEBUG}//! file: std/json\n{JSON}//! file: std/remote\n{REMOTE}"
     );
     let problems = Project::new(&program).problems();
     assert!(problems.is_empty(), "{}", problems.join("\n"));

@@ -702,7 +702,7 @@ error: shop.toml: prot: there is no setting `prot`: did you mean `port`?
 settings: `token` is missing: set `SHOP_TOKEN` or give `--token`
 ```
 
-A `Secret` cannot be written into a text, a log, or JSON. `config.token.reveal()` gives the value where it is needed.
+A `Secret` cannot be written into a text or into JSON, and a log shows `***` in its place. `config.token.reveal()` gives the value where it is needed.
 
 ### Dates and Time Zones
 A `Duration` is a length of time, a `Time` a moment, and a `Date` a day in a calendar:
