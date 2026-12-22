@@ -16,6 +16,8 @@ pub enum BuiltIn {
     Quote,
     /// The same for a character, which is in single quotes.
     QuoteCharacter,
+    /// Writes a line to the standard error, for `echo` (PRG-77).
+    WriteNote,
     /// A value of `Json` of `std/json` as text without spaces, written into one buffer (TYP-26).
     JsonText,
     /// Whether the database of time zones has a name (PRG-58).
@@ -194,6 +196,7 @@ impl BuiltIn {
         let mut all = [
             Self::Quote,
             Self::QuoteCharacter,
+            Self::WriteNote,
             Self::JsonText,
             Self::ZoneIsKnown,
             Self::ZoneOffset,
@@ -250,6 +253,7 @@ impl BuiltIn {
         match self {
             Self::Quote => "quote".to_owned(),
             Self::QuoteCharacter => "quote_character".to_owned(),
+            Self::WriteNote => "write_note".to_owned(),
             Self::JsonText => "json_text".to_owned(),
             Self::ZoneIsKnown => "zone_is_known".to_owned(),
             Self::ZoneOffset => "zone_offset".to_owned(),

@@ -3,6 +3,7 @@
 
 use asterion_diag::{Edit, Hint, Location, Report};
 use asterion_span::{FileId, NodeId, Symbol};
+use asterion_spec::SpecRule;
 
 use crate::modules::item_tree::{Import, ImportedName, Item, ItemKind, Visibility};
 use crate::modules::names::{Primitive, Program};
@@ -389,4 +390,34 @@ impl Missing<'_> {
         }
         import.written(path, symbols)
     }
+}
+
+/// The report about two imports of one module, with the one line that says the same.
+pub(crate) fn imported_twice(program: &Program<'_>, same: &[&Import], place: Location) -> Report {
+    let path = same.first().map_or("", |import| &import.path);
+    let binding = same.first().and_then(|import| import.binding);
+    let binding = binding.map_or(String::new(), |name| program.text(name));
+    let alias = if path.rsplit('/').next() == Some(&binding) {
+        String::new()
+    } else {
+        format!(" as {binding}")
+    };
+    let mut names: Vec<String> = Vec::new();
+    let all = same.iter().flat_map(|import| &import.names);
+    for imported in all {
+        let name = program.text(imported.name);
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let with = if names.is_empty() {
+        String::new()
+    } else {
+        format!(" with {}", names.join(", "))
+    };
+    let message = format!("`{path}` is imported twice");
+    let note = format!(
+        "write one line, which gives the name `{binding}` as well: `import {path}{alias}{with}`"
+    );
+    Report::new(SpecRule::MOD_08, place, message).note(note)
 }

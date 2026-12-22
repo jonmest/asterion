@@ -2,7 +2,7 @@
 
 use std::fmt::{self, Display, Write};
 
-use asterion_diag::{Diagnostic, Location, Severity};
+use asterion_diag::{Diagnostic, Label, Location, Severity};
 use asterion_span::{LineColumn, Span};
 
 use crate::Sources;
@@ -87,13 +87,17 @@ pub fn to_terminal(
     let title = color.paint(severity_color, format!("{}{rule}", diagnostic.severity()));
     writeln!(out, "{title}: {}", visible(report.message()))?;
 
+    // What a label says about the place of the problem itself stands beside its mark.
+    let is_main = |label: &&Label| label.location == report.location();
+    let own = report.labels().iter().find(is_main);
     let mut places = vec![Place {
         location: report.location(),
-        message: "",
+        message: own.map_or("", |label| &label.message),
         symbol: '^',
         color: severity_color,
     }];
-    places.extend(report.labels().iter().map(|label| Place {
+    let labels = report.labels().iter().filter(|label| !is_main(label));
+    places.extend(labels.map(|label| Place {
         location: label.location,
         message: &label.message,
         symbol: '-',

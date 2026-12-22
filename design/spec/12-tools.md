@@ -17,7 +17,7 @@ Commands for everyday work. Those that make, build, and publish packages are in 
   - The lines that count are those where a statement starts, the value of a block, an arm of a `match`, a side of an `if`, or the body of a function, a closure, a loop, or a clause of a handler. A line is reached if one of these on it was. The code of tests does not count, and neither does that of other packages.
   - The same is written into `dist/lcov.info`, in the format of lcov, which editors and services read.
   - Without `--coverage`, the program has no code for it. The tests of a page run as JavaScript and have no coverage, which the command says.
-- **[CMD-04]** **Trying a few lines:** `asterion run -` runs what the standard input has: a file, or lines that no `main` is around. Lines are imports and other declarations, and then statements, which are the body of `main`. The effects of this `main` are the ones that its code has, and are not written.
+- **[CMD-04]** **Trying a few lines:** `asterion run -` runs what the standard input has: a file, or lines that no `main` is around. Lines are imports and other declarations, and then statements, which are the body of a `main` that leaves out its effects (`[PRG-78]`).
   ```text
   $ asterion run - <<'END'
   import std/files

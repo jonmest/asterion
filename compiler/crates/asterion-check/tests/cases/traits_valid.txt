@@ -114,16 +114,16 @@ let second: i32 = Some(2).show()
 trait Shape { fn unit() -> Self; fn area(self) -> i32; fn count() -> i32 { 1 } }
 type Square = { side: i32 }
 type Number = i32
-fn count() -> Bool { true }
+fn count() -> Option[Square] { None }
 impl Shape for Square {
   fn unit() -> Self { Self { side: i32.unit() } }
-  fn area(self) -> i32 { Self.unit().side + Self.sides() }
+  fn area(self) -> i32 { Self.unit().side + sides() }
 }
 fn sides() -> i32 { 4 }
 impl Shape for i32 { fn unit() -> Self { 1 }; fn area(self) -> i32 { Self.count() } }
 impl Shape for (i32, i32) { fn unit() -> Self { (1, 1) }; fn area(self) -> i32 { Self.unit().area() } }
 impl[T: Shape] Shape for Option[T] { fn unit() -> Self { Some(T.unit()) }; fn area(self) -> i32 { 1 } }
-fn one() -> (Bool, i32, i32) { (Square.count(), Number.unit(), Square.area(Square.unit())) }
+fn one() -> (Option[Square], i32, i32) { (Square.count(), Number.unit(), Square.area(Square.unit())) }
 fn two() -> i32 { let x: Option[Square] = Option.unit(); let unit: fn() -> Square = Square.unit; x.area() + unit().side }
 ----
 trait Show {
@@ -173,3 +173,9 @@ impl Area for i32 { fn area(self) -> i32 { self } }
 //! file: main
 import shapes
 fn one(x: i32) -> i32 { x.area() + shapes.Area.area(x) }
+----
+trait Shape { fn count() -> i32 { 1 } }
+type Square = { side: i32 }
+fn count() -> Bool { true }
+impl Shape for Square {}
+fn one() -> i32 { Square.count() }

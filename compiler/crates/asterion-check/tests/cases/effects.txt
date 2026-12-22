@@ -33,3 +33,37 @@ fn b() -> i32 does Fail { 1 }
 fn c() -> i32 does Fail[i32, i32] { 1 }
 type Job[E] = { run: fn() -> Unit does E }
 fn d(job: Job[Fail[i32]]) -> Unit {}
+----
+fn again[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E {
+  match try body() { Ok(value) => value, Err(_) => body() }
+}
+fn a() -> i32 { again { 4 } }
+fn b() -> i32 does Fail[String] { again { Fail.raise("no") } }
+----
+effect Log { fn write(text: String) -> Unit }
+fn a() -> Unit does Log {
+  let fine = fn(text: String) -> Unit { Log.write(text) }
+  let none = fn(text: String) -> Unit does () { Log.write(text) }
+  fine("a")
+  none("b")
+}
+----
+effect Log { fn write(text: String) -> Unit }
+effect Store { fn load() -> i32 }
+fn each[T, E](items: Array[T], act: fn(T) -> Unit does E) -> Unit does E { for item in items { act(item) } }
+fn inner() -> Unit { each([1], fn(n) { let m = n + 1; Log.write("${m}") }) }
+fn named() -> Unit { each(["a"], Log.write) }
+fn with_name() -> Unit {
+  let act = fn(n: i32) { Log.write("${n}") }
+  each([1], act)
+  act(2)
+}
+fn twice() -> Unit { Log.write("a"); Log.write("b") }
+fn failures() -> i32 { i32.parse("1") + i32.parse("2") }
+fn several() -> Unit does Store {
+  let _ = Store.load()
+  each([1], fn(_) each([2], fn(n) { Log.write("${n}") }))
+  let _ = i32.parse("2")
+}
+fn caught() -> Unit { each([1], fn(_) { let _ = try i32.parse("1"); Log.write("a") }) }
+test "not here" { each([1], fn(n) Log.write("${n}")) }

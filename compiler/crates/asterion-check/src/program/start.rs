@@ -1,7 +1,7 @@
 //! The function that a program starts with.
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{FunctionSignature, ItemKind, Primitive, Signature, SignatureKind};
+use asterion_resolve::{FunctionSignature, ItemKind, MAIN, Primitive, Signature, SignatureKind};
 use asterion_span::{ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
 
@@ -15,16 +15,48 @@ use crate::types::ty::{Ty, TyId, Types};
 use crate::types::unify::Unifier;
 use crate::types::written::{Source, Written};
 
-/// The module that a program starts in, and the name of the function in it (PRG-01).
-const MAIN: &str = "main";
-
 /// The function that the program starts with. `None` if the program is a library.
 #[must_use]
 pub fn main_function(context: &Context<'_>) -> Option<ItemId> {
     let program = context.program();
+    // The module and the function in it have the same name (PRG-01).
     let file = program.modules.find(MAIN)?;
     let item = (program.trees)(file).named(program.symbols.intern(MAIN))?;
     (item.kind == ItemKind::Function).then_some(item.id)
+}
+
+/// The effects of a function as its code was found to have them.
+fn effects_of(checked: &Checked) -> &[TyId] {
+    match checked.row.map(|row| checked.types.get(row)) {
+        Some(Ty::Row(row)) => &row.effects,
+        _ => &[],
+    }
+}
+
+/// The system effects that `main` has, by its signature or by its code (PRG-03, PRG-78).
+#[must_use]
+pub fn system_effects_of_main(
+    signature: &Signature,
+    checked: Option<&Checked>,
+    context: &Context<'_>,
+) -> Vec<ItemId> {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return Vec::new();
+    };
+    let written = function.effects.effects.iter().map(|effect| effect.effect);
+    let checked = checked.filter(|_| function.finds_effects);
+    let found = checked.into_iter().flat_map(|checked| {
+        let effects = effects_of(checked).iter();
+        effects.filter_map(|effect| {
+            let Ty::Effect(item, _) = checked.types.get(*effect) else {
+                return None;
+            };
+            Some(*item)
+        })
+    });
+    let all = written.chain(found);
+    all.filter(|effect| context.is_system_effect(*effect))
+        .collect()
 }
 
 /// The failures that can leave `main`.
@@ -37,7 +69,7 @@ pub struct Failures {
 }
 
 /// Checks that the program can start with `main`, which nobody calls (PRG-02, PRG-03). `checked` is
-/// what was found out about its code.
+/// what is known about its code, which says what it does if its signature does not (PRG-78).
 #[must_use]
 pub fn check_main(
     main: ItemId,
@@ -64,7 +96,7 @@ pub fn check_main(
         main,
         signature,
         function,
-        found: checked.filter(|_| context.program().modules.leaves_out_effects(main.file)),
+        checked: checked.filter(|_| function.finds_effects),
     };
     let failures = start.check_types(&mut diagnostics);
     (failures, diagnostics)
@@ -118,14 +150,15 @@ struct Start<'program, 'context> {
     main: ItemId,
     signature: &'context Signature,
     function: &'context FunctionSignature,
-    /// What the checker found out about its code, if its effects are not written.
-    found: Option<&'context Checked>,
+    /// Its code, if only that says what it does.
+    checked: Option<&'context Checked>,
 }
 
 impl Start<'_, '_> {
     /// Checks the result and the effects.
     fn check_types(&self, diagnostics: &mut Diagnostics) -> Failures {
-        let mut unifier = Unifier::default();
+        let types = self.checked.map(|checked| checked.types.clone());
+        let mut unifier = Unifier::with(types.unwrap_or_default());
         let types = &mut unifier.types;
         let source = Source::new(self.signature, &[]);
         let result = Written::silent(*self.context, self.main, types, |written| {
@@ -147,15 +180,7 @@ impl Start<'_, '_> {
             let message = format!("`main` returns `Unit`, and not `{name}`");
             diagnostics.error(Report::new(SpecRule::PRG_02, self.place(node), message));
         }
-        let mut all = Vec::new();
-        if let Some(found) = self.found {
-            unifier.types.clone_from(&found.types);
-            let row = found.row.map(|row| found.types.get(row));
-            for effect in row.into_iter().flat_map(Ty::parts) {
-                let place = self.context.name_of(self.main);
-                all.extend(self.leaves(&mut unifier, effect, place, diagnostics));
-            }
-        }
+        let mut all = self.failures_of_code(&mut unifier);
         for written in &self.function.effects.effects {
             let types = &mut unifier.types;
             let effect = Written::silent(*self.context, self.main, types, |all| {
@@ -169,6 +194,21 @@ impl Start<'_, '_> {
             diagnostics.error(Report::new(SpecRule::ARC_20, place, search::TOO_LARGE));
             Failures::default()
         })
+    }
+
+    /// The failures that the code of a `main` without `does` has. Those that cannot end the program
+    /// were reported where they are.
+    fn failures_of_code(&self, unifier: &mut Unifier) -> Vec<Failure> {
+        let Some(checked) = self.checked else {
+            return Vec::new();
+        };
+        let mut hidden = Diagnostics::default();
+        let place = self.context.name_of(self.main);
+        let effects = effects_of(checked);
+        let failures = effects
+            .iter()
+            .filter_map(|effect| self.leaves(unifier, *effect, place, &mut hidden));
+        failures.collect()
     }
 
     /// How an effect leaves `main` if it is a failure. Reports effects that `main` cannot have.

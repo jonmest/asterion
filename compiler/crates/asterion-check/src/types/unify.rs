@@ -14,7 +14,7 @@ pub type VariableId = ArenaIndex<Variable>;
 /// What is known about a type that is still to be found out.
 #[derive(Debug, Clone, Copy)]
 pub struct Variable {
-    kind: VariableKind,
+    pub(super) kind: VariableKind,
     pub(super) binding: Option<TyId>,
     pub(super) origin: Origin,
     pub(super) node: NodeId,
@@ -50,9 +50,9 @@ pub(crate) enum Origin {
     Effects,
     /// The type parameter `name` of `of`, where `of` is used.
     Generic { name: Symbol, of: Symbol },
-    /// A type parameter that only names the type of an effect of a function parameter. It is
-    /// `Never` if the function that is passed does not have that effect (EFF-09).
-    OnlyInEffects { name: Symbol, of: Symbol },
+    /// A type parameter that names the type of an effect of a function parameter. It is `Never`
+    /// if the function that is passed does not have that effect (EFF-09, TYP-41).
+    OfEffect { name: Symbol, of: Symbol },
 }
 
 /// A variable whose type was never found out.
@@ -236,8 +236,10 @@ impl Unifier {
         match pair {
             (Ty::Variable(variable), Ty::Variable(other)) => {
                 let kinds = (self.variables[variable].kind, self.variables[other].kind);
-                // The stricter one stays.
-                if matches!(kinds, (VariableKind::Any, _) | (_, VariableKind::Float)) {
+                // One that is `Never` if nothing decides it stays, and otherwise the stricter one.
+                let stays = kinds == (VariableKind::Any, VariableKind::Any)
+                    && self.variables[variable].origin.is_never_by_default();
+                if !stays && matches!(kinds, (VariableKind::Any, _) | (_, VariableKind::Float)) {
                     self.bind(variable, right);
                 } else {
                     self.bind(other, left);
@@ -349,66 +351,6 @@ impl Unifier {
             return Err(Mismatch::TooLarge);
         }
         Ok(())
-    }
-
-    /// Gives a number its usual type if nothing else has decided it (LEX-13).
-    pub(crate) fn use_number_default(&mut self, id: TyId) -> TyId {
-        let resolved = self.resolve(id);
-        let Ty::Variable(variable) = *self.types.get(resolved) else {
-            return resolved;
-        };
-        let primitive = match self.variables[variable].kind {
-            VariableKind::Integer => Primitive::I32,
-            VariableKind::Float => Primitive::F64,
-            VariableKind::Any | VariableKind::Row => return resolved,
-        };
-        let default = self.types.primitive(primitive);
-        self.bind(variable, default);
-        default
-    }
-
-    /// Gives numbers their usual types (LEX-13). This comes before the other defaults, because the
-    /// type of a number can say what the effects of a function are (TYP-34).
-    pub(crate) fn use_number_defaults(&mut self) {
-        let unknown: Vec<_> = self.unknown().collect();
-        for Unknown { id, .. } in unknown {
-            let default = match self.variables[id].kind {
-                VariableKind::Integer => self.types.primitive(Primitive::I32),
-                VariableKind::Float => self.types.primitive(Primitive::F64),
-                VariableKind::Row | VariableKind::Any => continue,
-            };
-            self.bind(id, default);
-        }
-    }
-
-    /// Gives numbers their usual types (LEX-13), holes the type `Never`, because code never gets
-    /// past them, and functions no more effects than they were found to have. A type that only an
-    /// effect that is not there names is `Never` too, because no value of it is made (EFF-09).
-    pub(crate) fn use_defaults(&mut self) {
-        let unknown: Vec<_> = self.unknown().collect();
-        for Unknown { id, origin, .. } in unknown {
-            let default = match self.variables[id].kind {
-                VariableKind::Integer => self.types.primitive(Primitive::I32),
-                VariableKind::Float => self.types.primitive(Primitive::F64),
-                VariableKind::Row => self.types.pure(),
-                VariableKind::Any if origin.is_never_by_default() => {
-                    self.types.primitive(Primitive::Never)
-                }
-                VariableKind::Any => continue,
-            };
-            self.bind(id, default);
-        }
-    }
-
-    /// Forgets variables that were only needed to compare something, so that nobody asks for them.
-    pub(crate) fn discard(&mut self, variables: &[TyId]) {
-        let unit = self.types.primitive(Primitive::Unit);
-        for variable in variables {
-            if let Ty::Variable(variable) = *self.get(*variable) {
-                // This stays when an attempt around it is undone.
-                self.variables[variable].binding = Some(unit);
-            }
-        }
     }
 
     /// The variables in a type that do not stand for anything yet.

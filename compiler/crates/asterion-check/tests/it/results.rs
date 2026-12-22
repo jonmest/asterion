@@ -267,7 +267,8 @@ proptest! {
         let mut broken = program.to_owned();
         broken.replace_range(positions[start]..positions[end], replacement);
         let files = |text: &str| text.matches("//! file: ").count();
-        if broken.contains("//! file: \n") || files(&broken) != files(program) {
+        let has_path = |file: &str| file.contains('\n') && !file.starts_with('\n');
+        if !broken.split("//! file: ").skip(1).all(has_path) || files(&broken) != files(program) {
             return Ok(());
         }
         let project = Project::new(&broken);

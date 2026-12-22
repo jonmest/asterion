@@ -6,7 +6,7 @@
 import std/async with Async
 import std/clock with Duration
 import std/files with Files
-import std/http with HttpError, HttpParts, HttpServer, Request, Response, Route
+import std/http with HttpError, HttpParts, Request, Response, Route
 import std/http/events
 import std/http/route
 
@@ -48,7 +48,7 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
   })
 }
 
-fn main() -> Unit does Files, HttpParts, HttpServer, Async, Fail[HttpError] {
+fn main() {
   let routes: Array[Route[(Counter, Async, Files, HttpParts)]] = small().concat([
     route.get("/events", ticks),
     route.files("/files", "examples/web_server/public"),

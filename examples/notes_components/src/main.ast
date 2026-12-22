@@ -10,10 +10,7 @@
 ///
 /// `asterion test examples/notes_components` runs the tests, which need no browser and no network.
 
-import std/async with Async
-import std/foreign with IO
-import std/http with Http
 import app
 import ui/screen
 
-fn main() -> Unit does IO, Http, Async { screen.run(app.app()) }
+fn main() { screen.run(app.app()) }

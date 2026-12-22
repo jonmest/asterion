@@ -15,20 +15,11 @@
 import board_api with Change
 import std/async with Async, Publisher
 import std/clock with Clock
-import std/console with Console, StandardError
+import std/console with Console
 import std/crypto
-import std/env with Env, EnvError
-import std/files with FileError, Files
-import std/http with
-  Http,
-  HttpError,
-  HttpParts,
-  HttpServer,
-  HttpSetup,
-  Request,
-  Response,
-  Route,
-  TlsKeys
+import std/env with Env
+import std/files with Files
+import std/http with Http, HttpError, HttpParts, Request, Response, Route, TlsKeys
 import std/http/route
 import std/json
 import std/log with Log
@@ -61,9 +52,7 @@ fn answer(folder: String, request: Request) -> Response does App, Fail[HttpError
 effect App =
   Store, Log, Clock, Random, Files, Http, HttpParts, Async, OAuth, Session[Unit], Provider
 
-fn main() -> Unit
-  does Env, Console, StandardError, Clock, Random, Files, Http, HttpParts, HttpServer, HttpSetup,
-    Async, Fail[EnvError], Fail[FileError], Fail[HttpError] {
+fn main() {
   with log.to_standard_error(Info, ByTerminal)
   let address = Env.var("BOARD_ADDRESS")
   let folder = Env.var("BOARD_FILES")

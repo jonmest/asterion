@@ -7,10 +7,10 @@ use std::process::ExitCode;
 
 use asterion_compile::Library;
 
-use crate::build;
 use crate::build::app::{self, App, Running, Start};
 use crate::build::dev::events::Outcome;
 use crate::build::dev::proxy::Api;
+use crate::build::{self, Aim};
 use crate::packages::search::targets;
 use crate::tools::watch::{Directly, Watched};
 
@@ -64,7 +64,7 @@ impl Service {
         let mut made = None;
         let app = &self.app;
         self.part.outcome = shown(err, |err| {
-            made = app::service(app, None, library, err)?;
+            made = app::service(app, None, library, Aim::Working, err)?;
             Ok(made.is_some())
         })?;
         let Some(program) = made else {
@@ -191,7 +191,7 @@ fn built(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<Out
             )?;
             return Ok(false);
         }
-        Ok(build::run(path, library, err)? == ExitCode::SUCCESS)
+        Ok(build::run(path, library, Aim::Working, err)? == ExitCode::SUCCESS)
     })
 }
 

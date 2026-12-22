@@ -36,6 +36,13 @@ pub struct Import {
     pub node: NodeId,
 }
 
+impl Import {
+    /// Whether another import is of the same module and gives it the same name.
+    pub(crate) fn is_same_module(&self, other: &Self) -> bool {
+        self.path == other.path && self.binding == other.binding
+    }
+}
+
 /// A name in the braces of an import.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImportedName {

@@ -6,11 +6,10 @@
 /// then gives `hello Ada`. Everything but `main` is the same as without TLS, as in
 /// `examples/web_server`, so the test needs no certificate.
 
-import std/async with Async
 import std/console with Console
 import std/env with Env
 import std/files with Files
-import std/http with HttpError, HttpParts, HttpServer, HttpSetup, Route, TlsKeys
+import std/http with HttpParts, Route, TlsKeys
 import std/http/around
 import std/http/route
 
@@ -37,8 +36,7 @@ pub fn key_paths(arguments: Array[String]) -> TlsKeys {
   }
 }
 
-fn main() -> Unit
-  does Env, Console, HttpServer, HttpSetup, Files, HttpParts, Async, Fail[HttpError] {
+fn main() {
   let settings = http.settings().with_keys(key_paths(Env.args()))
   Console.print_line("the HTTPS server listens at https://127.0.0.1:8443")
   http.serve_with("127.0.0.1:8443", settings, routes())

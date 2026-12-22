@@ -210,16 +210,41 @@ impl Builder<'_> {
             self.error_import(import, binding, report, tree);
             return;
         };
-        let definition = Definition::Module(file);
-        self.add(binding, definition, at(import.node), SpecRule::MOD_08);
+        self.add_imported(import, binding, file, tree);
+    }
+
+    /// Adds the names of an import of the module in `file`.
+    fn add_imported(&mut self, import: &Import, binding: Symbol, file: FileId, tree: &ItemTree) {
+        let at = |node| Location::node(tree.imports_id, node);
+        let same = tree
+            .imports
+            .iter()
+            .filter(|other| other.is_same_module(import));
+        let same: Vec<&Import> = same.collect();
+        let is_first = same.first().is_none_or(|first| first.node == import.node);
+        if is_first {
+            let module = Definition::Module(file);
+            self.add(binding, module, at(import.node), SpecRule::MOD_08);
+        } else if let [first, second, ..] = same[..]
+            && second.node == import.node
+        {
+            let report = elsewhere::imported_twice(&self.program, &same, at(import.node));
+            self.diagnostics
+                .error(report.label(at(first.node), "the first one"));
+        }
         for imported in &import.names {
+            let earlier = same.iter().take_while(|other| other.node != import.node);
+            let mut earlier = earlier.flat_map(|other| &other.names);
+            if earlier.any(|other| other.name == imported.name) {
+                continue;
+            }
             let place = at(imported.node);
             let module = Module {
                 path: &import.path,
                 file,
             };
             let definition = match self.importable(module, imported.name, place) {
-                Ok(item) => self::definition(&item),
+                Ok(item) => definition(&item),
                 Err(report) => Definition::Error(self.diagnostics.error(*report)),
             };
             self.add(imported.name, definition, place, SpecRule::MOD_08);

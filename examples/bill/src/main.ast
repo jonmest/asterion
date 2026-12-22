@@ -42,7 +42,7 @@ fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does Console, E {
   }
 }
 
-fn main() -> Unit does Console, Fail[Mistake] {
+fn main() {
   let each = asking { share() }
   print_line("Each one pays ${each}.")
 }

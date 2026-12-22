@@ -197,8 +197,8 @@ Decision [0021](../design/decisions/0021-functions-that-wait-in-javascript.md) s
 
 The system effects that wait, such as `Http`, `HttpServer`, `Net`, and `Async.sleep`, are handlers in `runtime.js` as well.
 An operation of theirs is a generator that gives the runtime a **promise** of the platform, such as the one that `fetch` returns. The scheduler of the runtime runs other tasks meanwhile, and continues the task when the promise is done. Cancelling the task stops what the promise waits for.
-The last line of a program builds the handlers from the effects that `main` names, and uses `$.startWaiting` instead of `$.start` when `main` waits.
-`Http`, `HttpServer`, and `Net` always get the handlers that wait. `Files` and reading from `Console` get them only when `main` also names `Async`; otherwise they use functions of the platform that block until they are done.
+The last line of a program builds the handlers from the effects of `main`, and uses `$.startWaiting` instead of `$.start` when `main` waits.
+`Http`, `HttpServer`, and `Net` always get the handlers that wait. `Files` and reading from `Console` get them only when `main` also has `Async`; otherwise they use functions of the platform that block until they are done.
 The work under these handlers, such as HTTP itself, is the platform's: decision [0020](../design/decisions/0020-borrowed-code-under-the-library.md) says why.
 
 A foreign function whose row has `Async` returns a promise in JavaScript, and becomes a generator in the same way (`[FFI-12]`). It hands its promise to the scheduler, which runs other tasks until the promise is settled, and then checks its value as any result of foreign code. So a page can wake the task that waits for the next click:

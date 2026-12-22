@@ -35,7 +35,6 @@ fn c() -> Unit {
 }
 fn d() -> i32 { run { let f = fn() { return 1 }; let _ = f() }; 2 }
 => main:3 error[EXP-50] `return 2`: `return` cannot leave the block after a call; its last expression is its value
-=> main:3 error[TYP-15] `2`: this should be `Unit`, but is `i32` (this is the value of the block after the call)
 => main:8 error[EXP-50] `break`: `break` cannot leave the block after a call
 => main:13 error[EXP-50] `continue`: `continue` cannot leave the block after a call
 
@@ -53,7 +52,7 @@ fn a() -> Unit { run { Log.write("a") } }
 fn b() -> Unit { logged { Log.write("b") } }
 fn c() -> Unit { quietly { Log.write("c") } }
 => main:11 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the block after the call should not (handle the effect with `handle`, or do it before, as in `let value = ...`, and use the value here)
-=> main:12 error[EFF-06] `logged { Log.write("b") }`: `logged` can use the effect `Log`, but the type of `b` does not say so (write `does Log` after the type of the result)
+=> main:12 error[EFF-06] `Log.write("b")`: `write` can use the effect `Log`, but the type of `b` does not say so (write `does Log` after the type of the result) [line 12: this call passes it on]
 
 fn keep(body: kept fn() -> Unit) -> fn() -> Unit { body }
 fn borrow(body: fn() -> Unit) -> Unit { body() }

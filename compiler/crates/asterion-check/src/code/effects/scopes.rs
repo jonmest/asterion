@@ -3,14 +3,14 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{Expr, ExprId, SignatureKind};
+use asterion_resolve::{Expr, ExprId};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::effects::operations::Handled;
+use crate::code::effects::sources::InClosure;
 use crate::found::TypeAt;
-use crate::traits::functions;
 use crate::types::rows::{Inclusion, Unclear, UsedParameter, Waiting, When};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Mismatch, VariableKind};
@@ -18,7 +18,12 @@ use crate::types::unify::{Mismatch, VariableKind};
 /// What happens to the effects of some code.
 pub(crate) enum Scope {
     /// They have to be among the effects of a function.
-    Function { row: TyId, limit: Limit },
+    Function {
+        row: TyId,
+        limit: Limit,
+        /// The closure whose code it is, if it is one.
+        closure: Option<ExprId>,
+    },
     /// `try` or `handle` catches some, and the others go on.
     Handler {
         performed: Vec<Performed>,
@@ -34,6 +39,8 @@ pub(crate) enum Scope {
 pub(crate) enum Limit {
     /// The signature of the function lists them.
     Signature,
+    /// `main` leaves them out, and has those that its code has (PRG-78).
+    Main,
     /// The code around a closure, or the closure itself, says which ones it can have.
     Closure,
     /// The same for a block after a call (EXP-50).
@@ -61,6 +68,8 @@ pub(crate) struct Performed {
     /// The effect that it belongs to, if it is an operation.
     pub(crate) operation: Option<ItemId>,
     pub(crate) node: NodeId,
+    /// The call, if it is one.
+    pub(crate) call: Option<ExprId>,
 }
 
 /// Effects that have to be among others.
@@ -146,7 +155,22 @@ impl Checker<'_, '_> {
         limit: Limit,
         check: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        self.scopes.push(Scope::Function { row, limit });
+        self.in_code_of(None, row, limit, check)
+    }
+
+    /// The same for the code of a closure.
+    pub(crate) fn in_code_of<T>(
+        &mut self,
+        closure: Option<ExprId>,
+        row: TyId,
+        limit: Limit,
+        check: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        self.scopes.push(Scope::Function {
+            row,
+            limit,
+            closure,
+        });
         let result = check(self);
         self.scopes.pop();
         result
@@ -168,6 +192,7 @@ impl Checker<'_, '_> {
                 name,
                 operation: self.called_effect(id),
                 node,
+                call: Some(id),
             });
         }
     }
@@ -191,7 +216,20 @@ impl Checker<'_, '_> {
         }
         match self.scopes.last_mut() {
             Some(Scope::Handler { performed, .. }) => performed.push(new),
-            Some(Scope::Function { row, limit }) => {
+            Some(Scope::Function {
+                row,
+                limit,
+                closure,
+            }) => {
+                if *limit == Limit::Main {
+                    self.found.of_main.push(new.clone());
+                }
+                if let Some(closure) = *closure {
+                    self.found.in_closures.push(InClosure {
+                        closure,
+                        performed: new.clone(),
+                    });
+                }
                 let need = Need {
                     to: *row,
                     limit: *limit,
@@ -224,6 +262,7 @@ impl Checker<'_, '_> {
                     name: None,
                     operation: None,
                     node,
+                    call: None,
                 },
                 to,
                 limit: Limit::Value,
@@ -326,126 +365,6 @@ impl Checker<'_, '_> {
             // An error fits every type.
             let _is_possible = self.unifier.unify(ty, error);
         }
-    }
-
-    pub(crate) fn report_missing_effect(&mut self, effect: TyId, need: &Need) {
-        let text = self.writer().text(effect);
-        let can = self.can(effect, need.performed.name);
-        let handle = if self.error_of(effect).is_some() {
-            "catch the failure with `try`"
-        } else {
-            "handle the effect with `handle`"
-        };
-        let (rule, but, advice) = match need.limit {
-            Limit::Signature => {
-                let function = self.text(self.item.name);
-                let has_none = self.unifier.effects(need.to).known.is_empty();
-                let add = if let Some(advice) = self.advice_in_implementation(effect, handle) {
-                    advice
-                } else if has_none {
-                    format!("write `does {text}` after the type of the result")
-                } else {
-                    format!("add `{text}` to the effects of `{function}`")
-                };
-                let but = format!("the type of `{function}` does not say so");
-                (SpecRule::EFF_06, but, add)
-            }
-            Limit::Closure => (
-                SpecRule::EFF_06,
-                "this closure should not".to_owned(),
-                self.advice_for_closure(effect, handle),
-            ),
-            Limit::BlockAfterCall => (
-                SpecRule::EFF_06,
-                "the block after the call should not".to_owned(),
-                self.advice_for_closure(effect, handle),
-            ),
-            Limit::With => (
-                SpecRule::EFF_06,
-                "the code after `with` should not".to_owned(),
-                handle.to_owned(),
-            ),
-            Limit::Value => (
-                SpecRule::EFF_09,
-                "it should not here".to_owned(),
-                format!("{handle}, in a closure"),
-            ),
-            Limit::Constant => (
-                SpecRule::EFF_06,
-                "a value outside of functions cannot".to_owned(),
-                self.advice_for_constant(handle, &text),
-            ),
-            Limit::Guard => (
-                SpecRule::EXP_14,
-                "the condition of an arm should not".to_owned(),
-                handle.to_owned(),
-            ),
-            Limit::Test => (
-                SpecRule::MOD_23,
-                "this test does not handle it".to_owned(),
-                self.advice_for_test(effect).unwrap_or(handle).to_owned(),
-            ),
-        };
-        let place = self.place(need.performed.node);
-        let report = Report::new(rule, place, format!("{can}, but {but}")).note(advice);
-        self.report(self.with_tag_advice(report, need.performed.node));
-    }
-
-    /// What the library has for a test that uses an effect of the system.
-    fn advice_for_test(&self, effect: TyId) -> Option<&'static str> {
-        if let Ty::Effect(item, _) = self.unifier.get(effect) {
-            self.context.for_tests(*item)
-        } else {
-            None
-        }
-    }
-
-    /// What a closure may not do can often be done once, before it.
-    fn advice_for_closure(&self, effect: TyId, handle: &str) -> String {
-        if self.error_of(effect).is_some() {
-            return handle.to_owned();
-        }
-        format!("{handle}, or do it before, as in `let value = ...`, and use the value here")
-    }
-
-    /// What helps when a top-level `let` has an effect: a function without parameters can have it
-    /// (PRG-04).
-    fn advice_for_constant(&self, handle: &str, effect: &str) -> String {
-        let name = self.text(self.item.name);
-        let ty = self.results.first().map(|want| self.writer().text(want.ty));
-        let ty = ty.unwrap_or_default();
-        format!(
-            "{handle}, or make `{name}` a function without parameters: \
-             `fn {name}() -> {ty} does {effect}`"
-        )
-    }
-
-    /// What helps when a function of an implementation has an effect that the function of the trait
-    /// does not allow: writing it in the implementation alone is a mistake too (EFF-09). `None`
-    /// if this is no such function, or if the trait allows the effect.
-    fn advice_in_implementation(&self, effect: TyId, handle: &str) -> Option<String> {
-        let wanted = functions::trait_function(self.item, self.signature, &self.context)?;
-        let signature = (self.context.signatures)(wanted)?;
-        let SignatureKind::Function(function) = &signature.kind else {
-            return None;
-        };
-        let name = self.text(wanted.name);
-        if let Ty::Effect(item, _) = self.unifier.get(effect) {
-            let mut allowed = function.effects.effects.iter();
-            if allowed.any(|allowed| allowed.effect == *item) {
-                return None;
-            }
-            let advice = format!(
-                "{handle}, or first allow it in the trait, in `{name}`: a function of an \
-                 implementation can have only the effects that the trait allows"
-            );
-            return Some(advice);
-        }
-        let text = self.writer().text(effect);
-        Some(format!(
-            "a function of an implementation can have only the effects that the trait allows, and \
-             `{name}` does not allow `{text}`"
-        ))
     }
 
     /// What code can do, as the start of a message.

@@ -11,6 +11,7 @@ use asterion_resolve::{
 use asterion_span::ItemId;
 
 use crate::project::Project;
+use crate::project::checking::FindChecked;
 use crate::surface::shapes;
 
 /// What a dependency of a program can do.
@@ -440,13 +441,21 @@ fn add_row_effects(
 
 /// The system effects in the row of `main`, sorted. They are everything that the program can do to
 /// the outside world (PRG-03).
-pub(crate) fn of_main(project: &Project<'_>, context: &Context<'_>, main: ItemId) -> Vec<String> {
-    let mut effects = BTreeSet::new();
-    let signature = (context.signatures)(main);
-    if let Some(SignatureKind::Function(function)) = signature.map(|signature| &signature.kind) {
-        add_row_effects(project, context, &function.effects, &mut effects);
-    }
-    effects.into_iter().collect()
+pub(crate) fn of_main(
+    project: &Project<'_>,
+    context: &Context<'_>,
+    checked: &FindChecked<'_>,
+    main: ItemId,
+) -> Vec<String> {
+    let Some(signature) = (context.signatures)(main) else {
+        return Vec::new();
+    };
+    let found = asterion_check::system_effects_of_main(signature, checked(main), context);
+    let names: BTreeSet<String> = found
+        .iter()
+        .map(|effect| project.text(effect.name))
+        .collect();
+    names.into_iter().collect()
 }
 
 /// What the packages of a program can do.

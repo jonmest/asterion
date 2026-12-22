@@ -129,9 +129,10 @@ pub(crate) fn origin(
     parameter: ParamId,
     name: Symbol,
     of: Symbol,
+    context: &Context<'_>,
 ) -> Origin {
-    if is_only_in_effects(signature, parameter) {
-        Origin::OnlyInEffects { name, of }
+    if is_only_in_effects(signature, parameter) || is_failure(signature, parameter, context) {
+        Origin::OfEffect { name, of }
     } else {
         Origin::Generic { name, of }
     }
@@ -139,9 +140,9 @@ pub(crate) fn origin(
 
 impl Origin {
     /// Whether a variable with this origin is `Never` if nothing decides its type: a hole, because
-    /// code never gets past it, and a type that only an absent effect names (EFF-09).
+    /// code never gets past it, and a type of an effect that is absent (EFF-09, TYP-41).
     pub(crate) fn is_never_by_default(self) -> bool {
-        matches!(self, Self::Hole | Self::OnlyInEffects { .. })
+        matches!(self, Self::Hole | Self::OfEffect { .. })
     }
 }
 
@@ -167,6 +168,39 @@ fn is_only_in_effects(signature: &Signature, parameter: ParamId) -> bool {
         matches!(used, TypeRef::Param(used) | TypeRef::Associated(used, _) if *used == parameter)
     });
     in_effects > 0 && uses.count() == in_effects
+}
+
+/// Whether a parameter of a function is a function that can fail with the type parameter, as
+/// `body` in `fn ask[T, X](body: fn() -> T does Fail[X]) -> Result[T, Problem[X]]`. If nothing
+/// decides what `X` is, `body` does not fail, so there is never a value of it (TYP-41).
+fn is_failure(signature: &Signature, parameter: ParamId, context: &Context<'_>) -> bool {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return false;
+    };
+    let types = function.parameters.iter().map(|written| written.ty);
+    let mut types = types.map(|ty| without_modes(signature, ty));
+    types.any(|ty| {
+        let TypeRef::Function(passed) = ty else {
+            return false;
+        };
+        let mut failures = passed.effects.effects.iter();
+        let mut failures = failures
+            .by_ref()
+            .filter(|effect| context.fail() == Some(effect.effect));
+        failures.any(|failure| {
+            let mut types = failure.arguments.iter();
+            types.any(|ty| signature.types[*ty].content == TypeRef::Param(parameter))
+        })
+    })
+}
+
+/// The type after `local` or `kept`.
+fn without_modes(signature: &Signature, ty: TypeId) -> &TypeRef {
+    let mut content = &signature.types[ty].content;
+    while let TypeRef::WithModes(_, inner) = content {
+        content = &signature.types[*inner].content;
+    }
+    content
 }
 
 /// Counts where `parameter` is a type argument of an effect inside `ty`.

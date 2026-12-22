@@ -1,5 +1,7 @@
 //! Records, their fields, and the elements of tuples (section 6 of the expressions chapter).
 
+use std::mem;
+
 use asterion_diag::{Difference, Item, List, Part, Report, Side};
 use asterion_resolve::{Constructor, Expr, ExprId, FieldValue, TypeDefinition};
 use asterion_span::{NodeId, Symbol};
@@ -12,7 +14,7 @@ use crate::code::constructors::{Content, TypedField};
 use crate::types::headline;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
-use crate::types::unify::VariableKind;
+use crate::types::unify::{Comparison, VariableKind};
 
 /// How many fields a message lists at most.
 const MANY: usize = 8;
@@ -242,7 +244,16 @@ impl Checker<'_, '_> {
         match self.record_of(ty, self.node(base)) {
             Ok(record) => {
                 let owner = self.text(record.name);
-                for field in self.set_fields(&record.fields, values) {
+                let before = mem::take(&mut self.diagnostics);
+                let unknown = self.set_fields(&record.fields, values);
+                let own = mem::replace(&mut self.diagnostics, before);
+                if own.has_errors()
+                    && let Some(error) = self.other_type_of_record(base, ty, &record, values)
+                {
+                    return error;
+                }
+                self.diagnostics.append(own);
+                for field in unknown {
                     self.unknown_field(&owner, field.name, &record.fields, field.node);
                 }
                 ty
@@ -252,6 +263,69 @@ impl Checker<'_, '_> {
                 error
             }
         }
+    }
+
+    /// Reports a field after `with` whose value would give the record other type arguments, as
+    /// `{ order with state: Paid }` for an `Order[Draft]`: `with` keeps the type (EXP-23).
+    fn other_type_of_record(
+        &mut self,
+        base: ExprId,
+        ty: TyId,
+        record: &Record,
+        values: &[FieldValue],
+    ) -> Option<TyId> {
+        let Ty::Named(item, _) = *self.unifier.get(ty) else {
+            return None;
+        };
+        let node = self.node(base);
+        let any = self.created(item, None, node).ty;
+        let open = self.unifier.variables_in(any);
+        let fields = self.record_of(any, node).ok()?.fields;
+        let fits_another = values.iter().find(|value| {
+            let same = |fields: &[TypedField]| {
+                let field = fields.iter().find(|field| field.name == value.name);
+                field.map(|field| field.ty)
+            };
+            let (Some(own), Some(any)) = (same(&record.fields), same(&fields)) else {
+                return false;
+            };
+            let Some(found) = self.found.type_of(value.value) else {
+                return false;
+            };
+            self.unifier.compare(found, own) == Comparison::Different
+                && self.unifier.compare(found, any) != Comparison::Different
+        });
+        self.unifier.discard(&open);
+        let changed = *fits_another?;
+        let found = self.found.type_of(changed.value)?;
+        let writer = self.writer();
+        let (whole, found) = (writer.text(ty), writer.text(found));
+        let field = self.text(changed.name);
+        let message = format!(
+            "`with` gives a record of the same type, `{whole}`, in which `{field}` cannot be `{found}`"
+        );
+        let base = self.name_text(base);
+        let fields = record.fields.iter().map(|field| {
+            let name = self.text(field.name);
+            if values.iter().any(|value| value.name == field.name) {
+                format!("{name}: ...")
+            } else {
+                format!("{name}: {base}.{name}")
+            }
+        });
+        let fields: Vec<_> = fields.collect();
+        let advice = format!(
+            "create the record with all its fields, which can have another type: `{} {{ {} }}`",
+            self.text(record.name),
+            fields.join(", ")
+        );
+        let report = Report::new(
+            SpecRule::EXP_23,
+            self.place(self.node(changed.value)),
+            message,
+        );
+        let error = self.report(report.note(advice));
+        Some(self.poison(error))
     }
 
     pub(crate) fn field(&mut self, value: ExprId, name: Symbol, node: NodeId) -> TyId {
