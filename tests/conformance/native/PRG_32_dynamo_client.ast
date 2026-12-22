@@ -64,6 +64,7 @@ fn against[T](
       time = time + 1
       resume(Time.from_unix_millis(time))
     }
+    Clock.elapsed_nanos() => resume(0)
     Random.bytes(count) => resume("0".repeat(count).to_bytes())
     return value => (value, asked)
   }

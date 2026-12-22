@@ -12,13 +12,14 @@ type Order = { item: String, count: i32 }
   deriving (Encode)
 
 /// The lines that `body` writes to a standard error that is a terminal or not. Each look at the
-/// clock is a second after the last one.
+/// clock is a second after the last one, and each measurement a millisecond and a half.
 fn lines[E](
   is_terminal: Bool,
   body: fn() -> Unit does (StandardError, Clock, E),
 ) -> Array[String] does E {
   let mut written: Array[String] = []
   let mut seconds: i64 = 0
+  let mut nanos: i64 = 0
   handle body() {
     StandardError.print_line(line) => {
       written = written.push(line)
@@ -30,6 +31,10 @@ fn lines[E](
       let time = Time.from_unix_millis(1766000000000 + seconds * 1000)
       seconds = seconds + 1
       resume(time)
+    }
+    Clock.elapsed_nanos() => {
+      nanos = nanos + 1500900
+      resume(nanos)
     }
   }
   written
@@ -176,7 +181,7 @@ test "a request has one entry with what was asked and answered, and its ID is in
         log.field("method", "GET"),
         log.field("path", "/orders/7"),
         log.field("status", 404),
-        log.field("millis", 1000),
+        log.field("millis", 1.5),
       ],
     },
   ]

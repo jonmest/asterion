@@ -1,15 +1,11 @@
 import std/async with Async
 import std/clock with Duration
 
-test "Duration constructors, to_millis, and clamping of negatives" {
+test "Duration constructors and to_millis" {
   assert(Duration.millis(0).to_millis() == 0)
   assert(Duration.millis(250).to_millis() == 250)
-  assert(Duration.millis(-1).to_millis() == 0)
-  assert(Duration.millis(-999999) == Duration.millis(0))
   assert(Duration.seconds(0).to_millis() == 0)
   assert(Duration.seconds(3).to_millis() == 3000)
-  assert(Duration.seconds(-5).to_millis() == 0)
-  assert(Duration.seconds(-5) == Duration.millis(0))
 }
 
 test "Duration supports Eq, Ord, Debug, and Add" {

@@ -84,9 +84,10 @@ test "tasks measure together" {
 fn timed[T, E](body: fn() -> T does (Clock, E)) -> T does E {
   let mut looks: i64 = 0
   handle body() {
-    Clock.now() => {
+    Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => {
       looks = looks + 1
-      resume(Time.from_unix_millis(looks * 250))
+      resume(looks * 250000000)
     }
   }
 }

@@ -22,6 +22,7 @@ fn asking[T](answers: Array[String], body: fn() -> T does (AwsKeys, Async)) -> (
   let source = Source.Container { url: "http://role", token: None }
   handle aws.with_keys(source, body) {
     Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => resume(0)
     Http.open(_) => {
       asked = asked + 1
       match answers.get(asked - 1) {
@@ -130,6 +131,7 @@ test "a region cannot lead a request to another host" {
         Http.read(_, _) => resume(Ok([]))
         Http.close(_) => resume(())
         Clock.now() => resume(Time.from_unix_millis(0))
+        Clock.elapsed_nanos() => resume(0)
         Random.bytes(count) => resume("0".repeat(count).to_bytes())
       }
     }

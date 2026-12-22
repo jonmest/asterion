@@ -884,6 +884,20 @@ fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
     );
 }
 
+// [PRG-58], [EXP-29]
+#[test]
+fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
+    assert_snapshot!(problems_with_advice(
+        "import std/date with Date\n\
+         fn good() -> Date { date\"2028-02-29\" }\n\
+         fn missing() -> Date { date\"2027-02-29\" }\n\
+         fn other() -> Date { date\"31.12.2027\" }\n\
+         fn made(year: i32) -> Date { date\"${year}-01-01\" }\n\
+         fn read() -> Date { Date.parse(\"2027-01-31\") }\n\
+         fn from_outside(text: String) -> Date { Date.parse(text) }\n"
+    ));
+}
+
 // [MOD-23]
 #[test]
 fn an_effect_in_a_test_names_what_the_library_has_for_it() {

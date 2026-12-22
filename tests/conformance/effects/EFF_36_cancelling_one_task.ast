@@ -1,0 +1,118 @@
+/// `task.cancel()` stops one task, and the others of its scope go on.
+
+import std/async with Async, Channel, Task
+import std/clock with Duration
+import std/testing with assert_panics
+
+effect Log {
+  fn write(text: String) -> Unit
+}
+
+fn logged[T](body: fn() -> T does (Log, Async)) -> (T, Array[String]) {
+  let mut lines: Array[String] = []
+  let result = async.simulate {
+    handle body() {
+      Log.write(text) => {
+        lines = lines.push(text)
+        resume(())
+      }
+    }
+  }
+  (result, lines)
+}
+
+fn sleepy(name: String, millis: i64) -> String does Log, Async {
+  defer Log.write("${name} is cleaned up")
+  Async.sleep(Duration.millis(millis))
+  Log.write("${name} ends")
+  name
+}
+
+test "a task that waits stops, runs its `defer`, and leaves the others alone" {
+  let (result, lines) = logged {
+    async.scope(fn(s) {
+      let long = s.spawn { sleepy("long", 1000) }
+      let short = s.spawn { sleepy("short", 10) }
+      Async.sleep(Duration.millis(1))
+      long.cancel()
+      long.cancel()
+      short.wait()
+    })
+  }
+  assert(result == "short")
+  assert(lines == ["long is cleaned up", "short ends", "short is cleaned up"])
+}
+
+test "a task stops with the tasks of its own scope" {
+  let (_, lines) = logged {
+    async.scope(fn(s) {
+      let outer = s.spawn {
+        async.scope(fn(inner) {
+          inner.start { let _ = sleepy("inner", 1000) }
+          sleepy("body", 1000)
+        })
+      }
+      Async.sleep(Duration.millis(1))
+      outer.cancel()
+    })
+  }
+  assert(lines.sort() == ["body is cleaned up", "inner is cleaned up"])
+}
+
+test "a task that has not started never does, and one that ended keeps its result" {
+  let (result, lines) = logged {
+    async.scope(fn(s) {
+      let never = s.spawn { sleepy("never", 1) }
+      never.cancel()
+      let done = s.spawn { sleepy("done", 1) }
+      let _ = done.wait()
+      done.cancel()
+      done.wait()
+    })
+  }
+  assert(result == "done" && lines == ["done ends", "done is cleaned up"])
+}
+
+test "a task can stop itself" {
+  let (_, lines) = logged {
+    async.scope(fn(s) {
+      let own: Channel[Task[Unit]] = s.channel(1)
+      let task: Task[Unit] = s.spawn {
+        match own.receive() {
+          Some(task) => task.cancel()
+          None => ()
+        }
+        async.check()
+        Log.write("goes on")
+      }
+      let _ = own.try_send(task)
+    })
+  }
+  assert(lines == [])
+}
+
+test "waiting for a task that was cancelled is a panic" {
+  let expected = "waited on a task that was cancelled"
+  let after = assert_panics {
+    let _ = logged {
+      async.scope(fn(s) {
+        let task = s.spawn { sleepy("task", 1000) }
+        Async.sleep(Duration.millis(1))
+        task.cancel()
+        task.wait()
+      })
+    }
+  }
+  let before = assert_panics {
+    let _ = logged {
+      async.scope(fn(s) {
+        let task = s.spawn { sleepy("task", 1000) }
+        let waiting = s.spawn { task.wait() }
+        Async.sleep(Duration.millis(1))
+        task.cancel()
+        waiting.wait()
+      })
+    }
+  }
+  assert(after == expected && before == expected)
+}

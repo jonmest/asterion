@@ -46,6 +46,14 @@ pub(crate) fn cancel_scope(world: &mut World, scope: &Scope) {
     }
 }
 
+/// Cancels a task for the program, whose scope goes on without it (EFF-36).
+pub(crate) fn stop_task(world: &mut World, task: Id) {
+    if let Some(cell) = registry::task(task) {
+        cell.stop();
+    }
+    cancel_task(world, task);
+}
+
 /// Cancels a task (EFF-36): one that waits stops at once, one that runs at its next operation of
 /// `Async`, and one that has not started never does.
 pub(crate) fn cancel_task(world: &mut World, task: Id) {

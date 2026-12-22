@@ -9,7 +9,7 @@ use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 use crate::code::body::BodyLowering;
 use crate::code::paths::Segment;
 use crate::code::tree::{Argument, Expr, Literal, Located, TextPart};
-use crate::modules::names::Primitive;
+use crate::modules::names::{Definition, Primitive};
 
 impl BodyLowering<'_> {
     /// The value of the number, character, or `Bool` in `parent`.
@@ -46,11 +46,18 @@ impl BodyLowering<'_> {
         let (Some(tag), Some(text)) = (template.tag(), template.text()) else {
             return Expr::Error(self.base.missing(node));
         };
-        let tag_node = self.base.node(tag.clone());
-        let function = self.path(&[Segment {
+        let is_module = self.local(self.base.symbol(&tag)).is_none()
+            && matches!(self.base.find(&tag), Some(Definition::Module(_)));
+        let tag = Segment {
+            node: self.base.node(tag.clone()),
             token: tag,
-            node: tag_node,
-        }]);
+        };
+        // `regex"..."` after `import std/regex` is `regex.regex"..."`.
+        let function = if is_module {
+            self.path(&[tag.clone(), tag])
+        } else {
+            self.path(&[tag])
+        };
         let mut fragments = vec![String::new()];
         let mut values = Vec::new();
         for part in self.text_parts(&text, OtherEscapes::Kept) {

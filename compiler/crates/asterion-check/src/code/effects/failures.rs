@@ -1,17 +1,18 @@
 //! `try` and `?` (section 5 of the effects chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{ExprId, Primitive};
+use asterion_resolve::{ExprId, Primitive, SignatureKind};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::effects::operations::{Handled, Version};
-use crate::code::effects::scopes::{Performed, Scope};
+use crate::code::effects::scopes::{Limit, Need, Performed, Scope};
 use crate::found::TypeAt;
 use crate::types::mismatch::Want;
+use crate::types::rows::Waiting;
 use crate::types::ty::{Row, Ty, TyId};
-use crate::types::unify::VariableKind;
+use crate::types::unify::{Comparison, VariableKind};
 
 impl Checker<'_, '_> {
     /// `{Fail[X]}`
@@ -175,5 +176,40 @@ impl Checker<'_, '_> {
             }
         };
         self.fail(SpecRule::EFF_18, node, message)
+    }
+
+    /// Reports effects of a test that it has to handle itself (MOD-23).
+    pub(crate) fn only_failures(&mut self, performed: &mut Performed) {
+        for effect in self.unifier.effects(performed.row).known {
+            let is_failure = self.error_of(effect).is_some();
+            let is_same = |other: &TyId| self.unifier.compare(effect, *other) == Comparison::Equal;
+            if is_failure || performed.caught.iter().any(is_same) {
+                continue;
+            }
+            let need = Need {
+                performed: performed.clone(),
+                to: performed.row,
+                limit: Limit::Test,
+                waiting: Waiting::No,
+            };
+            self.report_missing_effect(effect, &need);
+            performed.caught.push(effect);
+        }
+    }
+
+    /// Looks for effects of a test that were not known before.
+    pub(crate) fn check_effects_of_test(&mut self) {
+        if self.signature.kind != SignatureKind::Test || self.error.is_some() {
+            return;
+        }
+        if let Some(row) = self.found.row {
+            self.only_failures(&mut Performed {
+                row,
+                caught: Vec::new(),
+                name: None,
+                operation: None,
+                node: self.node(self.body.value),
+            });
+        }
     }
 }
