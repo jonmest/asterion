@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use asterion_codegen_native::Machine;
+use asterion_codegen_native::{Machine, StartMark};
 use asterion_compile::{Library, Program};
 use asterion_mir_counts::Slip;
 use asterion_mir_verify::Stage;
@@ -447,35 +447,43 @@ fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
 /// The start program of the runtime library for a machine. `None` after the problem was shown.
 fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
     let path = runtime_path(start, machine)?;
+    let shown = path.display();
+    let name = machine.name();
+    let is_here = Machine::here() == Some(machine);
+    let command = if is_here {
+        "just runtime".to_owned()
+    } else {
+        format!("just runtime-for {name}")
+    };
     match disk::read(&path) {
-        Ok(bytes) if Machine::of_executable(&bytes) == Some(machine) => Ok(Some(bytes)),
-        Ok(_) => {
+        Ok(bytes) if Machine::of_executable(&bytes) != Some(machine) => {
             writeln!(
                 err,
-                "error: the runtime library at {} is not for {}",
-                path.display(),
-                machine.name()
+                "error: the runtime library at {shown} is not for {name}"
             )?;
-            Ok(None)
         }
-        Err(error) if Machine::here() != Some(machine) => {
-            let name = machine.name();
+        Ok(bytes) if !StartMark::is_in(&bytes) => {
             writeln!(
                 err,
-                "error: the runtime library for {name} is not installed: cannot read {}: {error}\n  \
-                 `just runtime-for {name}` builds it",
-                path.display()
+                "error: the runtime library at {shown} was built for another version of \
+                 `asterion`\n  `{command}` builds the one that fits"
             )?;
-            Ok(None)
+        }
+        Ok(bytes) => return Ok(Some(bytes)),
+        Err(error) if is_here => {
+            writeln!(
+                err,
+                "error: cannot read the runtime library of the native target at {shown}: \
+                 {error}\n  `{command}` builds it"
+            )?;
         }
         Err(error) => {
             writeln!(
                 err,
-                "error: cannot read the runtime library of the native target at {}: {error}\n  \
-                 `just runtime` builds it",
-                path.display()
+                "error: the runtime library for {name} is not installed: cannot read {shown}: \
+                 {error}\n  `{command}` builds it"
             )?;
-            Ok(None)
         }
     }
+    Ok(None)
 }

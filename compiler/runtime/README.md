@@ -87,7 +87,9 @@ time.
   forbids it.
 - **Follow the ABI.** Object headers, offsets, shape words, number codes, image header fields,
   and runtime function order come from `asterion-abi`. Changing them means changing the code
-  generator too.
+  generator too. `asterion build` refuses a start program whose list of functions or form of the
+  image is another one (`StartMark`); for a change that these do not show, raise the number in
+  `IMAGE_MAGIC`.
 - **Runtime `panic` is not Rust panic.** Rust panics are aborted; user-visible failure goes
   through `failure`. `ASTERION_CHECK_OBJECTS=1` checks for objects left alive at the end, and
   `=2` also marks and poisons freed objects so a wrong count is caught as soon as it is used.
