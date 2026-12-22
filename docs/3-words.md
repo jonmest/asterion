@@ -102,6 +102,8 @@ Every technical word we use, sorted by where you meet it.
 | **Counter**, **gauge**, **histogram** | A number that only grows, a number that goes up and down, and how often values were in each of several ranges |
 | **Trace**, **span**, **`traceparent`** | A *span* is a named piece of work with its start and its end, and a *trace* is all spans that belong to one request, also those of other services. The header `traceparent` names both on the way from one service to the next |
 | **OpenTelemetry**, **collector**, **OTLP** | A standard for traces and measurements, the program that takes them from services, and the form in which they are sent to it. Jaeger is a program that takes and shows traces |
+| **Checksum** | A digest of a file, written beside it, that shows whether the file came as it was made |
+| **Attestation** | A statement signed by GitHub that says which commit and which workflow a file was made from. `gh attestation verify <file> --repo jonmest/asterion` checks it |
 | **Pool** | Connections that are kept open and used again |
 | **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/kafka` is its client |
 | **Group**, **member** (of Kafka) | Programs that share out the messages of topics: each partition belongs to one *member* of the group, and the servers keep how far the group is done with it |

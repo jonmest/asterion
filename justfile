@@ -67,18 +67,29 @@ runtime:
 runtime-for machine *folders="target/debug target/release":
     #!/usr/bin/env bash
     set -euo pipefail
+    triple=$(just _triple "{{machine}}")
+    if [ "$triple" = "{{musl}}" ]; then echo "this machine is {{machine}}: use \`just runtime\`"; exit 1; fi
+    just _start-programs "{{machine}}" {{folders}}
+
+# The name that Rust has for a machine.
+_triple machine:
+    #!/usr/bin/env bash
     case "{{machine}}" in
-        linux-x64) arch=x86_64 ;;
-        linux-arm64) arch=aarch64 ;;
-        *) echo "there is no machine named {{machine}}: the names are linux-x64 and linux-arm64"; exit 1 ;;
+        linux-x64) echo x86_64-unknown-linux-musl ;;
+        linux-arm64) echo aarch64-unknown-linux-musl ;;
+        *) echo "there is no machine named {{machine}}: the names are linux-x64 and linux-arm64" >&2; exit 1 ;;
     esac
-    if [ "$arch" = "{{arch()}}" ]; then echo "this machine is {{machine}}: use \`just runtime\`"; exit 1; fi
+
+# The start programs for a machine, with its name at the end of theirs, in each of the folders.
+_start-programs machine *folders:
+    #!/usr/bin/env bash
+    set -euo pipefail
     command -v clang >/dev/null || { echo "clang is needed for this and was not found"; exit 1; }
-    triple=$arch-unknown-linux-musl
+    triple=$(just _triple "{{machine}}")
     linker=CARGO_TARGET_$(echo "$triple" | tr 'a-z-' 'A-Z_')_LINKER
     export "CC_${triple//-/_}=clang" "$linker=rust-lld"
     build() {
-        (cd runtime && cargo build --release --target "$triple" "${@:2}")
+        (cd runtime && cargo build --release --locked --target "$triple" "${@:2}")
         for folder in {{folders}}; do
             mkdir -p "$folder"
             cp "runtime/target/$triple/release/asterion-start" "$folder/$1-{{machine}}"
@@ -121,6 +132,71 @@ check-kafka: runtime-kafka
     cd runtime && ./with-musl.sh {{arch()}} cargo clippy --package asterion-runtime --package asterion-runtime-kafka --features kafka --all-targets --locked --target {{musl}} --target-dir target/kafka -- -D warnings
     cd runtime && ./with-musl.sh {{arch()}} cargo test --package asterion-runtime-kafka --locked --target {{musl}} --target-dir target/kafka --quiet
     cargo nextest run --package asterion-cli --locked kafka
+
+# The files of a release, in `target/dist` (decision 0040): an archive for each machine, the
+# extension for VS Code if `vsce` is installed, `install.sh`, and the checksums. Needs `clang`.
+dist: (dist-programs "linux-x64") (dist-programs "linux-arm64") dist-archives
+
+# The first half of `just dist`: `asterion` and the start programs for one machine, in
+# `target/dist-programs`. The paths of this computer are kept out of them, and those of the standard
+# library of Rust are written as if its source was not installed.
+dist-programs machine:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    triple=$(just _triple "{{machine}}")
+    folder=target/dist-programs/{{machine}}
+    rm -rf "$folder"
+    rust=$(rustc --print sysroot)/lib/rustlib/src/rust=/rustc/$(rustc -vV | sed -n 's/^commit-hash: //p')
+    export RUSTFLAGS="--remap-path-prefix=$PWD=asterion --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$rust"
+    just _start-programs "{{machine}}" "$folder"
+    export "CARGO_TARGET_$(echo "$triple" | tr 'a-z-' 'A-Z_')_LINKER=rust-lld"
+    export CARGO_PROFILE_RELEASE_STRIP=symbols ASTERION_BUILT_FROM="$(just _built-from)"
+    cargo build --release --locked --package asterion-cli --target "$triple"
+    cp "target/$triple/release/asterion" "$folder/"
+
+# The second half: packs the programs of both machines. Each start program is built once and is in
+# both archives, so `asterion build` writes the same executable on both machines.
+dist-archives:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dist=target/dist programs=target/dist-programs
+    starts="asterion-start-plain asterion-start asterion-start-postgres"
+    rm -rf "$dist"
+    mkdir -p "$dist"
+    export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+    for machine in linux-x64 linux-arm64; do
+        name=asterion-$machine
+        mkdir "$dist/$name"
+        install -m 755 "$programs/$machine/asterion" "$dist/$name/"
+        ln -s asterion "$dist/$name/ast"
+        for other in linux-x64 linux-arm64; do
+            end=-$other
+            if [ "$other" = "$machine" ]; then end=; fi
+            for start in $starts; do
+                install -m 755 "$programs/$other/$start-$other" "$dist/$name/$start$end"
+            done
+        done
+        cargo xtask licenses >"$dist/$name/LICENSES.txt"
+        cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$dist/$name/LICENSES-RUST.html"
+        tar --create --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
+            --mtime="@$SOURCE_DATE_EPOCH" --directory="$dist" "$name" | gzip -9n >"$dist/$name.tar.gz"
+        rm -r "$dist/$name"
+    done
+    if command -v vsce >/dev/null; then
+        rm -rf target/dist-vscode
+        cp -r ../editors/vscode target/dist-vscode
+        out=$PWD/$dist/asterion-vscode.vsix
+        cd target/dist-vscode
+        npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+        vsce package --skip-license --allow-missing-repository --out "$out"
+        cd ../..
+    else
+        echo "vsce is not installed, so there is no extension for VS Code"
+    fi
+    cp ../install.sh "$dist/"
+    cd "$dist"
+    sha256sum -- * >SHA256SUMS
+    cat SHA256SUMS
 
 # Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).
 random-native seed="1" count="500":

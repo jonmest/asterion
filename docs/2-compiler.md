@@ -313,6 +313,18 @@ The runtime library is the Cargo workspace in `compiler/runtime/`: the start pro
 
 The READMEs of [`asterion-mir`](../compiler/crates/asterion-mir/README.md), [`asterion-mir-lower`](../compiler/crates/asterion-mir-lower/README.md), [`asterion-mir-counts`](../compiler/crates/asterion-mir-counts/README.md), [`asterion-mir-verify`](../compiler/crates/asterion-mir-verify/README.md), [`asterion-codegen-native`](../compiler/crates/asterion-codegen-native/README.md), [`asterion-abi`](../compiler/crates/asterion-abi/README.md), and [`asterion-runtime`](../compiler/runtime/README.md) describe each step and its checks.
 
+### Releases
+`just dist` makes the files of a release in `compiler/target/dist`: an archive for `linux-x64` and one for `linux-arm64`, `install.sh`, the extension for VS Code if `vsce` is installed, and `SHA256SUMS`. It needs `clang` and works on both kinds of machine. An archive has `asterion`, `ast`, the start programs for both machines, and the licenses of all packages inside.
+
+To make a release, a person sets `version` in `compiler/Cargo.toml` and pushes a tag with the same version, such as `v0.1.0`. GitHub then runs all checks, builds the programs of each machine on one of its kind, tries the archives on both, and makes a draft of the release, which a person reads and publishes. `install.sh` finds a release only after that. To try the script before, give it the folder:
+
+```text
+$ sh install.sh --from "file://$PWD/compiler/target/dist" --to /tmp/asterion
+installed asterion 0.0.0 (fce2cbd18495 2026-12-22) in /tmp/asterion
+```
+
+[Decision 0040](../design/decisions/0040-releases.md) says why it is so, and which parts of a release come out the same when they are built again.
+
 ### Switches for people who work on the compiler
 | Variable | What it does |
 |---|---|
