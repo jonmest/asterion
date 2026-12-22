@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
 use super::browser;
+use super::deadline::TARGETS;
 use crate::files::folder;
 
 const STARTED: &str = r#"import std/console with Console
@@ -39,13 +40,15 @@ fn main() -> Unit does Clock, Console {
 fn a_program_reads_the_clock() {
     let folder = folder::empty("system_clock");
     fs::write(folder.join("src/main.ast"), TIMED).unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
-    let output = command
-        .args(["run", folder.to_str().unwrap()])
-        .output()
-        .unwrap();
-    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\n");
+    for target in TARGETS {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+        let output = command
+            .args(["run", "--target", target, folder.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\n");
+    }
 }
 
 const DRAWN: &str = r#"import std/console with Console
@@ -66,14 +69,16 @@ fn main() -> Unit does Console, Random {
 fn a_program_gets_random_values() {
     let folder = folder::empty("system_random");
     fs::write(folder.join("src/main.ast"), DRAWN).unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
-    let output = command
-        .args(["run", folder.to_str().unwrap()])
-        .output()
-        .unwrap();
-    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-    let printed = "70000 0\ntrue true\nbbbbbbbbbbbb\ntrue\n";
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), printed);
+    for target in TARGETS {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+        let output = command
+            .args(["run", "--target", target, folder.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+        let printed = "70000 0\ntrue true\nbbbbbbbbbbbb\ntrue\n";
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), printed);
+    }
 }
 
 const ASKED: &str = r#"import std/console with Console
@@ -90,14 +95,18 @@ fn main() -> Unit does Console {
 }
 "#;
 
-/// Runs the program in `folder`, and gives it `input`.
-fn run_with_input(folder: &Path, input: &[u8]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
-    command.args(["run", folder.to_str().unwrap()]);
-    command.stdin(Stdio::piped()).stdout(Stdio::piped());
-    let mut running = command.stderr(Stdio::piped()).spawn().unwrap();
-    running.stdin.take().unwrap().write_all(input).unwrap();
-    running.wait_with_output().unwrap()
+/// Runs the program in `folder` on both targets, and gives it `input`. Both do the same.
+pub(super) fn run_with_input(folder: &Path, input: &[u8]) -> Output {
+    let [native, browser] = TARGETS.map(|target| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+        command.args(["run", "--target", target, folder.to_str().unwrap()]);
+        command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let mut running = command.stderr(Stdio::piped()).spawn().unwrap();
+        running.stdin.take().unwrap().write_all(input).unwrap();
+        running.wait_with_output().unwrap()
+    });
+    assert_eq!(native, browser);
+    native
 }
 
 // [PRG-11]
@@ -169,7 +178,7 @@ fn a_program_sleeps_with_async() {
     assert_eq!(output.status.code(), Some(0));
 
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", folder.to_str().unwrap()])
+        .args(["build", "--target", "browser", folder.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
@@ -217,7 +226,9 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
     ];
     let header = "import std/async with Async\nimport std/clock with Duration\nimport std/console with Console\n\n";
     for (name, sync_code, async_code, code, stdout, stderr) in cases {
-        for (kind, body) in [("sync", sync_code), ("async", async_code)] {
+        let kinds = [("sync", sync_code), ("async", async_code)];
+        let both = TARGETS.map(|target| kinds.map(|(kind, body)| (kind, body, target)));
+        for (kind, body, target) in both.into_iter().flatten() {
             let folder = folder::empty(&format!("system_async_{name}_{kind}"));
             let source = if kind == "async" {
                 format!("{header}{body}")
@@ -226,10 +237,10 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             };
             fs::write(folder.join("src/main.ast"), source).unwrap();
             let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
-                .args(["run", folder.to_str().unwrap()])
+                .args(["run", "--target", target, folder.to_str().unwrap()])
                 .output()
                 .unwrap();
-            assert_eq!(output.status.code(), Some(code), "{name} {kind}");
+            assert_eq!(output.status.code(), Some(code), "{name} {kind} {target}");
             assert_eq!(String::from_utf8(output.stdout).unwrap(), stdout);
             // The place of a panic is in the message (MODE-26).
             let line = if kind == "async" { "8" } else { "5" };
@@ -258,7 +269,7 @@ fn main() -> Unit does Async, Console, Fail[String] {
 "#;
     fs::write(folder.join("src/main.ast"), defer_fail).unwrap();
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", folder.to_str().unwrap()])
+        .args(["build", "--target", "browser", folder.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
@@ -316,16 +327,18 @@ fn async_main_reports_value_panic_and_stack_overflow() {
     for (name, source, expected) in cases {
         let folder = folder::empty(&format!("system_async_{name}"));
         fs::write(folder.join("src/main.ast"), source).unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
-            .args(["run", folder.to_str().unwrap()])
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(101), "{name}");
-        assert_eq!(
-            String::from_utf8(output.stderr).unwrap(),
-            expected,
-            "{name}"
-        );
+        for target in TARGETS {
+            let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+                .args(["run", "--target", target, folder.to_str().unwrap()])
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(101), "{name} {target}");
+            assert_eq!(
+                String::from_utf8(output.stderr).unwrap(),
+                expected,
+                "{name} {target}"
+            );
+        }
     }
 }
 
@@ -346,7 +359,7 @@ fn main() -> Unit does Console {
     let folder = folder::empty("system_own_async");
     fs::write(folder.join("src/main.ast"), source).unwrap();
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", folder.to_str().unwrap()])
+        .args(["build", "--target", "browser", folder.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(built.status.success());
@@ -395,26 +408,28 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
     let folder = folder::empty("system_http_refused_and_unknown");
     let source = REFUSED_AND_UNKNOWN.replace("__CLOSED__", &address.to_string());
     fs::write(folder.join("src/main.ast"), source).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["run", folder.to_str().unwrap()])
-        .output()
-        .unwrap();
-    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-    let stdout = String::from_utf8(output.stdout).unwrap();
-    let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines.len(), 3, "{stdout}");
-    let refused = format!(
-        "Refused `http://{address}/notes`: the server refused the connection (connect \
+    for target in TARGETS {
+        let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", "--target", target, folder.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let lines: Vec<&str> = stdout.lines().collect();
+        assert_eq!(lines.len(), 3, "{stdout}");
+        let refused = format!(
+            "Refused `http://{address}/notes`: the server refused the connection (connect \
          ECONNREFUSED {address})"
-    );
-    assert_eq!(lines[0], refused);
-    let unknown =
-        "NameNotFound `http://notes.invalid/notes`: the name of the server was not found (";
-    assert!(lines[1].starts_with(unknown), "{stdout}");
-    assert!(lines[1].contains("notes.invalid)"), "{stdout}");
-    assert_eq!(
-        lines[2],
-        "BadUrl `/notes` is not a whole URL: a URL without `http://` or `https://` can only be \
+        );
+        assert_eq!(lines[0], refused);
+        let unknown =
+            "NameNotFound `http://notes.invalid/notes`: the name of the server was not found (";
+        assert!(lines[1].starts_with(unknown), "{stdout}");
+        assert!(lines[1].contains("notes.invalid)"), "{stdout}");
+        assert_eq!(
+            lines[2],
+            "BadUrl `/notes` is not a whole URL: a URL without `http://` or `https://` can only be \
          used in a page in a browser"
-    );
+        );
+    }
 }

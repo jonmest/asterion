@@ -15,7 +15,7 @@ import forms
 import routes with Changes, Requests
 import storage with Store
 import ui/answers
-import ui/screen
+import ui/render
 import ui/session
 import ui/visit
 import components_page
@@ -221,14 +221,14 @@ test "the first page is the page's own view after its first calls, which it need
     found.map(fn(answered) answered.url) == ["/api/notes/list?query=%22%22", "/api/notes/stats"],
   )
   let mut missing: Array[Request] = []
-  let taken = screen.settled(app.app(), session.start("/"), fn(request) {
+  let taken = render.settled(app.app(), session.start("/"), fn(request) {
     let (response, rest) = answers.take(found, request)
     found = rest
     if response.is_none() { missing = missing.push(request) }
     response
   })
   assert(missing.is_empty() && found.is_empty())
-  let shown = screen.written(app.app(), taken)
+  let shown = render.written(app.app(), taken)
   assert(between(written, "<main id=\"app\">", "</main>") == shown)
 }
 

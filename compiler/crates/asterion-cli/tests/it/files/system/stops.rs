@@ -7,20 +7,26 @@ use std::thread::sleep;
 use std::time::Duration as Time;
 
 use super::browser;
+use super::deadline::TARGETS;
 use crate::files::folder;
 use crate::program;
 
+/// Runs a program on both targets, which do the same.
 fn run_main(name: &str, source: &str) -> Output {
     let folder = folder::empty(name);
     fs::write(folder.join("src/main.ast"), source).unwrap();
-    program::asterion(&["run", folder.to_str().unwrap()])
+    let path = folder.to_str().unwrap();
+    let [native, browser] =
+        TARGETS.map(|target| program::asterion(&["run", "--target", target, path]));
+    assert_eq!(native, browser);
+    native
 }
 
 fn build_with_page(name: &str, main: &str, page: &str) -> PathBuf {
     let folder = folder::empty(name);
     fs::write(folder.join("src/main.ast"), main).unwrap();
     fs::write(folder.join("src/native.js"), page).unwrap();
-    let built = program::asterion(&["build", folder.to_str().unwrap()]);
+    let built = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert!(
         built.status.success(),
         "{}",
@@ -41,14 +47,14 @@ const DEEP_SYNC: &str = r#"import std/console with Console
 
 fn deep_defer(n: i32) -> i32 does Console {
   defer {
-    if n == 100000 { Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW") }
+    if n == 100000000 { Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW") }
   }
   if n == 0 { 0 } else { 1 + deep_defer(n - 1) }
 }
 
 fn main() -> Unit does Console {
   defer Console.print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
-  let _ = deep_defer(100000)
+  let _ = deep_defer(100000000)
 }
 "#;
 
@@ -58,7 +64,7 @@ import std/console with Console
 
 fn deep_defer(n: i32) -> i32 does Async, Console {
   defer {
-    if n == 100000 {
+    if n == 100000000 {
       Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW")
       Async.sleep(Duration.millis(0))
     }
@@ -71,7 +77,7 @@ fn main() -> Unit does Async, Console {
     Async.sleep(Duration.millis(5))
     Console.print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
   }
-  let _ = deep_defer(100000)
+  let _ = deep_defer(100000000)
 }
 "#;
 

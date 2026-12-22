@@ -3,7 +3,7 @@
 use std::fmt::Write;
 use std::ops::Range;
 
-use asterion_compile::{Compilation, Dependency, Origin, Package, Source, Used};
+use asterion_compile::{Compilation, Dependency, Origin, Package, PackageTargets, Source, Used};
 use asterion_diag::Location;
 use insta::assert_snapshot;
 
@@ -83,6 +83,7 @@ fn report_dependency(program_text: &str, dependency_text: &str) -> String {
             used: Used::Everywhere,
         }],
         layers: Vec::new(),
+        targets: PackageTargets::default(),
         offers: Vec::new(),
         sources: vec![source("main", program_text)],
     };
@@ -91,6 +92,7 @@ fn report_dependency(program_text: &str, dependency_text: &str) -> String {
         line: None,
         dependencies: Vec::new(),
         layers: Vec::new(),
+        targets: PackageTargets::default(),
         offers: Vec::new(),
         sources: vec![source("lib", dependency_text)],
     };

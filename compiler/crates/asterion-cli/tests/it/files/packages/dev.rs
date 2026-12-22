@@ -8,5 +8,5 @@ mod board;
 mod building;
 #[cfg(unix)]
 mod ending;
-mod helpers;
+pub(crate) mod helpers;
 mod serving;

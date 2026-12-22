@@ -30,7 +30,7 @@ pub(crate) fn package(name: &str) -> PathBuf {
         fs::remove_dir_all(&folder).unwrap();
     }
     fs::create_dir_all(folder.join("src")).unwrap();
-    let manifest = format!("[package]\nname = \"{name}\"\n");
+    let manifest = format!("[package]\nname = \"{name}\"\ntargets = [\"browser\"]\n");
     fs::write(folder.join("asterion.toml"), manifest).unwrap();
     fs::write(folder.join("src/main.ast"), program("first")).unwrap();
     folder
@@ -61,6 +61,16 @@ impl Dev {
     /// What it printed to the standard error so far.
     pub(crate) fn printed(&self) -> String {
         self.errors.lock().unwrap().clone()
+    }
+
+    /// Whether it prints `text` to the standard error, which can come later than the address.
+    pub(crate) fn prints(&self, text: &str) -> bool {
+        let step = Duration::from_millis(10);
+        let mut looks = 0..DEADLINE.as_millis() / step.as_millis();
+        looks.any(|_| {
+            thread::sleep(step);
+            self.printed().contains(text)
+        })
     }
 }
 

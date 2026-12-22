@@ -1,0 +1,182 @@
+//! What a package cannot use, because one of its targets does not have it (PKG-03).
+
+use asterion_compile::PackageTarget::{Browser, Native};
+use asterion_compile::{
+    Compilation, Dependency, Origin, Package, PackageTarget, PackageTargets, Source, Used, library,
+};
+use asterion_spec::OnlyOn;
+
+use crate::program;
+
+/// A package with these modules.
+fn package(targets: &[PackageTarget], browser: &[&str], modules: &[(&str, &str)]) -> Package {
+    let sources = modules.iter().map(|(module, text)| Source {
+        path: format!("{module}.ast"),
+        module: (*module).to_owned(),
+        text: (*text).to_owned(),
+        origin: Origin::Source,
+    });
+    Package {
+        name: Some("shop".to_owned()),
+        targets: PackageTargets {
+            targets: targets.to_vec(),
+            browser_modules: browser.iter().map(ToString::to_string).collect(),
+        },
+        sources: sources.collect(),
+        ..Package::default()
+    }
+}
+
+fn problems(package: Package) -> Vec<String> {
+    let compilation: Compilation = program::compile_packages(vec![package]);
+    program::problems(&compilation)
+}
+
+const FILES: &str = "import std/files with Files\n\n\
+                     pub fn there(path: String) -> Bool does Files {\n  \
+                     (try Files.info(path)).is_ok()\n}\n";
+
+const PAGE: &str = "import std/foreign with IO\n\n\
+                    extern \"js\" from \"./page.js\" { pub fn show(text: String) -> Unit does IO }\n";
+
+// [PKG-03]
+#[test]
+fn a_module_that_a_target_does_not_have_is_an_error_at_its_import() {
+    assert_eq!(
+        problems(package(&[Native], &[], &[("lib", FILES)])),
+        [""; 0]
+    );
+    assert_eq!(
+        problems(package(&[Browser], &[], &[("lib", FILES)])),
+        [
+            "lib.ast:1 error[PKG-03] `std/files` works only in native programs, and this module is for the browser"
+        ]
+    );
+    assert_eq!(
+        problems(package(&[Native, Browser], &[], &[("lib", FILES)])),
+        [
+            "lib.ast:1 error[PKG-03] `std/files` works only in native programs, and this module is for native programs and the browser"
+        ]
+    );
+}
+
+// [PKG-03]
+#[test]
+fn an_effect_that_a_target_does_not_have_is_an_error_wherever_it_is_named() {
+    let imported = "import std/http with HttpServer\n\n\
+                    pub fn stop(server: http.Server) -> Unit does HttpServer { HttpServer.stop(server) }\n";
+    let qualified = "import std/http\n\n\
+                     pub fn stop(server: http.Server) -> Unit does http.HttpServer {\n  \
+                     http.HttpServer.stop(server)\n}\n";
+    for code in [imported, qualified] {
+        assert_eq!(problems(package(&[Native], &[], &[("lib", code)])), [""; 0]);
+        let found = problems(package(&[Browser], &[], &[("lib", code)]));
+        let message = "error[PKG-03] `HttpServer` works only in native programs, and this module is for the browser";
+        assert!(
+            !found.is_empty() && found.iter().all(|problem| problem.contains(message)),
+            "{found:?}"
+        );
+    }
+}
+
+// [PKG-03]
+#[test]
+fn functions_of_javascript_are_only_for_the_browser() {
+    assert_eq!(
+        problems(package(&[Browser], &[], &[("lib", PAGE)])),
+        [""; 0]
+    );
+    assert_eq!(
+        problems(package(&[Native], &[], &[("lib", PAGE)])),
+        [
+            "lib.ast:1 error[PKG-03] `std/foreign` works only in the browser, and this module is for native programs",
+            "lib.ast:3 error[PKG-03] a function of JavaScript works only in the browser, and this module is for native programs"
+        ]
+    );
+}
+
+// [PKG-03]
+#[test]
+fn a_module_for_the_browser_can_only_be_imported_by_others_like_it() {
+    let words = ("words", "import screen\n\npub fn one() -> i32 { 1 }\n");
+    let modules = [("screen/page", PAGE), ("screen", "import words\n"), words];
+    let found = problems(package(&[Native, Browser], &["screen"], &modules[..1]));
+    assert_eq!(found, [""; 0], "what is below the name belongs to it");
+    let found = problems(package(&[Native, Browser], &["screen"], &modules));
+    assert!(
+        found.iter().any(|problem| problem
+            == "words.ast:1 error[PKG-03] `screen` works only in the browser, and this module is for native programs and the browser"),
+        "{found:?}"
+    );
+}
+
+// [PKG-03]
+#[test]
+fn a_dependency_has_every_target_of_the_module_that_imports_it() {
+    let with_ui = |targets: &[PackageTarget], ui: &[PackageTarget]| {
+        let main = (
+            "main",
+            "import ui\n\npub fn two() -> i32 { ui.one() + 1 }\n",
+        );
+        let mut shop = package(targets, &[], &[main]);
+        shop.dependencies = vec![Dependency {
+            name: "ui".to_owned(),
+            package: 1,
+            used: Used::Everywhere,
+        }];
+        let mut ui = package(ui, &[], &[("lib", "pub fn one() -> i32 { 1 }\n")]);
+        ui.name = Some("ui".to_owned());
+        program::problems(&program::compile_packages(vec![shop, ui]))
+    };
+    assert_eq!(with_ui(&[Native], &[Native, Browser]), [""; 0]);
+    assert_eq!(
+        with_ui(&[Native], &[Browser]),
+        [
+            "main.ast:1 error[PKG-03] `ui` works only in the browser, and this module is for native programs"
+        ]
+    );
+    assert_eq!(
+        with_ui(&[Native, Browser], &[Native]),
+        [
+            "main.ast:1 error[PKG-03] `ui` works only in native programs, and this module is for native programs and the browser"
+        ]
+    );
+}
+
+// [PKG-03], [PRG-20]
+#[test]
+fn an_api_with_derived_calls_works_everywhere() {
+    let api = "import std/remote with Api\n\n\
+               pub effect Notes {\n  fn count() -> i32\n} deriving (Remote)\n\n\
+               pub fn api() -> Api { Api { path: \"/api/notes\", version: \"1\" } }\n";
+    let found = problems(package(&[Native, Browser], &[], &[("lib", api)]));
+    assert_eq!(found, [""; 0]);
+}
+
+// [PKG-03]
+#[test]
+fn a_module_of_the_library_that_needs_a_target_is_in_the_table() {
+    let target = |module: &str, effect: Option<&str>| {
+        let mut rows = OnlyOn::ALL.iter();
+        let row = rows.find(|row| row.module == module && row.effect == effect);
+        row.map(|row| row.target)
+    };
+    let modules: Vec<_> = library().collect();
+    for row in OnlyOn::ALL {
+        let found = modules.iter().find(|(module, _)| *module == row.module);
+        let (_, text) = found.unwrap_or_else(|| panic!("there is no module `{}`", row.module));
+        if let Some(effect) = row.effect {
+            assert!(text.contains(&format!("pub effect {effect} ")), "{row:?}");
+        }
+    }
+    for (module, text) in &modules {
+        let imports = text.lines().filter_map(|line| line.strip_prefix("import "));
+        for import in imports.filter_map(|line| line.split_whitespace().next()) {
+            let needed = target(import, None);
+            assert!(
+                needed.is_none() || target(module, None) == needed,
+                "`{module}` imports `{import}`, so it belongs in the table of `[PKG-03]` too"
+            );
+        }
+    }
+}

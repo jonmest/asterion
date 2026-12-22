@@ -8,3 +8,4 @@ mod problem;
 pub(crate) use choices::{Choices, Keep, Newer, Raised};
 pub(crate) use find::{Found, all, find, find_fetched, find_with, git_folder, manifest};
 pub(crate) use problem::PackageError;
+pub(crate) mod targets;

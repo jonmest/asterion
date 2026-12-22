@@ -160,7 +160,7 @@ fn is_main_or_lib(module: &str) -> bool {
 }
 
 /// Whether `prefix` is `module` or a folder above it.
-fn covers(prefix: &str, module: &str) -> bool {
+pub(super) fn covers(prefix: &str, module: &str) -> bool {
     module == prefix
         || module
             .strip_prefix(prefix)

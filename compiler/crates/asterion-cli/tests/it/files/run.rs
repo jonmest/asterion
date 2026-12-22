@@ -9,14 +9,25 @@ use crate::files::packages::helpers;
 use crate::program;
 
 /// The exit code, and what was written to the standard output and the standard error.
+#[derive(Debug, PartialEq, Eq)]
 pub(super) struct Outcome {
     pub(super) code: Option<i32>,
     pub(super) output: String,
     pub(super) errors: String,
 }
 
+/// Runs a program as `asterion run` does without more arguments.
 pub(super) fn run(path: &Path) -> Outcome {
-    let output = program::asterion(&["run", path.to_str().unwrap()]);
+    outcome(&["run", path.to_str().unwrap()])
+}
+
+/// Runs a page, or a program that works everywhere, as JavaScript.
+pub(super) fn run_page(path: &Path) -> Outcome {
+    outcome(&["run", "--target", "browser", path.to_str().unwrap()])
+}
+
+fn outcome(arguments: &[&str]) -> Outcome {
+    let output = program::asterion(arguments);
     Outcome {
         code: output.status.code(),
         output: String::from_utf8(output.stdout).unwrap(),
@@ -24,11 +35,13 @@ pub(super) fn run(path: &Path) -> Outcome {
     }
 }
 
-/// Runs a program that consists of the module `main`.
+/// Runs a program that consists of the module `main` on both targets, which do the same.
 fn run_main(folder: &str, text: &str) -> Outcome {
     let folder = folder::empty(folder);
     fs::write(folder.join("src/main.ast"), text).unwrap();
-    run(&folder)
+    let (native, browser) = (run(&folder), run_page(&folder));
+    assert_eq!(native, browser);
+    native
 }
 
 // [PRG-01], [PRG-05], [PRG-06]
@@ -189,21 +202,21 @@ fn a_text_that_is_too_long_panics() {
         "fn main() -> Unit { let _ = \"ab\".repeat(1125899906842624) }\n",
         // A size that no machine has.
         "fn main() -> Unit { let _ = \"a\".repeat(9007199254740991) }\n",
-        // A text that gets too long piece by piece.
-        "fn main() -> Unit {\n  let mut text = \"ab\"\n  while true { text = \"${text}${text}\" }\n}\n",
     ] {
         let outcome = run_main("run_too_long_text", program);
-        let line = if program.contains("while") {
-            3
-        } else if program.contains("join") {
-            2
-        } else {
-            1
-        };
-        let errors = format!("panic: the text is too long\n  src/main.ast:{line} in main\n");
+        let errors = "panic: the text is too long\n  src/main.ast:1 in main\n";
         assert_eq!(outcome.errors, errors);
         assert_eq!(outcome.code, Some(101));
     }
+    // A text that gets too long piece by piece. A native program would take all memory first.
+    let growing = "fn main() -> Unit {\n  let mut text = \"ab\"\n  while true { text = \
+                   \"${text}${text}\" }\n}\n";
+    let folder = folder::empty("run_growing_text");
+    fs::write(folder.join("src/main.ast"), growing).unwrap();
+    let outcome = run_page(&folder);
+    let errors = "panic: the text is too long\n  src/main.ast:3 in main\n";
+    assert_eq!(outcome.errors, errors);
+    assert_eq!(outcome.code, Some(101));
 }
 
 // [PRG-04], [PRG-05]
@@ -324,38 +337,52 @@ fn main() -> Unit does Clock, Console {
 }
 ";
 
-/// How many milliseconds the loop of [`ARRAY_LOOP`] took, with `items` at the start and this
-/// change.
-fn time_of_array_loop(folder: &str, start: &str, change: &str) -> i64 {
+/// How many milliseconds the loop of [`ARRAY_LOOP`] took on this target, with `items` at the start
+/// and this change.
+fn time_of_array_loop(name: &str, target: &str, start: &str, change: &str) -> i64 {
     let program = ARRAY_LOOP.replace("START", start).replace("CHANGE", change);
-    let outcome = run_main(folder, &program);
-    assert_eq!((outcome.errors.as_str(), outcome.code), ("", Some(0)));
-    outcome.output.trim().parse().unwrap()
+    time_of(name, target, &program)
+}
+
+/// How many milliseconds a program says that its loop took.
+fn time_of(name: &str, target: &str, program: &str) -> i64 {
+    let folder = folder::empty(&format!("{name}_{target}"));
+    fs::write(folder.join("src/main.ast"), program).unwrap();
+    let ran = outcome(&["run", "--target", target, folder.to_str().unwrap()]);
+    assert_eq!((ran.errors.as_str(), ran.code), ("", Some(0)));
+    ran.output.trim().parse().unwrap()
 }
 
 // [TYP-60], [EXP-07]
 #[test]
 fn pushing_in_a_loop_takes_time_in_proportion_to_the_length() {
     let start = "zeros.to_array().take(0)";
-    let took = time_of_array_loop("run_array_pushes", start, "items = items.push(i)");
-    assert!(took < 20000, "200,000 pushes took {took} ms");
+    for target in ["native", "browser"] {
+        let took = time_of_array_loop("run_pushes", target, start, "items = items.push(i)");
+        assert!(took < 20000, "200,000 pushes took {took} ms: {target}");
+    }
 }
 
 // [EXP-07]
 #[test]
 fn changing_elements_in_a_loop_takes_time_in_proportion_to_the_length() {
     let start = "zeros.to_array()";
-    let took = time_of_array_loop("run_array_elements", start, "items[i] = i");
-    assert!(took < 20000, "200,000 changes of elements took {took} ms");
+    for target in ["native", "browser"] {
+        let took = time_of_array_loop("run_elements", target, start, "items[i] = i");
+        assert!(took < 20000, "200,000 changes took {took} ms: {target}");
+    }
 }
 
+// The next three are about JavaScript: a native program copies the array for each of these changes.
 // [EXP-07]
 #[test]
 fn pushing_from_a_closure_in_a_loop_takes_time_in_proportion_to_the_length() {
     let start = "zeros.to_array().take(0)";
     let change = "let add = fn(n: usize) { items = items.push(n) }\n    add(i)";
-    let took = time_of_array_loop("run_array_closure_pushes", start, change);
-    assert!(took < 20000, "200,000 pushes from a closure took {took} ms");
+    for target in ["native", "browser"] {
+        let took = time_of_array_loop("run_closure_pushes", target, start, change);
+        assert!(took < 20000, "200,000 pushes took {took} ms: {target}");
+    }
 }
 
 /// Collects 200,000 numbers into an array in a field of a record in a handler, and prints how many
@@ -387,13 +414,12 @@ fn main() -> Unit does Clock, Console {
 }
 ";
 
+// This and the next one are about JavaScript: a native program copies the array each time.
 // [EXP-07]
 #[test]
 fn pushing_into_a_record_in_a_handler_takes_time_in_proportion_to_the_length() {
-    let outcome = run_main("run_record_pushes", RECORD_LOOP);
-    assert_eq!((outcome.errors.as_str(), outcome.code), ("", Some(0)));
-    let took: i64 = outcome.output.trim().parse().unwrap();
-    assert!(took < 20000, "200,000 pushes into a record took {took} ms");
+    let took = time_of("run_record_pushes", "browser", RECORD_LOOP);
+    assert!(took < 20000, "200,000 pushes took {took} ms");
 }
 
 /// Builds a tree of 300,000 elements in a stack of open elements in a handler, with an array of
@@ -454,13 +480,8 @@ fn main() -> Unit does Clock, Console {
 // [EXP-07]
 #[test]
 fn pushing_into_records_in_a_stack_in_a_handler_takes_time_in_proportion_to_the_length() {
-    let outcome = run_main("run_stack_pushes", STACK_LOOP);
-    assert_eq!((outcome.errors.as_str(), outcome.code), ("", Some(0)));
-    let took: i64 = outcome.output.trim().parse().unwrap();
-    assert!(
-        took < 20000,
-        "300,000 pushes into records in a stack took {took} ms"
-    );
+    let took = time_of("run_stack_pushes", "browser", STACK_LOOP);
+    assert!(took < 20000, "300,000 pushes took {took} ms");
 }
 
 const FOREIGN: &str = "extern \"js\" from \"./page.js\" {\n  fn go() -> Unit does ()\n}\n\
@@ -523,10 +544,19 @@ fn no_run_or_test_leaves_a_file_for_temporary_files() {
         fs::write(folder.join("src/main.ast"), main).unwrap();
         fs::write(folder.join("src/page.js"), page).unwrap();
         let path = folder.to_str().unwrap();
-        for command in ["run", "test"] {
-            let temporary = format!("run_leftover_tmp_{name}_{command}");
-            let left = left_behind(&temporary, &[command, path], None);
-            assert_eq!(left, Vec::<String>::new(), "after `{command}` of {name}");
+        let targets: &[&str] = if page.is_empty() {
+            &["native", "browser"]
+        } else {
+            &["browser"]
+        };
+        for (command, target) in ["run", "test"]
+            .into_iter()
+            .flat_map(|command| targets.iter().map(move |target| (command, *target)))
+        {
+            let temporary = format!("run_leftover_tmp_{name}_{command}_{target}");
+            let left = left_behind(&temporary, &[command, "--target", target, path], None);
+            let what = format!("after `{command}` of {name} for {target}");
+            assert_eq!(left, Vec::<String>::new(), "{what}");
         }
     }
 }
@@ -565,8 +595,12 @@ fn a_program_too_large_for_the_environment_runs_from_a_file_that_is_removed() {
     let folder = folder::empty("run_leftover_large");
     fs::write(folder.join("src/main.ast"), "fn main() -> Unit {}\n").unwrap();
     let path = folder.to_str().unwrap();
-    let left = left_behind("run_leftover_large_tmp", &["run", path], Some("256"));
-    assert_eq!(left, Vec::<String>::new());
+    for target in ["native", "browser"] {
+        let arguments = ["run", "--target", target, path];
+        let temporary = format!("run_leftover_large_tmp_{target}");
+        let left = left_behind(&temporary, &arguments, Some("256"));
+        assert_eq!(left, Vec::<String>::new(), "{target}");
+    }
 }
 
 // [MODE-26]
@@ -599,26 +633,9 @@ fn a_panic_of_the_runtime_says_where_it_is() {
     }
 }
 
-/// Runs the program at `folder` with `arguments` after `--`, on one target.
-fn run_with_arguments(folder: &Path, target: Option<&str>, arguments: &[&str]) -> Outcome {
-    let mut command = vec!["run"];
-    if let Some(target) = target {
-        command.extend(["--target", target]);
-    }
-    command.push(folder.to_str().unwrap());
-    command.push("--");
-    command.extend(arguments);
-    let output = program::asterion(&command);
-    Outcome {
-        code: output.status.code(),
-        output: String::from_utf8(output.stdout).unwrap(),
-        errors: String::from_utf8(output.stderr).unwrap(),
-    }
-}
-
 // [PRG-12]
 #[test]
-fn arguments_that_start_with_a_minus_reach_the_program_on_both_targets() {
+fn arguments_that_start_with_a_minus_reach_the_program() {
     let folder = folder::empty("run_arguments");
     let program = "import std/console with Console
 import std/env with Env
@@ -628,16 +645,13 @@ fn main() -> Unit does Console, Env {
 }
 ";
     fs::write(folder.join("src/main.ast"), program).unwrap();
-    let arguments = ["-lc", "--", "-", "file", "--help"];
-    for target in [None, Some("native")] {
-        let outcome = run_with_arguments(&folder, target, &arguments);
-        assert_eq!(
-            (outcome.output.as_str(), outcome.errors.as_str()),
-            ("-lc\n--\n-\nfile\n--help\n", ""),
-            "{target:?}"
-        );
-        assert_eq!(outcome.code, Some(0), "{target:?}");
-    }
+    let path = folder.to_str().unwrap();
+    let ran = outcome(&["run", path, "--", "-lc", "--", "-", "file", "--help"]);
+    assert_eq!(
+        (ran.output.as_str(), ran.errors.as_str()),
+        ("-lc\n--\n-\nfile\n--help\n", "")
+    );
+    assert_eq!(ran.code, Some(0));
 }
 
 // [MODE-42], [EXP-48]
@@ -653,31 +667,31 @@ pub fn endless(n: i64) -> i64 { 1 + endless(n + 1) }
     let main = "import orders
 import std/async with Async
 import std/clock with Duration
-import std/env with Env
 
-fn main() -> Unit does Env, Async {
-  let is_endless = Env.args().get(0) == Some(\"endless\")
+fn main() -> Unit does Async {
   async.scope(fn(scope) {
     scope.start(fn() Async.sleep(Duration.seconds(60)))
     scope.start(fn() {
       Async.sleep(Duration.millis(1))
-      let _ = if is_endless { orders.endless(0) } else { orders.total([1, 2], 0) }
+      let _ = CALL
     })
   })
 }
 ";
     fs::write(folder.join("src/orders.ast"), orders).unwrap();
-    fs::write(folder.join("src/main.ast"), main).unwrap();
-    let around = "  src/main.ast:12 in a function in main\n  src/main.ast:8 in main\n";
+    let around = "  src/main.ast:10 in a function in main\n  src/main.ast:5 in main\n";
     let divided = "panic: division by zero\n  src/orders.ast:2 in a function in \
                    orders.total\n  src/orders.ast:2 in orders.total\n";
     let full = "panic: the program ran out of stack\n  src/orders.ast:5 in orders.endless\n  \
                 ... the same call many more times\n";
-    for target in [None, Some("native")] {
-        for (argument, errors) in [("total", divided), ("endless", full)] {
-            let outcome = run_with_arguments(&folder, target, &[argument]);
-            assert_eq!(outcome.errors, format!("{errors}{around}"), "{target:?}");
-            assert_eq!(outcome.code, Some(101), "{target:?}");
+    for (call, errors) in [
+        ("orders.total([1, 2], 0)", divided),
+        ("orders.endless(0)", full),
+    ] {
+        fs::write(folder.join("src/main.ast"), main.replace("CALL", call)).unwrap();
+        for ran in [run(&folder), run_page(&folder)] {
+            assert_eq!(ran.errors, format!("{errors}{around}"));
+            assert_eq!(ran.code, Some(101));
         }
     }
 }
@@ -695,16 +709,14 @@ fn main() -> ExitCode does Console {
 }
 ";
     fs::write(folder.join("src/main.ast"), program).unwrap();
-    for target in [None, Some("native")] {
-        let outcome = run_with_arguments(&folder, target, &[]);
+    for outcome in [run(&folder), run_page(&folder)] {
         assert_eq!(
             (
                 outcome.output.as_str(),
                 outcome.errors.as_str(),
                 outcome.code
             ),
-            ("beforeclosed\n", "", Some(7)),
-            "{target:?}"
+            ("beforeclosed\n", "", Some(7))
         );
     }
 }
@@ -725,16 +737,14 @@ fn main() -> ExitCode does Async, Console {
 }
 ";
     fs::write(folder.join("src/main.ast"), program).unwrap();
-    for target in [None, Some("native")] {
-        let outcome = run_with_arguments(&folder, target, &[]);
+    for outcome in [run(&folder), run_page(&folder)] {
         assert_eq!(
             (
                 outcome.output.as_str(),
                 outcome.errors.as_str(),
                 outcome.code
             ),
-            ("waiting closed\n", "", Some(3)),
-            "{target:?}"
+            ("waiting closed\n", "", Some(3))
         );
     }
 }

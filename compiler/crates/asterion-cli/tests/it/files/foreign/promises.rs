@@ -27,13 +27,13 @@ fn run_twice(name: &str, main: &str, page: &str) -> [Ran; 2] {
     let folder = folder::empty(name);
     fs::write(folder.join("src/main.ast"), main).unwrap();
     fs::write(folder.join("src/page.js"), page).unwrap();
-    let ran = program::asterion(&["run", folder.to_str().unwrap()]);
+    let ran = program::asterion(&["run", "--target", "browser", folder.to_str().unwrap()]);
     let ran = Ran {
         code: ran.status.code(),
         output: String::from_utf8(ran.stdout).unwrap(),
         errors: String::from_utf8(ran.stderr).unwrap(),
     };
-    let built = program::asterion(&["build", folder.to_str().unwrap()]);
+    let built = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert!(built.status.success(), "{name}: {built:?}");
     let node = Command::new("node")
         .arg(folder.join("dist/main.js"))
@@ -215,7 +215,7 @@ test "the next test runs" {
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let page = "export const soon = () => Promise.resolve(1);\n";
     fs::write(folder.join("src/page.js"), page).unwrap();
-    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    let output = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: a simulation does not wait for foreign code: the foreign function \
                     `soon` waits for a promise, which `async.simulate` cannot do\n  \
                     src/main.ast:8 in a function in test \"a simulation does not wait for foreign \

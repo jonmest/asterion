@@ -1,6 +1,8 @@
 [package]
 name = "exchange_web"
 version = "1.0.0"
+targets = ["native", "browser"]
+browser_modules = ["main"]
 
 [dependencies]
 exchange_api = { path = "../exchange_api" }

@@ -179,12 +179,11 @@ fn a_program_that_connects_says_that_the_client_is_missing() {
 // [PRG-31]
 #[test]
 fn a_program_that_connects_cannot_become_javascript() {
-    let expected = "error: this program connects to Kafka, which only the native target can: \
-                    use `--target native`\n";
+    let expected = "error[PKG-03]: `std/kafka` works only in native programs";
     for command in ["build", "run"] {
-        let output = asterion(&[command, &scripted()], "");
+        let output = asterion(&[command, "--target", "browser", &scripted()], "");
         assert!(!output.status.success());
-        assert_eq!(text(&output.stderr), expected);
+        assert!(text(&output.stderr).contains(expected), "{output:?}");
     }
 }
 

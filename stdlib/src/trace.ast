@@ -2,7 +2,7 @@
 
 import std/async with Async, Channel
 import std/clock with Clock, Duration, Time
-import std/crypto/digest
+import std/crypto/encoding
 import std/http with Http, HttpError, Request, Response
 import std/json with Json
 import std/log with Field, Log
@@ -208,9 +208,9 @@ fn at[T, E](place: Place, body: fn() -> T does (Trace, E)) -> T does Trace, E {
 fn new_place(parent: Option[Place]) -> Place does Random {
   let trace = match parent {
     Some(parent) => parent.trace
-    None => digest.hex(Random.bytes(16))
+    None => encoding.hex(Random.bytes(16))
   }
-  Place { trace, span: digest.hex(Random.bytes(8)), is_kept: true }
+  Place { trace, span: encoding.hex(Random.bytes(8)), is_kept: true }
 }
 
 /// The value of the header `traceparent`.

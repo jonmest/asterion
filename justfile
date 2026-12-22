@@ -216,7 +216,7 @@ random-native seed="1" count="500":
 native-on machine emulator="":
     ASTERION_TEST_TARGET={{machine}} ASTERION_RUN_WITH="{{emulator}}" cargo test -p asterion-cli --locked --test it conformance::native -- --test-threads 3
 
-# Runs the programs of tests/native.txt under valgrind, which follows the program that `asterion test` starts.
+# Runs the programs of tests/native.txt and of tests/conformance/native under valgrind, which follows the program that `asterion test` starts.
 native-memory:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -229,7 +229,7 @@ native-memory:
         echo "$file"
         valgrind --error-exitcode=9 --quiet --trace-children=yes \
             target/debug/asterion test --target native "../tests/conformance/$file" >/dev/null || failed=1
-    done < ../tests/native.txt
+    done < <(cat ../tests/native.txt; cd ../tests/conformance && ls native/*.ast)
     exit "$failed"
 
 # The Lean proofs. Not part of `check`, because not everyone has Lean.

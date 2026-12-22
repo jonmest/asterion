@@ -1,4 +1,4 @@
-//! Bodies in parts on the real server of `node:http`: a large answer, a client that reads slowly
+//! Bodies in parts on the real server: a large answer, a client that reads slowly
 //! or goes away, an upload, a refused upload, and events over time.
 
 use std::fmt::Write as _;
@@ -217,7 +217,7 @@ fn an_answer_of_200_megabytes_in_parts_keeps_the_memory_small() {
     }
     assert_eq!(total, SIZE);
     let peak = peak_kilobytes(server.id());
-    // Node itself takes about 50 MB. The whole body would take more than 200 MB.
+    // The whole body would take more than 200 MB.
     assert!(peak < 180 * 1024, "the peak was {peak} kB");
     assert_eq!(server.stop(), "");
 }

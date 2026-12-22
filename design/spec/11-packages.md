@@ -15,6 +15,53 @@
   A version is three numbers. Which of them a change to the package raises is in `[PKG-14]`. A version that is not finished MAY have a tag after `-`, such as `2.0.0-beta.1`. It comes before the version without the tag. Tags are compared part by part, numbers by their value and before text. The version MAY be left out, except in a package that comes from Git (`[PKG-13]`).
 - **[PKG-18]** **Dependencies for tests:** `[dev_dependencies]` lists packages in the same way as `[dependencies]`. Only test files (`[MOD-03]`) MAY import them. A name SHALL NOT be in both tables. The `[dev_dependencies]` of a dependency are ignored.
 - **[PKG-02]** Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package or for a top-level module of one.
+- **[PKG-03]** **What a package is for:** A package has one or both of two targets (`[ARC-18]`): `native`, which is machine code, for services and commands, and `browser`, which is JavaScript, for pages. The key `targets` under `[package]` names them:
+  ```toml
+  [package]
+  name = "ui"
+  targets = ["native", "browser"]
+  browser_modules = ["main", "screen"]
+  ```
+  - Without the key, a package with a module `main` is for `native`, the page of an app (`[PKG-30]`) is for `browser`, and a package without `main` is for both, because it is a library. A single file, and a directory without `asterion.toml`, is for `native`.
+  - Every module of a package SHALL work on each target of the package, whether a program uses it or not, and so SHALL its test files. Importing a module, naming an effect, or declaring a foreign function that one of these targets does not have is an error where it is written. This table says what each target has. What it does not name works everywhere:
+
+    | Part | Works in |
+    |---|---|
+    | `std/args` | `native` |
+    | `std/aws` | `native` |
+    | `std/compress` | `native` |
+    | `std/compress/zip` | `native` |
+    | `std/crypto` | `native` |
+    | `std/crypto/aead` | `native` |
+    | `std/crypto/agreement` | `native` |
+    | `std/crypto/digest` | `native` |
+    | `std/crypto/keys` | `native` |
+    | `std/crypto/password` | `native` |
+    | `std/crypto/signature` | `native` |
+    | `std/crypto/token` | `native` |
+    | `std/csv_files` | `native` |
+    | `std/dynamo` | `native` |
+    | `std/env` | `native` |
+    | `std/files` | `native` |
+    | `HttpParts`, `HttpServer`, `HttpSetup`, `HttpsClient`, and `HttpsServer` of `std/http` | `native` |
+    | `std/kafka` | `native` |
+    | `std/net` | `native` |
+    | `std/objects` | `native` |
+    | `std/objects/folder` | `native` |
+    | `std/objects/links` | `native` |
+    | `std/objects/memory` | `native` |
+    | `std/objects/requests` | `native` |
+    | `std/objects/server` | `native` |
+    | `std/postgres` | `native` |
+    | `std/foreign` | `browser` |
+    | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
+
+    What `deriving (Remote)` writes for a service may use `HttpParts` in a package for both, because a page does not call it.
+  - `browser_modules` names modules that only the browser has, in a package for both, each with everything below it. So a library can have a part that shows its components in a page, and a service can write the same components as HTML. They are checked and compiled only for `browser`, and only modules like them can import them. If `main` is one of them, the package is a page whose other modules a service can use.
+  - A module can import a module of a dependency only if that one has every target that the first one has.
+  - `asterion run` and `asterion build` use the target `native` if `main` has it, and `browser` otherwise. `asterion test` uses `native` if the package has it, and `browser` otherwise. The tests of a library for both therefore run as machine code, while each command checks the library for both. `--target browser` runs them as JavaScript, too. Tests in `browser_modules` run only there.
+  - `--target` chooses `browser`, `native`, or the name of a machine (`[ARC-18]`). A target that the package does not have is an error. If nothing but the first rule above says what a package is for, `--target` says it instead.
+  - Node runs the JavaScript of `asterion run` and `asterion test`, so it is needed only by those who write pages. The JavaScript of a program is made for browsers, and is no way to run a service.
 - **[PKG-04]** A **workspace** is a directory whose `asterion.toml` lists several packages. They share one lock file and one set of dependency versions.
   ```toml
   [workspace]
@@ -28,7 +75,7 @@
   - The packages of a workspace use each other by `path`, like other packages. `[trust]` stays with each program (`[PKG-11]`).
 - **[PKG-20]** **A new package:** `asterion new <name>` makes the directory `<name>` with a package of that name in it. `asterion init` makes one in the current directory, and the name of the directory is the name of the package. Either writes:
   - `asterion.toml` with `name` and the version `0.1.0`, and no dependencies;
-  - `src/main.ast` with a `main` that prints a greeting, and a test. With `--library`, `src/lib.ast` with a public function and a test instead, and no `main`. With `--page`, a page (`[PKG-21]`) instead: `src/main.ast` with a `main` that puts text on the page and counts the clicks on a button, through foreign functions in `src/page.js` (`[FFI-12]`), and a test that needs no browser. A comment of the file says that part 8 of `docs/1-language.md` writes pages with the library `ui` instead, which a generated package does not depend on, as `ui` is an example of the repository and its place is not decided;
+  - `src/main.ast` with a `main` that prints a greeting, and a test. With `--library`, `src/lib.ast` with a public function and a test instead, and no `main`. With `--page`, a page (`[PKG-21]`) instead, with `targets = ["browser"]`: `src/main.ast` with a `main` that puts text on the page and counts the clicks on a button, through foreign functions in `src/page.js` (`[FFI-12]`), and a test that needs no browser. A comment of the file says that part 8 of `docs/1-language.md` writes pages with the library `ui` instead, which a generated package does not depend on, as `ui` is an example of the repository and its place is not decided;
   - `.gitignore` with `dist/`, which `asterion build` writes (`[PKG-19]`).
 
   A name that is not the name of a package (`[PKG-02]`) is an error, and so is a `<name>` that exists, or an `asterion.toml` in the directory of `asterion init`. Then nothing is written. `asterion init` keeps every file that exists. Inside a workspace folder, `asterion new` and `asterion init` add the package's path to `packages` in the workspace's `asterion.toml`, keeping the file's formatting and comments (`[PKG-04]`). Neither command uses the network, and neither writes outside the directory except for that workspace file.
@@ -107,6 +154,7 @@
   | Adding a variant, a field of a record that is not `opaque`, an effect operation, or a trait function without a default | first |
   | Taking the default away from a trait function | first |
   | Containing `extern` declarations for the first time | first |
+  | Taking away a target of the package or of one of its public modules (`[PKG-03]`) | first |
   | Moving to an incompatible version of a dependency whose declarations appear in the public ones | first |
   | Changing, adding, or taking away the default value of a parameter, or adding a parameter with one to a function that has none, or as its last parameter | first |
   | Adding a parameter with a default value to a function that has one already, other than as its last parameter | second |
@@ -126,15 +174,15 @@
   The versions before it are the Git tags that the repository on this machine has. `asterion publish --check` does everything but the Git tag.
 
 ## 7. Pages
-- **[PKG-21]** **A page:** `asterion build` also writes `dist/index.html`, a page that loads `main.js`, unless the directory of the package has a file `index.html`. That file is then the page, and the build leaves it as it is. So a program needs no HTML to run in a browser, and Node does not read the file. A package does not say whether it is for a browser or for Node: the same build is for both, as `dist/package.json` is only for Node.
+- **[PKG-21]** **A page:** `asterion build` writes a page as `dist/main.js`, with its foreign code in folders next to it. It also writes `dist/index.html`, a page that loads `main.js`, unless the directory of the package has a file `index.html`. That file is then the page, and the build leaves it as it is. So a program needs no HTML to run in a browser. This is about a build for the target `browser` (`[PKG-03]`).
 - **[PKG-22]** **Working on a page:** `asterion dev [<directory>]` builds the package as `asterion build` does, and serves its directory at `http://127.0.0.1:<port>/` until it is ended with Ctrl-C:
   - The port is 8080, or the next one that is free. `--port <number>` chooses one, and it is an error if that one is taken. The address is printed once, when the server starts.
   - A path is a file in the directory. `/` is `index.html`; if the package has none, `/` leads to `/dist/` (`[PKG-21]`). A path to a directory is its `index.html`. A path that leaves the directory, with `..` or through a link, is refused with the status 403, and a file or directory whose name starts with `.` is not served. The type of a file is said by its extension, and the browser is told not to keep a copy.
   - Every HTML file is served with a short script added, which no file on disk contains. It keeps a connection open to the server, so that the page loads again after each good build, and shows the messages of a failed build over the page.
   - The server watches `asterion.toml` and the files in `src/` of the package and of every dependency from a directory (`[PKG-13]`), and the files directly in the directory of the package, such as `index.html`. Files whose names start with `.` or end with `~`, as editors keep them, are not watched. It compares their times of change and sizes several times a second. After a change it builds again. A good build loads open pages again. A failed build prints its messages as `asterion build` does and shows them in open pages until the next good build; meanwhile the files of the last good build are served.
   - `--api <url>` names a server, such as `http://127.0.0.1:8082`, that gets every request that the directory has no file for, and every request other than `GET` and `HEAD`, with the path of the request after the path of `<url>`. Its answer is passed back as it is, each part as it comes, so that a stream (`[PRG-24]`) arrives while it is open. So a page can use relative URLs (`[PRG-16]`) for both its files and its server. Without `--api`, such a request gets the status 404 or 405. If the server cannot be reached, the status is 502.
-  - The command needs one package, or a workspace that is an app (`[PKG-30]`), and no other workspace (`[PKG-04]`). For a package, it starts no other program. When it ends, nothing is left of it but what the builds wrote into `dist`.
-- **[PKG-23]** **Only the runtime that is used:** The JavaScript that the compiler writes for a program, for `asterion build`, `run`, `dev`, and `test`, contains only the parts of the runtime that the compiled program can use, without the comments of the runtime. A program that starts no task has no scheduler of tasks, and one without `Http` has no web client, so a page with a button is not as large as a web server. The parts follow from the compiled program alone, so the output stays the same for the same program (`[ARC-25]`), and what a program does is the same as with the whole runtime. Foreign code (`[FFI-01]`) cannot reach the runtime, only the values that the program passes it, so it needs no part of its own.
+  - The command needs one package whose `main` is for the browser (`[PKG-03]`), or a workspace that is an app (`[PKG-30]`), and no other workspace (`[PKG-04]`). For a package, it starts no other program. When it ends, nothing is left of it but what the builds wrote into `dist`.
+- **[PKG-23]** **Only the runtime that is used:** The JavaScript that the compiler writes for a program, for `asterion build`, `run`, `dev`, and `test`, contains only the parts of the runtime that the compiled program can use, without the comments of the runtime. A program that starts no task has no scheduler of tasks, and one without `Http` has no web client, so a page with a button is small. The parts follow from the compiled program alone, so the output stays the same for the same program (`[ARC-25]`), and what a program does is the same as with the whole runtime. Foreign code (`[FFI-01]`) cannot reach the runtime, only the values that the program passes it, so it needs no part of its own.
 
 - **[PKG-30]** **A page and its service:** A workspace whose file has `[app]` is an **app**: one of its packages is a page, another one the service that the page talks to, and the two are built and started together.
   ```toml
@@ -148,10 +196,10 @@
   files = "BOARD_FILES"
   assets = ["icon.svg", "images"]
   ```
-  - `page` and `service` are two entries of `packages`, each with a `main`. The page needs a file `index.html` in its directory, because the service sends that file too.
+  - `page` and `service` are two entries of `packages`, each with a `main`. The page is for the browser without a line about it, and the service is a native program (`[PKG-03]`). The page needs a file `index.html` in its directory, because the service sends that file too.
   - `address` and `files` are the names of two variables of the environment that the service reads (`[PRG-12]`): the address to listen at, such as `127.0.0.1:8082`, and the directory with the files of the page. Whoever starts the service sets them, and nothing else is passed to it. The service serves the files itself, `/` as `index.html`, as any other route.
   - `assets` MAY name more files and directories in the directory of the page that belong to it. The files of the page are `index.html`, the JavaScript in `dist`, and these. A file or directory inside of an asset whose name starts with `.` is left out, and the build says so.
-  - `asterion build <workspace>` writes a directory `dist` in the workspace that can be put on a server as it is: the executable of the service, named after its package, and `page` with the files of the page. The service is built for the native target, or as JavaScript if the runtime library of the native target is not next to `asterion`, and `--target` chooses one of the two. As JavaScript, it is a directory with that name, whose `main.js` Node runs. The command prints how to start it. The two packages have their own `dist` as well, with `build.json` (`[PKG-19]`).
+  - `asterion build <workspace>` writes a directory `dist` in the workspace that can be put on a server as it is: the executable of the service, named after its package, and `page` with the files of the page. The service is a native program, for this machine or the one that `--target` names. The command prints how to start it. The two packages have their own `dist` as well, with `build.json` (`[PKG-19]`).
   - `asterion dev <workspace>` serves the files of the page as `[PKG-22]` says, starts the service at a free port of `127.0.0.1`, with the workspace as its working directory, and passes every other request on to it. An HTML answer of the service gets the script of `asterion dev` too. `--api` cannot be given, because the app has its own service.
   - After a change, only the package is built again that the changed file belongs to, itself or through its dependencies, and the service is started again only when it was built again. Files in the directory of the service outside of `src/`, such as its data, are not watched. The errors of both builds are shown over the page. A service that ends by itself is a problem that is shown there too, and it starts again after the next good build of it.
   - When the command ends, in whatever way, the service gets the signal `SIGTERM`, and is ended after five seconds if it still runs.
@@ -168,7 +216,7 @@
   - The program runs as the user and the group 65532, not as root. It can write nothing in the image, and the image works with a file system that is only for reading. All files belong to root.
   - `ports` are the TCP ports that the program listens at. `environment` lists the variables that it reads (`[PRG-12]`): `"NAME=value"` is set in the image, and `"NAME"` has to be set by whoever starts it. A name consists of letters of English, digits, `_`, `.`, and `-`, and does not start with `-`. The commands that the build prints to load and start the image can be copied as they are, whatever the package names. The label `asterion.environment` names the latter. A value in an image can be read by everyone who has the image, so it is no place for a secret.
   - The name of the image is `name`, or the name of the package, and its tag is the version of the package, or `latest` without one. Its labels say the name and the version of the package, and the commit of the repository around it. If a file of the repository differs from that commit, or the commit does not have a file of the packages or of `files`, for example because Git ignores it, the image names no commit, and the build says why.
-  - The image is for each machine whose runtime library is installed, `linux/amd64` and `linux/arm64`, or for the one that `--target` names. An image for both has one index. `--target javascript` is an error.
+  - The image is for each machine whose runtime library is installed, `linux/amd64` and `linux/arm64`, or for the one that `--target` names. An image for both has one index. `--target browser` is an error, and so is a package that is only for the browser (`[PKG-03]`).
   - An app (`[PKG-30]`) gives one image in the `dist` of its workspace: that of its service, by the `[image]` of the service, with the files of the page in `/page`. The variable that `files` of `[app]` names is set to that directory. The one that `address` names is set by `environment` or by whoever starts the image.
   - The same input gives the same bytes: every time is the start of 1970, and the files are sorted. `build.json` (`[PKG-19]`) also has `image`, with the name, the digest that a registry shows, the digest for each machine, the commit, and the variables to set. The files, the certificates, the settings, and the commit are part of `input`.
 

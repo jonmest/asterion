@@ -12,7 +12,7 @@ use asterion_runtime_objects::objects;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
 use hyper::header::{CONTENT_LENGTH, HOST};
-use hyper::{Request, Response, StatusCode, Version};
+use hyper::{Method, Request, Response, StatusCode, Version};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{self, Sleep};
 
@@ -155,6 +155,11 @@ fn url_and_headers<B>(request: &Request<B>) -> (String, u64) {
     (path.to_owned(), shapes::headers_of_map(map, host))
 }
 
+/// Whether an answer with `status` to a request with the method `asked` can have a body.
+fn has_body(asked: &Method, status: StatusCode) -> bool {
+    *asked != Method::HEAD && status != StatusCode::NO_CONTENT && status != StatusCode::NOT_MODIFIED
+}
+
 /// Gives a request to the program, and gives back its answer. A method that `Method` does not have
 /// gets 501, and a body that is too large 413.
 pub(crate) async fn arrived(
@@ -165,6 +170,7 @@ pub(crate) async fn arrived(
     let Some(method) = shapes::method_tag(request.method().as_str()) else {
         return Ok(empty(StatusCode::NOT_IMPLEMENTED));
     };
+    let asked = request.method().clone();
     let declared = request
         .headers()
         .get(CONTENT_LENGTH)
@@ -204,9 +210,15 @@ pub(crate) async fn arrived(
     };
     arrival.queue.send(arrived).map_err(|_| Broken)?;
     // Dropped by hyper while it waits when the client goes away.
-    let watch = Watch(gone);
+    let watch = Watch::new(gone);
     let response = answered.await;
-    // A whole answer is sent now; a body in parts watches on in its writer.
-    watch.0.sent();
+    // A whole answer is sent now; a body in parts has a watch of its own.
+    match &response {
+        // hyper drops a body that such an answer cannot have, and the client is still there.
+        Ok(response) if response.body().is_in_parts() && has_body(&asked, response.status()) => {
+            watch.pass_on();
+        }
+        Ok(_) | Err(_) => watch.sent(),
+    }
     response.map_err(|_| Broken)
 }

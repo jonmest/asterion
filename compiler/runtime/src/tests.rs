@@ -9,6 +9,7 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
 
 use crate::load::Image;
+use crate::stopping;
 
 /// The exit code of a test that passed but left objects alive.
 const OBJECTS_LEFT: i32 = failure::OBJECTS_LEFT;
@@ -89,8 +90,11 @@ fn run_one(function: u64) -> Option<String> {
     let [reading, writing] = files;
     // SAFETY: only this thread of the runtime library runs while tests run, so the child can go on
     // with a copy of it.
+    let parent = unsafe { libc::getpid() };
+    // SAFETY: as above.
     let child = unsafe { libc::fork() };
     if child == 0 {
+        stopping::end_with(parent, libc::SIGKILL);
         close(reading);
         failure::report_to(writing);
         run_child(function, writing);

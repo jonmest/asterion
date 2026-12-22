@@ -15,7 +15,7 @@ import html with Html
 import intent
 import data
 import routes with Routes
-import screen with Shown
+import render with Shown
 import session with Session
 
 /// A page in a test: the app, the session, and what the page shows.
@@ -39,7 +39,7 @@ pub fn open(app: Routes, address: String) -> Visit does Http {
 }
 
 fn drawn(app: Routes, current: Session) -> Visit {
-  let (current, shown) = screen.shown(app, current)
+  let (current, shown) = render.shown(app, current)
   Visit { app, current, shown }
 }
 
@@ -50,7 +50,7 @@ fn loaded_all(visit: Visit) -> Visit does Http {
   while let Some(next) = session.pending(current.current, current.shown.drawing).first() {
     count = count + 1
     if count > most_loads() { panic("the page wants more than ${most_loads()} loads in a row") }
-    current = drawn(current.app, flow.finished(current.current, screen.loading(next)))
+    current = drawn(current.app, flow.finished(current.current, render.loading(next)))
   }
   current
 }
@@ -66,8 +66,8 @@ pub fn written(visit: Visit) -> String { html.render(page_of(visit)) }
 /// The text of the page, without the elements.
 pub fn text(visit: Visit) -> String { html.text_of(page_of(visit)) }
 
-/// The page as lines of text, as a terminal shows it (`screen.lines`).
-pub fn lines(visit: Visit) -> Array[String] { screen.lines(visit.app, visit.current) }
+/// The page as lines of text, as a terminal shows it (`render.lines`).
+pub fn lines(visit: Visit) -> Array[String] { render.lines(visit.app, visit.current) }
 
 /// Whether the page shows `content` somewhere in its text.
 pub fn shows(visit: Visit, content: String) -> Bool { text(visit).contains(content) }
@@ -97,7 +97,7 @@ fn with_key(node: Html[Event], key: String) -> Option[Html[Event]] {
 /// `visit` after the event, the code that it runs, and the loads that follow.
 fn happened(visit: Visit, event: Event) -> Visit does Http {
   let current = match event {
-    Act { key, overlap, run } => flow.finished(visit.current, screen.as_flow(key, overlap, run))
+    Act { key, overlap, run } => flow.finished(visit.current, render.as_flow(key, overlap, run))
     Go(address) => session.applied(visit.current, Went(address))
     Back => visit.current
     Streamed { stream, heard } => session.applied(visit.current, Streamed { stream, heard })
@@ -214,7 +214,7 @@ pub fn halfway_while(
   meanwhile: fn(Session) -> Session,
 ) -> Halfway {
   let body = match pressed(page_of(visit), label) {
-    Act { key, overlap, run } => screen.as_flow(key, overlap, run)
+    Act { key, overlap, run } => render.as_flow(key, overlap, run)
     Go(_) | Back | Streamed { stream: _, heard: _ } | ListenAgain(_) => panic("not a button")
   }
   let point = flow.answered_while(visit.current, body, answers, meanwhile)

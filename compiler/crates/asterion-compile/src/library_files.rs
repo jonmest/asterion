@@ -180,6 +180,14 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
     ),
     ("std/f32", include_str!("../../../../stdlib/src/f32.ast")),
     ("std/f64", include_str!("../../../../stdlib/src/f64.ast")),
+    (
+        "std/csv_files",
+        include_str!("../../../../stdlib/src/csv_files.ast"),
+    ),
+    (
+        "std/crypto/encoding",
+        include_str!("../../../../stdlib/src/crypto/encoding.ast"),
+    ),
 ];
 
 /// The standard library that the compiler brings: the path and the text of each module, in a

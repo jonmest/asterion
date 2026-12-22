@@ -1,13 +1,12 @@
 //! New keys for a server over TLS that runs (PRG-18): it finds them in its files, open connections
-//! go on, and it goes on with its old keys when the new ones cannot be used, the same on both
-//! targets.
+//! go on, and it goes on with its old keys when the new ones cannot be used.
 
 use std::fs;
 use std::path::PathBuf;
 
 use crate::files::conformance::tls;
 
-use super::serving::{TARGETS, by_node, serving};
+use super::serving::{by_node, serving};
 
 /// A server over TLS with the keys in the folder `KEYS`.
 const SERVER: &str = r#"import std/async with Async
@@ -87,8 +86,8 @@ const ask = (path) =>
 "#;
 
 /// A new folder with the keys that the server begins with.
-fn keys(target: &str) -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("new_keys_of_{target}"));
+fn keys(name: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("new_keys_of_{name}"));
     fs::create_dir_all(&folder).unwrap();
     let certificates = tls::certificates();
     fs::copy(certificates.join("localhost.pem"), folder.join("cert.pem")).unwrap();
@@ -98,27 +97,24 @@ fn keys(target: &str) -> PathBuf {
 
 // [PRG-18]
 #[test]
-fn a_server_takes_new_keys_without_a_restart_on_both_targets() {
-    for target in TARGETS {
-        let folder = keys(target);
-        let folder = folder.to_str().unwrap();
-        let server = serving("new_keys", target, &SERVER.replace("KEYS", folder));
-        let printed = by_node(&CHANGES.replace("KEYS", folder), &server.port);
-        assert_eq!(
-            printed,
-            "localhost.pem 200 false\n\
+fn a_server_takes_new_keys_without_a_restart() {
+    let folder = keys("a_change");
+    let folder = folder.to_str().unwrap();
+    let server = serving("new_keys", &SERVER.replace("KEYS", folder));
+    let printed = by_node(&CHANGES.replace("KEYS", folder), &server.port);
+    assert_eq!(
+        printed,
+        "localhost.pem 200 false\n\
              stranger.pem 200 true\n\
              stranger.pem stranger.pem\n\
              stranger.pem\n\
-             localhost.pem\n",
-            "{target}"
-        );
-        let expected = format!(
-            "error: the server goes on with the keys that it has, because the certificate \
+             localhost.pem\n"
+    );
+    let expected = format!(
+        "error: the server goes on with the keys that it has, because the certificate \
              `{folder}/cert.pem` cannot be read\n"
-        );
-        assert_eq!(server.problems(), expected, "{target}");
-    }
+    );
+    assert_eq!(server.problems(), expected);
 }
 
 /// A server over TLS with the keys in the folder `KEYS`, which asks its clients for certificates.
@@ -196,18 +192,20 @@ const pieces = [
 })();
 "#;
 
-/// Runs a server on `target` whose files are written in place.
-fn pieces(target: &str) {
-    let folder = keys(&format!("pieces_{target}"));
+/// The files of the server are written in place, in pieces.
+// [PRG-18]
+#[test]
+fn a_server_does_not_take_a_file_that_is_not_whole() {
+    let folder = keys("pieces");
     fs::copy(
         tls::certificates().join("clients.pem"),
         folder.join("roots.pem"),
     )
     .unwrap();
     let folder = folder.to_str().unwrap();
-    let server = serving("new_pieces", target, &ASKING.replace("KEYS", folder));
+    let server = serving("new_pieces", &ASKING.replace("KEYS", folder));
     let printed = by_node(&PIECES.replace("KEYS", folder), &server.port);
-    assert_eq!(printed, "old old old old old old old new\n", "{target}");
+    assert_eq!(printed, "old old old old old old old new\n");
     let line = |file: &str| {
         format!(
             "error: the server goes on with the keys that it has, because the certificate \
@@ -215,17 +213,5 @@ fn pieces(target: &str) {
         )
     };
     let expected = format!("{}{}", line("cert.pem").repeat(3), line("roots.pem"));
-    assert_eq!(server.problems(), expected, "{target}");
-}
-
-// [PRG-18]
-#[test]
-fn a_server_does_not_take_a_file_that_is_not_whole_on_native() {
-    pieces("native");
-}
-
-// [PRG-18]
-#[test]
-fn a_server_does_not_take_a_file_that_is_not_whole_on_javascript() {
-    pieces("javascript");
+    assert_eq!(server.problems(), expected);
 }

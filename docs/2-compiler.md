@@ -25,7 +25,7 @@ Core ──────────────────►   asterion-js: tu
 messages from every step ►  asterion-render: shows them in the terminal
 ```
 
-`asterion run` runs all steps, and then the program with Node. `asterion test` runs its tests instead. `asterion build` writes the JavaScript into the folder `dist`, where a page can load it, and a file `build.json` that says what went into the build and what the program can do. `asterion dev` builds a page, serves it, and builds it again after each change. `asterion lsp` is the language server, which shows the messages, types, and declarations in an editor, and offers names while code is typed. `asterion new` and `asterion init` make a new package. `asterion fmt` formats code, `asterion audit` lists what the dependencies of a program can do and whether the program reaches their foreign code, `asterion publish` and `asterion update` compare versions of a package before they make or use a new one, and `asterion api describe` writes what another program sees of the APIs of a package, which `asterion api check` compares with the accepted ones in `api.lock`, and `asterion api accept` writes there. The commands for packages are in `asterion-cli`, which also reads `asterion.toml` and fetches dependencies.
+`asterion run` runs all steps, and then the program. `asterion test` runs its tests instead. `asterion build` writes the program into the folder `dist`. What comes out is an executable, or JavaScript if the package is for the browser (`[PKG-03]`): then a page can load it, a file `build.json` says what went into the build and what the program can do, and Node runs it for `asterion run` and `asterion test`. `asterion dev` builds a page, serves it, and builds it again after each change. `asterion lsp` is the language server, which shows the messages, types, and declarations in an editor, and offers names while code is typed. `asterion new` and `asterion init` make a new package. `asterion fmt` formats code, `asterion audit` lists what the dependencies of a program can do and whether the program reaches their foreign code, `asterion publish` and `asterion update` compare versions of a package before they make or use a new one, and `asterion api describe` writes what another program sees of the APIs of a package, which `asterion api check` compares with the accepted ones in `api.lock`, and `asterion api accept` writes there. The commands for packages are in `asterion-cli`, which also reads `asterion.toml` and fetches dependencies.
 
 We will follow this line through the steps:
 
@@ -196,7 +196,7 @@ A `handle` or `try` around code that waits is a generator too, and `defer` becom
 Decision [0021](../design/decisions/0021-functions-that-wait-in-javascript.md) says why.
 
 The system effects that wait, such as `Http`, `HttpServer`, `Net`, and `Async.sleep`, are handlers in `runtime.js` as well.
-An operation of theirs is a generator that gives the runtime a **promise** of the platform, such as the one that `fetch` or `node:http` returns. The scheduler of the runtime runs other tasks meanwhile, and continues the task when the promise is done. Cancelling the task stops what the promise waits for.
+An operation of theirs is a generator that gives the runtime a **promise** of the platform, such as the one that `fetch` returns. The scheduler of the runtime runs other tasks meanwhile, and continues the task when the promise is done. Cancelling the task stops what the promise waits for.
 The last line of a program builds the handlers from the effects that `main` names, and uses `$.startWaiting` instead of `$.start` when `main` waits.
 `Http`, `HttpServer`, and `Net` always get the handlers that wait. `Files` and reading from `Console` get them only when `main` also names `Async`; otherwise they use functions of the platform that block until they are done.
 The work under these handlers, such as HTTP itself, is the platform's: decision [0020](../design/decisions/0020-borrowed-code-under-the-library.md) says why.
@@ -246,10 +246,10 @@ A program that connects to Kafka needs a third start program, `asterion-start-ka
 
 | Command | What it does | What it prints |
 |---|---|---|
-| `asterion build --target native <folder>` | compiles `main` and writes the executable to `<folder>/dist/<package name>` | `wrote <path>`; it exits with 0, or shows the errors and exits with 1 |
+| `asterion build <folder>` | compiles `main` and writes the executable to `<folder>/dist/<package name>` | `wrote <path>`; it exits with 0, or shows the errors and exits with 1 |
 | `asterion build --image <folder>` | compiles `main` for each installed machine, or for the one of `--target`, and writes a container image to `<folder>/dist/<package name>.tar` ([decision 0038](../design/decisions/0038-container-images.md)) | `wrote <path>`, the name of the image, and how to load and start it |
-| `asterion run --target native <folder> [-- arguments]` | writes the executable to a temporary file, runs it with the arguments, and removes it | what the program prints, and its exit code |
-| `asterion test --target native <folder>` | does the same for the tests, each in a child process of its own | `ok <module>: <name>` for each test that passes, then `<passed> of <total> tests passed`; exit 0 when all pass |
+| `asterion run <folder> [-- arguments]` | becomes the program, which runs from memory with the arguments | what the program prints, and its exit code |
+| `asterion test <folder>` | does the same for the tests, each in a child process of its own | `ok <module>: <name>` for each test that passes, then `<passed> of <total> tests passed`; exit 0 when all pass |
 
 `--target linux-x64` and `--target linux-arm64` name the machine instead of taking this one. The start programs for the other machine are built by `just runtime-for linux-arm64` (or `linux-x64`), which needs `clang`, and lie next to `asterion` with the name of the machine at the end, as `asterion-start-linux-arm64`. After `just install`, `just runtime-for linux-arm64 ~/.cargo/bin` installs them. `build` then works like for this machine. `run` and `test` need something that runs the program, which `ASTERION_RUN_WITH` names:
 
@@ -265,11 +265,11 @@ Hello!
 For a package `hello` with a `main` that prints `Hello!` and a test named `one and one`:
 
 ```text
-$ asterion build --target native hello
+$ asterion build hello
 wrote hello/dist/hello
-$ asterion run --target native hello
+$ asterion run hello
 Hello!
-$ asterion test --target native hello
+$ asterion test hello
 ok main: one and one
 1 of 1 tests passed
 ```
@@ -300,8 +300,8 @@ The runtime library is the Cargo workspace in `compiler/runtime/`: the start pro
 
 | Crate | What it holds | What it may use | `unsafe` blocks |
 |---|---|---|---|
-| `asterion-runtime` | The start program `asterion-start`: loading the program image, the table of runtime functions, the functions that compiled code calls, the thread that waits for the request to stop the program, and the test runner | `asterion-abi`, the nine crates below, `libc` | 22 |
-| `asterion-runtime-http` | Web servers and the client on hyper: requests that arrive, answers whole or in parts, bodies read and written in parts, and the bytes that a reader of a stream gave back | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `http-body-util`, `hyper`, `libc`, `tokio` | 2 |
+| `asterion-runtime` | The start program `asterion-start`: loading the program image, the table of runtime functions, the functions that compiled code calls, the thread that waits for the request to stop the program, and the test runner | `asterion-abi`, the nine crates below, `libc` | 26 |
+| `asterion-runtime-http` | Web servers and the client on hyper: requests that arrive, answers whole or in parts, bodies read and written in parts, and the bytes that a reader of a stream gave back | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `http-body-util`, `hyper`, `libc`, `tokio` | 4 |
 | `asterion-runtime-postgres` | The client of Postgres on `tokio-postgres`: the pool of connections, statements with parameters, reading rows, transactions, and TLS | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-panics`, `asterion-runtime-io`, `rustls`, `rustls-native-certs`, `tokio`, `tokio-postgres`, `tokio-rustls` | 0 |
 | `asterion-runtime-kafka` | The client of Kafka on `rdkafka` and `librdkafka`: sending messages, members of groups with a line of messages for each partition, and noting what is done | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-panics`, `asterion-runtime-io`, `rdkafka`, `tokio` | 4 |
 | `asterion-runtime-io` | System effects without HTTP: the reactor, files, connections, addresses, the clock, the environment, standard input, random bytes, and cryptography | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `argon2`, `libc`, `ring`, `tokio`, `zeroize` | 2 |
@@ -330,7 +330,8 @@ installed asterion 0.0.0 (fce2cbd18495 2026-12-22) in /tmp/asterion
 |---|---|
 | `ASTERION_RUNTIME` | The file of the start program for every program, instead of `asterion-start` or `asterion-start-plain` next to `asterion`. If it cannot be read, the compiler prints `error: cannot read the runtime library of the native target at <path>: <reason>` and tells you that `just runtime` builds it; it exits with 1. |
 | `ASTERION_RUN_WITH` | The program that `asterion run` and `asterion test` start for an executable that is for another machine, with the executable and its arguments after it, such as `qemu-aarch64-static`. Without it they start the executable itself, which works only if the system knows how to run it. For a program for this machine it has no effect. |
-| `ASTERION_CHECK_OBJECTS` | When it is set to anything other than `0`, the runtime library checks at the end whether any object is still alive: an object left alive means that a reference count is wrong, and `main` then exits with code 3 after printing `objects still alive: <alive> of <made>`. The value `2` also marks every object before it and poisons it when it is freed, so that a count changed after the free stops the program at once with `the compiler made a mistake: the reference count of an object changed after it was freed, so a count was one too low before`. `asterion test --target native` sets `ASTERION_CHECK_OBJECTS=2` for the tests; `build` and `run` do not set it. When the value is `1` and no object is left alive, `main` writes `objects made: <made>` to standard error before it ends. |
+| `ASTERION_PARENT` | `asterion` sets it to the number of its own process when it waits for a program, such as the tests of one package in a workspace. The program then ends when `asterion` ends, however that happens |
+| `ASTERION_CHECK_OBJECTS` | When it is set to anything other than `0`, the runtime library checks at the end whether any object is still alive: an object left alive means that a reference count is wrong, and `main` then exits with code 3 after printing `objects still alive: <alive> of <made>`. The value `2` also marks every object before it and poisons it when it is freed, so that a count changed after the free stops the program at once with `the compiler made a mistake: the reference count of an object changed after it was freed, so a count was one too low before`. `asterion test` sets `ASTERION_CHECK_OBJECTS=2` for the tests; `build` and `run` do not set it. When the value is `1` and no object is left alive, `main` writes `objects made: <made>` to standard error before it ends. |
 | `ASTERION_DEBUG_CORE` | If it is set, even to `0`, the compiler prints Core to the error stream before lowering it to MIR. |
 | `ASTERION_DEBUG_MIR` | If it is set, even to `0`, the compiler prints MIR with its reference counts and the number of each statement to the error stream. On a failure of the check of MIR, this is shown instead of the hint to set it. |
 | `ASTERION_DEBUG_SIZE` | If it is set, even to `0`, a native build prints how many blocks and instructions the code has when the code generator gives it to Cranelift, and how many bytes the image has, to the error stream. |
@@ -357,7 +358,6 @@ The `Feature` enum in `compiler/crates/asterion-mir-lower/src/problem.rs` lists 
 | Traits that other traits require | `traits that other traits require` |
 | Foreign code | `foreign code` |
 | This kind of program | `this kind of program` |
-| Failures of `main` whose text a trait gives | `failures of \`main\` whose text a trait gives` |
 | Failures of a type that end a test (listed in the enum) | `failures of the type \`<T>\` that end a test` |
 
 Two entries of the enum, `clauses of operations with type parameters` and `failures of the type ... that end a test`, have no lowering path that returns them at the moment. An operation of a system effect for which the runtime library has no function has the message `not yet on the native target: <operation>` in `asterion-mir-lower/src/statics.rs`.
@@ -372,9 +372,11 @@ A program can see these differences between the targets, which [decision 0029](.
 - **A handler around a scope.** A task of `main` cannot use an operation of a `handle` around its scope whose clauses go on after `resume`, because the fiber of that `handle` waits on the thread that opened the scope. On the native target it panics with `a task used an operation of a \`handle\` around its scope whose clauses go on after \`resume\`. Tasks run on threads of their own on the native target, so they cannot reach it. Put that \`handle\` inside the function of the task, or end its clauses with \`resume\``. JavaScript allows this.
 - **Caught panics that cannot unwind.** Only a test can catch a panic, with `assert_panics`. On the native target, most panics leave the code with a stop signal and let every function release what it owns. A panic that cannot give back its message, such as running out of stack, running out of memory, or a panic inside the runtime library, throws away the code and its stack, so what that code owned leaks. The runtime library counts these panics; if any happened and objects are still alive, the check of objects at the end prints `note: <N> caught panics threw their code away, so <M> objects that it left are not counted` instead of failing. JavaScript frees those values with its collector.
 - **The calls of a panic.** Both targets list the calls that have not ended (`[MODE-42]`). Core keeps the line and the function of each call beside a body (`Places`), and the lowering to MIR gives them to the locals that a call computes, also when the inliner copies a function. On the native target, the image has a sorted table from the address after each call to its place, and a panic goes through the frame pointers on the stack (`frames.rs` of `asterion-runtime-fibers`) and looks each address up. In JavaScript, the table has the line and column of each call in the file, and a panic asks V8 for the calls. The two print the same text.
+- **`defer` after a panic in a task.** On JavaScript, the other tasks of the scope run their `defer` code before the program ends. A native program ends at once.
+- **Arrays that a clause of a handler changes.** `state = { state with items: state.items.push(x) }` in a clause changes the array in place on JavaScript. A native program copies it each time, so 200,000 such steps take minutes.
 - **Running out of stack.** Both targets stop with the panic `the program ran out of stack` (`[EXP-48]`); only the amount of memory used to reach it differs.
 
-**The list of programs.** `tests/native.txt` names the conformance programs that give the same output and the same exit code on both targets, with no value left alive. The test `native_programs_do_what_javascript_does` runs each of them on both. The ratchet `conformance files not on the native target` in `compiler/ratchet.toml` counts the files that are not in the list yet. It only goes down: add a file to the list when it works, then run `cargo xtask ratchet`.
+**The list of programs.** `tests/native.txt` names the conformance programs that the native target runs, with no value left alive. The test `native_programs_do_what_javascript_does` runs each of them on both targets, which have to give the same output and the same exit code. The programs in `tests/conformance/native/` use what a browser does not have, such as files and `std/crypto`: they run only natively, and a test checks that the compiler refuses them for the browser. The ratchet `conformance files not on the native target` in `compiler/ratchet.toml` counts the files that are not in the list yet. It only goes down: add a file to the list when it works, then run `cargo xtask ratchet`.
 
 **Two recipes.**
 - `just random-native seed count` makes random programs, runs them on both targets, and compares what they print and how they end. This is differential testing. The same test runs in `just check` with 40 programs. A program that the native target refuses is counted as skipped.

@@ -1,6 +1,6 @@
 //! Serves the page of `examples/notes_components`, which has an address for each page: `/`, and
 //! `/notes/3` for one note. Each address of its routes gets `index.html` with the first page of
-//! that address in it, written by the page's own components with `screen.first_page`. The first
+//! that address in it, written by the page's own components with `render.first_page`. The first
 //! calls of the page, the list and the stats, are answered here, in this process, by
 //! `routes.serving`, the handler that answers them over HTTP. The answers go into the page with the
 //! HTML, and the script of the page starts from them instead of sending the calls again.
@@ -13,7 +13,7 @@ import page
 import routes with Changes, Requests
 import storage with Store
 import ui/routes as pages
-import ui/screen
+import ui/render
 
 /// The answer for a request of the page, or `None` if the request is for the API. An address of
 /// the routes of the app is answered as `/` is, with the first page of that address.
@@ -38,7 +38,7 @@ fn answered(
   call: Request,
 ) -> Option[Response] does Store, Requests, Changes, Http, HttpParts, Async {
   let _ = Requests.next()
-  Notes.receive(screen.sent_by(page, call), routes.serving)
+  Notes.receive(render.sent_by(page, call), routes.serving)
 }
 
 /// The element `<main id="app">` with the first page of the address of `request`, and the answers
@@ -46,7 +46,7 @@ fn answered(
 pub fn for_request(
   request: Request,
 ) -> String does Store, Requests, Changes, Http, HttpParts, Async {
-  let page = screen.first_page(app.app(), http.path(request), fn(call) answered(request, call))
+  let page = render.first_page(app.app(), http.path(request), fn(call) answered(request, call))
   "<main id=\"app\">${page.content}</main>${page.answers}"
 }
 

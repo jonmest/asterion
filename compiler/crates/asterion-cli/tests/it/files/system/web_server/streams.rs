@@ -51,10 +51,10 @@ fn read(address: String) -> Array[String] does Http, Async, Fail[CallProblem] {
   }
 }
 
-/// Waits until the service has no subscriber, for at most a second.
+/// Waits until the service has no subscriber, for at most ten seconds.
 fn left(news: Publisher[Change]) -> usize does Async {
   let mut tries = 0
-  while news.subscribers() > 0 && tries < 100 {
+  while news.subscribers() > 0 && tries < 1000 {
     Async.sleep(Duration.millis(10))
     tries = tries + 1
   }

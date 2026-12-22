@@ -1,13 +1,10 @@
-//! Programs that serve until the test ends, on either target.
+//! Programs that serve until the test ends.
 
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 
 use crate::files::conformance::same;
 use crate::files::conformance::tls;
-
-/// The targets that a server is tested on.
-pub(super) const TARGETS: [&str; 2] = ["javascript", "native"];
 
 /// A program that serves, which is killed when the test ends.
 pub(super) struct Serving {
@@ -45,15 +42,14 @@ impl Drop for Serving {
     }
 }
 
-/// Builds `source` for `target`, with the folder of the certificates in place of `CERTS`, starts
-/// it, and waits for its first line. A client trusts the root of the tests.
-pub(super) fn serving(name: &str, target: &str, source: &str) -> Serving {
+/// Builds `source`, with the folder of the certificates in place of `CERTS`, starts it, and waits
+/// for its first line. A client trusts the root of the tests.
+pub(super) fn serving(name: &str, source: &str) -> Serving {
     let certificates = tls::certificates();
     let source = source.replace("CERTS", certificates.to_str().unwrap());
-    let name = format!("{name}_{target}");
-    let place = same::package(&name, &source);
+    let place = same::package(name, &source);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", "--target", target])
+        .arg("build")
         .arg(&place)
         .output()
         .unwrap();
@@ -62,18 +58,10 @@ pub(super) fn serving(name: &str, target: &str, source: &str) -> Serving {
         "{}",
         String::from_utf8_lossy(&built.stderr)
     );
-    let mut command = if target == "native" {
-        Command::new(place.join("dist").join(&name))
-    } else {
-        let mut node = Command::new("node");
-        node.arg(place.join("dist/main.js"));
-        node
-    };
     let root = certificates.join("root.pem");
-    let mut process = command
+    let mut process = Command::new(place.join("dist").join(name))
         .current_dir(place.join("work"))
-        .env("SSL_CERT_FILE", &root)
-        .env("NODE_EXTRA_CA_CERTS", &root)
+        .env("SSL_CERT_FILE", root)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

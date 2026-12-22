@@ -1,5 +1,6 @@
-//! Runs the conformance programs that the native target can compile on both targets, and checks that
-//! they print the same and end the same (decision 0029). The runtime library counts the objects, so
+//! Runs the conformance programs on both targets, and checks that they print the same and end the
+//! same (decision 0029). Those in `native/` use what a browser does not have, and
+//! `rules.rs` checks what they print. The runtime library counts the objects, so
 //! a program that leaves one alive fails. Needs the runtime library next to `asterion`: `just runtime`.
 //!
 //! One test runs the listed files of one folder, and the three large folders are cut in four parts,
@@ -38,17 +39,17 @@ fn tests_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests")
 }
 
-/// The lines of `tests/native.txt`: the files below `tests/conformance`.
-fn listed_names() -> Vec<String> {
-    let list = fs::read_to_string(tests_folder().join("native.txt")).unwrap();
+/// The lines of a list in `tests/`: files below `tests/conformance`.
+fn listed_names(list: &str) -> Vec<String> {
+    let list = fs::read_to_string(tests_folder().join(list)).unwrap();
     let lines = list.lines().map(str::trim);
     let files = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
     files.map(str::to_owned).collect()
 }
 
-/// The listed files of `folder`, sorted, of which every `of`th one from `index` on.
+/// The files of `folder` that both targets run, sorted, of which every `of`th one from `index` on.
 fn part(folder: &str, index: usize, of: usize) -> Vec<PathBuf> {
-    let mut names: Vec<String> = listed_names()
+    let mut names: Vec<String> = listed_names("native.txt")
         .into_iter()
         .filter(|name| {
             name.split_once('/')
@@ -100,7 +101,7 @@ fn not_run(output: &Output) -> Option<String> {
 fn difference(path: &Path) -> Option<String> {
     let subject = subject(path);
     let subject = subject.to_str().unwrap();
-    let expected = program::asterion(&["test", subject]);
+    let expected = program::asterion(&["test", "--target", "browser", subject]);
     if let Some(text) = not_run(&expected) {
         return Some(format!(
             "{subject}\nthe JavaScript run did not run the tests:\n{text}"
@@ -149,7 +150,7 @@ fn same_as_javascript(files: &[PathBuf]) {
 
 #[test]
 fn every_native_file_is_run() {
-    let names = listed_names();
+    let names = listed_names("native.txt");
     assert!(!names.is_empty());
     for name in &names {
         let folder = name.split_once('/').map(|(first, _)| first);
@@ -159,6 +160,34 @@ fn every_native_file_is_run() {
         );
         let path = tests_folder().join("conformance").join(name);
         assert!(path.is_file(), "{name} is listed but does not exist");
+    }
+}
+
+// [PKG-03]
+#[test]
+fn programs_that_only_the_native_target_runs_are_refused_for_the_browser() {
+    let mut names: Vec<_> = fs::read_dir(parts::root().join("native"))
+        .unwrap()
+        .map(|file| file.unwrap().path().with_extension(""))
+        .map(|file| format!("native/{}", file.file_name().unwrap().display()))
+        .collect();
+    names.sort();
+    assert!(!names.is_empty());
+    let package = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("native-in-the-browser");
+    parts::copy_package(&package, &names);
+    let arguments = ["test", "--target", "browser", package.to_str().unwrap()];
+    let errors = String::from_utf8(program::asterion(&arguments).stderr).unwrap();
+    // Each error has the line with its place after the message.
+    let lines: Vec<_> = errors.lines().collect();
+    let places = lines.windows(2).filter_map(|pair| match pair {
+        [error, place] if error.starts_with("error[PKG-03]: ") => Some(*place),
+        _ => None,
+    });
+    let places: Vec<_> = places.collect();
+    for name in names {
+        let file = format!("/{name}.ast:");
+        let is_refused = places.iter().any(|place| place.contains(&file));
+        assert!(is_refused, "{name} is not refused\n{errors}");
     }
 }
 
@@ -193,48 +222,53 @@ fn native_effects_6_of_6_do_what_javascript_does() {
 }
 
 #[test]
-fn native_expressions_1_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 0, 8));
+fn native_expressions_1_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 0, 10));
 }
 
 #[test]
-fn native_expressions_2_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 1, 8));
+fn native_expressions_2_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 1, 10));
 }
 
 #[test]
-fn native_expressions_3_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 2, 8));
+fn native_expressions_3_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 2, 10));
 }
 
 #[test]
-fn native_expressions_4_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 3, 8));
+fn native_expressions_4_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 3, 10));
 }
 
 #[test]
-fn native_expressions_5_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 4, 8));
+fn native_expressions_5_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 4, 10));
 }
 
 #[test]
-fn native_expressions_6_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 5, 8));
+fn native_expressions_6_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 5, 10));
 }
 
 #[test]
-fn native_expressions_7_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 6, 8));
+fn native_expressions_7_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 6, 10));
 }
 
 #[test]
-fn native_expressions_8_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 7, 8));
+fn native_expressions_8_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 7, 10));
 }
 
 #[test]
-fn native_ffi_do_what_javascript_does() {
-    same_as_javascript(&part("ffi", 0, 1));
+fn native_expressions_9_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 8, 10));
+}
+
+#[test]
+fn native_expressions_10_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 9, 10));
 }
 
 #[test]
@@ -263,33 +297,48 @@ fn native_opaque_types_do_what_javascript_does() {
 }
 
 #[test]
-fn native_programs_1_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 0, 6));
+fn native_programs_1_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 0, 9));
 }
 
 #[test]
-fn native_programs_2_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 1, 6));
+fn native_programs_2_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 1, 9));
 }
 
 #[test]
-fn native_programs_3_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 2, 6));
+fn native_programs_3_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 2, 9));
 }
 
 #[test]
-fn native_programs_4_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 3, 6));
+fn native_programs_4_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 3, 9));
 }
 
 #[test]
-fn native_programs_5_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 4, 6));
+fn native_programs_5_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 4, 9));
 }
 
 #[test]
-fn native_programs_6_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 5, 6));
+fn native_programs_6_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 5, 9));
+}
+
+#[test]
+fn native_programs_7_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 6, 9));
+}
+
+#[test]
+fn native_programs_8_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 7, 9));
+}
+
+#[test]
+fn native_programs_9_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 8, 9));
 }
 
 #[test]

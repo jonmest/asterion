@@ -43,7 +43,8 @@ fn seen(output: &Output) -> (Vec<String>, Option<i32>) {
 /// Runs the program on JavaScript once and natively `RUNS` times, and fails with the first run
 /// that differs.
 fn same_in_every_run(name: &str) {
-    let expected = program::asterion(&["run", folder(name).to_str().unwrap()]);
+    let expected =
+        program::asterion(&["run", "--target", "browser", folder(name).to_str().unwrap()]);
     let expected = seen(&expected);
     let executable = build(name);
     for run in 0..RUNS {

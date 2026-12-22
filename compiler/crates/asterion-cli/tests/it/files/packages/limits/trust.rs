@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use crate::files::packages::helpers::{self, manifest};
+use crate::files::packages::helpers;
 use crate::files::run::run;
 use crate::program;
 
@@ -48,9 +48,12 @@ fn shop(name: &str, main: &str) -> PathBuf {
     helpers::folder_with(
         name,
         &[
-            ("shop/asterion.toml", &manifest("shop", &["ui"])),
+            (
+                "shop/asterion.toml",
+                &helpers::page_manifest("shop", &["ui"]),
+            ),
             ("shop/src/main.ast", &main),
-            ("ui/asterion.toml", &manifest("ui", &[])),
+            ("ui/asterion.toml", &helpers::page_manifest("ui", &[])),
             ("ui/src/lib.ast", UI),
             ("ui/src/page.js", PAGE),
         ],
@@ -190,7 +193,7 @@ fn foreign_code_that_only_a_test_reaches_needs_trust_only_for_tests() {
     assert_eq!(errors, wanted(way));
     let trusting = format!(
         "{}\n[trust]\nforeign = [\"ui\"]\n",
-        manifest("shop", &["ui"])
+        helpers::page_manifest("shop", &["ui"])
     );
     fs::write(shop.join("asterion.toml"), trusting).unwrap();
     let tested = program::asterion(&["test", shop.to_str().unwrap()]);
@@ -215,11 +218,17 @@ fn foreign_code_of_a_dependency_of_a_dependency_needs_trust_when_it_is_reached()
         helpers::folder_with(
             "trust_indirect_reached",
             &[
-                ("shop/asterion.toml", &manifest("shop", &["pages"])),
+                (
+                    "shop/asterion.toml",
+                    &helpers::page_manifest("shop", &["pages"]),
+                ),
                 ("shop/src/main.ast", &main),
-                ("pages/asterion.toml", &manifest("pages", &["ui"])),
+                (
+                    "pages/asterion.toml",
+                    &helpers::page_manifest("pages", &["ui"]),
+                ),
                 ("pages/src/lib.ast", pages),
-                ("ui/asterion.toml", &manifest("ui", &[])),
+                ("ui/asterion.toml", &helpers::page_manifest("ui", &[])),
                 ("ui/src/lib.ast", UI),
                 ("ui/src/page.js", PAGE),
             ],
@@ -242,7 +251,7 @@ fn foreign_code_of_a_dependency_of_a_dependency_needs_trust_when_it_is_reached()
     // The program lists it, not `pages`, which only passes it on.
     let trusting = format!(
         "{}\n[trust]\nforeign = [\"ui\"]\n",
-        manifest("shop", &["pages"])
+        helpers::page_manifest("shop", &["pages"])
     );
     fs::write(folder.join("shop/asterion.toml"), trusting).unwrap();
     let outcome = run(&folder.join("shop"));
@@ -297,14 +306,17 @@ fn audit_follows_a_library_without_main_from_every_public_function() {
                 pub fn page() -> Unit does IO { ui.show(\"page\") }\n";
     let trusted = format!(
         "{}\n[trust]\nforeign = [\"ui\"]\n",
-        manifest("shop", &["ui"])
+        helpers::page_manifest("shop", &["ui"])
     );
     let folder = helpers::folder_with(
         "trust_audit_library",
         &[
-            ("shop/asterion.toml", &manifest("shop", &["ui"])),
+            (
+                "shop/asterion.toml",
+                &helpers::page_manifest("shop", &["ui"]),
+            ),
             ("shop/src/lib.ast", plain),
-            ("ui/asterion.toml", &manifest("ui", &[])),
+            ("ui/asterion.toml", &helpers::page_manifest("ui", &[])),
             ("ui/src/lib.ast", UI),
             ("ui/src/page.js", PAGE),
         ],
@@ -378,7 +390,7 @@ fn audit_with_tests_lists_what_only_tests_reach() {
     fs::write(shop.join("src/main.ast"), main).unwrap();
     let trusting = format!(
         "{}\n[trust]\nforeign = [\"ui\"]\n",
-        manifest("shop", &["ui"])
+        helpers::page_manifest("shop", &["ui"])
     );
     fs::write(shop.join("asterion.toml"), trusting).unwrap();
     let output = program::asterion(&["audit", "--tests", shop.to_str().unwrap()]);
@@ -402,10 +414,13 @@ fn a_library_without_main_counts_all_foreign_code() {
     let folder = helpers::folder_with(
         "trust_library",
         &[
-            ("shop/asterion.toml", &manifest("shop", &["ui"])),
+            (
+                "shop/asterion.toml",
+                &helpers::page_manifest("shop", &["ui"]),
+            ),
             ("shop/src/lib.ast", lib),
             ("shop/src/lib_test.ast", test),
-            ("ui/asterion.toml", &manifest("ui", &[])),
+            ("ui/asterion.toml", &helpers::page_manifest("ui", &[])),
             ("ui/src/lib.ast", UI),
             ("ui/src/page.js", PAGE),
         ],

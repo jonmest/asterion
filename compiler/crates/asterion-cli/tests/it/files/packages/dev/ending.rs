@@ -64,7 +64,6 @@ fn ctrl_c_ends_it_and_frees_the_port() {
             "dist/build.json",
             "dist/index.html",
             "dist/main.js",
-            "dist/package.json",
             "src/main.ast"
         ]
     );

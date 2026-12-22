@@ -1,7 +1,5 @@
-//! Comma-separated values: rows from text and from a file read in parts, records from rows, and
-//! writing with quotes where they are needed.
-
-import std/files with File, FileError, Files, Mode
+//! Comma-separated values: rows from text, records from rows, and writing with quotes where they are
+//! needed. `std/csv_files` reads them from a file.
 
 /// How to read or write CSV. A separator is one character; `header` says that the first row has
 /// the names of the columns; `guard_formulas` puts `'` before a value that a spreadsheet could
@@ -465,68 +463,8 @@ pub fn parse(text: String, options: Options) -> Array[Row] does Fail[CsvError] {
   rows.concat(finish(next))
 }
 
-/// The number of bytes read from a file at a time.
-fn chunk_size() -> usize { 65536 }
-
-/// Feeds a file to its parser in parts, and gives the rows. Bytes that end in the middle of a
-/// character wait for the next part.
-fn read_chunks(
-  file: local File,
-  options: Options,
-) -> Array[Row] does (Files, Fail[FileError], Fail[CsvError]) {
-  let mut current = parser(options)
-  let mut rows: Array[Row] = []
-  let mut rest: Array[u8] = []
-  let mut bytes = Files.read(file, chunk_size())
-  while !bytes.is_empty() {
-    let combined = rest.concat(bytes)
-    let (text, leftover) = split_utf8(combined, current.line, current.column)
-    let (next, found) = feed(current, text)
-    current = next
-    rows = rows.concat(found)
-    rest = leftover
-    bytes = Files.read(file, chunk_size())
-  }
-  if !rest.is_empty() {
-    Fail.raise(CsvError {
-      line: current.line,
-      column: "${current.column}",
-      problem: "the text is not UTF-8",
-    })
-  }
-  rows.concat(finish(current))
-}
-
-/// The longest prefix of `bytes` that is UTF-8, and the bytes after it, which may end in the middle
-/// of a character.
-fn split_utf8(
-  bytes: Array[u8],
-  line: usize,
-  column: usize,
-) -> (String, Array[u8]) does Fail[CsvError] {
-  match String.from_bytes(bytes) {
-    Some(text) => (text, [])
-    None => {
-      let len = bytes.len()
-      let mut drop = 1
-      while drop <= 3 && drop <= len {
-        match String.from_bytes(bytes.slice(0, len - drop)) {
-          Some(text) => return (text, bytes.slice(len - drop, len))
-          None => drop = drop + 1
-        }
-      }
-      Fail.raise(CsvError { line, column: "${column}", problem: "the text is not UTF-8" })
-    }
-  }
-}
-
-/// Reads a file in parts and gives its rows.
-pub fn read(
-  path: String,
-  options: Options,
-) -> Array[Row] does Files, Fail[FileError], Fail[CsvError] {
-  Files.opened(path, Mode.Read, fn(file) read_chunks(file, options))
-}
+/// The line and the column where the text goes on, for a failure about what comes there.
+pub(pkg) fn place(parser: local Parser) -> (usize, usize) { (parser.line, parser.column) }
 
 /// Reads records of `T` from rows.
 pub fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError] {
@@ -536,15 +474,6 @@ pub fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError] {
 /// Reads records of `T` from a text.
 pub fn parse_records[T: FromCsv](text: String, options: Options) -> Array[T] does Fail[CsvError] {
   let rows = parse(text, options)
-  rows.map(fn(row) T.from_csv(row))
-}
-
-/// Reads records of `T` from a file read in parts.
-pub fn read_records[T: FromCsv](
-  path: String,
-  options: Options,
-) -> Array[T] does Files, Fail[FileError], Fail[CsvError] {
-  let rows = read(path, options)
   rows.map(fn(row) T.from_csv(row))
 }
 

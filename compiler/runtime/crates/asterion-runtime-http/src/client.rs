@@ -16,6 +16,7 @@ mod tls;
 #[path = "client/without_tls.rs"]
 mod tls;
 
+pub(crate) use connections::Leaving;
 pub(crate) use decoding::AnswerBody;
 pub use pool::close_all;
 pub(crate) use requests::stream_of;

@@ -12,6 +12,7 @@ use crate::packages::lock::{self, Fetched};
 use crate::packages::manifest::{self, Commit, Manifest, Source};
 use crate::packages::search::choices::{Asker, Choices, Keep};
 use crate::packages::search::problem::PackageError;
+use crate::packages::search::targets::{self, Targets};
 use crate::packages::version::Version;
 use crate::packages::workspace;
 
@@ -26,6 +27,8 @@ pub(crate) struct Found {
     pub(crate) trusted: Vec<String>,
     /// The layers of the package (PKG-09).
     pub(crate) layers: Vec<Layer>,
+    /// What the package is compiled for (PKG-03).
+    pub(crate) targets: Targets,
     /// The full path of the folder, without links.
     pub(crate) full: PathBuf,
     /// How the first package that lists it wrote it, if another package could write the same
@@ -184,6 +187,7 @@ impl<'choices> Search<'choices> {
             dependencies: Vec::new(),
             trusted: trusted.unwrap_or_default(),
             layers: layers.unwrap_or_default(),
+            targets: targets::of(manifest.as_ref(), shown),
             full: folder.to_owned(),
             source: None,
         });

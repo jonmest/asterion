@@ -4,7 +4,7 @@ use asterion_diag::{Diagnostics, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Span, Symbol, TextRange, UnorderedMap};
 use asterion_spec::SpecRule;
 
-use crate::modules::item_tree::{Import, Item, ItemKind, ItemTree, Visibility};
+use crate::modules::item_tree::{Foreign, Import, Item, ItemKind, ItemTree, Visibility};
 use crate::modules::layers::LayerDenial;
 use crate::modules::names::{Definition, Program};
 use crate::modules::packages::OnlyForTests;
@@ -88,8 +88,13 @@ impl Builder<'_> {
 
     fn declare(&mut self, item: &Item) {
         let place = Location::node(item.id, item.name);
-        if let ItemKind::ExternFunction(_) = &item.kind {
+        if let ItemKind::ExternFunction(foreign) = &item.kind {
             let modules = self.program.modules;
+            if let Foreign::JavaScript(_) = foreign
+                && let Some(denial) = modules.javascript_without_target(self.file)
+            {
+                self.diagnostics.error(denial.report(place).once());
+            }
             if let Some(denial) = modules.forbidden_foreign(self.file) {
                 self.diagnostics.error(layer_denial(denial, place));
             }
@@ -168,6 +173,14 @@ impl Builder<'_> {
         let denied = module.and_then(|_| modules.forbidden_import(self.file, &import.path));
         if let Some(denial) = denied {
             let report = layer_denial(denial, at(import.node));
+            self.error_import(import, binding, report, tree);
+            return;
+        }
+        let without = module.and_then(|file| {
+            let denial = modules.import_without_target(self.file, &import.path, file)?;
+            Some(denial.report(at(import.node)))
+        });
+        if let Some(report) = without {
             self.error_import(import, binding, report, tree);
             return;
         }
@@ -270,6 +283,9 @@ impl Builder<'_> {
         let is_same_package = modules.package_of(file) == modules.package_of(self.file);
         if item.visibility == Visibility::Package && !is_same_package {
             return Err(Box::new(other_package(item, &text, place)));
+        }
+        if let Some(denial) = modules.effect_without_target(self.file, file, &text) {
+            return Err(Box::new(denial.report(place)));
         }
         Ok(item.clone())
     }

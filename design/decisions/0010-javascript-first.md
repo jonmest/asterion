@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-16
 
+**Status:** Done. Machine code exists, and JavaScript is only for the browser now (`0042-javascript-is-for-the-browser.md`).
+
 ## Context
 Asterion is a compiled language, with JavaScript and machine code as its two kinds of output. The plan started with an interpreter instead, which is not part of the product.
 
