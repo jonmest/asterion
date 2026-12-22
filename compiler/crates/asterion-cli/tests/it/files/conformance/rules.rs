@@ -297,13 +297,23 @@ fn opaque_types_do_what_the_rules_say() {
 }
 
 #[test]
-fn programs_1_of_2_do_what_the_rules_say() {
-    programs_say("programs", 0, 2);
+fn programs_1_of_4_do_what_the_rules_say() {
+    programs_say("programs", 0, 4);
 }
 
 #[test]
-fn programs_2_of_2_do_what_the_rules_say() {
-    programs_say("programs", 1, 2);
+fn programs_2_of_4_do_what_the_rules_say() {
+    programs_say("programs", 1, 4);
+}
+
+#[test]
+fn programs_3_of_4_do_what_the_rules_say() {
+    programs_say("programs", 2, 4);
+}
+
+#[test]
+fn programs_4_of_4_do_what_the_rules_say() {
+    programs_say("programs", 3, 4);
 }
 
 #[test]

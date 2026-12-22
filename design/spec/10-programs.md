@@ -198,7 +198,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
 
   pub opaque type File = { number: i32 }
-  pub type Mode = Read | Write | Append | CreateNew | Replace
+  pub type Mode = Read | Write | Append | CreateNew | Replace | Private(Mode)
   pub type Info = { size: u64, changed: Time, is_folder: Bool, is_file: Bool, is_link: Bool }
   pub type FileError = { path: String, problem: FileProblem }
   pub type FileProblem = NotFound | NotAllowed | WrongMode | IsFolder | Exists | NotText | Other(String)
@@ -210,9 +210,9 @@ Each effect is in the module of the standard library with its name, such as `std
   | `read_text` | `fn(String) -> String does (Files, Fail[FileError])` |
   | `write_text` | `fn(local File, String) -> Unit does (Files, Fail[FileError])` |
   | `read_bytes` | `fn(String) -> Array[u8] does (Files, Fail[FileError])` |
-  | `save_text` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
-  | `save_bytes` | `fn(String, Array[u8]) -> Unit does (Files, Fail[FileError])` |
-  | `save[T, E]` | `fn(String, fn(local File) -> T does (Files, E)) -> T does (Files, Fail[FileError], E)` |
+  | `save_text` | `fn(String, String, private: Bool = false) -> Unit does (Files, Fail[FileError])` |
+  | `save_bytes` | `fn(String, Array[u8], private: Bool = false) -> Unit does (Files, Fail[FileError])` |
+  | `save[T, E]` | `fn(String, private: Bool = false, fn(local File) -> T does (Files, E)) -> T does (Files, Fail[FileError], E)` |
   | `exists` | `fn(String) -> Bool does (Files, Fail[FileError])` |
   | `file` | `fn(i32) -> File` |
   | `number` | `fn(local File) -> i32` |
@@ -220,7 +220,13 @@ Each effect is in the module of the standard library with its name, such as `std
   | `media_type`, `file_path` | `fn(String) -> String`, `fn(String) -> Option[String]` |
 
   - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in.
-  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `Replace` writes a new file, which takes the place of the one at the path with `keep`. A file that `open` creates is readable and writable only by its user. A file that was opened with `Read` cannot be written, and one that was opened with another mode cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`.
+  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `Replace` writes a new file, which takes the place of the one at the path with `keep`. A file that was opened with `Read` cannot be written, and one that was opened with another mode cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`.
+  - **Who may use a new file:** It has the permissions `0o666` without the umask of the process, as the files of every other program. With the umask `0o022`, which is usual, everybody can read it. With the mode `Private(mode)`, and with `private: true` of `save`, `save_text`, `save_bytes`, and `append_text` (`[PRG-53]`), only its user can read and write it (`0o600`), from the moment it exists. That is for keys, tokens, and all else that others must not read:
+    ```ml
+    files.save_text("service.key", crypto.key_to_text(key), private: true)
+    let log = Files.open("sign-ins.log", Private(Append))
+    ```
+    A file that is there already becomes private too. `Replace` puts a private file in its place. `Write` and `Append` go on with the same file, and take the permissions from others before they change anything in it. If the program may not do that, `open` fails, and the file is as before. Whoever had this file open before can still read what is written to it, so a secret SHOULD be saved with `save`. What is neither a file nor a folder keeps its permissions. `Private(Read)` is the same as `Read`.
   - **`read`** returns the next bytes, at most `count`, and at least one unless the file has ended. At the end, it returns an empty array. **`read_line`** returns the next line without its line end, and `None` at the end. It fails with `NotText` if the line is not UTF-8. Both go on where the last one stopped.
   - **`write`** writes all bytes. **`seek`** sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A file that is open when `main` ends is closed (`[PRG-05]`). A file is closed as well when the last reference to it goes, so a program that forgets to close files does not run out of them; a file that was closed before stays closed, and nothing else happens. A program SHOULD close a file with `defer`, or use `opened`, which passes the file as a `local` value and closes it however `body` ends (`[MODE-25]`):
@@ -230,7 +236,7 @@ Each effect is in the module of the standard library with its name, such as `std
     while let Some(line) = Files.read_line(file) { add(line) }
     ```
   - **`info`** describes a file or folder: `is_folder`, `is_file`, and `is_link` say whether it is a folder, a file, or a link. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`remove`** deletes a file, or a folder that is empty.
-  - **`keep`** puts a file that was opened with `Replace` at its path, in one step: whoever opens the path gets the whole old file or the whole new one, also after a crash of the program. The content is on the disk before that, so after a crash of the whole machine as well it is one of the two, though it can be the old one if the crash comes at once. Until `keep`, and if the file is closed without it, the path is as before, and nothing is left of the new file. After `keep`, or with another mode, it fails with `WrongMode`. If there was a file at the path, the new one gets its permissions, and its owner and group as far as the program may give them. A link stays, and the file that it leads to is replaced. What is neither a file nor a folder, such as `/dev/null`, is written directly. Until it is kept, the new file has a name of its own in the same folder, which starts with `.asterion-`. Only a crash of the program can leave it there.
+  - **`keep`** puts a file that was opened with `Replace` at its path, in one step: whoever opens the path gets the whole old file or the whole new one, also after a crash of the program. The content is on the disk before that, so after a crash of the whole machine as well it is one of the two, though it can be the old one if the crash comes at once. Until `keep`, and if the file is closed without it, the path is as before, and nothing is left of the new file. After `keep`, or with another mode, it fails with `WrongMode`. If there was a file at the path, the new one gets its permissions, unless it is private, and its owner and group as far as the program may give them. Until `keep`, only its user can read the new file, whatever it becomes. If the system does not say in `/proc/self/status` what the umask is, a new file of `Replace` stays private. A link stays, and the file that it leads to is replaced. What is neither a file nor a folder, such as `/dev/null`, is written directly. Until it is kept, the new file has a name of its own in the same folder, which starts with `.asterion-`. Only a crash of the program can leave it there.
   - **`move`** gives a file or folder a new path, and replaces a file, or an empty folder by a folder, that has this path. On the same disk that is one step, before which the content of a file is on the disk. On another disk, it copies the file, or the folder with everything in it, with the permissions and the dates, puts the copy at the new path in one step, and then removes the old one. If that fails, the old one is still whole. A link is moved itself, and not what it leads to. A failure names the path that is the reason: `to` if its folder does not exist, or if it is a folder where `from` is a file.
 - `page(folder, request)` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. A request with the header `range` for one part of the file gets 206 with that part and `content-range`, or 416 if the file does not have it, unless `if-range` names another tag. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
   - **Errors:** `path` is the path that was passed, or the one that the file was opened with. `NotAllowed` is an answer of the system: the program has no permission. `WrongMode` is a mistake of the program. `Other` holds the message of the system. `FileError` implements `Display`.
@@ -261,7 +267,7 @@ Each effect is in the module of the standard library with its name, such as `std
     | `in_memory[T, E]` | `fn(Array[(String, String)], fn() -> T does (Files, FileSystem, E)) -> T does E` |
     | `failing[T, E]` | `fn(String, FileProblem, fn() -> T does (Files, FileSystem, E)) -> T does (Files, FileSystem, E)` |
 
-    They behave as those on a disk do, with the same failures, except that there are no links, and that permissions are kept but forbid nothing. There is no clock, so the date of a file is the start of 1970, and each change of a file is one second later than the one before. The folder for temporary files is `/tmp`.
+    They behave as those on a disk do, with the same failures, except that there are no links, and that permissions are kept but forbid nothing. The umask is `0o022`. There is no clock, so the date of a file is the start of 1970, and each change of a file is one second later than the one before. The folder for temporary files is `/tmp`.
 - The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks.
 - **[PRG-53]** **Paths and folders:** `std/path` changes paths as text and looks at no disk. `std/files` has functions for whole files and folders. What `Files` cannot do is in the system effect `FileSystem`, which is an effect of its own, so that a handler of `Files` needs no more clauses (`[EFF-39]`):
   ```ml
@@ -290,8 +296,8 @@ Each effect is in the module of the standard library with its name, such as `std
   |---|---|
   | `walk` | `fn(String) -> Array[Entry] does (FileSystem, Fail[FileError])` |
   | `each[E]` | `fn(String, leave_out: Option[Array[String]] = None, fn(Result[Entry, FileError]) -> Unit does (FileSystem, E)) -> Unit does (FileSystem, E)` |
-  | `append_text` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
-  | `copy` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
+  | `append_text` | `fn(String, String, private: Bool = false) -> Unit does (Files, Fail[FileError])` |
+  | `copy` | `fn(String, String) -> Unit does (Files, FileSystem, Fail[FileError])` |
   | `with_temporary_folder[T, E]`, `with_temporary_file[T, E]` | `fn(fn(String) -> T does (Files, FileSystem, E)) -> T does (Files, FileSystem, Fail[FileError], E)` |
 
   - `normalize` and `relative` only read the text, so they are wrong about a path with a link before `..`.
@@ -305,7 +311,7 @@ Each effect is in the module of the standard library with its name, such as `std
     }
     ```
   - **`permissions`** are the last nine bits of a file or folder as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. More bits are refused.
-  - **`append_text`** writes text at the end of a file, and creates the file if needed. **`copy`** copies the content of a file and replaces the file at the second path in one step as `save_bytes` does, so copying a file to itself changes nothing. The copy has the permissions of the file that it replaces, or of every new file (`[PRG-13]`).
+  - **`append_text`** writes text at the end of a file, and creates the file if needed. **`copy`** copies the content of a file and replaces the file at the second path in one step as `save_bytes` does, so copying a file to itself changes nothing. The copy has the permissions of the file that it replaces. If it replaces none, it is private if not everybody can read the file at `from`, so that no copy shows a secret to others, and otherwise it is as every new file (`[PRG-13]`). It can therefore not be run as a program before `set_permissions` allows it.
   - **`remove_all`** removes a file, or a folder with everything in it. It removes a link and not what it points to, and does nothing if there is nothing at the path. It also removes what has a name that is not UTF-8.
   - **`with_temporary_folder`** makes an empty folder that only the user can open, in the folder of the system for such files, which is `TMPDIR` or `/tmp`. It passes the path to the function, and removes the folder with everything in it when the function ends, however it ends. **`with_temporary_file`** does the same with an empty file.
   - The real `FileSystem` handler waits when that of `Files` does.

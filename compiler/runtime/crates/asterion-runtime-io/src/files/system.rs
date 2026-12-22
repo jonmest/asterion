@@ -11,12 +11,10 @@ use asterion_runtime_values::{text, values};
 
 use super::moving;
 use super::paths::{call, name_of, with_path};
+use super::permissions::PERMISSIONS;
 use super::problems::{self, FileProblem};
 use crate::machine::random;
 use crate::results;
-
-/// The bits of the permissions that a program reads and changes.
-pub(super) const PERMISSIONS: u32 = 0o777;
 
 /// `FileSystem.entries(path)`: what is directly in a folder, in the order of `Ord` for `String`.
 #[must_use]
