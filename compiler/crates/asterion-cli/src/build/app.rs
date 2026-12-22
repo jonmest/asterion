@@ -5,7 +5,7 @@ mod keeper;
 mod manifest;
 mod running;
 
-pub(crate) use bundle::{build_at, page_files, service};
+pub(crate) use bundle::{Page, build_at, page, service};
 pub(crate) use keeper::{COMMAND, command, keep};
 pub(crate) use manifest::{App, AppError, at};
 pub(crate) use running::{Running, Start};

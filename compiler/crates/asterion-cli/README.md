@@ -38,10 +38,10 @@ files, look at the environment or clock, and print (STD-12, STD-13).
      to Node, using its environment or a temporary file if it is too large. `build` writes
      `dist/main.js`, foreign folders, an `index.html` if needed, and
      `build.json`.
-   - **Native:** `build/native.rs` takes the Core `Program`, lowers it with `asterion_mir_lower::lower`,
+   - **Native:** `build/native/executable.rs` takes the Core `Program`, lowers it with `asterion_mir_lower::lower`,
      verifies the lowered form with `asterion_mir_verify`, adds counts with `asterion_mir_counts`,
      verifies the counted form, calls
-     `asterion_codegen_native::compile`, reads the prebuilt start program that `build/starts.rs`
+     `asterion_codegen_native::compile`, reads the prebuilt start program that `build/native/starts.rs`
      chooses, and joins
      them with `asterion_codegen_native::executable`. `run` becomes the program, which it starts from
      memory; `test` does the same and enables the runtime's object checks.
@@ -62,7 +62,7 @@ and the native runner start external programs.
 | `src/program.rs` | Turning a folder into packages, sources, and a `Compilation` |
 | `src/run.rs`, `src/test.rs` | Running the JavaScript of pages and of their tests with Node |
 | `src/build/` | `build`, page files, `build.json`, and the `dev` server |
-| `src/build/native.rs`, `src/build/launch.rs` | The native pipeline from compile to executable, and starting it |
+| `src/build/native/` | The native pipeline from compile to executable, and starting it |
 | `src/build/dist.rs`, `src/build/record.rs` | The folder `dist` and its `build.json`, for every kind of build |
 | `src/build/image/` | The container image of `build --image` |
 | `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |
@@ -77,9 +77,13 @@ and the native runner start external programs.
   analysis belong in compiler crates; reading packages and choosing targets belong here.
 - **Only `disk.rs` should do file I/O.** New file access goes through it so the exception stays
   reviewable and the language server can use its own `Host`.
+- **The folder of a package can come from a stranger** (PKG-10). Write into it with
+  `disk::write_inside` or `disk::replace`, take files along with `disk::read_inside`, ask Git about
+  it with `packages/git/`, which uses no setting of the repository that starts a program, and
+  print with `text::errors` and `text::output`, which show what would change the terminal as code.
 - **Native builds need the runtime library.** `asterion` finds `asterion-start`,
   `asterion-start-plain`, or one with the clients that its name says, such as
-  `asterion-start-postgres-kafka`, next to itself, as `build/starts.rs` chooses, or the file at the
+  `asterion-start-postgres-kafka`, next to itself, as `build/native/starts.rs` chooses, or the file at the
   path in `ASTERION_RUNTIME`. `just runtime` puts them in `target/debug` and `target/release`, and
   `just runtime-kafka` those with the client of Kafka. Those for another machine have its name at the end
   (`just runtime-for`).

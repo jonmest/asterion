@@ -10,9 +10,10 @@ use crate::build::app::{self, App};
 use crate::build::record::File;
 use crate::build::target::{self, Target};
 use crate::build::{self, native, record};
-use crate::disk;
+use crate::disk::{self, Use};
 use crate::packages::manifest;
 use crate::packages::search::targets::Purpose;
+use crate::text;
 
 /// Builds the service of `app` in its own package, for the machine of `asked` or for this one. Gives
 /// the executable. `None` after its problems were shown.
@@ -71,15 +72,18 @@ fn build(
         return Ok(ExitCode::FAILURE);
     };
     let to = app.root.join("dist");
-    let page = to.join("page");
+    // This folder can come from a stranger, so nothing in it is removed or written through a link.
+    let page = disk::inside(&to, "page")?;
     disk::remove_folder(&page)?;
-    copy_page(app, &page)?;
+    let files = self::page(app)?;
+    text::say_left_out(&files.hidden, err)?;
+    copy(&files.files, &page)?;
     let name = name_of(&app.service)?;
     let service = to.join(&name);
     if disk::is_folder(&service) {
         disk::remove_folder(&service)?;
     }
-    disk::write_executable(&service, &disk::read(&made)?)?;
+    disk::write_inside(&to, &name, &disk::read(&made)?, Use::Running)?;
     writeln!(err, "wrote {}", service.display())?;
     writeln!(err, "wrote {}", page.display())?;
     writeln!(
@@ -101,42 +105,51 @@ fn name_of(folder: &Path) -> io::Result<String> {
         .map_err(|error| io::Error::other(error.to_string()))
 }
 
-/// Copies the files of the page into `to`.
-fn copy_page(app: &App, to: &Path) -> io::Result<()> {
-    for file in page_files(app)? {
-        disk::write(&to.join(&file.name), &file.content)?;
+/// Writes `files` into the folder `to`.
+fn copy(files: &[File], to: &Path) -> io::Result<()> {
+    for file in files {
+        disk::write_inside(to, &file.name, &file.content, Use::Reading)?;
     }
     Ok(())
 }
 
-/// The files of the page of `app`, which was built, by their names from its folder.
-pub(crate) fn page_files(app: &App) -> io::Result<Vec<File>> {
-    let mut files = vec![File {
-        name: "index.html".to_owned(),
-        content: disk::read(&app.page.join("index.html"))?,
-    }];
+/// The files of the page of an app.
+pub(crate) struct Page {
+    /// Their names from the folder of the page, and what is in them.
+    pub(crate) files: Vec<File>,
+    /// Where those are that the build did not make.
+    pub(crate) from: Vec<PathBuf>,
+    /// The files and folders in `assets` that were left out, because their names start with `.`.
+    pub(crate) hidden: Vec<PathBuf>,
+}
+
+/// The files of the page of `app`, which was built.
+pub(crate) fn page(app: &App) -> io::Result<Page> {
+    let mut files = Vec::new();
     for file in build_files(&app.page.join("dist"))? {
         files.push(File {
             name: format!("dist/{}", file.name),
             content: file.content,
         });
     }
+    let mut from = vec![app.page.join("index.html")];
+    let mut hidden = Vec::new();
     for asset in &app.assets {
-        let from = app.page.join(asset);
-        let found = if disk::is_file(&from) {
-            vec![from]
-        } else {
-            disk::all_files(&from)?
-        };
-        for file in found {
-            let name = file.strip_prefix(&app.page).unwrap_or(&file);
-            files.push(File {
-                name: name.to_string_lossy().into_owned(),
-                content: disk::read(&file)?,
-            });
-        }
+        let found = disk::taken(&app.page.join(asset))?;
+        from.extend(found.files);
+        hidden.extend(found.hidden);
     }
-    Ok(files)
+    for file in &from {
+        files.push(File {
+            name: disk::name_inside(&app.page, file)?,
+            content: disk::read_inside(&app.page, file)?,
+        });
+    }
+    Ok(Page {
+        files,
+        from,
+        hidden,
+    })
 }
 
 /// The files that the build in `from` wrote.

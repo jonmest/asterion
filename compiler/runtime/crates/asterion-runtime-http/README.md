@@ -42,7 +42,7 @@ files), `rustls` with `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`
   (PRG-16, PRG-19): where a URL goes (`target.rs`); the requests (`requests.rs`); connections over
   TCP, TLS for `https` (`tls.rs`), and HTTP/1.1 or HTTP/2 on top (`connections.rs`); the connections that
   are kept between requests (`pool.rs`); and answers that point elsewhere, which are followed as
-  `fetch` follows them (`redirects.rs`).
+  `fetch` follows them, unless the request is only for its address (`redirects.rs`).
   - The client offers HTTP/2 and HTTP/1.1 during the TLS handshake (ALPN), as `fetch` of Node
     does; over plain TCP it speaks HTTP/1.1. It asks for `gzip` and `deflate` encodings and
     decodes `gzip`, `deflate`, `br`, and `zstd`, also when they are stacked, as the parts of a

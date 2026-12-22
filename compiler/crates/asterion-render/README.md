@@ -15,6 +15,9 @@ into a current span. It does not compile anything and does not decide what is an
   source lines with labels, any type difference, notes, hints, and a line pointing to
   `asterion explain <rule>`. `Color::Ansi` adds color; `Color::Plain` emits the same text
   without escape codes so pipes and files stay readable.
+- **Text from strangers.** Code, paths, and names can hold characters that change a terminal.
+  `visible.rs` has the list of them, and shows each as it is written in code. The command line
+  uses the same function for everything else that it prints.
 - **Differences.** `difference.rs` and `layout.rs` render a structured `Difference` as two
   aligned lines with `^`, `+`, and `-` marks when it fits, or as a line-by-line diff when it is
   long. In a long one, `...` stands for the inside of long parts that are the same on both sides.

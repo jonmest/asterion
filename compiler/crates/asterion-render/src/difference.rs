@@ -26,8 +26,8 @@ const LIMIT: usize = 84;
 
 /// The colors of what is needed and of what there is: blue and orange, which people who cannot tell
 /// red from green see as different, and which can be read on a dark and on a light background.
-const EXPECTED: &str = "38;5;33";
-const ACTUAL: &str = "38;5;166";
+pub(crate) const EXPECTED: &str = "38;5;33";
+pub(crate) const ACTUAL: &str = "38;5;166";
 
 /// Text with colors, and its width without them.
 #[derive(Default)]

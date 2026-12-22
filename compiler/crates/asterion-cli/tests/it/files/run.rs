@@ -379,8 +379,10 @@ fn changing_elements_in_a_loop_takes_time_in_proportion_to_the_length() {
 fn pushing_from_a_closure_in_a_loop_takes_time_in_proportion_to_the_length() {
     let start = "zeros.to_array().take(0)";
     let change = "let add = fn(n: usize) { items = items.push(n) }\n    add(i)";
-    let took = time_of_array_loop("run_closure_pushes", "browser", start, change);
-    assert!(took < 20000, "200,000 pushes from a closure took {took} ms");
+    for target in ["native", "browser"] {
+        let took = time_of_array_loop("run_closure_pushes", target, start, change);
+        assert!(took < 20000, "200,000 pushes took {took} ms: {target}");
+    }
 }
 
 /// Collects 200,000 numbers into an array in a field of a record in a handler, and prints how many
@@ -415,8 +417,10 @@ fn main() -> Unit does Clock, Console {
 // [EXP-07]
 #[test]
 fn pushing_into_a_record_in_a_handler_takes_time_in_proportion_to_the_length() {
-    let took = time_of("run_record_pushes", "browser", RECORD_LOOP);
-    assert!(took < 20000, "200,000 pushes into a record took {took} ms");
+    for target in ["native", "browser"] {
+        let took = time_of("run_record_pushes", target, RECORD_LOOP);
+        assert!(took < 20000, "200,000 pushes took {took} ms: {target}");
+    }
 }
 
 /// Builds a tree of 300,000 elements in a stack of open elements in a handler, with an array of
@@ -477,11 +481,10 @@ fn main() -> Unit does Clock, Console {
 // [EXP-07]
 #[test]
 fn pushing_into_records_in_a_stack_in_a_handler_takes_time_in_proportion_to_the_length() {
-    let took = time_of("run_stack_pushes", "browser", STACK_LOOP);
-    assert!(
-        took < 20000,
-        "300,000 pushes into records in a stack took {took} ms"
-    );
+    for target in ["native", "browser"] {
+        let took = time_of("run_stack_pushes", target, STACK_LOOP);
+        assert!(took < 20000, "300,000 pushes took {took} ms: {target}");
+    }
 }
 
 const FOREIGN: &str = "extern \"js\" from \"./page.js\" {\n  fn go() -> Unit does ()\n}\n\

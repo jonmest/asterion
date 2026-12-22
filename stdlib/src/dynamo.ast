@@ -831,9 +831,10 @@ pub fn each[T: FromAttribute, E](
 
 /// All items of a search, from every page.
 pub fn all[T: FromAttribute](search: Search) -> Array[T] does Dynamo, Fail[DynamoError] {
-  let mut items: Array[T] = []
-  each(search, fn(item) { items = items.push(item) })
-  items
+  // The last one first.
+  let mut items: List[T] = []
+  each(search, fn(item) { items = [item, ..items] })
+  items.reverse().to_array()
 }
 
 /// Makes a table that is paid for by request, waits until it can be used, and gives `true`. Gives
@@ -1284,6 +1285,9 @@ fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, 
     Err(error) => stop(NotSetUp(error), Never)
   }
   let region = options.region
+  if !aws.is_region(region) {
+    stop(NotSetUp(AwsError.NotSet("${region.debug()} is not a region of AWS")), Never)
+  }
   let domain = if region.starts_with("cn-") { "amazonaws.com.cn" } else { "amazonaws.com" }
   let url = options.endpoint.unwrap_or("https://dynamodb.${region}.${domain}/")
   let request = http

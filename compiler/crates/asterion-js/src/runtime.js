@@ -3271,6 +3271,15 @@ const $ = (() => {
     stream.buffered = stream.buffered.subarray(count);
     return ok(Array.from(part));
   };
+  // Whether `fetch` can send these headers. Its message about one that it cannot send has the value
+  // of the header, which can be a secret.
+  const canSend = (headers) => {
+    try {
+      return new globalThis.Headers(headers) !== null;
+    } catch {
+      return false;
+    }
+  };
   // Sends a request with `fetch`.
   const openStream = waiting(function* (request) {
     const url = request.url;
@@ -3288,10 +3297,16 @@ const $ = (() => {
     const has = (name) => request.headers.some((header) => header.name.toLowerCase() === name);
     if (!has("accept-encoding")) headers.push(["accept-encoding", "gzip, deflate, br, zstd"]);
     if (!has("user-agent")) headers.push(["user-agent", "asterion"]);
+    if (!canSend(headers)) {
+      return httpError(url, {
+        tag: "NoAnswer",
+        _0: "no answer came (the request is not valid)",
+      });
+    }
     const options = {
       method,
       headers,
-      redirect: "follow",
+      redirect: request.follows_redirects ? "follow" : "manual",
       signal: controller.signal,
     };
     if (request.body.length > 0 && method !== "GET" && method !== "HEAD") {
@@ -3307,6 +3322,11 @@ const $ = (() => {
   });
   // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
   const answerStream = (response, controller, url) => {
+    // An answer that points to another address, which a browser does not let a page see.
+    if (response.type === "opaqueredirect") {
+      const message = "no answer came, because it points to another address";
+      return httpError(url, { tag: "NoAnswer", _0: message });
+    }
     lastStream = newNumber(lastStream, openStreams);
     const number = lastStream;
     const headers = [];

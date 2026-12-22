@@ -6,12 +6,13 @@ use std::process::ExitCode;
 
 use asterion_compile::{Library, PackageTarget};
 
-use crate::build::dist::{self, Kind};
+use crate::build::dist;
+use crate::build::foreign::{self, Wanted};
 use crate::build::page;
 use crate::build::record::{Build, File};
 use crate::changes;
-use crate::disk;
-use crate::program::{self, Compiled, Place, Wanted};
+use crate::disk::{self, Use};
+use crate::program::{self, Compiled, Place};
 use crate::text;
 
 /// Writes the program at `path` as a JavaScript module that a page can load: `dist/main.js`,
@@ -44,12 +45,12 @@ pub(crate) fn run(path: &Path, library: &Library, err: &mut impl Write) -> io::R
         file: &function.file,
         package: function.package,
     });
-    if !program::has_foreign_files(functions.clone(), places, err)? {
+    if !foreign::has_foreign_files(functions.clone(), places, err)? {
         return Ok(ExitCode::FAILURE);
     }
     let mut foreign = Vec::new();
     for function in functions {
-        let content = disk::read(&function.path(places))?;
+        let content = function.read(places)?;
         let folder = folders.get(function.package).or(folders.first());
         let folder = folder.map_or("foreign", String::as_str);
         foreign.push(File {
@@ -92,7 +93,7 @@ fn write(
         made: &made,
     };
     let to = folder.join("dist");
-    dist::write(&to, &build, Kind::Texts)?;
+    dist::write(&to, &build, Use::Reading)?;
     writeln!(err, "wrote {}", to.join("main.js").display())?;
     Ok(ExitCode::SUCCESS)
 }

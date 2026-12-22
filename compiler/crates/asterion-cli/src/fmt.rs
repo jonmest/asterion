@@ -33,7 +33,7 @@ pub(crate) fn run<'a>(
 ) -> io::Result<ExitCode> {
     let mut outcomes = Vec::new();
     for path in paths {
-        match disk::source_files(path) {
+        match files_at(path) {
             Ok(files) => {
                 for file in files {
                     outcomes.push(format_file(&file, mode, err)?);
@@ -66,6 +66,21 @@ pub(crate) fn run<'a>(
     } else {
         ExitCode::FAILURE
     })
+}
+
+/// The files that `path` stands for. A link in a folder is left out, because what it leads to can
+/// be anywhere, and has a place of its own (PKG-10). One that the user names is followed.
+fn files_at(path: &Path) -> io::Result<Vec<PathBuf>> {
+    if disk::is_file(path) {
+        return Ok(vec![if disk::is_link(path)? {
+            disk::full_path(path)?
+        } else {
+            path.to_owned()
+        }]);
+    }
+    let mut files = disk::source_files(path)?;
+    files.retain(|file| !disk::is_link(file).unwrap_or(true));
+    Ok(files)
 }
 
 fn format_file(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result<Outcome> {

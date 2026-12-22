@@ -12,7 +12,8 @@
 4. **`clang` and `rust-lld` build everything**, on both kinds of machine and for both. The compiler itself has no C in it, and `ring` in the start programs has.
 5. **`install.sh` is one short file** for `sh`. It checks the archive against `SHA256SUMS`, does its work inside the folder that it installs to, and moves each finished file to its place in one step. It changes no settings of the shell, but says what to write into them.
 6. **GitHub builds, and a person publishes.** A tag `v0.1.0` starts it, and has to be the version in `compiler/Cargo.toml`. The job that can write to the repository runs only actions of GitHub. It attests where each file came from, so nobody has to trust the checksums alone, which lie beside the archives.
-7. **`asterion --version` says the commit and its date.** `just install` and `just dist` pass them in. A plain `cargo build` does not know them and says so: finding them with a build script would compile `asterion` again after every commit.
+7. **No code from npm runs where the programs are.** `vsce`, which packs the extension for VS Code, brings about 130 packages of many people. Each of them could change a program before its checksum is made, and the attestation would vouch for it. So a job of its own packs the extension, and gives only that file on. The versions are those in `editors/pack/package-lock.json`.
+8. **`asterion --version` says the commit and its date.** `just install` and `just dist` pass them in. A plain `cargo build` does not know them and says so: finding them with a build script would compile `asterion` again after every commit.
 
 ## The licenses of others
 `cargo xtask licenses` writes `LICENSES.txt` from what Cargo knows about the packages, and fails if one comes without a text. A test does the same, so it is found before a release. We wrote it ourselves because `cargo-about` would be one more tool to install, with a list of exceptions of its own, and does not know musl. The licenses of the standard library of Rust come with Rust, as `LICENSES-RUST.html`.
@@ -33,7 +34,7 @@ The archives have no time but that of the commit, no owner, and no path of the m
 ## Tools
 | Tool | Version | For |
 |---|---|---|
-| `@vscode/vsce` | 4.1.1 | Packs the extension for VS Code. Only the release and people who want that file need it |
+| `@vscode/vsce` | 4.1.1 | Packs the extension for VS Code, with the packages that `editors/pack/package-lock.json` names |
 | `actions/checkout`, `cache`, `setup-node`, `upload-artifact`, `download-artifact`, `attest-build-provenance` | By commit | The workflows |
 
 No package is new in `asterion` or the start programs.

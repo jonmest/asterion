@@ -6,8 +6,9 @@ use std::process::ExitCode;
 
 use asterion_compile::{Library, PackageTarget};
 
+use crate::build::foreign::{self, Wanted};
 use crate::changes;
-use crate::program::{self, Wanted};
+use crate::program;
 use crate::run::{self, Replace};
 use crate::text;
 
@@ -36,9 +37,9 @@ pub(crate) fn run(
         file: &function.file,
         package: function.package,
     });
-    if !program::has_foreign_files(functions, &places, err)? {
+    if !foreign::has_foreign_files(functions, &places, err)? {
         return Ok(ExitCode::FAILURE);
     }
-    let code = asterion_js::tests(&program, &run::addresses(&places)?);
+    let code = asterion_js::tests(&program, &foreign::addresses(&places)?);
     run::run_with_node(&code, &[], text::color_variable(), replace, err)
 }

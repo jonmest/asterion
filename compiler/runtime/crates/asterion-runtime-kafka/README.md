@@ -58,5 +58,5 @@ leave it out. `just check-kafka` builds the start programs and runs everything a
 ```
 
 They send and read messages with the server that `librdkafka` plays for tests. Whole programs run in
-`compiler/crates/asterion-cli/tests/it/kafka/programs.rs`, against a server that the test plays, and
+`compiler/crates/asterion-cli/tests/it/services/kafka/programs.rs`, against a server that the test plays, and
 against a real one if `ASTERION_TEST_KAFKA` holds its address, such as `plaintext://127.0.0.1:9092`.
