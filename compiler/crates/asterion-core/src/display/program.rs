@@ -492,7 +492,8 @@ mod tests {
     use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 
     use crate::{
-        Arithmetic, Body, Expr, Function, Integer, Number, Pattern, Program, Step, Ty, Variable,
+        Arithmetic, Body, Expr, Function, Integer, Number, Pattern, Places, Program, Step, Ty,
+        Variable,
     };
 
     #[test]
@@ -545,6 +546,7 @@ mod tests {
                 parameters: vec![x],
                 effects: Ty::pure(),
                 value,
+                places: Places::default(),
             },
         };
         let program = Program {

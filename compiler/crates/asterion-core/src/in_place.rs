@@ -34,4 +34,5 @@ mod users;
 mod variables;
 
 pub use refusals::{Around, Reason, Refusal, Repeat};
+pub(crate) use tree::children;
 pub use variables::InPlace;

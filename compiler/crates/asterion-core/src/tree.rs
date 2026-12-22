@@ -1,13 +1,13 @@
 //! Programs in Core.
 //!
-//! Everything is evaluated in the order in which it is listed (EXP-03). Nothing contains a place in
-//! the source text (ARC-03).
+//! Everything is evaluated in the order in which it is listed (EXP-03). Code has no places (ARC-03).
 
 use asterion_span::{Arena, ArenaIndex, ItemId};
 
 use crate::built_in::BuiltIn;
 use crate::foreign::Foreign;
 use crate::pattern::Pattern;
+use crate::places::Places;
 use crate::traits::{Evidence, Implementation, Need, Trait, Used};
 use crate::ty::{Declared, Fixed, Float, Integer, Number, Ty};
 
@@ -109,6 +109,8 @@ pub struct Body {
     pub effects: Ty,
     /// The result.
     pub value: ExprId,
+    /// Where its calls are in the code (MODE-42).
+    pub places: Places,
 }
 
 /// A variable.
@@ -241,8 +243,7 @@ pub enum Expr {
         left: ExprId,
         /// The right number.
         right: ExprId,
-        /// Where this is in the code of the program, for the message of a panic (MODE-26). The
-        /// path of the file in its package and the line. The standard library has none.
+        /// Its file and line, for a panic (MODE-26). None in the standard library.
         place: Option<String>,
     },
     /// Changes the sign of a number. Panics if the result does not fit the type.

@@ -2,7 +2,7 @@
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{Declaration, ItemTree, Layer, Offer, PackageId, SourceMap};
-use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextRange};
+use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextRange, TextSize};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 /// Whether a source file is in the `tests/` folder next to `src/` (MOD-03).
@@ -74,6 +74,8 @@ pub(crate) struct File {
     pub(crate) module: String,
     /// The path of the file in its package, which the program shows in messages (MOD-23).
     pub(crate) shown: String,
+    /// Where each line starts, from the second one on.
+    lines: Vec<TextSize>,
     pub(crate) origin: Origin,
     pub(crate) syntax: SourceFile,
     pub(crate) map: SourceMap,
@@ -95,6 +97,9 @@ impl File {
         let origin = source.origin;
         let shown = shown_path(&source.path, &source.module, origin);
         let parsed = asterion_syntax::parse(&source.text);
+        let ends = source.text.match_indices('\n');
+        let lines = ends.filter_map(|(at, _)| TextSize::try_from(at + 1).ok());
+        let lines = lines.collect();
         let file = files.add(source.path, source.text);
         let mut syntax_error = None;
         for error in parsed.errors() {
@@ -110,6 +115,7 @@ impl File {
             package,
             module: source.module,
             shown,
+            lines,
             origin,
             map: SourceMap::new(&syntax, file, symbols),
             tree: asterion_resolve::item_tree(&syntax, file, symbols),
@@ -124,11 +130,14 @@ impl File {
     /// Where a node is, as the program shows it: the path of the file in its package and the line
     /// (MODE-26).
     pub(crate) fn line(&self, anchor: Anchor) -> Option<String> {
-        let range = self.map.find(anchor)?;
-        let text = self.syntax.syntax().text().to_string();
-        let before = text.get(..usize::from(range.start()))?;
-        let line = before.matches('\n').count() + 1;
-        Some(format!("{}:{line}", self.shown))
+        Some(format!("{}:{}", self.shown, self.line_number(anchor)?))
+    }
+
+    /// The line that a node starts in, counted from 1.
+    pub(crate) fn line_number(&self, anchor: Anchor) -> Option<u32> {
+        let start = self.map.find(anchor)?.start();
+        let before = self.lines.partition_point(|line| *line <= start);
+        u32::try_from(before + 1).ok()
     }
 
     /// The path of the file in its package, the line, and the column of `anchor`, as

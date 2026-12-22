@@ -74,7 +74,7 @@ impl Tree {
 
 /// Whether code runs where it is written, or maybe later, from somewhere else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Reach {
+pub(crate) enum Reach {
     /// Where it is written, such as an argument.
     Here,
     /// Later, such as the body of a closure.
@@ -83,8 +83,8 @@ pub(super) enum Reach {
 
 /// An expression inside of another, or the one around it.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Link {
-    pub(super) expr: ExprId,
+pub(crate) struct Link {
+    pub(crate) expr: ExprId,
     pub(super) reach: Reach,
 }
 
@@ -118,7 +118,7 @@ fn here(ids: impl IntoIterator<Item = ExprId>) -> Vec<Link> {
 }
 
 /// The expressions directly inside of one.
-pub(super) fn children(expr: &Expr) -> Vec<Link> {
+pub(crate) fn children(expr: &Expr) -> Vec<Link> {
     match expr {
         Expr::Literal(_)
         | Expr::Variable(_)

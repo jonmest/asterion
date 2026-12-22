@@ -8,6 +8,7 @@ mod display;
 mod foreign;
 mod in_place;
 mod pattern;
+mod places;
 mod traits;
 mod tree;
 mod ty;
@@ -20,6 +21,7 @@ pub use built_in::{
 pub use foreign::{FieldShape, Foreign, FunctionShape, Shape, VariantShape, Variants};
 pub use in_place::{Around, InPlace, Reason, Refusal, Repeat};
 pub use pattern::{FieldPattern, Length, Pattern};
+pub use places::{Place, Places};
 pub use traits::{
     ChosenType, Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used,
 };

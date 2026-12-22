@@ -2,7 +2,7 @@
 
 use asterion_core::{
     Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Function, Integer, Literal, Number,
-    Pattern, Program, Step, Test, Ty, Used, Variable, VariableId,
+    Pattern, Places, Program, Step, Test, Ty, Used, Variable, VariableId,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 use insta::assert_snapshot;
@@ -72,6 +72,7 @@ impl Writer {
             parameters,
             effects: Ty::pure(),
             value,
+            places: Places::default(),
         }
     }
 }

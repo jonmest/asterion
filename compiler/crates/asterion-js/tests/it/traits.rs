@@ -1,7 +1,7 @@
 //! How implementations of traits look.
 
 use asterion_core::{
-    Body, Evidence, Expr, Function, Implementation, Member, Need, Program, Required, Trait,
+    Body, Evidence, Expr, Function, Implementation, Member, Need, Places, Program, Required, Trait,
     TraitFunction, Ty, Used,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
@@ -44,6 +44,7 @@ impl Names {
                 parameters: Vec::new(),
                 effects: Ty::pure(),
                 value,
+                places: Places::default(),
             },
         }
     }

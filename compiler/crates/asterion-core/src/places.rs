@@ -1,0 +1,129 @@
+//! Where the calls of a body are in the code of the program, for the calls that a panic lists
+//! (MODE-42). They are beside the body and not in it, so the code itself has no places (ARC-03).
+
+use asterion_span::{UnorderedMap, UnorderedSet};
+
+use crate::in_place;
+use crate::tree::{Body, Expr, ExprId, Handler};
+
+/// The places of the calls in a body, and of everything else in it that can panic.
+///
+/// A body of the standard library has none, because its lines say nothing to the person who wrote
+/// the program.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Places {
+    /// The function or test, as the program names it, such as `orders.total`.
+    name: String,
+    /// The path of the file in its package.
+    file: String,
+    /// The line of each call, and which function in the body it is in.
+    calls: UnorderedMap<ExprId, (u32, Within)>,
+}
+
+/// Which function in a body some code belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Within {
+    /// The function or test itself.
+    Itself,
+    /// A function without a name in it.
+    Closure,
+    /// A clause of a `handle` in it.
+    Clause,
+}
+
+/// The place of a call, as a panic lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Place {
+    /// The function that the call is in, as the program names it.
+    pub function: String,
+    /// The path of the file in its package.
+    pub file: String,
+    /// The line, counted from 1.
+    pub line: u32,
+}
+
+impl Places {
+    /// The places of the calls in `body`, which belongs to the function or test `name` in `file`.
+    /// `line_of` gives the line of an expression, if the code has it. A call that only Core has is
+    /// at the line of the expression around it.
+    #[must_use]
+    pub fn new(
+        body: &Body,
+        name: String,
+        file: String,
+        line_of: impl Fn(ExprId) -> Option<u32>,
+    ) -> Self {
+        let mut calls = UnorderedMap::default();
+        let mut found = UnorderedSet::default();
+        let mut left = vec![(body.value, None, Within::Itself)];
+        while let Some((id, around, within)) = left.pop() {
+            // More than one expression can refer to this one.
+            if !found.insert(id) {
+                continue;
+            }
+            let line = line_of(id).or(around);
+            let expression = &body.expressions[id];
+            if let Some(line) = line.filter(|_| can_panic(expression)) {
+                calls.insert(id, (line, within));
+            }
+            let inside = inside(expression).into_iter();
+            left.extend(inside.map(|(id, own)| (id, line, own.unwrap_or(within))));
+        }
+        Self { name, file, calls }
+    }
+
+    /// The place of an expression, if it can panic and is code of the program.
+    #[must_use]
+    pub fn get(&self, id: ExprId) -> Option<Place> {
+        let (line, within) = *self.calls.get(&id)?;
+        let function = match within {
+            Within::Itself => self.name.clone(),
+            Within::Closure => format!("a function in {}", self.name),
+            Within::Clause => format!("a handler in {}", self.name),
+        };
+        Some(Place {
+            function,
+            file: self.file.clone(),
+            line,
+        })
+    }
+}
+
+/// Whether an expression calls something, or can panic itself.
+fn can_panic(expression: &Expr) -> bool {
+    matches!(
+        expression,
+        Expr::Call { .. }
+            | Expr::Apply { .. }
+            | Expr::BuiltIn { .. }
+            | Expr::Perform { .. }
+            | Expr::Join(_)
+            | Expr::Arithmetic { place: Some(_), .. }
+            | Expr::Negate { place: Some(_), .. }
+    )
+}
+
+/// The expressions directly inside of one, and the function that they belong to if it is another
+/// one than that of the expression.
+fn inside(expression: &Expr) -> Vec<(ExprId, Option<Within>)> {
+    let own = if matches!(expression, Expr::Closure { .. }) {
+        Some(Within::Closure)
+    } else {
+        None
+    };
+    let links = in_place::children(expression).into_iter();
+    let mut all: Vec<_> = links.map(|link| (link.expr, own)).collect();
+    if let Expr::Handle { handlers, .. } = expression {
+        for (id, within) in &mut all {
+            if is_clause(handlers, *id) {
+                *within = Some(Within::Clause);
+            }
+        }
+    }
+    all
+}
+
+fn is_clause(handlers: &[Handler], id: ExprId) -> bool {
+    let mut clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
+    clauses.any(|clause| clause.value == id)
+}

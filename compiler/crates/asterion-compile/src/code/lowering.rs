@@ -3,8 +3,10 @@
 use asterion_check::{Checked, Context, Need, Ty, TyId};
 use asterion_core::{Expr, LoopId, Pattern, Step, Variable, VariableId};
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
-use asterion_resolve::{Body, ExprId, Generic, LocalId, Mutability, SignatureKind, TypeDefinition};
-use asterion_span::{Arena, ItemId, NodeId, UnorderedMap};
+use asterion_resolve::{
+    Body, ExprId, Generic, LocalId, Mutability, PackageId, SignatureKind, TypeDefinition,
+};
+use asterion_span::{Anchor, Arena, ItemId, NodeId, UnorderedMap};
 
 use crate::code::effects::handlers::Handler;
 use crate::code::types::Translation;
@@ -116,18 +118,62 @@ pub(crate) fn body(
     }
     let value = lowering.expr(code.body.value)?;
     let effects = lowering.ty(code.checked.row, NodeId::ROOT)?;
-    let body = asterion_core::Body {
+    let mut body = asterion_core::Body {
         expressions: lowering.expressions,
         patterns: lowering.patterns,
         variables: lowering.variables,
         parameters,
         effects,
         value,
+        places: asterion_core::Places::default(),
     };
+    body.places = places_of(code, &body, &lowering.places);
     Ok(Lowered {
         body,
         places: lowering.places,
     })
+}
+
+/// Where the calls of a body are, for the calls that a panic lists. The standard library has no
+/// places there, because its lines say nothing to the person who wrote the program (MODE-42).
+fn places_of(
+    code: Code<'_, '_>,
+    body: &asterion_core::Body,
+    places: &Places,
+) -> asterion_core::Places {
+    let item = code.item;
+    let file = code.project.file(item.file);
+    if file.package == PackageId::LIBRARY {
+        return asterion_core::Places::default();
+    }
+    let module = if file.module == "lib" {
+        let mut packages = code.project.packages.iter();
+        let package = packages.find(|link| link.package == file.package);
+        package.and_then(|package| package.name.as_deref())
+    } else {
+        Some(&*file.module)
+    };
+    let name = shown_name(module.unwrap_or("main"), &code.project.text(item.name));
+    asterion_core::Places::new(body, name, file.shown.clone(), |id| {
+        let node = *places.get(&id)?;
+        file.line_number(Anchor { item, node })
+    })
+}
+
+/// The name of a function, as a panic lists it (MODE-42): with the last part of the name that other
+/// code imports its module with, `orders.total`. A function of an implementation has the name of
+/// the type before it, `orders.Order.show`. Nothing imports the module `main`, so its functions
+/// stand alone, and so does a test, `test "it adds"`.
+fn shown_name(module: &str, name: &str) -> String {
+    let function = match name.strip_prefix("impl ") {
+        Some(name) => name.split_once(" for ").map_or(name, |(_, name)| name),
+        None => name,
+    };
+    let module = module.rsplit('/').next().unwrap_or(module);
+    if module == "main" || name.starts_with("test ") {
+        return function.to_owned();
+    }
+    format!("{module}.{function}")
 }
 
 /// Parameters that a closure only passes on.
@@ -252,5 +298,20 @@ impl Lowering<'_, '_> {
     pub(crate) fn broken(&mut self, node: NodeId, message: &str) -> ErrorReported {
         let place = Location::node(self.code.item, node);
         ice!(self.diagnostics, place, "{message}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shown_name;
+
+    // [MODE-42]
+    #[test]
+    fn functions_have_the_names_that_the_program_calls_them_by() {
+        assert_eq!(shown_name("shop/orders", "total"), "orders.total");
+        assert_eq!(shown_name("main", "total"), "total");
+        assert_eq!(shown_name("orders", "test \"it adds\""), "test \"it adds\"");
+        let shown = shown_name("orders", "impl Show for Order.show");
+        assert_eq!(shown, "orders.Order.show");
     }
 }
