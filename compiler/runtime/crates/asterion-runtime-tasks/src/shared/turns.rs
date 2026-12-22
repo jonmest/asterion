@@ -20,10 +20,19 @@ use asterion_runtime_objects::{memory, objects};
 
 use super::super::scheduler::Place;
 use super::super::scopes::{self, Reason};
-use super::super::{Clock, Id, Native, Running, answer, id_of, innermost, registry, suspend, with};
+use super::super::{
+    Clock, Id, Native, Running, World, answer, id_of, innermost, registry, suspend, with,
+};
 
 /// The bit of the state that says that tasks wait for the turn.
 const WAITERS: u64 = 1 << 63;
+
+/// The tasks that wait for a turn.
+pub(crate) struct Line {
+    /// The object of the turn, which the clauses that wait keep alive.
+    turn: u64,
+    waiting: VecDeque<Id>,
+}
 
 /// A new turn, for a `handle` whose clauses tasks may run at the same time (EFF-33).
 #[must_use]
@@ -61,7 +70,11 @@ pub extern "C" fn ast_turn_take(turn: u64) {
     if with(|world| {
         let waits = join(state, me);
         if waits {
-            world.turns.entry(id).or_default().push_back(me);
+            let line = world.turns.entry(id).or_insert_with(|| Line {
+                turn,
+                waiting: VecDeque::new(),
+            });
+            line.waiting.push_back(me);
             scopes::waits(me, Reason::Turn);
         }
         waits
@@ -86,27 +99,43 @@ pub extern "C" fn ast_turn_give(turn: u64) {
         return;
     }
     let id = id_of(turn, Native::Turn);
-    with(|world| {
-        let waiting = world.turns.get_mut(&id);
-        let Some(next) = waiting.and_then(VecDeque::pop_front) else {
-            state.store(0, Ordering::Release);
-            return;
-        };
-        let more = world
-            .turns
-            .get(&id)
-            .is_some_and(|waiting| !waiting.is_empty());
-        if !more {
-            world.turns.remove(&id);
-        }
-        let waiters = if more { WAITERS } else { 0 };
-        state.store(next | waiters, Ordering::Release);
-        scopes::wake(world, next, answer(0), Results::Numbers, Place::Back);
-    });
+    with(|world| pass_on(world, id, state));
 }
 
-/// Takes the turn for the task `me` if it is free, or notes that a task waits for it. Gives back
-/// whether `me` waits. Only runs while the table is locked, as does every change of the bit of
+/// Gives a turn to the first task that waits for it.
+fn pass_on(world: &mut World, id: Id, state: &AtomicU64) {
+    let next = world.turns.get_mut(&id).and_then(|line| {
+        let next = line.waiting.pop_front()?;
+        Some((next, !line.waiting.is_empty()))
+    });
+    let Some((next, more)) = next else {
+        state.store(0, Ordering::Release);
+        return;
+    };
+    if !more {
+        world.turns.remove(&id);
+    }
+    let waiters = if more { WAITERS } else { 0 };
+    state.store(next | waiters, Ordering::Release);
+    scopes::wake(world, next, answer(0), Results::Numbers, Place::Back);
+}
+
+/// Gives the turns of a task that panicked to the tasks that wait for them, because its clauses
+/// never give them back. A turn that no task waits for yet is taken by the next one (`join`).
+pub(crate) fn pass_all_on(world: &mut World, holder: Id) {
+    let held: Vec<(Id, u64)> = world
+        .turns
+        .iter()
+        .filter(|(_, line)| state_of(line.turn).load(Ordering::Relaxed) & !WAITERS == holder)
+        .map(|(id, line)| (*id, line.turn))
+        .collect();
+    for (id, turn) in held {
+        pass_on(world, id, state_of(turn));
+    }
+}
+
+/// Takes the turn for the task `me` if it is free or its task panicked, or notes that a task waits
+/// for it. Gives back whether `me` waits. Only runs while the table is locked, as does every change of the bit of
 /// waiters.
 fn join(state: &AtomicU64, me: Id) -> bool {
     let mut seen = state.load(Ordering::Acquire);
@@ -114,7 +143,7 @@ fn join(state: &AtomicU64, me: Id) -> bool {
         if seen & !WAITERS == me {
             return false;
         }
-        let (wanted, waits) = if seen == 0 {
+        let (wanted, waits) = if seen == 0 || !scopes::is_alive(seen & !WAITERS) {
             (me, false)
         } else {
             (seen | WAITERS, true)

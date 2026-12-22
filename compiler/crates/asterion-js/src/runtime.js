@@ -1734,6 +1734,9 @@ const $ = (() => {
     // The real timers and promise waits that are set, so that a late panic can stop them all.
     stops: new Set(),
     onTimer: null,
+    // Ends the wait for deferred code after the first panic of a real scheduler (EFF-35).
+    onPanic: null,
+    limit: null,
     rootTask: null,
     done: false,
     outcome: null,
@@ -1960,6 +1963,7 @@ const $ = (() => {
     } else if (status === "failed") {
       task.error = valueOrError;
       task.isPanic = isPanic;
+      if (isPanic) scheduler.onPanic?.();
     }
     const scope = task.scope;
     if (scope !== null) {
@@ -2007,6 +2011,16 @@ const $ = (() => {
         status === "failed"
           ? { kind: "error", error: valueOrError, isPanic }
           : { kind: "ok", value: status === "ok" ? valueOrError : undefined };
+    }
+  };
+
+  // Ends the tasks below `task` that have not ended, without the rest of their deferred code, so
+  // that a panic goes on from the scopes that wait for them. Skips those that got the panic already.
+  const giveUpTasks = (scheduler, task) => {
+    if (task.childScope !== null) {
+      for (const child of [...task.childScope.tasks]) giveUpTasks(scheduler, child);
+    } else if (task !== scheduler.rootTask && !task.nextIsPanic) {
+      finishTask(scheduler, task, "cancelled");
     }
   };
 
@@ -2293,6 +2307,9 @@ const $ = (() => {
     return null;
   };
 
+  // The milliseconds that a program waits for deferred code after a panic (EFF-35).
+  const PANIC_LIMIT = 5000;
+
   // Starts the real-time task scheduler when `main` executes its first task operation.
   const runRealScheduler = (running, firstOp, owner) => {
     const scheduler = createScheduler(false);
@@ -2305,6 +2322,7 @@ const $ = (() => {
     const finish = () => {
       if (reported) return;
       reported = true;
+      globalThis.clearTimeout(scheduler.limit);
       if (scheduler.outcome.kind === "ok") {
         report(undefined, exitCodeOf(scheduler.outcome.value));
         return;
@@ -2320,8 +2338,17 @@ const $ = (() => {
     };
     cancelWait = () => {
       reported = true;
+      globalThis.clearTimeout(scheduler.limit);
       for (const stop of [...scheduler.stops]) stop();
       closeAll();
+    };
+    const giveUp = () => {
+      for (const stop of [...scheduler.stops]) stop();
+      giveUpTasks(scheduler, root);
+      pump();
+    };
+    scheduler.onPanic = () => {
+      scheduler.limit ??= globalThis.setTimeout(giveUp, PANIC_LIMIT);
     };
     let pump = (initial = undefined) => {
       if (pumping || reported) return;
@@ -2332,7 +2359,8 @@ const $ = (() => {
         let next = initial;
         while (!scheduler.done) {
           if (next === undefined) {
-            const waiting = scheduler.activeTimers > 0 || scheduler.activePromises > 0;
+            const waiting =
+              scheduler.activeTimers > 0 || scheduler.activePromises > 0 || scheduler.limit !== null;
             if (steps >= 256 && waiting) {
               const pending = popFront(scheduler.ready);
               if (pending !== undefined) {
@@ -2356,7 +2384,12 @@ const $ = (() => {
         }
         if (scheduler.done) {
           finish();
-        } else if (scheduler.activeTimers === 0 && scheduler.activePromises === 0) {
+        } else if (scheduler.activeTimers > 0 || scheduler.activePromises > 0) {
+          return;
+        } else if (scheduler.limit !== null) {
+          // Nothing can wake the deferred code that is left.
+          globalThis.setTimeout(giveUp, 0);
+        } else {
           hasPanicked = true;
           reported = true;
           report({

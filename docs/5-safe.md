@@ -4,7 +4,7 @@ This page is the companion of [`4-library.md`](4-library.md), which lists every 
 
 ## Panic is a bug
 
-A **panic** means that the program has a bug. It ends the whole program with exit code 101 and cannot be caught (`[MODE-26]`). Only a test can expect one, with `assert_panics` of `std/testing` (`[MOD-30]`); the compiler refuses `assert_panics` in a program. Pending `defer` expressions are not guaranteed to run.
+A **panic** means that the program has a bug. It ends the whole program with exit code 101 and cannot be caught (`[MODE-26]`). Only a test can expect one, with `assert_panics` of `std/testing` (`[MOD-30]`); the compiler refuses `assert_panics` in a program. The code that panicked runs none of its pending `defer` expressions; other tasks run theirs before the program ends, for at most 5 seconds (`[EFF-35]`).
 
 A failure is different: `Fail` is in the type of a function, `try` catches it as a `Result`, and a handler can resume after it. When a value comes from outside, such as a command-line argument, a file, a request, or a text that a person typed, check it before use. A value that is zero, too large, or outside an array must become `None` or `Err`, not a panic. The `checked_*` functions, `get`, and the functions that return an `Option` do that.
 

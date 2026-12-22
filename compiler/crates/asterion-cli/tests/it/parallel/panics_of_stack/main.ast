@@ -1,0 +1,26 @@
+// A task runs out of stack in the middle of making text, and the others run their deferred code
+// (EFF-35, EXP-48).
+
+import std/async with Async
+import std/clock with Duration
+
+fn deeper(n: usize) -> usize {
+  let text = "a${n}"
+  if n == 0 { 0 } else { text.byte_len() + deeper(n + 1) }
+}
+
+fn main() -> Unit does (Console, Async) {
+  async.scope(fn(s) {
+    // A task that has not started when the panic comes has no deferred code.
+    let started: async.Channel[Unit] = s.channel(10)
+    for n in 0..10 {
+      s.start {
+        defer Console.print_line("cleaned ${n}")
+        let _ = started.try_send(())
+        while true { Async.sleep(Duration.millis(1)) }
+      }
+    }
+    for _ in 0..10 { let _ = started.receive() }
+    Console.print_line("never ${deeper(1)}")
+  })
+}

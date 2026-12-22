@@ -86,13 +86,6 @@ pub fn active() -> bool {
     running || fibers::inherits_catch()
 }
 
-/// Whether a call of `catch_panic` has not ended on this thread. Only tests call it, and their tasks
-/// all run on the thread of the test (MOD-30).
-#[must_use]
-pub fn exists() -> bool {
-    CATCHES.with_borrow(|catches| !catches.is_empty())
-}
-
 /// The type of the code of a closure that takes no arguments, with its handlers.
 type Call0 = extern "C" fn(u64, u64) -> Pair;
 
@@ -105,17 +98,22 @@ pub fn leave(message: &str) {
 
 /// `leave` for a signal handler: it does not allocate.
 pub fn leave_from_signal(message: &'static [u8]) {
+    allow_faults();
+    leave_with(Message::Fixed(message));
+}
+
+/// In the handler of `SIGSEGV`: allows that signal again on this thread, whose code then goes on
+/// elsewhere without returning from the handler.
+pub(crate) fn allow_faults() {
     // SAFETY: an all-zero `sigset_t` is a valid value.
     let mut set: libc::sigset_t = unsafe { mem::zeroed() };
     // SAFETY: `set` is valid for writing.
     unsafe { libc::sigemptyset(&raw mut set) };
     // SAFETY: `set` was set up above, and `SIGSEGV` is a valid signal.
     unsafe { libc::sigaddset(&raw mut set, libc::SIGSEGV) };
-    // The signal of the handler is blocked while it runs, and the code goes on elsewhere without
-    // returning from the handler, so the signal has to be allowed again. `set` is only read.
+    // The signal of the handler is blocked while it runs. `set` is only read.
     // SAFETY: `pthread_sigmask` changes the mask of the calling thread only.
     unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &raw const set, ptr::null_mut()) };
-    leave_with(Message::Fixed(message));
 }
 
 fn leave_with(message: Message) {

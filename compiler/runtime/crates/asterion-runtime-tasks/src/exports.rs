@@ -235,6 +235,7 @@ pub extern "C" fn ast_async_alone(lock: u64, body: u64, handlers: u64, key: u64)
     match with(|world| locks::acquire(world, lock, running.as_ref(), holder)) {
         Acquired::Now => {}
         Acquired::Stopped(stop) => return stop,
+        Acquired::Panics(message) => return failure::raised(message),
         Acquired::Later => {
             let reply = running.as_ref().map_or(answer(0), suspend);
             if reply.status != 0 {

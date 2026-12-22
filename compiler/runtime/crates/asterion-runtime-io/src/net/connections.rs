@@ -64,10 +64,10 @@ pub(super) fn opened(stream: TcpStream) -> u64 {
 fn connection_of(connection: u64) -> Arc<Connection> {
     let number = objects::field(connection, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    match open.get(&number) {
-        Some(found) => Arc::clone(found),
-        None => failure::panic("the connection was closed"),
-    }
+    let found = open.get(&number).map(Arc::clone);
+    // Other tasks close their connections after a panic (EFF-35).
+    drop(open);
+    found.unwrap_or_else(|| failure::panic("the connection was closed"))
 }
 
 /// `Net.connect(address)`.

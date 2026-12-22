@@ -119,10 +119,10 @@ fn open_file(path: String, mode: Mode) -> Result<OpenFile, FileProblem> {
 fn file_of(file: u64) -> Shared {
     let number = objects::field(file, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    match open.get(&number) {
-        Some(file) => Arc::clone(file),
-        None => failure::panic("the file was closed"),
-    }
+    let found = open.get(&number).map(Arc::clone);
+    // Other tasks close their files after a panic (EFF-35).
+    drop(open);
+    found.unwrap_or_else(|| failure::panic("the file was closed"))
 }
 
 /// Runs work on an open file on a thread for work that blocks, and makes its answer.

@@ -157,6 +157,10 @@ pub(super) fn step(cell: &Arc<Cell>) -> Arc<Cell> {
                 return running.cell;
             }
             Step::Waits(target) if target == running.scheduler => return running.cell,
+            Step::Panicked => {
+                scopes::left_by_panic(&running.cell);
+                return running.cell;
+            }
             Step::Waits(target) => {
                 answer = fibers::wait(target).unwrap_or_else(|| {
                     failure::panic(
