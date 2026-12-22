@@ -8,12 +8,14 @@ mod functions;
 mod image;
 mod layout;
 mod machine;
+mod signals;
 
 pub use calls::{Call, CallPlace, Calls, write_calls};
-pub use functions::{FAILED, FIBER_MARK, PANICKED, Returns, RuntimeFunction, TOKEN_MARK};
+pub use functions::{Returns, RuntimeFunction};
 pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{
     COUNT, FIELDS, Kind, LENGTH, MASK, MAX_FIELDS, NumberType, SHAPE, STATIC, SYSTEM_ASYNC, Shape,
     WORD,
 };
 pub use machine::Machine;
+pub use signals::{FAILED, FIBER_MARK, PANICKED, TOKEN_MARK};
