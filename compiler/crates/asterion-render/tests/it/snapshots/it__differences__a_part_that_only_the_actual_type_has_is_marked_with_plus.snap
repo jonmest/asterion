@@ -10,5 +10,5 @@ error[TYP-15]: `update` of `run_page` returns a group of 3 values, but one of 2 
   |
   = expected: fn(Model, Msg) -> (Model, Cmd[Msg])
   = actual:   fn(Model, Msg) -> (Model, Cmd[Msg], _)
-  =                                             +++
+  =                                               +
   = see: asterion explain TYP-15

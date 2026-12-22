@@ -10,5 +10,5 @@ error[TYP-15]: `update` of `run_page` takes 1 parameter, but should take 2
   |
   = expected: fn(Model, Msg) -> Model
   = actual:   fn(Model)      -> Model
-  =                   -----
+  =                     ---
   = see: asterion explain TYP-15

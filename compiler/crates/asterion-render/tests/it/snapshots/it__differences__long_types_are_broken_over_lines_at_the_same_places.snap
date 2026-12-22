@@ -14,7 +14,7 @@ error[TYP-15]: an `Array` inside `handler` of `serve` should hold `String`, but 
   =   -   Config[Settings, Option[Array[String]]],
   =   +   Config[Settings, Option[Array[i32]]],
   =                                     ^^^^^^
-  =       Array[Option[Response]],
+  =       Array[...],
   =   +   Map[String, Array[Option[Response]]],
-  =     ) -> Result[Response, String] does Http
+  =     ) -> Result[...] does Http
   = see: asterion explain TYP-15

@@ -318,7 +318,10 @@ fn messages_have_colors_only_when_asked_for() {
     assert!(plain.contains("  = actual:   fn(i32) -> Bool\n"), "{plain}");
     assert!(!plain.contains('\u{1b}'), "a pipe gets no colors: {plain}");
     let colored = errors(&["build", path, "--color", "always"], None);
-    assert!(colored.contains("\u{1b}[31mBool\u{1b}[0m"), "{colored}");
+    assert!(
+        colored.contains("\u{1b}[38;5;166mBool\u{1b}[0m"),
+        "{colored}"
+    );
     let asked = errors(&["--color", "always", "build", path], Some("1"));
     assert!(
         asked.contains('\u{1b}'),

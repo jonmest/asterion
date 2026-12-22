@@ -9,6 +9,6 @@ expression: "shown(THREE_VALUES, three_values(), Color::Ansi)"
   [1;34m|[0m                     [1;31m^^^^^^[0m
   [1;34m|[0m
   [1;34m=[0m expected: fn(Model, Msg) -> (Model, Cmd[Msg])
-  [1;34m=[0m actual:   fn(Model, Msg) -> (Model, Cmd[Msg][31m, _[0m)
-  [1;34m=[0m                                             [31m+++[0m
+  [1;34m=[0m actual:   fn(Model, Msg) -> (Model, Cmd[Msg][38;5;166m, _[0m)
+  [1;34m=[0m                                               [38;5;166m+[0m
   [1;34m=[0m see: asterion explain TYP-15
