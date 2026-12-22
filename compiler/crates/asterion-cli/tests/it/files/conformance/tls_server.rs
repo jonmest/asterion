@@ -206,9 +206,9 @@ impl Drop for Started {
     }
 }
 
-/// Builds the server and starts it. Gives back the process, its output, and its port.
-fn started() -> (Started, BufReader<ChildStdout>, String) {
-    let name = "tls_server";
+/// Builds the server as the package `name` and starts it. Gives back the process, its output, and
+/// its port.
+fn started(name: &str) -> (Started, BufReader<ChildStdout>, String) {
     let source = SERVER.replace("CERTS", certificates().to_str().unwrap());
     let place = same::package(name, &source);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -268,7 +268,7 @@ fn by_curl(port: &str) -> Option<String> {
 // [PRG-05], [PRG-18]
 #[test]
 fn a_server_over_tls_answers_node_and_curl_and_stops_on_sigterm() {
-    let (mut server, mut output, port) = started();
+    let (mut server, mut output, port) = started("tls_server");
     wait_for(&port);
     let mut client = Command::new("node")
         .args(["-e", NODE])
@@ -303,4 +303,41 @@ fn a_server_over_tls_answers_node_and_curl_and_stops_on_sigterm() {
     assert_eq!(rest, "closed\n");
     // The number of `SIGTERM` on Linux.
     assert_eq!(status.signal(), Some(15));
+}
+
+/// Clients of Node that each know one way to agree on keys: the one that a quantum computer cannot
+/// undo, and two older ones. Prints a line for each.
+const AGREEING: &str = r#"
+const fs = require("node:fs");
+const https = require("node:https");
+const ca = fs.readFileSync(process.env.ROOT);
+const ask = (ecdhCurve) =>
+  new Promise((done) => {
+    const options = { host: "localhost", port: process.env.PORT, ca, ecdhCurve, agent: false };
+    const request = https.get(options, (response) => {
+      response.resume();
+      response.on("end", () => done(`${ecdhCurve} ${response.statusCode}`));
+    });
+    request.on("error", (error) => done(`${ecdhCurve} ${error.message}`));
+  });
+(async () => {
+  for (const curve of ["X25519MLKEM768", "X25519", "P-384"]) console.log(await ask(curve));
+})();
+"#;
+
+// [PRG-16], [PRG-18]
+#[test]
+fn a_server_agrees_on_keys_that_a_quantum_computer_cannot_find_if_the_client_can() {
+    let (_server, _output, port) = started("tls_server_agreeing");
+    wait_for(&port);
+    let client = Command::new("node")
+        .args(["-e", AGREEING])
+        .env("ROOT", certificates().join("root.pem"))
+        .env("PORT", &port)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8_lossy(&client.stdout);
+    let errors = String::from_utf8_lossy(&client.stderr);
+    let expected = "X25519MLKEM768 200\nX25519 200\nP-384 200\n";
+    assert_eq!(printed, expected, "{errors}");
 }

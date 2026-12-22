@@ -24,7 +24,7 @@ time, because it compiles `librdkafka` and OpenSSL, which are C:
 
 There are three and no more. Something new that not every program needs goes into the full one.
 
-SQLite and `ring` are C as well, but need nothing besides the C compiler of this computer: the
+SQLite, `ring`, and `mlkem-native` are C as well, but need nothing besides the C compiler of this computer: the
 headers of musl that they need are in `musl/`.
 
 `with-musl.sh` runs a command in which such C can be compiled: it gets the headers of musl and

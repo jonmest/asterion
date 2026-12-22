@@ -163,6 +163,7 @@ external = [
     "argon2",
     "jiff-tzdb",
     "libc",
+    "mlkem-native",
     "ring",
     "rustls",
     "rustls-native-certs",
