@@ -1,4 +1,4 @@
-//! The caller and the service together, without a server and without a wait.
+/// The caller and the service together, without a server and without a wait.
 
 import carrier
 import main

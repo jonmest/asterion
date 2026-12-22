@@ -1,4 +1,4 @@
-//! Going back in time, calculating with lengths of time, and that none of them is negative.
+/// Going back in time, calculating with lengths of time, and that none of them is negative.
 
 import std/clock with Duration, Time
 import std/testing with assert_panics

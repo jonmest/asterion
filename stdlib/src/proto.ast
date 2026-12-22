@@ -1,5 +1,5 @@
-//! Protocol Buffers: messages as records, and as the bytes that programs in other languages read.
-//! `asterion proto` makes the records, and what is needed here for them, from `.proto` files.
+/// Protocol Buffers: messages as records, and as the bytes that programs in other languages read.
+/// `asterion proto` makes the records, and what is needed here for them, from `.proto` files.
 
 import std/proto/schema
 import std/proto/wire with Wire, broken

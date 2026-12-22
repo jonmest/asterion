@@ -1,12 +1,12 @@
-//! The API of the notes service, as an effect, and the JSON forms that it uses.
-//!
-//! The page performs `Notes`, and the service handles it with its real code. Both depend on this
-//! package, so an operation or a field that changes here is a compile error on both sides instead
-//! of a request that fails at run time. `deriving (Remote)` connects the two over HTTP: it writes
-//! the type `NotesCall`, `Notes.through` for the page, and `Notes.serve` for the service.
-//! `changes` gives values over time: the service tells every page that listens what changed. Each
-//! change has the version of the notes that it makes, and the list and the stats have the version
-//! that they were made at, so that a page puts them together in the right order.
+/// The API of the notes service, as an effect, and the JSON forms that it uses.
+///
+/// The page performs `Notes`, and the service handles it with its real code. Both depend on this
+/// package, so an operation or a field that changes here is a compile error on both sides instead
+/// of a request that fails at run time. `deriving (Remote)` connects the two over HTTP: it writes
+/// the type `NotesCall`, `Notes.through` for the page, and `Notes.serve` for the service.
+/// `changes` gives values over time: the service tells every page that listens what changed. Each
+/// change has the version of the notes that it makes, and the list and the stats have the version
+/// that they were made at, so that a page puts them together in the right order.
 
 import std/json
 import std/remote with Api, Stream, Versioned

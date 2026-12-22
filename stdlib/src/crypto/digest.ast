@@ -1,5 +1,5 @@
-//! Digests of bytes with an algorithm that the program chooses, and the same with a secret key
-//! (HMAC), at once or in parts.
+/// Digests of bytes with an algorithm that the program chooses, and the same with a secret key
+/// (HMAC), at once or in parts.
 
 import std/crypto/encoding
 

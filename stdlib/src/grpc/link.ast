@@ -1,4 +1,4 @@
-//! The messages of a call of gRPC that is open. Programs use `std/grpc` instead.
+/// The messages of a call of gRPC that is open. Programs use `std/grpc` instead.
 
 import std/async with Async
 import std/compress

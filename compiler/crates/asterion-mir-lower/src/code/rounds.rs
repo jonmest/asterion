@@ -144,6 +144,7 @@ impl Lowering<'_, '_> {
     fn lower_result(&mut self) -> Lowered<()> {
         let result = self.expression(self.body.value)?;
         self.emit(Statement::Return(result.local));
+        self.gives = Some(result.ty);
         Ok(())
     }
 

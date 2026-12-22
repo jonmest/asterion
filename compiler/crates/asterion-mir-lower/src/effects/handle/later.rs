@@ -17,7 +17,7 @@ use crate::effects::handle::leaving::{self, LeaveTarget, Left};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::TypeScope;
 use asterion_mir::Value;
-use asterion_mir::{Class, Convention, Function, FunctionId, LocalId, Statement};
+use asterion_mir::{Class, FunctionId, LocalId, Statement};
 
 /// In a clause that can go on after `resume`: the fiber of its `handle`, and the type of the result
 /// of the `handle`, which `resume` gives back.
@@ -169,6 +169,7 @@ impl Lowering<'_, '_> {
         let mut inner = Lowering::new(self.context, body);
         let itself = inner.local("closure", Class::Object)?;
         let handlers = inner.local("handlers", Class::Number)?;
+        inner.start = body.places.of_code(value).map(|(place, _)| place);
         inner.handlers = Some(handlers);
         inner.marked_handlers = self.marked_handlers;
         inner.read_captured(itself, captured)?;
@@ -183,17 +184,7 @@ impl Lowering<'_, '_> {
             result = inner.expression(*finish)?;
         }
         inner.emit(Statement::Return(result.local));
-        let (code, locals) = inner.finish();
-        self.context.define(
-            id,
-            Function {
-                name: "handle code".to_owned(),
-                convention: Convention::Code,
-                parameters: vec![itself, handlers],
-                locals,
-                body: code,
-            },
-        )?;
+        inner.finish(id, "handle code".to_owned(), vec![itself, handlers])?;
         Ok(id)
     }
 
@@ -338,17 +329,7 @@ impl Lowering<'_, '_> {
         let suspended = inner.assign("answer", answer.clone(), suspended)?;
         inner.check_stop()?;
         inner.emit(Statement::Return(suspended.local));
-        let (code, locals) = inner.finish();
-        self.context.define(
-            id,
-            Function {
-                name: format!("operation {}", clause.operation),
-                convention: Convention::Code,
-                parameters,
-                locals,
-                body: code,
-            },
-        )?;
+        inner.finish(id, format!("operation {}", clause.operation), parameters)?;
         Ok(id)
     }
 }

@@ -1,6 +1,7 @@
 //! The tags whose text the compiler checks where it is written: `regex"..."` (PRG-51) and
 //! `date"..."` (PRG-58).
 
+use asterion_diag::Report;
 use asterion_resolve::{Argument, Expr, ExprId, Literal};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -44,16 +45,30 @@ impl Checker<'_, '_> {
         None
     }
 
-    /// What to write instead of the call at `node` if it reads a date that is written there, which
-    /// a tag does without a failure.
-    pub(crate) fn tag_advice(&self, node: NodeId) -> Option<String> {
+    /// Says in the report of a failure what to write if the call at `node` reads a date that is
+    /// written there: a tag does that without a failure.
+    pub(crate) fn with_tag_advice(&self, report: Report, node: NodeId) -> Report {
+        match self.written_date(node) {
+            Some(date) => report.note(format!(
+                "a date that is written in the program cannot fail as `date\"{date}\"`"
+            )),
+            None => report,
+        }
+    }
+
+    /// The date that the call at `node` reads, if it is written there.
+    fn written_date(&self, node: NodeId) -> Option<String> {
         let mut expressions = self.body.expressions.iter();
-        let (function, arguments) = expressions.find_map(|(_, found)| match &found.content {
-            Expr::Call {
+        let (function, arguments) = expressions.find_map(|(_, found)| {
+            if let Expr::Call {
                 function,
                 arguments,
-            } if found.node == node => Some((*function, arguments)),
-            _ => None,
+            } = &found.content
+                && found.node == node
+            {
+                return Some((*function, arguments));
+            }
+            None
         })?;
         let mut functions = self.found.functions.iter();
         let item = functions.find(|at| at.id == function)?.used.item;
@@ -62,9 +77,7 @@ impl Checker<'_, '_> {
         };
         let text = self.written_text(argument.value)?;
         let is_read = self.is_library_function(item, "std/date", "parse") && is_date(&text);
-        is_read.then(|| {
-            format!("a date that is written in the program cannot fail as `date\"{text}\"`")
-        })
+        is_read.then_some(text)
     }
 
     fn is_library_function(&self, item: ItemId, module: &str, name: &str) -> bool {

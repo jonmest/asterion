@@ -261,9 +261,13 @@
   ```text
   `async.simulate` cannot go on: every task waits, and nothing can wake one
     the body of `async.simulate` waits to receive from channel 1
+      src/shop.ast:31 in shop.orders
     task 1 waits to send to channel 2, which is full
-    task 2 waits for task 1
+      src/shop.ast:12 in shop.fill
+      src/shop.ast:29 in a function in shop.orders
+    src/shop.ast:40 in test "orders are filled"
   ```
   - The first task is `main`, or the body of `async.simulate`. The tasks of `spawn` and `start` are `task 1`, `task 2`, and so on, in the order in which they were started. The body of `async.scope` and of `async.timeout` is the task that called it. Channels are numbered in the order in which they were made.
   - A task that waits for its scope has no line, because the tasks of the scope have one.
+  - The calls of each task (`[MODE-42]`) come after its line. Those that all of them have are at the end, once. JavaScript does not keep the calls of code that waits, so there the message has none.
   - A program that waits for something from outside is not stopped, because it can still be woken.

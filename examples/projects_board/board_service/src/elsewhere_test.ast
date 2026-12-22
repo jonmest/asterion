@@ -1,4 +1,4 @@
-//! Tests of signing in at a provider, which runs in the test.
+/// Tests of signing in at a provider, which runs in the test.
 
 import std/async
 import std/clock with Clock, from_unix_millis

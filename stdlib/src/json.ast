@@ -1,7 +1,7 @@
 /// JSON values, how they are read from text and written as text, and how values of other types
 /// become JSON and back.
 
-import std/clock with Time
+import std/clock with Duration, Time
 import std/decimal with Decimal
 import std/map with Map
 import std/set with Set
@@ -85,11 +85,31 @@ pub fn parse(text: local String) -> Json does Fail[DecodeError] {
   json
 }
 
-/// The value as text, without spaces: the fields of an object in their order, the escapes `\"`,
-/// `\\`, `\n`, `\r`, `\t`, and `\u00` with two small hex digits for another character before the
-/// space in a string, and a number as `null` if JSON does not have it, a whole number below 10^15
-/// without `.`, and another one as its text.
-pub fn to_text(json: local Json) -> String { json_text(json) }
+/// The value as text: the fields of an object in their order, the escapes `\"`, `\\`, `\n`, `\r`,
+/// `\t`, and `\u00` with two small hex digits for another character before the space in a string,
+/// and a number as `null` if JSON does not have it, a whole number below 10^15 without `.`, and
+/// another one as its text. It has no spaces and is on one line, unless `indent` is above 0: then
+/// each element and field has its own line, with that many spaces for each list or object around
+/// it.
+pub fn to_text(json: local Json, indent: usize = 0) -> String {
+  if indent == 0 { json_text(json) } else { indented(json, " ".repeat(indent), "\n") }
+}
+
+/// The value as text on several lines. `line` is the end of a line and the spaces of the next.
+fn indented(json: local Json, step: String, line: String) -> String {
+  let inside = "${line}${step}"
+  match json {
+    List(items) if !items.is_empty() => {
+      let items = items.map(fn(item) indented(item, step, inside))
+      "[${inside}${items.join(",${inside}")}${line}]"
+    }
+    Object(fields) if !fields.is_empty() => {
+      let fields = fields.map(fn(field) "${quoted(field.0)}: ${indented(field.1, step, inside)}")
+      "{${inside}${fields.join(",${inside}")}${line}}"
+    }
+    _ => json_text(json)
+  }
+}
 
 /// The value of the field `name` of an object.
 pub fn field(json: local Json, name: local String) -> Option[Json] {
@@ -104,6 +124,52 @@ pub fn field(json: local Json, name: local String) -> Option[Json] {
       found
     }
     Null | Boolean(_) | Number(_) | Text(_) | List(_) => None
+  }
+}
+
+/// The value inside of objects and lists, by the names of the fields and the positions in lists:
+/// `json.at(["items", "0", "price"])`. `None` if there is none.
+pub fn at(json: Json, path: local Array[String]) -> Option[Json] {
+  let mut found = Some(json)
+  for step in path {
+    found = match found {
+      Some(List(items)) => (try usize.parse(step)).ok().and_then(fn(position) items.get(position))
+      Some(inside) => inside.field(step)
+      None => None
+    }
+  }
+  found
+}
+
+/// The text, if the value is one.
+pub fn as_text(json: local Json) -> Option[String] {
+  match json {
+    Text(text) => Some(text)
+    _ => None
+  }
+}
+
+/// The number, if the value is one.
+pub fn as_number(json: local Json) -> Option[f64] {
+  match json {
+    Number(number) => Some(number)
+    _ => None
+  }
+}
+
+/// The `Bool`, if the value is one.
+pub fn as_bool(json: local Json) -> Option[Bool] {
+  match json {
+    Boolean(value) => Some(value)
+    _ => None
+  }
+}
+
+/// The elements, if the value is a list.
+pub fn as_list(json: local Json) -> Option[Array[Json]] {
+  match json {
+    List(items) => Some(items)
+    _ => None
   }
 }
 
@@ -127,19 +193,71 @@ pub trait Decode {
   /// this type.
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
-  /// The same as `Encode.is_text`.
-  fn is_text() -> Bool { false }
-
-  /// The same as `Encode.can_be_null`.
-  fn can_be_null() -> Bool { false }
+  /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
+  /// `std/settings` cannot find the fields of the type or tell a text from a number.
+  fn shape() -> Shape { AnyValue }
 }
 
-/// Writes a value as JSON text.
-pub fn encode_text[T: Encode](value: T) -> String { value.encode().to_text() }
+/// What the values of a type are read from. The parts are in a function, because a type can have a
+/// part of its own type.
+pub type Shape =
+  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  | AnyText
+  /// Text with a form of its own, such as a `Date` or the digits of an `i64`.
+  | FormedText
+  | Flag
+  | Numeric
+  /// A list, with the shape of its elements.
+  | Elements(fn() -> Shape)
+  /// An object with any names, and the shape of its values.
+  | Entries(fn() -> Shape)
+  /// `null`, or a value with this shape.
+  | Nullable(fn() -> Shape)
+  /// A record, with the names of its fields.
+  | Fields(fn() -> Array[(String, Shape)])
+  /// A sum type, with the names of its variants and the fields of each.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])])
+  /// Nothing more is known than that it is JSON.
+  | AnyValue
+
+/// The shape of the type that the function takes, for derived code.
+pub(pkg) fn shape_of[T: Decode](_type: fn(T) -> Unit) -> Shape { T.shape() }
+
+/// Whether every text can be read as a value of the shape.
+pub(pkg) fn is_any_text(shape: local Shape) -> Bool {
+  match shape {
+    AnyText => true
+    _ => false
+  }
+}
+
+/// Whether `null` can be read as a value of the shape.
+fn takes_null(shape: local Shape) -> Bool {
+  match shape {
+    Nullable(_) => true
+    _ => false
+  }
+}
+
+/// Writes a value as JSON text, on one line, or with an `indent` for people as `to_text` does.
+pub fn encode_text[T: Encode](value: T, indent: usize = 0) -> String {
+  value.encode().to_text(indent: indent)
+}
 
 /// Reads a value from JSON text.
 pub fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
   T.decode(parse(text))
+}
+
+/// Writes a value as the bytes of JSON text in UTF-8.
+pub fn encode_bytes[T: Encode](value: T) -> Array[u8] { encode_text(value).to_bytes() }
+
+/// Reads a value from the bytes of JSON text in UTF-8.
+pub fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError] {
+  match String.from_bytes(bytes) {
+    Some(text) => decode_text(text)
+    None => failed("the bytes are not text in UTF-8")
+  }
 }
 
 /// Fails because the JSON is not what a type needs.
@@ -161,9 +279,22 @@ pub fn inside[T](
   name: local String,
   decode: fn() -> T does Fail[DecodeError],
 ) -> T does Fail[DecodeError] {
-  let part = if is_plain(name) { name } else { "[${quoted(name)}]" }
-  within(part, "${name}", decode)
+  within(step(name), "${name}", decode)
 }
+
+/// The name of a field as a part of a place.
+fn step(name: local String) -> String {
+  if is_plain(name) { "${name}" } else { "[${quoted(name)}]" }
+}
+
+/// The place of the field `name` of the value at `place`.
+pub(pkg) fn place_of_field(place: local String, name: local String) -> String {
+  let step = step(name)
+  if place.is_empty() || step.starts_with("[") { "${place}${step}" } else { "${place}.${step}" }
+}
+
+/// The JSON of a variant that holds nothing (TYP-26).
+pub(pkg) fn variant_without_values(name: String) -> Json { Object([("type", Text(name))]) }
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
 /// a list: `[3]`.
@@ -218,7 +349,7 @@ fn is_plain(name: local String) -> Bool {
 pub fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[DecodeError] {
   match (json, json.field(name)) {
     (_, Some(value)) => inside(name, fn() T.decode(value))
-    (Object(_), None) if T.can_be_null() => inside(name, fn() T.decode(Null))
+    (Object(_), None) if T.shape().takes_null() => inside(name, fn() T.decode(Null))
     (Object(_), None) => Fail.raise(DecodeError {
       place: "",
       at: ["${name}"],
@@ -231,12 +362,12 @@ pub fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[De
 }
 
 /// `decode_field` with its failure as a value, for a record that tells every mistake (TYP-39).
-pub fn try_field[T: Decode](json: Json, name: local String) -> Result[T, DecodeError] {
+pub(pkg) fn try_field[T: Decode](json: Json, name: local String) -> Result[T, DecodeError] {
   try decode_field(json, name)
 }
 
 /// The mistake in a field that was read (TYP-39).
-pub fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError] {
+pub(pkg) fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError] {
   match read {
     Ok(_) => None
     Err(error) => Some(error)
@@ -245,7 +376,7 @@ pub fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError] {
 
 /// The value of a field that was read, or a failure with all the mistakes in `found` if there are some
 /// (TYP-39).
-pub fn without[T](
+pub(pkg) fn without[T](
   found: Array[Option[DecodeError]],
   read: Result[T, DecodeError],
 ) -> T does Fail[DecodeError] {
@@ -256,10 +387,12 @@ pub fn without[T](
 }
 
 /// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
-pub fn decode_variant(json: Json) -> String does Fail[DecodeError] { decode_field(json, "type") }
+pub(pkg) fn decode_variant(json: Json) -> String does Fail[DecodeError] {
+  decode_field(json, "type")
+}
 
 /// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
-pub fn decode_value[T: Decode](
+pub(pkg) fn decode_value[T: Decode](
   json: local Json,
   position: usize,
   count: usize,
@@ -274,7 +407,7 @@ pub fn decode_value[T: Decode](
 
 /// Passes a value that was read to the function that checks the values of an opaque type. If the
 /// function fails, reading fails with the text of its error, and with `by_check` (MOD-21).
-pub fn checked[A, T, X: Display](
+pub(pkg) fn checked[A, T, X: Display](
   value: A,
   check: fn(A) -> T does Fail[X],
 ) -> T does Fail[DecodeError] {
@@ -286,7 +419,7 @@ pub fn checked[A, T, X: Display](
 }
 
 /// Fails because a sum type has no variant with this name (TYP-39).
-pub fn unknown_variant[T](name: local String) -> T does Fail[DecodeError] {
+pub(pkg) fn unknown_variant[T](name: local String) -> T does Fail[DecodeError] {
   Fail.raise(DecodeError {
     place: "type",
     at: ["type"],
@@ -316,6 +449,8 @@ impl Decode for i8 {
       None => does_not_fit("i8")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for i16 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -327,6 +462,8 @@ impl Decode for i16 {
       None => does_not_fit("i16")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for i32 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -338,6 +475,8 @@ impl Decode for i32 {
       None => does_not_fit("i32")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for u8 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -349,6 +488,8 @@ impl Decode for u8 {
       None => does_not_fit("u8")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for u16 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -360,6 +501,8 @@ impl Decode for u16 {
       None => does_not_fit("u16")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for u32 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -371,6 +514,8 @@ impl Decode for u32 {
       None => does_not_fit("u32")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for usize { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -382,6 +527,8 @@ impl Decode for usize {
       None => does_not_fit("usize")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 /// A whole number that every reader of JSON keeps exactly, for an `i64` or a `u64` (TYP-26).
@@ -409,6 +556,8 @@ impl Decode for i64 {
       other => exact(other)
     }
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for u64 { fn encode(self) -> Json { Text("${self}") } }
@@ -426,6 +575,8 @@ impl Decode for u64 {
       }
     }
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for f64 {
@@ -452,6 +603,8 @@ impl Decode for f64 {
       other => expected("a number", other)
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for f32 { fn encode(self) -> Json { self.to_f64().encode() } }
@@ -469,6 +622,8 @@ impl Decode for f32 {
       other => expected("a number", other)
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for Bool { fn encode(self) -> Json { Boolean(self) } }
@@ -480,6 +635,8 @@ impl Decode for Bool {
       other => expected("true or false", other)
     }
   }
+
+  fn shape() -> Shape { Flag }
 }
 
 impl Encode for String {
@@ -494,7 +651,8 @@ impl Decode for String {
       other => expected("a string", other)
     }
   }
-  fn is_text() -> Bool { true }
+
+  fn shape() -> Shape { AnyText }
 }
 
 impl Encode for Char { fn encode(self) -> Json { Text("${self}") } }
@@ -511,6 +669,8 @@ impl Decode for Char {
       expected("a string with one character", json)
     }
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for Unit {
@@ -525,7 +685,8 @@ impl Decode for Unit {
       other => expected("null", other)
     }
   }
-  fn can_be_null() -> Bool { true }
+
+  fn shape() -> Shape { Nullable(fn() AnyValue) }
 }
 
 impl Encode for Decimal { fn encode(self) -> Json { Text("${self}") } }
@@ -540,6 +701,8 @@ impl Decode for Decimal {
       other => expected("a string with a number", other)
     }
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for Time { fn encode(self) -> Json { Text("${self}") } }
@@ -551,6 +714,38 @@ impl Decode for Time {
       other => expected("a string with a time", other)
     }
   }
+
+  fn shape() -> Shape { FormedText }
+}
+
+/// Text such as `1h 30m`, which `Duration.parse` reads.
+impl Encode for Duration {
+  fn encode(self) -> Json {
+    let short = "${self}"
+    // The short text has only the two largest units.
+    if (try Duration.parse(short)) == Ok(self) { return Text(short) }
+    let parts = self.parts()
+    let units = [
+      (parts.days, "d"),
+      (parts.hours, "h"),
+      (parts.minutes, "m"),
+      (parts.seconds, "s"),
+      (parts.millis, "ms"),
+    ]
+    let given = units.filter(fn(unit) unit.0 > 0)
+    Text(given.map(fn(unit) "${unit.0}${unit.1}").join(" "))
+  }
+}
+
+impl Decode for Duration {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      Text(text) => checked(text, fn(written) Duration.parse(written))
+      other => expected("a string with a length of time", other)
+    }
+  }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for Json {
@@ -560,7 +755,8 @@ impl Encode for Json {
 
 impl Decode for Json {
   fn decode(json: Json) -> Self does Fail[DecodeError] { json }
-  fn can_be_null() -> Bool { true }
+
+  fn shape() -> Shape { Nullable(fn() AnyValue) }
 }
 
 impl[T: Encode] Encode for Option[T] {
@@ -578,7 +774,7 @@ impl[T: Decode] Decode for Option[T] {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
     if json == Null {
       None
-    } else if T.can_be_null() {
+    } else if T.shape().takes_null() {
       match json.field("some") {
         Some(value) => Some(inside("some", fn() T.decode(value)))
         None => expected("null or an object with the field `some`", json)
@@ -587,7 +783,8 @@ impl[T: Decode] Decode for Option[T] {
       Some(T.decode(json))
     }
   }
-  fn can_be_null() -> Bool { true }
+
+  fn shape() -> Shape { Nullable(fn() T.shape()) }
 }
 
 impl[T: Encode] Encode for Array[T] {
@@ -615,6 +812,8 @@ impl[T: Decode] Decode for Array[T] {
       other => expected("a list", other)
     }
   }
+
+  fn shape() -> Shape { Elements(fn() T.shape()) }
 }
 
 impl[T: Encode] Encode for List[T] {
@@ -626,6 +825,8 @@ impl[T: Decode] Decode for List[T] {
     let items: Array[T] = Decode.decode(json)
     items.to_list()
   }
+
+  fn shape() -> Shape { Elements(fn() T.shape()) }
 }
 
 impl[T: Encode] Encode for Set[T] {
@@ -641,6 +842,8 @@ impl[T: Decode + Ord] Decode for Set[T] {
     }
     set
   }
+
+  fn shape() -> Shape { Elements(fn() T.shape()) }
 }
 
 impl[K: Encode, V: Encode] Encode for Map[K, V] {
@@ -665,14 +868,19 @@ impl[K: Encode, V: Encode] Encode for Map[K, V] {
 impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
     let mut map: Map[K, V] = Map.new()
+    let (can_be_names, can_be_pairs) = match K.shape() {
+      AnyText => (true, false)
+      AnyValue => (true, true)
+      _ => (false, true)
+    }
     match json {
-      Object(fields) if K.is_text() => {
+      Object(fields) if can_be_names => {
         for (name, value) in fields {
           let key: K = inside(name, fn() K.decode(Text(name)))
           map = map.insert(key, inside(name, fn() V.decode(value)))
         }
       }
-      other if K.is_text() => expected("an object", other)
+      other if !can_be_pairs => expected("an object", other)
       other => {
         let entries: Array[(K, V)] = Decode.decode(other)
         for (key, value) in entries {
@@ -681,6 +889,13 @@ impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
       }
     }
     map
+  }
+
+  fn shape() -> Shape {
+    match K.shape() {
+      AnyText => Entries(fn() V.shape())
+      _ => AnyValue
+    }
   }
 }
 

@@ -1,5 +1,5 @@
-//! Calls of gRPC, which programs in all languages speak: a service is an effect that `asterion proto`
-//! makes from a `.proto` file, the caller performs it, and a server handles it.
+/// Calls of gRPC, which programs in all languages speak: a service is an effect that `asterion proto`
+/// makes from a `.proto` file, the caller performs it, and a server handles it.
 
 import std/async with Async, Channel, Scope
 import std/clock with Duration

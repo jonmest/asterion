@@ -6,6 +6,7 @@ pub(crate) mod locations;
 mod machine;
 mod placement;
 mod references;
+mod statics;
 
 pub use self::layout::executable;
-pub use self::machine::{Size, clif, compile, size};
+pub use self::machine::{Size, clif, compile, executable_for_debugger, size};

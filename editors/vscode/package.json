@@ -1,21 +1,23 @@
 {
   "name": "asterion",
   "displayName": "Asterion",
-  "description": "Syntax highlighting, language configuration, and the language server for the Asterion programming language",
+  "description": "Syntax highlighting, the language server, and a debugger for the Asterion programming language",
   "version": "0.1.0",
   "publisher": "asterion",
   "engines": {
     "vscode": "^1.82.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Debuggers"
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:asterion"
+    "onLanguage:asterion",
+    "onDebugResolve:asterion"
   ],
   "scripts": {
-    "test": "node test/grammar.test.mjs"
+    "test": "node test/grammar.test.mjs && node test/debugging.test.mjs"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
@@ -51,9 +53,66 @@
         "asterion.server.path": {
           "type": "string",
           "default": "asterion",
-          "description": "The `asterion` program that runs the language server with `asterion lsp`."
+          "description": "The `asterion` program that runs the language server with `asterion lsp`, and that debugs programs with `asterion debug`."
         }
       }
-    }
+    },
+    "breakpoints": [
+      {
+        "language": "asterion"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "asterion",
+        "label": "Asterion",
+        "languages": [
+          "asterion"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The folder of the package, or a file. Without it, it is that of the open file.",
+                "default": "${workspaceFolder}"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The arguments of the program.",
+                "default": []
+              },
+              "test": {
+                "type": "string",
+                "description": "Runs the first test with this text in `<module>: <name>`, and not `main`."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "name": "Debug",
+            "type": "asterion",
+            "request": "launch",
+            "path": "${workspaceFolder}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Asterion: Debug",
+            "description": "Debugs a program with gdb.",
+            "body": {
+              "name": "Debug",
+              "type": "asterion",
+              "request": "launch",
+              "path": "^\"\\${workspaceFolder}\""
+            }
+          }
+        ]
+      }
+    ]
   }
 }

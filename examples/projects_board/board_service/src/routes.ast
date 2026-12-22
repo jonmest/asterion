@@ -1,4 +1,4 @@
-//! The rules of the board: who may do what, as the handler of `Board`.
+/// The rules of the board: who may do what, as the handler of `Board`.
 
 import board_api with AccountProblem, Board
 import std/async with Async

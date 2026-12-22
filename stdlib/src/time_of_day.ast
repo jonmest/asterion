@@ -1,5 +1,5 @@
-//! Making a time of day from numbers and from text. The type and its other functions are in
-//! `std/date`.
+/// Making a time of day from numbers and from text. The type and its other functions are in
+/// `std/date`.
 
 import std/clock with Duration
 import std/date with DateError, TimeOfDay

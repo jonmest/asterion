@@ -6,12 +6,13 @@ use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{
     Body, ExprId, Generic, LocalId, Mutability, PackageId, SignatureKind, TypeDefinition,
 };
-use asterion_span::{Anchor, Arena, ItemId, NodeId, UnorderedMap};
+use asterion_span::{Anchor, Arena, ItemId, NodeId, UnorderedMap, UnorderedSet};
 
 use crate::code::effects::handlers::Handler;
+use crate::code::scans::coverage;
+use crate::code::scans::unsupported;
 use crate::code::text::packed::{self, Contents};
 use crate::code::types::Translation;
-use crate::code::unsupported;
 use crate::project::Project;
 
 /// The code of a declaration, and what is known about it.
@@ -26,6 +27,8 @@ pub(crate) struct Code<'code, 'program> {
     pub(crate) needs: &'code [Need],
     pub(crate) body: &'code Body,
     pub(crate) checked: &'code Checked,
+    /// The number of its first point, if its coverage is asked for (CMD-03).
+    pub(crate) first_point: Option<usize>,
 }
 
 impl<'code, 'program> Code<'code, 'program> {
@@ -65,6 +68,8 @@ impl<'code, 'program> Code<'code, 'program> {
 pub(crate) struct Lowered {
     pub(crate) body: asterion_core::Body,
     pub(crate) places: Places,
+    /// Where each of its points is.
+    pub(crate) points: Vec<NodeId>,
 }
 
 /// The place in the code of each loop, assignment, and read in Core. Core has none (ARC-03).
@@ -86,6 +91,9 @@ pub(crate) struct Lowering<'code, 'program> {
     pub(crate) loops: Vec<LoopId>,
     pub(crate) loop_count: usize,
     pub(crate) places: Places,
+    /// The code that notes when it is reached.
+    pub(crate) pieces: UnorderedSet<ExprId>,
+    pub(crate) points: Vec<NodeId>,
     /// The content of packed files, in place of their paths in the code (PRG-54).
     pub(crate) packed: Contents,
     diagnostics: &'code mut Diagnostics,
@@ -118,6 +126,11 @@ pub(crate) fn body(
         loops: Vec::new(),
         loop_count: 0,
         places: Places::default(),
+        pieces: match code.first_point {
+            Some(_) => coverage::pieces(code.body),
+            None => UnorderedSet::default(),
+        },
+        points: Vec::new(),
         packed,
         diagnostics,
     };
@@ -140,6 +153,7 @@ pub(crate) fn body(
     Ok(Lowered {
         body,
         places: lowering.places,
+        points: lowering.points,
     })
 }
 
@@ -163,7 +177,11 @@ fn places_of(
         Some(&*file.module)
     };
     let name = shown_name(module.unwrap_or("main"), &code.project.text(item.name));
-    asterion_core::Places::new(body, name, file.shown.clone(), |id| {
+    let start = file.line_number(Anchor {
+        item,
+        node: NodeId::ROOT,
+    });
+    asterion_core::Places::new(body, name, file.shown.clone(), start, |id| {
         let node = *places.get(&id)?;
         file.line_number(Anchor { item, node })
     })

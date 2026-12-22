@@ -1,0 +1,130 @@
+//! The way of a native program from Core to MIR with reference counts.
+
+use std::io::{self, Write};
+
+use asterion_compile::Program;
+use asterion_mir::Program as Mir;
+use asterion_mir_counts::Slip;
+use asterion_mir_lower::{Paths, Problem};
+use asterion_mir_verify::Stage;
+use asterion_span::{FileId, UnorderedSet};
+
+use crate::disk;
+
+/// MIR with reference counts, checked after each step unless `ASTERION_CHECK_MIR=0`, or `None`
+/// after the problem was shown.
+pub(super) fn of(
+    program: &Program,
+    standard: &UnorderedSet<FileId>,
+    err: &mut impl Write,
+) -> io::Result<Option<Mir>> {
+    let lowered = asterion_mir_lower::lower_with_standard(program, standard);
+    let Some(mir) = shown(lowered, err)? else {
+        return Ok(None);
+    };
+    if !verified(&mir, Stage::Lowered, err)? {
+        return Ok(None);
+    }
+    let mut mir = asterion_mir_counts::add_counts(mir);
+    if let Some(slip) = slip() {
+        asterion_mir_counts::make_slip(&mut mir, slip);
+    }
+    let mir = asterion_mir_counts::release_early(mir);
+    let mir = asterion_mir_counts::remove_copies(mir);
+    let mir = asterion_mir_counts::remove_borrowed_counts(mir);
+    let mir = asterion_mir_counts::reuse_in_place(mir);
+    counted(mir, err)
+}
+
+/// MIR for a debugger (PRG-76), as `of` gives it. The passes that would take a value away from a variable before its block ends are left out.
+pub(super) fn for_debugger(
+    program: &Program,
+    standard: &UnorderedSet<FileId>,
+    paths: Paths<'_>,
+    err: &mut impl Write,
+) -> io::Result<Option<Mir>> {
+    let lowered = asterion_mir_lower::lower_for_debugger(program, standard, paths);
+    let Some(mir) = shown(lowered, err)? else {
+        return Ok(None);
+    };
+    if !verified(&mir, Stage::Lowered, err)? {
+        return Ok(None);
+    }
+    let mir = asterion_mir_counts::release_early(asterion_mir_counts::add_counts(mir));
+    counted(mir, err)
+}
+
+/// The program, or `None` after its problem was shown.
+fn shown(lowered: Result<Mir, Problem>, err: &mut impl Write) -> io::Result<Option<Mir>> {
+    match lowered {
+        Ok(mir) => Ok(Some(mir)),
+        Err(problem) => {
+            writeln!(err, "error: {problem}")?;
+            Ok(None)
+        }
+    }
+}
+
+/// Checks MIR with its counts, and prints it for `ASTERION_DEBUG_MIR`.
+fn counted(mir: Mir, err: &mut impl Write) -> io::Result<Option<Mir>> {
+    if !verified(&mir, Stage::Counted, err)? {
+        return Ok(None);
+    }
+    if disk::variable("ASTERION_DEBUG_MIR").is_some() {
+        write!(err, "{mir}")?;
+    }
+    Ok(Some(mir))
+}
+
+/// Whether MIR is checked (ARC-19): unless `ASTERION_CHECK_MIR=0`. The check takes less than one
+/// percent of the time of a native build, and it stops a mistake of the compiler in the counts
+/// before it becomes a program that crashes.
+fn checks_mir() -> bool {
+    disk::variable("ASTERION_CHECK_MIR").is_none_or(|value| value != "0")
+}
+
+/// Whether the check of MIR finds nothing or does not run, after showing what it found.
+fn verified(mir: &Mir, stage: Stage, err: &mut impl Write) -> io::Result<bool> {
+    if !checks_mir() {
+        return Ok(true);
+    }
+    let mistakes = asterion_mir_verify::verify(mir, stage);
+    if mistakes.is_empty() {
+        return Ok(true);
+    }
+    let after = match stage {
+        Stage::Lowered => "after the lowering",
+        Stage::Counted => "after adding reference counts",
+    };
+    writeln!(
+        err,
+        "error: the compiler made a mistake: the check of MIR {after} found:"
+    )?;
+    for mistake in mistakes {
+        writeln!(err, "  {mistake}")?;
+    }
+    if disk::variable("ASTERION_DEBUG_MIR").is_some() {
+        write!(err, "{mir}")?;
+    } else {
+        writeln!(
+            err,
+            "  `ASTERION_DEBUG_MIR=1` prints this MIR with the numbers of its statements"
+        )?;
+    }
+    Ok(false)
+}
+
+/// A mistake in the counts that a test makes on purpose with `ASTERION_COUNT_SLIP`, to show that
+/// the checks find it. Only a debug build of `asterion` reads it.
+fn slip() -> Option<Slip> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let value = disk::variable("ASTERION_COUNT_SLIP")?;
+    match value.to_str()? {
+        "leave-out-release" => Some(Slip::LeaveOutRelease),
+        "add-release" => Some(Slip::AddRelease),
+        "leave-out-release-on-panic" => Some(Slip::LeaveOutReleaseOnPanic),
+        _ => None,
+    }
+}

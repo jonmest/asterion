@@ -1,5 +1,5 @@
-//! `Type.name` first looks into the module of the type's own, so that each of several types that one
-//! module declares reads its own text.
+/// `Type.name` first looks into the module of the type's own, so that each of several types that one
+/// module declares reads its own text.
 
 import std/clock with Duration, Time
 import std/date with Date, DateTime, TimeOfDay

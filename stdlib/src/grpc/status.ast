@@ -1,4 +1,4 @@
-//! How a call of gRPC fails. Programs use `std/grpc`, which has these types too.
+/// How a call of gRPC fails. Programs use `std/grpc`, which has these types too.
 
 import std/crypto/encoding
 import std/grpc/details

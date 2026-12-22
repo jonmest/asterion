@@ -1,4 +1,4 @@
-//! `async.map` runs a function for many items with a limit, and `async.first` takes the first result.
+/// `async.map` runs a function for many items with a limit, and `async.first` takes the first result.
 
 import std/async with Async
 import std/clock with Duration

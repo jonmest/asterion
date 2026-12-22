@@ -1,10 +1,11 @@
-//! The values of a database, and how a column is read as a type of the program.
+/// The values of a database, and how a column is read as a type of the program.
 
 import std/clock with Time
 import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
 import std/json with Json
 import std/uuid with Uuid
+import std/zone with Zone
 
 /// A value of a database, as it goes there and comes back. What stands here first is its type in
 /// Postgres, and then the one in SQLite, which has only five.
@@ -60,6 +61,18 @@ pub trait FromColumn {
         elements(text).map(fn(value) Self.from_column(Cell { value, kind: "ANY" }))
       _ => unfit(cell, "an array")
     }
+  }
+}
+
+/// Passes a value that was read to the function that checks the values of an opaque type, for
+/// `deriving (FromColumn(check))`. If the function fails, reading fails with the text of its error.
+pub(pkg) fn checked[A, T, X: Display](
+  value: A,
+  check: fn(A) -> T does Fail[X],
+) -> T does Fail[String] {
+  match try check(value) {
+    Ok(checked) => checked
+    Err(problem) => Fail.raise("${problem}")
   }
 }
 
@@ -334,6 +347,32 @@ impl FromColumn for Uuid {
         Err(_) => Fail.raise("`${text}` is not a UUID")
       }
       _ => unfit(cell, "Uuid")
+    }
+  }
+}
+
+/// The name of a zone, from what a `String` is read from.
+impl FromColumn for Zone {
+  fn from_column(cell: Cell) -> Self does Fail[String] {
+    match cell.value {
+      Text(name) => match try zone.named(name) {
+        Ok(zone) => zone
+        Err(problem) => Fail.raise("${problem}")
+      }
+      _ => unfit(cell, "Zone")
+    }
+  }
+}
+
+/// From text with one character.
+impl FromColumn for Char {
+  fn from_column(cell: Cell) -> Self does Fail[String] {
+    match cell.value {
+      Text(text) => match text.chars() {
+        [character] => character
+        _ => Fail.raise("`${text}` is not one character")
+      }
+      _ => unfit(cell, "Char")
     }
   }
 }

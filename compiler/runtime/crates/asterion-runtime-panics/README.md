@@ -7,7 +7,7 @@ Panics and failures of programs of the native target (decisions 0029 and 0030). 
 ## What is in it
 
 - **`failure.rs`.** How a program ends when something goes wrong: `panic` writes the message (or
-  sends it to the test runner, `report_to`), and then ends the process with 101, or, if a task runs,
+  sends it to the test runner, `report_to`), stops in a debugger (`stop_with`, PRG-76), and then ends the process with 101, or, if a task runs,
   leaves that task so that the others run their deferred code first (`go_on`); `raise` gives
   the message back as text instead while a `catch_panic` is active, so that compiled code unwinds
   with the stop signal `PANICKED`; `failed` reads the failure that ended `main` or a test; and the
@@ -22,7 +22,11 @@ Panics and failures of programs of the native target (decisions 0029 and 0030). 
   at the end then prints a note instead of failing). `catch` gives back `Ended`: `Panicked` with
   `Some(message)`, or `Other` with `None` or a stop signal that goes on. It knows nothing of tasks:
   after `Panicked`, its export puts back how much deferred code the task ran when the call began.
-- **`console.rs`.** Standard output, which a panic must write out before the process ends.
+- **`console.rs`.** Standard output, which a panic must write out before the process ends. Text that
+  cannot be written gives `Lost`: the caller stops the program (PRG-11), and `failure::end` does not
+  end it with 0.
+- **`trace.rs`.** Writes a panic with its calls, and gives the same lines for the calls of a task and
+  of a failure that ends a test. `listing.rs` shortens long lists.
 
 ## What callers rely on
 

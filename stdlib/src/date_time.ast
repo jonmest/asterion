@@ -1,4 +1,4 @@
-//! Reading a date and a time of day from text. The type and its other functions are in `std/date`.
+/// Reading a date and a time of day from text. The type and its other functions are in `std/date`.
 
 import std/date with DateError, DateTime
 

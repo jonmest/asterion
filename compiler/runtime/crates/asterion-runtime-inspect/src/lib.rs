@@ -15,4 +15,4 @@ pub use code::install;
 pub use memory::memory;
 pub use numbers::{Pool, numbers};
 pub use processor::processor;
-pub use tasks::{tasks, written_now as text_of_tasks};
+pub use tasks::{tasks, written_in_test as text_of_test, written_now as text_of_tasks};

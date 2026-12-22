@@ -8,8 +8,8 @@ use asterion_diag::Diagnostics;
 use asterion_resolve::{Signature, SignatureKind};
 use asterion_span::ItemId;
 
+use crate::code::scans::unsupported;
 use crate::code::types::Translation;
-use crate::code::unsupported;
 use crate::project::Project;
 
 /// What type parameters have to implement, in Core.

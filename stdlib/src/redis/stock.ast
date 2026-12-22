@@ -1,4 +1,4 @@
-//! What a server of Redis in memory does with each command, for `std/redis/memory`.
+/// What a server of Redis in memory does with each command, for `std/redis/memory`.
 
 import std/clock with Duration, Time
 import std/redis/locks

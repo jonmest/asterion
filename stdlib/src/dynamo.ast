@@ -1,5 +1,5 @@
-//! DynamoDB as an effect: items as records, conditions whose names and values never become a part
-//! of their text, answers page by page, and transactions.
+/// DynamoDB as an effect: items as records, conditions whose names and values never become a part
+/// of their text, answers page by page, and transactions.
 
 import std/async with Async
 import std/aws with AwsError, AwsKeys, Source

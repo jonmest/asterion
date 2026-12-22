@@ -10,7 +10,7 @@ use asterion_span::{
 };
 
 use crate::code::text::packed::{PackedError, ReadPacked};
-use crate::files::{File, Package, Source};
+use crate::files::{Added, File, Package, Source};
 use crate::library::{Library, Part};
 use crate::project::{Index, Link, Prepared, Project};
 use crate::surface::{Apis, Surface};
@@ -39,6 +39,8 @@ pub struct Compilation {
     /// What is at each place of the code. Only [`analyze`] fills it.
     pub index: Index,
     maps: UnorderedMap<FileId, SourceMap>,
+    /// What the compiler added to the text of files that are no whole ones.
+    added: UnorderedMap<FileId, Added>,
     /// The path of the module in each file, such as `ui/page`.
     modules: UnorderedMap<FileId, String>,
     /// The files of the standard library.
@@ -51,6 +53,8 @@ impl Compilation {
     pub fn find(&self, anchor: Anchor) -> Option<Span> {
         let file = anchor.item.file;
         let range = self.maps.get(&file)?.find(anchor)?;
+        let added = self.added.get(&file);
+        let range = added.map_or(range, |added| added.in_text(range));
         Some(Span { file, range })
     }
 
@@ -121,6 +125,17 @@ pub fn compile_with(
     run(library, packages, packed, Wanted::Program)
 }
 
+/// Compiles a program as [`compile_with`] does, whose code notes where it was (CMD-03):
+/// [`Program::points`] says where that is.
+#[must_use]
+pub fn compile_with_coverage(
+    library: &Library,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+) -> Compilation {
+    run(library, packages, packed, Wanted::Coverage)
+}
+
 /// A program that comes without files cannot have packed ones.
 pub(crate) fn no_files(_package: usize, _path: &str) -> Result<Vec<u8>, PackedError> {
     Err(PackedError::NoFiles)
@@ -148,6 +163,8 @@ pub fn analyze_with(
 enum Wanted {
     /// The program and its problems.
     Program,
+    /// The same, with code that notes where the program was.
+    Coverage,
     /// Also its [`Index`].
     Index,
 }
@@ -158,12 +175,13 @@ fn run(
     packed: &ReadPacked<'_>,
     wanted: Wanted,
 ) -> Compilation {
-    if wanted == Wanted::Program
+    if wanted != Wanted::Index
         && let Some(part) = library.part_for(&packages)
     {
         let compilation = run_with(part, library.files(), packages.clone(), packed, wanted);
-        // A message may name a module that the program does not import, so it is made with all.
-        if compilation.program.is_some() && compilation.diagnostics.is_empty() {
+        // An error may name a module that the program does not import, so it is made with all.
+        // Warnings are only about code that is there.
+        if compilation.program.is_some() {
             return compilation;
         }
     }
@@ -197,7 +215,11 @@ fn run_with(
         );
         (
             prepared,
-            project.map(|project| Project { packed, ..project }),
+            project.map(|project| Project {
+                packed,
+                has_coverage: wanted == Wanted::Coverage,
+                ..project
+            }),
         )
     });
     let mut found = vec![syntax];
@@ -215,6 +237,9 @@ fn run_with(
         let modules = project.modules();
         for file in project.files() {
             compilation.maps.insert(file.id, file.map.clone());
+            if let Some(added) = file.added {
+                compilation.added.insert(file.id, added);
+            }
             let module = modules.path_of(file.id);
             let module = module.unwrap_or_else(|| file.module.clone());
             compilation.modules.insert(file.id, module);
@@ -239,13 +264,21 @@ fn parse<'program>(
     files: &mut SourceFiles,
     diagnostics: &mut Diagnostics,
 ) -> Result<Project<'program>, ErrorReported> {
-    let mut parse = |source, package| File::parse(source, package, files, symbols, diagnostics);
     let mut others = Vec::new();
     let mut links = Vec::new();
     for (index, package) in packages.into_iter().enumerate() {
         let id = PackageId::at(index);
         for source in package.sources {
-            others.push(parse(source, id)?);
+            others.push(File::parse(source, id, files, symbols, diagnostics)?);
+        }
+        for excerpt in package.excerpts {
+            others.push(File::parse_excerpt(
+                excerpt,
+                id,
+                files,
+                symbols,
+                diagnostics,
+            )?);
         }
         links.push(Link {
             package: id,
@@ -264,5 +297,6 @@ fn parse<'program>(
         others,
         packages: links,
         packed: &no_files,
+        has_coverage: false,
     })
 }

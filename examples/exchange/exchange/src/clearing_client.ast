@@ -1,9 +1,9 @@
-//! A `Clearing` handler that sends each operation to the clearing service over HTTP.
-//!
-//! The operations of `Clearing` declare `Fail[ClearingProblem]`. A problem on the way, such as a
-//! service that is down or an answer that cannot be read, is turned into
-//! `ClearingProblem.Unreachable`, so the engine sees one failure type and can leave a trade
-//! unsettled for the next message to retry.
+/// A `Clearing` handler that sends each operation to the clearing service over HTTP.
+///
+/// The operations of `Clearing` declare `Fail[ClearingProblem]`. A problem on the way, such as a
+/// service that is down or an answer that cannot be read, is turned into
+/// `ClearingProblem.Unreachable`, so the engine sees one failure type and can leave a trade
+/// unsettled for the next message to retry.
 
 import clearing_api with Clearing, ClearingProblem
 import exchange_api with AccountView

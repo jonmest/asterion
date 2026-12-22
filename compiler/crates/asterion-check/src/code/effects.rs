@@ -10,3 +10,4 @@ pub(crate) mod resume;
 pub(crate) mod scopes;
 pub(crate) mod several;
 pub(crate) mod tasks;
+pub(crate) mod written;

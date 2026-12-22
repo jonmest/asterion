@@ -1,6 +1,6 @@
 //! All files of a program together, and the steps that run on all of them.
 
-mod checking;
+pub(crate) mod checking;
 mod completion;
 mod declarations;
 mod declared;

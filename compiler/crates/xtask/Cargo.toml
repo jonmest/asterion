@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+asterion-doc.workspace = true
 asterion-fmt.workspace = true
 asterion-proto.workspace = true
 asterion-syntax.workspace = true

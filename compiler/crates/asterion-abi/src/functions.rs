@@ -122,16 +122,22 @@ macro_rules! with_runtime_functions {
             fn ast_turn_take(turn) -> Nothing = TurnTake;
             /// A clause gives the turn of its `handle` back, if it has it.
             fn ast_turn_give(turn) -> Nothing = TurnGive;
-            /// Writes text and a line break to standard output.
-            fn ast_print_line(text) -> Nothing = PrintLine;
+            /// Notes that the program came to the point with this number (CMD-03). Only a program
+            /// that is compiled for its coverage calls it.
+            fn ast_reached(point) -> Nothing = Reached;
+            /// Writes text and a line break to standard output. Like the next two, it gives back the
+            /// stop signal if the program was asked to stop, also because the text is lost (PRG-11).
+            fn ast_print_line(text) -> Pair = PrintLine;
             /// Writes text to standard output.
-            fn ast_print(text) -> Nothing = Print;
+            fn ast_print(text) -> Pair = Print;
             /// Writes text and a line break to the standard error, in one piece (PRG-33).
-            fn ast_print_error_line(text) -> Nothing = PrintErrorLine;
+            fn ast_print_error_line(text) -> Pair = PrintErrorLine;
             /// One if the standard error is a terminal (PRG-33).
             fn ast_is_error_terminal() -> Word = IsErrorTerminal;
             /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
             fn ast_inspect_tasks() -> Word = InspectTasks;
+            /// Text for a debugger, with a line for each task that has not ended (PRG-76).
+            fn ast_debugger_tasks() -> Word = DebuggerTasks;
             /// `Inspect.processor(time)`: the profile, or why there is none, as a `Result` (PRG-56).
             fn ast_inspect_processor(millis) -> Pair = InspectProcessor;
             /// `Inspect.memory()`: the profile of the objects that live, as bytes (PRG-57).
@@ -140,6 +146,9 @@ macro_rules! with_runtime_functions {
             fn ast_inspect_numbers() -> Word = InspectNumbers;
             /// A panic with a message (EXP-34).
             fn ast_panic(message) -> Panic = Panic;
+            /// The text of a failure that no handler of a test catches, with the calls that led to it,
+            /// as new text (MOD-23).
+            fn ast_failed_in_test(text) -> Word = FailedInTest;
             /// A panic because a result does not fit its type (TYP-43). `number` is the code of the
             /// type, and `place` is text or zero.
             fn ast_overflow(number, place) -> Panic = Overflow;
@@ -156,9 +165,6 @@ macro_rules! with_runtime_functions {
             fn ast_integer_text(value, number) -> Word = IntegerText;
             /// The text of a floating-point number of the type `number`, given by its bits (TYP-50).
             fn ast_float_text(bits, number) -> Word = FloatText;
-            /// The text of a floating-point number as a failure message shows it: as JavaScript
-            /// writes the number, with no `.0` and no sign for zero.
-            fn ast_float_shown(bits, number) -> Word = FloatShown;
             /// The text of a Unicode scalar value.
             fn ast_char_text(code) -> Word = CharText;
             /// One if two texts are the same, otherwise zero (TYP-49).

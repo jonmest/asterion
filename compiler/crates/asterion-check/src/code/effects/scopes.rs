@@ -388,10 +388,7 @@ impl Checker<'_, '_> {
         };
         let place = self.place(need.performed.node);
         let report = Report::new(rule, place, format!("{can}, but {but}"));
-        let report = match self.tag_advice(need.performed.node) {
-            Some(tag) => report.note(tag),
-            None => report,
-        };
+        let report = self.with_tag_advice(report, need.performed.node);
         self.report(report.note(advice));
     }
 

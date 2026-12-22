@@ -1,8 +1,8 @@
-//! Deterministic scenarios for the exchange, printed by `... -- simulate` and checked in tests.
-//!
-//! Each scenario runs the same engine and clearing code as the services, under the simulated
-//! clock and in-memory clearing house. The scenario checks the exchange's invariants at the end
-//! and reports every way it broke them.
+/// Deterministic scenarios for the exchange, printed by `... -- simulate` and checked in tests.
+///
+/// Each scenario runs the same engine and clearing code as the services, under the simulated
+/// clock and in-memory clearing house. The scenario checks the exchange's invariants at the end
+/// and reports every way it broke them.
 
 import checks
 import clearing_api with Clearing, ClearingProblem

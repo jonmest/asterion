@@ -1,10 +1,9 @@
-//! The settings of the service, from defaults, `orders.toml`, `ORDERS_` variables, and arguments.
+/// The settings of the service, from defaults, `orders.toml`, `ORDERS_` variables, and arguments.
 
 import std/env with Env
 import std/files with Files
-import std/json with Json, Decode
 import std/log with Secret
-import std/settings
+import std/settings with SettingsError
 
 /// What the service needs to start.
 pub type Config = {
@@ -18,23 +17,19 @@ pub type Config = {
   traces_url: Option[String],
 } deriving (Decode, Debug)
 
-/// Loads the settings in this order: defaults, `orders.toml` if it is there, variables that start
-/// with `ORDERS_`, and the command line. All problems are reported together.
-pub fn load() -> Config does Env, Files, Fail[String] {
-  let defaults = Json.Object([
-    ("database_url", Json.Text("postgres://postgres:pw@127.0.0.1:5432/postgres?sslmode=disable")),
-    ("redis_url", Json.Text("redis://127.0.0.1:6379")),
-    ("is_secure", Json.Boolean(true)),
-    ("address", Json.Text("127.0.0.1:8084")),
-    ("traces_url", Json.Null),
-  ])
-  let found = settings
-    .defaults(defaults)
+/// Loads the settings in this order: defaults, `orders.toml` if it is there, variables such as
+/// `ORDERS_ADDRESS`, and the command line, such as `--address`.
+pub fn load() -> Config does Env, Files, Fail[SettingsError] {
+  settings
+    .new()
+    .with_defaults("""
+      database_url = "postgres://postgres:pw@127.0.0.1:5432/postgres?sslmode=disable"
+      redis_url = "redis://127.0.0.1:6379"
+      is_secure = true
+      address = "127.0.0.1:8084"
+      """)
     .with_optional_file("orders.toml")
-    .with_env("ORDERS_")
-    .with_args()
-  match settings.read(found) {
-    Ok(config) => config
-    Err(problems) => Fail.raise(problems.map(fn(problem) "${problem}").join("\n"))
-  }
+    .with_env("ORDERS")
+    .with_args(Env.args())
+    .read()
 }

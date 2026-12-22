@@ -1,5 +1,5 @@
-//! Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple
-//! part that means the same there works; another pattern says that only the native target has it.
+/// Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple
+/// part that means the same there works; another pattern says that only the native target has it.
 
 extern "intrinsic" {
   fn regex_valid(pattern: local String) -> String does ()

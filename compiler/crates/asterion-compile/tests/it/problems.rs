@@ -75,6 +75,33 @@ fn only_an_open_record_of_columns_can_derive_from_row() {
     }
 }
 
+// [PRG-28], [TYP-24], [MOD-21]
+#[test]
+fn only_an_opaque_type_around_another_can_derive_from_column() {
+    let one_value = "a column is read as one value";
+    for (code, message) in [
+        ("type A = | B deriving (FromColumn)", one_value),
+        ("type A = { b: i32 } deriving (FromColumn)", one_value),
+        (
+            "opaque type A = { b: i32 } deriving (FromColumn(c))\n\
+             fn c(a: A) -> A does Fail[String] { a }",
+            one_value,
+        ),
+        (
+            "opaque type A = i32 deriving (FromColumn)",
+            "as in `FromColumn(parse)`",
+        ),
+        (
+            "type B = { c: i32 }\nopaque type A = B deriving (FromColumn(c))\n\
+             fn c(b: B) -> A does Fail[String] { A(b) }",
+            "`B` does not implement `FromColumn`",
+        ),
+    ] {
+        let problems = problems(code);
+        assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
 // [PRG-52], [TYP-24]
 #[test]
 fn a_type_of_arguments_is_open_and_has_only_parts_that_can_be_read() {
@@ -869,4 +896,15 @@ fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
          fn read() -> Date { Date.parse(\"2027-01-31\") }\n\
          fn from_outside(text: String) -> Date { Date.parse(text) }\n"
     ));
+}
+
+// [TYP-25], [TYP-39]
+#[test]
+fn a_field_without_decode_is_reported_once() {
+    let code = "type B = { c: i32 }\n\
+                type A = { b: B, d: Option[B] } deriving (Decode)\n\
+                type D = | E(B) | F { b: B } deriving (Decode)";
+    let compilation = program::compile(code);
+    let found = program::problems(&compilation);
+    assert_eq!(found.len(), 4, "{found:?}");
 }

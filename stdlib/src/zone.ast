@@ -1,7 +1,7 @@
-//! Time zones, by their names in the database of the IANA, such as `Europe/Stockholm`.
-//!
-//! A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a
-//! zone show at a moment, and at which moment they show something.
+/// Time zones, by their names in the database of the IANA, such as `Europe/Stockholm`.
+///
+/// A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a
+/// zone show at a moment, and at which moment they show something.
 
 import std/clock with Time
 import std/date with Date, DateTime, TimeOfDay

@@ -1,7 +1,7 @@
-//! Says whether the services of a server work, to whoever starts it or sends calls to it, such
-//! as Kubernetes. `added` does it with one line.
-//! `cargo xtask codegen` makes its first part from the `.proto` files in
-//! `compiler/crates/asterion-proto/protos/`.
+/// Says whether the services of a server work, to whoever starts it or sends calls to it, such
+/// as Kubernetes. `added` does it with one line.
+/// `cargo xtask codegen` makes its first part from the `.proto` files in
+/// `compiler/crates/asterion-proto/protos/`.
 
 import std/clock with Duration
 import std/async with Async

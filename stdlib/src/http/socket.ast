@@ -1,6 +1,6 @@
-//! Web sockets (RFC 6455): a connection on which both sides send messages whenever they want, on a
-//! server and in a client. In a page, `std/remote` gives values over
-//! time, which most pages need.
+/// Web sockets (RFC 6455): a connection on which both sides send messages whenever they want, on a
+/// server and in a client. In a page, `std/remote` gives values over
+/// time, which most pages need.
 
 import std/async with Async
 import std/clock with Duration
@@ -93,11 +93,18 @@ fn says(request: Request, name: String, word: String) -> Bool {
 /// It is for the function of a route with `Get`:
 ///
 /// ```ml
-/// route.get("/echo", fn(request) {
-///   socket.accept(request, socket.settings(), fn(chat) {
-///     while let Some(message) = chat.next() { chat.send(message) }
+/// import std/async with Async
+/// import std/http with HttpParts, Route
+/// import std/http/route
+/// import std/http/socket
+///
+/// fn echo() -> Route[(HttpParts, Async)] {
+///   route.get("/echo", fn(request) {
+///     socket.accept(request, socket.settings(), fn(chat) {
+///       while let Some(message) = chat.next() { chat.send(message) }
+///     })
 ///   })
-/// })
+/// }
 /// ```
 pub fn accept[E](
   request: Request,

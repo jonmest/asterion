@@ -1,7 +1,7 @@
-//! The notes app as components: two pages and their addresses, and the parts that they are made
-//! of. Each part keeps what only it needs: the search box its text, the form for a new note its
-//! draft, each row whether it is in edit or asks before a delete. The page loads the list and
-//! keeps it current with the changes that the service tells.
+/// The notes app as components: two pages and their addresses, and the parts that they are made
+/// of. Each part keeps what only it needs: the search box its text, the form for a new note its
+/// draft, each row whether it is in edit or asks before a delete. The page loads the list and
+/// keeps it current with the changes that the service tells.
 
 import notes_shared with Change, NoteInput, NoteProblem, NoteView, Notes, Stats
 import std/remote with Problem, Versioned

@@ -1,4 +1,4 @@
-//! `task.cancel()` stops one task, and the others of its scope go on.
+/// `task.cancel()` stops one task, and the others of its scope go on.
 
 import std/async with Async, Channel, Task
 import std/clock with Duration

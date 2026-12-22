@@ -1,16 +1,26 @@
-//! What goes around the function of a route. Each is written with `with` before the answer, like
-//! `log.request`, `metrics.request`, and `trace.request`:
-//!
-//! ```ml
-//! fn service() -> Array[Route[App]] {
-//!   orders() |> route.around_all(fn(request, next) {
-//!     with log.request(request)
-//!     with around.safe_headers
-//!     with around.within(Duration.seconds(20))
-//!     next()
-//!   })
-//! }
-//! ```
+/// What goes around the function of a route. Each is written with `with` before the answer, like
+/// `log.request`, `metrics.request`, and `trace.request`:
+///
+/// ```ml
+/// import std/async with Async
+/// import std/clock with Clock, Duration
+/// import std/http with Route
+/// import std/http/around
+/// import std/http/route
+/// import std/log with Log
+///
+/// effect App = Async, Clock, Log
+///
+/// fn service() -> Array[Route[App]] {
+///   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
+///   orders |> route.around_all(fn(request, next) {
+///     with log.request(request)
+///     with around.safe_headers
+///     with around.within(Duration.seconds(20))
+///     next()
+///   })
+/// }
+/// ```
 
 import std/async with Async
 import std/clock with Duration

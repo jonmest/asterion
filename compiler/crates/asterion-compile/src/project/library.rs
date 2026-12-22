@@ -60,6 +60,7 @@ impl Prepared {
             others: Vec::new(),
             packages: Vec::new(),
             packed: &compilation::no_files,
+            has_coverage: false,
         };
         let steps = project.prepare();
         Self {

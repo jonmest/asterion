@@ -363,6 +363,9 @@ types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
 types/messages.ast
 programs/PRG_50_csv.ast
+programs/PRG_50_types_of_fields.ast
 programs/PRG_61_answers.ast
 programs/PRG_74_messages.ast
 types/TYP_23_order_of_booleans.ast
+types/TYP_26_written_and_read_back.ast
+types/TYP_56_unknown_json.ast

@@ -1,4 +1,4 @@
-//! Postgres: how a program connects to it. Everything else is in `std/database`.
+/// Postgres: how a program connects to it. Everything else is in `std/database`.
 
 import std/clock with Duration
 import std/database with Database, DatabaseError, Isolation, Query, Rows, Transaction

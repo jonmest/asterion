@@ -2,7 +2,7 @@
 //! (MODE-42) and for what a task does now (PRG-55, PRG-56). The places are beside the body and not
 //! in it, so the code itself has no places (ARC-03).
 
-use asterion_span::{UnorderedMap, UnorderedSet};
+use asterion_span::{FileId, UnorderedMap, UnorderedSet};
 
 use crate::in_place;
 use crate::tree::{Body, Expr, ExprId, Handler};
@@ -17,6 +17,8 @@ pub struct Places {
     name: String,
     /// The path of the file in its package.
     file: String,
+    /// The line that the function or test starts in.
+    start: Option<u32>,
     /// The line of each expression, which function in the body it is in, and whether a panic lists
     /// it.
     lines: UnorderedMap<ExprId, (u32, Within, Listed)>,
@@ -53,8 +55,18 @@ pub struct Place {
     pub line: u32,
 }
 
+/// A place in the code that notes when the program comes to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Point {
+    /// Its file.
+    pub file: FileId,
+    /// Its line, counted from 1.
+    pub line: u32,
+}
+
 impl Places {
-    /// The places of the code in `body`, which belongs to the function or test `name` in `file`.
+    /// The places of the code in `body`, which belongs to the function or test `name` in `file`,
+    /// and starts in the line `start`.
     /// `line_of` gives the line of an expression, if the code has it. A call that only Core has is
     /// at the line of the expression around it.
     #[must_use]
@@ -62,6 +74,7 @@ impl Places {
         body: &Body,
         name: String,
         file: String,
+        start: Option<u32>,
         line_of: impl Fn(ExprId) -> Option<u32>,
     ) -> Self {
         let mut lines = UnorderedMap::default();
@@ -85,7 +98,12 @@ impl Places {
             let inside = inside(expression).into_iter();
             left.extend(inside.map(|(id, own)| (id, line, own.unwrap_or(within))));
         }
-        Self { name, file, lines }
+        Self {
+            name,
+            file,
+            start,
+            lines,
+        }
     }
 
     /// The place of an expression, if it can panic and is code of the program.
@@ -93,6 +111,16 @@ impl Places {
     pub fn get(&self, id: ExprId) -> Option<Place> {
         let (place, listed) = self.of_code(id)?;
         (listed == Listed::Yes).then_some(place)
+    }
+
+    /// The place where the function or test starts, if it is code of the program.
+    #[must_use]
+    pub fn start(&self) -> Option<Place> {
+        Some(Place {
+            function: self.name.clone(),
+            file: self.file.clone(),
+            line: self.start?,
+        })
     }
 
     /// The place of any expression that is code of the program, and whether a panic can list it.

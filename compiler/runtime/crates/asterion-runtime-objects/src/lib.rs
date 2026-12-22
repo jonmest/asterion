@@ -4,6 +4,7 @@
 //! for the Rust code. What it has to call above itself it calls through `upward`.
 
 mod checks;
+pub mod dumps;
 pub mod entries;
 mod left;
 pub mod memory;

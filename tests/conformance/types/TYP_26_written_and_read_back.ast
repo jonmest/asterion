@@ -1,0 +1,140 @@
+//! What `Encode` writes, `Decode` reads: every type of the library that has both, alone, in a
+//! list, in an `Option`, and as a key.
+
+import std/clock with Duration, Time
+import std/date as dates with Date, DateTime, TimeOfDay
+import std/decimal with Decimal
+import std/http/url with Url
+import std/json with Decode, DecodeError, Encode, Json
+import std/map with Map
+import std/property with forall
+import std/set with Set
+import std/uuid with Uuid
+import std/zone with Zone
+
+/// Fails unless the value comes back, wherever it stands.
+fn comes_back[T: Encode + Decode + Ord + Debug](value: T) -> Unit {
+  same(value)
+  same([value, value])
+  same(Some(value))
+  same(Some(Some(value)))
+  same((value, value))
+  same(Map.from_array([(value, 1)]))
+  same(Map.from_array([(1, value)]))
+  same(Set.from_array([value]))
+  let empty: Map[T, i32] = Map.new()
+  same(empty)
+  let none: Option[T] = None
+  same(none)
+}
+
+fn same[T: Encode + Decode + Eq + Debug](value: T) -> Unit {
+  let text = json.encode_text(value)
+  let back: Result[T, DecodeError] = try json.decode_text(text)
+  if back != Ok(value) {
+    panic("${value.debug()} was written as ${text} and read as ${back.debug()}")
+  }
+}
+
+test "numbers" {
+  forall(fn(number: i8) comes_back(number))
+  forall(fn(number: i16) comes_back(number))
+  forall(fn(number: i32) comes_back(number))
+  forall(fn(number: i64) comes_back(number))
+  forall(fn(number: u8) comes_back(number))
+  forall(fn(number: u16) comes_back(number))
+  forall(fn(number: u32) comes_back(number))
+  forall(fn(number: u64) comes_back(number))
+  forall(fn(number: usize) comes_back(number))
+  forall(fn(number: f32) comes_back(number))
+  forall(fn(number: f64) comes_back(number))
+  forall(fn(number: Decimal) comes_back(number))
+}
+
+test "text and others" {
+  forall(fn(value: Bool) comes_back(value))
+  forall(fn(value: Char) comes_back(value))
+  forall(fn(value: String) comes_back(value))
+  same(())
+  same(Some(()))
+  same([Json.Null, Json.Object([("a", Json.Null)])])
+  same(Some(Json.Null))
+}
+
+test "times and dates" {
+  forall(fn(time: Time) comes_back(time))
+  forall(fn(length: Duration) comes_back(length))
+  assert(json.encode_text(Duration.minutes(90)) == "\"1h 30m\"")
+  assert(json.encode_text(Duration.millis(3_600_001)) == "\"1h 1ms\"")
+  forall(fn(date: Date) {
+    let time: TimeOfDay = dates.in_utc(clock.from_unix_millis(37_815_250)).time
+    comes_back(date)
+    comes_back(time)
+    comes_back(DateTime { date, time })
+  })
+  comes_back(try_zone("Europe/Stockholm"))
+}
+
+fn try_zone(name: String) -> Zone { (try zone.named(name)).expect("a zone") }
+
+test "a URL" {
+  for text in ["https://shop.example:8080/a%20b/?q=%26#top", "http://[::1]"] {
+    let read: Url = (try url.parse(text)).expect("a URL")
+    same(read)
+    same([read])
+    same(Map.from_array([(1, read)]))
+  }
+}
+
+test "a UUID" {
+  let text = "0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88"
+  comes_back((try Uuid.parse(text)).expect("a UUID"))
+}
+
+opaque type Name = String deriving (Eq, Ord, Debug, Encode, Decode(name))
+
+fn name(text: String) -> Name does Fail[String] {
+  if text.is_empty() { Fail.raise("a name has a letter") } else { Name(text) }
+}
+
+/// An opaque type around another opaque type.
+opaque type Owner = Name deriving (Eq, Ord, Debug, Encode, Decode(owner))
+
+fn owner(name: Name) -> Owner does Fail[String] { Owner(name) }
+
+opaque type Port = i32 deriving (Eq, Ord, Debug, Encode, Decode(port))
+
+fn port(number: i32) -> Port does Fail[String] {
+  if number > 0 { Port(number) } else { Fail.raise("a port is above 0") }
+}
+
+/// `null` is a value of it, so `Some` of it needs another form.
+opaque type Note = Option[String] deriving (Eq, Debug, Encode, Decode(note))
+
+fn note(text: Option[String]) -> Note does Fail[String] { Note(text) }
+
+type Card = { note: Note, price: Decimal } deriving (Eq, Debug, Codec)
+
+test "opaque types" {
+  comes_back(Name("blue"))
+  comes_back(Owner(Name("Ada")))
+  comes_back(Port(80))
+  assert(json.encode_text(Map.from_array([(Name("blue"), 1)])) == "{\"blue\":1}")
+}
+
+test "an opaque type around an Option" {
+  comes_back_with_null(Note(None))
+  comes_back_with_null(Note(Some("tea")))
+  same(Card { note: Note(None), price: Decimal.from(3) })
+}
+
+fn comes_back_with_null(value: Note) -> Unit {
+  same(value)
+  same([value])
+  same(Some(value))
+}
+
+test "a key that the check refuses is named" {
+  let back: Result[Map[Name, i32], DecodeError] = try json.decode_text("{\"\":1}")
+  assert(back.map_err(fn(error) "${error}") == Err("[\"\"]: a name has a letter"))
+}

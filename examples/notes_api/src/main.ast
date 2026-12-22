@@ -1,19 +1,19 @@
-//! The notes service. Its API is the effect `Notes` of `notes_shared`, answered by `std/remote`;
-//! `/import` is a plain route beside it (`src/importer.ast`).
-//!
-//! Run it with `asterion run examples/notes_api -- <folder> [<page folder>]`, or set
-//! `NOTES_DIR` and `NOTES_PAGE` instead. It listens at `127.0.0.1:8082`, or at the address in
-//! `NOTES_ADDRESS`. The page folder is the folder of `examples/notes_components` after
-//! `asterion build`; the service then serves the page at `/`, and at each address of its
-//! routes, such as `/notes/3`. A call with `curl`:
-//!
-//! ```sh
-//! curl -s -X POST http://127.0.0.1:8082/api/notes/add -d '{"input":{"title":"Tea","text":"green"}}'
-//! curl -s 'http://127.0.0.1:8082/api/notes/list?query=%22tea%22'
-//! ```
-//!
-//! `list` and `stats` only read, so they are sent with `GET`, with each argument as JSON in the
-//! query; `POST` with the arguments in the body works for them too.
+/// The notes service. Its API is the effect `Notes` of `notes_shared`, answered by `std/remote`;
+/// `/import` is a plain route beside it (`src/importer.ast`).
+///
+/// Run it with `asterion run examples/notes_api -- <folder> [<page folder>]`, or set
+/// `NOTES_DIR` and `NOTES_PAGE` instead. It listens at `127.0.0.1:8082`, or at the address in
+/// `NOTES_ADDRESS`. The page folder is the folder of `examples/notes_components` after
+/// `asterion build`; the service then serves the page at `/`, and at each address of its
+/// routes, such as `/notes/3`. A call with `curl`:
+///
+/// ```sh
+/// curl -s -X POST http://127.0.0.1:8082/api/notes/add -d '{"input":{"title":"Tea","text":"green"}}'
+/// curl -s 'http://127.0.0.1:8082/api/notes/list?query=%22tea%22'
+/// ```
+///
+/// `list` and `stats` only read, so they are sent with `GET`, with each argument as JSON in the
+/// query; `POST` with the arguments in the body works for them too.
 
 import std/async with Async, Publisher
 import std/clock with Clock

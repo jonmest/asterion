@@ -1,5 +1,5 @@
-//! An object storage in memory, for tests: `with memory.keep` handles `Objects` of `std/objects`
-//! without a server.
+/// An object storage in memory, for tests: `with memory.keep` handles `Objects` of `std/objects`
+/// without a server.
 
 import std/clock with Duration, Time
 import std/crypto/digest with hex, sha256

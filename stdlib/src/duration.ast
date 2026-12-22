@@ -1,4 +1,4 @@
-//! Reading a length of time from text. The type and its other functions are in `std/clock`.
+/// Reading a length of time from text. The type and its other functions are in `std/clock`.
 
 import std/clock with Duration, DurationError
 

@@ -437,6 +437,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         origin: Origin::Source,
     };
     let shop = Package {
+        excerpts: Vec::new(),
         name: Some("shop".to_owned()),
         line: None,
         dependencies: vec![Dependency {
@@ -453,6 +454,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         )],
     };
     let util = Package {
+        excerpts: Vec::new(),
         name: Some("util".to_owned()),
         line: None,
         dependencies: Vec::new(),
@@ -532,6 +534,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         origin: Origin::Source,
     };
     let shop = Package {
+        excerpts: Vec::new(),
         name: Some("shop".to_owned()),
         line: None,
         dependencies: vec![Dependency {
@@ -545,6 +548,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         sources: vec![source("lib", code)],
     };
     let money = Package {
+        excerpts: Vec::new(),
         name: Some("money".to_owned()),
         line: Some(line.to_owned()),
         dependencies: Vec::new(),

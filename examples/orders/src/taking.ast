@@ -1,5 +1,5 @@
-//! The real code of the order service: it asks `Stock` for what an order needs, and keeps the
-//! orders in `Book`.
+/// The real code of the order service: it asks `Stock` for what an order needs, and keeps the
+/// orders in `Book`.
 
 import orders_api with Order, OrderProblem, Orders
 import stock_api with Stock, StockProblem

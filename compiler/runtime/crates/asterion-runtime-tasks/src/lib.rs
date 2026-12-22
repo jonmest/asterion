@@ -31,6 +31,7 @@ mod stopping;
 mod waiting;
 mod world;
 
+pub use debugger::tasks_for_debugger;
 pub use exports::{
     ast_async_alone, ast_async_cancel, ast_async_channel, ast_async_check, ast_async_close,
     ast_async_elapsed, ast_async_lock, ast_async_publish, ast_async_publisher, ast_async_receive,
@@ -41,12 +42,15 @@ pub use exports::{
 };
 pub use kept::{Kept, find_kept, keep};
 pub use natives::freed;
-pub use outside::{Parked, Work, cancel_task, park, stop_main};
+pub use outside::{Parked, Work, cancel_task, park};
 pub use running::{in_task, running_task};
 pub use scheduler::tokio;
 pub use scopes::time_left;
-pub use seen::{Does, Seen, all as all_tasks, count as count_tasks};
-pub use stopping::{ask, asked, is_stopped};
+pub use seen::{Does, Seen, all as all_tasks, all_in_test, count as count_tasks};
+pub use stopping::{
+    Request, after_writing, ask, asked, calculates, main_ended, main_must_stop, stop_main,
+    stop_main_here,
+};
 pub use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 
 // The names that the parts use from each other.
@@ -59,5 +63,5 @@ use running::{
 };
 use scopes::cancel;
 use shared::{channels, kept, locks, publishers, turns};
-use waiting::{lines, outside, seen, waking};
+use waiting::{debugger, lines, outside, seen, waking};
 use world::{After, Id, Numbered, World, hand_over, with};

@@ -1,5 +1,5 @@
-//! The bytes of Protocol Buffers: fields with numbers, before anything says what they mean. Programs
-//! use `std/proto` instead.
+/// The bytes of Protocol Buffers: fields with numbers, before anything says what they mean. Programs
+/// use `std/proto` instead.
 
 /// Why bytes or JSON are not the message that the program reads.
 pub type ProtoError = {

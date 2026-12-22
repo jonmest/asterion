@@ -1,5 +1,5 @@
-//! An object storage on a server that speaks the protocol of S3, as most of them do, their own or
-//! rented ones: `with server.keep(options)` handles `Objects` of `std/objects`.
+/// An object storage on a server that speaks the protocol of S3, as most of them do, their own or
+/// rented ones: `with server.keep(options)` handles `Objects` of `std/objects`.
 
 import std/async with Async
 import std/aws with AwsKeys, Source

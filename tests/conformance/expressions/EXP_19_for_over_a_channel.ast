@@ -1,4 +1,4 @@
-//! `for` receives the values of a channel until it is closed.
+/// `for` receives the values of a channel until it is closed.
 
 import std/async with Async, Channel
 

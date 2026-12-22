@@ -1,7 +1,7 @@
-//! Tests of the order in which a page that listens hears things: the answer to a load and a change
-//! travel on two connections, so either can come first. Each test holds an answer back and gives
-//! it to the page of `examples/notes_components` later, against the real code of the service, in
-//! one process.
+/// Tests of the order in which a page that listens hears things: the answer to a load and a change
+/// travel on two connections, so either can come first. Each test holds an answer back and gives
+/// it to the page of `examples/notes_components` later, against the real code of the service, in
+/// one process.
 
 import notes_components/app
 import notes_components/draft with Draft

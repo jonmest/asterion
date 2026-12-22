@@ -1,4 +1,4 @@
-//! The time of the system, and moments as text and as dates in UTC.
+/// The time of the system, and moments as text and as dates in UTC.
 
 /// A moment: the milliseconds since the start of 1970 in UTC.
 pub opaque type Time = i64
@@ -28,6 +28,11 @@ pub type Weekday =
   | Saturday
   | Sunday
   deriving (Eq, Ord, Debug)
+
+/// The name in English, such as `Monday`.
+impl Display for Weekday {
+  fn display(self) -> String { self.debug() }
+}
 
 /// Why text could not be read as a `Time`.
 pub type TimeError = { text: String, problem: TimeProblem }

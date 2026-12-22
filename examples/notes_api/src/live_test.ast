@@ -1,6 +1,6 @@
-//! Tests of the live list: the service publishes every change of the notes, and a page of
-//! `examples/notes_components` that listens sees the changes that another page makes, all in one
-//! process without a network.
+/// Tests of the live list: the service publishes every change of the notes, and a page of
+/// `examples/notes_components` that listens sees the changes that another page makes, all in one
+/// process without a network.
 
 import notes_components/app
 import notes_components/draft with Draft

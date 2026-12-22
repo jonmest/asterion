@@ -14,7 +14,7 @@ use super::problems::{self, Problem};
 /// Starts a program. The system sends it `SIGTERM` when the thread that called this ends.
 pub(super) fn start(command: &Command) -> Result<Child, Problem> {
     // What this program wrote before comes before what the other one writes.
-    console::flush();
+    console::flush().ok();
     let mut starting = process::Command::new(&command.program);
     starting.args(&command.arguments);
     if !command.adds_variables {

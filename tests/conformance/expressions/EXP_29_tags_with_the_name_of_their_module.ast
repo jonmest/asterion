@@ -1,4 +1,4 @@
-//! A tag that is the name of an imported module is the function of that name in the module.
+/// A tag that is the name of an imported module is the function of that name in the module.
 
 import std/date
 import std/regex

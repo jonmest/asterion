@@ -1,7 +1,7 @@
-//! What programs can read about a call of gRPC that failed, as messages that all languages
-//! have: `status.with_detail(...)` adds one, and `status.detail()` finds it.
-//! `cargo xtask codegen` makes its first part from the `.proto` files in
-//! `compiler/crates/asterion-proto/protos/`.
+/// What programs can read about a call of gRPC that failed, as messages that all languages
+/// have: `status.with_detail(...)` adds one, and `status.detail()` finds it.
+/// `cargo xtask codegen` makes its first part from the `.proto` files in
+/// `compiler/crates/asterion-proto/protos/`.
 
 import std/proto
 import std/proto/known

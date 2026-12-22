@@ -8,6 +8,5 @@ mod events;
 mod files;
 mod proxy;
 mod request;
-mod watch;
 
 pub(crate) use command::{Options, command, run};
