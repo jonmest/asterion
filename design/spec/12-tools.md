@@ -25,7 +25,7 @@ Commands for everyday work. Those that make, build, and publish packages are in 
   - The lines of the command go to the standard error, and nothing changes or clears what the program writes. Nothing is written into `dist`.
   - The program reads the keyboard if the command was started in a terminal. Otherwise its standard input is empty.
   - Ctrl-C, `SIGTERM`, or closing the terminal ends the program first, in the way that is said above, and then the command by the same signal. If the command is ended in any other way, the program gets `SIGTERM` too.
-  - `--port` and `--api` are for a page, and an error for a native program, as arguments are for a page. With `run`, `dev`, and `debug`, all that comes after `<path>` is for the program, also without `--`.
+  - `--port` and `--api` are for a page, and an error for a native program, as arguments are for a page. With `run`, `dev`, and `debug`, all that comes after `<path>` is for the program, also without `--`. After `--`, it is also without `<path>`, which is then the current directory.
 - **[CMD-03]** **What tests reach:** `asterion test --coverage` runs the tests of a native program, and then shows on the standard output, for each file of the package that is not a test file, how many of its lines the tests reached, and which lines they missed, such as `4, 9-12`:
   ```text
   src/cart.ast   91%  30 of 33  missed: 12, 40-41

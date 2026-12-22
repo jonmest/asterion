@@ -1,9 +1,11 @@
 //! The command line: what `asterion` accepts. Each command that has more than a few arguments says
 //! them in its own file.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build;
@@ -83,6 +85,27 @@ pub(crate) fn passed_arguments() -> Arg {
 pub(crate) fn passed(arguments: &ArgMatches) -> Vec<String> {
     let passed = arguments.get_many::<String>(PASSED);
     passed.into_iter().flatten().cloned().collect()
+}
+
+/// What the command line `words` says. What comes after `--` is for the program, also without a
+/// folder before it, which is then the current one.
+pub(crate) fn matches(mut words: Vec<OsString>) -> ArgMatches {
+    let end = words.iter().position(|word| word == "--");
+    let before = end.and_then(|end| words.get(..end));
+    let has_no_folder = before.is_some_and(|before| {
+        let matches = command().try_get_matches_from(before);
+        matches.is_ok_and(|matches| {
+            let arguments = matches.subcommand().map(|(_, arguments)| arguments);
+            arguments.is_some_and(|arguments| {
+                arguments.try_contains_id(PASSED).is_ok()
+                    && arguments.value_source(PATH) == Some(ValueSource::DefaultValue)
+            })
+        })
+    });
+    if let Some(end) = end.filter(|_| has_no_folder) {
+        words.insert(end, OsString::from("."));
+    }
+    command().get_matches_from(words)
 }
 
 fn build_command() -> Command {

@@ -266,6 +266,22 @@ fn a_single_file_runs_whatever_its_name_is() {
     );
 }
 
+// [CMD-08]
+#[test]
+fn what_comes_after_two_dashes_is_for_the_program_in_this_folder() {
+    let folder = folder::empty("run_passed");
+    let main = "import std/env with Env\n\n\
+                fn main() -> Unit does Console, Env { print_line(Env.args().join(\" and \")) }\n";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let run = |arguments: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+        let output = command.args(arguments).current_dir(&folder).output();
+        String::from_utf8(output.unwrap().stdout).unwrap()
+    };
+    assert_eq!(run(&["run", "--", "data", "--watch"]), "data and --watch\n");
+    assert_eq!(run(&["run", ".", "data", "--", "x"]), "data and -- and x\n");
+}
+
 #[test]
 fn nothing_runs_if_there_is_an_error() {
     let outcome = run_main("run_error", "fn main() -> i32 { 1 }\n");
