@@ -2,15 +2,18 @@
 /// variables, and the command line. A later source replaces what an earlier one says:
 ///
 /// ```ml
+/// import std/env with Env
+/// import std/files with Files
+/// import std/log with Secret
+/// import std/settings with SettingsError
+///
 /// type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
 ///   deriving (Decode)
 ///
 /// fn config() -> Config does Env, Files, Fail[SettingsError] {
 ///   settings.new()
-///     .with_defaults("""
-///       host = "localhost"
-///       port = 8080
-///       """)
+///     .default("host", "localhost")
+///     .default("port", 8080)
 ///     .with_optional_file("shop.toml")
 ///     .with_env("SHOP")
 ///     .with_args(Env.args())
@@ -24,7 +27,7 @@
 import std/args
 import std/env with Env
 import std/files with FileError, Files
-import std/json with Decode, DecodeError, Json, Shape
+import std/json with Decode, DecodeError, Encode, Json, Shape
 import std/toml
 import std/yaml
 
@@ -87,10 +90,13 @@ pub fn new[T: Decode]() -> Sources[T] {
   }
 }
 
-/// Adds default values, written in TOML as in a file. A setting that has none has to come from
-/// another source, unless its field is an `Option`.
-pub fn with_defaults[T](sources: Sources[T], defaults: local String) -> Sources[T] {
-  with_layer(sources, "defaults", try toml.parse(defaults))
+/// The value of a setting that no later source has. `pool.size` is the field `size` of the record
+/// `pool`. A setting without a default has to come from another source, unless its field is an
+/// `Option`.
+pub fn default[T, V: Encode](sources: Sources[T], name: String, value: V) -> Sources[T] {
+  let layer =
+    name.split(".").reverse().fold(value.encode(), fn(inside, field) Object([(field, inside)]))
+  with_layer(sources, "defaults", Ok(layer))
 }
 
 /// Adds a file in TOML, YAML, or JSON, as the end of its name says.

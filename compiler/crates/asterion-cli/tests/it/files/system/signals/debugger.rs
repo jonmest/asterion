@@ -284,13 +284,21 @@ fn ctrl_c_shows_where_the_program_waits_in_gdb() {
         "python stop = lambda pid=gdb.selected_inferior().pid: os.kill(pid, 2)",
         "python threading.Timer(0.5, stop).start()",
         "continue",
+        "tasks",
         "info locals",
     ];
     let printed = debug(&path, &[place.to_str().unwrap()], &commands);
     assert_in_order(
         &printed,
-        &["SIGINT", "in main () at src/main.ast:6\n", "time = 100\n"],
+        &[
+            "SIGINT",
+            "in main () at src/main.ast:6\n",
+            "main  runs ",
+            "main at src/main.ast:6\n",
+            "time = 100\n",
+        ],
     );
+    assert!(!printed.contains("Error"), "{printed}");
 }
 
 // [PRG-76]
