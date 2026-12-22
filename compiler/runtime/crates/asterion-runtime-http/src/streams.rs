@@ -42,23 +42,18 @@ struct Reading {
 }
 
 /// Whose body a stream is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Of {
-    /// Of a request of a server, so it ends with its request function.
-    Request,
-    /// Of an answer to the client.
-    Client,
+    /// Of a request of a server, so it ends with its request function. A body, but not a connection,
+    /// knows whether its client went away.
+    Request(Option<Arc<Gone>>),
+    /// Of an answer to the client, with what closes the connection of a body.
+    Client(Option<Leaving>),
 }
 
 /// A stream that is open.
 struct Open {
     url: String,
-    /// For the body of a request: what knows whether its client went away.
-    gone: Option<Arc<Gone>>,
-    /// Whose body it is.
     of: Of,
-    /// For an answer of the client: what closes its connection.
-    leaving: Option<Leaving>,
     reading: Lock<Reading>,
 }
 
@@ -66,13 +61,14 @@ impl Drop for Open {
     /// The server learns at once that nobody reads an answer any more that did not come whole.
     fn drop(&mut self) {
         let reading = self.reading.get_mut();
-        let is_whole = match &reading.body {
-            Body::Request(_) => true,
-            Body::Answer(body) => reading.ended || body.is_whole(),
-            // Its writer closes it.
-            Body::Connection(_) => true,
+        let is_cut = match &reading.body {
+            Body::Answer(body) => !reading.ended && !body.is_whole(),
+            // The writer of a connection closes it.
+            Body::Request(_) | Body::Connection(_) => false,
         };
-        if let Some(leaving) = self.leaving.take_if(|_| !is_whole) {
+        if let Of::Client(leaving) = &mut self.of
+            && let Some(leaving) = leaving.take_if(|_| is_cut)
+        {
             leaving.leave();
         }
     }
@@ -83,40 +79,26 @@ static OPEN: Mutex<BTreeMap<u64, Arc<Open>>> = Mutex::new(BTreeMap::new());
 
 /// Keeps the body of the request `number` of a server in parts as an open stream.
 pub(super) fn keep_request(number: u64, url: &str, body: Incoming, gone: Arc<Gone>) {
-    insert(
-        number,
-        url,
-        Body::Request(body),
-        Some(gone),
-        Of::Request,
-        None,
-    );
+    insert(number, url, Body::Request(body), Of::Request(Some(gone)));
 }
 
 /// Keeps what comes from the connection of the request `number` in place of its body.
 pub(super) fn keep_connection(number: u64, url: &str, came: Came) {
-    insert(number, url, Body::Connection(came), None, Of::Request, None);
+    insert(number, url, Body::Connection(came), Of::Request(None));
 }
 
 /// Keeps what comes from a connection of the client as the open stream `number`.
 pub(super) fn keep_client_connection(number: u64, url: &str, came: Came) {
-    insert(number, url, Body::Connection(came), None, Of::Client, None);
+    insert(number, url, Body::Connection(came), Of::Client(None));
 }
 
 /// Keeps the answer `body` of the client as the open stream `number`.
 pub(super) fn keep_answer(number: u64, url: &str, body: AnswerBody, leaving: Option<Leaving>) {
-    insert(number, url, Body::Answer(body), None, Of::Client, leaving);
+    insert(number, url, Body::Answer(body), Of::Client(leaving));
 }
 
 /// Keeps a body as the open stream `number`.
-fn insert(
-    number: u64,
-    url: &str,
-    body: Body,
-    gone: Option<Arc<Gone>>,
-    of: Of,
-    leaving: Option<Leaving>,
-) {
+fn insert(number: u64, url: &str, body: Body, of: Of) {
     let reading = Reading {
         body,
         buffered: Bytes::new(),
@@ -124,9 +106,7 @@ fn insert(
     };
     let open = Open {
         url: url.to_owned(),
-        gone,
         of,
-        leaving,
         reading: Lock::new(reading),
     };
     let mut streams = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -150,7 +130,7 @@ pub fn read(stream: u64, count: u64) -> Pair {
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let waited = reactor::wait(async move {
         let mut reading = found.reading.lock().await;
-        let Some(gone) = &found.gone else {
+        let Of::Request(Some(gone)) = &found.of else {
             return next(&mut reading, count).await;
         };
         let read = time::timeout(SILENCE, next(&mut reading, count)).await;
@@ -231,7 +211,7 @@ pub fn end_body(number: u64) {
     let mut streams = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     if streams
         .get(&number)
-        .is_some_and(|open| open.of == Of::Request)
+        .is_some_and(|open| matches!(open.of, Of::Request(_)))
     {
         streams.remove(&number);
     }
