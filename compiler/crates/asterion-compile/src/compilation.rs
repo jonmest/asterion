@@ -17,7 +17,7 @@ use crate::trust::Audited;
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
 /// The other modules of the standard library.
-const LIBRARY: [(&str, &str); 53] = [
+const LIBRARY: [(&str, &str); 57] = [
     (
         "std/option",
         include_str!("../../../../stdlib/src/option.ast"),
@@ -93,6 +93,14 @@ const LIBRARY: [(&str, &str); 53] = [
     ),
     ("std/http", include_str!("../../../../stdlib/src/http.ast")),
     (
+        "std/http/around",
+        include_str!("../../../../stdlib/src/http/around.ast"),
+    ),
+    (
+        "std/http/client",
+        include_str!("../../../../stdlib/src/http/client.ast"),
+    ),
+    (
         "std/http/events",
         include_str!("../../../../stdlib/src/http/events.ast"),
     ),
@@ -107,6 +115,14 @@ const LIBRARY: [(&str, &str); 53] = [
     (
         "std/http/route",
         include_str!("../../../../stdlib/src/http/route.ast"),
+    ),
+    (
+        "std/http/socket",
+        include_str!("../../../../stdlib/src/http/socket.ast"),
+    ),
+    (
+        "std/http/url",
+        include_str!("../../../../stdlib/src/http/url.ast"),
     ),
     ("std/log", include_str!("../../../../stdlib/src/log.ast")),
     (

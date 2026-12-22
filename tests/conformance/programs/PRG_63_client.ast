@@ -1,0 +1,117 @@
+// A client for one server, against the routes of a service without a network, and URLs as values.
+
+import std/async with Async
+import std/clock with Duration
+import std/http with Http, HttpError, Request, Response, Route
+import std/http/client with Client
+import std/http/route
+import std/http/url with Url
+
+type Book = { id: i64, title: String } deriving (Eq, Debug, Codec)
+type NewBook = { title: String } deriving (Eq, Debug, Codec)
+
+fn books() -> Array[Route[Async]] {
+  [
+    route.get("/api/books/:id", fn(request) {
+      let id: i64 = request.part("id")
+      if id != 7 { return http.refuse(404, "there is no book ${id}") }
+      http.json(200, Book { id, title: request.header("authorization").unwrap_or("") })
+    }),
+    route.post("/api/books", fn(request) {
+      let new: NewBook = request.read_json()
+      http.json(201, Book { id: 8, title: new.title })
+    }),
+    route.delete("/api/books/:id", fn(_) http.empty(204)),
+    route.get("/api/text", fn(_) http.response(200, "no JSON")),
+    route.get("/api/slow", fn(_) {
+      Async.sleep(Duration.seconds(60))
+      http.empty(204)
+    }),
+  ]
+}
+
+fn shop() -> Client { client.at("https://shop.example/api/").with_bearer("abc") }
+
+/// Runs `body` against the books.
+fn asking[T](body: fn() -> T does (Http, Async)) -> T {
+  async.simulate {
+    http.answered(fn(request) http.answer(books(), request)) { http.without_server(body) }
+  }
+}
+
+test "JSON goes in and out in one line" {
+  let seven: Result[Book, HttpError] = asking { try shop().get("/books/7") }
+  assert(seven == Ok(Book { id: 7, title: "Bearer abc" }))
+  let made: Result[Book, HttpError] =
+    asking { try shop().post("/books", NewBook { title: "Dune" }) }
+  assert(made == Ok(Book { id: 8, title: "Dune" }))
+  assert(asking { try shop().delete("/books/7") } == Ok(()))
+  let nothing: Result[Unit, HttpError] = asking { try shop().ask(http.request(Delete, "/books/7")) }
+  assert(nothing == Ok(()))
+}
+
+test "a failure has the status and the body, and says so" {
+  let missing: Result[Book, HttpError] = asking { try shop().get("/books/9") }
+  match missing {
+    Err({ url, problem: Unexpected(answer) }) => {
+      assert(url == "https://shop.example/api/books/9" && answer.status == 404)
+      assert(answer.text().contains("there is no book 9"))
+    }
+    _ => panic(missing.debug())
+  }
+  let text = missing.map_err(fn(error) error.display()).map(fn(_) "").unwrap_or_else(fn(text) text)
+  assert(
+    text.starts_with("`https://shop.example/api/books/9` answered with status 404: {\"title\""),
+  )
+  let wrong: Result[Book, HttpError] = asking { try shop().get("/text") }
+  assert(wrong.map_err(fn(error) error.display()).is_err())
+}
+
+test "a request that takes too long is given up" {
+  let hurried = { shop() with within: Duration.seconds(5) }
+  let slow: Result[Unit, HttpError] = asking { try hurried.get("/slow") }
+  assert(slow.map_err(fn(error) error.problem) == Err(TimedOut("no answer within 5s")))
+}
+
+test "nobody else gets the headers of a client" {
+  let elsewhere: Result[Unit, HttpError] = asking { try shop().get("https://evil.example/api/") }
+  assert(elsewhere.map_err(fn(error) error.problem) == Err(BadUrl))
+  let near: Result[Unit, HttpError] = asking { try shop().get("https://shop.example/api.evil/") }
+  assert(near.map_err(fn(error) error.problem) == Err(BadUrl))
+  let whole: Result[Book, HttpError] = asking { try shop().get("https://shop.example/api/books/7") }
+  assert(whole.is_ok())
+}
+
+type Search = { text: String, page: Option[i32], tags: Array[String] } deriving (Encode)
+
+test "a URL is put together with everything escaped" {
+  let shop: Url = url.parse("https://Shop.Example:8443/api/")
+  let search = shop
+    .below(["books", "a/b c", ".."])
+    .with_query(Search { text: "tea & cake", page: None, tags: ["x", "y=z"] })
+  let text =
+    "https://shop.example:8443/api/books/a%2Fb%20c/%2E%2E?text=tea%20%26%20cake&tags=x&tags=y%3Dz"
+  assert("${search}" == text)
+  assert(url.path(["books", "../x"]) == "/books/..%2Fx")
+}
+
+test "a URL is read, and one that is none says why" {
+  let read = url.parse("http://[::1]:80/a/./b/../c%2Fd?x=1&y#part%201")
+  assert(read.host == "[::1]" && read.port == Some(80) && read.path == ["a", "c/d"])
+  assert(read.query == [("x", "1"), ("y", "")] && read.fragment == Some("part 1"))
+  let problem = fn(text: String) (try url.parse(text)).map(fn(_) ())
+  assert(problem("example.com/a") == Err(NoScheme) && problem("https:///a") == Err(NoHost))
+  assert(problem("https://a:b@c") == Err(HasPassword) && problem("https://a:99999") == Err(BadPort))
+  assert(problem("https://a/\nb") == Err(BadCharacter))
+}
+
+test "a link is followed from its page, as a browser does" {
+  let page = url.parse("https://a.example/b/c?q=1")
+  let to = fn(link: String) "${page.join(link)}"
+  assert(to("d") == "https://a.example/b/d" && to("/d/") == "https://a.example/d/")
+  assert(to("../d?x=2") == "https://a.example/d?x=2" && to("?x=2") == "https://a.example/b/c?x=2")
+  assert(
+    to("//b.example/e") == "https://b.example/e" && to("http://c.example") == "http://c.example/",
+  )
+  assert(to("#f") == "https://a.example/b/c?q=1#f")
+}

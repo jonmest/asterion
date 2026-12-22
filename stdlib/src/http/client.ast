@@ -1,0 +1,155 @@
+//! A client for one server: its address, the headers that every request has, and limits, with JSON in
+//! and out.
+//!
+//! ```ml
+//! let shop = client.at("https://shop.example.com/api").with_bearer(token)
+//! let book: Book = shop.get("/books/7")
+//! let made: Book = shop.post("/books", NewBook { title: "Dune" })
+//! ```
+
+import std/async with Async
+import std/clock with Duration
+import std/http with Header, Http, HttpError, Request, Response, Stream
+import std/json with Decode, Encode
+
+/// A server and how to ask it. `at` makes one, to change with `with` and the functions below.
+pub type Client = {
+  /// What comes before the path of each request, such as `https://shop.example.com/api`.
+  address: String,
+  /// The headers that each request has, unless it has one with the same name itself.
+  headers: Array[Header],
+  /// How long a request may take until its answer is whole.
+  within: Duration,
+  /// How many bytes the body of an answer may have.
+  most: usize,
+  /// Whether it goes on to the address that an answer points to, at most 20 times.
+  follow: Bool,
+}
+  deriving (Eq, Debug)
+
+/// A client for the server at `address`, whose answers may take 30 seconds and have 16 MiB, and that
+/// follows answers that point elsewhere.
+pub fn at(address: String) -> Client {
+  Client {
+    address: address.strip_suffix("/").unwrap_or(address),
+    headers: [Header { name: "accept", value: "application/json" }],
+    within: Duration.seconds(30),
+    most: 16777216,
+    follow: true,
+  }
+}
+
+/// The client with a header for each request, in place of one with this name.
+pub fn with_header(client: Client, name: String, value: String) -> Client {
+  let others = client.headers.filter(fn(header) header.name.to_lower() != name.to_lower())
+  { client with headers: others.push(Header { name, value }) }
+}
+
+/// The client with a token for each request, in the header `authorization`.
+pub fn with_bearer(client: Client, token: String) -> Client {
+  client.with_header("authorization", "Bearer ${token}")
+}
+
+/// The request as the client sends it: with the address in front of its path, and the headers. A URL
+/// of another server fails with `BadUrl`, so that nobody else gets the headers.
+pub fn prepared(client: Client, request: Request) -> Request does Fail[HttpError] {
+  let start = "${client.address}/"
+  let url = if request.url.starts_with("/") {
+    "${client.address}${request.url}"
+  } else if request.url.starts_with("?") || request.url.is_empty() {
+    "${client.address}${request.url}"
+  } else if request.url == client.address || request.url.starts_with(start) {
+    request.url
+  } else {
+    return Fail.raise(HttpError { url: request.url, problem: BadUrl })
+  }
+  let more = client.headers.filter(fn(header) http.header(request, header.name) == None)
+  let follow = client.follow && request.follow
+  { request with url: url, headers: request.headers.concat(more), follow: follow }
+}
+
+/// Sends a request, whose URL is a path below the address of the client, and gives its answer,
+/// whatever its status. Fails with `TimedOut` if the answer is not whole in time.
+pub fn send(client: Client, request: Request) -> Response does Http, Async, Fail[HttpError] {
+  let request = client.prepared(request)
+  match async.timeout(client.within, fn() try http.send_at_most(request, client.most)) {
+    Some(answered) => answered?
+    None => Fail.raise(ran_out(client, request))
+  }
+}
+
+fn ran_out(client: Client, request: Request) -> HttpError {
+  HttpError { url: request.url, problem: TimedOut("no answer within ${client.within}") }
+}
+
+/// Sends a request, and gives the value of its answer in JSON. A status that is not from 200 to 299
+/// fails with `Unexpected`, which has the whole answer. An answer without a body is read as `null`,
+/// which is the value of `Unit`.
+pub fn ask[T: Decode](client: Client, request: Request) -> T does Http, Async, Fail[HttpError] {
+  let response = client.send(request)
+  let response = if response.is_ok() && response.body.is_empty() {
+    { response with body: "null".to_bytes() }
+  } else {
+    response
+  }
+  http.decode_of(client.prepared(request).url, response)
+}
+
+/// The value at `path`: `let book: Book = shop.get("/books/7")`. A text from outside belongs into a
+/// path with `url.path`, as in `shop.get(url.path(["books", title]))`.
+pub fn get[T: Decode](client: Client, path: String) -> T does Http, Async, Fail[HttpError] {
+  client.ask(http.request(Get, path))
+}
+
+/// Sends `value` to `path`, and gives the value of the answer.
+pub fn post[A: Encode, T: Decode](
+  client: Client,
+  path: String,
+  value: A,
+) -> T does Http, Async, Fail[HttpError] {
+  client.ask(http.request(Post, path).with_json(value))
+}
+
+/// Puts `value` in place of what is at `path`, and gives the value of the answer.
+pub fn put[A: Encode, T: Decode](
+  client: Client,
+  path: String,
+  value: A,
+) -> T does Http, Async, Fail[HttpError] {
+  client.ask(http.request(Put, path).with_json(value))
+}
+
+/// Changes what is at `path` with `value`, and gives the value of the answer.
+pub fn patch[A: Encode, T: Decode](
+  client: Client,
+  path: String,
+  value: A,
+) -> T does Http, Async, Fail[HttpError] {
+  client.ask(http.request(Patch, path).with_json(value))
+}
+
+/// Deletes what is at `path`. What the answer says besides that it worked is left out.
+pub fn delete(client: Client, path: String) -> Unit does Http, Async, Fail[HttpError] {
+  let request = http.request(Delete, path)
+  let response = client.send(request)
+  if !response.is_ok() {
+    Fail.raise(HttpError { url: client.prepared(request).url, problem: Unexpected(response) })
+  }
+}
+
+/// Sends a request, and lets `body` read its answer in parts with `Http.read`, for one that is large
+/// or that does not end. The time of the client is for the start of the answer, and its other limit
+/// does not count. The stream is closed however `body` ends.
+pub fn opened[T, E](
+  client: Client,
+  request: Request,
+  body: fn(local Stream) -> T does (Http, E),
+) -> T does Http, Async, Fail[HttpError], E {
+  let request = client.prepared(request)
+  let stream = match async.timeout(client.within, fn() try Http.open(request)) {
+    Some(answered) => answered?
+    None => return Fail.raise(ran_out(client, request))
+  }
+  defer Http.close(stream)
+  body(stream)
+}

@@ -47,6 +47,7 @@ fn main() -> Unit does Console {
 ----
 import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn average(total: i32, count: i32) -> i32 { if count == 0 { 0 } else { total / count } }
 
@@ -59,11 +60,12 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", answer)
+  http.serve("127.0.0.1:8080", [route.get("/", answer)])
 }
 ----
 import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn down(total: i32, count: i32) -> i32 { if total > 100 { up(total, count) } else { total / count } }
 
@@ -75,11 +77,12 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", answer)
+  http.serve("127.0.0.1:8080", [route.get("/", answer)])
 }
 ----
 import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 type Page = { size: usize, number: usize }
 
@@ -91,7 +94,7 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", answer)
+  http.serve("127.0.0.1:8080", [route.get("/", answer)])
 }
 ----
 import std/http with Request

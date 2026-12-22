@@ -1,0 +1,111 @@
+// What goes around routes is a function. It can add headers, refuse, or answer an effect that the
+// routes perform, such as who is signed in.
+
+import std/async with Async
+import std/clock with Duration
+import std/http with Header, HttpParts, Method, Refusal, Request, Response, Route
+import std/http/around
+import std/http/route
+
+effect Session { fn name() -> String }
+
+fn mine() -> Array[Route[(Session, HttpParts)]] {
+  [
+    route.get("/me", fn(_) http.response(200, "you are ${Session.name()}")),
+    route.post("/me", fn(_) http.empty(204)),
+    route.get(
+      "/parts",
+      fn(_) http.response_stream(200, [], fn(out) out.write_text(Session.name())),
+    ),
+  ]
+}
+
+fn signed_in() -> Array[Route[HttpParts]] {
+  mine()
+    |> route.around(fn(request, next) {
+      let name = request.cookie("session").or_fail(around.signed_out())
+      handle next() { Session.name() => resume(name) }
+    })
+}
+
+fn ask(routes: Array[Route[HttpParts]], request: Request) -> Response does Fail[String] {
+  http.without_server { http.answer(routes, request) }
+}
+
+fn with_session(path: String) -> Request {
+  http.request(Get, path) |> http.with_header("cookie", "other=1; session=Ada%20L")
+}
+
+test "a route knows who asks through an effect, and nobody else gets there" {
+  assert(ask(signed_in(), with_session("/me")).text() == "you are Ada L")
+  assert(ask(signed_in(), with_session("/parts")).text() == "Ada L")
+  let refused = ask(signed_in(), http.request(Get, "/me"))
+  assert(refused.status == 401 && refused.header("www-authenticate") == Some("Bearer"))
+  assert(ask(signed_in(), http.request(Get, "/other")).status == 404)
+}
+
+test "around_all is around the answers that a server gives on its own as well" {
+  let marked = signed_in()
+    |> route.around_all(fn(_, next) {
+      http.adding_headers([Header { name: "x-mark", value: "1" }], next)
+    })
+  for (method, path) in [(Method.Get, "/other"), (Put, "/me"), (Options, "/me"), (Get, "/me")] {
+    assert(ask(marked, http.request(method, path)).header("x-mark") == Some("1"))
+  }
+}
+
+fn open_to(cors: around.Cors, request: Request) -> Response does Fail[String] {
+  let routes = signed_in() |> route.around_all(fn(request, next) around.cors(request, cors, next))
+  ask(routes, request)
+}
+
+test "pages of the named sites may read the answers, and others not" {
+  let cors = around.for_pages_of(["https://a.example"])
+  let from = fn(origin: String, method: Method) {
+    http.request(method, "/me")
+      |> http.with_header("origin", origin)
+      |> http.with_header("access-control-request-method", "POST")
+  }
+  let first = open_to(cors, from("https://a.example", Options))
+  assert(first.status == 204 && first.header("access-control-max-age") == Some("600"))
+  assert(first.header("access-control-allow-origin") == Some("https://a.example"))
+  let then = open_to(cors, from("https://a.example", Get))
+  assert(then.status == 401)
+  assert(then.header("access-control-allow-origin") == Some("https://a.example"))
+  let other = open_to(cors, from("https://b.example", Get))
+  assert(
+    other.header("access-control-allow-origin") == None && other.header("vary") == Some("origin"),
+  )
+  assert(open_to(cors, from("https://b.example", Options)).header("allow") != None)
+  let every = open_to(around.for_pages_of(["*"]), from("https://b.example", Get))
+  assert(every.header("access-control-allow-origin") == Some("*"))
+}
+
+test "a page of another site changes nothing" {
+  let routes = signed_in() |> route.around(fn(request, next) around.same_site(request, [], next))
+  let post = { with_session("/me") with method: Post }
+  let host = post |> http.with_header("host", "shop.example")
+  assert(ask(routes, host |> http.with_header("origin", "https://shop.example")).status == 204)
+  assert(ask(routes, host |> http.with_header("origin", "https://evil.example")).status == 403)
+  assert(ask(routes, host |> http.with_header("sec-fetch-site", "cross-site")).status == 403)
+}
+
+test "a slow answer is given up, and its work is cancelled" {
+  let slow: Array[Route[Async]] = [
+    route.get("/", fn(_) {
+      Async.sleep(Duration.seconds(9))
+      http.empty(204)
+    }),
+  ]
+  let limited = slow |> route.around(fn(_, next) around.within(Duration.seconds(2), next))
+  let answered = async.simulate { try http.answer(limited, http.request(Get, "/")) }
+  assert(answered.map(fn(response) response.status) == Ok(503))
+}
+
+test "a bearer is read from its header" {
+  let bearer = fn(value: String) {
+    try around.bearer(http.request(Get, "/") |> http.with_header("authorization", value))
+  }
+  assert(bearer("Bearer abc") == Ok("abc") && bearer("bearer  abc ") == Ok("abc"))
+  assert(bearer("Basic abc") == Err(around.signed_out()) && bearer("Bearer ").is_err())
+}

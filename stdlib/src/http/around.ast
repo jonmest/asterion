@@ -1,0 +1,135 @@
+//! What goes around the function of a route. Each is written with `with` before the answer, like
+//! `log.request`, `metrics.request`, and `trace.request`:
+//!
+//! ```ml
+//! fn service() -> Array[Route[App]] {
+//!   orders() |> route.around_all(fn(request, next) {
+//!     with log.request(request)
+//!     with around.safe_headers
+//!     with around.within(Duration.seconds(20))
+//!     next()
+//!   })
+//! }
+//! ```
+
+import std/async with Async
+import std/clock with Duration
+import std/http with Header, Refusal, Request, Response
+
+/// Which pages of other sites may read the answers of a server (CORS). `for_pages_of` makes one, to
+/// change with `with`.
+pub type Cors = {
+  /// The addresses of the sites, such as `https://shop.example.com`. `*` is every one, which works
+  /// only without `with_cookies`.
+  origins: Array[String],
+  /// The methods that they may send.
+  methods: Array[String],
+  /// The headers that they may send, besides those that every page may.
+  headers: Array[String],
+  /// The headers of the answers that they may read, besides those that every page may.
+  shown: Array[String],
+  /// Whether a browser sends the cookies of the person with it.
+  with_cookies: Bool,
+  /// How long a browser remembers all this.
+  lives: Duration,
+}
+  deriving (Eq, Debug)
+
+/// Pages of `origins` may send every method with JSON, without cookies, for 10 minutes.
+pub fn for_pages_of(origins: Array[String]) -> Cors {
+  Cors {
+    origins,
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+    headers: ["content-type", "authorization"],
+    shown: [],
+    with_cookies: false,
+    lives: Duration.seconds(600),
+  }
+}
+
+/// Tells browsers that the pages of `cors` may read the answers, and answers their question before a
+/// request. A request from elsewhere goes on without this, so its browser keeps the answer from the
+/// page. It belongs into `route.around_all`, because the question comes with `Options`.
+pub fn cors[E](request: Request, cors: Cors, body: fn() -> Response does E) -> Response does E {
+  if cors.with_cookies && cors.origins.contains("*") {
+    panic("a server that takes cookies has to name the sites that may ask it, instead of `*`")
+  }
+  let origin = http.header(request, "origin").unwrap_or("")
+  let is_every = cors.origins.contains("*")
+  let is_allowed = !origin.is_empty() && (is_every || cors.origins.contains(origin))
+  // Caches must not give the answer for one site to another one.
+  let vary = Header { name: "vary", value: "origin" }
+  if !is_allowed { return http.adding_headers([vary], body) }
+  let named =
+    Header { name: "access-control-allow-origin", value: if is_every { "*" } else { origin } }
+  let cookies = Header { name: "access-control-allow-credentials", value: "true" }
+  let always = if cors.with_cookies { [vary, named, cookies] } else { [vary, named] }
+  let asks = http.header(request, "access-control-request-method").is_some()
+  if request.method == Options && asks {
+    return http.adding_headers(
+      always.concat([
+        Header { name: "access-control-allow-methods", value: cors.methods.join(", ") },
+        Header { name: "access-control-allow-headers", value: cors.headers.join(", ") },
+        Header { name: "access-control-max-age", value: "${cors.lives.to_millis() / 1000}" },
+      ]),
+      fn() http.empty(204),
+    )
+  }
+  let shown = Header { name: "access-control-expose-headers", value: cors.shown.join(", ") }
+  http.adding_headers(if cors.shown.is_empty() { always } else { always.push(shown) }, body)
+}
+
+/// Answers with status 503 if `body` takes longer than `limit`, and cancels it. An answer in parts that
+/// has begun is broken off.
+pub fn within[E](
+  limit: Duration,
+  body: fn() -> Response does (Async, E),
+) -> Response does Async, E {
+  let late = http.refusal(503, "this took longer than ${limit}")
+  async.timeout(limit, body).unwrap_or(http.refused(late))
+}
+
+/// Adds headers that make a browser more careful with a page, unless the answer has them: it takes the
+/// type of a file as it is sent, shows the page in no frame of another site, and tells other sites no
+/// address of this one.
+pub fn safe_headers[E](body: fn() -> Response does E) -> Response does E {
+  http.adding_headers(
+    [
+      Header { name: "x-content-type-options", value: "nosniff" },
+      Header { name: "x-frame-options", value: "SAMEORIGIN" },
+      Header { name: "referrer-policy", value: "strict-origin-when-cross-origin" },
+    ],
+    body,
+  )
+}
+
+/// Refuses a request that changes something and that a page of another site sent, with status 403, so
+/// that no other page can use the cookies of a person. `origins` are sites that may. It is for a
+/// server that knows people by a cookie.
+pub fn same_site[E](
+  request: Request,
+  origins: Array[String],
+  body: fn() -> Response does (Fail[Refusal], E),
+) -> Response does Fail[Refusal], E {
+  if request.method != Get
+    && request.method != Head
+    && http.is_from_another_site(request, origins) {
+    return http.refuse(403, "a page of another site cannot change anything here")
+  }
+  body()
+}
+
+/// The token in the header `authorization: Bearer <token>`, or a refusal with status 401 that asks for
+/// one. Who it belongs to is for the program to say, as with `std/crypto/token`.
+pub fn bearer(request: Request) -> String does Fail[Refusal] {
+  let given = http.header(request, "authorization").unwrap_or("")
+  match given.split_once(" ") {
+    Some((kind, token)) if kind.to_lower() == "bearer" && !token.trim().is_empty() => token.trim()
+    _ => Fail.raise(signed_out())
+  }
+}
+
+/// The refusal of somebody who did not say who they are, or not in a way that holds: status 401.
+pub fn signed_out() -> Refusal {
+  http.refusal(401, "sign in first") |> http.with_header("www-authenticate", "Bearer")
+}

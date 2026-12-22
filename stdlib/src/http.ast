@@ -167,7 +167,7 @@ pub type HttpProblem =
   deriving (Eq, Debug)
 
 /// How many characters of the body of an unexpected answer its text shows.
-let shown_of_answers: usize = 200
+fn shown_of_answers() -> usize { 200 }
 
 /// Whether `url` is relative to the address of a page, as `/notes` is.
 fn needs_page(url: local String) -> Bool {
@@ -198,7 +198,7 @@ impl Display for HttpError {
       NotAllowed => "`${url}` cannot be used here"
       Unexpected(response) => {
         let body = String.from_bytes(response.body).unwrap_or("").trim()
-        let shown = body.take(shown_of_answers)
+        let shown = body.take(shown_of_answers())
         if shown.is_empty() {
           "`${url}` answered with status ${response.status}"
         } else {
@@ -994,14 +994,14 @@ fn read_pairs[T: Decode](
   message: String,
   pairs: Array[(String, String)],
 ) -> T does Fail[Refusal] {
-  if pairs.len() > most_fields {
-    return refuse(413, "there are more than ${most_fields} fields")
+  if pairs.len() > most_fields() {
+    return refuse(413, "there are more than ${most_fields()} fields")
   }
   (try fields.read(pairs)).map_err(fn(error) unfit(status, message, error))?
 }
 
 /// How many fields a query or a form can have.
-let most_fields: usize = 1000
+fn most_fields() -> usize { 1000 }
 
 /// The type of the body without what follows it, such as `application/json`.
 pub fn media_type[M: HasHeaders](message: M) -> String {
