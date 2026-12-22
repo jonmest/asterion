@@ -2282,6 +2282,58 @@ fn with_places(#0 value: Decimal, #1 places: usize) does Fail[DecimalError] {
   }
   text(#0, #1)
 }
+fn rounded(#0 value: Decimal, #1 places: usize) match usize.less_or_equal(#0.places, #1) {
+  true => Decimal { negative: #0.negative, digits: #0.digits, places: #0.places }
+  false => unwrap_or[Decimal](divided(#0, from(1i64), #1), zero())
+}
+fn divided(#0 value: Decimal, #1 divisor: Decimal, #2 places: usize) {
+  match is_empty(#1.digits) {
+    true => return Option[Decimal].None { }
+    false => ()
+  }
+  let #3 large: List[i32] = with_zeros(#0.digits, usize.add(#1.places, #2))
+  let #4 small: List[i32] = with_zeros(#1.digits, #0.places)
+  let mut #5 quotient: List[i32] = List[i32].of()
+  let mut #6 left: List[i32] = List[i32].of()
+  {
+    let #7 items: List[i32] = reverse(#3)
+    let mut #8 state: List[i32] = impl Iter for List[T].start[i32](#7)
+    loop0 match impl Iter for List[T].next[i32](#7, #8) {
+      Some{_0: (#10 digit: i32, #9 next: List[i32])} => {
+        #8 = #9
+        {
+          #6 = match match i32.equal(#10, 0i32) {
+            true => is_empty(#6)
+            false => false
+          } {
+            true => #6
+            false => List[i32].of(#10).before(#6)
+          }
+          let mut #11 count: i32 = 0i32
+          loop1 match not(impl Eq for Ordering.eq(compare_digits(#6, #4), Ordering.Less { })) {
+            true => {
+              #6 = subtract_digits(#6, #4)
+              #11 = i32.add(#11, 1i32)
+              ()
+            }
+            false => break loop1
+          }
+          #5 = List[i32].of(#11).before(#5)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match not(impl Eq for Ordering.eq(compare_digits(times(#6, 2i32), #4), Ordering.Less { })) {
+    true => {
+      #5 = add_digits(#5, List[i32].of(1i32))
+      ()
+    }
+    false => ()
+  }
+  Option[Decimal].Some { _0: normal(Bool.not_equal(#0.negative, #1.negative), #5, #2) }
+}
 fn impl Add for Decimal.add(#0 self: Decimal, #1 other: Decimal) {
   let #2 places: usize = match usize.greater(#0.places, #1.places) {
     true => #0.places
@@ -5921,6 +5973,10 @@ fn header_values[T: HasHeaders](#0 message: T, #1 name: String) {
   let #4 found: Array[Header] = filter[Header, ()](header_list[T] by {#0}(#0), fn(#3 entry: Header) String.equal(to_lower(#3.name), #2))
   map[Header, String, ()](#4, fn(#5 entry: Header) #5.value)
 }
+fn cookie[T: HasHeaders](#0 message: T, #1 name: String) {
+  let #3 pairs: Array[String] = flat_map[String, String, ()](header_values[T] by {#0}(#0, "cookie"), fn(#2 cookies: String) split(#2, ";"))
+  find_map[String, String, ()](#3, fn(#4 pair: String) strip_prefix(trim(#4), join(#1, "=")))
+}
 fn text(#0 response: Response) does Fail[HttpError] match from_bytes(#0.body) {
   Some{_0: #1 text: String} => #1
   None{} => perform Fail[HttpError].raise(HttpError { url: "", problem: HttpProblem.NotText { } })
@@ -7528,6 +7584,10 @@ fn impl Debug for Problem[X].debug[X: Debug](#0 self: Problem[X]) match #0 {
 fn impl Display for Problem[X].display[X: Display](#0 self: Problem[X]) match #0 {
   OnTheWay{_0: #1 problem: CallProblem} => impl Display for CallProblem.display(#1)
   Failed{_0: #2 reason: X} => display[X] by {#0}(#2)
+}
+fn cookie(#0 name: String) does Caller {
+  let #1 value: String = unwrap_or[String](perform Caller.header("cookie"), "")
+  cookie[Request] by {impl HasHeaders for Request}(with_header[Request] by {impl HasHeaders for Request}(request(Method.Get { }, ""), "cookie", #1), #0)
 }
 fn Call.gives_stream[Self: Call](#0 self: Self) false
 fn Call.reads[Self: Call](#0 operation: String) false
