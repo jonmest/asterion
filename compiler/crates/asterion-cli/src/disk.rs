@@ -34,6 +34,12 @@ pub(crate) fn temporary(name: &str, content: &[u8]) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// The path of something called `name` in the folder of the system for files that are needed only
+/// for a short time.
+pub(crate) fn temporary_path(name: &str) -> PathBuf {
+    env::temp_dir().join(name)
+}
+
 /// Makes one folder, whose parent exists. An error of the kind `AlreadyExists` if something is
 /// there already, even if it came a moment ago.
 pub(crate) fn create_new_folder(path: &Path) -> io::Result<()> {
