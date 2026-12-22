@@ -52,7 +52,7 @@ fn quietly[T, E](body: fn() -> T does (Log, E)) -> T does E {
 fn a() -> Unit { run { Log.write("a") } }
 fn b() -> Unit { logged { Log.write("b") } }
 fn c() -> Unit { quietly { Log.write("c") } }
-=> main:11 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the block after the call should not (handle the effect with `handle`)
+=> main:11 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the block after the call should not (handle the effect with `handle`, or do it before, as in `let value = ...`, and use the value here)
 => main:12 error[EFF-06] `logged { Log.write("b") }`: `logged` can use the effect `Log`, but the type of `b` does not say so (write `does Log` after the type of the result)
 
 fn keep(body: kept fn() -> Unit) -> fn() -> Unit { body }

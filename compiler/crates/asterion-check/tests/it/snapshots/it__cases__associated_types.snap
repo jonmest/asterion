@@ -133,5 +133,5 @@ fn with_effect() -> i32 does Log { run(7) }
 fn in_closure() -> fn() -> i32 { fn() run(7) }
 test "t" { let _ = run(7) }
 => main:5 error[EFF-06] `run(7)`: `run` can use the effect `Log`, but the type of `without_effect` does not say so (write `does Log` after the type of the result)
-=> main:7 error[EFF-06] `run(7)`: `run` can use the effect `Log`, but this closure should not (handle the effect with `handle`)
+=> main:7 error[EFF-06] `run(7)`: `run` can use the effect `Log`, but this closure should not (handle the effect with `handle`, or do it before, as in `let value = ...`, and use the value here)
 => main:8 error[MOD-23] `{ let _ = run(7) }`: this can use the effect `Log`, but this test does not handle it (handle the effect with `handle`)
