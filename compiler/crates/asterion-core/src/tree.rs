@@ -5,9 +5,9 @@
 use asterion_span::{Arena, ArenaIndex, ItemId};
 
 use crate::built_in::BuiltIn;
+use crate::calls::Places;
 use crate::foreign::Foreign;
 use crate::pattern::Pattern;
-use crate::places::Places;
 use crate::traits::{Evidence, Implementation, Need, Trait, Used};
 use crate::ty::{Declared, Fixed, Float, Integer, Number, Ty};
 

@@ -121,6 +121,7 @@ expressions/EXP_34_defer_order.ast
 expressions/EXP_35_handlers_of_deferred_code.ast
 expressions/EXP_36_deferred_code_after_a_failing_clause.ast
 expressions/EXP_36_deferred_code_that_stops.ast
+expressions/EXP_38_calls_before_a_defer.ast
 expressions/EXP_38_calls_before_cleanup.ast
 expressions/EXP_39_method_calls.ast
 expressions/EXP_39_traits_that_a_module_can_name.ast

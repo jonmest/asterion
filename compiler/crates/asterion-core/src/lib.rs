@@ -4,11 +4,11 @@
 //! tuples, records, sum types, variables, loops, functions, traits, effects, and tests.
 
 mod built_in;
+mod calls;
 mod display;
 mod foreign;
 mod in_place;
 mod pattern;
-mod places;
 mod traits;
 mod tree;
 mod ty;
@@ -18,10 +18,10 @@ mod values;
 pub use built_in::{
     AsyncOperation, BitOperation, BuiltIn, FloatOperation, TextOperation, WrappingOperation,
 };
+pub use calls::{Place, Places};
 pub use foreign::{FieldShape, Foreign, FunctionShape, Shape, VariantShape, Variants};
 pub use in_place::{Around, InPlace, Reason, Refusal, Repeat};
 pub use pattern::{FieldPattern, Length, Pattern};
-pub use places::{Place, Places};
 pub use traits::{
     ChosenType, Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used,
 };

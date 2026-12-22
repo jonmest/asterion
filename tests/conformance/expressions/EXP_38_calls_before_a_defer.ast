@@ -1,0 +1,21 @@
+// Nothing is deferred yet where the call is, so it needs no stack (EXP-30).
+
+effect Log { fn write(text: String) -> Unit }
+
+fn last(count: i64, name: String) -> i64 does Log {
+  if count > 1 { return last(count - 1, name) }
+  defer Log.write(name)
+  count
+}
+
+test "a call before the first `defer`" {
+  let mut lines = ""
+  let value = handle last(50_000, "end".repeat(2)) {
+    Log.write(text) => {
+      lines = "${lines}${text};"
+      resume(())
+    }
+  }
+  assert(value == 1)
+  assert(lines == "endend;")
+}

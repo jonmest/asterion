@@ -79,8 +79,6 @@ pub(crate) struct Shared {
 /// The code of one function or test.
 pub(crate) struct Code<'program> {
     pub(crate) body: &'program Body,
-    /// The function, unless it is a test.
-    pub(crate) own: Option<ItemId>,
     pub(crate) shared: &'program Shared,
     pub(crate) hidden_parameters: Vec<String>,
     /// Those that are evidence, in the order of the needs.
@@ -96,6 +94,8 @@ pub(crate) struct Code<'program> {
     pub(crate) jumping: UnorderedSet<ExprId>,
     /// What the code that is being written is inside of. The innermost is the last one.
     pub(crate) frames: RefCell<Vec<Frame>>,
+    /// The calls that end the function by calling it again (EXP-30).
+    pub(crate) tail_calls: Vec<ExprId>,
     /// If a loop repeats the function, and closures can keep its parameters: the names of the
     /// variables that change, first those for `hidden_parameters`. Each round copies them, because a
     /// closure keeps its own round.
@@ -142,7 +142,6 @@ impl<'program> Code<'program> {
         let yields = Yields::new(body, &root_env, body_mode, &shared.waiting);
         let mut code = Self {
             body,
-            own: own.map(|own| own.id),
             shared,
             hidden_parameters,
             evidence,
@@ -152,6 +151,7 @@ impl<'program> Code<'program> {
             resuming: handlers::containing(body, |expr| matches!(expr, Expr::Resume(_))),
             jumping: handlers::containing(body, loops::is_jump),
             frames: RefCell::default(),
+            tail_calls: own.map_or_else(Vec::new, |own| body.tail_calls(own.id)),
             changing: None,
             waiting: waiting.clone(),
             root_env,
@@ -228,7 +228,7 @@ impl<'program> Code<'program> {
                 used,
                 arguments,
                 effects,
-            } if target == Target::Result && self.is_itself(used, effects) => {
+            } if target == Target::Result && self.is_repeat(id) => {
                 let hidden = self.shared.hidden_arguments(used, self.scope());
                 self.repeat(hidden, arguments, effects, depth)
             }

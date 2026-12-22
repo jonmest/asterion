@@ -43,15 +43,6 @@ impl Code<'_> {
         depth: usize,
     ) -> String {
         let (space, inside) = (statements::indent(depth), statements::indent(depth + 1));
-        // Calling the same function again is not the last thing that happens (EXP-38).
-        let target = match target {
-            Target::Result => Target::Block,
-            Target::Block
-            | Target::Clause
-            | Target::Variable(_)
-            | Target::Named(_)
-            | Target::Ignored => target,
-        };
         let branch = self.branch();
         let has_waiting = steps.iter().any(|step| {
             matches!(self.body.expressions[step.value], Expr::Defer(value) if self.yields.contains(value, branch))

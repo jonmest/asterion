@@ -4,7 +4,7 @@
 //! JavaScript needs functions in places where Asterion does not, such as for the code of a `try`. Its
 //! own `break` and `return` cannot leave those, so that takes an exception.
 
-use asterion_core::{Arm, Effects, Expr, ExprId, Literal, LoopId, Pattern, Used};
+use asterion_core::{Arm, Effects, Expr, ExprId, Literal, LoopId, Pattern};
 
 use crate::code::statements;
 use crate::code::statements::{Code, Target};
@@ -158,10 +158,7 @@ impl Code<'_> {
 
     /// Whether the function calls itself as the last thing that it does.
     pub(crate) fn repeats(&self) -> bool {
-        self.ends_with_itself(self.body.value)
-            || self.body.expressions.iter().any(
-                |(_, expr)| matches!(expr, Expr::Return(value) if self.ends_with_itself(*value)),
-            )
+        self.tail_calls.iter().any(|id| self.is_repeat(*id))
     }
 
     /// Whether the innermost enclosing JavaScript function forwards `Async` waits.
@@ -335,9 +332,7 @@ impl Code<'_> {
         for frame in self.frames.borrow().iter().rev() {
             match frame.around {
                 Around::Body(target) => return target,
-                // Calling the same function again is not the last thing that happens (EXP-38).
-                Around::Cleanup => return Target::Block,
-                Around::Loop(_) | Around::Inner => {}
+                Around::Loop(_) | Around::Inner | Around::Cleanup => {}
             }
         }
         Target::Block
@@ -362,62 +357,20 @@ impl Code<'_> {
         }
     }
 
-    /// Whether this is the exact version of the function that contains the code. Through a trait,
-    /// it could be another one.
-    pub(crate) fn is_itself(&self, used: &Used, effects: &Effects) -> bool {
+    /// Whether a call is the last thing that can happen, and calls the exact version of the
+    /// function that contains the code.
+    pub(crate) fn is_repeat(&self, id: ExprId) -> bool {
+        let Expr::Call { used, effects, .. } = &self.body.expressions[id] else {
+            return false;
+        };
         let env = self.env();
         let site = CallSite {
             body: self.body,
             effects,
             env: &env,
         };
-        Some(used.function) == self.own
-            && used.member.is_none()
-            && effects.handlers.is_empty()
+        self.tail_calls.contains(&id)
             && self.shared.waiting.call_waiting(used, site) == self.waiting
-    }
-
-    /// Whether calling the same function again is the last thing that can happen.
-    pub(crate) fn ends_with_itself(&self, id: ExprId) -> bool {
-        match &self.body.expressions[id] {
-            // Deferred code still has to run after the call (EXP-38).
-            Expr::Block { value, .. } => {
-                self.deferred.get(&id).is_none() && self.ends_with_itself(*value)
-            }
-            Expr::Match { arms, .. } => arms.iter().any(|arm| self.ends_with_itself(arm.value)),
-            Expr::Call { used, effects, .. } => self.is_itself(used, effects),
-            Expr::Return(value) => self.ends_with_itself(*value),
-            Expr::Literal(_)
-            | Expr::Variable(_)
-            | Expr::Apply { .. }
-            | Expr::Function(_)
-            | Expr::Value(_)
-            | Expr::Closure { .. }
-            | Expr::Tuple(_)
-            | Expr::Create { .. }
-            | Expr::Array { .. }
-            | Expr::List { .. }
-            | Expr::Wrap { .. }
-            | Expr::Element { .. }
-            | Expr::Field { .. }
-            | Expr::Arithmetic { .. }
-            | Expr::Negate { .. }
-            | Expr::Compare { .. }
-            | Expr::Not(_)
-            | Expr::Text { .. }
-            | Expr::BuiltIn { .. }
-            | Expr::Join(_)
-            | Expr::Perform { .. }
-            | Expr::Handle { .. }
-            | Expr::Resume(_)
-            | Expr::Defer(_)
-            | Expr::Try { .. }
-            | Expr::Assign { .. }
-            | Expr::Loop { .. }
-            | Expr::Break(_)
-            | Expr::Continue(_)
-            | Expr::Panic(_) => false,
-        }
     }
 
     /// Starts the function again with other arguments.

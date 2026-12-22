@@ -37,6 +37,8 @@ does not parse, check, or generate code.
 - **In-place array analysis (`in_place.rs`).** Finds variables and array changes where a target
   may safely change an array in place instead of copying it, and records the reasons when it
   cannot (EXP-07).
+- **Calls that end a function (`calls/tail.rs`).** `Body::tail_calls` finds the calls that a function
+  ends with to run itself again, which both targets turn into a loop (EXP-30).
 - **Top-level order (`values.rs`).** `with_ordered_values` puts values outside functions after
   values they need, while keeping unrelated values in their original order (PRG-04).
 - **Foreign shapes (`foreign.rs`).** What values crossing to foreign code and back must look
