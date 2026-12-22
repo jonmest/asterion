@@ -1,6 +1,6 @@
 //! Digests and signatures, with the examples of RFC 6234 and RFC 4231.
 
-import std/digest with hex, hmac_sha256, is_same, sha256
+import std/crypto/digest with hex, hmac_sha256, is_same, sha256
 
 test "SHA-256 of texts of one and of two blocks" {
   let digest = fn(text: String) hex(sha256(text.to_bytes()))

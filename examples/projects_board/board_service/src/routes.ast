@@ -5,7 +5,7 @@ import digest with sha256
 import std/async with Async
 import std/clock with Clock
 import std/http with Http, HttpParts, Request, Response
-import std/password
+import std/crypto/password
 import std/random with Random
 import std/remote with Caller, Versioned
 import store with Account, Session, Store

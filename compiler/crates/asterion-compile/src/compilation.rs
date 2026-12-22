@@ -51,8 +51,8 @@ const LIBRARY: [(&str, &str); 39] = [
         include_str!("../../../../stdlib/src/console.ast"),
     ),
     (
-        "std/digest",
-        include_str!("../../../../stdlib/src/digest.ast"),
+        "std/crypto/digest",
+        include_str!("../../../../stdlib/src/crypto/digest.ast"),
     ),
     (
         "std/dynamo",
@@ -78,8 +78,8 @@ const LIBRARY: [(&str, &str); 39] = [
         include_str!("../../../../stdlib/src/remote.ast"),
     ),
     (
-        "std/password",
-        include_str!("../../../../stdlib/src/password.ast"),
+        "std/crypto/password",
+        include_str!("../../../../stdlib/src/crypto/password.ast"),
     ),
     (
         "std/random",

@@ -593,6 +593,41 @@ fn print[T: Display](value: local T) -> Unit does Console
 fn print_line[T: Display](value: local T) -> Unit does Console
 ```
 
+## `std/digest`
+Digests of bytes with SHA-256, and signatures of bytes with a shared secret.
+
+```ml
+/// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
+/// `std/crypto/password` is for.
+fn sha256(bytes: local Array[u8]) -> Array[u8]
+
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`. Only who knows the key
+/// can make them, as for the signature of a webhook. Compare them with `is_same`.
+fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing
+/// about the first ones.
+fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
+
+/// Bytes as hexadecimal digits in small letters, two for each.
+fn hex(bytes: local Array[u8]) -> String
+```
+
+## `std/password`
+What a service keeps of a password.
+
+```ml
+/// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
+/// gives another text each time. It takes about a tenth of a second on purpose, and other tasks run
+/// meanwhile.
+fn hash(password: local String) -> String does Random, Async
+
+/// Whether `hash` was made of `password`. It is `false` for a text that `hash` did not make. It takes
+/// about a tenth of a second on purpose, also for a text that it cannot read, and other tasks run
+/// meanwhile.
+fn matches(password: local String, hash: local String) -> Bool does Async
+```
+
 ## `std/decimal`
 Exact numbers with decimal places.
 
@@ -623,26 +658,6 @@ fn decimal_places(value: local Decimal) -> usize
 
 /// The number with exactly `places` digits after the `.`, such as `1.50`.
 fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalError]
-```
-
-## `std/digest`
-Digests of bytes with SHA-256, and signatures of bytes with a shared secret.
-
-```ml
-/// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
-/// `std/password` is for.
-fn sha256(bytes: local Array[u8]) -> Array[u8]
-
-/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`. Only who knows the key
-/// can make them, as for the signature of a webhook. Compare them with `is_same`.
-fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
-
-/// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing
-/// about the first ones.
-fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
-
-/// Bytes as hexadecimal digits in small letters, two for each.
-fn hex(bytes: local Array[u8]) -> String
 ```
 
 ## `std/dynamo`
@@ -2659,19 +2674,6 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
-## `std/password`
-What a service keeps of a password.
-
-```ml
-/// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
-/// gives another text each time. It takes about a tenth of a second on purpose.
-fn hash(password: local String) -> String does Random
-
-/// Whether `hash` was made of `password`. It is `false` for a text that `hash` did not make. It takes
-/// about a tenth of a second on purpose, also for a text that it cannot read.
-fn matches(password: local String, hash: local String) -> Bool
-```
-
 ## `std/postgres`
 Postgres as an effect: queries whose values are always parameters, rows as records, transactions, and migrations.
 
@@ -3230,10 +3232,38 @@ fn answer_within[C: Decode + Call, E](
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E
 
+/// `answer_within`, with the origins that may call a service that changes something besides its
+/// own. A browser sends the origin of its page and `sec-fetch-site`; a call of another site is
+/// refused with status 403, and a call with a body is refused with 415 unless its content type is
+/// `application/json`.
+fn answer_from[C: Decode + Call, E](
+  api: Api,
+  origins: Array[String],
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does E
+
+/// `answer_from`, with `limit` bytes as the largest body that it takes.
+fn answer_within_from[C: Decode + Call, E](
+  api: Api,
+  origins: Array[String],
+  request: Request,
+  limit: usize,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does E
+
 /// `answer` for a service whose API has operations that give a `Stream`: the values of such a call
 /// are sent one after another, as the events of one long response (PRG-24).
 fn answer_in_parts[C: Decode + Call, E](
   api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does Http, HttpParts, Async, E
+
+/// `answer_in_parts` with the origins of `answer_from`.
+fn answer_in_parts_from[C: Decode + Call, E](
+  api: Api,
+  origins: Array[String],
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does Http, HttpParts, Async, E

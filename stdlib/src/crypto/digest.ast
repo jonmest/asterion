@@ -6,7 +6,7 @@ extern "intrinsic" {
 }
 
 /// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
-/// `std/password` is for.
+/// `std/crypto/password` is for.
 pub fn sha256(bytes: local Array[u8]) -> Array[u8] { digest_sha256(bytes) }
 
 /// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`. Only who knows the key

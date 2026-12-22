@@ -422,7 +422,7 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
 const WAITING_PASSWORD: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
-import std/password
+import std/crypto/password
 import std/random with Random
 
 effect Ready {
@@ -471,7 +471,7 @@ fn hashing_a_password_lets_other_tasks_run() {
 const SLOW_MATCH: &str = r#"import std/async with Async
 import std/clock with Clock
 import std/console with Console
-import std/password
+import std/crypto/password
 import std/random with Random
 fn main() -> Unit does Async, Clock, Console, Random {
   let hash = password.hash("correct horse")

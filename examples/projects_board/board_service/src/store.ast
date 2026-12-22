@@ -10,7 +10,7 @@ import std/files with FileError, Files
 import std/json
 import std/remote with Versioned
 
-/// An account, with the hash of its password (`std/password`).
+/// An account, with the hash of its password (`std/crypto/password`).
 pub type Account = { name: String, password: String } deriving (Eq, Debug, Codec)
 
 /// Somebody who is signed in, until `ends_ms`, in milliseconds since the start of 1970. `token`

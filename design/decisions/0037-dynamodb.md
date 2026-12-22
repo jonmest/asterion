@@ -7,7 +7,7 @@ Many services on AWS keep their data in DynamoDB. Its protocol is JSON over HTTP
 
 ## Choice
 - **The client is written in Asterion**, in `std/dynamo` (`[PRG-32]`). `connect` handles the effect `Dynamo` with `Http`, `Async`, `Clock`, and `Random`, so it works on both targets, a program needs no other start program, and a test can play the server with an own handler of `Http`.
-- **Two functions of cryptography are new**, SHA-256 and HMAC-SHA-256, in the public module `std/digest`, because others need them too, as for the signatures of webhooks. Natively they are those of `ring`, which the runtime library has already, and on JavaScript those of `node:crypto`.
+- **Two functions of cryptography are new**, SHA-256 and HMAC-SHA-256, in the public module `std/crypto/digest`, because others need them too, as for the signatures of webhooks. Natively they are those of `ring`, which the runtime library has already, and on JavaScript those of `node:crypto`.
 - **Keys and signatures are a module of their own**, `std/aws`. Nothing in it is about DynamoDB, and it is tested with the examples that AWS publishes.
 - **`ToAttribute` and `FromAttribute` can be derived**, for records and sum types. `Encode` and `Decode` are not enough: JSON has no sets and no bytes, an `i64` is text in it, and a `Json.Number` is an `f64`, which loses digits. The compiler writes the two with the code that it has for `Encode` and `Decode`.
 - **A write is a value.** `put`, `update`, `delete`, and `check` make a `Write`, `only_if` adds a condition, and it goes to `write` or, with others, to `transact_write`. So there is one way to say a write, alone and in a transaction.

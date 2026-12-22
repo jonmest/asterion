@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/digest with hex, hmac_sha256, sha256
+import std/crypto/digest with hex, hmac_sha256, sha256
 import std/env with Env
 import std/http with Http, Request
 import std/json with Json
