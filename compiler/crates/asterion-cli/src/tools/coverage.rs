@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use asterion_compile::Compilation;
 use asterion_core::Point;
 
+use crate::build::native;
 use crate::disk::{self, Use};
 use crate::test::Variable;
 
@@ -38,7 +39,7 @@ impl Coverage {
             let lines = files.entry(path).or_default();
             lines.entry(point.line).or_default().push(number);
         }
-        let (open, memory) = disk::shared_in_memory("asterion-coverage", &vec![0; points.len()])?;
+        let (open, memory) = native::shared_in_memory("asterion-coverage", &vec![0; points.len()])?;
         Some(Self {
             files,
             _open: open,

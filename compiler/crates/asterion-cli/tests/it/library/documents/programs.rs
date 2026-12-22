@@ -33,10 +33,14 @@ pub(super) struct Program {
 }
 
 impl Program {
-    /// The program as a module of a package whose tests run. Statements become an example in a
-    /// comment, which `asterion test` runs (CMD-05).
+    /// The program as a module of a package whose tests run. Without tests or values, it becomes an example
+    /// in a comment, which `asterion test` compiles and runs (CMD-05). Functions that a document shows
+    /// without a use have no warning there.
     pub(super) fn as_module(&self) -> String {
-        if !self.has_statements {
+        let belongs_to_a_module =
+            |line: &str| line.starts_with("test \"") || line.starts_with("let ");
+        let is_module = self.code.lines().any(belongs_to_a_module);
+        if !self.has_statements && (is_module || self.code.contains("/// ```")) {
             return self.code.clone();
         }
         let mut out = String::from("/// ```ml\n");

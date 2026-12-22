@@ -60,6 +60,8 @@ pub struct Item {
     pub name: String,
     /// The comment above it, as Markdown. Empty if there is none.
     pub comment: String,
+    /// What people may call it instead (MOD-32).
+    pub other_names: Vec<String>,
     /// The declaration without what only its module has to know: the body of a function, and the
     /// content of an opaque type.
     pub code: String,
@@ -76,6 +78,8 @@ pub struct Member {
     pub name: String,
     /// The comment above it, as Markdown.
     pub comment: String,
+    /// What people may call it instead (MOD-32).
+    pub other_names: Vec<String>,
     /// Its signature.
     pub code: String,
 }
@@ -94,6 +98,22 @@ impl Item {
     pub(crate) fn is_type(&self) -> bool {
         !matches!(self.kind, Kind::Function | Kind::Value)
     }
+}
+
+/// The comment above a declaration, and then its other names.
+fn comment(node: &SyntaxNode) -> String {
+    let comment = asterion_syntax::documentation(node);
+    match also_known_as(&asterion_syntax::other_names(node)) {
+        Some(others) if comment.is_empty() => others,
+        Some(others) => format!("{comment}\n\n{others}"),
+        None => comment,
+    }
+}
+
+/// A sentence with the other names of something, if it has any.
+pub(crate) fn also_known_as(others: &[String]) -> Option<String> {
+    let others: Vec<_> = others.iter().map(|other| format!("`{other}`")).collect();
+    (!others.is_empty()).then(|| format!("Also known as {}.", others.join(", ")))
 }
 
 /// The first paragraph of a comment on one line.
@@ -143,7 +163,8 @@ fn item(node: &SyntaxNode, text: &str, traits: Vec<String>) -> Option<Item> {
     Some(Item {
         kind,
         name: name(node)?,
-        comment: asterion_syntax::documentation(node),
+        comment: comment(node),
+        other_names: asterion_syntax::other_names(node),
         code: match kind {
             Kind::Function | Kind::Value => without_pub.to_owned(),
             Kind::Type | Kind::Opaque | Kind::Effect | Kind::Trait => code.to_owned(),
@@ -192,7 +213,8 @@ fn members(node: &SyntaxNode, text: &str) -> Vec<Member> {
         let code = shown(node, text)?;
         Some(Member {
             name: name(node)?,
-            comment: asterion_syntax::documentation(node),
+            comment: comment(node),
+            other_names: asterion_syntax::other_names(node),
             code: without_indent(code, column(text, code)),
         })
     });
@@ -365,5 +387,20 @@ mod tests {
         let member = items.first().and_then(|item| item.members.first()).unwrap();
         assert_eq!((&*member.name, &*member.comment), ("buy", "Buys\none."));
         assert_eq!(member.code, "fn buy(\n  item: i32,\n) -> Unit");
+    }
+
+    // [MOD-32]
+    #[test]
+    fn other_names_are_a_sentence_of_their_own() {
+        let text = "/// Leaves out some.\n/// also: drop, slice_from\n///\n/// More.\n\
+                    pub fn skip() -> Unit {}\n/// also: this is text\npub fn f() -> Unit {}\n";
+        let items = read(text).items;
+        let [skip, other] = &*items else {
+            panic!("{items:?}");
+        };
+        assert_eq!(skip.other_names, ["drop", "slice_from"]);
+        let comment = "Leaves out some.\n\nMore.\n\nAlso known as `drop`, `slice_from`.";
+        assert_eq!(skip.comment, comment);
+        assert_eq!(other.comment, "also: this is text");
     }
 }

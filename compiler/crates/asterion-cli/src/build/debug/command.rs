@@ -11,6 +11,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command as Clap};
 
 use crate::build::native;
 use crate::build::target::{self, Target};
+use crate::command_line;
 use crate::disk;
 use crate::packages::search::targets::Purpose;
 
@@ -53,13 +54,7 @@ pub(crate) fn command(path: Arg) -> Clap {
                 "Speaks with an editor over the Debug Adapter Protocol, for which gdb is needed",
             ),
         )
-        .arg(
-            Arg::new("arguments")
-                .num_args(0..)
-                .trailing_var_arg(true)
-                .allow_hyphen_values(true)
-                .help("What the program gets as its arguments"),
-        )
+        .arg(command_line::passed_arguments())
 }
 
 /// Runs `asterion debug`.
@@ -68,11 +63,10 @@ pub(crate) fn run(
     arguments: &ArgMatches,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let passed = arguments.get_many::<String>("arguments");
     let wanted = Wanted {
         path,
         test: arguments.get_one::<String>("test").map(String::as_str),
-        arguments: passed.into_iter().flatten().cloned().collect(),
+        arguments: command_line::passed(arguments),
     };
     if !arguments.get_flag("dap") {
         if let Some(mut session) = session(&wanted, Speaks::Terminal, err)? {

@@ -323,7 +323,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - The path starts at the folder of the modules of the package, `src`, whichever module names it. It is a text literal without `${ }`, so that the code says which files the program has. Anything else, and naming the functions without calling them, is a compile-time error.
   - It is a compile-time error if there is no file at the path, if the path or a link leads out of the folder, or if a file for `text` is not UTF-8.
-  - A changed file is a changed program: `asterion dev` builds again (`[PKG-22]`), and `build.json` has another `input` (`[PKG-19]`).
+  - A changed file is a changed program: `asterion dev` builds again (`[CMD-08]`, `[PKG-22]`), and `build.json` has another `input` (`[PKG-19]`).
   - A top-level `let` reads the bytes once. In a function, every call of `packed.bytes` makes the array again.
 - **[PRG-60]** **Other programs:** `std/process` has the system effect `Processes`, which runs other programs. Only the native target has it:
   ```ml
@@ -1362,17 +1362,23 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | Type |
   |---|---|
   | `detail`, `info`, `warning`, `error` | `fn(String, Array[Field]) -> Unit does Log`, an entry with the level `Debug`, `Info`, `Warning`, or `Error` |
-  | `field[T: Encode]` | `fn(String, T) -> Field` |
+  | `field[T: Debug]` | `fn(String, T) -> Field` |
   | `name`, `value` | `fn(Field) -> String`, `fn(Field) -> Json` |
   | `with_fields[T, E]` | `fn(Array[Field], fn() -> T does (Log, E)) -> T does (Log, E)` |
   | `to_standard_error[T, E]` | `fn(Level, Shape, fn() -> T does (Log, E)) -> T does (StandardError, Clock, E)` |
   | `collected[T, E]` | For tests: `fn(fn() -> T does (Log, E)) -> (T, Array[Entry]) does E` |
   | `request[X: Display, E]` | `fn(Request, fn() -> Response does (Fail[X], Log, E)) -> Response does (Log, Clock, E)` |
 
-  - **Fields** become JSON (`[TYP-26]`) only when the handler looks at them, so an entry that is left out costs no more than its message and its array of fields. `with_fields` puts its fields in front of those of each entry of its body, also in tasks that the body starts.
+  - **Values:** A field takes every value whose type has `Debug`, and what `Debug` hides, the log does not have either. Its JSON is that of `[TYP-26]`, with these differences, because people search a log and no program reads the values back:
+    - An `i64` or `u64` between -10^15 and 10^15 is a number, and a longer one is the text of its digits, so that no digit is lost.
+    - A `Map` is always an object. A key that is not a text has its `Debug` text as the name.
+    - `Some(x)` is `x`, and `{"some": null}` if `x` is `null`.
+    - If a variant has a field `type`, its fields are in an object `values`, because `type` is the name of the variant.
+    - A type whose `Debug` is written by hand is the text of it, unless it has `debug_parts` too (`[TYP-50]`).
+  - **Fields** become JSON only when the handler looks at them, so an entry that is left out costs no more than its message and its array of fields. `with_fields` puts its fields in front of those of each entry of its body, also in tasks that the body starts.
   - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. `Readable` is the time, the level, the message, and the fields as `name=value`; a name or a value that is not a text of plain characters, and a message with a character that changes the terminal, is written as JSON, in which each such character is a code such as `\u009b`. The characters that change the terminal are U+0000 to U+001F, U+007F to U+009F, the ends of lines U+2028 and U+2029, and those that turn the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
   - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, `print(text) -> Unit`, which writes text without a line end at once, as for a number that goes up in one place, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal, and the text of `print` is written with the next line end, or when the program ends. A test reads both outputs with `console.collected` (`[PRG-11]`).
-  - **Secrets:** `Secret[T]` of `std/secret` hides a value: `Secret.new(value)` makes one, and `secret.reveal()` gives the value. It has no `Encode` and no `Display`, so a program that puts one into a field, a text, or a record with `deriving (Encode)` does not compile. Its `Debug` is `***`, and it has `Decode` if `T` has. If its value cannot be read, the failure names the place of the secret, and nothing of what stood there.
+  - **Secrets:** `Secret[T]` of `std/secret` hides a value: `Secret.new(value)` makes one, and `secret.reveal()` gives the value. Its `Debug` is `***`, so a record that holds one can be logged, and the log has `"password":"***"`. It has no `Encode` and no `Display`, so a program that puts one into a text, or into JSON for a file or another program, does not compile: `***` in place of the password would lose it. It has `Decode` if `T` has. If its value cannot be read, the failure names the place of the secret, and nothing of what stood there.
   - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed_nanos` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
 - **[PRG-34]** **Measurements:** `std/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `page()`:
   ```ml

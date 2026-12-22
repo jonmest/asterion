@@ -16,10 +16,7 @@ use crate::modules::names::{Constructor, Names};
 
 /// What the code uses of `std/json`, or of `std/dynamo`.
 pub(super) struct Json {
-    /// The type `Json`, or `Attribute`.
-    ty: ItemId,
-    /// The function that makes the value of a record. Without one, it is the variant `Object`.
-    object: Option<ItemId>,
+    pub(super) tree: Tree,
     decode_field: ItemId,
     /// What tells every mistake of a record at once. `std/dynamo` tells only the first.
     each: Option<Each>,
@@ -31,6 +28,21 @@ pub(super) struct Json {
     decode_value: ItemId,
     unknown_variant: ItemId,
     checked: ItemId,
+}
+
+/// What the code that writes a value uses.
+pub(super) struct Tree {
+    /// The type `Json`, or `Attribute`, or `DebugParts` of `std/debug`, which has the same variants.
+    ty: ItemId,
+    /// The function that makes the value of a record. Without one, it is the variant `Object`.
+    object: Option<ItemId>,
+}
+
+impl Tree {
+    /// A type with the variants of `Json`.
+    pub(super) fn of(ty: ItemId) -> Self {
+        Self { ty, object: None }
+    }
 }
 
 /// The functions of `std/json` that read the fields of a record one by one, and fail after all of
@@ -49,14 +61,16 @@ impl Json {
     pub(super) fn find(names: &Names<'_>, of: Derivable) -> Option<Self> {
         let module = of.module()?;
         let find = |name| signature::in_library(names, module, name);
-        let (ty, object) = if module == DYNAMO {
-            (find("Attribute")?, Some(find("object")?))
+        let tree = if module == DYNAMO {
+            Tree {
+                ty: find("Attribute")?,
+                object: Some(find("object")?),
+            }
         } else {
-            (find("Json")?, None)
+            Tree::of(find("Json")?)
         };
         Some(Self {
-            ty,
-            object,
+            tree,
             decode_field: find("decode_field")?,
             each: find("try_field")
                 .zip(find("mistake"))
@@ -94,7 +108,7 @@ impl Writer<'_> {
     }
 
     /// The JSON of a value: `Object([("id", Encode.encode(self.id))])`
-    pub(super) fn encoded(&mut self, definition: &Definition, of: LocalId, json: &Json) -> ExprId {
+    pub(super) fn encoded(&mut self, definition: &Definition, of: LocalId, json: &Tree) -> ExprId {
         if let Some(all) = definition.choices() {
             let name = self.name_of_choice(all, of);
             return self.json(json, "Text", name);
@@ -121,8 +135,9 @@ impl Writer<'_> {
         }
     }
 
-    /// `{"type": "Placed", "id": 1}` or `{"type": "Paid", "values": [1, 2]}`
-    fn encoded_variant(&mut self, parts: &Parts, values: &[ExprId], json: &Json) -> ExprId {
+    /// `{"type": "Placed", "id": 1}` or `{"type": "Paid", "values": [1, 2]}`. If a field has the name
+    /// `type`, which only `Debug` allows, the fields are an object in `values` (PRG-33).
+    fn encoded_variant(&mut self, parts: &Parts, values: &[ExprId], json: &Tree) -> ExprId {
         let name = self.string(&self.symbols.text(parts.variant));
         let name = self.json(json, "Text", name);
         let mut entries = vec![self.entry("type", name)];
@@ -131,9 +146,17 @@ impl Writer<'_> {
             .map(|(value, node)| self.call(&[*value], *node))
             .collect();
         if let Some(labels) = &parts.labels {
+            let labels = labels.iter().map(|label| self.symbols.text(*label));
+            let labels: Vec<_> = labels.collect();
+            let mut fields = Vec::new();
             for (label, value) in labels.iter().zip(encoded) {
-                entries.push(self.entry(&self.symbols.text(*label), value));
+                fields.push(self.entry(label, value));
             }
+            if labels.iter().any(|label| label == "type") {
+                let inside = self.object(fields, json);
+                fields = vec![self.entry("values", inside)];
+            }
+            entries.extend(fields);
         } else if !encoded.is_empty() {
             let values = self.array(encoded);
             let values = self.json(json, "List", values);
@@ -342,7 +365,7 @@ impl Writer<'_> {
     }
 
     /// `Json.Text(value)`, or another variant of `Json`.
-    fn json(&mut self, json: &Json, variant: &str, value: ExprId) -> ExprId {
+    fn json(&mut self, json: &Tree, variant: &str, value: ExprId) -> ExprId {
         let constructor = Constructor::Variant {
             of: json.ty,
             name: self.symbols.intern(variant),
@@ -352,7 +375,7 @@ impl Writer<'_> {
     }
 
     /// `Json.Object([...])`, or `dynamo.object([...])`
-    fn object(&mut self, entries: Vec<ExprId>, json: &Json) -> ExprId {
+    fn object(&mut self, entries: Vec<ExprId>, json: &Tree) -> ExprId {
         let entries = self.array(entries);
         match json.object {
             Some(object) => self.call_function(object, &[entries]),

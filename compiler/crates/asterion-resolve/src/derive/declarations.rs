@@ -99,7 +99,7 @@ fn implementation(
     let has_only_names = matches!(item, Item::TypeDecl(item) if form::has_only_names(item));
     let fitting = |function: &&DerivedFunction| match function {
         DerivedFunction::IsText => has_only_names,
-        DerivedFunction::Main | DerivedFunction::Shape => true,
+        DerivedFunction::Main | DerivedFunction::Shape | DerivedFunction::Parts => true,
     };
     let functions = written.iter().filter(fitting).filter_map(|function| {
         let text = function.name(derivation.of?);

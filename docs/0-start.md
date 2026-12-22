@@ -394,7 +394,6 @@ test "a name that was signed is in the book" {
 ```text
 $ asterion dev
 wrote ./guests_page/dist/main.js
-wrote ./guests_service/dist/guests_service
 the service listens at 127.0.0.1:36291
 serving http://127.0.0.1:8080/
 ```

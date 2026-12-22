@@ -56,6 +56,8 @@ pub(crate) enum DerivedFunction {
     Shape,
     /// `is_text` of `Encode`, only for a sum type whose variants all hold nothing (TYP-26).
     IsText,
+    /// `debug_parts` of `Debug`: the value as data (TYP-50).
+    Parts,
 }
 
 impl DerivedFunction {
@@ -64,12 +66,16 @@ impl DerivedFunction {
             Self::Main => of.function(),
             Self::Shape => "shape",
             Self::IsText => "is_text",
+            Self::Parts => "debug_parts",
         }
     }
 }
 
 /// The module with `Json` and the traits for it.
 pub(crate) const JSON: &str = "std/json";
+
+/// The module with the data that `Debug` makes of a value.
+pub(crate) const DEBUG: &str = "std/debug";
 
 /// The module with the rows of a database and the trait for them.
 pub(crate) const DATABASE: &str = "std/database";
@@ -152,9 +158,9 @@ impl Derivable {
         match self {
             Self::Decode => &[DerivedFunction::Main, DerivedFunction::Shape],
             Self::Encode => &[DerivedFunction::Main, DerivedFunction::IsText],
+            Self::Debug => &[DerivedFunction::Main, DerivedFunction::Parts],
             Self::Eq
             | Self::Ord
-            | Self::Debug
             | Self::Display
             | Self::FromRow
             | Self::FromColumn
@@ -296,6 +302,7 @@ pub(crate) fn signature(
             DerivedFunction::Main => lowering.derived_function(written, place),
             DerivedFunction::Shape => lowering.shape_function(place),
             DerivedFunction::IsText => lowering.is_text_function(place),
+            DerivedFunction::Parts => lowering.parts_function(place),
         })
     } else {
         SignatureKind::Impl(Implementation {

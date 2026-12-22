@@ -3,6 +3,7 @@
 
 /// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
 /// so it is the way to compare what someone sent with a secret.
+/// also: constant_time_eq, timing_safe_equal
 pub fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool {
   // The bits that are different, without a branch that depends on them.
   let mut different: u8 = 0
@@ -13,6 +14,7 @@ pub fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool {
 }
 
 /// Bytes as hexadecimal digits in small letters, two for each.
+/// also: to_hex, encode_hex
 pub fn hex(bytes: local Array[u8]) -> String {
   let digits = "0123456789abcdef".chars()
   let mut text: Array[Char] = []
@@ -25,6 +27,7 @@ pub fn hex(bytes: local Array[u8]) -> String {
 
 /// The bytes that the hexadecimal digits of `text` stand for, in small or capital letters, or
 /// `None` if it is not that.
+/// also: decode_hex
 pub fn from_hex(text: local String) -> Option[Array[u8]] {
   let digits = text.to_bytes()
   if digits.len() % 2 != 0 { return None }
@@ -47,6 +50,7 @@ pub fn from_hex(text: local String) -> Option[Array[u8]] {
 
 /// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
 /// missing.
+/// also: to_base64, encode_base64
 pub fn base64(bytes: local Array[u8]) -> String {
   let text = letters(bytes, "+/")
   match bytes.len() % 3 {
@@ -61,6 +65,7 @@ pub fn base64_url(bytes: local Array[u8]) -> String { letters(bytes, "-_") }
 
 /// The bytes that `text` in base64 stands for, or `None` if it is not that. The `=` at the end can
 /// be missing.
+/// also: decode_base64
 pub fn from_base64(text: local String) -> Option[Array[u8]] {
   let filled = text.byte_len() % 4 == 0
   let short = match (filled, text.strip_suffix("==")) {

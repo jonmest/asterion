@@ -22,8 +22,29 @@ error[MOD-24]: there is no name called `pric` here
 
 For a check of every change on a server, `ast check --deny-warnings` also fails if there is a warning, and `--json` writes each problem as a line of JSON.
 
-## Do It Again After Each Change
-`--watch` goes on after `ast check`, `ast run`, and `ast test`, and does the same again when you save a file:
+## Work on a Running Program
+`ast dev` runs a program and starts it again when you save a file. What the program gets comes after `--`:
+
+```text
+$ ast dev shop -- --port 8082
+built in 0.31 s
+shop is at http://127.0.0.1:8082
+GET /cart 200
+
+changed: shop/src/cart.ast
+built in 0.12 s, started again
+shop is at http://127.0.0.1:8082
+```
+
+- The old program answers until the new one is ready. It then ends as with Ctrl-C, so its `defer` expressions run, and the new one can use the same port. The time without an answer is a few hundredths of a second.
+- A mistake shows its messages, and the old program goes on. A program that ends or fails is started again by the next change.
+- If you only format a file or change a comment, and no line moves, it is the same program and goes on.
+- You can type into the program, and Ctrl-C ends it and `ast dev`. Ctrl-\ shows what a service is waiting for.
+
+For a page, `ast dev` shows its address and loads it again in the browser. In the folder of a page and its service (`ast new --app`), it does both.
+
+## Check and Test Again After Each Change
+`ast check` and `ast test` answer a question and end. With `--watch`, they do it again when you save a file:
 
 ```text
 $ ast test shop --watch
@@ -34,7 +55,7 @@ ok cart: a total
 waiting for a change, until Ctrl-C
 ```
 
-A service that runs is asked to stop first, as with Ctrl-C, and then starts again. Of the tests, only those run whose code, or code that they call, is different, and those that did not pass. A page has `ast dev` instead, which also loads it again in the browser.
+Only the tests run whose code, or code that they call, is different, and those that did not pass.
 
 ## Read the Documentation
 `ast doc` knows the standard library, the package in the current folder, and what it uses:
@@ -55,6 +76,8 @@ order.
     let (small, large) = [1, 9, 2].partition(fn(number) number < 5)
     assert(small == [1, 2])
     assert(large == [9])
+
+Also known as `split_by`.
 ```
 
 | You write | You get |
@@ -63,6 +86,7 @@ order.
 | `ast doc std/http`, `ast doc http` | A module, with everything in it |
 | `ast doc list.map`, `ast doc Files.read` | A function, or an operation of an effect |
 | `ast doc map` | A list of everything that is called `map` |
+| `ast doc mkdir` | What does the same here under another name |
 | `ast doc split text` | Everything with these words in its name or its comment |
 | `ast doc --html` | A website with all of it in `dist/doc`, to open without a server |
 
@@ -81,6 +105,17 @@ pub fn total(prices: Array[i32]) -> i32 = prices.fold(0, fn(sum, price) sum + pr
 ```
 
 An example has its own imports, because a reader copies all of it. What cannot run in a test, such as a call over the network, goes into a function in the example: then it is only compiled.
+
+A line `/// also:` lists what people may call a function, a type, a variant, or an operation who know another language:
+
+<!-- from: compiler/crates/asterion-cli/tests/it/library/documents/right/amounts.ast -->
+```ml
+/// The amount without its first `count` cents.
+/// also: subtract, minus
+pub fn without(amount: i64, count: i64) -> i64 = amount - count
+```
+
+Nobody can call `subtract`, but the message about it then says that it is called `without` here, and `ast doc subtract` finds it.
 
 ## Try a Few Lines
 `ast run -` runs what you type or send to it. No `main` and no effects have to be written:

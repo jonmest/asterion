@@ -4,12 +4,12 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use asterion_compile::{Library, PackageTarget, Program};
+use asterion_compile::{PackageTarget, Program};
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build::foreign::{self, Wanted};
 use crate::changes;
-use crate::program::{self, Code};
+use crate::program::{self, Code, Session};
 use crate::run::{self, Replace};
 use crate::text;
 use crate::tools::watch;
@@ -144,7 +144,7 @@ pub(crate) fn with_arguments(command: Command) -> Command {
 /// Runs the chosen tests of the program at `path`. They print their results themselves.
 pub(crate) fn run(
     path: &Path,
-    library: &Library,
+    library: &Session,
     chosen: Chosen<'_>,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {

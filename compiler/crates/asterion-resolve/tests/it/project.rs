@@ -109,6 +109,7 @@ impl Project {
             symbols: &self.symbols,
             modules: &self.modules,
             trees: &find,
+            mentions: &|_, _| true,
         };
         let mut found = vec![asterion_resolve::import_cycles(&program)];
         for file in files {

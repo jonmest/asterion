@@ -4,7 +4,9 @@ use asterion_diag::{Location, Report};
 use asterion_span::FileId;
 use asterion_spec::{OnlyOn, SpecRule};
 
+use crate::modules::item_tree::{Foreign, Item, ItemKind};
 use crate::modules::layers;
+use crate::modules::names::Program;
 use crate::modules::packages::{Modules, PackageId};
 
 /// What a package can be compiled for (PKG-03).
@@ -85,6 +87,16 @@ pub struct TargetDenial {
     is_named: bool,
     /// The path of the module that uses it.
     module: String,
+    /// The package that has it, if that is another one of the program.
+    other: Option<OtherPackage>,
+}
+
+/// A package that works on fewer targets than the module that imports from it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OtherPackage {
+    name: String,
+    /// The modules that only the browser can have, if the one that is imported is none of them.
+    for_browser: Option<Vec<String>>,
 }
 
 impl TargetDenial {
@@ -105,6 +117,12 @@ impl TargetDenial {
         let [only] = self.has.as_slice() else {
             return report;
         };
+        if let Some(other) = &self.other {
+            return match other.advice() {
+                Some(advice) if *only == PackageTarget::Browser => report.note(advice),
+                Some(_) | None => report,
+            };
+        }
         let target = only.name();
         if !self.is_named {
             return report.note(match only {
@@ -130,6 +148,81 @@ impl TargetDenial {
             self.module
         ))
     }
+}
+
+impl OtherPackage {
+    /// The lines that let programs of every target import the module.
+    fn advice(&self) -> Option<String> {
+        let modules = self.for_browser.as_ref()?;
+        let name = &self.name;
+        let shown: Vec<_> = modules.iter().map(|module| format!("`{module}`")).collect();
+        let why = match &shown[..] {
+            [] => format!("nothing in `{name}` needs the browser"),
+            [only] => format!("only {only} of `{name}` needs the browser"),
+            all => format!("only {} of `{name}` need the browser", all.join(", ")),
+        };
+        let mut lines = "`targets = [\"native\", \"browser\"]`".to_owned();
+        if !modules.is_empty() {
+            let quoted: Vec<_> = modules
+                .iter()
+                .map(|module| format!("\"{module}\""))
+                .collect();
+            lines = format!("{lines} and `browser_modules = [{}]`", quoted.join(", "));
+        }
+        Some(format!(
+            "{why}: write {lines} under `[package]` in the `asterion.toml` of `{name}`"
+        ))
+    }
+}
+
+/// Why the module in the file `from` cannot import `path`, the module in `file`, and what to write
+/// if that module only is in a package that is for something else.
+pub(crate) fn import_without_target(
+    program: Program<'_>,
+    from: FileId,
+    path: &str,
+    file: FileId,
+) -> Option<TargetDenial> {
+    let modules = program.modules;
+    let mut denial = modules.import_without_target(from, path, file)?;
+    let package = modules.package_of(file);
+    if modules.is_in_library(file) || package == modules.package_of(from) {
+        return Some(denial);
+    }
+    let mut for_browser: Vec<FileId> = Vec::new();
+    // A module that imports one of them is one as well, so this goes on until none is added.
+    loop {
+        let files = modules.files_of(package);
+        let more = files.filter(|(_, file)| !for_browser.contains(file));
+        let more: Vec<_> = more
+            .filter(|(_, file)| needs_browser(program, *file, &for_browser))
+            .map(|(_, file)| file)
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        for_browser.extend(more);
+    }
+    let names = modules.files_of(package);
+    let names = names.filter(|(_, file)| for_browser.contains(file));
+    denial.other = Some(OtherPackage {
+        name: modules.names.get(&package).cloned().unwrap_or_default(),
+        for_browser: (!for_browser.contains(&file)).then(|| names.map(|(name, _)| name).collect()),
+    });
+    Some(denial)
+}
+
+/// Whether a module uses something that only the browser has, or one of the modules `known`.
+fn needs_browser(program: Program<'_>, file: FileId, known: &[FileId]) -> bool {
+    let tree = (program.trees)(file);
+    let is_javascript =
+        |item: &Item| matches!(item.kind, ItemKind::ExternFunction(Foreign::JavaScript(_)));
+    tree.items.iter().any(is_javascript)
+        || tree.imports.iter().any(|import| {
+            let target = program.modules.find_from(file, &import.path);
+            only_on(&import.path, None) == [PackageTarget::Browser]
+                || target.is_some_and(|target| known.contains(&target))
+        })
 }
 
 impl Modules {
@@ -192,6 +285,7 @@ impl Modules {
             needed,
             is_named: self.names.contains_key(&self.package_of(from)),
             module: self.module_path(from).unwrap_or_default().to_owned(),
+            other: None,
         })
     }
 

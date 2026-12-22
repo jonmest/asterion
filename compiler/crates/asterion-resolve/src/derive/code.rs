@@ -44,7 +44,7 @@ pub(crate) fn body(
     let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));
     let symbols = lowering.names.program.symbols;
     let of = derivation.of?;
-    let mut writer = Writer::new(&lowering.names, derivation.ty, of, node)?;
+    let mut writer = Writer::new(&lowering.names, derivation, of, node)?;
     if derivation.function == DerivedFunction::Shape {
         let value = writer.shape(&definition, &lowering)?;
         return Some(writer.finish(lowering, Vec::new(), value));
@@ -60,10 +60,12 @@ pub(crate) fn body(
         (Derivable::Eq | Derivable::Ord, [left, right]) => {
             writer.comparison(&definition, [*left, *right])
         }
-        (Derivable::Debug | Derivable::Display, [value]) => writer.text(&definition, *value),
+        (Derivable::Debug | Derivable::Display, [value]) => {
+            writer.text_or_parts(&definition, *value, &lowering.names)?
+        }
         (Derivable::Encode | Derivable::ToAttribute, [value]) => {
             let json = Json::find(&lowering.names, of)?;
-            writer.encoded(&definition, *value, &json)
+            writer.encoded(&definition, *value, &json.tree)
         }
         (Derivable::Decode | Derivable::FromAttribute, [value]) => {
             let json = Json::find(&lowering.names, of)?;
@@ -179,6 +181,8 @@ pub(super) struct Writer<'symbols> {
     /// The type with `deriving`.
     pub(super) ty: ItemId,
     pub(super) of: Derivable,
+    /// The function that is written, which calls the same one for each part.
+    pub(super) function: DerivedFunction,
     /// The trait.
     pub(super) item: ItemId,
     pub(super) ordering: ItemId,
@@ -191,11 +195,17 @@ pub(super) struct Writer<'symbols> {
 
 impl<'symbols> Writer<'symbols> {
     /// A writer that has written nothing yet, or `None` if the library lacks what it needs.
-    fn new(names: &Names<'symbols>, ty: ItemId, of: Derivable, node: NodeId) -> Option<Self> {
+    fn new(
+        names: &Names<'symbols>,
+        derivation: &Derivation,
+        of: Derivable,
+        node: NodeId,
+    ) -> Option<Self> {
         Some(Self {
             symbols: names.program.symbols,
-            ty,
+            ty: derivation.ty,
             of,
+            function: derivation.function,
             item: signature::home(names, of)?,
             ordering: signature::in_prelude(names, "Ordering")?,
             node,
@@ -263,7 +273,7 @@ impl Writer<'_> {
     pub(super) fn call(&mut self, values: &[ExprId], node: NodeId) -> ExprId {
         let function = Expr::FunctionOf {
             of: FunctionOwner::Trait(self.item),
-            name: self.symbols.intern(self.of.function()),
+            name: self.symbols.intern(self.function.name(self.of)),
         };
         let function = self.add(function, node);
         let arguments = values.iter().map(|value| Argument {

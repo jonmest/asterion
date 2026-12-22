@@ -212,6 +212,7 @@ impl Display for HttpError {
 }
 
 /// Requests to web servers. Its operations wait, so other tasks can run meanwhile.
+/// also: HttpClient, Fetch
 pub effect Http {
   /// Sends a request and waits for the status and headers of the answer.
   fn open(request: Request) -> Stream does Fail[HttpError]
@@ -680,6 +681,7 @@ fn collected[E](
 }
 
 /// Sends a `Get` request to `url` and reads its whole answer.
+/// also: fetch
 pub fn get(url: String) -> Response does Http, Fail[HttpError] { send(request(Get, url)) }
 
 /// Sends a `Post` request to `url` with `text` as UTF-8 and reads its whole answer.
@@ -691,6 +693,7 @@ pub fn post(url: String, text: local String) -> Response does Http, Fail[HttpErr
 pub fn is_ok(response: local Response) -> Bool { response.status >= 200 && response.status <= 299 }
 
 /// The value of the first header of `message` with `name`, without regard to case.
+/// also: get_header
 pub fn header[T: HasHeaders](message: T, name: local String) -> Option[String] {
   let wanted = name.to_lower()
   match message.header_list().find(fn(entry) entry.name.to_lower() == wanted) {

@@ -3,12 +3,12 @@
 use std::io::{self, Write};
 use std::path::Path;
 
-use asterion_compile::{Excerpt, Library, Origin, PackageTarget, Source};
+use asterion_compile::{Excerpt, Origin, PackageTarget, Source};
 
 use crate::packages::lock::Mode;
 use crate::packages::manifest;
 use crate::program::sources::{self, Files};
-use crate::program::{self, Compiled, Request, Target, Trust};
+use crate::program::{self, Compiled, Request, Session, Target, Trust};
 use crate::{disk, text};
 
 /// What `asterion run` is given instead of a path.
@@ -19,7 +19,7 @@ pub(crate) const INPUT: &str = "-";
 pub(crate) fn compile_to_run(
     path: &Path,
     target: PackageTarget,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
     if path != Path::new(INPUT) {

@@ -476,6 +476,7 @@ pub fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError] {
 }
 
 /// Reads records of `T` from a text.
+/// also: read_records, decode
 pub fn parse_records[T: FromCsv](text: String, options: Options) -> Array[T] does Fail[CsvError] {
   let rows = parse(text, options)
   rows.map(fn(row) T.from_csv(row))
@@ -514,6 +515,7 @@ pub fn write_row(values: Array[String], options: Options) -> String {
 }
 
 /// Rows as CSV text, each on a line with `\r\n` at its end.
+/// also: stringify, to_text
 pub fn write(rows: Array[Array[String]], options: Options) -> String {
   let mut lines: Array[String] = []
   for values in rows {

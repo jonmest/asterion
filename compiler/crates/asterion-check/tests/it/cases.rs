@@ -745,15 +745,14 @@ fn a_missing_method_suggests_related_names() {
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(
-        problems[0]
-            .contains("the functions of `String` that count are `byte_len()` and `char_count()`"),
+        problems[0].contains("`len` is called `byte_len` or `char_count` here"),
         "{}",
         problems[0]
     );
     let program = "fn f(items: List[i32]) -> usize { items.size() }";
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
-    assert!(problems[0].contains("`len()`"), "{}", problems[0]);
+    assert!(problems[0].contains("`value.len()`"), "{}", problems[0]);
     let program = "fn f(text: String) -> u8 { text.byte_lne() }";
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
@@ -769,15 +768,15 @@ fn a_missing_method_suggests_related_names() {
 fn a_missing_function_that_other_languages_have_says_what_to_write() {
     let cases = [
         ("Array.filled(5, 0)", "`Array.repeat(item, count)`"),
-        ("[1, 2].unique()", "`items.distinct()`"),
-        ("[1, 2].chunked(2)", "`items.chunks(size)`"),
-        ("(0..5).rev()", "`(0..10).reverse()`"),
+        ("[1, 2].unique()", "`value.distinct()`"),
+        ("[1, 2].chunked(2)", "`value.chunks(size)`"),
+        ("(0..5).rev()", "`value.reverse()`"),
         ("(0..5).len()", "write `(0..10).to_array()` first"),
         ("2.5.to_fixed(2)", "`value.with_places(2)`"),
         ("i32.MAX", "`i32.largest()`"),
         ("i32.MIN", "`i32.smallest()`"),
         ("f64.PI", "`f64.pi()`"),
-        ("\"a  b\".split_whitespace()", "`text.words()`"),
+        ("\"a  b\".split_whitespace()", "`value.words()`"),
     ];
     for (call, note) in cases {
         let program = format!("fn f() -> Unit {{ let _ = {call} }}");

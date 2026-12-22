@@ -70,6 +70,7 @@ impl<'program, 'body> Code<'program, 'body> {
             unifier: Unifier::with(types),
             diagnostics: Diagnostics::default(),
             error: None,
+            failed: None,
             found: Found::default(),
             results: Vec::new(),
             scopes: Vec::new(),
@@ -194,6 +195,12 @@ impl Checker<'_, '_> {
             return self
                 .unifier
                 .variable(VariableKind::Any, Origin::Element, node);
+        }
+        // It would have been known if everything had been found.
+        if let Some(error) = self.failed {
+            let poison = self.poison(error);
+            let _is_possible = self.unifier.unify(ty, poison);
+            return poison;
         }
         let report = if let Some(report) = self.unknown_parameter(rule, node, ty, need) {
             report

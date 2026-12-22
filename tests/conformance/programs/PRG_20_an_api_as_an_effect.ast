@@ -27,7 +27,7 @@ type NotesCall =
   | Count
   deriving (Eq, Debug, Codec)
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 /// Turns each operation into a call, which `send` delivers.
 fn through[T, E](

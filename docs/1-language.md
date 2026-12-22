@@ -77,6 +77,9 @@ The block is still a function: its last line is its value, and `return` cannot l
 
 At the top of a file, `let` makes a value for the whole file. Its type is written, except for a plain number or text. It cannot do anything outside of the program:
 
+<!-- with
+test "three more have room" { assert(has_room(3)) }
+-->
 ```ml
 let most: usize = 10
 let names: Array[String] = ["Ada", "Ben"]
@@ -702,7 +705,7 @@ error: shop.toml: prot: there is no setting `prot`: did you mean `port`?
 settings: `token` is missing: set `SHOP_TOKEN` or give `--token`
 ```
 
-A `Secret` cannot be written into a text, a log, or JSON. `config.token.reveal()` gives the value where it is needed.
+A `Secret` cannot be written into a text or into JSON, and a log shows `***` in its place. `config.token.reveal()` gives the value where it is needed.
 
 ### Dates and Time Zones
 A `Duration` is a length of time, a `Time` a moment, and a `Date` a day in a calendar:
@@ -998,7 +1001,7 @@ asterion run examples/notes_api -- /tmp/notes examples/notes_components
 open http://127.0.0.1:8082/
 ```
 
-The first folder keeps the notes and the second is the page. `NOTES_ADDRESS` changes the address. `?design=compact` shows the page in the other design.
+With `asterion dev` instead of `asterion run`, the service starts again when you change it. The first folder keeps the notes and the second is the page. `NOTES_ADDRESS` changes the address. `?design=compact` shows the page in the other design.
 
 `list` and `stats` only read, so the shared package names them after `Remote`: `} deriving (Remote(list, stats))`. A page sends them with `GET`, with each argument as JSON in the query, so they can be linked and sent again, and the service refuses `GET` for every other operation, so neither a link nor a browser that loads a page ahead ever changes a note. The same calls with `curl`, as a program that is not a page would write them, with what the service answered:
 

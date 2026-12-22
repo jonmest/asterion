@@ -365,13 +365,9 @@ impl<'program> Context<'program> {
 
     /// The declaration of a standard effect, if its module is loaded.
     fn effect_item(&self, effect: &SystemEffect) -> Option<ItemId> {
-        let Program {
-            symbols,
-            modules,
-            trees,
-        } = self.program();
-        let file = modules.find(effect.module)?;
-        let item = trees(file).named(symbols.intern(effect.name))?;
+        let program = self.program();
+        let file = program.modules.find(effect.module)?;
+        let item = (program.trees)(file).named(program.symbols.intern(effect.name))?;
         matches!(item.kind, ItemKind::Effect(_)).then_some(item.id)
     }
 

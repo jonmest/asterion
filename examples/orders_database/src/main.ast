@@ -213,7 +213,7 @@ test "nobody places an order without signing in" {
 }
 
 test "the log says who placed which order, and nothing about one that is refused" {
-  let fields = [log.field("order", "7"), log.field("customer", "Ada")]
+  let fields = [log.field("order", 7), log.field("customer", "Ada")]
   assert(ordered(some_tea(2)).1 == [Entry { level: Info, message: "order placed", fields }])
   assert(ordered(some_tea(11)).1 == [])
 }

@@ -31,6 +31,7 @@ use crate::changes::{commands, proto};
 use crate::packages::new::{self, Kind};
 use crate::packages::search::targets::Purpose;
 use crate::packages::{editor, workspace};
+use crate::program::Session;
 use crate::run::Replace;
 use crate::test::Chosen;
 use crate::text::Shown;
@@ -47,7 +48,7 @@ fn main() -> ExitCode {
 
 /// Runs the command that the arguments name. The error of a disk stops it.
 fn run() -> io::Result<ExitCode> {
-    let matches = command_line::command().get_matches();
+    let matches = command_line::matches(disk::arguments().collect());
     let (out, err) = (&mut text::output(), &mut text::errors());
     if let Some(watching) = Watching::asked(&matches) {
         return watching.run(err);
@@ -140,7 +141,7 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
             build::image::build(path, machine, std, err)
         }),
         Ok(Some(app)) => {
-            build::image::build_app(&app, machine, &Library::for_few(), &mut text::errors())
+            build::image::build_app(&app, machine, &Session::new(), &mut text::errors())
         }
         Err(error) => {
             writeln!(text::errors(), "{error}")?;
@@ -151,9 +152,13 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
 
 /// Runs `asterion run`, on the target that the arguments choose.
 fn run_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let passed = arguments.get_many::<String>("arguments");
-    let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
+    let passed = command_line::passed(arguments);
     let (path, err) = (command_line::program_path(arguments), &mut text::errors());
+    if arguments.get_flag("watch") {
+        let message = "`asterion dev` runs a program, and starts it again after each change";
+        writeln!(err, "error: `asterion run` has no `--watch`: {message}")?;
+        return Ok(ExitCode::from(2));
+    }
     // Lines from the standard input run as the package here would.
     let package = if path == Path::new(program::INPUT) {
         Path::new(".")
@@ -203,11 +208,12 @@ fn api(arguments: &ArgMatches) -> io::Result<ExitCode> {
     }
 }
 
-/// Runs `asterion dev` (PKG-22).
+/// Runs `asterion dev` (CMD-08, PKG-22).
 fn dev(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let options = build::dev::Options {
         port: arguments.get_one::<u16>("port").copied(),
         api: arguments.get_one::<String>("api").map(String::as_str),
+        arguments: command_line::passed(arguments),
     };
     let (out, err) = (&mut text::output(), &mut text::errors());
     build::dev::run(command_line::program_path(arguments), &options, out, err)
@@ -242,7 +248,7 @@ fn each(
     heading: Heading,
     mut run: impl FnMut(
         &Path,
-        &Library,
+        &Session,
         Replace,
         &mut Shown<StderrLock<'static>>,
     ) -> io::Result<ExitCode>,
@@ -257,7 +263,7 @@ fn each(
     };
     let is_workspace = programs.first().is_some_and(|program| program != path);
     // The programs of a workspace share the standard library.
-    let library = Library::for_few();
+    let library = Session::new();
     let mut all = ExitCode::SUCCESS;
     for (index, program) in programs.iter().enumerate() {
         let replace = if index + 1 == programs.len() && all == ExitCode::SUCCESS {

@@ -251,6 +251,7 @@ programs/PRG_24_stream_ends_in_the_middle_of_an_event.ast
 programs/PRG_24_values_over_time.ast
 programs/PRG_33_log.ast
 programs/PRG_33_text_from_outside.ast
+programs/PRG_33_values_in_a_log.ast
 programs/PRG_34_metrics.ast
 programs/PRG_35_traces.ast
 programs/PRG_36_bytes_as_text.ast

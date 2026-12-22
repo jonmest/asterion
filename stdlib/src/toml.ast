@@ -18,6 +18,7 @@ type Node =
 /// Reads TOML text into a `Json` value. A table becomes an object, an array of tables a list, and
 /// an integer that does not fit an `f64` exactly a text of its digits. A failure names the line
 /// and column.
+/// also: loads
 pub fn parse(text: local String) -> Json does Fail[DecodeError] {
   let normalized = text.replace("\r\n", "\n")
   let characters = normalized.chars()
@@ -40,11 +41,13 @@ fn check_controls(characters: local Array[Char]) -> Unit does Fail[DecodeError] 
 }
 
 /// Reads a value of a type from TOML text through `Decode`.
+/// also: deserialize, unmarshal
 pub fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
   T.decode(parse(text))
 }
 
 /// Writes a JSON value as TOML text. The value at the top has to be an object.
+/// also: dumps, stringify
 pub fn to_text(json: local Json) -> String {
   match json {
     Object(_) => {
@@ -56,6 +59,7 @@ pub fn to_text(json: local Json) -> String {
 }
 
 /// Writes a value of a type as TOML text through `Encode`.
+/// also: serialize, marshal
 pub fn encode_text[T: Encode](value: T) -> String { to_text(value.encode()) }
 
 fn kind_of(json: local Json) -> String {

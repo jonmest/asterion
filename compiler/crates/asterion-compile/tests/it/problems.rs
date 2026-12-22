@@ -1,5 +1,6 @@
 //! Programs that cannot be compiled.
 
+use asterion_compile::{Origin, Package, Source};
 use insta::assert_snapshot;
 
 use crate::program;
@@ -176,13 +177,9 @@ fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
 
 // [PRG-33]
 #[test]
-fn a_secret_in_a_log_a_text_or_json_does_not_compile() {
-    let imports = "import std/log with Log\nimport std/secret with Secret\n";
+fn a_secret_in_a_text_or_json_does_not_compile() {
+    let imports = "import std/secret with Secret\n";
     for (code, message) in [
-        (
-            "fn f(key: Secret[String]) -> Unit does Log { log.info(\"a\", [log.field(\"k\", key)]) }",
-            "`Secret[String]` does not implement `Encode`",
-        ),
         (
             "fn f(key: Secret[String]) -> String { \"${key}\" }",
             "`Secret[String]` does not implement `Display`",
@@ -196,6 +193,26 @@ fn a_secret_in_a_log_a_text_or_json_does_not_compile() {
         assert!(problems.contains(message), "{code}\n{problems}");
         assert!(problems.contains("secret.reveal()"), "{code}\n{problems}");
     }
+}
+
+// [PRG-33]
+#[test]
+fn a_type_without_debug_in_a_log_gets_told_what_to_write() {
+    let imports = "import std/log with Log\n";
+    let log = "fn f(a: A) -> Unit does Log { log.info(\"a\", [log.field(\"a\", a)]) }";
+    let compilation = program::compile(&format!("{imports}type A = {{ b: i32 }}\n{log}"));
+    let problems = program::problems(&compilation).join("\n");
+    assert!(
+        problems.contains("`A` does not implement `Debug`"),
+        "{problems}"
+    );
+    let labels: Vec<_> = compilation
+        .diagnostics
+        .iter()
+        .flat_map(|diagnostic| diagnostic.report().labels())
+        .map(|label| label.message.as_str())
+        .collect();
+    assert_eq!(labels, ["add `deriving (Debug)` to this type"]);
 }
 
 // [EFF-07]
@@ -792,6 +809,42 @@ fn what_follows_from_a_failed_import_is_not_reported() {
     assert_eq!(found, expected);
 }
 
+// [MOD-31], [EXP-29]
+#[test]
+fn a_function_in_front_of_a_text_names_its_import() {
+    let problems = problems_with_advice("fn f() -> i32 { sql\"select 1\" }\n");
+    let expected = "`sql` is in `std/database`: write `import std/database with sql`";
+    assert!(problems.contains(expected), "{problems}");
+}
+
+// [MOD-31]
+#[test]
+fn a_type_or_an_effect_that_failed_is_not_reported_where_it_is_missed() {
+    let code = "import std/missing with Clock, Decode, Problem, Route, open\n\
+                import std/database with Database\nimport std/json\n\
+                type Search = { search: Option[String] } deriving (Decode)\n\
+                type Mine = | NoItems | Other\ntype Yours = | NoItems | More\n\
+                effect Keep { fn all() -> Array[Problem] }\n\
+                pub fn service() -> Array[Route[(Database, Clock)]] { [] }\n\
+                fn read(text: String) -> Option[Search] { (try json.decode_text(text)).ok() }\n\
+                fn found(answer: Result[i32, Problem[Mine]]) -> i32 {\n\
+                  match answer { Ok(n) => n, Err(Refused(NoItems)) => 1, Err(_) => 2 }\n}\n\
+                fn waits(body: fn() -> i32 does Clock) -> i32 { body() }\n\
+                fn wrong() -> i32 does Keep {\n\
+                  let opened = open(NoItems, fn(request) request.name.trim())\n\
+                  let tried = try waits { 1 }\n\
+                  opened.len() + Keep.all().map(fn(one) one.size).sum()\n}\n";
+    let found = program::problems(&program::compile(code));
+    let errors: Vec<_> = found
+        .iter()
+        .filter(|problem| problem.contains(" error["))
+        .collect();
+    assert_eq!(
+        errors,
+        ["main.ast:1 error[MOD-08] there is no module `std/missing`"]
+    );
+}
+
 // [EXP-26]
 #[test]
 fn an_assignment_after_equals_says_to_use_a_block() {
@@ -876,17 +929,17 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
         ("print_line(len(items))", "`items.len()`"),
         ("print_line(parseInt(text))", "`i32.parse(text)`"),
         ("print_line(str(1))", "\"${value}\""),
-        ("items.append(3)", "`items = items.push(item)`"),
+        ("items.append(3)", "`value.push(item)`"),
         ("items.for_each(fn(n) print_line(n))", "`for item in items"),
-        ("print_line(items.reduce(fn(a, b) a + b))", "`items.fold("),
-        ("print_line(items.indexOf(2))", "`items.position("),
+        ("print_line(items.reduce(fn(a, b) a + b))", "`value.fold("),
+        ("print_line(items.indexOf(2))", "`value.position("),
         ("print_line(text.substring(0, 1))", "`text.skip(from)"),
         (
             "print_line(text.index_of(\"b\"))",
             "`text.split_once(part)`",
         ),
         ("print_line(text.to_i32())", "`i32.parse(text)`"),
-        ("print_line(text.toUpperCase())", "`text.to_upper()`"),
+        ("print_line(text.toUpperCase())", "`value.to_upper()`"),
         ("print_line(text[0])", "`text.chars()`"),
         ("print_line((1, 2)[0])", "`pair.0`"),
         ("print_line(Map.from_array([(1, 2)])[1])", "`map.get(key)`"),
@@ -904,6 +957,71 @@ fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
         notes.join("\n").contains("look at it with `match`"),
         "{notes:?}"
     );
+}
+
+// [ARC-21]
+#[test]
+fn a_function_that_nothing_uses_is_a_warning() {
+    let found = |text: &str| program::all_problems(&program::compile(text));
+    let warning = |line: u32, name: &str| {
+        format!(
+            "main.ast:{line} warning[ARC-21] the function `{name}` is never used; write `_{name}` \
+             if that is on purpose"
+        )
+    };
+    let text = "fn never() -> i32 { inside() }\nfn inside() -> i32 { 1 }\n\
+                fn one(n: i32) -> i32 { other(n) }\nfn other(n: i32) -> i32 { one(n) }\n\
+                fn alone(n: i32) -> i32 { alone(n) }\nfn _later() -> i32 { 1 }\n\
+                fn main() -> Unit does Console { print_line(\"a\") }\n";
+    let expected = [warning(1, "never"), warning(3, "one"), warning(5, "alone")];
+    assert_eq!(found(text), expected);
+    // What is used by a test, by an implementation, by a check of `deriving`, by a value, as a value,
+    // or from another module has none.
+    let text = "import std/json\n\
+                type Name = { text: String }\n\
+                impl Display for Name { fn display(self) -> String { shown(self) } }\n\
+                fn shown(name: Name) -> String { name.text }\n\
+                fn helper() -> i32 { 1 }\ntest \"it helps\" { assert(helper() == 1) }\n\
+                fn first() -> i32 { 1 }\npub let start: i32 = first()\n\
+                fn twice(n: i32) -> i32 { n * 2 }\n\
+                pub fn all(items: Array[i32]) -> Array[i32] { items.map(twice) }\n\
+                fn length(name: Name) -> usize { name.text.char_count() }\n\
+                pub fn sized(name: Name) -> usize { name.length() }\n\
+                pub opaque type Count = i32 deriving (Decode(counted))\n\
+                fn counted(n: i32) -> Count does Fail[String] { Count(n) }\n";
+    let found = found(text);
+    assert!(
+        found
+            .iter()
+            .all(|problem| !problem.contains("the function `")),
+        "{found:?}"
+    );
+}
+
+// [ARC-21]
+#[test]
+fn a_function_of_another_package_has_no_warning() {
+    let sources = |text: &str| {
+        vec![Source {
+            path: "lib.ast".to_owned(),
+            module: "lib".to_owned(),
+            text: text.to_owned(),
+            origin: Origin::Source,
+        }]
+    };
+    let packages = vec![
+        Package {
+            sources: sources("pub fn used() -> i32 { 1 }\n"),
+            ..Package::default()
+        },
+        Package {
+            name: Some("other".to_owned()),
+            sources: sources("fn unused() -> i32 { 1 }\n"),
+            ..Package::default()
+        },
+    ];
+    let compilation = program::compile_packages(packages);
+    assert_eq!(program::all_problems(&compilation), [""; 0]);
 }
 
 // [PRG-58], [EXP-29]

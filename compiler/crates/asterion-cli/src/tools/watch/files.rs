@@ -1,13 +1,22 @@
 //! Finds out that the files of a program changed, by comparing when each was changed last and its
-//! size (PKG-22, CMD-02). There is no watcher of the system: listing a few hundred files and reading
-//! their stamps takes about a millisecond, so it is done several times a second.
+//! size (CMD-02, CMD-08, PKG-22). There is no watcher of the system: listing a hundred files
+//! and reading their stamps takes less than a millisecond, so it is done many times a second.
 
 use std::mem;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 use crate::disk::{self, Stamp};
 use crate::packages::manifest;
 use crate::packages::search;
+
+/// How often the files are compared.
+const LOOK: Duration = Duration::from_millis(50);
+
+/// How long all files have to stay the same after a change. This can be short, as `already` finds what
+/// is saved later.
+const QUIET: Duration = Duration::from_millis(20);
 
 /// Whether the files directly in the folder of a package are watched too, such as `index.html`.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -100,6 +109,22 @@ impl Watched {
         None
     }
 
+    /// How long to wait before `settled` is asked again.
+    pub(crate) fn pause(&self) -> Duration {
+        if self.changed.is_empty() { LOOK } else { QUIET }
+    }
+
+    /// What `settled` gives, but if something changed already, this waits until all of it has.
+    pub(crate) fn already(&mut self) -> Option<Vec<PathBuf>> {
+        loop {
+            let settled = self.settled();
+            if settled.is_some() || self.changed.is_empty() {
+                return settled;
+            }
+            thread::sleep(self.pause());
+        }
+    }
+
     /// The files and their stamps now.
     fn look(&self) -> Vec<Seen> {
         let mut paths = files(&self.folders);
@@ -166,4 +191,18 @@ fn is_seen(path: &Path, folder: &Path) -> bool {
     let is_hidden = parts.any(|part| part.as_encoded_bytes().starts_with(b"."));
     let is_copy = path.as_os_str().as_encoded_bytes().ends_with(b"~");
     !is_hidden && !is_copy
+}
+
+/// Such as `src/cart.ast`, or `src/cart.ast and 2 more`.
+pub(crate) fn named(files: &[PathBuf]) -> String {
+    let shown = |path: &Path| {
+        let here = path.strip_prefix(".").unwrap_or(path);
+        here.display().to_string()
+    };
+    match files {
+        [] => String::new(),
+        [only] => shown(only),
+        [first, second] => format!("{} and {}", shown(first), shown(second)),
+        [first, others @ ..] => format!("{} and {} more", shown(first), others.len()),
+    }
 }

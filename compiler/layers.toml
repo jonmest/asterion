@@ -322,7 +322,7 @@ internal = [
   "asterion-proto",
   "asterion-render",
 ]
-external = ["clap", "clap_complete", "rustix", "sha2", "toml"]
+external = ["clap", "clap_complete", "rustix", "sha2", "signal-hook", "toml"]
 
 [crates.xtask]
 internal = ["asterion-doc", "asterion-fmt", "asterion-proto", "asterion-syntax"]

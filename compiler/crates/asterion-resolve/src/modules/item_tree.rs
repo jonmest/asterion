@@ -8,6 +8,7 @@ use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
 use crate::code::literals;
 use crate::derive::signature::DerivedFunction;
+use crate::modules::other_names::{self, OtherName};
 use crate::modules::packages::Modules;
 use crate::source_map;
 use crate::source_map::{Declaration, Numbers, Parent};
@@ -21,6 +22,8 @@ pub struct ItemTree {
     pub imports: Vec<Import>,
     /// The declarations, in the order of the text.
     pub items: Vec<Item>,
+    /// What people may call them instead, in the order of the text (MOD-32).
+    pub other_names: Vec<OtherName>,
 }
 
 /// `import domain/order with Order`
@@ -89,7 +92,10 @@ pub enum ItemKind {
     /// A function in an `extern` block, and where it comes from.
     ExternFunction(Foreign),
     /// A function in a `trait`.
-    TraitFunction,
+    TraitFunction {
+        /// Whether it is called on a value, as in `value.show()`.
+        takes_self: bool,
+    },
     /// A function in an `impl`.
     ImplFunction,
     /// A top-level `let`.
@@ -207,15 +213,17 @@ impl Item {
     }
 
     /// Whether code can refer to this declaration by its name alone.
-    pub(crate) fn has_own_name(&self) -> bool {
+    #[must_use]
+    pub fn has_own_name(&self) -> bool {
         // `Notes.through` is found only through its effect (EXP-40).
         if self.written_for.is_some() && self.kind == ItemKind::Function {
             return false;
         }
         match self.kind {
-            ItemKind::Impl | ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Test => {
-                false
-            }
+            ItemKind::Impl
+            | ItemKind::TraitFunction { .. }
+            | ItemKind::ImplFunction
+            | ItemKind::Test => false,
             ItemKind::Function
             | ItemKind::ExternFunction(_)
             | ItemKind::Const
@@ -270,6 +278,7 @@ pub fn item_tree(source: &ast::SourceFile, file: FileId, symbols: &SymbolTable) 
         imports_id: source_map::imports_id(file, symbols),
         imports: imports.collect(),
         items: items.iter().map(|item| lower_item(item, symbols)).collect(),
+        other_names: other_names::all(&items, symbols),
     }
 }
 
@@ -364,10 +373,14 @@ fn kind(declaration: &Declaration, symbols: &SymbolTable) -> ItemKind {
         };
     }
     match &declaration.syntax {
-        ast::Item::Fn(_) => match &declaration.parent {
+        ast::Item::Fn(function) => match &declaration.parent {
             Parent::File | Parent::Derived(_) => ItemKind::Function,
             Parent::ExternBlock(block) => ItemKind::ExternFunction(foreign(block)),
-            Parent::Trait(..) => ItemKind::TraitFunction,
+            Parent::Trait(..) => ItemKind::TraitFunction {
+                takes_self: function
+                    .params()
+                    .is_some_and(|params| params.self_param().is_some()),
+            },
             Parent::Impl(..) => ItemKind::ImplFunction,
         },
         ast::Item::Extern(_) => ItemKind::Function,

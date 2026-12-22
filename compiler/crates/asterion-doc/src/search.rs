@@ -57,6 +57,26 @@ impl<'modules> Found<'modules> {
         }
     }
 
+    /// What people may call it instead (MOD-32).
+    #[must_use]
+    pub fn other_names(&self) -> &'modules [String] {
+        match self {
+            Self::Module(_) => &[],
+            Self::Item(_, item) => &item.other_names,
+            Self::Member(_, _, member) => &member.other_names,
+        }
+    }
+
+    /// Whether `name` is another name for it, or a way to write its own name.
+    fn is_known_as(&self, name: &str) -> bool {
+        let last = name.rsplit_once('.').map_or(name, |(_, last)| last);
+        let is_it = self.other_names().iter().any(|other| other == last);
+        let own = self.name();
+        let own = own.rsplit_once('.').map_or(&*own, |(_, own)| own);
+        let start = name.strip_suffix(last).unwrap_or_default();
+        is_it && self.is_called(&format!("{start}{own}"))
+    }
+
     /// Whether `name` is a way to name it: `map`, `list.map`, or `std/list.map`, and for a function
     /// that is called on a value also `List.map`.
     fn is_called(&self, name: &str) -> bool {
@@ -116,14 +136,18 @@ pub(crate) fn everything(modules: &[Module]) -> Vec<Found<'_>> {
     all
 }
 
-/// Finds what is called `name`, or has all of its words.
+/// Finds what is called `name`, or else what has it as another name, or has all of its words.
 #[must_use]
 pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'modules> {
     let all = everything(modules);
-    let named: Vec<_> = (all.iter())
-        .filter(|found| found.is_called(name))
-        .copied()
-        .collect();
+    let having = |has_name: &dyn Fn(&Found<'_>) -> bool| -> Vec<_> {
+        let having = all.iter().filter(|found| has_name(found));
+        having.copied().collect()
+    };
+    let mut named = having(&|found| found.is_called(name));
+    if named.is_empty() {
+        named = having(&|found| found.is_known_as(name));
+    }
     if !named.is_empty() {
         return Answer::Named(named);
     }

@@ -60,6 +60,7 @@ impl Prepared {
             others: Vec::new(),
             packages: Vec::new(),
             packed: &compilation::no_files,
+            left_out: Vec::new(),
             has_coverage: false,
         };
         let steps = project.prepare();
@@ -88,8 +89,9 @@ impl Project<'_> {
     /// Runs the steps on the standard library, which is all that this project has.
     fn prepare(&self) -> Steps {
         let modules = self.modules();
-        let tree = |file| &self.file(file).tree;
-        let program = self.names(&modules, &tree);
+        let tree = |file| self.tree(file);
+        let mentions = |file, name: &str| self.mentions(file, name);
+        let program = self.names(&modules, &tree, &mentions);
         let mut found = Found::default();
         let scopes = self.scopes(self.library_files(), program, &mut found.scopes);
         let (mut resolution, problems) = self.resolve(self.library_files(), &scopes, None, program);
