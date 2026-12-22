@@ -191,4 +191,4 @@ pub trait Area { fn area(self) -> i32 }
 impl Area for i32 { fn area(self) -> i32 { self } }
 //! file: main
 fn one(x: i32) -> i32 { x.area() }
-=> main:1 error[EXP-39] `x.area()`: there is no function `area` for the type `i32` (the trait `Area` of `shapes` has this function, and this module does not import it: write `import shapes with Area`) [line 1: `Area` has this function]
+=> main:1 error[EXP-39] `x.area()`: there is no function `area` for the type `i32` (hint: the trait `Area` of `shapes` has this function, and this module does not import it: write `import shapes with Area`) [line 1: `Area` has this function]

@@ -40,9 +40,9 @@ fn l() -> i32 { async.sleep(1) 2 }
 => main:9 error[EXP-08] `items.map()`: `map` needs 1 argument besides the value before the dot, but gets none (`change: fn(i32) -> _` is missing)
 => main:10 error[EXP-08] `1`: two arguments of `Named` are swapped [line 10: this fits where `String` is needed]
 => main:11 error[TYP-15] `1`: `new` of `replace` should be `String`, but is `i32` (a number can be shown as text: write `value.display()` or `"${value}"`)
-=> main:12 error[MOD-24] `Clock`: `Clock` is not imported here (write `import std/clock with Clock` at the top of the file)
+=> main:12 error[MOD-24] `Clock`: `Clock` is not imported here (hint: `Clock` is in `std/clock`: write `import std/clock with Clock` at the top of the file)
 => main:12 error[GRM-01] `None`: expected a new line or `;` before `None`
-=> main:13 error[MOD-24] `async`: `async` is not imported here (write `import std/async` at the top of the file)
+=> main:13 error[MOD-24] `async`: `async` is not imported here (hint: write `import std/async` at the top of the file)
 => main:13 error[GRM-01] `2`: expected a new line or `;` before `2`
 
 fn greet(name: String, times: i32) -> String { "${name} ${times}" }
@@ -106,9 +106,9 @@ fn h(text: String) -> i32 { text.size }
 => main:4 error[TYP-06] `text`: this is `String`, which is not a record (the functions of `String` that count are `byte_len()` and `char_count()`)
 
 fn main() -> Unit does Async { Async.sleep(Duration.millis(5)) }
-=> main:1 error[MOD-24] `Async`: `Async` is not imported here (write `import std/async with Async` at the top of the file)
-=> main:1 error[MOD-24] `Async`: `Async` is not imported here (write `import std/async with Async` at the top of the file)
-=> main:1 error[MOD-24] `Duration`: `Duration` is not imported here (write `import std/clock with Duration` at the top of the file)
+=> main:1 error[MOD-24] `Async`: `Async` is not imported here (hint: `Async` is in `std/async`: write `import std/async with Async` at the top of the file)
+=> main:1 error[MOD-24] `Async`: `Async` is not imported here (hint: `Async` is in `std/async`: write `import std/async with Async` at the top of the file)
+=> main:1 error[MOD-24] `Duration`: `Duration` is not imported here (hint: `Duration` is in `std/clock`: write `import std/clock with Duration` at the top of the file)
 
 type User = { name: String }
 fn find(id: i32) -> User { if id == 1 { User { name: "a" } } else { null } }

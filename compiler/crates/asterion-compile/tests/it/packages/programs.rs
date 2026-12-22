@@ -136,13 +136,14 @@ fn a_trait_of_another_package_has_to_be_named() {
         program::problems(&compilation),
         ["shop/main.ast:1 error[EXP-39] there is no function `area` for the type `i32`"]
     );
-    let notes: Vec<&str> = compilation
+    let hints: Vec<&str> = compilation
         .diagnostics
         .iter()
-        .flat_map(|diagnostic| diagnostic.report().notes().iter().map(String::as_str))
+        .flat_map(|diagnostic| diagnostic.report().hints())
+        .map(|hint| hint.message.as_str())
         .collect();
     assert_eq!(
-        notes,
+        hints,
         [
             "the trait `Area` of `shapes` has this function, and this module does not import \
              it: write `import shapes with Area`"

@@ -11,6 +11,21 @@ fn problems(text: &str) -> String {
     program::problems(&compilation).join("\n")
 }
 
+/// The problems of a program with everything that their messages say below them.
+fn problems_with_advice(text: &str) -> String {
+    let compilation = program::compile(text);
+    let problems = program::problems(&compilation).into_iter();
+    let mut shown = Vec::new();
+    for (problem, diagnostic) in problems.zip(&compilation.diagnostics) {
+        shown.push(problem);
+        let report = diagnostic.report();
+        shown.extend(report.notes().iter().map(|note| format!("  {note}")));
+        let hints = report.hints().iter();
+        shown.extend(hints.map(|hint| format!("  help: {}", hint.message)));
+    }
+    shown.join("\n")
+}
+
 #[test]
 fn not_supported_yet() {
     assert_snapshot!(problems(include_str!("../cases/unsupported.ast")));
@@ -678,6 +693,56 @@ fn a_field_called_type_is_an_error_where_json_has_the_name_of_a_variant() {
     assert!(found[0].contains("no parameter can have this name"));
 }
 
+// [MOD-31]
+#[test]
+fn a_name_that_another_module_has_names_the_import_to_write() {
+    assert_snapshot!(problems_with_advice(
+        "//! file: main\n\
+         import std/web with Route\n\
+         import std/http/server with serve\n\
+         import std/clock with Request, sleep, Json, print_line, Some, Unknown\n\
+         import std/json with Null, encode\n\
+         import std/jsn as j with Decode\n\
+         import json\n\
+         import std/compress with Gzip\n\
+         fn f() -> Unit {}\n\
+         //! file: uses\n\
+         import std/http with Request\n\
+         fn a(request: Request) -> Route { request }\n\
+         fn b() -> Unit { sleep(1) }\n\
+         fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\n\
+         fn d() -> Unit { let _ = http.Json; let _ = http.sleep(1) }\n\
+         fn e() -> Unit { let _ = Gzip }\n\
+         fn g() -> Unit { count = 1 }\n"
+    ));
+}
+
+// [MOD-31]
+#[test]
+fn what_follows_from_a_failed_import_is_not_reported() {
+    let import = "import std/jsn with Encode, Json, parse";
+    let code = format!(
+        "{import}\n\
+         import std/zip with Gzip\n\
+         import std/clok\n\
+         type A = {{ x: Json }} deriving (Eq)\n\
+         type B = {{ x: i32 }}\n\
+         impl Encode for B {{ fn encode(self) -> Json {{ Json.Null }} }}\n\
+         fn a[T: Encode](b: B, c: T) -> Json {{ let _ = c.encode(); b.encode() }}\n\
+         fn c(json: Json) -> i32 {{ match json {{ Json.Null => 1, Object(_) => 2, _ => 3 }} }}\n\
+         fn d() -> Json does Encode {{ parse(\"1\").text() }}\n\
+         fn e() -> Unit {{ match Gzip.pack(1) {{ Gzip => (), other => other.to_text() }} }}\n\
+         fn f() -> clok.Time {{ handle clok.now() {{ clok.Clock.now() => resume(1) }} }}\n"
+    );
+    let found = program::problems(&program::compile(&code));
+    let modules = ["std/jsn", "std/zip", "std/clok"];
+    let expected: Vec<_> = (1..)
+        .zip(modules)
+        .map(|(line, path)| format!("main.ast:{line} error[MOD-08] there is no module `{path}`"))
+        .collect();
+    assert_eq!(found, expected);
+}
+
 // [EXP-26]
 #[test]
 fn an_assignment_after_equals_says_to_use_a_block() {
@@ -720,19 +785,23 @@ fn a_record_that_is_not_imported_names_the_module_that_has_it() {
          fn all() -> Rooms { Rooms { all: [Room { id: 1 }] } }\n\
          fn main() -> Unit { console.log(\"a\") }\n",
     );
-    let notes = compilation.diagnostics.iter();
-    let notes: Vec<&str> = notes
-        .flat_map(|diagnostic| diagnostic.report().notes())
-        .map(String::as_str)
-        .collect();
+    let reports = || {
+        compilation
+            .diagnostics
+            .iter()
+            .map(asterion_diag::Diagnostic::report)
+    };
+    let hints = reports().flat_map(asterion_diag::Report::hints);
+    let hints: Vec<&str> = hints.map(|hint| hint.message.as_str()).collect();
     assert_eq!(
-        notes,
+        hints,
         [
-            "write `import rooms with Room` at the top of the file",
+            "`Room` is in `rooms`: write `import rooms with Rooms, Room`",
             "write `import std/console` at the top of the file",
-            "a line is written with `print_line(...)`",
         ]
     );
+    let notes: Vec<_> = reports().flat_map(asterion_diag::Report::notes).collect();
+    assert_eq!(notes, ["a line is written with `print_line(...)`"]);
 }
 
 /// The notes of the messages about `line` in `main`.

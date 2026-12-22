@@ -138,7 +138,8 @@ impl<'program> Project<'program> {
             found.push(problems);
             // The prelude imports names for all other modules.
             if file.id != self.prelude.id {
-                let unused = asterion_resolve::unused_imports(&file.syntax, &file.tree, &program);
+                let unused =
+                    asterion_resolve::unused_imports(&file.syntax, &file.tree, &scope, &program);
                 found.push(unused);
             }
             scopes.push(scope);

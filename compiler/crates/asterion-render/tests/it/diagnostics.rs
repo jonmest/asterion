@@ -32,7 +32,7 @@ fn used_twice(files: &mut SourceFiles) -> Diagnostic {
             .note("`å` is unique, so it has one owner at a time")
             .hint(Hint {
                 message: "copy it for the first call".to_owned(),
-                edits: vec![Edit {
+                edits: vec![Edit::Replace {
                     location: first,
                     replacement: "copy(å)".to_owned(),
                 }],

@@ -36,6 +36,8 @@ impl PackageId {
 pub struct Modules {
     files: BTreeMap<(PackageId, String), FileId>,
     owners: UnorderedMap<FileId, PackageId>,
+    /// The file whose names every module knows (MOD-19). It has no path, so nothing imports it.
+    prelude: Option<FileId>,
     pub(super) names: BTreeMap<PackageId, String>,
     /// The files in the `tests/` folder next to `src/` (MOD-03).
     tests: UnorderedMap<FileId, ()>,
@@ -214,6 +216,9 @@ impl Modules {
     /// compiled.
     pub fn add_to_library(&mut self, file: FileId) {
         let before = self.owners.insert(file, PackageId::LIBRARY);
+        if !self.files.values().any(|other| *other == file) {
+            self.prelude = Some(file);
+        }
         let Some(before) = before.filter(|before| *before != PackageId::LIBRARY) else {
             return;
         };
@@ -224,6 +229,11 @@ impl Modules {
             self.files.remove(&(before, path.clone()));
             self.files.insert((PackageId::LIBRARY, path), file);
         }
+    }
+
+    /// The file whose names every module knows (MOD-19).
+    pub(crate) fn prelude(&self) -> Option<FileId> {
+        self.prelude
     }
 
     /// Whether a file belongs to the standard library.

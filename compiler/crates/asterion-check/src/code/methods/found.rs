@@ -112,6 +112,9 @@ impl<'program> Checker<'program, '_> {
         if let Some(found) = self.trait_function(ty, name, Form::Value, node) {
             return found;
         }
+        if let Some(error) = self.trait_of_failed_import(name) {
+            return Err(self.poison(error));
+        }
         let report = self.no_such_function(ty, name, Form::Value, node);
         let error = self.report(report);
         Err(self.poison(error))
