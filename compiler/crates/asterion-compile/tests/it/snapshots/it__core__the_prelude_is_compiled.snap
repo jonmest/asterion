@@ -732,10 +732,10 @@ fn impl Arguments for f32.reader() value[f32, ParseError] by {impl Display for P
 fn impl Arguments for f64.reader() value[f64, ParseError] by {impl Display for ParseError}(parse)
 fn impl Arguments for Decimal.reader() value[Decimal, ParseError] by {impl Display for ParseError}(parse)
 fn impl Arguments for Time.reader() value[Time, TimeError] by {impl Display for TimeError}(parse)
-fn impl Arguments for Duration.reader() value[Duration, DurationError] by {impl Display for DurationError}(parse_duration)
+fn impl Arguments for Duration.reader() value[Duration, DurationError] by {impl Display for DurationError}(parse)
 fn impl Arguments for Date.reader() value[Date, DateError] by {impl Display for DateError}(parse)
-fn impl Arguments for TimeOfDay.reader() value[TimeOfDay, DateError] by {impl Display for DateError}(parse_time)
-fn impl Arguments for DateTime.reader() value[DateTime, DateError] by {impl Display for DateError}(parse_date_time)
+fn impl Arguments for TimeOfDay.reader() value[TimeOfDay, DateError] by {impl Display for DateError}(parse)
+fn impl Arguments for DateTime.reader() value[DateTime, DateError] by {impl Display for DateError}(parse)
 fn impl Arguments for Zone.reader() value[Zone, ZoneError] by {impl Display for ZoneError}(named)
 fn impl Arguments for Uuid.reader() value[Uuid, UuidError] by {impl Display for UuidError}(parse)
 fn impl Arguments for Char.reader() value[Char, String] by {impl Display for String}(fn(#0 text: String) does Fail[String] match chars(#0) {
@@ -4547,12 +4547,81 @@ fn scope[T, E](#0 body: fn(Scope[E]) -> T does (E, Async)) does (E, Async) async
 fn spawn[T, E](#0 scope: Scope[E], #1 task: fn() -> T does (E, Async)) does Async async_spawn(#0, #1)
 fn start[E](#0 scope: Scope[E], #1 task: fn() -> Unit does (E, Async)) does Async async_start(#0, #1)
 fn wait[T](#0 task: Task[T]) does Async async_wait(#0)
+fn cancel[T](#0 task: Task[T]) does Async async_cancel(#0)
+fn map[A, B, E](#0 items: Array[A], #1 change: fn(A) -> B does (E, Async), #2 at_once: usize) does (E, Async) {
+  match usize.equal(#2, 0usize) {
+    true => panic("`async.map` needs at least one task at once")
+    false => ()
+  }
+  match is_empty[A](#0) {
+    true => return Array[B].of()
+    false => ()
+  }
+  let #16 results: Array[(usize, B)] = scope[Array[(usize, B)], E](fn(#3 s: Scope[E]) does (E, Async) {
+    let #4 line: Channel[(usize, A)] = channel[(usize, A), E](#3, len[A](#0))
+    {
+      let #5 items: Array[(usize, A)] = enumerate[A](#0)
+      let mut #6 state: usize = impl Iter for Array[T].start[(usize, A)](#5)
+      loop0 match impl Iter for Array[T].next[(usize, A)](#5, #6) {
+        Some{_0: (#8 item: (usize, A), #7 next: usize)} => {
+          #6 = #7
+          {
+            try_send[(usize, A)](#4, #8)
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    close[(usize, A)](#4)
+    let #14 tasks: Array[Task[Array[(usize, B)]]] = map[A, Task[Array[(usize, B)]], Async](take[A](#0, #2), fn(#9 value: A) does Async spawn[Array[(usize, B)], E](#3, fn() does (E, Async) {
+      let mut #10 done: Array[(usize, B)] = Array[(usize, B)].of()
+      {
+        let #11 channel: Channel[(usize, A)] = #4
+        loop1 match receive[(usize, A)](#11) {
+          Some{_0: (#12 position: usize, #13 item: A)} => {
+            #10 = array_push_owned(#10, (#12, #1(#13)))
+            ()
+          }
+          _ => break loop1
+        }
+      }
+      array_share(#10)
+    }))
+    flat_map[Task[Array[(usize, B)]], (usize, B), Async](#14, fn(#15 task: Task[Array[(usize, B)]]) does Async wait[Array[(usize, B)]](#15))
+  })
+  map[(usize, B), B, ()](sort_by_key[(usize, B), usize] by {impl Ord for usize}(#16, fn(#17 result: (usize, B)) #17.0), fn(#18 result: (usize, B)) #18.1)
+}
+fn first[T, E](#0 bodies: Array[fn() -> T does (E, Async)]) does (E, Async) {
+  match is_empty[fn() -> T does (E, Async)](#0) {
+    true => panic("`async.first` needs at least one body")
+    false => ()
+  }
+  scope[T, E](fn(#1 s: Scope[E]) does (E, Async) {
+    let #2 results: Channel[T] = channel[T, E](#1, len[fn() -> T does (E, Async)](#0))
+    let #4 tasks: Array[Task[Bool]] = map[fn() -> T does (E, Async), Task[Bool], Async](#0, fn(#3 body: fn() -> T does (E, Async)) does Async spawn[Bool, E](#1, fn() does (E, Async) try_send[T](#2, #3())))
+    let #5 result: T = expect[T](receive[T](#2), "the first result")
+    {
+      let #6 items: Array[Task[Bool]] = #4
+      let mut #7 state: usize = impl Iter for Array[T].start[Task[Bool]](#6)
+      loop0 match impl Iter for Array[T].next[Task[Bool]](#6, #7) {
+        Some{_0: (#9 task: Task[Bool], #8 next: usize)} => {
+          #7 = #8
+          cancel[Bool](#9)
+        }
+        _ => break loop0
+      }
+    }
+    #5
+  })
+}
 fn check() does Async async_check()
 fn timeout[T, E](#0 limit: Duration, #1 body: fn() -> T does (Async, E)) does (Async, E) async_timeout(#0, #1)
 fn simulate[T, E](#0 body: fn() -> T does (Async, E)) does E async_simulate(#0)
 fn simulate_at[T, E](#0 start: Time, #1 body: fn() -> T does (Async, E, Clock)) does E async_simulate(fn() does (Async, E) handle #1() with #2 {
   #2 handler: Clock
     now() => resume(plus(#0, millis(async_elapsed())))
+    elapsed_nanos() => resume(i64.multiply(async_elapsed(), 1000000i64))
 })
 fn lock() does Async async_lock()
 fn alone[T, E](#0 lock: Lock, #1 body: fn() -> T does (Async, E)) does (Async, E) async_alone(#0, #1)
@@ -5033,41 +5102,35 @@ fn impl Display for TimeError.display(#0 self: TimeError) match #0.problem {
   NotATime{} => join("`", #0.text, "` is not a time such as `2026-12-18T19:31:52.004Z`")
   OutOfRange{} => join("a part of `", #0.text, "` is out of range")
 }
+fn at[T, E](#0 time: Time, #1 body: fn() -> T does (E, Clock)) does E handle #1() with #2 {
+  #2 handler: Clock
+    now() => resume(#0)
+    elapsed_nanos() => resume(0i64)
+}
 fn unix_millis(#0 time: Time) {
   let wrapped(#1 millis: i64) = #0
   #1
 }
 fn from_unix_millis(#0 millis: i64) Time(#0)
-fn millis(#0 count: i64) Duration(match i64.less(#0, 0i64) {
-  true => 0i64
-  false => #0
-})
-fn seconds(#0 count: i64) Duration(match i64.less(#0, 0i64) {
-  true => 0i64
-  false => i64.multiply(#0, 1000i64)
-})
+fn millis(#0 count: i64) Duration(not_negative(#0))
+fn seconds(#0 count: i64) Duration(i64.multiply(not_negative(#0), 1000i64))
 fn checked_seconds(#0 count: i64) {
   match i64.less(#0, 0i64) {
-    true => return Option[Duration].Some { _0: Duration(0i64) }
+    true => return Option[Duration].None { }
     false => ()
   }
-  match checked_mul(#0, 1000i64) {
-    Some{_0: #1 millis: i64} => Option[Duration].Some { _0: Duration(#1) }
-    None{} => Option[Duration].None { }
-  }
+  map[i64, Duration, ()](checked_mul(#0, 1000i64), fn(#1 millis: i64) Duration(#1))
 }
-fn minutes(#0 count: i64) Duration(match i64.less(#0, 0i64) {
-  true => 0i64
-  false => i64.multiply(#0, 60000i64)
-})
-fn hours(#0 count: i64) Duration(match i64.less(#0, 0i64) {
-  true => 0i64
-  false => i64.multiply(#0, 3600000i64)
-})
-fn days(#0 count: i64) Duration(match i64.less(#0, 0i64) {
-  true => 0i64
-  false => i64.multiply(#0, day_millis())
-})
+fn minutes(#0 count: i64) Duration(i64.multiply(not_negative(#0), 60000i64))
+fn hours(#0 count: i64) Duration(i64.multiply(not_negative(#0), 3600000i64))
+fn days(#0 count: i64) Duration(i64.multiply(not_negative(#0), day_millis()))
+fn not_negative(#0 count: i64) {
+  match i64.less(#0, 0i64) {
+    true => panic(join("a length of time cannot be negative, as ", i64.text(#0), " is: `time.minus(duration)` goes back"))
+    false => ()
+  }
+  #0
+}
 fn impl Eq for DurationParts.eq(#0 self: DurationParts, #1 other: DurationParts) match match i64.equal(#0.days, #1.days) {
   true => i64.equal(#0.hours, #1.hours)
   false => false
@@ -5089,88 +5152,11 @@ fn parts(#0 duration: Duration) {
 fn impl Eq for DurationError.eq(#0 self: DurationError, #1 other: DurationError) String.equal(#0.text, #1.text)
 fn impl Debug for DurationError.debug(#0 self: DurationError) join("DurationError { text: ", impl Debug for String.debug(#0.text), " }")
 fn impl Display for DurationError.display(#0 self: DurationError) join("`", #0.text, "` is not a length of time such as `1h30m` or `1.5s`")
-fn parse_duration(#0 text: String) does Fail[DurationError] match try #1 handler: Fail[Unit] sum_of_units(#0) with #1 {
-  Ok{_0: #2 millis: i64} => Duration(#2)
-  Err{_0: ()} => perform Fail[DurationError].raise(DurationError { text: #0 })
-}
-fn sum_of_units(#0 text: String) does Fail[Unit] {
-  let #1 units: Array[(String, i64)] = Array[(String, i64)].of(("d", day_millis()), ("h", 3600000i64), ("m", 60000i64), ("s", 1000i64), ("ms", 1i64))
-  let mut #2 rest: String = #0
-  let mut #3 total: i64 = 0i64
-  {
-    let #4 items: Array[(String, i64)] = #1
-    let mut #5 state: usize = impl Iter for Array[T].start[(String, i64)](#4)
-    loop0 match impl Iter for Array[T].next[(String, i64)](#4, #5) {
-      Some{_0: ((#7 unit: String, #8 size: i64), #6 next: usize)} => {
-        #5 = #6
-        {
-          let #9 characters: Array[Char] = chars(#2)
-          let #11 end: Option[usize] = position[Char, ()](#9, fn(#10 one: Char) match not(is_digit(#10)) {
-            true => Char.not_equal(#10, '.')
-            false => false
-          })
-          let #12 number: String = take(#2, unwrap_or[usize](#11, len[Char](#9)))
-          let #13 after: String = skip(#2, byte_len(#12))
-          match match starts_with(#13, #7) {
-            true => not(match String.equal(#7, "m") {
-              true => starts_with(#13, "ms")
-              false => false
-            })
-            false => false
-          } {
-            true => {
-              #3 = or_fail[i64, Unit](checked_add(#3, millis_of_unit(#12, #8)), ())
-              #2 = skip(#13, byte_len(#7))
-              match match starts_with(#2, " ") {
-                true => String.not_equal(#2, " ")
-                false => false
-              } {
-                true => {
-                  #2 = skip(#2, 1usize)
-                  ()
-                }
-                false => ()
-              }
-            }
-            false => ()
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  match match is_empty(#0) {
-    true => true
-    false => not(is_empty(#2))
-  } {
-    true => perform Fail[Unit].raise(())
-    false => ()
-  }
-  #3
-}
-fn millis_of_unit(#0 number: String, #1 size: i64) does Fail[Unit] {
-  let (#2 whole: String, #3 part: String) = unwrap_or[(String, String)](split_once(#0, "."), (#0, "000"))
-  match match String.not_equal(#2, #0) {
-    true => match match i64.not_equal(#1, 1000i64) {
-      true => true
-      false => is_empty(#3)
-    } {
-      true => true
-      false => usize.greater(byte_len(#3), 3usize)
-    }
-    false => false
-  } {
-    true => perform Fail[Unit].raise(())
-    false => ()
-  }
-  let #5 whole: i64 = or_fail[i64, Unit](ok[i64, ParseError](try #4 handler: Fail[ParseError] parse(#2) with #4), ())
-  let #7 part: i64 = or_fail[i64, Unit](ok[i64, ParseError](try #6 handler: Fail[ParseError] parse(pad_end(#3, 3usize, '0')) with #6), ())
-  or_fail[i64, Unit](and_then[i64, i64, ()](checked_mul(#5, #1), fn(#8 product: i64) checked_add(#8, #7)), ())
-}
 fn to_millis(#0 duration: Duration) {
   let wrapped(#1 count: i64) = #0
   #1
 }
+fn to_seconds(#0 duration: Duration) i64.divide(to_millis(#0), 1000i64)
 fn impl Display for Duration.display(#0 self: Duration) duration_text(#0)
 fn impl Debug for Duration.debug(#0 self: Duration) join(impl Display for Duration.display(#0))
 fn duration_text(#0 duration: Duration) {
@@ -5236,12 +5222,26 @@ fn checked_add(#0 duration: Duration, #1 other: Duration) match checked_add(to_m
   Some{_0: #2 millis: i64} => Option[Duration].Some { _0: Duration(#2) }
   None{} => Option[Duration].None { }
 }
+fn impl Sub for Duration.sub(#0 self: Duration, #1 other: Duration) expect[Duration](checked_sub(#0, #1), "a longer length of time was taken from a shorter one")
+fn checked_sub(#0 duration: Duration, #1 other: Duration) {
+  let #2 left: i64 = i64.subtract(to_millis(#0), to_millis(#1))
+  match i64.less(#2, 0i64) {
+    true => Option[Duration].None { }
+    false => Option[Duration].Some { _0: Duration(#2) }
+  }
+}
+fn times(#0 duration: Duration, #1 count: i64) Duration(i64.multiply(to_millis(#0), not_negative(#1)))
 fn plus(#0 time: Time, #1 duration: Duration) Time(i64.add(unix_millis(#0), to_millis(#1)))
 fn checked_plus(#0 time: Time, #1 duration: Duration) match checked_add(unix_millis(#0), to_millis(#1)) {
   Some{_0: #2 millis: i64} => Option[Time].Some { _0: Time(#2) }
   None{} => Option[Time].None { }
 }
-fn since(#0 later: Time, #1 earlier: Time) millis(i64.subtract(unix_millis(#0), unix_millis(#1)))
+fn minus(#0 time: Time, #1 duration: Duration) Time(i64.subtract(unix_millis(#0), to_millis(#1)))
+fn checked_minus(#0 time: Time, #1 duration: Duration) match checked_sub(unix_millis(#0), to_millis(#1)) {
+  Some{_0: #2 millis: i64} => Option[Time].Some { _0: Time(#2) }
+  None{} => Option[Time].None { }
+}
+fn since(#0 later: Time, #1 earlier: Time) Duration(max(i64.subtract(unix_millis(#0), unix_millis(#1)), 0i64))
 fn start_of(#0 year: i32, #1 month: i32, #2 day: i32) {
   let (#3 year: i64, #4 month: i64, #5 day: i64) = (to_i64(#0), to_i64(#1), to_i64(#2))
   match match match match i64.less(#4, 1i64) {
@@ -6350,6 +6350,65 @@ fn dos_time(#0 changed: Option[Time]) {
 }
 fn print[T: Display](#0 value: T) does Console perform Console.print(display[T] by {#0}(#0))
 fn print_line[T: Display](#0 value: T) does Console perform Console.print_line(display[T] by {#0}(#0))
+fn impl Eq for Written.eq(#0 self: Written, #1 other: Written) match String.equal(#0.output, #1.output) {
+  true => String.equal(#0.errors, #1.errors)
+  false => false
+}
+fn impl Debug for Written.debug(#0 self: Written) join("Written { output: ", impl Debug for String.debug(#0.output), ", errors: ", impl Debug for String.debug(#0.errors), " }")
+fn collected[T, E](#0 input: String, #1 body: fn() -> T does (E, Console, StandardError)) does E {
+  let mut #2 output: String = ""
+  let mut #3 errors: String = ""
+  let mut #4 input: String = #0
+  let #15 result: T = handle #1() with #6, #13 {
+    #6 handler: Console
+      print(#5 text: String) => {
+        #2 = join(#2, #5)
+        resume(())
+      }
+      print_line(#7 text: String) => {
+        #2 = join(#2, #7, "\n")
+        resume(())
+      }
+      is_terminal() => resume(false)
+      read_line() => {
+        let #8 line: Option[(String, String)] = first_line(#4)
+        match #8 {
+          Some{_0: (_, #9 rest: String)} => {
+            #4 = #9
+            ()
+          }
+          _ => ()
+        }
+        resume(map[(String, String), String, ()](#8, fn(#10 line: (String, String)) #10.0))
+      }
+      read_all() => {
+        let #11 rest: String = #4
+        #4 = ""
+        resume(#11)
+      }
+    #13 handler: StandardError
+      print(#12 text: String) => {
+        #3 = join(#3, #12)
+        resume(())
+      }
+      print_line(#14 text: String) => {
+        #3 = join(#3, #14, "\n")
+        resume(())
+      }
+      is_terminal() => resume(false)
+  }
+  (#15, Written { output: #2, errors: #3 })
+}
+fn first_line(#0 text: String) {
+  match is_empty(#0) {
+    true => return Option[(String, String)].None { }
+    false => ()
+  }
+  match split_once(#0, "\n") {
+    Some{_0: (#1 line: String, #2 rest: String)} => Option[(String, String)].Some { _0: (unwrap_or[String](strip_suffix(#1, "\r"), #1), #2) }
+    None{} => Option[(String, String)].Some { _0: (#0, "") }
+  }
+}
 fn status(#0 code: Code, #1 message: String) status(#0, #1)
 fn stream[T, E](#0 scope: Scope[E], #1 body: fn(Out[T]) -> Unit does (E, Async, Fail[Status])) does Async stream[T, E](#0, #1)
 fn stream_of[T, E](#0 scope: Scope[E], #1 items: Array[T]) does Async stream_of[T, E](#0, #1)
@@ -8438,7 +8497,7 @@ fn timestamp(#0 time: Time) {
 }
 fn span(#0 duration: Duration) {
   let #1 millis: i64 = to_i64(i32.divide(#0.nanos, 1000000i32))
-  millis(saturating_add(saturating_mul(#0.seconds, 1000i64), #1))
+  millis(max(saturating_add(saturating_mul(#0.seconds, 1000i64), #1), 0i64))
 }
 fn duration(#0 span: Duration) {
   let #1 millis: i64 = to_millis(#0)
@@ -9311,10 +9370,10 @@ fn impl FromField for f32.from_field(#0 text: String) does Fail[String] read_wit
 fn impl FromField for f64.from_field(#0 text: String) does Fail[String] read_with[f64, ParseError] by {impl Display for ParseError}(#0, parse)
 fn impl FromField for Decimal.from_field(#0 text: String) does Fail[String] read_with[Decimal, ParseError] by {impl Display for ParseError}(#0, parse)
 fn impl FromField for Time.from_field(#0 text: String) does Fail[String] read_with[Time, TimeError] by {impl Display for TimeError}(#0, parse)
-fn impl FromField for Duration.from_field(#0 text: String) does Fail[String] read_with[Duration, DurationError] by {impl Display for DurationError}(#0, parse_duration)
+fn impl FromField for Duration.from_field(#0 text: String) does Fail[String] read_with[Duration, DurationError] by {impl Display for DurationError}(#0, parse)
 fn impl FromField for Date.from_field(#0 text: String) does Fail[String] read_with[Date, DateError] by {impl Display for DateError}(#0, parse)
-fn impl FromField for TimeOfDay.from_field(#0 text: String) does Fail[String] read_with[TimeOfDay, DateError] by {impl Display for DateError}(#0, parse_time)
-fn impl FromField for DateTime.from_field(#0 text: String) does Fail[String] read_with[DateTime, DateError] by {impl Display for DateError}(#0, parse_date_time)
+fn impl FromField for TimeOfDay.from_field(#0 text: String) does Fail[String] read_with[TimeOfDay, DateError] by {impl Display for DateError}(#0, parse)
+fn impl FromField for DateTime.from_field(#0 text: String) does Fail[String] read_with[DateTime, DateError] by {impl Display for DateError}(#0, parse)
 fn impl FromField for Zone.from_field(#0 text: String) does Fail[String] read_with[Zone, ZoneError] by {impl Display for ZoneError}(#0, named)
 fn impl FromField for Uuid.from_field(#0 text: String) does Fail[String] read_with[Uuid, UuidError] by {impl Display for UuidError}(#0, parse)
 fn impl FromField for Option[T].from_field[T: FromField](#0 text: String) does Fail[String] match is_empty(#0) {
@@ -11393,7 +11452,7 @@ fn impl FromColumn for Date.from_column(#0 cell: Cell) does Fail[String] match #
 }
 fn impl FromColumn for TimeOfDay.from_column(#0 cell: Cell) does Fail[String] match #0.value {
   Hours{_0: #1 time: TimeOfDay} => #1
-  Text{_0: #2 text: String} if is_loose(#0) => match try #3 handler: Fail[DateError] parse_time(#2) with #3 {
+  Text{_0: #2 text: String} if is_loose(#0) => match try #3 handler: Fail[DateError] parse(#2) with #3 {
     Ok{_0: #4 time: TimeOfDay} => #4
     Err{_0: _} => perform Fail[String].raise(join("`", #2, "` is not a time of day"))
   }
@@ -11401,7 +11460,7 @@ fn impl FromColumn for TimeOfDay.from_column(#0 cell: Cell) does Fail[String] ma
 }
 fn impl FromColumn for DateTime.from_column(#0 cell: Cell) does Fail[String] match #0.value {
   Shown{date: #1 date: Date, time: #2 time: TimeOfDay} => DateTime { date: #1, time: #2 }
-  Text{_0: #3 text: String} if is_loose(#0) => match try #4 handler: Fail[DateError] parse_date_time(replace(#3, " ", "T")) with #4 {
+  Text{_0: #3 text: String} if is_loose(#0) => match try #4 handler: Fail[DateError] parse(replace(#3, " ", "T")) with #4 {
     Ok{_0: #5 shown: DateTime} => #5
     Err{_0: _} => perform Fail[String].raise(join("`", #3, "` is not a date with a time"))
   }
@@ -12767,12 +12826,17 @@ fn impl Eq for Mode.eq(#0 self: Mode, #1 other: Mode) match #0 {
     CreateNew{} => true
     _ => false
   }
+  Replace{} => match #1 {
+    Replace{} => true
+    _ => false
+  }
 }
 fn impl Debug for Mode.debug(#0 self: Mode) match #0 {
   Read{} => join("Read")
   Write{} => join("Write")
   Append{} => join("Append")
   CreateNew{} => join("CreateNew")
+  Replace{} => join("Replace")
 }
 fn impl Eq for Info.eq(#0 self: Info, #1 other: Info) match match u64.equal(#0.size, #1.size) {
   true => eq[Time] by {impl Eq for Time}(#0.changed, #1.changed)
@@ -12802,6 +12866,10 @@ fn impl Eq for FileProblem.eq(#0 self: FileProblem, #1 other: FileProblem) match
     NotAllowed{} => true
     _ => false
   }
+  WrongMode{} => match #1 {
+    WrongMode{} => true
+    _ => false
+  }
   IsFolder{} => match #1 {
     IsFolder{} => true
     _ => false
@@ -12822,6 +12890,7 @@ fn impl Eq for FileProblem.eq(#0 self: FileProblem, #1 other: FileProblem) match
 fn impl Debug for FileProblem.debug(#0 self: FileProblem) match #0 {
   NotFound{} => join("NotFound")
   NotAllowed{} => join("NotAllowed")
+  WrongMode{} => join("WrongMode")
   IsFolder{} => join("IsFolder")
   Exists{} => join("Exists")
   NotText{} => join("NotText")
@@ -12831,7 +12900,8 @@ fn impl Display for FileError.display(#0 self: FileError) {
   let #1 path: String = #0.path
   match #0.problem {
     NotFound{} => join("`", #1, "` does not exist")
-    NotAllowed{} => join("`", #1, "` cannot be used in this way")
+    NotAllowed{} => join("there is no permission to use `", #1, "`")
+    WrongMode{} => join("`", #1, "` was not opened for this")
     IsFolder{} => join("`", #1, "` is a folder")
     Exists{} => join("`", #1, "` exists already")
     NotText{} => join("`", #1, "` is not text in UTF-8")
@@ -13018,54 +13088,41 @@ fn incomplete_tail(#0 bytes: Array[u8]) {
     false => Option[usize].None { }
   }
 }
+fn exists(#0 path: String) does (Files, Fail[FileError]) match try #1 handler: Fail[FileError] match perform Files.info(#0) {
+  Ok{_0: #2 value: Info} => #2
+  Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3) with #1
+} {
+  Ok{_0: _} => true
+  Err{_0: {problem: NotFound{}}} => false
+  Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+}
 fn write_text(#0 file: File, #1 text: String) does (Files, Fail[FileError]) match perform Files.write(#0, to_bytes(#1)) {
   Ok{_0: #2 value: Unit} => #2
   Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
 }
 fn save_text(#0 path: String, #1 text: String) does (Files, Fail[FileError]) save_bytes(#0, to_bytes(#1))
-fn save_bytes(#0 path: String, #1 bytes: Array[u8]) does (Files, Fail[FileError]) replace(#0, fn(#2 file: File) does (Files, Fail[FileError]) match perform Files.write(#2, #1) {
+fn save_bytes(#0 path: String, #1 bytes: Array[u8]) does (Files, Fail[FileError]) save[Unit, Fail[FileError]](#0, fn(#2 file: File) does (Files, Fail[FileError]) match perform Files.write(#2, #1) {
   Ok{_0: #3 value: Unit} => #3
   Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
 })
-fn replace(#0 path: String, #1 write: fn(File) -> Unit does (Files, Fail[FileError])) does (Files, Fail[FileError]) {
-  let #2 new: String = join(#0, ".tmp")
-  let #5 file: File = match perform Files.open(#2, Mode.Write { }) {
-    Ok{_0: #3 value: File} => #3
-    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+fn save[T, E](#0 path: String, #1 body: fn(File) -> T does (Files, E)) does (Files, Fail[FileError], E) {
+  let #4 file: File = match perform Files.open(#0, Mode.Replace { }) {
+    Ok{_0: #2 value: File} => #2
+    Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
   }
-  match try #6 handler: Fail[FileError] with_closing(#5, #1) with #6 {
-    Ok{_0: _} => ()
-    Err{_0: #7 error: FileError} => {
-      try #8 handler: Fail[FileError] match perform Files.remove(#2) {
-        Ok{_0: #9 value: Unit} => #9
-        Err{_0: #10 error: FileError} => perform Fail[FileError].raise(#10) with #8
-      }
-      perform Fail[FileError].raise(#7)
-    }
+  defer perform Files.close(#4)
+  let #5 result: T = #1(#4)
+  match perform Files.keep(#4) {
+    Ok{_0: #6 value: Unit} => #6
+    Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7)
   }
-  match try #11 handler: Fail[FileError] match perform Files.rename(#2, #0) {
-    Ok{_0: #12 value: Unit} => #12
-    Err{_0: #13 error: FileError} => perform Fail[FileError].raise(#13) with #11
-  } {
-    Ok{_0: _} => ()
-    Err{_0: #14 error: FileError} => {
-      try #15 handler: Fail[FileError] match perform Files.remove(#2) {
-        Ok{_0: #16 value: Unit} => #16
-        Err{_0: #17 error: FileError} => perform Fail[FileError].raise(#17) with #15
-      }
-      perform Fail[FileError].raise(FileError { path: #0, problem: #14.problem })
-    }
-  }
-}
-fn with_closing(#0 file: File, #1 write: fn(File) -> Unit does (Files, Fail[FileError])) does (Files, Fail[FileError]) {
-  defer perform Files.close(#0)
-  #1(#0)
+  #5
 }
 fn append_text(#0 path: String, #1 text: String) does (Files, Fail[FileError]) opened[Unit, Fail[FileError]](#0, Mode.Append { }, fn(#2 file: File) does (Files, Fail[FileError]) match perform Files.write(#2, to_bytes(#1)) {
   Ok{_0: #3 value: Unit} => #3
   Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
 })
-fn copy(#0 from: String, #1 to: String) does (Files, Fail[FileError]) opened[Unit, Fail[FileError]](#0, Mode.Read { }, fn(#2 source: File) does (Files, Fail[FileError]) replace(#1, fn(#3 file: File) does (Files, Fail[FileError]) {
+fn copy(#0 from: String, #1 to: String) does (Files, Fail[FileError]) opened[Unit, Fail[FileError]](#0, Mode.Read { }, fn(#2 source: File) does (Files, Fail[FileError]) save[Unit, Fail[FileError]](#1, fn(#3 file: File) does (Files, Fail[FileError]) {
   let mut #6 part: Array[u8] = match perform Files.read(#2, 1048576usize) {
     Ok{_0: #4 value: Array[u8]} => #4
     Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
@@ -13107,43 +13164,41 @@ fn walk(#0 path: String) does (FileSystem, Fail[FileError]) {
   }
   array_share(#1)
 }
-fn remove_all(#0 path: String) does (Files, Fail[FileError], FileSystem) match try #1 handler: Fail[FileError] match perform Files.remove(#0) {
-  Ok{_0: #2 value: Unit} => #2
-  Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3) with #1
-} {
-  Ok{_0: _} => ()
-  Err{_0: {problem: NotFound{}}} => ()
-  Err{_0: #4 error: FileError} => match try #5 handler: Fail[FileError] walk(#0) with #5 {
-    Ok{_0: #6 entries: Array[Entry]} => {
-      {
-        let #7 items: Array[Entry] = reverse[Entry](#6)
-        let mut #8 state: usize = impl Iter for Array[T].start[Entry](#7)
-        loop0 match impl Iter for Array[T].next[Entry](#7, #8) {
-          Some{_0: (#10 entry: Entry, #9 next: usize)} => {
-            #8 = #9
-            match perform Files.remove(#10.path) {
-              Ok{_0: #11 value: Unit} => #11
-              Err{_0: #12 error: FileError} => perform Fail[FileError].raise(#12)
-            }
-          }
-          _ => break loop0
-        }
+fn each[E](#0 folder: String, #1 leave_out: Option[Array[String]], #2 visit: fn(Result[Entry, FileError]) -> Unit does (FileSystem, E)) does (FileSystem, E) {
+  let #3 left_out: Array[String] = unwrap_or[Array[String]](#1, Array[String].of())
+  let mut #4 left: List[Result[Entry, FileError]] = found_in(#0, #3)
+  loop0 match #4 {
+    Link{_0: #5 found: Result[Entry, FileError], _1: #6 others: List[Result[Entry, FileError]]} => {
+      #2(#5)
+      #4 = match #5 {
+        Ok{_0: {path: #7 path: String, kind: Folder{}}} => fold[Result[Entry, FileError], List[Result[Entry, FileError]], ()](reverse[Result[Entry, FileError]](found_in(#7, #3)), #6, fn(#8 all: List[Result[Entry, FileError]], #9 inside: Result[Entry, FileError]) List[Result[Entry, FileError]].of(#9).before(#8))
+        (Ok{_0: _} | Err{_0: _}) => #6
       }
-      match perform Files.remove(#0) {
-        Ok{_0: #13 value: Unit} => #13
-        Err{_0: #14 error: FileError} => perform Fail[FileError].raise(#14)
-      }
+      ()
     }
-    Err{_0: _} => perform Fail[FileError].raise(#4)
+    _ => break loop0
   }
 }
-fn with_temporary_folder[T, E](#0 body: fn(String) -> T does (FileSystem, Files, E)) does (FileSystem, Fail[FileError], Files, E) {
+fn found_in(#0 folder: String, #1 left_out: Array[String]) does FileSystem match try #2 handler: Fail[FileError] match perform FileSystem.entries(#0) {
+  Ok{_0: #3 value: Array[Entry]} => #3
+  Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4) with #2
+} {
+  Ok{_0: #5 entries: Array[Entry]} => {
+    let #7 wanted: Array[Entry] = filter[Entry, ()](#5, fn(#6 entry: Entry) not(contains[String] by {impl Eq for String}(#1, name(#6.path))))
+    to_list[Result[Entry, FileError]](map[Entry, Result[Entry, FileError], ()](#7, fn(#8 entry: Entry) Result[Entry, FileError].Ok { _0: #8 }))
+  }
+  Err{_0: #9 error: FileError} => List[Result[Entry, FileError]].of(Result[Entry, FileError].Err { _0: #9 })
+}
+fn with_temporary_folder[T, E](#0 body: fn(String) -> T does (FileSystem, E, Files)) does (FileSystem, Fail[FileError], E, Files) {
   let #3 folder: String = match perform FileSystem.create_temporary_folder() {
     Ok{_0: #1 value: String} => #1
     Err{_0: #2 error: FileError} => perform Fail[FileError].raise(#2)
   }
   defer {
-    try #4 handler: Fail[FileError] remove_all(#3) with #4
+    try #4 handler: Fail[FileError] match perform FileSystem.remove_all(#3) {
+      Ok{_0: #5 value: Unit} => #5
+      Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6) with #4
+    }
     ()
   }
   #0(#3)
@@ -13156,6 +13211,287 @@ fn with_temporary_file[T, E](#0 body: fn(String) -> T does (Files, FileSystem, E
   })
   #0(#2)
 })
+fn in_memory[T, E](#0 contents: Array[(String, String)], #1 body: fn() -> T does (E, Files, FileSystem)) does E {
+  let mut #2 memory: Memory = Memory { disk: with_files(#0), open: new[i32, Opened](), count: 0i32 }
+  let #5 done: fn(Result[Memory, FileError]) -> Result[Unit, FileError] = fn(#3 result: Result[Memory, FileError]) map[Memory, Unit, FileError, ()](#3, fn(#4 next: Memory) {
+    #2 = #4
+    ()
+  })
+  handle #1() with #11, #51 {
+    #11 handler: Files
+      open(#6 path: String, #7 mode: Mode) => {
+        let #9 opened: Result[Unit, FileError] = #5(try #8 handler: Fail[FileError] open_in(#2, #6, #7) with #8)
+        resume(map[Unit, File, FileError, ()](#9, fn(#10 value: Unit) file(#2.count)))
+      }
+      read(#12 file: File, #13 count: usize) => {
+        let #15 bytes: Result[Array[u8], FileError] = try #14 handler: Fail[FileError] left_of(#2, #12) with #14
+        let #17 bytes: Result[Array[u8], FileError] = map[Array[u8], Array[u8], FileError, ()](#15, fn(#16 left: Array[u8]) take[u8](#16, #13))
+        #2 = moved_by(#2, #12, len[u8](unwrap_or[Array[u8], FileError](#17, Array[u8].of())))
+        resume(#17)
+      }
+      read_line(#18 file: File) => {
+        let #20 line: Result[(Option[Array[u8]], usize), FileError] = map[Array[u8], (Option[Array[u8]], usize), FileError, ()](try #19 handler: Fail[FileError] left_of(#2, #18) with #19, first_line)
+        #2 = moved_by(#2, #18, unwrap_or[usize, FileError](map[(Option[Array[u8]], usize), usize, FileError, ()](#20, fn(#21 line: (Option[Array[u8]], usize)) #21.1), 0usize))
+        let #22 path: String = opened_file(#2, #18).path
+        resume(and_then[(Option[Array[u8]], usize), Option[String], FileError, ()](#20, fn(#23 line: (Option[Array[u8]], usize)) text_of_line(#23.0, #22)))
+      }
+      write(#24 file: File, #25 bytes: Array[u8]) => resume(#5(try #26 handler: Fail[FileError] write_in(#2, #24, #25) with #26))
+      seek(#27 file: File, #28 position: u64) => {
+        let #30 opened: Opened = {
+          let #29 record: Opened = opened_file(#2, #27)
+          Opened { position: unwrap_or[usize](try_to_usize(#28), 0usize), path: #29.path, mode: #29.mode, content: #29.content, is_kept: #29.is_kept }
+        }
+        #2 = with_file(#2, #27, #30)
+        resume(Result[Unit, FileError].Ok { _0: () })
+      }
+      keep(#31 file: File) => resume(#5(try #32 handler: Fail[FileError] keep_in(#2, #31) with #32))
+      close(#33 file: File) => {
+        opened_file(#2, #33)
+        #2 = {
+          let #34 record: Memory = #2
+          Memory { open: remove[i32, Opened] by {impl Ord for i32}(#2.open, number(#33)), disk: #34.disk, count: #34.count }
+        }
+        resume(())
+      }
+      info(#35 path: String) => resume(map_err[Info, Refused, FileError, ()](map[About, Info, Refused, ()](try #36 handler: Fail[Refused] about(#2.disk, #35) with #36, info_of), refusal))
+      list(#37 path: String) => resume(map_err[Array[String], Refused, FileError, ()](try #38 handler: Fail[Refused] names(#2.disk, #37) with #38, refusal))
+      create_folder(#39 path: String) => resume(#5(try #40 handler: Fail[FileError] changed(#2, fn(#41 disk: Disk) does Fail[Refused] create_folder(#41, #39)) with #40))
+      move(#42 from: String, #43 to: String) => resume(#5(try #44 handler: Fail[FileError] changed(#2, fn(#45 disk: Disk) does Fail[Refused] move(#45, #42, #43)) with #44))
+      remove(#46 path: String) => resume(#5(try #47 handler: Fail[FileError] changed(#2, fn(#48 disk: Disk) does Fail[Refused] remove(#48, #46)) with #47))
+    #51 handler: FileSystem
+      entries(#49 path: String) => resume(map_err[Array[Entry], Refused, FileError, ()](try #50 handler: Fail[Refused] entries_in(#2.disk, #49) with #50, refusal))
+      permissions(#52 path: String) => resume(map_err[u32, Refused, FileError, ()](try #53 handler: Fail[Refused] permissions(#2.disk, #52) with #53, refusal))
+      set_permissions(#54 path: String, #55 permissions: u32) => resume(#5(try #56 handler: Fail[FileError] changed(#2, fn(#57 disk: Disk) does Fail[Refused] set_permissions(#57, #54, #55)) with #56))
+      create_temporary_folder() => {
+        let #58 path: String = join("/tmp/asterion-", i32.text(i32.add(#2.count, 1i32)))
+        #2 = {
+          let #59 record: Memory = #2
+          Memory { count: i32.add(#2.count, 1i32), disk: #59.disk, open: #59.open }
+        }
+        let #62 made: Result[Unit, FileError] = #5(try #60 handler: Fail[FileError] changed(#2, fn(#61 disk: Disk) does Fail[Refused] create_folder(#61, #58)) with #60)
+        resume(map[Unit, String, FileError, ()](#62, fn(#63 value: Unit) #58))
+      }
+      remove_all(#64 path: String) => {
+        #2 = {
+          let #65 record: Memory = #2
+          Memory { disk: remove_all(#2.disk, #64), open: #65.open, count: #65.count }
+        }
+        resume(Result[Unit, FileError].Ok { _0: () })
+      }
+  }
+}
+fn refusal(#0 refused: Refused) {
+  let #2 problem: FileProblem = match #0.reason {
+    Missing{} => FileProblem.NotFound { }
+    IsFolder{} => FileProblem.IsFolder { }
+    IsThere{} => FileProblem.Exists { }
+    Because{_0: #1 text: String} => FileProblem.Other { _0: #1 }
+  }
+  FileError { path: #0.path, problem: #2 }
+}
+fn changed(#0 memory: Memory, #1 change: fn(Disk) -> Disk does Fail[Refused]) does Fail[FileError] {
+  let #5 disk: Disk = match map_err[Disk, Refused, FileError, ()](try #2 handler: Fail[Refused] #1(#0.disk) with #2, refusal) {
+    Ok{_0: #3 value: Disk} => #3
+    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+  }
+  Memory { disk: #5, open: #0.open, count: #0.count }
+}
+fn open_in(#0 memory: Memory, #1 path: String, #2 mode: Mode) does Fail[FileError] {
+  let #4 old: Result[usize, Refused] = try #3 handler: Fail[Refused] content(#0.disk, #1) with #3
+  let #12 opened: Result[(Disk, usize), Refused] = try #5 handler: Fail[Refused] match (#2, #4) {
+    (Read{}, _) => (#0.disk, match #4 {
+      Ok{_0: #6 value: usize} => #6
+      Err{_0: #7 error: Refused} => perform Fail[Refused].raise(#7) with #5
+    })
+    ((CreateNew{}, Ok{_0: _}) | (CreateNew{}, Err{_0: {reason: IsFolder{}}})) => perform Fail[Refused].raise(Refused { path: #1, reason: Reason.IsThere { } }) with #5
+    (Write{}, Ok{_0: #8 content: usize}) => (empty(#0.disk, #8), #8)
+    (Append{}, Ok{_0: #9 content: usize}) => (#0.disk, #9)
+    ((Write{} | Append{} | CreateNew{} | Replace{}), _) => {
+      takes_file(#0.disk, #1) with #5
+      let (#10 disk: Disk, #11 content: usize) = with_content(#0.disk)
+      (match impl Eq for Mode.eq(#2, Mode.Replace { }) {
+        true => #10
+        false => put(#10, #1, #11)
+      }, #11)
+    }
+  }
+  let (#15 disk: Disk, #16 content: usize) = match map_err[(Disk, usize), Refused, FileError, ()](#12, refusal) {
+    Ok{_0: #13 value: (Disk, usize)} => #13
+    Err{_0: #14 error: FileError} => perform Fail[FileError].raise(#14)
+  }
+  let #17 count: i32 = i32.add(#0.count, 1i32)
+  let #18 opened: Opened = Opened { path: #1, mode: #2, content: #16, position: 0usize, is_kept: false }
+  Memory { disk: #15, open: insert[i32, Opened] by {impl Ord for i32}(#0.open, #17, #18), count: #17 }
+}
+fn opened_file(#0 memory: Memory, #1 file: File) match get[i32, Opened] by {impl Ord for i32}(#0.open, number(#1)) {
+  Some{_0: #2 opened: Opened} => #2
+  None{} => panic("the file was closed")
+}
+fn with_file(#0 memory: Memory, #1 file: File, #2 opened: Opened) Memory { open: insert[i32, Opened] by {impl Ord for i32}(#0.open, number(#1), #2), disk: #0.disk, count: #0.count }
+fn moved_by(#0 memory: Memory, #1 file: File, #2 count: usize) {
+  let #3 opened: Opened = opened_file(#0, #1)
+  with_file(#0, #1, Opened { position: usize.add(#3.position, #2), path: #3.path, mode: #3.mode, content: #3.content, is_kept: #3.is_kept })
+}
+fn left_of(#0 memory: Memory, #1 file: File) does Fail[FileError] {
+  let #2 opened: Opened = opened_file(#0, #1)
+  match not(impl Eq for Mode.eq(#2.mode, Mode.Read { })) {
+    true => perform Fail[FileError].raise(FileError { path: #2.path, problem: FileProblem.WrongMode { } })
+    false => ()
+  }
+  skip[u8](bytes(#0.disk, #2.content), #2.position)
+}
+fn first_line(#0 bytes: Array[u8]) {
+  match is_empty[u8](#0) {
+    true => return (Option[Array[u8]].None { }, 0usize)
+    false => ()
+  }
+  match position[u8, ()](#0, fn(#1 byte: u8) u8.equal(#1, 10u8)) {
+    Some{_0: #2 end: usize} => {
+      let #3 line: Array[u8] = take[u8](#0, #2)
+      (Option[Array[u8]].Some { _0: match impl Eq for Option[T].eq[u8] by {impl Eq for u8}(last[u8](#3), Option[u8].Some { _0: 13u8 }) {
+        true => take[u8](#3, usize.subtract(#2, 1usize))
+        false => #3
+      } }, usize.add(#2, 1usize))
+    }
+    None{} => (Option[Array[u8]].Some { _0: #0 }, len[u8](#0))
+  }
+}
+fn text_of_line(#0 line: Option[Array[u8]], #1 path: String) match map[Array[u8], Option[String], ()](#0, fn(#2 bytes: Array[u8]) from_bytes(#2)) {
+  None{} => Result[Option[String], FileError].Ok { _0: Option[String].None { } }
+  Some{_0: Some{_0: #3 text: String}} => Result[Option[String], FileError].Ok { _0: Option[String].Some { _0: #3 } }
+  Some{_0: None{}} => Result[Option[String], FileError].Err { _0: FileError { path: #1, problem: FileProblem.NotText { } } }
+}
+fn write_in(#0 memory: Memory, #1 file: File, #2 bytes: Array[u8]) does Fail[FileError] {
+  let {path: #3 path: String, mode: #4 mode: Mode, content: #5 content: usize, position: #6 position: usize, is_kept: #7 is_kept: Bool} = opened_file(#0, #1)
+  match match impl Eq for Mode.eq(#4, Mode.Read { }) {
+    true => true
+    false => #7
+  } {
+    true => perform Fail[FileError].raise(FileError { path: #3, problem: FileProblem.WrongMode { } })
+    false => ()
+  }
+  let #8 place: usize = match impl Eq for Mode.eq(#4, Mode.Append { }) {
+    true => len[u8](bytes(#0.disk, #5))
+    false => #6
+  }
+  let #9 disk: Disk = write(#0.disk, #5, #8, #2)
+  moved_by(Memory { disk: #9, open: #0.open, count: #0.count }, #1, len[u8](#2))
+}
+fn keep_in(#0 memory: Memory, #1 file: File) does Fail[FileError] {
+  let #2 opened: Opened = opened_file(#0, #1)
+  let #3 path: String = #2.path
+  match match not(impl Eq for Mode.eq(#2.mode, Mode.Replace { })) {
+    true => true
+    false => #2.is_kept
+  } {
+    true => perform Fail[FileError].raise(FileError { path: #3, problem: FileProblem.WrongMode { } })
+    false => ()
+  }
+  let #5 memory: Memory = changed(#0, fn(#4 disk: Disk) does Fail[Refused] {
+    takes_file(#4, #3)
+    put(#4, #3, #2.content)
+  })
+  with_file(#5, #1, Opened { is_kept: true, path: #2.path, mode: #2.mode, content: #2.content, position: #2.position })
+}
+fn info_of(#0 about: About) {
+  let {size: #1 size: usize, changed: #2 changed: i64, is_folder: #3 is_folder: Bool} = #0
+  let #4 changed: Time = from_unix_millis(i64.multiply(#2, 1000i64))
+  Info { size: to_u64(#1), changed: #4, is_folder: #3, is_file: not(#3), is_link: false }
+}
+fn entries_in(#0 disk: Disk, #1 folder: String) does Fail[Refused] {
+  let #2 names: Array[String] = names(#0, #1)
+  let #4 paths: Array[String] = map[String, String, ()](#2, fn(#3 name: String) join(#1, #3))
+  map[String, Entry, Fail[Refused]](#4, fn(#5 path: String) does Fail[Refused] Entry { path: #5, kind: match about(#0, #5).is_folder {
+    true => Kind.Folder { }
+    false => Kind.PlainFile { }
+  } })
+}
+fn is_at_or_below(#0 used: String, #1 closed: String) {
+  let #2 used: String = normalize(#0)
+  let #3 closed: String = normalize(#1)
+  match String.equal(#2, #3) {
+    true => true
+    false => starts_with(#2, join(#3, "/"))
+  }
+}
+fn failing[T, E](#0 path: String, #1 problem: FileProblem, #2 body: fn() -> T does (E, Files, FileSystem)) does (E, Files, FileSystem) {
+  let #4 check: fn(String) -> String does Fail[FileError] = fn(#3 used: String) does Fail[FileError] {
+    match is_at_or_below(#3, #0) {
+      true => perform Fail[FileError].raise(FileError { path: #3, problem: #1 })
+      false => ()
+    }
+    #3
+  }
+  handle #2() with #10, #60 {
+    #10 handler: Files
+      open(#5 path: String, #6 mode: Mode) => resume(try #7 handler: Fail[FileError] match perform Files.open(#4(#5) with #7, #6) {
+        Ok{_0: #8 value: File} => #8
+        Err{_0: #9 error: FileError} => perform Fail[FileError].raise(#9) with #7
+      })
+      read(#11 file: File, #12 count: usize) => resume(try #13 handler: Fail[FileError] match perform Files.read(#11, #12) {
+        Ok{_0: #14 value: Array[u8]} => #14
+        Err{_0: #15 error: FileError} => perform Fail[FileError].raise(#15) with #13
+      })
+      read_line(#16 file: File) => resume(try #17 handler: Fail[FileError] match perform Files.read_line(#16) {
+        Ok{_0: #18 value: Option[String]} => #18
+        Err{_0: #19 error: FileError} => perform Fail[FileError].raise(#19) with #17
+      })
+      write(#20 file: File, #21 bytes: Array[u8]) => resume(try #22 handler: Fail[FileError] match perform Files.write(#20, #21) {
+        Ok{_0: #23 value: Unit} => #23
+        Err{_0: #24 error: FileError} => perform Fail[FileError].raise(#24) with #22
+      })
+      seek(#25 file: File, #26 position: u64) => resume(try #27 handler: Fail[FileError] match perform Files.seek(#25, #26) {
+        Ok{_0: #28 value: Unit} => #28
+        Err{_0: #29 error: FileError} => perform Fail[FileError].raise(#29) with #27
+      })
+      keep(#30 file: File) => resume(try #31 handler: Fail[FileError] match perform Files.keep(#30) {
+        Ok{_0: #32 value: Unit} => #32
+        Err{_0: #33 error: FileError} => perform Fail[FileError].raise(#33) with #31
+      })
+      close(#34 file: File) => resume(perform Files.close(#34))
+      info(#35 path: String) => resume(try #36 handler: Fail[FileError] match perform Files.info(#4(#35) with #36) {
+        Ok{_0: #37 value: Info} => #37
+        Err{_0: #38 error: FileError} => perform Fail[FileError].raise(#38) with #36
+      })
+      list(#39 path: String) => resume(try #40 handler: Fail[FileError] match perform Files.list(#4(#39) with #40) {
+        Ok{_0: #41 value: Array[String]} => #41
+        Err{_0: #42 error: FileError} => perform Fail[FileError].raise(#42) with #40
+      })
+      create_folder(#43 path: String) => resume(try #44 handler: Fail[FileError] match perform Files.create_folder(#4(#43) with #44) {
+        Ok{_0: #45 value: Unit} => #45
+        Err{_0: #46 error: FileError} => perform Fail[FileError].raise(#46) with #44
+      })
+      move(#47 from: String, #48 to: String) => resume(try #49 handler: Fail[FileError] match perform Files.move(#4(#47) with #49, #4(#48) with #49) {
+        Ok{_0: #50 value: Unit} => #50
+        Err{_0: #51 error: FileError} => perform Fail[FileError].raise(#51) with #49
+      })
+      remove(#52 path: String) => resume(try #53 handler: Fail[FileError] match perform Files.remove(#4(#52) with #53) {
+        Ok{_0: #54 value: Unit} => #54
+        Err{_0: #55 error: FileError} => perform Fail[FileError].raise(#55) with #53
+      })
+    #60 handler: FileSystem
+      entries(#56 path: String) => resume(try #57 handler: Fail[FileError] match perform FileSystem.entries(#4(#56) with #57) {
+        Ok{_0: #58 value: Array[Entry]} => #58
+        Err{_0: #59 error: FileError} => perform Fail[FileError].raise(#59) with #57
+      })
+      permissions(#61 path: String) => resume(try #62 handler: Fail[FileError] match perform FileSystem.permissions(#4(#61) with #62) {
+        Ok{_0: #63 value: u32} => #63
+        Err{_0: #64 error: FileError} => perform Fail[FileError].raise(#64) with #62
+      })
+      set_permissions(#65 path: String, #66 permissions: u32) => resume(try #67 handler: Fail[FileError] match perform FileSystem.set_permissions(#4(#65) with #67, #66) {
+        Ok{_0: #68 value: Unit} => #68
+        Err{_0: #69 error: FileError} => perform Fail[FileError].raise(#69) with #67
+      })
+      create_temporary_folder() => resume(try #70 handler: Fail[FileError] match perform FileSystem.create_temporary_folder() {
+        Ok{_0: #71 value: String} => #71
+        Err{_0: #72 error: FileError} => perform Fail[FileError].raise(#72) with #70
+      })
+      remove_all(#73 path: String) => resume(try #74 handler: Fail[FileError] match perform FileSystem.remove_all(#4(#73) with #74) {
+        Ok{_0: #75 value: Unit} => #75
+        Err{_0: #76 error: FileError} => perform Fail[FileError].raise(#76) with #74
+      })
+  }
+}
 fn media_type(#0 name: String) {
   let #1 small: String = to_lower(#0)
   match match ends_with(#1, ".html") {
@@ -13445,6 +13781,277 @@ fn page(#0 folder: String, #1 request: Request) does (Files, HttpParts, Fail[Htt
     false => ()
   }
   response_stream[Files](#11, #16, fn(#25 out: Writer) does (Files, HttpParts, Fail[HttpError]) copy_file(#21, #13, #25))
+}
+fn with_files(#0 files: Array[(String, String)]) {
+  let mut #1 disk: Disk = Disk { things: new[String, Thing](), contents: Array[Content].of(), changes: 0i64 }
+  {
+    let #2 items: Array[String] = Array[String].of(".", "/", "/tmp")
+    let mut #3 state: usize = impl Iter for Array[T].start[String](#2)
+    loop0 match impl Iter for Array[T].next[String](#2, #3) {
+      Some{_0: (#5 folder: String, #4 next: usize)} => {
+        #3 = #4
+        {
+          #1 = with_folder(#1, #5)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  {
+    let #6 items: Array[(String, String)] = #0
+    let mut #7 state: usize = impl Iter for Array[T].start[(String, String)](#6)
+    loop1 match impl Iter for Array[T].next[(String, String)](#6, #7) {
+      Some{_0: ((#9 path: String, #10 text: String), #8 next: usize)} => {
+        #7 = #8
+        {
+          let #11 path: String = clean(#9)
+          {
+            let #12 items: Array[String] = above(#11)
+            let mut #13 state: usize = impl Iter for Array[T].start[String](#12)
+            loop2 match impl Iter for Array[T].next[String](#12, #13) {
+              Some{_0: (#15 folder: String, #14 next: usize)} => {
+                #13 = #14
+                {
+                  #1 = with_folder(#1, #15)
+                  ()
+                }
+              }
+              _ => break loop2
+            }
+          }
+          let (#16 next: Disk, #17 content: usize) = with_content(#1)
+          #1 = write(put(#16, #11, #17), #17, 0usize, to_bytes(#10))
+          ()
+        }
+      }
+      _ => break loop1
+    }
+  }
+  #1
+}
+fn clean(#0 given: String) match is_empty(#0) {
+  true => #0
+  false => normalize(#0)
+}
+fn folder_of(#0 place: String) match parent(#0) {
+  Some{_0: #1 folder: String} => #1
+  None{} => match match String.equal(#0, "/") {
+    true => true
+    false => String.equal(#0, "..")
+  } {
+    true => #0
+    false => "."
+  }
+}
+fn above(#0 path: String) {
+  let mut #1 folders: Array[String] = Array[String].of()
+  let mut #2 folder: String = folder_of(#0)
+  loop0 match not(contains[String] by {impl Eq for String}(#1, #2)) {
+    true => {
+      #1 = array_push_owned(#1, #2)
+      #2 = folder_of(#2)
+      ()
+    }
+    false => break loop0
+  }
+  reverse[String](array_share(#1))
+}
+fn is_below(#0 path: String, #1 folder: String) match String.not_equal(#0, #1) {
+  true => contains[String] by {impl Eq for String}(above(#0), #1)
+  false => false
+}
+fn inside(#0 disk: Disk, #1 folder: String) filter[String, ()](keys[String, Thing](#0.things), fn(#2 path: String) match String.not_equal(#2, #1) {
+  true => String.equal(folder_of(#2), #1)
+  false => false
+})
+fn with_thing(#0 disk: Disk, #1 path: String, #2 thing: Thing) Disk { things: insert[String, Thing] by {impl Ord for String}(#0.things, #1, #2), contents: #0.contents, changes: #0.changes }
+fn with_folder(#0 disk: Disk, #1 path: String) {
+  match contains[String, Thing] by {impl Ord for String}(#0.things, #1) {
+    true => return #0
+    false => ()
+  }
+  with_thing(#0, #1, Thing { permissions: 448u32, content: Option[usize].None { } })
+}
+fn refuse[T](#0 path: String, #1 reason: Reason) does Fail[Refused] perform Fail[Refused].raise(Refused { path: #0, reason: #1 })
+fn find(#0 disk: Disk, #1 path: String) does Fail[Refused] match get[String, Thing] by {impl Ord for String}(#0.things, clean(#1)) {
+  Some{_0: #2 thing: Thing} => #2
+  None{} => refuse[Thing](#1, Reason.Missing { })
+}
+fn is_folder(#0 disk: Disk, #1 path: String) unwrap_or[Bool](map[Thing, Bool, ()](get[String, Thing] by {impl Ord for String}(#0.things, #1), fn(#2 thing: Thing) is_none[usize](#2.content)), false)
+fn has_folder(#0 disk: Disk, #1 path: String) does Fail[Refused] {
+  let #2 place: String = clean(#1)
+  match match is_empty(#2) {
+    true => true
+    false => not(is_folder(#0, folder_of(#2)))
+  } {
+    true => refuse[Unit](#1, Reason.Missing { })
+    false => ()
+  }
+}
+fn content(#0 disk: Disk, #1 path: String) does Fail[Refused] or_fail[usize, Refused](find(#0, #1).content, Refused { path: #1, reason: Reason.IsFolder { } })
+fn with_content(#0 disk: Disk) {
+  let #1 number: usize = len[Content](#0.contents)
+  let #2 contents: Array[Content] = push[Content](#0.contents, Content { bytes: Array[u8].of(), changed: #0.changes })
+  (Disk { contents: #2, things: #0.things, changes: #0.changes }, #1)
+}
+fn takes_file(#0 disk: Disk, #1 path: String) does Fail[Refused] {
+  match match is_folder(#0, clean(#1)) {
+    true => true
+    false => ends_with(#1, "/")
+  } {
+    true => refuse[Unit](#1, Reason.IsFolder { })
+    false => ()
+  }
+  has_folder(#0, #1)
+}
+fn put(#0 disk: Disk, #1 path: String, #2 content: usize) {
+  let #3 path: String = clean(#1)
+  let #5 permissions: u32 = unwrap_or[u32](map[Thing, u32, ()](get[String, Thing] by {impl Ord for String}(#0.things, #3), fn(#4 old: Thing) #4.permissions), 384u32)
+  with_thing(#0, #3, Thing { permissions: #5, content: Option[usize].Some { _0: #2 } })
+}
+fn bytes(#0 disk: Disk, #1 content: usize) unwrap_or[Array[u8]](map[Content, Array[u8], ()](get[Content](#0.contents, #1), fn(#2 found: Content) #2.bytes), Array[u8].of())
+fn write(#0 disk: Disk, #1 content: usize, #2 from: usize, #3 bytes: Array[u8]) {
+  let mut #4 old: Array[u8] = bytes(#0, #1)
+  loop0 match usize.less(len[u8](#4), #2) {
+    true => {
+      #4 = array_push_owned(#4, 0u8)
+      ()
+    }
+    false => break loop0
+  }
+  let #5 new: Array[u8] = concat[u8](concat[u8](take[u8](array_share(#4), #2), #3), skip[u8](array_share(#4), usize.add(#2, len[u8](#3))))
+  let #6 changes: i64 = i64.add(#0.changes, 1i64)
+  let #7 contents: Array[Content] = set[Content](#0.contents, #1, Content { bytes: #5, changed: #6 })
+  Disk { contents: #7, changes: #6, things: #0.things }
+}
+fn empty(#0 disk: Disk, #1 content: usize) {
+  let #2 changes: i64 = i64.add(#0.changes, 1i64)
+  let #3 contents: Array[Content] = set[Content](#0.contents, #1, Content { bytes: Array[u8].of(), changed: #2 })
+  Disk { contents: #3, changes: #2, things: #0.things }
+}
+fn about(#0 disk: Disk, #1 path: String) does Fail[Refused] match and_then[usize, Content, ()](find(#0, #1).content, fn(#2 content: usize) get[Content](#0.contents, #2)) {
+  Some{_0: #3 found: Content} => About { size: len[u8](#3.bytes), changed: #3.changed, is_folder: false }
+  None{} => About { size: 0usize, changed: 0i64, is_folder: true }
+}
+fn names(#0 disk: Disk, #1 folder: String) does Fail[Refused] {
+  match is_some[usize](find(#0, #1).content) {
+    true => refuse[Unit](#1, Reason.Because { _0: "it is not a folder" })
+    false => ()
+  }
+  map[String, String, ()](inside(#0, clean(#1)), fn(#2 found: String) name(#2))
+}
+fn create_folder(#0 disk: Disk, #1 path: String) does Fail[Refused] {
+  let #2 place: String = clean(#1)
+  match is_empty(#2) {
+    true => return #0
+    false => ()
+  }
+  match match contains[String, Thing] by {impl Ord for String}(#0.things, #2) {
+    true => not(is_folder(#0, #2))
+    false => false
+  } {
+    true => refuse[Unit](#1, Reason.IsThere { })
+    false => ()
+  }
+  let #3 folders: Array[String] = push[String](above(#2), #2)
+  match any[String, ()](#3, fn(#4 folder: String) match contains[String, Thing] by {impl Ord for String}(#0.things, #4) {
+    true => not(is_folder(#0, #4))
+    false => false
+  }) {
+    true => refuse[Unit](#1, Reason.Missing { })
+    false => ()
+  }
+  fold[String, Disk, ()](#3, #0, with_folder)
+}
+fn move(#0 disk: Disk, #1 from: String, #2 to: String) does Fail[Refused] {
+  find(#0, #1)
+  let (#3 old: String, #4 new: String) = (clean(#1), clean(#2))
+  match String.equal(#3, #4) {
+    true => return #0
+    false => ()
+  }
+  match is_below(#4, #3) {
+    true => refuse[Unit](#1, Reason.Because { _0: join("EINVAL: invalid argument, rename '", #1, "' -> '", #2, "'") })
+    false => ()
+  }
+  has_folder(#0, #2)
+  match contains[String, Thing] by {impl Ord for String}(#0.things, #4) {
+    true => {
+      let #5 is_folder_moved: Bool = is_folder(#0, #3)
+      match match is_folder(#0, #4) {
+        true => not(#5)
+        false => false
+      } {
+        true => refuse[Unit](#2, Reason.IsFolder { })
+        false => ()
+      }
+      match match #5 {
+        true => match not(is_folder(#0, #4)) {
+          true => true
+          false => not(is_empty[String](inside(#0, #4)))
+        }
+        false => false
+      } {
+        true => refuse[Unit](#2, Reason.IsThere { })
+        false => ()
+      }
+    }
+    false => ()
+  }
+  let mut #6 things: Map[String, Thing] = #0.things
+  {
+    let #7 items: Array[(String, Thing)] = to_array[String, Thing](#0.things)
+    let mut #8 state: usize = impl Iter for Array[T].start[(String, Thing)](#7)
+    loop0 match impl Iter for Array[T].next[(String, Thing)](#7, #8) {
+      Some{_0: ((#10 path: String, #11 thing: Thing), #9 next: usize)} => {
+        #8 = #9
+        match match String.equal(#10, #3) {
+          true => true
+          false => is_below(#10, #3)
+        } {
+          true => {
+            #6 = insert[String, Thing] by {impl Ord for String}(remove[String, Thing] by {impl Ord for String}(#6, #10), join(#4, unwrap_or[String](strip_prefix(#10, #3), "")), #11)
+            ()
+          }
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Disk { things: #6, contents: #0.contents, changes: #0.changes }
+}
+fn remove(#0 disk: Disk, #1 path: String) does Fail[Refused] {
+  find(#0, #1)
+  match not(is_empty[String](inside(#0, clean(#1)))) {
+    true => refuse[Unit](#1, Reason.Because { _0: join("ENOTEMPTY: directory not empty, rmdir '", #1, "'") })
+    false => ()
+  }
+  Disk { things: remove[String, Thing] by {impl Ord for String}(#0.things, clean(#1)), contents: #0.contents, changes: #0.changes }
+}
+fn remove_all(#0 disk: Disk, #1 path: String) {
+  let #2 place: String = clean(#1)
+  Disk { things: filter[String, Thing, ()](#0.things, fn(#3 other: String, #4 value: Thing) match String.not_equal(#3, #2) {
+    true => not(is_below(#3, #2))
+    false => false
+  }), contents: #0.contents, changes: #0.changes }
+}
+fn permissions(#0 disk: Disk, #1 path: String) does Fail[Refused] find(#0, #1).permissions
+fn set_permissions(#0 disk: Disk, #1 path: String, #2 permissions: u32) does Fail[Refused] {
+  let #3 thing: Thing = find(#0, #1)
+  match u32.greater(#2, 511u32) {
+    true => {
+      let #4 given: String = join("0o", octal(#2))
+      refuse[Unit](#1, Reason.Because { _0: join(#4, " is more than the permissions 0o777") })
+    }
+    false => ()
+  }
+  with_thing(#0, clean(#1), Thing { permissions: #2, content: #3.content })
+}
+fn octal(#0 number: u32) match u32.less(#0, 8u32) {
+  true => join(u32.text(#0))
+  false => join(octal(u32.divide(#0, 8u32)), u32.text(u32.remainder(#0, 8u32)))
 }
 fn writer(#0 number: i32) Writer { number: #0, held: Held { number: #0 } }
 fn writer_number(#0 writer: Writer) #0.number
@@ -17192,7 +17799,7 @@ fn request[X: Display, E](#0 request: Request, #1 body: fn() -> Response does (L
     Some{_0: #2 id: String} => Array[Field].of(field[String] by {impl Encode for String}("request_id", #2))
     None{} => Array[Field].of()
   }
-  let #4 start: Time = perform Clock.now()
+  let #4 start: i64 = perform Clock.elapsed_nanos()
   with_fields[Response, (Clock, E)](#3, fn() does (Clock, Log, E) {
     let mut #5 ending: Option[Ending] = Option[Ending].None { }
     defer write_request(#0, #4, #5)
@@ -17209,8 +17816,8 @@ fn request[X: Display, E](#0 request: Request, #1 body: fn() -> Response does (L
     }
   })
 }
-fn write_request(#0 request: Request, #1 start: Time, #2 ending: Option[Ending]) does (Clock, Log) {
-  let #3 millis: f64 = round_to_f64(to_millis(since(perform Clock.now(), #1)))
+fn write_request(#0 request: Request, #1 start: i64, #2 ending: Option[Ending]) does (Clock, Log) {
+  let #3 millis: f64 = f64.divide(round_to_f64(i64.divide(i64.subtract(perform Clock.elapsed_nanos(), #1), 1000i64)), 1000.0f64)
   let #4 asked: Array[Field] = Array[Field].of(field[String] by {impl Encode for String}("method", join(impl Display for Method.display(#0.method))), field[String] by {impl Encode for String}("path", path(#0)))
   match #2 {
     None{} => info("request stopped", push[Field](#4, field[f64] by {impl Encode for f64}("millis", #3)))
@@ -17437,9 +18044,9 @@ fn in_memory[T, E](#0 body: fn() -> T does (E, Metrics)) does E {
   }
 }
 fn request[X, E](#0 request: Request, #1 body: fn() -> Response does (Metrics, Fail[Refusal], E, Fail[X])) does (Clock, Metrics, E, Fail[X]) {
-  let #2 start: Time = perform Clock.now()
+  let #2 start: i64 = perform Clock.elapsed_nanos()
   let #5 finished: fn(u16) -> Unit does (Clock, Metrics) = fn(#3 status: u16) does (Clock, Metrics) {
-    let #4 seconds: f64 = f64.divide(round_to_f64(to_millis(since(perform Clock.now(), #2))), 1000.0f64)
+    let #4 seconds: f64 = f64.divide(round_to_f64(i64.subtract(perform Clock.elapsed_nanos(), #2)), 1000000000.0f64)
     observe(request_seconds(), Array[String].of(join(impl Display for Method.display(#0.method)), join(u16.text(#3))), #4)
   }
   move_by(requests_running(), Array[String].of(), 1.0f64)
@@ -18230,30 +18837,10 @@ fn read_parts[E](#0 key: String, #1 most: Option[usize], #2 out: fn(Array[u8]) -
   }
   #7
 }
-fn get_file(#0 key: String, #1 path: String) does (Files, Fail[FileError], Objects, Fail[ObjectError]) {
-  let #2 new: String = join(#1, ".tmp")
-  let mut #3 is_done: Bool = false
-  defer match not(#3) {
-    true => {
-      try #4 handler: Fail[FileError] match perform Files.remove(#2) {
-        Ok{_0: #5 value: Unit} => #5
-        Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6) with #4
-      }
-      ()
-    }
-    false => ()
-  }
-  opened[Unit, (Fail[FileError], Objects, Fail[ObjectError])](#2, Mode.Write { }, fn(#7 file: File) does (Files, Fail[FileError], Objects, Fail[ObjectError]) get_parts[(Files, Fail[FileError])](#0, fn(#8 bytes: Array[u8]) does (Files, Fail[FileError], Objects, Fail[ObjectError]) match perform Files.write(#7, #8) {
-    Ok{_0: #9 value: Unit} => #9
-    Err{_0: #10 error: FileError} => perform Fail[FileError].raise(#10)
-  }))
-  match perform Files.rename(#2, #1) {
-    Ok{_0: #11 value: Unit} => #11
-    Err{_0: #12 error: FileError} => perform Fail[FileError].raise(#12)
-  }
-  #3 = true
-  ()
-}
+fn get_file(#0 key: String, #1 path: String) does (Files, Objects, Fail[ObjectError], Fail[FileError]) save[Unit, (Objects, Fail[ObjectError], Fail[FileError])](#1, fn(#2 file: File) does (Files, Objects, Fail[ObjectError], Fail[FileError]) get_parts[(Files, Fail[FileError])](#0, fn(#3 bytes: Array[u8]) does (Files, Objects, Fail[ObjectError], Fail[FileError]) match perform Files.write(#2, #3) {
+  Ok{_0: #4 value: Unit} => #4
+  Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
+}))
 fn text(#0 object: Object) does Fail[ObjectError] or_fail[String, ObjectError](from_bytes(#0.bytes), ObjectError.Invalid { _0: join("the object `", #0.info.key, "` is not text in UTF-8") })
 fn info(#0 key: String) does (Objects, Fail[ObjectError]) match perform Objects.info(checked(#0)) {
   Ok{_0: #1 value: Info} => #1
@@ -18431,12 +19018,13 @@ fn path_of(#0 key: String) {
       "." => "%2E"
       ".." => "%2E."
       ".objects" => "%2Eobjects"
-      #5 name: String if ends_with(#5, ".tmp") => join(#5, "%")
+      #5 name: String if is_unfinished(#5) => join("%2E", skip(#5, 1usize))
       #6 name: String => #6
     }
   })
   join(#7, "/")
 }
+fn is_unfinished(#0 name: String) starts_with(#0, ".asterion-")
 fn key_of(#0 path: String) {
   let #2 segments: Array[String] = map[String, String, ()](split(#0, "/"), fn(#1 segment: String) decode_segment(unwrap_or[String](strip_suffix(#1, "%"), #1)))
   join(#2, "/")
@@ -18630,7 +19218,7 @@ fn walk(#0 path: String, #1 inside: String) does (Files, Fail[FileError], Async,
             false => join(#1, "/", #11)
           }
           match match String.not_equal(#12, ".objects") {
-            true => not(ends_with(#11, ".tmp"))
+            true => not(is_unfinished(#11))
             false => false
           } {
             true => match match perform Files.info(join(#0, "/", #12)) {
@@ -18672,38 +19260,33 @@ fn finish(#0 path: String, #1 upload: Upload, #2 parts: Array[Part], #3 only: Co
     false => ()
   }
   failing[Unit](#4, fn() does (Fail[ObjectError], Files, Fail[FileError], Async, Clock) {
-    let #11 new: String = join(#5, "/whole")
-    opened[Unit, (Fail[ObjectError], Fail[FileError])](#11, Mode.Write { }, fn(#12 file: File) does (Fail[ObjectError], Files, Fail[FileError]) {
-      let #13 items: Array[Part] = #2
-      let mut #14 state: usize = impl Iter for Array[T].start[Part](#13)
-      loop0 match impl Iter for Array[T].next[Part](#13, #14) {
-        Some{_0: (#16 wanted: Part, #15 next: usize)} => {
-          #14 = #15
+    let #11 file: String = file_of(#0, #4)
+    match perform Files.create_folder(folder_of(#11)) {
+      Ok{_0: #12 value: Unit} => #12
+      Err{_0: #13 error: FileError} => perform Fail[FileError].raise(#13)
+    }
+    save[Unit, (Fail[ObjectError], Fail[FileError])](#11, fn(#14 file: File) does (Fail[ObjectError], Files, Fail[FileError]) {
+      let #15 items: Array[Part] = #2
+      let mut #16 state: usize = impl Iter for Array[T].start[Part](#15)
+      loop0 match impl Iter for Array[T].next[Part](#15, #16) {
+        Some{_0: (#18 wanted: Part, #17 next: usize)} => {
+          #16 = #17
           {
-            let #18 bytes: Result[Array[u8], FileError] = try #17 handler: Fail[FileError] read_bytes(join(#5, "/", usize.text(#16.number))) with #17
-            let #19 bytes: Array[u8] = or_fail[Array[u8], ObjectError](ok[Array[u8], FileError](#18), #10)
-            match String.not_equal(take(hex(sha256(#19)), 32usize), #16.version) {
+            let #20 bytes: Result[Array[u8], FileError] = try #19 handler: Fail[FileError] read_bytes(join(#5, "/", usize.text(#18.number))) with #19
+            let #21 bytes: Array[u8] = or_fail[Array[u8], ObjectError](ok[Array[u8], FileError](#20), #10)
+            match String.not_equal(take(hex(sha256(#21)), 32usize), #18.version) {
               true => perform Fail[ObjectError].raise(#10)
               false => ()
             }
-            match perform Files.write(#12, #19) {
-              Ok{_0: #20 value: Unit} => #20
-              Err{_0: #21 error: FileError} => perform Fail[FileError].raise(#21)
+            match perform Files.write(#14, #21) {
+              Ok{_0: #22 value: Unit} => #22
+              Err{_0: #23 error: FileError} => perform Fail[FileError].raise(#23)
             }
           }
         }
         _ => break loop0
       }
     })
-    let #22 file: String = file_of(#0, #4)
-    match perform Files.create_folder(folder_of(#22)) {
-      Ok{_0: #23 value: Unit} => #23
-      Err{_0: #24 error: FileError} => perform Fail[FileError].raise(#24)
-    }
-    match perform Files.rename(#11, #22) {
-      Ok{_0: #25 value: Unit} => #25
-      Err{_0: #26 error: FileError} => perform Fail[FileError].raise(#26)
-    }
     note_about(#0, #4, #9, Option[String].None { }, #1.id)
     remove_parts(#5)
   })
@@ -20536,7 +21119,7 @@ fn keep(#0 name: String, #1 number: i64, #2 ends: Duration, #3 since: Time) does
     true => {
       perform Async.sleep(#4)
       let #6 now: Time = perform Clock.now()
-      let #7 left: Duration = millis(i64.subtract(to_millis(#2), to_millis(since(#6, #5))))
+      let #7 left: Duration = unwrap_or[Duration](checked_sub(#2, since(#6, #5)), millis(0i64))
       let #9 kept_now: Option[Result[Bool, RedisError]] = timeout[Result[Bool, RedisError], Redis](#7, fn() does (Async, Redis) try #8 handler: Fail[RedisError] script[Bool] by {impl FromReply for Bool}(keeping(), Array[String].of(key(#0)), Array[String].of(join(i64.text(#1)), join(i64.text(max(to_millis(#2), 1i64))))) with #8)
       let #10 has_time: Bool = i64.less(i64.add(to_millis(since(perform Clock.now(), #5)), to_millis(#4)), to_millis(#2))
       match #9 {
@@ -20930,8 +21513,8 @@ fn set(#0 key: String, #1 value: Array[u8], #2 options: Array[String]) does (Sto
               true => return Reply.Nothing { }
               false => ()
             }
-            "ex" => #4 = Option[Time].Some { _0: plus(#5, seconds(#11())) }
-            "px" => #4 = Option[Time].Some { _0: plus(#5, millis(#11())) }
+            "ex" => #4 = Option[Time].Some { _0: plus(#5, seconds(max(#11(), 0i64))) }
+            "px" => #4 = Option[Time].Some { _0: plus(#5, millis(max(#11(), 0i64))) }
             "exat" => #4 = Option[Time].Some { _0: from_unix_millis(i64.multiply(#11(), 1000i64)) }
             "pxat" => #4 = Option[Time].Some { _0: from_unix_millis(#11()) }
             "keepttl" => #4 = and_then[Kept, Time, ()](#3, fn(#12 found: Kept) #12.ends)
@@ -23557,6 +24140,31 @@ fn below(#0 limit: i64) does Random {
   i64.remainder(#3, #0)
 }
 fn number() does Random fold[u8, i64, ()](perform Random.bytes(7usize), 0i64, fn(#0 sum: i64, #1 byte: u8) i64.add(i64.multiply(#0, 256i64), to_i64(#1)))
+fn seeded[T, E](#0 seed: u64, #1 body: fn() -> T does (E, Random)) does E {
+  let mut #2 state: u64 = #0
+  handle #1() with #5 {
+    #5 handler: Random
+      bytes(#3 count: usize) => {
+        let mut #4 bytes: Array[u8] = Array[u8].of()
+        loop0 match usize.less(len[u8](#4), #3) {
+          true => {
+            #2 = wrapping_add(#2, 11400714819323198485u64)
+            #4 = array_concat_owned(#4, mixed(#2))
+            ()
+          }
+          false => break loop0
+        }
+        resume(take[u8](array_share(#4), #3))
+      }
+  }
+}
+fn mixed(#0 state: u64) {
+  let mut #1 number: u64 = #0
+  #1 = wrapping_mul(bit_xor(#1, shift_right(#1, 30usize)), 13787848793156543929u64)
+  #1 = wrapping_mul(bit_xor(#1, shift_right(#1, 27usize)), 10723151780598845931u64)
+  #1 = bit_xor(#1, shift_right(#1, 31usize))
+  map[usize, u8, ()](Array[usize].of(0usize, 8usize, 16usize, 24usize, 32usize, 40usize, 48usize, 56usize), fn(#2 place: usize) unwrap_or[u8](try_to_u8(bit_and(shift_right(#1, #2), 255u64)), 0u8))
+}
 fn impl Eq for RegexError.eq(#0 self: RegexError, #1 other: RegexError) match String.equal(#0.pattern, #1.pattern) {
   true => String.equal(#0.problem, #1.problem)
   false => false
@@ -26234,7 +26842,7 @@ fn impl Decode for Time.decode(#0 json: Json) does Fail[DecodeError] match #0 {
 fn impl Decode for Time.shape() Shape.FormedText { }
 fn impl Encode for Duration.encode(#0 self: Duration) {
   let #1 short: String = join(impl Display for Duration.display(#0))
-  match impl Eq for Result[T,E].eq[Duration, DurationError] by {impl Eq for Duration, impl Eq for DurationError}(try #2 handler: Fail[DurationError] parse_duration(#1) with #2, Result[Duration, DurationError].Ok { _0: #0 }) {
+  match impl Eq for Result[T,E].eq[Duration, DurationError] by {impl Eq for Duration, impl Eq for DurationError}(try #2 handler: Fail[DurationError] parse(#1) with #2, Result[Duration, DurationError].Ok { _0: #0 }) {
     true => return Json.Text { _0: #1 }
     false => ()
   }
@@ -26244,7 +26852,7 @@ fn impl Encode for Duration.encode(#0 self: Duration) {
   Json.Text { _0: join(map[(i64, String), String, ()](#6, fn(#7 unit: (i64, String)) join(i64.text(#7.0), #7.1)), " ") }
 }
 fn impl Decode for Duration.decode(#0 json: Json) does Fail[DecodeError] match #0 {
-  Text{_0: #1 text: String} => checked[String, Duration, DurationError] by {impl Display for DurationError}(#1, fn(#2 written: String) does Fail[DurationError] parse_duration(#2))
+  Text{_0: #1 text: String} => checked[String, Duration, DurationError] by {impl Display for DurationError}(#1, fn(#2 written: String) does Fail[DurationError] parse(#2))
   #3 other: Json => expected[Duration]("a string with a length of time", #3)
 }
 fn impl Decode for Duration.shape() Shape.FormedText { }
@@ -28446,6 +29054,123 @@ fn power(#0 bits: u32) {
   let #1 two: u32 = 2u32
   pow(#1, #0)
 }
+fn parse(#0 text: String) does Fail[DateError] {
+  let #3 full: String = match checked_split_once(#0, "T") {
+    Some{_0: (#1 day: String, #2 time: String)} => join(#1, "T", with_seconds(#2), "Z")
+    None{} => #0
+  }
+  in_utc(read(#3, #0, "a date and a time such as `2026-12-22T09:30:00`"))
+}
+fn parse(#0 text: String) does Fail[DurationError] match try #1 handler: Fail[Unit] sum_of_units(#0) with #1 {
+  Ok{_0: #2 millis: i64} => millis(#2)
+  Err{_0: ()} => perform Fail[DurationError].raise(DurationError { text: #0 })
+}
+fn sum_of_units(#0 text: String) does Fail[Unit] {
+  let #1 units: Array[(String, i64)] = Array[(String, i64)].of(("d", 86400000i64), ("h", 3600000i64), ("m", 60000i64), ("s", 1000i64), ("ms", 1i64))
+  let mut #2 rest: String = #0
+  let mut #3 total: i64 = 0i64
+  {
+    let #4 items: Array[(String, i64)] = #1
+    let mut #5 state: usize = impl Iter for Array[T].start[(String, i64)](#4)
+    loop0 match impl Iter for Array[T].next[(String, i64)](#4, #5) {
+      Some{_0: ((#7 unit: String, #8 size: i64), #6 next: usize)} => {
+        #5 = #6
+        {
+          let #9 characters: Array[Char] = chars(#2)
+          let #11 end: Option[usize] = position[Char, ()](#9, fn(#10 one: Char) match not(is_digit(#10)) {
+            true => Char.not_equal(#10, '.')
+            false => false
+          })
+          let #12 number: String = take(#2, unwrap_or[usize](#11, len[Char](#9)))
+          let #13 after: String = skip(#2, byte_len(#12))
+          match match starts_with(#13, #7) {
+            true => not(match String.equal(#7, "m") {
+              true => starts_with(#13, "ms")
+              false => false
+            })
+            false => false
+          } {
+            true => {
+              #3 = or_fail[i64, Unit](checked_add(#3, millis_of_unit(#12, #8)), ())
+              #2 = skip(#13, byte_len(#7))
+              match match starts_with(#2, " ") {
+                true => String.not_equal(#2, " ")
+                false => false
+              } {
+                true => {
+                  #2 = skip(#2, 1usize)
+                  ()
+                }
+                false => ()
+              }
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match match is_empty(#0) {
+    true => true
+    false => not(is_empty(#2))
+  } {
+    true => perform Fail[Unit].raise(())
+    false => ()
+  }
+  #3
+}
+fn millis_of_unit(#0 number: String, #1 size: i64) does Fail[Unit] {
+  let (#2 whole: String, #3 part: String) = unwrap_or[(String, String)](split_once(#0, "."), (#0, "000"))
+  match match String.not_equal(#2, #0) {
+    true => match match i64.not_equal(#1, 1000i64) {
+      true => true
+      false => is_empty(#3)
+    } {
+      true => true
+      false => usize.greater(byte_len(#3), 3usize)
+    }
+    false => false
+  } {
+    true => perform Fail[Unit].raise(())
+    false => ()
+  }
+  let #5 whole: i64 = or_fail[i64, Unit](ok[i64, ParseError](try #4 handler: Fail[ParseError] parse(#2) with #4), ())
+  let #7 part: i64 = or_fail[i64, Unit](ok[i64, ParseError](try #6 handler: Fail[ParseError] parse(pad_end(#3, 3usize, '0')) with #6), ())
+  or_fail[i64, Unit](and_then[i64, i64, ()](checked_mul(#5, #1), fn(#8 product: i64) checked_add(#8, #7)), ())
+}
+fn of(#0 hour: i32, #1 minute: i32, #2 second: i32) does Fail[DateError] {
+  match match match match match match i32.less(#0, 0i32) {
+    true => true
+    false => i32.greater(#0, 23i32)
+  } {
+    true => true
+    false => i32.less(#1, 0i32)
+  } {
+    true => true
+    false => i32.greater(#1, 59i32)
+  } {
+    true => true
+    false => i32.less(#2, 0i32)
+  } {
+    true => true
+    false => i32.greater(#2, 59i32)
+  } {
+    true => perform Fail[DateError].raise(DateError.OutOfRange { text: join(two(#0), ":", two(#1), ":", two(#2)) })
+    false => ()
+  }
+  let #3 seconds: i64 = to_i64(i32.add(i32.multiply(i32.add(i32.multiply(#0, 60i32), #1), 60i32), #2))
+  expect[TimeOfDay](after_midnight(seconds(#3)), "a time of day")
+}
+fn parse(#0 text: String) does Fail[DateError] {
+  let #1 full: String = join("1970-01-01T", with_seconds(#0), "Z")
+  let #2 read: DateTime = in_utc(read(#1, #0, "a time such as `09:30:00`"))
+  match i32.not_equal(day(#2.date), 1i32) {
+    true => perform Fail[DateError].raise(DateError.OutOfRange { text: #0 })
+    false => ()
+  }
+  #2.time
+}
 fn impl Eq for DateTime.eq(#0 self: DateTime, #1 other: DateTime) match eq[Date] by {impl Eq for Date}(#0.date, #1.date) {
   true => eq[TimeOfDay] by {impl Eq for TimeOfDay}(#0.time, #1.time)
   false => false
@@ -28488,6 +29213,7 @@ fn of(#0 year: i32, #1 month: i32, #2 day: i32) does Fail[DateError] match start
   Some{_0: #3 start: Time} => in_utc(#3).date
   None{} => perform Fail[DateError].raise(DateError.OutOfRange { text: join(i32.text(#0), "-", two(#1), "-", two(#2)) })
 }
+fn date(#0 text: Array[String], #1 _values: Array[Never]) expect[Date, DateError](try #2 handler: Fail[DateError] parse(join(#0, "")) with #2, "the date is out of range")
 fn parse(#0 text: String) does Fail[DateError] in_utc(read(join(#0, "T00:00:00Z"), #0, "a date such as `2026-12-22`")).date
 fn year(#0 date: Date) year(start(#0))
 fn month(#0 date: Date) month(start(#0))
@@ -28547,37 +29273,7 @@ fn days_since(#0 later: Date, #1 earlier: Date) {
   let wrapped(#3 from: i64) = #1
   i64.subtract(#2, #3)
 }
-fn time(#0 hour: i32, #1 minute: i32, #2 second: i32) does Fail[DateError] {
-  match match match match match match i32.less(#0, 0i32) {
-    true => true
-    false => i32.greater(#0, 23i32)
-  } {
-    true => true
-    false => i32.less(#1, 0i32)
-  } {
-    true => true
-    false => i32.greater(#1, 59i32)
-  } {
-    true => true
-    false => i32.less(#2, 0i32)
-  } {
-    true => true
-    false => i32.greater(#2, 59i32)
-  } {
-    true => perform Fail[DateError].raise(DateError.OutOfRange { text: join(two(#0), ":", two(#1), ":", two(#2)) })
-    false => ()
-  }
-  TimeOfDay(i64.multiply(to_i64(i32.add(i32.multiply(i32.add(i32.multiply(#0, 60i32), #1), 60i32), #2)), 1000i64))
-}
 fn midnight() TimeOfDay(0i64)
-fn parse_time(#0 text: String) does Fail[DateError] {
-  let #1 read: DateTime = in_utc(read(join("1970-01-01T", with_seconds(#0), "Z"), #0, "a time such as `09:30:00`"))
-  match not(eq[Date] by {impl Eq for Date}(#1.date, Date(0i64))) {
-    true => perform Fail[DateError].raise(DateError.OutOfRange { text: #0 })
-    false => ()
-  }
-  #1.time
-}
 fn after_midnight(#0 duration: Duration) {
   let #1 millis: i64 = to_millis(#0)
   match i64.less(#1, day_millis()) {
@@ -28590,13 +29286,6 @@ fn hour(#0 time: TimeOfDay) hour(from_unix_millis(millis_of(#0)))
 fn minute(#0 time: TimeOfDay) minute(from_unix_millis(millis_of(#0)))
 fn second(#0 time: TimeOfDay) second(from_unix_millis(millis_of(#0)))
 fn millis(#0 time: TimeOfDay) unwrap_or[i32](try_to_i32(i64.remainder(millis_of(#0), 1000i64)), 0i32)
-fn parse_date_time(#0 text: String) does Fail[DateError] {
-  let #3 full: String = match checked_split_once(#0, "T") {
-    Some{_0: (#1 day: String, #2 time: String)} => join(#1, "T", with_seconds(#2), "Z")
-    None{} => #0
-  }
-  in_utc(read(#3, #0, "a date and a time such as `2026-12-22T09:30:00`"))
-}
 fn in_utc(#0 time: Time) {
   let #1 millis: i64 = unix_millis(#0)
   let #2 rest: i64 = i64.remainder(#1, day_millis())
@@ -28628,10 +29317,10 @@ fn impl Encode for Date.encode(#0 self: Date) Json.Text { _0: join(impl Display 
 fn impl Decode for Date.decode(#0 value: Json) does Fail[DecodeError] checked[String, Date, DateError] by {impl Display for DateError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[DateError] parse(#1))
 fn impl Decode for Date.shape() Shape.FormedText { }
 fn impl Encode for TimeOfDay.encode(#0 self: TimeOfDay) Json.Text { _0: join(impl Display for TimeOfDay.display(#0)) }
-fn impl Decode for TimeOfDay.decode(#0 value: Json) does Fail[DecodeError] checked[String, TimeOfDay, DateError] by {impl Display for DateError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[DateError] parse_time(#1))
+fn impl Decode for TimeOfDay.decode(#0 value: Json) does Fail[DecodeError] checked[String, TimeOfDay, DateError] by {impl Display for DateError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[DateError] parse(#1))
 fn impl Decode for TimeOfDay.shape() Shape.FormedText { }
 fn impl Encode for DateTime.encode(#0 self: DateTime) Json.Text { _0: join(impl Display for DateTime.display(#0)) }
-fn impl Decode for DateTime.decode(#0 value: Json) does Fail[DecodeError] checked[String, DateTime, DateError] by {impl Display for DateError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[DateError] parse_date_time(#1))
+fn impl Decode for DateTime.decode(#0 value: Json) does Fail[DecodeError] checked[String, DateTime, DateError] by {impl Display for DateError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[DateError] parse(#1))
 fn impl Decode for DateTime.shape() Shape.FormedText { }
 fn day_millis() 86400000i64
 fn last_day() 106751991167i64
@@ -31414,7 +32103,7 @@ fn get_or_compute[V, E](#0 key: String, #1 compute: fn() -> V does (Async, E)) d
   }
   panic("unreachable")
 }
-fn retry_policy() Retry { most: 5usize, first: millis(100i64), largest: seconds(5i64), grow: 2.0f64, chance: 0.2f64, limit: seconds(30i64), seed: 0i64 }
+fn retry_policy() Retry { most: 5usize, first: millis(100i64), largest: seconds(5i64), grow: 2.0f64, chance: 0.2f64, limit: seconds(30i64) }
 fn impl Eq for Decision.eq(#0 self: Decision, #1 other: Decision) match #0 {
   Again{} => match #1 {
     Again{} => true
@@ -31455,7 +32144,7 @@ fn say[T, E](#0 report: Option[fn(T) -> Unit does E], #1 event: T) does E match 
   Some{_0: #2 tell: fn(T) -> Unit does E} => #2(#1)
   None{} => ()
 }
-fn retry[T, X, E](#0 settings: Retry, #1 decide: fn(X) -> Decision, #2 report: Option[fn(RetryEvent) -> Unit does E], #3 body: fn() -> T does (Clock, E, Async, Fail[X])) does (Clock, E, Async, Fail[X]) {
+fn retry[T, X, E](#0 settings: Retry, #1 decide: fn(X) -> Decision does (Clock, E), #2 report: Option[fn(RetryEvent) -> Unit does E], #3 body: fn() -> T does (Clock, E, Async, Random, Fail[X])) does (Clock, E, Async, Random, Fail[X]) {
   check_retry(#0)
   let #4 start: Time = perform Clock.now()
   let mut #5 attempt: usize = 1usize
@@ -31480,13 +32169,10 @@ fn retry[T, X, E](#0 settings: Retry, #1 decide: fn(X) -> Decision, #2 report: O
           After{_0: #10 duration: Duration} => #10
         }
         let #12 wait: Duration = wait_for(#0, #5, #11)
-        let #13 used: Duration = since(perform Clock.now(), #4)
-        match match match compare[Duration] by {impl Ord for Duration}(#13, #0.limit) {
-          Less{} => false
-          _ => true
-        } {
+        let #13 left: Duration = unwrap_or[Duration](checked_sub(#0.limit, since(perform Clock.now(), #4)), millis(0i64))
+        match match eq[Duration] by {impl Eq for Duration}(#13, millis(0i64)) {
           true => true
-          false => match compare[Duration] by {impl Ord for Duration}(#12, remaining(#0.limit, #13)) {
+          false => match compare[Duration] by {impl Ord for Duration}(#12, #13) {
             Greater{} => true
             _ => false
           }
@@ -31507,7 +32193,6 @@ fn retry[T, X, E](#0 settings: Retry, #1 decide: fn(X) -> Decision, #2 report: O
   }
   panic("unreachable")
 }
-fn remaining(#0 limit: Duration, #1 used: Duration) millis(i64.subtract(to_millis(#0), to_millis(#1)))
 fn check_retry(#0 settings: Retry) {
   match usize.equal(#0.most, 0usize) {
     true => panic("a retry policy needs at least one try")
@@ -31525,32 +32210,25 @@ fn check_retry(#0 settings: Retry) {
     false => ()
   }
 }
-fn wait_for(#0 settings: Retry, #1 attempt: usize, #2 asked: Duration) {
+fn wait_for(#0 settings: Retry, #1 attempt: usize, #2 asked: Duration) does Random {
   let #3 first: f64 = round_to_f64(to_millis(#0.first))
   let #4 largest: f64 = round_to_f64(to_millis(#0.largest))
-  let #5 grown: f64 = f64.multiply(#3, pow(#0.grow, to_f64(usize.subtract(#1, 1usize))))
-  let #6 base: f64 = min(#4, #5)
-  let #7 low: f64 = f64.multiply(#6, f64.subtract(1.0f64, #0.chance))
-  let #8 wait: f64 = f64.add(#7, f64.multiply(f64.subtract(#6, #7), unit(#0.seed, #1)))
-  let #10 millis: i64 = match try_to_i64(round(#8)) {
-    Some{_0: #9 millis: i64} => #9
-    None{} => to_millis(#0.largest)
+  let #5 longest: f64 = min(#4, f64.multiply(#3, pow(#0.grow, to_f64(usize.subtract(#1, 1usize)))))
+  let #6 open: f64 = f64.multiply(#5, #0.chance)
+  let #7 least: f64 = max(round_to_f64(to_millis(#2)), f64.subtract(#5, #6))
+  let #8 wait: f64 = match f64.greater(#6, 0.0f64) {
+    true => f64.add(#7, f64.multiply(#6, float()))
+    false => #7
   }
-  let #11 computed: Duration = millis(#10)
-  match match compare[Duration] by {impl Ord for Duration}(#2, #11) {
-    Greater{} => true
-    _ => false
-  } {
-    true => #2
-    false => #11
-  }
+  millis(unwrap_or[i64](try_to_i64(round(#8)), to_millis(#2)))
 }
-fn unit(#0 seed: i64, #1 attempt: usize) {
-  let mut #2 mixed: i64 = wrapping_add(#0, wrapping_mul(to_i64(#1), 6364136223846793005i64))
-  #2 = wrapping_mul(bit_xor(#2, shift_right(#2, 33usize)), 6364136223846793005i64)
-  #2 = wrapping_mul(bit_xor(#2, shift_right(#2, 29usize)), 6364136223846793005i64)
-  #2 = bit_xor(#2, shift_right(#2, 32usize))
-  f64.divide(round_to_f64(bit_and(#2, 9007199254740991i64)), 9007199254740992.0f64)
+fn for_http(#0 error: HttpError) does Clock match #0.problem {
+  Unexpected{_0: #1 response: Response} if contains[u16] by {impl Eq for u16}(Array[u16].of(429u16, 502u16, 503u16, 504u16), #1.status) => match retry_after(#1, perform Clock.now()) {
+    Some{_0: #2 wait: Duration} => Decision.After { _0: #2 }
+    None{} => Decision.Again { }
+  }
+  (Refused{_0: _} | TimedOut{_0: _} | Closed{_0: _} | NoAnswer{_0: _}) => Decision.Again { }
+  (Unexpected{_0: _} | BadUrl{} | NameNotFound{_0: _} | NotText{} | InUse{} | NotAllowed{} | Unreadable{_0: _}) => Decision.Stop { }
 }
 fn retry_after(#0 response: Response, #1 now: Time) {
   let #3 text: String = match header[Response] by {impl HasHeaders for Response}(#0, "retry-after") {
@@ -38243,6 +38921,9 @@ impl Debug for Duration {
 impl Add for Duration {
   add = impl Add for Duration.add
 }
+impl Sub for Duration {
+  sub = impl Sub for Duration.sub
+}
 impl Display for Time {
   display = impl Display for Time.display
 }
@@ -38284,6 +38965,12 @@ impl Debug for ZipError {
 }
 impl Display for ZipError {
   display = impl Display for ZipError.display
+}
+impl Eq for Written {
+  eq = impl Eq for Written.eq
+}
+impl Debug for Written {
+  debug = impl Debug for Written.debug
 }
 impl Eq for Outgoing {
   eq = impl Eq for Outgoing.eq

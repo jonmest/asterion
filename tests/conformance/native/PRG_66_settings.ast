@@ -3,12 +3,13 @@
 import std/date with Date
 import std/decimal with Decimal
 import std/env with Env, EnvError
-import std/files with FileError, Files
+import std/files with FileError
 import std/json with Decode, DecodeError, Json
 import std/log with Secret
 import std/map with Map
 import std/settings with SettingsError, Sources
 import std/yaml
+import std/zone
 
 type Level = Quiet | VeryLoud deriving (Eq, Debug, Decode)
 
@@ -48,38 +49,11 @@ fn with_variables[T, E](
 ) -> T does E {
   handle body() {
     Env.args() => resume([])
+    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => resume(match variables.find(fn(variable) variable.0 == name) {
       Some((_, text)) => Ok(text)
       None => Err(EnvError.Missing(name))
     })
-  }
-}
-
-/// Runs `body` with these files.
-fn with_files[T, E](texts: Array[(String, String)], body: fn() -> T does (Files, E)) -> T does E {
-  let mut left: Array[u8] = []
-  handle body() {
-    Files.open(path, _) => match texts.find(fn(one) one.0 == path) {
-      Some((_, text)) => {
-        left = text.to_bytes()
-        resume(Ok(files.file(1)))
-      }
-      None => resume(Err(FileError { path, problem: NotFound }))
-    }
-    Files.read(_, _) => {
-      let bytes = left
-      left = []
-      resume(Ok(bytes))
-    }
-    Files.read_line(_) => resume(Ok(None))
-    Files.write(_, _) => resume(Ok(()))
-    Files.seek(_, _) => resume(Ok(()))
-    Files.close(_) => resume(())
-    Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
-    Files.list(path) => resume(Err(FileError { path, problem: NotFound }))
-    Files.create_folder(_) => resume(Ok(()))
-    Files.rename(path, _) => resume(Err(FileError { path, problem: NotFound }))
-    Files.remove(path) => resume(Err(FileError { path, problem: NotFound }))
   }
 }
 
@@ -335,11 +309,11 @@ fn type_of_secret(text: String, expected: String) -> Unit {
 }
 
 test "a file is read by the end of its name, and a missing one can be allowed" {
-  let text = with_files([("config.toml", "host = \"from-file\"\n")]) {
+  let text = files.in_memory([("config.toml", "host = \"from-file\"\n")]) {
     said(base().with_file("config.toml").with_optional_file("own.toml"))
   }
   assert(text.contains("from-file"))
-  let missing = with_files([]) { said(base().with_file("config.toml")) }
+  let missing = files.in_memory([]) { said(base().with_file("config.toml")) }
   assert(missing == "config.toml: ${FileError { path: "config.toml", problem: NotFound }}")
 }
 

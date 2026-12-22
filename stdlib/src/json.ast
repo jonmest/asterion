@@ -718,12 +718,12 @@ impl Decode for Time {
   fn shape() -> Shape { FormedText }
 }
 
-/// Text such as `1h 30m`, which `clock.parse_duration` reads.
+/// Text such as `1h 30m`, which `Duration.parse` reads.
 impl Encode for Duration {
   fn encode(self) -> Json {
     let short = "${self}"
     // The short text has only the two largest units.
-    if (try clock.parse_duration(short)) == Ok(self) { return Text(short) }
+    if (try Duration.parse(short)) == Ok(self) { return Text(short) }
     let parts = self.parts()
     let units = [
       (parts.days, "d"),
@@ -740,7 +740,7 @@ impl Encode for Duration {
 impl Decode for Duration {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
     match json {
-      Text(text) => checked(text, fn(written) clock.parse_duration(written))
+      Text(text) => checked(text, fn(written) Duration.parse(written))
       other => expected("a string with a length of time", other)
     }
   }

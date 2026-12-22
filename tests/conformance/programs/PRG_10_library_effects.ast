@@ -26,6 +26,7 @@ fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String])
       let (result, rest) = resume(())
       (result, [line, ..rest])
     }
+    Console.is_terminal() => resume(false)
     Console.read_line() => resume(None)
     Console.read_all() => resume("")
     return value => (value, [])
@@ -33,7 +34,7 @@ fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String])
 }
 
 fn stopped_clock[T, E](millis: i64, body: fn() -> T does (Clock, E)) -> T does E {
-  handle body() { Clock.now() => resume(Time.from_unix_millis(millis)) }
+  clock.at(Time.from_unix_millis(millis), body)
 }
 
 test "library code using Console works with any handler installed by its caller" {
@@ -62,12 +63,12 @@ test "a library function sees the nearest handler installed around its call" {
 }
 
 test "effects hidden in a row variable pass through a library handler untouched" {
-  let passed_through = handle {
+  let passed_through = stopped_clock(0) {
     run_with_store(fn() {
       let from_store = Store.load("a")
       "${from_store},${stamp("t")}"
     })
-  } { Clock.now() => resume(Time.from_unix_millis(0)) }
+  }
   assert(passed_through == "lib:a,t@1970-01-01T00:00:00.000Z")
 }
 

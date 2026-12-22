@@ -1,0 +1,37 @@
+// What a program writes, collected for a test.
+
+import std/console with StandardError, Written
+
+fn greet() -> usize does Console, StandardError {
+  let mut count: usize = 0
+  while let Some(name) = Console.read_line() {
+    count += 1
+    StandardError.print("\r${count} ")
+    print("Hello, ")
+    print_line("${name}!")
+  }
+  StandardError.print_line("done")
+  count
+}
+
+test "both outputs are collected with the result" {
+  let (count, written) = console.collected(input: "Ada\r\nBo") { greet() }
+  assert(count == 2)
+  assert(written == Written { output: "Hello, Ada!\nHello, Bo!\n", errors: "\r1 \r2 done\n" })
+}
+
+test "without an input there is nothing to read, and nothing is a terminal" {
+  let (_, written) = console.collected {
+    print_line("${Console.read_line().is_none()} ${Console.read_all().is_empty()}")
+    print_line("${Console.is_terminal()} ${StandardError.is_terminal()}")
+  }
+  assert(written.output == "true true\nfalse false\n")
+}
+
+test "the rest of the input comes after the lines that were read" {
+  let ((first, rest), _) = console.collected(input: "\na\nb\n") {
+    let first = Console.read_line()
+    (first, Console.read_all())
+  }
+  assert(first == Some("") && rest == "a\nb\n")
+}

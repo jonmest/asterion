@@ -84,6 +84,7 @@ Each effect is in the module of the standard library with its name, such as `std
   pub effect Console {
     fn print(text: String) -> Unit
     fn print_line(text: String) -> Unit
+    fn is_terminal() -> Bool
     fn read_line() -> Option[String]
     fn read_all() -> String
   }
@@ -93,24 +94,29 @@ Each effect is in the module of the standard library with its name, such as `std
   |---|---|
   | `print[T: Display]` | `fn(local T) -> Unit does Console` |
   | `print_line[T: Display]` | `fn(local T) -> Unit does Console` |
+  | `collected[T, E]` | For tests: `fn(input: String = "", fn() -> T does (Console, StandardError, E)) -> (T, Written) does E` |
 
   - `print` writes the text to the standard output. `print_line` writes a line end after it. Where output can only be written in whole lines, as in a browser, the text of `print` is written with the next line end, or when the program ends.
+  - `is_terminal` says whether the standard output is a terminal, so that a program uses colors only where a person sees them. In a browser it is `false`.
   - `read_line` returns the next line of the standard input without its line end, which is `\n` or `\r\n`. At the end of the input, it returns `None`. `read_all` returns the rest of the input.
   - Input that is not UTF-8 is read with U+FFFD in the place of each wrong part. Where there is no input, as in a browser, the input is empty.
   - **A write that fails** stops the program, because its output would be missing and nobody would know. `main` is stopped as by Ctrl-C (`[PRG-05]`), so pending `defer` expressions run. If nobody reads the output any more, as after `head` has its lines, the program says nothing and ends by the signal `SIGPIPE`, as other commands do. For any other reason, such as a full disk, it writes one line such as `error: cannot write to the standard output: no space left on device` to the standard error, and the exit code is 1. A write to the standard error that fails changes nothing. In a browser, a write never fails.
   - The real `Console` handler waits for `read_line` and `read_all` only when `main` names both `Async` and `Console`; otherwise it reads without waiting.
   - The functions `print` and `print_line`, which are in the prelude (`[MOD-19]`), write the `Display` text of any value with the operation of the same name: `print_line(12)` writes `12`, and `print_line("a")` writes `a`. A handler of `Console` therefore catches them as it catches the operations. A value whose type has only `Debug`, such as an array, is written with `print_line(items.debug())` (`[TYP-50]`).
+  - `collected` runs a function and gives its result and what it wrote: `pub type Written = { output: String, errors: String }` has the text of `Console` and that of `StandardError` (`[PRG-33]`), with all line ends. The function reads `input` as its standard input, and neither output is a terminal.
 - **[PRG-12]** **`Env`:**
   ```ml
   pub effect Env {
     fn args() -> Array[String]
     fn var(name: String) -> String does Fail[EnvError]
+    fn zone() -> Zone does Fail[ZoneError]
   }
 
   pub type EnvError = | Missing(String)
   ```
   - `args` returns the arguments of the program, without the name of the program itself.
   - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`.
+  - `zone` returns the time zone of the machine (`[PRG-58]`), so that a command shows times as the clock of its user does. It is the one that the variable `TZ` names, as in `Europe/Stockholm` or `:Europe/Stockholm`. Without the variable, or if it is empty, it is the one that `/etc/localtime` leads to, or that `/etc/timezone` names if `/etc/localtime` is no link, and UTC if there is neither. It fails with the name if that is not a zone of the database, such as `CET-1CEST`, or with the path `/etc/localtime` if nothing says which zone this file has.
 - **[PRG-52]** **Options of a command:** `std/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`; the name after `deriving` needs no import, as for `Encode` (`[TYP-39]`):
   ```ml
   import std/args
@@ -163,19 +169,20 @@ Each effect is in the module of the standard library with its name, such as `std
     fn read_line(file: local File) -> Option[String] does Fail[FileError]
     fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
     fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+    fn keep(file: local File) -> Unit does Fail[FileError]
     fn close(file: File) -> Unit
     fn info(path: String) -> Info does Fail[FileError]
     fn list(path: String) -> Array[String] does Fail[FileError]
     fn create_folder(path: String) -> Unit does Fail[FileError]
-    fn rename(from: String, to: String) -> Unit does Fail[FileError]
+    fn move(from: String, to: String) -> Unit does Fail[FileError]
     fn remove(path: String) -> Unit does Fail[FileError]
   }
 
   pub opaque type File = { number: i32 }
-  pub type Mode = Read | Write | Append | CreateNew
+  pub type Mode = Read | Write | Append | CreateNew | Replace
   pub type Info = { size: u64, changed: Time, is_folder: Bool, is_file: Bool, is_link: Bool }
   pub type FileError = { path: String, problem: FileProblem }
-  pub type FileProblem = NotFound | NotAllowed | IsFolder | Exists | NotText | Other(String)
+  pub type FileProblem = NotFound | NotAllowed | WrongMode | IsFolder | Exists | NotText | Other(String)
   ```
 
   | Function | Type |
@@ -186,13 +193,15 @@ Each effect is in the module of the standard library with its name, such as `std
   | `read_bytes` | `fn(String) -> Array[u8] does (Files, Fail[FileError])` |
   | `save_text` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
   | `save_bytes` | `fn(String, Array[u8]) -> Unit does (Files, Fail[FileError])` |
+  | `save[T, E]` | `fn(String, fn(local File) -> T does (Files, E)) -> T does (Files, Fail[FileError], E)` |
+  | `exists` | `fn(String) -> Bool does (Files, Fail[FileError])` |
   | `file` | `fn(i32) -> File` |
   | `number` | `fn(local File) -> i32` |
   | `page` | `fn(String, Request) -> Response does (Files, HttpParts, Fail[HttpError])` |
   | `media_type`, `file_path` | `fn(String) -> String`, `fn(String) -> Option[String]` |
 
   - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in.
-  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. A file that `open` creates is readable and writable only by its user. A file that was opened with `Read` cannot be written, and one that was opened with another mode cannot be read: both fail with `NotAllowed`. Opening a folder fails with `IsFolder`.
+  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `Replace` writes a new file, which takes the place of the one at the path with `keep`. A file that `open` creates is readable and writable only by its user. A file that was opened with `Read` cannot be written, and one that was opened with another mode cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`.
   - **`read`** returns the next bytes, at most `count`, and at least one unless the file has ended. At the end, it returns an empty array. **`read_line`** returns the next line without its line end, and `None` at the end. It fails with `NotText` if the line is not UTF-8. Both go on where the last one stopped.
   - **`write`** writes all bytes. **`seek`** sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A file that is open when `main` ends is closed (`[PRG-05]`). A file is closed as well when the last reference to it goes, so a program that forgets to close files does not run out of them; a file that was closed before stays closed, and nothing else happens. A program SHOULD close a file with `defer`, or use `opened`, which passes the file as a `local` value and closes it however `body` ends (`[MODE-25]`):
@@ -201,13 +210,39 @@ Each effect is in the module of the standard library with its name, such as `std
     defer Files.close(file)
     while let Some(line) = Files.read_line(file) { add(line) }
     ```
-  - **`info`** describes a file or folder: `is_folder`, `is_file`, and `is_link` say whether it is a folder, a file, or a link. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`rename`** replaces a file that has the new name. **`remove`** deletes a file, or a folder that is empty.
+  - **`info`** describes a file or folder: `is_folder`, `is_file`, and `is_link` say whether it is a folder, a file, or a link. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`remove`** deletes a file, or a folder that is empty.
+  - **`keep`** puts a file that was opened with `Replace` at its path, in one step: whoever opens the path gets the whole old file or the whole new one, also after a crash of the program. The content is on the disk before that, so after a crash of the whole machine as well it is one of the two, though it can be the old one if the crash comes at once. Until `keep`, and if the file is closed without it, the path is as before, and nothing is left of the new file. After `keep`, or with another mode, it fails with `WrongMode`. If there was a file at the path, the new one gets its permissions, and its owner and group as far as the program may give them. A link stays, and the file that it leads to is replaced. What is neither a file nor a folder, such as `/dev/null`, is written directly. Until it is kept, the new file has a name of its own in the same folder, which starts with `.asterion-`. Only a crash of the program can leave it there.
+  - **`move`** gives a file or folder a new path, and replaces a file, or an empty folder by a folder, that has this path. On the same disk that is one step, before which the content of a file is on the disk. On another disk, it copies the file, or the folder with everything in it, with the permissions and the dates, puts the copy at the new path in one step, and then removes the old one. If that fails, the old one is still whole. A link is moved itself, and not what it leads to. A failure names the path that is the reason: `to` if its folder does not exist, or if it is a folder where `from` is a file.
 - `page(folder, request)` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. A request with the header `range` for one part of the file gets 206 with that part and `content-range`, or 416 if the file does not have it, unless `if-range` names another tag. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
-  - **Errors:** `path` is the path that was passed, or the one that the file was opened with. `Other` holds the message of the system. `FileError` implements `Display`.
+  - **Errors:** `path` is the path that was passed, or the one that the file was opened with. `NotAllowed` is an answer of the system: the program has no permission. `WrongMode` is a mistake of the program. `Other` holds the message of the system. `FileError` implements `Display`.
+  - **Names that are not UTF-8**, which old disks and zip files can have, are no text, so no path leads to them. `list` fails for a folder with such a name and says so, instead of giving a name that does not exist.
+  - `exists` says whether there is something at a path. It is `false` for a link that leads to nothing, and it fails if the answer cannot be known, as in a folder that the program may not open.
   - `opened` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `read_bytes` takes a path and returns the whole file. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
   - **Numbers of files** are from 1 to the largest `i32`. After that they start again at 1, without those in use. A number is in use until the last reference to its file goes, so a file that was closed never stands for another one.
-  - `save_text(path, text)` and `save_bytes(path, bytes)` replace the whole file at `path`, or create it. They write a new file whose path is `path` with `.tmp` at its end, close it, and rename it to `path`, so that a crash or a failure leaves the whole old file or the whole new one, and never a part. If writing or renaming fails, they remove the new file and fail with the error of the operation that failed; its path is the one of the new file, except for renaming, whose error has `path`. A program SHOULD NOT save to the same path from two tasks at the same time, because both write the same new file. `save_text` writes the text as UTF-8.
-  - `rename` waits until the content of a file is on the disk before the file gets its new name. So after a crash of the whole machine as well, what `save_text` and `save_bytes` replace is the whole old file or the whole new one, though it can be the old one if the crash comes at once.
+  - **`save`** opens the file at `path` with `Replace`, passes it to a function that writes it, and keeps it when the function ends. If the function or the writing fails, the old file stays as it was. `save_text(path, text)` and `save_bytes(path, bytes)` do this with one text, written as UTF-8, or with bytes. Several tasks MAY save to the same path at the same time: the last one that is done stays.
+    ```ml
+    Files.save("report.csv", fn(file) {
+      for row in rows { file.write_text("${row.name},${row.count}\n") }
+    })
+    ```
+  - **Files in memory:** `in_memory(contents)` handles `Files` and `FileSystem` (`[PRG-53]`) for a test, without a disk. It starts with the files of `contents`, each a path and a text, and with their folders. `failing(path, problem)` goes around code whose operations with this path, and with everything below it, fail with `problem`. All other operations reach the files outside of it, in memory or on the disk:
+    ```ml
+    test "the old notes stay when the disk is full" {
+      with files.in_memory([("notes/a.txt", "old")])
+      let saved = try files.failing("notes/a.txt", Other("the disk is full")) {
+        Files.save_text("notes/a.txt", "new")
+      }
+      assert(saved.is_err())
+      assert(Files.read_text("notes/a.txt") == "old")
+    }
+    ```
+
+    | Function | Type |
+    |---|---|
+    | `in_memory[T, E]` | `fn(Array[(String, String)], fn() -> T does (Files, FileSystem, E)) -> T does E` |
+    | `failing[T, E]` | `fn(String, FileProblem, fn() -> T does (Files, FileSystem, E)) -> T does (Files, FileSystem, E)` |
+
+    They behave as those on a disk do, with the same failures, except that there are no links, and that permissions are kept but forbid nothing. There is no clock, so the date of a file is the start of 1970, and each change of a file is one second later than the one before. The folder for temporary files is `/tmp`.
 - The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks.
 - **[PRG-53]** **Paths and folders:** `std/path` changes paths as text and looks at no disk. `std/files` has functions for whole files and folders. What `Files` cannot do is in the system effect `FileSystem`, which is an effect of its own, so that a handler of `Files` needs no more clauses (`[EFF-39]`):
   ```ml
@@ -216,6 +251,7 @@ Each effect is in the module of the standard library with its name, such as `std
     fn permissions(path: String) -> u32 does Fail[FileError]
     fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
     fn create_temporary_folder() -> String does Fail[FileError]
+    fn remove_all(path: String) -> Unit does Fail[FileError]
   }
 
   pub type Entry = { path: String, kind: Kind }
@@ -234,16 +270,24 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function of `std/files` | Type |
   |---|---|
   | `walk` | `fn(String) -> Array[Entry] does (FileSystem, Fail[FileError])` |
+  | `each[E]` | `fn(String, leave_out: Option[Array[String]] = None, fn(Result[Entry, FileError]) -> Unit does (FileSystem, E)) -> Unit does (FileSystem, E)` |
   | `append_text` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
   | `copy` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
-  | `remove_all` | `fn(String) -> Unit does (Files, FileSystem, Fail[FileError])` |
   | `with_temporary_folder[T, E]`, `with_temporary_file[T, E]` | `fn(fn(String) -> T does (Files, FileSystem, E)) -> T does (Files, FileSystem, Fail[FileError], E)` |
 
   - `normalize` and `relative` only read the text, so they are wrong about a path with a link before `..`.
-  - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`. A link is a `Link`, whatever it points to. **`walk`** gives everything below a folder, a folder before what is in it, and does not follow links, so it always ends.
+  - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`. A link is a `Link`, whatever it points to. It fails for a folder with a name that is not UTF-8, as `list` does. **`walk`** gives everything below a folder, a folder before what is in it, and does not follow links, so it always ends. It fails if one of the folders cannot be read.
+  - **`each`** calls a function with the same entries in the same order, each one as soon as it is found. A folder that cannot be read is no end: the function gets the entry of the folder, then its error, and then what comes after the folder. Files and folders with a name in `leave_out`, and everything in them, are left out:
+    ```ml
+    with found = FileSystem.each(".", leave_out: Some([".git", "node_modules"]))
+    match found {
+      Ok(entry) => print_line(entry.path)
+      Err(error) => StandardError.print_line("${error}")
+    }
+    ```
   - **`permissions`** are the last nine bits of a file or folder as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. More bits are refused.
-  - **`append_text`** writes text at the end of a file, and creates the file if needed. **`copy`** copies the content of a file and replaces the file at the second path in one step as `save_bytes` does, so copying a file to itself changes nothing. The copy has the permissions of every new file (`[PRG-13]`).
-  - **`remove_all`** removes a file, or a folder with everything in it. It removes a link and not what it points to, and does nothing if there is nothing at the path.
+  - **`append_text`** writes text at the end of a file, and creates the file if needed. **`copy`** copies the content of a file and replaces the file at the second path in one step as `save_bytes` does, so copying a file to itself changes nothing. The copy has the permissions of the file that it replaces, or of every new file (`[PRG-13]`).
+  - **`remove_all`** removes a file, or a folder with everything in it. It removes a link and not what it points to, and does nothing if there is nothing at the path. It also removes what has a name that is not UTF-8.
   - **`with_temporary_folder`** makes an empty folder that only the user can open, in the folder of the system for such files, which is `TMPDIR` or `/tmp`. It passes the path to the function, and removes the folder with everything in it when the function ends, however it ends. **`with_temporary_file`** does the same with an empty file.
   - The real `FileSystem` handler waits when that of `Files` does.
 - **[PRG-54]** **Files inside the program:** `packed.text(path)` and `packed.bytes(path)` of `std/packed` are the content of a file at the time when the program is built, as a `String` or an `Array[u8]`. The program carries it and needs no file when it runs:
@@ -325,11 +369,12 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   pub effect Clock {
     fn now() -> Time
+    fn elapsed_nanos() -> i64
   }
 
   pub opaque type Time = i64
   ```
-  A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, `Debug`, `Display`, `Encode`, and `Decode`. The clock of the system can be set, so a later call of `now` can return an earlier time.
+  A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, `Debug`, `Display`, `Encode`, and `Decode`. The clock of the system can be set, so a later call of `now` can return an earlier time. `elapsed_nanos` is for measuring: it counts nanoseconds from a moment that stays the same while the program runs, and never goes back. Only the difference of two calls means something.
 
   ```ml
   pub type Weekday = Monday | Tuesday | Wednesday | Thursday | Friday | Saturday | Sunday
@@ -340,23 +385,27 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | Type |
   |---|---|
   | `parse` | `fn(String) -> Time does Fail[TimeError]` |
+  | `clock.at` | `fn(Time, fn() -> T does (Clock, E)) -> T does E`: runs the body while the clock stands still, for a test |
   | `start_of` | `fn(i32, i32, i32) -> Option[Time]`, from a year, a month, and a day |
   | `year`, `month`, `day`, `hour`, `minute`, `second` | `fn(Time) -> i32` |
   | `weekday` | `fn(Time) -> Weekday` |
-  | `plus` | `fn(Time, Duration) -> Time` |
-  | `checked_plus` | `fn(Time, Duration) -> Option[Time]` |
-  | `checked_add` | `fn(Duration, Duration) -> Option[Duration]` |
+  | `plus`, `minus` | `fn(Time, Duration) -> Time` |
+  | `checked_plus`, `checked_minus` | `fn(Time, Duration) -> Option[Time]` |
+  | `checked_add`, `checked_sub` | `fn(Duration, Duration) -> Option[Duration]` |
+  | `times` | `fn(Duration, i64) -> Duration` |
   | `since` | `fn(Time, Time) -> Duration` |
   | `millis`, `seconds`, `minutes`, `hours`, `days` | `fn(i64) -> Duration` |
+  | `to_millis`, `to_seconds` | `fn(Duration) -> i64`, the second without the rest of the last second |
   | `parts` | `fn(Duration) -> DurationParts`, with `days`, `hours`, `minutes`, `seconds`, and `millis` |
-  | `parse_duration` | `fn(String) -> Duration does Fail[DurationError]` |
+  | `Duration.parse`, of `std/duration` | `fn(String) -> Duration does Fail[DurationError]` |
 
   - The `Display` text of a `Time` is ISO 8601 in UTC with milliseconds, such as `2026-12-18T19:31:52.004Z`. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000Z`. The `Debug` text of a `Time` is the same text, as that of a `Decimal` is its digits, so that `Note { id: 5, at: 2026-12-18T19:31:52.004Z }` is readable. The JSON of a `Time` is this text (`[TYP-26]`).
   - `parse` reads the text of RFC 3339: the date, `T`, the time with seconds and optionally `.` and fractions of a second, and `Z` or an offset such as `+02:00` or `-05:30`. It also reads `t` and `z`, and a year as `Display` writes it. Digits after the milliseconds are dropped, and the second 60 of a leap second is the first second of the next minute. It fails with `NotATime` for other text, and with `OutOfRange` for a part that is too large, such as the month 13, the 30th of February, or the hour 24, or for a moment that a `Time` cannot hold. `TimeError` implements `Display`.
   - The parts are those of the date and the time in UTC: `month` from 1 to 12, `day` from 1 to 31, `hour` from 0 to 23, `minute` and `second` from 0 to 59, and `weekday`. The calendar is the Gregorian one, also for the years before it was used, and the year before 1 is 0. `Weekday` starts with `Monday`, as ISO 8601 does, and implements `Eq`, `Ord`, and `Debug`.
-  - `plus(time, duration)` is the moment that is `duration` later, and `since(later, earlier)` is the `Duration` from `earlier` to `later`, which is zero if `earlier` is the later one. They are functions and not `+` and `-`, because both operands of an operator have the same type (`[TYP-23]`). A result that a `Time` or a `Duration` cannot hold is a panic, as for `i64` (`[TYP-43]`). `checked_plus(time, duration)`, `Duration.checked_add(duration, other)`, and `Duration.checked_seconds(count)` give `None` instead of such a result, and `Some` of what `plus`, `Duration + Duration`, and `Duration.seconds` give otherwise.
+  - `plus(time, duration)` is the moment that is `duration` later, `minus(time, duration)` the one that is `duration` earlier, and `since(later, earlier)` is the `Duration` from `earlier` to `later`, which is zero if `earlier` is the later one. They are functions and not `+` and `-`, because both operands of an operator have the same type (`[TYP-23]`). Two durations have `+` and `-`, and `pause.times(2)` is twice as long as `pause`.
+  - A result that a `Time` or a `Duration` cannot hold is a panic, as for `i64` (`[TYP-43]`): one that does not fit an `i64`, and a `Duration` below zero, as `Duration.days(-1)` or a longer one taken from a shorter one would be. So a mistake in the direction of time does not go unseen. `checked_plus`, `checked_minus`, `checked_add`, `checked_sub`, and `Duration.checked_seconds` give `None` instead.
   - The `Display` text of a `Duration` is `0ms` for zero; below one second, it is the milliseconds with `ms` (`250ms`, `999ms`); from one second to below one minute, it is whole seconds with a decimal point and the milliseconds when they are not zero, with trailing zeros left out (`1.5s`, `2s`, `59.999s`); otherwise it is the largest unit of days, hours, and minutes and the next smaller unit when that is not zero, without milliseconds (`1m 30s`, `2h 5m`, `3d 4h`); and its `Debug` text is the same text.
-  - `Duration.minutes`, `hours`, and `days` count minutes of 60 seconds, hours of 60 minutes, and days of 24 hours, and treat negative and very large numbers as `Duration.seconds` does (`[EFF-41]`). `parts(duration)` gives the length in units, each as large as it can be. `parse_duration` reads whole numbers with the units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a space between them, as `1h30m` or `2d 4h`. Only seconds can have a point, with one to three digits after it. So it reads everything that `Display` writes. Other text, also a number without a unit, fails with `DurationError`.
+  - `Duration.minutes`, `hours`, and `days` count minutes of 60 seconds, hours of 60 minutes, and days of 24 hours. `parts(duration)` gives the length in units, each as large as it can be. `Duration.parse` reads whole numbers with the units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a space between them, as `1h30m` or `2d 4h`. Only seconds can have a point, with one to three digits after it. So it reads everything that `Display` writes. Other text, also a number without a unit, fails with `DurationError`.
   - `start_of(year, month, day)` is the start of that day in UTC, or `None` if there is no such day or a `Time` cannot hold it.
   - Everything in this rule is in UTC. `[PRG-58]` has dates and time zones.
 - **[PRG-58]** **Dates and time zones:** `std/date` has dates and times of day, which have no time zone, and `std/zone` goes between them and moments:
@@ -364,19 +413,21 @@ Each effect is in the module of the standard library with its name, such as `std
   let stockholm = zone.named("Europe/Stockholm")
   let today = stockholm.at(Clock.now()).date
   let due = today.plus_months(1)
-  let reminder = stockholm.time(DateTime { date: due, time: date.time(9, 0, 0) })
+  let reminder = stockholm.time(DateTime { date: due, time: TimeOfDay.of(9, 0, 0) })
   ```
 
   | Function of `std/date` | Type |
   |---|---|
+  | `date` | A tag (`[EXP-29]`): `date"2027-01-31"` is a `Date`. The compiler checks the text, which has a year of four digits and no values in it, so it cannot fail |
   | `of`, `parse` | `fn(i32, i32, i32) -> Date` from a year, a month, and a day, and `fn(String) -> Date`, `does Fail[DateError]` |
   | `year`, `month`, `day`, `weekday`, `week` | `fn(Date)` to an `i32`, a `Weekday`, or a `Week`, which has `year` and `number` |
   | `plus_days`, `plus_months`, `plus_years` | `fn(Date, i64) -> Date`, and the other two with an `i32` |
   | `days_since` | `fn(Date, Date) -> i64`, the later one first |
-  | `time`, `parse_time`, `midnight` | `fn(i32, i32, i32) -> TimeOfDay` from an hour, a minute, and a second, `fn(String) -> TimeOfDay`, `does Fail[DateError]`, and `fn() -> TimeOfDay` |
+  | `TimeOfDay.of`, `TimeOfDay.parse` | `fn(i32, i32, i32) -> TimeOfDay` from an hour, a minute, and a second, and `fn(String) -> TimeOfDay`, `does Fail[DateError]`. They are in `std/time_of_day` |
+  | `midnight` | `fn() -> TimeOfDay` |
   | `hour`, `minute`, `second`, `millis` | `fn(TimeOfDay) -> i32` |
   | `since_midnight`, `after_midnight` | `fn(TimeOfDay) -> Duration`, and `fn(Duration) -> Option[TimeOfDay]` |
-  | `parse_date_time` | `fn(String) -> DateTime does Fail[DateError]` |
+  | `DateTime.parse`, of `std/date_time` | `fn(String) -> DateTime does Fail[DateError]` |
   | `in_utc`, `as_utc` | `fn(Time) -> DateTime` and back |
 
   | Function of `std/zone` | Type |
@@ -387,7 +438,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `time`, `times` | `fn(Zone, DateTime) -> Time`, and `Array[Time]`, the moments at which they show it |
   | `start_of_day` | `fn(Zone, Date) -> Time` |
 
-  - A **`Date`** is a day, a **`TimeOfDay`** what a clock shows, to the millisecond, and `DateTime = { date, time }` both. They are compared, and their `Display`, `Debug`, and JSON is their text: `2026-12-22`, `09:30:00`, with `.250` after it if there are milliseconds, and `2026-12-22T09:30:00`. A year outside of 0 to 9999 is written as for `Time`. `parse_time` and `parse_date_time` also read a time without seconds, as forms in a page send it. A day such as the 30th of February fails with `OutOfRange`, and other text with `NotRead`, whose message shows an example.
+  - A **`Date`** is a day, a **`TimeOfDay`** what a clock shows, to the millisecond, and `DateTime = { date, time }` both. They are compared, and their `Display`, `Debug`, and JSON is their text: `2026-12-22`, `09:30:00`, with `.250` after it if there are milliseconds, and `2026-12-22T09:30:00`. A year outside of 0 to 9999 is written as for `Time`. `TimeOfDay.parse` and `DateTime.parse` also read a time without seconds, as forms in a page send it. A day such as the 30th of February fails with `OutOfRange`, and other text with `NotRead`, whose message shows an example.
   - **Months of different length:** `plus_months` and `plus_years` keep the day of the month, or take the last day of the month if it has no such day. So one month after the 31st of January is the 28th or 29th of February, and one year after the 29th of February is the 28th. Counting from the same first date each time keeps the 31st: `start.plus_months(2)` and not `start.plus_months(1).plus_months(1)`. A result that is not a `Date` is a panic; its years go to about 292 million.
   - **Weeks** are those of ISO 8601: they start on Monday, and the first one of a year has the first Thursday. The `Display` text of a `Week` is `2026-W52`.
   - **Zones** are those of the database of the IANA, with the names as it writes them; another name fails with `ZoneError`. On the native target the database is part of the program, so it needs no files of the system and gives the same answer on every machine. In a browser it is the one of the browser. An API or a file SHOULD keep the name of a zone with a time in the future, because the offset can still change.
@@ -441,12 +492,14 @@ Each effect is in the module of the standard library with its name, such as `std
   | `pick[T]` | `fn(Array[T]) -> Option[T] does Random` |
   | `text` | `fn(usize, String) -> String does Random` |
   | `checked_text` | `fn(usize, String) -> Option[String] does Random` |
+  | `seeded[T, E]` | For tests: `fn(u64, fn() -> T does (Random, E)) -> T does E` |
 
   - `bytes` returns bytes from the secure source of the system. Each byte has every value with the same chance.
   - `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`. `checked_between(low, high)` gives `None` for that, and asks for no bytes.
   - `float` returns a number that is at least 0 and less than 1.
   - `pick(items)` returns one of the elements, or `None` for an empty array.
   - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty. `checked_text` gives `None` for that.
+  - `seeded(seed, body)` runs `body` with bytes that follow from `seed`, so that a test gets the same ones every time, on every target. Whoever knows `seed` knows them all, so a program SHALL NOT make secrets with it.
 - **[PRG-30]** **Passwords:** `std/crypto/password` makes what a service keeps of a password, so that whoever reads the stored text cannot learn the password from it:
 
   | Function | Type |
@@ -1292,9 +1345,9 @@ Each effect is in the module of the standard library with its name, such as `std
 
   - **Fields** become JSON (`[TYP-26]`) only when the handler looks at them, so an entry that is left out costs no more than its message and its array of fields. `with_fields` puts its fields in front of those of each entry of its body, also in tasks that the body starts.
   - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. `Readable` is the time, the level, the message, and the fields as `name=value`; a name or a value that is not a text of plain characters, and a message with a character that changes the terminal, is written as JSON, in which each such character is a code such as `\u009b`. The characters that change the terminal are U+0000 to U+001F, U+007F to U+009F, the ends of lines U+2028 and U+2029, and those that turn the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
-  - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal.
+  - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, `print(text) -> Unit`, which writes text without a line end at once, as for a number that goes up in one place, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal, and the text of `print` is written with the next line end, or when the program ends. A test reads both outputs with `console.collected` (`[PRG-11]`).
   - **Secrets:** `Secret[T]` has no `Encode` and no `Display`, so a program that puts one into a field, a text, or a record with `deriving (Encode)` does not compile. Its `Debug` is `(secret)`, and it has `Decode` if `T` has. If its value cannot be read, the failure names the place of the secret, and nothing of what stood there.
-  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
+  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed_nanos` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
 - **[PRG-34]** **Measurements:** `std/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `page()`:
   ```ml
   let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
@@ -1615,36 +1668,34 @@ Each effect is in the module of the standard library with its name, such as `std
   - Only the native target has both modules, as with `std/crypto` (`[PRG-36]`).
 
 ## 10. Resilience, Caches, Formats, and Settings
-- **[PRG-64]** **Resilience:** `std/resilience` has functions that go around a block, so that they can be put together with `with`. They use `Async` and `Clock` when they wait or look at the time, and they write nothing to a log or a metric unless the program gives them a function in `report`, which may do so. `report` is `None` by default; the program writes its own `log.info` or `metrics.count` there.
+- **[PRG-64]** **Resilience:** `std/resilience` has functions that go around a block, so that they can be put together with `with`. They use `Async` and `Clock` when they wait or look at the time, `Random` when they need chance, and they write nothing to a log or a metric unless the program gives them a function in `report`, which may do so. `report` is `None` by default; the program writes its own `log.info` or `metrics.count` there.
   ```ml
   import std/async with Async
   import std/clock with Clock, Duration
   import std/resilience
 
-  fn load() -> String does Async, Clock, Shared, Fail[String] {
-    with resilience.shared
+  fn load() -> Array[Order] does Http, Async, Clock, Random, Log, Fail[HttpError] {
     with resilience.retry(
-      { resilience.retry_policy() with most: 4, chance: 0.2 },
-      fn(problem: String) if problem == "busy" { resilience.Decision.Again } else {
-        resilience.Decision.Stop
-      },
+      { resilience.retry_policy() with most: 4 },
+      resilience.for_http,
       report: Some(fn(event: resilience.RetryEvent) { log.warning("${event.debug()}", []) }),
     )
-    ask_the_service()
+    http.get("https://service.example/orders").decode()
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `retry` | `fn(Retry, fn(X) -> Decision, Option[fn(RetryEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Fail[X], E)) -> T does (Async, Clock, Fail[X], E)` |
+  | `retry` | `fn(Retry, fn(X) -> Decision does (Clock, E), Option[fn(RetryEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Random, Fail[X], E)) -> T does (Async, Clock, Random, Fail[X], E)` |
   | `breaker` | `fn(String, Breaker, fn(X) -> Bool, Option[fn(BreakerEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Shared, Fail[X], E)) -> T does (Async, Clock, Shared, Fail[X], E)` |
   | `at_most` | `fn(String, usize, Full, Option[fn(LimitEvent) -> Unit does E] = None, fn() -> T does (Async, Shared, E)) -> Result[T, Busy] does (Async, Shared, E)` |
   | `rate` | `fn(String, Rate, Full, Option[fn(LimitEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Shared, E)) -> Result[T, Busy] does (Async, Clock, Shared, E)` |
   | `shared` | `fn(fn() -> T does (Shared, E)) -> T does (Async, E)`: it wakes tasks that wait for a place or a trial call |
   | `retry_policy`, `breaker_policy`, `rate_policy` | `Retry`, `Breaker`, and `fn(usize, Duration) -> Rate`, with the defaults in the text below |
+  | `for_http` | `fn(HttpError) -> Decision does Clock`, for `retry` around a request |
   | `retry_after` | `fn(Response, Time) -> Option[Duration]`: the `retry-after` header of a response, as whole seconds or an HTTP date |
 
-  - **Retrying:** `retry` runs `body` again when it fails with `Fail[X]` and `decide` gives `Again` or `After(d)`. `Stop` raises the failure at once. `retry_policy()` gives `most` tries together including the first, `first` 100 ms, `largest` 5 s, `grow` 2.0, `chance` 0.2, `limit` 30 s, and `seed` 0. The wait after try `n` is `min(largest, first * grow^(n-1))`; `chance` of it is left to a pseudo-random number made from `seed` and `n`, between `(1 - chance) * wait` and `wait`; `After(d)` waits at least `d`. The wait does not start when `limit` time since the first try has passed, and `most` is at least 1, `grow` at least 1, and `chance` from 0 to 1; other values are a panic. `GaveUp` and `WillRetry` are reported.
+  - **Retrying:** `retry` runs `body` again when it fails with `Fail[X]` and `decide` gives `Again` or `After(d)`. `Stop` raises the failure at once. `retry_policy()` gives `most` tries together including the first, `first` 100 ms, `largest` 5 s, `grow` 2.0, `chance` 0.2, and `limit` 30 s. The wait after try `n` is `min(largest, first * grow^(n-1))`, and `chance` of it comes from `Random`: it is between `(1 - chance) * wait` and `wait`, so that many programs that lost the same service do not come back at the same moment. A test handles `Random`. `After(d)` waits at least `d`, and as much longer as chance says. The wait does not start when `limit` time since the first try has passed, and `most` is at least 1, `grow` at least 1, and `chance` from 0 to 1; other values are a panic. `GaveUp` and `WillRetry` are reported. `for_http` gives `Again` for a request without an answer (`Refused`, `TimedOut`, `Closed`, `NoAnswer`) and for the status 429, 502, 503, and 504, which is a failure once `decode` read the answer, with `After` if the answer has a `retry-after`, and `Stop` for everything else. The server can have done what a request without an answer asked for, so one that must not be done twice needs something by which the server knows it again.
   - **A breaker:** `breaker` keeps state for `key` in `Shared`. `breaker_policy()` gives `failures` 5 and `open_for` 30 s. A failure that `counts` accepts counts; when `failures` in a row do, the breaker opens until `open_for` has passed. Calls under an open breaker wait with `Async.sleep` for that time instead of running `body`. After that time exactly one call tries `body`; the others wait until it has answered, then ask again: they run if it succeeded, and an open breaker makes them wait again if it failed. A call that returns a value closes the breaker. A failure that `counts` refuses leaves the state as it was. `Opened`, `Closed`, and `Waited` are reported.
   - **At most and rate:** `at_most` lets at most `limit` calls under `key` run at once, and `rate` lets at most `policy.limit` calls under `key` start in any `policy.span`. A call that cannot run at once either waits when `when_full` is `Wait`, or returns `Err(Busy { wait })` at once when it is `Refuse`; `rate` knows the wait, `at_most` gives `None`. `at_most` serves waiting calls in the order in which they came, wakes them as soon as a place is free instead of asking again after a fixed wait, and lets a cancelled waiter leave the queue. `rate` waits with `Async.sleep` until the next place is free. A successful call returns `Ok` with the value of `body`. A limit of 0 or a span of 0 is a panic. `Waited` and `Refused` are reported. `at_most` and `rate` need `with resilience.shared` around the code that uses them; `retry` does not.
   - **Time limit:** a limit on one call is `async.timeout` (`[EFF-46]`). All of these work under `async.simulate`: time is taken from `Clock`, which a test handles with a fake clock, and nothing waits for real time.

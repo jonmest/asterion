@@ -206,8 +206,8 @@ fn set(key: String, value: Array[u8], options: Array[String]) -> Reply does Stoc
     match option.to_lower() {
       "nx" => if before.is_some() { return Nothing }
       "xx" => if before.is_none() { return Nothing }
-      "ex" => ends = Some(now.plus(Duration.seconds(number())))
-      "px" => ends = Some(now.plus(Duration.millis(number())))
+      "ex" => ends = Some(now.plus(Duration.seconds(number().max(0))))
+      "px" => ends = Some(now.plus(Duration.millis(number().max(0))))
       "exat" => ends = Some(Time.from_unix_millis(number() * 1000))
       "pxat" => ends = Some(Time.from_unix_millis(number()))
       "keepttl" => ends = before.and_then(fn(found) found.ends)

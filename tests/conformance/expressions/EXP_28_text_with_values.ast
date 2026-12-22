@@ -54,6 +54,7 @@ fn number(text: String, value: i32) -> i32 does Console {
 test "values are evaluated from left to right" {
   let (text, order) = handle ("${number("a", 1)}${number("b", 2)}", "") {
     Console.print(_) => resume(())
+    Console.is_terminal() => resume(false)
     Console.read_line() => resume(None)
     Console.read_all() => resume("")
     Console.print_line(text) => {

@@ -280,7 +280,7 @@ fn serve(
     }
     None => ()
   }
-  while let Some(message) = inbox.receive() {
+  for message in inbox {
     match message {
       RetryPending => {
         let (settled, settled_events) = settle_pending(trades)

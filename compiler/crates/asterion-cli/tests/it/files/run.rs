@@ -83,6 +83,7 @@ fn main() -> Unit does Console {
   handle work() {
     Console.print(_) => resume(())
     Console.print_line(text) => { Console.print_line(\"before\"); Console.print_line(text); resume(()) }
+    Console.is_terminal() => resume(false)
     Console.read_line() => resume(None)
     Console.read_all() => resume(\"\")
   }

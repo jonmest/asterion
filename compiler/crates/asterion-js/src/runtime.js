@@ -505,7 +505,10 @@ const $ = (() => {
   const systemWaiting = {};
   Object.assign(system, {
     // An `i64` is a BigInt.
-    Clock: { now: () => BigInt(Date.now()) },
+    Clock: {
+      now: () => BigInt(Date.now()),
+      elapsed_nanos: () => BigInt(Math.round(performance.now() * 1e6)),
+    },
     Random: { bytes: randomBytes },
     IO: {},
   });
@@ -1763,6 +1766,7 @@ const $ = (() => {
     state: "waiting",
     started: false,
     cancelRequested: false,
+    stopped: false,
     unwinding: false,
     deferDepth: 0,
     nextKind: "next",
@@ -1901,6 +1905,13 @@ const $ = (() => {
     }
   };
 
+  // `cancel` of the program. A task that waits for this one panics then, because its own scope goes
+  // on (EFF-36).
+  const asyncCancel = (task) => {
+    task.stopped = true;
+    cancelTask(task.scheduler, task);
+  };
+
   const cancelScope = (scheduler, scope) => {
     if (scope.closed || scope.cancelling) return;
     scope.cancelling = true;
@@ -2007,7 +2018,7 @@ const $ = (() => {
           } else {
             enqueueNext(scheduler, waiter, valueOrError);
           }
-        } else if (waiter.deferDepth === 0 && !waiter.unwinding) {
+        } else if (waiter.deferDepth === 0 && !waiter.unwinding && !task.stopped) {
           cancelTask(scheduler, waiter);
         } else {
           enqueueThrow(scheduler, waiter, new Panic("waited on a task that was cancelled"), true);
@@ -2167,7 +2178,7 @@ const $ = (() => {
             return task;
           }
           task.state = "ready";
-          if (task.deferDepth > 0 || task.unwinding) {
+          if (task.deferDepth > 0 || task.unwinding || target.stopped) {
             task.nextKind = "throw";
             task.nextInput = new Panic("waited on a task that was cancelled");
             task.nextIsPanic = true;
@@ -2485,6 +2496,7 @@ const $ = (() => {
     async_scope: asyncScope,
     async_spawn: asyncSpawn,
     async_wait: asyncWait,
+    async_cancel: asyncCancel,
     async_check: asyncCheck,
     async_timeout: asyncTimeout,
     async_lock: asyncLock,
@@ -3335,20 +3347,39 @@ const $ = (() => {
     const line = end < 0 ? takeText(inputBytes.bytes.length) : takeText(end + 1).slice(0, -1);
     return { tag: "Some", _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line };
   };
+  const isOutputTerminal = () => globalThis.process?.stdout?.isTTY === true;
   const readAll = () => {
     while (!inputBytes.isDone) readMore();
     return takeText(inputBytes.bytes.length);
   };
   Object.assign(system, {
-    Console: { print, print_line: printLine, read_line: readLine, read_all: readAll },
+    Console: {
+      print,
+      print_line: printLine,
+      is_terminal: isOutputTerminal,
+      read_line: readLine,
+      read_all: readAll,
+    },
   });
 
   // part: errors needs: core
   // The standard error, which is the console in a browser. `console.error` writes a line in one
-  // piece.
+  // piece. A console writes only whole lines, so text without a line end waits there.
+  const errorOutput = { waiting: "" };
+  const printErrorLine = (text) => {
+    console.error("%s", errorOutput.waiting + text);
+    errorOutput.waiting = "";
+  };
+  closers.push(() => {
+    if (errorOutput.waiting !== "") printErrorLine("");
+  });
   Object.assign(system, {
     StandardError: {
-      print_line: (text) => console.error("%s", text),
+      print: (text) => {
+        if (globalThis.process?.stderr === undefined) errorOutput.waiting += text;
+        else process.stderr.write(text);
+      },
+      print_line: printErrorLine,
       is_terminal: () => globalThis.process?.stderr?.isTTY === true,
     },
   });
@@ -3452,6 +3483,7 @@ const $ = (() => {
   const systemConsoleWaiting = {
     print,
     print_line: printLine,
+    is_terminal: isOutputTerminal,
     read_line: readLineWaiting,
     read_all: readAllWaiting,
   };

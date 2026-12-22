@@ -372,6 +372,15 @@ fn a_line_break_after_the_equals_of_a_type_does_not_split_its_variants() {
 
 // [ARC-24]
 #[test]
+fn a_blank_line_between_arguments_stays_whatever_the_last_one_is() {
+    let text = "fn f() -> Unit {\n  let y = a.b(a)?.c.d(f(a,\n\n\n{ a with x: a})).e()\n}\n";
+    let once = asterion_fmt::format(text).unwrap();
+    assert!(once.contains("a,\n\n"), "{once}");
+    assert_eq!(asterion_fmt::format(&once).unwrap(), once);
+}
+
+// [ARC-24]
+#[test]
 fn a_blank_line_keeps_a_block_and_an_array_on_several_lines() {
     let block = "fn f() -> Unit { a()\n\n  b() }\n";
     let block_tidy = "fn f() -> Unit {\n  a()\n\n  b()\n}\n";

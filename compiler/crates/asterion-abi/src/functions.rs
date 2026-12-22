@@ -72,6 +72,8 @@ macro_rules! with_runtime_functions {
             fn ast_async_start(scope, task) -> Pair = AsyncStart;
             /// `async.wait(task)`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
+            /// `async.cancel(task)` (EFF-36).
+            fn ast_async_cancel(task) -> Nothing = AsyncCancel;
             /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
             fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
             /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
@@ -130,6 +132,10 @@ macro_rules! with_runtime_functions {
             fn ast_print(text) -> Pair = Print;
             /// Writes text and a line break to the standard error, in one piece (PRG-33).
             fn ast_print_error_line(text) -> Pair = PrintErrorLine;
+            /// Writes text to the standard error at once (PRG-33).
+            fn ast_print_error(text) -> Pair = PrintError;
+            /// One if the standard output is a terminal (PRG-11).
+            fn ast_is_output_terminal() -> Word = IsOutputTerminal;
             /// One if the standard error is a terminal (PRG-33).
             fn ast_is_error_terminal() -> Word = IsErrorTerminal;
             /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
@@ -283,8 +289,12 @@ macro_rules! with_runtime_functions {
             fn ast_env_args() -> Word = EnvArgs;
             /// A variable of the environment as `Ok`, or `Err` with `Missing` (PRG-12).
             fn ast_env_var(name) -> Word = EnvVar;
+            /// `Env.zone()` as a `Result` (PRG-12).
+            fn ast_env_zone() -> Word = EnvZone;
             /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
+            /// The nanoseconds of a clock that never goes back (PRG-14).
+            fn ast_clock_elapsed_nanos() -> Word = ClockElapsedNanos;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
             /// The seed of the inputs that tests make up (MOD-25).

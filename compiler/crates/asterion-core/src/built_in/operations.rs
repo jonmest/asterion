@@ -286,6 +286,8 @@ pub enum AsyncOperation {
     Start,
     /// Waits for a task and returns its result.
     Wait,
+    /// Asks a task to stop.
+    Cancel,
     /// Stops a cancelled task and lets other tasks run.
     Check,
     /// Runs a body with a time limit.
@@ -320,11 +322,12 @@ pub enum AsyncOperation {
 
 impl AsyncOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 19] = [
+    pub(super) const ALL: [Self; 20] = [
         Self::Scope,
         Self::Spawn,
         Self::Start,
         Self::Wait,
+        Self::Cancel,
         Self::Check,
         Self::Timeout,
         Self::Simulate,
@@ -349,6 +352,7 @@ impl AsyncOperation {
             Self::Spawn => "async_spawn",
             Self::Start => "async_start",
             Self::Wait => "async_wait",
+            Self::Cancel => "async_cancel",
             Self::Check => "async_check",
             Self::Timeout => "async_timeout",
             Self::Simulate => "async_simulate",

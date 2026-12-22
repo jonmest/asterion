@@ -6,6 +6,7 @@ import std/aws with AwsError, AwsKeys, Keys, Source
 import std/clock with Clock, Duration, Time
 import std/env with Env, EnvError
 import std/http with Http, Method, Request
+import std/zone
 
 fn example_keys() -> Keys { aws.keys("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY") }
 
@@ -90,6 +91,7 @@ fn with_variables[T, E](
 ) -> T does E {
   handle body() {
     Env.args() => resume([])
+    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => resume(
       variables
         .find(fn(variable) variable.0 == name)
@@ -163,6 +165,7 @@ fn at_minutes[T, E](minutes: Array[i64], body: fn() -> T does (Clock, E)) -> T d
       position = position + 1
       resume(Time.from_unix_millis(minute * 60000))
     }
+    Clock.elapsed_nanos() => resume(0)
   }
 }
 
@@ -191,6 +194,7 @@ fn from_container(answer: String) -> Result[Keys, AwsError] {
   let source = Source.Container { url: "http://role", token: Some("t") }
   handle aws.with_keys(source, fn() try AwsKeys.current()) {
     Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => resume(0)
     Http.open(request) => {
       assert(request.url == "http://role" && request.header("authorization") == Some("t"))
       resume(Ok(http.stream(1, 200, [])))

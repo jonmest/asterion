@@ -341,8 +341,8 @@ pub(crate) fn update(node: &SyntaxNode) -> Doc {
     brackets(&open, Some(content.into()), &close, FIELDS).group()
 }
 
-/// Formats arguments. If the last one has its own brackets and the others fit on the line before
-/// it, only that one breaks:
+/// Formats arguments. If the last one has its own brackets, the others fit on the line before it, and
+/// there is no blank line between them, only that one breaks:
 /// ```text
 /// Async.scope(|s| {
 ///   ...
@@ -351,7 +351,13 @@ pub(crate) fn update(node: &SyntaxNode) -> Doc {
 pub(crate) fn arguments(node: &SyntaxNode) -> Doc {
     let arguments: Vec<_> = node.children().collect();
     let has_comments = comments::direct_comments(node).next().is_some();
-    let Some((last, others)) = arguments.split_last().filter(|_| !has_comments) else {
+    let has_blank = comments::entries(node.children_with_tokens())
+        .iter()
+        .any(|entry| entry.blank_before);
+    let Some((last, others)) = arguments
+        .split_last()
+        .filter(|_| !has_comments && !has_blank)
+    else {
         return list(node, COMMAS);
     };
     if !has_brackets(last)

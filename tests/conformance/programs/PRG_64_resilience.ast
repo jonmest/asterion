@@ -2,7 +2,8 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/http
+import std/http with HttpError, HttpProblem, Response
+import std/random with Random
 import std/resilience
 import std/testing with assert_panics
 
@@ -19,6 +20,10 @@ effect Track {
   fn leave() -> Unit
 }
 
+fn zeros(count: usize) -> Array[u8] { bytes(0, count) }
+
+fn bytes(byte: u8, count: usize) -> Array[u8] { " ".repeat(count).to_bytes().map(fn(_) byte) }
+
 test "retry tries named failures again with growing waits" {
   let mut events: Array[String] = []
   let mut now: i64 = 0
@@ -26,7 +31,7 @@ test "retry tries named failures again with growing waits" {
     try async.simulate(fn() {
       let mut tries = 0
       with resilience.retry(
-        { resilience.retry_policy() with most: 5, chance: 0.0, seed: 7 },
+        { resilience.retry_policy() with most: 5, chance: 0.0 },
         fn(problem: String) if problem == "busy" {
           resilience.Decision.Again
         } else {
@@ -43,6 +48,8 @@ test "retry tries named failures again with growing waits" {
       now = now + 1000
       resume(at)
     }
+    Clock.elapsed_nanos() => resume(0)
+    Random.bytes(count) => resume(zeros(count))
     Saw.note(text) => {
       events = events.push(text)
       resume(())
@@ -71,6 +78,8 @@ test "retry stops on a failure that the program does not name and after most tri
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => resume(0)
+    Random.bytes(count) => resume(zeros(count))
   }
   check(stopped == Err("fatal") && fired == 1, stopped.debug())
   let mut tried = 0
@@ -85,6 +94,8 @@ test "retry stops on a failure that the program does not name and after most tri
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => resume(0)
+    Random.bytes(count) => resume(zeros(count))
   }
   check(spent == Err("busy") && tried == 3, spent.debug())
 }
@@ -111,6 +122,8 @@ test "retry limits all tries together and respects retry-after" {
       looks = looks + 1
       resume(Time.from_unix_millis(looks * 10000))
     }
+    Clock.elapsed_nanos() => resume(0)
+    Random.bytes(count) => resume(zeros(count))
   }
   check(spent == Err("busy") && tried == 1, "${tried}")
 
@@ -131,6 +144,8 @@ test "retry limits all tries together and respects retry-after" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => resume(0)
+    Random.bytes(count) => resume(zeros(count))
     Saw.note(text) => {
       let number = match try i64.parse(text) {
         Ok(number) => number
@@ -153,6 +168,78 @@ test "retry limits all tries together and respects retry-after" {
   assert(resilience.retry_after(bad, before) == None)
 }
 
+/// The waits of a `retry` that fails four times, with this chance and the same byte again and again
+/// for `Random`.
+fn waits(chance: f64, byte: u8, decision: resilience.Decision) -> Array[Duration] {
+  let mut waits: Array[Duration] = []
+  let result: Result[Unit, String] = handle {
+    try async.simulate_at(Time.from_unix_millis(0)) {
+      with resilience.retry(
+        { resilience.retry_policy() with chance: chance },
+        fn(_problem: String) decision,
+        report: Some(fn(event: resilience.RetryEvent) Saw.note(event.debug())),
+      )
+      Fail.raise("busy")
+    }
+  } {
+    Random.bytes(count) => resume(bytes(byte, count))
+    Saw.note(text) => {
+      if let Some((_, wait)) = text.split_once("wait: ") {
+        let wait = try Duration.parse(wait.replace(" }", ""))
+        waits = waits.push(wait.unwrap_or(Duration.days(1)))
+      }
+      resume(())
+    }
+  }
+  assert(result == Err("busy"))
+  waits
+}
+
+test "chance comes from `Random`, so two programs do not wait equally long" {
+  let millis = fn(numbers: Array[i64]) numbers.map(Duration.millis)
+  assert(waits(0.0, 0, Again) == millis([100, 200, 400, 800]))
+  assert(waits(0.5, 0, Again) == millis([50, 100, 200, 400]))
+  assert(waits(0.5, 128, Again) == millis([75, 150, 300, 601]))
+  assert(waits(0.5, 128, After(Duration.seconds(1))) == millis([1025, 1050, 1100, 1201]))
+}
+
+test "a request is tried again if it can work a moment later" {
+  let after = fn(problem: HttpProblem) clock.at(Time.from_unix_millis(784111717000)) {
+    resilience.for_http(HttpError { url: "http://service", problem })
+  }
+  let status = fn(status: u16) HttpProblem.Unexpected(http.response(status, ""))
+  let later =
+    fn(text: String) HttpProblem.Unexpected(http.response(503, "").with_header("retry-after", text))
+  assert([429, 502, 503, 504].all(fn(code) after(status(code)) == Again))
+  assert(after(later("7")) == After(Duration.seconds(7)))
+  assert(after(later("Sun, 06 Nov 1994 08:49:37 GMT")) == After(Duration.seconds(60)))
+  assert(after(Closed("reset")) == Again && after(Refused("")) == Again)
+  assert(after(status(404)) == Stop && after(status(500)) == Stop && after(BadUrl) == Stop)
+}
+
+test "a program tries its requests again with one line" {
+  let mut asked = 0
+  let load = fn() -> Response does (Async, Clock, Random, Fail[HttpError]) {
+    with resilience.retry(resilience.retry_policy(), resilience.for_http)
+    asked += 1
+    let response = http.response(503, "").with_header("retry-after", "2")
+    if asked < 3 {
+      Fail.raise(HttpError { url: "http://service", problem: Unexpected(response) })
+    }
+    http.response(200, "")
+  }
+  let start = Time.from_unix_millis(0)
+  let (response, took) = handle {
+    async.simulate_at(start) {
+      let response = try load()
+      (response, Clock.now().since(start))
+    }
+  } {
+    Random.bytes(count) => resume(zeros(count))
+  }
+  assert(response.is_ok() && asked == 3 && took == Duration.seconds(4))
+}
+
 test "retry policies with impossible values are panics" {
   let base = resilience.retry_policy()
   let one = assert_panics {
@@ -165,6 +252,8 @@ test "retry policies with impossible values are panics" {
       }
     }) {
       Clock.now() => resume(Time.from_unix_millis(0))
+      Clock.elapsed_nanos() => resume(0)
+      Random.bytes(count) => resume(zeros(count))
     }
   }
   assert(one.contains("at least one try"))
@@ -178,6 +267,8 @@ test "retry policies with impossible values are panics" {
       }
     }) {
       Clock.now() => resume(Time.from_unix_millis(0))
+      Clock.elapsed_nanos() => resume(0)
+      Random.bytes(count) => resume(zeros(count))
     }
   }
   assert(two.contains("growth"))
@@ -191,6 +282,8 @@ test "retry policies with impossible values are panics" {
       }
     }) {
       Clock.now() => resume(Time.from_unix_millis(0))
+      Clock.elapsed_nanos() => resume(0)
+      Random.bytes(count) => resume(zeros(count))
     }
   }
   assert(three.contains("chance"))
@@ -242,6 +335,7 @@ test "breaker opens after failures, waits, and closes after success" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(now))
+    Clock.elapsed_nanos() => resume(0)
     Saw.note(text) => {
       events = events.push(text)
       resume(())
@@ -345,6 +439,7 @@ test "rate allows so many in a time for each key" {
       now = now + 1000
       resume(at)
     }
+    Clock.elapsed_nanos() => resume(0)
   }
   let (a, b, c, other, waited) = outcome
   check(a == Ok(1) && b == Ok(2) && other == Ok(4) && waited == Ok(5), "${a.debug()} ${c.debug()}")
@@ -511,6 +606,7 @@ test "after the open time one call tries the breaker and the others wait for its
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(now))
+    Clock.elapsed_nanos() => resume(0)
     Saw.note(text) => {
       order = order.push(text)
       resume(())

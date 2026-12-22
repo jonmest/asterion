@@ -114,7 +114,7 @@ fn keep(
   while true {
     Async.sleep(third)
     let now = Clock.now()
-    let left = Duration.millis(ends.to_millis() - now.since(kept_at).to_millis())
+    let left = ends.checked_sub(now.since(kept_at)).unwrap_or(Duration.millis(0))
     let kept_now: Option[Result[Bool, RedisError]] = async.timeout(left) {
       try script(keeping(), [key(name)], ["${number}", "${ends.to_millis().max(1)}"])
     }

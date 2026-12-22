@@ -20,7 +20,8 @@ files, the network, other programs, the reactor that they wait on, and the effec
   and writes them.
 - **`handles.rs`.** The numbers of files, connections, and the values of `std/http`, and the object
   `Held` in each of these values, which tells the runtime library when its last reference goes.
-- **`files.rs` and `files/`.** The file system (PRG-13): open files, paths, and what went wrong.
+- **`files.rs` and `files/`.** The file system (PRG-13): open files (`open.rs`), files that take the
+  place of others (`replacing.rs`), moving (`moving.rs`), paths, and what went wrong.
 - **`net.rs` and `net/`.** Network connections and listeners (PRG-17), and what went wrong.
 - **`tls.rs`.** The settings of TLS for every connection that a program opens, which the clients of
   HTTP and Postgres use too: the certificate of a server is always checked (decision 0051).
@@ -28,7 +29,7 @@ files, the network, other programs, the reactor that they wait on, and the effec
   (`start.rs`), its life on a thread of its own and its end (`child.rs`), and its input and outputs
   (`pipes.rs`). `end_processes` stops all of them before the program ends.
 - **`machine.rs` and `machine/`.** The effects that need no reactor: the clock (`clock.rs`),
-  arguments and environment variables (`env.rs`), standard input (`input.rs`), and secure random
+  arguments, environment variables, and the zone of the machine (`env.rs`), standard input (`input.rs`), and secure random
   bytes (`random.rs`).
 - **`machine/crypto.rs` and `machine/crypto/`.** Cryptography (PRG-30, PRG-36 to PRG-41), with the
   functions of `ring` and `argon2`: digests, hiding bytes, signatures, agreeing on a secret, and

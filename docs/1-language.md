@@ -374,7 +374,7 @@ Every function that the standard library has is in [`4-library.md`](4-library.md
 `std/regex` finds, takes apart, and changes text with regular expressions. The name before the quotes in `regex"..."` is a **tag**: it gets the text and the values in it apart from each other. The compiler checks the pattern:
 
 ```ml
-import std/regex as re with regex
+import std/regex
 
 fn years(text: String) -> Array[String] {
   regex"\b\d{4}\b".find_all(text).map(fn(found) found.text)
@@ -385,7 +385,7 @@ fn without_prices(text: String) -> String {
 }
 ```
 
-A backslash in the text of a tag needs no second one, unless it begins an escape of the language: `\\`, `\n`, `\r`, `\t`, `\"`, `\$`, or `\u{...}`. So a dollar sign is `\\$` in a pattern, because `\$` is only `$`, the end of the text. In an ordinary string, as in `re.compile("\\d+")`, each backslash is written twice.
+A backslash in the text of a tag needs no second one, unless it begins an escape of the language: `\\`, `\n`, `\r`, `\t`, `\"`, `\$`, or `\u{...}`. So a dollar sign is `\\$` in a pattern, because `\$` is only `$`, the end of the text. In an ordinary string, as in `regex.compile("\\d+")`, each backslash is written twice.
 
 ### A Program for the Command Line
 `std/args` reads the arguments of a program into a record. The type of a field says how it is read, and the comment above it is its help:
@@ -502,6 +502,18 @@ fn main() -> Unit does Console, Fail[TimeError] {
 }
 ```
 
+`time.plus(duration)` and `time.minus(duration)` go forward and back, `later.since(earlier)` is the time between two moments, and durations have `+`, `-`, and `times`. So the start of the last seven days is `Clock.now().minus(Duration.days(7))`. A length of time is never negative: `Duration.days(-7)` stops the program and says so.
+
+The clock of the machine can be set, also backwards. To measure, take the difference of two calls of `Clock.elapsed_nanos()`, which counts nanoseconds and never goes back:
+
+```ml
+let start = Clock.elapsed_nanos()
+let found = search(board)
+print_line("${(Clock.elapsed_nanos() - start) / 1000} microseconds")
+```
+
+`clock.at(time)` stops the clock for a test, as in `clock.at(Time.parse("2026-12-24T12:00:00Z")) { greeting() }`.
+
 Tasks run while other code goes on. `async.scope` gives you a place to start them. `spawn` starts a task and gives a `Task`; `wait` waits for the task and gives its result. Two pages load at once here, so it takes about 50 ms instead of 100 ms. `start` is `spawn` for a task whose result nobody needs:
 
 ```ml
@@ -521,6 +533,15 @@ fn fetch_two() -> String does Pages, Async {
 ```
 
 A scope ends only when all of its tasks have ended. If a task fails and nothing inside it handles the failure, the other tasks of the scope are cancelled: their `defer` expressions run, and then the failure leaves `async.scope`.
+
+Most programs need no scope of their own. `async.map` does something for each item, a few at the same time, and gives the results in the order of the items. `async.first` gives the result of whatever ends first, and cancels the rest:
+
+```ml
+let pages = async.map(addresses, fn(address) http.get(address), at_once: 8)
+let answer = async.first([fn() ask("one.example"), fn() ask("two.example")])
+```
+
+`task.cancel()` stops one task and leaves the others of its scope alone.
 
 `async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:
 
@@ -612,7 +633,7 @@ test "two pages" {
 
 Code that waits and also looks at the clock runs with `async.simulate_at(start, body)`. `Clock.now()` is `start` at first, and goes on with everything that sleeps.
 
-Tasks send each other values through a `Channel`. `s.channel(capacity)` makes one for the scope `s`, and `capacity` says how many values can wait in it. `send` waits while the channel is full, and `receive` waits while it is empty. `close` says that no more values come: `receive` then gives the values that are left, and then `None`, and `send` fails with `Closed`. The end of the scope closes the channel too. Here, one task makes numbers and another adds them:
+Tasks send each other values through a `Channel`. `s.channel(capacity)` makes one for the scope `s`, and `capacity` says how many values can wait in it. `send` waits while the channel is full, and `receive` waits while it is empty. `close` says that no more values come: `receive` then gives the values that are left, and then `None`, and `send` fails with `Closed`. `for` receives until then. The end of the scope closes the channel too. Here, one task makes numbers and another adds them:
 
 ```ml
 import std/async with Async, Channel
@@ -625,7 +646,7 @@ fn total(count: i32) -> i32 does Async {
       let _ = try for n in 1..=count { numbers.send(n) }
     }
     let mut sum = 0
-    while let Some(n) = numbers.receive() { sum += n }
+    for n in numbers { sum += n }
     sum
   })
 }
@@ -1152,13 +1173,13 @@ Messages are also useful alone. `proto.encode(order)` gives bytes, `proto.decode
 
 ```ml
 import std/clock with Clock, Time
-import std/date with DateError, DateTime
+import std/date with DateError, DateTime, TimeOfDay
 import std/format with pattern
 import std/zone with Zone, ZoneError
 
 fn reminder(zone: local Zone) -> Time does Clock, Fail[DateError] {
   let today = zone.at(Clock.now()).date
-  zone.time(DateTime { date: today.plus_months(1), time: date.time(9, 0, 0) })
+  zone.time(DateTime { date: today.plus_months(1), time: TimeOfDay.of(9, 0, 0) })
 }
 
 fn main() -> Unit does Clock, Console, Fail[DateError], Fail[ZoneError] {
@@ -1168,7 +1189,7 @@ fn main() -> Unit does Clock, Console, Fail[DateError], Fail[ZoneError] {
 }
 ```
 
-One month after the 31st of January is the last day of February. A time in the hour that the clocks jump over in spring becomes one hour later, and of the hour that they show twice in autumn, `time` takes the first one. A program that wants something else asks `times`, which gives all moments: none, one, or two. A pattern also reads text, as in `pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")`. The database of time zones is part of the program, so it needs no files of the system; a page uses the one of the browser. Keep the name of the zone with a date in the future, because countries change their clocks. `Clock` is the only way to the present time, so a test chooses which day it is.
+One month after the 31st of January is the last day of February. A time in the hour that the clocks jump over in spring becomes one hour later, and of the hour that they show twice in autumn, `time` takes the first one. A program that wants something else asks `times`, which gives all moments: none, one, or two. A pattern also reads text, as in `pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")`. The database of time zones is part of the program, so it needs no files of the system; a page uses the one of the browser. Keep the name of the zone with a date in the future, because countries change their clocks. `Clock` is the only way to the present time, so a test chooses which day it is. A date that is written in the program is `date"2026-12-24"` after `import std/date`; the compiler checks it, so it cannot fail as `Date.parse(text)` can.
 
 ### What a Service Says
 `std/log` writes what a program does. Code performs the effect `Log`, so its type shows that it logs, and `main` decides where the entries go:

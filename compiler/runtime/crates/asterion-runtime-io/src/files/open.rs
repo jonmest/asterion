@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -13,7 +13,8 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{text, values};
 
-use super::problems::{self, Call, FileProblem};
+use super::problems::{self, Call, Failed, FileProblem};
+use super::replacing::{self, NEW_FILE, Replacing};
 use crate::handles::{self, Handle};
 use crate::reactor::{self, Work};
 use crate::results;
@@ -24,12 +25,19 @@ const PART: usize = 1 << 20;
 /// What `read_line` reads of the system at a time.
 const LINE_PART: usize = 65536;
 
+/// What a read takes at a time from a file whose size says nothing.
+const UNKNOWN_PART: usize = 4096;
+
 /// A file that is open.
 struct OpenFile {
     file: File,
     path: String,
-    can_read: bool,
-    /// Where the system reads or writes next, or `None` if it writes at the end.
+    mode: Mode,
+    /// The place that a file with the mode `Replace` takes with `keep`, if it can take one.
+    replacing: Option<Replacing>,
+    is_kept: bool,
+    /// Where the system reads or writes next, or `None` if it knows this itself: when it writes at
+    /// the end, and in what is no file on a disk, such as a pipe.
     position: Option<u64>,
     /// Bytes that were read for `read_line` and not used yet.
     bytes: Vec<u8>,
@@ -48,12 +56,7 @@ enum Mode {
     Write,
     Append,
     CreateNew,
-}
-
-/// A failure of the work on a file.
-struct Failed {
-    path: String,
-    problem: FileProblem,
+    Replace,
 }
 
 /// `Files.open(path, mode)`.
@@ -80,39 +83,53 @@ fn mode_of(mode: u64) -> Mode {
         Some(1) => Mode::Write,
         Some(2) => Mode::Append,
         Some(3) => Mode::CreateNew,
+        Some(4) => Mode::Replace,
         Some(_) | None => Mode::Read,
     }
 }
 
 /// Opens a file as Node does with the flags `r`, `w`, `a`, and `wx`. A folder is `IsFolder`.
 fn open_file(path: String, mode: Mode) -> Result<OpenFile, FileProblem> {
-    let mut options = OpenOptions::new();
-    options.mode(0o600);
-    match mode {
-        Mode::Read => options.read(true),
-        Mode::Write => options.write(true).create(true).truncate(true),
-        Mode::Append => options.append(true).create(true),
-        Mode::CreateNew => options.write(true).create_new(true),
-    };
     let call = Call {
         name: "open",
         path: Some(&path),
         to: None,
     };
-    let file = options
-        .open(&path)
+    let opened = match mode {
+        Mode::Replace => replacing::open(&path),
+        Mode::Read | Mode::Write | Mode::Append | Mode::CreateNew => {
+            options(mode).open(&path).map(|file| (file, None))
+        }
+    };
+    let (file, replacing) = opened.map_err(|error| problems::of(&error, call))?;
+    let found = file
+        .metadata()
         .map_err(|error| problems::of(&error, call))?;
-    let folder = file.metadata().map(|found| found.is_dir());
-    if folder.map_err(|error| problems::of(&error, call))? {
+    if found.is_dir() {
         return Err(FileProblem::IsFolder);
     }
     Ok(OpenFile {
         file,
         path,
-        can_read: mode == Mode::Read,
-        position: (mode != Mode::Append).then_some(0),
+        mode,
+        replacing,
+        is_kept: false,
+        position: (mode != Mode::Append && found.is_file()).then_some(0),
         bytes: Vec::new(),
     })
+}
+
+/// How the system opens a file at its own path.
+fn options(mode: Mode) -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.mode(NEW_FILE);
+    match mode {
+        Mode::Read => options.read(true),
+        Mode::Write | Mode::Replace => options.write(true).create(true).truncate(true),
+        Mode::Append => options.append(true).create(true),
+        Mode::CreateNew => options.write(true).create_new(true),
+    };
+    options
 }
 
 /// The open file of a `File`. Panics for a file that was closed.
@@ -132,14 +149,8 @@ fn with_file<T: Send + 'static>(
     make: impl FnOnce(T) -> u64,
 ) -> Pair {
     let file = file_of(file);
-    let waited = reactor::wait_blocking(Work::File, move || {
-        let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
-        work(&mut file)
-    });
-    results::answer(waited, |result| match result {
-        Ok(value) => make(value),
-        Err(failed) => results::err(results::error(&failed.path, failed.problem.object())),
-    })
+    let work = move || work(&mut file.lock().unwrap_or_else(PoisonError::into_inner));
+    problems::wait(work, make)
 }
 
 /// The problem of an error of a read or a write, which names no path.
@@ -155,19 +166,45 @@ fn failed(file: &OpenFile, name: &'static str, error: &io::Error) -> Failed {
     }
 }
 
-/// Reads up to `count` bytes of the system into the bytes that wait. Gives back how many came.
-fn fill(file: &mut OpenFile, count: usize) -> Result<usize, Failed> {
-    if !file.can_read {
-        let refused = io::Error::from_raw_os_error(libc::EBADF);
-        return Err(failed(file, "read", &refused));
+/// The failure of an operation that a file was not opened for.
+fn wrong_mode(file: &OpenFile) -> Failed {
+    Failed {
+        path: file.path.clone(),
+        problem: FileProblem::WrongMode,
     }
-    let mut part = vec![0; count.min(PART)];
-    let position = file.position.unwrap_or(0);
-    let found = file.file.read_at(&mut part, position);
+}
+
+/// How many bytes are worth asking for at `position`: one more than are left, so that a small file
+/// needs only a small part of the memory. A size of zero can also be that of a file that the system
+/// makes up while it is read, such as those in `/proc`.
+fn useful(file: &File, position: u64) -> usize {
+    let Ok(found) = file.metadata() else {
+        return PART;
+    };
+    match usize::try_from(found.len().saturating_sub(position)) {
+        Ok(0) => UNKNOWN_PART,
+        Ok(left) => left.saturating_add(1),
+        Err(_) => PART,
+    }
+}
+
+/// Reads up to `count` bytes of the system.
+fn read_part(file: &mut OpenFile, count: usize) -> Result<Vec<u8>, Failed> {
+    if file.mode != Mode::Read {
+        return Err(wrong_mode(file));
+    }
+    let most = file.position.map_or(PART, |at| useful(&file.file, at));
+    let mut part = vec![0; count.min(PART).min(most)];
+    let found = match file.position {
+        Some(position) => file.file.read_at(&mut part, position),
+        None => file.file.read(&mut part),
+    };
     let found = found.map_err(|error| failed(file, "read", &error))?;
-    file.position = Some(position + u64::try_from(found).unwrap_or(0));
-    file.bytes.extend(part.get(..found).unwrap_or_default());
-    Ok(found)
+    if let Some(position) = file.position.as_mut() {
+        *position += u64::try_from(found).unwrap_or(0);
+    }
+    part.truncate(found);
+    Ok(part)
 }
 
 /// Takes up to `count` of the bytes that wait.
@@ -181,30 +218,12 @@ fn take(file: &mut OpenFile, count: usize) -> Vec<u8> {
 pub fn read(file: u64, count: u64) -> Pair {
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let work = move |file: &mut OpenFile| {
-        if file.bytes.is_empty() {
-            return read_direct(file, count);
+        if count > 0 && file.bytes.is_empty() {
+            return read_part(file, count);
         }
         Ok(take(file, count))
     };
     with_file(file, work, |bytes| results::ok_object(bytes::array(&bytes)))
-}
-
-/// Reads up to `count` bytes when none wait in the file, without copying them again.
-fn read_direct(file: &mut OpenFile, count: usize) -> Result<Vec<u8>, Failed> {
-    if count == 0 {
-        return Ok(Vec::new());
-    }
-    if !file.can_read {
-        let refused = io::Error::from_raw_os_error(libc::EBADF);
-        return Err(failed(file, "read", &refused));
-    }
-    let mut part = vec![0; count.min(PART)];
-    let position = file.position.unwrap_or(0);
-    let found = file.file.read_at(&mut part, position);
-    let found = found.map_err(|error| failed(file, "read", &error))?;
-    file.position = Some(position + u64::try_from(found).unwrap_or(0));
-    part.truncate(found);
-    Ok(part)
 }
 
 /// `Files.read_line(file)`: the next line without its line end, or `None` at the end.
@@ -214,14 +233,13 @@ pub fn read_line(file: u64) -> Pair {
         let mut end = file.bytes.iter().position(|byte| *byte == b'\n');
         while end.is_none() {
             let from = file.bytes.len();
-            if fill(file, LINE_PART)? == 0 {
+            let part = read_part(file, LINE_PART)?;
+            if part.is_empty() {
                 break;
             }
-            let found = file.bytes.get(from..).unwrap_or_default();
-            end = found
-                .iter()
-                .position(|byte| *byte == b'\n')
-                .map(|at| at + from);
+            let found = part.iter().position(|byte| *byte == b'\n');
+            end = found.map(|at| at + from);
+            file.bytes.extend(part);
         }
         if end.is_none() && file.bytes.is_empty() {
             return Ok(None);
@@ -252,9 +270,8 @@ pub fn read_line(file: u64) -> Pair {
 pub fn write(file: u64, bytes: u64) -> Pair {
     let bytes = bytes::to_vec(bytes);
     let work = move |file: &mut OpenFile| {
-        if file.can_read {
-            let refused = io::Error::from_raw_os_error(libc::EBADF);
-            return Err(failed(file, "write", &refused));
+        if file.mode == Mode::Read || file.is_kept {
+            return Err(wrong_mode(file));
         }
         let written = match file.position {
             Some(position) => file.file.write_all_at(&bytes, position),
@@ -278,6 +295,24 @@ pub fn seek(file: u64, position: u64) -> Pair {
             file.position = Some(position);
         }
         Ok(())
+    };
+    with_file(file, work, |()| results::ok_number(0))
+}
+
+/// `Files.keep(file)`: the file takes its place. If that fails, the new file is gone.
+#[must_use]
+pub fn keep(file: u64) -> Pair {
+    let work = |file: &mut OpenFile| {
+        if file.mode != Mode::Replace || file.is_kept {
+            return Err(wrong_mode(file));
+        }
+        file.is_kept = true;
+        match file.replacing.take() {
+            Some(replacing) => replacing
+                .keep(&file.file)
+                .map_err(|error| failed(file, "rename", &error)),
+            None => Ok(()),
+        }
     };
     with_file(file, work, |()| results::ok_number(0))
 }

@@ -140,13 +140,13 @@ impl FromField for Decimal {
 
 /// A time in ISO 8601, such as `2026-12-18T19:31:52Z`.
 impl FromField for Time {
-  fn from_field(text: String) -> Time does Fail[String] { read_with(text, clock.parse) }
+  fn from_field(text: String) -> Time does Fail[String] { read_with(text, Time.parse) }
 }
 
 /// A length of time such as `1h30m`.
 impl FromField for Duration {
   fn from_field(text: String) -> Duration does Fail[String] {
-    read_with(text, clock.parse_duration)
+    read_with(text, Duration.parse)
   }
 }
 
@@ -157,13 +157,13 @@ impl FromField for Date {
 
 /// A time such as `09:30`.
 impl FromField for TimeOfDay {
-  fn from_field(text: String) -> TimeOfDay does Fail[String] { read_with(text, date.parse_time) }
+  fn from_field(text: String) -> TimeOfDay does Fail[String] { read_with(text, TimeOfDay.parse) }
 }
 
 /// A date with a time, such as `2026-12-22T09:30`.
 impl FromField for DateTime {
   fn from_field(text: String) -> DateTime does Fail[String] {
-    read_with(text, date.parse_date_time)
+    read_with(text, DateTime.parse)
   }
 }
 

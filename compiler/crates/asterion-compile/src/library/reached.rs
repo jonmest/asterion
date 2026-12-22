@@ -51,6 +51,14 @@ const DERIVED: &[(&str, &str)] = &[
     ("ToAttribute", "std/dynamo"),
 ];
 
+/// The modules of their own that types of another module have (MOD-19), which code that has such a
+/// type can use without an import.
+const OF_TYPES: &[(&str, &str)] = &[
+    ("std/clock", "std/duration"),
+    ("std/date", "std/date_time"),
+    ("std/date", "std/time_of_day"),
+];
+
 /// The modules that files with these texts can reach. It looks at the lines that begin with
 /// `import`, so it can name a module too many, for example from a comment. A module too few would
 /// be an error in the program, and then all modules are used.
@@ -70,6 +78,8 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
             && reached.insert(*module)
         {
             left.extend(imports(text));
+            let of_types = OF_TYPES.iter().filter(|(home, _)| home == module);
+            left.extend(of_types.map(|(_, own)| *own));
         }
     }
     reached

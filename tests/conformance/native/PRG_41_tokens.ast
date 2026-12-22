@@ -1,7 +1,7 @@
 //! Signed tokens: the examples of RFC 7515, tokens that OpenSSL signed, and tokens that are made here.
 //! The keys are the ones of `PRG_39_key_files.ast`.
 
-import std/clock with Clock, Duration, Time
+import std/clock with Duration, Time
 import std/crypto with base64_url, from_base64_url
 import std/crypto/digest with Hash
 import std/crypto/keys
@@ -17,9 +17,7 @@ fn checked(
   rules: Rules,
   seconds: i64,
 ) -> Result[Claims, TokenError] {
-  handle try token.check(text, [key], rules) {
-    Clock.now() => resume(time(seconds))
-  }
+  clock.at(time(seconds), fn() try token.check(text, [key], rules))
 }
 
 fn time(seconds: i64) -> Time { Time.from_unix_millis(seconds * 1000) }
@@ -252,9 +250,8 @@ test "a key speaks only for its own issuer" {
   let found = fn(issuer: String, key: SigningKey) counted {
     let claims = token.claims("ada", time(2000))
     let text = token.sign({ claims with issuer: Some(issuer), audience: ["api"] }, key)
-    let found: Result[Claims, TokenError] = handle try token.check(text, keys, board()) {
-      Clock.now() => resume(time(1500))
-    }
+    let found: Result[Claims, TokenError] =
+      clock.at(time(1500), fn() try token.check(text, keys, board()))
     found.err()
   }
   assert(found("board", secret()) == None && found("other", other) == None)
@@ -327,9 +324,7 @@ test "the name of a key says which one to check with" {
   assert(checked(text, same, board(), 1500).is_ok())
   assert(checked(text, token.checking_named(same, "b"), board(), 1500) == Err(NotGenuine))
   let several = [public(rsa()), token.checking_named(same, "b"), token.checking(first, "board")]
-  let found = handle try token.check(text, several, board()) {
-    Clock.now() => resume(time(1500))
-  }
+  let found = clock.at(time(1500), fn() try token.check(text, several, board()))
   assert(found.is_ok())
 }
 

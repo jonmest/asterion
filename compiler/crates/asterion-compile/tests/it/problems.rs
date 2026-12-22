@@ -884,6 +884,62 @@ fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
     );
 }
 
+// [PRG-58], [EXP-29]
+#[test]
+fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
+    assert_snapshot!(problems_with_advice(
+        "import std/date with Date\n\
+         fn good() -> Date { date\"2028-02-29\" }\n\
+         fn missing() -> Date { date\"2027-02-29\" }\n\
+         fn other() -> Date { date\"31.12.2027\" }\n\
+         fn made(year: i32) -> Date { date\"${year}-01-01\" }\n\
+         fn read() -> Date { Date.parse(\"2027-01-31\") }\n\
+         fn from_outside(text: String) -> Date { Date.parse(text) }\n"
+    ));
+}
+
+// [MOD-23]
+#[test]
+fn an_effect_in_a_test_names_what_the_library_has_for_it() {
+    for (import, code, advice) in [
+        (
+            "std/files with Files",
+            "Files.remove(\"a\")",
+            "`with files.in_memory([])`",
+        ),
+        (
+            "std/files with FileSystem",
+            "FileSystem.remove_all(\"a\")",
+            "`with files.in_memory([])`",
+        ),
+        ("std/path", "print_line(1)", "`console.collected { ... }`"),
+        (
+            "std/random",
+            "let _ = random.float()",
+            "`with random.seeded(7)`",
+        ),
+        ("std/async", "async.check()", "`with async.simulate`"),
+    ] {
+        let source = format!("import {import}\n\ntest \"it works\" {{ {code} }}\n");
+        let problems = problems_with_advice(&source);
+        assert!(problems.contains("error[MOD-23]"), "{problems}");
+        assert!(problems.contains(advice), "{problems}");
+    }
+}
+
+// [MOD-24], [EXP-40]
+#[test]
+fn an_operation_that_is_called_like_a_function_of_its_module_names_the_effect() {
+    let source = "import std/files with FileError, Files
+
+fn main() -> Unit does Files, Fail[FileError] { files.create_folder(\"new\") }
+";
+    let problems = problems_with_advice(source);
+    let expected = "`create_folder` is an operation of the effect `Files`: write \
+                    `Files.create_folder(...)`";
+    assert!(problems.contains(expected), "{problems}");
+}
+
 // [TYP-25], [TYP-39]
 #[test]
 fn a_field_without_decode_is_reported_once() {

@@ -1,0 +1,24 @@
+/// Making a time of day from numbers and from text. The type and its other functions are in
+/// `std/date`.
+
+import std/clock with Duration
+import std/date with DateError, TimeOfDay
+
+/// The time of day with these numbers.
+pub fn of(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError] {
+  if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 {
+    Fail.raise(OutOfRange { text: "${date.two(hour)}:${date.two(minute)}:${date.two(second)}" })
+  }
+  let seconds = ((hour * 60 + minute) * 60 + second).to_i64()
+  date.after_midnight(Duration.seconds(seconds)).expect("a time of day")
+}
+
+/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
+/// milliseconds are dropped.
+pub fn parse(text: String) -> TimeOfDay does Fail[DateError] {
+  let full = "1970-01-01T${date.with_seconds(text)}Z"
+  let read = date.in_utc(date.read(full, text, "a time such as `09:30:00`"))
+  // The second 60 of the last minute is on the next day.
+  if read.date.day() != 1 { Fail.raise(OutOfRange { text }) }
+  read.time
+}

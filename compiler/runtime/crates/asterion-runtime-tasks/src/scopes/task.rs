@@ -260,7 +260,7 @@ pub(crate) fn finish(world: &mut World, task: &Cell, outcome: Outcome) {
         cancel_scope(world, scope);
     }
     for waiter in waiters {
-        wake_waiter(world, waiter, outcome, results);
+        wake_waiter(world, waiter, outcome, task);
     }
     keep(world, task, kept);
     if left == Some(0)
