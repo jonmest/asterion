@@ -1,9 +1,9 @@
-//! Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).
-//!
-//! The effect is the API. A package that both programs use declares it, a sum type with one
-//! variant for each operation, a handler that turns each operation into a call, and a function
-//! that turns a call back into the operation. This module does the rest: the requests, the answers,
-//! and the problems of the way between the two programs.
+/// Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).
+///
+/// The effect is the API. A package that both programs use declares it, a sum type with one
+/// variant for each operation, a handler that turns each operation into a call, and a function
+/// that turns a call back into the operation. This module does the rest: the requests, the answers,
+/// and the problems of the way between the two programs.
 
 import std/async with Async, Channel
 import std/clock with Duration

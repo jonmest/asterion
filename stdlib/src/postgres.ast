@@ -1,5 +1,5 @@
-//! Postgres as an effect: queries whose values are always parameters, rows as records,
-//! transactions, and migrations.
+/// Postgres as an effect: queries whose values are always parameters, rows as records,
+/// transactions, and migrations.
 
 import std/clock with Duration, Time
 import std/date with Date, DateTime, TimeOfDay

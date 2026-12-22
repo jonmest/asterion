@@ -1,4 +1,4 @@
-//! What the service tells others, as messages of the topic `orders`.
+/// What the service tells others, as messages of the topic `orders`.
 
 import std/kafka with Message
 

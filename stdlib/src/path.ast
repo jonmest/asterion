@@ -1,4 +1,4 @@
-//! Paths of files as text, with `/` between folders. Nothing here looks at the disk.
+/// Paths of files as text, with `/` between folders. Nothing here looks at the disk.
 
 /// `path` inside `folder`. If `path` starts at the root or `folder` is empty, it is `path` alone.
 pub fn join(folder: String, path: String) -> String {

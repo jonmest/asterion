@@ -1,4 +1,4 @@
-//! The page as a person uses it, with a service that is only a handler in this process.
+/// The page as a person uses it, with a service that is only a handler in this process.
 
 import guests_api with Guests
 import main

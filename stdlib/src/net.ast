@@ -1,4 +1,4 @@
-//! Network connections (TCP).
+/// Network connections (TCP).
 
 import std/async with Async
 

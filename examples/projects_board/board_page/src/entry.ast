@@ -1,4 +1,4 @@
-//! The form to sign in: what is typed, why it is wrong, and what can happen to it.
+/// The form to sign in: what is typed, why it is wrong, and what can happen to it.
 
 import board_api with AccountProblem
 import std/remote with CallProblem, Problem

@@ -1,4 +1,4 @@
-//! Signing in with an account at a provider of OpenID Connect, such as Keycloak or Google.
+/// Signing in with an account at a provider of OpenID Connect, such as Keycloak or Google.
 
 import std/clock with Clock
 import std/crypto with Key

@@ -1,5 +1,5 @@
-//! Bytes as text, in hexadecimal digits and in base64, and comparing them. This part of
-//! `std/crypto` works in a page as well.
+/// Bytes as text, in hexadecimal digits and in base64, and comparing them. This part of
+/// `std/crypto` works in a page as well.
 
 /// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
 /// so it is the way to compare what someone sent with a secret.

@@ -1,7 +1,7 @@
-//! A small web server with a greeting, a counter, files, events, and 404.
-//!
-//! Run it with `asterion run examples/web_server` from the root of the repository, then open
-//! `http://127.0.0.1:8081/hello?name=Ada` or `http://127.0.0.1:8081/files/index.html`.
+/// A small web server with a greeting, a counter, files, events, and 404.
+///
+/// Run it with `asterion run examples/web_server` from the root of the repository, then open
+/// `http://127.0.0.1:8081/hello?name=Ada` or `http://127.0.0.1:8081/files/index.html`.
 
 import std/async with Async
 import std/clock with Duration

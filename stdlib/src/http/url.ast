@@ -1,4 +1,4 @@
-//! URLs as values: read, put together, and written with everything escaped that has to be.
+/// URLs as values: read, put together, and written with everything escaped that has to be.
 
 import std/http
 import std/http/fields

@@ -1,4 +1,4 @@
-//! Tests with many inputs that the computer makes up.
+/// Tests with many inputs that the computer makes up.
 
 import std/clock with Duration, Time
 import std/date with Date

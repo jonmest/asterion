@@ -1,7 +1,7 @@
-//! Counts lines, words, and bytes in files or standard input, like `wc`.
-//!
-//! Run it with `asterion run examples/word_count -- --help`. A file that cannot be read gives an
-//! error on the standard error, and the exit code 1 after the other files are counted.
+/// Counts lines, words, and bytes in files or standard input, like `wc`.
+///
+/// Run it with `asterion run examples/word_count -- --help`. A file that cannot be read gives an
+/// error on the standard error, and the exit code 1 after the other files are counted.
 
 import std/args with Program, Stop
 import std/console with StandardError

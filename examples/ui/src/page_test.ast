@@ -1,4 +1,4 @@
-//! Tests of `Page` and of its handlers `tree` and `markup`.
+/// Tests of `Page` and of its handlers `tree` and `markup`.
 
 import html with Attribute, Html
 import markup

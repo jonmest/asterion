@@ -1,5 +1,5 @@
-//! A bank account as an actor: one task owns the balance, and other tasks send it messages. A
-//! question carries a channel for its answer.
+/// A bank account as an actor: one task owns the balance, and other tasks send it messages. A
+/// question carries a channel for its answer.
 
 import std/async with Async, Channel
 

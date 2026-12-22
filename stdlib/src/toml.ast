@@ -1,4 +1,4 @@
-//! TOML 1.0: reading text into `Json` or values through `Decode`, and writing `Json` as TOML.
+/// TOML 1.0: reading text into `Json` or values through `Decode`, and writing `Json` as TOML.
 
 import std/json with Decode, DecodeError, Encode, Json
 

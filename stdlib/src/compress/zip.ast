@@ -1,5 +1,5 @@
-//! Zip files: what is in them, reading and writing one file of them after the other, and unpacking
-//! them into a folder. A name that leads out of that folder is refused.
+/// Zip files: what is in them, reading and writing one file of them after the other, and unpacking
+/// them into a folder. A name that leads out of that folder is refused.
 
 import std/clock with Time
 import std/compress with CompressError

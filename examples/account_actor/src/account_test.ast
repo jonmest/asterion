@@ -1,4 +1,4 @@
-//! Tests of the account under `async.simulate`, so they take no time and run the same each time.
+/// Tests of the account under `async.simulate`, so they take no time and run the same each time.
 
 import std/async with Async, Channel
 import std/clock with Duration

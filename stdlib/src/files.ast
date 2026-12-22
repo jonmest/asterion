@@ -1,4 +1,4 @@
-//! Files and folders, and the files of a page.
+/// Files and folders, and the files of a page.
 
 import std/clock with Time
 import std/http with Header, HttpError, HttpParts, Request, Response, Writer

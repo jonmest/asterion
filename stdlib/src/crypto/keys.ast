@@ -1,5 +1,5 @@
-//! Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making
-//! them, and reading and writing them as PEM, as DER, or as plain bytes.
+/// Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making
+/// them, and reading and writing them as PEM, as DER, or as plain bytes.
 
 import std/crypto with base64, from_base64
 import std/random with Random

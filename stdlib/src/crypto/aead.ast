@@ -1,5 +1,5 @@
-//! Hiding bytes and protecting them from changes (AEAD), where the program chooses the algorithm and
-//! the nonce, for formats that others have set. `std/crypto` has `seal` and `open`, which choose.
+/// Hiding bytes and protecting them from changes (AEAD), where the program chooses the algorithm and
+/// the nonce, for formats that others have set. `std/crypto` has `seal` and `open`, which choose.
 
 import std/random with Random
 

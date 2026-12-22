@@ -1,4 +1,4 @@
-//! Other programs: running them, reading what they write, and stopping them.
+/// Other programs: running them, reading what they write, and stopping them.
 
 import std/clock with Duration
 

@@ -1,5 +1,5 @@
-//! Events over time (`text/event-stream`): one long answer whose parts a page gets as they happen,
-//! with `EventSource` or with `next`.
+/// Events over time (`text/event-stream`): one long answer whose parts a page gets as they happen,
+/// with `EventSource` or with `next`.
 
 import std/async with Async, Channel
 import std/clock with Duration

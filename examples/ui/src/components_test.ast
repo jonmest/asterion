@@ -1,6 +1,6 @@
-//! Tests of the rules of components: whose state is whose, what happens to state that goes and
-//! comes back, which mistakes are said, how two presses overlap, and that the code of an event
-//! reads the state at that moment.
+/// Tests of the rules of components: whose state is whose, what happens to state that goes and
+/// comes back, which mistakes are said, how two presses overlap, and that the code of an event
+/// reads the state at that moment.
 
 import std/http with Http, HttpError, Response
 import std/json with Json

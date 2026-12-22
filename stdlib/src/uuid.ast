@@ -1,4 +1,4 @@
-//! UUIDs: 128 bits that name something, such as the row of a table.
+/// UUIDs: 128 bits that name something, such as the row of a table.
 
 import std/random with Random
 

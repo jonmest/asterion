@@ -1,11 +1,11 @@
-//! What the engine writes down so that a restart does not lose its books, orders, or what each
-//! client id already got back.
-//!
-//! The live exchange calls `EngineJournal.save` after a plan is committed and again after a
-//! trade settles, inside the actor task, so one writer saves in order. A crash between the two
-//! saves leaves trades marked unsettled; the retry loop settles them again, and the clearing
-//! house ignores a trade number it has already settled. `file_journal` writes the snapshot with
-//! `Files.save_text`; `memory_journal` keeps nothing, for tests and simulation.
+/// What the engine writes down so that a restart does not lose its books, orders, or what each
+/// client id already got back.
+///
+/// The live exchange calls `EngineJournal.save` after a plan is committed and again after a
+/// trade settles, inside the actor task, so one writer saves in order. A crash between the two
+/// saves leaves trades marked unsettled; the retry loop settles them again, and the clearing
+/// house ignores a trade number it has already settled. `file_journal` writes the snapshot with
+/// `Files.save_text`; `memory_journal` keeps nothing, for tests and simulation.
 
 import book
 import exchange_api with ClientId, OrderProblem, OrderView, Symbol, TradeView

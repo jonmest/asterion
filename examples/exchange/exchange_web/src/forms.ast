@@ -1,9 +1,9 @@
-//! The order form: what is typed, why a field is wrong, and what happens to the form.
-//!
-//! The page checks each field with the same functions of `exchange_api` that the service runs
-//! when it reads the call. So a price with three decimals, an empty client id, or a zero
-//! quantity never leaves the page, and if an older page sends one anyway, the service's answer
-//! names the field with `Invalid { at, reason }`, which `errors_of` puts beside it.
+/// The order form: what is typed, why a field is wrong, and what happens to the form.
+///
+/// The page checks each field with the same functions of `exchange_api` that the service runs
+/// when it reads the call. So a price with three decimals, an empty client id, or a zero
+/// quantity never leaves the page, and if an older page sends one anyway, the service's answer
+/// names the field with `Invalid { at, reason }`, which `errors_of` puts beside it.
 
 import exchange_api with
   ClientId,

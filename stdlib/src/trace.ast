@@ -1,4 +1,4 @@
-//! Traces: which parts the work for a request has, how long each took, and which program did it.
+/// Traces: which parts the work for a request has, how long each took, and which program did it.
 
 import std/async with Async, Channel
 import std/clock with Clock, Duration, Time

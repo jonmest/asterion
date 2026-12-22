@@ -1,6 +1,6 @@
-//! Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and
-//! bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program,
-//! for formats that others have set.
+/// Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and
+/// bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program,
+/// for formats that others have set.
 
 import std/crypto/digest
 import std/crypto/encoding

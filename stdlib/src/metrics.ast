@@ -1,5 +1,5 @@
-//! Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on
-//! which Prometheus reads them.
+/// Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on
+/// which Prometheus reads them.
 
 import std/clock with Clock
 import std/http with Header, Refusal, Request, Response

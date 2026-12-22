@@ -1,4 +1,4 @@
-//! What only tests can do.
+/// What only tests can do.
 
 extern "intrinsic" {
   fn catch_panic[T, E](body: fn() -> T does E) -> Option[String] does E

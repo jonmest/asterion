@@ -1,7 +1,7 @@
-//! Patterns for the text of dates and times, which write it and read it.
-//!
-//! A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`.
-//! The parts are variants of `DatePart`, so the compiler finds one that does not exist.
+/// Patterns for the text of dates and times, which write it and read it.
+///
+/// A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`.
+/// The parts are variants of `DatePart`, so the compiler finds one that does not exist.
 
 import std/clock with Duration, Time
 import std/date with Date, DateError, DateTime, TimeOfDay

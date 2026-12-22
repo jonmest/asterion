@@ -1,6 +1,6 @@
-//! Requests to web servers, and web servers that answer them. The modules below it have the rest:
-//! `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with
-//! a base address and time limits, and `form`, `events`, `socket`, and `url` what their names say.
+/// Requests to web servers, and web servers that answer them. The modules below it have the rest:
+/// `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with
+/// a base address and time limits, and `form`, `events`, `socket`, and `url` what their names say.
 
 import std/async with Async
 import std/clock with Duration

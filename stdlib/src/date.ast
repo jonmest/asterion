@@ -1,7 +1,7 @@
-//! Dates, times of day, and the two together, without a time zone.
-//!
-//! A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment:
-//! it starts at another moment in each time zone. `std/zone` goes from one to the other.
+/// Dates, times of day, and the two together, without a time zone.
+///
+/// A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment:
+/// it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
 import std/clock with Duration, Time, Weekday
 import std/json with Decode, DecodeError, Encode, Json

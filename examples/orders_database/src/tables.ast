@@ -1,5 +1,5 @@
-//! The tables of the service, as changes that are applied once and in order. A change that was
-//! applied is never edited: a new one is added at the end.
+/// The tables of the service, as changes that are applied once and in order. A change that was
+/// applied is never edited: a new one is added at the end.
 
 import std/postgres with Migration, sql
 

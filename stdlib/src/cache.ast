@@ -1,5 +1,5 @@
-//! Values in memory by key: each has an end, a limit on how many are kept, the least used go
-//! first, and many callers that ask for one key at the same time share one computation.
+/// Values in memory by key: each has an end, a limit on how many are kept, the least used go
+/// first, and many callers that ask for one key at the same time share one computation.
 
 import std/async with Async
 import std/clock with Clock, Duration, Time

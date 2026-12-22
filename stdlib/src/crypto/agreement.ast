@@ -1,5 +1,5 @@
-//! Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF),
-//! with the keys of `std/crypto/keys`.
+/// Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF),
+/// with the keys of `std/crypto/keys`.
 
 import std/crypto/digest with Hash
 import std/crypto/keys with PrivateKey, PublicKey

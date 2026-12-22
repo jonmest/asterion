@@ -1,9 +1,9 @@
-//! The API of the clearing house: holding cash and shares for an order, settling a trade, and
-//! reading the accounts.
-//!
-//! The matching engine calls it for each order and each trade. The operations are idempotent by
-//! the number of the order or the trade, so the engine can call `hold` or `settle` again after a
-//! lost answer or a restart without moving anything twice.
+/// The API of the clearing house: holding cash and shares for an order, settling a trade, and
+/// reading the accounts.
+///
+/// The matching engine calls it for each order and each trade. The operations are idempotent by
+/// the number of the order or the trade, so the engine can call `hold` or `settle` again after a
+/// lost answer or a restart without moving anything twice.
 
 import exchange_api with AccountView, Price, Quantity, Side, Symbol, TradeView, Trader
 import std/decimal with Decimal

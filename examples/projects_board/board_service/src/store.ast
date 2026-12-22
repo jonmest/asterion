@@ -1,8 +1,8 @@
-//! What the service keeps: accounts, sessions, and projects, as one value in one file.
-//!
-//! Every change is a pure function from the stored value to the next one, so the rules of the board
-//! are tested without files. `main` writes the whole value to a new file and puts it in place of
-//! the old one, and tells every page that listens what changed.
+/// What the service keeps: accounts, sessions, and projects, as one value in one file.
+///
+/// Every change is a pure function from the stored value to the next one, so the rules of the board
+/// are tested without files. `main` writes the whole value to a new file and puts it in place of
+/// the old one, and tells every page that listens what changed.
 
 import board_api with Change, Project, Stage
 import std/async with Async, Channel, Publisher

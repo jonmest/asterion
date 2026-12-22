@@ -1,6 +1,6 @@
-//! A server that sends every line back to the connection that sent it.
-//!
-//! Run it with `asterion run examples/echo_server`, then connect to `127.0.0.1:8080`.
+/// A server that sends every line back to the connection that sent it.
+///
+/// Run it with `asterion run examples/echo_server`, then connect to `127.0.0.1:8080`.
 
 import std/async with Async
 import std/clock with Duration

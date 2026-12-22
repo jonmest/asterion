@@ -1,4 +1,4 @@
-//! Tests of `Ui` and of its handlers `plain`, `compact`, and `terminal`.
+/// Tests of `Ui` and of its handlers `plain`, `compact`, and `terminal`.
 
 import compact
 import html
