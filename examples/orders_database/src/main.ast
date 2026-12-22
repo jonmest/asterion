@@ -122,9 +122,7 @@ fn traced[T, E](
 
 fn main() {
   let config = config.load()
-  let key = crypto.key_from_text(config.session_key.reveal())
-    .or_fail("`session_key` is not a key of 32 bytes in base64")
-  let settings = { session.settings(key) with is_secure: config.is_secure }
+  let settings = { session.settings(config.session_key) with is_secure: config.is_secure }
 
   with log.to_standard_error(Info, ByTerminal)
   with metrics.in_memory

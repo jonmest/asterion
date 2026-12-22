@@ -21,7 +21,7 @@ pub type Option[T] =
   /// also: Nothing, Null, Nil
   | None
   deriving (Eq)
-// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Arbitrary, FromReply
+// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, ToHtml, Encode, Decode, Arbitrary, FromReply
 
 /// The result of something that can fail.
 ///
@@ -955,8 +955,8 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Also known as `Instant`, `Timestamp`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `Arguments`, `FromField`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Also known as `Instant`, `Timestamp`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `Arguments`, `FromField`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
 
 ```ml
 /// The current time.
@@ -1385,9 +1385,21 @@ for formats that others have set.
 
 Works only in native programs.
 
-- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`.
+- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`, `Decode`.
 - `SigningKey`, an opaque type. The secret half of a pair of keys for signatures (Ed25519). Traits: `Debug`.
 - `VerifyingKey`, an opaque type. The half that everyone can have, to check signatures with. Traits: `Eq`, `Debug`.
+
+```ml
+/// Why a text is not a key. It has nothing of the text, which may be almost all of the key.
+pub type KeyError =
+  /// The text is not in base64.
+  | NotBase64
+
+  /// The text stands for another number of bytes than 32.
+  | WrongLength(usize)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
 
 ```ml
 /// A new random key.
@@ -1397,8 +1409,9 @@ fn new_key() -> Key does Random
 /// of `files.save_text(path, text, private: true)`.
 fn key_to_text(key: local Key) -> String
 
-/// The key that `key_to_text` made a text of.
-fn key_from_text(text: local String) -> Option[Key]
+/// The key in a text, such as one of `key_to_text` or of `openssl rand -base64 32`. Both forms of
+/// base64 are read, with and without `=` at the end.
+fn key_from_text(text: local String) -> Key does Fail[KeyError]
 
 /// The 32 bytes of the key.
 fn key_to_bytes(key: local Key) -> Array[u8]
@@ -1436,8 +1449,8 @@ fn new_signing_key() -> SigningKey does Random
 /// The key as text, to keep in a file or a variable of the environment, as `key_to_text` says.
 fn signing_key_to_text(key: local SigningKey) -> String
 
-/// The key that `signing_key_to_text` made a text of.
-fn signing_key_from_text(text: local String) -> Option[SigningKey]
+/// The key that `signing_key_to_text` made a text of, read as `key_from_text` does.
+fn signing_key_from_text(text: local String) -> SigningKey does Fail[KeyError]
 
 /// The other half, to give to those who check the signatures.
 fn verifying_key(key: local SigningKey) -> VerifyingKey
@@ -1445,8 +1458,8 @@ fn verifying_key(key: local SigningKey) -> VerifyingKey
 /// The key as text, to send to others.
 fn verifying_key_to_text(key: local VerifyingKey) -> String
 
-/// The key that `verifying_key_to_text` made a text of.
-fn verifying_key_from_text(text: local String) -> Option[VerifyingKey]
+/// The key that `verifying_key_to_text` made a text of, read as `key_from_text` does.
+fn verifying_key_from_text(text: local String) -> VerifyingKey does Fail[KeyError]
 
 /// The 64 bytes of a signature, which show that who has the key has seen `bytes`.
 fn sign(key: local SigningKey, bytes: local Array[u8]) -> Array[u8]
@@ -1494,7 +1507,7 @@ the nonce, for formats that others have set. `std/crypto` has `seal` and `open`,
 
 Works only in native programs.
 
-- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`.
+- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`, `Decode`.
 
 ```ml
 /// An algorithm. Each has a nonce of 12 bytes, and adds 16 bytes to what it hides.
@@ -2520,14 +2533,14 @@ Dates, times of day, and the two together, without a time zone.
 A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment:
 it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
-- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`.
+- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`.
 
 ```ml
 /// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
 /// depends on the time zone.
 pub type DateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, Encode, Decode
+// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, ToHtml, Encode, Decode
 
 /// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
 /// days of January can be in the last week of the year before.
@@ -2661,7 +2674,7 @@ pub type DebugParts =
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// 0
@@ -4759,6 +4772,52 @@ fn stream_of[T, E](scope: local Scope[E], items: Array[T]) -> Stream[T] does Asy
 fn from_channel[T](channel: Channel[T]) -> Stream[T]
 ```
 
+## `std/html`
+HTML that a service writes itself. `html"..."` makes it from text and values, and no value can
+change what stands around it: `<` in a value is shown as `<`, and begins nothing.
+
+```ml
+import std/html
+
+let who = "<script>alert(1)</script>"
+assert("${html"<p>Hello ${who}</p>"}" == "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>")
+```
+
+A page that does something in the browser is made with `std/page`.
+
+- `Html`, an opaque type. HTML. `html"..."` makes it, and `"${page}"` is its text. Traits: `Eq`, `Display`, `Debug`, `ToHtml`.
+- `Part`, an opaque type. What stands in a `${}` of `html"..."`. Traits: `Eq`, `Debug`.
+
+```ml
+/// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
+/// `impl ToHtml for Price { fn to_html(self) -> Part { html"<b>${self.cents} ct</b>".to_html() } }`.
+pub trait ToHtml {
+  /// What `self` is in HTML.
+  fn to_html(self) -> Part
+}
+```
+
+```ml
+/// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
+/// must not have anything in it that somebody else could write.
+fn trusted(text: String) -> Html
+
+/// Makes a part of what stands in a `${}` of `html"..."`.
+fn embed[T: ToHtml](value: T) -> Part
+
+/// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
+/// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
+/// language of the page, so the template is a panic there, whatever the value is: in a tag, in an
+/// attribute without quotes, in `script`, `style`, and comments, and in an attribute whose value is
+/// code, such as `onclick`. A script reads a value from an attribute, such as `data-price`.
+///
+/// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
+/// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
+///
+/// A template ends where text can go on, so that it can stand in another one.
+fn html(fragments: Array[String], values: Array[Part]) -> Html
+```
+
 ## `std/http`
 Requests to web servers, and web servers that answer them. The modules below it have the rest:
 `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with
@@ -5274,8 +5333,16 @@ fn bytes(status: u16, kind: String, content: Array[u8]) -> Response
 /// Makes a response with `text` as UTF-8 and a `text/plain` content type.
 fn response(status: u16, text: local String) -> Response
 
-/// Makes a response with `text` as UTF-8 and a `text/html` content type.
-fn html(status: u16, text: local String) -> Response
+/// Makes a response with HTML, which `html"..."` of `std/html` makes: no value in it can change the
+/// page. A page that is text already, such as a file, is `html.trusted(text)`.
+///
+/// ```ml
+/// import std/html
+/// import std/http with Response
+///
+/// fn hello(who: String) -> Response { http.html(200, html"<p>Hello ${who}</p>") }
+/// ```
+fn html(status: u16, page: Html) -> Response
 
 /// Makes a response with `value` in JSON and an `application/json` content type.
 fn json[T: Encode](status: u16, value: T) -> Response
@@ -5961,11 +6028,31 @@ fn accept[E](
 /// Connects to the server at `address`, which starts with `wss://` or `ws://`, and runs `body` with
 /// the socket. It closes the socket when `body` returns. `headers` are more of them for the request, such
 /// as `authorization`. A server that does not take it is `Broke`, with the answer in `Unexpected`.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/http with HttpParts
+/// import std/http/socket with SocketError
+/// import std/random with Random
+///
+/// fn first() -> Option[socket.Message] does HttpParts, Async, Random, Fail[SocketError] {
+///   with chat = socket.connect("wss://chat.example.com/")
+///   chat.send(Text("hello"))
+///   chat.next()
+/// }
+/// ```
 fn connect[T, E](
   address: String,
-  settings: Settings,
+  headers: Array[Header] = [],
   body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E),
-  headers: Array[Header],
+) -> T does HttpParts, Async, Random, Fail[SocketError], E
+
+/// `connect` with other settings than `settings()`.
+fn connect_with[T, E](
+  address: String,
+  settings: Settings,
+  headers: Array[Header] = [],
+  body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E),
 ) -> T does HttpParts, Async, Random, Fail[SocketError], E
 
 /// Sends a message, and returns when the connection can take more.
@@ -9679,7 +9766,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Sub, Display, Debug, Arguments, FromField, Encode, Decode, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Sub, Display, Debug, Arguments, FromField, ToHtml, Encode, Decode, Arbitrary, ToParts
 
 /// A message without anything in it.
 pub type Empty = {
@@ -11173,37 +11260,37 @@ fn send_within[C: Encode + Call](
   call: C,
 ) -> Answer does Http, Async, Fail[CallProblem]
 
-/// The request for the one call that `body` makes, and the function that makes a message of its
+/// The request for the one call that `ask` makes, and the function that makes a message of its
 /// response, for a page that keeps its requests as values. `through` is the handler of
 /// the API that turns an operation into a call. The message gets the result of the operation, or
 /// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
 ///
-/// `body` runs once to find the call, which stops it, and once more with the answer, which gives
-/// its result. A body that makes no call is a panic; a second call gets `Unreadable`.
+/// `ask` runs once to find the call, which stops it, and once more with the answer, which gives
+/// its result. One that makes no call is a panic; a second call gets `Unreadable`.
 fn exchange[C: Encode + Call, T, X, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
     fn() -> Result[T, X] does R,
   ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
-  body: kept fn() -> T does (Fail[X], R),
+  ask: kept fn() -> T does (Fail[X], R),
   message: kept fn(Result[T, Problem[X]]) -> Msg,
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
 
-/// The request for the stream that `body` asks for, and the function that makes a message of each
+/// The request for the stream that `ask` asks for, and the function that makes a message of each
 /// thing that a page hears on it, for a page that keeps what it sends as values.
 /// `through` is the handler of the API that turns an operation into a call. `follow` reads the
 /// stream and gives what it hears to the function.
 ///
-/// `body` runs once to find the call, which stops it, and once more to learn how a value of the
-/// stream is read. A body that makes no call is a panic.
+/// `ask` runs once to find the call, which stops it, and once more to learn how a value of the
+/// stream is read. One that makes no call is a panic.
 fn listen[C: Encode + Call, T, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
     fn() -> Stream[T] does R,
   ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
-  body: kept fn() -> Stream[T] does R,
+  ask: kept fn() -> Stream[T] does R,
   message: kept fn(Heard[T]) -> Msg,
 ) -> (Request, fn(Event) -> Msg)
 
@@ -12886,7 +12973,7 @@ fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`.
 
 ```ml
 /// Text that is not a UUID.

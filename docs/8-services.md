@@ -494,10 +494,10 @@ fn main() {
 }
 ```
 
-**A key for a service** is 32 random bytes, written as `base64url` without `=` at its end. This makes one:
+**A key for a service** is 32 random bytes, written in base64. This makes one:
 
 ```sh
-openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
+openssl rand -base64 32
 ```
 
 Put it into the environment, and never into the code. The program reads it at its start:
@@ -511,15 +511,11 @@ import std/env with Env
 
 fn key() -> Key does Env, Fail[String] {
   let text = (try Env.var("SHOP_KEY")).ok().or_fail("set SHOP_KEY")
-  crypto.key_from_text(text).or_fail("SHOP_KEY is not a key: it needs 32 bytes in base64url")
-}
-
-test "the form of a key" {
-  let made = "x8Hn2Yw0m1b3kq9VtJrLcE5zP7uSdG4fAoQiN6hUeKM"
-  assert(crypto.key_from_text(made).is_some())
-  assert(crypto.key_from_text("${made}=").is_none())
+  (try crypto.key_from_text(text)).map_err(fn(error) "SHOP_KEY: ${error}")?
 }
 ```
+
+A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key has 32`. With [settings](1-language.md#settings), a field `key: Key` reads it, and neither a log nor `echo` shows it.
 
 `crypto.derive(key, "cookies")` makes another key for each purpose out of one. `sha256`, `hmac_sha256`, `hex`, and `is_same` are there as well. When another system wants a certain algorithm, look into `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto`.
 
@@ -555,7 +551,7 @@ fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 }
 ```
 
-`Session.start(person, value)` signs somebody in, after a password was right. `sealed` keeps everything in a cookie that only the service can read, with [the key of the service](#passwords-and-keys). `session.stored` keeps sessions in a store, so that one ends at once when it is deleted there: `with sessions.keep` of `std/redis/sessions` is one in Redis, and for your own database you handle `SessionStore`.
+`Session.start(person, value)` signs somebody in, after a password was right. `sealed` keeps everything in a cookie that only the service can read, with [the key of the service](#passwords-and-keys), which `openssl rand -base64 32` makes. `session.stored` keeps sessions in a store, so that one ends at once when it is deleted there: `with sessions.keep` of `std/redis/sessions` is one in Redis, and for your own database you handle `SessionStore`.
 
 The route of a form begins with `Session.check_form(request)`, and the page has `Session.form_token()` in a hidden field `form_token`. So no other site can send the form for the person. `with around.same_site(request, [])` does it without a field, where no proxy changes the headers.
 
@@ -881,6 +877,10 @@ import std/http/socket
 fn repeat(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
   socket.accept(request, socket.settings(), fn(chat) {
     while let Some(message) = chat.next() { chat.send(message) }
+  })
+}
+```
+
 The client is a `with`, and the socket is closed at the end of the block:
 
 ```ml
@@ -893,10 +893,6 @@ fn greet(address: String) -> Option[Message] does HttpParts, Async, Random, Fail
   with chat = socket.connect(address)
   chat.send(Text("hello"))
   chat.next()
-}
-```
-
-  })
 }
 ```
 
