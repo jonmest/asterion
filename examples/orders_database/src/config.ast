@@ -2,7 +2,7 @@
 
 import std/env with Env
 import std/files with Files
-import std/log with Secret
+import std/secret with Secret
 import std/settings with SettingsError
 
 /// What the service needs to start.

@@ -178,7 +178,7 @@ fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
 // [PRG-33]
 #[test]
 fn a_secret_in_a_log_a_text_or_json_does_not_compile() {
-    let imports = "import std/log with Log, Secret\n";
+    let imports = "import std/log with Log\nimport std/secret with Secret\n";
     for (code, message) in [
         (
             "fn f(key: Secret[String]) -> Unit does Log { log.info(\"a\", [log.field(\"k\", key)]) }",
@@ -193,8 +193,9 @@ fn a_secret_in_a_log_a_text_or_json_does_not_compile() {
             "`Secret[String]` does not implement `Encode`",
         ),
     ] {
-        let problems = problems(&format!("{imports}{code}"));
+        let problems = problems_with_advice(&format!("{imports}{code}"));
         assert!(problems.contains(message), "{code}\n{problems}");
+        assert!(problems.contains("secret.reveal()"), "{code}\n{problems}");
     }
 }
 

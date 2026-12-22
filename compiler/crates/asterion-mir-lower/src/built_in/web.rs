@@ -2,7 +2,7 @@
 //! bytes that a reader of a stream gives back (PRG-24).
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{BuiltIn, Definition, Effects, ExprId, Integer, Ty};
+use asterion_core::{BuiltIn, Definition, Effects, ExprId, HttpOperation, Integer, Ty};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
@@ -19,10 +19,14 @@ impl Lowering<'_, '_> {
     ) -> Option<Lowered<Valued>> {
         match (function, arguments) {
             (BuiltIn::HttpCallHandler, _) => Some(self.http_call_handler(arguments, effects)),
-            (BuiltIn::HttpAsked, _) => Some(self.http_asked(RuntimeFunction::HttpAsked)),
-            (BuiltIn::HttpAnswering, _) => Some(self.http_asked(RuntimeFunction::HttpAnswering)),
-            (BuiltIn::HttpKept, _) => Some(self.http_kept(arguments)),
-            (BuiltIn::HttpKeep, _) => Some(self.http_keep(arguments)),
+            (BuiltIn::Http(HttpOperation::Asked), _) => {
+                Some(self.http_asked(RuntimeFunction::HttpAsked))
+            }
+            (BuiltIn::Http(HttpOperation::Answering), _) => {
+                Some(self.http_asked(RuntimeFunction::HttpAnswering))
+            }
+            (BuiltIn::Http(HttpOperation::Kept), _) => Some(self.http_kept(arguments)),
+            (BuiltIn::Http(HttpOperation::Keep), _) => Some(self.http_keep(arguments)),
             _ => None,
         }
     }
