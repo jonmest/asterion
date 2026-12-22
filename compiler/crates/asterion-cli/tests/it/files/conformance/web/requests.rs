@@ -1,5 +1,5 @@
 //! Requests and answers of real servers that the routes of a program answer (PRG-61, PRG-62): parts of
-//! files, forms with files, bodies that are too large, cookies, and answers that point elsewhere.
+//! files, forms with files, bodies that are too large, cookies, answers that point elsewhere, and answers in a smaller form.
 
 use std::fs;
 
@@ -137,4 +137,93 @@ fn routes_answer_requests_over_a_network_on_both_targets() {
         "{}",
         String::from_utf8_lossy(&native.stderr)
     );
+}
+
+/// A server whose answers are packed, and a client that says what came. The last route breaks off.
+const PACKED: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/files with Files
+import std/http with Header, Http, HttpError, HttpParts, HttpServer, Method, Route
+import std/http/around
+import std/http/events
+import std/http/route
+
+fn routes() -> Array[Route[(Files, HttpParts)]] {
+  let routes: Array[Route[(Files, HttpParts)]] = [
+    route.files("/files", "public"),
+    route.get("/json", fn(_) http.json(200, "x".repeat(5000))),
+    route.get("/events", fn(_) events.response(fn(send) send(events.json("x".repeat(5000))))),
+    route.get("/broken", fn(_) {
+      let headers = [
+        Header { name: "content-type", value: "text/plain" },
+        Header { name: "content-length", value: "5000" },
+      ]
+      http.response_stream(200, headers, fn(out) {
+        out.write_text("x".repeat(3000))
+        Fail.raise(HttpError { url: "the source", problem: NotText })
+      })
+    }),
+  ]
+  routes |> route.around_all(fn(request, next) {
+    with around.packed(request)
+    next()
+  })
+}
+
+fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
+  let probe = HttpServer.listen("127.0.0.1:0")
+  let address = http.address(probe)
+  HttpServer.stop(probe)
+  let base = "http://${address}"
+  let ask = fn(method: Method, path: String) {
+    match try http.send(http.request(method, "${base}${path}")) {
+      Ok(got) => {
+        let text = String.from_bytes(got.body).unwrap_or("?")
+        let is_right = text == "x".repeat(5000)
+        let form = got.header("content-encoding").unwrap_or("-")
+        let length = got.header("content-length").unwrap_or("-")
+        let tag = got.header("etag").map(fn(tag) tag.starts_with("W/\""))
+        print_line("${path} ${got.status} ${form} ${length} ${tag.debug()} ${is_right}")
+      }
+      Err(_) => print_line("${path} broke")
+    }
+  }
+  let ended: Result[Unit, HttpError] = try async.scope(fn(scope) {
+    scope.start { http.serve(address, routes()) }
+    while (try http.get("${base}/json")).is_err() { Async.sleep(Duration.millis(10)) }
+    ask(Get, "/json")
+    ask(Get, "/files/text.txt")
+    ask(Head, "/files/text.txt")
+    ask(Get, "/files/photo.png")
+    ask(Get, "/events")
+    ask(Get, "/broken")
+    ask(Get, "/json")
+    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+  })
+  print_line(ended.map_err(fn(error) error.url).debug())
+}
+"#;
+
+// [PRG-61]
+#[test]
+fn answers_go_over_a_network_in_a_smaller_form() {
+    let place = same::package("web_packed", PACKED);
+    let public = place.join("work/public");
+    fs::create_dir_all(&public).unwrap();
+    fs::write(public.join("text.txt"), "x".repeat(5000)).unwrap();
+    fs::write(public.join("photo.png"), "x".repeat(5000)).unwrap();
+    let native = same::run(&place, &["--target", "native"]);
+    let printed = String::from_utf8_lossy(&native.stdout).into_owned();
+    let problems = String::from_utf8_lossy(&native.stderr);
+    let expected = [
+        "/json 200 br 15 None false",
+        "/files/text.txt 200 br 13 Some(true) true",
+        "/files/text.txt 200 - - Some(true) false",
+        "/files/photo.png 200 - 5000 Some(false) true",
+        "/events 200 - - None false",
+        "/broken broke",
+        "/json 200 br 15 None false",
+        "Err(\"the end\")",
+    ];
+    assert_eq!(printed.lines().collect::<Vec<_>>(), expected, "{problems}");
 }

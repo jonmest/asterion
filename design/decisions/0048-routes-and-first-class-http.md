@@ -17,10 +17,11 @@ A server was a function from a request to a response. Every program split paths 
 - **One way to take requests.** `HttpServer.next` gives a request as soon as its head has come, and the route decides whether its body is read first and how large it may be. So a refusal needs no body, and an upload needs no other server. `HttpsServer`, `HttpParts.listen`, `serve_in_parts`, `serve_tls`, `serve_tls_in_parts`, `body_stream`, and the setting `in_parts` are gone. `HttpSetup` stays apart from `HttpServer`, because a program without TLS gets a start program of about half the size.
 - **2 MiB is the limit of a body**, and was 16 MB. A route that needs more says so.
 - **Web sockets are written in Asterion** on two small things of the runtime library: an answer 101 gives the connection to the program, and a request with `upgrade` too. The protocol without extensions is 300 lines, and the client of Node talks to it. `tungstenite` would bring nine packages and a second way to wait.
+- **Answers are packed where a program says so**, with `around.packed`, because the length of a packed answer can tell a secret in it when a text of an attacker is next to it (the attack is called BREACH). The function packs nothing that a page of another site could have asked for with the cookies of a person, so it can stand around a whole server. It has the whole answer in memory, at most 4 MiB, because an encoder for each open answer would take up to 8 MiB for as long as a slow client reads. It is not a part of `serve`: then every server would need the full start program (`0050`).
 - **`http.answered` replaces `remote.service`**, and `std/remote` uses `std/http/events` for its streams, so that each is written once.
 
 ## Packages
-None is new. The full start program is 4,347,600 bytes instead of 4,323,024, and the plain one 2,778,640 instead of 2,758,128.
+None is new. The full start program is 7,243,728 bytes instead of 7,215,056, and the plain one 2,852,400 instead of 2,836,016.
 
 ## What we did not choose
 - **A description for OpenAPI.** The routes know paths and methods, but not the types that a function reads and writes: these are inside of it. Types would have to describe themselves, with a derived trait, and each route would have to name them. `asterion api describe` (`[PRG-25]`) has types for a page and its service. `route.list` gives the paths, for a test.
