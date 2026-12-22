@@ -1,16 +1,13 @@
 //! A file that is written as a whole and then takes the place of another one (PRG-13): the mode
 //! `Replace` of `Files.open`, and `Files.keep`.
 
-use std::fs::{self, File, OpenOptions, Permissions};
+use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, fchown};
 use std::path::{Path, PathBuf};
 
-use super::system::PERMISSIONS;
+use super::permissions::{self, Access, PERMISSIONS, PRIVATE};
 use crate::machine::random;
-
-/// The permissions of a file that a program creates: only its user reads and writes it.
-pub(super) const NEW_FILE: u32 = 0o600;
 
 /// How many links after each other are followed, as the system does it.
 const MOST_LINKS: usize = 40;
@@ -20,6 +17,7 @@ pub(super) struct Replacing {
     new: PathBuf,
     /// Where it belongs, which is no link.
     path: PathBuf,
+    access: Access,
 }
 
 impl Drop for Replacing {
@@ -30,20 +28,31 @@ impl Drop for Replacing {
 }
 
 impl Replacing {
-    /// Puts the file at its path, with the permissions of the one that is there. Its content is on
-    /// the disk before.
+    /// Puts the file at its path, with the owner and the permissions of the one that is there, or
+    /// those of a new file. A private one stays private. Its content is on the disk before.
     pub(super) fn keep(self, file: &File) -> io::Result<()> {
-        if let Ok(old) = fs::metadata(&self.path) {
-            take_over(file, &old)?;
+        let old = match fs::metadata(&self.path) {
+            Ok(old) => Some(old),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        if let Some(old) = &old {
+            take_owner(file, old)?;
         }
+        let mode = match (self.access, &old) {
+            (Access::Private, _) => PRIVATE,
+            (Access::Usual, Some(old)) => old.mode() & PERMISSIONS,
+            (Access::Usual, None) => permissions::of_new_file(),
+        };
+        permissions::set(file, mode)?;
         save_content(file)?;
         fs::rename(&self.new, &self.path)
     }
 }
 
 /// Opens a new file for `path`. What is neither a file nor a folder, such as `/dev/null`, is opened
-/// itself, because nothing can take its place.
-pub(super) fn open(path: &str) -> io::Result<(File, Option<Replacing>)> {
+/// itself, because nothing can take its place. Until the new file is kept, only its user can read it.
+pub(super) fn open(path: &str, access: Access) -> io::Result<(File, Option<Replacing>)> {
     let path = match fs::metadata(path) {
         Ok(found) if found.is_dir() => return Err(io::Error::from_raw_os_error(libc::EISDIR)),
         Ok(found) if !found.is_file() => {
@@ -56,9 +65,9 @@ pub(super) fn open(path: &str) -> io::Result<(File, Option<Replacing>)> {
     };
     let new = beside(&path);
     let mut options = OpenOptions::new();
-    let options = options.write(true).create_new(true).mode(NEW_FILE);
+    let options = options.write(true).create_new(true).mode(PRIVATE);
     let file = options.open(&new)?;
-    Ok((file, Some(Replacing { new, path })))
+    Ok((file, Some(Replacing { new, path, access })))
 }
 
 /// Where a file belongs that is not there yet: at `path`, or where a link at `path` leads to.
@@ -87,16 +96,22 @@ pub(super) fn beside(path: &Path) -> PathBuf {
     path.with_file_name(format!(".asterion-{:016x}", u64::from_be_bytes(bytes)))
 }
 
-/// Gives a file the owner, the group, and the permissions of another one. Only some users may give
-/// a file to others, so it stays with its user if that is refused.
+/// Gives a file the owner, the group, and the permissions of another one.
 pub(super) fn take_over(file: &File, old: &fs::Metadata) -> io::Result<()> {
+    take_owner(file, old)?;
+    permissions::set(file, old.mode() & PERMISSIONS)
+}
+
+/// Gives a file the owner and the group of another one. Only some users may give a file to others,
+/// so it stays with its user if that is refused.
+fn take_owner(file: &File, old: &fs::Metadata) -> io::Result<()> {
     let new = file.metadata()?;
     if (new.uid(), new.gid()) != (old.uid(), old.gid()) {
         fchown(file, Some(old.uid()), Some(old.gid()))
             .or_else(|_| fchown(file, None, Some(old.gid())))
             .ok();
     }
-    file.set_permissions(Permissions::from_mode(old.mode() & PERMISSIONS))
+    Ok(())
 }
 
 /// Waits until the content of a file is on the disk. A file system that cannot do this is no

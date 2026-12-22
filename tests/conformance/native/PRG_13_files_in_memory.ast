@@ -120,7 +120,7 @@ test "sizes, dates, and permissions" {
   assert(Files.info(".").is_folder)
   FileSystem.set_permissions("a", 0o755)
   Files.save_text("a", "changed")
-  assert(FileSystem.permissions("a") == 0o755 && FileSystem.permissions("b") == 0o600)
+  assert(FileSystem.permissions("a") == 0o755 && FileSystem.permissions("b") == 0o644)
   assert(Files.info("a").changed > before.changed)
   let refused = shown(try FileSystem.set_permissions("a", 0o1777))
   assert(refused == "`a`: 0o1777 is more than the permissions 0o777")

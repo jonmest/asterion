@@ -15,6 +15,13 @@ pub type Reason =
   /// Another reason, in the words of a system.
   | Because(String)
 
+/// Who may use a file that is put at a path.
+pub type Access =
+  /// As before if there is a file, and otherwise everybody may read it.
+  | Usual
+  /// Only its user.
+  | Private
+
 /// What is at a path. A folder has no content.
 type Thing = { permissions: u32, content: Option[usize] }
 
@@ -36,7 +43,7 @@ pub fn with_files(files: Array[(String, String)]) -> Disk {
     let path = clean(path)
     for folder in above(path) { disk = with_folder(disk, folder) }
     let (next, content) = with_content(disk)
-    disk = put(next, path, content).write(content, 0, text.to_bytes())
+    disk = put(next, path, content, Usual).write(content, 0, text.to_bytes())
   }
   disk
 }
@@ -80,7 +87,7 @@ fn with_thing(disk: Disk, path: String, thing: Thing) -> Disk {
 
 fn with_folder(disk: Disk, path: String) -> Disk {
   if disk.things.contains(path) { return disk }
-  with_thing(disk, path, Thing { permissions: 0o700, content: None })
+  with_thing(disk, path, Thing { permissions: 0o755, content: None })
 }
 
 fn refuse[T](path: String, reason: Reason) -> T does Fail[Refused] {
@@ -122,10 +129,14 @@ pub fn takes_file(disk: local Disk, path: String) -> Unit does Fail[Refused] {
   has_folder(disk, path)
 }
 
-/// Puts a content at a path. It gets the permissions of the file that it replaces.
-pub fn put(disk: Disk, path: String, content: usize) -> Disk {
+/// Puts a content at a path. It gets the permissions of the file that it replaces, or those of a new
+/// file with the umask `0o022`, unless it is private.
+pub fn put(disk: Disk, path: String, content: usize, access: Access) -> Disk {
   let path = clean(path)
-  let permissions = disk.things.get(path).map(fn(old) old.permissions).unwrap_or(0o600)
+  let permissions = match access {
+    Usual => disk.things.get(path).map(fn(old) old.permissions).unwrap_or(0o644)
+    Private => 0o600
+  }
   with_thing(disk, path, Thing { permissions, content: Some(content) })
 }
 

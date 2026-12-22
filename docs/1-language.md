@@ -434,6 +434,7 @@ for entry in files.walk("notes") {
   if path.extension(entry.path) == Some("md") { print_line(files.read_text(entry.path)) }
 }
 files.save_text("report.txt", report)   // the whole old file or the whole new one, also after a crash
+files.save_text("token.txt", token, private: true)   // only its user can read it
 files.with_temporary_folder(fn(folder) {
   files.copy("report.txt", path.join(folder, "copy.txt"))
 })   // the folder is gone, also after a failure
@@ -1284,7 +1285,7 @@ fn main() -> Unit does Random, Console {
 }
 ```
 
-A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well.
+A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, in a file that is saved with `private: true`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well.
 
 `std/crypto/password` keeps passwords. `matches` takes what the store has for a name, also `None`, and then takes as long as for a wrong password, so that nobody can find out from the time which names exist. After a right one, `needs_new` says whether to keep a new hash, because the old one has less work than new ones have:
 

@@ -109,9 +109,8 @@ fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {
   files.copy(\"log\", \"copy\")
   files.copy(\"copy\", \"copy\")
   print(files.read_text(\"copy\"))
-  assert(FileSystem.permissions(\"copy\") == 0o600)
-  FileSystem.set_permissions(\"copy\", 0o644)
-  assert(FileSystem.permissions(\"copy\") == 0o644)
+  FileSystem.set_permissions(\"copy\", 0o640)
+  assert(FileSystem.permissions(\"copy\") == 0o640)
   print_line((try FileSystem.set_permissions(\"copy\", 0o1777)).debug())
 
   let gone = files.with_temporary_folder(fn(folder) {
@@ -176,7 +175,7 @@ kept
     assert_eq!(outcome.output, expected);
     assert_eq!(outcome.code, Some(0));
     let mode = |name| folder::permissions(&place.join(name));
-    assert_eq!((mode("log"), mode("copy")), (0o600, 0o644));
+    assert_eq!(mode("copy"), 0o640);
     assert!(folder::is_empty(&temporary));
 }
 

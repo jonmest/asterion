@@ -1135,7 +1135,8 @@ Works only in native programs.
 /// A new random key.
 fn new_key() -> Key does Random
 
-/// The key as text, to keep in a file or a variable of the environment.
+/// The key as text, to keep in a file or a variable of the environment. Only the user can read a file
+/// of `files.save_text(path, text, private: true)`.
 fn key_to_text(key: local Key) -> String
 
 /// The key that `key_to_text` made a text of.
@@ -1174,7 +1175,7 @@ fn open(
 /// A new random key for signatures.
 fn new_signing_key() -> SigningKey does Random
 
-/// The key as text, to keep in a file or a variable of the environment.
+/// The key as text, to keep in a file or a variable of the environment, as `key_to_text` says.
 fn signing_key_to_text(key: local SigningKey) -> String
 
 /// The key that `signing_key_to_text` made a text of.
@@ -2940,6 +2941,10 @@ pub type Mode =
   /// Writes a new file, which takes the place of the one at the path with `Files.keep`. Until then
   /// the path is as before. `save` does both.
   | Replace
+  /// As the mode in it, and only the user can read and write the file from the moment it exists:
+  /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
+  /// nothing.
+  | Private(Mode)
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -2981,7 +2986,8 @@ pub type FileProblem =
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
 /// starts at the folder that the program was started in.
 pub effect Files {
-  /// Opens a file.
+  /// Opens a file. A new one has the permissions of the files of other programs, so usually
+  /// everybody can read it, unless the mode is `Private`.
   fn open(path: String, mode: Mode) -> File does Fail[FileError]
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
   /// array is empty.
@@ -2994,8 +3000,8 @@ pub effect Files {
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
   /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
-  /// whole old file or the whole new one. It gets the permissions of the old one. A link stays, and
-  /// the file that it leads to is replaced.
+  /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
+  /// `Private`. A link stays, and the file that it leads to is replaced.
   fn keep(file: local File) -> Unit does Fail[FileError]
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close(file: File) -> Unit
@@ -3077,27 +3083,45 @@ fn exists(path: String) -> Bool does Files, Fail[FileError]
 /// Writes text to a file as UTF-8.
 fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with text in UTF-8, or creates it. See `save`.
-fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
+/// Replaces the whole file at `path` with text in UTF-8, or creates it. With `private: true`, only
+/// the user can ever read it. See `save`.
+fn save_text(
+  path: String,
+  text: local String,
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with bytes, or creates it. See `save`.
-fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
+/// Replaces the whole file at `path` with bytes, or creates it. With `private: true`, only the user
+/// can ever read it. See `save`.
+fn save_bytes(
+  path: String,
+  bytes: Array[u8],
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
 
 /// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
 /// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
-/// the new one. The new file has the permissions of the old one.
+/// the new one. The new file has the permissions of the old one. With `private: true`, only the user
+/// can read and write it, as a file with a key or a token needs it.
 fn save[T, E](
   path: String,
+  private: Bool = false,
   body: fn(local File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E
 
-/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
-fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
+/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed. With
+/// `private: true`, only the user can read and write the file, also one that is there already.
+fn append_text(
+  path: String,
+  text: local String,
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
 
 /// Copies the content of the file at `from` to `to`, and replaces a file there, whose permissions
-/// stay. As with `save`, a crash or a failure leaves the whole old file or the whole new one, and
-/// copying a file to itself changes nothing.
-fn copy(from: String, to: String) -> Unit does Files, Fail[FileError]
+/// stay. A new file is private if not everybody can read the one at `from`. As with `save`, a crash
+/// or a failure leaves the whole old file or the whole new one, and copying a file to itself changes
+/// nothing.
+fn copy(from: String, to: String) -> Unit does Files, FileSystem, Fail[FileError]
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
 /// Links are in it and are not followed, so a circle of links is no problem. Fails if one of the
@@ -3182,6 +3206,14 @@ pub type Reason =
   /// Another reason, in the words of a system.
   | Because(String)
 
+/// Who may use a file that is put at a path.
+pub type Access =
+  /// As before if there is a file, and otherwise everybody may read it.
+  | Usual
+  /// Only its user.
+  | Private
+// Traits: Eq, Debug
+
 /// What is known about a file or folder.
 pub type About = { size: usize, changed: i64, is_folder: Bool }
 // Traits: Eq, Debug, Encode, Decode
@@ -3200,8 +3232,9 @@ fn with_content(disk: Disk) -> (Disk, usize)
 /// Fails unless a file can be written at a path, where another file may be.
 fn takes_file(disk: local Disk, path: String) -> Unit does Fail[Refused]
 
-/// Puts a content at a path. It gets the permissions of the file that it replaces.
-fn put(disk: Disk, path: String, content: usize) -> Disk
+/// Puts a content at a path. It gets the permissions of the file that it replaces, or those of a new
+/// file with the umask `0o022`, unless it is private.
+fn put(disk: Disk, path: String, content: usize, access: Access) -> Disk
 
 /// The bytes of a content.
 fn bytes(disk: local Disk, content: usize) -> Array[u8]
