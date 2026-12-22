@@ -12,7 +12,7 @@ This is a workspace of four packages:
 | `exchange_api` | The public API as an effect `Exchange`, the validated input types, the stream of changes, and `api.lock` |
 | `clearing_api` | The inside API as an effect `Clearing`, with holds, settlement, and accounts, and `api.lock` |
 | `exchange` | The pure book and ledger, the matching engine actor, the clearing service, the HTTP clients and servers, file persistence, the deterministic simulator, and every test |
-| `exchange_web` | The browser trading floor, written as components with `examples/ui` |
+| `exchange_web` | The browser trading floor, written as components of `std/page` |
 
 ## Run it
 

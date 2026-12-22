@@ -21,7 +21,7 @@ pub(crate) enum Kind {
     Program,
     /// A package for other packages, without `main`.
     Library,
-    /// A program for a browser, with its foreign code (PKG-21).
+    /// A program for a browser (PKG-21).
     Page,
     /// A workspace with an API, a page, and its service (PKG-30).
     App,
@@ -89,77 +89,56 @@ test \"nobody has a name\" {
 }
 ";
 
-const PAGE: &str = "/// The page `PACKAGE_NAME`.
+const PAGE: &str = r#"/// The page `PACKAGE_NAME`: a list of things to do, which the browser keeps.
 ///
 /// `asterion dev` serves it at an address that it prints, and builds and loads it again after
-/// each change. `asterion test` runs the tests at the end of this file with Node, and
-/// `asterion build` writes the page into the folder `dist`.
-///
-/// This page puts its text and its button on the page through `src/page.js`. Part 8 of
-/// `docs/1-language.md` in the repository of Asterion writes pages with the library `ui` instead,
-/// and says what the `asterion.toml` of a package needs for it.
+/// each change. `asterion test` runs the test at the end of this file without a browser, and
+/// `asterion build` writes the page into the folder `dist`. With a file `index.html` next to
+/// `asterion.toml`, it has a title and styles of its own.
 
-import std/async with Async
-import std/foreign with IO
+import std/page/components with Cell, View, checkbox, field, form, state, stored, submit
+import std/page/intent
+import std/page/routes with Routes, route
+import std/page/screen
+import std/page/visit
 
-extern \"js\" from \"./page.js\" {
-  /// Puts `text` on the page, in place of the text that was there.
-  fn show(text: String) -> Unit does IO
-  /// Waits until someone clicks the button of the page.
-  fn next_click() -> Unit does IO, Async
-}
+type Task = { title: String, is_done: Bool } deriving (Eq, Codec)
 
-/// What the page says after `clicks` clicks.
-fn message(clicks: i32) -> String {
-  match clicks {
-    0 => \"Hello! Nobody has clicked yet.\"
-    1 => \"One click.\"
-    _ => \"${clicks} clicks.\"
+/// The list, and the form that adds a task.
+fn tasks_page() -> Unit does View {
+  let tasks: Cell[Array[Task]] = stored("tasks", [])
+  let title = state("")
+  let add = fn() {
+    let task = Task { title: title.now(), is_done: false }
+    tasks.change(fn(old) old.push(task))
+    title.set("")
+  }
+  intent.screen("Things to do") {
+    form(add) {
+      field("New task", title.now(), fn(text) title.set(text))
+      submit("Add", disabled: title.now().is_empty())
+    }
+    for (position, task) in tasks.now().enumerate() {
+      checkbox(task.title, task.is_done, fn(is_done) {
+        tasks.change(fn(old) old.set(position, { task with is_done }))
+      })
+    }
   }
 }
 
-fn main() {
-  let mut clicks = 0
-  show(message(clicks))
-  while true {
-    next_click()
-    clicks = clicks + 1
-    show(message(clicks))
+/// The pages of the app, each with its address.
+fn app() -> Routes { routes.routes([route("/", tasks_page)]) }
+
+fn main() { screen.run(app()) }
+
+test "Enter adds a task, and a click ticks it" {
+  visit.without_calls {
+    let page = visit.open(app(), "/").type_into("New task", "Buy tea").press("Enter")
+    assert(page.lines().last() == Some("  [ ] Buy tea"))
+    assert(page.click("Buy tea").lines().last() == Some("  [x] Buy tea"))
   }
 }
-
-test \"the page counts the clicks\" {
-  assert(message(0) == \"Hello! Nobody has clicked yet.\")
-  assert(message(1) == \"One click.\")
-  assert(message(3) == \"3 clicks.\")
-}
-";
-
-/// The foreign code of a page. It touches the page only when `main` calls it, so a test can
-/// load it without a browser.
-pub(super) const PAGE_JS: &str = "// The foreign code of the page: the functions that `extern \"js\"` in `main.ast` declares.
-
-let text = null;
-let button = null;
-
-// Makes the text and the button, the first time that the program needs them.
-const parts = () => {
-  if (text === null) {
-    text = document.createElement(\"p\");
-    button = document.createElement(\"button\");
-    button.textContent = \"Click\";
-    document.body.append(text, button);
-  }
-  return { text, button };
-};
-
-export const show = (words) => {
-  parts().text.textContent = words;
-};
-
-export const next_click = () =>
-  new Promise((resolve) => parts().button.addEventListener(\"click\", () => resolve(), { once: true }));
-";
+"#;
 
 /// What `asterion build` writes, which is made again from the code (PKG-19).
 const IGNORED: &str = "dist/\n";
@@ -289,7 +268,7 @@ fn files(name: &str, kind: Kind) -> Vec<File> {
         Kind::Page => ("src/main.ast", PAGE),
         Kind::App => ("", ""),
     };
-    let mut files = vec![
+    vec![
         File {
             path: FILE.to_owned(),
             text: manifest,
@@ -302,17 +281,7 @@ fn files(name: &str, kind: Kind) -> Vec<File> {
             path: ".gitignore".to_owned(),
             text: IGNORED.to_owned(),
         },
-    ];
-    if let Kind::Page = kind {
-        files.insert(
-            2,
-            File {
-                path: "src/page.js".to_owned(),
-                text: PAGE_JS.to_owned(),
-            },
-        );
-    }
-    files
+    ]
 }
 
 /// Writes the files that are not there yet into `folder`, and says which it wrote and which it

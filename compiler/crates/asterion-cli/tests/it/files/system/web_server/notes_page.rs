@@ -76,7 +76,7 @@ fn the_notes_page_works_in_a_browser() {
     };
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let place = folder::empty("system_notes_page");
-    for example in ["notes_shared", "notes_components", "notes_api", "ui"] {
+    for example in ["notes_shared", "notes_components", "notes_api"] {
         copy(&examples.join(example), &place.join(example));
     }
     build(&place.join("notes_components"));

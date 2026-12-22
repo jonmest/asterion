@@ -1,9 +1,3 @@
 [package]
 name = "counter"
 targets = ["browser"]
-
-[dependencies]
-ui = { path = "../ui" }
-
-[trust]
-foreign = ["ui"]

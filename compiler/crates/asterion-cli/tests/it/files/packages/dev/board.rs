@@ -20,14 +20,13 @@ impl Drop for Running {
     }
 }
 
-/// A copy of the example, with the library `ui` that it uses.
+/// A copy of the example.
 fn board(name: &str) -> PathBuf {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let place = folder::empty(name);
-    for example in ["projects_board", "ui"] {
-        notes_page::copy(&examples.join(example), &place.join(example));
-    }
-    place.join("projects_board")
+    let copy = place.join("projects_board");
+    notes_page::copy(&examples.join("projects_board"), &copy);
+    copy
 }
 
 /// Reads what `child` prints up to a line that starts with `start`, and gives the rest of that line.
@@ -37,8 +36,8 @@ fn line(child: &mut Child, start: &str) -> String {
     found.next().unwrap()
 }
 
-/// What the script `code` prints, which Node runs with `variables`.
-fn node(arguments: &[&str], variables: &[(&str, &str)]) -> String {
+/// What a script prints, which Node runs with `arguments` and `variables`.
+pub(super) fn node(arguments: &[&str], variables: &[(&str, &str)]) -> String {
     let ran = Command::new("node")
         .args(arguments)
         .envs(variables.iter().copied())

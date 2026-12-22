@@ -5,7 +5,7 @@ A page and its service in one project: accounts, a form whose checks both sides 
 | Package | What it is |
 |---|---|
 | `board_api` | What the page can ask of the service, and the checks of a name, a password, and a title |
-| `board_page` | The page, made of components of `examples/ui` |
+| `board_page` | The page, made of components of `std/page` |
 | `board_service` | The service: accounts with a password or from a provider, sessions, and projects in one file, and the files of the page |
 
 From the root of the repository:

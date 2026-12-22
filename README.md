@@ -72,7 +72,6 @@ This builds a page and the service behind it, and prints an address to open. The
 - The language still changes, also in ways that break programs. There is no release.
 - There is nothing to download that is already built.
 - There is no place where packages are published, and there are few packages.
-- The library for pages, `ui`, is an example in this repository and not a part of the standard library.
 - A panic in the code for one request ends the whole service, so something has to start it again. When a service is asked to stop, it does not wait for requests that still run.
 - Programs run on Linux only. There are none for macOS or Windows.
 
@@ -83,7 +82,7 @@ This builds a page and the service behind it, and prints an address to open. The
 2. [The language](docs/1-language.md): everything that you can write, with examples. Most programs need its first six parts
 3. [Services](docs/8-services.md): web servers, databases, signing in, logs, and running it all
 4. [The tools](docs/7-tools.md): checking, watching, reading documentation, debugging, and trying a few lines
-5. [The library](docs/4-library.md): every type and function, and [which of them can stop a program](docs/5-safe.md)
+5. [The library](docs/4-library.md) and [its part for pages](docs/6-pages.md): every type and function, and [which of them can stop a program](docs/5-safe.md)
 6. [Mistakes](docs/9-mistakes.md): what the most common messages mean, and [words](docs/3-words.md), every technical one in a sentence or two
 
 [The compiler](docs/2-compiler.md) says what happens to your code, step by step. The exact rules are in [`design/spec/`](design/spec/00-conventions.md); you do not need them to write programs. To work on Asterion itself, read [`AGENTS.md`](AGENTS.md).

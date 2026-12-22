@@ -70,7 +70,7 @@ pub(crate) fn answer(request: &Request, folder: &Folder, api: Api) -> Answer {
             return Answer::Response(moved(&format!("{path}/")));
         }
         if path == "/" && !disk::is_file(&file.join("index.html")) {
-            return Answer::Response(moved("/dist/"));
+            return made_index(root, &request.method);
         }
         file.push("index.html");
     }
@@ -80,6 +80,19 @@ pub(crate) fn answer(request: &Request, folder: &Folder, api: Api) -> Answer {
             Answer::Response(status("403 Forbidden", "this file is outside the folder"))
         }
         Found::Missing => missing(path, api),
+    }
+}
+
+/// What answers `/` for a package without an `index.html`: the page that the build makes (PKG-21), at
+/// the address `/`, which is the first one of the routes of a page.
+fn made_index(root: &Path, method: &str) -> Answer {
+    let file = root.join("dist/index.html");
+    match read(&file, root) {
+        Found::File(content) => {
+            let page = page::index_at_root(&String::from_utf8_lossy(&content));
+            Answer::Response(file_response(&file, page.into_bytes(), method))
+        }
+        Found::Outside | Found::Missing => missing("/", Api::None),
     }
 }
 

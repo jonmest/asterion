@@ -396,18 +396,23 @@ fn a_new_app_builds_serves_and_its_tests_pass() {
     let index = helpers::get(dev.port, "/");
     assert!(index.status.contains("200"));
     assert!(
-        index.body.contains("<title>hello_page</title>"),
+        index.body.contains("<title>Things to do</title>"),
         "{}",
         index.body
     );
     assert!(index.body.contains("/dist/main.js"), "{}", index.body);
-    let greeting = helpers::get(dev.port, "/api/greeting/greet");
-    assert!(greeting.status.contains("200"));
-    assert_eq!(greeting.body, "\"Hello from the service!\"");
+    let tasks = helpers::get(dev.port, "/api/tasks/all");
+    assert!(tasks.status.contains("200"));
+    assert_eq!(tasks.body, "[]");
     drop(dev);
     let (is_built, built) = asterion(&["build", path], None);
     assert!(is_built, "{built}");
-    assert!(app.join("dist/page/index.html").is_file());
-    assert!(app.join("dist/page/dist/main.js").is_file());
-    assert!(app.join("dist/hello_service").is_file());
+    for file in [
+        "page/index.html",
+        "page/style.css",
+        "page/dist/main.js",
+        "hello_service",
+    ] {
+        assert!(app.join("dist").join(file).is_file(), "{file}");
+    }
 }

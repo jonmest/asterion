@@ -519,21 +519,20 @@ fn a_program_gets_only_the_parts_of_the_runtime_that_it_uses() {
     assert_eq!(runtime_parts(&page), parts);
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let copied = folder::empty("build_parts_examples");
-    for example in ["counter", "ui"] {
-        copy(&examples.join(example), &copied.join(example));
-    }
+    copy(&examples.join("counter"), &copied.join("counter"));
     let parts = [
         "core",
         "generators",
         "numbers",
         "decimals",
         "text",
+        "json",
         "arrays",
         "tasks",
         "channels",
         "publishers",
-        "foreign",
         "http",
+        "page",
         "end",
     ];
     assert_eq!(runtime_parts(&copied.join("counter")), parts);
