@@ -126,6 +126,7 @@ fn a_connection_that_cannot_be_made_says_why_without_the_password() {
 /// A program with one connection, which a slow statement uses while a second task waits for it.
 const COUNTING: &str = r#"import std/async with Async
 import std/clock with Duration
+import std/database with DatabaseError, sql
 import std/env with Env, EnvError
 import std/inspect with Inspect
 import std/postgres with Postgres
