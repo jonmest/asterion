@@ -673,15 +673,15 @@ fn matches(password: local String, hash: local String) -> Bool does Async
 ## `std/date`
 Dates, times of day, and the two together, without a time zone.  A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment: it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
-- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 
 ```ml
 /// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
 /// depends on the time zone.
 pub type DateTime = { date: Date, time: TimeOfDay }
   deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, Encode, Decode
+// Traits: Eq, Ord, Display, Debug, Encode, Decode, ToPart, FromColumn
 
 /// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
 /// days of January can be in the last week of the year before.
@@ -3122,6 +3122,12 @@ pub type Value =
   /// A value of a type that this module does not read. A cast in the query makes it one that it
   /// does, as in `day::text`.
   | Unread
+  /// `date`.
+  | Day(Date)
+  /// `time`.
+  | Hours(TimeOfDay)
+  /// `timestamp`, which has no time zone.
+  | Shown { date: Date, time: TimeOfDay }
   deriving (Eq, Debug)
 // Traits: Eq, Debug, ToPart
 

@@ -1,7 +1,13 @@
-//! Moments as Postgres counts and writes them. It counts the microseconds since the start of 2000.
+//! Moments, dates, and times of day as Postgres counts and writes them. It counts the microseconds
+//! and the days since the start of 2000.
+
+use super::Value;
 
 /// The milliseconds from the start of 1970 to the start of 2000.
 const TO_2000: i64 = 946_684_800_000;
+
+/// The days from the start of 1970 to the start of 2000.
+const DAYS_TO_2000: i64 = 10_957;
 
 const DAY: i64 = 86_400_000;
 
@@ -14,10 +20,60 @@ pub(crate) fn from_postgres(micros: i64) -> Option<i64> {
     micros.div_euclid(1000).checked_add(TO_2000)
 }
 
+/// The value of a `date`, or `None` for `infinity` and `-infinity`, which are no days.
+pub(crate) fn day_from_postgres(days: i32) -> Option<Value> {
+    let is_day = days != i32::MAX && days != i32::MIN;
+    is_day.then(|| Value::Day(i64::from(days) + DAYS_TO_2000))
+}
+
+/// The value of a `time`, rounded down to milliseconds, or `None` for 24:00, which Asterion has
+/// not.
+pub(crate) fn hours_from_postgres(micros: i64) -> Option<Value> {
+    let millis = micros.div_euclid(1000);
+    (0..DAY).contains(&millis).then_some(Value::Hours(millis))
+}
+
+/// The value of a `timestamp`, rounded down to milliseconds, or `None` for `infinity`.
+pub(crate) fn shown_from_postgres(micros: i64) -> Option<Value> {
+    let millis = from_postgres(micros)?;
+    Some(Value::Shown {
+        day: millis.div_euclid(DAY),
+        millis: millis.rem_euclid(DAY),
+    })
+}
+
 /// The text of a moment for Postgres, such as `2026-12-21 09:30:00.250+00`.
 pub(crate) fn text(millis: i64) -> String {
-    let days = millis.div_euclid(DAY);
-    let rest = millis.rem_euclid(DAY);
+    written(
+        millis.div_euclid(DAY),
+        Some((millis.rem_euclid(DAY), "+00")),
+    )
+}
+
+/// The text of a date for Postgres, such as `2026-12-21`.
+pub(crate) fn day_text(day: i64) -> String {
+    written(day, None)
+}
+
+/// The text of a date and a time of day for Postgres, such as `2026-12-21 09:30:00.250`.
+pub(crate) fn shown_text(day: i64, millis: i64) -> String {
+    written(day, Some((millis, "")))
+}
+
+/// The text of a time of day for Postgres, such as `09:30:00.250`.
+pub(crate) fn hours_text(millis: i64) -> String {
+    let seconds = millis / 1000;
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60,
+        millis % 1000,
+    )
+}
+
+/// A date, and after it a time of day with its zone if there is one.
+fn written(days: i64, time: Option<(i64, &str)>) -> String {
     let (year, month, day) = date(days);
     // Postgres has no year 0: the year before 1 is 1 BC.
     let (year, end) = if year < 1 {
@@ -25,14 +81,10 @@ pub(crate) fn text(millis: i64) -> String {
     } else {
         (year, "")
     };
-    let seconds = rest / 1000;
-    format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}.{:03}+00{end}",
-        seconds / 3600,
-        seconds / 60 % 60,
-        seconds % 60,
-        rest % 1000,
-    )
+    let time = time.map_or_else(String::new, |(millis, zone)| {
+        format!(" {}{zone}", hours_text(millis))
+    });
+    format!("{year:04}-{month:02}-{day:02}{time}{end}")
 }
 
 /// The year, month, and day of the Gregorian calendar, this many days after the start of 1970.
@@ -53,7 +105,10 @@ fn date(days: i64) -> (i64, i64, i64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{from_postgres, text};
+    use super::{
+        Value, day_from_postgres, day_text, from_postgres, hours_from_postgres, hours_text,
+        shown_from_postgres, shown_text, text,
+    };
 
     // [PRG-28]
     #[test]
@@ -72,5 +127,24 @@ mod tests {
         assert_eq!(from_postgres(1999), Some(946_684_800_001));
         assert_eq!(from_postgres(-1), Some(946_684_799_999));
         assert_eq!(from_postgres(i64::MAX), None);
+    }
+
+    // [PRG-28]
+    #[test]
+    fn dates_and_times_without_a_zone_go_both_ways() {
+        assert_eq!(day_from_postgres(9852), Some(Value::Day(20_809)));
+        assert_eq!(day_text(20_809), "2026-12-22");
+        assert_eq!(day_text(-719_529), "0002-12-31 BC");
+        assert_eq!(day_from_postgres(i32::MIN), None);
+        assert_eq!(hours_from_postgres(1999), Some(Value::Hours(1)));
+        assert_eq!(hours_from_postgres(86_400_000_000), None);
+        assert_eq!(hours_text(34_200_250), "09:30:00.250");
+        let shown = Value::Shown {
+            day: 10_956,
+            millis: 86_399_999,
+        };
+        assert_eq!(shown_from_postgres(-1), Some(shown));
+        assert_eq!(shown_from_postgres(i64::MAX), None);
+        assert_eq!(shown_text(20_809, 250), "2026-12-22 00:00:00.250");
     }
 }

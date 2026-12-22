@@ -66,6 +66,9 @@ fn value(ty: &Type, raw: &[u8]) -> Option<Value> {
             let micros = i64::from_be_bytes(raw.try_into().ok()?);
             times::from_postgres(micros).map(Value::Moment)
         }
+        "date" => times::day_from_postgres(i32::from_be_bytes(raw.try_into().ok()?)),
+        "time" => times::hours_from_postgres(i64::from_be_bytes(raw.try_into().ok()?)),
+        "timestamp" => times::shown_from_postgres(i64::from_be_bytes(raw.try_into().ok()?)),
         "uuid" => uuid(raw).map(Value::Id),
         "json" => text(raw).map(Value::Document),
         // The first byte is the version of the form, and the only one is 1.
