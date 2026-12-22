@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use rdkafka::config::RDKafkaLogLevel;
-use rdkafka::consumer::{BaseConsumer, Consumer as _, ConsumerContext, Rebalance};
+use rdkafka::consumer::{BaseConsumer, Consumer as _, ConsumerContext};
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
+use rdkafka::types::RDKafkaRespErr;
 use rdkafka::{ClientContext, TopicPartitionList};
 
 use super::shared::Shared;
@@ -55,20 +56,29 @@ impl ClientContext for Watcher {
 }
 
 impl ConsumerContext for Watcher {
-    fn pre_rebalance(&self, consumer: &Consumer, change: &Rebalance<'_>) {
-        match change {
-            Rebalance::Assign(partitions) => self.shared.open(native::partitions(partitions)),
-            Rebalance::Revoke(partitions) if consumer.assignment_lost() => {
-                self.shared.lose(&native::partitions(partitions));
-            }
-            Rebalance::Revoke(partitions) => self.shared.hand_over(&native::partitions(partitions)),
-            Rebalance::Error(_) => {}
+    fn rebalance(
+        &self,
+        consumer: &Consumer,
+        change: RDKafkaRespErr,
+        list: &mut TopicPartitionList,
+    ) {
+        let partitions = native::partitions(list);
+        if change == RDKafkaRespErr::RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS {
+            self.shared.open(partitions);
+            // It fails only if the group shares out its partitions again already.
+            drop(consumer.incremental_assign(list));
+        } else {
+            self.shared.close(consumer, partitions);
         }
     }
 
-    fn commit_callback(&self, result: KafkaResult<()>, _: &TopicPartitionList) {
-        if let Err(error) = result {
-            self.error(error, "");
+    fn commit_callback(&self, result: KafkaResult<()>, list: &TopicPartitionList) {
+        match result {
+            Ok(()) => self.shared.heard(&native::done(list)),
+            Err(error) => {
+                self.shared.heard(&[]);
+                self.error(error, "");
+            }
         }
     }
 }

@@ -1,17 +1,20 @@
 //! What the thread of a member and the program share, and what the thread does.
 
 use std::mem;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rdkafka::consumer::Consumer as _;
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
+use rdkafka::topic_partition_list::TopicPartitionList;
 use tokio::sync::{Notify, oneshot};
 
 use super::lines::{Lines, Partition};
+use super::notes::{Done, Notes};
 use super::queue::Queue;
 use super::watcher::{Consumer, Watcher, is_lasting};
 use crate::messages::Received;
+use crate::native;
 use crate::problems::Problem;
 use crate::settings::{Group, Settings};
 
@@ -19,8 +22,14 @@ use crate::settings::{Group, Settings};
 /// membership ends.
 const POLL: Duration = Duration::from_millis(100);
 
-/// How long a partition that goes to another member waits for the message that is being handled.
+/// How long a partition that goes to another member waits for the message that is being handled,
+/// and how much longer until the servers know what is done of it.
 const HAND_OVER: Duration = Duration::from_secs(10);
+const TELL: Duration = Duration::from_secs(3);
+
+/// How long a member that leaves tries to tell the servers what is done. They can refuse to hear it
+/// while other members come and go.
+const TELL_LAST: Duration = Duration::from_secs(8);
 
 /// The number of bytes that the name of a topic can have in Kafka.
 const LONGEST_NAME: usize = 249;
@@ -35,15 +44,22 @@ pub(super) struct Shared {
     reason: Mutex<String>,
     /// A message came, one can be given again, or a problem did.
     pub(super) came: Notify,
-    /// The handling of a message ended, or the membership does.
-    pub(super) ended: Condvar,
 }
 
 pub(super) struct State {
     pub(super) lines: Lines<Queue, Received>,
+    pub(super) notes: Notes,
+    going: Option<Going>,
     /// It is there until the membership ends, on the thread of the member.
     pub(super) consumer: Option<Arc<Consumer>>,
     is_leaving: bool,
+}
+
+/// Partitions that go to another member as soon as what is being handled of them has ended.
+struct Going {
+    partitions: Vec<Partition>,
+    /// When they go at the latest.
+    until: Instant,
 }
 
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -55,18 +71,22 @@ impl Shared {
         Shared {
             state: Mutex::new(State {
                 lines: Lines::new(),
+                notes: Notes::new(),
+                going: None,
                 consumer: None,
                 is_leaving: false,
             }),
             problem: Mutex::new(None),
             reason: Mutex::new(String::new()),
             came: Notify::new(),
-            ended: Condvar::new(),
         }
     }
 
     pub(super) fn take(&self) -> Option<Received> {
         let mut state = lock(&self.state);
+        if state.notes.are_late(Instant::now()) {
+            return None;
+        }
         state
             .lines
             .take(|queue| queue.next(self), |message| message.place.offset)
@@ -88,7 +108,6 @@ impl Shared {
 
     pub(super) fn end(&self) {
         lock(&self.state).is_leaving = true;
-        self.ended.notify_all();
     }
 
     /// Runs the membership, on its own thread, until `end`.
@@ -104,27 +123,57 @@ impl Shared {
         };
         if joined.send(Ok(())).is_ok() {
             while !lock(&self.state).is_leaving {
-                match consumer.poll(POLL) {
-                    Some(Err(KafkaError::MessageConsumptionFatal(code))) => {
-                        self.fail(Problem::of_code("", code));
-                    }
-                    // Every message comes in the queue of its partition. One that does not must
-                    // not be left out without a word.
-                    Some(Ok(_)) => self.fail(Problem::refused(
-                        "a message came outside of its partition".to_owned(),
-                    )),
-                    // `Watcher::error` heard of any other error already.
-                    None | Some(Err(_)) => {}
-                }
+                self.turn(&consumer);
+            }
+            let until = Instant::now() + TELL_LAST;
+            while !lock(&self.state).is_settled() && Instant::now() < until {
+                self.turn(&consumer);
             }
         }
-        // The last use of the consumer ends here. That tells the servers what is done, leaves the
-        // group, and waits for both.
+        // The last use of the consumer ends here. That leaves the group, and waits for it.
         let mut state = lock(&self.state);
         state.lines = Lines::new();
         state.consumer = None;
         drop(state);
         drop(consumer);
+    }
+
+    /// Hears what happened, and does what follows from it.
+    fn turn(&self, consumer: &Consumer) {
+        match consumer.poll(POLL) {
+            Some(Err(KafkaError::MessageConsumptionFatal(code))) => {
+                self.fail(Problem::of_code("", code));
+            }
+            // Every message comes in the queue of its partition. One that does not must not be left
+            // out without a word.
+            Some(Ok(_)) => self.fail(Problem::refused(
+                "a message came outside of its partition".to_owned(),
+            )),
+            // `Watcher::error` heard of any other error already.
+            None | Some(Err(_)) => {}
+        }
+        self.tell(consumer);
+        self.let_go(consumer);
+    }
+
+    /// Tells the servers what is done, if it is time. The answer comes to `heard`.
+    ///
+    /// `librdkafka` would do this on its own, but not while the partitions are shared out again,
+    /// which can take many seconds.
+    fn tell(&self, consumer: &Consumer) {
+        let notes = lock(&self.state).notes.send(Instant::now());
+        if notes.is_empty() {
+            return;
+        }
+        if !native::tell(consumer, &notes) {
+            self.heard(&[]);
+        }
+    }
+
+    /// Notes what the servers know now. It is nothing if they refused to hear it.
+    pub(super) fn heard(&self, told: &[Done]) {
+        lock(&self.state).notes.answered(told);
+        self.came.notify_waiters();
     }
 
     /// Asks for the topics of the group, and joins it.
@@ -165,28 +214,60 @@ impl Shared {
         self.came.notify_waiters();
     }
 
-    /// Leaves partitions to another member. The messages that wait are left out, and the one that
-    /// is being handled may end first, so that it does not come again.
-    pub(super) fn hand_over(&self, partitions: &[Partition]) {
-        let until = Instant::now() + HAND_OVER;
+    /// Gives no more messages of partitions that go to another member. They go when the message that
+    /// is being handled has ended and the servers know it, so that it does not come again.
+    pub(super) fn close(&self, consumer: &Consumer, partitions: Vec<Partition>) {
         let mut state = lock(&self.state);
-        state.lines.close(partitions);
-        while !state.is_leaving && state.lines.is_handling(partitions) {
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                break;
-            }
-            let waited = self.ended.wait_timeout(state, left);
-            (state, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        state.lines.close(&partitions);
+        state.going = Some(Going {
+            partitions,
+            until: Instant::now() + HAND_OVER,
+        });
+        let has_ended = state.consumer.is_none();
+        drop(state);
+        // Nothing comes after the end of the membership that could do it later.
+        if has_ended {
+            self.let_go(consumer);
         }
-        state.lines.let_go(partitions);
     }
 
-    /// Forgets partitions that another member has already.
-    pub(super) fn lose(&self, partitions: &[Partition]) {
+    /// Lets partitions go to another member, if there are some and nothing holds them any more.
+    fn let_go(&self, consumer: &Consumer) {
         let mut state = lock(&self.state);
-        state.lines.close(partitions);
-        state.lines.let_go(partitions);
+        // Another member has them already.
+        let are_lost = consumer.assignment_lost();
+        if !are_lost && state.holds_on(Instant::now()) {
+            return;
+        }
+        let Some(Going { partitions, .. }) = state.going.take() else {
+            return;
+        };
+        state.lines.let_go(&partitions);
+        state.notes.forget(&partitions);
+        drop(state);
+        let mut list = TopicPartitionList::with_capacity(partitions.len());
+        for Partition { topic, number } in &partitions {
+            list.add_partition(topic, *number);
+        }
+        // It fails only if they have gone already.
+        drop(consumer.incremental_unassign(&list));
+    }
+}
+
+impl State {
+    /// Whether the partitions that go to another member have to wait.
+    fn holds_on(&self, now: Instant) -> bool {
+        let Some(Going { partitions, until }) = &self.going else {
+            return true;
+        };
+        let is_handling = !self.is_leaving && self.lines.is_handling(partitions);
+        let is_untold = !self.notes.are_told_of(partitions);
+        self.consumer.is_some() && (is_handling && now < *until || is_untold && now < *until + TELL)
+    }
+
+    /// Whether the servers know everything, and no partition is on its way to another member.
+    fn is_settled(&self) -> bool {
+        self.notes.are_told() && self.going.is_none()
     }
 }
 

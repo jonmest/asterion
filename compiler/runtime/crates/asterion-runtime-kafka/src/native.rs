@@ -1,17 +1,20 @@
-//! What came over the network, read from the memory of `librdkafka` without `rdkafka`, which panics
-//! for a name that is not UTF-8. A client in another language can send such names, and one message
-//! must not end a program.
+//! What `rdkafka` does not do as we need it, with the functions of `librdkafka` itself.
+//!
+//! What came over the network is read without `rdkafka`, which panics for a name that is not UTF-8.
+//! A client in another language can send such names, and one message must not end a program.
 
 use std::ffi::{CStr, c_char, c_void};
 use std::{ptr, slice};
 
-use rdkafka::TopicPartitionList;
 use rdkafka::bindings::{
-    rd_kafka_header_get_all, rd_kafka_headers_t, rd_kafka_message_headers, rd_kafka_resp_err_t,
+    rd_kafka_commit_queue, rd_kafka_header_get_all, rd_kafka_headers_t, rd_kafka_message_headers,
+    rd_kafka_queue_destroy, rd_kafka_queue_get_consumer, rd_kafka_resp_err_t,
 };
+use rdkafka::consumer::{BaseConsumer, Consumer as _, ConsumerContext};
 use rdkafka::message::BorrowedMessage;
+use rdkafka::topic_partition_list::{Offset, TopicPartitionList};
 
-use crate::member::Partition;
+use crate::member::{Done, Partition};
 use crate::messages::Header;
 
 /// A copy of a text of `librdkafka`. Bytes that are not UTF-8 become `U+FFFD`.
@@ -73,6 +76,11 @@ pub(crate) fn headers(message: &BorrowedMessage<'_>) -> Option<Vec<Header>> {
 
 /// The partitions in a list.
 pub(crate) fn partitions(list: &TopicPartitionList) -> Vec<Partition> {
+    done(list).into_iter().map(|done| done.partition).collect()
+}
+
+/// The partitions in a list, with a place in each.
+pub(crate) fn done(list: &TopicPartitionList) -> Vec<Done> {
     // SAFETY: the list is there during the call, and nothing changes it.
     let list = unsafe { &*list.ptr() };
     let length = usize::try_from(list.cnt).unwrap_or_default();
@@ -81,10 +89,36 @@ pub(crate) fn partitions(list: &TopicPartitionList) -> Vec<Partition> {
     }
     // SAFETY: the list has `cnt` elements, one after the other.
     let elements = unsafe { slice::from_raw_parts(list.elems, length) };
-    let named = elements.iter().map(|element| Partition {
-        // SAFETY: the topic is a text that ends with a zero, and the list keeps it.
-        topic: unsafe { text(element.topic) },
-        number: element.partition,
+    let named = elements.iter().map(|element| Done {
+        partition: Partition {
+            // SAFETY: the topic is a text that ends with a zero, and the list keeps it.
+            topic: unsafe { text(element.topic) },
+            number: element.partition,
+        },
+        next: element.offset,
     });
     named.collect()
+}
+
+/// Tells the servers what is done. The answer comes to `ConsumerContext::commit_callback`, which
+/// it would not if `rdkafka` sent this. The result is whether one will come.
+pub(crate) fn tell<C: ConsumerContext>(consumer: &BaseConsumer<C>, done: &[Done]) -> bool {
+    let mut list = TopicPartitionList::with_capacity(done.len());
+    for Done { partition, next } in done {
+        let mut place = list.add_partition(&partition.topic, partition.number);
+        // Every number is a place, so this does not fail.
+        place.set_offset(Offset::Offset(*next)).ok();
+    }
+    let client = consumer.client().native_ptr();
+    // SAFETY: the client is there as long as the consumer.
+    let queue = unsafe { rd_kafka_queue_get_consumer(client) };
+    if queue.is_null() {
+        return false;
+    }
+    // SAFETY: all three are there during the call, which copies the list and keeps the queue on its
+    // own. Without a function for the answer, it becomes an event in the queue.
+    let error = unsafe { rd_kafka_commit_queue(client, list.ptr(), queue, None, ptr::null_mut()) };
+    // SAFETY: this ends only our use of the queue.
+    unsafe { rd_kafka_queue_destroy(queue) };
+    error == rd_kafka_resp_err_t::RD_KAFKA_RESP_ERR_NO_ERROR
 }

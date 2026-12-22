@@ -20,7 +20,8 @@ it. It uses `asterion-abi`, `asterion-runtime-objects`,
   what its thread does. The messages of each partition wait in a queue of `librdkafka` (`queue.rs`),
   and the program takes them from there without waiting. `lines.rs` says which partition gives the
   next message: at most one message of a partition is being handled, which keeps their order.
-  `watcher.rs` is what `librdkafka` calls.
+  `notes.rs` is what the servers do not know yet: it is sent until they take it, and while it is
+  late, no new message begins. `watcher.rs` is what `librdkafka` calls.
 - **`blocking.rs`.** Calls that block, on threads that may.
 - **`messages.rs`.** `Message`, `Place`, and `Received` of `std/kafka` as Rust values and as objects.
 - **`native.rs`.** Headers, lists of partitions, and names, read from the memory of `librdkafka`
@@ -39,8 +40,10 @@ it. It uses `asterion-abi`, `asterion-runtime-objects`,
 
 - **Most of `librdkafka` blocks.** Making a client, asking for topics, and dropping a client wait for
   the network or for other threads. They belong into `blocking::run` or on the thread of a member.
-  Without waiting go sending, noting that a message is done, and asking the queue of a partition
+  Without waiting go sending, telling the servers what is done, and asking the queue of a partition
   with a limit of zero.
+- **The thread of a member never stops asking for events.** A partition that goes to another member is remembered (`Going`) and let go in a later
+  turn, because the servers must hear what is done of it before.
 - **It calls back from its own threads.** The function that hears of new messages in a queue runs
   while the queue is locked, so it takes no lock of ours. `Watcher::error` can run while the state
   of the member is locked, so the problem has a lock of its own.

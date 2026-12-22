@@ -118,6 +118,26 @@ fn a_damaged_message_is_a_failure_and_not_left_out() {
 
 // [PRG-31]
 #[test]
+fn a_member_waits_with_new_messages_until_the_servers_hear_what_is_done() {
+    if !has_client() {
+        return;
+    }
+    let program = built("kafka_refused", include_str!("refused/main.ast"));
+    Server::during(Fault::Refuse, |server| {
+        let output = Command::new(&program)
+            .env("KAFKA_SERVERS", server.servers())
+            .output()
+            .unwrap();
+        assert_eq!(text(&output.stdout), "sent\nErr(Stopped)\n");
+        // Each message takes a tenth of a second, so in 4 seconds there would be 40.
+        let first = server.first_done().unwrap();
+        assert!(first < 30, "{first} messages were done that nobody knew of");
+        assert_eq!(server.counts(), (45, Some(44), 1));
+    });
+}
+
+// [PRG-31]
+#[test]
 fn servers_that_cannot_be_reached_are_a_failure_at_once() {
     if !has_client() {
         return;

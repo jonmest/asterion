@@ -3,13 +3,13 @@
 use std::pin::pin;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use asterion_runtime_values::text;
-use rdkafka::consumer::Consumer as _;
 use tokio::sync::oneshot;
 use tokio::time;
 
+use super::notes::Done;
 use super::shared::{Shared, lock};
 use crate::client::Client;
 use crate::messages::{Place, Received};
@@ -110,13 +110,14 @@ impl Member {
         let mut state = lock(&self.shared.state);
         let is_ours = state.lines.end(&place.partition(), place.offset);
         // Noted under the lock, so that a partition cannot go between the end and the note.
-        if let (true, Some(consumer)) = (is_ours, &state.consumer) {
-            // It fails only if the partition has gone, and then the message comes again.
-            let noted = consumer.store_offset(&place.topic, place.partition, place.offset);
-            drop(noted);
+        if is_ours {
+            let done = Done {
+                partition: place.partition(),
+                next: place.offset + 1,
+            };
+            state.notes.add(done, Instant::now());
         }
         drop(state);
-        self.shared.ended.notify_all();
         self.shared.came.notify_waiters();
     }
 

@@ -29,6 +29,9 @@ const KNOWN: [(i16, i16); 13] = [
 /// The error `UNSUPPORTED_VERSION`.
 const UNSUPPORTED: i16 = 35;
 
+/// The error `REBALANCE_IN_PROGRESS`.
+const REBALANCE_IN_PROGRESS: i16 = 27;
+
 const TOPIC: &str = "orders";
 
 /// A server that runs during a test.
@@ -45,6 +48,8 @@ pub(super) enum Fault {
     None,
     /// It changes a letter in the second batch of messages, and leaves the checksum as it was.
     Damage,
+    /// It refuses for 4 seconds to hear what is done, as in the middle of sharing out partitions.
+    Refuse,
 }
 
 /// What the server keeps.
@@ -56,6 +61,9 @@ struct Kept {
     next: i64,
     /// What the group is done with: the number of the first message that is not.
     done: Option<i64>,
+    /// The first `done` that the server heard, and how often it refused to hear one.
+    first_done: Option<i64>,
+    refused: usize,
     /// How many members left the group.
     left: usize,
 }
@@ -94,6 +102,11 @@ impl Server {
     pub(super) fn counts(&self) -> (i64, Option<i64>, usize) {
         let kept = self.kept.lock().unwrap();
         (kept.next, kept.done, kept.left)
+    }
+
+    /// What the group was done with when the server heard of it for the first time.
+    pub(super) fn first_done(&self) -> Option<i64> {
+        self.kept.lock().unwrap().first_done
     }
 
     /// Answers the requests of one connection in turn.
@@ -219,7 +232,15 @@ impl Server {
         request.text();
         request.long();
         let done = request.place(Request::long);
-        self.kept.lock().unwrap().done = Some(done);
+        let mut kept = self.kept.lock().unwrap();
+        // The program asks again every fifth of a second, so this takes 4 seconds.
+        if self.fault == Fault::Refuse && kept.refused < 20 {
+            kept.refused += 1;
+            answer.place().short(REBALANCE_IN_PROGRESS);
+            return;
+        }
+        kept.first_done.get_or_insert(done);
+        kept.done = Some(done);
         answer.place().short(0);
     }
 
