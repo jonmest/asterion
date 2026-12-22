@@ -208,13 +208,14 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
   }
 }
 
-/// The text of the answer to a request that is no secret and changes nothing.
+/// The text of the answer to a request that changes nothing. What it says is only for this address,
+/// so no redirect is followed.
 fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
   let url = request.url
   let mut problem = ""
   for count in 0..3 {
     if count > 0 { Async.sleep(Duration.millis(200)) }
-    match async.timeout(Duration.seconds(2), fn() try http.send(request)) {
+    match async.timeout(Duration.seconds(2), fn() try http.send(request.without_redirects())) {
       Some(Ok(response)) if response.is_ok() => match try response.text() {
         Ok(text) => return text
         Err(error) => { problem = "${error}" }
@@ -250,7 +251,8 @@ fn read_keys(text: String) -> Loaded does Fail[AwsError] {
 /// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb`, and
 /// with the header `x-amz-date`. The signature covers every header that the request has, so it is
 /// the last step before sending. It is that of every service except S3, which wants more headers
-/// and another form of the path.
+/// and another form of the path. AWS never points to another address, so an answer that does is
+/// not followed: whoever is there would get the body and the session token.
 pub fn sign(
   request: Request,
   keys: local Keys,
@@ -260,7 +262,7 @@ pub fn sign(
 ) -> Request {
   let moment = "${"${time}".take(19).replace("-", "").replace(":", "")}Z"
   let day = moment.take(8)
-  let dated = request.with_header("x-amz-date", moment)
+  let dated = request.without_redirects().with_header("x-amz-date", moment)
   let request = match keys.session {
     Some(session) => dated.with_header("x-amz-security-token", session)
     None => dated

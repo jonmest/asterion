@@ -3776,7 +3776,7 @@ const $ = (() => {
     const options = {
       method,
       headers,
-      redirect: "follow",
+      redirect: request.follows_redirects ? "follow" : "manual",
       signal: controller.signal,
       ...more,
     };
@@ -3793,6 +3793,11 @@ const $ = (() => {
   }
   // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
   const answerStream = (response, controller, url) => {
+    // An answer that points to another address, which a browser does not let a page see.
+    if (response.type === "opaqueredirect") {
+      const message = "no answer came, because it points to another address";
+      return httpError(url, { tag: "NoAnswer", _0: message });
+    }
     lastStream = newStreamNumber();
     const number = lastStream;
     const headers = [];
@@ -4249,6 +4254,7 @@ const $ = (() => {
         url: req.url ?? "/",
         headers: requestHeaders(req),
         body: [],
+        follows_redirects: true,
       },
       chunks: [],
       total: 0,
@@ -4977,7 +4983,7 @@ const $ = (() => {
       headers: request.headers.map((header) => [header.name, header.value]),
       body,
       duplex: "half",
-      redirect: "follow",
+      redirect: request.follows_redirects ? "follow" : "manual",
       signal: writer.controller.signal,
     };
     writer.response = globalThis.fetch(target, options).then(
