@@ -3,7 +3,8 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use asterion_compile::{Origin, Source};
+use asterion_compile::{Excerpt, Origin, Source};
+use asterion_doc::examples::{self, Example};
 
 use crate::{disk, text};
 
@@ -74,6 +75,16 @@ pub(crate) fn sources(
         }
     }
     Ok(Some(sources))
+}
+
+/// The examples in the comments of some files, which are tests (CMD-05).
+pub(super) fn examples(sources: &[Source]) -> Vec<Excerpt> {
+    let of_file = |source: &Source| {
+        let found = examples::find(&source.text).into_iter();
+        let found = found.map(|Example { name, lines }| Excerpt::example(source, lines, &name));
+        found.collect::<Vec<_>>()
+    };
+    sources.iter().flat_map(of_file).collect()
 }
 
 /// The folder that the paths of modules start from (MOD-01), or a single file.

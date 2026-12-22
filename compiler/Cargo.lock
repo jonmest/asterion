@@ -46,6 +46,7 @@ dependencies = [
  "asterion-compile",
  "asterion-core",
  "asterion-diag",
+ "asterion-doc",
  "asterion-fmt",
  "asterion-js",
  "asterion-lsp",
@@ -99,6 +100,14 @@ version = "0.1.0"
 dependencies = [
  "asterion-span",
  "asterion-spec",
+]
+
+[[package]]
+name = "asterion-doc"
+version = "0.1.0"
+dependencies = [
+ "asterion-spec",
+ "asterion-syntax",
 ]
 
 [[package]]
@@ -960,6 +969,7 @@ checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "asterion-doc",
  "asterion-syntax",
  "serde_json",
  "toml",

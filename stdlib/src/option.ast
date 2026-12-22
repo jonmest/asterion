@@ -12,6 +12,10 @@ pub fn is_some[T](option: local Option[T]) -> Bool {
 pub fn is_none[T](option: local Option[T]) -> Bool { !option.is_some() }
 
 /// Changes the value, if there is one.
+///
+/// ```ml
+/// assert(Some(2).map(fn(number) number + 1) == Some(3))
+/// ```
 pub fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B] does E {
   match option {
     Some(value) => Some(change(value))
@@ -20,6 +24,10 @@ pub fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Optio
 }
 
 /// Uses `next` to make the next step from the value, if there is one.
+///
+/// ```ml
+/// assert(Some("7").and_then(fn(text) (try i32.parse(text)).ok()) == Some(7))
+/// ```
 pub fn and_then[A, B, E](
   option: local Option[A],
   next: fn(A) -> Option[B] does E,
@@ -47,6 +55,10 @@ pub fn or[A](option: local Option[A], other: Option[A]) -> Option[A] {
 }
 
 /// The value, or `default` if there is none.
+///
+/// ```ml
+/// assert(["a"].get(4).unwrap_or("none") == "none")
+/// ```
 pub fn unwrap_or[A](option: local Option[A], default: A) -> A {
   match option {
     Some(value) => value
@@ -71,6 +83,14 @@ pub fn ok_or[A, E](option: local Option[A], error: E) -> Result[A, E] {
 }
 
 /// The value, or fails with `error` if there is none.
+///
+/// ```ml
+/// fn port(text: Option[String]) -> String does Fail[String] {
+///   text.or_fail("give a port")
+/// }
+///
+/// assert((try port(None)) == Err("give a port"))
+/// ```
 pub fn or_fail[A, E](option: local Option[A], error: E) -> A does Fail[E] {
   match option {
     Some(value) => value

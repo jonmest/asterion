@@ -256,8 +256,11 @@ pub(crate) fn compile_silently(
             Target::Input(_) | Target::Program(_) | Target::Fetched { .. } => {
                 let sources = sources::sources(&package.folder, files, err)?;
                 sources.map(|sources| Own {
+                    excerpts: match files {
+                        Files::Program => Vec::new(),
+                        Files::WithTests | Files::Everything => sources::examples(&sources),
+                    },
                     sources,
-                    excerpts: Vec::new(),
                 })
             }
         };

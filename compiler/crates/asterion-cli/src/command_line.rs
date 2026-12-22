@@ -10,7 +10,7 @@ use crate::build;
 use crate::build::target;
 use crate::changes::commands;
 use crate::test;
-use crate::tools::{check, explain, watch};
+use crate::tools::{check, doc, explain, watch};
 
 /// What `asterion --version` says after the name (ARC-30). `build.rs` finds the commit and its date.
 static VERSION: LazyLock<String> =
@@ -36,6 +36,7 @@ pub(crate) fn command() -> Command {
         .subcommand(build::dev::command())
         .subcommand(build_command())
         .subcommand(fmt_command())
+        .subcommand(doc::command())
         .subcommand(explain::command())
         .subcommand(audit_command())
         .subcommand(commands::update_command())

@@ -14,6 +14,7 @@ asterion-codegen-native.workspace = true
 asterion-compile.workspace = true
 asterion-core.workspace = true
 asterion-diag.workspace = true
+asterion-doc.workspace = true
 asterion-fmt.workspace = true
 asterion-js.workspace = true
 asterion-lsp.workspace = true

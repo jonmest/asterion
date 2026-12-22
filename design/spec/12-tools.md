@@ -17,3 +17,22 @@ Commands for everyday work. Those that make, build, and publish packages are in 
   ```
   - Everything else is as in a file. Nothing is imported that the lines do not import, and the value of the last line is not printed, so lines that work here work in a program as well.
   - In the directory of a package, the lines take the place of its `main`, so they can import its modules and dependencies.
+- **[CMD-05]** **Examples in comments:** A block of code marked `ml` in a documentation comment (`[LEX-05]`) of the program is an **example**. It is written as lines are (`[CMD-04]`): imports and other declarations, and then statements.
+  ```ml
+  /// The sum of the prices.
+  ///
+  /// ```ml
+  /// import cart
+  ///
+  /// assert(cart.total([1, 2]) == 3)
+  /// ```
+  pub fn total(prices: Array[i32]) -> i32 = prices.fold(0, fn(sum, price) sum + price)
+  ```
+  - An example is a file of its own, so it has the imports that a reader needs. It can import the modules of its package as test files do, and also as other packages do, with the name of the package before them.
+  - `asterion test` runs the statements of each example as a test of the module, called `example of` and the name of what the comment is about, such as ``ok cart: example of `total` ``. An example without statements is compiled and not run. That is the way to show code that needs the network, for example: in a function. `asterion check` reports the mistakes in examples, at their lines in the comment.
+  - Blocks with another mark, or without one, are text. The examples of dependencies are not run.
+- **[CMD-06]** **Reading the documentation:** `asterion doc [<name>]` shows the public declarations of the package in the current directory, or of the packages of the workspace there, of their dependencies, and of the standard library, with the comments above them.
+  - Without a name, it lists the modules, each with the first paragraph of its comment. Modules have the paths that other packages import them by.
+  - A name is a module, such as `std/http`, or something in one, such as `list.map`, `std/list.map`, `map`, `Option`, or `Files.read`. If there is one thing with this name, all of its documentation is shown, and if there are several, a list of them.
+  - If nothing has the name, its words are searched for in all names and comments, and what has all of them is listed, with the best ones first. The exit code is 1 if there is nothing.
+  - `--html` writes all of it into `dist/doc` instead, as a website that needs no server and loads nothing from elsewhere: a page for each module, links from the types in the code to where they are declared, and a search.

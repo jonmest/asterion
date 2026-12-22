@@ -1,14 +1,14 @@
-//! Which public traits each type of the standard library implements, for the library page.
+//! Which public traits each type implements, for its documentation.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_syntax::SyntaxNode;
 use asterion_syntax::ast::{AstNode, DerivingClause, Impl, Trait, TypeDecl};
 
-/// The public traits of each type, by the name of the type. The names of public types are unique
-/// in the standard library, so the name alone says which type an `impl` is for.
+/// The public traits of each type, by the name of the type. Two types that share a name in different
+/// modules get the traits of both.
 #[derive(Default)]
-pub(super) struct Traits {
+pub(crate) struct Traits {
     /// The names of the public traits, in the order the modules declare them.
     order: Vec<String>,
     /// The traits that a type implements, derived or written anywhere in the library.
@@ -17,7 +17,7 @@ pub(super) struct Traits {
 
 impl Traits {
     /// Collects the traits from the text of every module, the prelude first.
-    pub(super) fn collect<'text>(texts: impl Iterator<Item = &'text str> + Clone) -> Self {
+    pub(crate) fn collect<'text>(texts: impl Iterator<Item = &'text str> + Clone) -> Self {
         let mut traits = Self::default();
         for text in texts.clone() {
             let parsed = asterion_syntax::parse(text);
@@ -34,16 +34,11 @@ impl Traits {
         traits
     }
 
-    /// The traits of a type in one line, such as `Eq, Debug, Display`, or `None` if it has none.
-    pub(super) fn line(&self, type_name: &str) -> Option<String> {
-        let found = self.of_type.get(type_name)?;
-        let ordered: Vec<&str> = self
-            .order
-            .iter()
-            .filter(|name| found.contains(*name))
-            .map(String::as_str)
-            .collect();
-        (!ordered.is_empty()).then(|| ordered.join(", "))
+    /// The traits of a type, such as `Eq`, `Debug`, and `Display`.
+    pub(crate) fn of(&self, type_name: &str) -> Vec<String> {
+        let found = self.of_type.get(type_name);
+        let is_found = |name: &&String| found.is_some_and(|found| found.contains(*name));
+        self.order.iter().filter(is_found).cloned().collect()
     }
 
     fn add_trait(&mut self, node: &SyntaxNode) {
@@ -123,9 +118,9 @@ mod tests {
                       impl Step for Kind {}\n\
                       impl[T] Eq for Box[T] {}\nimpl Eq for (Kind, Kind) {}\n";
         let traits = Traits::collect([prelude, json, module].into_iter());
-        let expected = "Eq, Debug, Display, Encode, Decode";
-        assert_eq!(traits.line("Kind").as_deref(), Some(expected));
-        assert_eq!(traits.line("Box").as_deref(), Some("Eq"));
-        assert_eq!(traits.line("Other"), None);
+        let expected = ["Eq", "Debug", "Display", "Encode", "Decode"];
+        assert_eq!(traits.of("Kind"), expected);
+        assert_eq!(traits.of("Box"), ["Eq"]);
+        assert!(traits.of("Other").is_empty());
     }
 }

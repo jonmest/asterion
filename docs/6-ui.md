@@ -5,7 +5,12 @@ What the pages of the examples use, module by module: each public type, effect, 
 This page is generated from `examples/ui/src/` by `cargo xtask codegen`. Do not edit it.
 
 ## `ui/answers`
-The answers to the first calls of a page, which a server writes into the page as JSON, so that the script of the page takes them from there instead of sending the calls again.  A call is found by its whole request: method, URL, headers, and body. The page and the server draw the same components from the same start, so the page asks for the same requests in the same order, and each recorded answer is used once, for the first request that is the same.
+The answers to the first calls of a page, which a server writes into the page as JSON, so that
+the script of the page takes them from there instead of sending the calls again.
+
+A call is found by its whole request: method, URL, headers, and body. The page and the server
+draw the same components from the same start, so the page asks for the same requests in the same
+order, and each recorded answer is used once, for the first request that is the same.
 
 ```ml
 /// One header, as JSON can carry it.
@@ -45,10 +50,13 @@ fn read(text: String) -> Array[Answered]
 ```
 
 ## `ui/browser`
-What the runner of `ui/screen` needs of the browser: showing elements, hearing what people do, sending the requests of the page, and keeping its streams open.
+What the runner of `ui/screen` needs of the browser: showing elements, hearing what people do,
+sending the requests of the page, and keeping its streams open.
 
 ## `ui/compact`
-A compact design for `Ui`, to show that a view in words of intent can change its look without a change of its own: the labels are inside the fields, a section is a `fieldset`, a list is made of `div` elements, and every class starts with `c-`.
+A compact design for `Ui`, to show that a view in words of intent can change its look without
+a change of its own: the labels are inside the fields, a section is a `fieldset`, a list is
+made of `div` elements, and every class starts with `c-`.
 
 ```ml
 /// Shows what `body` says with `Ui` in the compact design. The elements that `body` emits itself
@@ -74,10 +82,13 @@ recorded as values and applied by pure functions (`ui/session`). So a test can l
 changes of a session and compare states, and a server can draw the first page.
 
 ```ml
+import ui/components with View, button, state
+import ui/intent
+
 fn counter() -> Unit does View {
-let count = state(0)
-intent.line("${count.now()} clicks")
-button("Click") { count.change(fn(old) old + 1) }
+  let count = state(0)
+  intent.line("${count.now()} clicks")
+  button("Click") { count.change(fn(old) old + 1) }
 }
 ```
 
@@ -325,7 +336,13 @@ fn link(label: String, address: String) -> Unit does View
 ```
 
 ## `ui/data`
-Data that a component loads from a service when it appears, and that stays current.  `load` loads once for each request: when the request changes, because the component made it from a state that changed, the newer one is loaded and the answer of an older one is dropped. `live` also follows a stream of changes, and puts the changes and the loads together in the order in which the service made them, with the versions of `std/remote`. A server draws the first page with what it loaded, and the page starts from the same answers without loading again.
+Data that a component loads from a service when it appears, and that stays current.
+
+`load` loads once for each request: when the request changes, because the component made it from
+a state that changed, the newer one is loaded and the answer of an older one is dropped. `live`
+also follows a stream of changes, and puts the changes and the loads together in the order in
+which the service made them, with the versions of `std/remote`. A server draws the first page
+with what it loaded, and the page starts from the same answers without loading again.
 
 ```ml
 /// Data that a component loads, read with `now`.
@@ -386,7 +403,18 @@ fn key_of(request: Request) -> String
 ```
 
 ## `ui/flow`
-A flow: the code of one event of a page, written as code that waits, from the click to the last change of the page.  The runner of the page runs each flow in a task of its own. The flow changes the state of the page with `change`, which gets the state as it is at that moment, because other events change it while the flow waits, and it waits for a call on the line where the call is made.  A handler clause cannot keep `resume` for later (EFF-14), but it may wait before it calls it. So the runner answers `send` in the clause: it sends the request, waits for the response, and resumes the flow with it. A test does not wait: `finished` runs a flow to its end, and `answered` runs one until it waits for an answer that the test did not give, starting again from the beginning each time.
+A flow: the code of one event of a page, written as code that waits, from the click to the last
+change of the page.
+
+The runner of the page runs each flow in a task of its own. The flow changes the state of the
+page with `change`, which gets the state as it is at that moment, because other events change it
+while the flow waits, and it waits for a call on the line where the call is made.
+
+A handler clause cannot keep `resume` for later (EFF-14), but it may wait before it calls it.
+So the runner answers `send` in the clause: it sends the request, waits for the response, and
+resumes the flow with it. A test does not wait: `finished` runs a flow to its end, and `answered`
+runs one until it waits for an answer that the test did not give, starting again from the
+beginning each time.
 
 ```ml
 /// What a flow may do: change the state of the page, and send a request and wait for its answer.
@@ -431,7 +459,8 @@ fn answered_while[S](
 ```
 
 ## `ui/html`
-What a page consists of. `Event` is the type of what its elements hold for the moment when people use them; for components it is `Event` of `ui/components`.
+What a page consists of. `Event` is the type of what its elements hold for the moment when people
+use them; for components it is `Event` of `ui/components`.
 
 ```ml
 pub type Html[Event] =
@@ -469,7 +498,14 @@ fn type_into[Event](page: Html[Event], name: String, content: String) -> Option[
 ```
 
 ## `ui/intent`
-A screen said in words of intent instead of elements: a section with a title, a field with a label, an action that people can take. The effect `Ui` says only what is there; a design decides what it looks like, by handling `Ui` with elements of `Page`. `plain` and `compact` are two such designs, and `terminal` is a handler that writes lines of text instead.  A view MAY use both effects, `does Ui[Event], Page[Event]`: elements of `Page` then stand between the parts of `Ui`, in the order in which the view emits them. A design handles only `Ui`, so those elements pass through it.
+A screen said in words of intent instead of elements: a section with a title, a field with a
+label, an action that people can take. The effect `Ui` says only what is there; a design
+decides what it looks like, by handling `Ui` with elements of `Page`. `plain` and `compact` are
+two such designs, and `terminal` is a handler that writes lines of text instead.
+
+A view MAY use both effects, `does Ui[Event], Page[Event]`: elements of `Page` then stand between
+the parts of `Ui`, in the order in which the view emits them. A design handles only `Ui`, so
+those elements pass through it.
 
 ```ml
 /// How much an action stands out.
@@ -592,7 +628,11 @@ fn name_of(label: String) -> String
 ```
 
 ## `ui/markup`
-The handler of `Page` that writes HTML text while the view runs, without a tree in between and without a browser, so that a server can send a page that is complete before its script runs.  Handlers of events and keys are left out: they need the script. The field `textarea` has its text as content, because the attribute `value` means nothing there in HTML.
+The handler of `Page` that writes HTML text while the view runs, without a tree in between and
+without a browser, so that a server can send a page that is complete before its script runs.
+
+Handlers of events and keys are left out: they need the script. The field `textarea` has its
+text as content, because the attribute `value` means nothing there in HTML.
 
 ```ml
 /// `content` with the characters that mean something in HTML text as references.
@@ -611,8 +651,22 @@ function says what each change does to the state. A test then lists the changes 
 the function is tested on its own, without a page.
 
 ```ml
-let form = state_with(empty_form(), edited)
-field("Title", form.now().title, fn(title) form.send(Title(title)))
+import ui/components with View, field
+import ui/named with state_with
+
+type Form = { title: String } deriving (Codec)
+type Change = | Title(String) deriving (Codec)
+
+fn edited(form: Form, change: Change) -> Form {
+  match change {
+    Title(title) => { form with title }
+  }
+}
+
+fn form() -> Unit does View {
+  let form = state_with(Form { title: "" }, edited)
+  field("Title", form.now().title, fn(title) form.send(Title(title)))
+}
 ```
 
 ```ml
@@ -648,11 +702,17 @@ the events in the body belong to the element around them, so there are no lists,
 is an `if`:
 
 ```ml
-button {
-class("add")
-on_click(Add)
-if is_adding { disabled() }
-text("Add")
+import ui/page with Page, button, class, disabled, on_click, text
+
+type Message = | Add
+
+fn add(is_adding: Bool) -> Unit does Page[Message] {
+  button {
+    class("add")
+    on_click(Add)
+    if is_adding { disabled() }
+    text("Add")
+  }
 }
 ```
 
@@ -754,7 +814,8 @@ fn late(element: String) -> String
 ```
 
 ## `ui/plain`
-A plain design for `Ui`: a title above each section, a label above each field, and the classes that `examples/notes_components/index.html` styles.
+A plain design for `Ui`: a title above each section, a label above each field, and the
+classes that `examples/notes_components/index.html` styles.
 
 ```ml
 /// Shows what `body` says with `Ui` as elements of `Page`. The elements that `body` emits itself
@@ -765,7 +826,8 @@ fn design[Event, E](
 ```
 
 ## `ui/render`
-What an app of components shows, without a browser: its elements, its HTML, and its first page, which a server writes with `first_page`. `ui/screen` runs the same app in the browser.
+What an app of components shows, without a browser: its elements, its HTML, and its first page,
+which a server writes with `first_page`. `ui/screen` runs the same app in the browser.
 
 ```ml
 /// One draw of a session: the elements, and what the components asked for.
@@ -830,7 +892,8 @@ fn sent_by(page: Request, call: Request) -> Request
 ```
 
 ## `ui/requests`
-The requests of a page and the streams that it keeps open, as `ui/screen` sends them. This part needs nothing that only a browser has.
+The requests of a page and the streams that it keeps open, as `ui/screen` sends them. This part
+needs nothing that only a browser has.
 
 ```ml
 /// How long the page waits for the answer to a request.
@@ -842,8 +905,19 @@ The pages of an app and their addresses, as a value: no file has to have a name 
 it.
 
 ```ml
-pub fn app() -> Routes {
-routes.routes([route("/", notes_page), route_with("/notes/:id", note_id, note_page)])
+import ui/components with View
+import ui/intent
+import ui/routes with Routes, route, route_with
+
+fn notes_page() -> Unit does View { intent.line("All notes") }
+
+fn note_page(id: i32) -> Unit does View { intent.line("Note ${id}") }
+
+fn app() -> Routes {
+  routes.routes([
+    route("/", notes_page),
+    route_with("/notes/:id", fn(text) (try i32.parse(text)).ok(), note_page),
+  ])
 }
 ```
 
@@ -884,7 +958,13 @@ fn has(routes: Routes, address: String) -> Bool
 ```
 
 ## `ui/screen`
-Runs an app of components in the browser, with `run`. `ui/render` writes the same app without a browser.  One loop owns the session. Each event of the page starts its code as a flow (`ui/flow`) in a task of its own, and each step of a flow is a change that the loop applies to the session as it is at that moment. After each one, the loop draws the page again, starts the loads that the draw wants, and keeps open the streams that the loads follow.
+Runs an app of components in the browser, with `run`. `ui/render` writes the same app without a
+browser.
+
+One loop owns the session. Each event of the page starts its code as a flow (`ui/flow`) in a
+task of its own, and each step of a flow is a change that the loop applies to the session as it
+is at that moment. After each one, the loop draws the page again, starts the loads that the
+draw wants, and keeps open the streams that the loads follow.
 
 ```ml
 /// How long a stream that ended or broke waits before it listens again, in milliseconds.
@@ -897,7 +977,13 @@ fn run(app: Routes) -> Unit does IO, Http, Async
 ```
 
 ## `ui/session`
-Everything that the components of a page keep, as one value, and the changes that make one such value from another.  A draw only reads the session: `drawn` handles `Parts` and `State` while the components run, and gives back what they asked for. Everything else is a `Change`, a plain value, that `applied` applies with pure functions and writes into the log of the session. So a test lists the changes of a session, and the same changes on the same draws give the same session.
+Everything that the components of a page keep, as one value, and the changes that make one such
+value from another.
+
+A draw only reads the session: `drawn` handles `Parts` and `State` while the components run, and
+gives back what they asked for. Everything else is a `Change`, a plain value, that `applied`
+applies with pure functions and writes into the log of the session. So a test lists the
+changes of a session, and the same changes on the same draws give the same session.
 
 ```ml
 /// What the components of a page keep.
@@ -997,7 +1083,9 @@ fn said(change: Change) -> String
 ```
 
 ## `ui/terminal`
-A handler of `Ui` that does not use `Page`: it writes the screen as lines of text, as a terminal would show it. A view that also emits elements of `Page` cannot run here, and the compiler says so.
+A handler of `Ui` that does not use `Page`: it writes the screen as lines of text, as a
+terminal would show it. A view that also emits elements of `Page` cannot run here, and the
+compiler says so.
 
 ```ml
 /// The lines that `body` says, with two spaces for each part with a title that they are in. The
@@ -1006,7 +1094,8 @@ fn lines[Event](body: fn() -> Unit does Ui[Event]) -> Array[String]
 ```
 
 ## `ui/tree`
-The handler of `Page` that collects what a view emits into `Html` values. Tests use it with `html.render`, `html.click`, and `html.type_into`, and the browser shows its result.
+The handler of `Page` that collects what a view emits into `Html` values. Tests use it with
+`html.render`, `html.click`, and `html.type_into`, and the browser shows its result.
 
 ```ml
 /// The elements that `body` emits at the top, in their order. The clauses change the arrays in the
@@ -1020,7 +1109,13 @@ fn tree[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Html[Event] does 
 ```
 
 ## `ui/visit`
-A page of components in a test, used as a person uses it: open an address, type into a field, press a button, follow a link, and read what the page shows. Every call is sent with `Http`, so a test answers them with a pretend service, as with `http.answered`. Nothing waits: the code of an event and every load that the page wants run to their end before the call returns, and `halfway` stops the code of an event at a call that has no answer yet.  The session keeps the log of its changes, which `changes` gives as lines.
+A page of components in a test, used as a person uses it: open an address, type into a field,
+press a button, follow a link, and read what the page shows. Every call is sent with `Http`, so
+a test answers them with a pretend service, as with `http.answered`. Nothing waits: the code
+of an event and every load that the page wants run to their end before the call returns, and
+`halfway` stops the code of an event at a call that has no answer yet.
+
+The session keeps the log of its changes, which `changes` gives as lines.
 
 ```ml
 /// A page in a test: the app, the session, and what the page shows.
