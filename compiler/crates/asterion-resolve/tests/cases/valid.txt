@@ -148,3 +148,11 @@ fn area() -> i32 { 1 }
 type Box[T] = { x: T }
 trait Make { fn make[Box](self, x: Box) -> Self }
 impl Make for Box[i32] { fn make[Box](self, _x: Box) -> Self { Self { x: 1 } } }
+----
+//! file: shapes
+pub trait Empty { fn empty() -> Self }
+pub type Cup = { size: i32 }
+impl Empty for Cup { fn empty() -> Self { Self { size: 0 } } }
+//! file: main
+import shapes with Cup, Empty
+fn cup() -> Cup { Cup.empty() }
