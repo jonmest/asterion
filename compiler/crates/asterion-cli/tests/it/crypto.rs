@@ -78,3 +78,32 @@ fn printed_natively(folder: &Path) -> String {
     assert_eq!((output.status.code(), errors.as_str()), (Some(0), ""));
     String::from_utf8(output.stdout).unwrap()
 }
+
+const HIDING: &str = r#"import std/crypto
+import std/random with Random
+fn main() -> Unit does Random, Console {
+  print_line(crypto.hex(crypto.seal(crypto.new_key(), [])))
+}
+test "a digest" { assert(crypto.sha256([]).len() == 32) }
+"#;
+
+// [PRG-36]
+#[test]
+fn a_program_with_cryptography_cannot_become_javascript() {
+    let folder = folder::empty("system_crypto_javascript");
+    folder::write(&folder.join("src/main.ast"), HIDING);
+    for command in ["build", "run", "test"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args([command, "--target", "javascript", folder.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{command}");
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            "error: this program uses cryptography of `std/crypto`, which only the native target \
+             has: use `--target native`\n",
+            "{command}"
+        );
+    }
+    assert_eq!(printed_natively(&folder).trim().len(), 2 * (1 + 12 + 16));
+}

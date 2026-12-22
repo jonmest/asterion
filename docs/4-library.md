@@ -593,6 +593,109 @@ fn print[T: Display](value: local T) -> Unit does Console
 fn print_line[T: Display](value: local T) -> Unit does Console
 ```
 
+## `std/crypto`
+Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program, for formats that others have set.
+
+- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`.
+- `SigningKey`, an opaque type. The secret half of a pair of keys for signatures (Ed25519). Traits: `Debug`.
+- `VerifyingKey`, an opaque type. The half that everyone can have, to check signatures with. Traits: `Eq`, `Debug`.
+
+```ml
+/// A new random key.
+fn new_key() -> Key does Random
+
+/// The key as text, to keep in a file or a variable of the environment.
+fn key_to_text(key: local Key) -> String
+
+/// The key that `key_to_text` made a text of.
+fn key_from_text(text: local String) -> Option[Key]
+
+/// The 32 bytes of the key.
+fn key_to_bytes(key: local Key) -> Array[u8]
+
+/// A key from its 32 bytes, or `None` if it has another length.
+fn key_from_bytes(bytes: local Array[u8]) -> Option[Key]
+
+/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
+/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
+fn derive(key: local Key, purpose: local String) -> Key
+
+/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
+/// the key. The same bytes look different each time. `bound` is not hidden and not in the result,
+/// but `open` needs the same: with the number of a customer there, nobody can put the sealed text of
+/// one customer in the place of another one. A key is good for four thousand million calls.
+fn seal(
+  key: local Key,
+  bytes: local Array[u8],
+  bound: local String = "",
+) -> Array[u8] does Random
+
+/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
+/// changed.
+fn open(
+  key: local Key,
+  sealed: local Array[u8],
+  bound: local String = "",
+) -> Option[Array[u8]]
+
+/// A new random key for signatures.
+fn new_signing_key() -> SigningKey does Random
+
+/// The key as text, to keep in a file or a variable of the environment.
+fn signing_key_to_text(key: local SigningKey) -> String
+
+/// The key that `signing_key_to_text` made a text of.
+fn signing_key_from_text(text: local String) -> Option[SigningKey]
+
+/// The other half, to give to those who check the signatures.
+fn verifying_key(key: local SigningKey) -> VerifyingKey
+
+/// The key as text, to send to others.
+fn verifying_key_to_text(key: local VerifyingKey) -> String
+
+/// The key that `verifying_key_to_text` made a text of.
+fn verifying_key_from_text(text: local String) -> Option[VerifyingKey]
+
+/// The 64 bytes of a signature, which show that who has the key has seen `bytes`.
+fn sign(key: local SigningKey, bytes: local Array[u8]) -> Array[u8]
+
+/// Whether `signature` was made of `bytes` with the other half of `key`.
+fn verify(key: local VerifyingKey, bytes: local Array[u8], signature: local Array[u8]) -> Bool
+
+/// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
+/// `std/crypto/password` is for.
+fn sha256(bytes: local Array[u8]) -> Array[u8]
+
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
+/// webhook. Compare them with `is_same`.
+fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret.
+fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
+
+/// Bytes as hexadecimal digits in small letters, two for each.
+fn hex(bytes: local Array[u8]) -> String
+
+/// The bytes that the hexadecimal digits of `text` stand for, in small or capital letters, or
+/// `None` if it is not that.
+fn from_hex(text: local String) -> Option[Array[u8]]
+
+/// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
+/// missing.
+fn base64(bytes: local Array[u8]) -> String
+
+/// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
+fn base64_url(bytes: local Array[u8]) -> String
+
+/// The bytes that `text` in base64 stands for, or `None` if it is not that. The `=` at the end can
+/// be missing.
+fn from_base64(text: local String) -> Option[Array[u8]]
+
+/// The bytes that text of `base64_url` stands for, or `None` if it is not that.
+fn from_base64_url(text: local String) -> Option[Array[u8]]
+```
+
 ## `std/crypto/digest`
 Digests of bytes with an algorithm that the program chooses, and the same with a secret key (HMAC), at once or in parts.
 
