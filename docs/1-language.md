@@ -850,6 +850,74 @@ A message is done only when the function returned for it. If the program crashes
 
 The servers look like `one.example.com:9093,two.example.com:9093`. The connection uses TLS unless `plaintext://` stands in front, which is for a server on the same machine. `kafka.connect_with` takes a user and a password as well. The runtime library for Kafka is built with `just runtime-kafka`. A test needs no server: `kafka.in_memory` keeps the topics in memory and gives back what was sent. `examples/orders_events` is a web service that writes events, and `examples/orders_billing` reads them.
 
+### gRPC and Protocol Buffers
+Services in all languages call each other with gRPC. A `.proto` file says what one can ask of a service, and `asterion proto` makes a module from each one in the folder `proto` of a package. This is a part of `proto/parcels.proto` of `examples/parcels`:
+
+```proto
+message Parcel {
+  string to = 1;
+  int32 weight = 2;
+}
+
+service Parcels {
+  rpc Send(Parcel) returns (Receipt);
+  rpc Track(TrackRequest) returns (stream Step);
+}
+```
+
+`src/parcels.ast` then has a record for each message and an effect for the service. The caller performs the effect, and `parcels_at` sends it to a server:
+
+```ml
+import parcels with Parcel, Parcels, TrackRequest
+import std/async with Async
+import std/grpc with Grpc, Status
+import std/proto
+
+fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
+  let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })
+  let steps = Parcels.track({ TrackRequest.empty() with id: receipt.id })
+  while let Some(step) = steps.next() { print_line(step.kind.debug()) }
+}
+
+fn main() -> Unit does Grpc, Async, Console, Fail[Status] {
+  with parcels.parcels_at(grpc.target("https://parcels.example.com:443"))
+  send("Lund", 500)
+}
+```
+
+`Parcel.empty()` is a message without anything in it. Filling it with `with` keeps working when the file gets another field. A message in a field, and a field with `optional`, is an `Option`, a `oneof` is an `Option` of a sum type, and an `enum` has the variant `Other(number)` for numbers that a newer program sends.
+
+The service handles the same effect. `carrying` is its handler, and `grpc.serve` runs it around each call:
+
+```ml
+fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Async, E {
+  with scope = async.scope
+  handle body() {
+    Parcels.send(parcel) => resume(try receipt(parcel))
+    Parcels.track(request) => resume(Ok(grpc.stream(scope, fn(out) {
+      for step in Book.steps(request.id) { out.send(step) }
+    })))
+  }
+}
+
+fn receipt(parcel: Parcel) -> Receipt does Book, Fail[Status] {
+  if parcel.weight <= 0 { Fail.raise(grpc.status(InvalidArgument, "it weighs nothing")) }
+  { Receipt.empty() with id: Book.add(parcel) }
+}
+
+fn main() -> Unit does Grpc, Async, Fail[Status] {
+  with in_memory
+  let services = [parcels.parcels_service(carrying)] |> health.added() |> reflection.added()
+  grpc.serve("0.0.0.0:50051", services)
+}
+```
+
+A failure is a `Status` with a code such as `NotFound`, a text, and details for programs: `status.with_detail(message)` adds one, and `status.detail()` finds it. A call fails with `DeadlineExceeded` after 30 seconds, or after the time of `grpc.within(limit) { ... }` around it. The server hears how much time is left, and what it calls itself has no more. When a caller leaves, its code on the server is cancelled.
+
+`health.added` tells whoever starts the server whether it works, and `reflection.added` tells tools such as `grpcurl` what it has. The code of a service reads what the caller sent besides the request with `grpc.header(name)`, which is the effect `Caller`. A test needs no server: it runs the code of the caller under `carrying`. `examples/parcels` has all of this.
+
+Messages are also useful alone. `proto.encode(order)` gives bytes, `proto.decode(bytes)` reads them, and `std/proto/json` has the JSON that other languages expect.
+
 ### Dates and Time Zones
 `std/date` has dates, which are days in a calendar and not moments, and `std/zone` says what the clocks of a place show at a moment, and at which moment they show something:
 

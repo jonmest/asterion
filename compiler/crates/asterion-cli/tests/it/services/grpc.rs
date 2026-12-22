@@ -81,3 +81,11 @@ fn calls_with_tls_have_the_names_of_certificates() {
     // How a server that wants TLS ends another connection depends on what came first.
     assert!(without_tls.ends_with("(UNAVAILABLE)"), "{without_tls}");
 }
+
+// [PRG-75]
+#[test]
+fn the_example_has_what_its_proto_file_says() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
+    let (output, _) = proto::asterion(&["proto", "--check"], &examples.join("parcels"));
+    assert_eq!(output, "the modules are what the `.proto` files say\n");
+}
