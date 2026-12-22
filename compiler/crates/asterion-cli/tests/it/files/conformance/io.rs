@@ -29,7 +29,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   Files.write(out, [104, 105])
   print_line((try Files.read(out, 1)).debug())
   Files.close(out)
-  Files.rename("data/b.txt", "data/c.txt")
+  Files.move("data/b.txt", "data/c.txt")
   print_line(files.read_text("data/c.txt"))
 }
 "#;
@@ -106,9 +106,7 @@ fn main() -> Unit does StandardError, Clock, Async {
 #[test]
 fn files_are_opened_read_written_and_removed() {
     let printed = same::printed_natively("native_files", FILES);
-    assert!(
-        printed.ends_with("Err(FileError { path: \"data/b.txt\", problem: NotAllowed })\nhi\n")
-    );
+    assert!(printed.ends_with("Err(FileError { path: \"data/b.txt\", problem: WrongMode })\nhi\n"));
 }
 
 // [PRG-17]

@@ -3,18 +3,20 @@
 
 use std::fs::{self, DirBuilder, FileType, Permissions};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::path::Path;
 use std::{env, io};
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::{text, values};
 
-use super::paths::{call, with_path};
+use super::moving;
+use super::paths::{call, name_of, with_path};
 use super::problems::{self, FileProblem};
 use crate::machine::random;
 use crate::results;
 
 /// The bits of the permissions that a program reads and changes.
-const PERMISSIONS: u32 = 0o777;
+pub(super) const PERMISSIONS: u32 = 0o777;
 
 /// `FileSystem.entries(path)`: what is directly in a folder, in the order of `Ord` for `String`.
 #[must_use]
@@ -32,8 +34,7 @@ pub fn entries(path: u64) -> Pair {
         for entry in folder {
             let entry = entry.map_err(|error| problem(&error))?;
             let kind = entry.file_type().map_err(|error| problem(&error))?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            found.push((name, kind_of(kind)));
+            found.push((name_of(entry.file_name())?, kind_of(kind)));
         }
         found.sort();
         let before = if path.ends_with('/') { "" } else { "/" };
@@ -105,4 +106,19 @@ pub fn create_temporary_folder() -> Pair {
             .map_err(|error| problems::of(&error, call("mkdir", path)))
     };
     with_path(&path, work, |path| results::ok_object(text::new(&path)))
+}
+
+/// `FileSystem.remove_all(path)`: works with the names that the system has, also those that are not
+/// UTF-8.
+#[must_use]
+pub fn remove_all(path: u64) -> Pair {
+    let work = |path: &str| {
+        let removed = moving::remove(Path::new(path));
+        let removed = removed.map_err(|error| problems::of(&error, call("rm", path)));
+        if removed == Err(FileProblem::NotFound) {
+            return Ok(());
+        }
+        removed
+    };
+    with_path(&text::string(path), work, |()| results::ok_number(0))
 }

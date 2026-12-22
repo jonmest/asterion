@@ -116,19 +116,13 @@ fn load_file(path: String) -> StoredFile does Files, Fail[FileError] {
 }
 
 fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileError] {
-  let path = "${folder}/notes.json"
-  let temp = "${path}.tmp"
-  let text = json.encode_text(stored)
-  // `std/files` has no `write_text(path, text)` like `read_text(path)`, so the path has to be
-  // opened with `files.opened` first.
-  files.opened(temp, Write, fn(file) file.write_text(text))
-  Files.rename(temp, path)
+  files.save_text("${folder}/notes.json", json.encode_text(stored))
 }
 
 /// Runs `body` with notes that are loaded from and saved to `folder/notes.json`.
 ///
 /// A change waits under a lock while another one is writing, so two requests at the same time do
-/// not lose a note. The file itself is replaced only by renaming a complete new file over it.
+/// not lose a note. The file itself is replaced as a whole.
 ///
 /// When `main` names `Files` and `Async`, file operations wait, so two requests can interleave.
 pub fn file_notes[T, E](

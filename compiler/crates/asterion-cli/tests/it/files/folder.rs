@@ -58,3 +58,8 @@ pub(crate) fn permissions(path: &Path) -> u32 {
 pub(crate) fn is_empty(path: &Path) -> bool {
     fs::read_dir(path).unwrap().next().is_none()
 }
+
+/// Changes who may read, write, and run a file, or open a folder.
+pub(crate) fn set_permissions(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}

@@ -91,13 +91,13 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | The same numbers again, from a start value, in a test | `seeded` of `std/random` | `PRG-15` | done | |
 | `Files` | Open, read, write, and close a file | `open`, `read`, `read_line`, `write`, `seek`, `close` | `PRG-13` | done | |
 | | Read and write a whole text | `read_text`, `write_text` of `std/files` | `PRG-13` | done | |
-| | Read a whole file, and replace one so that a crash leaves the old or the new file | `read_bytes`, `save_text`, `save_bytes` of `std/files` | `PRG-13` | done | Two tasks that save the same path at the same time write the same new file |
+| | Read a whole file, and replace one so that a crash leaves the old or the new file | `keep(file)`, and `read_bytes`, `save`, `save_text`, `save_bytes` of `std/files` | `PRG-13` | done | |
 | | Size and date of a file | `info(path)` | `PRG-13` | done | |
-| | List, create, rename, and delete files and folders | `list`, `create_folder`, `rename`, `remove` | `PRG-13` | done | |
+| | List, create, move, and delete files and folders | `list`, `create_folder`, `move`, `remove` | `PRG-13` | done | |
 | | A type for paths | | | open | Paths are text, which `std/path` changes (`PRG-53`) |
 | | Copy a file, and write at the end of one | `copy`, `append_text` of `std/files` | `PRG-53` | done | |
 | | Notice changes to files | | | open | `Async` |
-| `FileSystem` | What is in a folder without following links, permissions, and temporary folders | `entries`, `permissions`, `set_permissions`, `create_temporary_folder`, and `walk`, `remove_all`, `with_temporary_folder`, `with_temporary_file` of `std/files` | `PRG-53` | done | Native programs only |
+| `FileSystem` | What is in a folder without following links, permissions, and temporary folders | `entries`, `permissions`, `set_permissions`, `create_temporary_folder`, `remove_all`, and `walk`, `with_temporary_folder`, `with_temporary_file` of `std/files` | `PRG-53` | done | Native programs only |
 | `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Native programs only |
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |

@@ -125,12 +125,15 @@ fn path_of(key: String) -> String {
       "." => "%2E"
       ".." => "%2E."
       ".objects" => "%2Eobjects"
-      name if name.ends_with(".tmp") => "${name}%"
+      name if is_unfinished(name) => "%2E${name.skip(1)}"
       name => name
     }
   })
   segments.join("/")
 }
+
+/// Whether a file with this name is one that `files.save` still writes.
+fn is_unfinished(name: String) -> Bool { name.starts_with(".asterion-") }
 
 /// The key of a path that `path_of` made, or that somebody else gave a file.
 fn key_of(path: String) -> String {
@@ -304,7 +307,7 @@ fn walk(path: String, inside: String) -> Array[Item] does Disk, Fail[FileError],
   let names: Result[Array[String], FileError] = try Files.list(folder)
   for name in names.unwrap_or([]) {
     let place = if inside.is_empty() { name } else { "${inside}/${name}" }
-    if place != ".objects" && !name.ends_with(".tmp") {
+    if place != ".objects" && !is_unfinished(name) {
       if Files.info("${path}/${place}").is_folder {
         found = [walk(path, place), ..found]
       } else {
@@ -337,8 +340,9 @@ fn finish(
   let missing = ObjectError.Invalid("a part of the object `${key}` was not written")
   if parts.is_empty() { Fail.raise(missing) }
   failing(key, fn() {
-    let new = "${folder}/whole"
-    files.opened(new, Write, fn(file) {
+    let file = file_of(path, key)
+    Files.create_folder(folder_of(file))
+    files.save(file, fn(file) {
       for wanted in parts {
         let bytes: Result[Array[u8], FileError] = try files.read_bytes("${folder}/${wanted.number}")
         let bytes = bytes.ok().or_fail(missing)
@@ -346,9 +350,6 @@ fn finish(
         Files.write(file, bytes)
       }
     })
-    let file = file_of(path, key)
-    Files.create_folder(folder_of(file))
-    Files.rename(new, file)
     note_about(path, key, about, None, upload.id)
     remove_parts(folder)
   })

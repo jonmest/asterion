@@ -129,8 +129,8 @@ fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {
     Err(file) => print_line((try Files.info(file)).is_err().debug())
   }
 
-  files.remove_all(\"tree\")
-  files.remove_all(\"tree\")
+  FileSystem.remove_all(\"tree\")
+  FileSystem.remove_all(\"tree\")
   print_line(Files.list(\".\").debug())
   print_line(files.read_text(\"outside/kept.txt\"))
 }

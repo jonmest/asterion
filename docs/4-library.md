@@ -2804,6 +2804,9 @@ pub type Mode =
   | Append
   /// Creates the file, and fails with `Exists` if it is there.
   | CreateNew
+  /// Writes a new file, which takes the place of the one at the path with `Files.keep`. Until then
+  /// the path is as before. `save` does both.
+  | Replace
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -2827,8 +2830,10 @@ pub type FileError = { path: String, problem: FileProblem }
 pub type FileProblem =
   /// There is no file or folder at the path.
   | NotFound
-  /// The program may not use the path in this way.
+  /// The system does not give the program permission for this.
   | NotAllowed
+  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
+  | WrongMode
   /// The path is a folder, where a file was needed.
   | IsFolder
   /// Something is already at the path.
@@ -2855,16 +2860,22 @@ pub effect Files {
   fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+  /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
+  /// whole old file or the whole new one. It gets the permissions of the old one. A link stays, and
+  /// the file that it leads to is replaced.
+  fn keep(file: local File) -> Unit does Fail[FileError]
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close(file: File) -> Unit
   /// Describes a file or folder.
   fn info(path: String) -> Info does Fail[FileError]
-  /// The names in a folder, without the path, in the order of `Ord` for `String`.
+  /// The names in a folder, without the path, in the order of `Ord` for `String`. Fails if a name is
+  /// not UTF-8.
   fn list(path: String) -> Array[String] does Fail[FileError]
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
   fn create_folder(path: String) -> Unit does Fail[FileError]
-  /// Gives a file or folder a new path, and replaces a file that has this path.
-  fn rename(from: String, to: String) -> Unit does Fail[FileError]
+  /// Gives a file or folder a new path, also on another disk, and replaces a file that has this path.
+  /// It keeps its permissions and its date.
+  fn move(from: String, to: String) -> Unit does Fail[FileError]
   /// Deletes a file, or a folder that is empty.
   fn remove(path: String) -> Unit does Fail[FileError]
 }
@@ -2886,8 +2897,7 @@ pub type Kind =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// What programs that look after files and folders need besides `Files`. It is an effect of its own,
-/// so that a handler of `Files` in a test needs no clauses for it.
+/// What programs that look after files and folders need besides `Files`.
 pub effect FileSystem {
   /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
   /// the folder before its name.
@@ -2901,6 +2911,9 @@ pub effect FileSystem {
   /// Makes an empty folder that only the user can open, in the folder of the system for temporary
   /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
   fn create_temporary_folder() -> String does Fail[FileError]
+  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+  /// stays. Does nothing if there is nothing at the path.
+  fn remove_all(path: String) -> Unit does Fail[FileError]
 }
 ```
 
@@ -2927,33 +2940,32 @@ fn read_text(path: String) -> String does Files, Fail[FileError]
 /// Writes text to a file as UTF-8.
 fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with text in UTF-8, or creates it. A crash or a failure leaves
-/// the whole old file or the whole new one: see `save_bytes`.
+/// Replaces the whole file at `path` with text in UTF-8, or creates it. See `save`.
 fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with bytes, or creates it. The bytes are written to a new file
-/// whose path ends in `.tmp`, which is then renamed to `path`, so that a crash or a failure leaves
-/// the whole old file or the whole new one. If writing or renaming fails, the new file is removed;
-/// a failed renaming names `path`.
-/// Two tasks should not save to the same path at the same time, because both write the same new
-/// file.
+/// Replaces the whole file at `path` with bytes, or creates it. See `save`.
 fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
+
+/// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
+/// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
+/// the new one. The new file has the permissions of the old one.
+fn save[T, E](
+  path: String,
+  body: fn(local File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
 
 /// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
 fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Copies the content of the file at `from` to `to`, and replaces a file there. As with
-/// `save_bytes`, a crash or a failure leaves the whole old file or the whole new one, and copying a
-/// file to itself changes nothing. The copy is a new file, which only its user can read.
+/// Copies the content of the file at `from` to `to`, and replaces a file there, whose permissions
+/// stay. As with `save`, a crash or a failure leaves the whole old file or the whole new one, and
+/// copying a file to itself changes nothing.
 fn copy(from: String, to: String) -> Unit does Files, Fail[FileError]
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
-/// Links are in it and are not followed, so a circle of links is no problem.
+/// Links are in it and are not followed, so a circle of links is no problem. Fails if one of the
+/// folders cannot be read.
 fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError]
-
-/// Removes a file, or a folder with everything in it. A link is removed, and what it points to
-/// stays. Does nothing if there is nothing at `path`.
-fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError]
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
 /// folder with everything in it however `body` ends.
