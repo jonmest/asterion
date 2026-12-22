@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod counts;
 #[cfg(test)]
+mod dynamo;
+#[cfg(test)]
 mod explain;
 #[cfg(test)]
 #[expect(clippy::disallowed_methods, reason = "these tests need source files")]
