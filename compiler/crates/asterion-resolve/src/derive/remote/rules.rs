@@ -62,9 +62,7 @@ enum Problem {
     TypeParameters(ast::GenericParams),
     Local(ast::Type),
     Function(ast::Type),
-    /// Failures of more than one type.
-    Failures(ast::Row),
-    /// Effects other than `Fail`, which `[EFF-44]` reports.
+    /// Effects other than one `Fail`, which `[EFF-44]` reports.
     OtherEffects,
     Reserved,
     /// A parameter called `type`.
@@ -203,7 +201,6 @@ fn problem(function: &ast::Fn, name: &SyntaxToken, parameters: &[Parameter]) -> 
     if let Some(row) = function.effects() {
         match failures(&row) {
             Failures::Nothing | Failures::One => {}
-            Failures::Several => return Some(Problem::Failures(row)),
             Failures::Others => return Some(Problem::OtherEffects),
         }
     }
@@ -222,9 +219,7 @@ enum Failures {
     Nothing,
     /// `Fail[X]`
     One,
-    /// `Fail[X]` more than once.
-    Several,
-    /// Another effect, or `Fail` without one type.
+    /// Another effect, a second `Fail`, or `Fail` without one type.
     Others,
 }
 
@@ -238,11 +233,15 @@ fn failures(row: &ast::Row) -> Failures {
         let arguments = effect.arguments().into_iter().flat_map(|list| list.types());
         is_fail && arguments.count() == 1
     };
-    match &effects[..] {
-        [] => Failures::Nothing,
-        [only] if is_failure(only) => Failures::One,
-        all if all.iter().all(is_failure) => Failures::Several,
-        _ => Failures::Others,
+    let Some((first, others)) = effects.split_first() else {
+        return Failures::Nothing;
+    };
+    // The same effect twice is one effect (EFF-07).
+    let is_first = |effect: &ast::EffectRef| effect.syntax().text() == first.syntax().text();
+    if is_failure(first) && others.iter().all(is_first) {
+        Failures::One
+    } else {
+        Failures::Others
     }
 }
 
@@ -422,12 +421,6 @@ impl Lowering<'_> {
                 ty.syntax().clone().into(),
                 "a function cannot be sent to another program; send the data that it would work \
                  on, and let the service run the code"
-                    .to_owned(),
-            ),
-            Problem::Failures(row) => (
-                row.syntax().clone().into(),
-                "an operation that another program calls fails with one type at most, which \
-                 its answer names; put the failures into one type"
                     .to_owned(),
             ),
             // `[EFF-44]` reports it.

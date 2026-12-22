@@ -1,6 +1,3 @@
-import std/async with Async
-import std/foreign with IO
-import std/http with Http
 import ui/components with View, button, state
 import ui/page
 import ui/routes with Routes, route
@@ -24,7 +21,7 @@ fn names_page() -> Unit does View {
 
 fn app() -> Routes { routes.routes([route("/", names_page)]) }
 
-fn main() -> Unit does IO, Http, Async { screen.run(app()) }
+fn main() { screen.run(app()) }
 
 test "the button is there while there are fewer than three names" {
   visit.without_calls {

@@ -1,0 +1,21 @@
+//! file: units
+pub type Meters = { value: i32 }
+pub type Seconds = { value: i32 }
+pub effect Screen { fn show(text: String) -> Unit }
+pub effect Printer { fn feed() -> Unit }
+pub fn parse(_text: String) -> Seconds { Seconds { value: 1 } }
+pub fn parse_meters(_text: String) -> Option[Meters] { None }
+pub fn version() -> i32 { 1 }
+pub fn draw(text: String) -> Unit does Screen { Screen.show(text) }
+//! file: main
+import units with Meters, Seconds, Screen, Printer
+fn fine() -> Seconds does Screen {
+  Screen.draw("a")
+  let _ = Meters.parse_meters("1")
+  Seconds.parse("1")
+}
+fn a() -> Seconds { Meters.parse("1") }
+fn b() -> i32 { Meters.version() }
+fn c() -> Unit does Screen, Printer { Printer.draw("a") }
+fn d() -> i32 { Screen.version() }
+fn e() -> Array[Seconds] { ["1"].map(Meters.parse) }

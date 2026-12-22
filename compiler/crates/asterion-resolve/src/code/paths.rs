@@ -325,7 +325,10 @@ impl BodyLowering<'_> {
         let base = &mut self.base;
         let found = base.item_of_module(effect.file, function, &missing, operations);
         match found.map(module_scope::definition) {
-            Ok(Definition::Function(item)) => Expr::Function(item),
+            Ok(Definition::Function(function)) => Expr::FunctionOf {
+                of: FunctionOwner::Effect { effect, function },
+                name,
+            },
             Ok(_) => {
                 let node = self.base.node(function.clone());
                 let message = format!("`{}` is not a function", function.text());

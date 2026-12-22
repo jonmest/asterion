@@ -49,6 +49,10 @@ pub struct Checked {
     pub row: Option<TyId>,
     /// The entries of `functions` in the order of the code.
     pub uses: Vec<Use>,
+    /// The calls of `echo` at the end of a block that has no value (PRG-77).
+    pub dropped: Vec<ExprId>,
+    /// Where the code uses `echo` and `todo`, which no program that is built has (PRG-77).
+    pub unfinished: Vec<Unfinished>,
     /// The top-level values that are used, in the order of the code.
     pub constants: Vec<ConstantUse>,
     /// The calls of `assert` and `panic` from the prelude whose message says where they are, by
@@ -66,6 +70,15 @@ pub struct Failure {
     pub effect: TyId,
     /// The function that writes the failure as text.
     pub text: Use,
+}
+
+/// A use of `echo` or `todo` of the prelude (PRG-77).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unfinished {
+    /// Its name.
+    pub name: Symbol,
+    /// Its place.
+    pub node: NodeId,
 }
 
 /// What a call of `assert` or `panic` from the prelude calls in its place, so that the message of

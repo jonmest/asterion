@@ -200,7 +200,8 @@ fn audit_lists_what_each_dependency_can_do() {
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "numbers  uses Clock, Console\n\
+        "the program uses IO\n\
+         numbers  uses Clock, Console\n\
          plain    uses no system effects\n\
          ui       uses IO, and has `extern` declarations\n         \
          `main` reaches `ui.draw` through `ui.show`\n"

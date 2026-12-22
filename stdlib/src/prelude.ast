@@ -113,6 +113,7 @@ pub trait NoFail {}
 
 extern "intrinsic" {
   fn stop(message: local String) -> Never does ()
+  fn write_note(text: local String) -> Unit does ()
   fn quote(text: local String) -> String does ()
   fn quote_character(character: Char) -> String does ()
   fn byte_length(text: local String) -> usize does ()
@@ -133,6 +134,26 @@ pub fn panic(message: local String) -> Never { stop(message) }
 pub(pkg) fn panic_at(place: local String, message: local String) -> Never {
   if byte_length(place) == 0 { stop(message) } else { stop("${message}\n  ${place}") }
 }
+
+/// Writes a value to the standard error and gives it back, to find a mistake: the place and the code
+/// of the call, and the `Debug` text of the value. It works in every function and test, and is no
+/// effect. Every use gets a warning, and `asterion build` and `asterion publish` refuse it.
+pub fn echo[T: Debug](value: T) -> T {
+  write_note(value.debug())
+  value
+}
+
+/// The same with the place and the code of the value before it.
+fn echo_at[T: Debug](place: local String, value: T) -> T {
+  write_note("${place} = ${value.debug()}")
+  value
+}
+
+/// Stands for code that still has to be written, whatever its type is, and stops the program when
+/// it runs. Every use gets a warning, and `asterion build` and `asterion publish` refuse it.
+pub fn todo() -> Never { stop("this still has to be written") }
+
+fn todo_at(place: local String) -> Never { panic_at(place, "this still has to be written") }
 
 // The compiler calls `assertion_failed` or `comparison_failed` when the condition of `assert` is
 // false (MOD-23).

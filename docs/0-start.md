@@ -49,6 +49,7 @@ ok main: the greeting names who it greets
 | Numbers of two types in one sum | They are converted first: `count.to_f64()`, or `count.try_to_i32()`, which is an `Option` if not every number fits |
 | `async`, `await` | Nothing: a call waits for its result |
 | `export` | `pub` |
+| `console.log(x)` or `print(x)` in the middle of code, to find a mistake | `echo(x)`: it shows the place, the code, and the value, and gives the value back |
 | `# comment` | `// comment`, and `/// ...` above what it describes |
 
 If you write the words of the other language, the compiler says what to write. [The language](1-language.md) explains each part, and [the library](4-library.md) lists every type and function.
@@ -102,7 +103,7 @@ fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does Console, E {
   }
 }
 
-fn main() -> Unit does Console, Fail[Mistake] {
+fn main() {
   let each = asking { share() }
   print_line("Each one pays ${each}.")
 }
@@ -140,7 +141,8 @@ The part to look at is the first line of each function:
 - `share() -> Decimal does Ask, Fail[Mistake]` gives an amount, asks questions, and can fail with a `Mistake`. It can do nothing else: no files, no network, no clock. If you call `print_line` in it, the compiler asks you to add `Console` to its type.
 - `effect Ask` says what can be asked for, and not how. Who calls `share` decides that with a **handler**: `handle code { ... }` has a clause for each operation, and `resume(x)` goes on where the operation was called, with `x` as its result.
 - `asking` is the handler of the real program, which uses the terminal. `answered` is the one of the tests, which knows the answers already. `share` is the same code in both, so the test needs no terminal and no mocks.
-- `Ask` is gone from the type of `main`, because `asking` handled it. What is left is what the program can do to the world: `Console`. A failure that leaves `main` is written to the error output, and the program ends with exit code 1. That is also how a command says that something is wrong; there is no `exit`.
+- `main` is the one function that need not say what it does, because nobody calls it. `asterion build bill` says it instead: `the program uses Console`. `Ask` is not in that list, because `asking` handled it. You can also write it down, as in `fn main() -> Unit does Console, Fail[Mistake]`, and then anything else is an error.
+- A failure that leaves `main` is written to the error output, and the program ends with exit code 1. That is also how a command says that something is wrong; there is no `exit`.
 
 `asterion test bill` runs both tests. A test can handle the effects of the system, such as `Console`, in the same way.
 
@@ -220,9 +222,6 @@ foreign = ["ui"]
 /// The page: the names in the guest book, and a field for one more.
 
 import guests_api with Guests
-import std/async with Async
-import std/foreign with IO
-import std/http with Http
 import ui/components with View, ask, button, field, state
 import ui/data with load
 import ui/intent
@@ -258,7 +257,7 @@ fn guest_book() -> Unit does View {
 
 pub fn app() -> Routes { routes.routes([route("/", guest_book)]) }
 
-fn main() -> Unit does IO, Http, Async { screen.run(app()) }
+fn main() { screen.run(app()) }
 ```
 
 It also needs a file `guests_page/index.html`. Copy [the one of the example](../examples/guest_book/guests_page/index.html), or start `asterion dev` without it, and it shows you one.
@@ -270,10 +269,8 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 /// The service: keeps the names while it runs, and sends the files of the page.
 
 import guests_api with Guests
-import std/async with Async
-import std/env with Env, EnvError
-import std/files with Files
-import std/http with HttpError, HttpParts, HttpServer
+import std/env with Env
+import std/http
 import std/http/route
 import std/remote
 
@@ -290,7 +287,7 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   }
 }
 
-fn main() -> Unit does Env, Files, HttpServer, HttpParts, Async, Fail[EnvError], Fail[HttpError] {
+fn main() {
   let folder = Env.var("GUESTS_FILES")
   with in_memory
   http.serve(Env.var("GUESTS_ADDRESS"), [

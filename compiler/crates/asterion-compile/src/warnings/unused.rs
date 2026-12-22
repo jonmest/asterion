@@ -63,6 +63,13 @@ fn used_as_values(declarations: &[Resolved<'_>]) -> UnorderedSet<ItemId> {
             if let Expr::Function(item) = expr.content {
                 values.insert(item);
             }
+            if let Expr::FunctionOf {
+                of: FunctionOwner::Effect { function, .. },
+                ..
+            } = expr.content
+            {
+                values.insert(function);
+            }
             // `Point.shifted` is the function `shifted` of the module of `Point`.
             if let Expr::FunctionOf {
                 of: FunctionOwner::Declared(owner),

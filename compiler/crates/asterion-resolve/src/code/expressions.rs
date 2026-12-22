@@ -12,7 +12,6 @@ use crate::code::tree::{
     Argument, BinaryOperator, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue,
     Local, Mutability, Statement, UnaryOperator,
 };
-use crate::types::Row;
 
 const BINARY: &[(SyntaxKind, BinaryOperator)] = &[
     (SyntaxKind::PipePipe, BinaryOperator::Or),
@@ -308,12 +307,7 @@ impl BodyLowering<'_> {
         let params: Vec<_> = params.collect();
         let closure = self.inside(Surrounding::Closure, |this| {
             let parameters = this.closure_parameters(&params, node);
-            let effects = match (closure.effects(), closure.return_type()) {
-                (Some(row), _) => Some(this.base.row(&row)),
-                // `-> T` without effects means that there are none.
-                (None, Some(_)) => Some(Row::default()),
-                (None, None) => None,
-            };
+            let effects = closure.effects().map(|row| this.base.row(&row));
             Closure {
                 parameters,
                 result: closure.return_type().map(|ty| this.base.ty(&ty)),

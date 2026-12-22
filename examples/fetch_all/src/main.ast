@@ -36,7 +36,7 @@ pub fn load_five() -> String does (Pages, Async) {
   })
 }
 
-fn main() -> Unit does Console, Async, Fail[String] {
+fn main() {
   let pages = pretend_pages {
     async.timeout(Duration.millis(500)) { load_five() }
   }

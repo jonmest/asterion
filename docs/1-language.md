@@ -87,6 +87,16 @@ let ready = size > 0 && !(size == 5 || size == 7)
 
 Words that can begin code anywhere, such as `let` and `match`, are never names. Words that mean something only at certain places, such as `type`, `test`, and `handle`, are fine as the names of variables, fields, and parameters: `event.type`.
 
+A parameter can have a default value after `=`. A call leaves it out, or gives it by its name, so a call says only what is special about it:
+
+```ml
+fn label(text: String, size: i32 = 12, notes: Array[String] = []) -> String {
+  "${text} (${size}) ${notes.len()}"
+}
+
+let small = label("Tea", size: 8)   // "Tea (8) 0"
+```
+
 A pattern can also stand after `let`. If it may not fit, `else` says what happens then. The block after `else` has to leave: with `return`, `break`, `continue`, a failure, or `panic`. So the names hold in all of the code below, which does not move to the right as it would inside of a `match`:
 
 ```ml
@@ -108,6 +118,8 @@ let a = discount(order)
 let b = order.discount()     // works for functions in the module that defines Order
 let c = order |> discount()  // works for every function
 ```
+
+A function that makes a value has none to stand after, so it is called after its type, as in `Duration.seconds(5)`. A function that reaches the outside is called after what it reaches, as in `Files.read_text(path)`. Both only need the type or the effect in the import, as in `import std/files with Files`. The name before the dot says what the call is about: `Time.seconds(5)` is an error, because no `Time` goes in or comes out.
 
 `x |> f(a)` means `f(x, a)`: what is on the left becomes the first argument, and `_` puts it somewhere else. So several steps read from left to right, without brackets inside of brackets:
 
@@ -166,6 +178,8 @@ test "a discount never makes a price larger" {
 
 If the function fails for one, `forall` looks for a simpler one that fails as well, so the message shows `1` and not `48213`. The inputs are the same every time, until `asterion test --seed 7` asks for others. A record or a sum type gets `deriving (Arbitrary)` to be an input, and an `opaque` type writes `impl Arbitrary`, so that only values that its module allows are made.
 
+If a clause comes to its end without `resume`, the rest of the code in the `handle` is left out, and the value of the clause is the value of the `handle`. Such a clause that ends with `()` gets a warning, because it looks as if it forgot `resume`. To stop on purpose, give a value that says so, such as `false`.
+
 `resume(x)` means: go back to where `Store.load` was called, and continue there with `x`. A handler can do this only once for each call, because continuing the same code twice would also run its cleanup twice.
 
 The real program uses a different handler, one that talks to a database. `apply_discount` stays the same. This is why Asterion needs no mocks and no dependency injection.
@@ -183,10 +197,10 @@ fn checkout(id: i32) -> i32 does App {
 
 `does App` means exactly `does Store, Log`. The name has no operations of its own, and a handler still handles `Store` and `Log`.
 
-A program starts at `main` in `src/main.ast`. What it does outside of the program, such as writing text, are **system effects**, and `main` names them like any other effect. `Console` writes and reads text:
+A program starts at `main` in `src/main.ast`. What it does outside of the program, such as writing text, are **system effects**. `Console` writes and reads text:
 
 ```ml
-fn main() -> Unit does Console {
+fn main() {
   let best = 11
   print_line("Hello!")
   print_line(best)                // 11
@@ -196,6 +210,22 @@ fn main() -> Unit does Console {
 ```
 
 `print_line` writes the text of a value for people, which its type gives with `Display`, and a line end. `print` writes it without one. Numbers, `Bool`, `Char`, and text have `Display`. Arrays, lists, and `Option` only have `Debug`, text for developers that looks like the code, so they are written with `.debug()`. `Console`, `print`, and `print_line` need no import. The other system effects do, such as `import std/clock with Clock`, so the top of a file says what more it reaches. A test handles `Console` like any other effect, and `Console.print_line(text)` is the operation that `print_line` calls.
+
+`main` is the only function that can leave out what it does, because nothing calls it: the compiler finds it in the code. `asterion build` and `asterion audit` print it, as in `the program uses Console`, and an editor shows it after `main()`. You can also write it, as in `fn main() -> Unit does Console`. The compiler then refuses everything else, which is good for a program that must never open a connection. An effect of your own needs a handler before it reaches `main` in both cases.
+
+To look at a value while you find a mistake, put `echo` around it. It shows the place, the code, and the value on the error output, and gives the value back:
+
+```ml
+fn average(prices: Array[i32]) -> i32 {
+  echo(prices.fold(0, fn(sum, price) sum + price)) / 3
+}
+```
+
+```text
+src/main.ast:2: prices.fold(0, fn(sum, price) sum + price) = 36
+```
+
+`echo` is no effect, so it works in every function without a change of its type. `todo()` stands for code that you still have to write, whatever its type is, and stops the program there. Both get a warning, and `asterion build` and `asterion publish` refuse them.
 
 ## 4. Failure
 Failure is an effect too. It is called `Fail`:
@@ -218,6 +248,8 @@ match try check(order) {
 }
 ```
 
+An operation of an effect can name one `Fail`, and no more: whoever handles it answers with a single `Result`. What can go wrong in several ways is one type with several variants.
+
 Without `try`, the failure goes on to whoever called your function. Its type then has to say so, with `Fail[Problem]`. So you can see in the type that a function can fail, but not at each call inside it.
 
 A `Result` is an ordinary value, so you can also store it or put it in a list. `?` turns it back into a `Fail`:
@@ -233,10 +265,10 @@ let file = open(path)
 defer file.close()
 ```
 
-A failure can also leave `main`, if `main` names it, as in `fn main() -> Unit does Console, Fail[Problem]`. Its text, its `Display`, is then written to the error output, and the program ends with exit code 1. This is how a command says that something went wrong; there is no function that ends the program:
+A failure can also leave `main`, if its type has a text, its `Display`. The text is then written to the error output, and the program ends with exit code 1. This is how a command says that something went wrong; there is no function that ends the program:
 
 ```ml
-fn main() -> Unit does Console, Env, Fail[String] {
+fn main() {
   let path = Env.args().first().or_fail("name a file, as in `asterion run report sales.csv`")
   print_line("reading ${path}")
 }
@@ -326,7 +358,7 @@ An index or a slice that comes from outside can be outside the array: `get`, `ch
 
 Assigning a new array to the same `mut` variable, as in `items = items.push(x)` or `items[i] = x`, is fast in a loop: while only that variable can reach the array, it is changed **in place** instead of copied. The same holds for an array in a field of a record in a `mut` variable, such as `state.items = state.items.push(x)`, and for an array that a handler collects into. It copies when the old array can still be seen, such as after `let copy = items`, after passing it to a function that keeps it or returning it, or when it is put in a variant or another array. A change also copies when the code that computes it can change the variable: in a handler, an operation, `resume`, or a call with effects; in a closure, any call. The first change after the array comes from elsewhere makes one copy.
 
-`fn(n) n * 2` is a closure: a function without a name. When the last argument is a closure without parameters, its block can follow the call instead. `f(a) { ... }` means `f(a, fn() { ... })`, and without other arguments the parentheses go away. The block is still a closure: its last line is its value, and `return` cannot leave it.
+`fn(n) n * 2` is a closure: a function without a name. When the last argument is a closure without parameters, its block can follow the call instead. `f(a) { ... }` means `f(a, fn() { ... })`, and without other arguments the parentheses go away. The block is still a closure: its last line is its value, and `return` cannot leave it. What a closure does counts for the function that runs it, so a closure never says its effects, also not when it says its result, as in `fn(id: i32) -> Order { Store.load(id) }`.
 
 ```ml
 let missing: Option[i32] = None
@@ -337,7 +369,7 @@ missing.unwrap_or_else { 6 * 7 }   // the same
 Functions that each take a block, such as handlers, nest one inside the other, and the code drifts to the right. `with` at the start of a statement passes the rest of the block to a call instead, as the block after it: `with f(a)` followed by more lines means `f(a) { more lines }`. Names before `=` are the parameters of that block, so `with scope = async.scope` means `async.scope(fn(scope) { ... })`. It is only a way of writing: the two forms mean the same, and the rest still cannot `return` from the function around it. A `with` needs lines after it in its block. This is `main` of `examples/notes_api`:
 
 ```ml
-fn main() -> Unit does Http, Async, Console, Files {
+fn main() {
   with storage.file_notes(folder)
   with routes.counting_requests
   with scope = async.scope
@@ -499,7 +531,7 @@ Waiting is an effect too, called `Async`. A function that waits says so in its t
 import std/async with Async
 import std/clock with Duration
 
-fn main() -> Unit does Async {
+fn main() {
   Async.sleep(Duration.millis(500))
 }
 ```
@@ -507,9 +539,9 @@ fn main() -> Unit does Async {
 `Duration` is shown as text, such as `250ms`, `1.5s`, `1m 30s`, `2h 5m`, or `3d 4h`. A `Time` is shown in UTC as ISO 8601 with milliseconds, and `Time.parse` reads that text:
 
 ```ml
-import std/clock with Duration, Time, TimeError
+import std/clock with Duration, Time
 
-fn main() -> Unit does Console, Fail[TimeError] {
+fn main() {
   let at = Time.parse("2026-12-18T19:31:52.004Z")
   print_line("${Duration.millis(90000)} ${at}")
 }
@@ -613,7 +645,7 @@ Tasks can also share something outside the program, such as a file. Other tasks 
 import std/async with Async
 import std/clock with Duration
 
-fn main() -> Unit does Async, Console {
+fn main() {
   let lock = async.lock()
   async.scope(fn(s) {
     s.start {
@@ -819,7 +851,7 @@ fn visits() -> Array[Route[Visits]] {
   [route.get("/", fn(_) http.response(200, "visit ${Visits.next()}"))]
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
+fn main() {
   let mut visits = 0
   handle http.serve("127.0.0.1:8080", visits()) {
     Visits.next() => {
@@ -888,7 +920,7 @@ fn echo(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
 A server can also speak TLS itself, for `https` URLs, with the effect `HttpSetup`, which listens with settings. It needs two PEM files: the certificate of the server, with those that lead from it to a root, and its private key. `http.serve_with` reads them before it listens, and fails with `NoAnswer` if one cannot be read or the key does not belong to the certificate. It looks at the files again while it runs, so a new certificate needs no restart. Each client chooses HTTP/2 or HTTP/1.1, and the routes are the same as for `serve`:
 
 ```ml
-fn main() -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError] {
+fn main() {
   let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
   let hello = route.get("/", fn(_) http.response(200, "hello over TLS"))
   http.serve_with("127.0.0.1:8443", http.settings().with_keys(keys), [hello])
@@ -898,7 +930,7 @@ fn main() -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError] {
 A server can also ask its clients for certificates, so that it knows which program calls it. The setting `clients` of `Tls` is `Required` or `Optional`, with the PEM file of the root that the certificates must lead to, and `http.client_name(request)` gives the name in the certificate:
 
 ```ml
-fn main() -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError] {
+fn main() {
   let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
   let tls = Tls { keys, clients: Required("clients.pem") }
   let hello = route.get("/", fn(request) {
@@ -918,9 +950,9 @@ A page can ask servers, but cannot be one, and cannot send a body in parts, beca
 `std/database` asks a database in SQL. Code performs the effect `Database`, and `main` decides which one it is. `postgres.connect` connects it to a Postgres server:
 
 ```ml
-import std/env with Env, EnvError
+import std/env with Env
 import std/database with Database, DatabaseError, sql
-import std/postgres with Postgres
+import std/postgres
 
 type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
@@ -936,7 +968,7 @@ fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseErr
   }
 }
 
-fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
+fn main() {
   with postgres.connect(Env.var("DATABASE_URL"))
   move_order(7, "Ada")
   Console.print_line("${orders_of("Ada").len()} orders")
@@ -951,7 +983,7 @@ With `std/sqlite`, the same code asks a database that is a file and a part of th
 
 ```ml
 import std/database with Database, DatabaseError, Migration, sql
-import std/sqlite with Sqlite
+import std/sqlite
 
 fn tables() -> Array[Migration] {
   let notes = sql"create table notes (id integer primary key, title text not null unique)"
@@ -962,7 +994,7 @@ fn titles() -> Array[String] does Database, Fail[DatabaseError] {
   database.column_of(sql"select title from notes order by title")
 }
 
-fn main() -> Unit does Sqlite, Console, Fail[DatabaseError] {
+fn main() {
   with sqlite.connect("notes.db")
   let _ = database.migrate(tables())
   database.execute(sql"insert into notes (title) values (${"tea"}) on conflict do nothing")
@@ -977,12 +1009,7 @@ A test needs neither a server nor a file. `with sqlite.in_memory` gives it a new
 `std/dynamo` asks DynamoDB, the database of AWS, in the same way. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
 
 ```ml
-import std/async with Async
-import std/clock with Clock
 import std/dynamo with Dynamo, DynamoError, expr, key
-import std/env with Env
-import std/http with Http
-import std/random with Random
 
 type Link = { code: String, url: String, visits: i64, note: Option[String] }
   deriving (ToAttribute, FromAttribute)
@@ -999,7 +1026,7 @@ fn popular() -> Array[Link] does Dynamo, Fail[DynamoError] {
   dynamo.all({ dynamo.scan("links") with filter: Some(expr"visits > ${100}") })
 }
 
-fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoError] {
+fn main() {
   with dynamo.connect(dynamo.options_from_env())
   keep(Link { code: "tea", url: "https://example.com", visits: 0, note: None })
   Console.print_line("${visit("tea").is_some()} ${popular().len()}")
@@ -1013,10 +1040,8 @@ In `expr`, every word that is not a keyword or a function is the name of an attr
 `std/redis` keeps values in Redis or Valkey, a server that all machines of a service can ask: who is signed in, what was looked up a moment ago, what is waiting to be done. Code performs the effect `Redis`, and `redis.connect` connects it:
 
 ```ml
-import std/async with Async
-import std/clock with Clock, Duration
-import std/env with Env, EnvError
-import std/net with Net
+import std/clock with Duration
+import std/env with Env
 import std/redis with Redis, RedisError, cmd
 import std/redis/scores
 
@@ -1029,7 +1054,7 @@ fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
   visits
 }
 
-fn main() -> Unit does Net, Async, Clock, Env, Console, Fail[EnvError], Fail[RedisError] {
+fn main() {
   with redis.connect(Env.var("REDIS_URL"))
   Console.print_line("visit ${welcome("a1", "Ada")}")
   let visitor: Option[Visitor] = redis.get("session:a1")
@@ -1049,19 +1074,15 @@ The address looks like `rediss://user:password@host:6379/0`. With `redis://`, th
 A service that runs on several machines keeps the files of its users in an object storage: a server where each file has a key. `std/objects` works with every server that speaks the protocol of S3, rented or your own. Code performs the effect `Objects`, and `server.keep` connects it:
 
 ```ml
-import std/async with Async
-import std/clock with Clock, Duration
-import std/env with Env
-import std/http with Http
+import std/clock with Duration
 import std/objects with ObjectError, Objects, about
 import std/objects/server
-import std/random with Random
 
 fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
   objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)
 }
 
-fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[ObjectError] {
+fn main() {
   with server.keep(server.options_from_env())
   keep_letter("tea.txt", "Dear Ada")
   print_line(objects.get("letters/tea.txt").text())
@@ -1082,9 +1103,8 @@ A test runs the same code with `with memory.keep` of `std/objects/memory`, witho
 `std/kafka` sends messages to Kafka and reads them. Code performs the effect `Messages`, and `kafka.connect` connects it to servers:
 
 ```ml
-import std/async with Async
-import std/env with Env, EnvError
-import std/kafka with Kafka, KafkaError, Messages, Received
+import std/env with Env
+import std/kafka with KafkaError, Messages, Received
 
 type Placed = { id: i64, customer: String } deriving (Codec)
 
@@ -1100,7 +1120,7 @@ fn bill(received: Received) -> Unit does Messages, Console, Fail[KafkaError] {
   }
 }
 
-fn main() -> Unit does Kafka, Async, Env, Console, Fail[EnvError], Fail[KafkaError] {
+fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS"))
   place(Placed { id: 7, customer: "Ada" })
   kafka.consume(kafka.group("billing", ["orders"]), bill)
@@ -1133,7 +1153,7 @@ service Parcels {
 ```ml
 import parcels with Parcel, Parcels, TrackRequest
 import std/async with Async
-import std/grpc with Grpc, Status
+import std/grpc with Status
 import std/proto
 
 fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
@@ -1142,7 +1162,7 @@ fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Stat
   while let Some(step) = steps.next() { print_line(step.kind.debug()) }
 }
 
-fn main() -> Unit does Grpc, Async, Console, Fail[Status] {
+fn main() {
   with parcels.parcels_at(grpc.target("https://parcels.example.com:443"))
   send("Lund", 500)
 }
@@ -1168,7 +1188,7 @@ fn receipt(parcel: Parcel) -> Receipt does Book, Fail[Status] {
   { Receipt.empty() with id: Book.add(parcel) }
 }
 
-fn main() -> Unit does Grpc, Async, Fail[Status] {
+fn main() {
   with in_memory
   let services = [parcels.parcels_service(carrying)] |> health.added() |> reflection.added()
   grpc.serve("0.0.0.0:50051", services)
@@ -1188,14 +1208,14 @@ Messages are also useful alone. `proto.encode(order)` gives bytes, `proto.decode
 import std/clock with Clock, Time
 import std/date with DateError, DateTime, TimeOfDay
 import std/format with pattern
-import std/zone with Zone, ZoneError
+import std/zone with Zone
 
 fn reminder(zone: local Zone) -> Time does Clock, Fail[DateError] {
   let today = zone.at(Clock.now()).date
   zone.time(DateTime { date: today.plus_months(1), time: TimeOfDay.of(9, 0, 0) })
 }
 
-fn main() -> Unit does Clock, Console, Fail[DateError], Fail[ZoneError] {
+fn main() {
   let stockholm = zone.named("Europe/Stockholm")
   let long = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year} at ${Hour}:${Minute}"
   print_line(long.format(reminder(stockholm), stockholm))
@@ -1208,15 +1228,13 @@ One month after the 31st of January is the last day of February. A time in the h
 `std/log` writes what a program does. Code performs the effect `Log`, so its type shows that it logs, and `main` decides where the entries go:
 
 ```ml
-import std/clock with Clock
-import std/console with StandardError
 import std/log with Log
 
 fn place(item: String, count: i32) -> Unit does Log {
   log.info("order placed", [log.field("item", item), log.field("count", count)])
 }
 
-fn main() -> Unit does StandardError, Clock {
+fn main() {
   with log.to_standard_error(Info, ByTerminal)
   with log.with_fields([log.field("shop", "Lund")])
   place("tea", 2)
@@ -1283,9 +1301,8 @@ These answers show the insides of the service, so the code before `look` has to 
 
 ```ml
 import std/crypto
-import std/random with Random
 
-fn main() -> Unit does Random, Console {
+fn main() {
   let key = crypto.new_key()
   let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
   let opened = crypto.open(key, sealed, bound: "customer 7")
@@ -1466,9 +1483,9 @@ A program for the command line uses `access.on_device`, which shows a code and a
 `std/compress` makes bytes smaller, and `unpack` brings them back. `Gzip` is the form that everything reads, `Zstd` is fast, and `Brotli` makes text the smallest:
 
 ```ml
-import std/compress with CompressError
+import std/compress
 
-fn main() -> Unit does Console, Fail[CompressError] {
+fn main() {
   let letter = "tea and cake, ".repeat(100).to_bytes()
   let small = compress.pack(Gzip, letter)
   print_line("${small.len() < 100}")                                 // true
@@ -1481,9 +1498,9 @@ A few bytes can stand for a million, so `unpack` stops at a limit, which is 16 M
 `std/compress/zip` puts many files into one:
 
 ```ml
-import std/compress/zip with ZipError
+import std/compress/zip
 
-fn main() -> Unit does Console, Fail[ZipError] {
+fn main() {
   let packed = zip.pack([("letter.txt", "Hello".to_bytes()), ("photos/tea.txt", [])])
   let archive = zip.open(packed)
   for entry in zip.entries(archive) { print_line("${entry.name}: ${entry.size}") }
@@ -1512,9 +1529,6 @@ A page is a function that says what is on the screen, one element after another,
 
 <!-- file: examples/names_page/src/main.ast -->
 ```ml
-import std/async with Async
-import std/foreign with IO
-import std/http with Http
 import ui/components with View, button, state
 import ui/page
 import ui/routes with Routes, route
@@ -1538,7 +1552,7 @@ fn names_page() -> Unit does View {
 
 fn app() -> Routes { routes.routes([route("/", names_page)]) }
 
-fn main() -> Unit does IO, Http, Async { screen.run(app()) }
+fn main() { screen.run(app()) }
 
 test "the button is there while there are fewer than three names" {
   visit.without_calls {
@@ -1778,7 +1792,7 @@ pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Bo
 Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, and `Orders.receive(request, taking_orders)` says that a request asks for `Orders`, which `taking_orders` does; it gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `logged` writes a line for it:
 
 ```ml
-fn main() -> Unit does Env, Console, Http, HttpServer, Async, Fail[HttpError] {
+fn main() {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
     http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])

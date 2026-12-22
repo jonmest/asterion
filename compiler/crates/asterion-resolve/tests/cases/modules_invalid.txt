@@ -93,3 +93,20 @@ pub type Name = | Short
 //! file: main
 import user
 fn f() -> i32 { user }
+----
+//! file: order
+pub type Order = { id: i32 }
+pub type Line = { id: i32 }
+//! file: main
+import order
+import order with Order
+import order with Order, Line
+fn f(_one: Order, _two: Line) -> Unit {}
+----
+//! file: order
+pub type Order = { id: i32 }
+//! file: main
+import order as o with Order
+import order as o
+import order
+fn f(_one: Order) -> Unit {}

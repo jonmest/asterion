@@ -69,6 +69,22 @@ const ONE: &str = "pub fn answer() -> i32 { 1 }\n";
 const TWO: &str = "pub fn answer() -> i32 { 1 }\npub fn more() -> i32 { 2 }\n";
 const OTHER: &str = "pub fn answer() -> i64 { 1 }\n";
 
+// [PRG-77], [PKG-25]
+#[test]
+fn a_package_that_is_not_finished_is_not_published() {
+    let package = Package::new("publish_unfinished");
+    let code = "pub fn answer() -> i32 { echo(1) }\npub fn more() -> i32 { todo() }\n";
+    package.commit("1.0.0", code);
+    let said = package.refused();
+    let why = "it uses `echo` at src/lib.ast:1 and `todo` at src/lib.ast:2";
+    assert!(said.contains(why), "{said}");
+    let code = "pub fn answer() -> i32 { 1 }\ntest \"a\" { echo(answer()) }\n";
+    package.commit("1.0.0", code);
+    let published = package.publish(&[]);
+    assert!(published.status.success(), "{published:?}");
+    assert_eq!(package.tags().trim(), "v1.0.0");
+}
+
 // [PKG-25]
 #[test]
 fn a_version_is_published_as_a_git_tag_once() {
