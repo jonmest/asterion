@@ -159,6 +159,12 @@ impl Program {
     }
 }
 
+/// A function of an implementation that nothing calls so far.
+struct Waiting<'program> {
+    implementation: ItemId,
+    used: &'program Used,
+}
+
 /// The search for everything that is used.
 pub(crate) struct Search<'program> {
     functions: UnorderedMap<ItemId, &'program Function>,
@@ -167,8 +173,8 @@ pub(crate) struct Search<'program> {
     /// The functions of traits that something calls.
     called: UnorderedSet<ItemId>,
     /// The functions of implementations that were found, by the function of the trait, as long as
-    /// nothing calls that. Each has its implementation.
-    waiting: UnorderedMap<ItemId, Vec<(ItemId, &'program Used)>>,
+    /// nothing calls that.
+    waiting: UnorderedMap<ItemId, Vec<Waiting<'program>>>,
     /// What was found, but not looked into yet, in the order in which it was found.
     left: VecDeque<ItemId>,
     /// What is being looked into.
@@ -263,7 +269,10 @@ impl<'program> Search<'program> {
                 self.used(&member.used);
             } else {
                 let waiting = self.waiting.or_default(member.wanted);
-                waiting.push((implementation.id, &member.used));
+                waiting.push(Waiting {
+                    implementation: implementation.id,
+                    used: &member.used,
+                });
             }
         }
         for required in &implementation.required {
@@ -290,7 +299,11 @@ impl<'program> Search<'program> {
             return;
         }
         let from = self.from;
-        for (implementation, used) in mem::take(self.waiting.or_default(wanted)) {
+        for Waiting {
+            implementation,
+            used,
+        } in mem::take(self.waiting.or_default(wanted))
+        {
             self.from = Some(ReachedFrom::Item(implementation));
             self.used(used);
         }
