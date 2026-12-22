@@ -62,12 +62,12 @@ impl Writer<'_> {
         let variants = match definition {
             Definition::Record(fields) => {
                 let mut values = Vec::new();
-                for (name, node) in fields {
-                    let value = self.made_part(*node, property);
+                for field in fields {
+                    let value = self.made_part(field.node, property);
                     values.push(FieldValue {
-                        name: *name,
+                        name: field.name,
                         value,
-                        node: *node,
+                        node: field.node,
                     });
                 }
                 return self.record_of(Constructor::Type(self.ty), values);
@@ -104,8 +104,8 @@ impl Writer<'_> {
         }
         if let Some(labels) = &variant.labels {
             let fields = labels.iter().zip(values);
-            let fields = fields.map(|(name, (value, node))| FieldValue {
-                name: *name,
+            let fields = fields.map(|(label, (value, node))| FieldValue {
+                name: label.name,
                 value,
                 node,
             });

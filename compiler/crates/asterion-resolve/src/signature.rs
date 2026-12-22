@@ -14,6 +14,7 @@ use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
 use crate::operations::Operation;
 use crate::source_map::{Declaration, Member, Parent};
+use crate::types::outside::{self, Named, Style};
 use crate::types::{self, Row, TypeId, TypeRef};
 
 /// A declaration without its code.
@@ -186,6 +187,8 @@ pub enum TypeDefinition {
 pub struct Field {
     /// Its name.
     pub name: Symbol,
+    /// Its name for the outside, which is the same if the code says no other (TYP-67).
+    pub outside: Symbol,
     /// Its type.
     pub ty: TypeId,
     /// Its place.
@@ -197,6 +200,8 @@ pub struct Field {
 pub struct Variant {
     /// Its name.
     pub name: Symbol,
+    /// Its name for the outside, which is the same if the code says no other (TYP-67).
+    pub outside: Symbol,
     /// What it contains.
     pub payload: Payload,
     /// Its place.
@@ -379,14 +384,23 @@ impl Lowering<'_> {
             // What it consists of is nobody else's business (MOD-14).
             self.audience = Visibility::Private;
         }
+        self.check_outside_of(item);
+        let style = Style::of(item);
         let variants: Vec<_> = item.variants().collect();
         let definition = if !variants.is_empty() {
             let names = variants.iter().filter_map(ast::Variant::name);
             self.check_unique("variants", names);
-            let variants = variants.iter().filter_map(|variant| self.variant(variant));
+            let outside = variants.iter().filter_map(|variant| {
+                let name = variant.name()?;
+                let outside = outside::name(style, &name, variant.outside().as_ref());
+                Some(Named { name, outside })
+            });
+            self.check_outside("variants", &outside.collect::<Vec<_>>());
+            let variants = variants.iter();
+            let variants = variants.filter_map(|variant| self.variant(variant, style));
             TypeDefinition::Sum(variants.collect())
         } else if let Some(fields) = item.fields() {
-            TypeDefinition::Record(self.fields(&fields))
+            TypeDefinition::Record(self.fields(&fields, style))
         } else {
             let ty = self.alias_target(item);
             if is_opaque {
@@ -419,36 +433,43 @@ impl Lowering<'_> {
         self.optional_type(alias.as_ref(), NodeId::ROOT)
     }
 
-    fn variant(&mut self, variant: &ast::Variant) -> Option<Variant> {
+    fn variant(&mut self, variant: &ast::Variant, style: Option<Style>) -> Option<Variant> {
         let payload = if let Some(fields) = variant.fields() {
-            Payload::Labeled(self.fields(&fields))
+            Payload::Labeled(self.fields(&fields, style))
         } else if let Some(payload) = variant.payload() {
             Payload::Positional(payload.elements().map(|ty| self.ty(&ty)).collect())
         } else {
             Payload::Nothing
         };
         let name = variant.name()?;
+        let outside = outside::name(style, &name, variant.outside().as_ref());
         Some(Variant {
             name: self.symbol(&name),
+            outside: self.names.program.symbols.intern(&outside),
             payload,
             node: self.node(name),
         })
     }
 
-    fn fields(&mut self, list: &ast::FieldList) -> Vec<Field> {
+    fn fields(&mut self, list: &ast::FieldList, style: Option<Style>) -> Vec<Field> {
         self.check_unique("fields", list.fields().filter_map(|field| field.name()));
         let mut fields = Vec::new();
+        let mut named = Vec::new();
         for field in list.fields() {
             let node = self.node(field.syntax().clone());
             let ty = self.optional_type(field.annotation().as_ref(), node);
             if let Some(name) = field.name() {
+                let outside = outside::name(style, &name, field.outside().as_ref());
                 fields.push(Field {
                     name: self.symbol(&name),
+                    outside: self.names.program.symbols.intern(&outside),
                     ty,
-                    node: self.node(name),
+                    node: self.node(name.clone()),
                 });
+                named.push(Named { name, outside });
             }
         }
+        self.check_outside("fields", &named);
         fields
     }
 

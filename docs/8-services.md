@@ -313,7 +313,8 @@ test "an order moves to somebody else" {
 
 - A value in `${}` goes to the database apart from the text, so no input can change what a statement does. A query in `${}` becomes a part of the new one.
 - `query` gives all rows, `one` and `maybe` a single one, `value` the only column of it, and `column_of` a column of all rows. `execute` runs a statement, and `affected_rows` also says how many rows it changed.
-- `deriving (FromRow)` reads each field from the column with its name. A column that is missing or has another type is a failure that names it.
+- `deriving (FromRow)` reads each field from the column with its name. A column that is missing or has another type is a failure that names it. For a column called `end`, write `ends_at as "end": Time`.
+- `type Status as "snake_case" = Open | InProgress deriving (ToPart, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL.
 - `transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint.
 - `migrate` applies each migration once.
 

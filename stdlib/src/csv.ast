@@ -50,10 +50,16 @@ pub fn field(row: local Row, name: local String) -> Option[String] {
   }
 }
 
-/// Types that a field of CSV can be read as.
+/// Types that a field of CSV can be read as. `deriving (FromField)` writes it for a sum type whose
+/// variants all hold nothing, which is read from the name of the variant.
 pub trait FromField {
   /// Reads a value of this type from the text of a field.
   fn from_field(text: String) -> Self does Fail[String]
+}
+
+/// Fails because a sum type has no variant with this name, for `deriving (FromField)`.
+pub(pkg) fn unknown_variant[T](name: String) -> T does Fail[String] {
+  Fail.raise("there is no variant `${name}`")
 }
 
 /// Reads the text of a field with a function that takes one text, such as `i32.parse`.

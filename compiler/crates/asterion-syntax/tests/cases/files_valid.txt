@@ -72,3 +72,9 @@ type One = | Only(i32)
 type Alias = Caller
 type Other[T] = Tree[T]
 pub type Step = Go(fn(i32) -> i32) | Stop deriving (Eq)
+----
+type User[T] as "camelCase" = { user_id as "id": u32, as: T, as_of as "as": T } deriving (Codec)
+type Status = Open as "open" | Paid as "paid"(i32) | Sent as "sent" { at: i32 }
+type Last as "snake_case" =
+  | First
+  | Second as "2nd"
