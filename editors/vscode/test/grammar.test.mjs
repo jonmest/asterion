@@ -119,6 +119,14 @@ assertScope(sampleTokens, "return", "keyword.control.asterion");
 assertScope(sampleTokens, "|>", "keyword.operator.pipeline.asterion");
 assertScope(sampleTokens, "helper", "entity.name.function.call.asterion");
 
+// An import that passes on names (MOD-33).
+for (const start of ["pub import", "pub(pkg) import"]) {
+  const passedOn = tokenize(`${start} std/yaml/parser with parse`);
+  assertScope(passedOn, "pub", "storage.modifier.visibility.asterion");
+  assertScope(passedOn, "import", "keyword.control.import.asterion");
+  assertScope(passedOn, "std/yaml/parser", "entity.name.namespace.asterion");
+}
+
 // In a tagged template, a backslash that begins no escape is text; elsewhere it is a mistake.
 const escapes = tokenize('let p = regex"\\w+\\.\\n"\nlet s = "\\w"');
 assertScope(escapes, "\\w+\\.", "string.quoted.double.tagged.asterion");

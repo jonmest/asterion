@@ -231,21 +231,25 @@
           }
         },
         {
+          "match": "^\\s*(?:(pub)(?:(\\()\\s*(pkg)\\s*(\\)))?\\s+)?(import)\\s+([a-z_][a-zA-Z0-9_]*(?:/[a-z_][a-zA-Z0-9_]*)*)(?:\\s+(as)\\s+([a-z_][a-zA-Z0-9_]*))?",
+          "captures": {
+            "1": { "name": "storage.modifier.visibility.asterion" },
+            "2": { "name": "punctuation.brackets.round.asterion" },
+            "3": { "name": "keyword.other.pkg.asterion" },
+            "4": { "name": "punctuation.brackets.round.asterion" },
+            "5": { "name": "keyword.control.import.asterion" },
+            "6": { "name": "entity.name.namespace.asterion" },
+            "7": { "name": "keyword.control.import.as.asterion" },
+            "8": { "name": "entity.name.namespace.asterion" }
+          }
+        },
+        {
           "match": "\\b(pub)\\s*(\\()\\s*(pkg)\\s*(\\))",
           "captures": {
             "1": { "name": "storage.modifier.visibility.asterion" },
             "2": { "name": "punctuation.brackets.round.asterion" },
             "3": { "name": "keyword.other.pkg.asterion" },
             "4": { "name": "punctuation.brackets.round.asterion" }
-          }
-        },
-        {
-          "match": "^\\s*(import)\\s+([a-z_][a-zA-Z0-9_]*(?:/[a-z_][a-zA-Z0-9_]*)*)(?:\\s+(as)\\s+([a-z_][a-zA-Z0-9_]*))?",
-          "captures": {
-            "1": { "name": "keyword.control.import.asterion" },
-            "2": { "name": "entity.name.namespace.asterion" },
-            "3": { "name": "keyword.control.import.as.asterion" },
-            "4": { "name": "entity.name.namespace.asterion" }
           }
         },
         {

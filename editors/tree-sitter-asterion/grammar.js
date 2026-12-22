@@ -81,6 +81,8 @@ module.exports = grammar({
     // -------------------------------------------------------------------------
     import_declaration: ($) =>
       seq(
+        // With it, the import passes on names (MOD-33).
+        optional($.visibility),
         'import',
         field('path', $.module_path),
         optional(seq('as', field('alias', $.identifier))),
