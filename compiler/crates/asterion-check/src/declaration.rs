@@ -4,8 +4,8 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
-    Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, ItemKind, Operation, ParamId,
-    Payload, Signature, SignatureKind, TypeDefinition, TypeId,
+    Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, Item, ItemKind, Operation,
+    ParamId, Payload, Signature, SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -165,7 +165,7 @@ fn is_derived_from_mistake(item: ItemId, signature: &Signature, context: &Contex
     };
     let generics = signature.generics.len();
     let itself = Enclosing { item, generics };
-    is_derived.is_some_and(|item| item.is_derived)
+    is_derived.is_some_and(Item::is_derived)
         && (implementation.of.is_err() || functions::is_in_broken_implementation(itself, context))
 }
 
@@ -185,10 +185,7 @@ fn check_generics(
     let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
     let around = enclosing.and_then(|enclosing| context.implementation(enclosing.item));
     let is_in_implementation = around.is_some();
-    let is_derived = context
-        .program()
-        .item(item)
-        .is_some_and(|item| item.is_derived);
+    let is_derived = context.program().item(item).is_some_and(Item::is_derived);
     for (position, generic) in signature.generics.iter().enumerate().skip(outer) {
         let parameter = ParamId::new(position);
         // The trait decides what an unused type parameter of an implementation stands for.

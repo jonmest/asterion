@@ -38,7 +38,7 @@ pub(crate) fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declara
                 function: DerivedFunction::Main,
             };
             let name = format!("impl {name} for {target}");
-            found.extend(implementation(item, derivation, &name, ids));
+            found.extend(implementation(item, &derivation, &name, ids));
         }
     }
     found
@@ -88,7 +88,7 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
 /// The declarations that stand for one derived implementation.
 fn implementation(
     item: &Item,
-    derivation: Derivation,
+    derivation: &Derivation,
     name: &str,
     ids: &mut Ids<'_>,
 ) -> Vec<Declaration> {

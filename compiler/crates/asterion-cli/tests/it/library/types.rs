@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::files::folder;
+
 /// The traits for one value in JSON, on a command line, in CSV, and in a database.
 const PLACES: [&str; 6] = [
     "Encode",
@@ -18,7 +20,6 @@ const PLACES: [&str; 6] = [
 struct Hole {
     ty: &'static str,
     lacks: &'static [&'static str],
-    #[expect(dead_code, reason = "a hole needs a reason, which only people read")]
     why: &'static str,
 }
 
@@ -68,7 +69,7 @@ fn modules() -> Vec<String> {
             if path.is_dir() {
                 folders.push(path);
             } else {
-                texts.push(fs::read_to_string(path).unwrap());
+                texts.push(String::from_utf8(folder::read(&path)).unwrap());
             }
         }
     }
@@ -116,13 +117,15 @@ fn a_type_that_is_read_or_written_in_one_place_is_so_in_all() {
     let types = implemented();
     for (ty, has) in &types {
         let hole = HOLES.iter().find(|hole| hole.ty == ty);
-        let allowed = hole.map_or(&[][..], |hole| hole.lacks);
+        let (allowed, why) = hole.map_or((&[][..], ""), |hole| (hole.lacks, hole.why));
         for place in PLACES {
             match (has.contains(place), allowed.contains(&place)) {
                 (false, false) => problems.push(format!(
                     "`{ty}` does not implement `{place}`: write it, or a reason in `HOLES`"
                 )),
-                (true, true) => problems.push(format!("`{ty}` implements `{place}` now")),
+                (true, true) => problems.push(format!(
+                    "`{ty}` implements `{place}`, although it has a reason not to: {why}"
+                )),
                 (true, false) | (false, true) => {}
             }
         }

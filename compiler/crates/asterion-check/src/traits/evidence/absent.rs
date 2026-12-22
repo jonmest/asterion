@@ -1,7 +1,7 @@
 //! Traits that a type does not implement, reported once for each type parameter (TYP-20).
 
 use asterion_diag::Report;
-use asterion_resolve::{BinaryOperator, Expr, ExprId, PackageId, ParamId, TypeDefinition};
+use asterion_resolve::{BinaryOperator, Expr, ExprId, Item, PackageId, ParamId, TypeDefinition};
 use asterion_span::ItemId;
 
 use crate::checked::Use;
@@ -25,7 +25,7 @@ impl Checker<'_, '_> {
         // What `deriving (Remote)` wrote is reported once for each type at its effect (PRG-20), and
         // what `Decode` needs in the function that reads, not in `shape` as well.
         let own = self.context.program().item(self.item);
-        if own.is_some_and(|item| item.written_for.is_some() || item.is_further_derived) {
+        if own.is_some_and(|item| item.written_for.is_some() || item.is_further_derived()) {
             return;
         }
         let parameters: Vec<_> = absent.iter().map(|one| self.parameter_of(one)).collect();
@@ -173,7 +173,7 @@ impl Checker<'_, '_> {
             .context
             .program()
             .item(self.item)
-            .is_some_and(|item| item.is_derived);
+            .is_some_and(Item::is_derived);
         is_record_or_variant && same_package && !self.context.is_hidden(of) && !is_derived
     }
 }
