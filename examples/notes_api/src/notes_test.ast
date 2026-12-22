@@ -33,6 +33,7 @@ fn clock_at[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
       now_ms += 10
       resume(now)
     }
+    Clock.elapsed_nanos() => resume(0)
   }
 }
 
@@ -379,6 +380,7 @@ fn waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E) {
       resume(Ok(()))
     }
     Files.seek(_file, _position) => resume(Ok(()))
+    Files.keep(_) => resume(Ok(()))
     Files.close(file) => {
       let _ = file.number()
       resume(())
@@ -386,7 +388,7 @@ fn waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E) {
     Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
     Files.list(_path) => resume(Ok([]))
     Files.create_folder(_path) => resume(Ok(()))
-    Files.rename(_from, _to) => {
+    Files.move(_from, _to) => {
       Async.sleep(Duration.millis(1))
       resume(Ok(()))
     }

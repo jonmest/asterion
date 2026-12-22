@@ -2,7 +2,7 @@
 
 import std/http
 import std/http/fields
-import std/json with Encode
+import std/json with Decode, DecodeError, Encode, Json, Shape
 
 /// A URL of the web. Its text is `"${url}"`.
 pub type Url = {
@@ -55,6 +55,16 @@ impl Display for Url {
     let fragment = self.fragment.map(fn(text) "#${http.encode_segment(text)}").unwrap_or("")
     "${self.scheme}://${self.host}${port}${path(self.path)}${query}${fragment}"
   }
+}
+
+impl Encode for Url { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for Url {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    json.checked(String.decode(value), fn(text) parse(text))
+  }
+
+  fn shape() -> Shape { FormedText }
 }
 
 /// The path with these steps, each escaped, so that no text can lead somewhere else:

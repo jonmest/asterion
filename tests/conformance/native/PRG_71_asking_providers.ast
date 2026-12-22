@@ -90,6 +90,7 @@ fn world[T](body: fn() -> T does (All, Http, HttpParts, OAuth, Fail[OAuthError])
       body()
     } {
       Clock.now() => resume(now)
+      Clock.elapsed_nanos() => resume(0)
       World.pass(time) => {
         now = now.plus(time)
         resume(())

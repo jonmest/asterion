@@ -7,6 +7,8 @@ pub effect Console {
   /// Writes text to the standard output, and a line end after it.
   /// also: println, writeln, log
   fn print_line(text: String) -> Unit
+  /// Whether the standard output is a terminal, so that a person sees colors and not their codes.
+  fn is_terminal() -> Bool
   /// The next line of the standard input, without its line end. `None` at the end of the input.
   /// also: readline, input, prompt
   fn read_line() -> Option[String]
@@ -18,6 +20,9 @@ pub effect Console {
 /// The standard error, where a program writes what is about its work and not its result, such as a
 /// log.
 pub effect StandardError {
+  /// Writes text without a line end, at once, as for a number that goes up in one place:
+  /// `StandardError.print("\r${percent}%")`.
+  fn print(text: String) -> Unit
   /// Writes text and a line end after it, in one piece, so that lines of several tasks do not mix.
   fn print_line(text: String) -> Unit
   /// Whether the standard error is a terminal, so that a person reads the lines as they come.
@@ -34,4 +39,59 @@ pub fn print[T: Display](value: local T) -> Unit does Console { Console.print(va
 /// also: println, printf, puts, writeln
 pub fn print_line[T: Display](value: local T) -> Unit does Console {
   Console.print_line(value.display())
+}
+
+/// What a function wrote, for `collected`.
+pub type Written = { output: String, errors: String }
+  deriving (Eq, Debug)
+
+/// Runs `body` for a test, and gives its result and what it wrote: the text of `Console` and that of
+/// `StandardError`. It reads `input` as its standard input, and neither output is a terminal.
+pub fn collected[T, E](
+  input: String = "",
+  body: fn() -> T does (Console, StandardError, E),
+) -> (T, Written) does E {
+  let mut output = ""
+  let mut errors = ""
+  let mut input = input
+  let result = handle body() {
+    Console.print(text) => {
+      output = "${output}${text}"
+      resume(())
+    }
+    Console.print_line(text) => {
+      output = "${output}${text}\n"
+      resume(())
+    }
+    Console.is_terminal() => resume(false)
+    Console.read_line() => {
+      let line = first_line(input)
+      if let Some((_, rest)) = line { input = rest }
+      resume(line.map(fn(line) line.0))
+    }
+    Console.read_all() => {
+      let rest = input
+      input = ""
+      resume(rest)
+    }
+    StandardError.print(text) => {
+      errors = "${errors}${text}"
+      resume(())
+    }
+    StandardError.print_line(text) => {
+      errors = "${errors}${text}\n"
+      resume(())
+    }
+    StandardError.is_terminal() => resume(false)
+  }
+  (result, Written { output, errors })
+}
+
+/// The first line of a text without its line end, and the rest. `None` for an empty text.
+fn first_line(text: String) -> Option[(String, String)] {
+  if text.is_empty() { return None }
+  match text.split_once("\n") {
+    Some((line, rest)) => Some((line.strip_suffix("\r").unwrap_or(line), rest))
+    None => Some((text, ""))
+  }
 }

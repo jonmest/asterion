@@ -21,6 +21,8 @@ macro_rules! with_effect_functions {
             fn ast_files_write(file, bytes) -> Pair = FilesWrite;
             /// `Files.seek(file, position)`.
             fn ast_files_seek(file, position) -> Pair = FilesSeek;
+            /// `Files.keep(file)`.
+            fn ast_files_keep(file) -> Pair = FilesKeep;
             /// `Files.close(file)`.
             fn ast_files_close(file) -> Nothing = FilesClose;
             /// `Files.info(path)`.
@@ -29,8 +31,8 @@ macro_rules! with_effect_functions {
             fn ast_files_list(path) -> Pair = FilesList;
             /// `Files.create_folder(path)`.
             fn ast_files_create_folder(path) -> Pair = FilesCreateFolder;
-            /// `Files.rename(from, to)`.
-            fn ast_files_rename(from, to) -> Pair = FilesRename;
+            /// `Files.move(from, to)`.
+            fn ast_files_move(from, to) -> Pair = FilesMove;
             /// `Files.remove(path)`.
             fn ast_files_remove(path) -> Pair = FilesRemove;
             /// `FileSystem.entries(path)` (PRG-53).
@@ -41,6 +43,8 @@ macro_rules! with_effect_functions {
             fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
             /// `FileSystem.create_temporary_folder()`.
             fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
+            /// `FileSystem.remove_all(path)`.
+            fn ast_files_remove_all(path) -> Pair = FilesRemoveAll;
             /// `Processes.run(command)` (PRG-60).
             fn ast_processes_run(command) -> Pair = ProcessesRun;
             /// `Processes.start(command)`.

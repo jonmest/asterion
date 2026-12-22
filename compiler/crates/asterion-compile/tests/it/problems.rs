@@ -76,6 +76,33 @@ fn only_an_open_record_of_columns_can_derive_from_row() {
     }
 }
 
+// [PRG-28], [TYP-24], [MOD-21]
+#[test]
+fn only_an_opaque_type_around_another_can_derive_from_column() {
+    let one_value = "a column is read as one value";
+    for (code, message) in [
+        ("type A = | B deriving (FromColumn)", one_value),
+        ("type A = { b: i32 } deriving (FromColumn)", one_value),
+        (
+            "opaque type A = { b: i32 } deriving (FromColumn(c))\n\
+             fn c(a: A) -> A does Fail[String] { a }",
+            one_value,
+        ),
+        (
+            "opaque type A = i32 deriving (FromColumn)",
+            "as in `FromColumn(parse)`",
+        ),
+        (
+            "type B = { c: i32 }\nopaque type A = B deriving (FromColumn(c))\n\
+             fn c(b: B) -> A does Fail[String] { A(b) }",
+            "`B` does not implement `FromColumn`",
+        ),
+    ] {
+        let problems = problems(code);
+        assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
 // [PRG-52], [TYP-24]
 #[test]
 fn a_type_of_arguments_is_open_and_has_only_parts_that_can_be_read() {
@@ -757,7 +784,7 @@ fn a_type_or_an_effect_that_failed_is_not_reported_where_it_is_missed() {
                 fn found(answer: Result[i32, Problem[Mine]]) -> i32 {\n\
                   match answer { Ok(n) => n, Err(Refused(NoItems)) => 1, Err(_) => 2 }\n}\n\
                 fn waits(body: fn() -> i32 does Clock) -> i32 { body() }\n\
-                fn wrong() -> i32 {\n\
+                fn wrong() -> i32 does Keep {\n\
                   let opened = open(NoItems, fn(request) request.name.trim())\n\
                   let tried = try waits { 1 }\n\
                   opened.len() + Keep.all().map(fn(one) one.size).sum()\n}\n";
@@ -949,4 +976,71 @@ fn a_function_of_another_package_has_no_warning() {
     ];
     let compilation = program::compile_packages(packages);
     assert_eq!(program::all_problems(&compilation), [""; 0]);
+}
+
+// [PRG-58], [EXP-29]
+#[test]
+fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
+    assert_snapshot!(problems_with_advice(
+        "import std/date with Date\n\
+         fn good() -> Date { date\"2028-02-29\" }\n\
+         fn missing() -> Date { date\"2027-02-29\" }\n\
+         fn other() -> Date { date\"31.12.2027\" }\n\
+         fn made(year: i32) -> Date { date\"${year}-01-01\" }\n\
+         fn read() -> Date { Date.parse(\"2027-01-31\") }\n\
+         fn from_outside(text: String) -> Date { Date.parse(text) }\n"
+    ));
+}
+
+// [MOD-23]
+#[test]
+fn an_effect_in_a_test_names_what_the_library_has_for_it() {
+    for (import, code, advice) in [
+        (
+            "std/files with Files",
+            "Files.remove(\"a\")",
+            "`with files.in_memory([])`",
+        ),
+        (
+            "std/files with FileSystem",
+            "FileSystem.remove_all(\"a\")",
+            "`with files.in_memory([])`",
+        ),
+        ("std/path", "print_line(1)", "`console.collected { ... }`"),
+        (
+            "std/random",
+            "let _ = random.float()",
+            "`with random.seeded(7)`",
+        ),
+        ("std/async", "async.check()", "`with async.simulate`"),
+    ] {
+        let source = format!("import {import}\n\ntest \"it works\" {{ {code} }}\n");
+        let problems = problems_with_advice(&source);
+        assert!(problems.contains("error[MOD-23]"), "{problems}");
+        assert!(problems.contains(advice), "{problems}");
+    }
+}
+
+// [MOD-24], [EXP-40]
+#[test]
+fn an_operation_that_is_called_like_a_function_of_its_module_names_the_effect() {
+    let source = "import std/files with FileError, Files
+
+fn main() -> Unit does Files, Fail[FileError] { files.create_folder(\"new\") }
+";
+    let problems = problems_with_advice(source);
+    let expected = "`create_folder` is an operation of the effect `Files`: write \
+                    `Files.create_folder(...)`";
+    assert!(problems.contains(expected), "{problems}");
+}
+
+// [TYP-25], [TYP-39]
+#[test]
+fn a_field_without_decode_is_reported_once() {
+    let code = "type B = { c: i32 }\n\
+                type A = { b: B, d: Option[B] } deriving (Decode)\n\
+                type D = | E(B) | F { b: B } deriving (Decode)";
+    let compilation = program::compile(code);
+    let found = program::problems(&compilation);
+    assert_eq!(found.len(), 4, "{found:?}");
 }

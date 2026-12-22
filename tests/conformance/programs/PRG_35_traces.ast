@@ -122,6 +122,7 @@ fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
       looks = looks + 1
       resume(Time.from_unix_millis(1766000000000 + looks))
     }
+    Clock.elapsed_nanos() => resume(0)
     Random.bytes(count) => {
       let mut bytes: Array[u8] = []
       for _ in 0..count { bytes = bytes.push(7) }

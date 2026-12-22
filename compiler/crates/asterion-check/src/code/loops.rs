@@ -153,6 +153,11 @@ impl Checker<'_, '_> {
         if let Ty::Primitive(Primitive::Never) = self.unifier.get(ty) {
             return ty;
         }
+        if let Ty::Named(owner, _) = *self.unifier.get(ty)
+            && self.context.module_type("std/async", "Channel") == Some(owner)
+        {
+            return self.received(id, ty, node);
+        }
         // `functions` keeps the last one of an expression.
         let mut next = None;
         for name in ["start", "next"] {
@@ -190,6 +195,31 @@ impl Checker<'_, '_> {
             return item;
         }
         self.fail_broken(node, "`Iter.next` has another type")
+    }
+
+    /// The type of the values that the loop `id` receives from a channel until it is closed.
+    // [EXP-19], [EFF-23]
+    fn received(&mut self, id: ExprId, channel: TyId, node: NodeId) -> TyId {
+        let receive = self.context.program().symbols.intern("receive");
+        let Some(receive) = self.module_function(channel, receive) else {
+            return self.fail_broken(node, "`std/async` has no `receive`");
+        };
+        let function = match self.function(id, receive, node) {
+            Ok(function) => function,
+            Err(error) => return error,
+        };
+        if let Some(of) = function.parameters.first() {
+            let because = Because::For;
+            self.expect(channel, Want { ty: *of, because }, node);
+        }
+        self.perform_at(node, id, function.row, function.name);
+        // `Option[Item]`
+        if let Ty::Named(_, found) = self.unifier.get(function.result)
+            && let [item] = found[..]
+        {
+            return item;
+        }
+        self.fail_broken(node, "`receive` has another type")
     }
 
     /// The block of a loop.

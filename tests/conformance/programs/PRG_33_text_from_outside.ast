@@ -15,8 +15,10 @@ fn line(message: String, fields: Array[Field]) -> String {
       written = text
       resume(())
     }
+    StandardError.print(_) => resume(())
     StandardError.is_terminal() => resume(true)
     Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => resume(0)
     return _ => written
   }
 }

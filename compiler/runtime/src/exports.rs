@@ -20,11 +20,12 @@ pub(crate) use arrays::{
     ast_array_take_owned, ast_array_with, ast_array_with_owned, ast_empty_place,
 };
 pub(crate) use asterion_runtime_tasks::{
-    ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_elapsed,
-    ast_async_lock, ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope,
-    ast_async_send, ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_start,
-    ast_async_subscribe, ast_async_subscribers, ast_async_timeout, ast_async_try_send,
-    ast_async_wait, ast_defer_enter, ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
+    ast_async_alone, ast_async_cancel, ast_async_channel, ast_async_check, ast_async_close,
+    ast_async_elapsed, ast_async_lock, ast_async_publish, ast_async_publisher, ast_async_receive,
+    ast_async_scope, ast_async_send, ast_async_simulate, ast_async_sleep, ast_async_spawn,
+    ast_async_start, ast_async_subscribe, ast_async_subscribers, ast_async_timeout,
+    ast_async_try_send, ast_async_wait, ast_defer_enter, ast_defer_leave, ast_turn_give,
+    ast_turn_new, ast_turn_take,
 };
 pub(crate) use clients::{
     ast_database_begin, ast_database_close, ast_database_commit, ast_database_finish,
@@ -57,30 +58,32 @@ pub(crate) use http::{
 };
 pub(crate) use numbers::{
     ast_fits, ast_float_bits, ast_float_cos, ast_float_exp, ast_float_ln, ast_float_pow,
-    ast_float_remainder, ast_float_round, ast_float_shown, ast_float_sin, ast_float_tan,
-    ast_float_text, ast_integer_text, ast_read_float, ast_read_integer, ast_shift_too_wide,
-    ast_try_convert,
+    ast_float_remainder, ast_float_round, ast_float_sin, ast_float_tan, ast_float_text,
+    ast_integer_text, ast_read_float, ast_read_integer, ast_shift_too_wide, ast_try_convert,
 };
 pub(crate) use objects::{
     ast_alloc, ast_callee_handlers, ast_drop, ast_handler, ast_make_static, ast_release,
     ast_retain, ast_retain_shared, ast_row_handlers, ast_share,
 };
-pub(crate) use panics::{ast_division_by_zero, ast_no_element, ast_overflow, ast_panic};
+pub(crate) use panics::{
+    ast_division_by_zero, ast_failed_in_test, ast_no_element, ast_overflow, ast_panic,
+};
 pub(crate) use regex::{
     ast_regex_capture, ast_regex_find_all, ast_regex_group_names, ast_regex_valid,
 };
 pub(crate) use system::{
-    ast_clock_now, ast_env_args, ast_env_var, ast_files_close, ast_files_create_folder,
-    ast_files_create_temporary_folder, ast_files_entries, ast_files_info, ast_files_list,
+    ast_clock_elapsed_nanos, ast_clock_now, ast_debugger_tasks, ast_env_args, ast_env_var,
+    ast_env_zone, ast_files_close, ast_files_create_folder, ast_files_create_temporary_folder,
+    ast_files_entries, ast_files_info, ast_files_keep, ast_files_list, ast_files_move,
     ast_files_open, ast_files_permissions, ast_files_read, ast_files_read_line, ast_files_remove,
-    ast_files_rename, ast_files_seek, ast_files_set_permissions, ast_files_write,
+    ast_files_remove_all, ast_files_seek, ast_files_set_permissions, ast_files_write,
     ast_inspect_memory, ast_inspect_numbers, ast_inspect_processor, ast_inspect_tasks,
-    ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect, ast_net_connect_tls,
-    ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error_line,
-    ast_print_line, ast_processes_end_input, ast_processes_read, ast_processes_read_line,
-    ast_processes_run, ast_processes_start, ast_processes_stop, ast_processes_wait,
-    ast_processes_write, ast_random_bytes, ast_reached, ast_read_all, ast_read_line, ast_test_seed,
-    ast_zone_is_known, ast_zone_offset,
+    ast_is_error_terminal, ast_is_output_terminal, ast_net_accept, ast_net_close, ast_net_connect,
+    ast_net_connect_tls, ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_print,
+    ast_print_error, ast_print_error_line, ast_print_line, ast_processes_end_input,
+    ast_processes_read, ast_processes_read_line, ast_processes_run, ast_processes_start,
+    ast_processes_stop, ast_processes_wait, ast_processes_write, ast_random_bytes, ast_reached,
+    ast_read_all, ast_read_line, ast_test_seed, ast_zone_is_known, ast_zone_offset,
 };
 pub(crate) use text::{
     ast_char_code, ast_char_from_code, ast_char_text, ast_is_decimal_number, ast_is_whole_number,

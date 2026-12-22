@@ -37,6 +37,7 @@ uses this one and no other step crate (the tests of the counts use the check).
 |---|---|
 | `src/tree.rs` | The MIR data types: programs, functions, locals, statements |
 | `src/values.rs` | What a `Let` gives a local, and the operators of calculations |
+| `src/names.rs` | What a debugger shows of a program: the names of functions, variables, and types. Only a program for a debugger has them |
 | `src/print.rs`, `src/calculations.rs` | The numbered printed form used by debug output and tests |
 | `src/ownership.rs` | What each value does with references, which the counts and the check both follow |
 | `src/blocks.rs` | The blocks inside a statement, and the locals that a statement or a value names |

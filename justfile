@@ -31,7 +31,7 @@ lint:
 # The browser test passes without a browser, and those of Kafka without its start programs, so the
 # last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt
+    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/debugger-*.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
@@ -41,6 +41,7 @@ test: runtime
     cargo test --workspace --locked --doc --quiet
     @cat target/tmp/browser-test.txt 2>/dev/null || echo "the browser test did not run: it wrote no report"
     @cat target/tmp/kafka-tests.txt 2>/dev/null || echo "the tests of programs with Kafka did not run: they wrote no report"
+    @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
 
 fmt:
     cargo fmt
@@ -162,13 +163,14 @@ dist-extension:
     rm -rf target/dist-extension target/dist-vscode target/dist-pack
     mkdir -p target/dist-extension
     cp -r ../editors/vscode target/dist-vscode
+    cat ../LICENSE-MIT <(echo) ../LICENSE-APACHE >target/dist-vscode/LICENSE.txt
     cp -r ../editors/pack target/dist-pack
     for folder in target/dist-vscode target/dist-pack; do
         npm ci --prefix "$folder" --omit=dev --ignore-scripts --no-audit --no-fund
     done
     out=$PWD/target/dist-extension/asterion-vscode.vsix
     cd target/dist-vscode
-    ../dist-pack/node_modules/.bin/vsce package --skip-license --allow-missing-repository --out "$out"
+    ../dist-pack/node_modules/.bin/vsce package --allow-missing-repository --out "$out"
 
 # The last part: packs the programs of both machines, and takes the extension if it is there. Each start program is built once and is in
 # both archives, so `asterion build` writes the same executable on both machines.
@@ -192,6 +194,7 @@ dist-archives:
                 install -m 755 "$programs/$other/$start-$other" "$dist/$name/$start$end"
             done
         done
+        cp ../LICENSE-MIT ../LICENSE-APACHE "$dist/$name/"
         cargo xtask licenses >"$dist/$name/LICENSES.txt"
         cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$dist/$name/LICENSES-RUST.html"
         tar --create --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \

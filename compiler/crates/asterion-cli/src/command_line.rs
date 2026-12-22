@@ -38,6 +38,7 @@ pub(crate) fn commands() -> Command {
                 .arg(target::argument())
                 .arg(watch::flag()),
         ))
+        .subcommand(build::debug::command(program_argument()))
         .subcommand(build::dev::command())
         .subcommand(build_command())
         .subcommand(fmt_command())

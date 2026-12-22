@@ -360,12 +360,7 @@ pub fn get_file(
   key: String,
   path: String,
 ) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError] {
-  let new = "${path}.tmp"
-  let mut is_done = false
-  defer if !is_done { let _ = try Files.remove(new) }
-  files.opened(new, Write, fn(file) get_parts(key, fn(bytes) Files.write(file, bytes)))
-  Files.rename(new, path)
-  is_done = true
+  files.save(path, fn(file) get_parts(key, fn(bytes) Files.write(file, bytes)))
 }
 
 /// The bytes of an object as text. Fails with `Invalid` if they are not UTF-8.

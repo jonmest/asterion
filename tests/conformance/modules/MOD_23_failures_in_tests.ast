@@ -1,9 +1,44 @@
-type Problem = NotFound | Broken { id: i32, name: String }
+import std/log with Secret
 
-// panics: it failed with Broken { id: 1, name: "a" }
-test "a failure that nothing catches" { Fail.raise(Broken { id: 1, name: "a" }) }
+type Problem =
+  | NotFound
+  | Broken { id: i32, names: Array[String], pair: (i32, f64) }
+  deriving (Debug)
+
+type Refused = { why: String }
+
+impl Display for Refused {
+  fn display(self) -> String { "refused: ${self.why}" }
+}
+
+type Silent = { id: i32 }
+
+type Hidden = { key: Secret[String] } deriving (Debug)
+
+fn find(depth: i32) -> Unit does Fail[Problem] {
+  if depth > 0 { return find(depth - 1) }
+  Fail.raise(Broken { id: 1, names: ["a", "b"], pair: (2, 1.0) })
+}
+
+// panics: it failed with Broken { id: 1, names: ["a", "b"], pair: (2, 1.0) }
+// |   modules/MOD_23_failures_in_tests.ast:20 in MOD_23_failures_in_tests.find
+// |   modules/MOD_23_failures_in_tests.ast:26 in test "the message has the text of Debug and the calls"
+test "the message has the text of Debug and the calls" { find(0) }
 
 // panics: it failed with NotFound
+// |   modules/MOD_23_failures_in_tests.ast:30 in test "a failure without fields"
 test "a failure without fields" { Fail.raise(NotFound) }
+
+// panics: it failed with refused: late
+// |   modules/MOD_23_failures_in_tests.ast:34 in test "a type that has only Display"
+test "a type that has only Display" { Fail.raise(Refused { why: "late" }) }
+
+// panics: it failed with a value of `Silent`, which does not implement `Debug`
+// |   modules/MOD_23_failures_in_tests.ast:38 in test "a type that nothing writes"
+test "a type that nothing writes" { Fail.raise(Silent { id: 1 }) }
+
+// panics: it failed with Hidden { key: (secret) }
+// |   modules/MOD_23_failures_in_tests.ast:42 in test "Debug decides what is shown"
+test "Debug decides what is shown" { Fail.raise(Hidden { key: log.secret("k") }) }
 
 test "the next test still runs" { assert(1 == 1) }

@@ -158,6 +158,10 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/files.ast"),
     ),
     (
+        "std/files/disk",
+        include_str!("../../../../../stdlib/src/files/disk.ast"),
+    ),
+    (
         "std/foreign",
         include_str!("../../../../../stdlib/src/foreign.ast"),
     ),
@@ -368,6 +372,18 @@ const LIBRARY: &[(&str, &str)] = &[
     (
         "std/crypto/encoding",
         include_str!("../../../../../stdlib/src/crypto/encoding.ast"),
+    ),
+    (
+        "std/date_time",
+        include_str!("../../../../../stdlib/src/date_time.ast"),
+    ),
+    (
+        "std/duration",
+        include_str!("../../../../../stdlib/src/duration.ast"),
+    ),
+    (
+        "std/time_of_day",
+        include_str!("../../../../../stdlib/src/time_of_day.ast"),
     ),
     (
         "std/date",

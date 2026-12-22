@@ -48,9 +48,9 @@ test "a program asks a database in memory, and each one is empty" {
     assert(add("tea") == 1 && add("'; drop table notes; --") == 2)
     let one: Option[Note] = database.maybe(sql"select * from notes where id = ${1}")
     assert(one == Some(Note { id: 1, title: "tea", body: None }))
-    assert(database.execute(sql"update notes set body = ${"green"}") == 2)
-    assert(database.execute(sql"create index by_body on notes (body)") == 0)
-    assert(database.execute(sql"select * from notes") == 2)
+    assert(database.affected_rows(sql"update notes set body = ${"green"}") == 2)
+    assert(database.affected_rows(sql"create index by_body on notes (body)") == 0)
+    assert(database.affected_rows(sql"select * from notes") == 2)
   }
   assert(with_notes { titles() } == [])
 }
@@ -94,7 +94,7 @@ test "a value of each type comes back as it was" {
     numbers: [[1, -2], []],
   }
   let read: Everything = with_notes {
-    let _ = database.execute(sql"""
+    database.execute(sql"""
       create table things (
         small integer, whole integer, big integer, half real, double real, flag integer,
         missing text, price text, at text, id text, data text, raw blob, tags text, numbers text
@@ -105,7 +105,7 @@ test "a value of each type comes back as it was" {
       sql"${it.missing}, ${it.price}, ${it.at}, ${it.id}, ${it.data}, ${it.raw}, ${it.tags}",
       sql"${it.numbers}",
     ]
-    let _ = database.execute(sql"insert into things values (${row})")
+    database.execute(sql"insert into things values (${row})")
     let at: String = database.value(sql"select at from things")
     assert(at == "2026-12-24 09:30:00.250")
     database.one(sql"select * from things where small in (select value from json_each(${[-7, 1]}))")
@@ -118,14 +118,14 @@ test "a value of each type comes back as it was" {
 test "days and times of day are text, and are read from what SQLite calculates" {
   let read: Result[(), DateError] = try with_notes {
     let day = date.of(2024, 2, 29)
-    let hour = date.time(9, 30, 0)
+    let hour = TimeOfDay.of(9, 30, 0)
     let both = DateTime { date: day, time: hour }
     let written: String = database.value(sql"select ${day} || '|' || ${hour} || '|' || ${both}")
     assert(written == "2024-02-29|09:30:00.000|2024-02-29 09:30:00.000")
     let next: Date = database.value(sql"select date(${day}, '+1 day')")
     assert(next == date.of(2024, 3, 1))
     let later: TimeOfDay = database.value(sql"select time(${hour}, '+1 hour')")
-    assert(later == date.time(10, 30, 0))
+    assert(later == TimeOfDay.of(10, 30, 0))
     let after: DateTime = database.value(sql"select datetime(${day}, '+90 minutes')")
     assert("${after}" == "2024-02-29T01:30:00")
     let wrong: Result[Date, DatabaseError] = try database.value(sql"select 'soon'")
@@ -162,7 +162,7 @@ fn failure(query: Query) -> DatabaseError {
     let _ = add("tea")
     match try database.execute(query) {
       Err(error) => error
-      Ok(count) => panic("${count} rows and no failure")
+      Ok(()) => panic("no failure")
     }
   }
 }
@@ -190,10 +190,10 @@ test "a broken rule has the name that Postgres gives it" {
   assert(rule(sql"insert into tags values (1, '')") == (Check, "tag <> ''", ""))
   assert(rule(sql"insert into tags values (7, 'a')") == (ForeignKey, "", ""))
   let named = with_notes {
-    let _ = database.execute(sql"create unique index one_body on notes (body, title)")
-    let _ = database.execute(sql"insert into notes (title, body) values ('a', 'b')")
-    let _ = database.execute(sql"drop index one_body")
-    let _ = database.execute(sql"create unique index one_body on notes (body)")
+    database.execute(sql"create unique index one_body on notes (body, title)")
+    database.execute(sql"insert into notes (title, body) values ('a', 'b')")
+    database.execute(sql"drop index one_body")
+    database.execute(sql"create unique index one_body on notes (body)")
     try database.execute(sql"insert into notes (title, body) values ('c', 'b')")
   }
   match named {
@@ -269,7 +269,7 @@ test "a transaction that only reads changes nothing" {
 test "migrations are applied once, and can make a table anew" {
   with_notes {
     let _ = add("tea")
-    let _ = database.execute(sql"insert into tags values (1, 'green')")
+    database.execute(sql"insert into tags values (1, 'green')")
     let anew = Migration {
       name: "titles in small letters",
       statements: [

@@ -1,8 +1,9 @@
 //! Traits that a type does not implement, reported once for each type parameter (TYP-20).
 
-use asterion_diag::Report;
+use asterion_diag::{ErrorReported, Report};
 use asterion_resolve::{
-    BinaryOperator, Definition, Expr, ExprId, PackageId, ParamId, Primitive, TypeDefinition,
+    BinaryOperator, Definition, Expr, ExprId, Item, PackageId, ParamId, Primitive, SignatureKind,
+    TypeDefinition,
 };
 use asterion_span::ItemId;
 
@@ -24,9 +25,10 @@ impl Checker<'_, '_> {
     /// Reports the traits that are missing. A type parameter that several traits are missing for
     /// gets one report, which shows all of them, and whose fix asks for all of them.
     pub(super) fn report_absent(&mut self, absent: &[Absent]) {
-        // What `deriving (Remote)` wrote is reported once for each type at its effect (PRG-20).
+        // What `deriving (Remote)` wrote is reported once for each type at its effect (PRG-20), and
+        // what `Decode` needs in the function that reads, not in `shape` as well.
         let own = self.context.program().item(self.item);
-        if own.is_some_and(|item| item.written_for.is_some()) {
+        if own.is_some_and(|item| item.written_for.is_some() || item.is_further_derived()) {
             return;
         }
         let parameters: Vec<_> = absent.iter().map(|one| self.parameter_of(one)).collect();
@@ -82,13 +84,21 @@ impl Checker<'_, '_> {
         };
         let is_error = |found: Option<Definition>| matches!(found, Some(Definition::Error(_)));
         let error = match *self.unifier.get(ty) {
-            Ty::Named(item, _) => self.context.failed_deriving(item),
+            Ty::Named(item, _) => self.failed_deriving(item),
             _ => None,
         };
         self.note_failed(error);
         // Nothing says what the type is, because of another mistake.
         let is_lost = self.error.is_some() && self.unifier.is(ty, Primitive::Never);
         is_lost || error.is_some() || is_error(self.context.names.own.find(of.name))
+    }
+
+    /// The mistake in a trait after `deriving` of a type, if one could not be found.
+    fn failed_deriving(&self, item: ItemId) -> Option<ErrorReported> {
+        let SignatureKind::Type(_, derived) = &(self.context.signatures)(item)?.kind else {
+            return None;
+        };
+        derived.iter().find_map(|derived| derived.of.err())
     }
 
     /// For a type that has `Debug` where `Display` is missing, how to show it as text for
@@ -194,7 +204,7 @@ impl Checker<'_, '_> {
             .context
             .program()
             .item(self.item)
-            .is_some_and(|item| item.is_derived);
+            .is_some_and(Item::is_derived);
         is_record_or_variant && same_package && !self.context.is_hidden(of) && !is_derived
     }
 }

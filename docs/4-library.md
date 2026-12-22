@@ -179,35 +179,6 @@ pub type Stop =
 /// Reads a value with a function that takes one text, such as `i32.parse`.
 fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
 
-/// The field `name` of a record, for `deriving (Arguments)`. `about` is the comment above it.
-fn part[T: Arguments](name: String, about: String) -> Part[T]
-
-/// The description of a field, for `deriving (Arguments)`.
-fn described[T](part: Part[T]) -> Described
-
-/// The value of a field, for `deriving (Arguments)`.
-fn take[T](part: Part[T], given: Given) -> T does Fail[String]
-
-/// The reader of a record that `make` makes, for `deriving (Arguments)`.
-fn record[T](
-  about: String,
-  parts: Array[Described],
-  make: kept fn(Given) -> T does Fail[String],
-) -> Reader[T]
-
-/// A variant with what it holds, for `deriving (Arguments)`.
-fn variant(name: String, about: String, parts: Array[Described]) -> Variant
-
-/// The reader of a sum type, for `deriving (Arguments)`. `make` gets the name of the variant.
-fn choice[T](
-  about: String,
-  variants: Array[Variant],
-  make: kept fn(String, Given) -> T does Fail[String],
-) -> Reader[T]
-
-/// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
-fn unknown(name: String) -> Never
-
 /// A program with the name that its help shows.
 fn program(name: String) -> Program
 
@@ -556,7 +527,7 @@ Waiting and running tasks without using the processor.
 ```ml
 /// Waiting for a timer.
 pub effect Async {
-  /// Waits for at least `duration`. A negative duration is as long as none.
+  /// Waits for at least `duration`.
   /// also: delay, pause
   fn sleep(duration: Duration) -> Unit
 }
@@ -584,10 +555,34 @@ fn spawn[T, E](
 /// Starts `task` in `scope` without returning a value to wait on.
 fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async
 
-/// Waits until `task` ends and gives its result.
+/// Waits until `task` ends and gives its result. Panics if `cancel` stopped the task.
 ///
 /// Also known as `await`, `join`.
 fn wait[T](task: Task[T]) -> T does Async
+
+/// Stops `task` where it waits, or at its next operation of `Async`, and runs its `defer`
+/// expressions. It does not wait for them, and does nothing to a task that ended. The other tasks of
+/// the scope go on.
+///
+/// Also known as `abort`, `kill`.
+fn cancel[T](task: Task[T]) -> Unit does Async
+
+/// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
+/// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
+/// `at_once` is zero.
+///
+/// Also known as `gather`, `parallel_map`.
+fn map[A, B, E](
+  items: Array[A],
+  change: kept fn(A) -> B does (Async, E),
+  at_once: usize,
+) -> Array[B] does (Async, E)
+
+/// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
+/// the others. If one fails before that, the failure goes on. Panics if there is no body.
+///
+/// Also known as `race`, `select`.
+fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
 
 /// Stops the task if it has been cancelled, and lets other tasks take a turn.
 ///
@@ -835,15 +830,19 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Also known as `Instant`, `Timestamp`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`, `ToParts`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Also known as `Instant`, `Timestamp`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `Arguments`, `FromField`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
 
 ```ml
 /// The current time.
 pub effect Clock {
   /// The moment of the call. The clock of the system can be set, so a later call can give an
   /// earlier time.
+  /// also: utc_now
   fn now() -> Time
+  /// The nanoseconds since some moment of this run, for measuring: it never goes back, and only the
+  /// difference of two calls means something.
+  fn elapsed_nanos() -> i64
 }
 
 /// A day of the week. The week starts with Monday, as in ISO 8601.
@@ -856,7 +855,7 @@ pub type Weekday =
   | Saturday
   | Sunday
   deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Debug
+// Traits: Eq, Ord, Display, Debug
 
 /// Why text could not be read as a `Time`.
 pub type TimeError = { text: String, problem: TimeProblem }
@@ -884,6 +883,10 @@ pub type DurationError = { text: String }
 ```
 
 ```ml
+/// Runs `body` while the clock stands still at `time`, for a test. The clock of
+/// `async.simulate_at` goes on with everything that sleeps.
+fn at[T, E](time: Time, body: fn() -> T does (Clock, E)) -> T does E
+
 /// The milliseconds from the start of 1970 in UTC to a moment.
 ///
 /// Also known as `to_unix_millis`, `epoch_millis`, `timestamp`.
@@ -892,42 +895,49 @@ fn unix_millis(time: local Time) -> i64
 /// The moment that is this many milliseconds after the start of 1970 in UTC.
 fn from_unix_millis(millis: i64) -> Time
 
-/// A length of time of this many milliseconds. A negative number gives zero.
+/// A length of time of this many milliseconds. Panics if the number is negative, as `seconds`,
+/// `minutes`, `hours`, and `days` do: `time.minus(duration)` goes back in time.
 fn millis(count: i64) -> Duration
 
-/// A length of time of this many seconds. A negative number gives zero. Panics if the milliseconds
-/// do not fit an `i64`; `checked_seconds` gives `None` instead.
+/// A length of time of this many seconds. Panics if the number is negative or the milliseconds do
+/// not fit an `i64`; `checked_seconds` gives `None` instead.
 fn seconds(count: i64) -> Duration
 
-/// `seconds`, or `None` if the milliseconds do not fit an `i64`.
+/// `seconds`, or `None` if the number is negative or the milliseconds do not fit an `i64`.
 fn checked_seconds(count: i64) -> Option[Duration]
 
-/// A length of time of this many minutes. A negative number gives zero. Panics if the milliseconds
-/// do not fit an `i64`, as `hours` and `days` do.
+/// A length of time of this many minutes.
 fn minutes(count: i64) -> Duration
 
-/// A length of time of this many hours, of 60 minutes each. A negative number gives zero.
+/// A length of time of this many hours, of 60 minutes each.
 fn hours(count: i64) -> Duration
 
-/// A length of time of this many days, of 24 hours each. A negative number gives zero. A day in a
-/// time zone can be shorter or longer: `Date.plus_days` of `std/date` counts those.
+/// A length of time of this many days, of 24 hours each. A day in a time zone can be shorter or
+/// longer: `Date.plus_days` of `std/date` counts those.
 fn days(count: i64) -> Duration
 
 /// The units of a length of time.
 fn parts(duration: local Duration) -> DurationParts
-
-/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
-/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
-/// space between them. Only seconds can have up to three digits after a point.
-fn parse_duration(text: String) -> Duration does Fail[DurationError]
 
 /// The length of time in milliseconds.
 ///
 /// Also known as `as_millis`, `total_millis`.
 fn to_millis(duration: local Duration) -> i64
 
+/// The length of time in whole seconds. What is left of the last one is dropped.
+///
+/// Also known as `as_seconds`, `total_seconds`.
+fn to_seconds(duration: local Duration) -> i64
+
 /// `Duration + Duration`, or `None` if the result does not fit an `i64`.
 fn checked_add(duration: local Duration, other: local Duration) -> Option[Duration]
+
+/// `Duration - Duration`, or `None` if `other` is longer.
+fn checked_sub(duration: local Duration, other: local Duration) -> Option[Duration]
+
+/// The duration this many times. Panics if the number is negative or the result does not fit an
+/// `i64`.
+fn times(duration: local Duration, count: i64) -> Duration
 
 /// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
 /// `None` instead.
@@ -937,6 +947,15 @@ fn plus(time: local Time, duration: local Duration) -> Time
 
 /// `plus`, or `None` if the result is not a `Time`.
 fn checked_plus(time: local Time, duration: local Duration) -> Option[Time]
+
+/// The moment that is `duration` earlier. Panics if the result is not a `Time`; `checked_minus`
+/// gives `None` instead.
+///
+/// Also known as `subtract`, `sub`.
+fn minus(time: local Time, duration: local Duration) -> Time
+
+/// `minus`, or `None` if the result is not a `Time`.
+fn checked_minus(time: local Time, duration: local Duration) -> Option[Time]
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
 ///
@@ -1173,6 +1192,8 @@ pub effect Console {
   /// Writes text to the standard output, and a line end after it.
   /// also: println, writeln, log
   fn print_line(text: String) -> Unit
+  /// Whether the standard output is a terminal, so that a person sees colors and not their codes.
+  fn is_terminal() -> Bool
   /// The next line of the standard input, without its line end. `None` at the end of the input.
   /// also: readline, input, prompt
   fn read_line() -> Option[String]
@@ -1184,11 +1205,19 @@ pub effect Console {
 /// The standard error, where a program writes what is about its work and not its result, such as a
 /// log.
 pub effect StandardError {
+  /// Writes text without a line end, at once, as for a number that goes up in one place:
+  /// `StandardError.print("\r${percent}%")`.
+  fn print(text: String) -> Unit
   /// Writes text and a line end after it, in one piece, so that lines of several tasks do not mix.
   fn print_line(text: String) -> Unit
   /// Whether the standard error is a terminal, so that a person reads the lines as they come.
   fn is_terminal() -> Bool
 }
+
+/// What a function wrote, for `collected`.
+pub type Written = { output: String, errors: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -1202,6 +1231,13 @@ fn print[T: Display](value: local T) -> Unit does Console
 ///
 /// Also known as `println`, `printf`, `puts`, `writeln`.
 fn print_line[T: Display](value: local T) -> Unit does Console
+
+/// Runs `body` for a test, and gives its result and what it wrote: the text of `Console` and that of
+/// `StandardError`. It reads `input` as its standard input, and neither output is a terminal.
+fn collected[T, E](
+  input: String = "",
+  body: fn() -> T does (Console, StandardError, E),
+) -> (T, Written) does E
 ```
 
 ## `std/crypto`
@@ -2054,7 +2090,7 @@ pub type DatabaseError =
   | BadColumn { column: String, problem: String }
   /// `one` or `value` found no row.
   | NoRow
-  /// `one`, `maybe`, or `value` found this many rows.
+  /// `one`, `maybe`, `value`, or `maybe_value` found this many rows.
   | ManyRows(usize)
   /// The migrations that were applied are not the first ones of the list.
   | BadMigration { name: String, problem: String }
@@ -2191,10 +2227,21 @@ fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[Databa
 /// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
 fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
 
-/// Runs a statement and gives the number of rows that it changed, or found.
+/// The same as `value`, for an answer that can have no row, as in
+/// `database.maybe_value(sql"select hash from accounts where name = ${name}")`.
+fn maybe_value[T: FromColumn](query: Query) -> Option[T] does Database, Fail[DatabaseError]
+
+/// Runs a statement whose answer does not matter, such as `create table` or `insert`.
 ///
 /// Also known as `run`, `exec`.
-fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
+fn execute(query: Query) -> Unit does Database, Fail[DatabaseError]
+
+/// Runs a statement and gives the number of rows that it changed, as in
+/// `database.affected_rows(sql"delete from orders where id = ${id}") > 0`. For a `select`, it is the
+/// number of rows that were found.
+///
+/// Also known as `rows_affected`, `row_count`.
+fn affected_rows(query: Query) -> usize does Database, Fail[DatabaseError]
 
 /// Applies the migrations that the database does not have yet, in order and in one transaction,
 /// and gives their names. Programs that start at the same time wait for each other. The table
@@ -2280,15 +2327,15 @@ Dates, times of day, and the two together, without a time zone.
 A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment:
 it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
-- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
+- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
 
 ```ml
 /// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
 /// depends on the time zone.
 pub type DateTime = { date: Date, time: TimeOfDay }
   deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, ToPart, FromColumn, Encode, Decode
+// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, Encode, Decode
 
 /// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
 /// days of January can be in the last week of the year before.
@@ -2312,6 +2359,10 @@ pub type DateError =
 ///
 /// Also known as `from_parts`.
 fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError]
+
+/// The date in a text of the program, such as `date"2026-12-22"`. The compiler checks it, so it
+/// cannot fail. `Date.parse` reads a date from outside, and `Date.of` makes one from numbers.
+fn date(text: Array[String], _values: Array[Never]) -> Date
 
 /// Reads a date such as `2026-12-22`.
 fn parse(text: String) -> Date does Fail[DateError]
@@ -2357,15 +2408,8 @@ fn plus_years(date: local Date, count: i32) -> Date
 /// Also known as `days_between`, `days_until`.
 fn days_since(later: local Date, earlier: local Date) -> i64
 
-/// The time of day with these numbers.
-fn time(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
-
 /// The start of a day on the clocks, `00:00:00`.
 fn midnight() -> TimeOfDay
-
-/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
-/// milliseconds are dropped.
-fn parse_time(text: String) -> TimeOfDay does Fail[DateError]
 
 /// The time of day this long after midnight, or `None` if that is a day or more.
 fn after_midnight(duration: local Duration) -> Option[TimeOfDay]
@@ -2385,10 +2429,6 @@ fn second(time: local TimeOfDay) -> i32
 /// The milliseconds of the second, from 0 to 999.
 fn millis(time: local TimeOfDay) -> i32
 
-/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
-/// form in a page writes it, and with digits after a point.
-fn parse_date_time(text: String) -> DateTime does Fail[DateError]
-
 /// The date and the time of day of a moment in UTC.
 fn in_utc(time: local Time) -> DateTime
 
@@ -2396,10 +2436,19 @@ fn in_utc(time: local Time) -> DateTime
 fn as_utc(local_time: local DateTime) -> Time
 ```
 
+## `std/date_time`
+Reading a date and a time of day from text. The type and its other functions are in `std/date`.
+
+```ml
+/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
+/// form in a page writes it, and with digits after a point.
+fn parse(text: String) -> DateTime does Fail[DateError]
+```
+
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -2442,6 +2491,16 @@ fn rounded(value: local Decimal, places: usize) -> Decimal
 ///
 /// Also known as `div`, `divide`.
 fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
+```
+
+## `std/duration`
+Reading a length of time from text. The type and its other functions are in `std/clock`.
+
+```ml
+/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
+/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
+/// space between them. Only seconds can have up to three digits after a point.
+fn parse(text: String) -> Duration does Fail[DurationError]
 ```
 
 ## `std/dynamo`
@@ -2840,6 +2899,10 @@ pub effect Env {
   /// The value of an environment variable.
   /// also: get, getenv, get_env, variable
   fn var(name: String) -> String does Fail[EnvError]
+  /// The time zone of the machine, to show times as the clock of its user does: the one that the
+  /// variable `TZ` names, or else the one that the system is set to, or UTC if there is none. Fails if
+  /// that is no name of a zone, such as `CET-1CEST`.
+  fn zone() -> Zone does Fail[ZoneError]
 }
 ```
 
@@ -3058,6 +3121,9 @@ pub type Mode =
   | Append
   /// Creates the file, and fails with `Exists` if it is there.
   | CreateNew
+  /// Writes a new file, which takes the place of the one at the path with `Files.keep`. Until then
+  /// the path is as before. `save` does both.
+  | Replace
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -3081,8 +3147,10 @@ pub type FileError = { path: String, problem: FileProblem }
 pub type FileProblem =
   /// There is no file or folder at the path.
   | NotFound
-  /// The program may not use the path in this way.
+  /// The system does not give the program permission for this.
   | NotAllowed
+  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
+  | WrongMode
   /// The path is a folder, where a file was needed.
   | IsFolder
   /// Something is already at the path.
@@ -3109,20 +3177,26 @@ pub effect Files {
   fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+  /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
+  /// whole old file or the whole new one. It gets the permissions of the old one. A link stays, and
+  /// the file that it leads to is replaced.
+  fn keep(file: local File) -> Unit does Fail[FileError]
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close(file: File) -> Unit
   /// Describes a file or folder.
   /// also: stat, metadata
   fn info(path: String) -> Info does Fail[FileError]
-  /// The names in a folder, without the path, in the order of `Ord` for `String`.
+  /// The names in a folder, without the path, in the order of `Ord` for `String`. Fails if a name is
+  /// not UTF-8.
   /// also: read_dir, readdir, list_files
   fn list(path: String) -> Array[String] does Fail[FileError]
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
   /// also: mkdir, create_dir, make_dir
   fn create_folder(path: String) -> Unit does Fail[FileError]
-  /// Gives a file or folder a new path, and replaces a file that has this path.
-  /// also: move
-  fn rename(from: String, to: String) -> Unit does Fail[FileError]
+  /// Gives a file or folder a new path, also on another disk, and replaces a file that has this path.
+  /// It keeps its permissions and its date.
+  /// also: rename, mv
+  fn move(from: String, to: String) -> Unit does Fail[FileError]
   /// Deletes a file, or a folder that is empty.
   /// also: delete, unlink
   fn remove(path: String) -> Unit does Fail[FileError]
@@ -3145,8 +3219,7 @@ pub type Kind =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// What programs that look after files and folders need besides `Files`. It is an effect of its own,
-/// so that a handler of `Files` in a test needs no clauses for it.
+/// What programs that look after files and folders need besides `Files`.
 pub effect FileSystem {
   /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
   /// the folder before its name.
@@ -3160,6 +3233,10 @@ pub effect FileSystem {
   /// Makes an empty folder that only the user can open, in the folder of the system for temporary
   /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
   fn create_temporary_folder() -> String does Fail[FileError]
+  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+  /// stays. Does nothing if there is nothing at the path.
+  /// also: remove_dir_all, delete_all, rmtree
+  fn remove_all(path: String) -> Unit does Fail[FileError]
 }
 ```
 
@@ -3187,44 +3264,54 @@ fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError]
 /// Also known as `read`, `read_file`, `read_to_string`, `slurp`.
 fn read_text(path: String) -> String does Files, Fail[FileError]
 
+/// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
+/// program may not open.
+fn exists(path: String) -> Bool does Files, Fail[FileError]
+
 /// Writes text to a file as UTF-8.
 ///
 /// Also known as `write`, `write_file`.
 fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with text in UTF-8, or creates it. A crash or a failure leaves
-/// the whole old file or the whole new one: see `save_bytes`.
+/// Replaces the whole file at `path` with text in UTF-8, or creates it. See `save`.
 fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with bytes, or creates it. The bytes are written to a new file
-/// whose path ends in `.tmp`, which is then renamed to `path`, so that a crash or a failure leaves
-/// the whole old file or the whole new one. If writing or renaming fails, the new file is removed;
-/// a failed renaming names `path`.
-/// Two tasks should not save to the same path at the same time, because both write the same new
-/// file.
+/// Replaces the whole file at `path` with bytes, or creates it. See `save`.
 fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
+
+/// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
+/// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
+/// the new one. The new file has the permissions of the old one.
+fn save[T, E](
+  path: String,
+  body: fn(local File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
 
 /// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
 ///
 /// Also known as `append`.
 fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Copies the content of the file at `from` to `to`, and replaces a file there. As with
-/// `save_bytes`, a crash or a failure leaves the whole old file or the whole new one, and copying a
-/// file to itself changes nothing. The copy is a new file, which only its user can read.
+/// Copies the content of the file at `from` to `to`, and replaces a file there, whose permissions
+/// stay. As with `save`, a crash or a failure leaves the whole old file or the whole new one, and
+/// copying a file to itself changes nothing.
 fn copy(from: String, to: String) -> Unit does Files, Fail[FileError]
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
-/// Links are in it and are not followed, so a circle of links is no problem.
+/// Links are in it and are not followed, so a circle of links is no problem. Fails if one of the
+/// folders cannot be read: `each` goes on then.
 ///
 /// Also known as `walk_dir`, `list_recursive`, `glob`.
 fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError]
 
-/// Removes a file, or a folder with everything in it. A link is removed, and what it points to
-/// stays. Does nothing if there is nothing at `path`.
-///
-/// Also known as `remove_dir_all`, `delete_all`, `rmtree`.
-fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError]
+/// Calls `visit` with everything below a folder, in the order of `walk`, each one as soon as it is
+/// found. If a folder cannot be read, `visit` gets the error after the entry of the folder, and the
+/// rest follows. What has a name in `leave_out`, such as `.git`, is left out with all that is in it.
+fn each[E](
+  folder: String,
+  leave_out: Option[Array[String]] = None,
+  visit: fn(Result[Entry, FileError]) -> Unit does (FileSystem, E),
+) -> Unit does FileSystem, E
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
 /// folder with everything in it however `body` ends.
@@ -3239,6 +3326,24 @@ fn with_temporary_folder[T, E](
 fn with_temporary_file[T, E](
   body: fn(String) -> T does (Files, FileSystem, E),
 ) -> T does Files, FileSystem, Fail[FileError], E
+
+/// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
+/// text of each one, and their folders are there too. They behave as files on a disk do, except that
+/// there are no links and that permissions forbid nothing. Each change of a file is one second later
+/// than the one before.
+fn in_memory[T, E](
+  contents: Array[(String, String)],
+  body: fn() -> T does (Files, FileSystem, E),
+) -> T does E
+
+/// Runs `body` with files of which one cannot be used, so that a test sees what happens then: what
+/// `body` does with `path`, or with something below it, fails with `problem`. Everything else reaches
+/// the files outside, such as those of `in_memory`.
+fn failing[T, E](
+  path: String,
+  problem: FileProblem,
+  body: fn() -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, E
 
 /// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
 /// `index.html`. Names with another extension get `application/octet-stream`.
@@ -3256,6 +3361,82 @@ fn file_path(path: String) -> Option[String]
 /// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
 /// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
 fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
+```
+
+## `std/files/disk`
+What `files.in_memory` keeps instead of a disk: folders and files by their paths. Its functions
+fail where a disk does.
+
+Works only in native programs.
+
+- `Disk`, an opaque type. Folders and files. A file that is open has the number of its content, so it can still be read after somebody removed it or put another one at its path.
+
+```ml
+/// Why something could not be done, and with which path.
+pub type Refused = { path: String, reason: Reason }
+
+/// What stands in the way.
+pub type Reason =
+  | Missing
+  /// It is a folder, where a file was needed.
+  | IsFolder
+  | IsThere
+  /// Another reason, in the words of a system.
+  | Because(String)
+
+/// What is known about a file or folder.
+pub type About = { size: usize, changed: i64, is_folder: Bool }
+// Traits: Eq, Debug, Encode, Decode
+```
+
+```ml
+/// A disk with these files, each a path and a text, and with their folders.
+fn with_files(files: Array[(String, String)]) -> Disk
+
+/// The number of the content of a file.
+fn content(disk: local Disk, path: String) -> usize does Fail[Refused]
+
+/// A new content that is at no path yet, and its number.
+fn with_content(disk: Disk) -> (Disk, usize)
+
+/// Fails unless a file can be written at a path, where another file may be.
+fn takes_file(disk: local Disk, path: String) -> Unit does Fail[Refused]
+
+/// Puts a content at a path. It gets the permissions of the file that it replaces.
+fn put(disk: Disk, path: String, content: usize) -> Disk
+
+/// The bytes of a content.
+fn bytes(disk: local Disk, content: usize) -> Array[u8]
+
+/// Writes bytes into a content, from a place on. If it ends before that, zeros fill it up.
+fn write(disk: Disk, content: usize, from: usize, bytes: Array[u8]) -> Disk
+
+/// Takes all bytes out of a content.
+fn empty(disk: Disk, content: usize) -> Disk
+
+/// Describes a file or folder.
+fn about(disk: local Disk, path: String) -> About does Fail[Refused]
+
+/// The names of what is directly in a folder, in their order.
+fn names(disk: local Disk, folder: String) -> Array[String] does Fail[Refused]
+
+/// Creates a folder and those above it that are missing.
+fn create_folder(disk: Disk, path: String) -> Disk does Fail[Refused]
+
+/// Gives a file or folder a new path.
+fn move(disk: Disk, from: String, to: String) -> Disk does Fail[Refused]
+
+/// Removes a file, or a folder that is empty.
+fn remove(disk: Disk, path: String) -> Disk does Fail[Refused]
+
+/// Removes what is at a path and below it, if there is something.
+fn remove_all(disk: Disk, path: String) -> Disk
+
+/// The permissions of a file or folder.
+fn permissions(disk: local Disk, path: String) -> u32 does Fail[Refused]
+
+/// Changes the permissions of a file or folder.
+fn set_permissions(disk: Disk, path: String, permissions: u32) -> Disk does Fail[Refused]
 ```
 
 ## `std/foreign`
@@ -5423,7 +5604,7 @@ pub type Url = {
   fragment: Option[String],
 }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, Encode, Decode
 
 /// Why a text is not a URL.
 pub type UrlError =
@@ -6051,12 +6232,33 @@ pub trait Decode {
   /// this type.
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
-  /// The same as `Encode.is_text`.
-  fn is_text() -> Bool { false }
-
-  /// The same as `Encode.can_be_null`.
-  fn can_be_null() -> Bool { false }
+  /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
+  /// `std/settings` cannot find the fields of the type or tell a text from a number.
+  fn shape() -> Shape { AnyValue }
 }
+
+/// What the values of a type are read from. The parts are in a function, because a type can have a
+/// part of its own type.
+pub type Shape =
+  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  | AnyText
+  /// Text with a form of its own, such as a `Date` or the digits of an `i64`.
+  | FormedText
+  | Flag
+  | Numeric
+  /// A list, with the shape of its elements.
+  | Elements(fn() -> Shape)
+  /// An object with any names, and the shape of its values.
+  | Entries(fn() -> Shape)
+  /// `null`, or a value with this shape.
+  | Nullable(fn() -> Shape)
+  /// A record, with the names of its fields.
+  | Fields(fn() -> Array[(String, Shape)])
+  /// A sum type, with the names of its variants and the fields of each.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])])
+  /// Nothing more is known than that it is JSON.
+  | AnyValue
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -6068,26 +6270,56 @@ fn mistakes(error: DecodeError) -> Array[DecodeError]
 /// Also known as `loads`.
 fn parse(text: local String) -> Json does Fail[DecodeError]
 
-/// The value as text, without spaces: the fields of an object in their order, the escapes `\"`,
-/// `\\`, `\n`, `\r`, `\t`, and `\u00` with two small hex digits for another character before the
-/// space in a string, and a number as `null` if JSON does not have it, a whole number below 10^15
-/// without `.`, and another one as its text.
+/// The value as text: the fields of an object in their order, the escapes `\"`, `\\`, `\n`, `\r`,
+/// `\t`, and `\u00` with two small hex digits for another character before the space in a string,
+/// and a number as `null` if JSON does not have it, a whole number below 10^15 without `.`, and
+/// another one as its text. It has no spaces and is on one line, unless `indent` is above 0: then
+/// each element and field has its own line, with that many spaces for each list or object around
+/// it.
 ///
 /// Also known as `dumps`, `stringify`.
-fn to_text(json: local Json) -> String
+fn to_text(json: local Json, indent: usize = 0) -> String
 
 /// The value of the field `name` of an object.
 fn field(json: local Json, name: local String) -> Option[Json]
 
-/// Writes a value as JSON text.
+/// The value inside of objects and lists, by the names of the fields and the positions in lists:
+/// `json.at(["items", "0", "price"])`. `None` if there is none.
+///
+/// Also known as `get_in`, `pointer`.
+fn at(json: Json, path: local Array[String]) -> Option[Json]
+
+/// The text, if the value is one.
+///
+/// Also known as `as_string`, `as_str`.
+fn as_text(json: local Json) -> Option[String]
+
+/// The number, if the value is one.
+fn as_number(json: local Json) -> Option[f64]
+
+/// The `Bool`, if the value is one.
+fn as_bool(json: local Json) -> Option[Bool]
+
+/// The elements, if the value is a list.
+fn as_list(json: local Json) -> Option[Array[Json]]
+
+/// Writes a value as JSON text, on one line, or with an `indent` for people as `to_text` does.
 ///
 /// Also known as `serialize`, `marshal`.
-fn encode_text[T: Encode](value: T) -> String
+fn encode_text[T: Encode](value: T, indent: usize = 0) -> String
 
 /// Reads a value from JSON text.
 ///
 /// Also known as `deserialize`, `unmarshal`.
 fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+
+/// Writes a value as the bytes of JSON text in UTF-8.
+fn encode_bytes[T: Encode](value: T) -> Array[u8]
+
+/// Reads a value from the bytes of JSON text in UTF-8.
+///
+/// Also known as `from_bytes`.
+fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError]
 
 /// Fails because the JSON is not what a type needs.
 fn expected[T](what: local String, found: local Json) -> T does Fail[DecodeError]
@@ -6109,39 +6341,6 @@ fn inside_element[T](
 /// Reads the field `name` of an object. A field that is not there is read as `null`, which only
 /// fits a type that has `null` (TYP-39).
 fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[DecodeError]
-
-/// `decode_field` with its failure as a value, for a record that tells every mistake (TYP-39).
-fn try_field[T: Decode](json: Json, name: local String) -> Result[T, DecodeError]
-
-/// The mistake in a field that was read (TYP-39).
-fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError]
-
-/// The value of a field that was read, or a failure with all the mistakes in `found` if there are some
-/// (TYP-39).
-fn without[T](
-  found: Array[Option[DecodeError]],
-  read: Result[T, DecodeError],
-) -> T does Fail[DecodeError]
-
-/// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
-fn decode_variant(json: Json) -> String does Fail[DecodeError]
-
-/// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
-fn decode_value[T: Decode](
-  json: local Json,
-  position: usize,
-  count: usize,
-) -> T does Fail[DecodeError]
-
-/// Passes a value that was read to the function that checks the values of an opaque type. If the
-/// function fails, reading fails with the text of its error, and with `by_check` (MOD-21).
-fn checked[A, T, X: Display](
-  value: A,
-  check: fn(A) -> T does Fail[X],
-) -> T does Fail[DecodeError]
-
-/// Fails because a sum type has no variant with this name (TYP-39).
-fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
 ```
 
 ## `std/kafka`
@@ -6640,7 +6839,8 @@ fn to_standard_error[T, E](
 fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does E
 
 /// Answers a request with `body`, and writes one entry `request` about it with the fields
-/// `method`, `path`, `status`, and `millis`, the time that `body` took. Its level is `Error` from
+/// `method`, `path`, `status`, and `millis`, the time that `body` took,
+/// with three digits after the point. Its level is `Error` from
 /// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
 /// of `body` and this one have the field `request_id`.
 ///
@@ -8823,7 +9023,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Display, Debug, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Sub, Display, Debug, Arguments, FromField, Encode, Decode, Arbitrary, ToParts
 
 /// A message without anything in it.
 pub type Empty = {
@@ -9177,6 +9377,12 @@ fn text(length: usize, characters: local String) -> String does Random
 
 /// `text`, or `None` if `characters` is empty.
 fn checked_text(length: usize, characters: local String) -> Option[String] does Random
+
+/// Runs `body` with bytes that follow from `seed`, for a test: they are the same every time. Whoever
+/// knows the seed knows them all, so they are no secrets.
+///
+/// Also known as `with_seed`.
+fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
 ```
 
 ## `std/redis`
@@ -10284,7 +10490,7 @@ fn api_service[C: Decode + Call, T, E](
 
 ## `std/resilience`
 Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a
-rate limit. They use `Async`, and `Clock` when they need the time.
+rate limit. They use `Async`, `Clock` when they need the time, and `Random` when they need chance.
 
 ```ml
 /// How `retry` tries again.
@@ -10297,12 +10503,11 @@ pub type Retry = {
   largest: Duration,
   /// What the wait is multiplied by after each failed try.
   grow: f64,
-  /// How much of each wait is left to chance, from 0 to 1.
+  /// How much of each wait is left to chance, from 0 to 1, so that many programs that wait for the
+  /// same service do not come back at the same moment.
   chance: f64,
   /// The longest time from the first try to the start of the last one.
   limit: Duration,
-  /// The number that makes the waits differ between two programs.
-  seed: i64,
 }
 
 /// What `retry` does after a failure that the program names.
@@ -10407,16 +10612,22 @@ pub type Rate = { limit: usize, span: Duration }
 fn retry_policy() -> Retry
 
 /// Runs `body`, and tries it again when it fails with a failure that `decide` names. `decide`
-/// gives `Again` or `After` to try again, and `Stop` to give up. A wait grows from `first` by
-/// `grow`, stops at `largest`, and has `chance` of it taken at random from the try number and
-/// `seed`; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
+/// gives `Again` or `After` to try again, and `Stop` to give up; `for_http` is one for requests. A
+/// wait grows from `first` by `grow`, stops at `largest`, and is shorter by up to `chance` of it, at
+/// random; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
 /// tries are used or `limit` time has passed. `report`, if given, sees each wait and the end.
 fn retry[T, X, E](
   settings: Retry,
-  decide: fn(X) -> Decision,
+  decide: fn(X) -> Decision does (Clock, E),
   report: Option[fn(RetryEvent) -> Unit does E] = None,
-  body: fn() -> T does (Async, Clock, Fail[X], E),
-) -> T does (Async, Clock, Fail[X], E)
+  body: fn() -> T does (Async, Clock, Random, Fail[X], E),
+) -> T does (Async, Clock, Random, Fail[X], E)
+
+/// Whether a failed request of `std/http` is tried again, for `decide` of `retry`: after no answer,
+/// and after one with the status 429, 502, 503, or 504 that `decode` refused, as late as its
+/// `retry-after` says. The server can have done what a request without an answer asked for, so a
+/// request that must not be done twice needs something by which the server knows it again.
+fn for_http(error: HttpError) -> Decision does Clock
 
 /// The `retry-after` header of a response, as a wait. It reads whole seconds or an HTTP date. It
 /// gives `None` if the header is not there or cannot be read.
@@ -10809,64 +11020,82 @@ fn to_array[T](set: local Set[T]) -> Array[T]
 ```
 
 ## `std/settings`
-Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a
-prefix, and the command line, in the order that the program writes. The fields of the type are
-found through `Decode`, so a field without a default is read from the environment and the
-command line too, and is reported by its name when it is nowhere.
+Filling a record with the settings of a program, from default values, files, environment
+variables, and the command line. A later source replaces what an earlier one says:
+
+```ml
+import std/env with Env
+import std/files with Files
+import std/log with Secret
+import std/settings with SettingsError
+
+type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
+  deriving (Decode)
+
+fn config() -> Config does Env, Files, Fail[SettingsError] {
+  settings.new()
+    .default("host", "localhost")
+    .default("port", 8080)
+    .with_optional_file("shop.toml")
+    .with_env("SHOP")
+    .with_args(Env.args())
+    .read()
+}
+```
+
+`SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once: a
+setting that is missing, a value that does not fit, and a name that no field has.
 
 Works only in native programs.
 
-- `Sources[T]`, an opaque type. The sources so far, and the object that they make together. `T` is the type that `read` will fill, whose field names are found through `Decode` before the environment and command line are read.
+- `Sources[T]`, an opaque type. The sources so far, for a record of type `T`.
 
 ```ml
-/// One thing that is wrong with a setting, and where the value came from.
+/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
+/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
+/// it is `settings`.
 pub type Problem = { source: String, place: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
+/// a setting.
+pub type SettingsError = { problems: Array[Problem] }
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
 
 ```ml
-/// Starts the settings with a `Json` object of default values, and finds the fields of `T` through
-/// `Decode` so that fields without a default are read from the environment and the command line
-/// too.
-fn defaults[T: Decode](json: Json) -> Sources[T]
+/// No sources yet. The type of the record follows from what `read` gives.
+fn new[T: Decode]() -> Sources[T]
 
-/// The same as `defaults`, from a value that `Encode` writes.
-fn defaults_of[T: Encode + Decode](value: T) -> Sources[T]
+/// The value of a setting that no later source has. `pool.size` is the field `size` of the record
+/// `pool`. A setting without a default has to come from another source, unless its field is an
+/// `Option`.
+fn default[T, V: Encode](sources: Sources[T], name: String, value: V) -> Sources[T]
 
-/// Adds a TOML text as one source, with `name` in its problems.
-fn with_toml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a YAML text as one source, with `name` in its problems.
-fn with_yaml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a JSON text as one source, with `name` in its problems.
-fn with_json[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a file as one source. The name of the file says whether it is TOML, YAML, or JSON. A file
-/// that cannot be read is one of the problems.
+/// Adds a file in TOML, YAML, or JSON, as the end of its name says.
 fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
-/// The same as `with_file`, but a file that is not there does nothing.
+/// The same as `with_file`, but a file that is not there says nothing.
 fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
-/// Adds environment variables that start with `prefix` as one source. The name of each setting is
-/// the upper-case names of its path joined with `_`, so `database_url` is `PREFIX_DATABASE_URL`.
-/// A value of a setting whose default is text stays text; another value is read as YAML.
+/// The same as `with_file`, for the text of a file with this name.
+fn with_text[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
+
+/// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
+/// `SHOP`, and the field `url` of the record `database` too. Text is taken as it is. A `Bool` is
+/// `true`, `false`, `1`, or `0`, a variant that holds nothing its name as `std/args` writes it, and
+/// a list or a map is YAML, as `[1, 2]`. An empty variable is `None` for an `Option`.
 fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env
 
-/// Adds the arguments of the command line as one source, such as `--port 8080` or
-/// `--port=8080`. `_` and `-` in a name are the same, and `--` may be left out only for values
-/// after a name. A Boolean setting may stand alone to mean `true`.
-fn with_args[T](sources: Sources[T]) -> Sources[T] does Env
+/// Adds the arguments of a command line, which `Env.args()` gives: `--database-url x` or
+/// `--database-url=x` for `database_url`, with values as in the environment. A `Bool` without a value
+/// is `true`. A value that begins with `--` needs the `=`.
+fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
 
-/// The same as `with_args`, with the arguments given.
-fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
-
-/// Reads the record of type `T` from the sources, and gives all the problems in one list. A
-/// value that fails is replaced by its default, or by an empty one, so that what is checked after it
-/// can be found too. No value, and no `Secret`, is in a problem.
-fn read[T: Decode](sources: Sources[T]) -> Result[T, Array[Problem]]
+/// The record that the sources make together, or everything that is wrong with them.
+fn read[T: Decode](sources: Sources[T]) -> T does Fail[SettingsError]
 ```
 
 ## `std/sqlite`
@@ -11164,6 +11393,19 @@ What only tests can do.
 ///
 /// Also known as `assert_throws`, `expect_panic`, `should_panic`.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+```
+
+## `std/time_of_day`
+Making a time of day from numbers and from text. The type and its other functions are in
+`std/date`.
+
+```ml
+/// The time of day with these numbers.
+fn of(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
+
+/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
+/// milliseconds are dropped.
+fn parse(text: String) -> TimeOfDay does Fail[DateError]
 ```
 
 ## `std/toml`
@@ -11762,7 +12004,7 @@ fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 
 ```ml
 /// Text that is not a UUID.
@@ -11821,7 +12063,7 @@ Time zones, by their names in the database of the IANA, such as `Europe/Stockhol
 A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a
 zone show at a moment, and at which moment they show something.
 
-- `Zone`, an opaque type. A time zone that the database has. Also known as `TimeZone`, `Timezone`, `ZoneId`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
+- `Zone`, an opaque type. A time zone that the database has. Also known as `TimeZone`, `Timezone`, `ZoneId`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
 
 ```ml
 /// A name that the database of time zones does not have.

@@ -23,6 +23,8 @@ pub(crate) struct Chosen<'arguments> {
     seed: Option<u64>,
     /// Whether to show which lines the tests reach (CMD-03).
     pub(crate) has_coverage: bool,
+    /// The seconds that a test may take, if it is not the usual limit (MOD-22).
+    time_limit: Option<u64>,
     pub(crate) replace: Replace,
 }
 
@@ -32,9 +34,18 @@ impl<'arguments> Chosen<'arguments> {
         Self {
             only: arguments.get_one::<String>("only").map(String::as_str),
             seed: arguments.get_one::<u64>("seed").copied(),
+            time_limit: arguments.get_one::<u64>("time-limit").copied(),
             has_coverage,
             // The coverage is shown after the tests.
             replace: if has_coverage { Replace::No } else { replace },
+        }
+    }
+
+    /// The tests with this text in their module and name.
+    pub(crate) fn only(text: &'arguments str) -> Self {
+        Self {
+            only: Some(text),
+            ..Self::all(Replace::No)
         }
     }
 
@@ -44,12 +55,13 @@ impl<'arguments> Chosen<'arguments> {
             only: None,
             seed: None,
             has_coverage: false,
+            time_limit: None,
             replace,
         }
     }
 
     /// The environment variables for the program that runs the tests: whether results have colors,
-    /// and the seed.
+    /// the seed, and the time limit.
     pub(crate) fn variables(self) -> Vec<Variable> {
         let colors = text::color_variable().map(|name| Variable {
             name,
@@ -59,7 +71,11 @@ impl<'arguments> Chosen<'arguments> {
             name: "ASTERION_TEST_SEED",
             value: seed.to_string(),
         });
-        colors.into_iter().chain(seed).collect()
+        let time_limit = self.time_limit.map(|seconds| Variable {
+            name: "ASTERION_TEST_LIMIT",
+            value: seconds.to_string(),
+        });
+        colors.into_iter().chain(seed).chain(time_limit).collect()
     }
 
     /// The program with only the chosen tests and what they need. Says so if there is none, as a
@@ -113,7 +129,12 @@ pub(crate) fn with_arguments(command: Command) -> Command {
         .long("coverage")
         .action(ArgAction::SetTrue)
         .help("Shows which lines the tests reach, and writes it into `dist/lcov.info` as well");
-    command.arg(seed).arg(coverage).arg(
+    let time_limit = Arg::new("time-limit")
+        .long("time-limit")
+        .value_name("seconds")
+        .value_parser(value_parser!(u64).range(1..=86_400))
+        .help("Stops a test after this time, and not after 60 seconds");
+    command.arg(seed).arg(coverage).arg(time_limit).arg(
         Arg::new("only").long("only").value_name("text").help(
             "Runs only the tests with this text in `<module>: <name>`, as the results show them",
         ),

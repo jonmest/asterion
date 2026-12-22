@@ -1,6 +1,6 @@
 //! What the checker can ask about the rest of the program.
 
-use asterion_diag::{ErrorReported, Location};
+use asterion_diag::Location;
 use asterion_resolve::{
     BinaryOperator, Definition, Generic, Implementation, ItemKind, Names, Operation, Program,
     Signature, SignatureKind, Trait, TypeDefinition, TypeShape,
@@ -164,6 +164,40 @@ struct SystemEffect {
     name: &'static str,
 }
 
+/// What handles an effect of the system in a test: the module of the library that declares both, the
+/// effect, and what to write (MOD-23).
+const FOR_TESTS: &[(&str, &str, &str)] = &[
+    ("std/files", "Files", FILES_IN_MEMORY),
+    ("std/files", "FileSystem", FILES_IN_MEMORY),
+    ("std/console", "Console", COLLECTED),
+    ("std/console", "StandardError", COLLECTED),
+    (
+        "std/random",
+        "Random",
+        "write `with random.seeded(7)` before it, which gives the same values every time",
+    ),
+    (
+        "std/async",
+        "Async",
+        "write `with async.simulate` before it, in which waiting takes no time",
+    ),
+    (
+        "std/process",
+        "Processes",
+        "`process.answered` handles it with a function that plays the other program",
+    ),
+    (
+        "std/http",
+        "Http",
+        "`http.answered` handles it with a function that plays the server",
+    ),
+];
+
+const FILES_IN_MEMORY: &str =
+    "write `with files.in_memory([])` before it, which has files without a disk";
+
+const COLLECTED: &str = "`console.collected { ... }` around it gives what was written";
+
 /// The type `List`, which the prelude declares.
 #[derive(Clone, Copy)]
 pub(crate) struct List {
@@ -241,14 +275,6 @@ impl<'program> Context<'program> {
     pub(crate) fn is_hidden(&self, of: ItemId) -> bool {
         let found = self.names.find(of.name);
         found.is_some_and(|found| found != Definition::Trait(of))
-    }
-
-    /// The mistake in a trait after `deriving` of a type, if one could not be found.
-    pub(crate) fn failed_deriving(&self, item: ItemId) -> Option<ErrorReported> {
-        let SignatureKind::Type(_, derived) = &(self.signatures)(item)?.kind else {
-            return None;
-        };
-        derived.iter().find_map(|derived| derived.of.err())
     }
 
     /// A function of a trait in the prelude.
@@ -329,16 +355,19 @@ impl<'program> Context<'program> {
         self.effect_item(&HTTP)
     }
 
+    /// What to write in a test for an effect that the library can handle there.
+    pub(crate) fn for_tests(&self, item: ItemId) -> Option<&'static str> {
+        let known = FOR_TESTS
+            .iter()
+            .find(|(module, name, _)| self.is(item, &SystemEffect { module, name }));
+        known.map(|(_, _, advice)| *advice)
+    }
+
     /// The declaration of a standard effect, if its module is loaded.
     fn effect_item(&self, effect: &SystemEffect) -> Option<ItemId> {
-        let Program {
-            symbols,
-            modules,
-            trees,
-            ..
-        } = self.program();
-        let file = modules.find(effect.module)?;
-        let item = trees(file).named(symbols.intern(effect.name))?;
+        let program = self.program();
+        let file = program.modules.find(effect.module)?;
+        let item = (program.trees)(file).named(program.symbols.intern(effect.name))?;
         matches!(item.kind, ItemKind::Effect(_)).then_some(item.id)
     }
 

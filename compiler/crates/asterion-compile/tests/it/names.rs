@@ -141,8 +141,8 @@ fn a_name_that_is_not_declared_is_named() {
 fn a_name_that_only_looks_alike_is_not_suggested() {
     compare(&[
         (
-            "import std/async\n\nfn f() -> Unit { async.cancel() }",
-            "`async` does not declare `cancel`: ",
+            "fn f() -> Array[i32] { [1].filled(3) }",
+            "there is no function `filled` for the type `Array[i32]`: ",
         ),
         (
             "fn f() -> i32 { i32.MAX }",

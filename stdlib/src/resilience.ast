@@ -1,9 +1,10 @@
 /// Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a
-/// rate limit. They use `Async`, and `Clock` when they need the time.
+/// rate limit. They use `Async`, `Clock` when they need the time, and `Random` when they need chance.
 
 import std/async with Async, Channel
 import std/clock with Clock, Duration, Time
-import std/http with Response
+import std/http with HttpError, Response
+import std/random with Random
 
 /// How `retry` tries again.
 pub type Retry = {
@@ -15,12 +16,11 @@ pub type Retry = {
   largest: Duration,
   /// What the wait is multiplied by after each failed try.
   grow: f64,
-  /// How much of each wait is left to chance, from 0 to 1.
+  /// How much of each wait is left to chance, from 0 to 1, so that many programs that wait for the
+  /// same service do not come back at the same moment.
   chance: f64,
   /// The longest time from the first try to the start of the last one.
   limit: Duration,
-  /// The number that makes the waits differ between two programs.
-  seed: i64,
 }
 
 /// A retry setup with five tries, waits from 100 ms that double up to 5 s, a fifth left to
@@ -33,7 +33,6 @@ pub fn retry_policy() -> Retry {
     grow: 2.0,
     chance: 0.2,
     limit: Duration.seconds(30),
-    seed: 0,
   }
 }
 
@@ -61,16 +60,16 @@ fn say[T, E](report: Option[fn(T) -> Unit does E], event: T) -> Unit does E {
 }
 
 /// Runs `body`, and tries it again when it fails with a failure that `decide` names. `decide`
-/// gives `Again` or `After` to try again, and `Stop` to give up. A wait grows from `first` by
-/// `grow`, stops at `largest`, and has `chance` of it taken at random from the try number and
-/// `seed`; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
+/// gives `Again` or `After` to try again, and `Stop` to give up; `for_http` is one for requests. A
+/// wait grows from `first` by `grow`, stops at `largest`, and is shorter by up to `chance` of it, at
+/// random; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
 /// tries are used or `limit` time has passed. `report`, if given, sees each wait and the end.
 pub fn retry[T, X, E](
   settings: Retry,
-  decide: fn(X) -> Decision,
+  decide: fn(X) -> Decision does (Clock, E),
   report: Option[fn(RetryEvent) -> Unit does E] = None,
-  body: fn() -> T does (Async, Clock, Fail[X], E),
-) -> T does (Async, Clock, Fail[X], E) {
+  body: fn() -> T does (Async, Clock, Random, Fail[X], E),
+) -> T does (Async, Clock, Random, Fail[X], E) {
   check_retry(settings)
   let start = Clock.now()
   let mut attempt: usize = 1
@@ -92,8 +91,9 @@ pub fn retry[T, X, E](
           After(duration) => duration
         }
         let wait = wait_for(settings, attempt, asked)
-        let used = Clock.now().since(start)
-        if used >= settings.limit || wait > remaining(settings.limit, used) {
+        let left =
+          settings.limit.checked_sub(Clock.now().since(start)).unwrap_or(Duration.millis(0))
+        if left == Duration.millis(0) || wait > left {
           say(report, GaveUp { tries: attempt })
           Fail.raise(problem)
         }
@@ -106,10 +106,6 @@ pub fn retry[T, X, E](
   panic("unreachable")
 }
 
-fn remaining(limit: Duration, used: Duration) -> Duration {
-  Duration.millis(limit.to_millis() - used.to_millis())
-}
-
 fn check_retry(settings: Retry) -> Unit {
   if settings.most == 0 { panic("a retry policy needs at least one try") }
   if !(settings.grow >= 1.0) { panic("the growth of a retry policy has to be at least 1") }
@@ -118,29 +114,34 @@ fn check_retry(settings: Retry) -> Unit {
   }
 }
 
-/// The wait before the next try, with the chance taken off it.
-fn wait_for(settings: Retry, attempt: usize, asked: Duration) -> Duration {
+/// The wait before the next try: at least what was `asked` for, with the part of it that is left to
+/// chance.
+fn wait_for(settings: Retry, attempt: usize, asked: Duration) -> Duration does Random {
   let first = settings.first.to_millis().round_to_f64()
   let largest = settings.largest.to_millis().round_to_f64()
-  let grown = first * settings.grow.pow((attempt - 1).to_f64())
-  let base = f64.min(largest, grown)
-  let low = base * (1.0 - settings.chance)
-  let wait = low + (base - low) * unit(settings.seed, attempt)
-  let millis = match wait.round().try_to_i64() {
-    Some(millis) => millis
-    None => settings.largest.to_millis()
-  }
-  let computed = Duration.millis(millis)
-  if asked > computed { asked } else { computed }
+  let longest = largest.min(first * settings.grow.pow((attempt - 1).to_f64()))
+  let open = longest * settings.chance
+  let least = asked.to_millis().round_to_f64().max(longest - open)
+  let wait = if open > 0.0 { least + open * random.float() } else { least }
+  Duration.millis(wait.round().try_to_i64().unwrap_or(asked.to_millis()))
 }
 
-/// A number from 0 to below 1, from a seed and a try number.
-fn unit(seed: i64, attempt: usize) -> f64 {
-  let mut mixed = seed.wrapping_add(attempt.to_i64().wrapping_mul(0x5851F42D4C957F2D))
-  mixed = mixed.bit_xor(mixed.shift_right(33)).wrapping_mul(0x5851F42D4C957F2D)
-  mixed = mixed.bit_xor(mixed.shift_right(29)).wrapping_mul(0x5851F42D4C957F2D)
-  mixed = mixed.bit_xor(mixed.shift_right(32))
-  mixed.bit_and(9007199254740991).round_to_f64() / 9007199254740992.0
+/// Whether a failed request of `std/http` is tried again, for `decide` of `retry`: after no answer,
+/// and after one with the status 429, 502, 503, or 504 that `decode` refused, as late as its
+/// `retry-after` says. The server can have done what a request without an answer asked for, so a
+/// request that must not be done twice needs something by which the server knows it again.
+pub fn for_http(error: HttpError) -> Decision does Clock {
+  match error.problem {
+    Unexpected(response) if [429, 502, 503, 504].contains(response.status) => match retry_after(
+      response,
+      Clock.now(),
+    ) {
+      Some(wait) => After(wait)
+      None => Again
+    }
+    Refused(_) | TimedOut(_) | Closed(_) | NoAnswer(_) => Again
+    Unexpected(_) | BadUrl | NameNotFound(_) | NotText | InUse | NotAllowed | Unreadable(_) => Stop
+  }
 }
 
 /// The `retry-after` header of a response, as a wait. It reads whole seconds or an HTTP date. It

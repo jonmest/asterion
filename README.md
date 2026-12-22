@@ -71,7 +71,6 @@ This builds a page and the service behind it, and prints an address to open. The
 - There is no place where packages are published, and there are few packages.
 - The library for pages, `ui`, is an example in this repository and not a package with versions.
 - There are no executables for macOS or Windows. Asterion has only been tried on Linux.
-- The library has no WebSockets.
 
 [The plan](design/plan.md) says what comes next.
 
@@ -84,3 +83,6 @@ This builds a page and the service behind it, and prints an address to open. The
 6. [The compiler](docs/2-compiler.md): what happens to your code, step by step
 
 The exact rules are in [`design/spec/`](design/spec/00-conventions.md), and `asterion explain MOD-05` shows one. You do not need them to write programs. To work on Asterion itself, read [`AGENTS.md`](AGENTS.md); `just check` runs all checks and tests.
+
+## License
+Asterion is free to use, change, and share, also in products that are sold. You choose which of two licenses applies: [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). What you contribute to Asterion is under both, unless you say otherwise.

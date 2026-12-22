@@ -55,8 +55,8 @@ fn look() -> Unit does Console, Files, Fail[FileError] {
   Console.print_line("${info.size} ${info.is_folder} ${folder.is_folder}")
   Console.print_line("${info.changed.unix_millis() > 1577836800000}")
   Console.print_line("${Files.list("data").debug()} ${Files.list("data/deep/er").debug()}")
-  Files.rename("data/bytes", "data/a.txt")
-  Files.rename("data/deep", "data/Deep")
+  Files.move("data/bytes", "data/a.txt")
+  Files.move("data/deep", "data/Deep")
   Console.print_line("${Files.list("data").debug()} ${Files.info("data/a.txt").size}")
   Files.remove("data/a.txt")
   Console.print_line(problem(try Files.remove("data/Deep")))
@@ -76,7 +76,7 @@ fn fail() -> Unit does Console, Files {
   Console.print_line(problem(try Files.list("src/main.ast")))
   Console.print_line(problem(try Files.list("none")))
   Console.print_line(problem(try Files.create_folder("src/main.ast")))
-  Console.print_line(problem(try Files.rename("none", "other")))
+  Console.print_line(problem(try Files.move("none", "other")))
   Console.print_line(problem(try Files.remove("none")))
   Console.print_line(
     problem(try files.opened("src/main.ast", Read, fn(file) Files.write(file, [1]))),

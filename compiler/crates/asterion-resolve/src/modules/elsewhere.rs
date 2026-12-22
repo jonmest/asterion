@@ -24,6 +24,8 @@ const TYPES: &[(&str, &str)] = &[
 
 const VARIANT: &str = "a variant of";
 
+const OPERATION: &str = "an operation of the effect";
+
 /// What a name is in the module that has it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Role {
@@ -140,7 +142,7 @@ fn modules_with(program: Program<'_>, from: FileId, names: &[Symbol]) -> Vec<Str
 }
 
 /// The modules that the file `from` can import, with their paths.
-fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
+pub(crate) fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
     let modules = program.modules;
     let mut usable = modules.importable_files(from);
     usable.retain(|(path, file)| {
@@ -149,44 +151,6 @@ fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
             && modules.import_without_target(from, path, *file).is_none()
     });
     usable
-}
-
-/// A trait with a function `name`, in a module that the program does not reach yet.
-pub struct TraitElsewhere {
-    /// The path of the module.
-    pub module: String,
-    /// The name of the trait.
-    pub name: String,
-}
-
-/// Finds a trait whose function `name` the file `from` could call after an import of a module that
-/// the program does not reach yet. With `on_value`, only a function with `self` counts.
-#[must_use]
-pub fn trait_elsewhere(
-    program: Program<'_>,
-    from: FileId,
-    name: Symbol,
-    on_value: bool,
-) -> Option<TraitElsewhere> {
-    let name = program.text(name);
-    let mut modules = usable_modules(program, from);
-    modules.retain(|(_, file)| program.modules.is_left_out(*file));
-    modules.retain(|(_, file)| (program.mentions)(*file, &name));
-    modules.into_iter().find_map(|(module, file)| {
-        let mut items = (program.trees)(file).items.iter();
-        items.find_map(|item| {
-            let ItemKind::TraitFunction { takes_self } = item.kind else {
-                return None;
-            };
-            let whole = program.text(item.id.name);
-            let (owner, function) = whole.split_once('.')?;
-            let fits = function == name && (takes_self || !on_value);
-            (fits && item.visible_to(from, program.modules)).then(|| TraitElsewhere {
-                module: module.clone(),
-                name: owner.to_owned(),
-            })
-        })
-    })
 }
 
 impl<'program> Missing<'program> {
@@ -321,6 +285,22 @@ impl<'program> Missing<'program> {
         (role != Role::Declared).then(|| self.hint(&Found { role, path }))
     }
 
+    /// Says how to perform the operation with this name of an effect of the module `file`, which was
+    /// called like a function of the module.
+    pub(crate) fn operation_of(&self, file: FileId) -> Option<Advice> {
+        let Some(Role::Part {
+            what: OPERATION,
+            owner,
+        }) = self.role_in(file)
+        else {
+            return None;
+        };
+        let name = self.program.text(self.name);
+        Some(Advice::Note(format!(
+            "`{name}` is an operation of the effect `{owner}`: write `{owner}.{name}(...)`"
+        )))
+    }
+
     fn is_upper(&self) -> bool {
         let text = self.program.text(self.name);
         text.starts_with(|first: char| first.is_ascii_uppercase())
@@ -360,7 +340,7 @@ impl<'program> Missing<'program> {
             if let ItemKind::Effect(operations) = &item.kind
                 && operations.contains(&self.name)
             {
-                return Some(part("an operation of the effect", item));
+                return Some(part(OPERATION, item));
             }
             // It is called `Encode.encode`.
             if let ItemKind::TraitFunction { .. } = item.kind

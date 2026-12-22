@@ -7,24 +7,47 @@ use asterion_runtime_io as io;
 use asterion_runtime_io::machine::{clock, env, input, random, zones};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
+use asterion_runtime_tasks as tasks;
+use asterion_runtime_tasks::Request;
 use asterion_runtime_values::text;
 
 use crate::coverage;
+use crate::stopping;
 
 pub(crate) extern "C" fn ast_reached(point: u64) {
     coverage::reached(point);
 }
 
-pub(crate) extern "C" fn ast_print_line(text: u64) {
-    console::print(text::bytes(text), console::Ending::Line);
+pub(crate) extern "C" fn ast_print_line(text: u64) -> Pair {
+    print(text, console::Ending::Line)
 }
 
-pub(crate) extern "C" fn ast_print(text: u64) {
-    console::print(text::bytes(text), console::Ending::Nothing);
+pub(crate) extern "C" fn ast_print(text: u64) -> Pair {
+    print(text, console::Ending::Nothing)
 }
 
-pub(crate) extern "C" fn ast_print_error_line(text: u64) {
+/// Writes text to standard output. If it is lost, the program stops (PRG-11).
+fn print(text: u64, ending: console::Ending) -> Pair {
+    match console::print(text::bytes(text), ending) {
+        Ok(()) => {}
+        Err(console::Lost::Closed) => stopping::ask(Request::Signal(libc::SIGPIPE)),
+        Err(console::Lost::Failed) => stopping::ask(Request::LostOutput),
+    }
+    tasks::after_writing()
+}
+
+pub(crate) extern "C" fn ast_print_error_line(text: u64) -> Pair {
     console::print_error_line(text::bytes(text));
+    tasks::after_writing()
+}
+
+pub(crate) extern "C" fn ast_print_error(text: u64) -> Pair {
+    console::print_error(text::bytes(text));
+    tasks::after_writing()
+}
+
+pub(crate) extern "C" fn ast_is_output_terminal() -> u64 {
+    u64::from(console::is_output_terminal())
 }
 
 pub(crate) extern "C" fn ast_is_error_terminal() -> u64 {
@@ -47,8 +70,16 @@ pub(crate) extern "C" fn ast_env_var(name: u64) -> u64 {
     env::var(name)
 }
 
+pub(crate) extern "C" fn ast_env_zone() -> u64 {
+    env::zone()
+}
+
 pub(crate) extern "C" fn ast_clock_now() -> u64 {
     clock::now()
+}
+
+pub(crate) extern "C" fn ast_clock_elapsed_nanos() -> u64 {
+    clock::elapsed_nanos()
 }
 
 pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
@@ -69,6 +100,10 @@ pub(crate) extern "C" fn ast_zone_offset(name: u64, seconds: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_inspect_tasks() -> u64 {
     inspect::tasks()
+}
+
+pub(crate) extern "C" fn ast_debugger_tasks() -> u64 {
+    text::new(&tasks::tasks_for_debugger())
 }
 
 pub(crate) extern "C" fn ast_inspect_processor(millis: u64) -> Pair {
@@ -103,6 +138,10 @@ pub(crate) extern "C" fn ast_files_seek(file: u64, position: u64) -> Pair {
     io::file_seek(file, position)
 }
 
+pub(crate) extern "C" fn ast_files_keep(file: u64) -> Pair {
+    io::file_keep(file)
+}
+
 pub(crate) extern "C" fn ast_files_close(file: u64) {
     io::file_close(file);
 }
@@ -119,8 +158,8 @@ pub(crate) extern "C" fn ast_files_create_folder(path: u64) -> Pair {
     io::create_folder(path)
 }
 
-pub(crate) extern "C" fn ast_files_rename(from: u64, to: u64) -> Pair {
-    io::file_rename(from, to)
+pub(crate) extern "C" fn ast_files_move(from: u64, to: u64) -> Pair {
+    io::file_move(from, to)
 }
 
 pub(crate) extern "C" fn ast_files_remove(path: u64) -> Pair {
@@ -141,6 +180,10 @@ pub(crate) extern "C" fn ast_files_set_permissions(path: u64, permissions: u64) 
 
 pub(crate) extern "C" fn ast_files_create_temporary_folder() -> Pair {
     io::create_temporary_folder()
+}
+
+pub(crate) extern "C" fn ast_files_remove_all(path: u64) -> Pair {
+    io::file_remove_all(path)
 }
 
 pub(crate) extern "C" fn ast_processes_run(command: u64) -> Pair {

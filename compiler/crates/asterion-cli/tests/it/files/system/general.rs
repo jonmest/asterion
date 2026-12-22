@@ -32,6 +32,11 @@ fn main() -> Unit does Clock, Console {
   let now = Clock.now().unix_millis()
   // Between the years 2020 and 2100.
   Console.print_line("${now > 1577836800000 && now < 4102444800000}")
+  // Looking at it takes less than a millisecond, and more than nothing.
+  let start = Clock.elapsed_nanos()
+  while Clock.elapsed_nanos() == start { () }
+  let took = Clock.elapsed_nanos() - start
+  Console.print_line("${took > 0 && took < 1000000000 && took % 1000000 != 0}")
 }
 "#;
 
@@ -47,7 +52,7 @@ fn a_program_reads_the_clock() {
             .output()
             .unwrap();
         assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-        assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\n");
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\ntrue\n");
     }
 }
 

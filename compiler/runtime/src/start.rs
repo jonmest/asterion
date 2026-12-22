@@ -4,12 +4,12 @@ use std::thread;
 
 use asterion_runtime_fibers::{stack, threads};
 use asterion_runtime_objects::upward::{self, Upward};
-use asterion_runtime_panics::failure;
+use asterion_runtime_panics::{console, failure};
 
 use crate::coverage;
 use crate::freeing;
 use crate::load::{self, Image};
-use crate::stopping;
+use crate::stopping::{self, Interrupts};
 use crate::tests;
 
 /// The size of the stack of the program. Only the pages that it uses take memory.
@@ -30,13 +30,18 @@ pub(crate) fn run() -> ! {
     let image = match load::load() {
         Ok(image) => image,
         Err(problem) => {
-            eprintln!("error: {problem}");
+            console::print_error_line(format!("error: {problem}").as_bytes());
             failure::end(70)
         }
     };
     image.install_lines();
+    let interrupts = if image.install_debugger() {
+        Interrupts::LeftToDebugger
+    } else {
+        Interrupts::Handled
+    };
     if image.header.main != 0 {
-        stopping::install();
+        stopping::install(interrupts);
     }
     let program = thread::Builder::new()
         .stack_size(STACK)
@@ -49,21 +54,20 @@ pub(crate) fn run() -> ! {
 
 fn run_image(image: &Image) -> i32 {
     stack::guard_this_thread();
-    threads::enter();
     let header = image.header;
-    Image::call(image.address(header.start));
     if header.main == 0 {
+        Image::call(image.address(header.start));
         return tests::run(image);
     }
+    threads::enter();
+    Image::call(image.address(header.start));
     let ended = Image::call(image.address(header.main));
     // Connections that the client kept for later requests end with `main`.
     asterion_runtime_http::close_connections();
-    if stopping::after_main(ended) {
-        return 0;
-    }
+    stopping::after_main();
     let code = match failure::failed(ended) {
         Some(message) => {
-            eprintln!("error: {message}");
+            console::print_error_line(format!("error: {message}").as_bytes());
             failure::FAILED
         }
         None => i32::try_from(ended.value).unwrap_or(failure::FAILED),
@@ -71,11 +75,11 @@ fn run_image(image: &Image) -> i32 {
     if failure::checks_objects()
         && let Some(message) = failure::objects_left()
     {
-        eprintln!("{message}");
+        console::print_error_line(message.as_bytes());
         return failure::OBJECTS_LEFT;
     }
     if let Some(message) = failure::objects_made() {
-        eprintln!("{message}");
+        console::print_error_line(message.as_bytes());
     }
     code
 }

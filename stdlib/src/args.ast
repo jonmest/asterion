@@ -1,10 +1,13 @@
 /// Options, arguments, and commands of a program, read into a type of its own, and their help.
 
-import std/clock with Time
+import std/clock with Duration, Time
 import std/console with Console, StandardError
+import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
 import std/env with Env
 import std/map with Map
+import std/uuid with Uuid
+import std/zone with Zone
 
 /// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields
 /// are the options, and for a sum type, whose variants are commands or the choices of an option. A
@@ -83,17 +86,17 @@ fn refuse(word: Word, why: String) -> Never does Fail[String] {
 }
 
 /// The field `name` of a record, for `deriving (Arguments)`. `about` is the comment above it.
-pub fn part[T: Arguments](name: String, about: String) -> Part[T] {
+pub(pkg) fn part[T: Arguments](name: String, about: String) -> Part[T] {
   let reader: Reader[T] = T.reader()
   let shape = if name.is_empty() { reader.shape } else { as_field(reader.shape) }
   Part { described: Described { name: dashed(name), about: first_paragraph(about), shape }, reader }
 }
 
 /// The description of a field, for `deriving (Arguments)`.
-pub fn described[T](part: Part[T]) -> Described { part.described }
+pub(pkg) fn described[T](part: Part[T]) -> Described { part.described }
 
 /// The value of a field, for `deriving (Arguments)`.
-pub fn take[T](part: Part[T], given: Given) -> T does Fail[String] {
+pub(pkg) fn take[T](part: Part[T], given: Given) -> T does Fail[String] {
   let here = match part.described.shape {
     Single(_) => Words(given.values.get_or(part.described.name, []))
     Group(_, _) | Commands(_, _, _) | Impossible(_) => Below
@@ -102,7 +105,7 @@ pub fn take[T](part: Part[T], given: Given) -> T does Fail[String] {
 }
 
 /// The reader of a record that `make` makes, for `deriving (Arguments)`.
-pub fn record[T](
+pub(pkg) fn record[T](
   about: String,
   parts: Array[Described],
   make: kept fn(Given) -> T does Fail[String],
@@ -111,7 +114,7 @@ pub fn record[T](
 }
 
 /// A variant with what it holds, for `deriving (Arguments)`.
-pub fn variant(name: String, about: String, parts: Array[Described]) -> Variant {
+pub(pkg) fn variant(name: String, about: String, parts: Array[Described]) -> Variant {
   let own = first_paragraph(about)
   let about = match parts {
     [{ name: "", shape: Group(inside, _), .. }] if own.is_empty() => inside
@@ -121,7 +124,7 @@ pub fn variant(name: String, about: String, parts: Array[Described]) -> Variant 
 }
 
 /// The reader of a sum type, for `deriving (Arguments)`. `make` gets the name of the variant.
-pub fn choice[T](
+pub(pkg) fn choice[T](
   about: String,
   variants: Array[Variant],
   make: kept fn(String, Given) -> T does Fail[String],
@@ -145,7 +148,7 @@ pub fn choice[T](
 }
 
 /// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
-pub fn unknown(name: String) -> Never { panic("there is no variant `${name}`") }
+pub(pkg) fn unknown(name: String) -> Never { panic("there is no variant `${name}`") }
 
 /// Variants that hold nothing are the choices of an option.
 fn as_field(shape: Shape) -> Shape {
@@ -197,8 +200,34 @@ impl Arguments for f32 { fn reader() -> Reader[Self] { value(f32.parse) } }
 impl Arguments for f64 { fn reader() -> Reader[Self] { value(f64.parse) } }
 impl Arguments for Decimal { fn reader() -> Reader[Self] { value(decimal.parse) } }
 
-/// A time in ISO 8601, as `clock.parse` reads it.
-impl Arguments for Time { fn reader() -> Reader[Self] { value(clock.parse) } }
+/// A time in ISO 8601, as `Time.parse` reads it.
+impl Arguments for Time { fn reader() -> Reader[Self] { value(Time.parse) } }
+
+/// A length of time such as `1h30m` or `1.5s`.
+impl Arguments for Duration { fn reader() -> Reader[Self] { value(Duration.parse) } }
+
+/// A date such as `2026-12-22`.
+impl Arguments for Date { fn reader() -> Reader[Self] { value(date.parse) } }
+
+/// A time such as `09:30`.
+impl Arguments for TimeOfDay { fn reader() -> Reader[Self] { value(TimeOfDay.parse) } }
+
+/// A date with a time, such as `2026-12-22T09:30`.
+impl Arguments for DateTime { fn reader() -> Reader[Self] { value(DateTime.parse) } }
+
+/// The name of a zone, such as `Europe/Stockholm`.
+impl Arguments for Zone { fn reader() -> Reader[Self] { value(zone.named) } }
+
+impl Arguments for Uuid { fn reader() -> Reader[Self] { value(uuid.parse) } }
+
+impl Arguments for Char {
+  fn reader() -> Reader[Self] {
+    value(fn(text) match text.chars() {
+      [character] => character
+      _ => Fail.raise("it is one character")
+    })
+  }
+}
 
 /// `None` if nothing is given.
 impl[T: Arguments] Arguments for Option[T] {
@@ -758,7 +787,7 @@ fn section(title: String, rows: Array[(String, String)]) -> String {
 }
 
 /// A name of the code as people write it on a command line: `dry-run` for `dry_run` and `DryRun`.
-fn dashed(name: String) -> String {
+pub(pkg) fn dashed(name: String) -> String {
   let mut words = ""
   let mut before = '-'
   for letter in name.chars() {
@@ -787,7 +816,7 @@ fn first_paragraph(comment: String) -> String {
 }
 
 /// Words in backquotes: `a`, `b`, or `c`.
-fn listed(words: Array[String]) -> String {
+pub(pkg) fn listed(words: Array[String]) -> String {
   let words = words.map(fn(word) "`${word}`")
   match words {
     [] | [_] => words.join("")
@@ -797,7 +826,7 @@ fn listed(words: Array[String]) -> String {
 }
 
 /// The name that is most like `name`, if one is like it at all.
-fn nearest(name: String, names: Array[String]) -> Option[String] {
+pub(pkg) fn nearest(name: String, names: Array[String]) -> Option[String] {
   let length = name.char_count()
   // A long text is no mistyped name, and comparing it takes long.
   if length > 40 { return None }

@@ -3,7 +3,7 @@
 
 use std::cell::Cell as StdCell;
 use std::mem;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -33,6 +33,15 @@ pub fn tokio() -> &'static Runtime {
                 stack::guard_fibers_of_this_thread();
                 threads::enter();
             })
+            .on_thread_park(|| {
+                if !HAS_PARKED.replace(true) {
+                    PARKED_ONCE.fetch_add(1, Ordering::Relaxed);
+                }
+                PARKED.fetch_add(1, Ordering::Relaxed);
+            })
+            .on_thread_unpark(|| {
+                PARKED.fetch_sub(1, Ordering::Relaxed);
+            })
             .on_thread_stop(threads::leave)
             .build()
             .unwrap_or_else(|_| failure::panic("the threads for tasks could not start"))
@@ -50,11 +59,31 @@ thread_local! {
     /// ended, without a turn through the queue of Tokio, as Tokio does with the task that a task
     /// woke last. A task that waits for another often wakes it and then waits.
     static NEXT: StdCell<Option<Arc<Cell>>> = const { StdCell::new(None) };
+    /// Whether this thread has had nothing to do before.
+    static HAS_PARKED: StdCell<bool> = const { StdCell::new(false) };
 }
 
-/// Hands a task of `main` that is ready to this thread, if it runs a task and has none to run next,
-/// and otherwise to the queue of Tokio.
+/// How many threads of Tokio have nothing to do now, and how many had so before: the others are
+/// new, and look for something.
+static PARKED: AtomicUsize = AtomicUsize::new(0);
+static PARKED_ONCE: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether a thread of Tokio is free for another task.
+fn one_is_free() -> bool {
+    PARKED.load(Ordering::Relaxed) > 0
+        || PARKED_ONCE.load(Ordering::Relaxed) < tokio().metrics().num_workers()
+}
+
+/// Hands a task of `main` that is ready to a thread that has nothing to do, if there is one, and
+/// otherwise to this thread, if it runs a task and has none to run next, or to the queue of Tokio.
 pub(crate) fn spawn(cell: Arc<Cell>) {
+    if RUNS.get() && one_is_free() {
+        to_tokio(cell);
+        // Tokio keeps the task that a thread started last for this thread, and no other one can
+        // take it from there. So this takes its place, and the task goes to where others look.
+        drop(tokio().spawn(async {}));
+        return;
+    }
     let kept = RUNS.get().then(|| NEXT.replace(Some(Arc::clone(&cell))));
     match kept {
         Some(None) => {}

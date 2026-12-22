@@ -46,7 +46,7 @@ pub fn migrations() -> Array[Migration] {
 /// Keeps a note, in place of an older one with the same title.
 pub fn keep(note: NewNote) -> Note does Database, Clock, Fail[DatabaseError] {
   database.transaction {
-    let _ = database.execute(sql"delete from notes where title = ${note.title}")
+    database.execute(sql"delete from notes where title = ${note.title}")
     database.one(sql"""
       insert into notes (title, text, tags, changed_at)
       values (${note.title}, ${note.text}, ${note.tags}, ${Clock.now()})
@@ -71,5 +71,5 @@ pub fn find(words: String) -> Array[Note] does Database, Fail[DatabaseError] {
 
 /// Removes a note, and says whether it was there.
 pub fn remove(id: i64) -> Bool does Database, Fail[DatabaseError] {
-  database.execute(sql"delete from notes where id = ${id}") > 0
+  database.affected_rows(sql"delete from notes where id = ${id}") > 0
 }

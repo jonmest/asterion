@@ -18,11 +18,12 @@ fn reading[E](content: Array[u8], code: fn() -> Unit does (Files, E)) -> Unit do
     Files.read_line(_) => resume(Ok(None))
     Files.write(_, _) => resume(Ok(()))
     Files.seek(_, _) => resume(Ok(()))
+    Files.keep(_) => resume(Ok(()))
     Files.close(_) => resume(())
     Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
     Files.list(path) => resume(Err(FileError { path, problem: NotFound }))
     Files.create_folder(_) => resume(Ok(()))
-    Files.rename(from, _) => resume(Err(FileError { path: from, problem: NotFound }))
+    Files.move(from, _) => resume(Err(FileError { path: from, problem: NotFound }))
     Files.remove(path) => resume(Err(FileError { path, problem: NotFound }))
     return _ => ()
   }

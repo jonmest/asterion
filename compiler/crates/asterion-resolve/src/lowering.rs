@@ -281,11 +281,15 @@ impl<'program> Lowering<'program> {
         more: &[Symbol],
     ) -> Report {
         let (program, from, written) = (self.names.program, self.item.file, token.text());
+        let missing = Missing::used(program, from, self.symbol(token));
         let tree = (program.trees)(file);
         let others = tree.known_as(written, from, program.modules);
         let others: Vec<_> = others.map(|other| other.real(program.symbols)).collect();
         if let Some(called) = other_names::called(written, &others) {
             return report.note(called);
+        }
+        if let Some(advice) = missing.operation_of(file) {
+            return advice.on(report);
         }
         let items = tree.items.iter();
         let visible =
@@ -296,7 +300,7 @@ impl<'program> Lowering<'program> {
         if close != report {
             return close;
         }
-        match Missing::used(program, from, self.symbol(token)).advice_in(file) {
+        match missing.advice_in(file) {
             Some(advice) => advice.on(report),
             None => suggest::nearest(report, written, &names, Listing::Few),
         }

@@ -1,0 +1,67 @@
+//! Taking JSON apart without a type for it, JSON for people, and JSON as bytes.
+
+import std/json with DecodeError, Json
+
+fn parsed(text: String) -> Json { (try json.parse(text)).expect("JSON") }
+
+test "a value inside of others" {
+  let order =
+    parsed("{\"user\":{\"age\":7,\"name\":\"Ada\"},\"items\":[{\"new\":true},{\"tags\":[]}]}")
+  assert(order.at(["user", "age"]).and_then(json.as_number) == Some(7.0))
+  assert(order.at(["user", "name"]).and_then(json.as_text) == Some("Ada"))
+  assert(order.at(["items", "0", "new"]).and_then(json.as_bool) == Some(true))
+  assert(order.at(["items", "1", "tags"]).and_then(json.as_list) == Some([]))
+  assert(order.at([]) == Some(order))
+}
+
+test "nothing where there is nothing" {
+  let order = parsed("{\"user\":{\"age\":7},\"items\":[1]}")
+  assert(order.at(["user", "name"]) == None)
+  assert(order.at(["user", "age", "years"]) == None)
+  assert(order.at(["items", "1"]) == None && order.at(["items", "first"]) == None)
+  assert(order.at(["user", "age"]).and_then(json.as_text) == None)
+  assert(
+    Json.Null.as_number() == None && Json.Null.as_bool() == None && Json.Null.as_list() == None,
+  )
+}
+
+test "a place of a mistake leads to the value" {
+  let order = parsed("[{\"count\":\"x\"}]")
+  let read: Result[Array[Line], DecodeError] = try Array.decode(order)
+  let place = read.map_err(fn(error) error.at).err().unwrap_or([])
+  assert(place == ["0", "count"] && order.at(place) == Some(Text("x")))
+}
+
+type Line = { count: i32 } deriving (Debug, Codec)
+
+test "text for people has a line for each value" {
+  let order = parsed("{\"a\":1,\"b\\n\":[true,{\"c\":null}],\"d\":[],\"e\":{}}")
+  assert(
+    order.to_text(indent: 2)
+      == """
+    {
+      "a": 1,
+      "b\n": [
+        true,
+        {
+          "c": null
+        }
+      ],
+      "d": [],
+      "e": {}
+    }
+    """,
+  )
+  assert(json.encode_text([Line { count: 1 }], indent: 1) == "[\n {\n  \"count\": 1\n }\n]")
+  assert(parsed(order.to_text(indent: 4)) == order)
+  assert(order.to_text() == "{\"a\":1,\"b\\n\":[true,{\"c\":null}],\"d\":[],\"e\":{}}")
+}
+
+test "bytes" {
+  let line = Line { count: 3 }
+  assert(json.encode_bytes(line) == "{\"count\":3}".to_bytes())
+  let read: Result[Line, DecodeError] = try json.decode_bytes("{\"count\":3}".to_bytes())
+  assert(read.debug() == "Ok(Line { count: 3 })")
+  let wrong: Result[Line, DecodeError] = try json.decode_bytes([123, 255])
+  assert(wrong.map_err(fn(error) "${error}").debug() == "Err(\"the bytes are not text in UTF-8\")")
+}

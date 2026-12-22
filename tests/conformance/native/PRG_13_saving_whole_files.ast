@@ -1,15 +1,16 @@
-// Saving a whole file writes a new file next to it and renames it, which a handler of the test
-// can watch.
+// Saving a whole file writes a new file and then keeps it, which a handler of the test can watch.
 
 import std/files with FileError, Files
 
 // Runs code with files that are only names and contents, and returns the operations that it did.
-// Renaming to `locked` fails, and the error names the new file, as a handler can.
+// Keeping `locked` fails.
 fn watched[E](code: fn() -> Unit does (Files, E)) -> Array[String] does E {
   let mut done: Array[String] = []
   let mut content: Array[u8] = [104, 105]
+  let mut name = ""
   handle code() {
     Files.open(path, mode) => {
+      name = path
       done = done.push("open ${path} ${mode.debug()}")
       resume(Ok(files.file(1)))
     }
@@ -24,6 +25,14 @@ fn watched[E](code: fn() -> Unit does (Files, E)) -> Array[String] does E {
       resume(Ok(()))
     }
     Files.seek(_, _) => resume(Ok(()))
+    Files.keep(_) => {
+      done = done.push("keep")
+      if name == "locked" {
+        resume(Err(FileError { path: name, problem: NotAllowed }))
+      } else {
+        resume(Ok(()))
+      }
+    }
     Files.close(_) => {
       done = done.push("close")
       resume(())
@@ -31,18 +40,8 @@ fn watched[E](code: fn() -> Unit does (Files, E)) -> Array[String] does E {
     Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
     Files.list(_) => resume(Ok([]))
     Files.create_folder(_) => resume(Ok(()))
-    Files.rename(from, to) => {
-      done = done.push("rename ${from} ${to}")
-      if to == "locked" {
-        resume(Err(FileError { path: from, problem: NotAllowed }))
-      } else {
-        resume(Ok(()))
-      }
-    }
-    Files.remove(path) => {
-      done = done.push("remove ${path}")
-      resume(Ok(()))
-    }
+    Files.move(_, _) => resume(Ok(()))
+    Files.remove(_) => resume(Ok(()))
     return _ => done
   }
 }
@@ -53,26 +52,20 @@ fn failed(code: fn() -> Unit does (Files, Fail[FileError])) -> Array[String] {
       Ok(_) => ()
       Err(error) => {
         let shown = error.display()
-        assert(shown == "`locked` cannot be used in this way")
+        assert(shown == "there is no permission to use `locked`")
       }
     }
   })
 }
 
-test "a text is written next to the file and renamed over it" {
+test "a text is written into a new file, which is then kept" {
   let done = watched(fn() {
     match try files.save_text("notes.json", "é") {
       Ok(_) => ()
       Err(_) => assert(false)
     }
   })
-  let expected = [
-    "open notes.json.tmp Write",
-    "write [195, 169]",
-    "close",
-    "rename notes.json.tmp notes.json",
-  ]
-  assert(done == expected)
+  assert(done == ["open notes.json Replace", "write [195, 169]", "keep", "close"])
 }
 
 test "bytes are saved in the same way" {
@@ -82,13 +75,23 @@ test "bytes are saved in the same way" {
       Err(_) => assert(false)
     }
   })
-  assert(done == ["open data.tmp Write", "write [1, 2]", "close", "rename data.tmp data"])
+  assert(done == ["open data Replace", "write [1, 2]", "keep", "close"])
 }
 
-test "the new file is removed when renaming fails, and the error names the target" {
+test "a file is closed when it cannot be kept, and the error names its path" {
   let done = failed(fn() files.save_text("locked", "x"))
-  let expected = ["open locked.tmp Write", "write [120]", "close", "rename locked.tmp locked"]
-  assert(done == expected.push("remove locked.tmp"))
+  assert(done == ["open locked Replace", "write [120]", "keep", "close"])
+}
+
+test "what is not written to its end is not kept" {
+  let done = watched(fn() {
+    let failed: Result[Unit, String] = try files.save("data", fn(file) {
+      file.write_text("half")
+      Fail.raise("no more")
+    })
+    assert(failed == Err("no more"))
+  })
+  assert(done == ["open data Replace", "write [104, 97, 108, 102]", "close"])
 }
 
 test "a whole file as bytes" {

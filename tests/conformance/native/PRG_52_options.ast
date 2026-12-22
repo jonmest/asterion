@@ -5,6 +5,7 @@ import std/decimal with Decimal
 import std/env with Env, EnvError
 import std/console with StandardError
 import std/testing with assert_panics
+import std/zone
 
 /// Copies files.
 ///
@@ -214,12 +215,15 @@ fn started(arguments: Array[String]) -> (Bool, String, String) {
     exit_code(7)
   }) {
     Env.args() => resume(arguments)
+    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => resume(Err(EnvError.Missing(name)))
     Console.print(text) => { output = "${output}${text}"; resume(()) }
     Console.print_line(text) => { output = "${output}${text}\n"; resume(()) }
+    Console.is_terminal() => resume(false)
     Console.read_line() => resume(None)
     Console.read_all() => resume("")
     StandardError.print_line(text) => { errors = "${errors}${text}\n"; resume(()) }
+    StandardError.print(_) => resume(())
     StandardError.is_terminal() => resume(false)
   }
   let is_expected = code

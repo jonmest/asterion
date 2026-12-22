@@ -34,6 +34,7 @@ fn world[T](body: fn() -> T does World) -> T {
       body()
     } {
       Clock.now() => resume(now)
+      Clock.elapsed_nanos() => resume(0)
       Later.pass(time) => {
         now = now.plus(time)
         resume(())

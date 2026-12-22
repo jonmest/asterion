@@ -4,7 +4,7 @@
 /// it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
 import std/clock with Duration, Time, Weekday
-import std/json with Decode, DecodeError, Encode, Json
+import std/json with Decode, DecodeError, Encode, Json, Shape
 
 /// A day in the Gregorian calendar: the days since the start of 1970.
 pub opaque type Date = i64
@@ -50,6 +50,12 @@ pub fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError] {
     Some(start) => in_utc(start).date
     None => Fail.raise(OutOfRange { text: "${year}-${two(month)}-${two(day)}" })
   }
+}
+
+/// The date in a text of the program, such as `date"2026-12-22"`. The compiler checks it, so it
+/// cannot fail. `Date.parse` reads a date from outside, and `Date.of` makes one from numbers.
+pub fn date(text: Array[String], _values: Array[Never]) -> Date {
+  (try parse(text.join(""))).expect("the date is out of range")
 }
 
 /// Reads a date such as `2026-12-22`.
@@ -128,25 +134,8 @@ pub fn days_since(later: local Date, earlier: local Date) -> i64 {
   days - from
 }
 
-/// The time of day with these numbers.
-pub fn time(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError] {
-  if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 {
-    Fail.raise(OutOfRange { text: "${two(hour)}:${two(minute)}:${two(second)}" })
-  }
-  TimeOfDay(((hour * 60 + minute) * 60 + second).to_i64() * 1000)
-}
-
 /// The start of a day on the clocks, `00:00:00`.
 pub fn midnight() -> TimeOfDay { TimeOfDay(0) }
-
-/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
-/// milliseconds are dropped.
-pub fn parse_time(text: String) -> TimeOfDay does Fail[DateError] {
-  let read = in_utc(read("1970-01-01T${with_seconds(text)}Z", text, "a time such as `09:30:00`"))
-  // The second 60 of the last minute is on the next day.
-  if read.date != Date(0) { Fail.raise(OutOfRange { text }) }
-  read.time
-}
 
 /// The time of day this long after midnight, or `None` if that is a day or more.
 pub fn after_midnight(duration: local Duration) -> Option[TimeOfDay] {
@@ -169,16 +158,6 @@ pub fn second(time: local TimeOfDay) -> i32 { clock.from_unix_millis(millis_of(t
 /// The milliseconds of the second, from 0 to 999.
 pub fn millis(time: local TimeOfDay) -> i32 {
   (millis_of(time) % 1000).try_to_i32().unwrap_or(0)
-}
-
-/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
-/// form in a page writes it, and with digits after a point.
-pub fn parse_date_time(text: String) -> DateTime does Fail[DateError] {
-  let full = match text.checked_split_once("T") {
-    Some((day, time)) => "${day}T${with_seconds(time)}Z"
-    None => text
-  }
-  in_utc(read(full, text, "a date and a time such as `2026-12-22T09:30:00`"))
 }
 
 /// The date and the time of day of a moment in UTC.
@@ -247,22 +226,28 @@ impl Decode for Date {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
     json.checked(String.decode(value), fn(text) parse(text))
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for TimeOfDay { fn encode(self) -> Json { Text("${self}") } }
 
 impl Decode for TimeOfDay {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value), fn(text) parse_time(text))
+    json.checked(String.decode(value), fn(text) TimeOfDay.parse(text))
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for DateTime { fn encode(self) -> Json { Text("${self}") } }
 
 impl Decode for DateTime {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value), fn(text) parse_date_time(text))
+    json.checked(String.decode(value), fn(text) DateTime.parse(text))
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 fn day_millis() -> i64 { 86400000 }
@@ -288,13 +273,15 @@ fn millis_of(time: local TimeOfDay) -> i64 {
   millis
 }
 
-fn two(number: i32) -> String { "${number}".pad_start(2, '0') }
+pub(pkg) fn two(number: i32) -> String { "${number}".pad_start(2, '0') }
 
 /// A time of day with `:00` for the seconds if it has none.
-fn with_seconds(time: String) -> String { if time.byte_len() == 5 { "${time}:00" } else { time } }
+pub(pkg) fn with_seconds(time: String) -> String {
+  if time.byte_len() == 5 { "${time}:00" } else { time }
+}
 
 /// Reads `full` as a time of RFC 3339. A failure is about `text`, which is not `form`.
-fn read(full: String, text: String, form: String) -> Time does Fail[DateError] {
+pub(pkg) fn read(full: String, text: String, form: String) -> Time does Fail[DateError] {
   match try clock.parse(full) {
     Ok(time) => time
     Err({ problem: NotATime, .. }) => Fail.raise(NotRead { text, form })

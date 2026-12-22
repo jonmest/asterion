@@ -139,9 +139,9 @@ pub fn request[X, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E {
-  let start = Clock.now()
+  let start = Clock.elapsed_nanos()
   let finished = fn(status: u16) {
-    let seconds = Clock.now().since(start).to_millis().round_to_f64() / 1000.0
+    let seconds = (Clock.elapsed_nanos() - start).round_to_f64() / 1000000000.0
     observe(request_seconds(), ["${request.method}", "${status}"], seconds)
   }
   move_by(requests_running(), [], 1.0)

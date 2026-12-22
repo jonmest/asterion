@@ -11,6 +11,8 @@ use std::ptr;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Mutex, Once, PoisonError};
 
+use crate::dumps;
+
 /// The step between small size classes, which is also the alignment of every block.
 const STEP: usize = 16;
 
@@ -141,6 +143,7 @@ fn reserve() -> usize {
         let base = if mapped == libc::MAP_FAILED {
             1
         } else {
+            dumps::leave_out(mapped.cast(), REGION + SLAB);
             mapped.expose_provenance().next_multiple_of(SLAB)
         };
         BASE.store(base, Ordering::Release);

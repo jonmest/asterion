@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_diag::Report;
 use asterion_resolve::{
-    Argument, BinaryOperator, Expr, ExprId, PackageId, Primitive, Signature, SignatureKind,
+    Argument, BinaryOperator, Expr, ExprId, Item, PackageId, Primitive, Signature, SignatureKind,
     Visibility,
 };
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
@@ -357,7 +357,7 @@ impl Checker<'_, '_> {
         let content = &self.body.expressions[id].content;
         let is_operator = matches!(content, Expr::Binary { .. } | Expr::Unary { .. });
         let own = self.context.program().item(self.item);
-        let is_derived = own.is_some_and(|item| item.is_derived);
+        let is_derived = own.is_some_and(Item::is_derived);
         let rule = if is_derived {
             SpecRule::TYP_25
         } else if is_operator {
@@ -435,7 +435,7 @@ impl Checker<'_, '_> {
         let (name, by) = (self.text(generic.name), self.text(associated.by.name));
         let (item, of) = (self.text(associated.name), self.text(of.name));
         let own = self.context.program().item(self.item);
-        if own.is_some_and(|item| item.is_derived) {
+        if own.is_some_and(Item::is_derived) {
             return Some(format!(
                 "`deriving` asks for traits only of type parameters, not of `{name}.{item}`; fix \
                  the type with a bound such as `{name}: {by}[{item} = i32]`, or write the \

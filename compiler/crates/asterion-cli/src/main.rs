@@ -61,6 +61,11 @@ fn run() -> io::Result<ExitCode> {
         Some(("check", arguments)) => check::run(arguments),
         Some(("run", arguments)) => run_program(arguments),
         Some(("test", arguments)) => test_program(arguments),
+        Some((build::debug::COMMAND, arguments)) => build::debug::run(
+            command_line::program_path(arguments),
+            arguments,
+            &mut text::errors(),
+        ),
         Some(("dev", arguments)) => dev(arguments),
         Some(("build", arguments)) => build_program(arguments),
         Some(("fmt", arguments)) => fmt::run(arguments, err),

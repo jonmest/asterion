@@ -1,6 +1,5 @@
 //! The functions of `std/async` that compiled code calls.
 
-use std::thread;
 use std::time::Duration;
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
@@ -20,7 +19,7 @@ use super::scopes::{self, Opening, Reason};
 use super::{
     Clock, Native, Running, Target, answer, channel_from, channel_object, closure_target, current,
     current_of, id_of, innermost, is_innermost_task, native, option, registry, results,
-    stop_results, suspend, target_of, with,
+    stop_results, stopping, suspend, target_of, with,
 };
 
 const OUTSIDE: &str = "code inside `async.simulate` waited on a task or handler from outside";
@@ -33,8 +32,7 @@ pub extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
     let target = closure_target(closure);
     let Some(running) = current(target) else {
         if target == Target::Real {
-            thread::sleep(Duration::from_millis(u64::try_from(millis).unwrap_or(0)));
-            return answer(0);
+            return stopping::sleep(Duration::from_millis(u64::try_from(millis).unwrap_or(0)));
         }
         return failure::raised(OUTSIDE);
     };
@@ -88,6 +86,9 @@ pub extern "C" fn ast_async_timeout(
 fn open(target: Target, opening: Opening) -> Pair {
     let Some(running) = current(target) else {
         if target == Target::Real {
+            if let Some(stop) = stopping::stop_main_here() {
+                return stop;
+            }
             let opener = opening.opener;
             return scheduler::run(Clock::Real, opener, Box::new(move || open(target, opening)));
         }
@@ -167,11 +168,17 @@ pub extern "C" fn ast_async_wait(task: u64) -> Pair {
     }
 }
 
+/// `async.cancel(task)` (EFF-36).
+pub extern "C" fn ast_async_cancel(task: u64) {
+    let task = id_of(task, Native::Task);
+    with(|world| scopes::stop_task(world, task));
+}
+
 /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
 #[must_use]
 pub extern "C" fn ast_async_check(handlers: u64, key: u64) -> Pair {
     let Some(running) = current(target_of(handlers, key)) else {
-        return answer(0);
+        return stopping::stop_main_here().unwrap_or(answer(0));
     };
     if let Some(stop) = running.cell.stop_if_cancelled() {
         return stop;
@@ -231,6 +238,11 @@ pub extern "C" fn ast_async_lock() -> u64 {
 pub extern "C" fn ast_async_alone(lock: u64, body: u64, handlers: u64, key: u64) -> Pair {
     let lock = id_of(lock, Native::Lock);
     let running = current(target_of(handlers, key));
+    if running.is_none()
+        && let Some(stop) = stopping::stop_main_here()
+    {
+        return stop;
+    }
     let holder = running.as_ref().map_or(0, |running| running.task);
     match with(|world| locks::acquire(world, lock, running.as_ref(), holder)) {
         Acquired::Now => {}
@@ -425,8 +437,10 @@ pub extern "C" fn ast_defer_enter() {
 #[must_use]
 pub extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
     defers(-1);
-    let running = innermost(&|_| true);
-    let stop = running.and_then(|running| running.cell.stop_if_cancelled());
+    let stop = match innermost(&|_| true) {
+        Some(running) => running.cell.stop_if_cancelled(),
+        None => stopping::stop_main_here(),
+    };
     let Some(stop) = stop else {
         return answer(0);
     };
@@ -458,10 +472,12 @@ pub fn restore_defers(depth: Option<u32>) {
     running.cell.hot().defers = depth;
 }
 
-/// Counts the deferred code that the innermost task runs.
+/// Counts the deferred code that the innermost task runs, or `main` outside of every scope.
 fn defers(change: i32) {
     if let Some(running) = innermost(&|_| true) {
         let mut hot = running.cell.hot();
         hot.defers = hot.defers.saturating_add_signed(change);
+    } else {
+        stopping::main_defers(change);
     }
 }

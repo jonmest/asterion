@@ -58,6 +58,7 @@ fn directly_in(expression: &Expr) -> Vec<ExprId> {
         | Expr::Template { .. }
         | Expr::Embedded(_)
         | Expr::Local(_)
+        | Expr::Current(_)
         | Expr::Function(_)
         | Expr::Const(_)
         | Expr::Constructor(_)
@@ -81,7 +82,6 @@ fn directly_in(expression: &Expr) -> Vec<ExprId> {
         | Expr::Index { .. }
         | Expr::Try(_)
         | Expr::Question(_)
-        | Expr::Current(_)
         | Expr::Assign { .. } => Vec::new(),
     }
 }

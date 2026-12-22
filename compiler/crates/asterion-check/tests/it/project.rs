@@ -16,7 +16,7 @@ use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange, Unorder
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
-const LIBRARY: [(&str, &str); 30] = [
+const LIBRARY: [(&str, &str); 31] = [
     (
         "std/option",
         include_str!("../../../../../stdlib/src/option.ast"),
@@ -88,6 +88,10 @@ const LIBRARY: [(&str, &str); 30] = [
     (
         "std/clock",
         include_str!("../../../../../stdlib/src/clock.ast"),
+    ),
+    (
+        "std/duration",
+        include_str!("../../../../../stdlib/src/duration.ast"),
     ),
     (
         "std/async",

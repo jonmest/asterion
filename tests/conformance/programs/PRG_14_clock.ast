@@ -1,6 +1,6 @@
 // A test sets the clock, and compares moments.
 
-import std/clock with Clock
+import std/clock with Clock, Duration, Time
 
 fn passed() -> i64 does Clock {
   let before = Clock.now()
@@ -16,12 +16,22 @@ fn at[T, E](times: Array[i64], code: fn() -> T does (Clock, E)) -> T does E {
       calls = calls + 1
       resume(time)
     }
+    Clock.elapsed_nanos() => resume(0)
   }
 }
 
 test "a handler sets the clock" { assert(at([1000, 4500], passed) == 3500) }
 
 test "the clock can go back" { assert(at([2000, 500], passed) == -1500) }
+
+test "the clock stands still at a time that a test chooses" {
+  let noon = Time.from_unix_millis(43200000)
+  let seen = clock.at(noon) {
+    let before = Clock.elapsed_nanos()
+    (Clock.now(), Clock.now().since(noon), Clock.elapsed_nanos() - before)
+  }
+  assert(seen == (noon, Duration.millis(0), 0))
+}
 
 test "moments have an order" {
   let early = clock.from_unix_millis(-1)

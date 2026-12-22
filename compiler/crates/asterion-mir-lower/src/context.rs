@@ -7,7 +7,7 @@ use asterion_core::{
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
 
-use crate::built_in::Shown;
+use crate::code::names::Naming;
 use crate::control::{self, Iterations};
 use crate::effects::Texts;
 use crate::evidence::found::declared;
@@ -56,8 +56,6 @@ pub(crate) struct Context<'core> {
     pub(crate) statics: Vec<Static>,
     /// The static object for each variant without fields, by its position.
     variants: UnorderedMap<u16, StaticId>,
-    /// The functions that show values of types, for failures that end tests.
-    pub(crate) shown: Vec<Shown>,
     /// The handler of `Async` of the system, once it is made.
     pub(crate) async_handler: Option<StaticId>,
     /// The implementations of `Iter` in the prelude that loops know.
@@ -66,6 +64,8 @@ pub(crate) struct Context<'core> {
     pub(crate) sites: Sites,
     /// Whether the program can make a profile, which names the types of new objects.
     pub(crate) is_profiled: bool,
+    /// What a debugger shows, in a program that is built for one.
+    pub(crate) naming: Option<Naming>,
 }
 
 impl<'core> Context<'core> {
@@ -91,11 +91,11 @@ impl<'core> Context<'core> {
             output: Vec::new(),
             statics: Vec::new(),
             variants: UnorderedMap::default(),
-            shown: Vec::new(),
             async_handler: None,
             iterations: control::find_iterations(core, standard),
             sites: Sites::default(),
             is_profiled: is_profiled(core, standard),
+            naming: None,
         };
         for function in &core.functions {
             let id = context.reserve()?;

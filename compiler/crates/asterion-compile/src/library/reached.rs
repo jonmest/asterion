@@ -40,12 +40,21 @@ const DERIVED: &[(&str, &str)] = &[
     ("Decode", "std/json"),
     ("Encode", "std/json"),
     ("FromAttribute", "std/dynamo"),
+    ("FromColumn", "std/database/types"),
     ("FromCsv", "std/csv"),
     ("FromRow", "std/database"),
     ("Remote", "std/async"),
     ("Remote", "std/http"),
     ("Remote", "std/remote"),
     ("ToAttribute", "std/dynamo"),
+];
+
+/// The modules of their own that types of another module have (MOD-19), which code that has such a
+/// type can use without an import.
+const OF_TYPES: &[(&str, &str)] = &[
+    ("std/clock", "std/duration"),
+    ("std/date", "std/date_time"),
+    ("std/date", "std/time_of_day"),
 ];
 
 /// The modules that files with these texts can reach. It looks at the lines that begin with
@@ -67,6 +76,8 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
             && reached.insert(*module)
         {
             left.extend(imports(text));
+            let of_types = OF_TYPES.iter().filter(|(home, _)| home == module);
+            left.extend(of_types.map(|(_, own)| *own));
         }
     }
     reached

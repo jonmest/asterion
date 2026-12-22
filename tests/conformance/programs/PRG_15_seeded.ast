@@ -1,0 +1,25 @@
+// Random values that are the same in every run of a test.
+
+import std/random with Random
+
+fn values() -> (Array[u8], i32, String) does Random {
+  (Random.bytes(3), random.between(1, 6), random.text(5, "abc"))
+}
+
+test "the same seed gives the same values" {
+  let first = random.seeded(7) { values() }
+  assert(first == random.seeded(7) { values() })
+  assert(first != random.seeded(8) { values() })
+}
+
+test "the bytes of a seed are the same on every target" {
+  // The first numbers of `SplitMix64` for 0 are e220a8397b1dcdaf and 6e789e6aa1b965f4.
+  let bytes = random.seeded(0) { Random.bytes(10) }
+  assert(bytes == [0xaf, 0xcd, 0x1d, 0x7b, 0x39, 0xa8, 0x20, 0xe2, 0xf4, 0x65])
+}
+
+test "every byte comes up about as often" {
+  let bytes = random.seeded(1) { Random.bytes(25600) }
+  let counts = [0, 100, 255].map(fn(wanted: u8) bytes.count(fn(byte) byte == wanted))
+  assert(counts.all(fn(count) count > 50 && count < 150))
+}

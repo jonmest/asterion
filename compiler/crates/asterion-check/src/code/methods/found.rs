@@ -1,7 +1,7 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, Expr, ExprId, Item, ItemKind, PackageId, Primitive};
+use asterion_resolve::{Argument, Expr, ExprId, Item, ItemKind, Primitive};
 use asterion_span::{FileId, ItemId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -178,9 +178,9 @@ impl<'program> Checker<'program, '_> {
                            in `fn sql(text: Array[String], values: Array[SqlValue])`";
             return self.fail(SpecRule::EXP_29, node, message);
         }
-        if let Some(problem) = self.regex_template_problem(&callable, arguments) {
+        if let Some(problem) = self.tag_problem(&callable, arguments) {
             self.check_alone(arguments);
-            return self.fail(SpecRule::PRG_51, node, problem);
+            return self.fail(problem.rule, node, problem.message);
         }
         let call = Call {
             id,
@@ -222,13 +222,28 @@ impl<'program> Checker<'program, '_> {
 
     /// The function `name` in the module that declares a type, if code in this file can use it.
     pub(crate) fn module_function(&self, ty: TyId, name: Symbol) -> Option<ItemId> {
-        let in_home = self.function_of_module(self.home(ty)?, name);
-        let in_own = || self.function_of_module(self.own_module(ty)?, name);
-        let found = in_home.or_else(in_own)?;
+        if let Some(found) = self.own_function(ty, name) {
+            return Some(found);
+        }
+        let found = self.function_of_module(self.home(ty)?, name)?;
         let modules = self.context.program().modules;
         found
             .visible_to(self.item.file, modules)
             .then_some(found.id)
+    }
+
+    /// The function `name` in the module of its own of a type. That module can have the name of the
+    /// type by chance, as `std/settings` for the `Settings` of `std/session`, so the function has to
+    /// be about the type.
+    // [MOD-19]
+    fn own_function(&self, ty: TyId, name: Symbol) -> Option<ItemId> {
+        let Ty::Named(owner, _) = *self.unifier.get(ty) else {
+            return None;
+        };
+        let found = self.function_of_module(self.own_module(ty)?, name)?;
+        let is_about = (self.context.signatures)(found.id)?.names(owner);
+        let modules = self.context.program().modules;
+        (is_about && found.visible_to(self.item.file, modules)).then_some(found.id)
     }
 
     /// The function that turns a number of one type into another, when both are known types.
@@ -326,10 +341,7 @@ impl<'program> Checker<'program, '_> {
             return None;
         };
         let modules = self.context.program().modules;
-        if modules.package_of(owner.file) != PackageId::LIBRARY {
-            return None;
-        }
-        modules.find(&format!("std/{}", self.text(owner.name).to_lowercase()))
+        modules.of_library_type(owner.file, &self.text(owner.name))
     }
 
     pub(super) fn function_of_module(

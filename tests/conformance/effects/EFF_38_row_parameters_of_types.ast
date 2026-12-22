@@ -123,6 +123,7 @@ test "an effect named with its module in a row argument" {
   let ((), seen) = logged(fn() {
     handle now_twice(job) {
       clock.Clock.now() => resume(clock.from_unix_millis(0))
+      clock.Clock.elapsed_nanos() => resume(0)
     }
   })
   assert(seen == ["c", "c"])

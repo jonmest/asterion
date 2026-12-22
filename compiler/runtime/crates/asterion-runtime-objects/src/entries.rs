@@ -112,6 +112,43 @@ pub fn keeping<T>(code: impl FnOnce() -> T) -> T {
     result
 }
 
+/// Where the note of this thread is, for a debugger, which reads it from outside (PRG-76). The thread
+/// has it until it ends.
+#[cfg(target_arch = "x86_64")]
+#[must_use]
+pub fn place() -> u64 {
+    let place: u64;
+    // SAFETY: the first word of a thread is its own address, and only that is read.
+    unsafe {
+        asm!(
+            "mov {place}, qword ptr fs:[0]",
+            "lea {place}, [{place} + asterion_noted@tpoff]",
+            place = out(reg) place,
+            options(nostack, readonly, preserves_flags),
+        );
+    };
+    place
+}
+
+/// Where the note of this thread is, for a debugger, which reads it from outside (PRG-76). The thread
+/// has it until it ends.
+#[cfg(target_arch = "aarch64")]
+#[must_use]
+pub fn place() -> u64 {
+    let place: u64;
+    // SAFETY: it only calculates an address from the register of the thread.
+    unsafe {
+        asm!(
+            "mrs {place}, tpidr_el0",
+            "add {place}, {place}, #:tprel_hi12:asterion_noted, lsl #12",
+            "add {place}, {place}, #:tprel_lo12_nc:asterion_noted",
+            place = out(reg) place,
+            options(nostack, nomem, preserves_flags),
+        );
+    };
+    place
+}
+
 /// The call that is noted for this thread.
 #[cfg(target_arch = "x86_64")]
 #[inline]

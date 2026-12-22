@@ -72,6 +72,8 @@ macro_rules! with_runtime_functions {
             fn ast_async_start(scope, task) -> Pair = AsyncStart;
             /// `async.wait(task)`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
+            /// `async.cancel(task)` (EFF-36).
+            fn ast_async_cancel(task) -> Nothing = AsyncCancel;
             /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
             fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
             /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
@@ -123,16 +125,23 @@ macro_rules! with_runtime_functions {
             /// Notes that the program came to the point with this number (CMD-03). Only a program
             /// that is compiled for its coverage calls it.
             fn ast_reached(point) -> Nothing = Reached;
-            /// Writes text and a line break to standard output.
-            fn ast_print_line(text) -> Nothing = PrintLine;
+            /// Writes text and a line break to standard output. Like the next two, it gives back the
+            /// stop signal if the program was asked to stop, also because the text is lost (PRG-11).
+            fn ast_print_line(text) -> Pair = PrintLine;
             /// Writes text to standard output.
-            fn ast_print(text) -> Nothing = Print;
+            fn ast_print(text) -> Pair = Print;
             /// Writes text and a line break to the standard error, in one piece (PRG-33).
-            fn ast_print_error_line(text) -> Nothing = PrintErrorLine;
+            fn ast_print_error_line(text) -> Pair = PrintErrorLine;
+            /// Writes text to the standard error at once (PRG-33).
+            fn ast_print_error(text) -> Pair = PrintError;
+            /// One if the standard output is a terminal (PRG-11).
+            fn ast_is_output_terminal() -> Word = IsOutputTerminal;
             /// One if the standard error is a terminal (PRG-33).
             fn ast_is_error_terminal() -> Word = IsErrorTerminal;
             /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
             fn ast_inspect_tasks() -> Word = InspectTasks;
+            /// Text for a debugger, with a line for each task that has not ended (PRG-76).
+            fn ast_debugger_tasks() -> Word = DebuggerTasks;
             /// `Inspect.processor(time)`: the profile, or why there is none, as a `Result` (PRG-56).
             fn ast_inspect_processor(millis) -> Pair = InspectProcessor;
             /// `Inspect.memory()`: the profile of the objects that live, as bytes (PRG-57).
@@ -141,6 +150,9 @@ macro_rules! with_runtime_functions {
             fn ast_inspect_numbers() -> Word = InspectNumbers;
             /// A panic with a message (EXP-34).
             fn ast_panic(message) -> Panic = Panic;
+            /// The text of a failure that no handler of a test catches, with the calls that led to it,
+            /// as new text (MOD-23).
+            fn ast_failed_in_test(text) -> Word = FailedInTest;
             /// A panic because a result does not fit its type (TYP-43). `number` is the code of the
             /// type, and `place` is text or zero.
             fn ast_overflow(number, place) -> Panic = Overflow;
@@ -157,9 +169,6 @@ macro_rules! with_runtime_functions {
             fn ast_integer_text(value, number) -> Word = IntegerText;
             /// The text of a floating-point number of the type `number`, given by its bits (TYP-50).
             fn ast_float_text(bits, number) -> Word = FloatText;
-            /// The text of a floating-point number as a failure message shows it: as JavaScript
-            /// writes the number, with no `.0` and no sign for zero.
-            fn ast_float_shown(bits, number) -> Word = FloatShown;
             /// The text of a Unicode scalar value.
             fn ast_char_text(code) -> Word = CharText;
             /// One if two texts are the same, otherwise zero (TYP-49).
@@ -276,8 +285,12 @@ macro_rules! with_runtime_functions {
             fn ast_env_args() -> Word = EnvArgs;
             /// A variable of the environment as `Ok`, or `Err` with `Missing` (PRG-12).
             fn ast_env_var(name) -> Word = EnvVar;
+            /// `Env.zone()` as a `Result` (PRG-12).
+            fn ast_env_zone() -> Word = EnvZone;
             /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
+            /// The nanoseconds of a clock that never goes back (PRG-14).
+            fn ast_clock_elapsed_nanos() -> Word = ClockElapsedNanos;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
             /// The seed of the inputs that tests make up (MOD-25).

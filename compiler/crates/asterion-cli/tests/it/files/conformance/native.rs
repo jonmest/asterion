@@ -97,6 +97,23 @@ fn not_run(output: &Output) -> Option<String> {
     refused.then_some(text)
 }
 
+/// Results of tests without the calls in the message that every task waits: JavaScript does not know
+/// those of the tasks (EFF-43).
+fn without_calls_of_waiting_tasks(results: &str) -> String {
+    let mut is_waiting = false;
+    let mut kept = String::new();
+    for line in results.lines() {
+        if !line.starts_with(' ') {
+            is_waiting = line.contains("every task waits, and nothing can wake one");
+        }
+        if !is_waiting || !line.contains(".ast:") {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    kept
+}
+
 /// What is different when the program at `path` runs on the native target, if anything.
 fn difference(path: &Path) -> Option<String> {
     let subject = subject(path);
@@ -109,8 +126,10 @@ fn difference(path: &Path) -> Option<String> {
     }
     let target = env::var("ASTERION_TEST_TARGET").unwrap_or_else(|_| "native".to_owned());
     let native = program::asterion(&["test", "--target", &target, subject]);
-    let printed =
-        |output: &Output| program::without_times(&String::from_utf8_lossy(&output.stdout));
+    let printed = |output: &Output| {
+        let results = program::without_times(&String::from_utf8_lossy(&output.stdout));
+        without_calls_of_waiting_tasks(&results)
+    };
     if printed(&native) == printed(&expected) && native.status.code() == expected.status.code() {
         return None;
     }
@@ -298,48 +317,73 @@ fn native_opaque_types_do_what_javascript_does() {
 }
 
 #[test]
-fn native_programs_1_of_9_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 0, 9));
+fn native_programs_1_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 0, 14));
 }
 
 #[test]
-fn native_programs_2_of_9_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 1, 9));
+fn native_programs_2_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 1, 14));
 }
 
 #[test]
-fn native_programs_3_of_9_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 2, 9));
+fn native_programs_3_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 2, 14));
 }
 
 #[test]
-fn native_programs_4_of_9_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 3, 9));
+fn native_programs_4_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 3, 14));
 }
 
 #[test]
-fn native_programs_5_of_9_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 4, 9));
+fn native_programs_5_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 4, 14));
 }
 
 #[test]
-fn native_programs_6_of_9_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 5, 9));
+fn native_programs_6_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 5, 14));
 }
 
 #[test]
-fn native_programs_7_of_9_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 6, 9));
+fn native_programs_7_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 6, 14));
 }
 
 #[test]
-fn native_programs_8_of_9_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 7, 9));
+fn native_programs_8_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 7, 14));
 }
 
 #[test]
-fn native_programs_9_of_9_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 8, 9));
+fn native_programs_9_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 8, 14));
+}
+
+#[test]
+fn native_programs_10_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 9, 14));
+}
+
+#[test]
+fn native_programs_11_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 10, 14));
+}
+
+#[test]
+fn native_programs_12_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 11, 14));
+}
+
+#[test]
+fn native_programs_13_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 12, 14));
+}
+
+#[test]
+fn native_programs_14_of_14_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 13, 14));
 }
 
 #[test]
