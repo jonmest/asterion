@@ -132,10 +132,15 @@ impl Api {
             "{} {}{} HTTP/1.1\r\n",
             request.method, self.base, request.target
         );
+        let keeps_host = request.headers.iter().any(|line| {
+            line.split(':')
+                .next()
+                .is_some_and(|name| name.trim().eq_ignore_ascii_case("origin"))
+        });
         let mut host = self.host.clone();
         for line in &request.headers {
             let name = line.split(':').next().unwrap_or_default().trim();
-            if name.eq_ignore_ascii_case("host") {
+            if keeps_host && name.eq_ignore_ascii_case("host") {
                 line.get(name.len().saturating_add(1)..)
                     .unwrap_or_default()
                     .trim()

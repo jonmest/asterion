@@ -209,7 +209,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
         (
             "panic",
             "fn main() -> Unit does Console {\n  defer Console.print_line(\"skipped\")\n  panic(\"a bug\")\n}\n",
-            "fn main() -> Unit does Async, Console, Random {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
+            "fn main() -> Unit does Async, Console {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
             101,
             "",
             "panic: a bug\n  src/main.ast:LINE in main\n",
