@@ -13,7 +13,7 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   compiles with `Files::Everything`, and shows each problem of a workspace once.
 - **`test --coverage`** compiles code that notes where it was (`program::Code::Covered`), and shows
   what the tests reached (`tools/coverage.rs`).
-- **`--watch`** of `check`, `run`, and `test` starts `asterion` again without it after each change
+- **`--watch`** of `check` and `test` starts `asterion` again without it after each change
   (`tools/watch/`). `dev` uses the same code to find changes and to end what it started.
 - **`doc`** shows documentation, which `asterion-doc` makes from the source text, in the terminal or as
   a website in `dist/doc`. The examples that `asterion-doc` finds in comments are compiled with the
@@ -28,7 +28,8 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   `run -` takes the program from the standard input (`program/input.rs`), as a file or as a few lines.
 - **`debug`** builds a native program for a debugger, and starts gdb or lldb with the scripts in
   `build/debug/` (PRG-76). With `--dap`, an editor speaks with gdb.
-- **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads
+- **`dev`** runs a native program from memory, and starts it again when a change gives another one
+  (`build/dev/program.rs`, CMD-08). Or it builds and serves a page, rebuilds after changes, and reloads
   connected pages or shows their errors. It can pass requests to a backend under `--api`.
 - **`api describe|check|accept`**, **`publish`**, and **`update`** compare public
   surfaces and APIs, keep `api.lock`, make the Git tag
@@ -73,7 +74,7 @@ and the native runner start external programs.
 | `src/main.rs` | Starting the command that the arguments name |
 | `src/command_line.rs` | What `asterion` accepts, and what `--version` says; `build.rs` asks Git for the commit |
 | `src/tools/` | `check`, `doc`, `explain`, and `fmt`, and the table of `test --coverage` |
-| `src/tools/watch/` | `--watch`: which files changed, ending a program with `asterion`, and which tests can have another result |
+| `src/tools/watch/` | `--watch`: which files changed, and which tests can have another result. `current.rs` holds the program that `dev` runs, and ends both after Ctrl-C |
 | `src/program.rs`, `src/program/` | Turning a folder into packages, sources, and a `Compilation` |
 | `src/run.rs`, `src/test.rs` | Running the JavaScript of pages and of their tests with Node |
 | `src/build/` | `build`, page files, `build.json`, and the `dev` server |

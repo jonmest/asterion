@@ -250,6 +250,27 @@ fn the_service_ends_with_asterion_dev_however_it_ends() {
     }
 }
 
+// [PKG-30], [CMD-08]
+#[test]
+fn a_service_goes_on_if_it_is_the_same_program_and_ends_before_asterion_dev() {
+    let folder = app("same");
+    let mut dev = helpers::start(&folder, &[]);
+    let port = service_port(&dev);
+    let mut events = Events::open(dev.port);
+    let commented = format!("{SERVICE}// A comment at the end.\n");
+    write(&folder, "service/src/main.ast", &commented);
+    assert_eq!(events.next().0, "reload");
+    assert!(dev.prints("the service is the same program, which goes on"));
+    assert!(dev.prints("service/src/main.ast\n"), "{}", dev.printed());
+    assert_eq!(service_port(&dev), port);
+    let id = dev.child.id().to_string();
+    let sent = Command::new("kill").args(["-s", "INT", &id]).status();
+    assert!(sent.unwrap().success());
+    dev.child.wait().unwrap();
+    // Nothing has to be waited for any more.
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+}
+
 /// What `asterion` with `arguments` writes on the standard error, and whether it went well.
 /// `ASTERION_RUNTIME` is `runtime`, if one is given.
 fn asterion(arguments: &[&str], runtime: Option<&str>) -> (bool, String) {

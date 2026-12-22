@@ -33,7 +33,7 @@ pub(crate) fn build(
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let made = built(path, machine, library, Aim::Finished, err)?;
+    let made = built(path, machine, library, err)?;
     Ok(made.map_or(ExitCode::FAILURE, |_| ExitCode::SUCCESS))
 }
 
@@ -42,10 +42,9 @@ pub(crate) fn built(
     path: &Path,
     machine: Machine,
     library: &Library,
-    aim: Aim,
     err: &mut impl Write,
 ) -> io::Result<Option<PathBuf>> {
-    let Some(prepared) = prepare(path, library, Wanted::Build(aim), err)? else {
+    let Some(prepared) = prepare(path, library, Wanted::Build, err)? else {
         return Ok(None);
     };
     let Some(Executable { bytes, start }) = prepared.executable(machine, err)? else {
@@ -93,11 +92,7 @@ pub(crate) fn run(
     arguments: &[String],
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let library = Library::for_few();
-    let Some(prepared) = prepare(path, &library, Wanted::Run, err)? else {
-        return Ok(ExitCode::FAILURE);
-    };
-    let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
+    let Some(File { content, .. }) = to_run(path, machine, &Library::for_few(), err)? else {
         return Ok(ExitCode::FAILURE);
     };
     let how = How {
@@ -105,7 +100,25 @@ pub(crate) fn run(
         variables: &[],
         replace: Replace::Yes,
     };
-    launch::start(&bytes, machine, arguments, how, err)
+    launch::start(&content, machine, arguments, how, err)
+}
+
+/// The executable of the program at `path` as `asterion run` and `asterion dev` start it, with the
+/// name of the package. `None` after its problems were shown.
+pub(crate) fn to_run(
+    path: &Path,
+    machine: Machine,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<File>> {
+    let Some(prepared) = prepare(path, library, Wanted::Run, err)? else {
+        return Ok(None);
+    };
+    let executable = prepared.executable(machine, err)?;
+    Ok(executable.map(|executable| File {
+        name: prepared.name,
+        content: executable.bytes,
+    }))
 }
 
 /// Runs the chosen tests of the program at `path`. The runtime library counts the objects, and a test
@@ -169,7 +182,7 @@ pub(crate) fn for_debugger(
 /// What an executable is wanted for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Wanted<'arguments> {
-    Build(Aim),
+    Build,
     Run,
     Test(Chosen<'arguments>),
 }
@@ -202,7 +215,7 @@ fn prepare(
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
     let compiled = match wanted {
-        Wanted::Build(_) => program::compile(path, Some(PackageTarget::Native), library, err)?,
+        Wanted::Build => program::compile(path, Some(PackageTarget::Native), library, err)?,
         Wanted::Run => program::compile_to_run(path, PackageTarget::Native, library, err)?,
         Wanted::Test(chosen) => {
             let code = if chosen.has_coverage {
@@ -216,8 +229,8 @@ fn prepare(
     let Some(mut compiled) = compiled else {
         return Ok(None);
     };
-    if let Wanted::Build(aim) = wanted
-        && text::refuses_unfinished(&compiled.compilation, aim, err)?
+    if wanted == Wanted::Build
+        && text::refuses_unfinished(&compiled.compilation, Aim::Finished, err)?
     {
         return Ok(None);
     }
@@ -237,11 +250,11 @@ fn prepare(
     let name = compiled.places.first().and_then(|place| place.name.clone());
     let program = match wanted {
         Wanted::Test(chosen) => chosen.tests_of(program, 0, err)?,
-        Wanted::Build(_) | Wanted::Run if program.main.is_none() => {
+        Wanted::Build | Wanted::Run if program.main.is_none() => {
             text::no_main(path, err)?;
             return Ok(None);
         }
-        Wanted::Build(_) | Wanted::Run => program.for_main(),
+        Wanted::Build | Wanted::Run => program.for_main(),
     };
     Ok(Some(Prepared {
         standard: standard_files(&program, library),
@@ -259,7 +272,7 @@ pub(crate) fn prepared(
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
-    prepare(path, library, Wanted::Build(Aim::Finished), err)
+    prepare(path, library, Wanted::Build, err)
 }
 
 impl Prepared {
