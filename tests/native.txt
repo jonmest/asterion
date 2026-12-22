@@ -196,6 +196,7 @@ programs/PRG_14_checked_duration_addition.ast
 programs/PRG_14_checked_durations.ast
 programs/PRG_14_clock.ast
 programs/PRG_14_durations_as_text.ast
+programs/PRG_14_durations_from_text.ast
 programs/PRG_14_time_as_text.ast
 programs/PRG_15_checked_random.ast
 programs/PRG_15_random.ast

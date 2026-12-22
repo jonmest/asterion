@@ -1,0 +1,65 @@
+//! Lengths of time in units, and read from text.
+
+import std/clock with Duration, DurationParts
+
+fn read(text: String) -> Option[i64] {
+  (try clock.parse_duration(text)).ok().map(fn(duration) duration.to_millis())
+}
+
+test "lengths of time of larger units" {
+  assert(Duration.minutes(90) == Duration.seconds(5400))
+  assert(Duration.hours(24) == Duration.days(1) && Duration.days(2).to_millis() == 172800000)
+  assert(Duration.minutes(-1) == Duration.millis(0) && Duration.days(-1) == Duration.hours(-1))
+}
+
+test "the units of a length of time" {
+  let long = Duration.days(2) + Duration.hours(3) + Duration.seconds(245) + Duration.millis(6)
+  assert(long.parts() == DurationParts { days: 2, hours: 3, minutes: 4, seconds: 5, millis: 6 })
+  let none = DurationParts { days: 0, hours: 0, minutes: 0, seconds: 0, millis: 0 }
+  assert(Duration.millis(0).parts() == none)
+}
+
+test "a length of time is read" {
+  assert(read("1h30m") == Some(5400000) && read("1h 30m") == Some(5400000))
+  assert(read("250ms") == Some(250) && read("0ms") == Some(0) && read("90m") == Some(5400000))
+  assert(read("2d4h3m1s5ms") == Some(187381005))
+  assert(read("1.5s") == Some(1500) && read("1.05s") == Some(1050) && read("1.005s") == Some(1005))
+}
+
+test "what is written can be read" {
+  for millis in [0, 999, 1000, 1500, 59999, 60000, 90000, 7500000, 273600000] {
+    assert(read("${Duration.millis(millis)}") == Some(millis))
+  }
+}
+
+test "other text is not a length of time" {
+  for text in [
+    "",
+    " ",
+    "5",
+    "h",
+    "1h ",
+    " 1h",
+    "1h  5m",
+    "30m1h",
+    "1h1h",
+    "-5m",
+    "1.5h",
+    "1.s",
+    "1.0005s",
+    "1.5ms",
+    "1 h",
+    "1H",
+    "9223372036854775807d",
+    "106751991167d 9223372036854775807ms",
+    "99999999999999999999s",
+  ] { assert(read(text) == None) }
+  let expected = "`5` is not a length of time such as `1h30m` or `1.5s`"
+  assert((try clock.parse_duration("5")).map_err(fn(error) "${error}") == Err(expected))
+}
+
+test "the start of a day in UTC" {
+  assert(clock.start_of(1970, 1, 2) == Some(clock.from_unix_millis(86400000)))
+  assert(clock.start_of(2024, 2, 29).is_some() && clock.start_of(2026, 2, 29) == None)
+  assert(clock.start_of(2026, 13, 1) == None && clock.start_of(2147483647, 1, 1) == None)
+}

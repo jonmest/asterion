@@ -503,6 +503,16 @@ pub type TimeProblem =
   | OutOfRange
   deriving (Eq, Debug)
 // Traits: Eq, Debug
+
+/// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
+pub type DurationParts = { days: i64, hours: i64, minutes: i64, seconds: i64, millis: i64 }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Text that is not a length of time.
+pub type DurationError = { text: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 ```
 
 ```ml
@@ -522,6 +532,25 @@ fn seconds(count: i64) -> Duration
 /// `seconds`, or `None` if the milliseconds do not fit an `i64`.
 fn checked_seconds(count: i64) -> Option[Duration]
 
+/// A length of time of this many minutes. A negative number gives zero. Panics if the milliseconds
+/// do not fit an `i64`, as `hours` and `days` do.
+fn minutes(count: i64) -> Duration
+
+/// A length of time of this many hours, of 60 minutes each. A negative number gives zero.
+fn hours(count: i64) -> Duration
+
+/// A length of time of this many days, of 24 hours each. A negative number gives zero. A day in a
+/// time zone can be shorter or longer: `Date.plus_days` of `std/date` counts those.
+fn days(count: i64) -> Duration
+
+/// The units of a length of time.
+fn parts(duration: local Duration) -> DurationParts
+
+/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
+/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
+/// space between them. Only seconds can have up to three digits after a point.
+fn parse_duration(text: String) -> Duration does Fail[DurationError]
+
 /// The length of time in milliseconds.
 fn to_millis(duration: local Duration) -> i64
 
@@ -537,6 +566,10 @@ fn checked_plus(time: local Time, duration: local Duration) -> Option[Time]
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
 fn since(later: local Time, earlier: local Time) -> Duration
+
+/// The start of a day in UTC, or `None` if there is no such day, as for the 30th of February, or if
+/// it is too far away for a `Time`.
+fn start_of(year: i32, month: i32, day: i32) -> Option[Time]
 
 /// The year in UTC. The year before 1 is 0.
 fn year(time: local Time) -> i32
