@@ -35,9 +35,12 @@ libc = "=0.2.191"
 default = ["tls", "compression"]
 tls = ["asterion-runtime-http/tls"]
 compression = ["asterion-runtime-http/compression"]
+# `regex` gives it `std/regex` (PRG-51). A program that uses regular expressions gets the start
+# program with TLS, which has it; `asterion-start-plain` stays without its code.
+regex = ["asterion-runtime-values/regex"]
 # `postgres` gives it the client of Postgres as well, which only a program that performs an
 # operation of `Postgres` needs (decision 0034).
-postgres = ["tls", "dep:asterion-runtime-postgres"]
+postgres = ["tls", "dep:asterion-runtime-postgres", "regex"]
 
 # The start program and the crates of the runtime library under it, in layers (decision 0030).
 # The profiles and lints below apply to all of them.
@@ -75,6 +78,7 @@ rustls = { version = "=0.23.47", default-features = false, features = ["ring", "
 rustls-native-certs = "=0.8.5"
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode"] }
 
 [lints]
 workspace = true

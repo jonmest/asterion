@@ -2,6 +2,7 @@
 
 mod foreign;
 mod found;
+mod regex;
 mod related;
 
 pub(crate) use found::MethodCall;

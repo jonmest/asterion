@@ -1,0 +1,27 @@
+# 0043 — Regular Expressions on `regex`
+
+**Date:** 2026-12-22
+
+## Context
+Programs split and rewrite text, and the standard library had no regular expressions. A pattern written by a person, or made from a value, should be checked, should find the parts of text that it names, and should never take more than linear time.
+
+## Choice
+- **`std/regex`** (`[PRG-51]`) on the crate `regex` `=1.13.2` (MIT OR Apache-2.0), without its default features but with `std` and `unicode`. The crate's finite automata give linear time for every pattern.
+- **A tagged template `regex"..."`** makes a pattern. When its text has no values, the compiler checks it with `regex-syntax`, which is already in the compiler's dependency tree, and reports a mistake at the pattern. Other patterns are checked when they are made.
+- **Four functions of the runtime library** do all of the matching: check a pattern, find the matches, find the groups of the first match, and give the group names. `std/regex` makes the matches, replacements, and splits from their character offsets with the text functions of `std/string`. The crate is only called from `asterion-runtime-values`.
+- **The start program with TLS has regular expressions**, through the feature `regex` of the runtime library. A program that uses them needs at least that start program; `asterion-start-plain` does not have the crate, and no fourth start program is needed. The table of runtime functions has stubs without the feature, so the image of every program fits every start program.
+- **On JavaScript only patterns whose parts mean the same there work**: one between `^` and `$` with characters, simple classes, `.`, groups, and one of `*`, `+`, and `?` at most, without escapes, `|`, or `{}`. It is matched with JavaScript's own engine on that small part, where it takes linear time. Another pattern says when it is made that only the native target has it.
+
+## Costs
+- The runtime library has 3 more packages in its lock file (`regex`, `regex-automata`, `regex-syntax`). The compiler had `regex-syntax` already.
+- The optional feature keeps the default features of the runtime library unchanged, so the count of third-party packages in `ratchet.toml` stays the same. `cargo deny` checks the new packages with all features.
+- `asterion-start-plain` is 2,147,824 bytes without the crate (its four functions are stubs). `asterion-start` with the crate is 5,138,128 bytes, 876,544 more than the same start program without the feature (`4,261,584` bytes). `asterion-start-postgres` is 5,937,040 bytes.
+
+## What we did not choose
+- **A pattern language of our own.** The crate is audited, fast, and its syntax is known. Writing another engine would be more code and more mistakes.
+- **JavaScript's `RegExp` for every pattern.** Its matching can take exponential time on patterns with nested repetition, and its escapes, `.`, and character classes mean other things than in the crate. Only the part whose meaning is the same is there.
+- **One compiled pattern object with a cache.** The offsets and the names are simple text and numbers; a program that needs many matches of one pattern can keep the `Pattern`, and compiling it again is not part of the first version.
+
+## Reconsider if
+- A program on a page needs patterns outside the small part above through other means than the native target.
+- The size of `asterion-start` matters enough to put regular expressions in a fourth start program.

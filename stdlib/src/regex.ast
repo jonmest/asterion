@@ -1,0 +1,187 @@
+//! Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple
+//! part that means the same there works; another pattern says that only the native target has it.
+
+extern "intrinsic" {
+  fn regex_valid(pattern: local String) -> String does ()
+  fn regex_find_all(pattern: local String, text: local String) -> Array[i64] does ()
+  fn regex_capture(pattern: local String, text: local String) -> Array[i64] does ()
+  fn regex_group_names(pattern: local String) -> Array[String] does ()
+}
+
+/// A pattern that a program can match against text. `regex"..."` makes one from text, and
+/// `compile` from a value.
+pub opaque type Pattern = String
+  deriving (Eq)
+
+/// Why a pattern is not a regular expression.
+pub type RegexError = { pattern: String, problem: String }
+  deriving (Eq, Debug)
+
+impl Display for RegexError {
+  fn display(self) -> String {
+    "`${self.pattern}` is not a regular expression: ${self.problem}"
+  }
+}
+
+/// A part of text that a pattern matched, with its position counted in characters as `String.take`
+/// and `String.skip` count them.
+pub type Match = { start: usize, end: usize, text: String }
+  deriving (Eq, Debug)
+
+/// One capture group of a match, with its name if it has one, and no match if the group did not
+/// take part.
+pub type Group = { name: Option[String], capture: Option[Match] }
+  deriving (Eq, Debug)
+
+/// The whole match and its capture groups.
+pub type Captures = { whole: Match, groups: Array[Group] }
+  deriving (Eq, Debug)
+
+/// The pattern in `text`, or a failure that says what is wrong with it.
+pub fn compile(text: String) -> Pattern does Fail[RegexError] {
+  let problem = regex_valid(text)
+  if problem.is_empty() { Pattern(text) } else { Fail.raise(RegexError { pattern: text, problem }) }
+}
+
+/// The pattern in a template such as `regex"[a-z]+"`. Values in `${}` are put into the pattern as
+/// written. A pattern that is wrong stops the program.
+pub fn regex(fragments: Array[String], values: Array[String]) -> Pattern {
+  let mut text = ""
+  let mut index = 0
+  while index < fragments.len() {
+    text = "${text}${fragments[index]}"
+    match values.get(index) {
+      Some(value) => text = "${text}${value}"
+      None => ()
+    }
+    index = index + 1
+  }
+  match try compile(text) {
+    Ok(pattern) => pattern
+    Err(error) => panic("${error}")
+  }
+}
+
+/// The text of a pattern, for messages and tests.
+pub fn text(pattern: local Pattern) -> String {
+  let Pattern(text) = pattern
+  text
+}
+
+/// The part of `text` from character `start` up to `end`.
+fn slice(text: local String, start: usize, end: usize) -> String {
+  text.take(end).skip(start)
+}
+
+/// A character position from `std/regex`, which is not negative.
+fn position(value: i64) -> usize { value.try_to_usize().unwrap_or(0) }
+
+/// Turns character offsets in pairs into matches.
+fn matches_of(pattern: local Pattern, text: local String) -> Array[Match] {
+  let Pattern(expression) = pattern
+  let offsets = regex_find_all(expression, text)
+  let mut matches: Array[Match] = []
+  let mut index = 0
+  while index + 1 < offsets.len() {
+    let start = offsets[index]
+    let end = offsets[index + 1]
+    if start >= 0 && end >= 0 {
+      let from = position(start)
+      let to = position(end)
+      matches = matches.push(Match { start: from, end: to, text: slice(text, from, to) })
+    }
+    index = index + 2
+  }
+  matches
+}
+
+/// The first match of a pattern in text, or `None`.
+pub fn find(pattern: local Pattern, text: String) -> Option[Match] {
+  matches_of(pattern, text).first()
+}
+
+/// Every match of a pattern in text, from the left, without overlaps.
+pub fn find_all(pattern: local Pattern, text: String) -> Array[Match] {
+  matches_of(pattern, text)
+}
+
+/// Whether a pattern matches a part of text.
+pub fn is_match(pattern: local Pattern, text: String) -> Bool {
+  !matches_of(pattern, text).is_empty()
+}
+
+/// The first match of a pattern in text and its capture groups, or `None`.
+pub fn captures(pattern: local Pattern, text: String) -> Option[Captures] {
+  let Pattern(expression) = pattern
+  let offsets = regex_capture(expression, text)
+  if offsets.len() < 2 { return None }
+  let whole_start = offsets[0]
+  let whole_end = offsets[1]
+  if whole_start < 0 || whole_end < 0 { return None }
+  let whole = Match {
+    start: position(whole_start),
+    end: position(whole_end),
+    text: slice(text, position(whole_start), position(whole_end)),
+  }
+  let names = regex_group_names(expression)
+  let count = offsets.len() / 2
+  let mut groups: Array[Group] = []
+  let mut group = 1
+  while group < count {
+    let start = offsets[group * 2]
+    let end = offsets[group * 2 + 1]
+    let name = names.get(group - 1).and_then(fn(found) {
+      if found.is_empty() { None } else { Some(found) }
+    })
+    let capture = if start < 0 || end < 0 {
+      None
+    } else {
+      Some(Match {
+        start: position(start),
+        end: position(end),
+        text: slice(text, position(start), position(end)),
+      })
+    }
+    groups = groups.push(Group { name, capture })
+    group = group + 1
+  }
+  Some(Captures { whole, groups })
+}
+
+/// The capture group with the name `name`, or `None` if there is none or it did not take part.
+pub fn named(captures: local Captures, name: local String) -> Option[Match] {
+  let found = captures.groups.find(fn(group) match group.name {
+    Some(other) => other == name
+    None => false
+  })
+  match found {
+    Some(group) => group.capture
+    None => None
+  }
+}
+
+/// Replaces each match of a pattern by the text that `change` gives for it.
+pub fn replace(pattern: local Pattern, text: String, change: fn(Match) -> String) -> String {
+  let found = matches_of(pattern, text)
+  let mut pieces: Array[String] = []
+  let mut position = 0
+  for matched in found {
+    pieces = pieces.push(slice(text, position, matched.start)).push(change(matched))
+    position = matched.end
+  }
+  pieces = pieces.push(text.skip(position))
+  pieces.join("")
+}
+
+/// The pieces of text around the matches of a pattern, from the left.
+pub fn split(pattern: local Pattern, text: String) -> Array[String] {
+  let found = matches_of(pattern, text)
+  let mut pieces: Array[String] = []
+  let mut position = 0
+  for matched in found {
+    pieces = pieces.push(slice(text, position, matched.start))
+    position = matched.end
+  }
+  pieces = pieces.push(text.skip(position))
+  pieces
+}

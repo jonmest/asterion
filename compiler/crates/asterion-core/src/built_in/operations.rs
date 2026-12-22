@@ -351,3 +351,31 @@ impl AsyncOperation {
         }
     }
 }
+
+/// A function of `std/regex` (PRG-51).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegexOperation {
+    /// Whether a pattern is valid, or what is wrong with it.
+    Valid,
+    /// The character offsets of the matches of a pattern, as pairs.
+    FindAll,
+    /// The character offsets of the capture groups of the first match, as pairs, or -1.
+    Capture,
+    /// The names of the capture groups of a pattern.
+    GroupNames,
+}
+
+impl RegexOperation {
+    /// All of them.
+    pub(super) const ALL: [Self; 4] = [Self::Valid, Self::FindAll, Self::Capture, Self::GroupNames];
+
+    /// Its name in code.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Valid => "regex_valid",
+            Self::FindAll => "regex_find_all",
+            Self::Capture => "regex_capture",
+            Self::GroupNames => "regex_group_names",
+        }
+    }
+}

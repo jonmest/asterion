@@ -9,7 +9,7 @@
 
 use asterion_codegen_native::Machine;
 use asterion_compile::{Library, Program};
-use asterion_core::{Body, Expr, Ty};
+use asterion_core::{Body, BuiltIn, Expr, Ty};
 
 /// The operations that need TLS, with their effects.
 const WITH_TLS: [(&str, &str); 6] = [
@@ -55,10 +55,11 @@ impl Start {
 /// The start program that `program` needs. It has only what its start can reach.
 pub(crate) fn needed(program: &Program, library: &Library) -> Start {
     let bodies = program.functions.iter().map(|function| &function.body);
-    let all = bodies.chain(program.tests.iter().map(|test| &test.body));
-    all.map(|body| needed_by(body, library))
-        .max()
-        .unwrap_or(Start::Plain)
+    let mut all = bodies.chain(program.tests.iter().map(|test| &test.body));
+    let effects = all.clone().map(|body| needed_by(body, library));
+    let regex = all.any(is_regex);
+    let needed = if regex { Start::Full } else { Start::Plain };
+    effects.max().map_or(needed, |found| found.max(needed))
 }
 
 /// Why `program` cannot become JavaScript, if it reaches something that only the native target has.
@@ -66,6 +67,19 @@ pub(crate) fn only_native(program: &Program, library: &Library) -> Option<&'stat
     (needed(program, library) == Start::Postgres).then_some(
         "this program connects to Postgres, which only the native target can: use `--target native`",
     )
+}
+
+/// Whether some code calls a function of `std/regex` (PRG-51).
+fn is_regex(body: &Body) -> bool {
+    body.expressions.iter().any(|(_, expression)| {
+        matches!(
+            expression,
+            Expr::BuiltIn {
+                function: BuiltIn::Regex(_),
+                ..
+            }
+        )
+    })
 }
 
 /// The start program that the operations in some code need.

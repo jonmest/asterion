@@ -48,7 +48,7 @@ runtime:
     mkdir -p target/debug target/release
     cp runtime/target/{{musl}}/release/asterion-start target/debug/asterion-start-plain
     cp runtime/target/{{musl}}/release/asterion-start target/release/asterion-start-plain
-    cd runtime && cargo build --release --target {{musl}}
+    cd runtime && cargo build --release --target {{musl}} --features regex
     cp runtime/target/{{musl}}/release/asterion-start target/debug/
     cp runtime/target/{{musl}}/release/asterion-start target/release/
     cd runtime && cargo build --release --target {{musl}} --features postgres
@@ -79,7 +79,7 @@ runtime-for machine *folders="target/debug target/release":
         done
     }
     build asterion-start-plain --no-default-features
-    build asterion-start
+    build asterion-start --features regex
     build asterion-start-postgres --features postgres
 
 # Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).

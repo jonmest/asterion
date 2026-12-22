@@ -3291,6 +3291,68 @@ fn text(length: usize, characters: local String) -> String does Random
 fn checked_text(length: usize, characters: local String) -> Option[String] does Random
 ```
 
+## `std/regex`
+Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple part that means the same there works; another pattern says that only the native target has it.
+
+- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Traits: `Eq`.
+
+```ml
+/// Why a pattern is not a regular expression.
+pub type RegexError = { pattern: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// A part of text that a pattern matched, with its position counted in characters as `String.take`
+/// and `String.skip` count them.
+pub type Match = { start: usize, end: usize, text: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// One capture group of a match, with its name if it has one, and no match if the group did not
+/// take part.
+pub type Group = { name: Option[String], capture: Option[Match] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The whole match and its capture groups.
+pub type Captures = { whole: Match, groups: Array[Group] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The pattern in `text`, or a failure that says what is wrong with it.
+fn compile(text: String) -> Pattern does Fail[RegexError]
+
+/// The pattern in a template such as `regex"[a-z]+"`. Values in `${}` are put into the pattern as
+/// written. A pattern that is wrong stops the program.
+fn regex(fragments: Array[String], values: Array[String]) -> Pattern
+
+/// The text of a pattern, for messages and tests.
+fn text(pattern: local Pattern) -> String
+
+/// The first match of a pattern in text, or `None`.
+fn find(pattern: local Pattern, text: String) -> Option[Match]
+
+/// Every match of a pattern in text, from the left, without overlaps.
+fn find_all(pattern: local Pattern, text: String) -> Array[Match]
+
+/// Whether a pattern matches a part of text.
+fn is_match(pattern: local Pattern, text: String) -> Bool
+
+/// The first match of a pattern in text and its capture groups, or `None`.
+fn captures(pattern: local Pattern, text: String) -> Option[Captures]
+
+/// The capture group with the name `name`, or `None` if there is none or it did not take part.
+fn named(captures: local Captures, name: local String) -> Option[Match]
+
+/// Replaces each match of a pattern by the text that `change` gives for it.
+fn replace(pattern: local Pattern, text: String, change: fn(Match) -> String) -> String
+
+/// The pieces of text around the matches of a pattern, from the left.
+fn split(pattern: local Pattern, text: String) -> Array[String]
+```
+
 ## `std/remote`
 Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).  The effect is the API. A package that both programs use declares it, a sum type with one variant for each operation, a handler that turns each operation into a call, and a function that turns a call back into the operation. This module does the rest: the requests, the answers, and the problems of the way between the two programs.
 

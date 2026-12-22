@@ -1,7 +1,7 @@
 //! The functions that every target has itself.
 
 use crate::built_in::operations::{
-    AsyncOperation, BitOperation, FloatOperation, TextOperation, WrappingOperation,
+    AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
 };
 use crate::ty::{Float, Integer, Number};
 
@@ -20,6 +20,8 @@ pub enum BuiltIn {
     DigestSha256,
     /// The 32 bytes that HMAC-SHA-256 makes of an array of bytes with a key (PRG-32).
     DigestHmacSha256,
+    /// A function of `std/regex` (PRG-51).
+    Regex(RegexOperation),
     /// Whether two keys of passwords are the same, compared in constant time (PRG-30).
     PasswordSame,
     /// The Unicode scalar value of a character, as a `u32` (TYP-57).
@@ -213,6 +215,7 @@ impl BuiltIn {
         ]
         .into_iter()
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
+        .chain(RegexOperation::ALL.into_iter().map(Self::Regex))
         .chain(AsyncOperation::ALL.into_iter().map(Self::Async))
         .chain(of_types)
         .chain(conversions)
@@ -232,6 +235,7 @@ impl BuiltIn {
             Self::PasswordKey => "password_key".to_owned(),
             Self::DigestSha256 => "digest_sha256".to_owned(),
             Self::DigestHmacSha256 => "digest_hmac_sha256".to_owned(),
+            Self::Regex(operation) => operation.name().to_owned(),
             Self::PasswordSame => "password_same".to_owned(),
             Self::CharCode => "char_code".to_owned(),
             Self::CharFromCode => "char_from_code".to_owned(),

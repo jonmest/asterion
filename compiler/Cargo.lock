@@ -35,6 +35,7 @@ dependencies = [
  "asterion-syntax",
  "insta",
  "proptest",
+ "regex-syntax",
 ]
 
 [[package]]

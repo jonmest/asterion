@@ -9194,6 +9194,192 @@ fn below(#0 limit: i64) does Random {
   i64.remainder(#3, #0)
 }
 fn number() does Random fold[u8, i64, ()](perform Random.bytes(7usize), 0i64, fn(#0 sum: i64, #1 byte: u8) i64.add(i64.multiply(#0, 256i64), to_i64(#1)))
+fn impl Eq for RegexError.eq(#0 self: RegexError, #1 other: RegexError) match String.equal(#0.pattern, #1.pattern) {
+  true => String.equal(#0.problem, #1.problem)
+  false => false
+}
+fn impl Debug for RegexError.debug(#0 self: RegexError) join("RegexError { pattern: ", impl Debug for String.debug(#0.pattern), ", problem: ", impl Debug for String.debug(#0.problem), " }")
+fn impl Display for RegexError.display(#0 self: RegexError) join("`", #0.pattern, "` is not a regular expression: ", #0.problem)
+fn impl Eq for Match.eq(#0 self: Match, #1 other: Match) match usize.equal(#0.start, #1.start) {
+  true => match usize.equal(#0.end, #1.end) {
+    true => String.equal(#0.text, #1.text)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Match.debug(#0 self: Match) join("Match { start: ", impl Debug for usize.debug(#0.start), ", end: ", impl Debug for usize.debug(#0.end), ", text: ", impl Debug for String.debug(#0.text), " }")
+fn impl Eq for Group.eq(#0 self: Group, #1 other: Group) match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.name, #1.name) {
+  true => impl Eq for Option[T].eq[Match] by {impl Eq for Match}(#0.capture, #1.capture)
+  false => false
+}
+fn impl Debug for Group.debug(#0 self: Group) join("Group { name: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.name), ", capture: ", impl Debug for Option[T].debug[Match] by {impl Debug for Match}(#0.capture), " }")
+fn impl Eq for Captures.eq(#0 self: Captures, #1 other: Captures) match impl Eq for Match.eq(#0.whole, #1.whole) {
+  true => impl Eq for Array[T].eq[Group] by {impl Eq for Group}(#0.groups, #1.groups)
+  false => false
+}
+fn impl Debug for Captures.debug(#0 self: Captures) join("Captures { whole: ", impl Debug for Match.debug(#0.whole), ", groups: ", impl Debug for Array[T].debug[Group] by {impl Debug for Group}(#0.groups), " }")
+fn compile(#0 text: String) does Fail[RegexError] {
+  let #1 problem: String = regex_valid(#0)
+  match is_empty(#1) {
+    true => Pattern(#0)
+    false => perform Fail[RegexError].raise(RegexError { pattern: #0, problem: #1 })
+  }
+}
+fn regex(#0 fragments: Array[String], #1 values: Array[String]) {
+  let mut #2 text: String = ""
+  let mut #3 index: usize = 0usize
+  loop0 match usize.less(#3, len[String](#0)) {
+    true => {
+      #2 = join(#2, array_element(#0, #3))
+      match get[String](#1, #3) {
+        Some{_0: #4 value: String} => #2 = join(#2, #4)
+        None{} => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match try #5 handler: Fail[RegexError] compile(#2) with #5 {
+    Ok{_0: #6 pattern: Pattern} => #6
+    Err{_0: #7 error: RegexError} => panic(join(impl Display for RegexError.display(#7)))
+  }
+}
+fn text(#0 pattern: Pattern) {
+  let wrapped(#1 text: String) = #0
+  #1
+}
+fn slice(#0 text: String, #1 start: usize, #2 end: usize) skip(take(#0, #2), #1)
+fn position(#0 value: i64) unwrap_or[usize](try_to_usize(#0), 0usize)
+fn matches_of(#0 pattern: Pattern, #1 text: String) {
+  let wrapped(#2 expression: String) = #0
+  let #3 offsets: Array[i64] = regex_find_all(#2, #1)
+  let mut #4 matches: Array[Match] = Array[Match].of()
+  let mut #5 index: usize = 0usize
+  loop0 match usize.less(usize.add(#5, 1usize), len[i64](#3)) {
+    true => {
+      let #6 start: i64 = array_element(#3, #5)
+      let #7 end: i64 = array_element(#3, usize.add(#5, 1usize))
+      match match i64.greater_or_equal(#6, 0i64) {
+        true => i64.greater_or_equal(#7, 0i64)
+        false => false
+      } {
+        true => {
+          let #8 from: usize = position(#6)
+          let #9 to: usize = position(#7)
+          #4 = array_push_owned(#4, Match { start: #8, end: #9, text: slice(#1, #8, #9) })
+          ()
+        }
+        false => ()
+      }
+      #5 = usize.add(#5, 2usize)
+      ()
+    }
+    false => break loop0
+  }
+  array_share(#4)
+}
+fn find(#0 pattern: Pattern, #1 text: String) first[Match](matches_of(#0, #1))
+fn find_all(#0 pattern: Pattern, #1 text: String) matches_of(#0, #1)
+fn is_match(#0 pattern: Pattern, #1 text: String) not(is_empty[Match](matches_of(#0, #1)))
+fn captures(#0 pattern: Pattern, #1 text: String) {
+  let wrapped(#2 expression: String) = #0
+  let #3 offsets: Array[i64] = regex_capture(#2, #1)
+  match usize.less(len[i64](#3), 2usize) {
+    true => return Option[Captures].None { }
+    false => ()
+  }
+  let #4 whole_start: i64 = array_element(#3, 0usize)
+  let #5 whole_end: i64 = array_element(#3, 1usize)
+  match match i64.less(#4, 0i64) {
+    true => true
+    false => i64.less(#5, 0i64)
+  } {
+    true => return Option[Captures].None { }
+    false => ()
+  }
+  let #6 whole: Match = Match { start: position(#4), end: position(#5), text: slice(#1, position(#4), position(#5)) }
+  let #7 names: Array[String] = regex_group_names(#2)
+  let #8 count: usize = usize.divide(len[i64](#3), 2usize)
+  let mut #9 groups: Array[Group] = Array[Group].of()
+  let mut #10 group: usize = 1usize
+  loop0 match usize.less(#10, #8) {
+    true => {
+      let #11 start: i64 = array_element(#3, usize.multiply(#10, 2usize))
+      let #12 end: i64 = array_element(#3, usize.add(usize.multiply(#10, 2usize), 1usize))
+      let #14 name: Option[String] = and_then[String, String, ()](get[String](#7, usize.subtract(#10, 1usize)), fn(#13 found: String) match is_empty(#13) {
+        true => Option[String].None { }
+        false => Option[String].Some { _0: #13 }
+      })
+      let #15 capture: Option[Match] = match match i64.less(#11, 0i64) {
+        true => true
+        false => i64.less(#12, 0i64)
+      } {
+        true => Option[Match].None { }
+        false => Option[Match].Some { _0: Match { start: position(#11), end: position(#12), text: slice(#1, position(#11), position(#12)) } }
+      }
+      #9 = array_push_owned(#9, Group { name: #14, capture: #15 })
+      #10 = usize.add(#10, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[Captures].Some { _0: Captures { whole: #6, groups: array_share(#9) } }
+}
+fn named(#0 captures: Captures, #1 name: String) {
+  let #4 found: Option[Group] = find[Group, ()](#0.groups, fn(#2 group: Group) match #2.name {
+    Some{_0: #3 other: String} => String.equal(#3, #1)
+    None{} => false
+  })
+  match #4 {
+    Some{_0: #5 group: Group} => #5.capture
+    None{} => Option[Match].None { }
+  }
+}
+fn replace(#0 pattern: Pattern, #1 text: String, #2 change: fn(Match) -> String) {
+  let #3 found: Array[Match] = matches_of(#0, #1)
+  let mut #4 pieces: Array[String] = Array[String].of()
+  let mut #5 position: usize = 0usize
+  {
+    let #6 items: Array[Match] = #3
+    let mut #7 state: usize = impl Iter for Array[T].start[Match](#6)
+    loop0 match impl Iter for Array[T].next[Match](#6, #7) {
+      Some{_0: (#9 matched: Match, #8 next: usize)} => {
+        #7 = #8
+        {
+          #4 = push[String](push[String](array_share(#4), slice(#1, #5, #9.start)), #2(#9))
+          #5 = #9.end
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #4 = array_push_owned(#4, skip(#1, #5))
+  join(array_share(#4), "")
+}
+fn split(#0 pattern: Pattern, #1 text: String) {
+  let #2 found: Array[Match] = matches_of(#0, #1)
+  let mut #3 pieces: Array[String] = Array[String].of()
+  let mut #4 position: usize = 0usize
+  {
+    let #5 items: Array[Match] = #2
+    let mut #6 state: usize = impl Iter for Array[T].start[Match](#5)
+    loop0 match impl Iter for Array[T].next[Match](#5, #6) {
+      Some{_0: (#8 matched: Match, #7 next: usize)} => {
+        #6 = #7
+        {
+          #3 = array_push_owned(#3, slice(#1, #4, #8.start))
+          #4 = #8.end
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #3 = array_push_owned(#3, skip(#1, #4))
+  array_share(#3)
+}
 fn byte_len(#0 text: String) byte_length(#0)
 fn chars(#0 text: String) text_chars(#0)
 fn from_chars(#0 characters: Array[Char]) text_from_chars(#0)
@@ -14387,6 +14573,36 @@ impl Eq for Load[C][C: Eq] {
 }
 impl Debug for Load[C][C: Debug] {
   debug = impl Debug for Load[C].debug[C] by {#0}
+}
+impl Eq for Pattern {
+  eq = impl Eq for String.eq
+}
+impl Eq for RegexError {
+  eq = impl Eq for RegexError.eq
+}
+impl Debug for RegexError {
+  debug = impl Debug for RegexError.debug
+}
+impl Display for RegexError {
+  display = impl Display for RegexError.display
+}
+impl Eq for Match {
+  eq = impl Eq for Match.eq
+}
+impl Debug for Match {
+  debug = impl Debug for Match.debug
+}
+impl Eq for Group {
+  eq = impl Eq for Group.eq
+}
+impl Debug for Group {
+  debug = impl Debug for Group.debug
+}
+impl Eq for Captures {
+  eq = impl Eq for Captures.eq
+}
+impl Debug for Captures {
+  debug = impl Debug for Captures.debug
 }
 impl Eq for Place {
   eq = impl Eq for Place.eq

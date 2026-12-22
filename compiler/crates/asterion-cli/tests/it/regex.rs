@@ -1,0 +1,108 @@
+//! Regular expressions on the native target (PRG-51).
+
+use std::process::Output;
+
+use crate::files::folder;
+use crate::program;
+
+/// Runs `source` as a test file with the target, and gives back what `asterion` printed.
+fn run(name: &str, target: &str, source: &str) -> Output {
+    let file = folder::empty(name).join("src/check.ast");
+    folder::write(&file, source);
+    program::asterion(&["test", "--target", target, file.to_str().unwrap()])
+}
+
+const GOOD: &str = r#"
+import std/regex as re with regex
+import std/testing with assert_panics
+
+test "find, find all, and character offsets" {
+  let pattern = regex"a"
+  let found = pattern.find("éa😀a")
+  assert(found == Some(re.Match { start: 1, end: 2, text: "a" }))
+  assert(pattern.find_all("éa😀a").map(fn(found) found.start) == [1, 3])
+  assert(pattern.is_match("éa") && !pattern.is_match("b"))
+  assert(regex"z".find("abc") == None)
+}
+
+test "captures with names" {
+  let pattern = regex"(?<year>[0-9]{4})-(?<month>[0-9]{2})(?:-(?<day>[0-9]{2}))?"
+  let found = pattern.captures("on 2026-12").expect("no match")
+  assert(found.whole == re.Match { start: 3, end: 10, text: "2026-12" })
+  assert(found.named("year") == Some(re.Match { start: 3, end: 7, text: "2026" }))
+  assert(found.named("month") == Some(re.Match { start: 8, end: 10, text: "12" }))
+  assert(found.named("day") == None)
+  assert(found.groups.len() == 3)
+  assert(pattern.captures("none") == None)
+}
+
+test "replace with a function, split, and compile" {
+  let numbers = regex"[0-9]+"
+  let changed = numbers.replace("a12b3", fn(found) "[${found.text}]")
+  assert(changed == "a[12]b[3]")
+  assert(regex", *".split("a, b,c") == ["a", "b", "c"])
+  assert(regex"x".split("abc") == ["abc"])
+  let pattern = match try re.compile("[a-z]+") {
+    Ok(pattern) => pattern
+    Err(_) => panic("a valid pattern")
+  }
+  assert(pattern.is_match("abc"))
+  match try re.compile("[") {
+    Ok(_) => assert(false)
+    Err(error) => assert(error.display().contains("is not a regular expression"))
+  }
+  assert(assert_panics { re.regex(["["], []) }.contains("regular expression"))
+}
+"#;
+
+// [PRG-51]
+#[test]
+fn patterns_find_capture_replace_and_split_with_character_offsets() {
+    let output = run("regex_good", "native", GOOD);
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    let results = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{errors}\n{results}");
+    assert!(results.contains("3 of 3 tests passed"), "{results}");
+}
+
+// [PRG-51]
+#[test]
+fn a_wrong_pattern_in_a_tag_is_reported_where_it_is_written() {
+    let source = "import std/regex as re with regex\n\nlet bad = regex\"[\"\n\ntest \"a\" {}\n";
+    for target in ["javascript", "native"] {
+        let output = run("regex_bad_tag", target, source);
+        assert_eq!(output.status.code(), Some(1), "{target}");
+        let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(
+            errors.contains("not a valid regular expression"),
+            "{target}: {errors}"
+        );
+    }
+}
+
+// [PRG-51]
+#[test]
+fn javascript_matches_simple_patterns_and_says_when_it_cannot() {
+    let file = folder::empty("regex_javascript").join("src/check.ast");
+    let source = r#"
+import std/regex as re with regex
+import std/testing with assert_panics
+
+test "simple pattern" {
+  let pattern = regex"^(?<ms>[0-9]+)ms$"
+  let found = pattern.captures("12ms").expect("a match")
+  assert(found.named("ms") == Some(re.Match { start: 0, end: 2, text: "12" }))
+  assert(pattern.split("12ms") == ["", ""])
+}
+
+test "another pattern says it needs the native target" {
+  assert(assert_panics { regex"[0-9]{2}" }.contains("only the native target"))
+}
+"#;
+    folder::write(&file, source);
+    let output = program::asterion(&["test", file.to_str().unwrap()]);
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    let results = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{errors}\n{results}");
+    assert!(results.contains("2 of 2 tests passed"), "{results}");
+}
