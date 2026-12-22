@@ -1,7 +1,7 @@
 //! Signed tokens: the examples of RFC 7515, tokens that OpenSSL signed, and tokens that are made here.
 //! The keys are the ones of `PRG_39_key_files.ast`.
 
-import std/clock with Clock, Duration, Time
+import std/clock with Duration, Time
 import std/crypto with base64_url, from_base64_url
 import std/crypto/digest with Hash
 import std/crypto/keys

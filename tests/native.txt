@@ -33,6 +33,7 @@ effects/EFF_18_question_mark.ast
 effects/EFF_19_try.ast
 effects/EFF_20_waiting.ast
 effects/EFF_21_scopes_and_tasks.ast
+effects/EFF_21_many_tasks_at_once.ast
 effects/EFF_21_tasks_on_fibers.ast
 effects/EFF_22_task_lifetime.ast
 effects/EFF_23_channels.ast
@@ -53,6 +54,7 @@ effects/EFF_33_handlers_that_tasks_share.ast
 effects/EFF_35_failures_that_do_not_go_on.ast
 effects/EFF_35_task_failure.ast
 effects/EFF_36_cancelling.ast
+effects/EFF_36_cancelling_one_task.ast
 effects/EFF_36_deferred_code_that_waits.ast
 effects/EFF_37_names_for_several_effects.ast
 effects/EFF_38_row_parameters_of_types.ast
@@ -93,6 +95,7 @@ expressions/EXP_17_blocks_as_conditions.ast
 expressions/EXP_17_if.ast
 expressions/EXP_18_if_without_else.ast
 expressions/EXP_19_for.ast
+expressions/EXP_19_for_over_a_channel.ast
 expressions/EXP_19_for_over_maps_sets_and_adaptors.ast
 expressions/EXP_19_hand_written_for_shape.ast
 expressions/EXP_19_inclusive_range_edges.ast
@@ -113,6 +116,7 @@ expressions/EXP_26_functions_with_one_expression.ast
 expressions/EXP_27_closure_inference.ast
 expressions/EXP_28_text_with_values.ast
 expressions/EXP_29_backslashes_in_templates.ast
+expressions/EXP_29_tags_with_the_name_of_their_module.ast
 expressions/EXP_29_template_forms.ast
 expressions/EXP_29_templates.ast
 expressions/EXP_30_closures_in_loops.ast
@@ -130,6 +134,7 @@ expressions/EXP_36_deferred_code_that_stops.ast
 expressions/EXP_38_calls_before_a_defer.ast
 expressions/EXP_38_calls_before_cleanup.ast
 expressions/EXP_39_method_calls.ast
+expressions/EXP_40_types_with_a_module_of_their_own.ast
 expressions/EXP_39_traits_that_a_module_can_name.ast
 expressions/EXP_42_array_elements.ast
 expressions/EXP_42_array_position_in_loops.ast
@@ -197,6 +202,7 @@ programs/PRG_10_library_effects.ast
 programs/PRG_11_console.ast
 programs/PRG_11_printing_any_value.ast
 programs/PRG_14_checked_duration_addition.ast
+programs/PRG_14_going_back_in_time.ast
 programs/PRG_14_checked_durations.ast
 programs/PRG_14_clock.ast
 programs/PRG_14_durations_as_text.ast
