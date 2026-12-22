@@ -5790,31 +5790,42 @@ fn opened[T, E](#0 request: Request, #1 body: fn(Stream) -> T does (Http, E)) do
   defer perform Http.close(#4)
   #1(#4)
 }
-fn read_whole(#0 stream: Stream) does (Http, Fail[HttpError]) {
-  let mut #1 parts: List[Array[u8]] = List[Array[u8]].of()
-  let mut #4 part: Array[u8] = match perform Http.read(#0, 1048576usize) {
-    Ok{_0: #2 value: Array[u8]} => #2
-    Err{_0: #3 error: HttpError} => perform Fail[HttpError].raise(#3)
+fn most_bytes() 104857600usize
+fn read_whole(#0 stream: Stream, #1 url: String, #2 most: usize) does (Http, Fail[HttpError]) {
+  let mut #3 parts: List[Array[u8]] = List[Array[u8]].of()
+  let mut #4 left: usize = #2
+  let mut #7 part: Array[u8] = match perform Http.read(#0, 1048576usize) {
+    Ok{_0: #5 value: Array[u8]} => #5
+    Err{_0: #6 error: HttpError} => perform Fail[HttpError].raise(#6)
   }
-  loop0 match usize.greater(len[u8](#4), 0usize) {
+  loop0 match usize.greater(len[u8](#7), 0usize) {
     true => {
-      #1 = List[Array[u8]].of(#4).before(#1)
-      #4 = match perform Http.read(#0, 1048576usize) {
-        Ok{_0: #5 value: Array[u8]} => #5
-        Err{_0: #6 error: HttpError} => perform Fail[HttpError].raise(#6)
+      match usize.greater(len[u8](#7), #4) {
+        true => {
+          let #8 problem: HttpProblem = HttpProblem.NoAnswer { _0: join("no answer came, because its body has more than ", usize.text(#2), " bytes") }
+          perform Fail[HttpError].raise(HttpError { url: #1, problem: #8 })
+        }
+        false => ()
+      }
+      #4 = usize.subtract(#4, len[u8](#7))
+      #3 = List[Array[u8]].of(#7).before(#3)
+      #7 = match perform Http.read(#0, 1048576usize) {
+        Ok{_0: #9 value: Array[u8]} => #9
+        Err{_0: #10 error: HttpError} => perform Fail[HttpError].raise(#10)
       }
       ()
     }
     false => break loop0
   }
-  let #8 body: Array[u8] = match #1 {
+  let #12 body: Array[u8] = match #3 {
     Empty{} => Array[u8].of()
-    Link{_0: #7 only: Array[u8], _1: Empty{}} => #7
-    _ => flatten[u8](to_array[Array[u8]](reverse[Array[u8]](#1)))
+    Link{_0: #11 only: Array[u8], _1: Empty{}} => #11
+    _ => flatten[u8](to_array[Array[u8]](reverse[Array[u8]](#3)))
   }
-  Response { status: status(#0), headers: headers(#0), body: #8 }
+  Response { status: status(#0), headers: headers(#0), body: #12 }
 }
-fn send(#0 request: Request) does (Http, Fail[HttpError]) opened[Response, Fail[HttpError]](#0, read_whole)
+fn send(#0 request: Request) does (Http, Fail[HttpError]) send_at_most(#0, most_bytes())
+fn send_at_most(#0 request: Request, #1 most: usize) does (Http, Fail[HttpError]) opened[Response, Fail[HttpError]](#0, fn(#2 stream: Stream) does (Http, Fail[HttpError]) read_whole(#2, #0.url, #1))
 fn with_certificate[T, E](#0 keys: TlsKeys, #1 body: fn() -> T does (E, Http)) does (E, Http, HttpsClient) handle #1() with #6 {
   #6 handler: Http
     open(#2 request: Request) => resume(try #3 handler: Fail[HttpError] match perform HttpsClient.open(#2, #0) {
@@ -5839,7 +5850,7 @@ fn send_stream[E](#0 request: Request, #1 body: fn(Writer) -> Unit does (HttpPar
     Err{_0: #6 error: HttpError} => perform Fail[HttpError].raise(#6)
   }
   defer perform Http.close(#7)
-  read_whole(#7)
+  read_whole(#7, #0.url, most_bytes())
 }
 fn write(#0 out: Writer, #1 bytes: Array[u8]) does (HttpParts, Fail[HttpError]) match perform HttpParts.write(#0, #1) {
   Ok{_0: #2 value: Unit} => #2
