@@ -40,7 +40,7 @@ pub(crate) fn referred(file: &File, item: ItemId, member: Option<&str>) -> Optio
             range: name,
         }),
         header: header(&node),
-        doc: doc(&node),
+        doc: asterion_syntax::documentation(&node),
     })
 }
 
@@ -85,18 +85,6 @@ pub(crate) fn trimmed(node: &SyntaxNode) -> TextRange {
 /// The tokens of a node that are code, not comments or spaces.
 fn code_tokens(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + use<> {
     asterion_syntax::descendant_tokens(node).filter(|token| !token.kind().is_trivia())
-}
-
-/// The doc comment directly before a declaration, which the parser puts into its node.
-pub(crate) fn doc(node: &SyntaxNode) -> String {
-    let tokens = asterion_syntax::child_tokens(node);
-    let comments = tokens.filter(|token| token.kind() == SyntaxKind::DocComment);
-    let lines = comments.map(|token| {
-        let text = token.text().trim_end();
-        let text = text.strip_prefix("///").unwrap_or(text);
-        text.strip_prefix(' ').unwrap_or(text).to_owned()
-    });
-    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// A declaration as it is written, without comments. A function ends before its code and is

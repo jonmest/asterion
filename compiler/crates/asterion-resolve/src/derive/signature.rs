@@ -5,6 +5,7 @@ use asterion_span::{ItemId, NodeId, Symbol, SymbolTable};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 
+use crate::derive::form;
 use crate::lowering::Lowering;
 use crate::modules::names::{Definition, Names, Primitive};
 use crate::signature::{
@@ -27,6 +28,8 @@ pub(crate) enum Derivable {
     Decode,
     /// `FromRow` of `std/postgres`, only for records.
     FromRow,
+    /// `Arguments` of `std/args`.
+    Arguments,
     /// `ToAttribute` of `std/dynamo`, which is written as `Encode` is.
     ToAttribute,
     /// `FromAttribute` of `std/dynamo`, which is written as `Decode` is.
@@ -39,11 +42,14 @@ pub(crate) const JSON: &str = "std/json";
 /// The module with the rows of a database and the trait for them.
 pub(crate) const POSTGRES: &str = "std/postgres";
 
+/// The module with the options of a program and the trait for them.
+pub(crate) const ARGS: &str = "std/args";
+
 /// The module with the attributes of a database and the traits for them.
 pub(crate) const DYNAMO: &str = "std/dynamo";
 
 impl Derivable {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Eq,
         Self::Ord,
         Self::Debug,
@@ -51,6 +57,7 @@ impl Derivable {
         Self::Encode,
         Self::Decode,
         Self::FromRow,
+        Self::Arguments,
         Self::ToAttribute,
         Self::FromAttribute,
     ];
@@ -69,6 +76,7 @@ impl Derivable {
             Self::Encode => "Encode",
             Self::Decode => "Decode",
             Self::FromRow => "FromRow",
+            Self::Arguments => "Arguments",
             Self::ToAttribute => "ToAttribute",
             Self::FromAttribute => "FromAttribute",
         }
@@ -80,6 +88,7 @@ impl Derivable {
             Self::Eq | Self::Ord | Self::Debug | Self::Display => None,
             Self::Encode | Self::Decode => Some(JSON),
             Self::FromRow => Some(POSTGRES),
+            Self::Arguments => Some(ARGS),
             Self::ToAttribute | Self::FromAttribute => Some(DYNAMO),
         }
     }
@@ -94,6 +103,7 @@ impl Derivable {
             Self::Encode => "encode",
             Self::Decode => "decode",
             Self::FromRow => "from_row",
+            Self::Arguments => "reader",
             Self::ToAttribute => "to_attribute",
             Self::FromAttribute => "from_attribute",
         }
@@ -129,6 +139,7 @@ pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
         }
         Derivable::Decode => &["json"],
         Derivable::FromRow => &["row"],
+        Derivable::Arguments => &[],
         Derivable::FromAttribute => &["attribute"],
     };
     names.iter().map(|name| symbols.intern(name)).collect()
@@ -261,8 +272,7 @@ impl Lowering<'_> {
                 self.add_type(TypeRef::Primitive(Primitive::String), node),
             ),
             Derivable::Ord => {
-                let ordering = in_prelude(&self.names, "Ordering");
-                let ordering = type_of(self, ordering);
+                let ordering = type_of(self, in_prelude(&self.names, "Ordering"));
                 (target, self.add_type(ordering, node))
             }
             Derivable::Encode => (target, library_type(self, JSON, "Json")),
@@ -276,6 +286,7 @@ impl Lowering<'_> {
                 effects = self.failing_with(error, node);
                 (library_type(self, POSTGRES, "Row"), target)
             }
+            Derivable::Arguments => (target, self.reader(place)),
             Derivable::ToAttribute => (target, library_type(self, DYNAMO, "Attribute")),
             Derivable::FromAttribute => {
                 let error = library_type(self, JSON, "DecodeError");
@@ -295,6 +306,17 @@ impl Lowering<'_> {
             result,
             effects,
         }
+    }
+
+    /// `Reader[Options]` of `std/args`.
+    fn reader(&mut self, place: Place) -> TypeId {
+        let Place { target, node, of } = place;
+        let reader = match (in_library(&self.names, ARGS, "Reader"), of) {
+            (Some(item), _) => TypeRef::Named(item, Box::new([target])),
+            (None, Err(error)) => TypeRef::Error(error),
+            (None, Ok(_)) => TypeRef::Error(self.missing(node)),
+        };
+        self.add_type(reader, node)
     }
 
     /// `Fail[error]`
@@ -338,12 +360,16 @@ impl Lowering<'_> {
                 .module()
                 .map_or("the prelude".to_owned(), |it| format!("`{it}`"));
             format!("only the trait `{name}` of {module} can be derived, and this is another one")
-        } else if is_alias(&declaration.syntax) {
+        } else if form::is_alias(&declaration.syntax) {
             "an alias has all implementations of its type already".to_owned()
         } else if written == Derivable::Display {
             "text for people cannot be generated, so write `impl Display for ...`".to_owned()
-        } else if written == Derivable::FromRow && !is_open_record(&declaration.syntax) {
+        } else if written == Derivable::FromRow && !form::is_open_record(&declaration.syntax) {
             "a row is read as a record that is not `opaque`, whose fields are the columns"
+                .to_owned()
+        } else if written == Derivable::Arguments && form::is_opaque(&declaration.syntax) {
+            "arguments are read as a type that is not `opaque`; write `impl Arguments for ...` with \
+             `args.value`, which can check the value"
                 .to_owned()
         } else {
             self.checking_function(declaration, derivation, node)?;
@@ -358,8 +384,9 @@ impl Lowering<'_> {
     }
 
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
-    /// traits of `std/json`, `FromRow` that of `std/postgres`, and `ToAttribute` and `FromAttribute`
-    /// those of `std/dynamo`, if the module has no such name of its own (TYP-39, PRG-28, PRG-32).
+    /// traits of `std/json`, `FromRow` that of `std/postgres`, `Arguments` that of `std/args`, and
+    /// `ToAttribute` and `FromAttribute` those of `std/dynamo`, if the module has no such name of its
+    /// own (TYP-39, PRG-28, PRG-32, PRG-52).
     /// `part` is the half of `Codec` that is asked for. Without it, `Codec` gives `Decode`, which is
     /// the half that can have a function.
     pub(crate) fn trait_after_deriving(
@@ -441,7 +468,7 @@ impl Lowering<'_> {
         let ast::Item::TypeDecl(item) = syntax else {
             return None;
         };
-        if !is_wrapper(item) {
+        if !form::is_wrapper(item) {
             return None;
         }
         let inside = item.alias();
@@ -452,36 +479,4 @@ impl Lowering<'_> {
             }),
         )
     }
-}
-
-/// Whether the type wraps another: `opaque type A = B`
-pub(crate) fn is_wrapper(item: &ast::TypeDecl) -> bool {
-    item.opaque().is_some() && item.fields().is_none() && item.variants().next().is_none()
-}
-
-/// `type A = { ... }`
-fn is_open_record(syntax: &ast::Item) -> bool {
-    let ast::Item::TypeDecl(item) = syntax else {
-        return false;
-    };
-    item.opaque().is_none() && item.fields().is_some()
-}
-
-/// `type A = B`
-fn is_alias(syntax: &ast::Item) -> bool {
-    let ast::Item::TypeDecl(item) = syntax else {
-        return false;
-    };
-    item.opaque().is_none() && item.fields().is_none() && item.variants().next().is_none()
-}
-
-/// The type parameters in the name of an implementation: `[A, B]`.
-pub(crate) fn names_of(generics: Option<&ast::GenericParams>) -> String {
-    let params = generics.into_iter().flat_map(ast::GenericParams::params);
-    let names = params.filter_map(|param| param.name());
-    let names: Vec<_> = names.map(|name| name.text().to_owned()).collect();
-    if names.is_empty() {
-        return String::new();
-    }
-    format!("[{}]", names.join(","))
 }

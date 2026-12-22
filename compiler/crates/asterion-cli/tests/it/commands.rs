@@ -1,5 +1,5 @@
-//! What command line programs use, for real on the native target: folders with links in
-//! them, and files inside the program.
+//! What command line programs use, for real on the native target: options with exit codes, folders
+//! with links in them, and files inside the program.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -42,6 +42,56 @@ fn built(folder: &Path, name: &str) -> PathBuf {
     let outcome = asterion(&["build", "--target", "native"], folder);
     assert_eq!(outcome.code, Some(0), "{}", outcome.errors);
     folder.join("dist").join(name)
+}
+
+// [PRG-52], [PRG-36]
+#[test]
+fn a_command_reads_its_options_and_its_variables() {
+    let main = "import std/args with Arguments
+import std/console with StandardError
+import std/env with Env
+
+/// Greets people.
+type Options = {
+  /// How often.
+  times: u32,
+  names: Array[String],
+} deriving (Arguments)
+
+fn main() -> ExitCode does Env, Console, StandardError {
+  let program = args.program(\"greet\")
+    .variable(\"times\", \"GREET_TIMES\")
+    .default(\"times\", \"1\")
+    .positional(\"names\")
+  with options: Options = args.run(program)
+  for _ in 0..options.times { for name in options.names { print_line(name) } }
+  exit_code(if options.names.is_empty() { 7 } else { 0 })
+}
+";
+    let greet = built(&package("greet", main), "greet");
+    let run = |arguments: &[&str], times: Option<&str>| {
+        let mut command = Command::new(&greet);
+        command.args(arguments).env_remove("GREET_TIMES");
+        if let Some(times) = times {
+            command.env("GREET_TIMES", times);
+        }
+        outcome(&command.output().unwrap())
+    };
+    let twice = run(&["Ada", "--times", "2"], Some("3"));
+    assert_eq!(
+        (twice.code, &*twice.output, &*twice.errors),
+        (Some(0), "Ada\nAda\n", "")
+    );
+    assert_eq!(run(&["Ada"], Some("3")).output, "Ada\nAda\nAda\n");
+    assert_eq!(run(&[], None).code, Some(7));
+    let help = run(&["--help"], None);
+    assert_eq!((help.code, &*help.errors), (Some(0), ""));
+    assert!(help.output.starts_with("Greets people.\n\nUsage: greet"));
+    let wrong = run(&["--time=2"], None);
+    assert_eq!((wrong.code, &*wrong.output), (Some(2), ""));
+    let expected = "error: there is no option `--time`: did you mean `--times`?\n\
+                    `greet --help` shows what can be given\n";
+    assert_eq!(wrong.errors, expected);
 }
 
 /// Works in the folder that it is started in.
