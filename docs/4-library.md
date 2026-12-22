@@ -1499,6 +1499,89 @@ Code that is not written in Asterion.
 pub effect IO {}
 ```
 
+## `std/format`
+Patterns for the text of dates and times, which write it and read it.  A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`. The parts are variants of `DatePart`, so the compiler finds one that does not exist.
+
+- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`.
+
+```ml
+/// A piece of a date or a time in a pattern.
+pub type DatePart =
+  /// Four digits, such as `2026`, or a sign and at least six.
+  | Year
+  /// `07`
+  | Month
+  /// `7`
+  | MonthNumber
+  /// `July`
+  | MonthName
+  /// `Jul`
+  | MonthShort
+  /// `05`
+  | Day
+  /// `5`
+  | DayNumber
+  /// `Sunday`
+  | WeekdayName
+  /// `Sun`
+  | WeekdayShort
+  /// The week of ISO 8601, `27`.
+  | Week
+  /// The year that the week belongs to, `2026`.
+  | WeekYear
+  /// From `00` to `23`.
+  | Hour
+  /// From `0` to `23`.
+  | HourNumber
+  /// From `1` to `12`, which needs `AmPm` as well.
+  | Hour12
+  /// `AM` or `PM`
+  | AmPm
+  | Minute
+  | Second
+  /// Three digits.
+  | Millis
+  /// How far the clocks are ahead of UTC, such as `+01:00`, or `Z` if they are not.
+  | Offset
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Makes a pattern, as in `pattern"${Year}-${Month}-${Day}"`.
+fn pattern(fragments: Array[String], parts: Array[DatePart]) -> Pattern
+
+/// RFC 3339 with seconds, such as `2026-12-22T09:30:00+01:00`. `Time.parse` reads it as well, also
+/// with digits after the seconds.
+fn rfc3339() -> Pattern
+
+/// The form of dates in the headers of HTTP, such as `Tue, 22 Dec 2026 08:30:00 GMT`. It is for the
+/// zone `zone.utc()`, whose time is GMT.
+fn http() -> Pattern
+
+/// The text of a moment, as the calendars and clocks of a zone show it.
+fn format(pattern: local Pattern, time: local Time, zone: local Zone) -> String
+
+/// The text of a date. Panics if the pattern has a part for the time of day or the offset, which a
+/// date does not have.
+fn format_date(pattern: local Pattern, date: Date) -> String
+
+/// The text of a date and a time of day. Panics if the pattern has the offset, which they do not
+/// have without a zone.
+fn format_date_time(pattern: local Pattern, shown: local DateTime) -> String
+
+/// Reads the text of a moment. Without `Offset` in the pattern, the text is about the clocks of
+/// `zone`, as for `zone.time`. Parts of the time of day that the pattern does not have are 0.
+/// Panics if the pattern has no year, month, or day, as the functions below do.
+fn parse(pattern: local Pattern, text: String, zone: local Zone) -> Time does Fail[DateError]
+
+/// Reads the text of a date. Parts of the time of day are read and left out.
+fn parse_date(pattern: local Pattern, text: String) -> Date does Fail[DateError]
+
+/// Reads the text of a date and a time of day. The offset is read and left out.
+fn parse_date_time(pattern: local Pattern, text: String) -> DateTime does Fail[DateError]
+```
+
 ## `std/http`
 Requests to web servers, and web servers that answer them.
 

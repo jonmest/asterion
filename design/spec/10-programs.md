@@ -226,6 +226,38 @@ Each effect is in the module of the standard library with its name, such as `std
   - **An hour that is missing or there twice:** `times` gives every moment at which the clocks show something, the earliest first: almost always one, none in the hour that they jump over in spring, and two in the hour that they show twice in autumn. So a program can say itself what happens. `time` has a default: the first of two, and for none, the time as much later as the clocks jump, so that 02:30 becomes 03:30.
   - `start_of_day` is midnight, the first one if there are two, or the end of the jump if the clocks jump over midnight. The next day starts at `start_of_day(date.plus_days(1))`, which can be 23 or 25 hours later.
   - Nothing here asks for the present time. A program gets it from `Clock` and passes it on, so that a test can choose it.
+- **[PRG-59]** **Patterns for dates and times:** `std/format` has the tag `pattern` (`[EXP-29]`), which makes a pattern out of text and parts. The parts are the variants of the type `DatePart`, so a part that does not exist is a compile-time error:
+  ```ml
+  import std/format with pattern
+
+  let long = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}"
+  long.format(Clock.now(), stockholm)                        // Tuesday, 22 December 2026
+  pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")  // 2026-12-22
+  ```
+
+  | Part | Text |
+  |---|---|
+  | `Year` | `2026` |
+  | `Month`, `MonthNumber`, `MonthName`, `MonthShort` | `07`, `7`, `July`, `Jul` |
+  | `Day`, `DayNumber` | `05`, `5` |
+  | `WeekdayName`, `WeekdayShort` | `Sunday`, `Sun` |
+  | `Week`, `WeekYear` | `27`, `2026`, of ISO 8601 |
+  | `Hour`, `HourNumber`, `Hour12`, `AmPm` | `09`, `9`, `9` from 1 to 12, `AM` or `PM` |
+  | `Minute`, `Second`, `Millis` | `04`, `09`, `012` |
+  | `Offset` | `+01:00`, or `Z` for none |
+
+  | Function | Type |
+  |---|---|
+  | `format`, `parse` | `fn(Pattern, Time, Zone) -> String`, and `fn(Pattern, String, Zone) -> Time does Fail[DateError]` |
+  | `format_date`, `parse_date` | The same for a `Date`, without a zone |
+  | `format_date_time`, `parse_date_time` | The same for a `DateTime`, without a zone |
+  | `rfc3339`, `http` | `fn() -> Pattern` |
+
+  - The names are English in every place of the world. Other languages are up to the program.
+  - Reading needs a year, a month, and a day in the pattern, and `AmPm` next to `Hour12`; parts of the time of day that are not in it are 0. The whole text has to have the form of the pattern, with the same letters, and otherwise reading fails with `NotRead`. A number that is out of range, or that does not fit the others, as a wrong weekday, fails with `OutOfRange`.
+  - `parse` takes the offset from the text if the pattern has `Offset`. Otherwise the text is about the clocks of the zone, as for `zone.time`.
+  - A pattern that cannot do what it is used for is a mistake in the program and a panic: writing a date with a part of the time of day, writing a `DateTime` with `Offset`, or reading without one of the parts above.
+  - `format.rfc3339()` is `2026-12-22T09:30:00+01:00`; `Time.parse` reads it too, and every other form of RFC 3339. `format.http()` is the form of HTTP, `Tue, 22 Dec 2026 08:30:00 GMT`, and is used with `zone.utc()`. The two older forms that HTTP once had are not read.
 - **[PRG-15]** **`Random`:**
   ```ml
   pub effect Random {
