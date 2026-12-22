@@ -1,4 +1,10 @@
 /// Paths of files as text, with `/` between folders. Nothing here looks at the disk.
+///
+/// A name on a disk of Linux can have bytes that are not UTF-8. In a path, each of them is a zero
+/// character and two digits, which no name has, so such a path works as every other one. `shown` is
+/// for people.
+
+import std/path/pattern with choices, fits_names
 
 /// `path` inside `folder`. If `path` starts at the root or `folder` is empty, it is `path` alone.
 pub fn join(folder: String, path: String) -> String {
@@ -43,6 +49,100 @@ pub fn extension(path: String) -> Option[String] {
     parts => parts.last().filter(fn(last) !last.is_empty())
   }
 }
+
+/// The name without its extension: `b` for `a/b.txt`, and `.profile` for `.profile`.
+/// also: file_stem, without_extension
+pub fn stem(path: String) -> String {
+  let name = name(path)
+  match extension(path) {
+    Some(ending) => name.strip_suffix(".${ending}").unwrap_or(name)
+    None => name
+  }
+}
+
+/// The path with another last name: `a/c` for `a/b` and `c`.
+pub fn with_name(path: String, name: String) -> String {
+  match parent(path) {
+    Some(folder) => join(folder, name)
+    None => name
+  }
+}
+
+/// The path with another extension: `a/b.md` for `a/b.txt` and `md`. With `""`, it has none.
+/// also: with_suffix, set_extension, replace_extension
+pub fn with_extension(path: String, extension: String) -> String {
+  let stem = stem(path)
+  with_name(path, if extension.is_empty() { stem } else { "${stem}.${extension}" })
+}
+
+/// The names in a path, without `.` and empty ones: `["a", "b"]` for `a//b`. That of a path that
+/// starts at the root has `/` first.
+/// also: components, split
+pub fn parts(path: String) -> Array[String] {
+  let names = path.split("/").filter(fn(name) !name.is_empty() && name != ".")
+  if is_absolute(path) { ["/"].concat(names) } else { names }
+}
+
+/// Whether the path starts at the root.
+/// also: is_rooted
+pub fn is_absolute(path: String) -> Bool { path.starts_with("/") }
+
+/// The folder that all of the paths are in or are: `/a` for `/a/b` and `/a/c/d`. `None` if there is
+/// none, or no path.
+/// also: common_path, common_prefix
+pub fn common(paths: Array[String]) -> Option[String] {
+  let all = paths.map(fn(path) parts(normalize(path)))
+  let Some(first) = all.first() else { return None }
+  let mut count: usize = 0
+
+  while count < first.len() && all.all(fn(parts) parts.get(count) == first.get(count)) {
+    count += 1
+  }
+
+  let shared = first.take(count)
+  if shared.first() == Some("/") {
+    Some("/${shared.skip(1).join("/")}")
+  } else if shared.is_empty() && !first.is_empty() {
+    None
+  } else {
+    Some(normalize(shared.join("/")))
+  }
+}
+
+/// Whether a path is a folder or in it, as text: `a/b` and `a` are in `a`, and `a/../b` is not.
+/// also: is_relative_to, starts_with
+pub fn is_inside(path: String, folder: String) -> Bool {
+  match relative(path, folder) {
+    Some(way) => way != ".." && !way.starts_with("../")
+    None => false
+  }
+}
+
+/// `path` in `folder`, for a path that comes from outside, such as a name in an archive. `None` if it
+/// starts at the root or goes out of the folder with `..`. `Files.inside` also
+/// looks where links lead.
+/// also: safe_join, secure_join
+pub fn inside(folder: String, path: String) -> Option[String] {
+  let way = normalize(path)
+  if is_absolute(path) || way == ".." || way.starts_with("../") {
+    None
+  } else {
+    Some(if way == "." { folder } else { join(folder, way) })
+  }
+}
+
+/// Whether a path fits a pattern: `*` stands for any characters in one name, `?` for one of them,
+/// `[a-z]` and `[!a-z]` for one that is or is not in a set, `**` for any number of folders, and
+/// `{md,txt}` for one of several texts. Names that start with a dot need a pattern that does so too.
+/// `path.matches("src/a/b.md", "src/**/*.md")`
+/// also: glob, fnmatch
+pub fn matches(path: String, pattern: String) -> Bool {
+  let names = parts(path)
+  choices(pattern).any(fn(choice) fits_names(names, parts(choice)))
+}
+
+/// The path as text for people: `caf\\xe9` for a name with the byte `e9`, which is not UTF-8.
+pub fn shown(path: String) -> String { path.replace("\u{0}", "\\x") }
 
 /// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
 /// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.

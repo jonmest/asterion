@@ -1,0 +1,45 @@
+// Which paths fit which patterns. A test of the runtime library reads the same list, because it has
+// the patterns for single names once more.
+
+import std/packed
+import std/path
+import std/path/pattern
+
+let cases: String = packed.text("PRG_113_patterns.txt")
+
+test "paths fit the patterns of the list" {
+  let mut count = 0
+  for line in cases.lines().filter(fn(line) !line.starts_with("#")) {
+    match line.split(" ") {
+      [answer, place, pattern] => {
+        if path.matches(place, pattern) != (answer == "yes") { panic(line) }
+        count += 1
+      }
+      _ => panic(line)
+    }
+  }
+
+  assert(count > 70)
+}
+
+test "many stars take no longer than the lengths of the two" {
+  let name = "a".repeat(2000)
+  assert(!path.matches(name, "${"a*".repeat(200)}b"))
+  assert(!path.matches("a/".repeat(300), "${"**/a/".repeat(40)}b"))
+}
+
+test "a search starts in the last folder that the pattern names" {
+  let from = fn(text: String) {
+    let { folder, depth, leave_out } = pattern.search(text)
+    (folder, depth, leave_out)
+  }
+
+  assert(from("src/**/*.md") == ("src", None, [".*"]))
+  assert(from("*.md") == (".", Some(1), [".*"]))
+  assert(from("/etc/*/x") == ("/etc", Some(2), [".*"]))
+  assert(from("a/b.txt") == ("a", Some(1), [".*"]))
+  assert(from("a/.git/*") == ("a/.git", Some(1), [".*"]))
+  assert(from("a/*/.git") == ("a", Some(2), []))
+  assert(from("{a,b/c}/*") == (".", None, []))
+  assert(from("") == (".", Some(0), [".*"]))
+}
