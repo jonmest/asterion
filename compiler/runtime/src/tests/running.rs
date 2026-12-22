@@ -1,0 +1,198 @@
+//! Running one test in a process of its own, and stopping one that does not end (MOD-22).
+//!
+//! The child stops itself when its time is up, because it can say what each of its tasks does. The
+//! parent says before that which test still runs, and ends a child that cannot stop itself.
+
+use std::env;
+use std::io;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use asterion_runtime_fibers::threads;
+use asterion_runtime_inspect as inspect;
+use asterion_runtime_panics::{console, failure};
+
+use crate::load::Image;
+use crate::stopping;
+
+/// The exit code of a test that passed but left objects alive.
+const OBJECTS_LEFT: i32 = failure::OBJECTS_LEFT;
+
+/// The seconds that a test may take, unless `ASTERION_TEST_LIMIT` says something else, which
+/// `asterion test --time-limit` sets.
+const SECONDS: u64 = 60;
+
+/// How much more time than the limit a test gets to say what it does.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+/// How long a test may take.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Limit(Duration);
+
+impl Limit {
+    /// The limit for the tests of this run.
+    pub(super) fn given() -> Limit {
+        let given = env::var("ASTERION_TEST_LIMIT").ok();
+        let seconds = given.and_then(|seconds| seconds.parse().ok());
+        Limit(Duration::from_secs(seconds.unwrap_or(SECONDS)))
+    }
+
+    /// When a line says that the test still runs.
+    fn notice(self) -> Duration {
+        self.0 / 6
+    }
+
+    /// What is wrong with a test that took longer.
+    fn message(self) -> String {
+        let seconds = self.0.as_secs();
+        let ending = if seconds == 1 { "" } else { "s" };
+        format!("it did not end within {seconds} second{ending}")
+    }
+}
+
+/// A test of the program.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Test<'name> {
+    /// Its module and its name, as the results show them.
+    pub(super) name: &'name str,
+    /// The address of its code.
+    pub(super) function: u64,
+}
+
+impl Test<'_> {
+    /// Runs the test in a child process, and gives back the message of its failure.
+    pub(super) fn run(self, limit: Limit) -> Option<String> {
+        let mut files = [0; 2];
+        // SAFETY: `files` has room for the two descriptors that `pipe2` writes.
+        if unsafe { libc::pipe2(files.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+            return Some("cannot start the test".to_owned());
+        }
+        let [reading, writing] = files;
+        // SAFETY: `getpid` has no conditions.
+        let parent = unsafe { libc::getpid() };
+        // SAFETY: only this thread of the runtime library runs while tests run, so the child can go
+        // on with a copy of it.
+        let child = unsafe { libc::fork() };
+        if child == 0 {
+            stopping::end_with(parent, libc::SIGKILL);
+            close(reading);
+            failure::report_to(writing);
+            run_child(self.function, writing, limit);
+        }
+        close(writing);
+        let message = self.follow(reading, limit);
+        close(reading);
+        if message.is_none() {
+            // SAFETY: `child` is a process of this one that nobody has waited for.
+            unsafe { libc::kill(child, libc::SIGKILL) };
+        }
+        let status = wait(child);
+        match (status, message) {
+            (_, None) => Some(limit.message()),
+            (Some(0), Some(_)) => None,
+            (_, Some(message)) if message.is_empty() => {
+                Some("the test ended without a message".to_owned())
+            }
+            (_, message) => message,
+        }
+    }
+
+    /// Reads what the child says until it ends, and says on the way that it still runs. `None` if it
+    /// did not end.
+    fn follow(self, file: i32, limit: Limit) -> Option<String> {
+        let start = Instant::now();
+        let mut bytes = Vec::new();
+        let mut parts = Parts(file);
+        if !parts.read_until(start + limit.notice(), &mut bytes) {
+            let line = format!(
+                "still running: {} ({}s)",
+                self.name,
+                limit.notice().as_secs()
+            );
+            console::print_error_line(line.as_bytes());
+            if !parts.read_until(start + limit.0 + PATIENCE, &mut bytes) {
+                return None;
+            }
+        }
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    }
+}
+
+/// The child: runs the test, and checks that it left no object alive.
+fn run_child(function: u64, report: i32, limit: Limit) -> ! {
+    threads::enter();
+    let watching = thread::Builder::new().spawn(move || {
+        thread::sleep(limit.0);
+        let text = format!("{}{}", limit.message(), inspect::text_of_test());
+        failure::write_all(report, text.as_bytes());
+        // SAFETY: `_exit` ends the process at once.
+        unsafe { libc::_exit(failure::FAILED) }
+    });
+    drop(watching);
+    let failed = failure::failed(Image::call(function));
+    if let Some(message) = &failed {
+        failure::write_all(report, format!("it failed with {message}").as_bytes());
+    }
+    if failure::checks_objects()
+        && let Some(message) = failure::objects_left()
+    {
+        failure::write_all(report, message.as_bytes());
+        failure::end(OBJECTS_LEFT);
+    }
+    failure::end(i32::from(failed.is_some()))
+}
+
+/// What comes from a file, part by part.
+struct Parts(i32);
+
+impl Parts {
+    /// Adds what comes until the file ends, and gives back whether it did before the time.
+    fn read_until(&mut self, end: Instant, bytes: &mut Vec<u8>) -> bool {
+        let mut buffer = [0u8; 4096];
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            if !self.comes_within(left) {
+                continue;
+            }
+            // SAFETY: `buffer` is valid for its length, which is what `read` may write.
+            let read = unsafe { libc::read(self.0, buffer.as_mut_ptr().cast(), buffer.len()) };
+            match usize::try_from(read) {
+                Ok(0) => return true,
+                Ok(read) => bytes.extend_from_slice(buffer.get(..read).unwrap_or_default()),
+                Err(_) if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => return true,
+            }
+        }
+    }
+
+    /// Waits at most for `time`, and gives back whether something came or the file ended.
+    fn comes_within(&self, time: Duration) -> bool {
+        let mut waited = libc::pollfd {
+            fd: self.0,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // One millisecond more, because the rest of the time was cut off.
+        let millis = i32::try_from(time.as_millis()).unwrap_or(i32::MAX - 1) + 1;
+        // SAFETY: `waited` is one valid description, as the second argument says.
+        unsafe { libc::poll(&raw mut waited, 1, millis) > 0 }
+    }
+}
+
+/// Waits for a child, and gives back its exit code.
+fn wait(child: libc::pid_t) -> Option<i32> {
+    let mut status = 0;
+    // SAFETY: `status` is valid for `waitpid` to write.
+    let waited = unsafe { libc::waitpid(child, &raw mut status, 0) };
+    (waited == child && libc::WIFEXITED(status)).then(|| libc::WEXITSTATUS(status))
+}
+
+fn close(file: i32) {
+    // SAFETY: closing a descriptor that this process opened and no longer uses.
+    unsafe {
+        libc::close(file);
+    }
+}

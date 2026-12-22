@@ -25,6 +25,28 @@ pub fn written_now() -> String {
     written(&tasks::all_tasks(), trace::listed)
 }
 
+/// What a test does that does not end (MOD-22), as lines that each come after a line end: only its
+/// calls, if it has no other tasks.
+#[must_use]
+pub fn written_in_test() -> String {
+    let tasks = tasks::all_in_test();
+    if let [Seen { does, calls, .. }] = tasks.as_slice()
+        && *does == Does::Runs
+    {
+        return trace::listed(calls);
+    }
+    let mut text = String::new();
+    for mut group in groups(&tasks) {
+        // The time of the simulation says nothing about the machine.
+        group.times = None;
+        let line = first_line(&group, "the body of `async.simulate`");
+        let calls = trace::listed(group.calls).replace('\n', "\n  ");
+        // Writing to a `String` cannot fail.
+        write!(text, "\n  {line}{calls}").ok();
+    }
+    text
+}
+
 /// The tasks that do the same, in the order of the first of them.
 struct Group<'seen> {
     does: &'seen Does,
@@ -37,6 +59,17 @@ struct Group<'seen> {
 /// The text about `tasks`, which are in the order of their numbers. `listed` gives the lines of a
 /// list of calls, each after a line end.
 fn written(tasks: &[Seen], listed: impl Fn(&[u64]) -> String) -> String {
+    let ending = if tasks.len() == 1 { "" } else { "s" };
+    let mut text = format!("{} task{ending}\n", tasks.len());
+    for group in &groups(tasks) {
+        let calls = listed(group.calls);
+        // Writing to a `String` cannot fail.
+        writeln!(text, "\n{}{calls}", first_line(group, "`main`")).ok();
+    }
+    text
+}
+
+fn groups(tasks: &[Seen]) -> Vec<Group<'_>> {
     let mut groups: Vec<Group<'_>> = Vec::new();
     let mut known = BTreeMap::new();
     for task in tasks {
@@ -61,18 +94,12 @@ fn written(tasks: &[Seen], listed: impl Fn(&[u64]) -> String) -> String {
             });
         }
     }
-    let ending = if tasks.len() == 1 { "" } else { "s" };
-    let mut text = format!("{} task{ending}\n", tasks.len());
-    for group in &groups {
-        let calls = listed(group.calls);
-        // Writing to a `String` cannot fail.
-        writeln!(text, "\n{}{calls}", first_line(group)).ok();
-    }
-    text
+    groups
 }
 
 /// Such as "tasks 4, 7, 12, and 1190 more wait for the database, for 120 ms to 3.4 s".
-fn first_line(group: &Group<'_>) -> String {
+/// `first` is the name of the task without a number.
+fn first_line(group: &Group<'_>, first: &str) -> String {
     let named: Vec<String> = group
         .numbers
         .iter()
@@ -82,7 +109,7 @@ fn first_line(group: &Group<'_>) -> String {
     let more = group.numbers.len() - named.len();
     let is_one = group.numbers.len() == 1;
     let who = match (group.numbers.as_slice(), named.as_slice()) {
-        ([0], _) => "`main`".to_owned(),
+        ([0], _) => first.to_owned(),
         ([number], _) => format!("task {number}"),
         (_, [first, second]) if more == 0 => format!("tasks {first} and {second}"),
         (_, [first, second, third]) if more == 0 => {

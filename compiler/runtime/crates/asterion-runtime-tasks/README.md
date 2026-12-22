@@ -23,7 +23,8 @@ turns, and the one way in which work outside of the program waits for a task (de
   own. What the tasks of a scheduler count together without the table (`Counts`).
 - **`scheduler/`.** `run.rs`: a simulation runs its tasks one after the other on the stack that
   started it, in a fixed order; a scheduler of `main` hands every task that becomes ready to the
-  threads of Tokio (`threads.rs`). `timers.rs`: the timers, in the order in which they are due.
+  threads of Tokio (`threads.rs`), and keeps it on its own thread only while no other one is free.
+  `timers.rs`: the timers, in the order in which they are due.
 - **`scopes/`.** Scopes (`scope.rs`), whose tasks are in 8 parts with a lock each and a count;
   starting and ending tasks (`task.rs`); cancelling either (`cancel.rs`);
   and ending the scopes around a task that a panic left (`panicked.rs`).
@@ -32,9 +33,12 @@ turns, and the one way in which work outside of the program waits for a task (de
 - **`waiting/`.** Waking tasks (`waking.rs`), the lines of what tasks wait for and the message when
   every task of a simulation waits (`lines.rs`), work outside of the program (`outside.rs`), and what
   every task does now, for a person who asks (`seen.rs`) and for a debugger (`debugger.rs`, PRG-76).
-- **`stopping.rs`.** Whether the system asked the program to stop, and the stop signal that then
-  passes through the rest of `main`. The thread that waits for the signals of the system is part of
-  the start program; it only calls `ask` and `stop_main`.
+- **`stopping.rs`.** Whether the program was asked to stop (`ask`), by the system or because its
+  output is lost, and the stop signal that then passes through `main`. Inside of a scope, the first
+  task is cancelled. Outside of every scope, `main` gets its stop signal where it waits and at its
+  next operation that waits or writes (`stop_main_here`, `main_must_stop`, `after_writing`), unless
+  it runs deferred code. The start program has the thread that waits for the signals of the system,
+  and ends a program that only calculates (`calculates`).
 - **`exports.rs`.** The functions of `Async`, `defer`, and turns that compiled code calls, through
   the table of the start program.
 
@@ -62,8 +66,8 @@ turns, and the one way in which work outside of the program waits for a task (de
   Tokio, waits for a task with `park`: it says which kind of `Work` it is and starts it with a `Deliver`, which may be called on
   any thread and makes the task ready at once, and gives back an `Abort`, which stops the work if
   the task is cancelled first. `in_task` says whether a task runs at all; outside of tasks the
-  thread waits for the work itself. `tokio` gives the runtime of Tokio that the threads of `main`
-  use.
+  thread waits for the work itself, until `main_must_stop`. `tokio` gives the runtime of Tokio that
+  the threads of `main` use.
 - **Caught panics.** `defers_now` and `restore_defers` let the export of `catch_panic` put back how
   much deferred code a task runs after a caught panic, which leaves that code without saying so.
 

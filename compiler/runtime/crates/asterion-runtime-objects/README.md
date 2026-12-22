@@ -24,6 +24,8 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   power of two from 512 bytes to 8 KiB, for the next blocks it needs, because the `malloc` of musl
   has one lock for the process. A thread keeps at most about 200 KiB. Objects use it, and its `Allocator`
   does the same for the Rust code: the start program installs it as the global allocator.
+- **`dumps.rs`** leaves memory that is only reserved out of the file that the system writes after a
+  crash, which would otherwise take minutes.
 - **`pair.rs`** is the result of a function that can stop: a value and a stop signal, in two
   registers.
 - **`upward.rs`** holds the functions that the start program hands down, because objects and

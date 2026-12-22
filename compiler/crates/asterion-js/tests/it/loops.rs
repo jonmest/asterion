@@ -454,6 +454,7 @@ fn program(source: Source) -> Program {
         module: "main".to_owned(),
         name: "loop".to_owned(),
         body,
+        failures: Vec::new(),
     };
     let stubs = [
         stub(start, &start_name, slice::from_ref(&ty)),

@@ -9,6 +9,7 @@ use super::super::scopes::State;
 use super::super::with;
 use super::lines;
 use super::seen;
+use crate::Clock;
 
 /// A line for each task that has not ended, with these parts and a tab between them: its number, the
 /// thread that runs it, the frame pointer of the call that it waits in, the address that this call
@@ -16,7 +17,7 @@ use super::seen;
 #[must_use]
 pub fn tasks_for_debugger() -> String {
     let mut found = Vec::new();
-    for task in seen::tasks() {
+    for task in seen::tasks(Clock::Real) {
         let hot = task.hot();
         if hot.child.is_some() || matches!(hot.state, State::Done) {
             continue;

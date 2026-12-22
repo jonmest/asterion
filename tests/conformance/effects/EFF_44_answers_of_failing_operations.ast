@@ -1,4 +1,4 @@
-type Problem = NoTable | Busy { seconds: i32 }
+type Problem = NoTable | Busy { seconds: i32 } deriving (Debug)
 
 effect Db { fn query(table: i32) -> i32 does Fail[Problem] }
 
@@ -36,4 +36,6 @@ test "values and failures" {
 }
 
 // panics: it failed with NoTable
+// |   effects/EFF_44_answers_of_failing_operations.ast:16 in EFF_44_answers_of_failing_operations.run
+// |   effects/EFF_44_answers_of_failing_operations.ast:41 in test "nothing catches it"
 test "nothing catches it" { let _ = run(3) }

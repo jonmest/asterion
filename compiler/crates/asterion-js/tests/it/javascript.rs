@@ -165,6 +165,7 @@ fn test() -> Test {
         module: "main".to_owned(),
         name: "blocks".to_owned(),
         body: code.finish(Vec::new(), value),
+        failures: Vec::new(),
     }
 }
 

@@ -102,8 +102,8 @@ pub fn leave_from_signal(message: &'static [u8]) {
     leave_with(Message::Fixed(message));
 }
 
-/// In the handler of `SIGSEGV`: allows that signal again on this thread, whose code then goes on
-/// elsewhere without returning from the handler.
+/// In the handler of `SIGSEGV`: allows that signal again on this thread, and the one that the handler
+/// keeps away (`stack`), because the code then goes on elsewhere without returning from the handler.
 pub(crate) fn allow_faults() {
     // SAFETY: an all-zero `sigset_t` is a valid value.
     let mut set: libc::sigset_t = unsafe { mem::zeroed() };
@@ -111,6 +111,8 @@ pub(crate) fn allow_faults() {
     unsafe { libc::sigemptyset(&raw mut set) };
     // SAFETY: `set` was set up above, and `SIGSEGV` is a valid signal.
     unsafe { libc::sigaddset(&raw mut set, libc::SIGSEGV) };
+    // SAFETY: as above.
+    unsafe { libc::sigaddset(&raw mut set, libc::SIGPROF) };
     // The signal of the handler is blocked while it runs. `set` is only read.
     // SAFETY: `pthread_sigmask` changes the mask of the calling thread only.
     unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &raw const set, ptr::null_mut()) };

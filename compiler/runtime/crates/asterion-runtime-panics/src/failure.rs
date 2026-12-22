@@ -8,6 +8,7 @@ use std::env;
 use std::ffi::{OsStr, c_void};
 use std::mem;
 use std::process;
+use std::ptr;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 
@@ -19,6 +20,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::text;
 
+use crate::console::Lost;
 use crate::trace::{self, From};
 use crate::{caught, console, limit};
 
@@ -66,7 +68,7 @@ pub fn report_to(file: i32) {
 /// Stops the program with a message (EXP-34).
 pub fn panic(message: &str) -> ! {
     caught::leave(message);
-    console::flush();
+    console::flush().ok();
     write_panic(message.as_bytes(), From::Call(Frame::here()));
     go_on()
 }
@@ -85,7 +87,7 @@ pub fn go_on() -> ! {
 /// program stopped it.
 pub fn panic_of_all(message: &str) -> ! {
     caught::leave(message);
-    console::flush();
+    console::flush().ok();
     write_panic(message.as_bytes(), From::Nowhere);
     go_on()
 }
@@ -117,7 +119,7 @@ fn write_panic(message: &[u8], from: From) {
 pub fn panic_from_signal(message: &'static [u8], context: *const c_void) -> ! {
     if !frames::is_walking() {
         caught::leave_from_signal(message);
-        console::flush();
+        console::flush().ok();
     }
     let call = Interrupted::from_signal(context).and_then(|interrupted| interrupted.call);
     let from = call.map_or(From::Nowhere, From::FullStack);
@@ -192,13 +194,44 @@ pub fn at_end(last: fn()) {
     AT_END.get_or_init(|| last);
 }
 
-/// Ends the process after writing everything that waits.
+/// Ends the process after writing everything that waits. If that fails, a program that would have
+/// ended well does not (PRG-11).
 pub fn end(code: i32) -> ! {
-    console::flush();
+    let written = console::flush();
     if let Some(last) = AT_END.get() {
         last();
     }
-    process::exit(code)
+    match written {
+        Err(lost) if code == 0 => end_without_output(lost),
+        Ok(()) | Err(_) => process::exit(code),
+    }
+}
+
+/// Ends the process because text for the standard output was lost (PRG-11).
+pub fn end_without_output(lost: Lost) -> ! {
+    match lost {
+        Lost::Closed => end_by(libc::SIGPIPE),
+        Lost::Failed => process::exit(FAILED),
+    }
+}
+
+/// Ends the process by `signal`, as its default action does, after writing what waits.
+pub fn end_by(signal: i32) -> ! {
+    console::flush().ok();
+    // SAFETY: the default action of the signal, which ends the process.
+    unsafe { libc::signal(signal, libc::SIG_DFL) };
+    // SAFETY: an all-zero `sigset_t` is a valid value, which `sigemptyset` sets anew.
+    let mut set: libc::sigset_t = unsafe { mem::zeroed() };
+    // SAFETY: `set` is valid for writing.
+    unsafe { libc::sigemptyset(&raw mut set) };
+    // SAFETY: `set` was made empty above.
+    unsafe { libc::sigaddset(&raw mut set, signal) };
+    // SAFETY: `pthread_sigmask` changes the mask of the calling thread only.
+    unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &raw const set, ptr::null_mut()) };
+    // SAFETY: sends the signal to this thread, which no longer blocks it.
+    unsafe { libc::raise(signal) };
+    // SAFETY: `_exit` ends the process at once, should the signal not have done so.
+    unsafe { libc::_exit(128 + signal) }
 }
 
 /// Whether the objects are checked at the end, because `ASTERION_CHECK_OBJECTS` is set.
@@ -216,10 +249,11 @@ pub fn objects_left() -> Option<String> {
         // A panic that could not unwind, such as running out of stack, threw its code away with
         // what it owned (decision 0029).
         if alive != 0 {
-            eprintln!(
+            let note = format!(
                 "note: {thrown} caught panics threw their code away, so {alive} objects that \
                  it left are not counted"
             );
+            console::print_error_line(note.as_bytes());
         }
         return None;
     }

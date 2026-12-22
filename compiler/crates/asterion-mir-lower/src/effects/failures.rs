@@ -1,9 +1,9 @@
 //! The handlers of the system for failures that the program does not catch. Their clause stops the
 //! code with the stop signal [`FAILED`] and the text of the failure, which the runtime library
-//! writes: the text of `Display` for `main` (PRG-05), and the value as it is shown for a test
-//! (MOD-23).
+//! writes: that of `Display` for `main` (PRG-05), and for a test that of `Debug` with the calls that
+//! led there (MOD-23).
 
-use asterion_abi::FAILED;
+use asterion_abi::{FAILED, RuntimeFunction};
 use asterion_core::{Body, Failure, Ty, Used};
 
 use crate::code::function::Lowering;
@@ -18,8 +18,9 @@ use asterion_mir::{LocalId, Value};
 pub(crate) enum Written<'core> {
     /// With the functions that `main` names for them.
     Main(&'core [Failure]),
-    /// As their values are shown, for a test.
-    Test,
+    /// With the functions of a test for them, and with the calls. A failure that is not there has a
+    /// type that no function writes.
+    Test(&'core [Failure]),
 }
 
 impl Lowering<'_, '_> {
@@ -86,15 +87,23 @@ impl<'core> Context<'core> {
         let closure = lowering.local("closure", Class::Object)?;
         let handlers = lowering.local("handlers", Class::Number)?;
         let value = lowering.local_of("error", error)?;
-        let call = match written {
-            Written::Main(failures) => {
-                let failure = failures.iter().find(|failure| failure.effect == *effect);
-                let failure = failure.ok_or(Problem::Broken("a failure of main without text"))?;
-                lowering.failure_text(&failure.text, value)?
+        let (Written::Main(failures) | Written::Test(failures)) = written;
+        let known = failures.iter().find(|failure| failure.effect == *effect);
+        let call = match (known, written) {
+            (Some(failure), _) => lowering.failure_text(&failure.text, value)?,
+            (None, Written::Main(_)) => {
+                return Err(Problem::Broken("a failure of main without text"));
             }
-            Written::Test => Value::Call(lowering.context.show(error)?, vec![value]),
+            (None, Written::Test(_)) => {
+                let text = format!("a value of `{error}`, which does not implement `Debug`");
+                Value::Static(lowering.context.text(&text)?)
+            }
         };
-        let text = lowering.local_value("text", Class::Object, call)?;
+        let mut text = lowering.local_value("text", Class::Object, call)?;
+        if let Written::Test(_) = written {
+            let with_calls = Value::Runtime(RuntimeFunction::FailedInTest, vec![text]);
+            text = lowering.local_value("with_calls", Class::Object, with_calls)?;
+        }
         let signal = lowering.local_value("signal", Class::Number, Value::Number(FAILED))?;
         lowering.emit(Statement::Unwind {
             value: text,

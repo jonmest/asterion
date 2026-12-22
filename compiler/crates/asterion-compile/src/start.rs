@@ -65,17 +65,25 @@ fn in_core(
         needs: &[],
         types: &failures.types,
     };
-    let failures = failures.all.iter().map(|failure| {
-        let text = asterion_check::called(&failure.text, context)?;
+    Some(Start {
+        function: *function,
+        failures: failures_in_core(&translation, &failures.all)?,
+    })
+}
+
+/// The failures that can leave `main` or a test, in Core.
+pub(crate) fn failures_in_core(
+    translation: &Translation<'_, '_>,
+    failures: &[asterion_check::Failure],
+) -> Option<Vec<Failure>> {
+    let failures = failures.iter().map(|failure| {
+        let text = asterion_check::called(&failure.text, translation.context)?;
         Some(Failure {
             effect: translation.ty(failure.effect)?,
             text: translation.called(&text)?,
         })
     });
-    Some(Start {
-        function: *function,
-        failures: failures.collect::<Option<_>>()?,
-    })
+    failures.collect()
 }
 
 /// The system effects whose real handler in `main` waits on JavaScript (PRG-11, PRG-16).

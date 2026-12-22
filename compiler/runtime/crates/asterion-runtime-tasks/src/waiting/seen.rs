@@ -1,4 +1,5 @@
-//! What every task of `main` does now, for a person who looks into a running program (PRG-55).
+//! What every task does now, for a person who looks into a running program (PRG-55), and for the
+//! message about a test that does not end (MOD-22).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +16,8 @@ use super::lines;
 /// calls are at the end of those of each task in the scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seen {
-    /// Its number, as in the message when every task waits (EFF-43), or 0 for `main`.
+    /// Its number, as in the message when every task waits (EFF-43), or 0 for `main` or the body of
+    /// `async.simulate`.
     pub number: u64,
     /// What it does.
     pub does: Does,
@@ -38,10 +40,20 @@ pub enum Does {
 /// Every task of `main` that has not ended, in the order of their numbers.
 #[must_use]
 pub fn all() -> Vec<Seen> {
+    all_of(Clock::Real)
+}
+
+/// The same for a test: every task under `async.simulate`.
+#[must_use]
+pub fn all_in_test() -> Vec<Seen> {
+    all_of(Clock::Simulated)
+}
+
+fn all_of(clock: Clock) -> Vec<Seen> {
     let running = threads::now();
     let mut all = Vec::new();
     let mut waiting = Vec::new();
-    for task in tasks() {
+    for task in tasks(clock) {
         // While the task is locked, no thread goes on with it, so its calls stay as they are.
         let hot = task.hot();
         let state = hot.state;
@@ -83,7 +95,7 @@ pub fn all() -> Vec<Seen> {
         }
     });
     if all.is_empty() {
-        // `main` has not opened a scope, or has done so and goes on after it.
+        // `main` or the test has not opened a scope, or has done so and goes on after it.
         all.extend(running.into_iter().map(|doing| Seen {
             number: 0,
             does: Does::Runs,
@@ -101,11 +113,11 @@ pub fn count() -> usize {
         let hot = task.hot();
         hot.child.is_none() && !matches!(hot.state, State::Done)
     };
-    tasks().filter(|task| is_one(task)).count()
+    tasks(Clock::Real).filter(|task| is_one(task)).count()
 }
 
-/// The tasks of `main`, in the order of their numbers.
-pub(super) fn tasks() -> impl Iterator<Item = Arc<Cell>> {
-    let all: Vec<(Id, _)> = registry::all_tasks(Clock::Real);
+/// The tasks with this clock, in the order of their numbers.
+pub(super) fn tasks(clock: Clock) -> impl Iterator<Item = Arc<Cell>> {
+    let all: Vec<(Id, _)> = registry::all_tasks(clock);
     all.into_iter().map(|(_, task)| task)
 }

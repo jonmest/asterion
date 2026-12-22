@@ -99,28 +99,6 @@ pub fn float_text(bits: u64, number: u64) -> String {
     written(&digits)
 }
 
-/// The text of a floating-point number as `String(value)` of JavaScript writes it, which is how a
-/// failure that ends a test shows it: no `.0` for a whole number, `e+21` for a large one, and no
-/// sign for zero. An `f32` is shown as the `f64` that has the same value.
-#[must_use]
-pub fn float_shown(bits: u64, number: u64) -> String {
-    let double = if NumberType::from_code(number) == Some(NumberType::F32) {
-        let single = f32::from_bits(u32::try_from(bits & 0xffff_ffff).unwrap_or(0));
-        f64::from(single).to_bits()
-    } else {
-        bits
-    };
-    let text = float_text(double, NumberType::F64.code());
-    let text = text.strip_suffix(".0").unwrap_or(&text);
-    match text.split_once('e') {
-        Some((mantissa, exponent)) if !exponent.starts_with('-') => {
-            format!("{mantissa}e+{exponent}")
-        }
-        _ if text == "-0" => "0".to_owned(),
-        _ => text.to_owned(),
-    }
-}
-
 /// The most significant digits that an `f32` needs to be told apart from the others.
 const SINGLE_DIGITS: usize = 9;
 
@@ -280,7 +258,7 @@ pub fn float_remainder(left: u64, right: u64, number: u64) -> u64 {
 mod tests {
     use asterion_abi::NumberType;
 
-    use super::{float_shown, float_text, integer_text};
+    use super::{float_text, integer_text};
 
     fn double(value: f64) -> String {
         float_text(value.to_bits(), NumberType::F64.code())
@@ -303,22 +281,6 @@ mod tests {
         }
         let small = integer_text(u64::MAX, NumberType::I32.code());
         assert_eq!(small.as_str(), "-1");
-    }
-
-    // [MOD-23]
-    #[test]
-    fn failure_messages_write_floats_as_javascript_does() {
-        let shown = |value: f64| float_shown(value.to_bits(), NumberType::F64.code());
-        assert_eq!(shown(2.0), "2");
-        assert_eq!(shown(1.5), "1.5");
-        assert_eq!(shown(-0.0), "0");
-        assert_eq!(shown(1e21), "1e+21");
-        assert_eq!(shown(1e-7), "1e-7");
-        assert_eq!(shown(-3.0), "-3");
-        assert_eq!(shown(f64::NAN), "NaN");
-        assert_eq!(shown(f64::NEG_INFINITY), "-Infinity");
-        let single = float_shown(u64::from(0.1f32.to_bits()), NumberType::F32.code());
-        assert_eq!(single, "0.10000000149011612");
     }
 
     // [TYP-50]

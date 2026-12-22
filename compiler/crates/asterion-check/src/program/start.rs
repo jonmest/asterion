@@ -5,7 +5,7 @@ use asterion_resolve::{FunctionSignature, ItemKind, Primitive, Signature, Signat
 use asterion_span::{ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, Use};
+use crate::checked::{Checked, Failure, Use};
 use crate::context::Context;
 use crate::traits::contents;
 use crate::traits::search;
@@ -34,15 +34,6 @@ pub struct Failures {
     pub types: Types,
     /// All of them, in the order of the code.
     pub all: Vec<Failure>,
-}
-
-/// A failure that can leave `main`.
-#[derive(Debug)]
-pub struct Failure {
-    /// The effect, such as `Fail[String]`.
-    pub effect: TyId,
-    /// The function that writes the failure as text.
-    pub text: Use,
 }
 
 /// Checks that the program can start with `main`, which nobody calls (PRG-02, PRG-03). `checked` is
@@ -101,6 +92,24 @@ fn finished(unifier: &Unifier, failures: Vec<Failure>) -> Option<Failures> {
         all.push(Failure { effect, text });
     }
     Some(Failures { types, all })
+}
+
+/// The use of `item`, the function of a trait that writes a value as text, for a value of the type,
+/// if the type implements the trait.
+pub(crate) fn text_of(
+    context: &Context<'_>,
+    search: &mut Search<'_, '_>,
+    ty: TyId,
+    item: ItemId,
+) -> Option<Use> {
+    let of = (context.signatures)(item)?.enclosing?.item;
+    let evidence = search.find(ty, of).ok()?;
+    Some(Use {
+        item,
+        arguments: [ty].into(),
+        evidence: [evidence].into(),
+        node: NodeId::ROOT,
+    })
 }
 
 /// The signature of `main`.
@@ -186,7 +195,10 @@ impl Start<'_, '_> {
             return None;
         }
         let error = arguments.first().copied()?;
-        if let Some(text) = self.display(unifier, error) {
+        let mut search = Search::new(*self.context, self.signature, unifier);
+        let display = self.context.function_in_prelude("Display", "display");
+        let text = display.and_then(|item| text_of(self.context, &mut search, error, item));
+        if let Some(text) = text {
             return Some(Failure { effect, text });
         }
         let name = self.text(&unifier.types, error);
@@ -197,19 +209,6 @@ impl Start<'_, '_> {
         let report = Report::new(SpecRule::PRG_03, place, message);
         diagnostics.error(report.note("catch the failure in `main` with `try`"));
         None
-    }
-
-    /// The function that writes a value as text.
-    fn display(&self, unifier: &mut Unifier, ty: TyId) -> Option<Use> {
-        let item = self.context.function_in_prelude("Display", "display")?;
-        let display = (self.context.signatures)(item)?.enclosing?.item;
-        let evidence = Search::new(*self.context, self.signature, unifier).find(ty, display);
-        Some(Use {
-            item,
-            arguments: [ty].into(),
-            evidence: [evidence.ok()?].into(),
-            node: NodeId::ROOT,
-        })
     }
 
     fn place(&self, node: NodeId) -> Location {

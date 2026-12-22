@@ -18,7 +18,7 @@ uses `asterion-abi`, `asterion-runtime-objects`, `corosensei`, and `libc`.
   `leave_fiber`), from other faults and turns it into a panic (EXP-48). Each thread that runs code
   of the program needs `guard_this_thread` or `guard_fibers_of_this_thread`.
 - **`readable.rs`.** Reads a word that may not be there: the handler of `SIGSEGV` goes on after such
-  a fault.
+  a fault. `SIGPROF`, whose handler reads such words too, waits until that handler has ended.
 - **`asleep.rs`.** Where a fiber that waits stopped, and since when, for the list of what every task
   does (PRG-55), and for a debugger that goes to a task (PRG-76).
 - **`threads.rs`.** The threads that run the program, and what they do now, asked with `SIGPROF`:

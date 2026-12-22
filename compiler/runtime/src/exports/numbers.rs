@@ -12,10 +12,6 @@ pub(crate) extern "C" fn ast_float_text(bits: u64, number: u64) -> u64 {
     text::new(&numbers::float_text(bits, number))
 }
 
-pub(crate) extern "C" fn ast_float_shown(bits: u64, number: u64) -> u64 {
-    text::new(&numbers::float_shown(bits, number))
-}
-
 pub(crate) extern "C" fn ast_float_remainder(left: u64, right: u64, number: u64) -> u64 {
     numbers::float_remainder(left, right, number)
 }

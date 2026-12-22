@@ -165,7 +165,7 @@ fn lower_test<'core>(context: &mut Context<'core>, test: &'core CoreTest) -> Low
     let called = Called {
         target: id,
         body: &test.body,
-        written: Written::Test,
+        written: Written::Test(&test.failures),
     };
     let function = entry(context, called, &Ty::Unit)?;
     Ok(Test {
