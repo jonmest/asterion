@@ -1,8 +1,8 @@
 # Start
 
-From nothing to a program with tests, and then to a page with its own service, in about 15 minutes. You need to know another language, such as TypeScript, Go, or Python, and nothing about effects.
+From nothing to a program that you can use, then to one with tests that need nothing outside, and then to a page with its own service. Each step takes 5 to 10 minutes. You need to know another language, such as TypeScript, Go, or Python.
 
-Every program here is whole, and is also a folder in [`examples/`](../examples): [`bill`](../examples/bill) and [`guest_book`](../examples/guest_book). The tests of the repository run them.
+Every program here is whole, and is also a folder in [`examples/`](../examples): [`spending`](../examples/spending), [`bill`](../examples/bill), and [`guest_book`](../examples/guest_book). The tests of the repository run them.
 
 ## 1. Install
 You need Linux, a C compiler, [Rust](https://rustup.rs), [`just`](https://just.systems), and [Node](https://nodejs.org), which runs the tests of pages. Then, in a copy of this repository:
@@ -11,39 +11,126 @@ You need Linux, a C compiler, [Rust](https://rustup.rs), [`just`](https://just.s
 just install
 ```
 
-This compiles everything, which takes a few minutes. After it, `asterion --help` lists the commands. Now make a program, run it, and run its test:
+This compiles everything, which takes a few minutes. After it, `asterion --help` lists the commands. `ast` is a short name for `asterion`.
+
+## 2. A Program That Does Something
+Make a program and run it:
 
 ```text
-$ asterion new bill
-$ asterion run bill
+$ asterion new spending
+$ asterion run spending
 Hello, world!
-$ asterion test bill
-ok main: the greeting names who it greets
-1 of 1 tests passed
 ```
 
-`bill` is a folder with two files that matter: `asterion.toml` with the name of the package, and `src/main.ast` with the code. `asterion fmt bill` formats the code. `asterion run hello.ast` runs a single file without a folder, and `asterion test bill --watch` runs the tests again whenever you save.
+`spending` is a folder with two files that matter: `asterion.toml` with the name of the program, and `src/main.ast` with the code. Put this into `src/main.ast`. It reads a file with what you bought, and adds it up:
 
-`asterion doc` shows what the library has: `asterion doc text split`, or `asterion doc list.map`.
+<!-- file: examples/spending/src/main.ast -->
+```ml
+/// Adds up what was spent. Each line of the file is a purchase, such as `tea, 4.50`.
 
-## 2. What You Know, and How It Is Written Here
+import std/decimal with Decimal
+import std/env with Env
+import std/files with Files
+
+type Purchase = { what: String, price: Decimal } deriving (Eq, Debug)
+
+/// Reads one line.
+fn purchase(line: String) -> Purchase does Fail[String] {
+  let Some((what, text)) = line.split_once(",") else { Fail.raise("`${line}` has no comma") }
+  let price = (try Decimal.parse(text.trim())).ok().or_fail("`${line}` has no price")
+  Purchase { what: what.trim(), price }
+}
+
+fn total(purchases: Array[Purchase]) -> Decimal {
+  let mut sum = Decimal.zero()
+  for purchase in purchases { sum += purchase.price }
+  sum
+}
+
+fn main() {
+  let file = Env.args().first().or_fail("name a file, as in `asterion run spending week.txt`")
+  let purchases = Files.read_text(file).lines().map(purchase)
+  print_line("${purchases.len()} purchases, ${total(purchases).with_places(2)} together")
+  for (what, group) in purchases.group_by(fn(purchase) purchase.what) {
+    print_line("${what}: ${total(group).with_places(2)}")
+  }
+}
+
+test "a line becomes a purchase" {
+  assert(purchase("tea, 4.50") == Purchase { what: "tea", price: decimal"4.5" })
+}
+
+test "a line without a price says what is wrong" {
+  assert((try purchase("tea")) == Err("`tea` has no comma"))
+  assert((try purchase("tea, much")) == Err("`tea, much` has no price"))
+}
+```
+
+Write a file `spending/week.txt` with a purchase on each line:
+
+```text
+tea, 4.50
+bread, 3.20
+tea, 4.50
+```
+
+What stands after the folder is for the program. In `wrong.txt`, the comma after `bread` is missing:
+
+<!-- in: examples -->
+```text
+$ asterion run spending spending/week.txt
+3 purchases, 12.20 together
+bread: 3.20
+tea: 9.00
+$ asterion run spending
+error: name a file, as in `asterion run spending week.txt`
+$ asterion run spending spending/wrong.txt
+error: `bread 3.20` has no comma
+```
+
+What is new, from the top:
+
+- `import std/files with Files` makes `Files.read_text` known. If you forget a line, the message says which one to add.
+- A function says what it takes and what it gives. `purchase` gives a `Purchase` and can **fail** with a text: `does Fail[String]`. Nothing fails without saying so.
+- `let` gives a value a name, and `let mut` makes a variable that can change. The last line of a function is its result.
+- `let Some((what, text)) = ... else { ... }` takes a value apart. `split_once` gives `None` if there is no comma, and then the code after `else` runs. There is no `null`.
+- `Decimal.parse` can fail, and `try` looks at how it went. `.ok()` forgets why it failed, and `.or_fail(text)` fails with a text of our own.
+- `main` says nothing about what it does, because nobody calls it. A failure that nobody caught ends the program with its text and exit code 1.
+- A `test` stands beside the code that it checks:
+
+<!-- in: examples -->
+```text
+$ asterion test spending
+ok main: a line becomes a purchase
+ok main: a line without a price says what is wrong
+2 of 2 tests passed
+```
+
+`asterion check spending` lists the mistakes in the code without running it, and `asterion test spending --watch` runs the tests again after each change. `asterion fmt spending` formats the code. `asterion build spending` writes `spending/dist/spending`, one executable that needs nothing else.
+
+`asterion doc` shows what the library has: `asterion doc split_once`, `asterion doc group_by`, or `asterion doc std/files` for a whole module.
+
+## 3. What You Know, and How It Is Written Here
 | Elsewhere | Here |
 |---|---|
 | `const x = 1`, `x := 1` | `let x = 1` |
-| A variable that changes | `let mut count = 0`, and later `count = count + 1` |
+| A variable that changes | `let mut count = 0`, and later `count += 1` |
 | `for (const x of items)`, `range(3)` | `for x in items { ... }`, `for i in 0..3 { ... }` |
 | `while`, `break`, `continue`, `return` | The same words. The last line of a function is its result, so `return` is only for leaving early |
 | `a ? b : c` | `if a { b } else { c }`, which is a value |
 | `a and b`, `not a` | `a && b`, `!a` |
 | `switch` | `match`, which has to cover every case |
 | Text with values | `"Hello, ${name}!"`. Texts are not joined with `+` |
+| Backquotes or `"""` for text over several lines | `"""`, then the text on lines of its own. The indentation of the last `"""` is taken away |
 | `null`, `nil` | `Option[T]`: `Some(value)` or `None` |
 | `throw`, `raise`, `if err != nil` | `Fail.raise(problem)`, and `does Fail[Problem]` in the type of the function |
-| `try` and `catch` | `match try f() { Ok(value) => ..., Err(problem) => ... }` |
+| `try` and `catch`, `except` | `match try f() { Ok(value) => ..., Err(problem) => ... }` |
 | `x => x + 1`, `lambda` | `fn(x) x + 1` |
 | `string[]`, `[]string`, `list[str]` | `Array[String]` |
 | `items.push(x)`, `append` | `items = items.push(x)`: nothing changes a value that others may see |
-| An interface, a struct, a dataclass | `type User = { name: String, age: i32 }` |
+| A struct, a dataclass, an object type | `type User = { name: String, age: i32 }` |
+| An enum, a union | `type Status = Open \| Paid(Date)` |
+| An interface | `trait`, for the few times that you need one ([part 9](1-language.md#9-traits)) |
 | `==` for two records, printing one | `deriving (Eq, Debug)` after the type, then `a == b` and `print_line(user.debug())` |
 | `int(text)`, `Number(text)` | `i32.parse(text)`, which can fail |
 | Numbers of two types in one sum | They are converted first: `count.to_f64()`, or `count.try_to_i32()`, which is an `Option` if not every number fits |
@@ -54,8 +141,8 @@ ok main: the greeting names who it greets
 
 If you write the words of the other language, the compiler says what to write. [The language](1-language.md) explains each part, and [the library](4-library.md) lists every type and function.
 
-## 3. A Program With an Effect
-Put this into `bill/src/main.ast`. It asks for the total of a bill and the number of people:
+## 4. A Program With an Effect of Its Own
+This program asks for the total of a bill and the number of people. The question is how a test can answer in place of a person. Here, asking is an **effect**. `asterion new bill`, and this in `bill/src/main.ast`:
 
 <!-- file: examples/bill/src/main.ast -->
 ```ml
@@ -125,6 +212,7 @@ test "a wrong answer is a mistake that names it" {
 }
 ```
 
+<!-- in: examples, typing: 84.50|4|84.50|us -->
 ```text
 $ asterion run bill
 Total? 84.50
@@ -141,14 +229,11 @@ The part to look at is the first line of each function:
 - `share() -> Decimal does Ask, Fail[Mistake]` gives an amount, asks questions, and can fail with a `Mistake`. It can do nothing else: no files, no network, no clock. If you call `print_line` in it, the compiler asks you to add `Console` to its type.
 - `effect Ask` says what can be asked for, and not how. Who calls `share` decides that with a **handler**: `handle code { ... }` has a clause for each operation, and `resume(x)` goes on where the operation was called, with `x` as its result.
 - `asking` is the handler of the real program, which uses the terminal. `answered` is the one of the tests, which knows the answers already. `share` is the same code in both, so the test needs no terminal and no mocks.
-- `main` is the one function that need not say what it does, because nobody calls it. `asterion build bill` says it instead: `the program uses Console`. `Ask` is not in that list, because `asking` handled it. You can also write it down, as in `fn main() -> Unit does Console, Fail[Mistake]`, and then anything else is an error.
-- A failure that leaves `main` is written to the error output, and the program ends with exit code 1. That is also how a command says that something is wrong; there is no `exit`.
+- `asterion build bill` says what the whole program can do: `the program uses Console`. `Ask` is not in that list, because `asking` handled it.
 
-`asterion test bill` runs both tests. A test can handle the effects of the system, such as `Console`, in the same way.
+Take effects of your own for what your program needs from outside, such as a store, a mail service, or a person. The library has effects for the rest: `Files`, `Http`, `Clock`, and others, each with a handler for tests.
 
-Arguments come from `Env.args()` of `std/env`, and are written after the folder: `asterion run bill 84.50`. `asterion build bill` writes `bill/dist/bill`, one executable for this machine that needs nothing else.
-
-## 4. A Page and Its Service
+## 5. A Page and Its Service
 The page talks to its service through an effect as well. So there are three packages: one that declares the effect, the page, and the service. `asterion new guest_book --app` makes the whole workspace at once, with one call from the page to the service. Below, make a folder for them by hand, with an `asterion.toml` that says what they are:
 
 ```text
@@ -351,6 +436,8 @@ test "a person signs, and sees the name" {
 
 `asterion test` in `guest_book` runs the tests of all three packages.
 
+The names are gone when the service ends. [Keeping Data](8-services.md#keeping-data) shows how to save them, and what to do when that fails.
+
 ### What a page is made of
 | Word | Module | What it does |
 |---|---|---|
@@ -364,12 +451,10 @@ test "a person signs, and sees the name" {
 
 The [page library `ui`](6-ui.md) lists every public function of [`examples/ui/src`](../examples/ui/src) with its description.
 
-## 5. Where to Go On
-- [`examples/projects_board`](../examples/projects_board) is the same shape with accounts, sign-in, and a list that stays current on every open page.
-- [`examples/orders_database`](../examples/orders_database) is a service with Postgres and Redis.
-- [`examples/notes_database`](../examples/notes_database) is a small one with SQLite, which is one file to run.
-- [The language](1-language.md) explains everything in order; most programs need its parts 1 to 6.
-- [The tools](7-tools.md) for every day: checking, watching, documentation, and trying a few lines.
-- `asterion explain EFF-06` shows the rule behind a message.
-- `asterion debug` starts a debugger with your program. [The language](1-language.md) shows a session.
-- [`editors/`](../editors) has syntax colors for editors, and `asterion lsp` is the language server.
+## 6. Where to Go On
+- [The language](1-language.md) explains everything in the order in which you need it. Read its first six parts next.
+- [Services](8-services.md) has web servers, databases, signing in, and logs.
+- [The tools](7-tools.md) for every day: checking, watching, documentation, a debugger, and trying a few lines.
+- [Mistakes](9-mistakes.md) has a wrong and a right program for the most common messages. `asterion explain EFF-06` shows the one for a rule.
+- [`examples/projects_board`](../examples/projects_board) is a page and a service with accounts and a list that stays current on every open page. [`examples/notes_database`](../examples/notes_database) is a small service with SQLite.
+- [`editors/`](../editors) has an extension for VS Code, and syntax colors for other editors. `asterion lsp` is the language server.
