@@ -88,6 +88,13 @@ pub fn source_from_env() -> Source does Env, Fail[AwsError] {
     return Container { url: "http://169.254.170.2${path}", token }
   }
   if let Some(url) = variable("AWS_CONTAINER_CREDENTIALS_FULL_URI") {
+    if !url.to_lower().starts_with("https://") && !is_of_this_machine(url) {
+      Fail.raise(
+        NotSet(
+          "`AWS_CONTAINER_CREDENTIALS_FULL_URI` needs an address with `https`, or one of this machine, because keys come from there",
+        ),
+      )
+    }
     return Container { url, token }
   }
   if variable("AWS_EC2_METADATA_DISABLED").map(fn(value) value.to_lower()) == Some("true") {
@@ -98,6 +105,34 @@ pub fn source_from_env() -> Source does Env, Fail[AwsError] {
     )
   }
   Machine(variable("AWS_EC2_METADATA_SERVICE_ENDPOINT").unwrap_or("http://169.254.169.254"))
+}
+
+/// Whether an address with `http` is one that nobody else can listen to: of this machine, or of the
+/// services that give the keys of a container in ECS and in EKS.
+fn is_of_this_machine(url: String) -> Bool {
+  let after = url.to_lower().strip_prefix("http://").unwrap_or("")
+  let authority = after.split("/").first().unwrap_or("")
+  let host = match authority.split_once("]") {
+    Some((inside, _)) => "${inside}]"
+    None => authority.split(":").first().unwrap_or("")
+  }
+  let numbers = host.split(".").map(fn(part) (try u8.parse(part)).ok())
+  let near = ["localhost", "[::1]", "169.254.170.2", "169.254.170.23", "[fd00:ec2::23]"]
+  !authority.contains("@")
+    && (near.contains(host) ||
+      numbers.len() == 4 && numbers[0] == Some(127) && numbers.all(Option.is_some))
+}
+
+/// Whether the text can be the name of a region. It becomes a part of the address that gets the
+/// request, so it has only letters of English, digits, and `-`.
+pub fn is_region(text: local String) -> Bool {
+  !text.is_empty()
+    && text
+      .to_lower()
+      .chars()
+      .all(fn(character) {
+        character.is_digit() || character >= 'a' && character <= 'z' || character == '-'
+      })
 }
 
 /// Keys, and when they end if they are temporary.

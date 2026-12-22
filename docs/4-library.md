@@ -420,6 +420,10 @@ fn region_from_env() -> String does Env, Fail[AwsError]
 /// else the virtual machine.
 fn source_from_env() -> Source does Env, Fail[AwsError]
 
+/// Whether the text can be the name of a region. It becomes a part of the address that gets the
+/// request, so it has only letters of English, digits, and `-`.
+fn is_region(text: local String) -> Bool
+
 /// Runs `body` with the keys of `source`. Temporary ones are kept, and tasks that need new ones at
 /// the same time ask for them once. Keys that are about to end are used until then, so an address
 /// that does not answer stops nothing before.

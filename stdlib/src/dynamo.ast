@@ -1284,6 +1284,9 @@ fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, 
     Err(error) => stop(NotSetUp(error), Never)
   }
   let region = options.region
+  if !aws.is_region(region) {
+    stop(NotSetUp(AwsError.NotSet("${region.debug()} is not a region of AWS")), Never)
+  }
   let domain = if region.starts_with("cn-") { "amazonaws.com.cn" } else { "amazonaws.com" }
   let url = options.endpoint.unwrap_or("https://dynamodb.${region}.${domain}/")
   let request = http
