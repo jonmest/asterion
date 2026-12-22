@@ -1,113 +1,140 @@
-//! The public names of every file in the project, for `workspace/symbol`.
+//! The names of every file in the workspace, for `workspace/symbol`.
 
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use asterion_compile::OutlineKind;
 use asterion_compile::asterion_syntax::ast::{AstNode, Item, SourceFile};
 use asterion_compile::asterion_syntax::parse;
 use asterion_compile::asterion_syntax::{SyntaxElement, SyntaxKind};
-use asterion_compile::{Library, OutlineKind};
 use asterion_span::TextRange;
 use serde_json::{Value, json};
 
 use crate::answers;
+use crate::host::Host;
 use crate::reply;
 use crate::text::{self, Encoding, Range};
-use crate::workspace::Workspace;
+use crate::workspace::{Around, Workspace};
 
-/// A public declaration that matches the query.
+/// Who can use a declaration, from few to many.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Visible {
+    Module,
+    Package,
+    Everywhere,
+}
+
+/// A declaration that matches the query.
 struct FoundSymbol {
     name: String,
     kind: OutlineKind,
+    visible: Visible,
+    /// The module that has it.
+    module: String,
     uri: String,
     range: Range,
 }
 
-/// What finds the symbols of every file.
-struct Collector<'workspace, 'query> {
-    workspace: &'workspace Workspace,
-    needle: &'query str,
-    encoding: Encoding,
-    found: Vec<FoundSymbol>,
+/// A file of the workspace.
+struct Searched {
+    module: String,
+    text: String,
 }
 
-/// The answer to `workspace/symbol`.
+/// The answer to `workspace/symbol`: the declarations whose name contains `query`, those that most
+/// code can use first.
 pub(crate) fn answer(
     workspace: &Workspace,
-    library: &Library,
     query: &str,
-    encoding: Encoding,
+    around: &mut Around<'_, impl Host>,
 ) -> Value {
     let needle = query.to_lowercase();
-    let mut collector = Collector {
-        workspace,
-        needle: &needle,
-        encoding,
-        found: Vec::new(),
-    };
-    for compilation in workspace.projects() {
-        for (file, source) in compilation.files.iter() {
-            if library.module_of(file).is_some() {
-                continue;
-            }
-            collector.add_file(source.path(), source.text());
-        }
+    let mut found = Vec::new();
+    for (path, file) in files(workspace, around) {
+        let uri = workspace.address(&path);
+        add_file(&uri, &file, &needle, around.encoding, &mut found);
     }
-    let mut found = collector.found;
-    found.sort_by(|left, right| {
-        left.uri
-            .cmp(&right.uri)
-            .then(left.range.start.line.cmp(&right.range.start.line))
-            .then(left.range.start.character.cmp(&right.range.start.character))
-            .then(left.range.end.line.cmp(&right.range.end.line))
-            .then(left.range.end.character.cmp(&right.range.end.character))
-            .then(left.name.cmp(&right.name))
-    });
-    found.dedup_by(|left, right| {
-        left.uri == right.uri
-            && left.range == right.range
-            && left.name == right.name
-            && left.kind == right.kind
-    });
-    let symbols = found.iter().map(symbol_json);
-    Value::Array(symbols.collect())
+    // Those of one file stay in the order of the text.
+    found.sort_by_key(|symbol| Reverse(symbol.visible));
+    Value::Array(found.iter().map(symbol_json).collect())
 }
 
-impl Collector<'_, '_> {
-    /// Adds the matching public declarations of one file.
-    fn add_file(&mut self, path: &str, source: &str) {
-        let parsed = parse(source);
-        let Some(syntax) = SourceFile::cast(parsed.syntax()) else {
-            return;
+/// The files of all packages of the workspaces that have an open document, and of what these
+/// packages use, by their path.
+fn files(workspace: &Workspace, around: &mut Around<'_, impl Host>) -> BTreeMap<String, Searched> {
+    let mut packages: Vec<PathBuf> = workspace.open_paths().cloned().collect();
+    let others: Vec<_> = packages
+        .iter()
+        .flat_map(|path| around.host.workspace_files(path))
+        .collect();
+    packages.extend(others);
+    let mut files = BTreeMap::new();
+    for path in packages {
+        if files.contains_key(&*path.to_string_lossy()) {
+            continue;
+        }
+        let Ok(loaded) = around.host.packages(&path) else {
+            continue;
         };
-        let uri = self.workspace.address(path);
-        for item in syntax.items() {
-            if !is_public(&item) {
-                continue;
-            }
-            let Some((name, kind)) = symbol_of(&item) else {
-                continue;
-            };
-            if !name.to_lowercase().contains(self.needle) {
-                continue;
-            }
-            let range = text::range(source, trimmed(&item), self.encoding);
-            self.found.push(FoundSymbol {
+        for source in loaded
+            .packages
+            .into_iter()
+            .flat_map(|package| package.sources)
+        {
+            let open = workspace.text_at(source.path.as_ref()).map(str::to_owned);
+            let text = open.unwrap_or(source.text);
+            let module = source.module;
+            files
+                .entry(source.path)
+                .or_insert(Searched { module, text });
+        }
+    }
+    files
+}
+
+/// Adds the matching declarations of one file.
+fn add_file(
+    uri: &str,
+    file: &Searched,
+    needle: &str,
+    encoding: Encoding,
+    found: &mut Vec<FoundSymbol>,
+) {
+    if !file.text.to_lowercase().contains(needle) {
+        return;
+    }
+    let Some(syntax) = SourceFile::cast(parse(&file.text).syntax()) else {
+        return;
+    };
+    for item in syntax.items() {
+        let Some((name, kind)) = symbol_of(&item) else {
+            continue;
+        };
+        if name.to_lowercase().contains(needle) {
+            found.push(FoundSymbol {
                 name,
                 kind,
-                uri: uri.clone(),
-                range,
+                visible: visible(&item),
+                module: file.module.clone(),
+                uri: uri.to_owned(),
+                range: text::range(&file.text, trimmed(&item), encoding),
             });
         }
     }
 }
 
-/// Whether the declaration is written with `pub` and not `pub(pkg)`.
-fn is_public(item: &Item) -> bool {
+/// Who can use the declaration: `pub` says everyone, and `pub(pkg)` its package.
+fn visible(item: &Item) -> Visible {
     let Some(visibility) = item.visibility() else {
-        return false;
+        return Visible::Module;
     };
-    !visibility
-        .syntax()
-        .children_with_tokens()
-        .any(|part| part.kind() == SyntaxKind::LParen)
+    let mut parts = visibility.syntax().children_with_tokens();
+    if parts.any(|part| part.kind() == SyntaxKind::LParen) {
+        Visible::Package
+    } else {
+        Visible::Everywhere
+    }
 }
 
 /// The name and kind of a declaration that has a name.
@@ -149,6 +176,7 @@ fn symbol_json(symbol: &FoundSymbol) -> Value {
     json!({
         "name": symbol.name,
         "kind": answers::kind(symbol.kind),
+        "containerName": symbol.module,
         "location": { "uri": symbol.uri, "range": range },
     })
 }

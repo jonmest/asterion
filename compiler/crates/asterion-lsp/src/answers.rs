@@ -1,35 +1,38 @@
 //! The answers to the requests about a document: what is at a place, where it is declared, the
 //! outline, and the formatted text.
 
-use asterion_compile::{Library, Outline, OutlineKind, Spot};
+use asterion_compile::{Library, Outline, OutlineKind, Referred, Spot};
 use asterion_span::{TextRange, TextSize};
 use serde_json::{Value, json};
 
 use crate::diagnostics;
 use crate::hints;
-use crate::host;
+use crate::host::{self, Host};
 use crate::reply;
 use crate::text::{self, Encoding, Position, Range};
 use crate::uri;
-use crate::workspace::{Analyzed, Workspace};
+use crate::workspace::{Analyzed, Around, Workspace};
 
 /// What `textDocument/hover` shows: the type of the code at the place, and the declaration that
 /// it refers to with its doc comment.
-pub(crate) fn hover(analyzed: &Analyzed<'_>, position: Position, encoding: Encoding) -> Value {
-    let Some((spot, source)) = spot(analyzed, position, encoding) else {
-        return Value::Null;
-    };
-    let shown = match (&spot.name, &spot.ty) {
-        (Some(name), Some(ty)) => Some(format!("{name}: {ty}")),
-        (Some(name), None) => Some(name.clone()),
-        (None, Some(ty)) => Some(ty.clone()),
-        (None, None) => None,
+pub(crate) fn hover(
+    analyzed: &Analyzed<'_>,
+    offset: TextSize,
+    around: &Around<'_, impl Host>,
+) -> Value {
+    let compilation = analyzed.compilation;
+    let spot = compilation.index.at(analyzed.file, offset);
+    let own = own_name(analyzed, offset, around.library, spot);
+    let (range, shown, referred) = match (own, spot) {
+        (Some((range, referred)), _) => (range, None, Some(referred)),
+        (None, Some(spot)) => (spot.range, shown(spot), spot.referred.clone()),
+        (None, None) => return Value::Null,
     };
     let mut parts = Vec::new();
     if let Some(shown) = &shown {
         parts.push(code(shown));
     }
-    if let Some(referred) = &spot.referred {
+    if let Some(referred) = &referred {
         if !referred.header.is_empty() && shown.as_ref() != Some(&referred.header) {
             parts.push(code(&referred.header));
         }
@@ -40,38 +43,76 @@ pub(crate) fn hover(analyzed: &Analyzed<'_>, position: Position, encoding: Encod
     if parts.is_empty() {
         return Value::Null;
     }
-    let range = text::range(source, spot.range, encoding);
+    let source = compilation.files[analyzed.file].text();
+    let range = text::range(source, range, around.encoding);
     json!({
         "contents": { "kind": "markdown", "value": parts.join("\n\n---\n\n") },
         "range": reply::range(range),
     })
 }
 
-/// A place in an analyzed document.
-pub(crate) struct Asked<'analysis> {
-    pub(crate) analyzed: &'analysis Analyzed<'analysis>,
-    pub(crate) position: Position,
-    pub(crate) encoding: Encoding,
+/// The name of a variable with its type, or the type of other code.
+fn shown(spot: &Spot) -> Option<String> {
+    match (&spot.name, &spot.ty) {
+        (Some(name), Some(ty)) => Some(format!("{name}: {ty}")),
+        (Some(name), None) => Some(name.clone()),
+        (None, ty) => ty.clone(),
+    }
+}
+
+/// The declaration that the name at a place stands for, if the innermost code around it is about
+/// something else: `Board` in `Board.save()`, where the whole is the operation, or an operation in
+/// a clause of `handle`.
+fn own_name(
+    analyzed: &Analyzed<'_>,
+    offset: TextSize,
+    library: &Library,
+    spot: Option<&Spot>,
+) -> Option<(TextRange, Referred)> {
+    let compilation = analyzed.compilation;
+    let (range, referred) = compilation.referred(library, analyzed.file, offset)?;
+    let written = |file: &asterion_span::SourceFile, range: TextRange| {
+        let text = file
+            .text()
+            .get(usize::from(range.start())..usize::from(range.end()));
+        text.unwrap_or_default().to_owned()
+    };
+    let name = written(&compilation.files[analyzed.file], range);
+    let place = spot.and_then(|spot| spot.referred.as_ref()?.place);
+    let is_same = place.is_some_and(|place| {
+        Some(place) == referred.place
+            || written(&compilation.files[place.file], place.range) == name
+    });
+    (!is_same).then_some((range, referred))
 }
 
 /// What `textDocument/definition` answers: where the name at the place is declared. A declaration
 /// of the standard library is in the file that the host wrote for it.
-pub(crate) fn definition(workspace: &Workspace, library: &Library, asked: &Asked<'_>) -> Value {
-    let analyzed = asked.analyzed;
-    let found = spot(analyzed, asked.position, asked.encoding);
-    let place = found.and_then(|(spot, _)| spot.referred.as_ref()?.place);
+pub(crate) fn definition(
+    workspace: &Workspace,
+    analyzed: &Analyzed<'_>,
+    offset: TextSize,
+    around: &Around<'_, impl Host>,
+) -> Value {
+    let compilation = analyzed.compilation;
+    let spot = compilation.index.at(analyzed.file, offset);
+    let own = own_name(analyzed, offset, around.library, spot);
+    let place = match own {
+        Some((_, referred)) => referred.place,
+        None => spot.and_then(|spot| spot.referred.as_ref()?.place),
+    };
     let Some(place) = place else {
         return Value::Null;
     };
-    let file = &analyzed.compilation.files[place.file];
-    let uri = match library.module_of(place.file) {
+    let file = &compilation.files[place.file];
+    let uri = match around.library.module_of(place.file) {
         Some(module) => match &workspace.library {
             Some(folder) => uri::from_path(&host::library_file(folder, module)),
             None => return Value::Null,
         },
         None => workspace.address(file.path()),
     };
-    let range = text::range(file.text(), place.range, asked.encoding);
+    let range = text::range(file.text(), place.range, around.encoding);
     json!({ "uri": uri, "range": reply::range(range) })
 }
 
@@ -159,18 +200,6 @@ pub(crate) fn formatting(source: &str, encoding: Encoding) -> Option<Value> {
     };
     let whole = reply::range(Range { start, end });
     Some(json!([{ "range": whole, "newText": formatted }]))
-}
-
-/// The innermost spot at a place, and the text of its file.
-fn spot<'analysis>(
-    analyzed: &Analyzed<'analysis>,
-    position: Position,
-    encoding: Encoding,
-) -> Option<(&'analysis Spot, &'analysis str)> {
-    let source = analyzed.compilation.files[analyzed.file].text();
-    let offset = text::offset(source, position, encoding);
-    let spot = analyzed.compilation.index.at(analyzed.file, offset)?;
-    Some((spot, source))
 }
 
 /// Code in a block of Markdown.

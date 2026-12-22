@@ -101,7 +101,7 @@ pub(crate) fn session(host: &mut Memory, messages: &[Value]) -> (Vec<Value>, End
 }
 
 /// The messages in what the server wrote.
-fn read_all(mut output: &[u8]) -> Vec<Value> {
+pub(crate) fn read_all(mut output: &[u8]) -> Vec<Value> {
     let mut messages = Vec::new();
     while !output.is_empty() {
         let text = String::from_utf8_lossy(output);

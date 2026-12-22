@@ -26,8 +26,8 @@ messages on the given streams.
    package. A change only marks its package. Analysis runs when no other message is already
    waiting, or before a request needs it, so several edits become one analysis. The server calls
    `asterion_compile::analyze` and publishes diagnostics per file, clearing old ones when a file
-   is fixed or closed. For a rename, it also analyzes the other packages of the workspace that
-   depend on the package of the declaration, so that their uses change too.
+   is fixed or closed. `workspace/dependents.rs` keeps the packages that use a changed one. They are
+   checked after it, one at a time and only while the editor has sent nothing else.
 4. **Answers.** `answers.rs` uses the analysis `Index` and `Compilation` for hover (type, name,
    declaration header, doc comment), definition (including files of the standard library that
    the host wrote to disk), outline, and formatting through `asterion-fmt`. `typing/` handles
@@ -47,14 +47,16 @@ messages on the given streams.
    Where the compiler warns that a value from outside reaches the operation (`[TYP-65]`), the
    hint is left out, because the warning says more, and its quick fix is offered anywhere on the
    warning instead.
-   `requests/` answers the other requests: `textDocument/references` finds every use of a name
-   across the files of the project, `textDocument/documentHighlight` marks the uses in one file,
+   `requests/` answers the other requests: `uses.rs` finds every use of a declaration in all packages
+   of the workspace, for `textDocument/references` and for renaming, `textDocument/documentHighlight`
+   marks the uses in one file,
    `textDocument/inlayHint` shows inferred types and effects that were not written,
    `textDocument/foldingRange` folds blocks, matches, declarations, comments, and imports,
-   `workspace/symbol` finds public names by part of the name, `textDocument/semanticTokens/full`
+   `workspace/symbol` finds names by a part of them, `textDocument/semanticTokens/full`
    gives the kind of each word, and `textDocument/rename` with `textDocument/prepareRename`
-   changes a name in every file that uses it, refusing a new name that is invalid, taken, or
-   would hide another, and refusing declarations of the standard library or a package from Git.
+   changes a name in every file that uses it. `requests/checked.rs` compiles the result before the
+   editor gets it, and refuses it if a name would stand for something else or there is a new error.
+   `requests/moving.rs` changes the imports of a file that gets another path.
 5. **Typing in incomplete code.** Completion and signature help read the text around the cursor
    to see what is asked. If the latest analysis could not check the code before the cursor, they
    fall back to the previous analysis; offset positions are unchanged for text that did not
@@ -72,10 +74,12 @@ The server announces these capabilities in its answer to `initialize`:
 |---|---|
 | `textDocument/hover` | The type and declaration at a place, with its doc comment |
 | `textDocument/definition` | Where the name at a place is declared |
-| `textDocument/references` | Every use of the name at a place in the files of the project, with or without the declaration |
+| `textDocument/implementation` | The clauses that handle an operation, or the implementations of a trait or its function |
+| `textDocument/references` | Every use of the name at a place in all packages of the workspace, with or without the declaration |
 | `textDocument/documentHighlight` | The uses of the name at a place in its own file |
 | `textDocument/prepareRename` | The range and text of the name at a place, when it can be renamed |
-| `textDocument/rename` | Every edit that changes the name at a place, across the package and the workspace packages that use it |
+| `textDocument/rename` | Every edit that changes the name at a place, across all packages of the workspace, with the file of a module |
+| `workspace/willRenameFiles` | The edits of the imports for files and folders that the editor moves |
 | `textDocument/completion` | Names and keywords that can be written at a place, fields in a record, modules and names in an import, variants in a match, and operations of an effect |
 | `textDocument/signatureHelp` | The signature of the call around a place, with the parameter at it marked |
 | `textDocument/documentSymbol` | The declarations of a file as a tree |
@@ -83,7 +87,7 @@ The server announces these capabilities in its answer to `initialize`:
 | `textDocument/codeAction` | Quick fixes for the errors, warnings, and hints that a range touches |
 | `textDocument/inlayHint` | The type of a `let` and the effects of a function that were inferred but not written |
 | `textDocument/foldingRange` | The lines of blocks, matches, type and effect declarations, comments, and import groups that can be folded |
-| `workspace/symbol` | The public names of every file of the project that contain a part of a name |
+| `workspace/symbol` | The names of every file of the workspace that contain a part of a name, public ones first |
 | `textDocument/semanticTokens/full` | The kind of each word in a file: keyword, type, effect, function, parameter, variable, variant, field, string, number, comment, or operator |
 
 Diagnostics are sent as `textDocument/publishDiagnostics` notifications.
@@ -131,7 +135,8 @@ covers diagnostics, hover, definitions, and publication across edits; `hints.rs`
 for code that can panic and the quick fixes for them; `questions.rs` covers outline and
 formatting; `requests.rs` covers references, highlights, inlay hints, folding ranges, workspace
 symbols, and semantic tokens; `completion.rs` covers completion and signature help even in broken
-code; `rename.rs` covers prepareRename and rename of every kind of name; `more.rs` covers completion in
+code; `rename.rs` covers prepareRename and rename in one package, and `workspace/` everything across
+packages, where each test applies the answer and compiles the result; `more.rs` covers completion in
 imports and records and questions across packages and the standard library; `lifecycle.rs` covers
 protocol phases, encodings, malformed messages, and unknown request errors.
 

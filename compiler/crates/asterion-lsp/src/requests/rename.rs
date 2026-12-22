@@ -1,86 +1,160 @@
-//! The edits of `textDocument/rename`.
+//! Renaming a declaration, or a module with its file. The result is compiled before the editor
+//! gets it: if code would mean something else or have a new error, the answer says where.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use asterion_compile::{Compilation, Library, RenamePlan, RenameProblem, RenameTarget};
+use asterion_compile::{NameKind, RenameProblem};
+use asterion_span::TextSize;
 use serde_json::{Value, json};
 
 use crate::host::Host;
 use crate::reply;
-use crate::text::{self, Encoding, Range};
-use crate::workspace::Workspace;
+use crate::requests::edits::{Edits, Moved};
+use crate::requests::uses::{self, Target};
+use crate::requests::{checked, moving};
+use crate::text;
+use crate::workspace::{Analyzed, Around, Workspace};
 
-/// One edit before it is put under its address.
-pub(crate) struct RawEdit {
-    pub(crate) path: String,
-    pub(crate) range: Range,
-    pub(crate) text: String,
+/// Why a name is not changed.
+pub(crate) enum Refusal {
+    Name(RenameProblem),
+    /// It is declared in the standard library.
+    Library,
+    /// It is declared in a package from a Git repository.
+    Git,
+    /// It is a module, and the editor cannot rename its file.
+    NoFiles,
+    /// A name in the code would stand for something else.
+    Meaning {
+        name: String,
+        place: String,
+    },
+    /// The code would have an error that it does not have now.
+    Error {
+        message: String,
+        place: String,
+    },
 }
 
-/// Collects the edits of one plan.
-pub(crate) fn raw_edits(
-    compilation: &Compilation,
-    plan: &RenamePlan,
-    encoding: Encoding,
-) -> Vec<RawEdit> {
-    let mut found = Vec::new();
-    for edit in &plan.edits {
-        let Some((_, source)) = compilation.files.iter().find(|(id, _)| *id == edit.file) else {
-            continue;
-        };
-        found.push(RawEdit {
-            path: source.path().to_owned(),
-            range: text::range(source.text(), edit.range, encoding),
-            text: edit.text.clone(),
-        });
-    }
-    found
+/// Whether the editor can rename files as a part of a change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FilesOfEditor {
+    Renamed,
+    Fixed,
 }
 
-/// The workspace edit that makes every change of `raw`.
-pub(crate) fn answer(workspace: &Workspace, raw: Vec<RawEdit>) -> Value {
-    let mut changes: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
-    for edit in raw {
-        let uri = workspace.address(&edit.path);
-        let key = (uri.clone(), format!("{:?}", edit.range));
-        if !seen.insert(key) {
-            continue;
+impl Refusal {
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::Name(problem) => self::problem(problem),
+            Self::Library => "names in the standard library cannot be renamed".to_owned(),
+            Self::Git => "names in a package from Git cannot be renamed".to_owned(),
+            Self::NoFiles => "this is the name of a file, and the editor does not let the server \
+                 rename files"
+                .to_owned(),
+            Self::Meaning { name, place } => {
+                format!("`{name}` would then stand for something else in {place}")
+            }
+            Self::Error { message, place } => {
+                format!("there would then be an error in {place}: {message}")
+            }
         }
-        let range = reply::range(edit.range);
-        changes
-            .entry(uri)
-            .or_default()
-            .push(json!({ "range": range, "newText": edit.text }));
     }
-    json!({ "changes": changes })
 }
 
-/// Why a declaration cannot be renamed, if it cannot.
-pub(crate) fn refused(
-    compilation: &Compilation,
-    target: &RenameTarget,
-    library: &Library,
-    host: &impl Host,
-) -> Option<String> {
-    if library.module_of(target.file).is_some() {
-        return Some("names in the standard library cannot be renamed".to_owned());
-    }
-    let path = Path::new(compilation.files[target.file].path());
-    if host.is_git_file(path) {
-        return Some("names in a package from Git cannot be renamed".to_owned());
-    }
-    None
-}
-
-/// The message of a rename that was refused.
-pub(crate) fn problem(problem: &RenameProblem) -> String {
+/// The message about a name that can never be changed, or not to the new one.
+fn problem(problem: &RenameProblem) -> String {
     match problem {
         RenameProblem::NoName => "there is no name to rename here".to_owned(),
         RenameProblem::Unsupported => "this name cannot be renamed".to_owned(),
+        RenameProblem::Foreign(name) => {
+            format!("`{name}` is also the name of the function in the foreign code")
+        }
+        RenameProblem::Package(name) => format!(
+            "`{name}` is a package: its name is in its `asterion.toml` and in those of the \
+             packages that use it"
+        ),
         RenameProblem::InvalidName(_) => "this is not a valid name here".to_owned(),
         RenameProblem::Taken(name) => format!("`{name}` already exists here"),
-        RenameProblem::Hidden(name) => format!("`{name}` would be hidden here"),
     }
+}
+
+/// The declaration at a place, if it can be renamed.
+fn renamable(
+    analyzed: &Analyzed<'_>,
+    offset: TextSize,
+    around: &mut Around<'_, impl Host>,
+) -> Result<Target, Refusal> {
+    let target = uses::target(analyzed, offset, around);
+    let target = target.ok_or(Refusal::Name(RenameProblem::NoName))?;
+    if around
+        .library
+        .module_of(target.declared.place.file)
+        .is_some()
+    {
+        return Err(Refusal::Library);
+    }
+    if around.host.is_git_file(Path::new(&target.path)) {
+        return Err(Refusal::Git);
+    }
+    let can = analyzed.compilation.is_renamable(&target.declared);
+    can.map_err(Refusal::Name)?;
+    Ok(target)
+}
+
+/// The answer to `textDocument/prepareRename`: the range and text of a name that can change.
+pub(crate) fn prepare(
+    analyzed: &Analyzed<'_>,
+    offset: TextSize,
+    around: &mut Around<'_, impl Host>,
+) -> Result<Value, Refusal> {
+    let target = renamable(analyzed, offset, around)?;
+    let source = analyzed.compilation.files[analyzed.file].text();
+    let range = text::range(source, target.declared.asked, around.encoding);
+    Ok(json!({ "range": reply::range(range), "placeholder": target.declared.name }))
+}
+
+/// The answer to `textDocument/rename`: every change that gives the declaration another name.
+pub(crate) fn rename(
+    workspace: &Workspace,
+    analyzed: &Analyzed<'_>,
+    asked: &Asked<'_>,
+    around: &mut Around<'_, impl Host>,
+) -> Result<Value, Refusal> {
+    let target = renamable(analyzed, asked.offset, around)?;
+    let can = analyzed
+        .compilation
+        .can_rename(&target.declared, asked.new_name);
+    can.map_err(Refusal::Name)?;
+    let library = around.library;
+    let mut edits = Edits::default();
+    let programs;
+    if target.declared.kind == NameKind::Module {
+        if asked.files == FilesOfEditor::Fixed {
+            return Err(Refusal::NoFiles);
+        }
+        let from = PathBuf::from(&target.path);
+        let to = from.with_file_name(format!("{}.ast", asked.new_name));
+        let moved = vec![Moved { from, to }];
+        programs = moving::programs(workspace, &moved, around);
+        edits = moving::edits(&programs, moved, library);
+    } else {
+        programs = target.programs(workspace, around);
+        let old_name = &target.declared.name;
+        for place in uses::of(&programs, &target, library, around.encoding) {
+            let text = place.found.renamed(old_name, asked.new_name);
+            edits.replace(&place.path, &place.source, place.replaced, text);
+        }
+    }
+    for program in &programs {
+        checked::check(workspace, program, &edits, around)?;
+    }
+    Ok(edits.answer(workspace, around.encoding))
+}
+
+/// What a rename asks for.
+pub(crate) struct Asked<'ask> {
+    pub(crate) offset: TextSize,
+    pub(crate) new_name: &'ask str,
+    pub(crate) files: FilesOfEditor,
 }

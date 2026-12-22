@@ -1,0 +1,42 @@
+//! What other packages can notice of a package, as text.
+
+use asterion_resolve::PackageId;
+use asterion_syntax::SyntaxNode;
+use asterion_syntax::ast::{self, AstNode};
+
+use crate::compilation::Compilation;
+
+impl Compilation {
+    /// The declarations of the package itself without the code in them, comments, and tests. As
+    /// long as this text stays the same, the packages that use this one have the same errors: the
+    /// inside of a function never matters to others (PAT-02).
+    #[must_use]
+    pub fn seen_by_others(&self) -> String {
+        let mut seen = String::new();
+        let files = self.index.kept.iter().flat_map(|kept| &kept.files);
+        for file in files.filter(|file| file.package == PackageId::PROGRAM) {
+            seen.push_str(&file.module);
+            for item in file.syntax.items() {
+                if !matches!(item, ast::Item::Test(_)) {
+                    add_declaration(item.syntax(), &mut seen);
+                }
+            }
+        }
+        seen
+    }
+}
+
+fn add_declaration(item: &SyntaxNode, seen: &mut String) {
+    let functions = item.descendants().filter_map(ast::Fn::cast);
+    let bodies = functions.filter_map(|function| function.body());
+    let bodies: Vec<_> = bodies.map(|body| body.syntax().text_range()).collect();
+    for token in asterion_syntax::descendant_tokens(item) {
+        let is_inside = bodies
+            .iter()
+            .any(|body| body.contains_range(token.text_range()));
+        if !is_inside && !token.kind().is_trivia() {
+            seen.push(' ');
+            seen.push_str(token.text());
+        }
+    }
+}

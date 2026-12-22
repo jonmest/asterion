@@ -120,11 +120,25 @@ fn effect(asked: &Asked<'_>, effect: ItemId) -> Vec<Candidate> {
         }
     }
     let items = asked.tree(effect.file).items.iter();
-    let written = items.filter(|item| item.written_for == Some(effect));
+    // It also writes types, and implementations that have no name to write after the dot.
+    let written = items.filter(|item| {
+        item.written_for == Some(effect)
+            && item.kind == ItemKind::Function
+            && item.visible_to(asked.from, &asked.kept.modules)
+    });
     for item in written {
-        found.extend(asked.candidate(item.id, None, CandidateKind::Function));
+        let candidate = asked.candidate(item.id, None, CandidateKind::Function);
+        found.extend(candidate.map(|candidate| Candidate {
+            // The function is named after its effect, as in `Board.exchange`.
+            label: last_part(&candidate.label).to_owned(),
+            ..candidate
+        }));
     }
     found
+}
+
+fn last_part(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
 }
 
 /// The fields of a record that the file that asks can see.

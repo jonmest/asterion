@@ -30,8 +30,8 @@ pub use compilation::{
 pub use files::{Dependency, Excerpt, Origin, Package, Source, Used};
 pub use library::{Library, library};
 pub use project::{
-    Candidate, CandidateKind, Index, Inlay, InlayKind, Outline, OutlineKind, Referred, RenameEdit,
-    RenameKind, RenamePlan, RenameProblem, RenameTarget, Spot,
+    Audience, Candidate, CandidateKind, Declared, Imported, Index, Inlay, InlayKind, NameKind,
+    Outline, OutlineKind, Referred, RenameProblem, Spot, Use,
 };
 pub use surface::{
     ApiChange, ApiChanges, Apis, Change, Number, ReadError, ReadProblem, Surface, VersionChange,

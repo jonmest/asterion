@@ -15,11 +15,23 @@ use crate::host::{Host, Loaded, Unreadable};
 use crate::text::{self, Encoding};
 use crate::uri;
 
-/// A document that is open in the editor.
-struct Document {
+mod dependents;
+
+use dependents::Dependents;
+
+/// What the server has besides the documents: where files come from, and how it answers.
+pub(crate) struct Around<'server, H> {
+    pub(crate) host: &'server mut H,
+    pub(crate) library: &'server Library,
+    pub(crate) encoding: Encoding,
+}
+
+/// The text of a file that counts instead of the one on the disk, as for a document that is open
+/// in the editor.
+pub(crate) struct Document {
     /// Its path without links, as the host writes the paths of sources.
-    path: PathBuf,
-    text: String,
+    pub(crate) path: PathBuf,
+    pub(crate) text: String,
 }
 
 /// What the compiler found out about one package.
@@ -30,6 +42,8 @@ struct Analysis {
     earlier: Option<Compilation>,
     /// The files that have diagnostics in the editor, by their address.
     published: BTreeSet<String>,
+    /// What other packages can notice of it.
+    seen: String,
 }
 
 /// The diagnostics of one file, which replace those that it had.
@@ -45,6 +59,28 @@ pub(crate) struct Analyzed<'workspace> {
     pub(crate) file: FileId,
 }
 
+/// A package of the workspace, and what the compiler found out about it.
+pub(crate) struct Program<'workspace> {
+    root: PathBuf,
+    /// Its files, and those of the packages that it needs, as they are on the disk.
+    pub(crate) loaded: Loaded,
+    analysis: Found<'workspace>,
+}
+
+enum Found<'workspace> {
+    Kept(&'workspace Compilation),
+    New(Box<Compilation>),
+}
+
+impl Program<'_> {
+    pub(crate) fn compilation(&self) -> &Compilation {
+        match &self.analysis {
+            Found::Kept(compilation) => compilation,
+            Found::New(compilation) => compilation,
+        }
+    }
+}
+
 /// All documents and analyzes.
 #[derive(Default)]
 pub(crate) struct Workspace {
@@ -54,6 +90,9 @@ pub(crate) struct Workspace {
     analyzes: BTreeMap<PathBuf, Analysis>,
     /// The documents whose packages have to be analyzed again.
     changed: BTreeSet<String>,
+    /// Those of them after whose change the packages that use theirs are checked in any case.
+    saved: BTreeSet<String>,
+    dependents: Dependents,
     /// The folder with the sources of the standard library, whose files are not analyzed.
     pub(crate) library: Option<PathBuf>,
 }
@@ -101,7 +140,14 @@ impl Workspace {
     pub(crate) fn save(&mut self, uri: &str) {
         if self.documents.contains_key(uri) {
             self.changed.insert(uri.to_owned());
+            self.saved.insert(uri.to_owned());
         }
+    }
+
+    /// Analyses all packages again, because files changed on the disk.
+    pub(crate) fn files_changed(&mut self) {
+        self.changed.extend(self.documents.keys().cloned());
+        self.saved.extend(self.documents.keys().cloned());
     }
 
     /// Forgets a document. Its package is analyzed again with the file on the disk if another of
@@ -117,11 +163,21 @@ impl Workspace {
             self.changed.insert(other);
             return Vec::new();
         }
-        let analysis = self.analyzes.remove(&root);
-        let published = analysis
-            .map(|analysis| analysis.published)
-            .unwrap_or_default();
-        published.into_iter().map(cleared).collect()
+        self.leave(&root)
+    }
+
+    /// Forgets the package at `root`, of which no document is open any more, and removes its
+    /// diagnostics.
+    fn leave(&mut self, root: &Path) -> Vec<Publication> {
+        let mut publications = self.forget_dependents(root);
+        if self.dependents.has_reason(root) {
+            // It is still shown, because it uses a package that is open.
+            return publications;
+        }
+        let analysis = self.analyzes.remove(root);
+        let published = analysis.into_iter().flat_map(|analysis| analysis.published);
+        publications.extend(published.map(cleared));
+        publications
     }
 
     /// Whether a document has changed since its package was analyzed.
@@ -130,47 +186,78 @@ impl Workspace {
     }
 
     /// Analyses the packages of the changed documents, once each, and returns the diagnostics of
-    /// every file that has some or had some.
-    pub(crate) fn refresh(
-        &mut self,
-        host: &mut impl Host,
-        library: &Library,
-        encoding: Encoding,
-    ) -> Vec<Publication> {
+    /// every file that has some or had some. Packages that use them have to wait.
+    pub(crate) fn refresh(&mut self, around: &mut Around<'_, impl Host>) -> Vec<Publication> {
         let mut done = BTreeSet::new();
         let mut publications = Vec::new();
+        let saved = mem::take(&mut self.saved);
         for uri in mem::take(&mut self.changed) {
             let Some(document) = self.documents.get(&uri) else {
                 continue;
             };
-            let (root, analysis, found) = match host.packages(&document.path) {
-                Ok(loaded) => {
-                    let root = loaded.root.clone();
-                    if done.contains(&root) {
-                        self.roots.insert(uri, root);
-                        continue;
-                    }
-                    let own = own_files(&loaded);
-                    let compilation = self.analyze(loaded, library, None, host);
-                    let uri_of = |path: &str| self.uri_of(&own, path);
-                    let shown = Shown {
-                        uri_of: &uri_of,
-                        encoding,
-                    };
-                    let found = diagnostics::of(&compilation, library, &shown);
-                    (root, Some(compilation), found)
-                }
-                Err(Unreadable::Packages(message)) => {
-                    let found =
-                        BTreeMap::from([(uri.clone(), vec![diagnostics::at_start(&message)])]);
-                    (document.path.clone(), None, found)
-                }
+            let path = document.path.clone();
+            let loaded = around.host.packages(&path);
+            let root = match &loaded {
+                Ok(loaded) => loaded.root.clone(),
+                Err(_) => path.clone(),
             };
-            done.insert(root.clone());
-            self.roots.insert(uri, root.clone());
-            publications.extend(self.replace(root, analysis, found));
+            let before = self.roots.insert(uri.clone(), root.clone());
+            if let Some(before) = before.filter(|before| *before != root)
+                && !self.roots.values().any(|open| *open == before)
+            {
+                // The file belongs to another package now, or its own cannot be read.
+                publications.extend(self.leave(&before));
+            }
+            if !done.insert(root.clone()) {
+                continue;
+            }
+            let seen = |workspace: &Self| {
+                let analysis = workspace.analyzes.get(&root);
+                analysis.map(|analysis| analysis.seen.clone())
+            };
+            let before = seen(self);
+            publications.extend(self.analyze_shown(&uri, loaded, around));
+            let is_other = before.is_some() && before != seen(self);
+            if is_other || saved.contains(&uri) {
+                self.wait_for_dependents(&root, &path, around.host);
+            }
         }
         publications
+    }
+
+    /// Analyses the package at `path`, which is not open, and returns its diagnostics.
+    fn check(&mut self, path: &Path, around: &mut Around<'_, impl Host>) -> Vec<Publication> {
+        let loaded = around.host.packages(path);
+        self.analyze_shown(&uri::from_path(path), loaded, around)
+    }
+
+    /// Analyses a package that was read for the file at `uri`, and returns its diagnostics.
+    fn analyze_shown(
+        &mut self,
+        uri: &str,
+        loaded: Result<Loaded, Unreadable>,
+        around: &Around<'_, impl Host>,
+    ) -> Vec<Publication> {
+        let loaded = match loaded {
+            Ok(loaded) => loaded,
+            Err(Unreadable::Packages(message)) => {
+                let found = vec![diagnostics::at_start(&message)];
+                let root = self.roots.get(uri).cloned();
+                let root = root.or_else(|| uri::to_path(uri)).unwrap_or_default();
+                return self.replace(root, None, BTreeMap::from([(uri.to_owned(), found)]));
+            }
+        };
+        let root = loaded.root.clone();
+        self.dependents.done(&root);
+        let own = own_files(&loaded);
+        let compilation = self.analyze(loaded, around.library, &[], around.host);
+        let uri_of = |path: &str| self.uri_of(&own, path);
+        let shown = Shown {
+            uri_of: &uri_of,
+            encoding: around.encoding,
+        };
+        let found = diagnostics::of(&compilation, around.library, &shown);
+        self.replace(root, Some(compilation), found)
     }
 
     /// Keeps a new analysis, and says which files have which diagnostics now.
@@ -187,6 +274,7 @@ impl Workspace {
         let gone = before.into_iter().filter(|uri| !found.contains_key(uri));
         let mut publications: Vec<_> = gone.map(cleared).collect();
         let published = found.keys().cloned().collect();
+        let seen = compilation.as_ref().map(Compilation::seen_by_others);
         publications.extend(
             found
                 .into_iter()
@@ -198,25 +286,26 @@ impl Workspace {
                 compilation,
                 earlier,
                 published,
+                seen: seen.unwrap_or_default(),
             },
         );
         publications
     }
 
-    /// Compiles the packages, with the texts of the open documents, and that of `instead` instead
-    /// of the one of its document.
-    fn analyze(
+    /// Compiles the packages, with the texts of the open documents, and those of `instead` before
+    /// them.
+    pub(crate) fn analyze(
         &self,
         loaded: Loaded,
         library: &Library,
-        instead: Option<&Document>,
+        instead: &[Document],
         host: &impl Host,
     ) -> Compilation {
         let mut packages = loaded.packages;
         for package in &mut packages {
             for source in &mut package.sources {
                 let path = Path::new(&source.path);
-                let mut open = instead.into_iter().chain(self.documents.values());
+                let mut open = instead.iter().chain(self.documents.values());
                 if let Some(document) = open.find(|document| document.path == path) {
                     source.text.clone_from(&document.text);
                 }
@@ -246,24 +335,60 @@ impl Workspace {
         &self,
         uri: &str,
         text: String,
-        host: &mut impl Host,
-        library: &Library,
+        around: &mut Around<'_, impl Host>,
     ) -> Option<Compilation> {
         let path = self.documents.get(uri)?.path.clone();
-        let loaded = host.packages(&path).ok()?;
-        let instead = Document { path, text };
-        Some(self.analyze(loaded, library, Some(&instead), host))
+        let loaded = around.host.packages(&path).ok()?;
+        let instead = [Document { path, text }];
+        Some(self.analyze(loaded, around.library, &instead, around.host))
     }
 
-    /// Compiles the package at `path`, with the open documents in place of their files.
-    pub(crate) fn analyze_path(
+    /// The analyzes of the packages at `paths`, once each, without those whose files do not have
+    /// the text `name` anywhere. The one that is there is used if it is of the texts that are there
+    /// now.
+    pub(crate) fn programs(
         &self,
-        path: &Path,
-        host: &mut impl Host,
-        library: &Library,
-    ) -> Option<Compilation> {
-        let loaded = host.packages(path).ok()?;
-        Some(self.analyze(loaded, library, None, host))
+        paths: &[PathBuf],
+        name: &str,
+        around: &mut Around<'_, impl Host>,
+    ) -> Vec<Program<'_>> {
+        let mut found: Vec<Program<'_>> = Vec::new();
+        for path in paths {
+            let Ok(loaded) = around.host.packages(path) else {
+                continue;
+            };
+            let root = loaded.root.clone();
+            if found.iter().any(|program| program.root == root) || !self.mentions(&loaded, name) {
+                continue;
+            }
+            let is_new =
+                self.roots.values().any(|open| *open == root) && !self.dependents.is_waiting(&root);
+            let kept = self.analyzes.get(&root).filter(|_| is_new);
+            let kept = kept.and_then(|kept| kept.compilation.as_ref());
+            let analysis = match kept {
+                Some(compilation) => Found::Kept(compilation),
+                None => Found::New(Box::new(self.analyze(
+                    loaded.clone(),
+                    around.library,
+                    &[],
+                    around.host,
+                ))),
+            };
+            found.push(Program {
+                root,
+                loaded,
+                analysis,
+            });
+        }
+        found
+    }
+
+    fn mentions(&self, loaded: &Loaded, name: &str) -> bool {
+        let mut sources = loaded.packages.iter().flat_map(|package| &package.sources);
+        sources.any(|source| {
+            let open = self.text_at(Path::new(&source.path));
+            open.unwrap_or(&source.text).contains(name)
+        })
     }
 
     /// The document in a compilation of its package.
@@ -319,11 +444,16 @@ impl Workspace {
         open.map_or_else(|| uri::from_path(path), |(uri, _)| uri.clone())
     }
 
-    /// The latest analysis of every package.
-    pub(crate) fn projects(&self) -> impl Iterator<Item = &Compilation> {
-        self.analyzes
-            .values()
-            .filter_map(|analysis| analysis.compilation.as_ref())
+    /// The paths of the open documents.
+    pub(crate) fn open_paths(&self) -> impl Iterator<Item = &PathBuf> {
+        self.documents.values().map(|document| &document.path)
+    }
+
+    /// The text of the open document with this path.
+    pub(crate) fn text_at(&self, path: &Path) -> Option<&str> {
+        let mut documents = self.documents.values();
+        let document = documents.find(|document| document.path == path)?;
+        Some(&document.text)
     }
 
     /// The text of an open document.

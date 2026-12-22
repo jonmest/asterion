@@ -37,6 +37,12 @@ pub trait Host {
         Err(PackedError::NoFiles)
     }
 
+    /// Whether the editor has sent something that was not read yet. The server then puts off what
+    /// nobody waits for.
+    fn has_input(&mut self) -> bool {
+        false
+    }
+
     /// A file in each package of the same workspace that may use the package of `path`.
     fn workspace_files(&mut self, _path: &Path) -> Vec<PathBuf> {
         Vec::new()

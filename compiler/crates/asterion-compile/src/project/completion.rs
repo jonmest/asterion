@@ -266,7 +266,7 @@ pub(crate) struct Asked<'analysis> {
 }
 
 impl<'analysis> Asked<'analysis> {
-    fn new(
+    pub(crate) fn new(
         compilation: &'analysis Compilation,
         library: &'analysis Library,
         from: FileId,
@@ -286,6 +286,21 @@ impl<'analysis> Asked<'analysis> {
             spots,
             text: file.text(),
         })
+    }
+
+    /// The same question about another file, whose spots are not looked at.
+    pub(crate) fn about(&self, from: FileId) -> Option<Self> {
+        self.file(from)?;
+        Some(Self {
+            from,
+            spots: &[],
+            text: "",
+            ..*self
+        })
+    }
+
+    pub(crate) fn spots(&self) -> &'analysis [Spot] {
+        self.spots
     }
 
     pub(crate) fn file(&self, id: FileId) -> Option<&'analysis File> {
@@ -321,9 +336,13 @@ impl<'analysis> Asked<'analysis> {
 
     /// The names of the file that asks.
     fn scope(&self) -> Option<&'analysis ModuleScope> {
-        let mut files = self.kept.files.iter();
-        let position = files.position(|file| file.id == self.from)?;
-        self.kept.scopes.get(position)
+        let position = |files: &[File]| files.iter().position(|file| file.id == self.from);
+        if let Some(position) = position(&self.kept.files) {
+            return self.kept.scopes.get(position);
+        }
+        // The prelude comes before the other modules of the library.
+        let in_library = position(&self.prepared.modules)?;
+        self.prepared.scopes.get(in_library + 1)
     }
 
     /// Runs `question` with the names that the file that asks can use.
