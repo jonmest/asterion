@@ -11,6 +11,7 @@ use crate::effects::hidden::HiddenParameters;
 use crate::effects::waiting::{Waiting, WaitingPlan};
 use crate::foreign;
 use crate::keys::Keys;
+use crate::marks::Marks;
 use crate::names::Names;
 use crate::runtime;
 use crate::traits;
@@ -31,14 +32,20 @@ pub fn tests(program: &Program, folders: &[String]) -> String {
     code.push_str("], ");
     code.push_str(&values(program, &shared));
     code.push_str(");\n");
-    whole(&imports, &code)
+    whole(&imports, &code, &shared)
 }
 
 /// The imports of foreign code, the parts of the runtime that they and `code` use, and `code`
-/// (PKG-23). The imports also hold the functions that call foreign code.
-fn whole(imports: &str, code: &str) -> String {
-    let runtime = runtime::for_code(&format!("{imports}{code}"));
-    format!("{imports}{runtime}{code}")
+/// (PKG-23). The imports also hold the functions that call foreign code. The marks of the calls in
+/// `code` become a table, which comes before it.
+fn whole(imports: &str, code: &str, shared: &Shared) -> String {
+    let marked = shared.marks.take_out(code);
+    let code = &marked.code;
+    // The runtime has the same parts wherever the code starts.
+    let runtime = runtime::for_code(&format!("{imports}{}{code}", marked.table(0)));
+    let lines = imports.lines().count() + runtime.lines().count();
+    let table = marked.table(lines + 2);
+    format!("{imports}{runtime}{table}{code}")
 }
 
 /// A JavaScript module that runs `main`, and ends with the exit code of the program (PRG-05). `None`
@@ -68,7 +75,7 @@ pub fn start(program: &Program, folders: &[String]) -> Option<String> {
         "start"
     };
     let code = format!("{code}\n$.{runner}(($fail) => {name}({handlers}), {values});\n");
-    Some(whole(&imports, &code))
+    Some(whole(&imports, &code, &shared))
 }
 
 /// The handlers for the effects of `main`, which the runtime provides.
@@ -116,6 +123,7 @@ fn shared(program: &Program) -> Shared {
         signatures: Signatures::new(program),
         waiting: WaitingPlan::new(program),
         iterations: iterations::find_iterations(program),
+        marks: Marks::default(),
     }
 }
 

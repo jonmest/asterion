@@ -1,6 +1,6 @@
 //! Calls with effects, operations, and `try`.
 
-use asterion_core::{AsyncOperation, BuiltIn, Effects, Expr, ExprId, Ty, Used, VariableId};
+use asterion_core::{AsyncOperation, BuiltIn, Effects, Expr, ExprId, Ty, VariableId};
 
 use crate::code::loops::{Around, FrameState};
 use crate::code::statements;
@@ -37,6 +37,13 @@ pub(crate) struct InnerFunction<'code> {
     pub(crate) depth: usize,
 }
 
+/// The arguments of a call, and its mark.
+#[derive(Clone, Copy)]
+struct Written<'code> {
+    args: &'code str,
+    at: &'code str,
+}
+
 impl Shared {
     /// The argument for this parameter.
     pub(crate) fn hidden_argument(&self, hidden: Hidden, types: &[Ty]) -> Option<String> {
@@ -51,24 +58,45 @@ impl Shared {
 
 impl Code<'_> {
     /// Calls a built-in runtime function, passing handlers and `yield*` for waiting async ones.
-    pub(crate) fn built_in_expr(
-        &self,
-        function: BuiltIn,
-        arguments: &[ExprId],
-        effects: &Effects,
-        depth: usize,
-    ) -> String {
+    pub(crate) fn built_in_expr(&self, id: ExprId, depth: usize) -> String {
+        let Expr::BuiltIn {
+            function,
+            arguments,
+            effects,
+        } = &self.body.expressions[id]
+        else {
+            return String::new();
+        };
+        let (function, at) = (*function, self.mark(id));
         let args = self.list(arguments, depth);
         if function == BuiltIn::HttpCallHandler {
             let handlers = self.handlers(effects);
-            return format!("yield* $.{}({args}, {handlers})", function.name());
+            return format!("yield* $.{}{at}({args}, {handlers})", function.name());
         }
         if function == BuiltIn::CatchPanic {
-            return self.catch_panic_expr(&args, effects);
+            return self.catch_panic_expr(&args, effects, &at);
         }
         let BuiltIn::Async(operation) = function else {
-            return format!("$.{}({args})", function.name());
+            return format!("$.{}{at}({args})", function.name());
         };
+        self.async_expr(
+            operation,
+            Written {
+                args: &args,
+                at: &at,
+            },
+            effects,
+        )
+    }
+
+    /// Calls a function of `std/async` with its arguments and the mark of the call.
+    fn async_expr(
+        &self,
+        operation: AsyncOperation,
+        written: Written<'_>,
+        effects: &Effects,
+    ) -> String {
+        let Written { args, at } = written;
         let async_key = || {
             self.shared.waiting.async_effect().map_or_else(
                 || "\"Async\"".to_owned(),
@@ -76,14 +104,20 @@ impl Code<'_> {
             )
         };
         let handlers = || self.handlers(effects);
-        let run = |name: &str| format!("yield* $.{name}({args}, {}, {})", handlers(), async_key());
+        let run = |name: &str| {
+            format!(
+                "yield* $.{name}{at}({args}, {}, {})",
+                handlers(),
+                async_key()
+            )
+        };
         match operation {
             AsyncOperation::Scope => run("async_scope"),
-            AsyncOperation::Spawn => format!("yield* $.async_spawn({args})"),
-            AsyncOperation::Start => format!("(yield* $.async_spawn({args}), undefined)"),
-            AsyncOperation::Wait => format!("yield* $.async_wait({args})"),
+            AsyncOperation::Spawn => format!("yield* $.async_spawn{at}({args})"),
+            AsyncOperation::Start => format!("(yield* $.async_spawn{at}({args}), undefined)"),
+            AsyncOperation::Wait => format!("yield* $.async_wait{at}({args})"),
             AsyncOperation::Check => {
-                format!("yield* $.async_check({}, {})", handlers(), async_key())
+                format!("yield* $.async_check{at}({}, {})", handlers(), async_key())
             }
             AsyncOperation::Timeout => run("async_timeout"),
             AsyncOperation::Simulate => {
@@ -96,12 +130,16 @@ impl Code<'_> {
                 if self.shared.waiting.effects_are_now(site) {
                     run("async_simulateWaiting")
                 } else {
-                    format!("$.async_simulate({args}, {}, {})", handlers(), async_key())
+                    format!(
+                        "$.async_simulate{at}({args}, {}, {})",
+                        handlers(),
+                        async_key()
+                    )
                 }
             }
             AsyncOperation::Alone => run("async_alone"),
-            AsyncOperation::Send => format!("yield* $.async_send({args})"),
-            AsyncOperation::Receive => format!("yield* $.async_receive({args})"),
+            AsyncOperation::Send => format!("yield* $.async_send{at}({args})"),
+            AsyncOperation::Receive => format!("yield* $.async_receive{at}({args})"),
             // These do not wait.
             AsyncOperation::Lock
             | AsyncOperation::Channel
@@ -110,12 +148,14 @@ impl Code<'_> {
             | AsyncOperation::Publisher
             | AsyncOperation::Subscribe
             | AsyncOperation::Publish
-            | AsyncOperation::Subscribers => format!("$.{}({args})", function.name()),
+            | AsyncOperation::Subscribers => {
+                format!("$.{}{at}({args})", BuiltIn::Async(operation).name())
+            }
         }
     }
 
     /// Runs a function that may panic, and waits if the function can wait (MOD-30).
-    fn catch_panic_expr(&self, arguments: &str, effects: &Effects) -> String {
+    fn catch_panic_expr(&self, arguments: &str, effects: &Effects, at: &str) -> String {
         let env = self.env();
         let site = CallSite {
             body: self.body,
@@ -124,20 +164,23 @@ impl Code<'_> {
         };
         let handlers = self.handlers(effects);
         if self.shared.waiting.effects_are_now(site) {
-            format!("yield* $.catch_panic_waiting({arguments}, {handlers})")
+            format!("yield* $.catch_panic_waiting{at}({arguments}, {handlers})")
         } else {
-            format!("$.catch_panic({arguments}, {handlers})")
+            format!("$.catch_panic{at}({arguments}, {handlers})")
         }
     }
 
     /// Calls a declared function or trait function.
-    pub(crate) fn call_expr(
-        &self,
-        used: &Used,
-        arguments: &[ExprId],
-        effects: &Effects,
-        depth: usize,
-    ) -> String {
+    pub(crate) fn call_expr(&self, id: ExprId, depth: usize) -> String {
+        let Expr::Call {
+            used,
+            arguments,
+            effects,
+        } = &self.body.expressions[id]
+        else {
+            return String::new();
+        };
+        let at = self.mark(id);
         let env = self.env();
         let site = CallSite {
             body: self.body,
@@ -149,23 +192,26 @@ impl Code<'_> {
         let arguments = self.arguments(hidden, arguments, effects, depth);
         let function = self.shared.callee(used, self.scope(), &callee_waiting);
         if !self.shared.waiting.call_yields(used, &callee_waiting, site) {
-            return format!("{function}({arguments})");
+            return format!("{function}{at}({arguments})");
         }
         if used.member.is_some() {
-            waiting::call_through(&function, &arguments)
+            waiting::call_through(&function, &arguments, &at)
         } else {
-            format!("yield* {function}({arguments})")
+            format!("yield* {function}{at}({arguments})")
         }
     }
 
     /// Calls a function value.
-    pub(crate) fn apply_expr(
-        &self,
-        function: ExprId,
-        arguments: &[ExprId],
-        effects: &Effects,
-        depth: usize,
-    ) -> String {
+    pub(crate) fn apply_expr(&self, id: ExprId, depth: usize) -> String {
+        let Expr::Apply {
+            function,
+            arguments,
+            effects,
+        } = &self.body.expressions[id]
+        else {
+            return String::new();
+        };
+        let (function, at) = (*function, self.mark(id));
         let env = self.env();
         let site = CallSite {
             body: self.body,
@@ -174,9 +220,9 @@ impl Code<'_> {
         };
         let arguments = self.arguments(Vec::new(), arguments, effects, depth);
         if self.shared.waiting.effects_are_now(site) {
-            return waiting::call_through(&self.expr(function, depth), &arguments);
+            return waiting::call_through(&self.expr(function, depth), &arguments, &at);
         }
-        format!("{}({arguments})", self.operand(function, depth))
+        format!("{}{at}({arguments})", self.operand(function, depth))
     }
 
     /// A closure, marked as waiting or paired with a generator when its effects can wait.
@@ -408,6 +454,7 @@ impl Code<'_> {
         else {
             return String::new();
         };
+        let at = self.mark(id);
         let id = if let Some(Ty::Effect { id, .. }) = effects.row.parts().next() {
             Some(*id)
         } else {
@@ -438,8 +485,8 @@ impl Code<'_> {
             env: &env,
         };
         if self.shared.waiting.effects_are_now(site) {
-            return waiting::call_through(&format!("{handler}.{operation}"), &arguments);
+            return waiting::call_through(&format!("{handler}.{operation}"), &arguments, &at);
         }
-        format!("{handler}.{operation}({arguments})")
+        format!("{handler}.{operation}{at}({arguments})")
     }
 }

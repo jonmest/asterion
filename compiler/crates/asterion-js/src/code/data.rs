@@ -47,11 +47,10 @@ impl Code<'_> {
         {
             let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
             let place = place.as_deref();
-            return checked(
-                *ty,
-                &calculation(*operator, *ty, [&left, &right], place),
-                place,
-            );
+            let mark = self.mark(id);
+            let site = Site { mark: &mark, place };
+            let value = calculation(*operator, *ty, [&left, &right], site);
+            return checked(*ty, &value, site);
         }
         if let Expr::Compare {
             operator,
@@ -79,7 +78,9 @@ impl Code<'_> {
         }
         if let Expr::Negate { ty, operand, place } = expr {
             let place = place.as_deref();
-            return checked(*ty, &format!("-{}", self.operand(*operand, depth)), place);
+            let value = format!("-{}", self.operand(*operand, depth));
+            let mark = self.mark(id);
+            return checked(*ty, &value, Site { mark: &mark, place });
         }
         String::new()
     }
@@ -112,31 +113,52 @@ impl Code<'_> {
     }
 
     /// Text with values in it. JavaScript writes whole numbers, `Char`, and `Bool` as Asterion does.
-    pub(crate) fn template(&self, parts: &[ExprId], depth: usize) -> String {
-        let parts = parts.iter().map(|part| {
+    /// If the text gets too long, JavaScript says that it happened at the value that was too much,
+    /// so each one after the first part has the mark of the text (`id`).
+    pub(crate) fn template(&self, id: ExprId, parts: &[ExprId], depth: usize) -> String {
+        let parts = parts.iter().enumerate().map(|(position, part)| {
             let expr = &self.body.expressions[*part];
             if let Expr::Literal(Literal::String(text)) = expr {
                 return values::in_template(text);
             }
+            let mark = if position > 0 {
+                self.mark(id)
+            } else {
+                String::new()
+            };
             let Expr::Text { value, ty } = expr else {
-                return format!("${{{}}}", self.expr(*part, depth));
+                return format!("${{{mark}{}}}", self.expr(*part, depth));
             };
             if let Ty::Float(ty) = ty {
-                return format!("${{$.{}_text({})}}", ty.name(), self.expr(*value, depth));
+                return format!(
+                    "${{{mark}$.{}_text({})}}",
+                    ty.name(),
+                    self.expr(*value, depth)
+                );
             }
-            format!("${{{}}}", self.expr(*value, depth))
+            format!("${{{mark}{}}}", self.expr(*value, depth))
         });
         format!("`{}`", parts.collect::<String>())
     }
 }
 
+/// Where a calculation is that can panic.
+#[derive(Clone, Copy)]
+struct Site<'code> {
+    /// The mark of its calls (MODE-42).
+    mark: &'code str,
+    /// Its place, if that is known (MODE-26).
+    place: Option<&'code str>,
+}
+
 /// The result of a calculation, as a value of its type. If it does not fit, the panic says where
-/// the calculation is (MODE-26), with `place` as the last argument.
-fn checked(ty: Number, value: &str, place: Option<&str>) -> String {
+/// the calculation is (MODE-26), with its place as the last argument.
+fn checked(ty: Number, value: &str, site: Site<'_>) -> String {
+    let Site { mark, place } = site;
     match ty {
         Number::Float(Float::F64) => value.to_owned(),
         Number::Float(Float::F32) => format!("Math.fround({value})"),
-        Number::Integer(ty) => format!("$.{}({value}{})", ty.name(), with_place(place)),
+        Number::Integer(ty) => format!("$.{}{mark}({value}{})", ty.name(), with_place(place)),
     }
 }
 
@@ -149,8 +171,9 @@ fn calculation(
     operator: Arithmetic,
     ty: Number,
     [left, right]: [&str; 2],
-    place: Option<&str>,
+    site: Site<'_>,
 ) -> String {
+    let Site { mark, place } = site;
     let is_float = matches!(ty, Number::Float(_));
     match operator {
         Arithmetic::Divide if is_float => format!("{left} / {right}"),
@@ -158,8 +181,8 @@ fn calculation(
         Arithmetic::Add => format!("{left} + {right}"),
         Arithmetic::Subtract => format!("{left} - {right}"),
         Arithmetic::Multiply => format!("{left} * {right}"),
-        Arithmetic::Divide => format!("$.divide({left}, {right}{})", with_place(place)),
-        Arithmetic::Remainder => format!("$.remainder({left}, {right}{})", with_place(place)),
+        Arithmetic::Divide => format!("$.divide{mark}({left}, {right}{})", with_place(place)),
+        Arithmetic::Remainder => format!("$.remainder{mark}({left}, {right}{})", with_place(place)),
     }
 }
 

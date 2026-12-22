@@ -20,6 +20,7 @@ use crate::effects::hidden::HiddenParameters;
 use crate::effects::waiting::{Mode, ResumeStyle, WaitEnv, Waiting, WaitingPlan};
 use crate::effects::yields::Yields;
 use crate::keys::Keys;
+use crate::marks::Marks;
 use crate::names::Names;
 use crate::traits::{Scope, Signatures};
 use crate::values;
@@ -71,6 +72,8 @@ pub(crate) struct Shared {
     pub(crate) waiting: WaitingPlan,
     /// The prelude implementations of `Iter` that loops know (EXP-19).
     pub(crate) iterations: Iterations,
+    /// The places of calls, whose marks are in the code while it is written.
+    pub(crate) marks: Marks,
 }
 
 /// The code of one function or test.
@@ -319,16 +322,8 @@ impl<'program> Code<'program> {
                 let choice = self.choice(*value, arms, depth);
                 choice.unwrap_or_else(|| self.block(id, depth))
             }
-            Expr::Call {
-                used,
-                arguments,
-                effects,
-            } => self.call_expr(used, arguments, effects, depth),
-            Expr::Apply {
-                function,
-                arguments,
-                effects,
-            } => self.apply_expr(*function, arguments, effects, depth),
+            Expr::Call { .. } => self.call_expr(id, depth),
+            Expr::Apply { .. } => self.apply_expr(id, depth),
             Expr::Function(used) => self
                 .shared
                 .value_of_function(used, self.scope(), &self.env()),
@@ -352,13 +347,9 @@ impl<'program> Code<'program> {
             // The block around it takes care of this.
             Expr::Defer(_) => String::new(),
             Expr::Not(operand) => format!("!{}", self.operand(*operand, depth)),
-            Expr::Text { .. } => self.template(&[id], depth),
-            Expr::BuiltIn {
-                function,
-                arguments,
-                effects,
-            } => self.built_in_expr(*function, arguments, effects, depth),
-            Expr::Join(parts) => self.template(parts, depth),
+            Expr::Text { .. } => self.template(id, &[id], depth),
+            Expr::BuiltIn { .. } => self.built_in_expr(id, depth),
+            Expr::Join(parts) => self.template(id, parts, depth),
             Expr::Panic(message) => format!("$.panic({})", self.expr(*message, depth)),
         }
     }
@@ -471,6 +462,11 @@ impl<'program> Code<'program> {
     pub(crate) fn list(&self, ids: &[ExprId], depth: usize) -> String {
         let values: Vec<_> = ids.iter().map(|id| self.expr(*id, depth)).collect();
         values.join(", ")
+    }
+
+    /// The mark of a call, which stands before its `(` until the places of all calls are known.
+    pub(crate) fn mark(&self, id: ExprId) -> String {
+        self.shared.marks.mark(self.body.places.get(id))
     }
 
     pub(crate) fn variable(&self, id: VariableId) -> &str {

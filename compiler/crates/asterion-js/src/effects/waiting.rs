@@ -410,10 +410,10 @@ fn count_extra(versions: &[Waiting]) -> usize {
 }
 
 /// Calls a function value or operation through `$.call`, checking the waiting mark at run time.
-pub(crate) fn call_through(function: &str, arguments: &str) -> String {
+pub(crate) fn call_through(function: &str, arguments: &str, mark: &str) -> String {
     if arguments.is_empty() {
-        format!("yield* $.call({function})")
+        format!("yield* $.call{mark}({function})")
     } else {
-        format!("yield* $.call({function}, {arguments})")
+        format!("yield* $.call{mark}({function}, {arguments})")
     }
 }

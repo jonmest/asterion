@@ -4,6 +4,7 @@ mod code;
 mod effects;
 mod foreign;
 mod keys;
+mod marks;
 mod module;
 mod names;
 mod runtime;

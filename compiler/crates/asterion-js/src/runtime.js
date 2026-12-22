@@ -263,6 +263,8 @@ const $ = (() => {
     return `"${text.replace(/["\\]|\$\{|\p{Cc}/gu, escape)}"`;
   };
 
+  const FULL_STACK = "the program ran out of stack";
+
   // The message of a panic that an error stands for, or `undefined` if it is not from the program.
   // A `RangeError` is a full stack, a text that is too long, or an array that is too large.
   const panicText = (error) => {
@@ -274,7 +276,134 @@ const $ = (() => {
       return "the text is too long";
     }
     if (/array length/i.test(error.message)) return "the array is too large";
-    return "the program ran out of stack";
+    return FULL_STACK;
+  };
+
+  // The places of the calls in the code of the program, which a panic lists (MODE-42): the files,
+  // the functions, each with the number of its file, and the calls as text, which only a panic
+  // reads (`marks.rs`). `firstLine` is the line of this module where the code starts.
+  let calls = { firstLine: 0, files: [], functions: [], marks: "" };
+  const setCalls = (firstLine, files, functions, marks) => {
+    calls = { firstLine, files, functions, marks };
+    // A full stack is an error of the JavaScript engine, which keeps as many calls as this says.
+    Error.stackTraceLimit = Infinity;
+  };
+
+  // The place of each call, by its line and column in this module.
+  const callPlaces = () => {
+    const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const places = new Map();
+    let at = 0;
+    const next = () => {
+      let [number, scale, digit] = [0, 1, 0];
+      do {
+        digit = digits.indexOf(calls.marks[at++]);
+        number += (digit & 31) * scale;
+        scale *= 32;
+      } while (digit > 31);
+      return number % 2 === 1 ? -(number - 1) / 2 : number / 2;
+    };
+    let [line, column, place] = [calls.firstLine, 0, 0];
+    while (at < calls.marks.length) {
+      const lines = next();
+      line += lines;
+      column = (lines === 0 ? column : 0) + next();
+      const name = 2 * next();
+      place += next();
+      const file = calls.files[calls.functions[name + 1]];
+      places.set(`${line}:${column}`, { at: `  ${file}:${place}`, name: calls.functions[name] });
+    }
+    return places;
+  };
+
+  // The calls that had not ended when an error was made, the innermost first, up to the function
+  // of the task that made it. Only V8 says where each one is; elsewhere there are none.
+  const callsOf = (error) => {
+    const before = Error.prepareStackTrace;
+    Error.prepareStackTrace = (_, sites) => sites;
+    const sites = error.stack;
+    Error.prepareStackTrace = before;
+    if (!Array.isArray(sites)) return [];
+    const end = sites.findIndex((site) => site.getFunctionName() === "stepTask");
+    const own = end < 0 ? sites : sites.slice(0, end);
+    return own.map((site) => `${site.getLineNumber()}:${site.getColumnNumber()}`);
+  };
+
+  // Adds the calls around the one that waits for a task, such as `async.scope`, to a panic of the
+  // task that goes on from there.
+  const passOn = (error) => {
+    if (error instanceof Panic || error instanceof RangeError) {
+      error.calls = [...(error.calls ?? callsOf(error)), ...callsOf(new Error())];
+    }
+    return error;
+  };
+
+  // The lines for calls. Rounds of up to 8 calls that repeat are there once, with a count, and the
+  // middle of a list that is still long is left out. The native target does the same
+  // (`listing.rs`), so that both print the same text. The number of the calls of a full stack says
+  // only how large the stack is, so it is `many`.
+  const listing = (found, isFull) => {
+    const number = (count) => (isFull ? "many" : count);
+    const lines = [];
+    let round;
+    const endRound = () => {
+      if (round !== undefined) lines.push(...round.calls.slice(0, round.begun));
+      round = undefined;
+    };
+    for (const call of found) {
+      if (round !== undefined && round.calls[round.begun] === call) {
+        round.begun += 1;
+        if (round.begun === round.calls.length) {
+          round.begun = 0;
+          round.times += 1;
+        }
+        continue;
+      }
+      endRound();
+      lines.push(call);
+      for (let count = 1; count <= 8 && 3 * count <= lines.length; count++) {
+        const last = lines.slice(-count);
+        const isRound = last.every(
+          (line, index) =>
+            typeof line !== "object" &&
+            line === lines.at(index - 2 * count) &&
+            line === lines.at(index - 3 * count),
+        );
+        if (!isRound) continue;
+        lines.length -= 2 * count;
+        round = { calls: last, times: 2, begun: 0 };
+        lines.push(round);
+        break;
+      }
+    }
+    endRound();
+    const text = (line) => {
+      if (typeof line !== "object") return `\n${line}`;
+      const { calls: same, times } = line;
+      const what = same.length === 1 ? "the same call" : `the same ${same.length} calls`;
+      return `\n  ... ${what} ${number(times)} more times`;
+    };
+    if (lines.length <= 60) return lines.map(text).join("");
+    const middle = lines.slice(40, -20);
+    const count = (total, line) =>
+      total + (typeof line === "object" ? line.calls.length * line.times : 1);
+    const left = middle.reduce(count, 0);
+    const more = `\n  ... ${left === 1 ? "1 more call" : `${number(left)} more calls`}`;
+    return lines.slice(0, 40).map(text).join("") + more + lines.slice(-20).map(text).join("");
+  };
+
+  // The message of a panic, and then the calls that had not ended (MODE-42). A line of the message
+  // with nothing but the place of the first call is left out, because the line of that call says it
+  // as well. `undefined` for an error that is not a panic.
+  const panicWithCalls = (error) => {
+    const message = panicText(error);
+    if (message === undefined) return undefined;
+    const places = callPlaces();
+    const known = (error.calls ?? callsOf(error)).map((call) => places.get(call));
+    const found = known.filter((place) => place !== undefined);
+    const lines = message.split("\n").filter((line) => line !== found[0]?.at);
+    const all = found.map(({ at, name }) => `${at} in ${name}`);
+    return lines.join("\n") + listing(all, message === FULL_STACK);
   };
 
   // A value in a message.
@@ -304,7 +433,7 @@ const $ = (() => {
         run(handler);
       });
     } catch (error) {
-      const message = panicText(error);
+      const message = panicWithCalls(error);
       if (message === undefined) {
         printRest();
         throw error;
@@ -350,7 +479,7 @@ const $ = (() => {
   // Turns a caught failure or panic into a value for `report`, or `undefined` to rethrow.
   const catchOutcome = (error, owner) => {
     if (error instanceof Stop && error.owner === owner) return error.value;
-    const message = panicText(error);
+    const message = panicWithCalls(error);
     if (message !== undefined) {
       hasPanicked = true;
       return { panic: message };
@@ -438,6 +567,7 @@ const $ = (() => {
   // The names of `$`.
   const exported = {};
   Object.assign(exported, {
+    calls: setCalls,
     panic,
     i8: integer("i8", -128, 127),
     i16: integer("i16", -32768, 32767),
@@ -2079,7 +2209,11 @@ const $ = (() => {
 
   function* asyncScope(body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
-    return yield new TaskOp(OP_SCOPE, scheduler, { body, handlers });
+    try {
+      return yield new TaskOp(OP_SCOPE, scheduler, { body, handlers });
+    } catch (error) {
+      throw passOn(error);
+    }
   }
   function* asyncSpawn(scope, fn) {
     return yield new TaskOp(OP_SPAWN, scope.scheduler, { scope, fn });
@@ -2093,7 +2227,11 @@ const $ = (() => {
   }
   function* asyncTimeout(millis, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
-    return yield new TaskOp(OP_TIMEOUT, scheduler, { millis, body, handlers });
+    try {
+      return yield new TaskOp(OP_TIMEOUT, scheduler, { millis, body, handlers });
+    } catch (error) {
+      throw passOn(error);
+    }
   }
   const asyncLock = () => ({ holder: null, waiters: [] });
   function* asyncAlone(lock, body, handlers, asyncKey) {
@@ -2286,7 +2424,7 @@ const $ = (() => {
     }
     if (scheduler.outcome.kind === "error") {
       hasPanicked = scheduler.outcome.isPanic || prevHasPanicked;
-      throw scheduler.outcome.error;
+      throw passOn(scheduler.outcome.error);
     }
     hasPanicked = prevHasPanicked;
     return scheduler.outcome.value;
@@ -2380,7 +2518,7 @@ const $ = (() => {
             : prevHasPanicked;
       }
     }
-    if (scheduler.outcome.kind === "error") throw scheduler.outcome.error;
+    if (scheduler.outcome.kind === "error") throw passOn(scheduler.outcome.error);
     return scheduler.outcome.value;
   }
 
@@ -2642,7 +2780,7 @@ const $ = (() => {
         return run(...values);
       } catch (error) {
         // Only the handler of `main` for `Fail` can stop code in a later call (FFI-27).
-        const found = error instanceof Stop ? error.value : { panic: panicText(error) };
+        const found = error instanceof Stop ? error.value : { panic: panicWithCalls(error) };
         if (found.panic === undefined && !(error instanceof Stop)) throw error;
         hasPanicked = true;
         reportLate(found);
