@@ -1380,7 +1380,7 @@ Each effect is in the module of the standard library with its name, such as `std
   (gdb) break orders.ast:11
   (gdb) run
   Thread 3 "program" hit Breakpoint 1, orders.total (order=Order { id: 7, lines: [Line { name: "tea", count: 2 }] }) at src/orders.ast:11
-  11	    sum = sum + part
+  11	    sum += part
   (gdb) info locals
   part = 3.0
   line = Line { name: "tea", count: 2 }

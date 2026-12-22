@@ -120,7 +120,7 @@ fn gdb_stops_at_lines_steps_and_shows_calls_and_values() {
         &[
             "Breakpoint 1 at",
             "file src/orders.ast, line 13.",
-            "13\t    sum = sum + part\n",
+            "13\t    sum += part\n",
             "#0  orders.total",
             "#1  ",
             "in values (names=[]) at src/main.ast:39\n",
@@ -218,7 +218,7 @@ fn gdb_goes_to_tasks_and_stops_at_a_panic() {
             // The calls go on with those of the code that opened the scope, on another thread.
             "#0  fetch (name=\"two\") at src/main.ast:13\n",
             "in a function in main () at src/main.ast:53\n",
-            "in a function in main () at src/main.ast:51\n",
+            "in a function in main () at src/main.ast:52\n",
             "in noted (body=a function in main (src/main.ast:51))",
             "in main () at src/main.ast:51\n",
             "  main  waits for task 1",
@@ -304,7 +304,7 @@ fn lldb_stops_at_lines_steps_and_shows_calls_values_and_tasks() {
             "-> 44",
             "-> 13",
             "fetch(name=\"two\") at main.ast:13\n",
-            "a function in main at main.ast:51\n",
+            "a function in main at main.ast:52\n",
             "main at main.ast:51\n",
             "  main  waits for task 1",
             "a function in main at main.ast:54\n",

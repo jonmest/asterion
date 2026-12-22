@@ -1986,7 +1986,7 @@ $ asterion debug examples/word_count README.md
 Thread 3 "program" hit Breakpoint 1, count_text (
     text="# Asterion\n\nA small, strictly typed language for application"...)
     at src/main.ast:46
-46	      words = words + 1
+46	      words += 1
 (gdb) info locals
 character = '#'
 in_word = false

@@ -10,7 +10,7 @@ pub fn total(order: Order) -> f64 {
   let mut sum = 0.0
   for line in order.lines {
     let part = cost(line)
-    sum = sum + part
+    sum += part
   }
   sum
 }
