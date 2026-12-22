@@ -43,6 +43,7 @@ test "retry tries named failures again with growing waits" {
       now = now + 1000
       resume(at)
     }
+    Clock.elapsed_nanos() => resume(0)
     Saw.note(text) => {
       events = events.push(text)
       resume(())
@@ -71,6 +72,7 @@ test "retry stops on a failure that the program does not name and after most tri
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => resume(0)
   }
   check(stopped == Err("fatal") && fired == 1, stopped.debug())
   let mut tried = 0
@@ -85,6 +87,7 @@ test "retry stops on a failure that the program does not name and after most tri
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => resume(0)
   }
   check(spent == Err("busy") && tried == 3, spent.debug())
 }
@@ -111,6 +114,7 @@ test "retry limits all tries together and respects retry-after" {
       looks = looks + 1
       resume(Time.from_unix_millis(looks * 10000))
     }
+    Clock.elapsed_nanos() => resume(0)
   }
   check(spent == Err("busy") && tried == 1, "${tried}")
 
@@ -131,6 +135,7 @@ test "retry limits all tries together and respects retry-after" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => resume(0)
     Saw.note(text) => {
       let number = match try i64.parse(text) {
         Ok(number) => number
@@ -165,6 +170,7 @@ test "retry policies with impossible values are panics" {
       }
     }) {
       Clock.now() => resume(Time.from_unix_millis(0))
+      Clock.elapsed_nanos() => resume(0)
     }
   }
   assert(one.contains("at least one try"))
@@ -178,6 +184,7 @@ test "retry policies with impossible values are panics" {
       }
     }) {
       Clock.now() => resume(Time.from_unix_millis(0))
+      Clock.elapsed_nanos() => resume(0)
     }
   }
   assert(two.contains("growth"))
@@ -191,6 +198,7 @@ test "retry policies with impossible values are panics" {
       }
     }) {
       Clock.now() => resume(Time.from_unix_millis(0))
+      Clock.elapsed_nanos() => resume(0)
     }
   }
   assert(three.contains("chance"))
@@ -242,6 +250,7 @@ test "breaker opens after failures, waits, and closes after success" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(now))
+    Clock.elapsed_nanos() => resume(0)
     Saw.note(text) => {
       events = events.push(text)
       resume(())
@@ -345,6 +354,7 @@ test "rate allows so many in a time for each key" {
       now = now + 1000
       resume(at)
     }
+    Clock.elapsed_nanos() => resume(0)
   }
   let (a, b, c, other, waited) = outcome
   check(a == Ok(1) && b == Ok(2) && other == Ok(4) && waited == Ok(5), "${a.debug()} ${c.debug()}")
@@ -511,6 +521,7 @@ test "after the open time one call tries the breaker and the others wait for its
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(now))
+    Clock.elapsed_nanos() => resume(0)
     Saw.note(text) => {
       order = order.push(text)
       resume(())

@@ -103,7 +103,10 @@ pub fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E { async_simul
 /// goes on with everything that sleeps.
 pub fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E {
   async_simulate {
-    handle body() { Clock.now() => resume(start.plus(Duration.millis(async_elapsed()))) }
+    handle body() {
+      Clock.now() => resume(start.plus(Duration.millis(async_elapsed())))
+      Clock.elapsed_nanos() => resume(async_elapsed() * 1000000)
+    }
   }
 }
 

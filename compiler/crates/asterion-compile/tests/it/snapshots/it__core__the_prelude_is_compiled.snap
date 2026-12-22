@@ -4155,6 +4155,7 @@ fn simulate[T, E](#0 body: fn() -> T does (Async, E)) does E async_simulate(#0)
 fn simulate_at[T, E](#0 start: Time, #1 body: fn() -> T does (Async, E, Clock)) does E async_simulate(fn() does (Async, E) handle #1() with #2 {
   #2 handler: Clock
     now() => resume(plus(#0, millis(async_elapsed())))
+    elapsed_nanos() => resume(i64.multiply(async_elapsed(), 1000000i64))
 })
 fn lock() does Async async_lock()
 fn alone[T, E](#0 lock: Lock, #1 body: fn() -> T does (Async, E)) does (Async, E) async_alone(#0, #1)
@@ -4633,6 +4634,11 @@ fn impl Debug for TimeProblem.debug(#0 self: TimeProblem) match #0 {
 fn impl Display for TimeError.display(#0 self: TimeError) match #0.problem {
   NotATime{} => join("`", #0.text, "` is not a time such as `2026-12-18T19:31:52.004Z`")
   OutOfRange{} => join("a part of `", #0.text, "` is out of range")
+}
+fn at[T, E](#0 time: Time, #1 body: fn() -> T does (E, Clock)) does E handle #1() with #2 {
+  #2 handler: Clock
+    now() => resume(#0)
+    elapsed_nanos() => resume(0i64)
 }
 fn unix_millis(#0 time: Time) {
   let wrapped(#1 millis: i64) = #0
@@ -16711,7 +16717,7 @@ fn request[X: Display, E](#0 request: Request, #1 body: fn() -> Response does (L
     Some{_0: #2 id: String} => Array[Field].of(field[String] by {impl Encode for String}("request_id", #2))
     None{} => Array[Field].of()
   }
-  let #4 start: Time = perform Clock.now()
+  let #4 start: i64 = perform Clock.elapsed_nanos()
   with_fields[Response, (Clock, E)](#3, fn() does (Clock, Log, E) {
     let mut #5 ending: Option[Ending] = Option[Ending].None { }
     defer write_request(#0, #4, #5)
@@ -16728,8 +16734,8 @@ fn request[X: Display, E](#0 request: Request, #1 body: fn() -> Response does (L
     }
   })
 }
-fn write_request(#0 request: Request, #1 start: Time, #2 ending: Option[Ending]) does (Clock, Log) {
-  let #3 millis: f64 = round_to_f64(to_millis(since(perform Clock.now(), #1)))
+fn write_request(#0 request: Request, #1 start: i64, #2 ending: Option[Ending]) does (Clock, Log) {
+  let #3 millis: f64 = f64.divide(round_to_f64(i64.divide(i64.subtract(perform Clock.elapsed_nanos(), #1), 1000i64)), 1000.0f64)
   let #4 asked: Array[Field] = Array[Field].of(field[String] by {impl Encode for String}("method", join(impl Display for Method.display(#0.method))), field[String] by {impl Encode for String}("path", path(#0)))
   match #2 {
     None{} => info("request stopped", push[Field](#4, field[f64] by {impl Encode for f64}("millis", #3)))
@@ -16956,9 +16962,9 @@ fn in_memory[T, E](#0 body: fn() -> T does (E, Metrics)) does E {
   }
 }
 fn request[X, E](#0 request: Request, #1 body: fn() -> Response does (Metrics, Fail[Refusal], E, Fail[X])) does (Clock, Metrics, E, Fail[X]) {
-  let #2 start: Time = perform Clock.now()
+  let #2 start: i64 = perform Clock.elapsed_nanos()
   let #5 finished: fn(u16) -> Unit does (Clock, Metrics) = fn(#3 status: u16) does (Clock, Metrics) {
-    let #4 seconds: f64 = f64.divide(round_to_f64(to_millis(since(perform Clock.now(), #2))), 1000.0f64)
+    let #4 seconds: f64 = f64.divide(round_to_f64(i64.subtract(perform Clock.elapsed_nanos(), #2)), 1000000000.0f64)
     observe(request_seconds(), Array[String].of(join(impl Display for Method.display(#0.method)), join(u16.text(#3))), #4)
   }
   move_by(requests_running(), Array[String].of(), 1.0f64)

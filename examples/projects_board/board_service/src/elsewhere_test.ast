@@ -60,6 +60,7 @@ test "somebody from a provider gets an account, and has the same one the next ti
         assert(visit(fn(started) pretend.decline(started)) == (Some("/"), "nobody"))
       } {
         Clock.now() => resume(from_unix_millis(1000))
+        Clock.elapsed_nanos() => resume(0)
         Random.bytes(length) => {
           count = count.wrapping_add(1)
           resume("a".repeat(length).to_bytes().map(fn(byte) byte.wrapping_add(count)))

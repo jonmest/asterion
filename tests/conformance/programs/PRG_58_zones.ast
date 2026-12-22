@@ -97,6 +97,6 @@ fn today(zone: local Zone) -> Date does Clock { zone.at(Clock.now()).date }
 
 test "today depends on the zone" {
   let now = moment("2026-12-22T23:30:00Z")
-  let day = fn(name: String) handle today(in_zone(name)) { Clock.now() => resume(now) }
+  let day = fn(name: String) clock.at(now, fn() today(in_zone(name)))
   assert("${day("Europe/Stockholm")}" == "2026-12-23" && "${day("Europe/London")}" == "2026-12-22")
 }

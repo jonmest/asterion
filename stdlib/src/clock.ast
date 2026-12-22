@@ -13,6 +13,9 @@ pub effect Clock {
   /// The moment of the call. The clock of the system can be set, so a later call can give an
   /// earlier time.
   fn now() -> Time
+  /// The nanoseconds since some moment of this run, for measuring: it never goes back, and only the
+  /// difference of two calls means something.
+  fn elapsed_nanos() -> i64
 }
 
 /// A day of the week. The week starts with Monday, as in ISO 8601.
@@ -44,6 +47,15 @@ impl Display for TimeError {
       NotATime => "`${self.text}` is not a time such as `2026-12-18T19:31:52.004Z`"
       OutOfRange => "a part of `${self.text}` is out of range"
     }
+  }
+}
+
+/// Runs `body` while the clock stands still at `time`, for a test. The clock of
+/// `async.simulate_at` goes on with everything that sleeps.
+pub fn at[T, E](time: Time, body: fn() -> T does (Clock, E)) -> T does E {
+  handle body() {
+    Clock.now() => resume(time)
+    Clock.elapsed_nanos() => resume(0)
   }
 }
 

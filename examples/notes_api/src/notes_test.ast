@@ -33,6 +33,7 @@ fn clock_at[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
       now_ms += 10
       resume(now)
     }
+    Clock.elapsed_nanos() => resume(0)
   }
 }
 

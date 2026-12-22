@@ -504,6 +504,16 @@ fn main() -> Unit does Console, Fail[TimeError] {
 
 `time.plus(duration)` and `time.minus(duration)` go forward and back, `later.since(earlier)` is the time between two moments, and durations have `+`, `-`, and `times`. So the start of the last seven days is `Clock.now().minus(Duration.days(7))`. A length of time is never negative: `Duration.days(-7)` stops the program and says so.
 
+The clock of the machine can be set, also backwards. To measure, take the difference of two calls of `Clock.elapsed_nanos()`, which counts nanoseconds and never goes back:
+
+```ml
+let start = Clock.elapsed_nanos()
+let found = search(board)
+print_line("${(Clock.elapsed_nanos() - start) / 1000} microseconds")
+```
+
+`clock.at(time)` stops the clock for a test, as in `clock.at(Time.parse("2026-12-24T12:00:00Z")) { greeting() }`.
+
 Tasks run while other code goes on. `async.scope` gives you a place to start them. `spawn` starts a task and gives a `Task`; `wait` waits for the task and gives its result. Two pages load at once here, so it takes about 50 ms instead of 100 ms. `start` is `spawn` for a task whose result nobody needs:
 
 ```ml

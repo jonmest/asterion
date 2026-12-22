@@ -516,7 +516,10 @@ const $ = (() => {
   const systemWaiting = {};
   Object.assign(system, {
     // An `i64` is a BigInt.
-    Clock: { now: () => BigInt(Date.now()) },
+    Clock: {
+      now: () => BigInt(Date.now()),
+      elapsed_nanos: () => BigInt(Math.round(performance.now() * 1e6)),
+    },
     Random: { bytes: randomBytes },
     IO: {},
   });

@@ -179,7 +179,8 @@ pub fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does 
 }
 
 /// Answers a request with `body`, and writes one entry `request` about it with the fields
-/// `method`, `path`, `status`, and `millis`, the time that `body` took. Its level is `Error` from
+/// `method`, `path`, `status`, and `millis`, the time that `body` took,
+/// with three digits after the point. Its level is `Error` from
 /// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
 /// of `body` and this one have the field `request_id`.
 ///
@@ -194,7 +195,7 @@ pub fn request[X: Display, E](
     Some(id) => [field("request_id", id)]
     None => []
   }
-  let start = Clock.now()
+  let start = Clock.elapsed_nanos()
   with with_fields(id)
   let mut ending: Option[Ending] = None
   defer write_request(request, start, ending)
@@ -214,9 +215,10 @@ pub fn request[X: Display, E](
 /// How the work for a request ended.
 type Ending = { status: u16, failure: Option[String] }
 
-/// Writes the entry about a request, which was stopped if it has no ending.
-fn write_request(request: Request, start: Time, ending: Option[Ending]) -> Unit does Log, Clock {
-  let millis = Clock.now().since(start).to_millis().round_to_f64()
+/// Writes the entry about a request, which was stopped if it has no ending. `start` is in
+/// nanoseconds.
+fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit does Log, Clock {
+  let millis = ((Clock.elapsed_nanos() - start) / 1000).round_to_f64() / 1000.0
   let asked = [field("method", "${request.method}"), field("path", http.path(request))]
   match ending {
     None => info("request stopped", asked.push(field("millis", millis)))

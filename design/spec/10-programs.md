@@ -322,11 +322,12 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   pub effect Clock {
     fn now() -> Time
+    fn elapsed_nanos() -> i64
   }
 
   pub opaque type Time = i64
   ```
-  A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, `Debug`, `Display`, `Encode`, and `Decode`. The clock of the system can be set, so a later call of `now` can return an earlier time.
+  A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, `Debug`, `Display`, `Encode`, and `Decode`. The clock of the system can be set, so a later call of `now` can return an earlier time. `elapsed_nanos` is for measuring: it counts nanoseconds from a moment that stays the same while the program runs, and never goes back. Only the difference of two calls means something.
 
   ```ml
   pub type Weekday = Monday | Tuesday | Wednesday | Thursday | Friday | Saturday | Sunday
@@ -337,6 +338,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | Type |
   |---|---|
   | `parse` | `fn(String) -> Time does Fail[TimeError]` |
+  | `clock.at` | `fn(Time, fn() -> T does (Clock, E)) -> T does E`: runs the body while the clock stands still, for a test |
   | `start_of` | `fn(i32, i32, i32) -> Option[Time]`, from a year, a month, and a day |
   | `year`, `month`, `day`, `hour`, `minute`, `second` | `fn(Time) -> i32` |
   | `weekday` | `fn(Time) -> Weekday` |
@@ -1293,7 +1295,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. `Readable` is the time, the level, the message, and the fields as `name=value`; a name or a value that is not a text of plain characters, and a message with a character that changes the terminal, is written as JSON, in which each such character is a code such as `\u009b`. The characters that change the terminal are U+0000 to U+001F, U+007F to U+009F, the ends of lines U+2028 and U+2029, and those that turn the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
   - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal.
   - **Secrets:** `Secret[T]` has no `Encode` and no `Display`, so a program that puts one into a field, a text, or a record with `deriving (Encode)` does not compile. Its `Debug` is `(secret)`, and it has `Decode` if `T` has. If its value cannot be read, the failure names the place of the secret, and nothing of what stood there.
-  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
+  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed_nanos` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
 - **[PRG-34]** **Measurements:** `std/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `page()`:
   ```ml
   let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])

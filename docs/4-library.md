@@ -662,6 +662,9 @@ pub effect Clock {
   /// The moment of the call. The clock of the system can be set, so a later call can give an
   /// earlier time.
   fn now() -> Time
+  /// The nanoseconds since some moment of this run, for measuring: it never goes back, and only the
+  /// difference of two calls means something.
+  fn elapsed_nanos() -> i64
 }
 
 /// A day of the week. The week starts with Monday, as in ISO 8601.
@@ -702,6 +705,10 @@ pub type DurationError = { text: String }
 ```
 
 ```ml
+/// Runs `body` while the clock stands still at `time`, for a test. The clock of
+/// `async.simulate_at` goes on with everything that sleeps.
+fn at[T, E](time: Time, body: fn() -> T does (Clock, E)) -> T does E
+
 /// The milliseconds from the start of 1970 in UTC to a moment.
 fn unix_millis(time: local Time) -> i64
 
@@ -6205,7 +6212,8 @@ fn to_standard_error[T, E](
 fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does E
 
 /// Answers a request with `body`, and writes one entry `request` about it with the fields
-/// `method`, `path`, `status`, and `millis`, the time that `body` took. Its level is `Error` from
+/// `method`, `path`, `status`, and `millis`, the time that `body` took,
+/// with three digits after the point. Its level is `Error` from
 /// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
 /// of `body` and this one have the field `request_id`.
 ///

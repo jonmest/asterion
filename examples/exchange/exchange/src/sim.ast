@@ -34,13 +34,6 @@ import std/async with Async, Publisher
 import std/clock with Clock, from_unix_millis
 import std/remote with Versioned
 
-/// A clock that always says the same moment, so a simulated trade always has the same time.
-fn fixed_clock[T, E](at_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
-  handle body() {
-    Clock.now() => resume(from_unix_millis(at_ms))
-  }
-}
-
 /// Runs `body` as one exchange: the engine's actor task and the in-memory clearing house, with a
 /// fixed clock and no real waiting. The first `fail_settles` settlement calls fail, as if the
 /// clearing house were unavailable for a while.
@@ -63,7 +56,7 @@ pub fn simulated_with[T, E](
     async.scope(fn(s) {
       let publisher: Publisher[Versioned[Change]] = s.publisher()
       clearing_room.memory_with_failures(fail_settles, fn() {
-        fixed_clock(1700000000000, fn() {
+        clock.at(from_unix_millis(1700000000000), fn() {
           journal.recorded(fn() {
             engine.serving(initial, publisher, body)
           })
@@ -79,7 +72,7 @@ pub fn offline[T, E](body: fn() -> T does (Exchange, Clock, Async, E)) -> T does
     async.scope(fn(s) {
       let publisher: Publisher[Versioned[Change]] = s.publisher()
       clearing_room.unreachable(fn() {
-        fixed_clock(1700000000000, fn() {
+        clock.at(from_unix_millis(1700000000000), fn() {
           journal.memory(fn() {
             engine.serving(None, publisher, fn() {
               body()

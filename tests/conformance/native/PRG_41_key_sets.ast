@@ -47,6 +47,7 @@ fn counted[T](body: fn() -> T does (Random, Clock)) -> T {
   let mut next: u8 = 0
   handle body() {
     Clock.now() => resume(Time.from_unix_millis(1000))
+    Clock.elapsed_nanos() => resume(0)
     Random.bytes(count) => {
       let mut bytes: Array[u8] = []
       while bytes.len() < count {

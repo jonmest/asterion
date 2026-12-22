@@ -6,23 +6,17 @@ import notes_components/app
 import notes_components/draft with Draft
 import notes_shared with Change, NoteInput, NoteView, Notes, Stats, api
 import std/async with Async, Channel, Publisher
-import std/clock with Clock, from_unix_millis
+import std/clock with from_unix_millis
 import std/remote with Heard, Versioned
 import routes with Changes, Requests
 import storage with Store
 import ui/visit with Visit
 
-fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
-  handle body() {
-    Clock.now() => resume(from_unix_millis(1000))
-  }
-}
-
 /// Runs `body` with the service's notes in memory and its changes published to `changes`.
 fn live_service[T](
   body: fn(Publisher[Versioned[Change]]) -> T does (Store, Requests, Changes, Async),
 ) -> T {
-  with stopped_clock
+  with clock.at(from_unix_millis(1000))
   with async.simulate
   with storage.memory_notes([])
   with routes.counting_requests
