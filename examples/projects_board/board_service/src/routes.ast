@@ -20,10 +20,7 @@ effect Cookies {
 fn session_seconds() -> i32 { 30 * 24 * 60 * 60 }
 
 /// The value of the cookie `session` of the caller.
-fn token() -> Option[String] does Caller {
-  let pairs = Caller.header("cookie").unwrap_or("").split(";")
-  pairs.find_map(fn(pair) pair.trim().strip_prefix("session="))
-}
+fn token() -> Option[String] does Caller { remote.cookie("session") }
 
 fn who() -> Option[String] does Caller, Store, Clock {
   let now_ms = Clock.now().unix_millis()

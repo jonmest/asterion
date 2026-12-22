@@ -1673,6 +1673,9 @@ fn header[T: HasHeaders](message: T, name: local String) -> Option[String]
 /// The values of all headers of `message` with `name`, without regard to case, in order.
 fn header_values[T: HasHeaders](message: T, name: local String) -> Array[String]
 
+/// The value of the cookie `name` that a browser sent with `message`, in its header `cookie`.
+fn cookie[T: HasHeaders](message: T, name: local String) -> Option[String]
+
 /// The body of `response` as UTF-8 text. Fails with `NotText` if it is not UTF-8.
 fn text(response: local Response) -> String does Fail[HttpError]
 
@@ -3324,6 +3327,10 @@ pub type Load[C] =
 ```
 
 ```ml
+/// The value of the cookie `name` that the browser of the caller sent, such as one that says who is
+/// signed in.
+fn cookie(name: local String) -> Option[String] does Caller
+
 /// The answer with the result of an operation that cannot fail.
 fn reply[T: Encode](value: T) -> Answer
 

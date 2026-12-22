@@ -145,6 +145,13 @@ pub effect Caller {
   fn deny(reason: String) -> Never
 }
 
+/// The value of the cookie `name` that the browser of the caller sent, such as one that says who is
+/// signed in.
+pub fn cookie(name: local String) -> Option[String] does Caller {
+  let value = Caller.header("cookie").unwrap_or("")
+  http.request(Get, "").with_header("cookie", value).cookie(name)
+}
+
 /// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
 /// `answer` the calls of an operation that gives a `Stream` before the code of the service runs,
 /// and which operations only read.

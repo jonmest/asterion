@@ -199,6 +199,7 @@ programs/PRG_14_durations_as_text.ast
 programs/PRG_14_time_as_text.ast
 programs/PRG_15_checked_random.ast
 programs/PRG_15_random.ast
+programs/PRG_16_cookies.ast
 programs/PRG_16_headers_and_urls.ast
 programs/PRG_16_http.ast
 programs/PRG_16_method_names.ast
