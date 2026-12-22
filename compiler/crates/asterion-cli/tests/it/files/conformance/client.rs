@@ -299,7 +299,7 @@ fn the_client_sends_accept_encoding_and_decodes_gzip_and_deflate_as_node_does() 
     let printed = same::same_on_both("native_compressed", COMPRESSED);
     assert_eq!(
         printed,
-        "accept-encoding: 200 gzip, deflate\n\
+        "accept-encoding: 200 gzip, deflate, br, zstd\n\
          gzip: 200 hello\n\
          deflate: 200 hello\n\
          raw deflate: 200 hello\n\
@@ -496,7 +496,7 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
     let printed = same::same_on_both("native_headers", HEADERS);
     let block = |lines: &[&str]| lines.join("\n");
     let default = block(&[
-        "accept-encoding: gzip, deflate",
+        "accept-encoding: gzip, deflate, br, zstd",
         "accept-language: *",
         "accept: */*",
         "connection: keep-alive",
@@ -505,7 +505,7 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
     ]);
     let upper = default.replace("127.0.0.1", "localhost");
     let custom = block(&[
-        "accept-encoding: gzip, deflate",
+        "accept-encoding: gzip, deflate, br, zstd",
         "accept-language: *",
         "accept: text/plain",
         "connection: close",
@@ -611,7 +611,7 @@ fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
 #[test]
 fn the_client_reads_urls_as_a_browser_does_on_both_targets() {
     let printed = same::same_on_both("native_urls", URLS);
-    let headers = "accept-encoding: gzip, deflate\n\
+    let headers = "accept-encoding: gzip, deflate, br, zstd\n\
                    accept-language: *\n\
                    accept: */*\n\
                    connection: keep-alive\n\

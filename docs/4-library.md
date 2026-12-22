@@ -975,8 +975,9 @@ pub effect HttpParts {
   fn stop(writer: Writer) -> Unit
 }
 
-/// The keys of a server that speaks TLS: the paths of two PEM files, with the certificate of the
-/// server and those that lead from it to a root, and with its private key.
+/// The keys of a server that speaks TLS, or of a client that presents a certificate: the paths of
+/// two PEM files, with the certificate and those that lead from it to a root, and with its private
+/// key.
 pub type TlsKeys = { certificate: String, key: String }
   deriving (Eq, Debug)
 // Traits: Eq, Debug
@@ -984,12 +985,57 @@ pub type TlsKeys = { certificate: String, key: String }
 /// Web servers that speak TLS, for `https` URLs. Their servers are used with the operations of
 /// `HttpServer`. Its operations wait, so other tasks can run meanwhile.
 pub effect HttpsServer {
-  /// Reads the keys once, and starts to take requests at `address` over TLS, with HTTP/2 or
+  /// Reads the keys, and starts to take requests at `address` over TLS, with HTTP/2 or
   /// HTTP/1.1 as each client chooses. Port 0 lets the system choose.
   fn listen(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
   /// Like `listen`, but `HttpServer.next` gives each request as soon as its head has come, with an
   /// empty body that is read in parts.
   fn listen_in_parts(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
+}
+
+/// How a server listens. `settings()` gives the usual ones, to change with `with`.
+pub type Settings = {
+  /// How many connections the server has open at once. More wait until one closes.
+  connections: usize,
+  /// Whether `HttpServer.next` gives each request as soon as its head has come, with an empty
+  /// body that is read in parts.
+  in_parts: Bool,
+  /// What a server needs to speak TLS, for `https` URLs.
+  tls: Option[Tls],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a server speaks TLS.
+pub type Tls = { keys: TlsKeys, clients: Clients }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Whether a server asks its clients for certificates. The path is that of a PEM file with the
+/// roots that the certificates must lead to.
+pub type Clients =
+  /// The server does not ask.
+  | NotAsked
+  /// A client may present a certificate. One that is not accepted ends the connection.
+  | Optional(String)
+  /// A client without a certificate that is accepted gets no answer.
+  | Required(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Requests that present a certificate of the client. Its operation waits, so other tasks can run
+/// meanwhile.
+pub effect HttpsClient {
+  /// Sends a request as `Http.open` does, and presents the certificate `keys` if the server asks
+  /// for one.
+  fn open(request: Request, keys: TlsKeys) -> Stream does Fail[HttpError]
+}
+
+/// Web servers with settings. They are used with the operations of `HttpServer`. Its operation
+/// waits, so other tasks can run meanwhile.
+pub effect HttpSetup {
+  /// Starts to take requests at `address`. Port 0 lets the system choose.
+  fn listen(address: String, settings: Settings) -> Server does Fail[HttpError]
 }
 
 /// A request or an answer, which has headers.
@@ -1026,6 +1072,13 @@ fn server(number: i32, address: String) -> Server
 /// Makes a waiting request from its number, a request, and the address it came from.
 fn asked(number: i32, request: Request, from: String) -> Asked
 
+/// The waiting request with the name in the certificate of its client.
+fn with_client(asked: Asked, name: String) -> Asked
+
+/// The name in the certificate that the client of a waiting request presented, as `client_name`
+/// gives it.
+fn client(asked: local Asked) -> Option[String]
+
 /// The request of a waiting request.
 fn request_of(asked: local Asked) -> Request
 
@@ -1034,6 +1087,9 @@ fn from(asked: local Asked) -> String
 
 /// The address that a server listens on, with the port that the system chose.
 fn address(server: local Server) -> String
+
+/// The usual settings: 10000 connections, whole bodies, and no TLS.
+fn settings() -> Settings
 
 /// A request with no headers and an empty body.
 fn request(method: Method, url: String) -> Request
@@ -1062,6 +1118,13 @@ fn opened[T, E](
 /// Sends `request`, reads its whole body, and closes the stream.
 fn send(request: Request) -> Response does Http, Fail[HttpError]
 
+/// Runs `body`, and presents the certificate `keys` to each server that asks for one during its
+/// requests.
+fn with_certificate[T, E](
+  keys: TlsKeys,
+  body: fn() -> T does (Http, E),
+) -> T does Http, HttpsClient, E
+
 /// Sends the head of `request`, lets `body` write the body of the request in parts, and reads the
 /// whole answer. The `body` field of `request` is not sent.
 fn send_stream[E](
@@ -1078,6 +1141,11 @@ fn write_text(out: local Writer, text: String) -> Unit does HttpParts, Fail[Http
 /// The body of the request whose function runs in this task, as a stream to read with
 /// `Http.read`. Panics outside of a request function, or for another request.
 fn body_stream(request: Request) -> Stream
+
+/// The name in the certificate that the client of the request presented: the common name of its
+/// subject. `None` if the client presented none, or the server did not ask. `request` is the one
+/// whose function runs in this task. Panics outside of a request function, or for another request.
+fn client_name(request: Request) -> Option[String]
 
 /// Answers the request whose function runs in this task: sends `status` and `headers` at once,
 /// lets `body` write the body in parts, and ends it. Gives a response with an empty body, which
@@ -1163,6 +1231,13 @@ fn serve_tls_in_parts[X: Display, E](
   keys: TlsKeys,
   handler: kept fn(Request) -> Response does (Async, Fail[X], E),
 ) -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError], E
+
+/// Like `serve`, but with settings.
+fn serve_with[X: Display, E](
+  address: String,
+  settings: Settings,
+  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
+) -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError], E
 ```
 
 ## `std/i16`
@@ -2115,6 +2190,19 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
+## `std/password`
+What a service keeps of a password.
+
+```ml
+/// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
+/// gives another text each time. It takes about a tenth of a second on purpose.
+fn hash(password: local String) -> String does Random
+
+/// Whether `hash` was made of `password`. It is `false` for a text that `hash` did not make. It takes
+/// about a tenth of a second on purpose.
+fn matches(password: local String, hash: local String) -> Bool
+```
+
 ## `std/postgres`
 Postgres as an effect: queries whose values are always parameters, rows as records, transactions, and migrations.
 
@@ -2713,7 +2801,7 @@ fn send_within[C: Encode + Call](
 ) -> Answer does Http, Async, Fail[CallProblem]
 
 /// The request for the one call that `body` makes, and the function that makes a message of its
-/// response, for a page whose `update` gives back requests as values. `through` is the handler of
+/// response, for a page that keeps its requests as values. `through` is the handler of
 /// the API that turns an operation into a call. The message gets the result of the operation, or
 /// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
 ///
@@ -2730,7 +2818,7 @@ fn exchange[C: Encode + Call, T, X, R, Msg](
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
 
 /// The request for the stream that `body` asks for, and the function that makes a message of each
-/// thing that a page hears on it, for a page whose `update` gives back what it wants as values.
+/// thing that a page hears on it, for a page that keeps what it sends as values.
 /// `through` is the handler of the API that turns an operation into a call. `follow` reads the
 /// stream and gives what it hears to the function.
 ///

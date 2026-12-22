@@ -82,9 +82,10 @@ impl Asked {
             || HttpProblem::NoAnswer("no answer came (the request is not valid)".into());
         shapes::into_map(&self.headers, request.headers_mut()).ok_or_else(unsendable)?;
         if !request.headers().contains_key(ACCEPT_ENCODING) {
-            request
-                .headers_mut()
-                .insert(ACCEPT_ENCODING, HeaderValue::from_static("gzip, deflate"));
+            request.headers_mut().insert(
+                ACCEPT_ENCODING,
+                HeaderValue::from_static("gzip, deflate, br, zstd"),
+            );
         }
         if !request.headers().contains_key(USER_AGENT) {
             request
