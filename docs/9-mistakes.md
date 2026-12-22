@@ -3,6 +3,8 @@
 The rules that messages name most, each with a wrong and a right program. `asterion explain EXP-39` shows the part of this page about a rule, and then the rule itself.
 
 ## EXP-39: There Is No Such Function
+Wrong:
+
 <!-- wrong: EXP-39 -->
 ```ml
 fn count(names: Array[String]) -> usize { names.size() }
@@ -25,6 +27,8 @@ fn shout(name: String) -> String { "${name.to_upper()}!" }
 A function in a field needs parentheses: `(shape.area)()`.
 
 ## EFF-06: The Type Does Not Say What the Function Does
+Wrong:
+
 <!-- wrong: EFF-06 -->
 ```ml
 fn age(text: String) -> i32 {
@@ -47,6 +51,8 @@ fn age(text: String) -> i32 does Console, Fail[ParseError] {
 To look at a value while you search for a mistake, use `echo(value)`, which needs nothing in the type.
 
 ## MOD-23: A Test Uses an Effect
+Wrong:
+
 <!-- with
 import std/files with FileError, Files
 fn first_name() -> String does Files, Fail[FileError] {
@@ -76,6 +82,8 @@ test "the first name is found" {
 ```
 
 ## TYP-15: Another Type Is Needed Here
+Wrong:
+
 <!-- wrong: TYP-15 -->
 ```ml
 fn greeting(names: Map[i32, String], id: i32) -> String {
@@ -96,6 +104,8 @@ fn maybe_city(cities: Map[i32, String], id: i32) -> Option[String] { cities.get(
 If the value is a `Result`, there is a `try` in front that you may not need, or a `match` that is missing.
 
 ## TYP-17: Two Types of Numbers
+Wrong:
+
 <!-- wrong: TYP-17 -->
 ```ml
 fn average(sum: i32, prices: Array[i32]) -> i32 { sum / prices.len() }
@@ -110,6 +120,8 @@ fn average(sum: i32, prices: Array[i32]) -> Option[i32] {
 ```
 
 ## TYP-23: No `Eq`, or No `+`
+Wrong:
+
 <!-- wrong: TYP-23 -->
 ```ml
 type Order = { id: i32 }
@@ -128,6 +140,8 @@ fn is_same(one: Order, other: Order) -> Bool = one == other
 Texts are not joined with `+`. Write `"${first} ${last}"`, or `names.join(", ")`.
 
 ## TYP-20: A Type Does Not Offer What a Function Needs
+Wrong:
+
 <!-- wrong: TYP-20 -->
 ```ml
 type Order = { id: i32 } deriving (Debug)
@@ -151,6 +165,8 @@ fn show(order: Order) -> Unit does Console {
 ```
 
 ## MOD-24: There Is No Such Name
+Wrong:
+
 <!-- wrong: MOD-24 -->
 ```ml
 fn is_late(limit: i32) -> Bool does Clock { Clock.now().hour() > limit }
@@ -167,6 +183,8 @@ fn is_late(limit: i32) -> Bool does Clock { Clock.now().hour() > limit }
 A variant stands alone only where its type is known. Elsewhere, write the type before it: `Method.Get`.
 
 ## MOD-08: An Import Does Not Fit
+Wrong:
+
 <!-- wrong: MOD-08 -->
 ```ml
 import std/clock
@@ -186,6 +204,8 @@ fn hour() -> i32 does Clock { Clock.now().minus(Duration.hours(1)).hour() }
 If the message says that there is no such module, look at its first part: `std`, a package under `[dependencies]`, or a folder or file in `src/`.
 
 ## EXP-08: The Arguments Do Not Fit
+Wrong:
+
 <!-- wrong: EXP-08 -->
 ```ml
 fn label(text: String, size: i32 = 12) -> String = "${text} ${size}"
@@ -202,6 +222,8 @@ fn small() -> String = label("tea", size: 8)
 ```
 
 ## LEX-16: A Text Is Not Closed
+Wrong:
+
 <!-- wrong: LEX-16 -->
 ```ml
 fn letter() -> String {
@@ -224,6 +246,8 @@ fn short_letter() -> String = "Dear Ada,\nthe tea is ready."
 ```
 
 ## GRM-21: Something Else Was Expected
+Wrong:
+
 <!-- wrong: GRM-21 -->
 ```ml
 fn first(names: Array[String]) -> String {
@@ -242,6 +266,8 @@ fn first(names: Array[String]) -> String {
 ```
 
 ## MODE-05: A Function Cannot Be Kept
+Wrong:
+
 <!-- wrong: MODE-05 -->
 ```ml
 fn negated(check: fn(i32) -> Bool) -> fn(i32) -> Bool = fn(number) !check(number)

@@ -17,7 +17,7 @@ fn explain_prints_the_rule() {
 fn explain_shows_a_wrong_and_a_right_program_first() {
     let output = program::asterion(&["explain", "EFF-06"]);
     let text = String::from_utf8(output.stdout).unwrap();
-    let start = "EFF-06\n\nThe Type Does Not Say What the Function Does\n```ml\n";
+    let start = "EFF-06\n\nThe Type Does Not Say What the Function Does\nWrong:\n\n```ml\n";
     assert!(text.starts_with(start), "{text}");
     let (example, rule) = text.split_once("\n\nThe rule:\n").unwrap();
     assert!(
