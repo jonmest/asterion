@@ -6,6 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use crate::files::folder;
+
 /// Makes the files of a release in `$1`, for this machine and with the version `$2`.
 const RELEASE: &str = r#"
 set -eu
@@ -169,4 +171,36 @@ fn the_script_installs_into_the_folder_that_it_was_given() {
         .unwrap();
     assert!(output.status.success(), "{output:?}");
     assert_eq!(place.installed(), ["ast", "asterion", "asterion-start"]);
+}
+
+// [ARC-30]
+#[test]
+fn packages_of_npm_run_in_no_job_that_has_the_programs() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = |name: &str| String::from_utf8(folder::read(&root.join(name))).unwrap();
+    let workflow = text(".github/workflows/release.yml");
+    let (_, jobs) = workflow.split_once("\njobs:\n").unwrap();
+    // The name of a job has two spaces in front of it, and what is in it has more.
+    let mut names = Vec::new();
+    let mut runs_npm = Vec::new();
+    for line in jobs.lines().filter(|line| !line.trim().starts_with('#')) {
+        if let Some(name) = line
+            .strip_prefix("  ")
+            .filter(|name| !name.starts_with(' '))
+        {
+            names.push(name.to_owned());
+        }
+        if line.contains("npm") || line.contains("dist-extension\n") || line.contains("setup-node")
+        {
+            runs_npm.push(names.last().unwrap().clone());
+        }
+        if line.contains("programs-*") {
+            assert!(!runs_npm.contains(names.last().unwrap()), "{line}");
+        }
+    }
+    assert_eq!(runs_npm, ["extension:"]);
+    let recipes = text("justfile");
+    let (_, archives) = recipes.split_once("\ndist-archives:\n").unwrap();
+    let (archives, _) = archives.split_once("\n\n").unwrap();
+    assert!(!archives.contains("npm") && !archives.contains("vsce"));
 }

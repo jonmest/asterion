@@ -1,0 +1,8 @@
+{
+  "name": "asterion-pack",
+  "description": "The tool that packs the extension for VS Code, at the versions of the lock file",
+  "private": true,
+  "dependencies": {
+    "@vscode/vsce": "4.1.1"
+  }
+}
