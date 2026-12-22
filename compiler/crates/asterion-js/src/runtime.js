@@ -3877,6 +3877,57 @@ const $ = (() => {
   const sameFile = (left, right) => (left === null ? right === null : right !== null && left.equals(right));
   const sameFiles = (left, right) =>
     Object.keys(left).every((name) => sameFile(left[name], right[name]));
+  // Whether one of the files changed less than a second ago, so that somebody may still write it.
+  const changedLately = (paths) => {
+    const fs = globalThis.process.getBuiltinModule("node:fs");
+    return paths.some((path) => {
+      try {
+        return Math.abs(Date.now() - fs.statSync(path).mtimeMs) < 1000;
+      } catch {
+        return false;
+      }
+    });
+  };
+  // The blocks of a PEM file, or `null` if one has no end, as in a file that is not written whole.
+  const pemBlocks = (content) => {
+    const blocks = [];
+    let open = null;
+    let last = "";
+    for (const line of (content ?? "").toString("latin1").split(/[\r\n]/)) {
+      last = line.trimEnd();
+      const begins = last.startsWith("-----BEGIN ");
+      if (begins || last.startsWith("-----END ")) {
+        const label = last.slice(begins ? 11 : 9);
+        if (!label.endsWith("-----") || begins !== (open === null)) return null;
+        if (begins) {
+          open = { label, text: "" };
+        } else {
+          if (label !== open.label) return null;
+          blocks.push(open);
+          open = null;
+        }
+      } else if (open !== null) {
+        open.text += last;
+      }
+    }
+    const isCut = last !== "" && "-----BEGIN ".startsWith(last);
+    return open === null && !isCut ? blocks : null;
+  };
+  // Whether a PEM file has certificates, and all of them can be read. OpenSSL looks only at the
+  // first one.
+  const hasCertificates = (crypto, content) => {
+    const blocks = (pemBlocks(content) ?? []).filter(({ label }) => label === "CERTIFICATE-----");
+    const isReadable = ({ text }) => {
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return false;
+      const bytes = globalThis.Buffer.from(text, "base64");
+      try {
+        return new crypto.X509Certificate(bytes).raw.length === bytes.length;
+      } catch {
+        return false;
+      }
+    };
+    return blocks.length > 0 && blocks.every(isReadable);
+  };
   // The certificates and the key in the files, or the problem with them.
   const tlsKeys = (keys, files, roots) => {
     const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
@@ -3884,11 +3935,8 @@ const $ = (() => {
       problem: { tag: "NoAnswer", _0: `the ${what} \`${path}\` cannot be read` },
     });
     const { cert, key } = files;
-    try {
-      new crypto.X509Certificate(cert);
-    } catch {
-      return unreadable("certificate", keys.certificate);
-    }
+    if (!hasCertificates(crypto, cert)) return unreadable("certificate", keys.certificate);
+    if (pemBlocks(key) === null) return unreadable("key", keys.key);
     let privateKey;
     try {
       privateKey = crypto.createPrivateKey(key);
@@ -3899,13 +3947,16 @@ const $ = (() => {
       const message = `the key \`${keys.key}\` does not belong to the certificate \`${keys.certificate}\``;
       return { problem: { tag: "NoAnswer", _0: message } };
     }
-    if (roots === undefined) return { cert, key };
-    try {
-      new crypto.X509Certificate(files.ca);
-    } catch {
+    if (roots !== undefined && !hasCertificates(crypto, files.ca)) {
       return unreadable("certificate", roots);
     }
-    return { cert, key, ca: files.ca };
+    const read = roots === undefined ? { cert, key } : { cert, key, ca: files.ca };
+    try {
+      globalThis.process.getBuiltinModule("node:tls").createSecureContext(read);
+    } catch {
+      return unreadable("certificate", keys.certificate);
+    }
+    return read;
   };
 
   // part: certificates needs: core, http, keys
@@ -4231,13 +4282,14 @@ const $ = (() => {
   // they changed, new connections get the new keys. If those cannot be used, the server goes on
   // with the keys that it has, and says so once for each change.
   const keepKeys = (server, { keys, clients }, first) => {
+    const paths = [keys.certificate, keys.key, clients._0].filter((path) => path !== undefined);
     let files = first;
     let looked = Date.now();
     server.lookAgain = () => {
       if (Date.now() - looked < 1000) return;
       looked = Date.now();
       const found = tlsFiles(keys, clients._0);
-      if (sameFiles(found, files)) return;
+      if (sameFiles(found, files) || changedLately(paths)) return;
       files = found;
       const read = tlsKeys(keys, found, clients._0);
       if (read.problem === undefined) server.server.setSecureContext(read);

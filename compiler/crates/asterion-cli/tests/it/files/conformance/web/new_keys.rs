@@ -120,3 +120,112 @@ fn a_server_takes_new_keys_without_a_restart_on_both_targets() {
         assert_eq!(server.problems(), expected, "{target}");
     }
 }
+
+/// A server over TLS with the keys in the folder `KEYS`, which asks its clients for certificates.
+const ASKING: &str = r#"import std/async with Async
+import std/http with HttpError, HttpServer, HttpSetup, Request, Tls, TlsKeys
+
+fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
+  let keys = TlsKeys { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
+  let tls = Tls { keys, clients: Optional("KEYS/roots.pem") }
+  let settings = { http.settings() with tls: Some(tls) }
+  let probe = HttpSetup.listen("127.0.0.1:0", settings)
+  let address = http.address(probe)
+  HttpServer.stop(probe)
+  print_line(address)
+  http.serve_with(address, settings, fn(request: Request) http.response(200, request.url))
+}
+"#;
+
+/// Writes files in place that are not whole, and says which certificate a new connection gets
+/// after each; then a whole one, and says it at once and later.
+const PIECES: &str = r#"
+const fs = require("node:fs");
+const tls = require("node:tls");
+const { X509Certificate } = require("node:crypto");
+const read = (name) => fs.readFileSync(`${process.env.CERTS}/${name}`, "latin1");
+const print = (name) => new X509Certificate(read(name)).fingerprint256;
+const known = { [print("localhost.pem")]: "old", [print("stranger.pem")]: "new" };
+const port = Number(process.env.PORT);
+const wait = (time) => new Promise((done) => setTimeout(done, time));
+const attempt = () =>
+  new Promise((done, failed) => {
+    const options = { port, host: "127.0.0.1", servername: "localhost", rejectUnauthorized: false };
+    const socket = tls.connect(options, () => done(socket));
+    socket.on("error", failed);
+  });
+const certificate = async () => {
+  for (let turn = 0; turn < 100; turn += 1) {
+    try {
+      const socket = await attempt();
+      const { fingerprint256 } = socket.getPeerCertificate();
+      socket.destroy();
+      return known[fingerprint256];
+    } catch {
+      await wait(20);
+    }
+  }
+  return "nothing";
+};
+const [first, second, roots] = ["stranger.pem", "localhost.pem", "clients.pem"].map(read);
+const lines = second.split("\n");
+const without = [...lines.slice(0, 3), ...lines.slice(4)].join("\n");
+const pieces = [
+  ["cert.pem", first + second.slice(0, 300)],
+  ["cert.pem", `${first}-----BEG`],
+  ["cert.pem", first + without],
+  ["cert.pem", second],
+  ["roots.pem", roots + second.slice(0, 300)],
+];
+(async () => {
+  const got = [await certificate()];
+  for (const [name, content] of pieces) {
+    fs.writeFileSync(`KEYS/${name}`, content);
+    await wait(1100);
+    got.push(await certificate());
+  }
+  fs.writeFileSync("KEYS/roots.pem", roots);
+  fs.writeFileSync("KEYS/cert.pem", first);
+  await wait(300);
+  fs.appendFileSync("KEYS/cert.pem", "\n");
+  await wait(800);
+  got.push(await certificate());
+  await wait(1100);
+  got.push(await certificate());
+  console.log(got.join(" "));
+})();
+"#;
+
+/// Runs a server on `target` whose files are written in place.
+fn pieces(target: &str) {
+    let folder = keys(&format!("pieces_{target}"));
+    fs::copy(
+        tls::certificates().join("clients.pem"),
+        folder.join("roots.pem"),
+    )
+    .unwrap();
+    let folder = folder.to_str().unwrap();
+    let server = serving("new_pieces", target, &ASKING.replace("KEYS", folder));
+    let printed = by_node(&PIECES.replace("KEYS", folder), &server.port);
+    assert_eq!(printed, "old old old old old old old new\n", "{target}");
+    let line = |file: &str| {
+        format!(
+            "error: the server goes on with the keys that it has, because the certificate \
+             `{folder}/{file}` cannot be read\n"
+        )
+    };
+    let expected = format!("{}{}", line("cert.pem").repeat(3), line("roots.pem"));
+    assert_eq!(server.problems(), expected, "{target}");
+}
+
+// [PRG-18]
+#[test]
+fn a_server_does_not_take_a_file_that_is_not_whole_on_native() {
+    pieces("native");
+}
+
+// [PRG-18]
+#[test]
+fn a_server_does_not_take_a_file_that_is_not_whole_on_javascript() {
+    pieces("javascript");
+}

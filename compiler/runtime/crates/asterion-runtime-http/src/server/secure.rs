@@ -19,7 +19,7 @@ use super::arrived::{Arrival, Peer};
 use super::keys::{self, KeyFiles};
 use super::{idle, names, servers};
 use crate::problems::HttpProblem;
-use crate::shapes::{Clients, Tls};
+use crate::shapes::{Clients, Tls, TlsKeys};
 
 /// How long a connection may take for its handshake: then it is closed.
 const HANDSHAKE: Duration = Duration::from_secs(10);
@@ -102,10 +102,14 @@ impl Keys {
     }
 
     /// Takes the keys in the files if they changed. If they cannot be used, the server goes on
-    /// with those that it has, and says so once for each change.
+    /// with those that it has, and says so once for each change. A file that changed a moment ago
+    /// may not be written to its end, so it is left for the next time.
     fn look_again(&self) {
         let files = Files::read(&self.tls);
-        if self.kept().files == files {
+        let TlsKeys { certificate, key } = &self.tls.keys;
+        let mut paths = vec![certificate.as_str(), key.as_str()];
+        paths.extend(self.tls.clients.roots());
+        if self.kept().files == files || keys::changed_lately(paths, LOOKING_AGAIN) {
             return;
         }
         let made = acceptor(&self.tls, &files);

@@ -2,17 +2,62 @@
 //! (PRG-16, PRG-18), and what is wrong with files that cannot be used.
 
 use std::fs;
+use std::time::{Duration, SystemTime};
 
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::{Error, InconsistentKeys, RootCertStore};
 
+use super::names;
 use crate::problems::HttpProblem;
 use crate::shapes::TlsKeys;
 
 /// A file that cannot be read, or has not in it what it should have.
 fn unreadable(what: &str, path: &str) -> HttpProblem {
     HttpProblem::NoAnswer(format!("the {what} `{path}` cannot be read"))
+}
+
+/// What the first and the last line of a block in a PEM file begin with, and what both end with.
+const BEGIN: &[u8] = b"-----BEGIN ";
+const END: &[u8] = b"-----END ";
+const DASHES: &[u8] = b"-----";
+
+/// Whether every block of a PEM file has an end, unlike in a file that is not written whole. The
+/// reader of `rustls-pki-types` leaves out a last line that is a part of the first one of a block.
+fn is_whole(content: &[u8]) -> bool {
+    let mut open = None;
+    let mut last: &[u8] = &[];
+    let lines = content.split(|byte| matches!(byte, b'\n' | b'\r'));
+    for line in lines {
+        last = line.trim_ascii_end();
+        if let Some(rest) = last.strip_prefix(BEGIN) {
+            let label = rest.strip_suffix(DASHES);
+            if label.is_none() || open.is_some() {
+                return false;
+            }
+            open = label;
+        } else if let Some(rest) = last.strip_prefix(END) {
+            if open.is_none() || rest.strip_suffix(DASHES) != open {
+                return false;
+            }
+            open = None;
+        }
+    }
+    open.is_none() && (last.is_empty() || !BEGIN.starts_with(last))
+}
+
+/// Whether one of the files changed less than `limit` ago, so that somebody may still write it.
+pub(super) fn changed_lately<'path>(
+    paths: impl IntoIterator<Item = &'path str>,
+    limit: Duration,
+) -> bool {
+    paths.into_iter().any(|path| {
+        let changed = fs::metadata(path).and_then(|found| found.modified());
+        changed.is_ok_and(|changed| {
+            let age = SystemTime::now().duration_since(changed);
+            age.unwrap_or_else(|error| error.duration()) < limit
+        })
+    })
 }
 
 /// The certificates in the content of a file, at least one.
@@ -22,8 +67,9 @@ fn certificates(
 ) -> Result<Vec<CertificateDer<'static>>, HttpProblem> {
     let content = content.ok_or_else(|| unreadable("certificate", path))?;
     let found: Result<Vec<_>, _> = CertificateDer::pem_slice_iter(content).collect();
+    let are_whole = |found: &[CertificateDer<'_>]| found.iter().all(|der| names::is_one_value(der));
     match found {
-        Ok(found) if !found.is_empty() => Ok(found),
+        Ok(found) if !found.is_empty() && is_whole(content) && are_whole(&found) => Ok(found),
         Ok(_) | Err(_) => Err(unreadable("certificate", path)),
     }
 }
@@ -63,7 +109,8 @@ impl KeyFiles {
     pub(crate) fn pair(&self, keys: &TlsKeys) -> Result<Pair, HttpProblem> {
         let chain = certificates(&keys.certificate, self.certificate.as_deref())?;
         let unreadable = || unreadable("key", &keys.key);
-        let content = self.key.as_deref().ok_or_else(unreadable)?;
+        let content = self.key.as_deref().filter(|content| is_whole(content));
+        let content = content.ok_or_else(unreadable)?;
         let private = PrivateKeyDer::from_pem_slice(content).map_err(|_| unreadable())?;
         Ok(Pair { chain, private })
     }

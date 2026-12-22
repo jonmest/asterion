@@ -35,6 +35,12 @@ fn next<'der>(rest: &mut &'der [u8]) -> Option<Value<'der>> {
     Some(Value { tag, content })
 }
 
+/// Whether `der` is one value from its beginning to its end.
+pub(super) fn is_one_value(der: &[u8]) -> bool {
+    let mut rest = der;
+    next(&mut rest).is_some() && rest.is_empty()
+}
+
 /// The content of the next value, which is a sequence.
 fn sequence<'der>(rest: &mut &'der [u8]) -> Option<&'der [u8]> {
     next(rest)
