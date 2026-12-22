@@ -202,6 +202,11 @@ fn only_a_program_with_tls_gets_root_certificates() {
         "{printed}"
     );
     assert_eq!(read(&folder).2[place].content, CERTIFICATE.as_bytes());
+    // A key beside a certificate is no business of whoever gets the image.
+    let key = "-----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n";
+    folder::write(&roots, &format!("{key}{CERTIFICATE}{key}"));
+    built(&folder, &HERE, Some(&roots));
+    assert_eq!(read(&folder).2[place].content, CERTIFICATE.as_bytes());
     folder::write(&roots, "nothing");
     let (is_built, printed) = build(&folder, &HERE, Some(&roots));
     assert!(

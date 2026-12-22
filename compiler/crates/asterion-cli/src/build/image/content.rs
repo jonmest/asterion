@@ -112,13 +112,12 @@ pub(super) struct Certificates {
 pub(super) fn certificates() -> Result<Certificates, ContentError> {
     let read = |from: PathBuf| {
         let content = disk::read(&from).ok()?;
-        let text = String::from_utf8_lossy(&content);
-        let is_list = text.contains("-----BEGIN CERTIFICATE-----");
-        is_list.then(|| Certificates {
+        let content = only_certificates(&String::from_utf8_lossy(&content));
+        (!content.is_empty()).then(|| Certificates {
             from,
             item: Item {
                 path: CERTIFICATES.to_owned(),
-                kind: Kind::File(content),
+                kind: Kind::File(content.into_bytes()),
             },
         })
     };
@@ -128,6 +127,23 @@ pub(super) fn certificates() -> Result<Certificates, ContentError> {
     }
     let mut usual = USUAL.into_iter().map(PathBuf::from);
     usual.find_map(read).ok_or(ContentError::NoCertificates)
+}
+
+/// The certificates in `text`, without what else is in it. A private key is often in the same file,
+/// and everybody who has an image can read it.
+fn only_certificates(text: &str) -> String {
+    const START: &str = "-----BEGIN CERTIFICATE-----";
+    const END: &str = "-----END CERTIFICATE-----";
+    let mut found = String::new();
+    for part in text.split(START).skip(1) {
+        if let Some((inside, _)) = part.split_once(END) {
+            found.push_str(START);
+            found.push_str(inside);
+            found.push_str(END);
+            found.push('\n');
+        }
+    }
+    found
 }
 
 /// The state of the repository around a package.
