@@ -270,6 +270,9 @@ macro_rules! with_runtime_functions {
             fn ast_digest_sha256(bytes) -> Word = DigestSha256;
             /// The 32 bytes that HMAC-SHA-256 makes of an array of `u8` with another one (PRG-32).
             fn ast_digest_hmac_sha256(key, bytes) -> Word = DigestHmacSha256;
+            /// Whether the two keys of passwords, as arrays of bytes, are the same, compared in
+            /// constant time (PRG-30).
+            fn ast_password_same(made, key) -> Word = PasswordSame;
 
             // The request that a task of a web server answers, and what a reader of a stream gives
             // back (PRG-19, PRG-24).

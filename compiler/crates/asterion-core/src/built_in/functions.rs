@@ -20,6 +20,8 @@ pub enum BuiltIn {
     DigestSha256,
     /// The 32 bytes that HMAC-SHA-256 makes of an array of bytes with a key (PRG-32).
     DigestHmacSha256,
+    /// Whether two keys of passwords are the same, compared in constant time (PRG-30).
+    PasswordSame,
     /// The Unicode scalar value of a character, as a `u32` (TYP-57).
     CharCode,
     /// The character with a Unicode scalar value, if the number is one (TYP-57).
@@ -179,6 +181,7 @@ impl BuiltIn {
             Self::PasswordKey,
             Self::DigestSha256,
             Self::DigestHmacSha256,
+            Self::PasswordSame,
             Self::CharCode,
             Self::CharFromCode,
             Self::ByteLength,
@@ -229,6 +232,7 @@ impl BuiltIn {
             Self::PasswordKey => "password_key".to_owned(),
             Self::DigestSha256 => "digest_sha256".to_owned(),
             Self::DigestHmacSha256 => "digest_hmac_sha256".to_owned(),
+            Self::PasswordSame => "password_same".to_owned(),
             Self::CharCode => "char_code".to_owned(),
             Self::CharFromCode => "char_from_code".to_owned(),
             Self::ByteLength => "byte_length".to_owned(),

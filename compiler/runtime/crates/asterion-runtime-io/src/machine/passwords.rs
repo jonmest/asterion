@@ -4,6 +4,7 @@ use std::num::NonZeroU32;
 
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{bytes, text};
+use ring::constant_time;
 use ring::pbkdf2;
 
 /// How many rounds make a key, so that trying many passwords is slow.
@@ -28,4 +29,31 @@ pub fn key(password: u64, salt: u64) -> u64 {
         &mut key,
     );
     bytes::array(&key)
+}
+
+/// Whether the two keys are the same, compared in constant time.
+#[must_use]
+pub fn same(made: u64, key: u64) -> bool {
+    let made = bytes::to_vec(made);
+    let key = bytes::to_vec(key);
+    constant_time::verify_slices_are_equal(&made, &key).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_runtime_values::bytes;
+
+    use super::same;
+
+    // [PRG-30]
+    #[test]
+    fn keys_are_the_same_only_when_all_their_bytes_are() {
+        let left = bytes::array(&[1, 2, 3, 4]);
+        let right = bytes::array(&[1, 2, 3, 4]);
+        let other = bytes::array(&[1, 2, 3, 5]);
+        let shorter = bytes::array(&[1, 2, 3]);
+        assert!(same(left, right));
+        assert!(!same(left, other));
+        assert!(!same(left, shorter));
+    }
 }

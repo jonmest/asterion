@@ -51,6 +51,10 @@ pub(crate) extern "C" fn ast_digest_hmac_sha256(key: u64, bytes: u64) -> u64 {
     digests::hmac_sha256(key, bytes)
 }
 
+pub(crate) extern "C" fn ast_password_same(made: u64, key: u64) -> u64 {
+    u64::from(passwords::same(made, key))
+}
+
 pub(crate) extern "C" fn ast_files_open(path: u64, mode: u64) -> Pair {
     io::file_open(path, mode)
 }

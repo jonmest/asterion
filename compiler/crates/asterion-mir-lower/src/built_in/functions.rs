@@ -42,6 +42,11 @@ impl Lowering<'_, '_> {
             (BuiltIn::DigestHmacSha256, _) => {
                 self.bytes_of(RuntimeFunction::DigestHmacSha256, &values)
             }
+            (BuiltIn::PasswordSame, [made, key]) => {
+                let locals = vec![made.local, key.local];
+                let same = Value::Runtime(RuntimeFunction::PasswordSame, locals);
+                self.assign("same", Ty::Bool, same)
+            }
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)

@@ -1352,8 +1352,18 @@ const $ = (() => {
     return Array.from(crypto.pbkdf2Sync(password, Uint8Array.from(salt), 210_000, 64, "sha512"));
   };
 
+  const passwordSame = (made, key) => {
+    const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
+    if (crypto === undefined) panic("a password cannot be hashed in a browser");
+    const left = Uint8Array.from(made);
+    const right = Uint8Array.from(key);
+    if (left.length !== right.length) return false;
+    return crypto.timingSafeEqual(left, right);
+  };
+
   Object.assign(exported, {
     password_key: passwordKey,
+    password_same: passwordSame,
   });
 
   // part: digests needs: core
