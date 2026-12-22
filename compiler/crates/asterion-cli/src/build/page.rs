@@ -45,6 +45,14 @@ pub(crate) fn index(name: Option<&str>) -> String {
     INDEX.replace("TITLE", name.unwrap_or("page"))
 }
 
+/// A page to start from for an app, whose service sends the files of the page with their paths from
+/// its folder (PKG-30).
+pub(crate) fn index_of_app() -> String {
+    INDEX
+        .replace("TITLE", "The title")
+        .replace("\"main.js\"", "\"/dist/main.js\"")
+}
+
 /// `html` with the script of `asterion dev` before its `</body>`, or at its end.
 pub(crate) fn with_script(html: &str) -> String {
     let lower = html.to_ascii_lowercase();

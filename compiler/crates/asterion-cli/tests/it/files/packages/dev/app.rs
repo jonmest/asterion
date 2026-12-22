@@ -329,4 +329,5 @@ fn an_app_that_is_not_whole_is_refused() {
         !is_good && index.contains("needs a file `index.html`"),
         "{index}"
     );
+    assert!(index.contains("src=\"/dist/main.js\"></script>"), "{index}");
 }
