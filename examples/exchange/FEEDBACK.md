@@ -252,6 +252,8 @@ the retry task.
 
 ## 8. Fieldless enum JSON is an object with `type`
 
+*Since then, a type whose variants all hold nothing is written as its name, as in `"side":"Buy"`.*
+
 `Side.Buy` encodes as `{"type":"Buy"}`, and `OrderKind.Resting` as
 `{"type":"Resting"}`, because `deriving Codec` writes every variant the same way. Our first JSON
 test expected `"side":"Buy"` and failed. `curl` calls must be written as

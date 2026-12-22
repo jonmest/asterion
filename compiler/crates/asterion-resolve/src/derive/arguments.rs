@@ -8,7 +8,7 @@ use crate::code::pattern_tree::{Pattern, Sign};
 use crate::code::tree::{
     Argument, ClosureParameter, Expr, ExprId, FieldValue, Literal, LocalId, Statement,
 };
-use crate::derive::code::{Definition, Parts, Writer};
+use crate::derive::code::{Definition, Parts, RecordField, Writer};
 use crate::derive::signature::{self, ARGS};
 use crate::modules::names::{Constructor, Names};
 
@@ -106,15 +106,20 @@ impl Writer<'_> {
         let value = match definition {
             Definition::Record(fields) => {
                 let mut parts = Vec::new();
-                for (name, node) in fields {
-                    let comment = comments.parts.get(name).map_or("", String::as_str);
-                    let text = self.symbols.text(*name);
+                for RecordField {
+                    name,
+                    outside,
+                    node,
+                } in fields.iter().copied()
+                {
+                    let comment = comments.parts.get(&name).map_or("", String::as_str);
+                    let text = self.symbols.text(outside);
                     let local = self.local(self.symbols.intern(&format!("part_{text}")));
                     let part = Described {
-                        name: *name,
+                        name,
                         text,
                         local,
-                        node: *node,
+                        node,
                     };
                     statements.push(self.part(&part, comment, args));
                     parts.push(part);
@@ -133,7 +138,7 @@ impl Writer<'_> {
                 for variant in all {
                     let parts = self.parts_of(variant, comments, args, &mut statements);
                     variants.push(self.described_variant(variant, &parts, comments, args));
-                    let literal = Literal::String(variant.variant);
+                    let literal = Literal::String(variant.outside);
                     let pattern = self.pattern(Pattern::Literal(Sign::Plus, literal));
                     arms.push((pattern, self.made_variant(variant, &parts, given, args)));
                 }
@@ -182,14 +187,15 @@ impl Writer<'_> {
         for (position, node) in variant.nodes.iter().enumerate() {
             let label = variant.labels.as_ref();
             let label = label.and_then(|labels| labels.get(position)).copied();
-            let comment = label.and_then(|label| comments.inside.get(&(variant.variant, label)));
+            let comment =
+                label.and_then(|label| comments.inside.get(&(variant.variant, label.name)));
             let comment = comment.map_or("", String::as_str);
-            let text = label.map_or_else(String::new, |label| self.symbols.text(label));
+            let text = label.map_or_else(String::new, |label| self.symbols.text(label.outside));
             let of = self.symbols.text(variant.variant);
             let local = format!("part_{of}_{position}");
             let local = self.local(self.symbols.intern(&local));
             let part = Described {
-                name: label.unwrap_or(variant.variant),
+                name: label.map_or(variant.variant, |label| label.name),
                 text,
                 local,
                 node: *node,
@@ -208,7 +214,7 @@ impl Writer<'_> {
         comments: &Comments,
         args: &Args,
     ) -> ExprId {
-        let name = self.string(&self.symbols.text(variant.variant));
+        let name = self.string(&self.symbols.text(variant.outside));
         let comment = comments.parts.get(&variant.variant);
         let comment = self.string(comment.map_or("", String::as_str));
         let parts = self.descriptions(parts, args);

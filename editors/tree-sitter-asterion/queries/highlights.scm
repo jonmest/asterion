@@ -14,6 +14,7 @@
 ; Words that are names everywhere but in these positions (GRM-06)
 (import_declaration ["import" "as"] @keyword)
 (type_declaration ["type" "opaque"] @keyword)
+(outside_name "as" @keyword)
 (associated_type_declaration "type" @keyword)
 (associated_type_binding "type" @keyword)
 (trait_declaration "trait" @keyword)

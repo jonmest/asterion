@@ -34,10 +34,10 @@ impl Writer<'_> {
     fn text(&mut self, definition: &Definition, of: LocalId) -> ExprId {
         match definition {
             Definition::Record(fields) => {
-                let fields = fields.iter().map(|(name, node)| Part {
-                    name: Some(self.symbols.text(*name)),
-                    value: self.field(of, *name, *node),
-                    node: *node,
+                let fields = fields.iter().map(|field| Part {
+                    name: Some(self.symbols.text(field.name)),
+                    value: self.field(of, field.name, field.node),
+                    node: field.node,
                 });
                 let fields: Vec<_> = fields.collect();
                 let name = self.symbols.text(self.ty.name);
@@ -61,7 +61,7 @@ impl Writer<'_> {
             let labels = parts.labels.as_ref();
             let name = labels.and_then(|labels| labels.get(position));
             all.push(Part {
-                name: name.map(|name| self.symbols.text(*name)),
+                name: name.map(|label| self.symbols.text(label.name)),
                 value: *value,
                 node: *node,
             });

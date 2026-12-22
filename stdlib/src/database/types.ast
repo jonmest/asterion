@@ -59,7 +59,9 @@ pub type Value =
 pub type Cell = { value: Value, kind: String } deriving (Eq, Debug)
 
 /// Types whose values can be read from a column. A failure says why, such as
-/// `` `i32` cannot be read from `text` ``.
+/// `` `i32` cannot be read from `text` ``. `deriving (FromColumn)` writes it for a sum type whose
+/// variants all hold nothing, which is text with the name of the variant or an enum of Postgres, and
+/// `deriving (FromColumn(check))` for an opaque type around another.
 pub trait FromColumn {
   /// Reads a value of this type.
   fn from_column(cell: Cell) -> Self does Fail[String]
@@ -86,6 +88,11 @@ pub(pkg) fn checked[A, T, X: Display](
     Ok(checked) => checked
     Err(problem) => Fail.raise("${problem}")
   }
+}
+
+/// Fails because a sum type has no variant with this name, for `deriving (FromColumn)`.
+pub(pkg) fn unknown_variant[T](name: String) -> T does Fail[String] {
+  Fail.raise("there is no variant `${name}`")
 }
 
 /// Whether a cell is one of SQLite, whose five types stand for those of a program.

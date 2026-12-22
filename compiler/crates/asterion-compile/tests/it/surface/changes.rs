@@ -60,6 +60,14 @@ fn removing_or_changing_a_public_declaration_needs_the_first_number() {
             ("pub let limit: i32 = 1", "pub let limit = 1u8"),
             ("pub type A = { a: i32 }", "pub type A = { a: i64 }"),
             ("pub type A = | B | C", "pub type A = | B"),
+            (
+                "pub type A = { a: i32 } deriving (Codec)",
+                "pub type A = { a as \"b\": i32 } deriving (Codec)",
+            ),
+            (
+                "pub type A = B | C deriving (Codec)",
+                "pub type A as \"snake_case\" = B | C deriving (Codec)",
+            ),
             ("pub type A = | B(i32)", "pub type A = | B(i32, i32)"),
             (
                 "pub type A = { a: i32 } deriving (Eq)",

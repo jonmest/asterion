@@ -42,6 +42,23 @@ test "what does not fit is told with its column" {
   assert(read("tea,a,1,${rest}7") == "line 2, column `id`: ${uuid_problem("7")}")
 }
 
+type Size = Small | Large deriving (Debug, FromField)
+
+type Order = { item: String, size: Size, gift: Option[Size] } deriving (Debug, FromCsv)
+
+test "a type whose variants all hold nothing is the name of a variant" {
+  let read = fn(text: String) {
+    let orders: Result[Array[Order], CsvError] =
+      try csv.parse_records("item,size,gift\n${text}\n", csv.options())
+    match orders {
+      Ok(orders) => orders[0].debug()
+      Err(error) => "${error}"
+    }
+  }
+  assert(read("tea,Large,") == "Order { item: \"tea\", size: Large, gift: None }")
+  assert(read("tea,Large,Smal") == "line 2, column `gift`: there is no variant `Smal`")
+}
+
 fn uuid_problem(text: String) -> String {
   match try Uuid.parse(text) {
     Ok(_) => ""

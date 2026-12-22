@@ -327,3 +327,53 @@ test "a UUID is read from its text and shown in small letters" {
     assert((try uuid.parse(wrong)).is_err())
   }
 }
+
+type Status = Open | InProgress | Closed deriving (Eq, Debug, ToPart, FromColumn)
+
+/// A status that was decided, as an opaque type with values of its own.
+opaque type Decided = Open | Closed deriving (Eq, Debug, ToPart, FromColumn(decided))
+
+fn decided(value: Decided) -> Decided does Fail[String] {
+  if value == Open { Fail.raise("nobody decided this") }
+  value
+}
+
+type Ticket = {
+  status: Status,
+  before: Option[Status],
+  all: Array[Status],
+} deriving (Eq, Debug, FromRow)
+
+test "a type whose variants all hold nothing is text or an enum" {
+  assert(
+    sql"update tickets set status = ${Status.InProgress} where status in ${[Status.Open, Closed]}"
+      .values()
+      == [Text("InProgress"), Items([Text("Open"), Text("Closed")])],
+  )
+
+  let read_ticket = fn(status: Value) {
+    let columns = [
+      column("status", "text"),
+      column("before", "ticket"),
+      column("all", "text[]"),
+    ]
+    let row = [status, Null, Items([Text("Open"), Text("InProgress")])]
+    let ticket: Result[Ticket, DatabaseError] =
+      try database.answered(fn(_) database.rows(columns, [row])) { database.one(sql"") }
+    ticket
+  }
+
+  let ticket = Ticket { status: Closed, before: None, all: [Open, InProgress] }
+  assert(read_ticket(Text("Closed")) == Ok(ticket))
+
+  assert(
+    read_ticket(Text("closed"))
+      == Err(BadColumn { column: "status", problem: "there is no variant `closed`" }),
+  )
+
+  let open: Result[Decided, String] = read(Text("Open"), "text")
+  assert(open == Err("nobody decided this"))
+
+  let closed: Result[Decided, String] = read(Text("Closed"), "text")
+  assert(closed == Ok(Closed))
+}

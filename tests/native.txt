@@ -220,6 +220,7 @@ programs/PRG_16_whole_answers_have_a_limit.ast
 programs/PRG_18_json_and_redirect.ast
 programs/PRG_20_a_page_and_its_service.ast
 programs/PRG_20_an_api_as_an_effect.ast
+programs/PRG_20_choices_and_maps_in_calls.ast
 programs/PRG_20_derived_and_written_calls_are_the_same.ast
 programs/PRG_20_derived_calls.ast
 programs/PRG_20_one_phrase_for_each_side.ast
@@ -392,5 +393,7 @@ programs/PRG_91_forms_and_keys.ast
 programs/PRG_92_address_and_storage.ast
 programs/PRG_93_finding_and_waiting.ast
 types/TYP_23_order_of_booleans.ast
+types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast
 types/TYP_56_unknown_json.ast
+types/TYP_67_names_for_the_outside.ast
