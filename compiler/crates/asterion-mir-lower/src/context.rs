@@ -1,8 +1,8 @@
 //! What the lowering of every function can look up in the whole program, and what it adds to it.
 
 use asterion_core::{
-    Definition, EffectDeclaration, Expr, FunctionType, Implementation, Listed, Place, Trait, Ty,
-    TypeDeclaration,
+    BuiltIn, Definition, EffectDeclaration, Expr, FunctionType, Implementation, Listed, Place,
+    Trait, Ty, TypeDeclaration,
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
@@ -13,6 +13,7 @@ use crate::effects::Texts;
 use crate::evidence::found::declared;
 use crate::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
+use asterion_mir::ends::Panics;
 use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticId};
 
 /// The whole program while it is lowered.
@@ -64,6 +65,8 @@ pub(crate) struct Context<'core> {
     pub(crate) sites: Sites,
     /// Whether the program can make a profile, which names the types of new objects.
     pub(crate) is_profiled: bool,
+    /// What a panic can end.
+    panics: Panics,
     /// What a debugger shows, in a program that is built for one.
     pub(crate) naming: Option<Naming>,
 }
@@ -95,6 +98,7 @@ impl<'core> Context<'core> {
             iterations: control::find_iterations(core, standard),
             sites: Sites::default(),
             is_profiled: is_profiled(core, standard),
+            panics: panics(core),
             naming: None,
         };
         for function in &core.functions {
@@ -108,6 +112,12 @@ impl<'core> Context<'core> {
             context.globals.insert(*value, global);
         }
         Ok(context)
+    }
+
+    /// Whether it is a program that answers requests: then a panic in one leaves it, and runs the
+    /// deferred code on the way (PRG-100).
+    pub(crate) fn answers_requests(&self) -> bool {
+        self.panics == Panics::EndRequest
     }
 
     fn index_declarations(&mut self) {
@@ -317,6 +327,26 @@ fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
                 && effects.row.parts().any(is_inspect)
         })
     })
+}
+
+/// What a panic can end besides the program, as far as the lowering cares: the request of a web
+/// server, if the program answers some. A test is left as every test is.
+fn panics(core: &CoreProgram) -> Panics {
+    let calls = |expression: &Expr| {
+        let function = BuiltIn::HttpCallHandler;
+        matches!(expression, Expr::BuiltIn { function: called, .. } if *called == function)
+    };
+    let mut bodies = core.functions.iter().map(|function| &function.body);
+    let answers = bodies.any(|body| {
+        body.expressions
+            .iter()
+            .any(|(_, expression)| calls(expression))
+    });
+    if answers && core.tests.is_empty() {
+        Panics::EndRequest
+    } else {
+        Panics::EndProgram
+    }
 }
 
 /// The places of the code. Each is there once.

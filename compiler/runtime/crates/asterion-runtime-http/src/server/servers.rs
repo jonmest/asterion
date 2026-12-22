@@ -214,7 +214,9 @@ where
 /// `HttpServer.next(server)`: waits for the next request.
 #[must_use]
 pub fn next(server: u64) -> Pair {
-    let found = server_of(server);
+    let Some(found) = server_of(server) else {
+        return failure::raised(STOPPED);
+    };
     // Under load a request has often arrived already, and then nothing waits.
     let arrived = found
         .queue
@@ -232,7 +234,7 @@ pub fn next(server: u64) -> Pair {
     });
     results::answer(waited, |arrived| match arrived {
         Some(arrived) => results::ok_object(asked(arrived)),
-        None => HttpProblem::NoAnswer("the server was stopped".to_owned()).failure(&address),
+        None => HttpProblem::NoAnswer(STOPPED.to_owned()).failure(&address),
     })
 }
 
@@ -248,14 +250,14 @@ fn asked(arrived: Arrived) -> u64 {
     asked
 }
 
-/// The server of a `Server`. Panics for one that was stopped.
-fn server_of(server: u64) -> Arc<Server> {
+/// The message of the panic for the use of a server that was stopped.
+const STOPPED: &str = "the server was stopped";
+
+/// The server of a `Server`, or `None` for one that was stopped.
+fn server_of(server: u64) -> Option<Arc<Server>> {
     let number = objects::field(server, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    let found = open.get(&number).map(Arc::clone);
-    // Other tasks stop their servers after a panic (EFF-35).
-    drop(open);
-    found.unwrap_or_else(|| failure::panic("the server was stopped"))
+    open.get(&number).map(Arc::clone)
 }
 
 /// Stops the server `number` if it listens, when the last reference to its `Server` went.
@@ -271,14 +273,15 @@ pub(crate) fn unused(number: u64) {
 
 /// `HttpServer.stop(server)`: stops listening and ends its connections. Stopping a server that
 /// was stopped is a panic.
-pub fn stop(server: u64) {
+#[must_use]
+pub fn stop(server: u64) -> Pair {
     let number = objects::field(server, 0);
     let removed = OPEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number);
     let Some(found) = removed else {
-        failure::panic("the server was stopped")
+        return failure::raised(STOPPED);
     };
     found.stopped.stop();
     // The address is free again when `stop` gives back, as on JavaScript: the task that owns the
@@ -291,4 +294,5 @@ pub fn stop(server: u64) {
     if let Some(taking) = taking {
         drop(reactor::wait(Work::Request, taking));
     }
+    results::unit()
 }

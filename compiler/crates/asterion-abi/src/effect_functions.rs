@@ -24,7 +24,7 @@ macro_rules! with_effect_functions {
             /// `Files.keep(file)`.
             fn ast_files_keep(file) -> Pair = FilesKeep;
             /// `Files.close(file)`.
-            fn ast_files_close(file) -> Nothing = FilesClose;
+            fn ast_files_close(file) -> Pair = FilesClose;
             /// `Files.info(path)`.
             fn ast_files_info(path) -> Pair = FilesInfo;
             /// `Files.list(path)`.
@@ -56,7 +56,7 @@ macro_rules! with_effect_functions {
             /// `Processes.write(process, bytes)`.
             fn ast_processes_write(process, bytes) -> Pair = ProcessesWrite;
             /// `Processes.end_input(process)`.
-            fn ast_processes_end_input(process) -> Nothing = ProcessesEndInput;
+            fn ast_processes_end_input(process) -> Pair = ProcessesEndInput;
             /// `Processes.wait(process)`.
             fn ast_processes_wait(process) -> Pair = ProcessesWait;
             /// `Processes.stop(process)`.
@@ -74,9 +74,9 @@ macro_rules! with_effect_functions {
             /// `Net.write(connection, bytes)`.
             fn ast_net_write(connection, bytes) -> Pair = NetWrite;
             /// `Net.close(connection)`.
-            fn ast_net_close(connection) -> Nothing = NetClose;
+            fn ast_net_close(connection) -> Pair = NetClose;
             /// `Net.stop(listener)`.
-            fn ast_net_stop(listener) -> Nothing = NetStop;
+            fn ast_net_stop(listener) -> Pair = NetStop;
             // The web (PRG-18, PRG-19): servers, answers and bodies in parts, and the client.
             /// `HttpServer.listen(address)`.
             fn ast_http_listen(address) -> Pair = HttpListen;
@@ -85,7 +85,7 @@ macro_rules! with_effect_functions {
             /// `HttpServer.answer(asked, response)`.
             fn ast_http_answer(asked, response) -> Pair = HttpAnswer;
             /// `HttpServer.stop(server)`.
-            fn ast_http_stop(server) -> Nothing = HttpStop;
+            fn ast_http_stop(server) -> Pair = HttpStop;
             /// `HttpParts.answer(asked, status, headers)`.
             fn ast_http_parts_answer(asked, status, headers) -> Pair = HttpPartsAnswer;
             /// `HttpParts.send(request)`.
@@ -97,14 +97,14 @@ macro_rules! with_effect_functions {
             /// `HttpParts.reply(writer)`.
             fn ast_http_parts_reply(writer) -> Pair = HttpPartsReply;
             /// `HttpParts.stop(writer)`.
-            fn ast_http_parts_stop(writer) -> Nothing = HttpPartsStop;
+            fn ast_http_parts_stop(writer) -> Pair = HttpPartsStop;
             /// `Http.open(request)`.
             fn ast_http_open(request) -> Pair = HttpOpen;
             /// `Http.read(stream, count)`, `HttpParts.read(stream, count)`, or
             /// `HttpServer.read(asked, count)`: a stream and an `Asked` both start with their number.
             fn ast_http_read(stream, count) -> Pair = HttpRead;
             /// `Http.close(stream)`.
-            fn ast_http_close(stream) -> Nothing = HttpClose;
+            fn ast_http_close(stream) -> Pair = HttpClose;
             /// `HttpsClient.open(request, keys)`.
             fn ast_https_open(request, keys) -> Pair = HttpsOpen;
             /// `HttpSetup.listen(address, settings)`.
@@ -121,9 +121,9 @@ macro_rules! with_effect_functions {
             /// `commit(transaction)` of both.
             fn ast_database_commit(transaction) -> Pair = DatabaseCommit;
             /// `finish(transaction)` of both.
-            fn ast_database_finish(transaction) -> Nothing = DatabaseFinish;
+            fn ast_database_finish(transaction) -> Pair = DatabaseFinish;
             /// `close(pool)` of both.
-            fn ast_database_close(pool) -> Nothing = DatabaseClose;
+            fn ast_database_close(pool) -> Pair = DatabaseClose;
             /// A new database of `SQLite` in memory, without an operation of the program.
             fn ast_sqlite_memory() -> Word = SqliteMemory;
             // Calls of gRPC (PRG-75).
@@ -163,11 +163,11 @@ macro_rules! with_effect_functions {
             /// `Kafka.next(member)`.
             fn ast_kafka_next(member) -> Pair = KafkaNext;
             /// `Kafka.done(member, place)`.
-            fn ast_kafka_done(member, place) -> Nothing = KafkaDone;
+            fn ast_kafka_done(member, place) -> Pair = KafkaDone;
             /// `Kafka.leave(member)`.
             fn ast_kafka_leave(member) -> Pair = KafkaLeave;
             /// `Kafka.close(client)`.
-            fn ast_kafka_close(client) -> Nothing = KafkaClose;
+            fn ast_kafka_close(client) -> Pair = KafkaClose;
         }
     };
 }

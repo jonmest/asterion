@@ -101,14 +101,13 @@ pub(crate) fn forget(number: u64) {
     drop(forgotten);
 }
 
-/// Takes the request of an `Asked` out of those that wait. Panics for one that was answered.
-fn take(asked: u64) -> Waiting {
+/// The message of the panic for a second answer to a request.
+const ANSWERED: &str = "the request was already answered";
+
+/// Takes the request of an `Asked` out of those that wait, if it was not answered.
+fn take(asked: u64) -> Option<Waiting> {
     let number = objects::field(asked, 0);
-    let taken = part(number).remove(&number);
-    match taken {
-        Some(waiting) => waiting,
-        None => failure::panic("the request was already answered"),
-    }
+    part(number).remove(&number)
 }
 
 /// A response of hyper, if its status and headers can be sent.
@@ -148,7 +147,9 @@ fn unsendable(from: &str) -> Pair {
 /// failure.
 #[must_use]
 pub fn answer(asked: u64, response: u64) -> Pair {
-    let waiting = take(asked);
+    let Some(waiting) = take(asked) else {
+        return failure::raised(ANSWERED);
+    };
     let Some(made) = whole_response(response) else {
         return unsendable(&waiting.peer.from);
     };
@@ -164,7 +165,9 @@ pub fn answer(asked: u64, response: u64) -> Pair {
 /// the connection itself.
 #[must_use]
 pub fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
-    let mut waiting = take(asked);
+    let Some(mut waiting) = take(asked) else {
+        return failure::raised(ANSWERED);
+    };
     if status == GOES_ON {
         let number = objects::field(asked, 0);
         return match waiting.upgrade.take() {

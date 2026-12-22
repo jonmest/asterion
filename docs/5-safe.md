@@ -4,7 +4,7 @@ This page is the companion of [`4-library.md`](4-library.md), which lists every 
 
 ## Panic is a bug
 
-A **panic** means that the program has a bug. It ends the whole program with exit code 101 and cannot be caught (`[MODE-26]`). Only a test can expect one, with `assert_panics` of `std/testing` (`[MOD-30]`); the compiler refuses `assert_panics` in a program. The code that panicked runs none of its pending `defer` expressions; other tasks run theirs before the program ends, for at most 5 seconds (`[EFF-35]`).
+A **panic** means that the program has a bug. It ends the whole program with exit code 101 and cannot be caught (`[MODE-26]`). In the function of a route of `http.serve`, it ends only that request, with status 500 (`[PRG-100]`). Only a test can expect one, with `assert_panics` of `std/testing` (`[MOD-30]`); the compiler refuses `assert_panics` in a program. When the program ends, the code that panicked runs none of its pending `defer` expressions; other tasks run theirs before, for at most 5 seconds (`[EFF-35]`). A request runs all of its own.
 
 A failure is different: `Fail` is in the type of a function, `try` catches it as a `Result`, and a handler can resume after it. When a value comes from outside, such as a command-line argument, a file, a request, or a text that a person typed, check it before use. A value that is zero, too large, or outside an array must become `None` or `Err`, not a panic. The `checked_*` functions, `get`, and the functions that return an `Option` do that.
 
@@ -133,7 +133,7 @@ For a remainder, the note of `[TYP-64]` names `checked_rem` instead. The warning
 
 ## A value from outside
 
-A third warning, `[TYP-65]`, is about values that come from outside the program: a request, a command-line argument, an environment variable, a file, the network, the standard input, or the answer of another server. When such a value goes into a divisor, a position in an array, or an argument of a function in the table above, and the code did not compare it on the way, any request or any user can stop the whole program. The compiler follows the value through variables, fields, arithmetic, and the functions of the program, and says nothing where it cannot be sure. A comparison of the value, such as `if count == 0`, `count > 0`, or a `match` with numbers, silences it, and so does the function that gives `None`. Here is a program that divides by its first argument, and the output of `asterion run main.ast -- 0`:
+A third warning, `[TYP-65]`, is about values that come from outside the program: a request, a command-line argument, an environment variable, a file, the network, the standard input, or the answer of another server. When such a value goes into a divisor, a position in an array, or an argument of a function in the table above, and the code did not compare it on the way, any user can stop the whole program, and any request gets an error instead of an answer. The compiler follows the value through variables, fields, arithmetic, and the functions of the program, and says nothing where it cannot be sure. A comparison of the value, such as `if count == 0`, `count > 0`, or a `match` with numbers, silences it, and so does the function that gives `None`. Here is a program that divides by its first argument, and the output of `asterion run main.ast -- 0`:
 
 ```ml
 import std/env with Env
