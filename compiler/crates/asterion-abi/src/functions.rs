@@ -127,6 +127,15 @@ macro_rules! with_runtime_functions {
             fn ast_print_error_line(text) -> Nothing = PrintErrorLine;
             /// One if the standard error is a terminal (PRG-33).
             fn ast_is_error_terminal() -> Word = IsErrorTerminal;
+            /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
+            fn ast_inspect_tasks() -> Word = InspectTasks;
+            /// `Inspect.processor(time)`: the profile of the next `millis` milliseconds, or why
+            /// there is none, as a `Result` (PRG-56).
+            fn ast_inspect_processor(millis) -> Pair = InspectProcessor;
+            /// `Inspect.memory()`: the profile of the objects that live, as bytes (PRG-57).
+            fn ast_inspect_memory() -> Word = InspectMemory;
+            /// `Inspect.numbers()`: a new `Numbers` (PRG-57).
+            fn ast_inspect_numbers() -> Word = InspectNumbers;
             /// A panic with a message (EXP-34).
             fn ast_panic(message) -> Panic = Panic;
             /// A panic because a result does not fit its type (TYP-43). `number` is the code of the

@@ -8,9 +8,16 @@ use std::time::Duration;
 use asterion_runtime_panics::trace;
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::{Does, Seen};
+use asterion_runtime_values::text;
 
 /// How many tasks of a group are named.
 const NAMED: usize = 3;
+
+/// `Inspect.tasks()`.
+#[must_use]
+pub fn tasks() -> u64 {
+    text::new(&written_now())
+}
 
 /// What every task does now, as lines that each end with a line end.
 #[must_use]

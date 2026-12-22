@@ -123,6 +123,60 @@ fn a_connection_that_cannot_be_made_says_why_without_the_password() {
     assert!(!refused.contains("secret") && !wrong.contains("secret"));
 }
 
+/// A program with one connection, which a slow statement uses while a second task waits for it.
+const COUNTING: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/env with Env, EnvError
+import std/inspect with Inspect
+import std/postgres with DatabaseError, Postgres, sql
+
+fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], Fail[DatabaseError] {
+  let options = postgres.options(Env.var("DATABASE_URL"))
+  let few = { options with connections: 1, limit: Duration.millis(500) }
+  postgres.connect_with(few, fn() {
+    print_line(Inspect.numbers().databases.debug())
+    async.scope(fn(scope) {
+      for _ in 0..2 {
+        scope.start(fn() { let _ = try postgres.execute(sql"select sleep") })
+      }
+      Async.sleep(Duration.millis(200))
+      print_line(Inspect.numbers().databases.debug())
+      for line in Inspect.tasks().split("\n") {
+        if line.contains("database") { print_line(line) }
+      }
+    })
+  })
+}
+"#;
+
+// [PRG-55], [PRG-57]
+#[test]
+fn a_program_sees_how_much_of_its_connections_it_uses() {
+    Server::during(|server| {
+        let folder = folder::empty("postgres_counting");
+        folder::write(&folder.join("src/main.ast"), COUNTING);
+        let url = server.url();
+        let path = folder.to_str().unwrap();
+        let output = asterion(&["run", "--target", "native", path], &url);
+        let errors = text(&output.stderr);
+        assert!(output.status.success(), "{errors}");
+        let address = url.split(['@', '?']).nth(1).unwrap();
+        let numbers = |busy, waiting| {
+            format!(
+                "[DatabaseNumbers {{ address: \"{address}\", connections: 1, busy: {busy}, \
+                 waiting: {waiting}, most: 1 }}]\n"
+            )
+        };
+        let printed = text(&output.stdout);
+        let rest = printed.strip_prefix(&format!("{}{}", numbers(0, 0), numbers(1, 1)));
+        let rest = rest.unwrap_or_else(|| panic!("{printed}"));
+        assert!(
+            rest.starts_with("tasks 1 and 2 wait for the database, for "),
+            "{rest}"
+        );
+    });
+}
+
 /// The executable of a program.
 fn built(name: &str, source: &str) -> Vec<u8> {
     let folder = folder::empty(name);

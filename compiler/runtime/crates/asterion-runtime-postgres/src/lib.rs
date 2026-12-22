@@ -10,4 +10,5 @@ mod settings;
 mod tls;
 mod value;
 
-pub use operations::{begin, close, commit, finish, open, run, unused};
+pub use operations::{begin, close, commit, finish, open, run, unused, usage};
+pub use pool::Usage;

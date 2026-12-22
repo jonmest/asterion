@@ -68,6 +68,9 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Write any value with `Display`, with no import: the functions of the prelude | `print_line(value)`, `print(value)` | `PRG-11`, `MOD-20` | done | |
 | | Colors, size of the window, single keys | | | open | |
 | `StandardError` | Write a line to the standard error, and ask whether it is a terminal | `print_line(text)`, `is_terminal()` | `PRG-33` | done | |
+| `Inspect` | What every task does, as text | `tasks()` | `PRG-55` | done | Machine code only |
+| | A profile of the processor time, and one of the objects that live | `processor(time)`, `memory()` | `PRG-56`, `PRG-57` | done | The same |
+| | Memory, tasks, threads, files, connections, and the use of databases | `numbers()`, and `measure` of `std/inspect` | `PRG-57` | done | The same |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | `try` gives a variable that may be missing |
 | | Current folder | | | open | |

@@ -4,6 +4,7 @@
 mod arrays;
 mod fibers;
 mod http;
+mod inspect;
 mod numbers;
 mod objects;
 mod panics;
@@ -34,6 +35,9 @@ pub(crate) use http::{
     ast_http_parts_send, ast_http_parts_stop, ast_http_parts_write, ast_http_read,
     ast_http_setup_listen, ast_http_stop, ast_https_listen, ast_https_listen_in_parts,
     ast_https_open,
+};
+pub(crate) use inspect::{
+    ast_inspect_memory, ast_inspect_numbers, ast_inspect_processor, ast_inspect_tasks,
 };
 pub(crate) use numbers::{
     ast_fits, ast_float_cos, ast_float_exp, ast_float_ln, ast_float_pow, ast_float_remainder,

@@ -14,7 +14,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{text, values};
 
-use crate::pool::Pool;
+use crate::pool::{Pool, Usage};
 use crate::problems::Problem;
 use crate::sessions::{Isolation, Session};
 use crate::settings::Settings;
@@ -114,6 +114,13 @@ pub fn open(options: u64) -> Pair {
     let settings = Settings::from_object(options);
     let waited = wait(async move { Pool::open(settings?).await });
     answer(waited, |pool| results::ok_object(POOLS.keep(pool)))
+}
+
+/// How much of the connections to each database is used now, in the order in which they were opened.
+#[must_use]
+pub fn usage() -> Vec<Usage> {
+    let pools: Vec<_> = POOLS.all().values().map(Arc::clone).collect();
+    pools.iter().map(|pool| pool.usage()).collect()
 }
 
 /// `Postgres.close(pool)`.

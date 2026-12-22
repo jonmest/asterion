@@ -81,8 +81,15 @@ dependencies = [
 name = "asterion-runtime-inspect"
 version = "0.0.0"
 dependencies = [
+ "asterion-abi",
+ "asterion-runtime-fibers",
+ "asterion-runtime-io",
+ "asterion-runtime-objects",
  "asterion-runtime-panics",
  "asterion-runtime-tasks",
+ "asterion-runtime-values",
+ "flate2",
+ "tokio",
 ]
 
 [[package]]

@@ -1,8 +1,9 @@
-//! Looking into a running native program: what every task does, asked with `SIGQUIT` (PRG-55).
+//! Looking into a running native program (PRG-55 to PRG-57): what every task does, asked with
+//! `SIGQUIT` and by the program itself, and profiles of the processor and of the memory.
 //! Needs the runtime library next to `asterion`: `just runtime`.
 
 use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
 
 use crate::files::folder;
@@ -46,6 +47,18 @@ fn built(name: &str, source: &str) -> PathBuf {
     let errors = String::from_utf8_lossy(&built.stderr);
     assert!(built.status.success(), "{errors}");
     folder.join("dist/main")
+}
+
+/// Runs a program to its end, and gives back what it printed. Its objects are not checked: a checked
+/// object is no sample for the profile of the memory.
+fn printed(name: &str, source: &str) -> String {
+    let output = Command::new(built(name, source))
+        .env_remove("ASTERION_CHECK_OBJECTS")
+        .output()
+        .unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{errors}");
+    String::from_utf8(output.stdout).unwrap()
 }
 
 /// Sends a signal.
@@ -126,4 +139,179 @@ task 8 waits for task 1
     }
     send(&program, "KILL");
     program.wait().unwrap();
+}
+
+/// A program that asks itself while one of its tasks is busy, and prints the text.
+const ITSELF: &str = r"import std/async with Async
+import std/clock with Clock, Duration
+import std/inspect with Inspect
+
+fn main() -> Unit does Async, Clock, Console, Inspect {
+  let before = Inspect.tasks()
+  let text = async.scope(fn(scope) {
+    scope.start(fn() {
+      Async.sleep(Duration.millis(20))
+      let start = Clock.now()
+      while Clock.now().since(start) < Duration.millis(400) {
+        let _ = Clock.now()
+      }
+    })
+    Async.sleep(Duration.millis(100))
+    Inspect.tasks()
+  })
+  print_line(before)
+  print_line(text)
+}
+";
+
+// [PRG-55]
+#[test]
+fn a_program_can_ask_itself_and_sees_the_tasks_that_run() {
+    let text = printed("inspect_itself", ITSELF);
+    let expected = "\
+1 task
+
+`main` runs
+  src/main.ast:6 in main
+
+2 tasks
+
+`main` runs
+  src/main.ast:16 in a function in main
+  src/main.ast:7 in main
+
+task 1 runs
+";
+    assert!(text.starts_with(expected), "{text}");
+    assert!(
+        text.contains("  src/main.ast:11 in a function in main\n"),
+        "{text}"
+    );
+}
+
+/// A program that keeps objects, and writes both profiles to files that it names.
+const PROFILED: &str = r#"import std/async with Async
+import std/clock with Clock, Duration
+import std/env with Env
+import std/files with FileError, Files
+import std/inspect with Inspect, InspectError
+
+type Order = { id: i32, name: String }
+
+fn many(count: i32) -> Array[Order] {
+  let mut all: Array[Order] = []
+  for id in 0..count { all = all.push(Order { id, name: "order ${id}" }) }
+  all
+}
+
+fn spin(start: i64) -> i64 {
+  let mut value = start
+  for step in 0..1000000 { value = (value * 31 + step) % 1000003 }
+  value
+}
+
+fn main() -> Unit does Async, Console, Files, Inspect, Fail[InspectError], Fail[FileError] {
+  let all = many(200000)
+  files.save_bytes("memory.pb.gz", Inspect.memory())
+  async.scope(fn(scope) {
+    let profile = scope.spawn(fn() Inspect.processor(Duration.millis(600)))
+    Async.sleep(Duration.millis(100))
+    match try Inspect.processor(Duration.millis(1)) {
+      Ok(_) => print_line("two at once")
+      Err(error) => print_line("${error}")
+    }
+    let mut sum: i64 = 0
+    for round in 0..60 {
+      sum = sum + spin(round)
+      async.check()
+    }
+    print_line("${sum > 0} ${all.len()}")
+    files.save_bytes("processor.pb.gz", profile.wait())
+  })
+  let after = Inspect.processor(Duration.millis(1))
+  print_line("${after.len() > 0}")
+}
+"#;
+
+/// A profile, unpacked by the program `gzip`, as text in which its names can be found.
+fn unpacked(path: &Path) -> String {
+    let unpacked = Command::new("gzip").arg("-dc").arg(path).output().unwrap();
+    let errors = String::from_utf8_lossy(&unpacked.stderr);
+    assert!(unpacked.status.success(), "{errors}");
+    String::from_utf8_lossy(&unpacked.stdout).into_owned()
+}
+
+// [PRG-56], [PRG-57]
+#[test]
+fn a_program_makes_profiles_of_its_processor_time_and_its_memory() {
+    let executable = built("inspect_profiled", PROFILED);
+    let folder = executable.parent().unwrap().to_owned();
+    let output = Command::new(&executable)
+        .current_dir(&folder)
+        .env_remove("ASTERION_CHECK_OBJECTS")
+        .output()
+        .unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let expected = "another profile of the processor is being made\ntrue 200000\ntrue\n";
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        expected,
+        "{errors}"
+    );
+    assert_eq!(errors, "");
+    let processor = unpacked(&folder.join("processor.pb.gz"));
+    for name in ["samples", "nanoseconds", "spin", "src/main.ast"] {
+        assert!(processor.contains(name), "{name}");
+    }
+    let memory = unpacked(&folder.join("memory.pb.gz"));
+    for name in [
+        "inuse_space",
+        "new Order",
+        "new String",
+        "many",
+        "src/main.ast",
+    ] {
+        assert!(memory.contains(name), "{name}");
+    }
+}
+
+// [PRG-57]
+#[test]
+fn a_program_without_a_profile_has_no_names_for_one() {
+    let asks = "import std/inspect with Inspect\n\n\
+                type Unusual = { name: String }\n\n\
+                fn make(name: String) -> Unusual { Unusual { name } }\n\n\
+                fn main() -> Unit does Console, Inspect {\n  \
+                let all = [make(\"a\"), make(\"b\")]\n  \
+                print_line(\"${Inspect.CALL.tasks > 0 && all.len() == 2}\")\n}\n";
+    let numbers = asks.replace("CALL.tasks", "numbers().threads");
+    let memory = asks.replace("CALL.tasks", "memory().len()");
+    let size = |name: &str, source: &str| {
+        let executable = built(name, source);
+        let output = Command::new(&executable).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "true\n");
+        let bytes = folder::read(&executable);
+        String::from_utf8_lossy(&bytes).contains("new Unusual")
+    };
+    let has_names = (
+        size("inspect_numbers", &numbers),
+        size("inspect_memory", &memory),
+    );
+    assert_eq!(has_names, (false, true));
+}
+
+// [PRG-55]
+#[test]
+fn a_program_that_looks_into_itself_cannot_become_javascript() {
+    let source = "import std/inspect with Inspect\n\n\
+                  fn main() -> Unit does Console, Inspect { print_line(Inspect.tasks()) }\n";
+    let folder = folder::empty("inspect_javascript");
+    folder::write(&folder.join("src/main.ast"), source);
+    let path = folder.to_str().unwrap();
+    let output = program::asterion(&["build", "--target", "javascript", path]);
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let expected =
+        "this program looks into itself with `Inspect`, which only the native target can";
+    assert!(errors.contains(expected), "{errors}");
 }
