@@ -198,7 +198,7 @@ fn entry<'core>(
         statements.push(effects::passed_on(LocalId(3), LocalId(4)));
     }
     statements.push(Statement::Let(LocalId(2), Value::Number(0)));
-    statements.push(Statement::Return(LocalId(2)));
+    statements.push(Statement::Return(LocalId(1)));
     context.define(
         id,
         Function {

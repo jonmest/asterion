@@ -1,7 +1,9 @@
 //! Reading and writing source files.
 
+use std::error::Error;
 use std::ffi::OsString;
-use std::fs::OpenOptions;
+use std::fmt::{self, Display, Formatter};
+use std::fs::{OpenOptions, Permissions};
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -12,12 +14,147 @@ pub(crate) fn read(path: &Path) -> io::Result<Vec<u8>> {
     fs::read(path)
 }
 
+/// Reads a file of the package in `folder` that becomes a part of what a build writes. An error if
+/// a link leads out of that folder, to a file of the user that is not for others (PKG-10).
+pub(crate) fn read_inside(folder: &Path, file: &Path) -> io::Result<Vec<u8>> {
+    let full = fs::canonicalize(file)?;
+    if !full.starts_with(fs::canonicalize(folder)?) {
+        return Err(io::Error::other(StrayError::Outside(file.to_owned())));
+    }
+    if !full.is_file() {
+        return Err(io::Error::other(StrayError::NoFile(file.to_owned())));
+    }
+    fs::read(full)
+}
+
+/// The path of `file` from the folder `folder` that it is in, with `/` between the parts.
+pub(crate) fn name_inside(folder: &Path, file: &Path) -> io::Result<String> {
+    let inside = file.strip_prefix(folder).unwrap_or(file);
+    let parts: Option<Vec<_>> = inside.iter().map(|part| part.to_str()).collect();
+    let name = parts.map(|parts| parts.join("/"));
+    name.ok_or_else(|| io::Error::other(StrayError::Name(file.to_owned())))
+}
+
 /// The path from the root of the file system, without links.
 pub(crate) fn full_path(path: &Path) -> io::Result<PathBuf> {
     fs::canonicalize(path)
 }
 
-/// Writes a file, and creates the folders around it.
+/// Something in the folder of a package that leads to another place of the disk.
+#[derive(Debug)]
+enum StrayError {
+    /// A folder that a file should be written into is a link.
+    Link(PathBuf),
+    /// A file that should be taken along is somewhere else.
+    Outside(PathBuf),
+    /// Something that should be taken along is no file, such as a named pipe, which never ends.
+    NoFile(PathBuf),
+    /// The name of a file that should be taken along is not UTF-8, so it has no name elsewhere.
+    Name(PathBuf),
+}
+
+impl Display for StrayError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Link(path) => write!(
+                f,
+                "{} is a link, and nothing is written through a link: remove it and run the \
+                 command again",
+                path.display()
+            ),
+            Self::Outside(path) => write!(
+                f,
+                "{} is a link that leads out of the package, and a build takes along only files \
+                 of the package",
+                path.display()
+            ),
+            Self::NoFile(path) => write!(
+                f,
+                "{} is no file, and a build takes along only files",
+                path.display()
+            ),
+            Self::Name(path) => write!(
+                f,
+                "the name of {} is not UTF-8, so it cannot be the same in what a build writes",
+                path.display()
+            ),
+        }
+    }
+}
+
+impl Error for StrayError {}
+
+/// What a new file is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Use {
+    Reading,
+    /// The system may run it.
+    Running,
+}
+
+/// The path of `name` in `folder`, whose content can come from a stranger, as in a repository that
+/// was cloned (PKG-10). Creates the folders around it. An error if one of them, or `folder`, is a
+/// link, which could lead to any place of the disk. `name` has no `..` in it.
+pub(crate) fn inside(folder: &Path, name: &str) -> io::Result<PathBuf> {
+    let mut path = folder.to_owned();
+    if let Some(parent) = folder.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    for part in Path::new(name) {
+        if is_link(&path)? {
+            return Err(io::Error::other(StrayError::Link(path)));
+        }
+        match fs::create_dir(&path) {
+            Err(error) if !path.as_os_str().is_empty() && !path.is_dir() => return Err(error),
+            Ok(()) | Err(_) => {}
+        }
+        path.push(part);
+    }
+    Ok(path)
+}
+
+/// Writes the file `name` in `folder` as [`inside`] says. The file is put in its place in one step.
+/// A link with its name is replaced by the file, and a program that runs from an earlier file goes
+/// on with that one.
+pub(crate) fn write_inside(folder: &Path, name: &str, content: &[u8], used: Use) -> io::Result<()> {
+    let permissions = match used {
+        Use::Reading => None,
+        Use::Running => Some(Permissions::from_mode(0o755)),
+    };
+    put(&inside(folder, name)?, content, permissions)
+}
+
+/// Writes a file next to `path`, and then puts it there in one step, so that a crash never leaves
+/// half a file behind. A link at `path` is replaced, not followed.
+fn put(path: &Path, content: &[u8], permissions: Option<Permissions>) -> io::Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(format!(".{}.tmp", process::id()));
+    let temporary = path.with_file_name(name);
+    let written = write_alone(&temporary, content)
+        .and_then(|()| match permissions {
+            Some(permissions) => fs::set_permissions(&temporary, permissions),
+            None => Ok(()),
+        })
+        .and_then(|()| fs::rename(&temporary, path));
+    if written.is_err() {
+        // The first error is the one that matters.
+        fs::remove_file(&temporary).ok();
+    }
+    written
+}
+
+/// Writes a file that nobody else has open: it replaces what is there, and follows no link.
+fn write_alone(path: &Path, content: &[u8]) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        Ok(()) | Err(_) => {}
+    }
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    file.write_all(content)
+}
+
+/// Writes a file in a folder of `asterion` itself, and creates the folders around it. For a folder
+/// of a package, there is [`write_inside`].
 pub(crate) fn write(path: &Path, content: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
@@ -29,9 +166,15 @@ pub(crate) fn write(path: &Path, content: &[u8]) -> io::Result<()> {
 /// files. The name of the file starts with `name`.
 pub(crate) fn temporary(name: &str, content: &[u8]) -> io::Result<PathBuf> {
     let name = format!("{name}-{}.mjs", process::id());
-    let path = env::temp_dir().join(name);
-    fs::write(&path, content)?;
+    let path = temporary_path(&name);
+    write_alone(&path, content)?;
     Ok(path)
+}
+
+/// The path of something called `name` in the folder of the system for files that are needed only
+/// for a short time.
+pub(crate) fn temporary_path(name: &str) -> PathBuf {
+    env::temp_dir().join(name)
 }
 
 /// Makes one folder, whose parent exists. An error of the kind `AlreadyExists` if something is
@@ -40,12 +183,10 @@ pub(crate) fn create_new_folder(path: &Path) -> io::Result<()> {
     fs::create_dir(path)
 }
 
-/// Writes a file that is not there yet, and creates the folders around it. `false` if something
-/// is there already, which is kept as it is.
-pub(crate) fn write_new(path: &Path, content: &[u8]) -> io::Result<bool> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
+/// Writes the file `name` in `folder`, if it is not there yet, as [`inside`] says. `false` if
+/// something is there already, which is kept as it is.
+pub(crate) fn write_new(folder: &Path, name: &str, content: &[u8]) -> io::Result<bool> {
+    let path = inside(folder, name)?;
     let opened = OpenOptions::new().write(true).create_new(true).open(path);
     match opened {
         Ok(mut file) => file.write_all(content).map(|()| true),
@@ -79,39 +220,15 @@ pub(crate) fn remove_empty_folder(path: &Path) -> io::Result<()> {
     fs::remove_dir(path)
 }
 
-/// Replaces the file in one step, so that a crash never leaves half a file behind.
+/// Writes a file of a package in one step. If there is one already, the new one has the same
+/// permissions. A link is replaced, not followed (PKG-10).
 pub(crate) fn replace(path: &Path, text: &str) -> io::Result<()> {
-    // The file itself, and not a link to it, is replaced.
-    let (path, permissions) = match fs::canonicalize(path) {
-        Ok(existing) => {
-            let permissions = fs::metadata(&existing)?.permissions();
-            (existing, Some(permissions))
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let parent = path
-                .parent()
-                .filter(|folder| !folder.as_os_str().is_empty());
-            if let Some(folder) = parent {
-                fs::create_dir_all(folder)?;
-            }
-            (path.to_owned(), None)
-        }
-        Err(error) => return Err(error),
+    let permissions = match fs::symlink_metadata(path) {
+        Ok(before) if before.is_file() => Some(before.permissions()),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        Ok(_) | Err(_) => None,
     };
-    let mut name = path.file_name().unwrap_or_default().to_owned();
-    name.push(format!(".{}.tmp", process::id()));
-    let temporary = path.with_file_name(name);
-    let written = fs::write(&temporary, text)
-        .and_then(|()| match &permissions {
-            Some(permissions) => fs::set_permissions(&temporary, permissions.clone()),
-            None => Ok(()),
-        })
-        .and_then(|()| fs::rename(&temporary, &path));
-    if written.is_err() {
-        // The first error is the one that matters.
-        fs::remove_file(&temporary).ok();
-    }
-    written
+    put(path, text.as_bytes(), permissions)
 }
 
 /// Whether `path` is a link, without following it. `false` if it is not there.
@@ -218,6 +335,42 @@ pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(from, to)
 }
 
+/// The files in a folder that a build takes along.
+#[derive(Debug, Default)]
+pub(crate) struct Taken {
+    /// Those in the folder and the folders in it, in a fixed order.
+    pub(crate) files: Vec<PathBuf>,
+    /// The files and folders that were left out because their names start with `.`, as those of
+    /// `.env` and `.git` do. Such files are for the person who works there, and often secret.
+    pub(crate) hidden: Vec<PathBuf>,
+}
+
+/// The files that a build takes along for `path`: itself, or those of the folder that it is. Links
+/// are not followed.
+pub(crate) fn taken(path: &Path) -> io::Result<Taken> {
+    let mut taken = Taken::default();
+    if !path.is_dir() {
+        taken.files.push(path.to_owned());
+        return Ok(taken);
+    }
+    let mut folders = vec![path.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder)? {
+            let entry = entry?;
+            if entry.file_name().as_encoded_bytes().starts_with(b".") {
+                taken.hidden.push(entry.path());
+            } else if entry.file_type()?.is_dir() {
+                folders.push(entry.path());
+            } else {
+                taken.files.push(entry.path());
+            }
+        }
+    }
+    taken.files.sort();
+    taken.hidden.sort();
+    Ok(taken)
+}
+
 /// All files in `folder` and the folders in it, in a fixed order. Links are not followed.
 pub(crate) fn all_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
@@ -267,24 +420,12 @@ pub(crate) fn stamp(path: &Path) -> io::Result<Stamp> {
     })
 }
 
-/// Writes a file that the system may run, and creates the folders around it. A program that runs
-/// from an earlier one goes on with it.
-pub(crate) fn write_executable(path: &Path, content: &[u8]) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        Ok(()) | Err(_) => {}
-    }
-    write(path, content)?;
-    let mut permissions = fs::metadata(path)?.permissions();
-    permissions.set_mode(0o755);
-    fs::set_permissions(path, permissions)
-}
-
 /// Writes an executable that is needed only for a short time, into the folder of the system for
 /// such files. The name of the file starts with `name`.
 pub(crate) fn temporary_executable(name: &str, content: &[u8]) -> io::Result<PathBuf> {
-    let path = env::temp_dir().join(format!("{name}-{}", process::id()));
-    write_executable(&path, content)?;
+    let path = temporary_path(&format!("{name}-{}", process::id()));
+    write_alone(&path, content)?;
+    fs::set_permissions(&path, Permissions::from_mode(0o755))?;
     Ok(path)
 }
 

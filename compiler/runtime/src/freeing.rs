@@ -5,12 +5,15 @@
 use asterion_runtime_http as http;
 use asterion_runtime_io as io;
 use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::machine::crypto;
 use asterion_runtime_tasks as tasks;
 
 /// Called for each value of the runtime library that is freed.
 pub(crate) fn freed(object: u64) {
     let Some((handle, number)) = handles::freed(object) else {
-        tasks::freed(object);
+        if !crypto::freed(object) {
+            tasks::freed(object);
+        }
         return;
     };
     match handle {

@@ -364,3 +364,41 @@ extern "js" from "./page.js" {
             (primitive_type))))
       return_type: (type_name
         (type_identifier)))))
+
+================================================================================
+A `let` with `else`
+================================================================================
+
+fn name(id: i32) -> String {
+  let Some(user) = find(id) else { return "" }
+  user
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_name
+            (primitive_type))))
+      (type_name
+        (type_identifier)))
+    (block
+      (let_statement
+        pattern: (constructor_pattern
+          (type_name
+            (type_identifier))
+          (identifier))
+        value: (call_expression
+          (identifier)
+          (arguments
+            (argument
+              (identifier))))
+        alternative: (block
+          (return_expression
+            (string_literal))))
+      (identifier))))

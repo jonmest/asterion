@@ -1,0 +1,45 @@
+//! HMAC with rows of Project Wycheproof: the algorithm, the key, the message, the first bytes of the
+//! code, and whether it is the right one.
+
+import std/crypto with from_hex
+import std/crypto/digest with Hash
+
+test "HMAC makes the codes of Project Wycheproof" {
+  for row in rows() {
+    let (name, key, message, code, result) = match row {
+      [name, key, message, code, result] => (name, key, message, code, result)
+      _ => panic("a row has the wrong length")
+    }
+    let made = digest.hmac(hash(name), bytes(key), bytes(message))
+    let is_right = digest.is_same(made.take(bytes(code).len()), bytes(code))
+    assert(is_right == (result == "valid"))
+  }
+}
+
+fn hash(name: String) -> Hash {
+  match name {
+    "Sha1" => Sha1
+    "Sha256" => Sha256
+    "Sha384" => Sha384
+    _ => Sha512
+  }
+}
+
+/// The bytes of a field, which is `-` when it is empty.
+fn bytes(field: String) -> Array[u8] {
+  if field == "-" { [] } else { from_hex(field).expect("a field is not hexadecimal: ${field}") }
+}
+
+fn rows() -> Array[Array[String]] {
+  let text = """
+    Sha1 b18aba1171cc2ffc7d58 - deeb3d6d81e33d1cad21 valid
+    Sha1 000102030405060708090a0b0c0d0e0f10111213 - 07e8ad50fc1035823661 invalid
+    Sha256 e34f15c7bd819930fe9d66e0c166e61c - 1d765ab9e29892f7bfec2975ad4bc2dc valid
+    Sha256 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f - d28b42096d80f45f826b44a9d5607de7 invalid
+    Sha384 89e46b66209548c80b0c830662223b49b0e3b895eb30e2fc - 4b012c0c0da44ede2a427e85ace8ecc54b379e9e24f08d41 valid
+    Sha384 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f - 45be81c415d283ab7a62a45188e5dafbcb97da606bd5b16c invalid
+    Sha512 1e225cafb90339bba1b24076d4206c3e79c355805d851682bc818baa4f5a7779 - 23d482a05c907eeb346ba98f83db0f63c2adfbd5b2940f33c7964c7f1799f180 valid
+    Sha512 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f - d39b9e3f87809686f34109fbc718d6abbb09c278cf05a206adf21463e1170362 invalid
+    """
+  text.lines().map(fn(line) line.trim().split(" ")).filter(fn(row) row.len() > 1)
+}

@@ -60,7 +60,7 @@ test "at is through with send_within, the api of the module, and the waiting tim
 }
 
 test "receive gives None for a request that is not a call of the API" {
-  let other = Request { method: Get, url: "/index.html", headers: [], body: [] }
+  let other = http.request(Get, "/index.html")
   assert(Stock.receive(other, fn(call) shelf(5, call)).is_none())
   assert(service(other).status == 404)
 }

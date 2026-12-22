@@ -277,16 +277,50 @@ macro_rules! with_runtime_functions {
             fn ast_clock_now() -> Word = ClockNow;
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
-            /// The key that PBKDF2 makes of the text `password` and the bytes `salt`, as an array of
-            /// 64 bytes (PRG-30). It waits on a thread of the reactor, so other tasks run meanwhile.
-            fn ast_password_key(password, salt) -> Pair = PasswordKey;
-            /// The 32 bytes that SHA-256 makes of an array of `u8`, as another one (PRG-32).
-            fn ast_digest_sha256(bytes) -> Word = DigestSha256;
-            /// The 32 bytes that HMAC-SHA-256 makes of an array of `u8` with another one (PRG-32).
-            fn ast_digest_hmac_sha256(key, bytes) -> Word = DigestHmacSha256;
-            /// Whether the two keys of passwords, as arrays of bytes, are the same, compared in
-            /// constant time (PRG-30).
-            fn ast_password_same(made, key) -> Word = PasswordSame;
+            // Cryptography (PRG-30, PRG-36 to PRG-41). An algorithm is a text such as `sha256`, and
+            // keys, messages, and signatures are arrays of `u8`. A function that can refuse its
+            // arguments gives back an `Option`, without a reason.
+            /// The digest of `bytes`.
+            fn ast_crypto_digest(algorithm, bytes) -> Word = CryptoDigest;
+            /// The HMAC of `bytes` with `key`.
+            fn ast_crypto_hmac(algorithm, key, bytes) -> Word = CryptoHmac;
+            /// A digest whose bytes come in parts. `keyed` is 1 for the HMAC with `key`.
+            fn ast_crypto_digest_start(algorithm, key, keyed) -> Word = CryptoDigestStart;
+            /// A digest that has more bytes, which leaves the one before it as it is.
+            fn ast_crypto_digest_add(digest, bytes) -> Word = CryptoDigestAdd;
+            /// What the digest is after all of its bytes.
+            fn ast_crypto_digest_end(digest) -> Word = CryptoDigestEnd;
+            /// `bytes` hidden, with the 16 bytes at the end that protect them and `bound`.
+            fn ast_crypto_seal(algorithm, key, nonce, bound, bytes) -> Word = CryptoSeal;
+            /// What `ast_crypto_seal` hid.
+            fn ast_crypto_open(algorithm, key, nonce, bound, bytes) -> Word = CryptoOpen;
+            /// The public key of a private one.
+            fn ast_crypto_public_key(kind, private) -> Word = CryptoPublicKey;
+            /// The signature of `bytes`. `public` is the public key of `private`.
+            fn ast_crypto_sign(algorithm, private, public, bytes) -> Word = CryptoSign;
+            /// Whether `signature` is one of `bytes` with the private key of `public`.
+            fn ast_crypto_verify(algorithm, public, bytes, signature) -> Word = CryptoVerify;
+            /// The secret that a private key and the public key of someone else have in common.
+            fn ast_crypto_agree(kind, private, public) -> Word = CryptoAgree;
+            /// `length` bytes that HKDF makes of a secret.
+            fn ast_crypto_hkdf(algorithm, secret, salt, info, length) -> Word = CryptoHkdf;
+            /// `length` bytes that a slow function makes of a password, with an array of `u32` that
+            /// says how much work it is. It works on a thread of the reactor, so other tasks run.
+            fn ast_crypto_slow_key(algorithm, password, salt, costs, length) -> Pair = CryptoSlowKey;
+            /// The same bytes, whose memory is overwritten when it is freed.
+            fn ast_crypto_hide(bytes) -> Word = CryptoHide;
+            /// Whether two arrays of bytes are the same, compared in constant time.
+            fn ast_crypto_same(bytes, others) -> Word = CryptoSame;
+            /// Why the pattern of `std/regex` is not valid, or empty text if it is (PRG-51).
+            fn ast_regex_valid(pattern) -> Word = RegexValid;
+            /// The character offsets of the matches of a pattern in a text, as pairs (PRG-51).
+            fn ast_regex_find_all(pattern, text) -> Word = RegexFindAll;
+            /// The character offsets of the capture groups of the first match, as pairs, or -1
+            /// (PRG-51).
+            fn ast_regex_capture(pattern, text) -> Word = RegexCapture;
+            /// The names of the capture groups of a pattern, in order, or empty text for one
+            /// without a name (PRG-51).
+            fn ast_regex_group_names(pattern) -> Word = RegexGroupNames;
 
             // The request that a task of a web server answers, and what a reader of a stream gives
             // back (PRG-19, PRG-24).
@@ -329,6 +363,14 @@ macro_rules! with_runtime_functions {
             fn ast_files_rename(from, to) -> Pair = FilesRename;
             /// `Files.remove(path)`.
             fn ast_files_remove(path) -> Pair = FilesRemove;
+            /// `FileSystem.entries(path)` (PRG-53).
+            fn ast_files_entries(path) -> Pair = FilesEntries;
+            /// `FileSystem.permissions(path)`.
+            fn ast_files_permissions(path) -> Pair = FilesPermissions;
+            /// `FileSystem.set_permissions(path, permissions)`.
+            fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
+            /// `FileSystem.create_temporary_folder()`.
+            fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
             /// `Net.listen(address)`.
             fn ast_net_listen(address) -> Pair = NetListen;
             /// `Net.accept(listener)`.
@@ -393,6 +435,21 @@ macro_rules! with_runtime_functions {
             fn ast_postgres_finish(transaction) -> Nothing = PostgresFinish;
             /// `Postgres.close(pool)`.
             fn ast_postgres_close(pool) -> Nothing = PostgresClose;
+            // The client of Kafka (PRG-31).
+            /// `Kafka.open(options)`.
+            fn ast_kafka_open(options) -> Pair = KafkaOpen;
+            /// `Kafka.send(client, messages)`.
+            fn ast_kafka_send(client, messages) -> Pair = KafkaSend;
+            /// `Kafka.join(client, group)`.
+            fn ast_kafka_join(client, group) -> Pair = KafkaJoin;
+            /// `Kafka.next(member)`.
+            fn ast_kafka_next(member) -> Pair = KafkaNext;
+            /// `Kafka.done(member, place)`.
+            fn ast_kafka_done(member, place) -> Nothing = KafkaDone;
+            /// `Kafka.leave(member)`.
+            fn ast_kafka_leave(member) -> Pair = KafkaLeave;
+            /// `Kafka.close(client)`.
+            fn ast_kafka_close(client) -> Nothing = KafkaClose;
 
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).

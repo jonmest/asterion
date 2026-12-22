@@ -26,6 +26,7 @@ internal = [
     "asterion-runtime-http",
     "asterion-runtime-inspect",
     "asterion-runtime-io",
+    "asterion-runtime-kafka",
     "asterion-runtime-objects",
     "asterion-runtime-panics",
     "asterion-runtime-postgres",
@@ -76,6 +77,17 @@ external = [
     "tokio-rustls",
 ]
 
+# The client of Kafka on librdkafka, and the members of its groups (decision 0036).
+[crates.asterion-runtime-kafka]
+internal = [
+    "asterion-abi",
+    "asterion-runtime-io",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-values",
+]
+external = ["rdkafka", "tokio"]
+
 # The memory of objects, their counts, and the upward calls: the lowest layer of the runtime library.
 [crates.asterion-runtime-objects]
 internal = ["asterion-abi"]
@@ -105,7 +117,7 @@ internal = [
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
-external = ["libc", "ring", "tokio"]
+external = ["argon2", "libc", "ring", "tokio", "zeroize"]
 
 # Looking into a running program: what every task does, profiles of the processor and of the memory
 # in the format of pprof, and numbers of the runtime library (decision 0045).
@@ -135,7 +147,7 @@ external = ["tokio"]
 # Text, numbers, arrays, lists, records, and objects of handlers.
 [crates.asterion-runtime-values]
 internal = ["asterion-abi", "asterion-runtime-objects"]
-external = []
+external = ["regex"]
 
 [crates.asterion-diag]
 internal = ["asterion-span", "asterion-spec"]
@@ -166,7 +178,7 @@ internal = [
   "asterion-resolve",
   "asterion-syntax",
 ]
-external = []
+external = ["regex-syntax"]
 
 [crates.asterion-core]
 internal = ["asterion-span"]

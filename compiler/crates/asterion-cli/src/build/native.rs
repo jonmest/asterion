@@ -12,11 +12,11 @@ use asterion_mir_counts::Slip;
 use asterion_mir_verify::Stage;
 use asterion_span::{FileId, UnorderedSet};
 
-use crate::disk;
+use crate::disk::{self, Use};
 use crate::program::{self, Compiled};
 use crate::text;
 
-use super::dist::{self, Kind};
+use super::dist;
 use super::record::{Build, File};
 use super::starts::{self, Start};
 
@@ -32,9 +32,9 @@ enum Purpose {
 /// Whether the runtime library for a machine is there, which `asterion build` puts into each
 /// executable.
 pub(crate) fn is_available(machine: Machine) -> bool {
-    [Start::Plain, Start::Full]
+    Start::without_clients()
         .into_iter()
-        .all(|start| runtime_path(start, machine).is_ok_and(|path| disk::is_file(&path)))
+        .all(|start| runtime_path(&start, machine).is_ok_and(|path| disk::is_file(&path)))
 }
 
 /// Writes the executable of the program at `path` into `dist`, named after the package.
@@ -79,7 +79,7 @@ pub(crate) fn built(
         made: &made,
     };
     let to = folder_of(path).join("dist");
-    dist::write(&to, &build, Kind::Executables)?;
+    dist::write(&to, &build, Use::Running)?;
     let [File { name, .. }] = made;
     let to = to.join(name);
     writeln!(err, "wrote {}", to.display())?;
@@ -251,14 +251,14 @@ pub(super) fn prepared(
 impl Prepared {
     /// Whether the program can open connections with TLS, for which it needs root certificates.
     pub(super) fn has_tls(&self) -> bool {
-        self.start > Start::Plain
+        self.start.has_tls()
     }
 
     /// The machines whose start program is installed, or this one if none is, so that building for
     /// it says what is missing.
     pub(super) fn machines(&self) -> Vec<Machine> {
         let is_installed = |machine: &Machine| {
-            let path = runtime_path(self.start, *machine);
+            let path = runtime_path(&self.start, *machine);
             let start = path.and_then(|path| disk::read(&path));
             start.is_ok_and(|start| Machine::of_executable(&start) == Some(*machine))
         };
@@ -279,7 +279,7 @@ impl Prepared {
         let Some(image) = image(&self.program, machine, &self.standard, err)? else {
             return Ok(None);
         };
-        let Some(start) = runtime(self.start, machine, err)? else {
+        let Some(start) = runtime(&self.start, machine, err)? else {
             return Ok(None);
         };
         let bytes = asterion_codegen_native::executable(&start, &image, machine);
@@ -437,7 +437,7 @@ fn slip() -> Option<Slip> {
 
 /// Where the start program for a machine is: the file that `ASTERION_RUNTIME` names, or the one
 /// next to `asterion` that the program needs.
-fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
+fn runtime_path(start: &Start, machine: Machine) -> io::Result<PathBuf> {
     match disk::variable("ASTERION_RUNTIME") {
         Some(path) => Ok(PathBuf::from(path)),
         None => disk::next_to_self(&start.file(machine)),
@@ -445,44 +445,25 @@ fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
 }
 
 /// The start program of the runtime library for a machine. `None` after the problem was shown.
-fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
+fn runtime(start: &Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
     let path = runtime_path(start, machine)?;
     let shown = path.display();
-    let name = machine.name();
-    let is_here = Machine::here() == Some(machine);
-    let command = if is_here {
-        "just runtime".to_owned()
-    } else {
-        format!("just runtime-for {name}")
-    };
     match disk::read(&path) {
-        Ok(bytes) if Machine::of_executable(&bytes) != Some(machine) => {
-            writeln!(
-                err,
-                "error: the runtime library at {shown} is not for {name}"
-            )?;
-        }
-        Ok(bytes) if !StartMark::is_in(&bytes) => {
-            writeln!(
-                err,
-                "error: the runtime library at {shown} was built for another version of \
-                 `asterion`\n  `{command}` builds the one that fits"
-            )?;
-        }
+        Ok(bytes) if Machine::of_executable(&bytes) != Some(machine) => writeln!(
+            err,
+            "error: the runtime library at {shown} is not for {}",
+            machine.name()
+        )?,
+        Ok(bytes) if !StartMark::is_in(&bytes) => writeln!(
+            err,
+            "error: the runtime library at {shown} was built for another version of `asterion`\n  \
+             `{}` builds the one that fits",
+            starts::recipe(start, machine)
+        )?,
         Ok(bytes) => return Ok(Some(bytes)),
-        Err(error) if is_here => {
-            writeln!(
-                err,
-                "error: cannot read the runtime library of the native target at {shown}: \
-                 {error}\n  `{command}` builds it"
-            )?;
-        }
         Err(error) => {
-            writeln!(
-                err,
-                "error: the runtime library for {name} is not installed: cannot read {shown}: \
-                 {error}\n  `{command}` builds it"
-            )?;
+            let reason = format!("{shown}: {error}");
+            writeln!(err, "error: {}", starts::missing(start, machine, &reason))?;
         }
     }
     Ok(None)

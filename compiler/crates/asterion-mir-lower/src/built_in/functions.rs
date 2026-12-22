@@ -1,7 +1,7 @@
 //! Lowers the functions that every target has itself, and the text of values.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_core::{BuiltIn, Definition, ExprId, Integer, TextOperation, Ty};
+use asterion_core::{BuiltIn, Definition, ExprId, Integer, RegexOperation, TextOperation, Ty};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Feature, Lowered, Problem};
@@ -37,12 +37,8 @@ impl Lowering<'_, '_> {
                 let written = Value::Runtime(RuntimeFunction::JsonText, vec![json.local]);
                 self.assign("written", Ty::String, written)
             }
-            (BuiltIn::PasswordKey, [password, salt]) => self.password_key(password, salt),
-            (BuiltIn::DigestSha256, _) => self.bytes_of(RuntimeFunction::DigestSha256, &values),
-            (BuiltIn::DigestHmacSha256, _) => {
-                self.bytes_of(RuntimeFunction::DigestHmacSha256, &values)
-            }
-            (BuiltIn::PasswordSame, [made, key]) => self.password_same(made, key),
+            (BuiltIn::Crypto(operation), _) => self.crypto(operation, &values),
+            (BuiltIn::Regex(operation), _) => self.regex_built_in(operation, &values),
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)
@@ -73,31 +69,53 @@ impl Lowering<'_, '_> {
         }
     }
 
-    /// What a function of cryptography makes, which is an array of bytes (PRG-30, PRG-32).
-    fn bytes_of(&mut self, function: RuntimeFunction, values: &[Valued]) -> Lowered<Valued> {
-        let ty = Ty::Array(Box::new(Ty::Integer(Integer::U8)));
-        let locals = values.iter().map(|value| value.local).collect();
-        self.assign("bytes", ty, Value::Runtime(function, locals))
+    /// A function of `std/regex` (PRG-51).
+    fn regex_built_in(&mut self, operation: RegexOperation, values: &[Valued]) -> Lowered<Valued> {
+        match operation {
+            RegexOperation::Valid => match values {
+                [pattern] => {
+                    let found = Value::Runtime(RuntimeFunction::RegexValid, vec![pattern.local]);
+                    self.assign("problem", Ty::String, found)
+                }
+                _ => Self::regex_not_yet(operation),
+            },
+            RegexOperation::FindAll => match values {
+                [pattern, text] => self.regex_offsets(RuntimeFunction::RegexFindAll, pattern, text),
+                _ => Self::regex_not_yet(operation),
+            },
+            RegexOperation::Capture => match values {
+                [pattern, text] => self.regex_offsets(RuntimeFunction::RegexCapture, pattern, text),
+                _ => Self::regex_not_yet(operation),
+            },
+            RegexOperation::GroupNames => match values {
+                [pattern] => {
+                    let ty = Ty::Array(Box::new(Ty::String));
+                    let names =
+                        Value::Runtime(RuntimeFunction::RegexGroupNames, vec![pattern.local]);
+                    self.assign("names", ty, names)
+                }
+                _ => Self::regex_not_yet(operation),
+            },
+        }
     }
 
-    /// `password_key(password, salt)`, which waits on a thread of the reactor.
-    fn password_key(&mut self, password: &Valued, salt: &Valued) -> Lowered<Valued> {
-        let ty = Ty::Array(Box::new(Ty::Integer(Integer::U8)));
-        let locals = vec![password.local, salt.local];
-        let key = self.assign(
-            "key",
-            ty,
-            Value::Runtime(RuntimeFunction::PasswordKey, locals),
-        )?;
-        self.check_stop()?;
-        Ok(key)
+    /// The character offsets that a function of `std/regex` gives.
+    fn regex_offsets(
+        &mut self,
+        function: RuntimeFunction,
+        pattern: &Valued,
+        text: &Valued,
+    ) -> Lowered<Valued> {
+        let ty = Ty::Array(Box::new(Ty::Integer(Integer::I64)));
+        let locals = vec![pattern.local, text.local];
+        self.assign("offsets", ty, Value::Runtime(function, locals))
     }
 
-    /// `password_same(made, key)`, compared in constant time.
-    fn password_same(&mut self, made: &Valued, key: &Valued) -> Lowered<Valued> {
-        let locals = vec![made.local, key.local];
-        let same = Value::Runtime(RuntimeFunction::PasswordSame, locals);
-        self.assign("same", Ty::Bool, same)
+    /// A function of `std/regex` whose arity does not fit.
+    fn regex_not_yet(operation: RegexOperation) -> Lowered<Valued> {
+        Err(Problem::NotYet(Feature::BuiltIn(
+            BuiltIn::Regex(operation).name(),
+        )))
     }
 
     /// A built-in function of characters or bytes, or text as characters or bytes.

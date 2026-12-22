@@ -45,6 +45,8 @@ pub enum Work {
     BodyWritten,
     /// The database.
     Database,
+    /// Kafka.
+    Kafka,
     /// The key of a password.
     Password,
     /// The end of a profile.
@@ -62,6 +64,7 @@ impl Work {
             Work::BodyRead => "for a part of a body",
             Work::BodyWritten => "to send a part of a body",
             Work::Database => "for the database",
+            Work::Kafka => "for Kafka",
             Work::Password => "for the key of a password",
             Work::Profile => "for a profile",
         }

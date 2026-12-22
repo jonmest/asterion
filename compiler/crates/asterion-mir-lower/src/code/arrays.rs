@@ -3,11 +3,12 @@
 //! The changes in place of decision 0022 need no notes here: the runtime library changes an array
 //! in place if its reference count is one. So the array of a `mut` variable goes to the `_owned`
 //! functions straight from the variable, without a copy of the reference that would make the
-//! count two. `array_share` and `array_release` do nothing, and the `_held` functions do what the
+//! count two. A variable that closures or clauses share is in a cell, which gives the array away
+//! for the change and gets the new one after it. `array_share` and `array_release` do nothing, and the `_held` functions do what the
 //! `_owned` ones do, with the array that they are given.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_core::{BuiltIn, Expr, ExprId, Integer, Length, PatternId, Ty};
+use asterion_core::{BuiltIn, Expr, ExprId, Integer, Length, Pattern, PatternId, Ty, VariableId};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
@@ -132,10 +133,10 @@ impl Lowering<'_, '_> {
                 rest
             }
         };
-        let (array, rest) = arguments.split_first().ok_or_else(arity)?;
+        let (first, rest) = arguments.split_first().ok_or_else(arity)?;
         let array = match change.reached {
-            Reached::Owned => self.owned_array(*array)?,
-            Reached::Shared | Reached::Held => self.expression(*array)?,
+            Reached::Owned => self.owned_array(*first)?,
+            Reached::Shared | Reached::Held => self.expression(*first)?,
         };
         let mut others = Vec::new();
         for argument in rest {
@@ -156,8 +157,56 @@ impl Lowering<'_, '_> {
             }
             Extra::Greater => values.push(self.greater(others.first())?),
         }
+        if change.reached == Reached::Owned {
+            self.empty_cell(*first)?;
+        }
         let value = Value::Runtime(change.runtime, values);
         self.assign("array", array.ty, value)
+    }
+
+    /// Takes the array of an `_owned` function out of the cell of its variable, if it is in one, so
+    /// that the reference that was read is the only one. The variable gets its new array right after
+    /// the function of the runtime library, which cannot fail, so no code sees the cell without it.
+    fn empty_cell(&mut self, argument: ExprId) -> Lowered<()> {
+        let Some(variable) = self.changed_variable(argument) else {
+            return Ok(());
+        };
+        let ty = self.body.variables[variable].ty.clone();
+        let empty = self.assign("empty", ty, Value::Array(Vec::new()))?.local;
+        let object = self.variable(variable)?;
+        self.emit(Statement::SetField {
+            object,
+            field: 0,
+            value: empty,
+        });
+        Ok(())
+    }
+
+    /// The variable in a cell that an `_owned` function changes: its argument, or for `items[i] = x`
+    /// the variable that the argument is a copy of, made before the position and the new value.
+    fn changed_variable(&self, argument: ExprId) -> Option<VariableId> {
+        let body = self.body;
+        let Expr::Variable(read) = body.expressions[argument] else {
+            return None;
+        };
+        let is_changed = |variable| body.variables[variable].is_mutable && self.is_cell(variable);
+        if !self.has_cells() || is_changed(read) {
+            return Some(read).filter(|read| is_changed(*read));
+        }
+        let steps = body.expressions.iter().filter_map(|(_, code)| {
+            let Expr::Block { steps, .. } = code else {
+                return None;
+            };
+            Some(steps)
+        });
+        let made = steps.flatten().find_map(|step| {
+            let is_made = body.patterns[step.pattern] == Pattern::Variable(read, None);
+            is_made.then_some(step.value)
+        });
+        let Expr::Variable(from) = body.expressions[made?] else {
+            return None;
+        };
+        is_changed(from).then_some(from)
     }
 
     /// The array of an `_owned` function: the local of a `mut` variable itself, as `read` finds
@@ -167,7 +216,7 @@ impl Lowering<'_, '_> {
         let body = self.body;
         if let Expr::Variable(variable) = &body.expressions[argument] {
             let declared = &body.variables[*variable];
-            // A variable in a cell is read from the cell, and its array copied if it is shared.
+            // A variable in a cell is read from the cell, which `empty_cell` then empties.
             if declared.is_mutable && !self.is_cell(*variable) {
                 let local = self.variable(*variable)?;
                 let ty = declared.ty.clone();

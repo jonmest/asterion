@@ -1,0 +1,51 @@
+//! Sends orders and handles them with a real server. The first argument says what to do, and the
+//! second one names the run, whose messages every reader tells from those of other runs.
+
+import std/async with Async
+import std/clock with Duration
+import std/env with Env, EnvError
+import std/kafka with Kafka, KafkaError, Login, Messages
+
+type Order = { run: String, customer: i32, number: i32 }
+  deriving (Eq, Debug, Codec)
+
+fn login() -> Login does Env {
+  let user: Result[String, EnvError] = try Env.var("KAFKA_USER")
+  let password: Result[String, EnvError] = try Env.var("KAFKA_PASSWORD")
+  match (user, password) {
+    (Ok(user), Ok(password)) => Scram256 { user, password }
+    _ => Nobody
+  }
+}
+
+/// Sends 20 orders of each of 10 customers.
+fn write(topic: String, run: String) -> Unit does Messages, Fail[KafkaError] {
+  for number in 0..20 {
+    let _ = kafka.send_all([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(fn(customer) {
+      kafka.json(topic, Order { run, customer, number }).with_key("customer ${customer}")
+    }))
+  }
+}
+
+/// Prints each order of the run after a moment, as a service that works on it would.
+fn read(topic: String, run: String) -> Unit does Messages, Console, Async, Fail[KafkaError] {
+  Console.print_line("reading")
+  kafka.consume(kafka.group("asterion-test-${run}", [topic]), fn(received) {
+    let order: Order = received.decode()
+    if order.run == run {
+      Async.sleep(Duration.millis(5))
+      Console.print_line("${order.customer} ${order.number}")
+    }
+  })
+}
+
+fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaError] {
+  let topic = "asterion-test"
+  let options = { kafka.options(Env.var("KAFKA_SERVERS")) with login: login() }
+  with kafka.connect_with(options)
+  match Env.args() {
+    ["write", run] => write(topic, run)
+    ["read", run] => read(topic, run)
+    _ => Console.print_line("write or read, and the name of a run")
+  }
+}

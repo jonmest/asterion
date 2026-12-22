@@ -258,11 +258,13 @@ fn control_parts(content: &Expr) -> Vec<ExprId> {
         return [*function].into_iter().chain(arguments).collect();
     }
     if let E::Block { statements, value } = content {
-        let statements = statements.iter().map(|statement| match statement {
-            Statement::Let { value, .. }
-            | Statement::Defer(value)
-            | Statement::Expression(value) => *value,
+        let statements = statements.iter().flat_map(|statement| match statement {
+            Statement::Let {
+                value, otherwise, ..
+            } => [Some(*value), *otherwise],
+            Statement::Defer(value) | Statement::Expression(value) => [Some(*value), None],
         });
+        let statements = statements.flatten();
         return statements.chain(*value).collect();
     }
     choice_parts(content)

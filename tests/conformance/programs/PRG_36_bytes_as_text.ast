@@ -1,0 +1,48 @@
+//! The parts of `std/crypto` that every target has: bytes as text, and comparing them.
+
+import std/crypto
+
+test "base64 of RFC 4648" {
+  let rows = [
+    ("", "", ""),
+    ("f", "Zg==", "Zg"),
+    ("fo", "Zm8=", "Zm8"),
+    ("foo", "Zm9v", "Zm9v"),
+    ("foob", "Zm9vYg==", "Zm9vYg"),
+    ("fooba", "Zm9vYmE=", "Zm9vYmE"),
+    ("foobar", "Zm9vYmFy", "Zm9vYmFy"),
+  ]
+  for (text, filled, short) in rows {
+    let bytes = text.to_bytes()
+    assert(crypto.base64(bytes) == filled && crypto.base64_url(bytes) == short)
+    assert(crypto.from_base64(filled) == Some(bytes) && crypto.from_base64(short) == Some(bytes))
+    assert(crypto.from_base64_url(short) == Some(bytes))
+  }
+  assert(crypto.base64([251, 255]) == "+/8=" && crypto.base64_url([251, 255]) == "-_8")
+}
+
+test "text that is not base64 is none" {
+  for text in ["Z", "Zg=", "Zg===", "Zh==", "Zm9=", "Zm9v=", "Z g=", "-_8=", "=", "Zm9vZ"] {
+    assert(crypto.from_base64(text) == None)
+  }
+  for text in ["Zg==", "+/8", "Zh", "Z", "Zm\n"] { assert(crypto.from_base64_url(text) == None) }
+}
+
+test "hexadecimal digits, small and capital" {
+  assert(crypto.hex([0, 15, 160, 255]) == "000fa0ff")
+  assert(crypto.from_hex("000fA0Ff") == Some([0, 15, 160, 255]) && crypto.from_hex("") == Some([]))
+  for text in ["0", "0g", "0x00", " 00"] { assert(crypto.from_hex(text) == None) }
+}
+
+test "bytes are the same only if every one is" {
+  assert(crypto.is_same([1, 2, 3], [1, 2, 3]) && crypto.is_same([], []))
+  assert(!crypto.is_same([1, 2, 3], [1, 2, 4]) && !crypto.is_same([1, 2, 3], [1, 2]))
+}
+
+test "a large array becomes text and comes back" {
+  // With a copy for each character, this would take many minutes.
+  let bytes = "0123456789abcdef".repeat(20000).to_bytes()
+  assert(crypto.from_hex(crypto.hex(bytes)) == Some(bytes))
+  assert(crypto.from_base64(crypto.base64(bytes)) == Some(bytes))
+  assert(crypto.from_base64_url(crypto.base64_url(bytes)) == Some(bytes))
+}

@@ -102,9 +102,8 @@ fn method_not_allowed(allowed: String) -> Response {
 
 fn shorten(request: Request) -> Response does Links {
   if request.method != Post { return method_not_allowed("POST") }
-  let text = match String.from_bytes(request.body) {
-    Some(text) => text
-    None => return error_response(400, "the body is not text in UTF-8")
+  let Some(text) = String.from_bytes(request.body) else {
+    return error_response(400, "the body is not text in UTF-8")
   }
   let decoded: Result[ShortenInput, DecodeError] = try json.decode_text(text)
   match decoded {

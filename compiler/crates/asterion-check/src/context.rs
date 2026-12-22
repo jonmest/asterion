@@ -21,8 +21,9 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 17] = [
+const SYSTEM_EFFECTS: &[SystemEffect] = &[
     FILES,
+    FILE_SYSTEM,
     NET,
     HTTP,
     HTTP_SERVER,
@@ -31,6 +32,7 @@ const SYSTEM_EFFECTS: [SystemEffect; 17] = [
     HTTPS_CLIENT,
     HTTP_PARTS,
     POSTGRES,
+    KAFKA,
     SystemEffect {
         module: "std/random",
         name: "Random",
@@ -41,7 +43,10 @@ const SYSTEM_EFFECTS: [SystemEffect; 17] = [
     },
     CONSOLE,
     STANDARD_ERROR,
-    INSPECT,
+    SystemEffect {
+        module: "std/inspect",
+        name: "Inspect",
+    },
     SystemEffect {
         module: "std/env",
         name: "Env",
@@ -56,6 +61,12 @@ const FILES: SystemEffect = SystemEffect {
     name: "Files",
 };
 
+/// Links, permissions, and temporary folders (PRG-53).
+const FILE_SYSTEM: SystemEffect = SystemEffect {
+    module: "std/files",
+    name: "FileSystem",
+};
+
 /// Standard input and output (PRG-11).
 const CONSOLE: SystemEffect = SystemEffect {
     module: "std/console",
@@ -66,12 +77,6 @@ const CONSOLE: SystemEffect = SystemEffect {
 const STANDARD_ERROR: SystemEffect = SystemEffect {
     module: "std/console",
     name: "StandardError",
-};
-
-/// Looking into the running program (PRG-55).
-const INSPECT: SystemEffect = SystemEffect {
-    module: "std/inspect",
-    name: "Inspect",
 };
 
 /// Waiting without using the processor (EFF-20).
@@ -120,6 +125,12 @@ const HTTP_SETUP: SystemEffect = SystemEffect {
 const POSTGRES: SystemEffect = SystemEffect {
     module: "std/postgres",
     name: "Postgres",
+};
+
+/// The client of Kafka (PRG-31).
+const KAFKA: SystemEffect = SystemEffect {
+    module: "std/kafka",
+    name: "Kafka",
 };
 
 /// Bodies in parts, for web servers and requests (PRG-19).
@@ -342,6 +353,12 @@ impl<'program> Context<'program> {
     #[must_use]
     pub fn postgres_effect(&self) -> Option<ItemId> {
         self.effect_item(&POSTGRES)
+    }
+
+    /// The standard effect `Kafka` from `std/kafka`, if loaded (PRG-31).
+    #[must_use]
+    pub fn kafka_effect(&self) -> Option<ItemId> {
+        self.effect_item(&KAFKA)
     }
 
     /// The declaration of a standard effect, if its module is loaded.

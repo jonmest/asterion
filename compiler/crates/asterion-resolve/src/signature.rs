@@ -240,9 +240,10 @@ pub fn signature(
         ast::Item::Effect(item) if item.alias().is_some() => {
             SignatureKind::EffectName(lowering.optional_row(item.alias().as_ref()))
         }
-        ast::Item::Effect(item) => {
-            SignatureKind::Effect(derive::remote_rules::effect_operations(&mut lowering, item))
-        }
+        ast::Item::Effect(item) => SignatureKind::Effect(derive::remote::rules::effect_operations(
+            &mut lowering,
+            item,
+        )),
         ast::Item::Trait(item) => {
             lowering.check_members(item.members());
             SignatureKind::Trait(Trait {
@@ -484,7 +485,7 @@ impl Lowering<'_> {
             },
             function: derived.function().map(|name| self.symbol(&name)),
             node,
-            written: symbols.intern(&derive::remote_rules::written_derived(derived)),
+            written: symbols.intern(&derive::remote::rules::written_derived(derived)),
         }
     }
 }

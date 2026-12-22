@@ -6,6 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use toml::{Table, Value};
 
 use crate::build;
+use crate::build::image::settings;
 use crate::disk;
 use crate::packages::manifest::FILE;
 use crate::packages::workspace::{self, WorkspaceError};
@@ -140,7 +141,7 @@ fn app(root: &Path, file: &Path, table: &Table) -> Result<App, AppError> {
         });
     }
     let text = |key, needs| match table.get(key) {
-        Some(Value::String(text)) if !text.is_empty() => Ok(text.clone()),
+        Some(Value::String(text)) if is_right(key, text) => Ok(text.clone()),
         Some(_) | None => Err(AppError::Value {
             path: file.to_owned(),
             key,
@@ -187,6 +188,14 @@ fn app(root: &Path, file: &Path, table: &Table) -> Result<App, AppError> {
         files,
         assets,
     })
+}
+
+/// Whether `text` can be the value of `key`: some text, or the name of a variable.
+fn is_right(key: &str, text: &str) -> bool {
+    match key {
+        "address" | "files" => settings::is_variable(text),
+        _ => !text.is_empty(),
+    }
 }
 
 /// The files after `assets`, each of which is in the folder `page`.

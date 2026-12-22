@@ -15,7 +15,7 @@ fn h(x: i32) -> i32 { match x { } }
 => main:3 error[EXP-15] `match x { 0 => 1, 1 | 2 => 2 }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
 => main:4 error[EXP-15] `match x { (true, _) => 1, (_, true) => 2 }`: this `match` does not cover `(false, false)`
 => main:5 error[EXP-15] `match x { Some(n) if n > 1 => n, None => 1 }`: this `match` does not cover `Some(_)`
-=> main:6 error[EXP-04] `Some(n)`: this pattern does not fit `None` (give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
+=> main:6 error[EXP-04] `Some(n)`: this pattern does not fit `None` (write what happens otherwise, as in `let ... = ... else { return }`, or give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
 => main:7 error[EXP-15] `match x { 1.5 => 1, -2.5 => 2 }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
 => main:8 error[EXP-15] `match x { }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
 
@@ -85,7 +85,7 @@ fn l() -> i32 { [1] }
 => main:1 error[EXP-15] `match x { [] => 0 }`: this `match` does not cover `[_, ..]`
 => main:2 error[EXP-15] `match x { [a, ..] => a }`: this `match` does not cover `[]`
 => main:3 error[EXP-15] `match x { [] => 0, [true] => 1, [_, _, _, ..] => 2 }`: this `match` does not cover `[false]`, `[true, _]`, `[false, _]`
-=> main:4 error[EXP-04] `[a, b]`: this pattern does not fit `[]`, `[_]`, `[_, _, _, ..]` (give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
+=> main:4 error[EXP-04] `[a, b]`: this pattern does not fit `[]`, `[_]`, `[_, _, _, ..]` (write what happens otherwise, as in `let ... = ... else { return }`, or give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
 => main:5 warning[EXP-15] `[1]`: this arm is never used, because the arms before it cover it
 => main:6 error[EXP-13] `[]`: this fits only `List[_]`, but the value is `i32`
 => main:7 error[EXP-13] `"a"`: this fits only `String`, but the value is `i32`

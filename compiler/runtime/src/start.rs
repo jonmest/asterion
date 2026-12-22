@@ -64,7 +64,7 @@ fn run_image(image: &Image) -> i32 {
             eprintln!("error: {message}");
             failure::FAILED
         }
-        None => 0,
+        None => i32::try_from(ended.value).unwrap_or(failure::FAILED),
     };
     if failure::checks_objects()
         && let Some(message) = failure::objects_left()

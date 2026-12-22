@@ -17,6 +17,16 @@ pub fn array(bytes: &[u8]) -> u64 {
     array
 }
 
+/// A new array of `u8` with these bytes, which are a secret: its memory is overwritten when it is
+/// freed.
+#[must_use]
+pub fn secret(bytes: &[u8]) -> u64 {
+    let made = array(bytes);
+    let secret = objects::hidden(made);
+    objects::drop_reference(made);
+    secret
+}
+
 /// The bytes of an array of `u8`.
 #[must_use]
 pub fn to_vec(array: u64) -> Vec<u8> {

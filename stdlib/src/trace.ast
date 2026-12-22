@@ -255,20 +255,33 @@ type Ended = { span: Span, end: Time }
 effect Waiting {
   fn add(ended: Ended) -> Unit
   /// All of them, which then wait no more.
-  fn take() -> Array[Ended]
+  fn take() -> Taken
 }
 
+/// The spans that waited, in the order in which they ended, and how many more had no room.
+type Taken = { spans: Array[Ended], left_out: usize }
+
 fn waiting_spans[T, E](body: fn() -> T does (Waiting, E)) -> T does E {
-  let mut waiting: Array[Ended] = []
+  // The last one first.
+  let mut waiting: List[Ended] = []
+  let mut count = 0_usize
+  let mut left_out = 0_usize
   handle body() {
     Waiting.add(ended) => {
-      if waiting.len() < most_waiting() { waiting = waiting.push(ended) }
+      if count < most_waiting() {
+        waiting = [ended, ..waiting]
+        count = count + 1
+      } else {
+        left_out = left_out + 1
+      }
       resume(())
     }
     Waiting.take() => {
-      let all = waiting
+      let taken = Taken { spans: waiting.reverse().to_array(), left_out }
       waiting = []
-      resume(all)
+      count = 0
+      left_out = 0
+      resume(taken)
     }
   }
 }
@@ -289,7 +302,13 @@ fn send_often(
 /// Sends the spans that wait, and gives whether that does not work now. The log hears of it when it
 /// changes.
 fn send(url: String, service: String, was_broken: Bool) -> Bool does Waiting, Http, Async, Log {
-  let spans = Waiting.take()
+  let { spans, left_out } = Waiting.take()
+  if left_out > 0 {
+    log.warning("too many spans ended at once, and some are lost", [
+      log.field("lost", left_out),
+      log.field("most", most_waiting()),
+    ])
+  }
   if spans.is_empty() { return was_broken }
   let request = http
     .request(Post, url)

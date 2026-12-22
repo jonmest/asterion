@@ -1,12 +1,12 @@
 //! Source files as text, and messages about them.
 
-use std::io::{self, IsTerminal, Write};
-use std::path::Path;
+use std::io::{self, IsTerminal, StderrLock, StdoutLock, Write};
+use std::path::{Path, PathBuf};
 
 use clap::ArgMatches;
 
 use asterion_diag::{Diagnostic, Diagnostics, Location, Report};
-use asterion_render::{Color, Sources};
+use asterion_render::{Color, Sources, visible};
 use asterion_span::{FileId, SourceFiles, Span, TextRange, TextSize};
 use asterion_spec::SpecRule;
 
@@ -65,6 +65,66 @@ pub(crate) fn show_all<'a>(
     err.write_all(shown.as_bytes())
 }
 
+/// The standard error, for messages.
+pub(crate) fn errors() -> Shown<StderrLock<'static>> {
+    Shown(io::stderr().lock())
+}
+
+/// The standard output, for what a command says.
+pub(crate) fn output() -> Shown<StdoutLock<'static>> {
+    Shown(io::stdout().lock())
+}
+
+/// Where the text of `asterion` goes. Names, paths, and what Git says can come from a stranger, so
+/// what would change the terminal is written as code (ARC-22), except for the colors of messages.
+pub(crate) struct Shown<W>(W);
+
+impl<W: Write> Write for Shown<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let text = String::from_utf8_lossy(bytes);
+        let mut rest = &*text;
+        while !rest.is_empty() {
+            let color = asterion_render::starts_with_color(rest).unwrap_or(0);
+            let (color, after) = rest.split_at(color);
+            self.0.write_all(color.as_bytes())?;
+            // Up to the next color. An `ESC` that starts none is the first character here.
+            let next = after.match_indices('\u{1b}').map(|(at, _)| at);
+            let next = next.filter(|at| *at > 0).min().unwrap_or(after.len());
+            let (plain, after) = after.split_at(next);
+            self.0.write_all(visible(plain).as_bytes())?;
+            rest = after;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+/// `text` as one word of a command for a shell: in quotes if it has more than letters, digits, and
+/// characters that no shell reads in its own way.
+pub(crate) fn shell_word(text: &str) -> String {
+    let is_plain = |letter: char| letter.is_alphanumeric() || "/._-:@%+=".contains(letter);
+    if !text.is_empty() && text.chars().all(is_plain) {
+        text.to_owned()
+    } else {
+        format!("'{}'", text.replace('\'', "'\\''"))
+    }
+}
+
+/// Says which files and folders a build left out because their names start with `.`.
+pub(crate) fn say_left_out(hidden: &[PathBuf], err: &mut impl Write) -> io::Result<()> {
+    if hidden.is_empty() {
+        return Ok(());
+    }
+    writeln!(err, "left out, because their names start with `.`:")?;
+    for path in hidden {
+        writeln!(err, "  {}", path.display())?;
+    }
+    Ok(())
+}
+
 /// The variable that tells the program that runs the tests to use colors, if it should (ARC-22).
 pub(crate) fn color_variable() -> Option<&'static str> {
     let color = color(&io::stdout());
@@ -100,4 +160,36 @@ fn not_utf8(file: FileId, offset: usize) -> Report {
     let range = TextRange::empty(start);
     let location = Location::Text(Span { file, range });
     Report::new(SpecRule::LEX_01, location, "this file is not UTF-8 text")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    use super::{Shown, shell_word};
+
+    // [ARC-22]
+    #[test]
+    fn only_the_colors_of_messages_reach_the_terminal() {
+        let shown = |text: &str| {
+            let mut written = Vec::new();
+            write!(Shown(&mut written), "{text}").unwrap();
+            String::from_utf8(written).unwrap()
+        };
+        let message = "\u{1b}[1;31merror\u{1b}[0m: å\n";
+        assert_eq!(shown(message), message);
+        assert_eq!(
+            shown("\u{1b}]0;x\u{7}\u{1b}[2J\u{1b}[1;34m\u{1b}\u{9b}"),
+            "\\u{1b}]0;x\\u{7}\\u{1b}[2J\u{1b}[1;34m\\u{1b}\\u{9b}"
+        );
+    }
+
+    // [PKG-31]
+    #[test]
+    fn a_word_of_a_command_means_only_itself() {
+        assert_eq!(shell_word("dist/shop.tar"), "dist/shop.tar");
+        assert_eq!(shell_word("my shop/$(id)"), "'my shop/$(id)'");
+        assert_eq!(shell_word("it's"), "'it'\\''s'");
+        assert_eq!(shell_word(""), "''");
+    }
 }

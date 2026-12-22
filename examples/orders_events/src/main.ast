@@ -1,0 +1,75 @@
+//! A web service that writes an event to Kafka for each order. `README.md` says how to run it.
+
+import std/async with Async
+import std/env with Env, EnvError
+import std/http with HttpError, HttpServer, Request, Response
+import std/json with DecodeError
+import std/kafka with Kafka, KafkaError, Message, Messages
+import std/random with Random
+import std/uuid
+
+import events with OrderPlaced
+
+/// What a customer asks for.
+type NewOrder = { customer: String, item: String, quantity: i32 }
+  deriving (Eq, Debug, Codec)
+
+/// Answers `POST /orders`. An order is taken when Kafka keeps its event.
+fn answer(request: Request) -> Response does Messages, Random, Fail[KafkaError] {
+  if request.method != Post || request.path() != "/orders" {
+    return http.response(404, "not found")
+  }
+  let read: Result[NewOrder, DecodeError] =
+    try json.decode_text(String.from_bytes(request.body).unwrap_or(""))
+  match read {
+    Err(problem) => http.response(400, "${problem}")
+    Ok(order) => {
+      let id = "${uuid.new_random()}"
+      let place = kafka.send(
+        events.message(OrderPlaced {
+          id,
+          customer: order.customer,
+          item: order.item,
+          quantity: order.quantity,
+        }),
+      )
+      http.json(202, "{\"id\":\"${id}\",\"event\":\"${place}\"}")
+    }
+  }
+}
+
+fn main() -> Unit
+  does Env, Console, Random, Kafka, HttpServer, Async, Fail[EnvError], Fail[KafkaError],
+    Fail[HttpError] {
+  with kafka.connect(Env.var("KAFKA_SERVERS"))
+  Console.print_line("the service is at http://127.0.0.1:8085")
+  http.serve("127.0.0.1:8085", answer)
+}
+
+/// Answers a request with topics that are only in memory, and gives the messages as well.
+fn posted(text: String) -> (Response, Array[Message]) {
+  let request = http.request(Post, "/orders").with_text(text)
+  let (answered, messages) = kafka.in_memory([], fn() {
+    let answered: Result[Response, KafkaError] = try handle answer(request) {
+      Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
+    }
+    answered
+  })
+  match answered {
+    Ok(response) => (response, messages)
+    Err(error) => panic("${error}")
+  }
+}
+
+test "an order is taken with an event of its customer" {
+  let (response, messages) = posted("{\"customer\":\"Ada\",\"item\":\"tea\",\"quantity\":2}")
+  assert(response.status == 202)
+  assert(messages.map(fn(message) message.topic) == ["orders"])
+  assert(messages.map(fn(message) message.key) == [Some("Ada".to_bytes())])
+}
+
+test "what is no order gives no event" {
+  let (response, messages) = posted("{\"customer\":\"Ada\"}")
+  assert(response.status == 400)
+  assert(messages.is_empty())
+}

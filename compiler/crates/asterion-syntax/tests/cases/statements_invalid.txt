@@ -79,3 +79,11 @@ items[0] { a }
 pair.0 { a }
 ----
 f(a)? { b }
+----
+let Some(a) = b else return
+----
+let Some(a) = b else if c { return }
+----
+let mut Some(a) = b else { return }
+----
+a = b else { return }

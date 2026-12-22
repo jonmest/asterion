@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -14,8 +15,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/bin
@@ -28,3 +29,24 @@ jobs:
       - run: command -v just || cargo install --locked just
       - run: just tools
       - run: just check
+  # The native target on a real machine of the other kind: an emulator hides some mistakes with
+  # threads (decision 0031).
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
+            ~/.cargo/registry
+            compiler/target
+            compiler/runtime/target
+          key: arm64-${{ hashFiles('justfile', 'compiler/Cargo.lock', 'compiler/runtime/Cargo.lock', 'compiler/rust-toolchain.toml') }}
+          restore-keys: arm64-
+      - run: command -v just || cargo install --locked just
+      - run: just runtime
+      - run: just native-on linux-arm64

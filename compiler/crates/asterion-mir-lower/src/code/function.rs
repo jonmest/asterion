@@ -326,6 +326,11 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.cells.contains(&variable)
     }
 
+    /// Whether any variable of the function lives in a cell.
+    pub(crate) fn has_cells(&self) -> bool {
+        !self.cells.is_empty()
+    }
+
     /// Changes the class of the values that stop code with a token made in the current block.
     pub(crate) fn change_token(&mut self, token: LocalId, class: Class) -> Lowered<()> {
         let block = self.blocks.last_mut().ok_or(Problem::Broken("no block"))?;

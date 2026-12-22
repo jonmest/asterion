@@ -5,7 +5,7 @@ use asterion_spec::SpecRule;
 use super::expressions::{self, Shape, Value};
 use super::{SEMICOLON, patterns, types};
 use crate::SyntaxKind;
-use crate::parser::{Completed, Context, NameCase, Parser, Spacing};
+use crate::parser::{Completed, NameCase, Parser, Spacing};
 
 /// What [`body`] found.
 #[derive(Debug, Clone, Copy)]
@@ -63,7 +63,7 @@ pub(super) fn test_body(p: &mut Parser<'_>) {
 
 /// Reads statements and the closing brace.
 pub(super) fn rest_of_block(p: &mut Parser<'_>) {
-    p.within(Context::BLOCK, |p| {
+    p.in_block(|p| {
         p.repeat_until(SyntaxKind::RBrace, |p| {
             statement(p);
             p.separator(SEMICOLON, SyntaxKind::RBrace);
@@ -166,6 +166,7 @@ fn let_statement(p: &mut Parser<'_>) {
     }
     let mut_is_name =
         p.at(SyntaxKind::MutKw) && matches!(p.nth(1), SyntaxKind::Eq | SyntaxKind::Colon);
+    let mut is_name = true;
     if p.at(SyntaxKind::MutKw) && !mut_is_name {
         p.bump();
         if p.at(SyntaxKind::LowerIdent) {
@@ -179,15 +180,57 @@ fn let_statement(p: &mut Parser<'_>) {
     } else if at_let_name(p) {
         keyword_bind(p);
     } else {
+        is_name = p.at(SyntaxKind::LowerIdent) && p.nth(1) != SyntaxKind::At
+            || p.at(SyntaxKind::Underscore);
         patterns::pattern(p);
     }
     if p.continues_with(SyntaxKind::Colon) {
         types::annotation(p);
     }
     if p.expect(SyntaxKind::Eq) {
-        expressions::expr(p);
+        if is_name {
+            expressions::expr(p);
+        } else {
+            p.before_let_else(expressions::expr);
+        }
+    }
+    if let_else(p) {
+        // What follows runs only if the pattern fits, as in the block of an `if let`.
+        p.nest_rest();
     }
     statement.complete(p, SyntaxKind::LetStmt);
+}
+
+/// Reads the block for a value that the pattern of a `let` does not fit (EXP-53). `false` if there
+/// is none.
+fn let_else(p: &mut Parser<'_>) -> bool {
+    if !p.at(SyntaxKind::ElseKw) {
+        return false;
+    }
+    let otherwise = p.start();
+    p.bump();
+    if p.at(SyntaxKind::LBrace) {
+        block(p);
+    } else {
+        // Without a block, only that is reported, and not that it can go on.
+        p.expected("`{`");
+    }
+    otherwise.complete(p, SyntaxKind::LetElse);
+    true
+}
+
+/// Reports an `else` after the value of a `let` outside of functions.
+pub(super) fn constant_else(p: &mut Parser<'_>) {
+    if p.at(SyntaxKind::ElseKw) {
+        p.error(
+            SpecRule::EXP_53,
+            "a `let` outside of functions has no `else`, because there is no code to leave; use \
+             `match` to give the value in every case",
+        );
+        let error = p.start();
+        let_else(p);
+        error.complete(p, SyntaxKind::Error);
+    }
 }
 
 /// Whether a keyword stands at the start of a `let` pattern, where a name belongs.

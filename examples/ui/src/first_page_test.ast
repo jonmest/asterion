@@ -101,6 +101,7 @@ test "a call of the first page carries the cookie and the authorization of the p
       Header { name: "authorization", value: "Bearer 7" },
     ],
     body: [],
+    follows_redirects: true,
   }
   let call = http.request(Get, "/api/count?n=1").with_header("api-version", "1")
   let sent = screen.sent_by(page_request, call)

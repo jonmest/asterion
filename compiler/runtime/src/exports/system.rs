@@ -1,14 +1,13 @@
 //! What compiled code calls for the effects of the system: standard output, error, and input, arguments
-//! and environment variables, the clock, random bytes, digests, keys of passwords, files, and the
-//! network.
+//! and environment variables, the clock, random bytes, files, the
+//! network, and looking into the program itself.
 
+use asterion_runtime_inspect as inspect;
 use asterion_runtime_io as io;
-use asterion_runtime_io::machine::{clock, digests, env, input, passwords, random};
-use asterion_runtime_io::reactor::{self, Work};
-use asterion_runtime_io::results;
+use asterion_runtime_io::machine::{clock, env, input, random};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
-use asterion_runtime_values::{bytes, text};
+use asterion_runtime_values::text;
 
 pub(crate) extern "C" fn ast_print_line(text: u64) {
     console::print(text::bytes(text), console::Ending::Line);
@@ -50,24 +49,20 @@ pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
     random::bytes(count)
 }
 
-pub(crate) extern "C" fn ast_password_key(password: u64, salt: u64) -> Pair {
-    let password = text::bytes(password).to_vec();
-    let salt = bytes::to_vec(salt);
-    let waited =
-        reactor::wait_blocking(Work::Password, move || passwords::derive(&password, &salt));
-    results::answer(waited, |key| bytes::array(&key))
+pub(crate) extern "C" fn ast_inspect_tasks() -> u64 {
+    inspect::tasks()
 }
 
-pub(crate) extern "C" fn ast_digest_sha256(bytes: u64) -> u64 {
-    digests::sha256(bytes)
+pub(crate) extern "C" fn ast_inspect_processor(millis: u64) -> Pair {
+    inspect::processor(millis)
 }
 
-pub(crate) extern "C" fn ast_digest_hmac_sha256(key: u64, bytes: u64) -> u64 {
-    digests::hmac_sha256(key, bytes)
+pub(crate) extern "C" fn ast_inspect_memory() -> u64 {
+    inspect::memory()
 }
 
-pub(crate) extern "C" fn ast_password_same(made: u64, key: u64) -> u64 {
-    u64::from(passwords::same(made, key))
+pub(crate) extern "C" fn ast_inspect_numbers() -> u64 {
+    inspect::numbers(&super::postgres::pools())
 }
 
 pub(crate) extern "C" fn ast_files_open(path: u64, mode: u64) -> Pair {
@@ -112,6 +107,22 @@ pub(crate) extern "C" fn ast_files_rename(from: u64, to: u64) -> Pair {
 
 pub(crate) extern "C" fn ast_files_remove(path: u64) -> Pair {
     io::file_remove(path)
+}
+
+pub(crate) extern "C" fn ast_files_entries(path: u64) -> Pair {
+    io::file_entries(path)
+}
+
+pub(crate) extern "C" fn ast_files_permissions(path: u64) -> Pair {
+    io::file_permissions(path)
+}
+
+pub(crate) extern "C" fn ast_files_set_permissions(path: u64, permissions: u64) -> Pair {
+    io::file_set_permissions(path, permissions)
+}
+
+pub(crate) extern "C" fn ast_files_create_temporary_folder() -> Pair {
+    io::create_temporary_folder()
 }
 
 pub(crate) extern "C" fn ast_net_listen(address: u64) -> Pair {

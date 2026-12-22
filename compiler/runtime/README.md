@@ -9,14 +9,26 @@ compiler is not allowed to do: it uses `unsafe` code, reads and writes files and
 and ends the process. `just runtime` builds it three times and copies each next to the compiler in
 `target/debug` and `target/release`, and `just install` next to the installed `asterion`:
 
-- `asterion-start`, with the features `tls` and `compression` (the default): TLS and HTTP/2, and
-  brotli and zstd for answers of the client.
+- `asterion-start`, with the default features `tls` and `compression` and with `regex`:
+  TLS and HTTP/2, brotli and zstd for answers of the client, and `std/regex` (decision 0043).
+  `just runtime` passes `--features regex`.
 - `asterion-start-plain`, built with `--no-default-features`: without them, a little over half
   the size. `asterion build --target native` takes it for a program that cannot send requests:
   one whose code never performs `Http.open` or `HttpParts.send` (`build/starts.rs` of
   `asterion-cli`). `ASTERION_RUNTIME` names one file for every program instead.
 - `asterion-start-postgres`, with the feature `postgres`: `asterion-start` and the client of
   Postgres, for a program that can perform an operation of `Postgres` (decision 0034).
+
+`just runtime-kafka` builds it twice more. Nobody else needs that, and it takes minutes the first
+time, because it compiles `librdkafka` and OpenSSL, which are C:
+
+- `asterion-start-kafka`, with the feature `kafka`: `asterion-start` and the client of Kafka, for a
+  program that can perform an operation of `Kafka` (decision 0036).
+- `asterion-start-postgres-kafka`, with both features, for a program that does both.
+
+`with-musl.sh` runs a command in which such C can be compiled: it gets the headers of musl and
+makes a compiler that finds them. It needs `clang`, `curl`, `ar`, `tar`, `xz`, `perl`, and `make`.
+`just runtime-kafka linux-arm64` builds the two for the other machine.
 
 `just runtime-for linux-arm64` (or `linux-x64`) builds the same three for the other machine, with the
 name of the machine at the end of their names (decision 0031).
@@ -35,6 +47,7 @@ asterion-runtime (asterion-start)   the start, the table of exports, Ctrl-C     
 asterion-runtime-http               web servers and the client                     hyper, rustls, compression, tokio
 asterion-runtime-inspect            what tasks do, profiles, numbers               flate2, tokio
 asterion-runtime-postgres           the client of Postgres                         tokio-postgres, rustls, tokio
+asterion-runtime-kafka              the client of Kafka                            rdkafka (librdkafka), tokio
 asterion-runtime-io                 files, the network, the reactor, the machine   tokio, libc
 asterion-runtime-tasks              schedulers, scopes, channels, locks, park      tokio
 asterion-runtime-panics             panics, catch_panic, standard output           corosensei, libc
@@ -82,6 +95,7 @@ time.
 - **The web.** `asterion-runtime-http`.
 - **Postgres.** `asterion-runtime-postgres`.
 - **Looking into a running program.** `asterion-runtime-inspect`.
+- **Kafka.** `asterion-runtime-kafka`.
 
 ## Heads-up when changing it
 

@@ -9,6 +9,7 @@ use asterion_span::{
     Anchor, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap, UnorderedSet,
 };
 
+use crate::code::text::packed::{PackedError, ReadPacked};
 use crate::files::{File, Origin, Package, Source};
 use crate::project::{Index, Link, Prepared, Project};
 use crate::surface::{Apis, Surface};
@@ -17,7 +18,13 @@ use crate::trust::Audited;
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
 /// The other modules of the standard library.
-const LIBRARY: [(&str, &str); 43] = [
+const LIBRARY: &[(&str, &str)] = &[
+    ("std/args", include_str!("../../../../stdlib/src/args.ast")),
+    (
+        "std/packed",
+        include_str!("../../../../stdlib/src/packed.ast"),
+    ),
+    ("std/path", include_str!("../../../../stdlib/src/path.ast")),
     (
         "std/option",
         include_str!("../../../../stdlib/src/option.ast"),
@@ -50,9 +57,34 @@ const LIBRARY: [(&str, &str); 43] = [
         "std/console",
         include_str!("../../../../stdlib/src/console.ast"),
     ),
+    ("std/csv", include_str!("../../../../stdlib/src/csv.ast")),
+    (
+        "std/crypto",
+        include_str!("../../../../stdlib/src/crypto.ast"),
+    ),
+    (
+        "std/crypto/aead",
+        include_str!("../../../../stdlib/src/crypto/aead.ast"),
+    ),
+    (
+        "std/crypto/agreement",
+        include_str!("../../../../stdlib/src/crypto/agreement.ast"),
+    ),
     (
         "std/crypto/digest",
         include_str!("../../../../stdlib/src/crypto/digest.ast"),
+    ),
+    (
+        "std/crypto/keys",
+        include_str!("../../../../stdlib/src/crypto/keys.ast"),
+    ),
+    (
+        "std/crypto/signature",
+        include_str!("../../../../stdlib/src/crypto/signature.ast"),
+    ),
+    (
+        "std/crypto/token",
+        include_str!("../../../../stdlib/src/crypto/token.ast"),
     ),
     (
         "std/dynamo",
@@ -95,12 +127,20 @@ const LIBRARY: [(&str, &str); 43] = [
         include_str!("../../../../stdlib/src/random.ast"),
     ),
     (
+        "std/regex",
+        include_str!("../../../../stdlib/src/regex.ast"),
+    ),
+    (
         "std/string",
         include_str!("../../../../stdlib/src/string.ast"),
     ),
     (
         "std/trace",
         include_str!("../../../../stdlib/src/trace.ast"),
+    ),
+    (
+        "std/kafka",
+        include_str!("../../../../stdlib/src/kafka.ast"),
     ),
     ("std/uuid", include_str!("../../../../stdlib/src/uuid.ast")),
     (
@@ -273,21 +313,49 @@ pub fn compile(library: &Library, sources: impl IntoIterator<Item = Source>) -> 
 /// The standard library that the compiler brings: the path and the text of each module, in a
 /// fixed order.
 pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
-    [("prelude", PRELUDE)].into_iter().chain(LIBRARY)
+    [("prelude", PRELUDE)]
+        .into_iter()
+        .chain(LIBRARY.iter().copied())
 }
 
 /// Compiles a program. The first package is the program itself, and the others are the packages
 /// that it needs.
 #[must_use]
 pub fn compile_packages(library: &Library, packages: Vec<Package>) -> Compilation {
-    run(library, packages, Wanted::Program)
+    compile_with(library, packages, &no_files)
+}
+
+/// Compiles a program as [`compile_packages`] does, with a function that reads the files for
+/// `std/packed` (PRG-54).
+#[must_use]
+pub fn compile_with(
+    library: &Library,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+) -> Compilation {
+    run(library, packages, packed, Wanted::Program)
+}
+
+/// A program that comes without files cannot have packed ones.
+pub(crate) fn no_files(_package: usize, _path: &str) -> Result<Vec<u8>, PackedError> {
+    Err(PackedError::NoFiles)
 }
 
 /// Compiles a program as [`compile_packages`] does, and also finds out what is at each place of
 /// its code, for an editor.
 #[must_use]
 pub fn analyze(library: &Library, packages: Vec<Package>) -> Compilation {
-    run(library, packages, Wanted::Index)
+    analyze_with(library, packages, &no_files)
+}
+
+/// Compiles a program as [`analyze`] does, with a function that reads the files for `std/packed`.
+#[must_use]
+pub fn analyze_with(
+    library: &Library,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+) -> Compilation {
+    run(library, packages, packed, Wanted::Index)
 }
 
 /// What a compilation is for.
@@ -299,7 +367,12 @@ enum Wanted {
     Index,
 }
 
-fn run(library: &Library, packages: Vec<Package>, wanted: Wanted) -> Compilation {
+fn run(
+    library: &Library,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+    wanted: Wanted,
+) -> Compilation {
     let symbols = library.symbols.clone();
     let mut compilation = Compilation {
         files: library.files.clone(),
@@ -317,7 +390,10 @@ fn run(library: &Library, packages: Vec<Package>, wanted: Wanted) -> Compilation
             &mut compilation.files,
             &mut syntax,
         );
-        (prepared, project)
+        (
+            prepared,
+            project.map(|project| Project { packed, ..project }),
+        )
     });
     let mut found = vec![syntax];
     if let Some((prepared, Ok(project))) = parsed {
@@ -409,5 +485,6 @@ fn parse<'program>(
         library: &library.modules,
         others,
         packages: links,
+        packed: &no_files,
     })
 }

@@ -397,6 +397,8 @@ module.exports = grammar({
         optional(seq(':', field('type', $._type))),
         '=',
         field('value', $._expression),
+        // The block for a value that the pattern does not fit (EXP-53).
+        optional(seq('else', field('alternative', $.block))),
       ),
 
     defer_statement: ($) => seq('defer', $._expression),
@@ -679,8 +681,9 @@ module.exports = grammar({
         '}',
       ),
 
+    // An `else` after the block belongs to the `if`, and not to a `let` around it (EXP-53).
     if_expression: ($) =>
-      seq(
+      prec.right(seq(
         'if',
         choice(
           $.let_condition,
@@ -690,7 +693,7 @@ module.exports = grammar({
         optional(
           seq('else', field('alternative', choice($.if_expression, $.block))),
         ),
-      ),
+      )),
 
     let_condition: ($) =>
       seq('let', field('pattern', $._pattern), '=', field('value', $._expression)),

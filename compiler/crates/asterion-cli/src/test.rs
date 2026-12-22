@@ -6,8 +6,10 @@ use std::process::ExitCode;
 
 use asterion_compile::Library;
 
+use crate::build::foreign::{self, Wanted};
+use crate::build::starts;
 use crate::changes;
-use crate::program::{self, Wanted};
+use crate::program;
 use crate::run::{self, Replace};
 use crate::text;
 
@@ -31,14 +33,18 @@ pub(crate) fn run(
         return Ok(ExitCode::FAILURE);
     };
     let program = program.for_tests();
+    if let Some(problem) = starts::only_native(&program, library) {
+        writeln!(err, "error: {problem}")?;
+        return Ok(ExitCode::FAILURE);
+    }
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,
         file: &function.file,
         package: function.package,
     });
-    if !program::has_foreign_files(functions, &places, err)? {
+    if !foreign::has_foreign_files(functions, &places, err)? {
         return Ok(ExitCode::FAILURE);
     }
-    let code = asterion_js::tests(&program, &program::addresses(&places)?);
+    let code = asterion_js::tests(&program, &foreign::addresses(&places)?);
     run::run_with_node(&code, &[], text::color_variable(), replace, err)
 }

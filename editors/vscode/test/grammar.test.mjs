@@ -89,6 +89,7 @@ pub fn demo[T: Ord](x: T) -> String does Fail[T] {
   let c = '\\u{1F600}'
   let hex = 0x2Au32
   let hole = ?todo
+  let Some(first) = found else { return n }
   n |> helper(_)
 }`;
 
@@ -113,6 +114,8 @@ assertScope(sampleTokens, "sql", "entity.name.function.tagged-template.asterion"
 assertScope(sampleTokens, "\\u{1F600}", "constant.character.escape.asterion");
 assertScope(sampleTokens, "0x2Au32", "constant.numeric.hex.asterion");
 assertScope(sampleTokens, "?todo", "variable.other.hole.asterion");
+assertScope(sampleTokens, "else", "keyword.control.asterion");
+assertScope(sampleTokens, "return", "keyword.control.asterion");
 assertScope(sampleTokens, "|>", "keyword.operator.pipeline.asterion");
 assertScope(sampleTokens, "helper", "entity.name.function.call.asterion");
 
