@@ -17440,7 +17440,7 @@ fn impl Decode for Condition.decode(#0 json: Json) does Fail[DecodeError] match 
   "IfVersion" => Condition.IfVersion { _0: decode_value[String] by {impl Decode for String}(#0, 0usize, 1usize) }
   #1 other: String => unknown_variant[Condition](#1)
 }
-fn impl Decode for Condition.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("Always", Array[(String, Shape)].of()), ("IfAbsent", Array[(String, Shape)].of()), ("IfVersion", Array[(String, Shape)].of(("values", Shape.Unknown { })))) }
+fn impl Decode for Condition.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("Always", Array[(String, Shape)].of()), ("IfAbsent", Array[(String, Shape)].of()), ("IfVersion", Array[(String, Shape)].of(("values", Shape.AnyValue { })))) }
 fn impl Eq for Upload.eq(#0 self: Upload, #1 other: Upload) match String.equal(#0.key, #1.key) {
   true => String.equal(#0.id, #1.id)
   false => false
@@ -25376,7 +25376,7 @@ fn as_list(#0 json: Json) match #0 {
 }
 fn Encode.is_text[Self: Encode]() false
 fn Encode.can_be_null[Self: Encode]() false
-fn Decode.shape[Self: Decode]() Shape.Unknown { }
+fn Decode.shape[Self: Decode]() Shape.AnyValue { }
 fn shape_of[T: Decode](#0 _type: fn(T) -> Unit) shape[T] by {#0}()
 fn is_any_text(#0 shape: Shape) match #0 {
   AnyText{} => true
@@ -25649,7 +25649,7 @@ fn impl Decode for Unit.decode(#0 json: Json) does Fail[DecodeError] match #0 {
   Null{} => ()
   #1 other: Json => expected[Unit]("null", #1)
 }
-fn impl Decode for Unit.shape() Shape.Nullable { _0: fn() Shape.Unknown { } }
+fn impl Decode for Unit.shape() Shape.Nullable { _0: fn() Shape.AnyValue { } }
 fn impl Encode for Decimal.encode(#0 self: Decimal) Json.Text { _0: join(impl Display for Decimal.display(#0)) }
 fn impl Decode for Decimal.decode(#0 json: Json) does Fail[DecodeError] match #0 {
   Text{_0: #1 digits: String} => match try #2 handler: Fail[ParseError] parse(#1) with #2 {
@@ -25684,7 +25684,7 @@ fn impl Decode for Duration.shape() Shape.FormedText { }
 fn impl Encode for Json.encode(#0 self: Json) #0
 fn impl Encode for Json.can_be_null() true
 fn impl Decode for Json.decode(#0 json: Json) does Fail[DecodeError] #0
-fn impl Decode for Json.shape() Shape.Nullable { _0: fn() Shape.Unknown { } }
+fn impl Decode for Json.shape() Shape.Nullable { _0: fn() Shape.AnyValue { } }
 fn impl Encode for Option[T].encode[T: Encode](#0 self: Option[T]) match #0 {
   None{} => Json.Null { }
   Some{_0: #1 value: T} if can_be_null[T] by {#0}() => Json.Object { _0: Array[(String, Json)].of(("some", encode[T] by {#0}(#1))) }
@@ -25774,7 +25774,7 @@ fn impl Decode for Map[K,V].decode[K: Decode + Ord, V: Decode](#0 json: Json) do
   let mut #1 map: Map[K, V] = new[K, V]()
   let (#2 can_be_names: Bool, #3 can_be_pairs: Bool) = match shape[K] by {#0}() {
     AnyText{} => (true, false)
-    Unknown{} => (true, true)
+    AnyValue{} => (true, true)
     _ => (false, true)
   }
   match #0 {
@@ -25816,7 +25816,7 @@ fn impl Decode for Map[K,V].decode[K: Decode + Ord, V: Decode](#0 json: Json) do
 }
 fn impl Decode for Map[K,V].shape[K: Decode + Ord, V: Decode]() match shape[K] by {#0}() {
   AnyText{} => Shape.Entries { _0: fn() shape[V] by {#2}() }
-  _ => Shape.Unknown { }
+  _ => Shape.AnyValue { }
 }
 fn impl Encode for (A,B).encode[A: Encode, B: Encode](#0 self: (A, B)) {
   let (#1 first: A, #2 second: B) = #0

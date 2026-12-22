@@ -5641,7 +5641,7 @@ pub trait Decode {
 
   /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
   /// `std/settings` cannot find the fields of the type or tell a text from a number.
-  fn shape() -> Shape { Unknown }
+  fn shape() -> Shape { AnyValue }
 }
 
 /// What the values of a type are read from. The parts are in a function, because a type can have a
@@ -5663,8 +5663,8 @@ pub type Shape =
   | Fields(fn() -> Array[(String, Shape)])
   /// A sum type, with the names of its variants and the fields of each.
   | Variants(fn() -> Array[(String, Array[(String, Shape)])])
-  /// Nothing is known about it.
-  | Unknown
+  /// Nothing more is known than that it is JSON.
+  | AnyValue
 // Traits: Eq, Debug
 ```
 

@@ -114,7 +114,7 @@ impl Writer<'_> {
                             self.shapes_of(fields, &json)
                         }
                         Payload::Positional(_) => {
-                            let unknown = self.shape_named("Unknown", &json);
+                            let unknown = self.shape_named("AnyValue", &json);
                             let values = self.entry("values", unknown);
                             self.array(vec![values])
                         }
@@ -162,7 +162,7 @@ impl Writer<'_> {
         self.apply(constructor, &[parts], self.node)
     }
 
-    /// `Shape.Unknown`, or another variant.
+    /// `Shape.AnyValue`, or another variant.
     fn shape_named(&mut self, variant: &str, json: &Shapes<'_>) -> ExprId {
         let constructor = Constructor::Variant {
             of: json.ty,

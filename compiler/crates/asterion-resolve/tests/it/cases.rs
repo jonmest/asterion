@@ -33,8 +33,8 @@ pub trait Decode {
 pub type Shape =
   | Fields(fn() -> Array[(String, Shape)])
   | Variants(fn() -> Array[(String, Array[(String, Shape)])])
-  | Unknown
-pub fn shape_of[T](_type: fn(T) -> Unit) -> Shape { Unknown }
+  | AnyValue
+pub fn shape_of[T](_type: fn(T) -> Unit) -> Shape { AnyValue }
 pub fn decode_field[T](json: Json, name: String) -> T does Fail[DecodeError] { stop() }
 pub fn decode_variant(json: Json) -> String does Fail[DecodeError] { stop() }
 pub fn decode_value[T](json: Json, position: usize, count: usize) -> T does Fail[DecodeError] {
