@@ -44,7 +44,7 @@ fn a_change_to_a_package_is_compared_with_an_earlier_state() {
     assert!(!output.status.success());
     let errors = String::from_utf8(output.stderr).unwrap();
     assert!(
-        errors.starts_with("packages cannot be published yet"),
+        errors.contains("a package needs a `version` to be published"),
         "{errors}"
     );
 }
