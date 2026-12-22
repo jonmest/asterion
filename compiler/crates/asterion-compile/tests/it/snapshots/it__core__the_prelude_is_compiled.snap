@@ -6670,6 +6670,20 @@ fn public_from_bytes(#0 kind: Kind, #1 bytes: Array[u8]) {
 }
 fn public_to_bytes(#0 key: PublicKey) skip[u8](#0.bytes, 0usize)
 fn rsa_public_key(#0 modulus: Array[u8], #1 exponent: Array[u8]) public_from_bytes(Kind.Rsa { }, item(48u8, concat[u8](number(#0), number(#1))))
+fn rsa_numbers(#0 key: PublicKey) {
+  match not(impl Eq for Kind.eq(#0.kind, Kind.Rsa { })) {
+    true => return Option[(Array[u8], Array[u8])].None { }
+    false => ()
+  }
+  let #2 plain: fn(Item) -> Array[u8] = fn(#1 item: Item) skip[u8](#1.content, match impl Eq for Option[T].eq[u8] by {impl Eq for u8}(get[u8](#1.content, 0usize), Option[u8].Some { _0: 0u8 }) {
+    true => 1usize
+    false => 0usize
+  })
+  match unwrap_or[Array[Item]](items_of(48u8, #0.bytes), Array[Item].of()) {
+    [#3 modulus: Item, #4 exponent: Item] => Option[(Array[u8], Array[u8])].Some { _0: (#2(#3), #2(#4)) }
+    _ => Option[(Array[u8], Array[u8])].None { }
+  }
+}
 fn private_from_pem(#0 text: String) and_then[Array[u8], PrivateKey, ()](block(#0, "PRIVATE KEY"), fn(#1 der: Array[u8]) private_from_der(#1))
 fn private_to_pem(#0 key: PrivateKey) pem("PRIVATE KEY", private_to_der(#0))
 fn public_from_pem(#0 text: String) and_then[Array[u8], PublicKey, ()](block(#0, "PUBLIC KEY"), fn(#1 der: Array[u8]) public_from_der(#1))
@@ -7054,6 +7068,7 @@ fn checking(#0 key: SigningKey, #1 issuer: String) {
 fn of_any_issuer(#0 key: CheckingKey) CheckingKey { issuer: Option[String].None { }, algorithm: #0.algorithm, name: #0.name, known: #0.known, id: #0.id }
 fn named(#0 key: SigningKey, #1 id: String) SigningKey { id: Option[String].Some { _0: #1 }, algorithm: #0.algorithm, name: #0.name, secret: #0.secret }
 fn checking_named(#0 key: CheckingKey, #1 id: String) CheckingKey { id: Option[String].Some { _0: #1 }, algorithm: #0.algorithm, name: #0.name, known: #0.known, issuer: #0.issuer }
+fn name_of_key(#0 key: CheckingKey) #0.id
 fn impl Eq for Claims.eq(#0 self: Claims, #1 other: Claims) match match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.subject, #1.subject) {
   true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.issuer, #1.issuer)
   false => false
@@ -22492,6 +22507,2139 @@ fn moved(#0 time: Time, #1 seconds: i64) {
   }
   from_unix_millis(unwrap_or[i64](checked_add(unix_millis(#0), i64.multiply(#1, 1000i64)), #3))
 }
+fn most_keys() 100usize
+fn read(#0 set: Json, #1 issuer: Option[String]) match field(#0, "keys") {
+  Some{_0: List{_0: #2 keys: Array[Json]}} => filter_map[Json, CheckingKey, ()](take[Json](#2, most_keys()), fn(#3 key: Json) ok[CheckingKey, Unit](try #4 handler: Fail[Unit] read_one(#3, #1) with #4))
+  _ => return Array[CheckingKey].of()
+}
+fn text(#0 key: Json, #1 name: String) match field(#0, #1) {
+  Some{_0: Text{_0: #2 text: String}} => Option[String].Some { _0: #2 }
+  _ => Option[String].None { }
+}
+fn read_one(#0 key: Json, #1 issuer: Option[String]) does Fail[Unit] {
+  match String.not_equal(unwrap_or[String](text(#0, "use"), "sig"), "sig") {
+    true => perform Fail[Unit].raise(())
+    false => ()
+  }
+  let #2 public: PublicKey = public_key(#0)
+  let #3 rsa: Option[Scheme] = match public_kind(#2) {
+    Rsa{} => Option[Scheme].Some { _0: rsa_scheme(unwrap_or[String](text(#0, "alg"), "RS256")) }
+    _ => Option[Scheme].None { }
+  }
+  let #5 own: Option[String] = filter[String, ()](text(#0, "issuer"), fn(#4 own: String) not(contains(#4, "{")))
+  let #6 issuer: Option[String] = or[String](#5, #1)
+  let #7 made: CheckingKey = or_fail[CheckingKey, Unit](checking_key(#2, unwrap_or[String](#6, ""), #3), ())
+  let #8 made: CheckingKey = match is_none[String](#6) {
+    true => of_any_issuer(#7)
+    false => #7
+  }
+  match text(#0, "kid") {
+    Some{_0: #9 id: String} => checking_named(#8, #9)
+    None{} => #8
+  }
+}
+fn rsa_scheme(#0 name: String) does Fail[Unit] match #0 {
+  "RS256" => Scheme.RsaPkcs1 { _0: Hash.Sha256 { } }
+  "RS384" => Scheme.RsaPkcs1 { _0: Hash.Sha384 { } }
+  "RS512" => Scheme.RsaPkcs1 { _0: Hash.Sha512 { } }
+  "PS256" => Scheme.RsaPss { _0: Hash.Sha256 { } }
+  "PS384" => Scheme.RsaPss { _0: Hash.Sha384 { } }
+  "PS512" => Scheme.RsaPss { _0: Hash.Sha512 { } }
+  _ => perform Fail[Unit].raise(())
+}
+fn public_key(#0 key: Json) does Fail[Unit] {
+  let #3 bytes: fn(String) -> Array[u8] does Fail[Unit] = fn(#1 name: String) does Fail[Unit] or_fail[Array[u8], Unit](and_then[String, Array[u8], ()](text(#0, #1), fn(#2 text: String) from_base64_url(#2)), ())
+  let #6 point: fn(Kind) -> Option[PublicKey] does Fail[Unit] = fn(#4 kind: Kind) does Fail[Unit] {
+    let #5 start: Array[u8] = Array[u8].of(4u8)
+    public_from_bytes(#4, concat[u8](concat[u8](#5, #3("x")), #3("y")))
+  }
+  let #7 found: Option[PublicKey] = match (or_fail[String, Unit](text(#0, "kty"), ()), unwrap_or[String](text(#0, "crv"), "")) {
+    ("RSA", _) => rsa_public_key(#3("n"), #3("e"))
+    ("EC", "P-256") => #6(Kind.P256 { })
+    ("EC", "P-384") => #6(Kind.P384 { })
+    ("OKP", "Ed25519") => public_from_bytes(Kind.Ed25519 { }, #3("x"))
+    _ => Option[PublicKey].None { }
+  }
+  or_fail[PublicKey, Unit](#7, ())
+}
+fn write(#0 all: Array[(String, PublicKey)]) {
+  let #3 written: Array[Json] = filter_map[(String, PublicKey), Json, ()](#0, fn(#1 named: (String, PublicKey)) ok[Json, Unit](try #2 handler: Fail[Unit] write_one(#1.0, #1.1) with #2))
+  Json.Object { _0: Array[(String, Json)].of(("keys", Json.List { _0: #3 })) }
+}
+fn write_one(#0 id: String, #1 key: PublicKey) does Fail[Unit] {
+  let (#4 kind: String, #5 algorithm: String, #6 numbers: Array[(String, String)]) = match public_kind(#1) {
+    Ed25519{} => ("OKP", "EdDSA", Array[(String, String)].of(("crv", "Ed25519"), ("x", base64_url(public_to_bytes(#1)))))
+    P256{} => ("EC", "ES256", point_of("P-256", #1))
+    P384{} => ("EC", "ES384", point_of("P-384", #1))
+    Rsa{} => {
+      let (#2 modulus: Array[u8], #3 exponent: Array[u8]) = or_fail[(Array[u8], Array[u8]), Unit](rsa_numbers(#1), ())
+      ("RSA", "RS256", Array[(String, String)].of(("n", base64_url(#2)), ("e", base64_url(#3))))
+    }
+    X25519{} => return perform Fail[Unit].raise(())
+  }
+  let #7 about: Array[(String, String)] = Array[(String, String)].of(("kty", #4), ("use", "sig"), ("alg", #5), ("kid", #0))
+  Json.Object { _0: map[(String, String), (String, Json), ()](concat[(String, String)](#7, #6), fn(#8 field: (String, String)) (#8.0, Json.Text { _0: #8.1 })) }
+}
+fn point_of(#0 curve: String, #1 key: PublicKey) {
+  let #2 point: Array[u8] = skip[u8](public_to_bytes(#1), 1usize)
+  let #3 half: usize = usize.divide(len[u8](#2), 2usize)
+  Array[(String, String)].of(("crv", #0), ("x", base64_url(take[u8](#2, #3))), ("y", base64_url(skip[u8](#2, #3))))
+}
+fn impl Eq for Provider.eq(#0 self: Provider, #1 other: Provider) match match match String.equal(#0.name, #1.name) {
+  true => String.equal(#0.issuer, #1.issuer)
+  false => false
+} {
+  true => match impl Eq for Source.eq(#0.addresses, #1.addresses) {
+    true => impl Eq for PersonSource.eq(#0.person, #1.person)
+    false => false
+  }
+  false => false
+} {
+  true => match match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.scopes, #1.scopes) {
+    true => impl Eq for Renewing.eq(#0.renewing, #1.renewing)
+    false => false
+  } {
+    true => match impl Eq for SecretPlace.eq(#0.secret_in, #1.secret_in) {
+      true => Bool.equal(#0.posts_back, #1.posts_back)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Provider.debug(#0 self: Provider) join("Provider { name: ", impl Debug for String.debug(#0.name), ", issuer: ", impl Debug for String.debug(#0.issuer), ", addresses: ", impl Debug for Source.debug(#0.addresses), ", person: ", impl Debug for PersonSource.debug(#0.person), ", scopes: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.scopes), ", renewing: ", impl Debug for Renewing.debug(#0.renewing), ", secret_in: ", impl Debug for SecretPlace.debug(#0.secret_in), ", posts_back: ", impl Debug for Bool.debug(#0.posts_back), " }")
+fn impl Eq for Source.eq(#0 self: Source, #1 other: Source) match #0 {
+  Told{} => match #1 {
+    Told{} => true
+    _ => false
+  }
+  ToldWithIssuer{} => match #1 {
+    ToldWithIssuer{} => true
+    _ => false
+  }
+  Known{_0: #2 left_0: Addresses} => match #1 {
+    Known{_0: #3 right_0: Addresses} => impl Eq for Addresses.eq(#2, #3)
+    _ => false
+  }
+}
+fn impl Debug for Source.debug(#0 self: Source) match #0 {
+  Told{} => join("Told")
+  ToldWithIssuer{} => join("ToldWithIssuer")
+  Known{_0: #1 part_0: Addresses} => join("Known(", impl Debug for Addresses.debug(#1), ")")
+}
+fn impl Eq for PersonSource.eq(#0 self: PersonSource, #1 other: PersonSource) match #0 {
+  InToken{} => match #1 {
+    InToken{} => true
+    _ => false
+  }
+  FromUserInfo{} => match #1 {
+    FromUserInfo{} => true
+    _ => false
+  }
+  FromGitHub{} => match #1 {
+    FromGitHub{} => true
+    _ => false
+  }
+}
+fn impl Debug for PersonSource.debug(#0 self: PersonSource) match #0 {
+  InToken{} => join("InToken")
+  FromUserInfo{} => join("FromUserInfo")
+  FromGitHub{} => join("FromGitHub")
+}
+fn impl Eq for Renewing.eq(#0 self: Renewing, #1 other: Renewing) match #0 {
+  Always{} => match #1 {
+    Always{} => true
+    _ => false
+  }
+  WithScope{_0: #2 left_0: String} => match #1 {
+    WithScope{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+  WithParameters{_0: #4 left_0: Array[(String, String)]} => match #1 {
+    WithParameters{_0: #5 right_0: Array[(String, String)]} => impl Eq for Array[T].eq[(String, String)] by {impl Eq for (A,B)[String, String] by {impl Eq for String, impl Eq for String}}(#4, #5)
+    _ => false
+  }
+}
+fn impl Debug for Renewing.debug(#0 self: Renewing) match #0 {
+  Always{} => join("Always")
+  WithScope{_0: #1 part_0: String} => join("WithScope(", impl Debug for String.debug(#1), ")")
+  WithParameters{_0: #2 part_0: Array[(String, String)]} => join("WithParameters(", impl Debug for Array[T].debug[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#2), ")")
+}
+fn impl Eq for SecretPlace.eq(#0 self: SecretPlace, #1 other: SecretPlace) match #0 {
+  InHeader{} => match #1 {
+    InHeader{} => true
+    _ => false
+  }
+  InForm{} => match #1 {
+    InForm{} => true
+    _ => false
+  }
+}
+fn impl Debug for SecretPlace.debug(#0 self: SecretPlace) match #0 {
+  InHeader{} => join("InHeader")
+  InForm{} => join("InForm")
+}
+fn impl Eq for Addresses.eq(#0 self: Addresses, #1 other: Addresses) match match match String.equal(#0.issuer, #1.issuer) {
+  true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.start, #1.start)
+  false => false
+} {
+  true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.tokens, #1.tokens) {
+    true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.keys, #1.keys) {
+      true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.user, #1.user)
+      false => false
+    }
+    false => false
+  }
+  false => false
+} {
+  true => match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.sign_out, #1.sign_out) {
+    true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.revoke, #1.revoke)
+    false => false
+  } {
+    true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.introspect, #1.introspect) {
+      true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.device, #1.device) {
+        true => Bool.equal(#0.names_issuer, #1.names_issuer)
+        false => false
+      }
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Addresses.debug(#0 self: Addresses) join("Addresses { issuer: ", impl Debug for String.debug(#0.issuer), ", start: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.start), ", tokens: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.tokens), ", keys: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.keys), ", user: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.user), ", sign_out: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.sign_out), ", revoke: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.revoke), ", introspect: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.introspect), ", device: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.device), ", names_issuer: ", impl Debug for Bool.debug(#0.names_issuer), " }")
+fn impl Debug for App.debug(#0 self: App) join("App { provider: ", impl Debug for Provider.debug(#0.provider), ", id: ", impl Debug for String.debug(#0.id), ", proof: ", impl Debug for Proof.debug(#0.proof), " }")
+fn impl Debug for Proof.debug(#0 self: Proof) match #0 {
+  Nothing{} => "Nothing"
+  _ => "Proof(hidden)"
+}
+fn app(#0 provider: Provider, #1 id: String, #2 secret: String) App { provider: #0, id: #1, proof: Proof.Secret { _0: #2 } }
+fn public_app(#0 provider: Provider, #1 id: String) App { provider: #0, id: #1, proof: Proof.Nothing { } }
+fn app_with_key(#0 provider: Provider, #1 id: String, #2 key: SigningKey) App { provider: #0, id: #1, proof: Proof.Signed { _0: #2 } }
+fn impl Eq for OAuthError.eq(#0 self: OAuthError, #1 other: OAuthError) match #0 {
+  Cancelled{} => match #1 {
+    Cancelled{} => true
+    _ => false
+  }
+  NotStarted{} => match #1 {
+    NotStarted{} => true
+    _ => false
+  }
+  WrongIssuer{_0: #2 left_0: String, _1: #3 left_1: String} => match #1 {
+    WrongIssuer{_0: #4 right_0: String, _1: #5 right_1: String} => match String.equal(#2, #4) {
+      true => String.equal(#3, #5)
+      false => false
+    }
+    _ => false
+  }
+  Refused{_0: #6 left_0: String, _1: #7 left_1: String} => match #1 {
+    Refused{_0: #8 right_0: String, _1: #9 right_1: String} => match String.equal(#6, #8) {
+      true => String.equal(#7, #9)
+      false => false
+    }
+    _ => false
+  }
+  BadToken{_0: #10 left_0: TokenError} => match #1 {
+    BadToken{_0: #11 right_0: TokenError} => impl Eq for TokenError.eq(#10, #11)
+    _ => false
+  }
+  WrongPerson{} => match #1 {
+    WrongPerson{} => true
+    _ => false
+  }
+  NoAnswer{_0: #12 left_0: HttpError} => match #1 {
+    NoAnswer{_0: #13 right_0: HttpError} => impl Eq for HttpError.eq(#12, #13)
+    _ => false
+  }
+  Unreadable{_0: #14 left_0: String} => match #1 {
+    Unreadable{_0: #15 right_0: String} => String.equal(#14, #15)
+    _ => false
+  }
+  NotOffered{_0: #16 left_0: String} => match #1 {
+    NotOffered{_0: #17 right_0: String} => String.equal(#16, #17)
+    _ => false
+  }
+  NotSecure{_0: #18 left_0: String} => match #1 {
+    NotSecure{_0: #19 right_0: String} => String.equal(#18, #19)
+    _ => false
+  }
+  TooLate{} => match #1 {
+    TooLate{} => true
+    _ => false
+  }
+}
+fn impl Debug for OAuthError.debug(#0 self: OAuthError) match #0 {
+  Cancelled{} => join("Cancelled")
+  NotStarted{} => join("NotStarted")
+  WrongIssuer{_0: #1 part_0: String, _1: #2 part_1: String} => join("WrongIssuer(", impl Debug for String.debug(#1), ", ", impl Debug for String.debug(#2), ")")
+  Refused{_0: #3 part_0: String, _1: #4 part_1: String} => join("Refused(", impl Debug for String.debug(#3), ", ", impl Debug for String.debug(#4), ")")
+  BadToken{_0: #5 part_0: TokenError} => join("BadToken(", impl Debug for TokenError.debug(#5), ")")
+  WrongPerson{} => join("WrongPerson")
+  NoAnswer{_0: #6 part_0: HttpError} => join("NoAnswer(", impl Debug for HttpError.debug(#6), ")")
+  Unreadable{_0: #7 part_0: String} => join("Unreadable(", impl Debug for String.debug(#7), ")")
+  NotOffered{_0: #8 part_0: String} => join("NotOffered(", impl Debug for String.debug(#8), ")")
+  NotSecure{_0: #9 part_0: String} => join("NotSecure(", impl Debug for String.debug(#9), ")")
+  TooLate{} => join("TooLate")
+}
+fn impl Display for OAuthError.display(#0 self: OAuthError) match #0 {
+  Cancelled{} => "the person did not agree"
+  NotStarted{} => "this browser started no sign-in here, or it is over already"
+  WrongIssuer{_0: #1 expected: String, _1: #2 found: String} => join("the answer is from `", #2, "`, and not from `", #1, "`")
+  Refused{_0: #3 code: String, _1: ""} => join("the provider refused: ", #3)
+  Refused{_0: #4 code: String, _1: #5 words: String} => join("the provider refused: ", #4, " (", #5, ")")
+  BadToken{_0: #6 error: TokenError} => join("the ID token does not hold: ", impl Display for TokenError.display(#6))
+  WrongPerson{} => "the ID token is for somebody else or for another sign-in"
+  NoAnswer{_0: #7 error: HttpError} => join("the provider gave no answer: ", impl Display for HttpError.display(#7))
+  Unreadable{_0: #8 what: String} => join("the provider did not answer as the rules say: ", #8)
+  NotOffered{_0: #9 what: String} => join("the provider has no address for ", #9)
+  NotSecure{_0: #10 address: String} => join("`", #10, "` has to start with `https://`")
+  TooLate{} => "nobody agreed in time"
+}
+fn impl Eq for Keep.eq(#0 self: Keep, #1 other: Keep) match #0 {
+  Not{} => match #1 {
+    Not{} => true
+    _ => false
+  }
+  For{_0: #2 left_0: Duration} => match #1 {
+    For{_0: #3 right_0: Duration} => eq[Duration] by {impl Eq for Duration}(#2, #3)
+    _ => false
+  }
+  UntilEnd{} => match #1 {
+    UntilEnd{} => true
+    _ => false
+  }
+  After{_0: #4 left_0: Time} => match #1 {
+    After{_0: #5 right_0: Time} => eq[Time] by {impl Eq for Time}(#4, #5)
+    _ => false
+  }
+}
+fn impl Debug for Keep.debug(#0 self: Keep) match #0 {
+  Not{} => join("Not")
+  For{_0: #1 part_0: Duration} => join("For(", impl Debug for Duration.debug(#1), ")")
+  UntilEnd{} => join("UntilEnd")
+  After{_0: #2 part_0: Time} => join("After(", impl Debug for Time.debug(#2), ")")
+}
+fn impl Eq for Answer.eq(#0 self: Answer, #1 other: Answer) match impl Eq for Json.eq(#0.json, #1.json) {
+  true => eq[Time] by {impl Eq for Time}(#0.at, #1.at)
+  false => false
+}
+fn connect[T, E](#0 body: fn() -> T does (E, OAuth)) does (Async, E, Http, Clock, Random) in_memory[Fact, OAuthError, T, (E, Http, Clock, Random)](10000usize, fn() does (Async, Shelf[Fact, OAuthError], E, Http, Clock, Random) handle #0() with #3 {
+  #3 handler: OAuth
+    addresses(#1 provider: Provider) => resume(try #2 handler: Fail[OAuthError] addresses_of(#1) with #2)
+    keys(#4 provider: Provider, #5 id: Option[String]) => resume(try #6 handler: Fail[OAuthError] keys_of(#4, #5) with #6)
+    send(#7 app: App, #8 address: String, #9 form: Array[(String, String)], #10 keep: Keep) => resume(try #11 handler: Fail[OAuthError] sent(#7, #8, #9, #10) with #11)
+    read(#12 address: String, #13 token: String) => resume(try #14 handler: Fail[OAuthError] {
+      let #15 request: Request = with_header[Request] by {impl HasHeaders for Request}(request(Method.Get { }, #12), "authorization", join("Bearer ", #13))
+      json_of(#12, asked(#15) with #14) with #14
+    })
+})
+fn asked(#0 request: Request) does (Fail[OAuthError], Async, Http) {
+  check_address(#0.url)
+  let #1 limit: Duration = seconds(10i64)
+  let #2 request: Request = with_header[Request] by {impl HasHeaders for Request}(with_header[Request] by {impl HasHeaders for Request}(without_redirects(#0), "accept", "application/json"), "user-agent", "asterion")
+  let #3 late: HttpError = HttpError { url: #2.url, problem: HttpProblem.TimedOut { _0: join("no answer within ", impl Display for Duration.display(#1)) } }
+  let #5 answered: Option[Result[Response, HttpError]] = timeout[Result[Response, HttpError], Http](#1, fn() does (Async, Http) try #4 handler: Fail[HttpError] send_at_most(#2, 1048576usize) with #4)
+  match map_err[Response, HttpError, OAuthError, ()](unwrap_or[Result[Response, HttpError]](#5, Result[Response, HttpError].Err { _0: #3 }), fn(#6 error: HttpError) OAuthError.NoAnswer { _0: #6 }) {
+    Ok{_0: #7 value: Response} => #7
+    Err{_0: #8 error: OAuthError} => perform Fail[OAuthError].raise(#8)
+  }
+}
+fn json_of(#0 url: String, #1 response: Response) does Fail[OAuthError] {
+  let #5 read: Option[Json] = and_then[String, Json, ()](ok[String, HttpError](try #2 handler: Fail[HttpError] text(#1) with #2), fn(#3 text: String) ok[Json, DecodeError](try #4 handler: Fail[DecodeError] parse(#3) with #4))
+  let #9 text: fn(String) -> Option[String] = fn(#6 name: String) match and_then[Json, Json, ()](#5, fn(#7 value: Json) field(#7, #6)) {
+    Some{_0: Text{_0: #8 text: String}} => Option[String].Some { _0: #8 }
+    _ => Option[String].None { }
+  }
+  match #9("error") {
+    Some{_0: #10 code: String} => {
+      let #11 code: String = shown(#10)
+      perform Fail[OAuthError].raise(OAuthError.Refused { _0: #11, _1: shown(unwrap_or[String](#9("error_description"), "")) })
+    }
+    _ => ()
+  }
+  match not(is_ok(#1)) {
+    true => perform Fail[OAuthError].raise(OAuthError.NoAnswer { _0: HttpError { url: #0, problem: HttpProblem.Unexpected { _0: #1 } } })
+    false => ()
+  }
+  or_fail[Json, OAuthError](#5, OAuthError.Unreadable { _0: "the answer is not JSON" })
+}
+fn shown(#0 text: String) {
+  let #1 characters: Array[Char] = take[Char](chars(#0), 200usize)
+  from_chars(map[Char, Char, ()](#1, fn(#2 one: Char) match match u32.less(code(#2), 32u32) {
+    true => true
+    false => u32.equal(code(#2), 127u32)
+  } {
+    true => ' '
+    false => #2
+  }))
+}
+fn check_address(#0 address: String) does Fail[OAuthError] {
+  let #3 is_safe: Bool = match try #1 handler: Fail[UrlError] parse(#0) with #1 {
+    Ok{_0: #2 url: Url} => match String.equal(#2.scheme, "https") {
+      true => true
+      false => match String.equal(#2.scheme, "http") {
+        true => contains[String] by {impl Eq for String}(Array[String].of("localhost", "127.0.0.1", "[::1]"), #2.host)
+        false => false
+      }
+    }
+    Err{_0: _} => false
+  }
+  match not(#3) {
+    true => perform Fail[OAuthError].raise(OAuthError.NotSecure { _0: shown(#0) })
+    false => ()
+  }
+}
+fn addresses_of(#0 provider: Provider) does (Fail[OAuthError], Http, Async, Clock, Shelf[Fact, OAuthError], Random) {
+  match #0.addresses {
+    Known{_0: #1 addresses: Addresses} => return #1
+    _ => ()
+  }
+  let #4 fresh: fn(Held[Fact], Time) -> Bool = fn(#2 held: Held[Fact], #3 now: Time) match compare[Time] by {impl Ord for Time}(#3, #2.until) {
+    Less{} => true
+    _ => false
+  }
+  let #10 found: Fact = get[Fact, OAuthError, (Http, Async)](join("at ", #0.issuer), #4, fn(#5 before: Option[Held[Fact]]) does (Fail[OAuthError], Http, Async) match (try #6 handler: Fail[OAuthError] told_by(#0) with #6, #5) {
+    (Ok{_0: #7 addresses: Addresses}, _) => (Fact.Places { _0: #7 }, days(1i64))
+    (Err{_0: _}, Some{_0: #8 held: Held[Fact]}) => (#8.value, minutes(1i64))
+    (Err{_0: #9 error: OAuthError}, None{}) => perform Fail[OAuthError].raise(#9)
+  })
+  match #10 {
+    Places{_0: #11 addresses: Addresses} => #11
+    _ => panic("the addresses of a provider are kept under another name")
+  }
+}
+fn impl Decode for Told.decode(#0 json: Json) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "issuer") {
+  #1 issuer: Result[String, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "authorization_endpoint") {
+    #2 authorization_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "token_endpoint") {
+      #3 token_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "jwks_uri") {
+        #4 jwks_uri: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "userinfo_endpoint") {
+          #5 userinfo_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "end_session_endpoint") {
+            #6 end_session_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "revocation_endpoint") {
+              #7 revocation_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "introspection_endpoint") {
+                #8 introspection_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "device_authorization_endpoint") {
+                  #9 device_authorization_endpoint: Result[Option[String], DecodeError] => match try_field[Option[Bool]] by {impl Decode for Option[T][Bool] by {impl Decode for Bool}}(#0, "authorization_response_iss_parameter_supported") {
+                    #10 authorization_response_iss_parameter_supported: Result[Option[Bool], DecodeError] => Told { issuer: without[String](Array[Option[DecodeError]].of(mistake[String](#1), mistake[Option[String]](#2), mistake[Option[String]](#3), mistake[Option[String]](#4), mistake[Option[String]](#5), mistake[Option[String]](#6), mistake[Option[String]](#7), mistake[Option[String]](#8), mistake[Option[String]](#9), mistake[Option[Bool]](#10)), #1), authorization_endpoint: without[Option[String]](Array[Option[DecodeError]].of(), #2), token_endpoint: without[Option[String]](Array[Option[DecodeError]].of(), #3), jwks_uri: without[Option[String]](Array[Option[DecodeError]].of(), #4), userinfo_endpoint: without[Option[String]](Array[Option[DecodeError]].of(), #5), end_session_endpoint: without[Option[String]](Array[Option[DecodeError]].of(), #6), revocation_endpoint: without[Option[String]](Array[Option[DecodeError]].of(), #7), introspection_endpoint: without[Option[String]](Array[Option[DecodeError]].of(), #8), device_authorization_endpoint: without[Option[String]](Array[Option[DecodeError]].of(), #9), authorization_response_iss_parameter_supported: without[Option[Bool]](Array[Option[DecodeError]].of(), #10) }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+fn told_by(#0 provider: Provider) does (Http, Async, Fail[OAuthError]) {
+  let #1 issuer: String = unwrap_or[String](strip_suffix(#0.issuer, "/"), #0.issuer)
+  let #2 address: String = join(#1, "/.well-known/openid-configuration")
+  let #3 first: Response = asked(request(Method.Get { }, #2))
+  let #13 said: Json = match u16.equal(#3.status, 404u16) {
+    true => {
+      let #8 place: Url = match map_err[Url, UrlError, OAuthError, ()](try #4 handler: Fail[UrlError] parse(#1) with #4, fn(#5 value: UrlError) OAuthError.NotSecure { _0: #1 }) {
+        Ok{_0: #6 value: Url} => #6
+        Err{_0: #7 error: OAuthError} => perform Fail[OAuthError].raise(#7)
+      }
+      let #9 steps: Array[String] = concat[String](Array[String].of(".well-known", "oauth-authorization-server"), #8.path)
+      let #11 steps: Array[String] = filter[String, ()](#9, fn(#10 step: String) not(is_empty(#10)))
+      let #12 address: String = join(impl Display for Url.display(Url { path: #11, scheme: #8.scheme, host: #8.host, port: #8.port, query: #8.query, fragment: #8.fragment }))
+      json_of(#12, asked(request(Method.Get { }, #12)))
+    }
+    false => json_of(#2, #3)
+  }
+  let #18 told: Told = match map_err[Told, DecodeError, OAuthError, ()](try #14 handler: Fail[DecodeError] impl Decode for Told.decode(#13) with #14, fn(#15 error: DecodeError) OAuthError.Unreadable { _0: join(impl Display for DecodeError.display(#15)) }) {
+    Ok{_0: #16 value: Told} => #16
+    Err{_0: #17 error: OAuthError} => perform Fail[OAuthError].raise(#17)
+  }
+  match match not(impl Eq for Source.eq(#0.addresses, Source.ToldWithIssuer { })) {
+    true => String.not_equal(#18.issuer, #0.issuer)
+    false => false
+  } {
+    true => perform Fail[OAuthError].raise(OAuthError.WrongIssuer { _0: #0.issuer, _1: shown(#18.issuer) })
+    false => ()
+  }
+  Addresses { issuer: #18.issuer, start: #18.authorization_endpoint, tokens: #18.token_endpoint, keys: #18.jwks_uri, user: #18.userinfo_endpoint, sign_out: #18.end_session_endpoint, revoke: #18.revocation_endpoint, introspect: #18.introspection_endpoint, device: #18.device_authorization_endpoint, names_issuer: impl Eq for Option[T].eq[Bool] by {impl Eq for Bool}(#18.authorization_response_iss_parameter_supported, Option[Bool].Some { _0: true }) }
+}
+fn keys_of(#0 provider: Provider, #1 id: Option[String]) does (Shelf[Fact, OAuthError], Http, Async, Clock, Random, Fail[OAuthError]) {
+  let #2 addresses: Addresses = addresses_of(#0)
+  let #3 address: String = or_fail[String, OAuthError](#2.keys, OAuthError.NotOffered { _0: "its keys" })
+  let #8 has: fn(Fact) -> Bool = fn(#4 fact: Fact) match (#4, #1) {
+    (Keys{_0: #5 keys: Array[CheckingKey]}, Some{_0: #6 id: String}) => any[CheckingKey, ()](#5, fn(#7 key: CheckingKey) impl Eq for Option[T].eq[String] by {impl Eq for String}(name_of_key(#7), Option[String].Some { _0: #6 }))
+    _ => true
+  }
+  let #12 is_right: fn(Held[Fact], Time) -> Bool = fn(#9 held: Held[Fact], #10 now: Time) {
+    let #11 is_new: Bool = match compare[Duration] by {impl Ord for Duration}(since(#10, #9.made), minutes(1i64)) {
+      Less{} => true
+      _ => false
+    }
+    match match compare[Time] by {impl Ord for Time}(#10, #9.until) {
+      Less{} => true
+      _ => false
+    } {
+      true => match #11 {
+        true => true
+        false => #8(#9.value)
+      }
+      false => false
+    }
+  }
+  let #19 found: Fact = get[Fact, OAuthError, (Http, Async)](join("keys at ", #3), #12, fn(#13 before: Option[Held[Fact]]) does (Http, Async, Fail[OAuthError]) match (try #14 handler: Fail[OAuthError] json_of(#3, asked(request(Method.Get { }, #3)) with #14) with #14, #13) {
+    (Ok{_0: #15 set: Json}, _) => {
+      let #16 issuer: Option[String] = match contains(#2.issuer, "{") {
+        true => Option[String].None { }
+        false => Option[String].Some { _0: #2.issuer }
+      }
+      (Fact.Keys { _0: read(#15, #16) }, hours(1i64))
+    }
+    (Err{_0: _}, Some{_0: #17 held: Held[Fact]}) => (#17.value, minutes(1i64))
+    (Err{_0: #18 error: OAuthError}, None{}) => perform Fail[OAuthError].raise(#18)
+  })
+  match #19 {
+    Keys{_0: #20 keys: Array[CheckingKey]} => #20
+    _ => panic("the keys of a provider are kept under another name")
+  }
+}
+fn sent(#0 app: App, #1 address: String, #2 form: Array[(String, String)], #3 keep: Keep) does (Http, Async, Clock, Random, Fail[OAuthError], Shelf[Fact, OAuthError]) {
+  match impl Eq for Keep.eq(#3, Keep.Not { }) {
+    true => return send_now(#0, #1, #2)
+    false => ()
+  }
+  let #4 question: String = join(#0.id, " ", #1, " ", encode_query(#2))
+  let #5 name: String = join("answer ", hex(sha256(to_bytes(#4))))
+  let #10 fresh: fn(Held[Fact], Time) -> Bool = fn(#6 held: Held[Fact], #7 now: Time) {
+    let #9 is_after: Bool = match #3 {
+      After{_0: #8 time: Time} => match compare[Time] by {impl Ord for Time}(#6.made, #8) {
+        Greater{} => true
+        _ => false
+      }
+      _ => true
+    }
+    match match compare[Time] by {impl Ord for Time}(#7, #6.until) {
+      Less{} => true
+      _ => false
+    } {
+      true => #9
+      false => false
+    }
+  }
+  let #18 found: Fact = get[Fact, OAuthError, (Http, Async, Clock, Random)](#5, #10, fn(#11 value: Option[Held[Fact]]) does (Http, Async, Clock, Random, Fail[OAuthError]) {
+    let #12 answer: Answer = send_now(#0, #1, #2)
+    let #13 good: Option[Duration] = useful_life(#12.json)
+    let #17 life: Duration = match (#3, #13) {
+      (For{_0: #14 life: Duration}, Some{_0: #15 good: Duration}) => match match compare[Duration] by {impl Ord for Duration}(#15, #14) {
+        Less{} => true
+        _ => false
+      } {
+        true => #15
+        false => #14
+      }
+      (For{_0: #16 life: Duration}, None{}) => #16
+      _ => unwrap_or[Duration](#13, seconds(0i64))
+    }
+    (Fact.Answered { _0: #12 }, #17)
+  })
+  match #18 {
+    Answered{_0: #19 answer: Answer} => #19
+    _ => panic("the answer of a provider is kept under another name")
+  }
+}
+fn useful_life(#0 answer: Json) match field(#0, "expires_in") {
+  Some{_0: Number{_0: #1 seconds: f64}} => {
+    let #2 life: f64 = min(max(#1, 0.0f64), 86400.0f64)
+    let #3 early: f64 = min(f64.divide(#2, 5.0f64), 60.0f64)
+    map[i64, Duration, ()](try_to_i64(floor(f64.multiply(f64.subtract(#2, #3), 1000.0f64))), fn(#4 millis: i64) millis(#4))
+  }
+  _ => return Option[Duration].None { }
+}
+fn send_now(#0 app: App, #1 address: String, #2 form: Array[(String, String)]) does (Clock, Random, Http, Async, Fail[OAuthError]) {
+  let (#3 headers: Array[Header], #4 more: Array[(String, String)]) = proof_of(#0, #1)
+  let #5 request: Request = with_text(with_header[Request] by {impl HasHeaders for Request}(request(Method.Post { }, #1), "content-type", "application/x-www-form-urlencoded"), encode_query(concat[(String, String)](#2, #4)))
+  let #6 request: Request = Request { headers: concat[Header](#5.headers, #3), method: #5.method, url: #5.url, body: #5.body, follows_redirects: #5.follows_redirects, parts: #5.parts }
+  let #7 at: Time = perform Clock.now()
+  let #8 response: Response = asked(#6)
+  let #9 is_empty: Bool = match is_ok(#8) {
+    true => is_empty[u8](#8.body)
+    false => false
+  }
+  Answer { json: match #9 {
+    true => Json.Null { }
+    false => json_of(#1, #8)
+  }, at: #7 }
+}
+fn proof_of(#0 app: App, #1 address: String) does (Clock, Random) {
+  let #2 id: (String, String) = ("client_id", #0.id)
+  match #0.proof {
+    Nothing{} => (Array[Header].of(), Array[(String, String)].of(#2))
+    Secret{_0: #3 secret: String} => match #0.provider.secret_in {
+      InForm{} => (Array[Header].of(), Array[(String, String)].of(#2, ("client_secret", #3)))
+      InHeader{} => {
+        let #4 both: String = join(encode_segment(#0.id), ":", encode_segment(#3))
+        (Array[Header].of(Header { name: "authorization", value: join("Basic ", base64(to_bytes(#4))) }), Array[(String, String)].of())
+      }
+    }
+    Signed{_0: #5 key: SigningKey} => {
+      let #6 kind: String = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+      let #7 made: String = signed(#5, #0.id, #0.id, #1)
+      (Array[Header].of(), Array[(String, String)].of(#2, ("client_assertion_type", #6), ("client_assertion", #7)))
+    }
+    SignedForTeam{_0: #8 team: String, _1: #9 key: SigningKey} => (Array[Header].of(), Array[(String, String)].of(#2, ("client_secret", signed(#9, #8, #0.id, #0.provider.issuer))))
+  }
+}
+fn signed(#0 key: SigningKey, #1 issuer: String, #2 subject: String, #3 audience: String) does (Clock, Random) {
+  let #4 now: Time = perform Clock.now()
+  let #6 claims: Claims = {
+    let #5 record: Claims = claims(#2, plus(#4, minutes(1i64)))
+    Claims { issuer: Option[String].Some { _0: #1 }, audience: Array[String].of(#3), issued: Option[Time].Some { _0: #4 }, id: Option[String].Some { _0: join(impl Display for Uuid.display(new_random())) }, subject: #5.subject, expires: #5.expires, not_before: #5.not_before, more: #5.more }
+  }
+  sign(#6, #0, "JWT")
+}
+fn impl Debug for Guard.debug(#0 self: Guard) join("Guard { provider: ", impl Debug for Provider.debug(#0.provider), ", audience: ", impl Debug for String.debug(#0.audience), ", way: ", impl Debug for Way.debug(#0.way), ", leeway: ", impl Debug for Duration.debug(#0.leeway), " }")
+fn impl Debug for Way.debug(#0 self: Way) match #0 {
+  WithKeys{} => join("WithKeys")
+  ByAsking{_0: #1 part_0: App, _1: #2 part_1: Duration} => join("ByAsking(", impl Debug for App.debug(#1), ", ", impl Debug for Duration.debug(#2), ")")
+}
+fn guard(#0 provider: Provider, #1 audience: String) Guard { provider: #0, audience: #1, way: Way.WithKeys { }, leeway: seconds(60i64) }
+fn asking(#0 app: App, #1 audience: String) {
+  let #2 record: Guard = guard(#0.provider, #1)
+  Guard { way: Way.ByAsking { _0: #0, _1: seconds(30i64) }, provider: #2.provider, audience: #2.audience, leeway: #2.leeway }
+}
+fn impl Eq for Access.eq(#0 self: Access, #1 other: Access) match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.subject, #1.subject) {
+  true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.client, #1.client)
+  false => false
+} {
+  true => match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.scopes, #1.scopes) {
+    true => impl Eq for Array[T].eq[(String, Json)] by {impl Eq for (A,B)[String, Json] by {impl Eq for String, impl Eq for Json}}(#0.more, #1.more)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Access.debug(#0 self: Access) join("Access { subject: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.subject), ", client: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.client), ", scopes: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.scopes), ", more: ", impl Debug for Array[T].debug[(String, Json)] by {impl Debug for (A,B)[String, Json] by {impl Debug for String, impl Debug for Json}}(#0.more), " }")
+fn checked[E](#0 guard: Guard, #1 request: Request, #2 body: fn() -> Response does (E, Bearer)) does (OAuth, Clock, Fail[Refusal], E) {
+  let #3 access: Access = access_of(#0, #1)
+  handle #2() with #4 {
+    #4 handler: Bearer
+      access() => resume(#3)
+  }
+}
+fn needs(#0 scope: String) does (Bearer, Fail[Refusal]) match not(contains[String] by {impl Eq for String}(perform Bearer.access().scopes, #0)) {
+  true => {
+    let #1 challenge: String = join("Bearer error=\"insufficient_scope\", scope=\"", #0, "\"")
+    perform Fail[Refusal].raise(with_header[Refusal] by {impl HasHeaders for Refusal}(refusal(403u16, join("the token is not good for `", #0, "`")), "www-authenticate", #1))
+  }
+  false => ()
+}
+fn access_of(#0 guard: Guard, #1 request: Request) does (Fail[Refusal], OAuth, Clock) {
+  match usize.greater(len[String](header_values[Request] by {impl HasHeaders for Request}(#1, "authorization")), 1usize) {
+    true => refuse[Unit](400u16, "invalid_request", "there is more than one header `authorization`")
+    false => ()
+  }
+  let #2 token: String = bearer(#1)
+  let #4 wrong: fn(String) -> Access does Fail[Refusal] = fn(#3 words: String) does Fail[Refusal] refuse[Access](401u16, "invalid_token", #3)
+  match usize.greater(byte_len(#2), 16384usize) {
+    true => return #4("the token is too long")
+    false => ()
+  }
+  let #9 found: Result[Access, OAuthError] = match #0.way {
+    WithKeys{} => try #5 handler: Fail[OAuthError] with_keys(#0, #2) with #5
+    ByAsking{_0: #6 app: App, _1: #7 life: Duration} => try #8 handler: Fail[OAuthError] by_asking(#0, #6, #7, #2) with #8
+  }
+  match #9 {
+    Ok{_0: #10 access: Access} => #10
+    Err{_0: BadToken{_0: #11 error: TokenError}} => #4(join(impl Display for TokenError.display(#11)))
+    Err{_0: _} => refuse[Access](503u16, "tokens cannot be checked at the moment")
+  }
+}
+fn refuse[T](#0 status: u16, #1 code: String, #2 words: String) does Fail[Refusal] {
+  let #3 challenge: String = join("Bearer error=\"", #1, "\", error_description=\"", #2, "\"")
+  perform Fail[Refusal].raise(with_header[Refusal] by {impl HasHeaders for Refusal}(refusal(#0, #2), "www-authenticate", #3))
+}
+fn with_keys(#0 guard: Guard, #1 text: String) does (OAuth, Clock, Fail[OAuthError]) {
+  let #3 kind: String = match read_without_checking(#1) {
+    Some{_0: (#2 header: Json, _)} if impl Eq for Option[T].eq[Bool] by {impl Eq for Bool}(map[Json, Bool, ()](field(#2, "typ"), is_access), Option[Bool].Some { _0: true }) => "at+jwt"
+    _ => "JWT"
+  }
+  let #5 rules: Rules = {
+    let #4 record: Rules = rules(#0.audience)
+    Rules { kind: #3, leeway: #0.leeway, audience: #4.audience, times: #4.times, needs_end: #4.needs_end }
+  }
+  let #6 claims: Claims = check(#0.provider, #1, #5)
+  access_from(#6.subject, #6.more)
+}
+fn is_access(#0 kind: Json) match #0 {
+  Text{_0: #1 text: String} => contains[String] by {impl Eq for String}(Array[String].of("at+jwt", "application/at+jwt"), to_lower(#1))
+  _ => false
+}
+fn check(#0 provider: Provider, #1 text: String, #2 rules: Rules) does (OAuth, Fail[OAuthError], Clock) {
+  let #3 read: (Json, Claims) = or_fail[(Json, Claims), OAuthError](read_without_checking(#1), OAuthError.BadToken { _0: TokenError.NotGenuine { } })
+  let #5 name: Option[String] = match field(#3.0, "kid") {
+    Some{_0: Text{_0: #4 name: String}} => Option[String].Some { _0: #4 }
+    _ => Option[String].None { }
+  }
+  let #8 keys: Array[CheckingKey] = match perform OAuth.keys(#0, #5) {
+    Ok{_0: #6 value: Array[CheckingKey]} => #6
+    Err{_0: #7 error: OAuthError} => perform Fail[OAuthError].raise(#7)
+  }
+  let #13 claims: Claims = match map_err[Claims, TokenError, OAuthError, ()](try #9 handler: Fail[TokenError] check(#1, #8, #2) with #9, fn(#10 error: TokenError) OAuthError.BadToken { _0: #10 }) {
+    Ok{_0: #11 value: Claims} => #11
+    Err{_0: #12 error: OAuthError} => perform Fail[OAuthError].raise(#12)
+  }
+  let #15 tenant: String = match field(#13.more, "tid") {
+    Some{_0: Text{_0: #14 tenant: String}} => #14
+    _ => "{tenantid}"
+  }
+  let #18 issuer: String = replace(match perform OAuth.addresses(#0) {
+    Ok{_0: #16 value: Addresses} => #16
+    Err{_0: #17 error: OAuthError} => perform Fail[OAuthError].raise(#17)
+  }.issuer, "{tenantid}", #15)
+  match not(impl Eq for Option[T].eq[String] by {impl Eq for String}(#13.issuer, Option[String].Some { _0: #18 })) {
+    true => perform Fail[OAuthError].raise(OAuthError.BadToken { _0: TokenError.WrongIssuer { } })
+    false => ()
+  }
+  #13
+}
+fn field(#0 claims: Array[(String, Json)], #1 name: String) map[(String, Json), Json, ()](find[(String, Json), ()](#0, fn(#2 entry: (String, Json)) String.equal(#2.0, #1)), fn(#3 entry: (String, Json)) #3.1)
+fn access_from(#0 subject: Option[String], #1 more: Array[(String, Json)]) does Fail[OAuthError] {
+  match is_some[Json](field(#1, "cnf")) {
+    true => perform Fail[OAuthError].raise(OAuthError.BadToken { _0: TokenError.WrongKind { } })
+    false => ()
+  }
+  let #4 text: fn(String) -> Option[String] = fn(#2 name: String) match field(#1, #2) {
+    Some{_0: Text{_0: #3 text: String}} => Option[String].Some { _0: #3 }
+    _ => Option[String].None { }
+  }
+  let #11 words: fn(String) -> Array[String] = fn(#5 name: String) match field(#1, #5) {
+    Some{_0: Text{_0: #6 text: String}} => filter[String, ()](split(#6, " "), fn(#7 one: String) not(is_empty(#7)))
+    Some{_0: List{_0: #8 all: Array[Json]}} => filter_map[Json, String, ()](#8, fn(#9 one: Json) match #9 {
+      Text{_0: #10 text: String} => Option[String].Some { _0: #10 }
+      _ => Option[String].None { }
+    })
+    _ => Array[String].of()
+  }
+  Access { subject: #0, client: or[String](or[String](#4("client_id"), #4("azp")), #4("appid")), scopes: concat[String](#11("scope"), #11("scp")), more: #1 }
+}
+fn by_asking(#0 guard: Guard, #1 app: App, #2 life: Duration, #3 text: String) does (OAuth, Fail[OAuthError], Clock) {
+  let #6 address: Option[String] = match perform OAuth.addresses(#1.provider) {
+    Ok{_0: #4 value: Addresses} => #4
+    Err{_0: #5 error: OAuthError} => perform Fail[OAuthError].raise(#5)
+  }.introspect
+  let #7 address: String = or_fail[String, OAuthError](#6, OAuthError.NotOffered { _0: "asking about tokens" })
+  let #8 form: Array[(String, String)] = Array[(String, String)].of(("token", #3), ("token_type_hint", "access_token"))
+  let #11 answer: Answer = match perform OAuth.send(#1, #7, #8, Keep.For { _0: #2 }) {
+    Ok{_0: #9 value: Answer} => #9
+    Err{_0: #10 error: OAuthError} => perform Fail[OAuthError].raise(#10)
+  }
+  match #11.json {
+    Object{_0: #12 said: Array[(String, Json)]} => {
+      match not(impl Eq for Option[T].eq[Json] by {impl Eq for Json}(field(#12, "active"), Option[Json].Some { _0: Json.Boolean { _0: true } })) {
+        true => perform Fail[OAuthError].raise(OAuthError.BadToken { _0: TokenError.NotGenuine { } })
+        false => ()
+      }
+      let #15 is_ours: Bool = match field(#12, "aud") {
+        None{} => true
+        Some{_0: List{_0: #13 all: Array[Json]}} => contains[Json] by {impl Eq for Json}(#13, Json.Text { _0: #0.audience })
+        Some{_0: #14 one: Json} => impl Eq for Json.eq(#14, Json.Text { _0: #0.audience })
+      }
+      match not(#15) {
+        true => perform Fail[OAuthError].raise(OAuthError.BadToken { _0: TokenError.WrongAudience { } })
+        false => ()
+      }
+      match field(#12, "exp") {
+        Some{_0: Number{_0: #16 seconds: f64}} => {
+          let #18 end: Option[Time] = map[i64, Time, ()](try_to_i64(floor(f64.multiply(#16, 1000.0f64))), fn(#17 all: i64) from_unix_millis(#17))
+          let #19 end: Time = or_fail[Time, OAuthError](#18, OAuthError.Unreadable { _0: "the end of the token is no time" })
+          match match compare[Time] by {impl Ord for Time}(plus(#19, #0.leeway), perform Clock.now()) {
+            Greater{} => false
+            _ => true
+          } {
+            true => perform Fail[OAuthError].raise(OAuthError.BadToken { _0: TokenError.Expired { _0: #19 } })
+            false => ()
+          }
+        }
+        _ => ()
+      }
+      let #21 subject: Option[String] = match field(#12, "sub") {
+        Some{_0: Text{_0: #20 subject: String}} => Option[String].Some { _0: #20 }
+        _ => Option[String].None { }
+      }
+      access_from(#21, #12)
+    }
+    _ => return perform Fail[OAuthError].raise(OAuthError.Unreadable { _0: "it did not say whether the token holds" })
+  }
+}
+fn impl Eq for Tokens.eq(#0 self: Tokens, #1 other: Tokens) match match String.equal(#0.access, #1.access) {
+  true => impl Eq for Option[T].eq[Time] by {impl Eq for Time}(#0.ends, #1.ends)
+  false => false
+} {
+  true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.refresh, #1.refresh) {
+    true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.id, #1.id) {
+      true => impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.scopes, #1.scopes)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Encode for Tokens.encode(#0 self: Tokens) Json.Object { _0: Array[(String, Json)].of(("access", impl Encode for String.encode(#0.access)), ("ends", impl Encode for Option[T].encode[Time] by {impl Encode for Time}(#0.ends)), ("refresh", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.refresh)), ("id", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.id)), ("scopes", impl Encode for Array[T].encode[String] by {impl Encode for String}(#0.scopes))) }
+fn impl Decode for Tokens.decode(#0 json: Json) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "access") {
+  #1 access: Result[String, DecodeError] => match try_field[Option[Time]] by {impl Decode for Option[T][Time] by {impl Decode for Time}}(#0, "ends") {
+    #2 ends: Result[Option[Time], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "refresh") {
+      #3 refresh: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "id") {
+        #4 id: Result[Option[String], DecodeError] => match try_field[Array[String]] by {impl Decode for Array[T][String] by {impl Decode for String}}(#0, "scopes") {
+          #5 scopes: Result[Array[String], DecodeError] => Tokens { access: without[String](Array[Option[DecodeError]].of(mistake[String](#1), mistake[Option[Time]](#2), mistake[Option[String]](#3), mistake[Option[String]](#4), mistake[Array[String]](#5)), #1), ends: without[Option[Time]](Array[Option[DecodeError]].of(), #2), refresh: without[Option[String]](Array[Option[DecodeError]].of(), #3), id: without[Option[String]](Array[Option[DecodeError]].of(), #4), scopes: without[Array[String]](Array[Option[DecodeError]].of(), #5) }
+        }
+      }
+    }
+  }
+}
+fn impl Debug for Tokens.debug(#0 self: Tokens) join("Tokens(hidden, scopes: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.scopes), ")")
+fn tokens_of(#0 answer: Answer, #1 scopes: Array[String]) does Fail[OAuthError] {
+  let #4 text: fn(String) -> Option[String] = fn(#2 name: String) match field(#0.json, #2) {
+    Some{_0: Text{_0: #3 text: String}} if not(is_empty(#3)) => Option[String].Some { _0: #3 }
+    _ => Option[String].None { }
+  }
+  let #5 access: String = or_fail[String, OAuthError](#4("access_token"), OAuthError.Unreadable { _0: "it has no `access_token`" })
+  match String.not_equal(to_lower(unwrap_or[String](#4("token_type"), "bearer")), "bearer") {
+    true => perform Fail[OAuthError].raise(OAuthError.Unreadable { _0: "its token is not of the type `Bearer`" })
+    false => ()
+  }
+  let #8 ends: Option[Time] = match field(#0.json, "expires_in") {
+    Some{_0: Number{_0: #6 seconds: f64}} if match f64.greater_or_equal(#6, 0.0f64) {
+      true => f64.less(#6, 3155760000.0f64)
+      false => false
+    } => map[i64, Time, ()](try_to_i64(floor(#6)), fn(#7 whole: i64) plus(#0.at, seconds(#7)))
+    _ => Option[Time].None { }
+  }
+  let #11 given: Option[Array[String]] = map[String, Array[String], ()](#4("scope"), fn(#9 text: String) filter[String, ()](split(replace(#9, ",", " "), " "), fn(#10 one: String) not(is_empty(#10))))
+  Tokens { access: #5, ends: #8, refresh: #4("refresh_token"), id: #4("id_token"), scopes: unwrap_or[Array[String]](#11, #1) }
+}
+fn impl Debug for Service.debug(#0 self: Service) join("Service { app: ", impl Debug for App.debug(#0.app), ", address: ", impl Debug for String.debug(#0.address), ", scopes: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.scopes), ", more: ", impl Debug for Array[T].debug[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#0.more), " }")
+fn service(#0 app: App, #1 address: String, #2 scopes: Array[String]) Service { app: #0, address: #1, scopes: #2, more: Array[(String, String)].of() }
+fn token(#0 service: Service) does (Fail[OAuthError], OAuth) tokens_of(asked(#0, Keep.UntilEnd { }), #0.scopes)
+fn asked(#0 service: Service, #1 keep: Keep) does (OAuth, Fail[OAuthError]) {
+  let #2 scope: Array[(String, String)] = match is_empty[String](#0.scopes) {
+    true => Array[(String, String)].of()
+    false => Array[(String, String)].of(("scope", join(#0.scopes, " ")))
+  }
+  let #3 form: Array[(String, String)] = concat[(String, String)](concat[(String, String)](Array[(String, String)].of(("grant_type", "client_credentials")), #2), #0.more)
+  let #6 address: Option[String] = match perform OAuth.addresses(#0.app.provider) {
+    Ok{_0: #4 value: Addresses} => #4
+    Err{_0: #5 error: OAuthError} => perform Fail[OAuthError].raise(#5)
+  }.tokens
+  match perform OAuth.send(#0.app, or_fail[String, OAuthError](#6, OAuthError.NotOffered { _0: "tokens" }), #3, #1) {
+    Ok{_0: #7 value: Answer} => #7
+    Err{_0: #8 error: OAuthError} => perform Fail[OAuthError].raise(#8)
+  }
+}
+fn to[T, E](#0 service: Service, #1 body: fn() -> T does (E, Http)) does (E, Http, OAuth, Clock) handle #1() with #8 {
+  #8 handler: Http
+    open(#2 request: Request) => {
+      let #3 is_ours: Bool = match is_below(#0.address, #2.url) {
+        true => impl Eq for Option[T].eq[String] by {impl Eq for String}(header[Request] by {impl HasHeaders for Request}(#2, "authorization"), Option[String].None { })
+        false => false
+      }
+      resume(match #3 {
+        true => try #4 handler: Fail[HttpError] opened(#0, #2) with #4
+        false => try #5 handler: Fail[HttpError] match perform Http.open(#2) {
+          Ok{_0: #6 value: Stream} => #6
+          Err{_0: #7 error: HttpError} => perform Fail[HttpError].raise(#7) with #5
+        }
+      })
+    }
+    read(#9 stream: Stream, #10 count: usize) => resume(try #11 handler: Fail[HttpError] match perform Http.read(#9, #10) {
+      Ok{_0: #12 value: Array[u8]} => #12
+      Err{_0: #13 error: HttpError} => perform Fail[HttpError].raise(#13) with #11
+    })
+    close(#14 stream: Stream) => resume(perform Http.close(#14))
+}
+fn is_below(#0 address: String, #1 url: String) {
+  let #2 start: String = unwrap_or[String](strip_suffix(#0, "/"), #0)
+  match strip_prefix(#1, #2) {
+    Some{_0: #3 rest: String} => match match is_empty(#3) {
+      true => true
+      false => starts_with(#3, "/")
+    } {
+      true => true
+      false => starts_with(#3, "?")
+    }
+    None{} => false
+  }
+}
+fn opened(#0 service: Service, #1 request: Request) does (Http, Fail[HttpError], OAuth, Clock) {
+  let #3 failed: fn(OAuthError) -> HttpError = fn(#2 error: OAuthError) HttpError { url: #1.url, problem: HttpProblem.NoAnswer { _0: join("there is no token for it: ", impl Display for OAuthError.display(#2)) } }
+  let #12 send: fn(Answer) -> Stream does (Http, Fail[HttpError]) = fn(#4 answer: Answer) does (Http, Fail[HttpError]) {
+    let #8 tokens: Tokens = match map_err[Tokens, OAuthError, HttpError, ()](try #5 handler: Fail[OAuthError] tokens_of(#4, #0.scopes) with #5, #3) {
+      Ok{_0: #6 value: Tokens} => #6
+      Err{_0: #7 error: HttpError} => perform Fail[HttpError].raise(#7)
+    }
+    let #9 signed: Request = with_header[Request] by {impl HasHeaders for Request}(without_redirects(#1), "authorization", join("Bearer ", #8.access))
+    match perform Http.open(#9) {
+      Ok{_0: #10 value: Stream} => #10
+      Err{_0: #11 error: HttpError} => perform Fail[HttpError].raise(#11)
+    }
+  }
+  let #16 first: Answer = match map_err[Answer, OAuthError, HttpError, ()](try #13 handler: Fail[OAuthError] asked(#0, Keep.UntilEnd { }) with #13, #3) {
+    Ok{_0: #14 value: Answer} => #14
+    Err{_0: #15 error: HttpError} => perform Fail[HttpError].raise(#15)
+  }
+  let #17 stream: Stream = #12(#16)
+  let #18 is_old: Bool = match compare[Duration] by {impl Ord for Duration}(since(perform Clock.now(), #16.at), seconds(10i64)) {
+    Greater{} => true
+    _ => false
+  }
+  match match u16.not_equal(status(#17), 401u16) {
+    true => true
+    false => not(#18)
+  } {
+    true => return #17
+    false => ()
+  }
+  perform Http.close(#17)
+  #12(match map_err[Answer, OAuthError, HttpError, ()](try #19 handler: Fail[OAuthError] asked(#0, Keep.After { _0: #16.at }) with #19, #3) {
+    Ok{_0: #20 value: Answer} => #20
+    Err{_0: #21 error: HttpError} => perform Fail[HttpError].raise(#21)
+  })
+}
+fn renewed(#0 app: App, #1 tokens: Tokens) does (Clock, OAuth, Fail[OAuthError]) {
+  let #2 soon: Time = plus(perform Clock.now(), seconds(30i64))
+  match unwrap_or[Bool](map[Time, Bool, ()](#1.ends, fn(#3 end: Time) match compare[Time] by {impl Ord for Time}(#3, #2) {
+    Greater{} => true
+    _ => false
+  }), true) {
+    true => return #1
+    false => ()
+  }
+  let #4 refresh: String = or_fail[String, OAuthError](#1.refresh, OAuthError.NotOffered { _0: "renewing these tokens" })
+  let #5 form: Array[(String, String)] = Array[(String, String)].of(("grant_type", "refresh_token"), ("refresh_token", #4))
+  let #8 address: String = or_fail[String, OAuthError](match perform OAuth.addresses(#0.provider) {
+    Ok{_0: #6 value: Addresses} => #6
+    Err{_0: #7 error: OAuthError} => perform Fail[OAuthError].raise(#7)
+  }.tokens, OAuthError.NotOffered { _0: "tokens" })
+  let #11 new: Tokens = tokens_of(match perform OAuth.send(#0, #8, #5, Keep.For { _0: minutes(1i64) }) {
+    Ok{_0: #9 value: Answer} => #9
+    Err{_0: #10 error: OAuthError} => perform Fail[OAuthError].raise(#10)
+  }, #1.scopes)
+  Tokens { refresh: or[String](#11.refresh, #1.refresh), id: or[String](#11.id, #1.id), access: #11.access, ends: #11.ends, scopes: #11.scopes }
+}
+fn revoke(#0 app: App, #1 tokens: Tokens) does (OAuth, Fail[OAuthError]) {
+  let #4 address: Option[String] = match perform OAuth.addresses(#0.provider) {
+    Ok{_0: #2 value: Addresses} => #2
+    Err{_0: #3 error: OAuthError} => perform Fail[OAuthError].raise(#3)
+  }.revoke
+  let #5 address: String = or_fail[String, OAuthError](#4, OAuthError.NotOffered { _0: "ending tokens" })
+  let (#7 kind: String, #8 token: String) = match #1.refresh {
+    Some{_0: #6 refresh: String} => ("refresh_token", #6)
+    None{} => ("access_token", #1.access)
+  }
+  match perform OAuth.send(#0, #5, Array[(String, String)].of(("token", #8), ("token_type_hint", #7)), Keep.Not { }) {
+    Ok{_0: #9 value: Answer} => #9
+    Err{_0: #10 error: OAuthError} => perform Fail[OAuthError].raise(#10)
+  }
+  ()
+}
+fn impl Eq for DeviceCode.eq(#0 self: DeviceCode, #1 other: DeviceCode) match match String.equal(#0.code, #1.code) {
+  true => String.equal(#0.address, #1.address)
+  false => false
+} {
+  true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.link, #1.link) {
+    true => eq[Time] by {impl Eq for Time}(#0.ends, #1.ends)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for DeviceCode.debug(#0 self: DeviceCode) join("DeviceCode { code: ", impl Debug for String.debug(#0.code), ", address: ", impl Debug for String.debug(#0.address), ", link: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.link), ", ends: ", impl Debug for Time.debug(#0.ends), " }")
+fn on_device[E](#0 app: App, #1 scopes: Array[String], #2 show: fn(DeviceCode) -> Unit does E) does (OAuth, Fail[OAuthError], E, Clock, Async) {
+  let #5 addresses: Addresses = match perform OAuth.addresses(#0.provider) {
+    Ok{_0: #3 value: Addresses} => #3
+    Err{_0: #4 error: OAuthError} => perform Fail[OAuthError].raise(#4)
+  }
+  let #6 start: String = or_fail[String, OAuthError](#5.device, OAuthError.NotOffered { _0: "signing in on another machine" })
+  let #7 address: String = or_fail[String, OAuthError](#5.tokens, OAuthError.NotOffered { _0: "tokens" })
+  let #8 asked: Array[(String, String)] = Array[(String, String)].of(("client_id", #0.id), ("scope", join(#1, " ")))
+  let #11 answer: Answer = match perform OAuth.send(#0, #6, #8, Keep.Not { }) {
+    Ok{_0: #9 value: Answer} => #9
+    Err{_0: #10 error: OAuthError} => perform Fail[OAuthError].raise(#10)
+  }
+  let #14 text: fn(String) -> Option[String] = fn(#12 name: String) match field(#11.json, #12) {
+    Some{_0: Text{_0: #13 text: String}} => Option[String].Some { _0: #13 }
+    _ => Option[String].None { }
+  }
+  let #16 needed: fn(String) -> String does Fail[OAuthError] = fn(#15 name: String) does Fail[OAuthError] or_fail[String, OAuthError](#14(#15), OAuthError.Unreadable { _0: join("it has no `", #15, "`") })
+  let #21 seconds: fn(String, i64, i64) -> i64 = fn(#17 name: String, #18 usual: i64, #19 most: i64) match field(#11.json, #17) {
+    Some{_0: Number{_0: #20 given: f64}} => unwrap_or[i64](try_to_i64(floor(min(max(#20, 1.0f64), round_to_f64(#19)))), #18)
+    _ => #18
+  }
+  let #22 ends: Time = plus(#11.at, seconds(#21("expires_in", 600i64, 3600i64)))
+  #2(DeviceCode { code: shown(#16("user_code")), address: shown(#16("verification_uri")), link: map[String, String, ()](#14("verification_uri_complete"), shown), ends: #22 })
+  let #23 form: Array[(String, String)] = Array[(String, String)].of(("grant_type", "urn:ietf:params:oauth:grant-type:device_code"), ("device_code", #16("device_code")), ("client_id", #0.id))
+  let mut #24 wait: i64 = #21("interval", 5i64, 60i64)
+  loop0 match match compare[Time] by {impl Ord for Time}(perform Clock.now(), #22) {
+    Less{} => true
+    _ => false
+  } {
+    true => {
+      perform Async.sleep(seconds(#24))
+      match try #25 handler: Fail[OAuthError] match perform OAuth.send(#0, #7, #23, Keep.Not { }) {
+        Ok{_0: #26 value: Answer} => #26
+        Err{_0: #27 error: OAuthError} => perform Fail[OAuthError].raise(#27) with #25
+      } {
+        Ok{_0: #28 answer: Answer} => return tokens_of(#28, #1)
+        Err{_0: Refused{_0: "authorization_pending", _1: _}} => ()
+        (Err{_0: Refused{_0: "slow_down", _1: _}} | Err{_0: NoAnswer{_0: _}}) => {
+          #24 = i64.add(#24, 5i64)
+          ()
+        }
+        Err{_0: Refused{_0: "access_denied", _1: _}} => perform Fail[OAuthError].raise(OAuthError.Cancelled { })
+        Err{_0: Refused{_0: "expired_token", _1: _}} => perform Fail[OAuthError].raise(OAuthError.TooLate { })
+        Err{_0: #29 error: OAuthError} => perform Fail[OAuthError].raise(#29)
+      }
+    }
+    false => break loop0
+  }
+  perform Fail[OAuthError].raise(OAuthError.TooLate { })
+}
+fn impl Debug for Pretend.debug(#0 self: Pretend) join("Pretend { app: ", impl Debug for App.debug(#0.app), ", back: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.back), ", people: ", impl Debug for Array[T].debug[Person] by {impl Debug for Person}(#0.people), ", lives: ", impl Debug for Duration.debug(#0.lives), " }")
+fn provider(#0 app: App, #1 back: String, #2 people: Array[Person]) Pretend { app: #0, back: Array[String].of(#1), people: #2, lives: minutes(10i64) }
+fn person(#0 subject: String, #1 name: String, #2 email: String) Person { issuer: "", subject: #0, name: Option[String].Some { _0: #1 }, email: Option[String].Some { _0: #2 }, has_checked_email: true, picture: Option[String].None { }, more: Array[(String, Json)].of() }
+fn impl Eq for Use.eq(#0 self: Use, #1 other: Use) match #0 {
+  ForCode{} => match #1 {
+    ForCode{} => true
+    _ => false
+  }
+  ForRefresh{} => match #1 {
+    ForRefresh{} => true
+    _ => false
+  }
+  ForAccess{} => match #1 {
+    ForAccess{} => true
+    _ => false
+  }
+  ForDevice{_0: #2 left_0: Bool} => match #1 {
+    ForDevice{_0: #3 right_0: Bool} => Bool.equal(#2, #3)
+    _ => false
+  }
+}
+fn connect[T, E](#0 there: Pretend, #1 body: fn() -> T does (HttpParts, E, Http, OAuth)) does (Clock, Random, Async, E) {
+  let mut #2 grants: Map[String, Grant] = new[String, Grant]()
+  let #9 answer: fn(Request) -> Response does (Clock, Random) = fn(#3 request: Request) does (Clock, Random) handle answer_to(#0, #3) with #6 {
+    #6 handler: Desk
+      keep(#4 ticket: String, #5 grant: Grant) => {
+        #2 = insert[String, Grant] by {impl Ord for String}(#2, #4, #5)
+        resume(())
+      }
+      find(#7 ticket: String) => resume(get[String, Grant] by {impl Ord for String}(#2, #7))
+      drop(#8 ticket: String) => {
+        #2 = remove[String, Grant] by {impl Ord for String}(#2, #8)
+        resume(())
+      }
+  }
+  answered[T, String, (Clock, Random, Async, E)](fn(#10 request: Request) does (Clock, Random, HttpParts, Fail[String], Async, E) without_failure[(Clock, Random)](fn() does (Clock, Random) #9(#10)), fn() does (Clock, Random, HttpParts, Async, E, Http) connect[T, (HttpParts, E, Http)](fn() does (HttpParts, E, Http, OAuth) #1()))
+}
+fn without_failure[E](#0 body: fn() -> Response does E) does (E, Fail[String]) #0()
+fn agree(#0 started: Response, #1 subject: String) does Http returned(#0, ("person", #1))
+fn decline(#0 started: Response) does Http returned(#0, ("decline", "yes"))
+fn returned(#0 started: Response, #1 chosen: (String, String)) does Http {
+  let #2 link: String = expect[String](header[Response] by {impl HasHeaders for Response}(#0, "location"), "the answer sends nobody to a provider")
+  let #3 request: Request = request(Method.Get { }, join(#2, "&", encode_query(Array[(String, String)].of(#1))))
+  let #5 answer: Response = expect[Response, HttpError](try #4 handler: Fail[HttpError] send(without_redirects(#3)) with #4, "the provider is not reached")
+  let #6 to: Option[String] = or[String](header[Response] by {impl HasHeaders for Response}(#5, "location"), header[Response] by {impl HasHeaders for Response}(#5, "x-pretend-form"))
+  match #6 {
+    Some{_0: #7 to: String} => {
+      let #9 place: Url = expect[Url, UrlError](try #8 handler: Fail[UrlError] parse(#7) with #8, "the address to come back to is wrong")
+      let #10 path: String = join(path(#9.path), "?", encode_query(#9.query))
+      let #11 request: Request = match u16.equal(#5.status, 303u16) {
+        true => request(Method.Get { }, #10)
+        false => with_header[Request] by {impl HasHeaders for Request}(with_header[Request] by {impl HasHeaders for Request}(with_body(request(Method.Post { }, path(#9.path)), #5.body), "content-type", "application/x-www-form-urlencoded"), "origin", origin_of(#2))
+      }
+      with_cookies_of(#11, #0)
+    }
+    _ => {
+      let #12 words: String = unwrap_or[String](from_bytes(#5.body), "")
+      return panic(join("the provider sends nobody back: ", u16.text(#5.status), " ", #12))
+    }
+  }
+}
+fn origin_of(#0 link: String) {
+  let #2 place: Url = expect[Url, UrlError](try #1 handler: Fail[UrlError] parse(#0) with #1, "the address of the provider is wrong")
+  join(#2.scheme, "://", #2.host)
+}
+fn with_cookies_of(#0 request: Request, #1 answer: Response) {
+  let #3 new: Array[(String, String)] = filter_map[String, (String, String), ()](header_values[Response] by {impl HasHeaders for Response}(#1, "set-cookie"), fn(#2 line: String) split_once(array_element(split(#2, ";"), 0usize), "="))
+  let #5 old: Array[(String, String)] = filter_map[String, (String, String), ()](split(unwrap_or[String](header[Request] by {impl HasHeaders for Request}(#0, "cookie"), ""), ";"), fn(#4 pair: String) split_once(trim(#4), "="))
+  let #8 stay: Array[(String, String)] = filter[(String, String), ()](#5, fn(#6 pair: (String, String)) not(any[(String, String), ()](#3, fn(#7 other: (String, String)) String.equal(#7.0, #6.0))))
+  let #10 all: Array[(String, String)] = filter[(String, String), ()](concat[(String, String)](#8, #3), fn(#9 pair: (String, String)) not(is_empty(#9.1)))
+  with_header[Request] by {impl HasHeaders for Request}(#0, "cookie", join(map[(String, String), String, ()](#10, fn(#11 pair: (String, String)) join(#11.0, "=", #11.1)), "; "))
+}
+fn token_for(#0 there: Pretend, #1 subject: String, #2 audience: String, #3 scopes: Array[String]) does (Clock, Random) {
+  let #5 claims: Claims = {
+    let #4 record: Claims = claims(#1, plus(perform Clock.now(), #0.lives))
+    Claims { issuer: Option[String].Some { _0: #0.app.provider.issuer }, audience: Array[String].of(#2), issued: Option[Time].Some { _0: perform Clock.now() }, more: Array[(String, Json)].of(("client_id", Json.Text { _0: #0.app.id }), ("scope", Json.Text { _0: join(#3, " ") })), subject: #4.subject, expires: #4.expires, not_before: #4.not_before, id: #4.id }
+  }
+  sign(#5, signing_key(), "at+jwt")
+}
+fn private_key() {
+  let #0 bytes: Array[u8] = sha256(to_bytes("the key of a provider for tests"))
+  expect[PrivateKey](private_from_bytes(Kind.P256 { }, #0), "these bytes are a key")
+}
+fn signing_key() named(expect[SigningKey](signing_key(private_key(), Option[Scheme].None { }), "a key of this kind signs"), "pretend")
+fn addresses(#0 there: Pretend) {
+  let #1 issuer: String = #0.app.provider.issuer
+  let #3 at: fn(String) -> Option[String] = fn(#2 name: String) Option[String].Some { _0: join(unwrap_or[String](strip_suffix(#1, "/"), #1), "/pretend/", #2) }
+  match #0.app.provider.addresses {
+    Known{_0: #4 addresses: Addresses} => #4
+    (Told{} | ToldWithIssuer{}) => Addresses { issuer: #1, start: #3("start"), tokens: #3("tokens"), keys: #3("keys"), user: #3("user"), sign_out: #3("sign_out"), revoke: #3("revoke"), introspect: #3("introspect"), device: #3("device"), names_issuer: true }
+  }
+}
+fn answer_to(#0 there: Pretend, #1 request: Request) does (Desk, Clock, Random) {
+  let #2 address: String = array_element(split(#1.url, "?"), 0usize)
+  let #3 place: Addresses = addresses(#0)
+  let #4 body: Array[(String, String)] = decode_query(unwrap_or[String](from_bytes(#1.body), ""))
+  let #6 is_at: fn(Option[String]) -> Bool = fn(#5 one: Option[String]) impl Eq for Option[T].eq[String] by {impl Eq for String}(#5, Option[String].Some { _0: #2 })
+  match ends_with(#2, "/.well-known/openid-configuration") {
+    true => json[Json] by {impl Encode for Json}(200u16, told(#3))
+    false => match #6(#3.start) {
+      true => start(#0, decode_query(unwrap_or[(String, String)](split_once(#1.url, "?"), ("", "")).1))
+      false => match #6(#3.keys) {
+        true => {
+          let #7 public: PublicKey = public_key(private_key())
+          json[Json] by {impl Encode for Json}(200u16, write(Array[(String, PublicKey)].of(("pretend", #7))))
+        }
+        false => match match #6(#3.user) {
+          true => true
+          false => String.equal(#2, join(unwrap_or[String](#3.user, ""), "/emails"))
+        } {
+          true => user(#0, #1, not(#6(#3.user)))
+          false => match not(proves(#0, #1, #4)) {
+            true => problem(401u16, "invalid_client")
+            false => match #6(#3.tokens) {
+              true => tokens(#0, #4)
+              false => match #6(#3.device) {
+                true => device(#0, #4)
+                false => match #6(#3.introspect) {
+                  true => introspect(#0, value(#4, "token"))
+                  false => match #6(#3.revoke) {
+                    true => {
+                      perform Desk.drop(value(#4, "token"))
+                      empty(200u16)
+                    }
+                    false => empty(404u16)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+fn told(#0 place: Addresses) {
+  let #1 fields: Array[(String, Option[String])] = Array[(String, Option[String])].of(("issuer", Option[String].Some { _0: #0.issuer }), ("authorization_endpoint", #0.start), ("token_endpoint", #0.tokens), ("jwks_uri", #0.keys), ("userinfo_endpoint", #0.user), ("end_session_endpoint", #0.sign_out), ("revocation_endpoint", #0.revoke), ("introspection_endpoint", #0.introspect), ("device_authorization_endpoint", #0.device))
+  let #4 told: Array[(String, Json)] = filter_map[(String, Option[String]), (String, Json), ()](#1, fn(#2 field: (String, Option[String])) map[String, (String, Json), ()](#2.1, fn(#3 text: String) (#2.0, Json.Text { _0: #3 })))
+  let #5 names: (String, Json) = ("authorization_response_iss_parameter_supported", Json.Boolean { _0: #0.names_issuer })
+  Json.Object { _0: push[(String, Json)](#4, #5) }
+}
+fn value(#0 pairs: Array[(String, String)], #1 name: String) unwrap_or[String](map[(String, String), String, ()](find[(String, String), ()](#0, fn(#2 pair: (String, String)) String.equal(#2.0, #1)), fn(#3 pair: (String, String)) #3.1), "")
+fn problem(#0 status: u16, #1 code: String) json[Json] by {impl Encode for Json}(#0, Json.Object { _0: Array[(String, Json)].of(("error", Json.Text { _0: #1 })) })
+fn new_ticket() does Random base64_url(perform Random.bytes(18usize))
+fn start(#0 there: Pretend, #1 asked: Array[(String, String)]) does (Random, Desk, Clock) {
+  let #3 get: fn(String) -> String = fn(#2 name: String) value(#1, #2)
+  let #4 back: String = #3("redirect_uri")
+  match match String.not_equal(#3("client_id"), #0.app.id) {
+    true => true
+    false => not(contains[String] by {impl Eq for String}(#0.back, #4))
+  } {
+    true => return response(400u16, "this app or this address to come back to is not known")
+    false => ()
+  }
+  let #5 is_right: Bool = match match match String.equal(#3("response_type"), "code") {
+    true => String.equal(#3("code_challenge_method"), "S256")
+    false => false
+  } {
+    true => usize.equal(byte_len(#3("code_challenge")), 43usize)
+    false => false
+  } {
+    true => not(is_empty(#3("state")))
+    false => false
+  }
+  let #8 said: Array[(String, String)] = match not(#5) {
+    true => Array[(String, String)].of(("error", "invalid_request"))
+    false => match not(is_empty(#3("decline"))) {
+      true => Array[(String, String)].of(("error", "access_denied"))
+      false => match not(any[Person, ()](#0.people, fn(#6 one: Person) String.equal(#6.subject, #3("person")))) {
+        true => Array[(String, String)].of(("error", "login_required"))
+        false => {
+          let #7 code: String = new_ticket()
+          perform Desk.keep(#7, Grant { use: Use.ForCode { }, subject: #3("person"), scopes: #3("scope"), audience: #3("audience"), back: #4, challenge: #3("code_challenge"), nonce: #3("nonce") })
+          Array[(String, String)].of(("code", #7))
+        }
+      }
+    }
+  }
+  let #9 issuer: String = #0.app.provider.issuer
+  let #10 query: String = encode_query(concat[(String, String)](#8, Array[(String, String)].of(("state", #3("state")), ("iss", #9))))
+  match String.equal(#3("response_mode"), "form_post") {
+    true => {
+      let #11 form: String = "application/x-www-form-urlencoded"
+      with_header[Response] by {impl HasHeaders for Response}(bytes(200u16, #11, to_bytes(#10)), "x-pretend-form", #4)
+    }
+    false => redirect(303u16, join(#4, "?", #10))
+  }
+}
+fn proves(#0 there: Pretend, #1 request: Request, #2 body: Array[(String, String)]) does Clock {
+  let #3 app: App = #0.app
+  match #3.proof {
+    Nothing{} => String.equal(value(#2, "client_id"), #3.id)
+    Secret{_0: #4 secret: String} => {
+      let #7 basic: Option[String] = and_then[String, String, ()](header[Request] by {impl HasHeaders for Request}(#1, "authorization"), fn(#5 text: String) and_then[Array[u8], String, ()](from_base64(unwrap_or[String](strip_prefix(#5, "Basic "), "")), fn(#6 bytes: Array[u8]) from_bytes(#6)))
+      let #11 given: (String, String) = match and_then[String, (String, String), ()](#7, fn(#8 text: String) split_once(#8, ":")) {
+        Some{_0: (#9 id: String, #10 secret: String)} => (decode_segment(#9), decode_segment(#10))
+        None{} => (value(#2, "client_id"), value(#2, "client_secret"))
+      }
+      impl Eq for (A,B).eq[String, String] by {impl Eq for String, impl Eq for String}(#11, (#3.id, #4))
+    }
+    Signed{_0: #12 key: SigningKey} => {
+      let #13 known: Array[CheckingKey] = Array[CheckingKey].of(checking(#12, #3.id))
+      let #14 audience: String = unwrap_or[String](addresses(#0).tokens, "")
+      is_ok[Claims, TokenError](try #15 handler: Fail[TokenError] check(value(#2, "client_assertion"), #13, rules(#14)) with #15)
+    }
+    SignedForTeam{_0: #16 team: String, _1: #17 key: SigningKey} => {
+      let #18 known: Array[CheckingKey] = Array[CheckingKey].of(checking(#17, #16))
+      let #19 rules: Rules = rules(#3.provider.issuer)
+      is_ok[Claims, TokenError](try #20 handler: Fail[TokenError] check(value(#2, "client_secret"), #18, #19) with #20)
+    }
+  }
+}
+fn tokens(#0 there: Pretend, #1 body: Array[(String, String)]) does (Desk, Clock, Random) {
+  let #2 audience: String = value(#1, "audience")
+  let #3 device_code: String = "urn:ietf:params:oauth:grant-type:device_code"
+  let #8 ticket: String = match value(#1, "grant_type") {
+    "client_credentials" => {
+      let #4 scopes: String = value(#1, "scope")
+      let #5 subject: String = #0.app.id
+      let #6 grant: Grant = Grant { use: Use.ForAccess { }, subject: #5, scopes: #4, audience: #2, back: "", challenge: "", nonce: "" }
+      return given(#0, #6, false)
+    }
+    "authorization_code" => value(#1, "code")
+    "refresh_token" => value(#1, "refresh_token")
+    #7 kind: String if String.equal(#7, #3) => value(#1, "device_code")
+    _ => return problem(400u16, "unsupported_grant_type")
+  }
+  match perform Desk.find(#8) {
+    Some{_0: #9 grant: Grant} => {
+      perform Desk.drop(#8)
+      let #10 digest: String = base64_url(sha256(to_bytes(value(#1, "code_verifier"))))
+      let #13 is_right: Bool = match (#9.use, value(#1, "grant_type")) {
+        (ForCode{}, "authorization_code") => match String.equal(#9.challenge, #10) {
+          true => String.equal(#9.back, value(#1, "redirect_uri"))
+          false => false
+        }
+        (ForRefresh{}, "refresh_token") => true
+        (ForDevice{_0: #11 is_agreed: Bool}, #12 kind: String) if String.equal(#12, #3) => {
+          match not(#11) {
+            true => {
+              perform Desk.keep(#8, Grant { use: Use.ForDevice { _0: true }, subject: #9.subject, scopes: #9.scopes, audience: #9.audience, back: #9.back, challenge: #9.challenge, nonce: #9.nonce })
+              return problem(400u16, "authorization_pending")
+            }
+            false => ()
+          }
+          true
+        }
+        _ => false
+      }
+      match #13 {
+        true => given(#0, #9, true)
+        false => problem(400u16, "invalid_grant")
+      }
+    }
+    _ => return problem(400u16, "invalid_grant")
+  }
+}
+fn given(#0 there: Pretend, #1 grant: Grant, #2 is_person: Bool) does (Clock, Random, Desk) {
+  let #3 audience: String = match is_empty(#1.audience) {
+    true => #0.app.id
+    false => #1.audience
+  }
+  let #4 scopes: Array[String] = split(#1.scopes, " ")
+  let #5 access: String = token_for(#0, #1.subject, #3, #4)
+  perform Desk.keep(#5, Grant { use: Use.ForAccess { }, subject: #1.subject, scopes: #1.scopes, audience: #1.audience, back: #1.back, challenge: #1.challenge, nonce: #1.nonce })
+  let #6 life: i64 = i64.divide(to_millis(#0.lives), 1000i64)
+  let mut #7 said: Array[(String, Json)] = Array[(String, Json)].of(("access_token", Json.Text { _0: #5 }), ("token_type", Json.Text { _0: "Bearer" }), ("expires_in", Json.Number { _0: round_to_f64(#6) }), ("scope", Json.Text { _0: #1.scopes }))
+  match #2 {
+    true => {
+      let #8 refresh: String = new_ticket()
+      perform Desk.keep(#8, Grant { use: Use.ForRefresh { }, subject: #1.subject, scopes: #1.scopes, audience: #1.audience, back: #1.back, challenge: #1.challenge, nonce: #1.nonce })
+      #7 = array_push_owned(#7, ("refresh_token", Json.Text { _0: #8 }))
+      ()
+    }
+    false => ()
+  }
+  match match #2 {
+    true => contains[String] by {impl Eq for String}(#4, "openid")
+    false => false
+  } {
+    true => {
+      #7 = array_push_owned(#7, ("id_token", Json.Text { _0: id_token(#0, #1) }))
+      ()
+    }
+    false => ()
+  }
+  json[Json] by {impl Encode for Json}(200u16, Json.Object { _0: array_share(#7) })
+}
+fn id_token(#0 there: Pretend, #1 grant: Grant) does (Clock, Random) {
+  let #3 more: Array[(String, Json)] = unwrap_or[Array[(String, Json)]](map[Person, Array[(String, Json)], ()](find[Person, ()](#0.people, fn(#2 one: Person) String.equal(#2.subject, #1.subject)), claims_of), Array[(String, Json)].of())
+  let #4 nonce: Array[(String, Json)] = match is_empty(#1.nonce) {
+    true => Array[(String, Json)].of()
+    false => Array[(String, Json)].of(("nonce", Json.Text { _0: #1.nonce }))
+  }
+  let #6 claims: Claims = {
+    let #5 record: Claims = claims(#1.subject, plus(perform Clock.now(), #0.lives))
+    Claims { issuer: Option[String].Some { _0: #0.app.provider.issuer }, audience: Array[String].of(#0.app.id), issued: Option[Time].Some { _0: perform Clock.now() }, more: concat[(String, Json)](#3, #4), subject: #5.subject, expires: #5.expires, not_before: #5.not_before, id: #5.id }
+  }
+  sign(#6, signing_key(), "JWT")
+}
+fn claims_of(#0 person: Person) {
+  let #1 texts: Array[(String, Option[String])] = Array[(String, Option[String])].of(("name", #0.name), ("email", #0.email), ("picture", #0.picture))
+  let #4 known: Array[(String, Json)] = filter_map[(String, Option[String]), (String, Json), ()](#1, fn(#2 one: (String, Option[String])) map[String, (String, Json), ()](#2.1, fn(#3 text: String) (#2.0, Json.Text { _0: #3 })))
+  concat[(String, Json)](push[(String, Json)](#4, ("email_verified", Json.Boolean { _0: #0.has_checked_email })), #0.more)
+}
+fn user(#0 there: Pretend, #1 request: Request, #2 is_list: Bool) does (Desk, Clock, Random) {
+  let #3 sent: String = unwrap_or[String](header[Request] by {impl HasHeaders for Request}(#1, "authorization"), "")
+  let #4 grant: Option[Grant] = perform Desk.find(unwrap_or[String](strip_prefix(#3, "Bearer "), ""))
+  let #6 grant: Option[Grant] = filter[Grant, ()](#4, fn(#5 grant: Grant) impl Eq for Use.eq(#5.use, Use.ForAccess { }))
+  let #9 found: Option[Person] = and_then[Grant, Person, ()](#6, fn(#7 grant: Grant) find[Person, ()](#0.people, fn(#8 one: Person) String.equal(#8.subject, #7.subject)))
+  match #9 {
+    Some{_0: #10 person: Person} => {
+      let #11 checked: Json = Json.Boolean { _0: #10.has_checked_email }
+      match #2 {
+        true => {
+          let #12 email: (String, Json) = ("email", Json.Text { _0: unwrap_or[String](#10.email, "") })
+          return json[Array[Json]] by {impl Encode for Array[T][Json] by {impl Encode for Json}}(200u16, Array[Json].of(Json.Object { _0: Array[(String, Json)].of(#12, ("primary", Json.Boolean { _0: true }), ("verified", #11)) }))
+        }
+        false => ()
+      }
+      let #15 id: (String, Json) = match (#0.app.provider.person, try #13 handler: Fail[ParseError] parse(#10.subject) with #13) {
+        (FromGitHub{}, Ok{_0: #14 number: f64}) => ("id", Json.Number { _0: #14 })
+        _ => ("sub", Json.Text { _0: #10.subject })
+      }
+      json[Json] by {impl Encode for Json}(200u16, Json.Object { _0: concat[(String, Json)](Array[(String, Json)].of(#15), claims_of(#10)) })
+    }
+    _ => return problem(401u16, "invalid_token")
+  }
+}
+fn device(#0 there: Pretend, #1 body: Array[(String, String)]) does (Random, Desk, Clock) match first[Person](#0.people) {
+  Some{_0: #2 person: Person} => {
+    let #3 code: String = new_ticket()
+    let #4 grant: Grant = Grant { use: Use.ForDevice { _0: false }, subject: #2.subject, scopes: value(#1, "scope"), audience: value(#1, "audience"), back: "", challenge: "", nonce: "" }
+    perform Desk.keep(#3, #4)
+    let #5 issuer: String = #0.app.provider.issuer
+    json[Json] by {impl Encode for Json}(200u16, Json.Object { _0: Array[(String, Json)].of(("device_code", Json.Text { _0: #3 }), ("user_code", Json.Text { _0: "TEST-CODE" }), ("verification_uri", Json.Text { _0: join(#5, "/device") }), ("expires_in", Json.Number { _0: 600.0f64 }), ("interval", Json.Number { _0: 5.0f64 })) })
+  }
+  _ => return problem(400u16, "access_denied")
+}
+fn introspect(#0 there: Pretend, #1 text: String) does (Desk, Clock, Random) match filter[Grant, ()](perform Desk.find(#1), fn(#2 grant: Grant) impl Eq for Use.eq(#2.use, Use.ForAccess { })) {
+  Some{_0: #3 grant: Grant} => {
+    let #4 audience: String = match is_empty(#3.audience) {
+      true => #0.app.id
+      false => #3.audience
+    }
+    json[Json] by {impl Encode for Json}(200u16, Json.Object { _0: Array[(String, Json)].of(("active", Json.Boolean { _0: true }), ("sub", Json.Text { _0: #3.subject }), ("aud", Json.Text { _0: #4 }), ("client_id", Json.Text { _0: #0.app.id }), ("scope", Json.Text { _0: #3.scopes })) })
+  }
+  _ => return json[Json] by {impl Encode for Json}(200u16, Json.Object { _0: Array[(String, Json)].of(("active", Json.Boolean { _0: false })) })
+}
+fn openid(#0 issuer: String) Provider { name: #0, issuer: #0, addresses: Source.Told { }, person: PersonSource.FromUserInfo { }, scopes: Array[String].of("openid", "profile", "email"), renewing: Renewing.WithScope { _0: "offline_access" }, secret_in: SecretPlace.InHeader { }, posts_back: false }
+fn google() {
+  let #0 record: Provider = openid("https://accounts.google.com")
+  Provider { name: "Google", person: PersonSource.InToken { }, renewing: Renewing.WithParameters { _0: Array[(String, String)].of(("access_type", "offline"), ("prompt", "consent")) }, issuer: #0.issuer, addresses: #0.addresses, scopes: #0.scopes, secret_in: #0.secret_in, posts_back: #0.posts_back }
+}
+fn microsoft(#0 tenant: String) {
+  let #1 record: Provider = openid(join("https://login.microsoftonline.com/", #0, "/v2.0"))
+  Provider { name: "Microsoft", addresses: Source.ToldWithIssuer { }, person: PersonSource.InToken { }, secret_in: SecretPlace.InForm { }, issuer: #1.issuer, scopes: #1.scopes, renewing: #1.renewing, posts_back: #1.posts_back }
+}
+fn github() {
+  let #0 start: String = "https://github.com/login"
+  let #1 addresses: Addresses = Addresses { issuer: "https://github.com/login/oauth", start: Option[String].Some { _0: join(#0, "/oauth/authorize") }, tokens: Option[String].Some { _0: join(#0, "/oauth/access_token") }, keys: Option[String].None { }, user: Option[String].Some { _0: "https://api.github.com/user" }, sign_out: Option[String].None { }, revoke: Option[String].None { }, introspect: Option[String].None { }, device: Option[String].Some { _0: join(#0, "/device/code") }, names_issuer: false }
+  Provider { name: "GitHub", issuer: #1.issuer, addresses: Source.Known { _0: #1 }, person: PersonSource.FromGitHub { }, scopes: Array[String].of("read:user", "user:email"), renewing: Renewing.Always { }, secret_in: SecretPlace.InForm { }, posts_back: false }
+}
+fn apple() {
+  let #0 record: Provider = openid("https://appleid.apple.com")
+  Provider { name: "Apple", person: PersonSource.InToken { }, scopes: Array[String].of("openid", "name", "email"), renewing: Renewing.Always { }, secret_in: SecretPlace.InForm { }, posts_back: true, issuer: #0.issuer, addresses: #0.addresses }
+}
+fn apple_app(#0 id: String, #1 team: String, #2 key: PrivateKey, #3 key_id: String) {
+  match not(impl Eq for Kind.eq(private_kind(#2), Kind.P256 { })) {
+    true => return Option[App].None { }
+    false => ()
+  }
+  map[SigningKey, App, ()](signing_key(#2, Option[Scheme].None { }), fn(#4 key: SigningKey) App { provider: apple(), id: #0, proof: Proof.SignedForTeam { _0: #1, _1: named(#4, #3) } })
+}
+fn keycloak(#0 address: String, #1 realm: String) {
+  let #2 address: String = unwrap_or[String](strip_suffix(#0, "/"), #0)
+  {
+    let #3 record: Provider = openid(join(#2, "/realms/", #1))
+    Provider { name: "Keycloak", person: PersonSource.InToken { }, issuer: #3.issuer, addresses: #3.addresses, scopes: #3.scopes, renewing: #3.renewing, secret_in: #3.secret_in, posts_back: #3.posts_back }
+  }
+}
+fn auth0(#0 domain: String) {
+  let #1 record: Provider = openid(join("https://", #0, "/"))
+  Provider { name: "Auth0", person: PersonSource.InToken { }, secret_in: SecretPlace.InForm { }, issuer: #1.issuer, addresses: #1.addresses, scopes: #1.scopes, renewing: #1.renewing, posts_back: #1.posts_back }
+}
+fn impl Eq for Held[V].eq[V: Eq](#0 self: Held[V], #1 other: Held[V]) match eq[V] by {#0}(#0.value, #1.value) {
+  true => match eq[Time] by {impl Eq for Time}(#0.made, #1.made) {
+    true => eq[Time] by {impl Eq for Time}(#0.until, #1.until)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Held[V].debug[V: Debug](#0 self: Held[V]) join("Held { value: ", debug[V] by {#0}(#0.value), ", made: ", impl Debug for Time.debug(#0.made), ", until: ", impl Debug for Time.debug(#0.until), " }")
+fn in_memory[V, X, T, E](#0 most: usize, #1 body: fn() -> T does (E, Shelf[V, X], Async)) does (E, Async) {
+  let mut #2 entries: Map[String, Entry[V, X]] = new[String, Entry[V, X]]()
+  handle #1() with #11 {
+    #11 handler: Shelf[V, X]
+      entry(#3 name: String, #4 now: Time) => {
+        let #10 entry: Entry[V, X] = match get[String, Entry[V, X]] by {impl Ord for String}(#2, #3) {
+          Some{_0: #5 entry: Entry[V, X]} => #5
+          None{} => {
+            match usize.greater_or_equal(len[String, Entry[V, X]](#2), #0) {
+              true => {
+                #2 = filter[String, Entry[V, X], ()](#2, fn(#6 value: String, #7 entry: Entry[V, X]) unwrap_or[Bool](map[Held[V], Bool, ()](#7.held, fn(#8 held: Held[V]) match compare[Time] by {impl Ord for Time}(#8.until, #4) {
+                  Greater{} => true
+                  _ => false
+                }), false))
+                match usize.greater_or_equal(len[String, Entry[V, X]](#2), #0) {
+                  true => {
+                    #2 = new[String, Entry[V, X]]()
+                    ()
+                  }
+                  false => ()
+                }
+              }
+              false => ()
+            }
+            let #9 made: Entry[V, X] = Entry[V, X] { lock: lock(), tries: 0u64, held: Option[Held[V]].None { }, problem: Option[X].None { } }
+            #2 = insert[String, Entry[V, X]] by {impl Ord for String}(#2, #3, #9)
+            #9
+          }
+        }
+        resume(#10)
+      }
+      place(#12 name: String, #13 entry: Entry[V, X]) => {
+        #2 = insert[String, Entry[V, X]] by {impl Ord for String}(#2, #12, #13)
+        resume(())
+      }
+  }
+}
+fn get[V, X, E](#0 name: String, #1 is_right: fn(Held[V], Time) -> Bool, #2 make: fn(Option[Held[V]]) -> (V, Duration) does (Fail[X], E)) does (Clock, Shelf[V, X], Async, Fail[X], E) {
+  let #6 right: fn(Entry[V, X], Time) -> Option[Held[V]] = fn(#3 entry: Entry[V, X], #4 now: Time) filter[Held[V], ()](#3.held, fn(#5 held: Held[V]) #1(#5, #4))
+  let #7 start: Time = perform Clock.now()
+  let #8 before: Entry[V, X] = perform Shelf[V, X].entry(#0, #7)
+  match #6(#8, #7) {
+    Some{_0: #9 held: Held[V]} => return #9.value
+    _ => ()
+  }
+  alone[V, (Clock, Shelf[V, X], Fail[X], E)](#8.lock, fn() does (Clock, Shelf[V, X], Async, Fail[X], E) {
+    let #10 now: Time = perform Clock.now()
+    let #11 entry: Entry[V, X] = perform Shelf[V, X].entry(#0, #10)
+    let #12 is_new: Bool = u64.not_equal(#11.tries, #8.tries)
+    match (#6(#11, #10), #11.problem) {
+      (Some{_0: #13 held: Held[V]}, _) => #13.value
+      (None{}, Some{_0: #14 problem: X}) if #12 => perform Fail[X].raise(#14)
+      _ => {
+        let #15 tries: u64 = wrapping_add(#11.tries, 1u64)
+        match try #16 handler: Fail[X] #2(#11.held) with #16 {
+          Ok{_0: (#17 value: V, #18 life: Duration)} => {
+            let #19 made: Time = perform Clock.now()
+            let #20 held: Held[V] = Held[V] { value: #17, made: #19, until: unwrap_or[Time](checked_plus(#19, #18), #19) }
+            perform Shelf[V, X].place(#0, Entry[V, X] { tries: #15, held: Option[Held[V]].Some { _0: #20 }, problem: Option[X].None { }, lock: #11.lock })
+            #17
+          }
+          Err{_0: #21 problem: X} => {
+            perform Shelf[V, X].place(#0, Entry[V, X] { tries: #15, problem: Option[X].Some { _0: #21 }, lock: #11.lock, held: #11.held })
+            perform Fail[X].raise(#21)
+          }
+        }
+      }
+    }
+  })
+}
+fn impl Debug for SignIn.debug(#0 self: SignIn) join("SignIn { app: ", impl Debug for App.debug(#0.app), ", back: ", impl Debug for String.debug(#0.back), ", key: ", impl Debug for Key.debug(#0.key), ", scopes: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.scopes), ", more: ", impl Debug for Array[T].debug[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#0.more), ", lives: ", impl Debug for Duration.debug(#0.lives), " }")
+fn at(#0 app: App, #1 back: String, #2 key: Key) SignIn { app: #0, back: #1, key: #2, scopes: #0.provider.scopes, more: Array[(String, String)].of(), lives: seconds(600i64) }
+fn with_renewing(#0 plan: SignIn) match #0.app.provider.renewing {
+  Always{} => #0
+  WithScope{_0: #1 scope: String} => SignIn { scopes: push[String](#0.scopes, #1), app: #0.app, back: #0.back, key: #0.key, more: #0.more, lives: #0.lives }
+  WithParameters{_0: #2 more: Array[(String, String)]} => SignIn { more: concat[(String, String)](#0.more, #2), app: #0.app, back: #0.back, key: #0.key, scopes: #0.scopes, lives: #0.lives }
+}
+fn impl Eq for Person.eq(#0 self: Person, #1 other: Person) match match String.equal(#0.issuer, #1.issuer) {
+  true => match String.equal(#0.subject, #1.subject) {
+    true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.name, #1.name)
+    false => false
+  }
+  false => false
+} {
+  true => match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.email, #1.email) {
+    true => Bool.equal(#0.has_checked_email, #1.has_checked_email)
+    false => false
+  } {
+    true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.picture, #1.picture) {
+      true => impl Eq for Array[T].eq[(String, Json)] by {impl Eq for (A,B)[String, Json] by {impl Eq for String, impl Eq for Json}}(#0.more, #1.more)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Person.debug(#0 self: Person) join("Person { issuer: ", impl Debug for String.debug(#0.issuer), ", subject: ", impl Debug for String.debug(#0.subject), ", name: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.name), ", email: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.email), ", has_checked_email: ", impl Debug for Bool.debug(#0.has_checked_email), ", picture: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.picture), ", more: ", impl Debug for Array[T].debug[(String, Json)] by {impl Debug for (A,B)[String, Json] by {impl Debug for String, impl Debug for Json}}(#0.more), " }")
+fn impl Encode for Person.encode(#0 self: Person) Json.Object { _0: Array[(String, Json)].of(("issuer", impl Encode for String.encode(#0.issuer)), ("subject", impl Encode for String.encode(#0.subject)), ("name", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.name)), ("email", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.email)), ("has_checked_email", impl Encode for Bool.encode(#0.has_checked_email)), ("picture", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.picture)), ("more", impl Encode for Array[T].encode[(String, Json)] by {impl Encode for (A,B)[String, Json] by {impl Encode for String, impl Encode for Json}}(#0.more))) }
+fn impl Decode for Person.decode(#0 json: Json) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "issuer") {
+  #1 issuer: Result[String, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "subject") {
+    #2 subject: Result[String, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "name") {
+      #3 name: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "email") {
+        #4 email: Result[Option[String], DecodeError] => match try_field[Bool] by {impl Decode for Bool}(#0, "has_checked_email") {
+          #5 has_checked_email: Result[Bool, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "picture") {
+            #6 picture: Result[Option[String], DecodeError] => match try_field[Array[(String, Json)]] by {impl Decode for Array[T][(String, Json)] by {impl Decode for (A,B)[String, Json] by {impl Decode for String, impl Decode for Json}}}(#0, "more") {
+              #7 more: Result[Array[(String, Json)], DecodeError] => Person { issuer: without[String](Array[Option[DecodeError]].of(mistake[String](#1), mistake[String](#2), mistake[Option[String]](#3), mistake[Option[String]](#4), mistake[Bool](#5), mistake[Option[String]](#6), mistake[Array[(String, Json)]](#7)), #1), subject: without[String](Array[Option[DecodeError]].of(), #2), name: without[Option[String]](Array[Option[DecodeError]].of(), #3), email: without[Option[String]](Array[Option[DecodeError]].of(), #4), has_checked_email: without[Bool](Array[Option[DecodeError]].of(), #5), picture: without[Option[String]](Array[Option[DecodeError]].of(), #6), more: without[Array[(String, Json)]](Array[Option[DecodeError]].of(), #7) }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+fn key(#0 person: Person) join(#0.subject, "@", #0.issuer)
+fn claim(#0 person: Person, #1 name: String) map[(String, Json), Json, ()](find[(String, Json), ()](#0.more, fn(#2 entry: (String, Json)) String.equal(#2.0, #1)), fn(#3 entry: (String, Json)) #3.1)
+fn impl Eq for SignedIn.eq(#0 self: SignedIn, #1 other: SignedIn) match impl Eq for Person.eq(#0.person, #1.person) {
+  true => match impl Eq for Tokens.eq(#0.tokens, #1.tokens) {
+    true => String.equal(#0.to, #1.to)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for SignedIn.debug(#0 self: SignedIn) join("SignedIn { person: ", impl Debug for Person.debug(#0.person), ", tokens: ", impl Debug for Tokens.debug(#0.tokens), ", to: ", impl Debug for String.debug(#0.to), " }")
+fn routes[X: Display, E](#0 plan: SignIn, #1 path: String, #2 body: fn(Request, Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], E, Fail[X])) {
+  let #6 back: String = match try #3 handler: Fail[UrlError] parse(#0.back) with #3 {
+    Ok{_0: #4 back: Url} => path(#4.path)
+    Err{_0: #5 error: UrlError} => panic(join("the address `", #0.back, "` to come back to is wrong: ", impl Display for UrlError.display(#5)))
+  }
+  let #7 method: Method = match #0.app.provider.posts_back {
+    true => Method.Post { }
+    false => Method.Get { }
+  }
+  Array[Route[(E, OAuth, Clock, Random)]].of(get[Never, (E, OAuth, Clock, Random)] by {impl Display for Never}(#1, fn(#8 request: Request) does (Fail[Refusal], Fail[Never], E, OAuth, Clock, Random) {
+    let #9 to: String = unwrap_or[String](query(#8, "to"), "/")
+    match map_err[Response, OAuthError, Refusal, ()](try #10 handler: Fail[OAuthError] start(#0, #8, #9) with #10, refusal) {
+      Ok{_0: #11 value: Response} => #11
+      Err{_0: #12 error: Refusal} => perform Fail[Refusal].raise(#12)
+    }
+  }), on[X, (E, OAuth, Clock, Random)] by {#0}(#7, #6, fn(#13 request: Request) does (Fail[Refusal], E, OAuth, Clock, Random, Fail[X]) finish[(E, Fail[X])](#0, #13, fn(#14 found: Result[SignedIn, OAuthError]) does (Fail[Refusal], E, Fail[X]) #2(#13, #14))))
+}
+fn refusal(#0 error: OAuthError) match #0 {
+  Cancelled{} => refusal(403u16, "you did not agree to sign in")
+  NotStarted{} => refusal(400u16, "this sign-in is over or was started elsewhere: start again")
+  (NoAnswer{_0: _} | Unreadable{_0: _} | NotOffered{_0: _} | NotSecure{_0: _}) => refusal(502u16, "signing in does not work at the moment")
+  (WrongIssuer{_0: _, _1: _} | Refused{_0: _, _1: _} | BadToken{_0: _} | WrongPerson{} | TooLate{}) => refusal(403u16, "this sign-in cannot be trusted: start again")
+}
+fn impl Eq for Attempt.eq(#0 self: Attempt, #1 other: Attempt) match String.equal(#0.state, #1.state) {
+  true => match String.equal(#0.to, #1.to) {
+    true => eq[Time] by {impl Eq for Time}(#0.begun, #1.begun)
+    false => false
+  }
+  false => false
+}
+fn impl Encode for Attempt.encode(#0 self: Attempt) Json.Object { _0: Array[(String, Json)].of(("state", impl Encode for String.encode(#0.state)), ("to", impl Encode for String.encode(#0.to)), ("begun", impl Encode for Time.encode(#0.begun))) }
+fn impl Decode for Attempt.decode(#0 json: Json) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "state") {
+  #1 state: Result[String, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "to") {
+    #2 to: Result[String, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "begun") {
+      #3 begun: Result[Time, DecodeError] => Attempt { state: without[String](Array[Option[DecodeError]].of(mistake[String](#1), mistake[String](#2), mistake[Time](#3)), #1), to: without[String](Array[Option[DecodeError]].of(), #2), begun: without[Time](Array[Option[DecodeError]].of(), #3) }
+    }
+  }
+}
+fn most_attempts() 4usize
+fn start(#0 plan: SignIn, #1 request: Request, #2 to: String) does (OAuth, Fail[OAuthError], Random, Clock) {
+  let #3 provider: Provider = #0.app.provider
+  let #6 addresses: Addresses = match perform OAuth.addresses(#3) {
+    Ok{_0: #4 value: Addresses} => #4
+    Err{_0: #5 error: OAuthError} => perform Fail[OAuthError].raise(#5)
+  }
+  let #7 address: String = or_fail[String, OAuthError](#6.start, OAuthError.NotOffered { _0: "signing in" })
+  check_address(#7)
+  let #8 attempt: Attempt = Attempt { state: base64_url(perform Random.bytes(24usize)), to: match is_path(#2) {
+    true => #2
+    false => "/"
+  }, begun: perform Clock.now() }
+  let #9 posts: Array[(String, String)] = match #3.posts_back {
+    true => Array[(String, String)].of(("response_mode", "form_post"))
+    false => Array[(String, String)].of()
+  }
+  let #10 asked: Array[(String, String)] = Array[(String, String)].of(("response_type", "code"), ("client_id", #0.app.id), ("redirect_uri", #0.back), ("scope", join(#0.scopes, " ")), ("state", #8.state), ("nonce", secret_of(#0, "nonce", #8)), ("code_challenge", base64_url(sha256(to_bytes(secret_of(#0, "verifier", #8))))), ("code_challenge_method", "S256"))
+  let #11 query: String = encode_query(concat[(String, String)](concat[(String, String)](#10, #9), #0.more))
+  let #12 link: String = match contains(#7, "?") {
+    true => join(#7, "&", #11)
+    false => join(#7, "?", #11)
+  }
+  let #13 before: Array[Attempt] = attempts(#0, #1, #8.begun)
+  let #14 open: Array[Attempt] = skip[Attempt](#13, usize.subtract(max(len[Attempt](#13), usize.subtract(most_attempts(), 1usize)), usize.subtract(most_attempts(), 1usize)))
+  with_cookie(with_header[Response] by {impl HasHeaders for Response}(redirect(303u16, #12), "cache-control", "no-store"), cookie(#0, push[Attempt](#14, #8)))
+}
+fn is_path(#0 text: String) match match match starts_with(#0, "/") {
+  true => not(starts_with(#0, "//"))
+  false => false
+} {
+  true => usize.less_or_equal(byte_len(#0), 400usize)
+  false => false
+} {
+  true => not(any[Char, ()](chars(#0), fn(#1 one: Char) match match Char.equal(#1, '\\') {
+    true => true
+    false => u32.less_or_equal(code(#1), 32u32)
+  } {
+    true => true
+    false => u32.equal(code(#1), 127u32)
+  }))
+  false => false
+}
+fn secret_of(#0 plan: SignIn, #1 purpose: String, #2 attempt: Attempt) {
+  let #3 key: Array[u8] = key_to_bytes(derive(#0.key, join("std/oauth ", #1)))
+  base64_url(hmac_sha256(#3, to_bytes(#2.state)))
+}
+fn is_plain(#0 plan: SignIn) starts_with(#0.back, "http://")
+fn cookie_name(#0 plan: SignIn) {
+  let #1 name: String = join("oauth-", take(hex(sha256(to_bytes(#0.back))), 8usize))
+  match is_plain(#0) {
+    true => #1
+    false => join("__Host-", #1)
+  }
+}
+fn cookie(#0 plan: SignIn, #1 open: Array[Attempt]) does Random {
+  let #2 name: String = cookie_name(#0)
+  let #3 key: Key = derive(#0.key, "std/oauth cookie")
+  let #4 value: String = base64_url(seal(#3, to_bytes(encode_text[Array[Attempt]] by {impl Encode for Array[T][Attempt] by {impl Encode for Attempt}}(#1)), #2))
+  let #5 posts: Bool = #0.app.provider.posts_back
+  {
+    let #6 record: Cookie = new_cookie(#2, match is_empty[Attempt](#1) {
+      true => ""
+      false => #4
+    })
+    Cookie { lives: Option[Duration].Some { _0: match is_empty[Attempt](#1) {
+      true => seconds(0i64)
+      false => #0.lives
+    } }, same_site: match #5 {
+      true => SameSite.Anywhere { }
+      false => SameSite.Lax { }
+    }, is_secure: not(is_plain(#0)), name: #6.name, value: #6.value, path: #6.path, domain: #6.domain, is_http_only: #6.is_http_only }
+  }
+}
+fn attempts(#0 plan: SignIn, #1 request: Request, #2 now: Time) {
+  let #3 name: String = cookie_name(#0)
+  let #4 key: Key = derive(#0.key, "std/oauth cookie")
+  let #8 text: Option[String] = and_then[Array[u8], String, ()](and_then[Array[u8], Array[u8], ()](and_then[String, Array[u8], ()](cookie[Request] by {impl HasHeaders for Request}(#1, #3), fn(#5 text: String) from_base64_url(#5)), fn(#6 sealed: Array[u8]) open(#4, #6, #3)), fn(#7 bytes: Array[u8]) from_bytes(#7))
+  let #10 read: Result[Array[Attempt], DecodeError] = try #9 handler: Fail[DecodeError] decode_text[Array[Attempt]] by {impl Decode for Array[T][Attempt] by {impl Decode for Attempt}}(unwrap_or[String](#8, "[]")) with #9
+  filter[Attempt, ()](unwrap_or[Array[Attempt], DecodeError](#10, Array[Attempt].of()), fn(#11 attempt: Attempt) match compare[Duration] by {impl Ord for Duration}(since(#2, #11.begun), #0.lives) {
+    Less{} => true
+    _ => false
+  })
+}
+fn impl Decode for Back.decode(#0 json: Json) does Fail[DecodeError] match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "state") {
+  #1 state: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "code") {
+    #2 code: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "iss") {
+      #3 iss: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "error") {
+        #4 error: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "error_description") {
+          #5 error_description: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "user") {
+            #6 user: Result[Option[String], DecodeError] => Back { state: without[Option[String]](Array[Option[DecodeError]].of(mistake[Option[String]](#1), mistake[Option[String]](#2), mistake[Option[String]](#3), mistake[Option[String]](#4), mistake[Option[String]](#5), mistake[Option[String]](#6)), #1), code: without[Option[String]](Array[Option[DecodeError]].of(), #2), iss: without[Option[String]](Array[Option[DecodeError]].of(), #3), error: without[Option[String]](Array[Option[DecodeError]].of(), #4), error_description: without[Option[String]](Array[Option[DecodeError]].of(), #5), user: without[Option[String]](Array[Option[DecodeError]].of(), #6) }
+          }
+        }
+      }
+    }
+  }
+}
+fn finish[E](#0 plan: SignIn, #1 request: Request, #2 body: fn(Result[SignedIn, OAuthError]) -> Response does (E, Fail[Refusal])) does (Clock, OAuth, Random, E) {
+  let #5 read: Result[Back, Refusal] = match #0.app.provider.posts_back {
+    true => try #3 handler: Fail[Refusal] read_form[Back] by {impl Decode for Back}(#1) with #3
+    false => try #4 handler: Fail[Refusal] read_query[Back] by {impl Decode for Back}(#1) with #4
+  }
+  let #6 open: Array[Attempt] = attempts(#0, #1, perform Clock.now())
+  let #8 state: Option[String] = and_then[Back, String, ()](ok[Back, Refusal](#5), fn(#7 back: Back) #7.state)
+  let #10 attempt: Option[Attempt] = find[Attempt, ()](#6, fn(#9 attempt: Attempt) impl Eq for Option[T].eq[String] by {impl Eq for String}(Option[String].Some { _0: #9.state }, #8))
+  let #14 found: Result[SignedIn, OAuthError] = match (#5, #10) {
+    (Ok{_0: #11 back: Back}, Some{_0: #12 attempt: Attempt}) => try #13 handler: Fail[OAuthError] complete(#0, #11, #12) with #13
+    _ => Result[SignedIn, OAuthError].Err { _0: OAuthError.NotStarted { } }
+  }
+  let #16 left: Cookie = cookie(#0, filter[Attempt, ()](#6, fn(#15 attempt: Attempt) not(impl Eq for Option[T].eq[String] by {impl Eq for String}(Option[String].Some { _0: #15.state }, #8))))
+  adding_headers[E](with_cookie(empty(200u16), #16).headers, fn() does E or_refused[E](fn() does (E, Fail[Refusal]) #2(#14)))
+}
+fn complete(#0 plan: SignIn, #1 back: Back, #2 attempt: Attempt) does (OAuth, Fail[OAuthError], Clock) {
+  let #3 app: App = #0.app
+  let #6 addresses: Addresses = match perform OAuth.addresses(#3.provider) {
+    Ok{_0: #4 value: Addresses} => #4
+    Err{_0: #5 error: OAuthError} => perform Fail[OAuthError].raise(#5)
+  }
+  match #1.iss {
+    Some{_0: #7 issuer: String} if match String.not_equal(#7, #6.issuer) {
+      true => not(contains(#6.issuer, "{"))
+      false => false
+    } => perform Fail[OAuthError].raise(OAuthError.WrongIssuer { _0: #6.issuer, _1: shown(#7) })
+    None{} if #6.names_issuer => perform Fail[OAuthError].raise(OAuthError.WrongIssuer { _0: #6.issuer, _1: "nobody" })
+    _ => ()
+  }
+  match #1.error {
+    (Some{_0: "access_denied"} | Some{_0: "user_cancelled_authorize"}) => perform Fail[OAuthError].raise(OAuthError.Cancelled { })
+    Some{_0: #8 code: String} => {
+      let #9 words: String = unwrap_or[String](#1.error_description, "")
+      perform Fail[OAuthError].raise(OAuthError.Refused { _0: shown(#8), _1: shown(#9) })
+    }
+    None{} => ()
+  }
+  let #10 form: Array[(String, String)] = Array[(String, String)].of(("grant_type", "authorization_code"), ("code", or_fail[String, OAuthError](#1.code, OAuthError.Unreadable { _0: "it sent no code" })), ("redirect_uri", #0.back), ("code_verifier", secret_of(#0, "verifier", #2)))
+  let #11 address: String = or_fail[String, OAuthError](#6.tokens, OAuthError.NotOffered { _0: "tokens" })
+  let #14 tokens: Tokens = tokens_of(match perform OAuth.send(#3, #11, #10, Keep.Not { }) {
+    Ok{_0: #12 value: Answer} => #12
+    Err{_0: #13 error: OAuthError} => perform Fail[OAuthError].raise(#13)
+  }, #0.scopes)
+  let #18 person: Person = match (#3.provider.person, #14.id) {
+    (FromGitHub{}, _) => person_of(#3, #14)
+    (_, None{}) => return perform Fail[OAuthError].raise(OAuthError.Unreadable { _0: "it sent no ID token" })
+    (#15 source: PersonSource, Some{_0: #16 id: String}) => {
+      let #17 person: Person = check(#3, #16, Option[String].Some { _0: secret_of(#0, "nonce", #2) })
+      match match impl Eq for PersonSource.eq(#15, PersonSource.FromUserInfo { }) {
+        true => is_some[String](#6.user)
+        false => false
+      } {
+        true => with_more(#17, person_of(#3, #14))
+        false => with_name(#17, #1.user)
+      }
+    }
+  }
+  SignedIn { person: #18, tokens: #14, to: #2.to }
+}
+fn check(#0 app: App, #1 id: String, #2 nonce: Option[String]) does (OAuth, Clock, Fail[OAuthError]) {
+  let #4 rules: Rules = {
+    let #3 record: Rules = rules(#0.id)
+    Rules { leeway: seconds(60i64), audience: #3.audience, kind: #3.kind, times: #3.times, needs_end: #3.needs_end }
+  }
+  let #5 claims: Claims = check(#0.provider, #1, #4)
+  let #7 text: fn(String) -> Option[String] = fn(#6 name: String) text_of(#5.more, #6)
+  let #8 party: Option[String] = #7("azp")
+  match match match is_none[String](#8) {
+    true => usize.greater(len[String](#5.audience), 1usize)
+    false => false
+  } {
+    true => true
+    false => String.not_equal(unwrap_or[String](#8, #0.id), #0.id)
+  } {
+    true => perform Fail[OAuthError].raise(OAuthError.BadToken { _0: TokenError.WrongAudience { } })
+    false => ()
+  }
+  match match is_some[String](#2) {
+    true => not(impl Eq for Option[T].eq[String] by {impl Eq for String}(#7("nonce"), #2))
+    false => false
+  } {
+    true => perform Fail[OAuthError].raise(OAuthError.WrongPerson { })
+    false => ()
+  }
+  let #9 subject: String = or_fail[String, OAuthError](#5.subject, OAuthError.Unreadable { _0: "the ID token names nobody" })
+  person_from(unwrap_or[String](#5.issuer, ""), #9, #5.more)
+}
+fn text_of(#0 claims: Array[(String, Json)], #1 name: String) match find[(String, Json), ()](#0, fn(#2 entry: (String, Json)) String.equal(#2.0, #1)) {
+  Some{_0: (_, Text{_0: #3 text: String})} if not(is_empty(#3)) => Option[String].Some { _0: #3 }
+  _ => Option[String].None { }
+}
+fn person_from(#0 issuer: String, #1 subject: String, #2 more: Array[(String, Json)]) {
+  let #4 is_checked: Bool = any[(String, Json), ()](#2, fn(#3 entry: (String, Json)) match impl Eq for (A,B).eq[String, Json] by {impl Eq for String, impl Eq for Json}(#3, ("email_verified", Json.Boolean { _0: true })) {
+    true => true
+    false => impl Eq for (A,B).eq[String, Json] by {impl Eq for String, impl Eq for Json}(#3, ("email_verified", Json.Text { _0: "true" }))
+  })
+  Person { issuer: #0, subject: #1, name: text_of(#2, "name"), email: text_of(#2, "email"), has_checked_email: #4, picture: text_of(#2, "picture"), more: #2 }
+}
+fn with_more(#0 person: Person, #1 asked: Person) does Fail[OAuthError] {
+  match String.not_equal(#0.subject, #1.subject) {
+    true => perform Fail[OAuthError].raise(OAuthError.WrongPerson { })
+    false => ()
+  }
+  let #4 others: Array[(String, Json)] = filter[(String, Json), ()](#0.more, fn(#2 entry: (String, Json)) not(any[(String, Json), ()](#1.more, fn(#3 other: (String, Json)) String.equal(#3.0, #2.0))))
+  person_from(#0.issuer, #0.subject, concat[(String, Json)](#1.more, #4))
+}
+fn with_name(#0 person: Person, #1 user: Option[String]) match and_then[String, Json, ()](#1, fn(#2 text: String) ok[Json, DecodeError](try #3 handler: Fail[DecodeError] parse(#2) with #3)) {
+  Some{_0: #4 said: Json} => {
+    let #8 part: fn(String) -> Array[String] = fn(#5 name: String) match and_then[Json, Json, ()](field(#4, "name"), fn(#6 names: Json) field(#6, #5)) {
+      Some{_0: Text{_0: #7 text: String}} => Array[String].of(#7)
+      _ => Array[String].of()
+    }
+    let #9 name: String = join(concat[String](#8("firstName"), #8("lastName")), " ")
+    match match is_some[String](#0.name) {
+      true => true
+      false => is_empty(#9)
+    } {
+      true => #0
+      false => Person { name: Option[String].Some { _0: #9 }, issuer: #0.issuer, subject: #0.subject, email: #0.email, has_checked_email: #0.has_checked_email, picture: #0.picture, more: #0.more }
+    }
+  }
+  _ => return #0
+}
+fn person_of(#0 app: App, #1 tokens: Tokens) does (OAuth, Fail[OAuthError]) {
+  let #4 addresses: Addresses = match perform OAuth.addresses(#0.provider) {
+    Ok{_0: #2 value: Addresses} => #2
+    Err{_0: #3 error: OAuthError} => perform Fail[OAuthError].raise(#3)
+  }
+  let #5 address: String = or_fail[String, OAuthError](#4.user, OAuthError.NotOffered { _0: "asking who somebody is" })
+  match match perform OAuth.read(#5, #1.access) {
+    Ok{_0: #6 value: Json} => #6
+    Err{_0: #7 error: OAuthError} => perform Fail[OAuthError].raise(#7)
+  } {
+    Object{_0: #8 said: Array[(String, Json)]} => {
+      match not(impl Eq for PersonSource.eq(#0.provider.person, PersonSource.FromGitHub { })) {
+        true => {
+          let #9 subject: String = or_fail[String, OAuthError](text_of(#8, "sub"), OAuthError.Unreadable { _0: "it names nobody" })
+          return person_from(#4.issuer, #9, #8)
+        }
+        false => ()
+      }
+      match find[(String, Json), ()](#8, fn(#10 entry: (String, Json)) String.equal(#10.0, "id")) {
+        Some{_0: (_, Number{_0: #11 id: f64})} => {
+          let #12 person: Person = person_from(#4.issuer, to_text(Json.Number { _0: #11 }), #8)
+          let #13 named: Option[String] = or[String](#12.name, text_of(#8, "login"))
+          let #19 main: Option[Json] = match try #14 handler: Fail[OAuthError] match perform OAuth.read(join(#5, "/emails"), #1.access) {
+            Ok{_0: #15 value: Json} => #15
+            Err{_0: #16 error: OAuthError} => perform Fail[OAuthError].raise(#16) with #14
+          } {
+            Ok{_0: List{_0: #17 all: Array[Json]}} => find[Json, ()](#17, fn(#18 one: Json) impl Eq for Option[T].eq[Json] by {impl Eq for Json}(field(#18, "primary"), Option[Json].Some { _0: Json.Boolean { _0: true } }))
+            _ => Option[Json].None { }
+          }
+          let #22 email: Option[String] = and_then[Json, String, ()](#19, fn(#20 main: Json) match field(#20, "email") {
+            Some{_0: Text{_0: #21 email: String}} => Option[String].Some { _0: #21 }
+            _ => Option[String].None { }
+          })
+          Person { name: #13, email: #22, has_checked_email: impl Eq for Option[T].eq[Json] by {impl Eq for Json}(and_then[Json, Json, ()](#19, fn(#23 main: Json) field(#23, "verified")), Option[Json].Some { _0: Json.Boolean { _0: true } }), picture: text_of(#8, "avatar_url"), issuer: #12.issuer, subject: #12.subject, more: #12.more }
+        }
+        _ => return perform Fail[OAuthError].raise(OAuthError.Unreadable { _0: "it names nobody" })
+      }
+    }
+    _ => return perform Fail[OAuthError].raise(OAuthError.Unreadable { _0: "it did not say who has the token" })
+  }
+}
+fn sign_out(#0 app: App, #1 id: Option[String], #2 to: String) does (OAuth, Fail[OAuthError]) match match perform OAuth.addresses(#0.provider) {
+  Ok{_0: #3 value: Addresses} => #3
+  Err{_0: #4 error: OAuthError} => perform Fail[OAuthError].raise(#4)
+}.sign_out {
+  Some{_0: #5 address: String} => {
+    check_address(#5)
+    let #7 hint: Array[(String, String)] = unwrap_or[Array[(String, String)]](map[String, Array[(String, String)], ()](#1, fn(#6 id: String) Array[(String, String)].of(("id_token_hint", #6))), Array[(String, String)].of())
+    let #8 asked: Array[(String, String)] = concat[(String, String)](Array[(String, String)].of(("client_id", #0.id), ("post_logout_redirect_uri", #2)), #7)
+    let #9 start: String = match contains(#5, "?") {
+      true => join(#5, "&")
+      false => join(#5, "?")
+    }
+    redirect(303u16, join(#9, encode_query(#8)))
+  }
+  _ => return redirect(303u16, #2)
+}
+fn impl Debug for Settings.debug(#0 self: Settings) join("Settings { key: ", impl Debug for Key.debug(#0.key), ", older_keys: ", impl Debug for Array[T].debug[Key] by {impl Debug for Key}(#0.older_keys), ", name: ", impl Debug for String.debug(#0.name), ", idle: ", impl Debug for Duration.debug(#0.idle), ", longest: ", impl Debug for Duration.debug(#0.longest), ", is_secure: ", impl Debug for Bool.debug(#0.is_secure), ", same_site: ", impl Debug for SameSite.debug(#0.same_site), " }")
+fn settings(#0 key: Key) Settings { key: #0, older_keys: Array[Key].of(), name: "session", idle: days(14i64), longest: days(90i64), is_secure: true, same_site: SameSite.Lax { } }
+fn impl Eq for SignedIn[T].eq[T: Eq](#0 self: SignedIn[T], #1 other: SignedIn[T]) match match String.equal(#0.person, #1.person) {
+  true => eq[T] by {#0}(#0.value, #1.value)
+  false => false
+} {
+  true => match eq[Time] by {impl Eq for Time}(#0.started, #1.started) {
+    true => String.equal(#0.id, #1.id)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for SignedIn[T].debug[T: Debug](#0 self: SignedIn[T]) join("SignedIn { person: ", impl Debug for String.debug(#0.person), ", value: ", debug[T] by {#0}(#0.value), ", started: ", impl Debug for Time.debug(#0.started), ", id: ", impl Debug for String.debug(#0.id), " }")
+fn check_form[T](#0 request: Request) does (Session[T], Fail[Refusal]) {
+  let #3 sent: Option[String] = match header[Request] by {impl HasHeaders for Request}(#0, "x-form-token") {
+    Some{_0: #1 text: String} => Option[String].Some { _0: #1 }
+    None{} => {
+      let #2 form: FormToken = read_form[FormToken] by {impl Decode for FormToken}(#0)
+      #2.form_token
+    }
+  }
+  match not(perform Session[T].is_form_token(unwrap_or[String](#3, ""))) {
+    true => refuse[Unit](403u16, "this form is too old or comes from elsewhere: load the page again")
+    false => ()
+  }
+}
+fn impl Decode for FormToken.decode(#0 json: Json) does Fail[DecodeError] FormToken { form_token: decode_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "form_token") }
+fn impl Eq for Kept.eq(#0 self: Kept, #1 other: Kept) match match String.equal(#0.person, #1.person) {
+  true => String.equal(#0.value, #1.value)
+  false => false
+} {
+  true => match eq[Time] by {impl Eq for Time}(#0.started, #1.started) {
+    true => match eq[Time] by {impl Eq for Time}(#0.used, #1.used) {
+      true => eq[Time] by {impl Eq for Time}(#0.ends, #1.ends)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Kept.debug(#0 self: Kept) join("Kept { person: ", impl Debug for String.debug(#0.person), ", value: ", impl Debug for String.debug(#0.value), ", started: ", impl Debug for Time.debug(#0.started), ", used: ", impl Debug for Time.debug(#0.used), ", ends: ", impl Debug for Time.debug(#0.ends), " }")
+fn impl Encode for Kept.encode(#0 self: Kept) Json.Object { _0: Array[(String, Json)].of(("person", impl Encode for String.encode(#0.person)), ("value", impl Encode for String.encode(#0.value)), ("started", impl Encode for Time.encode(#0.started)), ("used", impl Encode for Time.encode(#0.used)), ("ends", impl Encode for Time.encode(#0.ends))) }
+fn impl Decode for Kept.decode(#0 json: Json) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "person") {
+  #1 person: Result[String, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "value") {
+    #2 value: Result[String, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "started") {
+      #3 started: Result[Time, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "used") {
+        #4 used: Result[Time, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "ends") {
+          #5 ends: Result[Time, DecodeError] => Kept { person: without[String](Array[Option[DecodeError]].of(mistake[String](#1), mistake[String](#2), mistake[Time](#3), mistake[Time](#4), mistake[Time](#5)), #1), value: without[String](Array[Option[DecodeError]].of(), #2), started: without[Time](Array[Option[DecodeError]].of(), #3), used: without[Time](Array[Option[DecodeError]].of(), #4), ends: without[Time](Array[Option[DecodeError]].of(), #5) }
+        }
+      }
+    }
+  }
+}
+fn impl Encode for Inside.encode(#0 self: Inside) Json.Object { _0: Array[(String, Json)].of(("id", impl Encode for String.encode(#0.id)), ("record", impl Encode for Kept.encode(#0.record))) }
+fn impl Decode for Inside.decode(#0 json: Json) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "id") {
+  #1 id: Result[String, DecodeError] => match try_field[Kept] by {impl Decode for Kept}(#0, "record") {
+    #2 record: Result[Kept, DecodeError] => Inside { id: without[String](Array[Option[DecodeError]].of(mistake[String](#1), mistake[Kept](#2)), #1), record: without[Kept](Array[Option[DecodeError]].of(), #2) }
+  }
+}
+fn sealed[T: Encode + Decode, E](#0 settings: Settings, #1 request: Request, #2 body: fn() -> Response does (E, Session[T])) does (E, Clock, Random, Fail[String]) sealed_since[T, E] by {#0, #1}(#0, #1, fn(#3 value: String) does E Option[Time].None { }, #2)
+fn sealed_since[T: Encode + Decode, E](#0 settings: Settings, #1 request: Request, #2 since: fn(String) -> Option[Time] does E, #3 body: fn() -> Response does (E, Session[T])) does (E, Clock, Random, Fail[String]) {
+  let #4 name: String = cookie_name(#0)
+  let #5 purpose: String = "std/session sealed"
+  handle run[T, E] by {#0, #1}(#0, #1, #2, #3) with #14 {
+    #14 handler: Place
+      read(#6 cookie: String) => {
+        let #9 bytes: Option[Array[u8]] = and_then[Array[u8], Array[u8], ()](from_base64_url(#6), fn(#7 sealed: Array[u8]) find_map[Key, Array[u8], ()](concat[Key](Array[Key].of(#0.key), #0.older_keys), fn(#8 key: Key) open(derive(#8, #5), #7, #4)))
+        let #11 text: Option[String] = and_then[Array[u8], String, ()](#9, fn(#10 bytes: Array[u8]) from_bytes(#10))
+        resume(and_then[String, Inside, ()](#11, fn(#12 text: String) ok[Inside, DecodeError](try #13 handler: Fail[DecodeError] decode_text[Inside] by {impl Decode for Inside}(#12) with #13)))
+      }
+      write(#15 inside: Inside, #16 value: Change) => {
+        let #17 bytes: Array[u8] = to_bytes(encode_text[Inside] by {impl Encode for Inside}(#15))
+        let #18 cookie: String = base64_url(seal(derive(#0.key, #5), #17, #4))
+        match usize.greater(byte_len(#18), 3900usize) {
+          true => perform Fail[String].raise("the value of the session is too long for a cookie: keep it with `session.stored`")
+          false => ()
+        }
+        resume(#18)
+      }
+      delete(#19 value: String) => resume(())
+  }
+}
+fn stored[T: Encode + Decode, E](#0 settings: Settings, #1 request: Request, #2 body: fn() -> Response does (E, Session[T])) does (E, Clock, Random, SessionStore) handle run[T, E] by {#0, #1}(#0, #1, fn(#12 value: String) does E Option[Time].None { }, #2) with #6 {
+  #6 handler: Place
+    read(#3 cookie: String) => {
+      let #4 found: Option[Kept] = match usize.greater(byte_len(#3), 100usize) {
+        true => Option[Kept].None { }
+        false => perform SessionStore.find(digest(#3))
+      }
+      resume(map[Kept, Inside, ()](#4, fn(#5 record: Kept) Inside { id: #3, record: #5 }))
+    }
+    write(#7 value: Inside, #10 change: Change) => {
+      let {id: #8 id: String, record: #9 record: Kept} = #7
+      {
+        match #10 {
+          Started{} => perform SessionStore.add(digest(#8), #9)
+          Changed{} => perform SessionStore.change(digest(#8), #9.value)
+          Used{} => perform SessionStore.renew(digest(#8), #9.used, #9.ends)
+        }
+        resume(#8)
+      }
+    }
+    delete(#11 id: String) => resume(perform SessionStore.delete(digest(#11)))
+}
+fn digest(#0 id: String) hex(sha256(to_bytes(#0)))
+fn cookie_name(#0 settings: Settings) match #0.is_secure {
+  true => join("__Host-", #0.name)
+  false => #0.name
+}
+fn cookie(#0 settings: Settings, #1 name: String, #2 value: String, #3 lives: Option[Duration]) {
+  let #4 record: Cookie = new_cookie(#1, #2)
+  Cookie { lives: #3, same_site: #0.same_site, is_secure: #0.is_secure, name: #4.name, value: #4.value, path: #4.path, domain: #4.domain, is_http_only: #4.is_http_only }
+}
+fn end_of(#0 settings: Settings, #1 started: Time, #2 used: Time) {
+  let (#3 idle: Time, #4 last: Time) = (plus(#2, #0.idle), plus(#1, #0.longest))
+  match match compare[Time] by {impl Ord for Time}(#3, #4) {
+    Less{} => true
+    _ => false
+  } {
+    true => #3
+    false => #4
+  }
+}
+fn new_id() does Random base64_url(perform Random.bytes(32usize))
+fn run[T: Encode + Decode, E](#0 settings: Settings, #1 request: Request, #2 since: fn(String) -> Option[Time] does E, #3 body: fn() -> Response does (E, Session[T])) does (Clock, E, Place, Random) {
+  let #4 name: String = cookie_name(#0)
+  let #5 now: Time = perform Clock.now()
+  let #11 good: fn(Inside) -> Bool does E = fn(#6 inside: Inside) does E {
+    let {person: #7 person: String, started: #8 started: Time, ends: #9 ends: Time} = #6.record
+    match match match compare[Time] by {impl Ord for Time}(#5, #9) {
+      Less{} => true
+      _ => false
+    } {
+      true => match compare[Time] by {impl Ord for Time}(#5, plus(#8, #0.longest)) {
+        Less{} => true
+        _ => false
+      }
+      false => false
+    } {
+      true => unwrap_or[Bool](map[Time, Bool, ()](#2(#7), fn(#10 first: Time) match compare[Time] by {impl Ord for Time}(#8, #10) {
+        Less{} => false
+        _ => true
+      }), true)
+      false => false
+    }
+  }
+  let mut #13 session: Option[Inside] = filter[Inside, E](and_then[String, Inside, Place](cookie[Request] by {impl HasHeaders for Request}(#1, #4), fn(#12 value: String) does Place perform Place.read(#12)), #11)
+  let mut #14 set: Option[Cookie] = Option[Cookie].None { }
+  let #18 keep: fn(Inside, Change) -> Unit does Place = fn(#15 inside: Inside, #16 change: Change) does Place {
+    #13 = Option[Inside].Some { _0: #15 }
+    let #17 lives: Duration = since(#15.record.ends, #5)
+    #14 = Option[Cookie].Some { _0: cookie(#0, #4, perform Place.write(#15, #16), Option[Duration].Some { _0: #17 }) }
+    ()
+  }
+  match #13 {
+    Some{_0: #19 inside: Inside} => {
+      let #20 every: Duration = millis(i64.divide(to_millis(#0.idle), 24i64))
+      let {started: #21 started: Time, used: #22 used: Time} = #19.record
+      match match compare[Duration] by {impl Ord for Duration}(since(#5, #22), #20) {
+        Less{} => false
+        _ => true
+      } {
+        true => {
+          let #24 record: Kept = {
+            let #23 record: Kept = #19.record
+            Kept { used: #5, ends: end_of(#0, #21, #5), person: #23.person, value: #23.value, started: #23.started }
+          }
+          #18(Inside { record: #24, id: #19.id }, Change.Used { })
+        }
+        false => ()
+      }
+    }
+    _ => ()
+  }
+  let #25 renewal: Option[Cookie] = #14
+  let #26 visitor_name: String = join(#4, "-visitor")
+  let mut #28 visitor: Option[String] = filter[String, ()](cookie[Request] by {impl HasHeaders for Request}(#1, #26), fn(#27 id: String) usize.equal(byte_len(#27), 43usize))
+  let mut #29 new_visitor: Option[Cookie] = Option[Cookie].None { }
+  let #30 form_key: Array[u8] = key_to_bytes(derive(#0.key, "std/session form"))
+  let #52 answer: fn() -> Response does (E, Place, Random) = fn() does (E, Place, Random) handle #3() with #32 {
+    #32 handler: Session[T]
+      current() => resume(and_then[Inside, SignedIn[T], ()](#13, fn(#31 inside: Inside) signed_in[T] by {#1}(#31)))
+      start(#33 person: String, #34 value: T) => {
+        match #13 {
+          Some{_0: #35 old: Inside} => perform Place.delete(#35.id)
+          _ => ()
+        }
+        let #36 record: Kept = Kept { person: #33, value: encode_text[T] by {#0}(#34), started: #5, used: #5, ends: end_of(#0, #5, #5) }
+        #18(Inside { id: new_id(), record: #36 }, Change.Started { })
+        resume(())
+      }
+      change(#37 value: T) => {
+        match #13 {
+          Some{_0: #38 inside: Inside} => {
+            let #40 record: Kept = {
+              let #39 record: Kept = #38.record
+              Kept { value: encode_text[T] by {#0}(#37), person: #39.person, started: #39.started, used: #39.used, ends: #39.ends }
+            }
+            #18(Inside { record: #40, id: #38.id }, Change.Changed { })
+          }
+          _ => ()
+        }
+        resume(())
+      }
+      stop() => {
+        match #13 {
+          Some{_0: #41 old: Inside} => perform Place.delete(#41.id)
+          _ => ()
+        }
+        #13 = Option[Inside].None { }
+        #14 = Option[Cookie].Some { _0: cookie(#0, #4, "", Option[Duration].Some { _0: seconds(0i64) }) }
+        resume(())
+      }
+      form_token() => {
+        let #45 id: String = match or[String](map[Inside, String, ()](#13, fn(#42 inside: Inside) #42.id), #28) {
+          Some{_0: #43 id: String} => #43
+          None{} => {
+            let #44 id: String = new_id()
+            #28 = Option[String].Some { _0: #44 }
+            #29 = Option[Cookie].Some { _0: cookie(#0, #26, #44, Option[Duration].None { }) }
+            #44
+          }
+        }
+        let #46 mask: Array[u8] = perform Random.bytes(16usize)
+        resume(base64_url(concat[u8](#46, mark(#30, #46, #45))))
+      }
+      is_form_token(#47 text: String) => {
+        let #48 bytes: Array[u8] = unwrap_or[Array[u8]](from_base64_url(#47), Array[u8].of())
+        let #49 mask: Array[u8] = take[u8](#48, 16usize)
+        resume(match or[String](map[Inside, String, ()](#13, fn(#50 inside: Inside) #50.id), #28) {
+          Some{_0: #51 id: String} => is_same(skip[u8](#48, 16usize), mark(#30, #49, #51))
+          None{} => false
+        })
+      }
+  }
+  let #53 response: Response = adding_headers[(E, Place, Random)](headers_of(#25), #52)
+  let #54 is_other: Bool = not(impl Eq for Option[T].eq[Cookie] by {impl Eq for Cookie}(#14, #25))
+  let #55 others: Array[Header] = headers_of(#25)
+  let #57 response: Response = match #54 {
+    true => Response { headers: filter[Header, ()](#53.headers, fn(#56 header: Header) not(contains[Header] by {impl Eq for Header}(#55, #56))), status: #53.status, body: #53.body }
+    false => #53
+  }
+  let #58 own: Array[Header] = match #54 {
+    true => headers_of(#14)
+    false => Array[Header].of()
+  }
+  let #59 more: Array[Header] = concat[Header](#58, headers_of(#29))
+  match is_empty[Header](#59) {
+    true => #57
+    false => adding_headers[()](#59, fn() #57)
+  }
+}
+fn headers_of(#0 cookie: Option[Cookie]) match #0 {
+  Some{_0: #1 cookie: Cookie} => push[Header](with_cookie(empty(200u16), #1).headers, Header { name: "cache-control", value: "private" })
+  None{} => Array[Header].of()
+}
+fn signed_in[T: Decode](#0 inside: Inside) {
+  let {person: #1 person: String, value: #2 value: String, started: #3 started: Time} = #0.record
+  let #5 read: Option[T] = ok[T, DecodeError](try #4 handler: Fail[DecodeError] decode_text[T] by {#0}(#2) with #4)
+  map[T, SignedIn[T], ()](#5, fn(#6 value: T) SignedIn[T] { person: #1, value: #6, started: #3, id: digest(#0.id) })
+}
+fn mark(#0 key: Array[u8], #1 mask: Array[u8], #2 id: String) hmac_sha256(#0, concat[u8](#1, to_bytes(#2)))
+fn in_memory[T, E](#0 most: usize, #1 body: fn() -> T does (E, SessionStore)) does E {
+  match usize.equal(#0, 0usize) {
+    true => panic("a store needs room for at least one session")
+    false => ()
+  }
+  let mut #2 all: Map[String, Kept] = new[String, Kept]()
+  let #6 change: fn(String, fn(Kept) -> Kept) -> Unit = fn(#3 id: String, #4 next: fn(Kept) -> Kept) match get[String, Kept] by {impl Ord for String}(#2, #3) {
+    Some{_0: #5 record: Kept} => {
+      #2 = insert[String, Kept] by {impl Ord for String}(#2, #3, #4(#5))
+      ()
+    }
+    _ => ()
+  }
+  handle #1() with #8 {
+    #8 handler: SessionStore
+      find(#7 id: String) => resume(get[String, Kept] by {impl Ord for String}(#2, #7))
+      add(#9 id: String, #10 record: Kept) => {
+        match usize.greater_or_equal(len[String, Kept](#2), #0) {
+          true => {
+            let #13 first: Option[(String, Kept)] = min_by[(String, Kept)](to_array[String, Kept](#2), fn(#11 left: (String, Kept), #12 right: (String, Kept)) compare[Time] by {impl Ord for Time}(#11.1.ends, #12.1.ends))
+            match #13 {
+              Some{_0: (#14 id: String, _)} => {
+                #2 = remove[String, Kept] by {impl Ord for String}(#2, #14)
+                ()
+              }
+              _ => ()
+            }
+          }
+          false => ()
+        }
+        #2 = insert[String, Kept] by {impl Ord for String}(#2, #9, #10)
+        resume(())
+      }
+      change(#15 id: String, #16 value: String) => {
+        #6(#15, fn(#17 record: Kept) Kept { value: #16, person: #17.person, started: #17.started, used: #17.used, ends: #17.ends })
+        resume(())
+      }
+      renew(#18 id: String, #19 used: Time, #20 ends: Time) => {
+        #6(#18, fn(#21 record: Kept) Kept { used: #19, ends: #20, person: #21.person, value: #21.value, started: #21.started })
+        resume(())
+      }
+      delete(#22 id: String) => {
+        #2 = remove[String, Kept] by {impl Ord for String}(#2, #22)
+        resume(())
+      }
+      delete_all(#23 person: String) => {
+        #2 = filter[String, Kept, ()](#2, fn(#24 value: String, #25 record: Kept) String.not_equal(#25.person, #23))
+        resume(())
+      }
+  }
+}
 fn impl Eq for Lookup[V].eq[V: Eq](#0 self: Lookup[V], #1 other: Lookup[V]) match #0 {
   Hit{_0: #2 left_0: V} => match #1 {
     Hit{_0: #3 right_0: V} => eq[V] by {#0}(#2, #3)
@@ -31539,6 +33687,203 @@ impl Debug for ZoneError {
 }
 impl Display for ZoneError {
   display = impl Display for ZoneError.display
+}
+impl Eq for Provider {
+  eq = impl Eq for Provider.eq
+}
+impl Debug for Provider {
+  debug = impl Debug for Provider.debug
+}
+impl Eq for Source {
+  eq = impl Eq for Source.eq
+}
+impl Debug for Source {
+  debug = impl Debug for Source.debug
+}
+impl Eq for PersonSource {
+  eq = impl Eq for PersonSource.eq
+}
+impl Debug for PersonSource {
+  debug = impl Debug for PersonSource.debug
+}
+impl Eq for Renewing {
+  eq = impl Eq for Renewing.eq
+}
+impl Debug for Renewing {
+  debug = impl Debug for Renewing.debug
+}
+impl Eq for SecretPlace {
+  eq = impl Eq for SecretPlace.eq
+}
+impl Debug for SecretPlace {
+  debug = impl Debug for SecretPlace.debug
+}
+impl Eq for Addresses {
+  eq = impl Eq for Addresses.eq
+}
+impl Debug for Addresses {
+  debug = impl Debug for Addresses.debug
+}
+impl Debug for App {
+  debug = impl Debug for App.debug
+}
+impl Debug for Proof {
+  debug = impl Debug for Proof.debug
+}
+impl Eq for OAuthError {
+  eq = impl Eq for OAuthError.eq
+}
+impl Debug for OAuthError {
+  debug = impl Debug for OAuthError.debug
+}
+impl Display for OAuthError {
+  display = impl Display for OAuthError.display
+}
+impl Eq for Keep {
+  eq = impl Eq for Keep.eq
+}
+impl Debug for Keep {
+  debug = impl Debug for Keep.debug
+}
+impl Eq for Answer {
+  eq = impl Eq for Answer.eq
+}
+impl Decode for Told {
+  decode = impl Decode for Told.decode
+  is_text = Decode.is_text[Told] by {own}
+  can_be_null = Decode.can_be_null[Told] by {own}
+}
+impl Debug for Guard {
+  debug = impl Debug for Guard.debug
+}
+impl Debug for Way {
+  debug = impl Debug for Way.debug
+}
+impl Eq for Access {
+  eq = impl Eq for Access.eq
+}
+impl Debug for Access {
+  debug = impl Debug for Access.debug
+}
+impl Eq for Tokens {
+  eq = impl Eq for Tokens.eq
+}
+impl Encode for Tokens {
+  encode = impl Encode for Tokens.encode
+  is_text = Encode.is_text[Tokens] by {own}
+  can_be_null = Encode.can_be_null[Tokens] by {own}
+}
+impl Decode for Tokens {
+  decode = impl Decode for Tokens.decode
+  is_text = Decode.is_text[Tokens] by {own}
+  can_be_null = Decode.can_be_null[Tokens] by {own}
+}
+impl Debug for Tokens {
+  debug = impl Debug for Tokens.debug
+}
+impl Debug for Service {
+  debug = impl Debug for Service.debug
+}
+impl Eq for DeviceCode {
+  eq = impl Eq for DeviceCode.eq
+}
+impl Debug for DeviceCode {
+  debug = impl Debug for DeviceCode.debug
+}
+impl Debug for Pretend {
+  debug = impl Debug for Pretend.debug
+}
+impl Eq for Use {
+  eq = impl Eq for Use.eq
+}
+impl Eq for Held[V][V: Eq] {
+  eq = impl Eq for Held[V].eq[V] by {#0}
+}
+impl Debug for Held[V][V: Debug] {
+  debug = impl Debug for Held[V].debug[V] by {#0}
+}
+impl Debug for SignIn {
+  debug = impl Debug for SignIn.debug
+}
+impl Eq for Person {
+  eq = impl Eq for Person.eq
+}
+impl Debug for Person {
+  debug = impl Debug for Person.debug
+}
+impl Encode for Person {
+  encode = impl Encode for Person.encode
+  is_text = Encode.is_text[Person] by {own}
+  can_be_null = Encode.can_be_null[Person] by {own}
+}
+impl Decode for Person {
+  decode = impl Decode for Person.decode
+  is_text = Decode.is_text[Person] by {own}
+  can_be_null = Decode.can_be_null[Person] by {own}
+}
+impl Eq for SignedIn {
+  eq = impl Eq for SignedIn.eq
+}
+impl Debug for SignedIn {
+  debug = impl Debug for SignedIn.debug
+}
+impl Eq for Attempt {
+  eq = impl Eq for Attempt.eq
+}
+impl Encode for Attempt {
+  encode = impl Encode for Attempt.encode
+  is_text = Encode.is_text[Attempt] by {own}
+  can_be_null = Encode.can_be_null[Attempt] by {own}
+}
+impl Decode for Attempt {
+  decode = impl Decode for Attempt.decode
+  is_text = Decode.is_text[Attempt] by {own}
+  can_be_null = Decode.can_be_null[Attempt] by {own}
+}
+impl Decode for Back {
+  decode = impl Decode for Back.decode
+  is_text = Decode.is_text[Back] by {own}
+  can_be_null = Decode.can_be_null[Back] by {own}
+}
+impl Debug for Settings {
+  debug = impl Debug for Settings.debug
+}
+impl Eq for SignedIn[T][T: Eq] {
+  eq = impl Eq for SignedIn[T].eq[T] by {#0}
+}
+impl Debug for SignedIn[T][T: Debug] {
+  debug = impl Debug for SignedIn[T].debug[T] by {#0}
+}
+impl Decode for FormToken {
+  decode = impl Decode for FormToken.decode
+  is_text = Decode.is_text[FormToken] by {own}
+  can_be_null = Decode.can_be_null[FormToken] by {own}
+}
+impl Eq for Kept {
+  eq = impl Eq for Kept.eq
+}
+impl Debug for Kept {
+  debug = impl Debug for Kept.debug
+}
+impl Encode for Kept {
+  encode = impl Encode for Kept.encode
+  is_text = Encode.is_text[Kept] by {own}
+  can_be_null = Encode.can_be_null[Kept] by {own}
+}
+impl Decode for Kept {
+  decode = impl Decode for Kept.decode
+  is_text = Decode.is_text[Kept] by {own}
+  can_be_null = Decode.can_be_null[Kept] by {own}
+}
+impl Encode for Inside {
+  encode = impl Encode for Inside.encode
+  is_text = Encode.is_text[Inside] by {own}
+  can_be_null = Encode.can_be_null[Inside] by {own}
+}
+impl Decode for Inside {
+  decode = impl Decode for Inside.decode
+  is_text = Decode.is_text[Inside] by {own}
+  can_be_null = Decode.can_be_null[Inside] by {own}
 }
 impl Eq for Lookup[V][V: Eq] {
   eq = impl Eq for Lookup[V].eq[V] by {#0}
