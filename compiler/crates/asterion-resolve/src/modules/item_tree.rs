@@ -80,7 +80,10 @@ pub enum ItemKind {
     /// A function in an `extern` block, and where it comes from.
     ExternFunction(Foreign),
     /// A function in a `trait`.
-    TraitFunction,
+    TraitFunction {
+        /// Whether it is called on a value, as in `value.show()`.
+        takes_self: bool,
+    },
     /// A function in an `impl`.
     ImplFunction,
     /// A top-level `let`.
@@ -190,9 +193,10 @@ impl Item {
             return false;
         }
         match self.kind {
-            ItemKind::Impl | ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Test => {
-                false
-            }
+            ItemKind::Impl
+            | ItemKind::TraitFunction { .. }
+            | ItemKind::ImplFunction
+            | ItemKind::Test => false,
             ItemKind::Function
             | ItemKind::ExternFunction(_)
             | ItemKind::Const
@@ -342,10 +346,14 @@ fn kind(declaration: &Declaration, symbols: &SymbolTable) -> ItemKind {
         };
     }
     match &declaration.syntax {
-        ast::Item::Fn(_) => match &declaration.parent {
+        ast::Item::Fn(function) => match &declaration.parent {
             Parent::File | Parent::Derived(_) => ItemKind::Function,
             Parent::ExternBlock(block) => ItemKind::ExternFunction(foreign(block)),
-            Parent::Trait(..) => ItemKind::TraitFunction,
+            Parent::Trait(..) => ItemKind::TraitFunction {
+                takes_self: function
+                    .params()
+                    .is_some_and(|params| params.self_param().is_some()),
+            },
             Parent::Impl(..) => ItemKind::ImplFunction,
         },
         ast::Item::Extern(_) => ItemKind::Function,

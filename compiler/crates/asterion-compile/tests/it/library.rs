@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use asterion_compile::{Compilation, Library, Origin, Source};
+use asterion_diag::Location;
 
 use crate::program;
 
@@ -150,15 +151,30 @@ fn main() -> Unit does Console { print_line(1.debug()) }
 ",
 ];
 
-/// What a compilation says about a program.
+/// What a compilation says about a program. The places are those in the text, because two libraries
+/// can give the same name different numbers.
 fn said(compilation: &Compilation) -> String {
-    let Compilation {
-        surface,
-        effects,
-        diagnostics,
-        ..
-    } = compilation;
-    format!("{surface:?}\n{effects:?}\n{diagnostics:?}")
+    let place = |location| match location {
+        Location::Text(span) => span,
+        Location::Node(anchor) => compilation.find(anchor).unwrap(),
+    };
+    let diagnostics = compilation.diagnostics.iter().map(|diagnostic| {
+        let report = diagnostic.report();
+        let labels = report.labels().iter();
+        let labels = labels.map(|label| (place(label.location), &label.message));
+        format!(
+            "{:?} {:?} {} {:?} {:?} {:?}",
+            diagnostic.severity(),
+            place(report.location()),
+            report.message(),
+            labels.collect::<Vec<_>>(),
+            report.notes(),
+            report.hints(),
+        )
+    });
+    let diagnostics: Vec<_> = diagnostics.collect();
+    let (surface, effects) = (&compilation.surface, &compilation.effects);
+    format!("{surface:?}\n{effects:?}\n{}", diagnostics.join("\n"))
 }
 
 /// The lines of the Core of a program and of the library that it was compiled with.
@@ -200,4 +216,38 @@ fn a_program_with_effects_and_traits_that_gets_few_modules_becomes_the_same() {
 #[test]
 fn a_program_that_reaches_modules_without_an_import_becomes_the_same() {
     assert_eq!(smaller(&REACHING), 4);
+}
+
+/// Programs with a mistake whose message names a module that the program does not reach.
+const NAMING: [(&str, &str); 5] = [
+    (
+        "fn text() -> String { Files.read_text(\"a\") }",
+        "`Files` is in `std/files`",
+    ),
+    (
+        "fn text() -> String { path.name(\"a/b\") }",
+        "write `import std/path`",
+    ),
+    ("import std/filez with Files\n", "std/files"),
+    (
+        "fn text() -> Json { 1.encode() }",
+        "import std/json with Encode",
+    ),
+    (
+        "import std / path\n\nfn text() -> String { path.nam(\"a/b\") }",
+        "`name`",
+    ),
+];
+
+// [MOD-31]
+#[test]
+fn a_message_names_a_module_that_the_program_does_not_reach() {
+    let whole = Library::new();
+    for (text, wanted) in NAMING {
+        let few = compile(&Library::for_few(), text);
+        let all = compile(&whole, text);
+        assert_eq!(said(&few), said(&all), "{text}");
+        let said = said(&few);
+        assert!(said.contains(wanted), "{text}\n{said}");
+    }
 }

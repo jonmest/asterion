@@ -101,7 +101,10 @@ fn module(asked: &Asked<'_>, file: FileId) -> Vec<Candidate> {
             ItemKind::Type(..) => CandidateKind::Type,
             ItemKind::Trait => CandidateKind::Trait,
             ItemKind::Effect(_) | ItemKind::EffectAlias => CandidateKind::Effect,
-            ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Impl | ItemKind::Test => {
+            ItemKind::TraitFunction { .. }
+            | ItemKind::ImplFunction
+            | ItemKind::Impl
+            | ItemKind::Test => {
                 return None;
             }
         };

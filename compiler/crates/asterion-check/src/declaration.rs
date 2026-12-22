@@ -233,7 +233,7 @@ fn not_allowed(item: ItemId, signature: &Signature, context: &Context<'_>) -> Op
         }
         ItemKind::Function
         | ItemKind::ExternFunction(_)
-        | ItemKind::TraitFunction
+        | ItemKind::TraitFunction { .. }
         | ItemKind::ImplFunction
         | ItemKind::Trait
         | ItemKind::Impl

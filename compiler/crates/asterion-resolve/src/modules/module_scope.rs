@@ -383,7 +383,7 @@ pub(crate) fn definition(item: &Item) -> Definition {
         ItemKind::Const => Definition::Const(id),
         ItemKind::Function
         | ItemKind::ExternFunction(_)
-        | ItemKind::TraitFunction
+        | ItemKind::TraitFunction { .. }
         | ItemKind::ImplFunction
         // The names of tests and implementations cannot be written in code.
         | ItemKind::Impl

@@ -164,6 +164,7 @@ impl Library {
             symbols: &builder.symbols,
             modules: &modules,
             trees: &find,
+            mentions: &|_, _| true,
         };
         let (scopes, scope_problems) = module_scopes(files, &program);
         let scope_refs: Vec<_> = scopes.iter().collect();
@@ -326,6 +327,7 @@ impl Project {
             symbols: self.symbols,
             modules,
             trees: &find,
+            mentions: &|_, _| true,
         };
         let (main_scopes, scope_problems) = module_scopes(&files[library_len..], &program);
         self.diagnostics.extend(scope_problems);

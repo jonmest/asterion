@@ -18,6 +18,9 @@ pub struct Program<'program> {
     pub modules: &'program Modules,
     /// The declarations of a file.
     pub trees: &'program dyn Fn(FileId) -> &'program ItemTree,
+    /// Whether a name occurs in a file. This is asked before its declarations, because those of a
+    /// module that the program does not reach are only read when a message needs them.
+    pub mentions: &'program dyn Fn(FileId, &str) -> bool,
 }
 
 impl<'program> Program<'program> {

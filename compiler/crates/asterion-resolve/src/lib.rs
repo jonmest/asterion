@@ -31,6 +31,7 @@ pub use code::tree::{
 pub use constructors::unknown_variant;
 pub use defaults::{DefaultValue, ParameterDefault};
 pub use modules::cycles::import_cycles;
+pub use modules::elsewhere::{TraitElsewhere, trait_elsewhere};
 pub use modules::item_tree::{
     Abstraction, Foreign, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility,
     item_tree,

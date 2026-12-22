@@ -334,6 +334,7 @@ impl<'analysis> Asked<'analysis> {
                 symbols: &self.kept.symbols,
                 modules: &self.kept.modules,
                 trees: &trees,
+                mentions: &|_, _| true,
             },
             own: self.scope()?,
             prelude: self.prepared.scopes.first(),
@@ -471,7 +472,10 @@ pub(crate) fn has_own_name(item: &Item) -> bool {
         return false;
     }
     match item.kind {
-        ItemKind::Impl | ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Test => false,
+        ItemKind::Impl
+        | ItemKind::TraitFunction { .. }
+        | ItemKind::ImplFunction
+        | ItemKind::Test => false,
         ItemKind::Function
         | ItemKind::ExternFunction(_)
         | ItemKind::Const
@@ -493,6 +497,9 @@ fn item_kind(kind: &ItemKind) -> Option<CandidateKind> {
         ItemKind::Type(..) => Some(CandidateKind::Type),
         ItemKind::Trait => Some(CandidateKind::Trait),
         ItemKind::Effect(_) | ItemKind::EffectAlias => Some(CandidateKind::Effect),
-        ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Impl | ItemKind::Test => None,
+        ItemKind::TraitFunction { .. }
+        | ItemKind::ImplFunction
+        | ItemKind::Impl
+        | ItemKind::Test => None,
     }
 }

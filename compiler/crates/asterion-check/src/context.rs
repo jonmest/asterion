@@ -327,6 +327,7 @@ impl<'program> Context<'program> {
             symbols,
             modules,
             trees,
+            ..
         } = self.program();
         let file = modules.find(effect.module)?;
         let item = trees(file).named(symbols.intern(effect.name))?;

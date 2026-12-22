@@ -148,14 +148,51 @@ fn modules_with(program: Program<'_>, from: FileId, names: &[Symbol]) -> Vec<Str
 /// The modules that the file `from` can import, with their paths.
 fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
     let modules = program.modules;
-    let paths = modules.importable_from(from);
-    let files = paths.filter_map(|path| Some((path.clone(), modules.find_from(from, &path)?)));
-    let usable = files.filter(|(path, file)| {
+    let mut usable = modules.importable_files(from);
+    usable.retain(|(path, file)| {
         *file != from
             && modules.forbidden_import(from, path).is_none()
             && modules.import_without_target(from, path, *file).is_none()
     });
-    usable.collect()
+    usable
+}
+
+/// A trait with a function `name`, in a module that the program does not reach yet.
+pub struct TraitElsewhere {
+    /// The path of the module.
+    pub module: String,
+    /// The name of the trait.
+    pub name: String,
+}
+
+/// Finds a trait whose function `name` the file `from` could call after an import of a module that
+/// the program does not reach yet. With `on_value`, only a function with `self` counts.
+#[must_use]
+pub fn trait_elsewhere(
+    program: Program<'_>,
+    from: FileId,
+    name: Symbol,
+    on_value: bool,
+) -> Option<TraitElsewhere> {
+    let name = program.text(name);
+    let mut modules = usable_modules(program, from);
+    modules.retain(|(_, file)| program.modules.is_left_out(*file));
+    modules.retain(|(_, file)| (program.mentions)(*file, &name));
+    modules.into_iter().find_map(|(module, file)| {
+        let mut items = (program.trees)(file).items.iter();
+        items.find_map(|item| {
+            let ItemKind::TraitFunction { takes_self } = item.kind else {
+                return None;
+            };
+            let whole = program.text(item.id.name);
+            let (owner, function) = whole.split_once('.')?;
+            let fits = function == name && (takes_self || !on_value);
+            (fits && item.visible_to(from, program.modules)).then(|| TraitElsewhere {
+                module: module.clone(),
+                name: owner.to_owned(),
+            })
+        })
+    })
 }
 
 impl Missing<'_> {
@@ -219,6 +256,10 @@ impl Missing<'_> {
 
     /// What the name is in the module `file`, if code in `from` can use it there.
     fn role_in(&self, file: FileId) -> Option<Role> {
+        let name = self.program.text(self.name);
+        if !(self.program.mentions)(file, &name) {
+            return None;
+        }
         let items = &(self.program.trees)(file).items;
         let modules = self.program.modules;
         let visible = |item: &&Item| item.visible_to(self.from, modules);
@@ -231,7 +272,6 @@ impl Missing<'_> {
             what,
             owner: text(owner),
         };
-        let name = self.program.text(self.name);
         for item in items.iter().filter(visible) {
             if item.variants(self.from).contains(&self.name) {
                 return Some(part(VARIANT, item));
@@ -242,7 +282,7 @@ impl Missing<'_> {
                 return Some(part("an operation of the effect", item));
             }
             // It is called `Encode.encode`.
-            if item.kind == ItemKind::TraitFunction
+            if let ItemKind::TraitFunction { .. } = item.kind
                 && let Some((owner, function)) = text(item).split_once('.')
                 && function == name
             {

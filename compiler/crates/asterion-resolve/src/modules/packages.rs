@@ -36,6 +36,9 @@ impl PackageId {
 pub struct Modules {
     files: BTreeMap<(PackageId, String), FileId>,
     owners: UnorderedMap<FileId, PackageId>,
+    /// The modules of the standard library that the program does not reach. Nothing in it means one
+    /// of them, but a message can name them.
+    left_out: BTreeMap<String, FileId>,
     /// The file whose names every module knows (MOD-19). It has no path, so nothing imports it.
     prelude: Option<FileId>,
     pub(super) names: BTreeMap<PackageId, String>,
@@ -86,6 +89,18 @@ impl Modules {
     /// had before.
     pub fn insert(&mut self, path: impl Into<String>, file: FileId) -> Option<FileId> {
         self.insert_into(PackageId::PROGRAM, path, file)
+    }
+
+    /// Adds a module of the standard library that no import of the program leads to. It is only
+    /// there for messages: [`Modules::find`] does not find it.
+    pub fn leave_out(&mut self, path: impl Into<String>, file: FileId) {
+        self.owners.insert(file, PackageId::LIBRARY);
+        self.left_out.insert(path.into(), file);
+    }
+
+    /// Whether a file is a module of the standard library that the program does not reach.
+    pub(crate) fn is_left_out(&self, file: FileId) -> bool {
+        self.left_out.values().any(|other| *other == file)
     }
 
     /// Adds the module `path` to a package. Returns the file it had before.
@@ -275,8 +290,27 @@ impl Modules {
         files.map(|((package, path), file)| (self.shown(*package, path), *file))
     }
 
-    /// The paths that the file `from` can import, sorted.
+    /// The paths that the file `from` can import.
     pub fn importable_from(&self, from: FileId) -> impl Iterator<Item = String> {
+        let reached = self.reached_from(from);
+        reached.chain(self.left_out.keys().cloned())
+    }
+
+    /// The modules that the file `from` can import, with their paths, also those that the program
+    /// does not reach yet: first those of its package, then those of the standard library.
+    pub(crate) fn importable_files(&self, from: FileId) -> Vec<(String, FileId)> {
+        let reached = self.reached_from(from);
+        let files = reached.filter_map(|path| Some((path.clone(), self.find_from(from, &path)?)));
+        let left_out = self.left_out.iter();
+        let mut files: Vec<_> = files
+            .chain(left_out.map(|(path, file)| (path.clone(), *file)))
+            .collect();
+        files.sort_by_cached_key(|(path, file)| (self.package_of(*file), path.clone()));
+        files
+    }
+
+    /// The paths of the modules of the program that the file `from` can import.
+    fn reached_from(&self, from: FileId) -> impl Iterator<Item = String> {
         let package = self.package_of(from);
         let is_test = self.is_test_file(from);
         let mut usable = BTreeSet::new();
