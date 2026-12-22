@@ -5044,27 +5044,6 @@ fn request_id[T: HasHeaders](#0 message: T) {
   }
   Option[String].Some { _0: #2 }
 }
-fn on_behalf_of[T, E](#0 request: Request, #1 body: fn() -> T does (E, Http)) does (E, Http) {
-  let #2 id: Option[String] = request_id[Request] by {impl HasHeaders for Request}(#0)
-  handle #1() with #9 {
-    #9 handler: Http
-      open(#3 sent: Request) => {
-        let #5 passed_on: Request = match #2 {
-          Some{_0: #4 id: String} => with_header[Request] by {impl HasHeaders for Request}(#3, "request-id", #4)
-          None{} => #3
-        }
-        resume(try #6 handler: Fail[HttpError] match perform Http.open(#5) {
-          Ok{_0: #7 value: Stream} => #7
-          Err{_0: #8 error: HttpError} => perform Fail[HttpError].raise(#8) with #6
-        })
-      }
-      read(#10 stream: Stream, #11 count: usize) => resume(try #12 handler: Fail[HttpError] match perform Http.read(#10, #11) {
-        Ok{_0: #13 value: Array[u8]} => #13
-        Err{_0: #14 error: HttpError} => perform Fail[HttpError].raise(#14) with #12
-      })
-      close(#15 stream: Stream) => resume(perform Http.close(#15))
-  }
-}
 fn operation_of(#0 api: Api, #1 request: Request) match strip_prefix(path_of(#1), join(#0.path, "/")) {
   Some{_0: #2 operation: String} if match not(is_empty(#2)) {
     true => not(contains(#2, "/"))
