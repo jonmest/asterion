@@ -101,6 +101,14 @@ impl Asked {
         Ok(request)
     }
 
+    /// Whether the program asks for a body without an encoding, with `accept-encoding: identity`.
+    pub(super) fn wants_no_encoding(&self) -> bool {
+        self.headers.iter().any(|header| {
+            is_one_of(header, &[ACCEPT_ENCODING.as_str()])
+                && header.value.trim().eq_ignore_ascii_case("identity")
+        })
+    }
+
     /// Whether the request may be sent again after a kept connection broke: its method does the
     /// same however often it is sent, and its body can be sent again.
     pub(super) fn can_repeat(&self) -> bool {

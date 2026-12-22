@@ -2,3 +2,4 @@
 
 mod compress;
 mod crypto;
+mod http;
