@@ -1,7 +1,7 @@
-//! Object storage as an effect: files with a key, which many programs read and write, whole or in
-//! parts, and links that let somebody without a key use one of them. `std/objects/server` keeps
-//! them on a server, `std/objects/folder` in a folder during development, and `std/objects/memory`
-//! in memory for tests.
+/// Object storage as an effect: files with a key, which many programs read and write, whole or in
+/// parts, and links that let somebody without a key use one of them. `std/objects/server` keeps
+/// them on a server, `std/objects/folder` in a folder during development, and `std/objects/memory`
+/// in memory for tests.
 
 import std/clock with Duration, Time
 import std/crypto/digest with hex

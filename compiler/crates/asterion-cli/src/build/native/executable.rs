@@ -16,10 +16,11 @@ use crate::build::dist;
 use crate::build::record::{Build, File};
 use crate::changes::{api, proto};
 use crate::disk::{self, Use};
-use crate::program::{self, Compiled};
+use crate::program::{self, Code, Compiled};
 use crate::run::Replace;
-use crate::test::Chosen;
+use crate::test::{self, Chosen};
 use crate::text;
+use crate::tools::coverage::Coverage;
 
 use super::launch::{self, How, Objects};
 use super::starts::{self, Start};
@@ -117,15 +118,29 @@ pub(crate) fn test(
     let Some(prepared) = prepare(path, library, Wanted::Test(chosen), err)? else {
         return Ok(ExitCode::FAILURE);
     };
+    if test::is_done(&prepared.program) {
+        return Ok(ExitCode::SUCCESS);
+    }
     let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
         return Ok(ExitCode::FAILURE);
     };
+    let points = &prepared.program.points;
+    let coverage = chosen
+        .has_coverage
+        .then(|| Coverage::new(points, &prepared.compiled.compilation));
+    let coverage = coverage.flatten();
+    let mut variables = chosen.variables();
+    variables.extend(coverage.as_ref().map(Coverage::variable));
     let how = How {
         objects: Objects::Checked,
-        variables: &chosen.variables(),
+        variables: &variables,
         replace: chosen.replace,
     };
-    launch::start(&bytes, machine, &[], how, err)
+    let code = launch::start(&bytes, machine, &[], how, err)?;
+    if let Some(coverage) = coverage {
+        coverage.show(folder_of(path), &mut text::output(), err)?;
+    }
+    Ok(code)
 }
 
 /// What an executable is wanted for.
@@ -164,10 +179,16 @@ fn prepare(
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
     let compiled = match wanted {
-        Wanted::Build | Wanted::Run => {
-            program::compile(path, Some(PackageTarget::Native), library, err)?
+        Wanted::Build => program::compile(path, Some(PackageTarget::Native), library, err)?,
+        Wanted::Run => program::compile_to_run(path, PackageTarget::Native, library, err)?,
+        Wanted::Test(chosen) => {
+            let code = if chosen.has_coverage {
+                Code::Covered
+            } else {
+                Code::Plain
+            };
+            program::compile_tests(path, PackageTarget::Native, code, library, err)?
         }
-        Wanted::Test(_) => program::compile_tests(path, PackageTarget::Native, library, err)?,
     };
     let Some(mut compiled) = compiled else {
         return Ok(None);
@@ -187,7 +208,7 @@ fn prepare(
     });
     let name = compiled.places.first().and_then(|place| place.name.clone());
     let program = match wanted {
-        Wanted::Test(chosen) => chosen.tests_of(program, err)?,
+        Wanted::Test(chosen) => chosen.tests_of(program, 0, err)?,
         Wanted::Build | Wanted::Run if program.main.is_none() => {
             text::no_main(path, err)?;
             return Ok(None);

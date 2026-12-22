@@ -552,7 +552,7 @@ fn check_all<'context>(
 fn start(context: &Context<'_>) -> Option<Diagnostics> {
     let main = asterion_check::main_function(context)?;
     let signature = (context.signatures)(main)?;
-    let (_, problems) = asterion_check::check_main(main, signature, context);
+    let (_, problems) = asterion_check::check_main(main, signature, None, context);
     Some(problems)
 }
 

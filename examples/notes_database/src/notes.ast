@@ -1,4 +1,4 @@
-//! Notes in a database, and how they are found.
+/// Notes in a database, and how they are found.
 
 import std/clock with Clock, Time
 import std/database with Database, DatabaseError, Migration, sql

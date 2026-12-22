@@ -1,0 +1,415 @@
+//! Compiles the program in a folder.
+
+use std::collections::BTreeSet;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use asterion_compile::{Compilation, Library, Package, PackageTarget, PackageTargets, Used};
+use asterion_render::Sources;
+
+use crate::build::packed;
+use crate::packages::lock::{self, Mode};
+use crate::packages::offers;
+use crate::packages::search::Found;
+use crate::packages::update;
+use crate::packages::version::Version;
+use crate::program::input::{self, Own};
+use crate::program::sources::{self, Files};
+use crate::{audit, disk, packages, text};
+
+/// A program after compiling.
+pub(crate) struct Compiled {
+    /// What the compiler made of it. There is no program if it has errors.
+    pub(crate) compilation: Compilation,
+    /// The paths of its own files, as messages show them.
+    pub(crate) files: Vec<String>,
+    /// Its packages, in the order that the compiler got them in.
+    pub(crate) places: Vec<Place>,
+    /// The version that its `asterion.toml` gives it.
+    pub(crate) version: Option<Version>,
+    /// What it is compiled for (PKG-03).
+    pub(crate) targets: PackageTargets,
+    /// The packages that its `asterion.toml` trusts (PKG-11).
+    pub(crate) trusted: Vec<String>,
+    /// The packages that only its tests can reach (PKG-18).
+    pub(crate) only_for_tests: Vec<String>,
+    /// What it reaches of the foreign code of its dependencies (PKG-11).
+    pub(crate) reached: audit::Reached,
+    /// The hash of the source files and the packed files that were read (PKG-19).
+    pub(crate) read: String,
+}
+
+/// Where a package is.
+pub(crate) struct Place {
+    pub(crate) name: Option<String>,
+    /// Its folder, or the one around a single file.
+    pub(crate) folder: PathBuf,
+    /// The folder with its modules, its files of foreign code, and its packed files.
+    pub(crate) foreign: PathBuf,
+    pub(crate) version: Option<Version>,
+}
+
+impl Place {
+    fn of(package: &Found) -> Self {
+        Self {
+            name: package.name.clone(),
+            folder: sources::around(&package.folder),
+            foreign: sources::folder(&package.folder),
+            version: package.version.clone(),
+        }
+    }
+}
+
+/// Compiles the program at `path` with `library` for `target`, if a command chose one, and shows
+/// its problems. `None` if its files cannot be read.
+pub(crate) fn compile(
+    path: &Path,
+    target: Option<PackageTarget>,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    let request = Request {
+        mode: Mode::Keep,
+        files: Files::Program,
+        trust: Trust::Checked,
+        target,
+        code: Code::Plain,
+        library,
+    };
+    compile_files(&Target::Program(path), &request, err)
+}
+
+/// Compiles the program at `path` together with its test files (MOD-03).
+pub(crate) fn compile_tests(
+    path: &Path,
+    target: PackageTarget,
+    code: Code,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    let request = Request {
+        mode: Mode::Keep,
+        files: Files::WithTests,
+        trust: Trust::Checked,
+        target: Some(target),
+        code,
+        library,
+    };
+    compile_files(&Target::Program(path), &request, err)
+}
+
+/// Where the package to compile is.
+pub(crate) enum Target<'disk> {
+    /// The program with this text, as the `main` of the package in the folder where the command
+    /// runs, if there is one.
+    Input(&'disk str),
+    /// A program or package in this folder of the user.
+    Program(&'disk Path),
+    /// A package from Git in `folder`, which is inside `checkout`, with the lock folder `lock`.
+    Fetched {
+        folder: &'disk Path,
+        checkout: &'disk Path,
+        lock: &'disk Path,
+    },
+}
+
+impl Target<'_> {
+    /// The folder that holds the files of the package.
+    fn folder(&self) -> &Path {
+        match self {
+            Self::Input(_) => Path::new("."),
+            Self::Program(path) => path,
+            Self::Fetched { folder, .. } => folder,
+        }
+    }
+}
+
+/// What the compiled code does besides its work.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Code {
+    /// Nothing.
+    Plain,
+    /// It notes where it was (CMD-03).
+    Covered,
+}
+
+/// How a package is compiled.
+#[derive(Clone, Copy)]
+pub(crate) struct Request<'library> {
+    pub(crate) mode: Mode,
+    pub(crate) files: Files,
+    pub(crate) trust: Trust,
+    /// The target that a command was told to use, or uses (PKG-03).
+    pub(crate) target: Option<PackageTarget>,
+    pub(crate) code: Code,
+    /// The standard library, which the compilations of one process share.
+    pub(crate) library: &'library Library,
+}
+
+/// Whether the list of trusted packages is checked (PKG-11).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Trust {
+    /// Report the packages that are missing from `[trust]`.
+    Checked,
+    /// Leave the check to the caller.
+    Skipped,
+}
+
+/// Compiles the program at `path`. With `Mode::Leave`, its `asterion.lock` and its list of trusted
+/// packages are not looked at, which is for a package that is only compared and never runs.
+pub(crate) fn compile_as(
+    path: &Path,
+    mode: Mode,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    let request = Request {
+        mode,
+        files: Files::Program,
+        trust: Trust::Checked,
+        target: None,
+        code: Code::Plain,
+        library,
+    };
+    compile_files(&Target::Program(path), &request, err)
+}
+
+/// Compiles the package from Git in `folder`, which is inside `checkout`, with the lock file of
+/// the program in `lock`. With `Mode::Leave`, its list of trusted packages is not looked at.
+pub(crate) fn compile_fetched(
+    folder: &Path,
+    checkout: &Path,
+    lock: &Path,
+    mode: Mode,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    let target = Target::Fetched {
+        folder,
+        checkout,
+        lock,
+    };
+    let request = Request {
+        mode,
+        files: Files::Program,
+        trust: Trust::Checked,
+        target: None,
+        code: Code::Plain,
+        library: &Library::for_few(),
+    };
+    compile_files(&target, &request, err)
+}
+
+/// Which files of the next package are read. Only the test files of the program itself are read,
+/// and it comes first.
+fn files_of(wanted: Files, before: &[Package]) -> Files {
+    if before.is_empty() {
+        wanted
+    } else {
+        Files::Program
+    }
+}
+
+/// Compiles a package, and shows its problems. `None` if its files cannot be read, or if it uses
+/// foreign code that it does not trust.
+pub(crate) fn compile_files(
+    target: &Target<'_>,
+    request: &Request<'_>,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    let Some(compiled) = compile_silently(target, request, err)? else {
+        return Ok(None);
+    };
+    let compilation = &compiled.compilation;
+    let sources = Sources {
+        files: &compilation.files,
+        find_node: &|node| compilation.find(node),
+    };
+    text::show_all(compilation.diagnostics.iter(), &sources, err)?;
+    let is_checked = request.mode != Mode::Leave && request.trust == Trust::Checked;
+    if is_checked && !is_trusted(target.folder(), &compiled, request.files, err)? {
+        return Ok(None);
+    }
+    Ok(Some(compiled))
+}
+
+/// Whether the program trusts the foreign code that it uses (PKG-11). Says what it does not.
+pub(crate) fn is_trusted(
+    folder: &Path,
+    compiled: &Compiled,
+    files: Files,
+    err: &mut impl Write,
+) -> io::Result<bool> {
+    if compiled.compilation.program.is_none() {
+        return Ok(true);
+    }
+    let problems = audit::problems(compiled, files);
+    let file = folder.join(packages::manifest::FILE);
+    for problem in &problems {
+        writeln!(err, "{}: {problem}", file.display())?;
+    }
+    Ok(problems.is_empty())
+}
+
+/// Compiles a package, and leaves its problems to the caller. `None` if its files cannot be read,
+/// which is said.
+pub(crate) fn compile_silently(
+    target: &Target<'_>,
+    request: &Request<'_>,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    let Some(found) = find(target, request.mode, err)? else {
+        return Ok(None);
+    };
+    let mut packages = Vec::new();
+    let mut places = Vec::new();
+    let trusted = found.first().map(|first| first.trusted.clone());
+    let only_for_tests = only_for_tests(&found);
+    for (offers, package) in offers::all(&found).into_iter().zip(found) {
+        let files = files_of(request.files, &packages);
+        let own = match target {
+            Target::Input(text) if packages.is_empty() => input::own(&package.folder, text, err)?,
+            Target::Input(_) | Target::Program(_) | Target::Fetched { .. } => {
+                let sources = sources::sources(&package.folder, files, err)?;
+                sources.map(|sources| Own {
+                    excerpts: match files {
+                        Files::Program => Vec::new(),
+                        Files::WithTests | Files::Everything => sources::examples(&sources),
+                    },
+                    sources,
+                })
+            }
+        };
+        let Some(Own { sources, excerpts }) = own else {
+            return Ok(None);
+        };
+        places.push(Place::of(&package));
+        // Only the program itself is for what a command was told to use.
+        let asked = request.target.filter(|_| packages.is_empty());
+        packages.push(Package {
+            name: package.name,
+            line: package.version.as_ref().map(Version::line),
+            dependencies: package.dependencies,
+            layers: package.layers,
+            targets: package.targets.or_asked(asked),
+            offers,
+            sources,
+            excerpts,
+        });
+    }
+    let is_empty = |package: &Package| package.sources.is_empty() && package.excerpts.is_empty();
+    if packages.first().is_none_or(is_empty) {
+        return no_files(target.folder(), err);
+    }
+    let targets = packages.first().map(|package| package.targets.clone());
+    let own = packages.iter().take(1).flat_map(|package| &package.sources);
+    let files = own.map(|source| source.path.clone()).collect();
+    let (compilation, read) = packed::compile(request, packages, &places);
+    Ok(Some(Compiled {
+        reached: audit::reached(&compilation, &places, request.files),
+        version: places.first().and_then(|place| place.version.clone()),
+        compilation,
+        files,
+        places,
+        targets: targets.unwrap_or_default(),
+        trusted: trusted.unwrap_or_default(),
+        only_for_tests,
+        read,
+    }))
+}
+
+/// Reports that the package in `folder` has no code.
+fn no_files(folder: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
+    let folder = sources::root(folder).display().to_string();
+    writeln!(err, "{folder}: there are no `.ast` files here").map(|()| None)
+}
+
+/// The names of the packages that only the tests of the program can reach (PKG-18).
+fn only_for_tests(found: &[Found]) -> Vec<String> {
+    let Some(program) = found.first() else {
+        return Vec::new();
+    };
+    let normal = program
+        .dependencies
+        .iter()
+        .filter(|dependency| dependency.used == Used::Everywhere)
+        .map(|dependency| dependency.package);
+    let all = program
+        .dependencies
+        .iter()
+        .map(|dependency| dependency.package);
+    let normal = reachable(found, normal);
+    let all = reachable(found, all);
+    let names = found.iter().enumerate();
+    let mut names: Vec<String> = names
+        .filter(|(index, _)| all.contains(index) && !normal.contains(index))
+        .filter_map(|(_, package)| package.name.clone())
+        .collect();
+    names.sort();
+    names
+}
+
+/// The packages that can be reached from `starts` through their dependencies.
+fn reachable(found: &[Found], starts: impl IntoIterator<Item = usize>) -> BTreeSet<usize> {
+    let mut seen = BTreeSet::new();
+    let mut queue: Vec<usize> = starts.into_iter().collect();
+    while let Some(index) = queue.pop() {
+        if !seen.insert(index) {
+            continue;
+        }
+        let Some(package) = found.get(index) else {
+            continue;
+        };
+        let dependencies = package
+            .dependencies
+            .iter()
+            .map(|dependency| dependency.package);
+        queue.extend(dependencies);
+    }
+    seen
+}
+
+/// Finds the packages of `target`, and compares those from Git with `asterion.lock` (PKG-08).
+/// `None` if something is wrong with them, which is then reported.
+fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Option<Vec<Found>>> {
+    if let Target::Program(path) = target
+        && disk::is_file(path)
+        && !disk::is_source(path)
+    {
+        let message = "this is not an `.ast` file or the folder of a program, which comes first: \
+                       what the program gets comes after it, as in `asterion run . file.txt`";
+        writeln!(err, "{}: {message}", path.display())?;
+        return Ok(None);
+    }
+    let packages = match target {
+        Target::Input(_) => packages::search::find(target.folder()),
+        Target::Program(path) => packages::search::find(path),
+        Target::Fetched {
+            folder,
+            checkout,
+            lock,
+        } => packages::search::find_fetched(folder, checkout, lock),
+    };
+    let packages = match packages {
+        Ok(packages) => packages,
+        Err(error) => {
+            writeln!(err, "{error}")?;
+            return Ok(None);
+        }
+    };
+    // The packages of a workspace have to agree before one of them is built, or the first one
+    // that is built would decide what `asterion.lock` says.
+    let disagreement = match target {
+        Target::Input(_) => update::sharing_problem(target.folder()),
+        Target::Program(path) => update::sharing_problem(path),
+        Target::Fetched { .. } => None,
+    };
+    if let Some(problem) = disagreement {
+        writeln!(err, "{problem}")?;
+        return Ok(None);
+    }
+    if let Err(error) = lock::check(&packages.lock, &packages.fetched, mode) {
+        writeln!(err, "{error}")?;
+        return Ok(None);
+    }
+    Ok(Some(packages.found))
+}

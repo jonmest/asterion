@@ -1,5 +1,5 @@
-//! Kafka as an effect: messages that are kept before the program goes on, and groups of programs
-//! that share out messages, each of which is done only when the function for it returned.
+/// Kafka as an effect: messages that are kept before the program goes on, and groups of programs
+/// that share out messages, each of which is done only when the function for it returned.
 
 import std/async with Async
 import std/clock with Duration, Time

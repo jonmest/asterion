@@ -1,16 +1,16 @@
-//! The matching engine: one task that owns the books, the orders, the trades, and what each
-//! client id already got back, and answers requests in one fixed order.
-//!
-//! Requests arrive as messages on one channel and carry a channel for the answer. The engine
-//! checks the pure plan from `engine_plan`, asks the clearing house to hold the order's cash or
-//! shares, commits the plan, asks the clearing house to settle the new trades, publishes the
-//! changes, and only then answers the caller. A trade that cannot settle stays on the tape as
-//! unsettled and is tried again on every later message, so an outage never loses a trade and no
-//! trade settles twice.
-//!
-//! The clearing house is an effect (`Clearing`). In the live service it is answered over HTTP by
-//! `clearing_client.through_http`; in the simulation it is answered in memory by
-//! `clearing_room.memory`. The engine does not know the difference.
+/// The matching engine: one task that owns the books, the orders, the trades, and what each
+/// client id already got back, and answers requests in one fixed order.
+///
+/// Requests arrive as messages on one channel and carry a channel for the answer. The engine
+/// checks the pure plan from `engine_plan`, asks the clearing house to hold the order's cash or
+/// shares, commits the plan, asks the clearing house to settle the new trades, publishes the
+/// changes, and only then answers the caller. A trade that cannot settle stays on the tape as
+/// unsettled and is tried again on every later message, so an outage never loses a trade and no
+/// trade settles twice.
+///
+/// The clearing house is an effect (`Clearing`). In the live service it is answered over HTTP by
+/// `clearing_client.through_http`; in the simulation it is answered in memory by
+/// `clearing_room.memory`. The engine does not know the difference.
 
 import book
 import clearing_api with Clearing, ClearingProblem

@@ -1,5 +1,5 @@
-//! Scores of Redis, which it calls sorted sets: different values, each with a number that orders
-//! them, such as the points of players or the time at which something is due.
+/// Scores of Redis, which it calls sorted sets: different values, each with a number that orders
+/// them, such as the points of players or the time at which something is due.
 
 import std/json with Decode, Encode
 import std/redis with Redis, RedisError, ask, cmd, read

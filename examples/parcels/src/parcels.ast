@@ -1,4 +1,4 @@
-//! Made by `asterion proto` from `parcels.proto`. Change that file, and not this one.
+/// Made by `asterion proto` from `parcels.proto`. Change that file, and not this one.
 
 import std/async with Async
 import std/grpc

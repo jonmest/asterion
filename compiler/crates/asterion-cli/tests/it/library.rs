@@ -2,6 +2,7 @@
 
 mod compress;
 mod crypto;
+mod examples;
 mod http;
 mod objects;
 mod regex;

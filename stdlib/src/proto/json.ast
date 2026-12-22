@@ -1,5 +1,5 @@
-//! Messages of Protocol Buffers as JSON, in the form that `proto3` says, which programs in other
-//! languages read. It comes from what the `.proto` file says, so every message has it.
+/// Messages of Protocol Buffers as JSON, in the form that `proto3` says, which programs in other
+/// languages read. It comes from what the `.proto` file says, so every message has it.
 
 import std/crypto/encoding
 import std/json with Json

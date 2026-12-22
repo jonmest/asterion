@@ -1,4 +1,4 @@
-//! The text that a program writes and reads.
+/// The text that a program writes and reads.
 
 /// Standard input and output.
 pub effect Console {

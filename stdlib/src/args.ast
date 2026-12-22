@@ -1,4 +1,4 @@
-//! Options, arguments, and commands of a program, read into a type of its own, and their help.
+/// Options, arguments, and commands of a program, read into a type of its own, and their help.
 
 import std/clock with Time
 import std/console with Console, StandardError

@@ -1,11 +1,11 @@
-//! The exchange trading floor as a component page: a live book, tape, and order list that follow
-//! the service's one change stream, a portfolio for `ada`, and an order form that checks every
-//! field with the shared functions before anything is sent.
-//!
-//! The annotations, the live values, and the form are all pure functions from a model and a
-//! message. A change on the stream is applied to the loaded values by `apply_book`,
-//! `apply_orders`, `apply_tape`, and `apply_account`, so a page that stays open needs a new load
-//! only when its stream reopens.
+/// The exchange trading floor as a component page: a live book, tape, and order list that follow
+/// the service's one change stream, a portfolio for `ada`, and an order form that checks every
+/// field with the shared functions before anything is sent.
+///
+/// The annotations, the live values, and the form are all pure functions from a model and a
+/// message. A change on the stream is applied to the loaded values by `apply_book`,
+/// `apply_orders`, `apply_tape`, and `apply_account`, so a page that stays open needs a new load
+/// only when its stream reopens.
 
 import exchange_api with
   AccountView,

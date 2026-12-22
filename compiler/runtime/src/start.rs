@@ -6,6 +6,7 @@ use asterion_runtime_fibers::{stack, threads};
 use asterion_runtime_objects::upward::{self, Upward};
 use asterion_runtime_panics::failure;
 
+use crate::coverage;
 use crate::freeing;
 use crate::load::{self, Image};
 use crate::stopping;
@@ -25,6 +26,7 @@ pub(crate) fn run() -> ! {
         native_freed: freeing::freed,
     });
     stopping::end_with_asterion();
+    coverage::open();
     let image = match load::load() {
         Ok(image) => image,
         Err(problem) => {

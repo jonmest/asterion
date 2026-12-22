@@ -1,5 +1,5 @@
-//! A restarted engine: the saved snapshot carries the open book, the orders, the tape, and what
-//! each client id already got back, so a retry after a restart does not place a second order.
+/// A restarted engine: the saved snapshot carries the open book, the orders, the tape, and what
+/// each client id already got back, so a retry after a restart does not place a second order.
 
 import exchange_api with Exchange, OrderKind, OrderView, Side, Symbol, symbol
 import scenarios

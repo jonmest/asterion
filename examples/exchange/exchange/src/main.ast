@@ -1,23 +1,23 @@
-//! The exchange as two services and a simulator.
-//!
-//! Start the clearing house and the exchange in two terminals:
-//!
-//! ```sh
-//! asterion run examples/exchange/exchange -- clearing
-//! asterion run examples/exchange/exchange -- exchange
-//! ```
-//!
-//! Give a folder as the second argument to keep anything across restarts:
-//!
-//! ```sh
-//! asterion run examples/exchange/exchange -- clearing /tmp/exchange/clearing
-//! asterion run examples/exchange/exchange -- exchange /tmp/exchange/engine
-//! ```
-//!
-//! The clearing house listens at `127.0.0.1:8094` (`CLEARING_ADDRESS`), and the exchange at
-//! `127.0.0.1:8093` (`EXCHANGE_ADDRESS`), and finds the clearing house at
-//! `http://127.0.0.1:8094` (`CLEARING_URL`). `asterion run examples/exchange/exchange -- simulate`
-//! runs the deterministic scenarios without any network.
+/// The exchange as two services and a simulator.
+///
+/// Start the clearing house and the exchange in two terminals:
+///
+/// ```sh
+/// asterion run examples/exchange/exchange -- clearing
+/// asterion run examples/exchange/exchange -- exchange
+/// ```
+///
+/// Give a folder as the second argument to keep anything across restarts:
+///
+/// ```sh
+/// asterion run examples/exchange/exchange -- clearing /tmp/exchange/clearing
+/// asterion run examples/exchange/exchange -- exchange /tmp/exchange/engine
+/// ```
+///
+/// The clearing house listens at `127.0.0.1:8094` (`CLEARING_ADDRESS`), and the exchange at
+/// `127.0.0.1:8093` (`EXCHANGE_ADDRESS`), and finds the clearing house at
+/// `http://127.0.0.1:8094` (`CLEARING_URL`). `asterion run examples/exchange/exchange -- simulate`
+/// runs the deterministic scenarios without any network.
 
 import clearing_api with Clearing
 import clearing_client

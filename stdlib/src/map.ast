@@ -696,6 +696,13 @@ fn sorted_entries[K: Ord, V](pairs: local Array[(K, V)]) -> Option[Array[(K, V)]
 
 /// A map built from `(key, value)` pairs. For keys that are equal by `Ord`, the first key stays
 /// and the last value wins.
+///
+/// ```ml
+/// import std/map
+///
+/// let prices = map.from_array([("tea", 3), ("bread", 2)])
+/// assert(prices.get("tea") == Some(3))
+/// ```
 pub fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V] {
   match sorted_entries(pairs) {
     Some(entries) => from_sorted_array(entries)
@@ -714,6 +721,13 @@ pub fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V] {
 
 /// A map with the same entries, except that `key` is now linked to `value`. If an equal key
 /// by `Ord` is already in the map, that earlier key stays and its value is replaced.
+///
+/// ```ml
+/// import std/map
+///
+/// let prices = map.new().insert("tea", 3).insert("tea", 4)
+/// assert(prices.to_array() == [("tea", 4)])
+/// ```
 pub fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V] {
   let mut added = false
   let tree = insert_tree(map.tree, key, value, fn() added = true)
@@ -733,6 +747,13 @@ pub(pkg) fn insert_unit[K: Ord](map: local Map[K, Unit], key: K) -> Map[K, Unit]
 pub fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V] { find(map.tree, key) }
 
 /// The value linked to `key`, or `default` if `key` is not in the map.
+///
+/// ```ml
+/// import std/map
+///
+/// let counts = map.from_array([("a", 2)])
+/// assert(counts.get_or("b", 0) == 0)
+/// ```
 pub fn get_or[K: Ord, V](map: local Map[K, V], key: local K, default: V) -> V {
   find_or(map.tree, key, default)
 }
@@ -843,6 +864,15 @@ pub fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V] {
 
 /// A map with the entries of both maps, calling `combine(mine, theirs)` for a key that both
 /// have. If two keys are equal by `Ord`, the key of this map stays.
+///
+/// ```ml
+/// import std/map
+///
+/// let mine = map.from_array([("a", 1), ("b", 1)])
+/// let theirs = map.from_array([("b", 2)])
+/// let both = mine.merge_with(theirs, fn(one, other) one + other)
+/// assert(both.to_array() == [("a", 1), ("b", 3)])
+/// ```
 pub fn merge_with[K: Ord, V, E](
   map: Map[K, V],
   other: Map[K, V],
@@ -873,6 +903,12 @@ pub fn merge_with[K: Ord, V, E](
 pub fn to_array[K, V](map: local Map[K, V]) -> Array[(K, V)] { collect_entries(map.tree) }
 
 /// The keys of the map, in order.
+///
+/// ```ml
+/// import std/map
+///
+/// assert(map.from_array([("b", 1), ("a", 2)]).keys() == ["a", "b"])
+/// ```
 pub fn keys[K, V](map: local Map[K, V]) -> Array[K] { collect_keys(map.tree) }
 
 /// The values of the map, in the order of their keys.

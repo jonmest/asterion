@@ -1,5 +1,5 @@
-//! The API of the order service: placing an order, and the orders placed so far. The order
-//! service takes what an order needs from the stock service (`examples/stock_api`).
+/// The API of the order service: placing an order, and the orders placed so far. The order
+/// service takes what an order needs from the stock service (`examples/stock_api`).
 
 import std/json
 import std/remote with Api

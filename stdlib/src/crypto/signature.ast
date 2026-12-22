@@ -1,5 +1,5 @@
-//! Signatures with an algorithm that the program chooses, with the keys of `std/crypto/keys`, for
-//! formats that others have set. `std/crypto` has `sign` and `verify`, which choose Ed25519.
+/// Signatures with an algorithm that the program chooses, with the keys of `std/crypto/keys`, for
+/// formats that others have set. `std/crypto` has `sign` and `verify`, which choose Ed25519.
 
 import std/crypto/digest with Hash
 import std/crypto/keys with Kind, PrivateKey, PublicKey

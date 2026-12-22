@@ -1,5 +1,5 @@
-//! Links for a storage that has no server of its own, such as `std/objects/folder`: the program
-//! makes them itself, and answers those who use them.
+/// Links for a storage that has no server of its own, such as `std/objects/folder`: the program
+/// makes them itself, and answers those who use them.
 
 import std/clock with Clock, Duration, Time
 import std/crypto/digest with hmac_sha256, is_same

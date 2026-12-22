@@ -1,6 +1,6 @@
-//! Requests to a server that keeps objects and speaks the protocol of S3: their addresses, their
-//! signatures, sending them again, and reading what comes back. `std/objects/server` is what programs
-//! use.
+/// Requests to a server that keeps objects and speaks the protocol of S3: their addresses, their
+/// signatures, sending them again, and reading what comes back. `std/objects/server` is what programs
+/// use.
 
 import std/async with Async
 import std/aws with AwsKeys, Keys, Source

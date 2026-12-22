@@ -1,4 +1,4 @@
-//! The code of the service: what it costs to send a parcel, and where parcels are.
+/// The code of the service: what it costs to send a parcel, and where parcels are.
 
 import parcels with Parcel, Parcels, Receipt, Step, StepKind
 import std/async with Async

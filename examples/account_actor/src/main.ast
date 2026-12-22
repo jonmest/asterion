@@ -1,4 +1,4 @@
-//! Two tasks put money into an account that a third task owns, and then `main` asks it questions.
+/// Two tasks put money into an account that a third task owns, and then `main` asks it questions.
 
 import std/async with Async, Channel
 import std/console with Console

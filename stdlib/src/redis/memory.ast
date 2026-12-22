@@ -1,5 +1,5 @@
-//! A server of Redis in memory, for tests: `with memory.keep` handles `Redis` of `std/redis` without
-//! a server. It knows the commands of `std/redis` and of the modules below it, and a few more.
+/// A server of Redis in memory, for tests: `with memory.keep` handles `Redis` of `std/redis` without
+/// a server. It knows the commands of `std/redis` and of the modules below it, and a few more.
 
 import std/async with Async
 import std/clock with Clock, Duration

@@ -21,5 +21,6 @@ These chapters say exactly what the language does. For an introduction, read `do
 | `09-grammar.md` | GRM | Syntax |
 | `10-programs.md` | PRG | `main`, exit, system effects |
 | `11-packages.md` | PKG | Packages and their dependencies |
+| `12-tools.md` | CMD | Commands for everyday work |
 
 Words such as *handler* and *row* are explained in `docs/3-words.md`.

@@ -128,7 +128,7 @@ fn a_trait_of_the_program_does_not_change_the_standard_library() {
 }
 
 /// Programs that reach modules in different ways: by an import, by `deriving` without one, and by the
-/// methods of a type. The last one has a warning, whose advice can name any module.
+/// methods of a type. The last one has a warning.
 const REACHING: [&str; 4] = [
     r#"
 import std/json with Json
@@ -169,7 +169,7 @@ fn lines(compilation: &Compilation) -> BTreeSet<String> {
 }
 
 /// Compiles each program with the modules that it can reach, and with all of them. Both say the same,
-/// and make the same code. Gives back how many got fewer modules, which are those without a message.
+/// and make the same code. Gives back how many got fewer modules, which are those without an error.
 fn smaller(programs: &[&str]) -> usize {
     let whole = Library::new();
     let mut smaller = 0;
@@ -199,5 +199,5 @@ fn a_program_with_effects_and_traits_that_gets_few_modules_becomes_the_same() {
 // [STD-14]
 #[test]
 fn a_program_that_reaches_modules_without_an_import_becomes_the_same() {
-    assert_eq!(smaller(&REACHING), 3);
+    assert_eq!(smaller(&REACHING), 4);
 }

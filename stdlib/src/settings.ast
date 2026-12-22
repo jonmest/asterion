@@ -1,7 +1,7 @@
-//! Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a
-//! prefix, and the command line, in the order that the program writes. The fields of the type are
-//! found through `Decode`, so a field without a default is read from the environment and the
-//! command line too, and is reported by its name when it is nowhere.
+/// Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a
+/// prefix, and the command line, in the order that the program writes. The fields of the type are
+/// found through `Decode`, so a field without a default is read from the environment and the
+/// command line too, and is reported by its name when it is nowhere.
 
 import std/env with Env
 import std/files with FileError, Files

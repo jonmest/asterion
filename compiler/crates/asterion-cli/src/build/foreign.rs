@@ -1,6 +1,7 @@
 //! The files of foreign code that a program uses.
 
 use std::fmt::Write as _;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -54,6 +55,21 @@ pub(crate) fn has_foreign_files<'program>(
         }
     }
     Ok(true)
+}
+
+/// A number that changes with the JavaScript of the packages.
+pub(crate) fn hash(places: &[Place]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    let files = places.iter().map(|place| disk::all_files(&place.foreign));
+    let is_code = |file: &PathBuf| {
+        let end = file.extension().unwrap_or_default();
+        end == "js" || end == "mjs"
+    };
+    for file in files.flat_map(Result::unwrap_or_default).filter(is_code) {
+        disk::read(&file).unwrap_or_default().hash(&mut hasher);
+        file.hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 /// The addresses of the folders with the files of foreign code, one for each package, so that Node

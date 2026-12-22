@@ -1,5 +1,5 @@
-//! Comma-separated values: rows from text, records from rows, and writing with quotes where they are
-//! needed. `std/csv_files` reads them from a file.
+/// Comma-separated values: rows from text, records from rows, and writing with quotes where they are
+/// needed. `std/csv_files` reads them from a file.
 
 /// How to read or write CSV. A separator is one character; `header` says that the first row has
 /// the names of the columns; `guard_formulas` puts `'` before a value that a spreadsheet could

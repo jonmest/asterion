@@ -1,5 +1,5 @@
-//! Tests of the time limit of a request: a service that takes the connection and never answers
-//! does not leave the page waiting.
+/// Tests of the time limit of a request: a service that takes the connection and never answers
+/// does not leave the page waiting.
 
 import std/async with Async
 import std/clock with Duration

@@ -1,9 +1,9 @@
-//! `GET /import?url=<address>`: copies the notes that another server lists.
-//!
-//! This is not part of the API of `Notes`. The page never asks for it, and the other server need
-//! not be written in Asterion, so it is a plain route with a plain call: the service reads the
-//! query, fetches the address with `http.get`, and decodes the JSON by hand. `routes.route` gives
-//! it every request that `remote.answer` does not take.
+/// `GET /import?url=<address>`: copies the notes that another server lists.
+///
+/// This is not part of the API of `Notes`. The page never asks for it, and the other server need
+/// not be written in Asterion, so it is a plain route with a plain call: the service reads the
+/// query, fetches the address with `http.get`, and decodes the JSON by hand. `routes.route` gives
+/// it every request that `remote.answer` does not take.
 
 import notes_shared with NoteInput
 import std/async with Async

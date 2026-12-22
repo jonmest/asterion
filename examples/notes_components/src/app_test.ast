@@ -1,6 +1,6 @@
-//! Tests of the parts of the page, with answers made by hand: `visit.halfway` presses a button and
-//! runs its code until it waits for an answer that the test did not give, so a test sees the page
-//! between a press and the answer, and the call that it waits for.
+/// Tests of the parts of the page, with answers made by hand: `visit.halfway` presses a button and
+/// runs its code until it waits for an answer that the test did not give, so a test sees the page
+/// between a press and the answer, and the call that it waits for.
 
 import app
 import draft

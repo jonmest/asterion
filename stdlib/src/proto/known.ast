@@ -1,7 +1,7 @@
-//! The messages of `google/protobuf` that `.proto` files import: moments, lengths of time, any
-//! message, and JSON.
-//! `cargo xtask codegen` makes its first part from the `.proto` files in
-//! `compiler/crates/asterion-proto/protos/`.
+/// The messages of `google/protobuf` that `.proto` files import: moments, lengths of time, any
+/// message, and JSON.
+/// `cargo xtask codegen` makes its first part from the `.proto` files in
+/// `compiler/crates/asterion-proto/protos/`.
 
 import std/clock with Time
 import std/proto

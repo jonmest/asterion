@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use asterion_fmt::FormatError;
+use clap::ArgMatches;
 
 use crate::{disk, text};
 
 /// What to do with files that are not formatted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Mode {
+enum Mode {
     /// Formats them.
     Write,
     /// Lists them, and fails.
@@ -25,12 +26,15 @@ enum Outcome {
     Failed,
 }
 
-/// Formats all files at `paths`. Problems with one file do not stop the others.
-pub(crate) fn run<'a>(
-    paths: impl Iterator<Item = &'a PathBuf>,
-    mode: Mode,
-    err: &mut impl Write,
-) -> io::Result<ExitCode> {
+/// Formats all files at the paths that the arguments name. Problems with one file do not stop the
+/// others.
+pub(crate) fn run(arguments: &ArgMatches, err: &mut impl Write) -> io::Result<ExitCode> {
+    let paths = arguments.get_many::<PathBuf>("paths").into_iter().flatten();
+    let mode = if arguments.get_flag("check") {
+        Mode::Check
+    } else {
+        Mode::Write
+    };
     let mut outcomes = Vec::new();
     for path in paths {
         match files_at(path) {

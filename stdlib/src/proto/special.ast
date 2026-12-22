@@ -1,6 +1,6 @@
-//! The parts of the JSON of Protocol Buffers that need no description of a message: the values of
-//! plain types, and the messages of `google/protobuf` that have a JSON of their own. Programs use
-//! `std/proto/json` instead.
+/// The parts of the JSON of Protocol Buffers that need no description of a message: the values of
+/// plain types, and the messages of `google/protobuf` that have a JSON of their own. Programs use
+/// `std/proto/json` instead.
 
 import std/clock with Time
 import std/crypto/encoding

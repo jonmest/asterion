@@ -1,10 +1,20 @@
-//! The sessions of `std/session` in Redis, so that every machine of a service knows who is signed
-//! in. A session is gone by itself when it ends.
-//!
-//! ```ml
-//! with redis.connect(Env.var("REDIS_URL"))
-//! with sessions.keep
-//! ```
+/// The sessions of `std/session` in Redis, so that every machine of a service knows who is signed
+/// in. A session is gone by itself when it ends.
+///
+/// ```ml
+/// import std/http with Request, Response
+/// import std/redis with Redis
+/// import std/redis/sessions
+/// import std/session with SessionStore
+///
+/// fn answered(
+///   request: Request,
+///   service: fn(Request) -> Response does SessionStore,
+/// ) -> Response does Redis, Fail[redis.RedisError] {
+///   with sessions.keep
+///   service(request)
+/// }
+/// ```
 
 import std/redis with Command, Redis, RedisError, cmd
 import std/redis/values with stored

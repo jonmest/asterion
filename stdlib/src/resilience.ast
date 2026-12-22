@@ -1,5 +1,5 @@
-//! Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a
-//! rate limit. They use `Async`, and `Clock` when they need the time.
+/// Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a
+/// rate limit. They use `Async`, and `Clock` when they need the time.
 
 import std/async with Async, Channel
 import std/clock with Clock, Duration, Time

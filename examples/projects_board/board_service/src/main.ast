@@ -1,16 +1,16 @@
-//! The service of the projects board: the API `Board`, and the files of the page. It reads these
-//! variables of the environment:
-//!
-//! - `BOARD_ADDRESS`, the address to listen at, and `BOARD_FILES`, the folder with the files of the
-//!   page: `asterion.toml` of the workspace names them, so `asterion dev` sets both;
-//! - `BOARD_DATA`, the file to keep everything in, or `board.json` in the current folder;
-//! - `BOARD_CERTIFICATE` and `BOARD_KEY`, the PEM files to speak TLS with. Without them the service
-//!   speaks HTTP, as behind `asterion dev`;
-//! - `BOARD_PROVIDER`, the issuer of a provider of OpenID Connect where people can sign in besides
-//!   with a password, `BOARD_PROVIDER_NAME`, how the page calls it, `BOARD_PROVIDER_ID` and
-//!   `BOARD_PROVIDER_SECRET`, what the provider gave for this app, and `BOARD_URL`, the address that
-//!   people open, such as `https://board.example.com`. The provider has to have that address with
-//!   `/sign-in/back` in its list.
+/// The service of the projects board: the API `Board`, and the files of the page. It reads these
+/// variables of the environment:
+///
+/// - `BOARD_ADDRESS`, the address to listen at, and `BOARD_FILES`, the folder with the files of the
+///   page: `asterion.toml` of the workspace names them, so `asterion dev` sets both;
+/// - `BOARD_DATA`, the file to keep everything in, or `board.json` in the current folder;
+/// - `BOARD_CERTIFICATE` and `BOARD_KEY`, the PEM files to speak TLS with. Without them the service
+///   speaks HTTP, as behind `asterion dev`;
+/// - `BOARD_PROVIDER`, the issuer of a provider of OpenID Connect where people can sign in besides
+///   with a password, `BOARD_PROVIDER_NAME`, how the page calls it, `BOARD_PROVIDER_ID` and
+///   `BOARD_PROVIDER_SECRET`, what the provider gave for this app, and `BOARD_URL`, the address that
+///   people open, such as `https://board.example.com`. The provider has to have that address with
+///   `/sign-in/back` in its list.
 
 import board_api with Change
 import std/async with Async, Publisher

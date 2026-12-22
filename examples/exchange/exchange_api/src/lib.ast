@@ -1,14 +1,14 @@
-//! The public API of the exchange: submitting and cancelling orders, and watching the book,
-//! the tape, an account, and the live changes.
-//!
-//! The page and the service both depend on this package. The page performs `Exchange`, and the
-//! service answers it with `Exchange.serve`. `deriving (Remote)` writes the calls that carry each
-//! operation over HTTP with JSON, so a change of a type here is a compile error on both sides
-//! instead of a bad request at run time.
-//!
-//! The values that a person types are opaque types with a check (`Symbol`, `Price`, `Quantity`,
-//! `Trader`, `ClientId`). The page checks them before sending, and the service checks them again
-//! when it reads the call, with the same functions.
+/// The public API of the exchange: submitting and cancelling orders, and watching the book,
+/// the tape, an account, and the live changes.
+///
+/// The page and the service both depend on this package. The page performs `Exchange`, and the
+/// service answers it with `Exchange.serve`. `deriving (Remote)` writes the calls that carry each
+/// operation over HTTP with JSON, so a change of a type here is a compile error on both sides
+/// instead of a bad request at run time.
+///
+/// The values that a person types are opaque types with a check (`Symbol`, `Price`, `Quantity`,
+/// `Trader`, `ClientId`). The page checks them before sending, and the service checks them again
+/// when it reads the call, with the same functions.
 
 import std/decimal with Decimal
 import std/json

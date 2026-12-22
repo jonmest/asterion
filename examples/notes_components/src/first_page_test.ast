@@ -1,6 +1,6 @@
-//! Tests of the first page that a server writes: the server draws the components at the address,
-//! does their loads in its own process, and writes the HTML and the answers that it used. The page
-//! starts from the same answers, without a call, and draws the same page.
+/// Tests of the first page that a server writes: the server draws the components at the address,
+/// does their loads in its own process, and writes the HTML and the answers that it used. The page
+/// starts from the same answers, without a call, and draws the same page.
 
 import app
 import notes_shared with Notes

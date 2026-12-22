@@ -1,4 +1,4 @@
-//! Random values.
+/// Random values.
 
 /// Secure random numbers.
 pub effect Random {

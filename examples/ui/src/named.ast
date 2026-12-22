@@ -3,8 +3,22 @@
 /// the function is tested on its own, without a page.
 ///
 /// ```ml
-/// let form = state_with(empty_form(), edited)
-/// field("Title", form.now().title, fn(title) form.send(Title(title)))
+/// import ui/components with View, field
+/// import ui/named with state_with
+///
+/// type Form = { title: String } deriving (Codec)
+/// type Change = | Title(String) deriving (Codec)
+///
+/// fn edited(form: Form, change: Change) -> Form {
+///   match change {
+///     Title(title) => { form with title }
+///   }
+/// }
+///
+/// fn form() -> Unit does View {
+///   let form = state_with(Form { title: "" }, edited)
+///   field("Title", form.now().title, fn(title) form.send(Title(title)))
+/// }
 /// ```
 
 import std/json with Decode, Encode

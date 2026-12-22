@@ -1,5 +1,5 @@
-//! A web service that keeps orders in Postgres, and in Redis who is signed in and the orders that
-//! were looked at. `README.md` says how to run it.
+/// A web service that keeps orders in Postgres, and in Redis who is signed in and the orders that
+/// were looked at. `README.md` says how to run it.
 
 import std/async with Async
 import std/clock with Clock, Duration, Time

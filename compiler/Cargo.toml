@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.93"
 publish = false
@@ -15,6 +15,7 @@ asterion-codegen-native = { path = "crates/asterion-codegen-native" }
 asterion-compile = { path = "crates/asterion-compile" }
 asterion-core = { path = "crates/asterion-core" }
 asterion-diag = { path = "crates/asterion-diag" }
+asterion-doc = { path = "crates/asterion-doc" }
 asterion-fmt = { path = "crates/asterion-fmt" }
 asterion-js = { path = "crates/asterion-js" }
 asterion-lsp = { path = "crates/asterion-lsp" }
@@ -30,6 +31,7 @@ asterion-spec = { path = "crates/asterion-spec" }
 asterion-syntax = { path = "crates/asterion-syntax" }
 
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
+clap_complete = { version = "4", default-features = false }
 cranelift-codegen = { version = "=0.132.3", default-features = false, features = ["std", "x86", "arm64"] }
 cranelift-frontend = { version = "=0.132.3", default-features = false, features = ["std"] }
 insta = { version = "1", default-features = false }
