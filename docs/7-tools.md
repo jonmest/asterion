@@ -55,6 +55,8 @@ order.
     let (small, large) = [1, 9, 2].partition(fn(number) number < 5)
     assert(small == [1, 2])
     assert(large == [9])
+
+Also known as `split_by`.
 ```
 
 | You write | You get |
@@ -85,6 +87,7 @@ An example has its own imports, because a reader copies all of it. What cannot r
 
 A line `/// also:` lists what people may call a function, a type, a variant, or an operation who know another language:
 
+<!-- from: compiler/crates/asterion-cli/tests/it/library/documents/right/amounts.ast -->
 ```ml
 /// The amount without its first `count` cents.
 /// also: subtract, minus

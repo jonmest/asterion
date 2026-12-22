@@ -58,6 +58,11 @@ fn a_function_with_another_name_in_other_languages_is_named() {
              `position` here, as in `value.position(fn(...) ...)`",
         ),
         (
+            "fn f(text: String) -> usize { text.byte_length() }",
+            "there is no function `byte_length` for the type `String`: `byte_length` is called \
+             `byte_len` here, as in `value.byte_len()`",
+        ),
+        (
             "fn f() -> i32 { i32.MAX }",
             "there is no function `MAX` for the type `i32`: `MAX` is called `largest` here, as in \
              `i32.largest()`",

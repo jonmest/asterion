@@ -414,6 +414,8 @@ fn after(token: &SyntaxToken) -> After {
     match token.next_token() {
         Some(next) if next.text() == "." => After::Dot,
         Some(next) if next.text() == "(" => After::Arguments,
+        // A function in front of a text, as in `sql"select 1"`.
+        Some(next) if next.text().starts_with('"') => After::Arguments,
         _ => After::Other,
     }
 }
@@ -423,7 +425,7 @@ fn after(token: &SyntaxToken) -> After {
 pub(crate) enum After {
     /// A dot, so that the name can be that of a module.
     Dot,
-    /// A `(`, so that the name is that of a function or a variant.
+    /// A `(` or a text, so that the name is that of a function or a variant.
     Arguments,
     Other,
 }

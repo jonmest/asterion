@@ -772,6 +772,14 @@ fn what_follows_from_a_failed_import_is_not_reported() {
     assert_eq!(found, expected);
 }
 
+// [MOD-31], [EXP-29]
+#[test]
+fn a_function_in_front_of_a_text_names_its_import() {
+    let problems = problems_with_advice("fn f() -> i32 { sql\"select 1\" }\n");
+    let expected = "`sql` is in `std/database`: write `import std/database with sql`";
+    assert!(problems.contains(expected), "{problems}");
+}
+
 // [MOD-31]
 #[test]
 fn a_type_or_an_effect_that_failed_is_not_reported_where_it_is_missed() {
