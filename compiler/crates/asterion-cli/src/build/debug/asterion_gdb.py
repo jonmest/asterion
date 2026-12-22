@@ -331,6 +331,18 @@ class StopOutside(StopForStep):
         return self.is_hit
 
 
+def frame_of_other_thread():
+    """Goes to the first thread that has code of the program, and gives back its frame."""
+    around = gdb.selected_thread()
+    for thread in sorted(gdb.selected_inferior().threads(), key=lambda thread: thread.num):
+        thread.switch()
+        frame = code_frame(gdb.newest_frame())
+        if frame:
+            return frame
+    around.switch()
+    return None
+
+
 def stopped(event):
     """After the program stopped, the code of the program is shown, also if it is in a library."""
     callers.leave()
@@ -343,6 +355,10 @@ def stopped(event):
         address, size = (int(gdb.newest_frame().read_register(name)) for name in (("x0", "x1") if arm else ("rdi", "rsi")))
         print(f"The program panicked: {values.host.read(address, size).decode()}")
     frame = code_frame(gdb.newest_frame())
+    if not frame and isinstance(event, gdb.SignalEvent):
+        # Ctrl-C stops the thread that waits for the others.
+        frame = frame_of_other_thread()
+        is_silent = frame is not None
     if frame:
         frame.select()
     elif isinstance(event, gdb.SignalEvent):

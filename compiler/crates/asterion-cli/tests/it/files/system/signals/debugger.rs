@@ -266,6 +266,35 @@ fn gdb_debugs_a_test() {
 
 // [PRG-76]
 #[test]
+fn ctrl_c_shows_where_the_program_waits_in_gdb() {
+    if !has("gdb") {
+        return;
+    }
+    let path = only("debugger_gdb_ctrl_c", &["gdb"]);
+    let place = folder::empty("debugger_waits");
+    let source = "import std/async with Async\nimport std/clock with Duration\n\n\
+                  fn main() -> Unit does Async {\n  let time = 100\n  \
+                  Async.sleep(Duration.seconds(time))\n}\n";
+    folder::write(&place.join("src/main.ast"), source);
+    // The signal that Ctrl-C sends, half a second after the program waits.
+    let commands = [
+        "break main.ast:6",
+        "run",
+        "python import os, threading",
+        "python stop = lambda pid=gdb.selected_inferior().pid: os.kill(pid, 2)",
+        "python threading.Timer(0.5, stop).start()",
+        "continue",
+        "info locals",
+    ];
+    let printed = debug(&path, &[place.to_str().unwrap()], &commands);
+    assert_in_order(
+        &printed,
+        &["SIGINT", "in main () at src/main.ast:6\n", "time = 100\n"],
+    );
+}
+
+// [PRG-76]
+#[test]
 fn lldb_stops_at_lines_steps_and_shows_calls_values_and_tasks() {
     if !has("lldb") {
         return;
