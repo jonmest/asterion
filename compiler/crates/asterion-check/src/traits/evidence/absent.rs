@@ -155,7 +155,7 @@ impl Checker<'_, '_> {
         }
         let label = format!("add `deriving ({derived})` to this type");
         let report = report.label(self.context.name_of(item), label);
-        if derived != "Debug" {
+        if self.context.prelude_trait("Display") != Some(of) {
             return report;
         }
         let name = self.text(item.name);

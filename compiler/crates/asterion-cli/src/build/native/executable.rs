@@ -108,7 +108,7 @@ pub(crate) fn run(
 pub(crate) fn to_run(
     path: &Path,
     machine: Machine,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<Option<File>> {
     let Some(prepared) = prepare(path, library, Wanted::Run, err)? else {

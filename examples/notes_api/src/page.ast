@@ -97,7 +97,7 @@ test "the page and its scripts are served with their content type" {
   let read = from_table([
     ("web/index.html", "<main id=\"app\"></main>"),
     ("web/dist/main.js", "start()"),
-    ("web/dist/foreign-ui/page.js", "export {}"),
+    ("web/dist/foreign/page.js", "export {}"),
   ])
   let folder = Some("web")
   let index = answer(folder, get("/"), read, written).expect("the page")
@@ -108,7 +108,7 @@ test "the page and its scripts are served with their content type" {
   assert(script.header("content-type") == Some("text/javascript; charset=utf-8"))
   assert(text_of(script) == "start()")
   assert(
-    answer_without_page(folder, get("/dist/foreign-ui/page.js"), read).expect("the ui").status
+    answer_without_page(folder, get("/dist/foreign/page.js"), read).expect("the script").status
       == 200,
   )
 }

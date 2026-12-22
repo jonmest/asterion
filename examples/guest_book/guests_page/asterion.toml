@@ -4,7 +4,3 @@ version = "0.1.0"
 
 [dependencies]
 guests_api = { path = "../guests_api" }
-ui = { path = "../../ui" }
-
-[trust]
-foreign = ["ui"]

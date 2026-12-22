@@ -1,8 +1,8 @@
-import ui/components with View, button, state
-import ui/page
-import ui/routes with Routes, route
-import ui/screen
-import ui/visit
+import std/page/components with View, button, state
+import std/page
+import std/page/routes with Routes, route
+import std/page/screen
+import std/page/visit
 
 /// A list of names that a button makes longer.
 fn names_page() -> Unit does View {

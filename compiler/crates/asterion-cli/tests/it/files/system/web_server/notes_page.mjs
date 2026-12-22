@@ -26,6 +26,8 @@ const stopAll = () => {
 };
 process.on("exit", stopAll);
 
+// Whether the script of a page has taken over its elements, as an expression.
+const HEARS = "[...document.querySelectorAll('button, form')].some((node) => node.onclick !== null || node.onsubmit !== null)";
 const step = (text) => console.log(`${((Date.now() - started) / 1000).toFixed(1)}s ${text}`);
 const check = (holds, what) => {
   if (!holds) throw new Error(`does not hold: ${what}`);
@@ -139,7 +141,7 @@ async function openTab(devtools, name) {
   };
   tab.load = async (path = "/") => {
     await send("Page.navigate", { url: `${base}${path}` });
-    await until(() => tab.run(`return document.querySelector("button")?.onclick != null`), `the script of ${name} at ${path} (${tab.problems.join("; ")})`);
+    await until(() => tab.run(`return ${HEARS}`), `the script of ${name} at ${path} (${tab.problems.join("; ")})`);
   };
   tab.titles = () => tab.run(`return h.rows().map((row) => row.querySelector("h2")?.textContent)`);
   tab.text = () => tab.run(`return document.body.innerText`);
@@ -270,13 +272,13 @@ async function main() {
   const script = await until(() => c.paused.find((paused) => paused.request.url.includes("main.js")), "the held script of C");
   const written = await c.titles();
   check(same(written, await a.titles()), `the first page has the notes: ${JSON.stringify(written)}`);
-  check(await c.run(`return document.querySelector("button").onclick === null`), "no script ran yet in C");
+  check(await c.run(`return !(${HEARS})`), "no script ran yet in C");
   const elements = await c.run(`const all = [...document.querySelectorAll("#app *")]; for (const e of all) e.serverMark = true; return all.length`);
   await c.run(`const f = h.field(h.form(), "Title"); f.focus(); f.value = "Early"; return 1`);
   const before = c.requests.length;
   await c.send("Fetch.continueRequest", { requestId: script.requestId });
   await c.send("Fetch.disable");
-  await until(() => c.run(`return document.querySelector("button")?.onclick != null`), "the script of C");
+  await until(() => c.run(`return ${HEARS}`), "the script of C");
   const kept = await c.run(`return [...document.querySelectorAll("#app *")].filter((e) => e.serverMark).length`);
   const focus = await c.run(`const f = h.field(h.form(), "Title"); return [f.value, document.activeElement === f]`);
   await until(() => c.requests.slice(before).some((request) => request.includes("/api/notes/changes")), "the stream of C");

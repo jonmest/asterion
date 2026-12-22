@@ -56,7 +56,7 @@
         border-color: #c33;
         color: #c33;
       }
-      button:disabled {
+      button:disabled, button[aria-disabled] {
         opacity: 0.5;
         cursor: default;
       }
@@ -69,7 +69,7 @@
         font-size: 0.8rem;
         opacity: 0.75;
       }
-      .field input {
+      .field input, .field select {
         font: inherit;
         width: 12rem;
         padding: 0.25rem 0.4rem;

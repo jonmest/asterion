@@ -1,4 +1,4 @@
-/// The exchange trading floor page, written as a component app (`ui/components`). The exchange
+/// The exchange trading floor page, written as a component app (`std/page/components`). The exchange
 /// service of `examples/exchange/exchange` answers its calls and its one change stream.
 ///
 /// From the root of the repository:
@@ -14,6 +14,6 @@
 /// without a browser.
 
 import app
-import ui/screen
+import std/page/screen
 
 fn main() { screen.run(app.app()) }

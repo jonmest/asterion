@@ -13,9 +13,9 @@ import std/json with Json
 import std/remote with Heard, Versioned
 import routes with Changes, Requests
 import storage with Store
-import ui/data
-import ui/render
-import ui/session with Pending, Session
+import std/page/data
+import std/page/render
+import std/page/session with Pending, Session
 
 /// Runs `body` with the service's notes in memory, its changes published to the channel that it
 /// gets, and `Http` answered by the service.
