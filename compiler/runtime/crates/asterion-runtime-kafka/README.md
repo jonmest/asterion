@@ -15,14 +15,15 @@ it. It uses `asterion-abi`, `asterion-runtime-objects`,
 - **`client.rs`.** Asking the servers once, and sending messages: acknowledged by every replica, and
   kept once also when they are sent again.
 - **`reports.rs`.** What `librdkafka` says on its own: which messages are kept, and problems of
-  connections. Its log and its statistics end here.
+  connections. Its log ends here.
 - **`member/`.** A member of a group. `membership.rs` is what the program has of it, and `shared.rs`
   what its thread does. The messages of each partition wait in a queue of `librdkafka` (`queue.rs`),
   and the program takes them from there without waiting. `lines.rs` says which partition gives the
   next message: at most one message of a partition is being handled, which keeps their order.
   `notes.rs` is what the servers do not know yet: it is sent until they take it, and while it is
   late, no new message begins. `starts.rs` gives a group that wants the newest messages its first
-  places, before it reads. `watcher.rs` is what `librdkafka` calls.
+  places, before it reads. `stalls.rs` finds a damaged batch that `librdkafka` asks for again and
+  again. `watcher.rs` is what `librdkafka` calls.
 - **`blocking.rs`.** Calls that block, on threads that may.
 - **`messages.rs`.** `Message`, `Place`, and `Received` of `std/kafka` as Rust values and as objects.
 - **`native.rs`.** Headers, lists of partitions, and names, read from the memory of `librdkafka`

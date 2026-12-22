@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rdkafka::config::RDKafkaLogLevel;
 use rdkafka::consumer::{BaseConsumer, ConsumerContext};
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
+use rdkafka::statistics::Statistics;
 use rdkafka::types::RDKafkaRespErr;
 use rdkafka::{ClientContext, TopicPartitionList};
 
@@ -41,7 +42,10 @@ pub(super) struct Watcher {
 impl ClientContext for Watcher {
     fn log(&self, _: RDKafkaLogLevel, _: &str, _: &str) {}
 
-    fn stats_raw(&self, _: &[u8]) {}
+    /// They are only looked at for partitions that stand still.
+    fn stats(&self, counted: Statistics) {
+        self.shared.look_for_damage(&counted);
+    }
 
     /// Servers that cannot be reached are tried again without an end.
     fn error(&self, error: KafkaError, reason: &str) {

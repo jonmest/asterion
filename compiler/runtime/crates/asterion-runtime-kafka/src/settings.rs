@@ -193,6 +193,8 @@ impl Settings {
             .set("isolation.level", "read_committed")
             // The checksum of every batch, which `librdkafka` leaves out otherwise.
             .set("check.crcs", "true")
+            // What is counted shows a kind of damage that nothing else does (`stalls.rs`).
+            .set("statistics.interval.ms", "5000")
             // Only the partitions that go to another member stop meanwhile.
             .set("partition.assignment.strategy", "cooperative-sticky")
             .set("queued.min.messages", WAITING_MESSAGES)

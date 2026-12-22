@@ -6,11 +6,13 @@ use std::time::{Duration, Instant};
 
 use rdkafka::consumer::Consumer as _;
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
+use rdkafka::statistics::Statistics;
 use tokio::sync::{Notify, oneshot};
 
 use super::lines::{Lines, Partition};
 use super::notes::{Done, Notes};
 use super::queue::Queue;
+use super::stalls::Stalls;
 use super::starts::Starts;
 use super::watcher::{Consumer, Watcher, is_lasting};
 use crate::messages::Received;
@@ -47,6 +49,7 @@ pub(super) struct Shared {
     pub(super) problem: Mutex<Option<Problem>>,
     /// What `librdkafka` said last about an error.
     reason: Mutex<String>,
+    stalls: Mutex<Stalls>,
     /// A message came, one can be given again, or a problem did.
     pub(super) came: Notify,
 }
@@ -86,6 +89,7 @@ impl Shared {
             }),
             problem: Mutex::new(None),
             reason: Mutex::new(String::new()),
+            stalls: Mutex::new(Stalls::new()),
             came: Notify::new(),
         }
     }
@@ -98,6 +102,16 @@ impl Shared {
         state
             .lines
             .take(|queue| queue.next(self), |message| message.place.offset)
+    }
+
+    /// Fails if the messages of a partition cannot be read any further, by what `librdkafka` counted.
+    pub(super) fn look_for_damage(&self, counted: &Statistics) {
+        let found = lock(&self.stalls).find(counted, Instant::now());
+        if let Some(partition) = found {
+            let reason = "the length of its batch is damaged";
+            let code = RDKafkaErrorCode::BadMessage;
+            self.fail(Problem::of_damage(&partition, code, reason));
+        }
     }
 
     pub(super) fn note_reason(&self, reason: &str) {

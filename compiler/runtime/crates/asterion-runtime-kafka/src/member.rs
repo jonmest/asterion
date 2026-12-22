@@ -12,6 +12,7 @@ mod membership;
 mod notes;
 mod queue;
 mod shared;
+mod stalls;
 mod starts;
 mod watcher;
 
