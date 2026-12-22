@@ -1,0 +1,58 @@
+//! PBKDF2, with rows of Project Wycheproof, among them those of RFC 6070 and RFC 7914: the digest,
+//! the password, the salt, the rounds, the length of the key, and the key.
+
+import std/async
+import std/crypto with from_hex
+import std/crypto/digest with Hash
+import std/crypto/password
+
+test "PBKDF2 makes the keys of Project Wycheproof" {
+  for row in rows() {
+    let (name, secret, salt, rounds, length, key) = match row {
+      [name, secret, salt, rounds, length, key] => (name, secret, salt, rounds, length, key)
+      _ => panic("a row has the wrong length")
+    }
+    let method = password.Method.Pbkdf2 {
+      hash: hash(name),
+      rounds: (try u32.parse(rounds)).unwrap_or(0),
+    }
+    let text = String.from_bytes(bytes(secret)).unwrap_or("")
+    let length = (try usize.parse(length)).unwrap_or(0)
+    let made = async.simulate { password.key(text, bytes(salt), method, length) }
+    assert(made == Some(bytes(key)))
+  }
+}
+
+fn hash(name: String) -> Hash {
+  match name {
+    "Sha1" => Sha1
+    "Sha256" => Sha256
+    "Sha384" => Sha384
+    _ => Sha512
+  }
+}
+
+/// The bytes of a field, which is `-` when it is empty.
+fn bytes(field: String) -> Array[u8] {
+  if field == "-" { [] } else { from_hex(field).expect("a field is not hexadecimal: ${field}") }
+}
+
+fn rows() -> Array[Array[String]] {
+  let text = """
+    Sha1 7061737300776f7264 7361006c74 4096 16 56fa6aa75548099dcc37d7f03425e0c3
+    Sha1 70617373776f7264 73616c74 1 20 0c60c80f961f0e71f3a9b524af6012062fe037a6
+    Sha1 7130577430643470 798acc7c76739d75 4096 16 9ea245e919e491118087fc369142e2ee
+    Sha1 d0a3d1bed38acc83 8dfae85c9f2072ae 4096 16 672b655566b8ce79b5e5244b2bb59472
+    Sha256 706173737764 73616c74 1 64 55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783
+    Sha256 7130577430643470 798acc7c76739d75 4096 16 0501c73cb9f40b6769513e70e525051e
+    Sha256 4b2d6c600e66535c7f3d6d6c 7a4c02db8bd8fcc2 4096 16 b05992b03b7f25b4a24a27e98cdfff3a
+    Sha256 d0a3d1bed38acc83 8dfae85c9f2072ae 4096 16 c06bc1f9a63de10fe5f6936991477029
+    Sha384 7130577430643470 798acc7c76739d75 4096 16 c5a4f853b1a3960134e572c8e29a5be9
+    Sha384 4b2d6c600e66535c7f3d6d6c 7a4c02db8bd8fcc2 4096 16 60f6a456e9a4f1d8dcfb7a73c58ab3be
+    Sha384 d0a3d1bed38acc83 8dfae85c9f2072ae 4096 16 ae75e7ae9848e3550cf3ddfca4ed5e74
+    Sha512 7130577430643470 798acc7c76739d75 4096 16 4935390897319c3efc15d19304109c79
+    Sha512 4b2d6c600e66535c7f3d6d6c 7a4c02db8bd8fcc2 4096 16 d3aca4f6df6e06b97c44fd295ed07965
+    Sha512 d0a3d1bed38acc83 8dfae85c9f2072ae 4096 16 6b62ce6976fe2c9bd0a8a7acba7b83b5
+    """
+  text.lines().map(fn(line) line.trim().split(" ")).filter(fn(row) row.len() > 1)
+}

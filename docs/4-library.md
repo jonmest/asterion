@@ -935,15 +935,56 @@ fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey]
 What a service keeps of a password.
 
 ```ml
+/// A function that makes a key of a password slowly, and how much work that is. The more work, the
+/// fewer passwords can someone try who has stolen the hashes.
+pub type Method =
+  /// Argon2id (RFC 9106), which also needs much memory for each try: `memory` in KiB, at least 8 for
+  /// each lane, `passes` over it, and `lanes` that could be worked on at once.
+  | Argon2id { memory: u32, passes: u32, lanes: u32 }
+  /// PBKDF2 with HMAC, for systems that ask for it.
+  | Pbkdf2 { hash: Hash, rounds: u32 }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The method that `hash` uses: Argon2id with 19 MiB and 2 passes, as OWASP says. A later version
+/// of the library can have a stronger one.
+fn usual() -> Method
+
 /// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
-/// gives another text each time. It takes about a tenth of a second on purpose, and other tasks run
-/// meanwhile.
+/// gives another text each time. It takes some hundredths of a second on purpose, and other tasks
+/// run meanwhile.
 fn hash(password: local String) -> String does Random, Async
 
-/// Whether `hash` was made of `password`. It is `false` for a text that `hash` did not make. It takes
-/// about a tenth of a second on purpose, also for a text that it cannot read, and other tasks run
-/// meanwhile.
+/// The same with a method that the program chooses, or `None` if its numbers are too small or too
+/// large.
+fn hash_with(password: local String, method: Method) -> Option[String] does Random, Async
+
+/// `length` bytes made of a password, to use as a key. The same password and `salt` give the same
+/// key, so the salt is kept, and is another one for each password. `None` if the numbers of the
+/// method are too small or too large, for a salt below 8 bytes or a key below 4 bytes with
+/// Argon2id, and for no bytes or more than 1024. Other tasks run meanwhile.
+fn key(
+  password: local String,
+  salt: local Array[u8],
+  method: Method,
+  length: usize,
+) -> Option[Array[u8]] does Async
+
+/// Whether `hash` was made of `password`. It reads what `hash` made in every version, and the texts
+/// of other systems for Argon2id and PBKDF2 in the usual form, `$argon2id$...` and
+/// `$pbkdf2-sha256$...`. It is `false` for any other text, which takes as long as one that it can
+/// read. Other tasks run meanwhile.
 fn matches(password: local String, hash: local String) -> Bool does Async
+
+/// Whether `hash` should be made again, because it has less work than the usual method or another
+/// function, or cannot be read. A service asks this after `matches`, when it has the password, and
+/// then keeps a new hash.
+fn needs_new(hash: local String) -> Bool
+
+/// The same for a method that the program chooses.
+fn needs_new_with(hash: local String, method: Method) -> Bool
 ```
 
 ## `std/crypto/signature`
