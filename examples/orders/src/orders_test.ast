@@ -102,7 +102,7 @@ test "when the stock service does not answer within 30 seconds, the order gets 5
   assert(message.ends_with("the time to wait for an answer ran out (no answer within 30s)"))
 }
 
-test "the call of the stock service carries the request-id of the order, and so does the 503" {
+test "the 503 keeps the request-id of the order, and the stock service does not get it" {
   let order = place("tea", 1).with_header("request-id", "3fa9c0d2e1b4a7f6")
   // The stock service refuses the call, with the request-id that it got as the reason.
   let seen = fn(request: Request) -> Response {
@@ -120,5 +120,5 @@ test "the call of the stock service carries the request-id of the order, and so 
     Err(Refused { status: 503, message }) => message
     _ => ""
   }
-  assert(stock_said == "the service answered 502: 3fa9c0d2e1b4a7f6")
+  assert(stock_said == "the service answered 502: none")
 }

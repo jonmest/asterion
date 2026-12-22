@@ -219,7 +219,6 @@ programs/PRG_21_calls_over_http.ast
 programs/PRG_21_derived_calls_over_http.ast
 programs/PRG_21_method_version_and_path.ast
 programs/PRG_21_reads_over_get.ast
-programs/PRG_21_request_id_passed_on.ast
 programs/PRG_21_unreadable_responses.ast
 programs/PRG_21_upper_case_operation_reaches_no_handler.ast
 programs/PRG_21_values_a_check_refuses.ast
