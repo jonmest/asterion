@@ -2,14 +2,13 @@
 //! hashes, and a name may try a password only a few times a minute.
 
 import board_api with Board, Name, Password, Title
-import digest with sha256
 import std/async with Async
 import std/clock with Clock, Duration, from_unix_millis
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/random with Random
 import std/remote with Problem
 import routes
-import store with Store
+import store with Store, hashed
 
 fn whole[T, E](body: fn() -> T does (Http, HttpParts, E)) -> T does E {
   handle body() {
@@ -83,7 +82,7 @@ test "a session is kept as a hash, not as the token of the cookie" {
     let token = made.cookie.strip_prefix("session=").unwrap_or("")
     assert(!token.is_empty())
     let session = Store.now().value.sessions.first().expect("a session")
-    assert(session.token == sha256(token))
+    assert(session.token == hashed(token))
     assert(session.token != token)
     assert(!Store.now().value.debug().contains(token))
   }
@@ -94,6 +93,20 @@ fn enter_ada(
 ) -> Called[Unit, board_api.AccountProblem] does Store, Clock, Random, Http, HttpParts, Async {
   let sign_in = fn() Board.sign_in(name("Ada"), password(secret))
   called("", Board.exchange(sign_in, fn(result) result))
+}
+
+test "an old hash is made again at the next sign in" {
+  board {
+    let _ = account("", "Ada", "correct horse")
+    let old = "pbkdf2-sha512:210000:000102030405060708090a0b0c0d0e0f:978a6aaf4515ab18961276c60c157ffe1cde55c07b660b059ebe59f926582188e15d6084082542fe828cd9658cc01cd018205f7b6c9bfb6d332b746bd6b90f8e"
+    let hashes = fn() Store.now().value.accounts.map(fn(account) account.password)
+    Store.change(fn(stored) {
+      (store.with_new_hash(stored, store.Account { name: "Ada", password: old }), ())
+    })
+    assert(enter_ada("wrong password").result.is_err() && hashes() == [old])
+    assert(enter_ada("correct horse").result.is_ok() && hashes() != [old])
+    assert(enter_ada("correct horse").result.is_ok())
+  }
 }
 
 test "a name cannot try passwords without end" {
@@ -109,8 +122,8 @@ test "a stream of changes ends when its session ends" {
   board {
     let made = account("", "Ada", "correct horse")
     let token = made.cookie.strip_prefix("session=").unwrap_or("")
-    let channel = Store.subscribe(sha256(token))
-    Store.change(fn(stored) (store.without_session(stored, sha256(token)), ()))
+    let channel = Store.subscribe(hashed(token))
+    Store.change(fn(stored) (store.without_session(stored, hashed(token)), ()))
     let next = async.timeout(Duration.millis(1), fn() channel.receive())
     assert(next == Some(None))
   }

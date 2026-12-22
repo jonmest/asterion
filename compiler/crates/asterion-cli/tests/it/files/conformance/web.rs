@@ -6,5 +6,6 @@ mod clients;
 mod forgotten;
 mod limits;
 mod new_keys;
+mod page_files;
 mod serving;
 mod slow;

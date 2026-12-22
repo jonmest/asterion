@@ -1,0 +1,232 @@
+//! Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and
+//! bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program,
+//! for formats that others have set.
+
+import std/crypto/digest
+import std/crypto/encoding
+import std/random with Random
+
+extern "intrinsic" {
+  fn crypto_seal(
+    algorithm: local String,
+    key: local Array[u8],
+    nonce: local Array[u8],
+    bound: local Array[u8],
+    bytes: local Array[u8],
+  ) -> Option[Array[u8]] does ()
+  fn crypto_open(
+    algorithm: local String,
+    key: local Array[u8],
+    nonce: local Array[u8],
+    bound: local Array[u8],
+    bytes: local Array[u8],
+  ) -> Option[Array[u8]] does ()
+  fn crypto_public_key(kind: local String, private: local Array[u8]) -> Option[Array[u8]] does ()
+  fn crypto_sign(
+    algorithm: local String,
+    private: local Array[u8],
+    public: local Array[u8],
+    bytes: local Array[u8],
+  ) -> Option[Array[u8]] does ()
+  fn crypto_verify(
+    algorithm: local String,
+    public: local Array[u8],
+    bytes: local Array[u8],
+    signature: local Array[u8],
+  ) -> Bool does ()
+  fn crypto_hkdf(
+    algorithm: local String,
+    secret: local Array[u8],
+    salt: local Array[u8],
+    info: local Array[u8],
+    length: usize,
+  ) -> Option[Array[u8]] does ()
+  fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
+}
+
+/// A secret key of 32 bytes, for `seal`, `open`, and `derive`.
+pub opaque type Key = Array[u8]
+
+/// Never the key itself.
+impl Debug for Key {
+  fn debug(self) -> String { "Key(hidden)" }
+}
+
+/// A new random key.
+pub fn new_key() -> Key does Random { Key(crypto_hide(Random.bytes(32))) }
+
+/// The key as text, to keep in a file or a variable of the environment.
+pub fn key_to_text(key: local Key) -> String {
+  let Key(bytes) = key
+  base64_url(bytes)
+}
+
+/// The key that `key_to_text` made a text of.
+pub fn key_from_text(text: local String) -> Option[Key] {
+  from_base64_url(text.trim()).and_then(fn(bytes) key_from_bytes(bytes))
+}
+
+/// The 32 bytes of the key.
+pub fn key_to_bytes(key: local Key) -> Array[u8] {
+  let Key(bytes) = key
+  crypto_hide(bytes)
+}
+
+/// A key from its 32 bytes, or `None` if it has another length.
+pub fn key_from_bytes(bytes: local Array[u8]) -> Option[Key] {
+  if bytes.len() == 32 { Some(Key(crypto_hide(bytes))) } else { None }
+}
+
+/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
+/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
+pub fn derive(key: local Key, purpose: local String) -> Key {
+  let Key(bytes) = key
+  match crypto_hkdf("sha256", bytes, [], purpose.to_bytes(), 32) {
+    Some(made) => Key(made)
+    None => panic("HKDF did not make a key")
+  }
+}
+
+/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
+/// the key. The same bytes look different each time. `bound` is not hidden and not in the result,
+/// but `open` needs the same: with the number of a customer there, nobody can put the sealed text of
+/// one customer in the place of another one. A key is good for four thousand million calls. A handler
+/// of `Random` that gives the same bytes twice shows what was sealed, so use one only with keys for
+/// tests.
+pub fn seal(
+  key: local Key,
+  bytes: local Array[u8],
+  bound: local String = "",
+) -> Array[u8] does Random {
+  let Key(secret) = key
+  let nonce = Random.bytes(12)
+  match crypto_seal("aes-256-gcm", secret, nonce, bound.to_bytes(), bytes) {
+    Some(sealed) => [version()].concat(nonce).concat(sealed)
+    None => panic("the handler of `Random` did not give 12 bytes")
+  }
+}
+
+/// The first byte of what `seal` makes, so that a later version can make something else.
+fn version() -> u8 { 1 }
+
+/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
+/// changed.
+pub fn open(
+  key: local Key,
+  sealed: local Array[u8],
+  bound: local String = "",
+) -> Option[Array[u8]] {
+  let Key(secret) = key
+  if sealed.get(0) != Some(version()) { return None }
+  crypto_open("aes-256-gcm", secret, sealed.skip(1).take(12), bound.to_bytes(), sealed.skip(13))
+}
+
+/// The secret half of a pair of keys for signatures (Ed25519).
+pub opaque type SigningKey = { secret: Array[u8], public: Array[u8] }
+
+/// Never the key itself.
+impl Debug for SigningKey {
+  fn debug(self) -> String { "SigningKey(hidden)" }
+}
+
+/// The half that everyone can have, to check signatures with.
+pub opaque type VerifyingKey = Array[u8]
+  deriving (Eq)
+
+impl Debug for VerifyingKey {
+  fn debug(self) -> String {
+    let VerifyingKey(bytes) = self
+    "VerifyingKey(${base64_url(bytes)})"
+  }
+}
+
+/// A new random key for signatures.
+pub fn new_signing_key() -> SigningKey does Random {
+  match signing_key(Random.bytes(32)) {
+    Some(key) => key
+    None => panic("the handler of `Random` did not give 32 bytes")
+  }
+}
+
+/// The key with this secret of 32 bytes.
+fn signing_key(secret: local Array[u8]) -> Option[SigningKey] {
+  let secret = crypto_hide(secret)
+  crypto_public_key("ed25519", secret).map(fn(public) SigningKey { secret, public })
+}
+
+/// The key as text, to keep in a file or a variable of the environment.
+pub fn signing_key_to_text(key: local SigningKey) -> String { base64_url(key.secret) }
+
+/// The key that `signing_key_to_text` made a text of.
+pub fn signing_key_from_text(text: local String) -> Option[SigningKey] {
+  from_base64_url(text.trim()).and_then(fn(secret) signing_key(secret))
+}
+
+/// The other half, to give to those who check the signatures.
+pub fn verifying_key(key: local SigningKey) -> VerifyingKey { VerifyingKey(key.public.take(32)) }
+
+/// The key as text, to send to others.
+pub fn verifying_key_to_text(key: local VerifyingKey) -> String {
+  let VerifyingKey(bytes) = key
+  base64_url(bytes)
+}
+
+/// The key that `verifying_key_to_text` made a text of.
+pub fn verifying_key_from_text(text: local String) -> Option[VerifyingKey] {
+  from_base64_url(text.trim()).filter(fn(bytes) bytes.len() == 32).map(fn(bytes) {
+    VerifyingKey(bytes)
+  })
+}
+
+/// The 64 bytes of a signature, which show that who has the key has seen `bytes`.
+pub fn sign(key: local SigningKey, bytes: local Array[u8]) -> Array[u8] {
+  match crypto_sign("ed25519", key.secret, key.public, bytes) {
+    Some(signature) => signature
+    None => panic("a key that was checked does not sign")
+  }
+}
+
+/// Whether `signature` was made of `bytes` with the other half of `key`.
+pub fn verify(key: local VerifyingKey, bytes: local Array[u8], signature: local Array[u8]) -> Bool {
+  let VerifyingKey(public) = key
+  crypto_verify("ed25519", public, bytes, signature)
+}
+
+/// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
+/// `std/crypto/password` is for.
+pub fn sha256(bytes: local Array[u8]) -> Array[u8] { digest.sha256(bytes) }
+
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
+/// webhook. Compare them with `is_same`.
+pub fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8] {
+  digest.hmac_sha256(key, bytes)
+}
+
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret.
+pub fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool {
+  encoding.is_same(bytes, others)
+}
+
+/// Bytes as hexadecimal digits in small letters, two for each.
+pub fn hex(bytes: local Array[u8]) -> String { encoding.hex(bytes) }
+
+/// The bytes that the hexadecimal digits of `written` stand for, in small or capital letters, or
+/// `None` if it is not that.
+pub fn from_hex(written: local String) -> Option[Array[u8]] { encoding.from_hex(written) }
+
+/// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
+/// missing.
+pub fn base64(bytes: local Array[u8]) -> String { encoding.base64(bytes) }
+
+/// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
+pub fn base64_url(bytes: local Array[u8]) -> String { encoding.base64_url(bytes) }
+
+/// The bytes that `written` in base64 stands for, or `None` if it is not that. The `=` at the end can
+/// be missing.
+pub fn from_base64(written: local String) -> Option[Array[u8]] { encoding.from_base64(written) }
+
+/// The bytes that text of `base64_url` stands for, or `None` if it is not that.
+pub fn from_base64_url(written: local String) -> Option[Array[u8]] {
+  encoding.from_base64_url(written)
+}

@@ -195,6 +195,28 @@ impl Targets {
     }
 }
 
+/// Writes the error about `targets` with a value that it cannot have, which is empty if it is no text.
+pub(crate) fn not_a_target(f: &mut Formatter<'_>, name: &str) -> fmt::Result {
+    if name == "node" {
+        f.write_str("Node is not a target: a service is a native program. ")?;
+    } else if !name.is_empty() {
+        write!(f, "`{name}` is not a target. ")?;
+    }
+    write!(
+        f,
+        "`targets` is `[\"native\"]`, `[\"browser\"]`, or `[\"native\", \"browser\"]`"
+    )
+}
+
+/// Writes the error about `browser_modules` in a package that is not for both targets.
+pub(crate) fn browser_modules(f: &mut Formatter<'_>) -> fmt::Result {
+    write!(
+        f,
+        "`browser_modules` is for a package that is for both targets: write `targets = \
+         [\"native\", \"browser\"]` too, or leave it out"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use asterion_compile::PackageTarget::{Browser, Native};

@@ -116,8 +116,11 @@ impl BodyLowering<'_> {
         let node = self.node(statement);
         match statement {
             ast::Statement::LetStmt(statement) => {
-                // The value cannot use the variables that it is stored in.
+                // The value and the block after `else` cannot use the variables of the pattern.
                 let value = self.optional_expr(statement.value().as_ref(), node);
+                let let_else = statement.let_else();
+                let otherwise =
+                    let_else.map(|let_else| self.optional_block(let_else.block().as_ref(), node));
                 let annotation = statement.annotation().map(|ty| self.base.ty(&ty));
                 let pattern = statement.pattern();
                 let mutable = match (statement.mutable(), &pattern) {
@@ -128,6 +131,7 @@ impl BodyLowering<'_> {
                     pattern: mutable.unwrap_or_else(|| self.pattern(pattern.as_ref(), node)),
                     annotation,
                     value,
+                    otherwise,
                 }
             }
             ast::Statement::DeferStmt(defer) => {

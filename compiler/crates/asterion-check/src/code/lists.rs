@@ -93,7 +93,20 @@ impl Checker<'_, '_> {
         }
         let found = self.writer().text(array);
         let message = format!("only an `Array` has elements with positions, and this is `{found}`");
-        self.fail(SpecRule::EXP_42, node, message)
+        let ty = self.unifier.get(array);
+        let advice = if matches!(ty, Ty::Primitive(Primitive::String)) {
+            "the characters of a text are `text.chars()`, an array; `take` and `skip` give a part \
+             of the text"
+        } else if matches!(ty, Ty::Tuple(_)) {
+            "the parts of a tuple are `pair.0` and `pair.1`"
+        } else if matches!(ty, Ty::Named(owner, _) if self.text(owner.name) == "Map") {
+            "the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`"
+        } else {
+            return self.fail(SpecRule::EXP_42, node, message);
+        };
+        let report = Report::new(SpecRule::EXP_42, self.place(node), message).note(advice);
+        let error = self.report(report);
+        self.poison(error)
     }
 
     pub(crate) fn list_pattern(

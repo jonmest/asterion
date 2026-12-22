@@ -204,7 +204,7 @@ fn a_build_says_what_the_program_can_do_and_what_went_in() {
     let folder = with_page("build_record");
     let files = built(&folder);
     let record = files.first().unwrap().1.clone();
-    let start = "{\n  \"compiler\": \"0.0.0\",\n  \"target\": \"js\",\n  \"library\": \"";
+    let start = "{\n  \"compiler\": \"0.0.0\",\n  \"target\": \"browser\",\n  \"library\": \"";
     assert!(record.starts_with(start), "{record}");
     let rest = "\",\n  \"name\": null,\n  \"version\": null,\n  \"effects\": [\"IO\"],\n  \
                 \"foreign\": true,\n  \"packages\": [],\n  \"input\": \"";
@@ -223,6 +223,38 @@ fn a_build_says_what_the_program_can_do_and_what_went_in() {
     };
     assert_ne!(input(&record), input(&changed));
     assert!(input(&record).is_some());
+}
+
+// [PKG-19]
+#[test]
+fn a_native_build_says_what_went_in_and_replaces_one_for_javascript() {
+    let folder = folder::empty("build_native_record");
+    let toml = "[package]\nname = \"hello\"\nversion = \"1.2.0\"\n";
+    fs::write(folder.join("asterion.toml"), toml).unwrap();
+    let main = "fn main() -> Unit does Console { print_line(\"hello\") }\n";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let path = folder.to_str().unwrap();
+    succeed(&["build", "--target", "browser", path]);
+    succeed(&["build", "--target", "native", path]);
+    let dist = folder.join("dist");
+    let mut names: Vec<_> = fs::read_dir(&dist)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["build.json", "hello"]);
+    let record = fs::read_to_string(dist.join("build.json")).unwrap();
+    let start = "{\n  \"compiler\": \"0.0.0\",\n  \"target\": \"linux-";
+    assert!(record.starts_with(start), "{record}");
+    let rest = "\"name\": \"hello\",\n  \"version\": \"1.2.0\",\n  \"effects\": [\"Console\"],\n  \
+                \"foreign\": false,\n";
+    assert!(record.contains(rest), "{record}");
+    assert!(record.contains("    \"hello\": \""), "{record}");
+    let run = Command::new(dist.join("hello")).output().unwrap();
+    assert_eq!(run.stdout, b"hello\n");
+    succeed(&["build", "--target", "native", path]);
+    let again = fs::read_to_string(dist.join("build.json")).unwrap();
+    assert_eq!(record, again);
 }
 
 // [ARC-25]

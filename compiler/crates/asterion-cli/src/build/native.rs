@@ -3,9 +3,8 @@
 //! (`design/decisions/0029-the-native-spine.md`).
 
 use std::io::{self, Write};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{self, Command, ExitCode, ExitStatus};
+use std::process::ExitCode;
 
 use asterion_codegen_native::Machine;
 use asterion_compile::{Library, PackageTarget, Program};
@@ -15,10 +14,13 @@ use asterion_span::{FileId, UnorderedSet};
 
 use crate::changes::api;
 use crate::disk;
-use crate::program;
+use crate::program::{self, Compiled};
 use crate::run::Replace;
 use crate::text;
 
+use super::dist::{self, Kind};
+use super::launch::{self, How, Objects};
+use super::record::{Build, File};
 use super::starts::{self, Start};
 
 /// Writes the executable of the program at `path` into `dist`, named after the package.
@@ -39,19 +41,44 @@ pub(crate) fn built(
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<PathBuf>> {
-    let Some(Executable { bytes, name }) = executable(path, machine, library, Wanted::Build, err)?
-    else {
+    let Some(prepared) = prepare(path, library, Wanted::Build, err)? else {
         return Ok(None);
     };
-    let folder = if disk::is_folder(path) {
-        path.to_owned()
-    } else {
-        path.parent().map_or_else(PathBuf::new, Path::to_owned)
+    let Some(Executable { bytes, start }) = prepared.executable(machine, err)? else {
+        return Ok(None);
     };
-    let to = folder.join("dist").join(name);
-    disk::write_executable(&to, &bytes)?;
+    let Some(locked) = dist::locked(path, err)? else {
+        return Ok(None);
+    };
+    let made = [File {
+        name: prepared.name,
+        content: bytes,
+    }];
+    let build = Build {
+        compiled: &prepared.compiled,
+        target: machine.name(),
+        added: &[&start],
+        locked: &locked,
+        foreign: &[],
+        read: &[],
+        image: None,
+        made: &made,
+    };
+    let to = folder_of(path).join("dist");
+    dist::write(&to, &build, Kind::Executables)?;
+    let [File { name, .. }] = made;
+    let to = to.join(name);
     writeln!(err, "wrote {}", to.display())?;
     Ok(Some(to))
+}
+
+/// The folder that `dist` is in, for the program at `path`, which can be a single file.
+pub(super) fn folder_of(path: &Path) -> &Path {
+    if disk::is_folder(path) {
+        path
+    } else {
+        path.parent().unwrap_or(Path::new(""))
+    }
 }
 
 /// Runs the program at `path` with `arguments`, and ends with its exit code (PRG-05).
@@ -62,15 +89,17 @@ pub(crate) fn run(
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     let library = Library::new();
-    let Some(Executable { bytes, .. }) = executable(path, machine, &library, Wanted::Run, err)?
-    else {
+    let Some(prepared) = prepare(path, &library, Wanted::Run, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     let how = How {
         objects: Objects::Unchecked,
         replace: Replace::Yes,
     };
-    start(&bytes, machine, arguments, how, err)
+    launch::start(&bytes, machine, arguments, how, err)
 }
 
 /// Runs the tests of the program at `path`. The runtime library counts the objects, and a test
@@ -83,107 +112,17 @@ pub(crate) fn test(
     replace: Replace,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let Some(Executable { bytes, .. }) = executable(path, machine, library, Wanted::Test, err)?
-    else {
+    let Some(prepared) = prepare(path, library, Wanted::Test, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     let how = How {
         objects: Objects::Checked,
         replace,
     };
-    start(&bytes, machine, &[], how, err)
-}
-
-/// Whether the runtime library checks the objects: it fails if one is left alive, and stops when
-/// a count changes after its object was freed.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Objects {
-    Checked,
-    Unchecked,
-}
-
-/// How an executable runs.
-#[derive(Clone, Copy)]
-struct How {
-    objects: Objects,
-    replace: Replace,
-}
-
-/// Runs an executable. `asterion` becomes the program if nothing has to happen after it, so a
-/// signal reaches the program and no child outlives `asterion` (PRG-05). A machine that does not
-/// run programs from memory gets a temporary file instead, and so does a program for another
-/// machine, which runs through the program that `ASTERION_RUN_WITH` names, or by itself if the
-/// system knows how to run it.
-fn start(
-    bytes: &[u8],
-    machine: Machine,
-    arguments: &[String],
-    how: How,
-    err: &mut impl Write,
-) -> io::Result<ExitCode> {
-    let is_here = Machine::here() == Some(machine);
-    let in_memory = is_here.then(|| disk::executable_in_memory("asterion-native", bytes));
-    if let Some((_file, path)) = in_memory.flatten() {
-        let mut command = Command::new(path);
-        command.arg0("asterion-native");
-        prepare(&mut command, arguments, how);
-        if how.replace == Replace::Yes {
-            // This comes back only if the system refuses the file.
-            let _refused = command.exec();
-        } else if let Ok(status) = with_this(&mut command).status() {
-            return Ok(code_of(status));
-        }
-    }
-    let file = disk::temporary_executable("asterion-native", bytes)?;
-    let mut command = match disk::variable("ASTERION_RUN_WITH").filter(|_| !is_here) {
-        Some(program) => {
-            let mut command = Command::new(program);
-            command.arg(&file);
-            command
-        }
-        None => Command::new(&file),
-    };
-    prepare(&mut command, arguments, how);
-    if is_here {
-        with_this(&mut command);
-    }
-    let status = command.status();
-    disk::remove(&file)?;
-    let status = match status {
-        Err(error) if !is_here => {
-            let machine = machine.name();
-            writeln!(
-                err,
-                "error: this machine cannot run a program for {machine}: {error}\n  \
-                 `asterion build --target {machine}` writes it to a file for a machine that can"
-            )?;
-            return Ok(ExitCode::FAILURE);
-        }
-        status => status?,
-    };
-    Ok(code_of(status))
-}
-
-/// Lets a native program that `asterion` waits for end when `asterion` ends, also by a signal that
-/// nothing can catch (PRG-05). The start program asks the system for it.
-pub(crate) fn with_this(command: &mut Command) -> &mut Command {
-    command.env("ASTERION_PARENT", process::id().to_string())
-}
-
-/// Gives the program its arguments and what the runtime library reads from the environment.
-fn prepare(command: &mut Command, arguments: &[String], how: How) {
-    command.args(arguments);
-    if how.objects == Objects::Checked {
-        command.env("ASTERION_CHECK_OBJECTS", "2");
-        command.envs(text::color_variable().map(|name| (name, "1")));
-    }
-}
-
-/// The exit code of a program that ended. There is none if a signal ended it.
-fn code_of(status: ExitStatus) -> ExitCode {
-    let code = status.code().map(u8::try_from);
-    code.and_then(Result::ok)
-        .map_or(ExitCode::FAILURE, ExitCode::from)
+    launch::start(&bytes, machine, &[], how, err)
 }
 
 /// What an executable is wanted for.
@@ -194,20 +133,33 @@ enum Wanted {
     Test,
 }
 
-/// An executable, and the name of its file.
-struct Executable {
-    bytes: Vec<u8>,
-    name: String,
+/// A program that is ready to become an executable for any machine.
+pub(super) struct Prepared {
+    pub(super) compiled: Compiled,
+    program: Program,
+    /// The files that belong to the standard library.
+    standard: UnorderedSet<FileId>,
+    /// The name of the file of its executable.
+    pub(super) name: String,
+    /// The start program that it needs.
+    start: Start,
 }
 
-/// The executable of a program, or `None` after the problems were shown.
-fn executable(
+/// An executable.
+pub(super) struct Executable {
+    pub(super) bytes: Vec<u8>,
+    /// The start program that it begins with.
+    pub(super) start: Vec<u8>,
+}
+
+/// Compiles the program at `path` up to where the machine matters, or `None` after the problems
+/// were shown.
+fn prepare(
     path: &Path,
-    machine: Machine,
     library: &Library,
     wanted: Wanted,
     err: &mut impl Write,
-) -> io::Result<Option<Executable>> {
+) -> io::Result<Option<Prepared>> {
     let compiled = match wanted {
         Wanted::Build | Wanted::Run => {
             program::compile(path, Some(PackageTarget::Native), library, err)?
@@ -238,18 +190,62 @@ fn executable(
         }
         Wanted::Build | Wanted::Run => program.for_main(),
     };
-    let standard = standard_files(&program, library);
-    let Some(image) = image(&program, machine, &standard, err)? else {
-        return Ok(None);
-    };
-    let Some(start) = runtime(starts::needed(&program, library), machine, err)? else {
-        return Ok(None);
-    };
-    let bytes = asterion_codegen_native::executable(&start, &image, machine);
-    Ok(Some(Executable {
-        bytes,
+    Ok(Some(Prepared {
+        standard: standard_files(&program, library),
         name: name.unwrap_or_else(|| "main".to_owned()),
+        start: starts::needed(&program, library),
+        compiled,
+        program,
     }))
+}
+
+/// Compiles the program at `path` up to where the machine matters, or `None` after the problems
+/// were shown.
+pub(super) fn prepared(
+    path: &Path,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<Prepared>> {
+    prepare(path, library, Wanted::Build, err)
+}
+
+impl Prepared {
+    /// Whether the program can open connections with TLS, for which it needs root certificates.
+    pub(super) fn has_tls(&self) -> bool {
+        self.start.has_tls()
+    }
+
+    /// The machines whose start program is installed, or this one if none is, so that building for
+    /// it says what is missing.
+    pub(super) fn machines(&self) -> Vec<Machine> {
+        let is_installed = |machine: &Machine| {
+            let path = runtime_path(&self.start, *machine);
+            let start = path.and_then(|path| disk::read(&path));
+            start.is_ok_and(|start| Machine::of_executable(&start) == Some(*machine))
+        };
+        let machines: Vec<_> = Machine::ALL.into_iter().filter(is_installed).collect();
+        if machines.is_empty() {
+            vec![Machine::here().unwrap_or(Machine::X64)]
+        } else {
+            machines
+        }
+    }
+
+    /// The executable for a machine, or `None` after the problems were shown.
+    pub(super) fn executable(
+        &self,
+        machine: Machine,
+        err: &mut impl Write,
+    ) -> io::Result<Option<Executable>> {
+        let Some(image) = image(&self.program, machine, &self.standard, err)? else {
+            return Ok(None);
+        };
+        let Some(start) = runtime(&self.start, machine, err)? else {
+            return Ok(None);
+        };
+        let bytes = asterion_codegen_native::executable(&start, &image, machine);
+        Ok(Some(Executable { bytes, start }))
+    }
 }
 
 /// The files of the program that belong to the standard library.
@@ -402,7 +398,7 @@ fn slip() -> Option<Slip> {
 
 /// Where the start program for a machine is: the file that `ASTERION_RUNTIME` names, or the one
 /// next to `asterion` that the program needs.
-fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
+fn runtime_path(start: &Start, machine: Machine) -> io::Result<PathBuf> {
     match disk::variable("ASTERION_RUNTIME") {
         Some(path) => Ok(PathBuf::from(path)),
         None => disk::next_to_self(&start.file(machine)),
@@ -410,7 +406,7 @@ fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
 }
 
 /// The start program of the runtime library for a machine. `None` after the problem was shown.
-fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
+fn runtime(start: &Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
     let path = runtime_path(start, machine)?;
     match disk::read(&path) {
         Ok(bytes) if Machine::of_executable(&bytes) == Some(machine) => Ok(Some(bytes)),
@@ -423,23 +419,9 @@ fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<O
             )?;
             Ok(None)
         }
-        Err(error) if Machine::here() != Some(machine) => {
-            let name = machine.name();
-            writeln!(
-                err,
-                "error: the runtime library for {name} is not installed: cannot read {}: {error}\n  \
-                 `just runtime-for {name}` builds it",
-                path.display()
-            )?;
-            Ok(None)
-        }
         Err(error) => {
-            writeln!(
-                err,
-                "error: cannot read the runtime library of the native target at {}: {error}\n  \
-                 `just runtime` builds it",
-                path.display()
-            )?;
+            let reason = format!("{}: {error}", path.display());
+            writeln!(err, "error: {}", starts::missing(start, machine, &reason))?;
             Ok(None)
         }
     }

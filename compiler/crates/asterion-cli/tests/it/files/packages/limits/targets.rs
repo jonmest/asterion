@@ -183,7 +183,8 @@ fn asterion_dev_shows_only_a_package_for_the_browser() {
     let dev = dev::helpers::start(&folder.join("shop"), &[]);
     let expected = "`main` of this package is only for native programs, and a page needs `targets = \
                     [\"browser\"]`";
-    assert!(dev.printed().contains(expected), "{}", dev.printed());
+    let is_there = dev.prints(expected);
+    assert!(is_there, "{}", dev.printed());
 }
 
 // [PKG-03], [PKG-30]

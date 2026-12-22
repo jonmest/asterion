@@ -1,12 +1,13 @@
 # The standard library
 
-What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`).
+What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`). For the page library `ui` of the examples, see [its page](6-ui.md).
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
 
 ## The prelude: what needs no import
 What every module can use without importing it. It also has the effect `Console` and the functions `print` and `print_line` of `std/console`.
 
+- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
 - `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it. Traits: `Iter`.
 
 ```ml
@@ -15,7 +16,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, Arguments, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -109,12 +110,121 @@ pub trait CheckedAdd {
 ```
 
 ```ml
+/// The exit code with this number, which is from 0 to 255. Panics for another number.
+fn exit_code(code: i32) -> ExitCode
+
+/// The number of an exit code, from 0 to 255.
+fn exit_number(code: local ExitCode) -> i32
+
 /// Stops the program, because it has a bug. The message also says where the call is.
 fn panic(message: local String) -> Never
 
 /// Stops the program if `condition` is false. The message says where the call is and how it is
 /// written, and for a comparison of values with `Debug`, what the values are.
 fn assert(condition: Bool) -> Unit
+```
+
+## `std/args`
+Options, arguments, and commands of a program, read into a type of its own, and their help.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Reader[T]`, an opaque type. How a value is read. `value` makes one from a function that reads text.
+- `Described`, an opaque type. A field: its name on the command line, what is said about it, and what there is to give for it. The name is empty for what a variant holds without a name.
+- `Variant`, an opaque type. A variant, as `deriving (Arguments)` describes it: its name in the code and as a command.
+- `Part[T]`, an opaque type. A field that `deriving (Arguments)` reads.
+- `Given`, an opaque type. What was given: the texts for each name, the commands that are not read yet, and what the next value is read from.
+- `Program`, an opaque type. A program: its name, and what the types of its options do not say.
+
+```ml
+/// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields
+/// are the options, and for a sum type, whose variants are commands or the choices of an option. A
+/// type that is read from one text needs only one line: `value(parse)`.
+pub trait Arguments {
+  /// How a value is read, and what the help says about it.
+  fn reader() -> Reader[Self]
+}
+
+/// Why the arguments give no options.
+pub type Stop =
+  /// Somebody asked for help, which this is.
+  | Help(String)
+  /// Somebody asked for the version, which this is.
+  | Version(String)
+  /// The one thing that is wrong, and how to get help.
+  | Wrong(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Reads a value with a function that takes one text, such as `i32.parse`.
+fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
+
+/// The field `name` of a record, for `deriving (Arguments)`. `about` is the comment above it.
+fn part[T: Arguments](name: String, about: String) -> Part[T]
+
+/// The description of a field, for `deriving (Arguments)`.
+fn described[T](part: Part[T]) -> Described
+
+/// The value of a field, for `deriving (Arguments)`.
+fn take[T](part: Part[T], given: Given) -> T does Fail[String]
+
+/// The reader of a record that `make` makes, for `deriving (Arguments)`.
+fn record[T](
+  about: String,
+  parts: Array[Described],
+  make: kept fn(Given) -> T does Fail[String],
+) -> Reader[T]
+
+/// A variant with what it holds, for `deriving (Arguments)`.
+fn variant(name: String, about: String, parts: Array[Described]) -> Variant
+
+/// The reader of a sum type, for `deriving (Arguments)`. `make` gets the name of the variant.
+fn choice[T](
+  about: String,
+  variants: Array[Variant],
+  make: kept fn(String, Given) -> T does Fail[String],
+) -> Reader[T]
+
+/// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
+fn unknown(name: String) -> Never
+
+/// A program with the name that its help shows.
+fn program(name: String) -> Program
+
+/// Adds the option `--version`, which shows the name and this version.
+fn version(program: Program, version: String) -> Program
+
+/// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
+fn short(program: Program, field: String, letter: Char) -> Program
+
+/// The text that a field is read from if nothing is given, which the help shows.
+fn default(program: Program, field: String, text: String) -> Program
+
+/// The environment variable that a field is read from if the arguments do not have it.
+fn variable(program: Program, field: String, name: String) -> Program
+
+/// Lets the values of a field be given without its name, as the files of `cat a.txt b.txt`.
+fn positional(program: Program, field: String) -> Program
+
+/// Reads the arguments that the program was started with, and runs `body` with what they say. If
+/// they are wrong, it writes why to the standard error and gives the exit code 2, and for `--help`
+/// and `--version` it writes the text to the standard output and gives 0.
+fn run[T: Arguments, E](
+  program: Program,
+  body: fn(T) -> ExitCode does E,
+) -> ExitCode does Env, Console, StandardError, E
+
+/// Reads arguments as `run` does, without any effect and without environment variables.
+fn parse[T: Arguments](program: Program, arguments: Array[String]) -> Result[T, Stop]
+
+/// Reads arguments as `parse` does, with these names and values of environment variables.
+fn parse_with[T: Arguments](
+  program: Program,
+  arguments: Array[String],
+  variables: Array[(String, String)],
+) -> Result[T, Stop]
 ```
 
 ## `std/array`
@@ -469,7 +579,7 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 - `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`.
 
 ```ml
@@ -582,6 +692,15 @@ pub effect Console {
   /// The rest of the standard input.
   fn read_all() -> String
 }
+
+/// The standard error, where a program writes what is about its work and not its result, such as a
+/// log.
+pub effect StandardError {
+  /// Writes text and a line end after it, in one piece, so that lines of several tasks do not mix.
+  fn print_line(text: String) -> Unit
+  /// Whether the standard error is a terminal, so that a person reads the lines as they come.
+  fn is_terminal() -> Bool
+}
 ```
 
 ```ml
@@ -595,18 +714,257 @@ fn print[T: Display](value: local T) -> Unit does Console
 fn print_line[T: Display](value: local T) -> Unit does Console
 ```
 
-## `std/digest`
-Digests of bytes with SHA-256, and signatures of bytes with a shared secret.
+## `std/crypto`
+Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program, for formats that others have set.
 
 Works only in native programs (`[PKG-03]`).
 
+- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`.
+- `SigningKey`, an opaque type. The secret half of a pair of keys for signatures (Ed25519). Traits: `Debug`.
+- `VerifyingKey`, an opaque type. The half that everyone can have, to check signatures with. Traits: `Eq`, `Debug`.
+
 ```ml
+/// A new random key.
+fn new_key() -> Key does Random
+
+/// The key as text, to keep in a file or a variable of the environment.
+fn key_to_text(key: local Key) -> String
+
+/// The key that `key_to_text` made a text of.
+fn key_from_text(text: local String) -> Option[Key]
+
+/// The 32 bytes of the key.
+fn key_to_bytes(key: local Key) -> Array[u8]
+
+/// A key from its 32 bytes, or `None` if it has another length.
+fn key_from_bytes(bytes: local Array[u8]) -> Option[Key]
+
+/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
+/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
+fn derive(key: local Key, purpose: local String) -> Key
+
+/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
+/// the key. The same bytes look different each time. `bound` is not hidden and not in the result,
+/// but `open` needs the same: with the number of a customer there, nobody can put the sealed text of
+/// one customer in the place of another one. A key is good for four thousand million calls. A handler
+/// of `Random` that gives the same bytes twice shows what was sealed, so use one only with keys for
+/// tests.
+fn seal(
+  key: local Key,
+  bytes: local Array[u8],
+  bound: local String = "",
+) -> Array[u8] does Random
+
+/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
+/// changed.
+fn open(
+  key: local Key,
+  sealed: local Array[u8],
+  bound: local String = "",
+) -> Option[Array[u8]]
+
+/// A new random key for signatures.
+fn new_signing_key() -> SigningKey does Random
+
+/// The key as text, to keep in a file or a variable of the environment.
+fn signing_key_to_text(key: local SigningKey) -> String
+
+/// The key that `signing_key_to_text` made a text of.
+fn signing_key_from_text(text: local String) -> Option[SigningKey]
+
+/// The other half, to give to those who check the signatures.
+fn verifying_key(key: local SigningKey) -> VerifyingKey
+
+/// The key as text, to send to others.
+fn verifying_key_to_text(key: local VerifyingKey) -> String
+
+/// The key that `verifying_key_to_text` made a text of.
+fn verifying_key_from_text(text: local String) -> Option[VerifyingKey]
+
+/// The 64 bytes of a signature, which show that who has the key has seen `bytes`.
+fn sign(key: local SigningKey, bytes: local Array[u8]) -> Array[u8]
+
+/// Whether `signature` was made of `bytes` with the other half of `key`.
+fn verify(key: local VerifyingKey, bytes: local Array[u8], signature: local Array[u8]) -> Bool
+
 /// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
 /// `std/crypto/password` is for.
 fn sha256(bytes: local Array[u8]) -> Array[u8]
 
-/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`. Only who knows the key
-/// can make them, as for the signature of a webhook. Compare them with `is_same`.
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
+/// webhook. Compare them with `is_same`.
+fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret.
+fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
+
+/// Bytes as hexadecimal digits in small letters, two for each.
+fn hex(bytes: local Array[u8]) -> String
+
+/// The bytes that the hexadecimal digits of `written` stand for, in small or capital letters, or
+/// `None` if it is not that.
+fn from_hex(written: local String) -> Option[Array[u8]]
+
+/// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
+/// missing.
+fn base64(bytes: local Array[u8]) -> String
+
+/// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
+fn base64_url(bytes: local Array[u8]) -> String
+
+/// The bytes that `written` in base64 stands for, or `None` if it is not that. The `=` at the end can
+/// be missing.
+fn from_base64(written: local String) -> Option[Array[u8]]
+
+/// The bytes that text of `base64_url` stands for, or `None` if it is not that.
+fn from_base64_url(written: local String) -> Option[Array[u8]]
+```
+
+## `std/crypto/aead`
+Hiding bytes and protecting them from changes (AEAD), where the program chooses the algorithm and the nonce, for formats that others have set. `std/crypto` has `seal` and `open`, which choose.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`.
+
+```ml
+/// An algorithm. Each has a nonce of 12 bytes, and adds 16 bytes to what it hides.
+pub type Algorithm =
+  /// AES in the mode GCM with a key of 16 bytes.
+  | Aes128Gcm
+  /// AES in the mode GCM with a key of 32 bytes.
+  | Aes256Gcm
+  /// ChaCha20 with Poly1305 (RFC 8439), with a key of 32 bytes.
+  | ChaCha20Poly1305
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// How many bytes its key has.
+fn key_length(algorithm: Algorithm) -> usize
+
+/// A new random key.
+fn new_key(algorithm: Algorithm) -> Key does Random
+
+/// A key from its bytes, or `None` if the algorithm has keys of another length.
+fn key(algorithm: Algorithm, bytes: local Array[u8]) -> Option[Key]
+
+/// The bytes of the key.
+fn key_to_bytes(key: local Key) -> Array[u8]
+
+/// `bytes` hidden, with the 16 bytes at the end that protect them and `bound`, which is not hidden
+/// and can be empty. `None` if `nonce`
+/// does not have 12 bytes. Never use a nonce twice with one key: who sees two such results can find
+/// out what was hidden and change it unseen. Count the nonces, or make them with `Random.bytes(12)`
+/// and use one key for at most four thousand million calls. The nonce is no secret, so it is sent
+/// along.
+fn seal(
+  key: local Key,
+  nonce: local Array[u8],
+  bytes: local Array[u8],
+  bound: local Array[u8],
+) -> Option[Array[u8]]
+
+/// The bytes that `seal` hid, or `None` if the key, the nonce, or `bound` is another one, or if
+/// anything was changed.
+fn open(
+  key: local Key,
+  nonce: local Array[u8],
+  sealed: local Array[u8],
+  bound: local Array[u8],
+) -> Option[Array[u8]]
+```
+
+## `std/crypto/agreement`
+Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF), with the keys of `std/crypto/keys`.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// The secret that both sides get, each from its own private key and the public key of the other
+/// one: 32 bytes for `X25519` and `P256`, 48 for `P384`. `None` if the keys are not of the same one
+/// of these kinds, or if `public` is not a point of the curve. The bytes are not random enough to
+/// be a key, so they go through `hkdf` first.
+fn shared_secret(private: local PrivateKey, public: local PublicKey) -> Option[Array[u8]]
+
+/// `length` bytes made of a secret with HKDF (RFC 5869): others for another `info`, which says what
+/// they are for, and for another `salt`, which can be empty. `None` for no bytes, for more than 255 times those of the digest, and for `Sha1`.
+/// It is fast, so the secret cannot be a password, which `std/crypto/password` has `key` for.
+fn hkdf(
+  hash: Hash,
+  secret: local Array[u8],
+  salt: local Array[u8],
+  info: local Array[u8],
+  length: usize,
+) -> Option[Array[u8]]
+
+/// A key of `length` bytes for both sides: `shared_secret` and `hkdf` with SHA-256 in one step. The
+/// same pairs give the same key again for the same `info`, so it names the use and the direction, and
+/// has both public keys in an order that both sides know: several public keys can give one secret.
+fn agreed_key(
+  private: local PrivateKey,
+  public: local PublicKey,
+  info: local Array[u8],
+  length: usize = 32,
+) -> Option[Array[u8]]
+```
+
+## `std/crypto/digest`
+Digests of bytes with an algorithm that the program chooses, and the same with a secret key (HMAC), at once or in parts.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Unfinished`, an opaque type. A digest whose bytes come in parts, such as those of a large file.
+
+```ml
+/// An algorithm for digests.
+pub type Hash =
+  /// 32 bytes. The usual one.
+  | Sha256
+  /// 48 bytes.
+  | Sha384
+  /// 64 bytes.
+  | Sha512
+  /// 20 bytes, for old formats that ask for it. People have made two files with the same SHA-1, so
+  /// it does not show that a file is the right one.
+  | Sha1
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Its name, such as `sha256`.
+fn name(hash: Hash) -> String
+
+/// How many bytes its digests have.
+fn length(hash: Hash) -> usize
+
+/// The digest of `bytes`. It is fast, so it is not for passwords, which `std/crypto/password` is for.
+fn of(hash: Hash, bytes: local Array[u8]) -> Array[u8]
+
+/// The HMAC of `bytes` with the secret `key`, which can have any length. Only who knows the key can
+/// make it. Compare it with `is_same`.
+fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// A digest without bytes, for `add` and then `finish`.
+fn start(hash: Hash) -> Unfinished
+
+/// The same for the HMAC with the secret `key`.
+fn start_hmac(hash: Hash, key: local Array[u8]) -> Unfinished
+
+/// The digest with more bytes. `digest` stays as it is, so one start can have several ends.
+fn add(digest: local Unfinished, bytes: local Array[u8]) -> Unfinished
+
+/// The digest of all the bytes, the same as if they had come at once.
+fn finish(digest: local Unfinished) -> Array[u8]
+
+/// The 32 bytes that SHA-256 makes of `bytes`.
+fn sha256(bytes: local Array[u8]) -> Array[u8]
+
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
+/// webhook. Compare them with `is_same`.
 fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
 
 /// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing
@@ -617,27 +975,378 @@ fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
 fn hex(bytes: local Array[u8]) -> String
 ```
 
-## `std/password`
+## `std/crypto/encoding`
+Bytes as text, in hexadecimal digits and in base64, and comparing them. This part of `std/crypto` works in a page as well.
+
+```ml
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret.
+fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
+
+/// Bytes as hexadecimal digits in small letters, two for each.
+fn hex(bytes: local Array[u8]) -> String
+
+/// The bytes that the hexadecimal digits of `text` stand for, in small or capital letters, or
+/// `None` if it is not that.
+fn from_hex(text: local String) -> Option[Array[u8]]
+
+/// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
+/// missing.
+fn base64(bytes: local Array[u8]) -> String
+
+/// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
+fn base64_url(bytes: local Array[u8]) -> String
+
+/// The bytes that `text` in base64 stands for, or `None` if it is not that. The `=` at the end can
+/// be missing.
+fn from_base64(text: local String) -> Option[Array[u8]]
+
+/// The bytes that text of `base64_url` stands for, or `None` if it is not that.
+fn from_base64_url(text: local String) -> Option[Array[u8]]
+```
+
+## `std/crypto/keys`
+Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making them, and reading and writing them as PEM, as DER, or as plain bytes.
+
+Works only in native programs (`[PKG-03]`).
+
+- `PrivateKey`, an opaque type. The secret half of a pair of keys. Traits: `Debug`.
+- `PublicKey`, an opaque type. The half that everyone can have. Traits: `Eq`, `Debug`.
+
+```ml
+/// What a pair of keys is for.
+pub type Kind =
+  /// Signatures. The usual one, small and fast.
+  | Ed25519
+  /// Agreeing on a secret. The usual one for that.
+  | X25519
+  /// Signatures (ECDSA) and agreeing on a secret (ECDH) on the curve P-256 of NIST.
+  | P256
+  /// The same on the larger curve P-384.
+  | P384
+  /// Signatures with RSA. Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can
+  /// check.
+  | Rsa
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The kind of a private key.
+fn private_kind(key: local PrivateKey) -> Kind
+
+/// The kind of a public key.
+fn public_kind(key: local PublicKey) -> Kind
+
+/// The other half of a pair.
+fn public_key(key: local PrivateKey) -> PublicKey
+
+/// A new random pair of keys for signatures.
+fn new_ed25519() -> PrivateKey does Random
+
+/// A new random pair of keys for agreeing on a secret.
+fn new_x25519() -> PrivateKey does Random
+
+/// A new random pair of keys on the curve P-256.
+fn new_p256() -> PrivateKey does Random
+
+/// A new random pair of keys on the curve P-384.
+fn new_p384() -> PrivateKey does Random
+
+/// A private key from its plain bytes: 32 for `Ed25519`, `X25519`, and `P256`, 48 for `P384`, and
+/// the DER of PKCS#1 for `Rsa`. `None` if they are not a key of this kind.
+fn private_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PrivateKey]
+
+/// The plain bytes of a private key, as `private_from_bytes` reads them.
+fn private_to_bytes(key: local PrivateKey) -> Array[u8]
+
+/// A public key from its plain bytes: 32 for `Ed25519` and `X25519`, the point with the byte 4 in
+/// front for `P256` (65 bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if
+/// they do not have this form.
+fn public_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PublicKey]
+
+/// The plain bytes of a public key, as `public_from_bytes` reads them.
+fn public_to_bytes(key: local PublicKey) -> Array[u8]
+
+/// An RSA key from its two numbers, the first byte first, as a JSON Web Key has them.
+fn rsa_public_key(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey]
+
+/// A private key from PEM: `PRIVATE KEY`, `EC PRIVATE KEY`, or `RSA PRIVATE KEY`. `None` if there is
+/// none, or if it is encrypted. `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072`
+/// prints a new RSA key, which this module cannot make.
+fn private_from_pem(text: local String) -> Option[PrivateKey]
+
+/// A private key as PEM, with `PRIVATE KEY` (PKCS#8).
+fn private_to_pem(key: local PrivateKey) -> String
+
+/// A public key from PEM: `PUBLIC KEY` or `RSA PUBLIC KEY`.
+fn public_from_pem(text: local String) -> Option[PublicKey]
+
+/// A public key as PEM, with `PUBLIC KEY`.
+fn public_to_pem(key: local PublicKey) -> String
+
+/// A public key as DER (SubjectPublicKeyInfo).
+fn public_to_der(key: local PublicKey) -> Array[u8]
+
+/// A public key from DER: SubjectPublicKeyInfo, or PKCS#1 for RSA.
+fn public_from_der(bytes: local Array[u8]) -> Option[PublicKey]
+
+/// A private key as DER (PKCS#8).
+fn private_to_der(key: local PrivateKey) -> Array[u8]
+
+/// A private key from DER: PKCS#8, PKCS#1 for RSA, or the form of SEC 1 for `P256` and `P384`.
+fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey]
+```
+
+## `std/crypto/password`
 What a service keeps of a password.
 
 Works only in native programs (`[PKG-03]`).
 
 ```ml
+/// A function that makes a key of a password slowly, and how much work that is. The more work, the
+/// fewer passwords can someone try who has stolen the hashes.
+pub type Method =
+  /// Argon2id (RFC 9106), which also needs much memory for each try: `memory` in KiB, at least 8 for
+  /// each lane, `passes` over it, and `lanes` that could be worked on at once.
+  | Argon2id { memory: u32, passes: u32, lanes: u32 }
+  /// PBKDF2 with HMAC, for systems that ask for it. OWASP says at least 600000 rounds with SHA-256
+  /// and 220000 with SHA-512.
+  | Pbkdf2 { hash: Hash, rounds: u32 }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The method that `hash` uses: Argon2id with 19 MiB and 2 passes, as OWASP says. A later version
+/// of the library can have a stronger one.
+fn usual() -> Method
+
 /// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
-/// gives another text each time. It takes about a tenth of a second on purpose, and other tasks run
-/// meanwhile.
+/// gives another text each time. It takes some hundredths of a second on purpose, and other tasks
+/// run meanwhile. An `é` can be one character or two, so the same password from another keyboard can
+/// be another text; the library takes it as it is.
 fn hash(password: local String) -> String does Random, Async
 
-/// Whether `hash` was made of `password`. It is `false` for a text that `hash` did not make. It takes
-/// about a tenth of a second on purpose, also for a text that it cannot read, and other tasks run
-/// meanwhile.
-fn matches(password: local String, hash: local String) -> Bool does Async
+/// The same with a method that the program chooses, or `None` if its numbers are too small or too
+/// large.
+fn hash_with(password: local String, method: Method) -> Option[String] does Random, Async
+
+/// `length` bytes made of a password, to use as a key. The same password and `salt` give the same
+/// key, so the salt is kept, and is 16 random bytes for each password. `None` if the numbers of the
+/// method are too small or too large, for a salt below 8 bytes or a key below 4 bytes with
+/// Argon2id, and for no bytes or more than 1024. Other tasks run meanwhile.
+fn key(
+  password: local String,
+  salt: local Array[u8],
+  method: Method,
+  length: usize,
+) -> Option[Array[u8]] does Async
+
+/// Whether `stored` was made of `password`. It is an `Option` because the store has nothing for an
+/// unknown name: `None` is `false`, and takes as long as a text of `hash`, so that nobody can find out
+/// from the time which names exist. So does a text that cannot be read. A text with another method
+/// takes its own time, which gives its name away until `needs_new` replaced it. It reads what `hash`
+/// made in every version, and the texts of other systems for Argon2id and PBKDF2 in the usual form,
+/// `$argon2id$...` and `$pbkdf2-sha256$...`. Other tasks run meanwhile.
+fn matches(password: local String, stored: local Option[String]) -> Bool does Async
+
+/// Whether `hash` should be made again, because it has less work than the usual method or another
+/// function, or cannot be read. A service asks this after `matches`, when it has the password, and
+/// then keeps a new hash.
+fn needs_new(hash: local String) -> Bool
+
+/// The same for a method that the program chooses. The work of Argon2id is its memory times its
+/// passes, and less than 7 MiB of memory is too little unless the method has less itself.
+fn needs_new_with(hash: local String, method: Method) -> Bool
+```
+
+## `std/crypto/signature`
+Signatures with an algorithm that the program chooses, with the keys of `std/crypto/keys`, for formats that others have set. `std/crypto` has `sign` and `verify`, which choose Ed25519.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// How a signature is made, and how it is written.
+pub type Scheme =
+  /// Ed25519, for a key of that kind.
+  | EdDsa
+  /// ECDSA, for a key of the kind `P256` with SHA-256, or `P384` with SHA-384.
+  | EcDsa(Form)
+  /// RSA with the padding of PKCS#1 version 1.5, which most old formats have.
+  | RsaPkcs1(Hash)
+  /// RSA with the padding PSS, whose salt is as long as the digest.
+  | RsaPss(Hash)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How the two numbers of a signature of ECDSA are written.
+pub type Form =
+  /// One after the other, each with all of its bytes, as in tokens and in WebCrypto.
+  | Fixed
+  /// As DER, as in certificates and in OpenSSL.
+  | Der
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The signature of `bytes`, or `None` if the scheme is not one for this kind of key, or has SHA-1.
+/// ECDSA and PSS take random bytes from the system itself, also under another handler of `Random`,
+/// because a bad one would give the key away.
+fn sign(
+  key: local PrivateKey,
+  scheme: Scheme,
+  bytes: local Array[u8],
+) -> Option[Array[u8]] does Random
+
+/// Whether `signature` was made of `bytes` with the other half of `key` and this scheme.
+fn verify(
+  key: local PublicKey,
+  scheme: Scheme,
+  bytes: local Array[u8],
+  signature: local Array[u8],
+) -> Bool
+```
+
+## `std/crypto/token`
+Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when, which only the holder of a key can make.
+
+Works only in native programs (`[PKG-03]`).
+
+- `SigningKey`, an opaque type. A key that makes tokens. It has one algorithm, and the token has no say in it. Traits: `Debug`.
+- `CheckingKey`, an opaque type. A key that checks tokens. It takes only tokens that say its own algorithm. Traits: `Debug`.
+
+```ml
+/// What a token says.
+pub type Claims = {
+  /// Who it is about (`sub`).
+  subject: Option[String],
+  /// Who made it (`iss`).
+  issuer: Option[String],
+  /// Who it is for (`aud`).
+  audience: Array[String],
+  /// When it ends (`exp`), in whole seconds.
+  expires: Option[Time],
+  /// When it begins (`nbf`).
+  not_before: Option[Time],
+  /// When it was made (`iat`).
+  issued: Option[Time],
+  /// Its own name (`jti`).
+  id: Option[String],
+  /// Everything else, in its order. A number is an `f64`, so a token with one from 2^53 on, which
+  /// could stand for another one, is `Unreadable`: long numbers are text. `sign` leaves out what has
+  /// a field of its own above, and a name that was there before.
+  more: Array[(String, Json)],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a token was refused. Only a token whose signature is right gives another one than
+/// `NotGenuine`.
+pub type TokenError =
+  /// None of the keys made it, it was changed, or it is not a token.
+  | NotGenuine
+  /// It ended at this time.
+  | Expired(Time)
+  /// It begins at this time.
+  | NotYetValid(Time)
+  /// It has no end, which the rules ask for.
+  | NoEnd
+  /// It is for someone else.
+  | WrongAudience
+  /// The key belongs to another issuer than the token names.
+  | WrongIssuer
+  /// It is for another use than the rules say, such as `refresh+jwt`.
+  | WrongKind
+  /// It is genuine, but a claim does not have the form that RFC 7519 says.
+  | Unreadable
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// What `check` asks of a token, besides its signature and its issuer, which the key has.
+pub type Rules = {
+  /// Who it must be for. `None` takes any audience, also tokens for other services.
+  audience: Option[String],
+  /// What it must be for (`typ`), in small or capital letters. `JWT` is also right for a token that
+  /// does not say it.
+  kind: String,
+  /// Whether its end and its beginning are compared with the clock.
+  times: Bool,
+  /// Whether it must have an end.
+  needs_end: Bool,
+  /// How much the clock of the issuer may differ. If fresh tokens are refused, this is what to
+  /// change, as to `Duration.seconds(60)`, and not `times`.
+  leeway: Duration,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// A key from a secret that both sides have, for the algorithms HS256, HS384, and HS512. `None` if
+/// the secret is shorter than the digest, because who has one token can then try secrets until one
+/// fits. `allow_short` takes it anyway, for a system that has such a secret.
+fn shared_key(
+  secret: local Array[u8],
+  hash: Hash = Sha256,
+  allow_short: Bool = false,
+) -> Option[SigningKey]
+
+/// A key from the private half of a pair: EdDSA for `Ed25519`, ES256 for `P256`, ES384 for `P384`,
+/// and RS256 for `Rsa`, or the other one that `rsa` says. `None` for `X25519`, and for SHA-1.
+fn signing_key(key: PrivateKey, rsa: Option[Scheme] = None) -> Option[SigningKey]
+
+/// A key to check the tokens of `issuer` with, from the public half of a pair, with the algorithms
+/// of `signing_key`. It takes only tokens that name this issuer (`iss`), so that no issuer can speak
+/// for another one when a program has the keys of several.
+fn checking_key(
+  key: PublicKey,
+  issuer: String,
+  rsa: Option[Scheme] = None,
+) -> Option[CheckingKey]
+
+/// The key that checks what `key` signs in the name of `issuer`. For a shared secret it is the same secret, which can sign
+/// as well, so only those get it who may.
+fn checking(key: SigningKey, issuer: String) -> CheckingKey
+
+/// The key for the tokens of any issuer, also for those that name none.
+fn of_any_issuer(key: CheckingKey) -> CheckingKey
+
+/// The key with a name, which its tokens then have (`kid`), so that others know which of several
+/// keys to check with.
+fn named(key: SigningKey, id: String) -> SigningKey
+
+/// The same for a key that checks. It takes no token that has another name.
+fn checking_named(key: CheckingKey, id: String) -> CheckingKey
+
+/// Claims about `subject` that end at `expires`, to change with `with`. Whoever has the token can
+/// use it until then, and can read all of it, so it ends soon and holds no secret.
+fn claims(subject: String, expires: Time) -> Claims
+
+/// A token that says `claims`, signed with `key`. Its `kind` (`typ`) is for programs that make
+/// tokens for several uses, such as `refresh+jwt`: `check` takes only the kind that it was asked for.
+fn sign(claims: Claims, key: local SigningKey, kind: String = "JWT") -> String does Random
+
+/// The rules that ask for everything: this audience, the kind `JWT`, and an end that is not over. To
+/// ask for something else, change them with `with`.
+fn rules(audience: String) -> Rules
+
+/// What a token says, after its signature was checked with one of `keys`, and then the issuer of that
+/// key and the rules. The key says which algorithm it is, never the token.
+fn check(
+  token: local String,
+  keys: local Array[CheckingKey],
+  rules: local Rules,
+) -> Claims does Clock, Fail[TokenError]
+
+/// What a token says, without any check: anyone can have written it. It is for finding out which
+/// key to check with, or for looking at a token. `None` if it is not a token.
+fn read_without_checking(token: local String) -> Option[(Json, Claims)]
 ```
 
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -664,6 +1373,14 @@ fn decimal_places(value: local Decimal) -> usize
 
 /// The number with exactly `places` digits after the `.`, such as `1.50`.
 fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalError]
+
+/// The nearest number with at most `places` digits after the `.`. In the middle between two, it is
+/// the one that is further from 0: `2.345` with two places is `2.35`.
+fn rounded(value: local Decimal, places: usize) -> Decimal
+
+/// `value / divisor`, rounded to `places` digits after the `.` as `rounded` does. `None` if
+/// `divisor` is 0.
+fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
 ```
 
 ## `std/dynamo`
@@ -1233,7 +1950,7 @@ fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 ```
 
 ## `std/files`
-Files and folders.
+Files and folders, and the files of a page.
 
 Works only in native programs (`[PKG-03]`).
 
@@ -1254,7 +1971,13 @@ pub type Mode =
 // Traits: Eq, Debug
 
 /// What is known about a file or folder.
-pub type Info = { size: u64, changed: Time, is_folder: Bool }
+pub type Info = {
+  size: u64,
+  changed: Time,
+  is_folder: Bool,
+  is_file: Bool,
+  is_link: Bool,
+}
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -1308,6 +2031,40 @@ pub effect Files {
   /// Deletes a file, or a folder that is empty.
   fn remove(path: String) -> Unit does Fail[FileError]
 }
+
+/// What is directly in a folder.
+pub type Entry = { path: String, kind: Kind }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What an `Entry` is.
+pub type Kind =
+  /// A file with content.
+  | PlainFile
+  | Folder
+  /// A link to something else, whatever that is.
+  | Link
+  /// Something that is neither, such as a socket or a device.
+  | Special
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What programs that look after files and folders need besides `Files`. It is an effect of its own,
+/// so that a handler of `Files` in a test needs no clauses for it.
+pub effect FileSystem {
+  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
+  /// the folder before its name.
+  fn entries(path: String) -> Array[Entry] does Fail[FileError]
+  /// Who may do what with a file or folder, as Unix has it: `0o600` if only its user reads and
+  /// writes it.
+  fn permissions(path: String) -> u32 does Fail[FileError]
+  /// Changes who may do what with a file or folder: `0o644` lets everybody read a file, and `0o755`
+  /// lets everybody run a program or open a folder. Fails for more than `0o777`.
+  fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+  /// Makes an empty folder that only the user can open, in the folder of the system for temporary
+  /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
+  fn create_temporary_folder() -> String does Fail[FileError]
+}
 ```
 
 ```ml
@@ -1344,6 +2101,50 @@ fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileErro
 /// Two tasks should not save to the same path at the same time, because both write the same new
 /// file.
 fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
+
+/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
+fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
+
+/// Copies the content of the file at `from` to `to`, and replaces a file there. As with
+/// `save_bytes`, a crash or a failure leaves the whole old file or the whole new one, and copying a
+/// file to itself changes nothing. The copy is a new file, which only its user can read.
+fn copy(from: String, to: String) -> Unit does Files, Fail[FileError]
+
+/// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
+/// Links are in it and are not followed, so a circle of links is no problem.
+fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError]
+
+/// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+/// stays. Does nothing if there is nothing at `path`.
+fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError]
+
+/// Runs `body` with the path of a new empty folder that only the user can open, and removes the
+/// folder with everything in it however `body` ends.
+fn with_temporary_folder[T, E](
+  body: fn(String) -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, Fail[FileError], E
+
+/// Runs `body` with the path of a new empty file that only the user can open, and removes the file
+/// however `body` ends.
+fn with_temporary_file[T, E](
+  body: fn(String) -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, Fail[FileError], E
+
+/// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
+/// `index.html`. Names with another extension get `application/octet-stream`.
+fn media_type(name: String) -> String
+
+/// The path inside a folder that `path` names, without its first `/`, with each segment's `%`
+/// codes read, or `None` if it is outside the folder, has an empty segment, or has one that starts
+/// with a dot. `/` is `index.html`.
+fn file_path(path: String) -> Option[String]
+
+/// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
+/// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
+/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304.
+/// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
+/// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
+fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
 ```
 
 ## `std/foreign`
@@ -1671,6 +2472,9 @@ fn header[T: HasHeaders](message: T, name: local String) -> Option[String]
 
 /// The values of all headers of `message` with `name`, without regard to case, in order.
 fn header_values[T: HasHeaders](message: T, name: local String) -> Array[String]
+
+/// The value of the cookie `name` that a browser sent with `message`, in its header `cookie`.
+fn cookie[T: HasHeaders](message: T, name: local String) -> Option[String]
 
 /// The body of `response` as UTF-8 text. Fails with `NotText` if it is not UTF-8.
 fn text(response: local Response) -> String does Fail[HttpError]
@@ -2299,6 +3103,226 @@ fn checked[A, T, X: Display](
 fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
 ```
 
+## `std/kafka`
+Kafka as an effect: messages that are kept before the program goes on, and groups of programs that share out messages, each of which is done only when the function for it returned.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Member`, an opaque type. A member of a group. `Messages.leave` ends the membership.
+- `Client`, an opaque type. Connections to servers. `Kafka.close` ends their use.
+
+```ml
+/// A name and a value that go with a message, next to its key and its value.
+pub type Header = { name: String, value: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A message to send. Messages of a topic with the same key go to the same partition, so they
+/// stay in order. A topic that keeps only the last message of each key forgets a key whose
+/// `value` is `None`.
+pub type Message = {
+  topic: String,
+  key: Option[Array[u8]],
+  value: Option[Array[u8]],
+  headers: Array[Header],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where Kafka keeps a message: its topic, one of the partitions of the topic, and the number of
+/// the message in the partition.
+pub type Place = { topic: String, partition: i32, offset: i64 }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// A message that came.
+pub type Received = {
+  place: Place,
+  /// When it was sent, or kept, as the topic is set.
+  time: Time,
+  key: Option[Array[u8]],
+  value: Option[Array[u8]],
+  headers: Array[Header],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why Kafka did not do what was asked.
+pub type KafkaError =
+  /// No server could be reached, or it refused the login, with the reason.
+  | NotConnected(String)
+  /// A time limit ran out. The text says whether a message may have been kept.
+  | TimedOut(String)
+  /// There is no topic with this name.
+  | NoTopic(String)
+  /// The server refused for another reason, with the name that Kafka gives it, such as
+  /// `TOPIC_AUTHORIZATION_FAILED`. The name is empty if the client refused already.
+  | Rejected { code: String, message: String }
+  /// The value of a message is not what the program reads it as.
+  | Unreadable { place: Place, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Which messages a group that is new begins with.
+pub type Start =
+  /// With the first ones that are still kept.
+  | Oldest
+  /// With those that are sent after its first member came.
+  | Newest
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Programs that share out the messages of topics: each partition belongs to one member.
+pub type Group = {
+  /// The name, which every member has.
+  name: String,
+  topics: Array[String],
+  start: Start,
+  /// How many messages this member handles at the same time, each of another partition.
+  at_once: usize,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Topics of messages. Its operations wait, so other tasks can run meanwhile. Programs use the
+/// functions of this module, which perform them.
+pub effect Messages {
+  /// Sends messages in their order, and waits until every one is kept. If it fails, some of them
+  /// may be kept.
+  fn send(messages: Array[Message]) -> Array[Place] does Fail[KafkaError]
+  /// Becomes a member of a group.
+  fn join(group: Group) -> Member does Fail[KafkaError]
+  /// Waits for a message of a partition of which no message is being handled. `None` says that no
+  /// more will come, which Kafka never says, but a handler for tests does.
+  fn next(member: Member) -> Option[Received] does Fail[KafkaError]
+  /// Says that a message is done. It does not wait.
+  fn done(member: Member, place: Place) -> Unit
+  /// Ends the membership, and waits until Kafka knows which messages are done.
+  fn leave(member: Member) -> Unit
+}
+
+/// How a program says who it is.
+pub type Login =
+  /// It does not.
+  | Nobody
+  /// SASL `PLAIN`, which gives the server the password.
+  | Plain { user: String, password: String }
+  /// SASL `SCRAM-SHA-256`.
+  | Scram256 { user: String, password: String }
+  /// SASL `SCRAM-SHA-512`.
+  | Scram512 { user: String, password: String }
+
+/// How to reach Kafka, and how long to try.
+pub type Options = {
+  /// Some of the servers, such as `one.example.com:9093,two.example.com:9093`; they name the
+  /// others. Connections are encrypted and the certificates of the servers checked, unless
+  /// `plaintext://` stands in front.
+  servers: String,
+  login: Login,
+  /// How long connecting can take, and how long a message can take until it is kept.
+  limit: Duration,
+}
+
+/// The client of Kafka, which only the native target has. `connect` performs its operations.
+pub effect Kafka {
+  /// Connects to a server, so that wrong ones or a wrong password are a failure at once.
+  fn open(options: Options) -> Client does Fail[KafkaError]
+  /// Like `Messages.send`.
+  fn send(client: local Client, messages: Array[Message]) -> Array[Place] does Fail[KafkaError]
+  /// Like `Messages.join`.
+  fn join(client: local Client, group: Group) -> Member does Fail[KafkaError]
+  /// Like `Messages.next`.
+  fn next(member: Member) -> Option[Received] does Fail[KafkaError]
+  /// Like `Messages.done`.
+  fn done(member: Member, place: Place) -> Unit
+  /// Like `Messages.leave`.
+  fn leave(member: Member) -> Unit
+  /// Closes the connections.
+  fn close(client: Client) -> Unit
+}
+```
+
+```ml
+/// Makes a message with bytes.
+fn bytes(topic: String, value: Array[u8]) -> Message
+
+/// Makes a message with a text.
+fn text(topic: String, value: local String) -> Message
+
+/// Makes a message with a value as JSON.
+fn json[T: Encode](topic: String, value: T) -> Message
+
+/// The message with a key.
+fn with_key(message: Message, key: local String) -> Message
+
+/// The message with one more header.
+fn with_header(message: Message, name: String, value: local String) -> Message
+
+/// A message for another topic with the key, the value, and the headers of one that came, such as
+/// for the messages that a program could not handle.
+fn forward(received: Received, topic: String) -> Message
+
+/// Reads the value of a message from JSON. Fails with `Unreadable` if it is something else.
+fn decode[T: Decode](received: local Received) -> T does Fail[KafkaError]
+
+/// Reads the value of a message as a text. Fails with `Unreadable` if it is none.
+fn decode_text(received: local Received) -> String does Fail[KafkaError]
+
+/// The key of a message, if it has one that is a text.
+fn key_text(received: local Received) -> Option[String]
+
+/// The last header of a message with this name, if there is one and its value is a text.
+fn header(received: local Received, name: local String) -> Option[String]
+
+/// A group that starts with the oldest messages, and at most 10 messages at the same time.
+fn group(name: String, topics: Array[String]) -> Group
+
+/// Makes a member from a number, so an own handler of `Messages` can return one.
+fn member_of(number: i64) -> Member
+
+/// The number of a member, which the handler of `Messages` gave it.
+fn number(member: local Member) -> i64
+
+/// Sends a message and waits until every replica keeps it.
+fn send(message: Message) -> Place does Messages, Fail[KafkaError]
+
+/// Sends messages in their order and waits until every replica keeps them. If it fails, some of
+/// them may be kept.
+fn send_all(messages: Array[Message]) -> Array[Place] does Messages, Fail[KafkaError]
+
+/// Calls `each` with every message that the group gives this member, until it is cancelled or
+/// fails. A message is done when `each` returned. One whose `each` failed, panicked, or was
+/// cancelled comes again, to this member or to another one, so `each` can see a message twice.
+/// The messages of one partition come one after the other, and those of others at the same time.
+fn consume[E](
+  group: Group,
+  each: kept fn(Received) -> Unit does (Async, E),
+) -> Unit does Messages, Async, Fail[KafkaError], E
+
+/// The options for servers: no login, and at most 30 seconds.
+fn options(servers: String) -> Options
+
+/// Connects to `servers`, runs `body` with them, and closes the connections however `body` ends.
+fn connect[T, E](
+  servers: String,
+  body: fn() -> T does (Messages, E),
+) -> T does Kafka, Fail[KafkaError], E
+
+/// `connect` with options.
+fn connect_with[T, E](
+  options: Options,
+  body: fn() -> T does (Messages, E),
+) -> T does Kafka, Fail[KafkaError], E
+
+/// Runs `body` with topics that are only in memory, for tests, and gives its result and all
+/// messages: those of `given`, and then those that `body` sent. Each topic has one partition.
+/// `consume` ends when its group is done with every message.
+fn in_memory[T, E](
+  given: Array[Message],
+  body: fn() -> T does (Messages, E),
+) -> (T, Array[Message]) does E
+```
+
 ## `std/list`
 Linked lists.
 
@@ -2430,6 +3454,108 @@ fn checked_sum[T: CheckedAdd](items: local List[T]) -> Option[T]
 fn join(items: local List[String], separator: local String) -> String
 ```
 
+## `std/log`
+What a program says about its work: entries with a level, a message, and fields.
+
+- `Field`, an opaque type. A name and a value that belong to an entry. `field` makes one. Traits: `Eq`, `Debug`.
+- `Secret[T]`, an opaque type. A value that must not be read by accident, such as a password or a key. It has no `Encode` and no `Display`, so a program that puts it into a log, a text, or JSON does not compile, and neither does `deriving (Encode)` for a record that holds one. Its `Debug` is `(secret)`. Traits: `Debug`, `Decode`.
+
+```ml
+/// How much an entry matters. A later one matters more.
+pub type Level =
+  /// Only for somebody who looks for a mistake in the program.
+  | Debug
+  /// What the program did, as expected.
+  | Info
+  /// Something is wrong, and the program goes on with its work.
+  | Warning
+  /// Something could not be done.
+  | Error
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// One entry of a log.
+pub type Entry = { level: Level, message: String, fields: Array[Field] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Writing entries into a log, wherever its handler puts them.
+pub effect Log {
+  /// Writes one entry.
+  fn write(entry: Entry) -> Unit
+}
+
+/// How `to_standard_error` writes an entry.
+pub type Shape =
+  /// For a person: `2026-12-18T19:31:52.004Z INFO order placed order=7 customer="Ada B"`.
+  | Readable
+  /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
+  | JsonLines
+  /// `Readable` if the standard error is a terminal, and `JsonLines` otherwise.
+  | ByTerminal
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// A field with the name `name`. The value becomes JSON only if the entry is written.
+fn field[T: Encode](name: String, value: T) -> Field
+
+/// The name of a field.
+fn name(field: local Field) -> String
+
+/// The value of a field as JSON.
+fn value(field: local Field) -> Json
+
+/// Writes an entry with the level `Debug`. It is not named `debug`, which is the function of the trait
+/// `Debug` for an entry.
+fn detail(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Writes an entry with the level `Info`.
+fn info(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Writes an entry with the level `Warning`.
+fn warning(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Writes an entry with the level `Error`.
+fn error(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Hides a value from logs.
+fn secret[T](value: T) -> Secret[T]
+
+/// The value of a secret, for the one place that needs it.
+fn reveal[T](secret: Secret[T]) -> T
+
+/// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks
+/// that it starts.
+fn with_fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T does Log, E
+
+/// Runs `body` and writes each of its entries that has at least the level `least` as one line to
+/// the standard error. Lines of several tasks do not mix. If two fields of an entry have the same
+/// name, the last one counts.
+fn to_standard_error[T, E](
+  least: Level,
+  shape: Shape,
+  body: fn() -> T does (Log, E),
+) -> T does StandardError, Clock, E
+
+/// Runs `body` and gives its result with the entries that it wrote, for a test.
+fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does E
+
+/// Answers a request with `body`, and writes one entry `request` about it with the fields
+/// `method`, `path`, `status`, and `millis`, the time that `body` took. Its level is `Error` from
+/// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
+/// of `body` and this one have the field `request_id`.
+///
+/// If `body` fails, the answer is a 500 with an empty body, as in `http.serve`, and the entry has
+/// the text of the failure in the field `failure`. If `body` is stopped, as when the caller went
+/// away, the entry is `request stopped`, without a status.
+fn request[X: Display, E](
+  request: Request,
+  body: fn() -> Response does (Fail[X], Log, E),
+) -> Response does Log, Clock, E
+```
+
 ## `std/map`
 Maps, which keep values by their keys.  The entries are kept in a balanced tree, so finding, adding, and removing a key take logarithmic time. Going through a map visits its entries in the order of the keys.
 
@@ -2526,6 +3652,76 @@ fn keys[K, V](map: local Map[K, V]) -> Array[K]
 
 /// The values of the map, in the order of their keys.
 fn values[K, V](map: local Map[K, V]) -> Array[V]
+```
+
+## `std/metrics`
+Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on which Prometheus reads them.
+
+- `Counter`, an opaque type. A number that only grows, such as the orders since the program started. `counter` makes one.
+- `Gauge`, an opaque type. A number that goes up and down, such as the open connections. `gauge` makes one.
+- `Histogram`, an opaque type. How often values were in each of several ranges, such as the times of requests. `histogram` makes one.
+- `Metric`, an opaque type. What is measured, as its page describes it. Traits: `Eq`.
+- `Change`, an opaque type. A change of a measurement.
+
+```ml
+/// The measurements of a program, wherever its handler keeps them.
+pub effect Metrics {
+  /// Changes the number of `metric` that has these values as its labels.
+  fn change(metric: Metric, labels: Array[String], change: Change) -> Unit
+  /// All measurements in the text format of Prometheus.
+  fn text() -> String
+}
+```
+
+```ml
+/// A counter. `name` consists of letters of English, digits, and `_`, does not start with a digit,
+/// and ends with `_total` by custom. `help` says what it counts, and `labels` are the names of its
+/// labels, in the order in which `count` gives their values. A label that has very many values,
+/// such as the ID of a user, fills the memory. Panics if a name is not allowed.
+fn counter(name: String, help: String, labels: Array[String]) -> Counter
+
+/// A gauge, with the parameters of `counter`. Panics if a name is not allowed.
+fn gauge(name: String, help: String, labels: Array[String]) -> Gauge
+
+/// A histogram, with the parameters of `counter` and the upper ends of its ranges, such as
+/// `[0.1, 0.5, 1.0]`. One more range has all larger values. Panics if a name is not allowed, or if
+/// the ends do not grow.
+fn histogram(name: String, help: String, labels: Array[String], ends: Array[f64]) -> Histogram
+
+/// Adds 1 to the number of `counter` with these values of its labels. Panics if there are more or
+/// fewer values than labels.
+fn count(counter: Counter, labels: Array[String]) -> Unit does Metrics
+
+/// Adds `amount` to the number of `counter`, as `count` adds 1. Panics if it is negative.
+fn add(counter: Counter, labels: Array[String], amount: f64) -> Unit does Metrics
+
+/// Sets the number of `gauge` with these values of its labels. Panics if there are more or fewer
+/// values than labels.
+fn set(gauge: Gauge, labels: Array[String], number: f64) -> Unit does Metrics
+
+/// Adds `amount`, which can be negative, to the number of `gauge`. Panics as `set` does.
+fn move_by(gauge: Gauge, labels: Array[String], amount: f64) -> Unit does Metrics
+
+/// Puts `number` into its range of `histogram`. Panics if there are more or fewer values than
+/// labels.
+fn observe(histogram: Histogram, labels: Array[String], number: f64) -> Unit does Metrics
+
+/// All measurements so far as the answer to a request of Prometheus. A measurement is there from
+/// its first change on.
+fn page() -> Response does Metrics
+
+/// Runs `body`, and keeps its measurements in memory as long as it runs. Panics if two metrics
+/// that are not the same have one name.
+fn in_memory[T, E](body: fn() -> T does (Metrics, E)) -> T does E
+
+/// Answers a request with `body`, and measures it: the histogram `http_request_duration_seconds`
+/// with the labels `method` and `status`, whose `_count` is the number of requests, and the gauge
+/// `http_requests_running`. A failure of `body` counts as status 500 and goes on. A request that is
+/// stopped, as when the caller went away, is not in the histogram.
+fn request[X, E](
+  request: Request,
+  body: fn() -> Response does (Fail[X], Metrics, E),
+) -> Response does Metrics, Clock, Fail[X], E
 ```
 
 ## `std/net`
@@ -2690,6 +3886,50 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 
 /// A pair of both values if both are `Some`, and `None` otherwise.
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
+```
+
+## `std/packed`
+Files that are read when a program is built, and that the program then carries inside itself. Their paths start at the folder of the modules of the package, `src`, and are literals.
+
+```ml
+/// The content of a file as text, as in `packed.text("schema.sql")`. A file that is missing or not
+/// UTF-8 is an error when the program is built.
+///
+/// The compiler puts the content of the file in the place of its path.
+fn text(path: String) -> String
+
+/// The content of a file as bytes, as in `packed.bytes("logo.png")`. A file that is missing is an
+/// error when the program is built. Each call makes the array again, so a top-level `let` keeps it.
+///
+/// The compiler puts text in the place of the path: one character for each byte, with its number.
+fn bytes(path: String) -> Array[u8]
+```
+
+## `std/path`
+Paths of files as text, with `/` between folders. Nothing here looks at the disk.
+
+```ml
+/// `path` inside `folder`. If `path` starts at the root or `folder` is empty, it is `path` alone.
+fn join(folder: String, path: String) -> String
+
+/// The path without its last name: `Some("a")` for `a/b`, and `None` for `a` and `/`.
+fn parent(path: String) -> Option[String]
+
+/// The last name of the path: `b.txt` for `a/b.txt`, and `""` for `/`.
+fn name(path: String) -> String
+
+/// What comes after the last `.` of the name: `Some("gz")` for `a.tar.gz`. `None` for a name without
+/// one, and for one that only begins or ends with it, such as `.profile`.
+fn extension(path: String) -> Option[String]
+
+/// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
+/// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.
+fn normalize(path: String) -> String
+
+/// The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one of them starts
+/// at the root, or if `folder` goes up further than `path`, so that the way has a name that the
+/// text does not say.
+fn relative(path: String, folder: String) -> Option[String]
 ```
 
 ## `std/postgres`
@@ -3155,6 +4395,10 @@ pub type Load[C] =
 ```
 
 ```ml
+/// The value of the cookie `name` that the browser of the caller sent, such as one that says who is
+/// signed in.
+fn cookie(name: local String) -> Option[String] does Caller
+
 /// The answer with the result of an operation that cannot fail.
 fn reply[T: Encode](value: T) -> Answer
 
@@ -3623,6 +4867,92 @@ What only tests can do.
 ///
 /// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+```
+
+## `std/trace`
+Traces: which parts the work for a request has, how long each took, and which program did it.
+
+```ml
+/// A place in a trace, as the header `traceparent` names it: the ID of the trace with 32 hex
+/// digits, the ID of a span with 16, and whether the trace is kept.
+pub type Place = { trace: String, span: String, is_kept: Bool }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// What a span stands for.
+pub type SpanKind =
+  /// A part of the work of a program.
+  | Internal
+  /// The answer to a request.
+  | Server
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A piece of work that ended.
+pub type Span = {
+  name: String,
+  kind: SpanKind,
+  place: Place,
+  /// The ID of the span that it is a part of.
+  parent: Option[String],
+  fields: Array[Field],
+  start: Time,
+  /// Whether it was left by a failure or stopped, or its answer has a status from 500 on.
+  has_failed: Bool,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Following the work of a program, wherever its handler sends the spans.
+pub effect Trace {
+  /// The place in the trace that the code runs in.
+  fn current() -> Option[Place]
+  /// Starts a span below `parent`, or a new trace. `None` if nobody keeps it.
+  fn begin(parent: Option[Place]) -> Option[(Place, Time)]
+  /// Gives a span that ended now to the handler.
+  fn end(span: Span) -> Unit
+}
+```
+
+```ml
+/// Runs `body` as a span with this name and these fields, a part of the span around it, also in
+/// tasks that `body` starts. The fields become JSON only if the span is sent.
+fn span[T, E](
+  name: String,
+  fields: Array[Field],
+  body: fn() -> T does (Trace, E),
+) -> T does Trace, E
+
+/// Answers a request with `body` as a span with the method and the path as its name, and the
+/// status as a field. If the request has the header `traceparent`, the span is a part of the
+/// caller's.
+fn request[E](
+  request: Request,
+  body: fn() -> Response does (Trace, E),
+) -> Response does Trace, E
+
+/// Runs `body`, and gives each of its requests the header `traceparent` with the span around this
+/// call, so that the spans of the service that is asked are parts of that span.
+fn passed_on[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E
+
+/// Runs `body`, and sends its spans once a second to `url`, which takes them as OTLP over HTTP with
+/// JSON, such as `http://127.0.0.1:4318/v1/traces` of an OpenTelemetry Collector or of Jaeger.
+/// `service` is the name of the program there. The spans of the last second are sent when `body`
+/// ends or is stopped. If they cannot be sent, they are lost, and the log has a warning when that
+/// starts. A trace whose caller does not keep it is not sent.
+fn sent_to[T, E](
+  url: String,
+  service: String,
+  body: fn() -> T does (Trace, Async, E),
+) -> T does Http, Async, Clock, Random, Log, E
+
+/// Runs `body` and keeps none of its spans. `request` and `passed_on` still carry the trace of a
+/// caller on.
+fn ignored[T, E](body: fn() -> T does (Trace, E)) -> T does E
+
+/// Runs `body` and gives its result with its spans in the order in which they ended, for a test.
+/// Their IDs are numbers from 1 on, and each starts at the start of 1970.
+fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
 ```
 
 ## `std/u16`

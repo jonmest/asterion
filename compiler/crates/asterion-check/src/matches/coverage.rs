@@ -45,8 +45,12 @@ pub(crate) enum ChoiceKind {
     Match,
     IfLet,
     WhileLet,
-    /// `let`, and the parameters of closures.
+    /// `let` without `else`.
     Let,
+    /// `let` with `else`.
+    LetElse,
+    /// Parameters, and the pattern of a `for`.
+    Parameter,
 }
 
 impl Checker<'_, '_> {
@@ -171,9 +175,17 @@ impl Checker<'_, '_> {
                 warnings.push(Report::new(SpecRule::EXP_15, place, message));
                 None
             }
-            ChoiceKind::IfLet | ChoiceKind::WhileLet => None,
-            ChoiceKind::Match | ChoiceKind::Let if forgotten.is_empty() => None,
-            ChoiceKind::Match | ChoiceKind::Let => {
+            ChoiceKind::LetElse if forgotten.is_empty() => {
+                let message = "this pattern always fits, so the block after `else` never runs; \
+                               leave the `else` out";
+                warnings.push(Report::new(SpecRule::EXP_53, place, message));
+                None
+            }
+            ChoiceKind::IfLet | ChoiceKind::WhileLet | ChoiceKind::LetElse => None,
+            ChoiceKind::Match | ChoiceKind::Let | ChoiceKind::Parameter if forgotten.is_empty() => {
+                None
+            }
+            ChoiceKind::Match | ChoiceKind::Let | ChoiceKind::Parameter => {
                 let examples = forgotten.iter();
                 let examples = examples.map(|shape| format!("`{}`", self.example(shape)));
                 let examples = examples.collect::<Vec<_>>().join(", ");
@@ -186,9 +198,12 @@ impl Checker<'_, '_> {
                         let message = format!("this `match` does not cover {examples}");
                         Report::new(SpecRule::EXP_15, place, message)
                     } else {
-                        let message = format!("this pattern does not fit {examples}");
-                        let note = "use `match`, or `if let ... { } else { }`";
-                        Report::new(SpecRule::EXP_04, place, message).note(note)
+                        let message = if forgotten.contains(&Shape::Any) {
+                            "this pattern does not fit every value".to_owned()
+                        } else {
+                            format!("this pattern does not fit {examples}")
+                        };
+                        Report::new(SpecRule::EXP_04, place, message).note(instead(choice.kind))
                     },
                 )
             }
@@ -243,6 +258,17 @@ impl Checker<'_, '_> {
                 format!("{name} {{ {} }}", fields.join(", "))
             }
         }
+    }
+}
+
+/// What to write instead of a pattern that does not fit every value.
+fn instead(kind: ChoiceKind) -> &'static str {
+    if kind == ChoiceKind::Let {
+        "write what happens otherwise, as in `let ... = ... else { return }`, or give the value a \
+         name here, and look at it with `match`, or with `if let ... { } else { }`"
+    } else {
+        "give the value a name here, and look at it with `match`, or with \
+         `if let ... { } else { }`"
     }
 }
 

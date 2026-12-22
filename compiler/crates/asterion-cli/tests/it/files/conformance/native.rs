@@ -1,5 +1,5 @@
 //! Runs the conformance programs on both targets, and checks that they print the same and end the
-//! same (decision 0029). Those that use what a browser does not have run natively only, and
+//! same (decision 0029). Those in `native/` use what a browser does not have, and
 //! `rules.rs` checks what they print. The runtime library counts the objects, so
 //! a program that leaves one alive fails. Needs the runtime library next to `asterion`: `just runtime`.
 //!
@@ -49,10 +49,8 @@ fn listed_names(list: &str) -> Vec<String> {
 
 /// The files of `folder` that both targets run, sorted, of which every `of`th one from `index` on.
 fn part(folder: &str, index: usize, of: usize) -> Vec<PathBuf> {
-    let native_only = listed_names("native_only.txt");
     let mut names: Vec<String> = listed_names("native.txt")
         .into_iter()
-        .filter(|name| !native_only.contains(name))
         .filter(|name| {
             name.split_once('/')
                 .is_some_and(|(first, _)| first == folder)
@@ -154,9 +152,6 @@ fn same_as_javascript(files: &[PathBuf]) {
 fn every_native_file_is_run() {
     let names = listed_names("native.txt");
     assert!(!names.is_empty());
-    for name in listed_names("native_only.txt") {
-        assert!(names.contains(&name), "{name} is not in native.txt");
-    }
     for name in &names {
         let folder = name.split_once('/').map(|(first, _)| first);
         assert!(
@@ -171,20 +166,28 @@ fn every_native_file_is_run() {
 // [PKG-03]
 #[test]
 fn programs_that_only_the_native_target_runs_are_refused_for_the_browser() {
-    let names = listed_names("native_only.txt");
+    let mut names: Vec<_> = fs::read_dir(parts::root().join("native"))
+        .unwrap()
+        .map(|file| file.unwrap().path().with_extension(""))
+        .map(|file| format!("native/{}", file.file_name().unwrap().display()))
+        .collect();
+    names.sort();
     assert!(!names.is_empty());
+    let package = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("native-in-the-browser");
+    parts::copy_package(&package, &names);
+    let arguments = ["test", "--target", "browser", package.to_str().unwrap()];
+    let errors = String::from_utf8(program::asterion(&arguments).stderr).unwrap();
+    // Each error has the line with its place after the message.
+    let lines: Vec<_> = errors.lines().collect();
+    let places = lines.windows(2).filter_map(|pair| match pair {
+        [error, place] if error.starts_with("error[PKG-03]: ") => Some(*place),
+        _ => None,
+    });
+    let places: Vec<_> = places.collect();
     for name in names {
-        let file = tests_folder().join("conformance").join(&name);
-        let subject = subject(&file);
-        let arguments = ["test", "--target", "browser", subject.to_str().unwrap()];
-        let refused = program::asterion(&arguments);
-        let errors = String::from_utf8(refused.stderr).unwrap();
-        assert!(!refused.status.success(), "{name} runs for the browser");
-        let mut lines = errors.lines().filter(|line| line.starts_with("error"));
-        assert!(
-            lines.any(|line| line.starts_with("error[PKG-03]: ")),
-            "{name}\n{errors}"
-        );
+        let file = format!("/{name}.ast:");
+        let is_refused = places.iter().any(|place| place.contains(&file));
+        assert!(is_refused, "{name} is not refused\n{errors}");
     }
 }
 

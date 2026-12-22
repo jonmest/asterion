@@ -395,6 +395,19 @@ impl Parser<'_> {
         self.within(context, parse)
     }
 
+    pub(crate) fn has_let_else(&self) -> bool {
+        self.context.has_let_else
+    }
+
+    /// Runs `parse` for the value of a `let` whose pattern may not fit.
+    pub(crate) fn before_let_else<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
+        let context = Context {
+            has_let_else: true,
+            ..self.context
+        };
+        self.within(context, parse)
+    }
+
     /// The text of the token before the current one.
     pub(crate) fn previous_text(&self) -> &str {
         self.input.text(self.position.saturating_sub(1))
@@ -418,6 +431,19 @@ impl Parser<'_> {
         let result = parse(self);
         self.nesting -= 1;
         result
+    }
+
+    /// Runs `parse` for a block, in which [`Parser::nest_rest`] counts.
+    pub(crate) fn in_block(&mut self, parse: impl FnOnce(&mut Self)) {
+        let outer = self.nesting;
+        self.within(Context::BLOCK, parse);
+        self.nesting = outer;
+    }
+
+    /// Counts the rest of the block as one level deeper. At the limit, the next expression or
+    /// pattern in it is reported.
+    pub(crate) fn nest_rest(&mut self) {
+        self.nesting = MAX_NESTING.min(self.nesting + 1);
     }
 }
 

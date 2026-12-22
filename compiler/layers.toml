@@ -25,6 +25,7 @@ internal = [
     "asterion-runtime-fibers",
     "asterion-runtime-http",
     "asterion-runtime-io",
+    "asterion-runtime-kafka",
     "asterion-runtime-objects",
     "asterion-runtime-panics",
     "asterion-runtime-postgres",
@@ -75,6 +76,17 @@ external = [
     "tokio-rustls",
 ]
 
+# The client of Kafka on librdkafka, and the members of its groups (decision 0036).
+[crates.asterion-runtime-kafka]
+internal = [
+    "asterion-abi",
+    "asterion-runtime-io",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-values",
+]
+external = ["rdkafka", "tokio"]
+
 # The memory of objects, their counts, and the upward calls: the lowest layer of the runtime library.
 [crates.asterion-runtime-objects]
 internal = ["asterion-abi"]
@@ -104,7 +116,7 @@ internal = [
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
-external = ["libc", "ring", "tokio"]
+external = ["argon2", "libc", "ring", "tokio", "zeroize"]
 
 # Tasks, schedulers, scopes, channels, publishers, locks, turns, and the park interface.
 [crates.asterion-runtime-tasks]

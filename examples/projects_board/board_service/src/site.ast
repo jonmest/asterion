@@ -2,7 +2,7 @@
 //! the one of the page while `asterion dev` runs.
 
 import std/files with Files
-import std/http with Request, Response
+import std/http with HttpError, HttpParts, Request, Response
 
 /// The path in the folder and the content type of the file for `path`.
 fn file_for(path: String) -> Option[(String, String)] {
@@ -15,23 +15,9 @@ fn file_for(path: String) -> Option[(String, String)] {
   }
 }
 
-/// The file of the page in `folder` that `request` asks for, or `None` if it asks for none.
-pub fn answer(folder: String, request: Request) -> Option[Response] does Files {
-  if request.method != Get && request.method != Head { return None }
-  let (name, kind) = match file_for(http.path(request)) {
-    Some(found) => found
-    None => return None
-  }
-  match try files.read_text("${folder}/${name}") {
-    // `no-cache` lets the browser keep a copy, and ask each time whether it is still right.
-    Ok(text) => Some(
-      http
-        .response(200, text)
-        .with_header("content-type", kind)
-        .with_header("cache-control", "no-cache"),
-    )
-    Err(_) => None
-  }
+/// The file of the page in `folder` that `request` asks for.
+pub fn answer(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError] {
+  files.page(folder, request)
 }
 
 test "only the page and its scripts are files" {

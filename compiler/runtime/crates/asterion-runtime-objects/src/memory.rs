@@ -96,6 +96,18 @@ pub fn fill(object: u64, length: usize, byte: u8) {
     unsafe { ptr::write_bytes(start, byte, length) }
 }
 
+/// Overwrites `words` words from `offset` after `object` with zeros, also when nobody reads them
+/// again.
+pub fn wipe(object: u64, offset: i32, words: u64) {
+    let start = pointer::<u64>(shifted(object, offset));
+    for word in 0..usize::try_from(words).unwrap_or(0) {
+        let place = start.wrapping_add(word);
+        // SAFETY: the caller owns the object, whose `words` words start at `offset`, and nothing
+        // else uses it.
+        unsafe { place.write_volatile(0) }
+    }
+}
+
 /// The word that an object holds for a value that `Arc` keeps: its address, which keeps one
 /// reference to the value until `arc_take` takes it back.
 pub fn arc_word<T>(value: Arc<T>) -> u64 {

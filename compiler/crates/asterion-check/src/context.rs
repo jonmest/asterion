@@ -21,8 +21,9 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 15] = [
+const SYSTEM_EFFECTS: &[SystemEffect] = &[
     FILES,
+    FILE_SYSTEM,
     NET,
     HTTP,
     HTTP_SERVER,
@@ -31,6 +32,7 @@ const SYSTEM_EFFECTS: [SystemEffect; 15] = [
     HTTPS_CLIENT,
     HTTP_PARTS,
     POSTGRES,
+    KAFKA,
     SystemEffect {
         module: "std/random",
         name: "Random",
@@ -40,6 +42,7 @@ const SYSTEM_EFFECTS: [SystemEffect; 15] = [
         name: "Clock",
     },
     CONSOLE,
+    STANDARD_ERROR,
     SystemEffect {
         module: "std/env",
         name: "Env",
@@ -54,10 +57,22 @@ const FILES: SystemEffect = SystemEffect {
     name: "Files",
 };
 
+/// Links, permissions, and temporary folders (PRG-53).
+const FILE_SYSTEM: SystemEffect = SystemEffect {
+    module: "std/files",
+    name: "FileSystem",
+};
+
 /// Standard input and output (PRG-11).
 const CONSOLE: SystemEffect = SystemEffect {
     module: "std/console",
     name: "Console",
+};
+
+/// The output for errors and logs (PRG-33).
+const STANDARD_ERROR: SystemEffect = SystemEffect {
+    module: "std/console",
+    name: "StandardError",
 };
 
 /// Waiting without using the processor (EFF-20).
@@ -106,6 +121,12 @@ const HTTP_SETUP: SystemEffect = SystemEffect {
 const POSTGRES: SystemEffect = SystemEffect {
     module: "std/postgres",
     name: "Postgres",
+};
+
+/// The client of Kafka (PRG-31).
+const KAFKA: SystemEffect = SystemEffect {
+    module: "std/kafka",
+    name: "Kafka",
 };
 
 /// Bodies in parts, for web servers and requests (PRG-19).

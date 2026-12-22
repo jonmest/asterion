@@ -18,6 +18,17 @@ and ends the process. `just runtime` builds it three times and copies each next 
 - `asterion-start-postgres`, with the feature `postgres`: `asterion-start` and the client of
   Postgres, for a program that can perform an operation of `Postgres` (decision 0034).
 
+`just runtime-kafka` builds it twice more. Nobody else needs that, and it takes minutes the first
+time, because it compiles `librdkafka` and OpenSSL, which are C:
+
+- `asterion-start-kafka`, with the feature `kafka`: `asterion-start` and the client of Kafka, for a
+  program that can perform an operation of `Kafka` (decision 0036).
+- `asterion-start-postgres-kafka`, with both features, for a program that does both.
+
+`with-musl.sh` runs a command in which such C can be compiled: it gets the headers of musl and
+makes a compiler that finds them. It needs `clang`, `curl`, `ar`, `tar`, `xz`, `perl`, and `make`.
+`just runtime-kafka linux-arm64` builds the two for the other machine.
+
 `just runtime-for linux-arm64` (or `linux-x64`) builds the same three for the other machine, with the
 name of the machine at the end of their names (decision 0031).
 
@@ -27,13 +38,14 @@ image.
 
 ## The crates
 
-The workspace is the start program on top of eight crates in layers (decision 0030). A crate uses
+The workspace is the start program on top of nine crates in layers (decision 0030). A crate uses
 only the crates below it, as `compiler/layers.toml` says, and each has a README of its own.
 
 ```text
 asterion-runtime (asterion-start)   the start, the table of exports, Ctrl-C        libc
 asterion-runtime-http               web servers and the client                     hyper, rustls, compression, tokio
 asterion-runtime-postgres           the client of Postgres                         tokio-postgres, rustls, tokio
+asterion-runtime-kafka              the client of Kafka                            rdkafka (librdkafka), tokio
 asterion-runtime-io                 files, the network, the reactor, the machine   tokio, libc
 asterion-runtime-tasks              schedulers, scopes, channels, locks, park      tokio
 asterion-runtime-panics             panics, catch_panic, standard output           corosensei, libc
@@ -79,6 +91,7 @@ time.
 - **Files, the network, the clock, input, arguments, random bytes.** `asterion-runtime-io`.
 - **The web.** `asterion-runtime-http`.
 - **Postgres.** `asterion-runtime-postgres`.
+- **Kafka.** `asterion-runtime-kafka`.
 
 ## Heads-up when changing it
 

@@ -105,10 +105,12 @@ fn not_utf8(file: FileId, offset: usize) -> Report {
 
 /// Reports that a program cannot start, because it is a library (PRG-01).
 pub(crate) fn no_main(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
+    let place = if disk::is_file(path) {
+        ""
+    } else {
+        " in `main.ast`"
+    };
     let path = path.display();
-    writeln!(
-        err,
-        "{path}: a program needs a function `main` in `main.ast`"
-    )?;
+    writeln!(err, "{path}: a program needs a function `main`{place}")?;
     Ok(ExitCode::FAILURE)
 }

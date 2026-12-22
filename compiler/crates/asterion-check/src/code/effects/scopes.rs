@@ -348,12 +348,12 @@ impl Checker<'_, '_> {
             Limit::Closure => (
                 SpecRule::EFF_06,
                 "this closure should not".to_owned(),
-                handle.to_owned(),
+                self.advice_for_closure(effect, handle),
             ),
             Limit::BlockAfterCall => (
                 SpecRule::EFF_06,
                 "the block after the call should not".to_owned(),
-                handle.to_owned(),
+                self.advice_for_closure(effect, handle),
             ),
             Limit::With => (
                 SpecRule::EFF_06,
@@ -383,6 +383,14 @@ impl Checker<'_, '_> {
         };
         let place = self.place(need.performed.node);
         self.report(Report::new(rule, place, format!("{can}, but {but}")).note(advice));
+    }
+
+    /// What a closure may not do can often be done once, before it.
+    fn advice_for_closure(&self, effect: TyId, handle: &str) -> String {
+        if self.error_of(effect).is_some() {
+            return handle.to_owned();
+        }
+        format!("{handle}, or do it before, as in `let value = ...`, and use the value here")
     }
 
     /// What helps when a top-level `let` has an effect: a function without parameters can have it

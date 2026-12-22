@@ -25,11 +25,12 @@ Nothing said which part of the library works where, either. A page that read a f
 - **The targets of a module follow from what it imports.** Then nobody would write anything. But a new import in a shared library would silently take the page away from it, and the error would be in another package.
 - **A library in two packages**, one for both and one for the browser. That is possible, and needs nothing from the compiler. But each page whose components a service also uses would become three packages.
 - **Errors only for what a program reaches**, as for `[trust]`. A library would then be found wrong by those who use it, and not by those who write it.
-- **Two words for the target of pages**, `browser` in `asterion.toml` and `javascript` for `--target`. `--target javascript` still works, but nothing names it.
+- **Two words for the target of pages**, `browser` in `asterion.toml` and `javascript` for `--target`.
 
 ## Costs
 - The servers and the files of the native target are no longer compared with a second program. The answers that Node gave are written down in the tests instead.
 - Whoever has no Linux cannot run services on their own system. `asterion build --target linux-x64` writes one for a machine or a container that can.
+- `std/crypto` has bytes as text, which a page can use, next to what only a native program has. A row of the table is about a whole module, so these functions are in `std/crypto/encoding` as well.
 - `HttpParts.send` worked in Node and is native only now: a browser cannot promise to send a body in parts.
 
 ## Reconsider if

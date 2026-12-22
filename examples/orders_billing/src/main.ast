@@ -1,0 +1,64 @@
+//! Reads the events of `orders_events` as a member of a group. `README.md` says how to run it.
+
+import std/async with Async
+import std/env with Env, EnvError
+import std/kafka with Kafka, KafkaError, Message, Messages, Received
+
+import orders_events/events with OrderPlaced
+
+/// The bills of the customers. A real service would keep them in a database, under the number of
+/// the order, because the same event can come twice.
+effect Bills {
+  /// Adds the bill of an order.
+  fn add(event: OrderPlaced) -> Unit
+}
+
+/// Handles one message. What becomes of one that is no event is said here: it goes to a topic of
+/// its own, and then it is done.
+fn handle_message(received: Received) -> Unit does Messages, Bills, Fail[KafkaError] {
+  let read: Result[OrderPlaced, KafkaError] = try received.decode()
+  match read {
+    Ok(event) => Bills.add(event)
+    Err(problem) => {
+      let unread = received.forward("orders-unread").with_header("problem", "${problem}")
+      let _ = kafka.send(unread)
+    }
+  }
+}
+
+fn read_all() -> Unit does Messages, Bills, Async, Fail[KafkaError] {
+  kafka.consume(kafka.group("billing", [events.topic()]), handle_message)
+}
+
+fn main() -> Unit does Env, Console, Kafka, Async, Fail[EnvError], Fail[KafkaError] {
+  with kafka.connect(Env.var("KAFKA_SERVERS"))
+  Console.print_line("waiting for orders")
+  handle read_all() {
+    Bills.add(event) => {
+      Console.print_line("${event.customer} pays for ${event.quantity} ${event.item}")
+      resume(())
+    }
+  }
+}
+
+/// Reads messages that are only in memory, and gives the orders with a bill and all messages.
+fn billed(messages: Array[Message]) -> (Array[OrderPlaced], Array[Message]) {
+  let mut billed: Array[OrderPlaced] = []
+  let (done, all) = handle async.simulate(fn() kafka.in_memory(messages, fn() try read_all())) {
+    Bills.add(event) => {
+      billed = billed.push(event)
+      resume(())
+    }
+  }
+  let expected: Result[Unit, KafkaError] = Ok(())
+  assert(done == expected)
+  (billed, all)
+}
+
+test "each event is a bill, and what is no event is kept with the reason" {
+  let event = OrderPlaced { id: "7", customer: "Ada", item: "tea", quantity: 2 }
+  let (billed, messages) = billed([kafka.text("orders", "tea"), events.message(event)])
+  assert(billed == [event])
+  let unread = messages.filter(fn(message) message.topic == "orders-unread")
+  assert(unread.map(fn(message) message.value) == [Some("tea".to_bytes())])
+}

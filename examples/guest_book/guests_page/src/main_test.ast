@@ -1,0 +1,27 @@
+//! The page as a person uses it, with a service that is only a handler in this process.
+
+import guests_api with Guests
+import main
+import std/http with Request, Response
+import std/remote
+import ui/visit
+
+fn answer(request: Request) -> Response does Guests {
+  remote.answer(guests_api.api(), request, Guests.serve).unwrap_or(http.response(404, ""))
+}
+
+test "a person signs, and sees the name" {
+  let mut names = ["Ada"]
+  handle remote.service(answer, fn() {
+    let page = visit.open(main.app(), "/").type_into("Your name", "Bo").click("Sign")
+    assert(page.shows("Ada") && page.shows("Bo"))
+    assert(page.click("Sign").shows("Write a name first."))
+  }) {
+    Guests.all() => resume(names)
+    Guests.sign(name) => {
+      let checked = try guests_api.checked(name)
+      if let Ok(name) = checked { names = names.push(name) }
+      resume(checked.map(fn(_) ()))
+    }
+  }
+}

@@ -9,7 +9,7 @@ use crate::kind::TokenSet;
 use crate::{SyntaxError, SyntaxKind};
 
 /// Tokens that start an argument, and that never follow a name on its line.
-const ARGUMENT: TokenSet = TokenSet::new(&[
+pub(super) const ARGUMENT: TokenSet = TokenSet::new(&[
     SyntaxKind::LowerIdent,
     SyntaxKind::UpperIdent,
     SyntaxKind::Integer,
@@ -111,6 +111,8 @@ impl Parser<'_> {
         name_start == self.statement_start
             && self.position > name_start
             && self.at_any(ARGUMENT)
+            && !self.at_word("and")
+            && !self.at_word("or")
             && self.spacing(0) == Spacing::SameLine
     }
 
@@ -184,6 +186,10 @@ impl Parser<'_> {
     /// What to write instead of the word at the start of a declaration, if it is known.
     pub(crate) fn foreign_declaration(&self) -> Option<&'static str> {
         const WORDS: &[(&str, &str)] = &[
+            (
+                "from",
+                "names of other modules are imported with `import std/clock with Time`",
+            ),
             (
                 "struct",
                 "a record is declared with `type Point = { x: i32, y: i32 }`",

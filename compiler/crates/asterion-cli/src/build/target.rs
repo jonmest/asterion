@@ -21,9 +21,6 @@ pub(crate) enum Target {
     Native(Machine),
 }
 
-/// The name that `browser` had before.
-const OLD_NAME: &str = "javascript";
-
 /// Why a native program is refused: none runs on this machine.
 #[derive(Debug)]
 pub(crate) struct NoNativeTarget;
@@ -74,7 +71,7 @@ fn named_target(name: &str) -> Result<Target, NoNativeTarget> {
 pub(crate) fn argument() -> Arg {
     let names = [
         PossibleValue::new(PackageTarget::Native.name()),
-        PossibleValue::new(PackageTarget::Browser.name()).alias(OLD_NAME),
+        PossibleValue::new(PackageTarget::Browser.name()),
         PossibleValue::new(Machine::X64.name()),
         PossibleValue::new(Machine::Arm64.name()),
     ];

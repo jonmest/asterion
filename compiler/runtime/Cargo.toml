@@ -21,6 +21,7 @@ asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-http = { path = "crates/asterion-runtime-http", default-features = false }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
+asterion-runtime-kafka = { path = "crates/asterion-runtime-kafka", optional = true }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
 asterion-runtime-postgres = { path = "crates/asterion-runtime-postgres", optional = true }
@@ -38,6 +39,8 @@ compression = ["asterion-runtime-http/compression"]
 # `postgres` gives it the client of Postgres as well, which only a program that performs an
 # operation of `Postgres` needs (decision 0034).
 postgres = ["tls", "dep:asterion-runtime-postgres"]
+# `kafka` does the same for the client of Kafka, which is C and needs `with-musl.sh` (decision 0036).
+kafka = ["tls", "dep:asterion-runtime-kafka"]
 
 # The start program and the crates of the runtime library under it, in layers (decision 0030).
 # The profiles and lints below apply to all of them.
@@ -56,6 +59,7 @@ asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-http = { path = "crates/asterion-runtime-http" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
+asterion-runtime-kafka = { path = "crates/asterion-runtime-kafka" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
 asterion-runtime-postgres = { path = "crates/asterion-runtime-postgres" }
@@ -70,10 +74,13 @@ http-body-util = { version = "=0.1.5", default-features = false }
 flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
 brotli-decompressor = { version = "=6.4.2", default-features = false, features = ["std"] }
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
-ring = { version = "=0.17.14", default-features = false }
+argon2 = { version = "=0.6.0", default-features = false, features = ["zeroize"] }
+rdkafka = { version = "=0.40.0", default-features = false, features = ["libz-static", "ssl-vendored", "zstd"] }
+ring = { version = "=0.17.14", default-features = false, features = ["alloc"] }
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "=0.8.5"
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 
 [lints]

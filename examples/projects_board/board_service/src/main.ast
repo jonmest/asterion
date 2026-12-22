@@ -10,11 +10,12 @@
 import board_api with Change
 import std/async with Async, Publisher
 import std/clock with Clock
-import std/console with Console
+import std/console with Console, StandardError
 import std/env with Env, EnvError
 import std/files with FileError, Files
 import std/http with Http, HttpError, HttpParts, HttpServer, HttpsServer, Request, Response, TlsKeys
 import std/json
+import std/log with Log
 import std/random with Random
 import std/remote with Versioned
 import routes with Connection
@@ -29,20 +30,23 @@ fn keys() -> Option[TlsKeys] does Env {
   }
 }
 
+/// Answers a request, and writes a line about it into the log.
 fn route(
   folder: String,
   request: Request,
   connection: Connection,
-) -> Response does Store, Clock, Random, Files, Http, HttpParts, Async {
+) -> Response does Store, Log, Clock, Random, Files, Http, HttpParts, Async, Fail[HttpError] {
+  with log.request(request)
   match routes.answer(request, connection) {
     Some(response) => response
-    None => site.answer(folder, request).unwrap_or(http.response(404, "not found"))
+    None => site.answer(folder, request)
   }
 }
 
 fn main() -> Unit
-  does Env, Console, Clock, Random, Files, Http, HttpParts, HttpServer, HttpsServer, Async,
-    Fail[EnvError], Fail[FileError], Fail[HttpError] {
+  does Env, Console, StandardError, Clock, Random, Files, Http, HttpParts, HttpServer, HttpsServer,
+    Async, Fail[EnvError], Fail[FileError], Fail[HttpError] {
+  with log.to_standard_error(Info, ByTerminal)
   let address = Env.var("BOARD_ADDRESS")
   let folder = Env.var("BOARD_FILES")
   let data = (try Env.var("BOARD_DATA")).unwrap_or("board.json")

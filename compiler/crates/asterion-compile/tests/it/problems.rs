@@ -60,6 +60,31 @@ fn only_an_open_record_of_columns_can_derive_from_row() {
     }
 }
 
+// [PRG-52], [TYP-24]
+#[test]
+fn a_type_of_arguments_is_open_and_has_only_parts_that_can_be_read() {
+    let opaque = "arguments are read as a type that is not `opaque`";
+    for (code, message) in [
+        ("opaque type A = i32 deriving (Arguments)", opaque),
+        ("opaque type A = { b: i32 } deriving (Arguments)", opaque),
+        (
+            "type B = { c: i32 }\ntype A = { b: B } deriving (Arguments)",
+            "`B` does not implement `Arguments`",
+        ),
+        (
+            "type A = | B(fn() -> i32) deriving (Arguments)",
+            "does not implement `Arguments`",
+        ),
+        (
+            "type A = { b: i32 } deriving (Arguments(parse))",
+            "`Arguments` cannot have a function in parentheses",
+        ),
+    ] {
+        let problems = problems(code);
+        assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
 // [PRG-32], [TYP-24], [MOD-21]
 #[test]
 fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
@@ -82,6 +107,29 @@ fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
         ),
     ] {
         let problems = problems(code);
+        assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
+// [PRG-33]
+#[test]
+fn a_secret_in_a_log_a_text_or_json_does_not_compile() {
+    let imports = "import std/log with Log, Secret\n";
+    for (code, message) in [
+        (
+            "fn f(key: Secret[String]) -> Unit does Log { log.info(\"a\", [log.field(\"k\", key)]) }",
+            "`Secret[String]` does not implement `Encode`",
+        ),
+        (
+            "fn f(key: Secret[String]) -> String { \"${key}\" }",
+            "`Secret[String]` does not implement `Display`",
+        ),
+        (
+            "type A = { key: Secret[String] } deriving (Encode)",
+            "`Secret[String]` does not implement `Encode`",
+        ),
+    ] {
+        let problems = problems(&format!("{imports}{code}"));
         assert!(problems.contains(message), "{code}\n{problems}");
     }
 }
@@ -611,4 +659,84 @@ fn a_name_that_is_not_imported_is_reported_once_in_a_file() {
          //! file: other\n\
          fn fourth() -> Unit does Async { () }\n"
     ));
+}
+
+// [ARC-22], [MOD-24]
+#[test]
+fn a_record_that_is_not_imported_names_the_module_that_has_it() {
+    let compilation = program::compile(
+        "//! file: rooms\n\
+         pub type Room = { id: i32 }\n\
+         pub type Rooms = { all: Array[Room] }\n\
+         //! file: main\n\
+         import rooms with Rooms\n\
+         fn all() -> Rooms { Rooms { all: [Room { id: 1 }] } }\n\
+         fn main() -> Unit { console.log(\"a\") }\n",
+    );
+    let notes = compilation.diagnostics.iter();
+    let notes: Vec<&str> = notes
+        .flat_map(|diagnostic| diagnostic.report().notes())
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            "write `import rooms with Room` at the top of the file",
+            "write `import std/console` at the top of the file",
+            "a line is written with `print_line(...)`",
+        ]
+    );
+}
+
+/// The notes of the messages about `line` in `main`.
+fn notes(line: &str) -> Vec<String> {
+    let code = format!(
+        "fn main() -> Unit does Console, Fail[Never] {{\n\
+         let items = [1, 2]\nlet text = \"abc\"\n{line}\n}}\n"
+    );
+    let compilation = program::compile(&code);
+    assert!(compilation.program.is_none(), "{line}");
+    let reports = compilation.diagnostics.iter();
+    reports
+        .flat_map(|diagnostic| diagnostic.report().notes().to_vec())
+        .collect()
+}
+
+// [ARC-22], [EXP-39], [EXP-42], [MOD-24]
+#[test]
+fn functions_of_other_languages_say_which_one_does_it_here() {
+    for (line, advice) in [
+        ("exit(1)", "`Fail.raise(...)`, `main` prints the failure"),
+        ("for i in range(3) { print_line(i) }", "`for i in 0..n`"),
+        ("print_line(len(items))", "`items.len()`"),
+        ("print_line(parseInt(text))", "`i32.parse(text)`"),
+        ("print_line(str(1))", "\"${value}\""),
+        ("items.append(3)", "`items = items.push(item)`"),
+        ("items.for_each(fn(n) print_line(n))", "`for item in items"),
+        ("print_line(items.reduce(fn(a, b) a + b))", "`items.fold("),
+        ("print_line(items.indexOf(2))", "`items.position("),
+        ("print_line(text.substring(0, 1))", "`text.skip(from)"),
+        (
+            "print_line(text.index_of(\"b\"))",
+            "`text.split_once(part)`",
+        ),
+        ("print_line(text.to_i32())", "`i32.parse(text)`"),
+        ("print_line(text.toUpperCase())", "`text.to_upper()`"),
+        ("print_line(text[0])", "`text.chars()`"),
+        ("print_line((1, 2)[0])", "`pair.0`"),
+        ("print_line(Map.from_array([(1, 2)])[1])", "`map.get(key)`"),
+    ] {
+        let notes = notes(line).join("\n");
+        assert!(notes.contains(advice), "{line}\n{notes}");
+    }
+}
+
+// [EXP-04], [EFF-39]
+#[test]
+fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
+    let notes = notes("handle print_line(1) { Console.print_line(\"1\") => resume(()) }");
+    assert!(
+        notes.join("\n").contains("look at it with `match`"),
+        "{notes:?}"
+    );
 }

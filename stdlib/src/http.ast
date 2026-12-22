@@ -513,6 +513,12 @@ pub fn header_values[T: HasHeaders](message: T, name: local String) -> Array[Str
   found.map(fn(entry) entry.value)
 }
 
+/// The value of the cookie `name` that a browser sent with `message`, in its header `cookie`.
+pub fn cookie[T: HasHeaders](message: T, name: local String) -> Option[String] {
+  let pairs = header_values(message, "cookie").flat_map(fn(cookies) cookies.split(";"))
+  pairs.find_map(fn(pair) pair.trim().strip_prefix("${name}="))
+}
+
 /// The body of `response` as UTF-8 text. Fails with `NotText` if it is not UTF-8.
 pub fn text(response: local Response) -> String does Fail[HttpError] {
   match String.from_bytes(response.body) {

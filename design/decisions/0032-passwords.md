@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-22
 
-**Status:** Accepted.
+**Status:** Accepted. Decision 0041 replaced PBKDF2 with Argon2id for new hashes, and took the JavaScript away.
 
 ## Context
 A service with accounts keeps something of each password. The standard library had random bytes and nothing to make a safe text of a password with, and a function written in Asterion would be slower than the one of whoever tries passwords.

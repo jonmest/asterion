@@ -145,6 +145,13 @@ pub effect Caller {
   fn deny(reason: String) -> Never
 }
 
+/// The value of the cookie `name` that the browser of the caller sent, such as one that says who is
+/// signed in.
+pub fn cookie(name: local String) -> Option[String] does Caller {
+  let value = Caller.header("cookie").unwrap_or("")
+  http.request(Get, "").with_header("cookie", value).cookie(name)
+}
+
 /// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
 /// `answer` the calls of an operation that gives a `Stream` before the code of the service runs,
 /// and which operations only read.
@@ -628,10 +635,7 @@ fn body_arguments(request: Request) -> Array[(String, Json)] does Fail[Response]
 /// The arguments in the query of a call with `GET`: each name with the JSON of its value, with `%`
 /// codes, and `+` for a space.
 fn query_arguments(request: Request) -> Array[(String, Json)] does Fail[Response] {
-  let query = match request.url.split_once("?") {
-    Some((_, rest)) => rest
-    None => return []
-  }
+  let Some((_, query)) = request.url.split_once("?") else { return [] }
   let mut arguments: Array[(String, Json)] = []
   for pair in query.split("&") {
     if pair.is_empty() { continue }
@@ -770,10 +774,7 @@ fn header_of(request: Request, name: String) -> Option[String] {
 /// for one that has more than 64 characters or others than letters of English, digits, `-`, and
 /// `_`, so that it can be written into a log as it is.
 pub fn request_id[T: HasHeaders](message: T) -> Option[String] {
-  let id = match http.header(message, "request-id") {
-    Some(id) => id
-    None => return None
-  }
+  let Some(id) = http.header(message, "request-id") else { return None }
   let is_plain = fn(character: Char) {
     character.is_ascii_letter() || character.is_digit() || character == '-' || character == '_'
   }
@@ -956,10 +957,7 @@ fn invalid_in(parsed: local Result[Json, String]) -> Option[CallProblem] {
     }
     Err(_) => return None
   }
-  let reason = match invalid.field("reason") {
-    Some(Text(reason)) => reason
-    _ => return None
-  }
+  let Some(Text(reason)) = invalid.field("reason") else { return None }
   let at = match invalid.field("at") {
     Some(List(steps)) => steps.filter_map(fn(step) match step {
       Text(name) => Some(name)
@@ -1323,9 +1321,8 @@ pub fn api_service[C: Decode + Call, T, E](
     }
     Http.read(stream, wanted) => {
       let number = stream.number()
-      let entry = match open.find(fn(entry) entry.number == number) {
-        Some(entry) => entry
-        None => panic("the stream was closed")
+      let Some(entry) = open.find(fn(entry) entry.number == number) else {
+        panic("the stream was closed")
       }
       // Other tasks can open and close streams while this one waits for a value.
       let bytes = match (entry.bytes.is_empty(), entry.events) {

@@ -38,6 +38,13 @@ fn at_mode_type(p: &Parser<'_>) -> bool {
 
 /// Reads `: Type`.
 pub(super) fn annotation(p: &mut Parser<'_>) {
+    if p.at(SyntaxKind::Question) && p.nth(1) == SyntaxKind::Colon {
+        p.error(
+            SpecRule::GRM_21,
+            "a value that may be missing has the type `Option`, as in `note: Option[String]`",
+        );
+        p.skip_token();
+    }
     if p.expect(SyntaxKind::Colon) {
         ty(p);
     }
@@ -133,12 +140,12 @@ pub(super) fn type_name(p: &mut Parser<'_>) {
 }
 
 pub(super) fn type_arguments(p: &mut Parser<'_>) {
-    if !p.continues_with(SyntaxKind::LBracket) {
+    let Some(close) = p.type_brackets("Array[i32]") else {
         return;
-    }
+    };
     let arguments = p.start();
     p.bump();
-    p.list(SyntaxKind::RBracket, ty);
+    p.list(close, ty);
     arguments.complete(p, SyntaxKind::TypeArgs);
 }
 

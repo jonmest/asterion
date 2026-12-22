@@ -187,10 +187,7 @@ fn begin(
   let id = state.count + 1
   let key = keyed.map(fn(keyed) keyed.0)
   scope.start { flow.story(inbox, handles, Started { id, key, body }, browser.exchanged) }
-  let stop = match handles.receive() {
-    Some(stop) => stop
-    None => panic("the loop of the page ended")
-  }
+  let Some(stop) = handles.receive() else { panic("the loop of the page ended") }
   let running = match keyed {
     None => state.running
     Some((key, asked)) => {

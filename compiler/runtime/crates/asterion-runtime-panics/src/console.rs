@@ -1,6 +1,6 @@
-//! Standard output.
+//! Standard output and standard error.
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 
 /// What comes after the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,4 +25,20 @@ pub fn print(text: &[u8], ending: Ending) {
 /// Writes everything that waits to standard output.
 pub fn flush() {
     io::stdout().lock().flush().ok();
+}
+
+/// Writes text and a line break to the standard error with one call of the system, so that lines
+/// of several tasks and programs do not mix (PRG-33). A program whose standard error is closed goes
+/// on without it.
+pub fn print_error_line(text: &[u8]) {
+    let mut line = Vec::with_capacity(text.len().saturating_add(1));
+    line.extend_from_slice(text);
+    line.push(b'\n');
+    io::stderr().lock().write_all(&line).ok();
+}
+
+/// Whether a person sees the standard error in a terminal.
+#[must_use]
+pub fn is_error_terminal() -> bool {
+    io::stderr().is_terminal()
 }

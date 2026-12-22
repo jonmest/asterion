@@ -3,7 +3,11 @@
 pub(crate) mod app;
 mod command;
 pub(crate) mod dev;
+mod dist;
+pub(crate) mod image;
+mod launch;
 pub(crate) mod native;
+pub(crate) mod packed;
 mod page;
 pub(crate) mod record;
 pub(crate) mod starts;

@@ -62,6 +62,16 @@ impl Dev {
     pub(crate) fn printed(&self) -> String {
         self.errors.lock().unwrap().clone()
     }
+
+    /// Whether it prints `text` to the standard error, which can come later than the address.
+    pub(crate) fn prints(&self, text: &str) -> bool {
+        let step = Duration::from_millis(10);
+        let mut looks = 0..DEADLINE.as_millis() / step.as_millis();
+        looks.any(|_| {
+            thread::sleep(step);
+            self.printed().contains(text)
+        })
+    }
 }
 
 /// Starts `asterion dev` for `folder` with the arguments `more`, and waits until it serves.

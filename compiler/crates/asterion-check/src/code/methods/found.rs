@@ -5,6 +5,7 @@ use asterion_resolve::{Argument, Expr, ExprId, Item, ItemKind, PackageId, Primit
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
+use super::foreign;
 use crate::checked::Evidence;
 use crate::checker::Checker;
 use crate::code::calls::Call;
@@ -407,6 +408,9 @@ impl<'program> Checker<'program, '_> {
         if text == "to_string" {
             // [EXP-28]
             let advice = "the text of a value for people is `value.display()`, or `\"${value}\"`";
+            return Some(report.note(advice));
+        }
+        if let Some(advice) = foreign::advice(&type_name, &text) {
             return Some(report.note(advice));
         }
         Some(asterion_resolve::did_you_mean(

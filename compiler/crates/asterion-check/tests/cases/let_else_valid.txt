@@ -1,0 +1,32 @@
+effect Ask { fn ask(text: String) -> i32 }
+fn sized(text: String) -> Option[i32] { if text == "" { None } else { Some(1) } }
+fn a(code: fn() -> i32 does Ask) -> i32 does Fail[String] {
+  handle code() {
+    Ask.ask(text) => {
+      let Some(size) = sized(text) else { Fail.raise("empty") }
+      resume(size)
+    }
+  }
+}
+fn b(run: fn() -> Option[i32]) -> i32 {
+  let Some(n) = run() else { return if run() == None { 0 } else { 1 } }
+  n
+}
+fn c(x: Option[i32]) -> i32 {
+  let Some(n) = x else { if true { return 1 } else { panic("no") } }
+  n
+}
+fn d(x: Option[i32]) -> Option[i32] does Fail[String] {
+  let part = fn(y: Option[i32]) { let Some(n) = y else { return None }; Some(n + 1) }
+  let Some(n) = part(x) else { Fail.raise("nothing") }
+  part(Some(n))
+}
+fn e(run: fn() -> i32, other: i32) -> i32 {
+  let (Some(n), code) = (Some(other), run) else { return run() }
+  n + code()
+}
+fn todo[T]() -> T { panic("not written yet") }
+fn f(x: Option[i32]) -> i32 {
+  let Some(n) = x else { todo() }
+  n
+}

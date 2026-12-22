@@ -13,12 +13,13 @@ use crate::program;
 use super::parts::{self, root, with_imports};
 
 /// The folders of `tests/conformance`, with the number of parts that each is cut in.
-const FOLDERS: [(&str, usize); 10] = [
+const FOLDERS: &[(&str, usize)] = &[
     ("effects", 2),
     ("expressions", 2),
     ("ffi", 1),
     ("modes", 1),
     ("modules", 1),
+    (NATIVE, 3),
     ("opaque_types", 1),
     ("programs", 2),
     ("same_names", 1),
@@ -38,6 +39,10 @@ fn target(folder: &str) -> &'static str {
 
 /// The folder whose files call JavaScript.
 const FOREIGN: &str = "ffi";
+
+/// The folder of the files that use what the browser does not have, such as files and `std/crypto`.
+/// `native.rs` checks that the compiler refuses them there.
+const NATIVE: &str = "native";
 
 /// The names (`folder/name`) of the files in `folder`, sorted.
 fn names_in(folder: &str) -> Vec<String> {
@@ -90,7 +95,8 @@ fn expected(module: &str, text: &str) -> Vec<String> {
     lines
 }
 
-/// Runs the files of the part as one package, and compares what they print with what they say.
+/// Runs the files of the part as one package on its target, and compares what they print with what
+/// they say.
 fn programs_say(folder: &str, index: usize, of: usize) {
     let names = with_imports(&part(folder, index, of));
     let package =
@@ -119,7 +125,7 @@ fn programs_say(folder: &str, index: usize, of: usize) {
 #[test]
 fn every_conformance_file_is_run() {
     let mut run = Vec::new();
-    for (folder, parts) in FOLDERS {
+    for &(folder, parts) in FOLDERS {
         for index in 0..parts {
             run.extend(part(folder, index, parts));
         }
@@ -178,6 +184,11 @@ fn conformance_files_of_modes_compile_together() {
 #[test]
 fn conformance_files_of_modules_compile_together() {
     compile_together("modules");
+}
+
+#[test]
+fn conformance_files_of_native_compile_together() {
+    compile_together(NATIVE);
 }
 
 #[test]
@@ -241,6 +252,21 @@ fn modules_do_what_the_rules_say() {
 }
 
 #[test]
+fn native_1_of_3_do_what_the_rules_say() {
+    programs_say(NATIVE, 0, 3);
+}
+
+#[test]
+fn native_2_of_3_do_what_the_rules_say() {
+    programs_say(NATIVE, 1, 3);
+}
+
+#[test]
+fn native_3_of_3_do_what_the_rules_say() {
+    programs_say(NATIVE, 2, 3);
+}
+
+#[test]
 fn opaque_types_do_what_the_rules_say() {
     programs_say("opaque_types", 0, 1);
 }
@@ -280,13 +306,13 @@ fn types_3_of_3_do_what_the_rules_say() {
     programs_say("types", 2, 3);
 }
 
-/// Runs the tests of every fifth example, from the one at `index` in the sorted list.
+/// Runs the tests of every eighth example, from the one at `index` in the sorted list.
 fn examples_pass(index: usize) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let mut folders: Vec<_> = fs::read_dir(root).unwrap().map(Result::unwrap).collect();
     folders.sort_by_key(fs::DirEntry::file_name);
     assert!(!folders.is_empty());
-    for folder in folders.iter().skip(index).step_by(5) {
+    for folder in folders.iter().skip(index).step_by(8) {
         let output = program::asterion(&["test", folder.path().to_str().unwrap()]);
         assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
         assert_eq!(output.status.code(), Some(0), "{:?}", folder.path());
@@ -304,26 +330,41 @@ fn examples_pass(index: usize) {
 }
 
 #[test]
-fn examples_1_of_5_pass_their_tests() {
+fn examples_1_of_8_pass_their_tests() {
     examples_pass(0);
 }
 
 #[test]
-fn examples_2_of_5_pass_their_tests() {
+fn examples_2_of_8_pass_their_tests() {
     examples_pass(1);
 }
 
 #[test]
-fn examples_3_of_5_pass_their_tests() {
+fn examples_3_of_8_pass_their_tests() {
     examples_pass(2);
 }
 
 #[test]
-fn examples_4_of_5_pass_their_tests() {
+fn examples_4_of_8_pass_their_tests() {
     examples_pass(3);
 }
 
 #[test]
-fn examples_5_of_5_pass_their_tests() {
+fn examples_5_of_8_pass_their_tests() {
     examples_pass(4);
+}
+
+#[test]
+fn examples_6_of_8_pass_their_tests() {
+    examples_pass(5);
+}
+
+#[test]
+fn examples_7_of_8_pass_their_tests() {
+    examples_pass(6);
+}
+
+#[test]
+fn examples_8_of_8_pass_their_tests() {
+    examples_pass(7);
 }

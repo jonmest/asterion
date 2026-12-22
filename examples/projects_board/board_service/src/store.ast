@@ -6,6 +6,7 @@
 
 import board_api with Change, Project, Stage
 import std/async with Async, Channel, Publisher
+import std/crypto
 import std/files with FileError, Files
 import std/json
 import std/remote with Versioned
@@ -47,6 +48,17 @@ pub fn with_account(stored: Stored, account: Account) -> Option[Stored] {
   if stored.accounts.any(fn(other) other.name == account.name) { return None }
   Some({ stored with accounts: stored.accounts.push(account) })
 }
+
+/// Puts another hash of the same password into the account with this name.
+pub fn with_new_hash(stored: Stored, renewed: Account) -> Stored {
+  let accounts = stored.accounts.map(fn(account) {
+    if account.name == renewed.name { renewed } else { account }
+  })
+  { stored with accounts }
+}
+
+/// The text that a session keeps of its token, so that who reads the file cannot sign in with it.
+pub fn hashed(token: local String) -> String { crypto.hex(crypto.sha256(token.to_bytes())) }
 
 /// Adds a session, and drops those that ended before `now_ms`.
 pub fn with_session(stored: Stored, session: Session, now_ms: i64) -> Stored {

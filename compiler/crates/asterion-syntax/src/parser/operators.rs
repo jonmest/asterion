@@ -1,0 +1,256 @@
+//! Operators, brackets, and words of other languages in places where nothing of Asterion starts with
+//! them. Each is reported once with how to write it, and read as what it was meant for (ARC-22).
+
+use asterion_spec::SpecRule;
+
+use super::mistakes::ARGUMENT;
+use super::{Braces, Parser, Spacing};
+use crate::SyntaxKind;
+use crate::kind::TokenSet;
+
+/// What ends the statement of `count++`.
+const STEP_END: TokenSet = TokenSet::new(&[
+    SyntaxKind::EndOfFile,
+    SyntaxKind::RBrace,
+    SyntaxKind::RParen,
+    SyntaxKind::Semicolon,
+]);
+
+impl Parser<'_> {
+    fn next_on_line(&self, ahead: usize) -> Option<SyntaxKind> {
+        (self.spacing(ahead) != Spacing::NewLine).then(|| self.nth(ahead))
+    }
+
+    /// The operator that the current word stands for in another language.
+    fn operator_of_word(&self) -> Option<SyntaxKind> {
+        if self.at_word("and") {
+            Some(SyntaxKind::AmpAmp)
+        } else if self.at_word("or") {
+            Some(SyntaxKind::PipePipe)
+        } else {
+            None
+        }
+    }
+
+    /// Whether the current token, which follows a value, is `and` or `or` for one of `operators`.
+    pub(crate) fn at_operator_word(&self, operators: TokenSet) -> bool {
+        self.operator_of_word()
+            .is_some_and(|kind| operators.contains(kind))
+    }
+
+    /// Reads the operator here, also one that is written as a word or with one more character.
+    pub(crate) fn bump_operator(&mut self) {
+        if let Some(kind) = self.operator_of_word() {
+            let written = self.current_text();
+            let meant = if kind == SyntaxKind::AmpAmp {
+                "&&"
+            } else {
+                "||"
+            };
+            let message = format!("there is no `{written}`; write `{meant}`");
+            self.error(SpecRule::GRM_21, message);
+            return self.bump_as(kind);
+        }
+        let kind = self.current();
+        let text = self.current_text().to_owned();
+        let next = self.nth(1);
+        if matches!(kind, SyntaxKind::EqEq | SyntaxKind::BangEq) && next == SyntaxKind::Eq {
+            self.error(
+                SpecRule::GRM_21,
+                format!("there is no `{text}=`; write `{text}`"),
+            );
+            self.bump();
+            self.skip_token();
+        } else if kind == SyntaxKind::Star && next == SyntaxKind::Star {
+            self.error(SpecRule::GRM_21, "there is no `**`; write `value.pow(3)`");
+            self.bump();
+            self.skip_token();
+        } else {
+            self.bump();
+        }
+    }
+
+    /// Whether `++` or `--` is here, at the end of a statement.
+    pub(crate) fn at_step(&self) -> bool {
+        let kind = self.current();
+        matches!(kind, SyntaxKind::Plus | SyntaxKind::Minus)
+            && self.nth(1) == kind
+            && self
+                .next_on_line(2)
+                .is_none_or(|after| STEP_END.contains(after))
+    }
+
+    /// Reports the operator that [`Parser::at_step`] found, and reads it.
+    pub(crate) fn skip_step(&mut self) {
+        let sign = self.current_text();
+        let message = format!("there is no `{sign}{sign}`; write `value = value {sign} 1`");
+        self.error(SpecRule::GRM_21, message);
+        self.bump();
+        self.bump();
+    }
+
+    /// Whether `not` stands before a value.
+    pub(crate) fn at_not(&self) -> bool {
+        let next = self.next_on_line(1);
+        self.at_word("not") && next.is_some_and(|next| ARGUMENT.contains(next))
+    }
+
+    /// Reads `-`, `!`, or `try`, and reports `not`, which is read as `!`.
+    pub(crate) fn bump_prefix(&mut self) {
+        if self.at_not() {
+            self.error(
+                SpecRule::GRM_21,
+                "there is no `not`; write `!` before the condition",
+            );
+            self.bump_as(SyntaxKind::Bang);
+        } else {
+            self.bump();
+        }
+    }
+
+    /// Whether a value goes on with `? a : b` or `?? b`.
+    pub(crate) fn at_choice(&self) -> bool {
+        let next = self.next_on_line(1);
+        self.continues_with(SyntaxKind::Question)
+            && next.is_some_and(|next| ARGUMENT.contains(next) || next == SyntaxKind::Question)
+    }
+
+    /// Reports the operator that [`Parser::at_choice`] found, and skips it.
+    pub(crate) fn skip_choice(&mut self) {
+        if self.nth(1) == SyntaxKind::Question {
+            self.error(
+                SpecRule::GRM_21,
+                "there is no `??`; write `value.unwrap_or(other)`",
+            );
+            self.bump();
+        } else {
+            self.error(
+                SpecRule::GRM_21,
+                "there is no `? :`; write `if condition { a } else { b }`",
+            );
+        }
+        self.bump();
+    }
+
+    /// Skips `catch` or `else` with its block after a `try`. `false` if there is none.
+    pub(crate) fn skip_catch(&mut self) -> bool {
+        let is_word = self.at_word("catch") || self.at_word("except");
+        if !is_word && !self.at(SyntaxKind::ElseKw) || self.spacing(0) == Spacing::NewLine {
+            return false;
+        }
+        // In `let Ok(a) = try f() else { ... }`, the `else` is that of the `let`.
+        if !is_word && self.has_let_else() {
+            return false;
+        }
+        let message = format!(
+            "`try` has no `{}`: it gives a `Result`, and `match try f() {{ Ok(value) => ..., \
+             Err(error) => ... }}` looks at both cases",
+            self.current_text()
+        );
+        self.error(SpecRule::GRM_21, message);
+        self.skip_until(TokenSet::new(&[SyntaxKind::LBrace]));
+        if self.at(SyntaxKind::LBrace) {
+            self.skip_block();
+        }
+        true
+    }
+
+    /// Whether the fields of a record follow its name in the header of an `if` or a loop, where a
+    /// block starts with the first `{`. Reports them.
+    pub(crate) fn report_record_in_header(&mut self) -> bool {
+        let is_record = self.nth(1) == SyntaxKind::LowerIdent && self.nth(2) == SyntaxKind::Colon;
+        if self.braces() == Braces::Allowed || !is_record {
+            return false;
+        }
+        self.error(
+            SpecRule::GRM_13,
+            "a record before the block of `if`, `match`, `for`, `while`, or `handle` goes in \
+             parentheses, as in `if (Point { x: 1 }) == point {`",
+        );
+        true
+    }
+
+    /// Skips `for (let i = 0; i < n; i++) { ... }` after its `for`. `false` for another loop.
+    pub(crate) fn skip_counting_loop(&mut self) -> bool {
+        let word = self.nth(1);
+        let is_let = word == SyntaxKind::LetKw || self.nth(3) == SyntaxKind::Eq;
+        if !self.at(SyntaxKind::LParen) || !is_let {
+            return false;
+        }
+        self.error(
+            SpecRule::GRM_21,
+            "a loop that counts is written `for i in 0..n { ... }`",
+        );
+        self.skip_until(TokenSet::new(&[SyntaxKind::LBrace]));
+        if self.at(SyntaxKind::LBrace) {
+            self.skip_block();
+        }
+        true
+    }
+
+    /// Reports and skips the `(` of `for (item in items)`.
+    pub(crate) fn skip_loop_parenthesis(&mut self) -> bool {
+        let is_open = self.at(SyntaxKind::LParen) && self.nth(2) == SyntaxKind::InKw;
+        if is_open {
+            self.error(
+                SpecRule::GRM_21,
+                "a loop has no parentheses: write `for item in items { ... }`",
+            );
+            self.skip_token();
+        }
+        is_open
+    }
+
+    /// The token that closes the brackets with types that start here, if there are any. Reports
+    /// `<`, which other languages have for them.
+    pub(crate) fn type_brackets(&mut self, example: &str) -> Option<SyntaxKind> {
+        if self.continues_with(SyntaxKind::LBracket) {
+            return Some(SyntaxKind::RBracket);
+        }
+        if !self.continues_with(SyntaxKind::Lt) {
+            return None;
+        }
+        let message = format!("types go in `[ ]`, as in `{example}`");
+        self.error(SpecRule::GRM_21, message);
+        Some(SyntaxKind::Gt)
+    }
+
+    /// Whether `: Type` follows the parameters of a function. Reports it.
+    pub(crate) fn at_result_colon(&mut self) -> bool {
+        let is_colon = self.continues_with(SyntaxKind::Colon);
+        if is_colon {
+            self.error(
+                SpecRule::GRM_21,
+                "the type of the result goes after `->`, as in `fn half(n: i32) -> i32`",
+            );
+        }
+        is_colon
+    }
+
+    /// Reports the `{` of `import { Time } from ...` and `import std/clock with { Time }`.
+    pub(crate) fn report_import_braces(&mut self) {
+        if self.at(SyntaxKind::LBrace) {
+            self.error(
+                SpecRule::GRM_21,
+                "imported names have no braces, as in `import std/clock with Time, Duration`",
+            );
+        }
+    }
+
+    /// Reports and skips a word that other languages have before a declaration.
+    pub(crate) fn skip_declaration_word(&mut self) {
+        let advice = if self.at_word("export") || self.at_word("public") {
+            "write `pub` before a declaration that other modules can use"
+        } else if self.at_word("async") {
+            "there is no `async`: a function that waits says so with its effects, as in \
+             `fn load() -> String does Async`"
+        } else {
+            return;
+        };
+        let next = self.next_on_line(1);
+        if next.is_some_and(SyntaxKind::is_keyword_token) {
+            self.error(SpecRule::GRM_21, advice);
+            self.skip_token();
+        }
+    }
+}

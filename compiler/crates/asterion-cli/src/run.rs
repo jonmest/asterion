@@ -1,5 +1,6 @@
 //! `asterion run` for the browser: the JavaScript of a page or of its tests, with Node.
 
+use std::fmt::Write as _;
 use std::io::{self, ErrorKind, Write};
 use std::iter;
 use std::net::{TcpListener, TcpStream};
@@ -11,7 +12,7 @@ use std::time::Duration;
 use asterion_compile::{Library, PackageTarget};
 
 use crate::disk;
-use crate::program::{self, Wanted};
+use crate::program::{self, Place, Wanted};
 use crate::text;
 
 /// Whether `asterion` may become Node, or has more to do after this program (PRG-05).
@@ -41,7 +42,7 @@ pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io
     if !program::has_foreign_files(functions, &places, err)? {
         return Ok(ExitCode::FAILURE);
     }
-    match asterion_js::start(&program, &program::addresses(&places)?) {
+    match asterion_js::start(&program, &addresses(&places)?) {
         Some(code) => run_with_node(&code, arguments, None, Replace::Yes, err),
         None => text::no_main(path, err),
     }
@@ -239,4 +240,24 @@ fn remove_temporary(file: &Path) -> io::Result<()> {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
         Ok(()) | Err(_) => Ok(()),
     }
+}
+
+/// The addresses of the folders with the files of foreign code, one for each package, so that Node
+/// finds them.
+pub(crate) fn addresses(places: &[Place]) -> io::Result<Vec<String>> {
+    places.iter().map(|place| address(&place.foreign)).collect()
+}
+
+fn address(folder: &Path) -> io::Result<String> {
+    let folder = disk::full_path(folder)?;
+    let mut address = "file://".to_owned();
+    for byte in folder.as_os_str().as_encoded_bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-_.~".contains(byte) {
+            address.push(char::from(*byte));
+        } else {
+            write!(address, "%{byte:02X}").ok();
+        }
+    }
+    address.push('/');
+    Ok(address)
 }

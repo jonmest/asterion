@@ -19,6 +19,7 @@ mod text;
 use std::io::{self, StderrLock, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::LazyLock;
 
 use asterion_compile::Library;
 use asterion_lsp::Ending;
@@ -31,6 +32,15 @@ use crate::packages::new::{self, Kind};
 use crate::packages::search::targets::Purpose;
 use crate::packages::{editor, workspace};
 use crate::run::Replace;
+
+/// What `asterion --version` says after the name (ARC-30). The recipes that build an `asterion` to
+/// install set `ASTERION_BUILT_FROM` to a commit and its date.
+static VERSION: LazyLock<String> = LazyLock::new(|| {
+    version(
+        env!("CARGO_PKG_VERSION"),
+        option_env!("ASTERION_BUILT_FROM"),
+    )
+});
 
 fn main() -> io::Result<ExitCode> {
     let matches = command().get_matches();
@@ -93,6 +103,9 @@ fn main() -> io::Result<ExitCode> {
 fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let asked = target::asked(arguments);
     let path = program_path(arguments);
+    if arguments.get_flag("image") {
+        return build_image(path, asked);
+    }
     // The page and the service of an app are built together (PKG-30).
     if let Some(code) = app::build_at(path, asked, &mut io::stderr().lock())? {
         return Ok(code);
@@ -106,6 +119,35 @@ fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
             None => Ok(ExitCode::FAILURE),
         },
     )
+}
+
+/// Runs `asterion build --image`, for the machine that the arguments choose or for all that are
+/// installed (PKG-31).
+fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
+    let machine = match target {
+        None => None,
+        Some(Target::Native(machine)) => Some(machine),
+        Some(Target::Browser) => {
+            writeln!(
+                io::stderr().lock(),
+                "error: an image holds an executable, not a page: leave out `--target`, or name a \
+                 machine, such as `--target linux-x64`"
+            )?;
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    match app::at(path) {
+        Ok(None) => each(path, Heading::Errors, |path, std, _, err| {
+            build::image::build(path, machine, std, err)
+        }),
+        Ok(Some(app)) => {
+            build::image::build_app(&app, machine, &Library::new(), &mut io::stderr().lock())
+        }
+        Err(error) => {
+            writeln!(io::stderr().lock(), "{error}")?;
+            Ok(ExitCode::FAILURE)
+        }
+    }
 }
 
 /// Runs `asterion run`, on the target that the arguments choose.
@@ -149,7 +191,12 @@ fn start(matches: &ArgMatches) -> io::Result<Option<ExitCode>> {
     match matches.subcommand() {
         Some(("new", arguments)) => {
             let name = (arguments.get_one::<String>("name")).map_or("", String::as_str);
-            new::new(name, kind(arguments), out, err).map(Some)
+            let kind = if arguments.get_flag("app") {
+                Kind::App
+            } else {
+                kind(arguments)
+            };
+            new::new(name, kind, out, err).map(Some)
         }
         Some(("init", arguments)) => new::init(kind(arguments), out, err).map(Some),
         _ => Ok(None),
@@ -248,7 +295,7 @@ fn each(
 /// The command line: what `asterion` accepts.
 fn command() -> Command {
     Command::new("asterion")
-        .version(env!("CARGO_PKG_VERSION"))
+        .version(VERSION.as_str())
         .about("The Asterion compiler and tools")
         .arg_required_else_help(true)
         .arg(color_argument())
@@ -259,7 +306,8 @@ fn command() -> Command {
                 "build",
                 "Writes a program into `dist`: an executable, or JavaScript for a page",
             )
-            .arg(target::argument()),
+            .arg(target::argument())
+            .arg(image_flag()),
         )
         .subcommand(build::dev::command())
         .subcommand(explain::command())
@@ -344,6 +392,13 @@ fn about_package(name: &'static str, about: &'static str) -> Command {
     Command::new(name).about(about).arg(path)
 }
 
+fn image_flag() -> Arg {
+    Arg::new("image")
+        .long("image")
+        .action(ArgAction::SetTrue)
+        .help("Writes a container image of the executable instead, for each machine that `asterion` can build for")
+}
+
 fn init_command() -> Command {
     Command::new("init")
         .about("Makes a new program in this folder, named after it, and keeps its files")
@@ -360,6 +415,15 @@ fn new_command() -> Command {
         .arg(name)
         .arg(library_flag())
         .arg(page_flag())
+        .arg(app_flag())
+}
+
+fn app_flag() -> Arg {
+    Arg::new("app")
+        .long("app")
+        .action(ArgAction::SetTrue)
+        .conflicts_with_all(["library", "page"])
+        .help("Makes a workspace with an API, a page, and the service of the app")
 }
 
 fn page_flag() -> Arg {
@@ -400,4 +464,25 @@ fn program_argument() -> Arg {
 fn program_path(arguments: &ArgMatches) -> &Path {
     let path = arguments.get_one::<PathBuf>("path");
     path.map_or(Path::new("."), PathBuf::as_path)
+}
+
+fn version(number: &str, built_from: Option<&str>) -> String {
+    let built_from = built_from.filter(|text| !text.is_empty());
+    format!("{number} ({})", built_from.unwrap_or("commit not known"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::version;
+
+    // [ARC-30]
+    #[test]
+    fn the_version_names_the_commit_and_its_date() {
+        assert_eq!(
+            version("0.1.0", Some("fce2cbd1a2b3 2026-12-22")),
+            "0.1.0 (fce2cbd1a2b3 2026-12-22)"
+        );
+        assert_eq!(version("0.1.0", None), "0.1.0 (commit not known)");
+        assert_eq!(version("0.1.0", Some("")), "0.1.0 (commit not known)");
+    }
 }

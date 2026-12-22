@@ -1,13 +1,14 @@
 # 10 — Programs & System Effects
 
 ## 1. The `main` Function
-- **[PRG-01]** A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.
+- **[PRG-01]** A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library. A single file that `asterion run` or `asterion build` is given is the module `main`, whatever its name.
   ```ml
   fn main() -> Unit does Console {
     print_line("Hello!")
   }
   ```
 - **[PRG-02]** `main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`.
+- **[PRG-42]** `ExitCode` is an opaque type of the prelude around a whole number from 0 to 255. `exit_code(number)` makes one from such a number, and panics for another; `exit_number(exit_code)` gives its number. Values of `ExitCode` are equal when their numbers are equal.
 - **[PRG-03]** The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main` therefore lists everything the program can do to the outside world.
 - **[PRG-10]** Library code SHALL NOT assume which handlers `main` installs. Its signatures name the effects it needs, and nothing else is available to it.
 
@@ -27,10 +28,12 @@
   | Effect | Purpose |
   |---|---|
   | `Console` | Standard input and output |
+  | `StandardError` | The output for errors and logs (`[PRG-33]`) |
   | `Clock` | Current time |
   | `Random` | Secure random numbers |
   | `Env` | Arguments and environment variables |
   | `Files` | File system |
+  | `FileSystem` | Links, permissions, and temporary folders (`[PRG-53]`) |
   | `Net` | Network connections |
   | `Http` | Requests to web servers |
   | `HttpsClient` | Requests that present a certificate |
@@ -38,6 +41,7 @@
   | `HttpsServer` | Answers requests for web servers over TLS |
   | `HttpSetup` | Answers requests for web servers with settings |
   | `Postgres` | Connections to a Postgres database |
+  | `Kafka` | Connections to servers of Kafka |
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
@@ -102,6 +106,50 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - `args` returns the arguments of the program, without the name of the program itself.
   - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`.
+- **[PRG-52]** **Options of a command:** `std/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`; the name after `deriving` needs no import, as for `Encode` (`[TYP-39]`):
+  ```ml
+  import std/args
+  import std/console with StandardError
+  import std/env with Env
+
+  /// Greets people.
+  type Options = {
+    /// Writes in capital letters.
+    loud: Bool,
+    /// How often to greet.
+    times: u32,
+    /// Who to greet.
+    names: Array[String],
+  } deriving (Arguments)
+
+  fn main() -> ExitCode does Env, Console, StandardError {
+    let program = args.program("greet").short("loud", 'l').default("times", "1").positional("names")
+    with options: Options = args.run(program)
+    for name in options.names { greet(name, options) }
+    exit_code(0)
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `program` | `fn(String) -> Program`, with the name that the help shows |
+  | `version` | `fn(Program, String) -> Program`: adds the option `--version` |
+  | `short` | `fn(Program, String, Char) -> Program`: a letter for a field, as in `-l` |
+  | `default` | `fn(Program, String, String) -> Program`: the text that a field is read from if nothing is given |
+  | `variable` | `fn(Program, String, String) -> Program`: an environment variable for a field |
+  | `positional` | `fn(Program, String) -> Program`: a field that is given without a name |
+  | `run[T: Arguments, E]` | `fn(Program, fn(T) -> ExitCode does E) -> ExitCode does (Env, Console, StandardError, E)` |
+  | `parse[T: Arguments]` | `fn(Program, Array[String]) -> Result[T, Stop]` |
+  | `parse_with[T: Arguments]` | `fn(Program, Array[String], Array[(String, String)]) -> Result[T, Stop]`, with environment variables |
+  | `value[T, X: Display]` | `fn(kept fn(String) -> T does Fail[X]) -> Reader[T]`, for `impl Arguments` of a type that is read from one text |
+
+  - **Fields:** A field `dry_run` is the option `--dry-run`. A `Bool` is `true` if the option is there. An `Option[T]` is `None` without it, an `Array[T]` has every value that is given, and any other type has to be given once. Text, numbers, `Decimal`, `Time`, and a sum type whose variants hold nothing are read from one text: the variant `NeverAsk` from `never-ask`. The fields of a record inside the record are options of the same command.
+  - **Commands:** A sum type is a list of commands if a variant holds something, or if it is the type of the whole program. The variant `AddNote` is the command `add-note`, and what it holds is a record, its own named fields, or another list of commands. An option can be given after every command below the one that it belongs to.
+  - **Writing them:** A value comes after a space or `=`, as in `--port 80` and `--port=80`, and after a letter also directly, as in `-p80`. Letters of options without a value can stand together, as in `-lw`. After `--`, nothing is an option. A value that begins with `-` and is not a number needs the `=`. A field with `positional` takes its values in the order of the fields: each one that has to be given gets one, and an `Array` gets what the others leave.
+  - **Sources:** What the arguments say comes first, then the variable, then the default. A variable of a `Bool` is `true`, `false`, `1`, or `0`.
+  - **Help:** `--help` and `-h` give the first paragraph of the documentation comment of the type or variant, how to write the command, and for each argument, option, and command the first paragraph of its comment, with its default and its variable.
+  - **`parse`** needs no effect, so a test calls it with an array of texts. `Stop` is `Help(text)`, `Version(text)`, or `Wrong(text)`, which has the one thing that is wrong, and the nearest name if a name is unknown. `run` reads `Env`, writes the first two to the standard output with the exit code 0, and `Wrong` to the standard error with the exit code 2. Otherwise it runs the function, whose `ExitCode` it gives.
+  - **Mistakes in the description** are a bug of the program, so every call panics, whatever the arguments are: a name that no field has, two fields or letters that are the same in one command, or a type that a command line cannot have, such as `Option[Array[T]]`.
 - **[PRG-13]** **`Files`:**
   ```ml
   pub effect Files {
@@ -120,7 +168,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   pub opaque type File = { number: i32 }
   pub type Mode = Read | Write | Append | CreateNew
-  pub type Info = { size: u64, changed: Time, is_folder: Bool }
+  pub type Info = { size: u64, changed: Time, is_folder: Bool, is_file: Bool, is_link: Bool }
   pub type FileError = { path: String, problem: FileProblem }
   pub type FileProblem = NotFound | NotAllowed | IsFolder | Exists | NotText | Other(String)
   ```
@@ -135,6 +183,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | `save_bytes` | `fn(String, Array[u8]) -> Unit does (Files, Fail[FileError])` |
   | `file` | `fn(i32) -> File` |
   | `number` | `fn(local File) -> i32` |
+  | `page` | `fn(String, Request) -> Response does (Files, HttpParts, Fail[HttpError])` |
+  | `media_type`, `file_path` | `fn(String) -> String`, `fn(String) -> Option[String]` |
 
   - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in.
   - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. A file that `open` creates is readable and writable only by its user. A file that was opened with `Read` cannot be written, and one that was opened with another mode cannot be read: both fail with `NotAllowed`. Opening a folder fails with `IsFolder`.
@@ -146,12 +196,61 @@ Each effect is in the module of the standard library with its name, such as `std
     defer Files.close(file)
     while let Some(line) = Files.read_line(file) { add(line) }
     ```
-  - **`info`** describes a file or folder. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`rename`** replaces a file that has the new name. **`remove`** deletes a file, or a folder that is empty.
+  - **`info`** describes a file or folder: `is_folder`, `is_file`, and `is_link` say whether it is a folder, a file, or a link. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`rename`** replaces a file that has the new name. **`remove`** deletes a file, or a folder that is empty.
+- `page(folder, request)` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
   - **Errors:** `path` is the path that was passed, or the one that the file was opened with. `Other` holds the message of the system. `FileError` implements `Display`.
   - `opened` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `read_bytes` takes a path and returns the whole file. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
   - **Numbers of files** are from 1 to the largest `i32`. After that they start again at 1, without those in use. A number is in use until the last reference to its file goes, so a file that was closed never stands for another one.
   - `save_text(path, text)` and `save_bytes(path, bytes)` replace the whole file at `path`, or create it. They write a new file whose path is `path` with `.tmp` at its end, close it, and rename it to `path`, so that a crash or a failure leaves the whole old file or the whole new one, and never a part. If writing or renaming fails, they remove the new file and fail with the error of the operation that failed; its path is the one of the new file, except for renaming, whose error has `path`. A program SHOULD NOT save to the same path from two tasks at the same time, because both write the same new file. `save_text` writes the text as UTF-8.
+  - `rename` waits until the content of a file is on the disk before the file gets its new name. So after a crash of the whole machine as well, what `save_text` and `save_bytes` replace is the whole old file or the whole new one, though it can be the old one if the crash comes at once.
 - The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks.
+- **[PRG-53]** **Paths and folders:** `std/path` changes paths as text and looks at no disk. `std/files` has functions for whole files and folders. What `Files` cannot do is in the system effect `FileSystem`, which is an effect of its own, so that a handler of `Files` needs no more clauses (`[EFF-39]`):
+  ```ml
+  pub effect FileSystem {
+    fn entries(path: String) -> Array[Entry] does Fail[FileError]
+    fn permissions(path: String) -> u32 does Fail[FileError]
+    fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+    fn create_temporary_folder() -> String does Fail[FileError]
+  }
+
+  pub type Entry = { path: String, kind: Kind }
+  pub type Kind = PlainFile | Folder | Link | Special
+  ```
+
+  | Function of `std/path` | Result |
+  |---|---|
+  | `join(folder, path)` | `path` inside `folder`, or `path` if it starts at the root or `folder` is empty |
+  | `parent(path)` | The path without its last name: `Some("a")` for `a/b`, `None` for `a` and `/` |
+  | `name(path)` | The last name: `b.txt` for `a/b.txt`, and `""` for `/` |
+  | `extension(path)` | What comes after the last `.` of the name: `Some("txt")`. `None` for `a` and `.profile` |
+  | `normalize(path)` | The path without `.`, `//`, and a `/` at the end, and without `..` where a name comes before it. `.` if nothing is left |
+  | `relative(path, folder)` | The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one starts at the root, or if `folder` goes up further than `path` |
+
+  | Function of `std/files` | Type |
+  |---|---|
+  | `walk` | `fn(String) -> Array[Entry] does (FileSystem, Fail[FileError])` |
+  | `append_text` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
+  | `copy` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
+  | `remove_all` | `fn(String) -> Unit does (Files, FileSystem, Fail[FileError])` |
+  | `with_temporary_folder[T, E]`, `with_temporary_file[T, E]` | `fn(fn(String) -> T does (Files, FileSystem, E)) -> T does (Files, FileSystem, Fail[FileError], E)` |
+
+  - `normalize` and `relative` only read the text, so they are wrong about a path with a link before `..`.
+  - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`. A link is a `Link`, whatever it points to. **`walk`** gives everything below a folder, a folder before what is in it, and does not follow links, so it always ends.
+  - **`permissions`** are the last nine bits of a file or folder as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. More bits are refused.
+  - **`append_text`** writes text at the end of a file, and creates the file if needed. **`copy`** copies the content of a file and replaces the file at the second path in one step as `save_bytes` does, so copying a file to itself changes nothing. The copy has the permissions of every new file (`[PRG-13]`).
+  - **`remove_all`** removes a file, or a folder with everything in it. It removes a link and not what it points to, and does nothing if there is nothing at the path.
+  - **`with_temporary_folder`** makes an empty folder that only the user can open, in the folder of the system for such files, which is `TMPDIR` or `/tmp`. It passes the path to the function, and removes the folder with everything in it when the function ends, however it ends. **`with_temporary_file`** does the same with an empty file.
+  - The real `FileSystem` handler waits when that of `Files` does.
+- **[PRG-54]** **Files inside the program:** `packed.text(path)` and `packed.bytes(path)` of `std/packed` are the content of a file at the time when the program is built, as a `String` or an `Array[u8]`. The program carries it and needs no file when it runs:
+  ```ml
+  import std/packed
+
+  let schema: String = packed.text("schema.sql")
+  ```
+  - The path starts at the folder of the modules of the package, `src`, whichever module names it. It is a text literal without `${ }`, so that the code says which files the program has. Anything else, and naming the functions without calling them, is a compile-time error.
+  - It is a compile-time error if there is no file at the path, if the path or a link leads out of the folder, or if a file for `text` is not UTF-8.
+  - A changed file is a changed program: `asterion dev` builds again (`[PKG-22]`), and `build.json` has another `input` (`[PKG-19]`).
+  - A top-level `let` reads the bytes once. In a function, every call of `packed.bytes` makes the array again.
 - **[PRG-14]** **`Clock`:**
   ```ml
   pub effect Clock {
@@ -209,12 +308,18 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type |
   |---|---|
-  | `hash` | `fn(String) -> String does Random, Async` |
-  | `matches` | `fn(String, String) -> Bool does Async` |
+  | `hash` | `fn(String) -> String does (Random, Async)` |
+  | `matches` | `fn(String, Option[String]) -> Bool does Async`, with the stored text, or `None` for a name that is not known |
+  | `needs_new` | `fn(String) -> Bool`: whether a stored text has less work than `hash` gives it now, or cannot be read |
+  | `hash_with`, `needs_new_with` | The same with a `Method` that the program chooses; `hash_with` gives an `Option` |
+  | `key` | `fn(String, Array[u8], Method, usize) -> Option[Array[u8]] does Async`: a key from a password and a salt |
 
-  - `hash(password)` gives the text `pbkdf2-sha512:210000:<salt>:<key>`: the 16 random bytes of its salt, and the 64 bytes that PBKDF2 (RFC 8018) makes of the password in UTF-8 with HMAC-SHA-512 in 210,000 rounds, both as hexadecimal digits. The same password gives another text each time.
-  - `matches(password, hash)` says whether `hash` was made of `password`. It compares the keys with the constant-time function of the target, whatever the first bytes are, and a text that it can read costs the same time as one that it cannot. For a text that `hash` did not make it is `false`.
-  - Both take about a tenth of a second on purpose, so that trying many passwords is slow, and other tasks run meanwhile.
+  - A `Method` is `Argon2id { memory, passes, lanes }` (RFC 9106), with the memory in KiB, or `Pbkdf2 { hash, rounds }` (RFC 8018). `usual()` is the one of `hash`: Argon2id with 19456 KiB, 2 passes, and 1 lane. A later version MAY make it stronger, and SHALL still read what earlier ones made.
+  - `hash` gives `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<key>`, with a random salt of 16 bytes and a key of 32 bytes in base64 without `=`. `Pbkdf2` gives `$pbkdf2-sha256$i=<rounds>,l=<length>$<salt>$<key>`. The same password gives another text each time.
+  - `matches(password, hash)` reads these texts, also from other systems, `$pbkdf2-sha256$<rounds>$<salt>$<key>` with `.` in place of `+`, and what the first version of this rule made, `pbkdf2-sha512:210000:<salt>:<key>` in hexadecimal digits. It compares the keys in constant time. For `None` and for any other text it is `false`, and so it is for one with a salt below 8 bytes or a key below 16 bytes; that takes as long as `hash`, so that the time does not tell which names exist. A text with another method takes its own time until it is made again.
+  - `needs_new` compares the memory times the passes for Argon2id, and wants at least 7168 KiB unless the method has less.
+  - More than 1 GiB of memory, 4 GiB for all passes together, 255 lanes, or five million rounds, counted again for each digest that the key is long, are refused, so that a stored text costs seconds at most: `matches` is `false`, and `hash_with` and `key` give `None`, as they do for numbers that are too small for the function.
+  - The work is slow on purpose, so that trying many passwords takes long, and other tasks run meanwhile. Only as many keys are made at once as there are processors. A task that is cancelled while it waits for its turn leaves the queue; work that has begun goes on to its end.
 - **[PRG-16]** **`Http`:**
   ```ml
   pub effect Http {
@@ -256,6 +361,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `is_ok` | `fn(Response) -> Bool` |
   | `header[T: HasHeaders]` | `fn(T, String) -> Option[String]` |
   | `header_values[T: HasHeaders]` | `fn(T, String) -> Array[String]` |
+  | `cookie[T: HasHeaders]` | `fn(T, String) -> Option[String]` |
   | `encode_query` | `fn(Array[(String, String)]) -> String` |
   | `encode_segment`, `decode_segment` | `fn(String) -> String` |
   | `text` | `fn(Response) -> String does Fail[HttpError]` |
@@ -274,7 +380,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - A status that says the server refused or failed, such as 404 or 500, is an answer and not a failure: `is_ok` says whether the status is from 200 to 299. `open` fails with `BadUrl` if the URL cannot be read or is not `http` or `https`. If no answer came, `open` fails with `Refused` if the server refused the connection, `NameNotFound` if the name of the server was not found, `TimedOut` if the platform stopped waiting for an answer, and `Closed` if the connection was closed before the answer was whole; `read` fails with `Closed` and `TimedOut` in the same way. Another reason, such as a certificate that was not accepted, or a browser that does not say why, gives `NoAnswer`. Each of these holds the message of the system; that of `NoAnswer` starts with the words `no answer came`. The `Display` text of such an `HttpError` starts with the URL and words that say what happened, and gives the message of the system after them in parentheses.
   - In a browser, a URL without a scheme, such as `/notes`, is read relative to the address of the page, as `fetch` does. Where there is no page, as in a native program, it fails with `BadUrl`, and the `Display` text of a URL that starts with `/`, `.`, `?`, or `#` says that it needs a page.
   - A URL is read as a browser reads it: the host is in lower case, with characters outside ASCII written with punycode, the path and query have `%` codes for characters that cannot stand there, and the segments `.` and `..` are removed. The fragment is not sent. A URL with a user and password fails with `NoAnswer`.
-  - Answers that point to another address are followed. The names of headers are compared without regard to upper and lower case. `header` gives the value of the first header with a name, and `header_values` the values of all of them, in order. `with_header` replaces all headers with the name by one, at the place of the first one or at the end; `add_header` adds one at the end and keeps those with the same name, for a header that HTTP allows several times. `Request` and `Response` implement `HasHeaders`, which these four functions use. `text` fails with `NotText` if the body is not UTF-8.
+  - Answers that point to another address are followed. The names of headers are compared without regard to upper and lower case. `header` gives the value of the first header with a name, and `header_values` the values of all of them, in order. `cookie` gives the value of the first cookie with a name, in upper and lower case as it was set. `with_header` replaces all headers with the name by one, at the place of the first one or at the end; `add_header` adds one at the end and keeps those with the same name, for a header that HTTP allows several times. `Request` and `Response` implement `HasHeaders`, which these four functions use. `text` fails with `NotText` if the body is not UTF-8.
   - The target sends `accept-encoding: gzip, deflate, br, zstd` unless the request has that header, and decodes an answer whose `content-encoding` is `gzip`, `deflate`, `br`, or `zstd`, also when the header names several of them one after another, which are undone from the last to the first; the program sees the decoded body and the headers as the server sent them. A body that is broken or ends too soon fails with `NoAnswer`. So does an answer that names more than five encodings, before its body is read. A target MAY refuse a body in `zstd` that needs a window of more than 8 MB, which servers do not send (RFC 9659); the native target does. Several `gzip` or `zstd` parts one after another are one body. Anything else after a `gzip` part, except zeros, and after a `zstd` part is a broken body, and what comes after the end in `deflate` or `br` is left out. On JavaScript, `fetch` decides this: Node 26 leaves out what arrives together with the end of a `zstd` part.
   - Unless the request has a header `user-agent`, the target sends one with the value `asterion`.
   - Unless the request has them, the target sends the headers `accept: */*` and `accept-language: *`; over HTTP/1.1 it also sends `connection: keep-alive`, and over HTTP/2 it sends no `connection` header. The header `host` has the host in lower case and the port only when it is not the default port of the scheme. The JavaScript target also sends `sec-fetch-mode: cors`, which `fetch` adds and a program cannot take away; the native target does not send it.
@@ -611,7 +717,7 @@ Each effect is in the module of the standard library with its name, such as `std
     fn deny(reason: String) -> Never
   }
   ```
-  `header` gives the first value of a header of the request, without regard to case, except that all `cookie` headers of the request are read as one, joined with `; `. `deny` stops the call, and the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. A handler of the API that uses `Caller` is installed for each call inside `serve`, as in `remote.answer(api, request, fn(call) signed_in { serve(call) })`, or `Notes.receive(request, signed_in)` (`[PRG-20]`), so that the clauses of its operations reach the `Caller` of that request.
+  `header` gives the first value of a header of the request, without regard to case, except that all `cookie` headers of the request are read as one, joined with `; `. The function `remote.cookie(name)` gives the value of a cookie, as `http.cookie` does (`[PRG-16]`). `deny` stops the call, and the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. A handler of the API that uses `Caller` is installed for each call inside `serve`, as in `remote.answer(api, request, fn(call) signed_in { serve(call) })`, or `Notes.receive(request, signed_in)` (`[PRG-20]`), so that the clauses of its operations reach the `Caller` of that request.
   - **Calls of other sites:** A call that changes something is refused with status 403 before its code runs when `sec-fetch-site` is there and is neither `same-origin` nor `none`, or when `origin` is there and its host and port are not those of `host`. A call with a body that a browser sends must have the media type `application/json`, or it is refused with status 415. A program without a browser sends none of these headers and still works. A service that wants calls from other origins names them in code with `remote.answer_from(api, origins, request, serve)`, and `remote.answer_in_parts_from` for a stream.
 
 - **[PRG-23]** **A call as a value:** A page that keeps what it sends as values, so that a test can compare them, needs the request of a call and the function that reads its response. `remote.exchange` makes both from the code of one call, and `Notes.exchange` (`[PRG-20]`) is it for one API. In a page of components (`examples/ui`), `ask` sends the request and waits for what the function gives:
@@ -850,7 +956,52 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Connections:** `connect` opens one at once, so that a wrong address fails there, and more when they are needed, at most `connections` (10). A statement waits for a free one for at most `wait` (10 seconds), and may take `limit` (30 seconds). A statement that takes longer, or whose task is cancelled, is stopped on the server, and its connection closed. A connection goes back to the others only when the server says that it is outside a transaction and nothing is left to undo; otherwise it is closed. A pool or a transaction whose last reference goes without `close` or `finish` is closed or taken back then, as a file is (`[PRG-13]`).
   - **Encryption:** Connections use TLS, and the certificate of the server and its name are checked against the root certificates of the system, or those that `SSL_CERT_FILE` names. Only `?sslmode=disable` in the address turns this off; a server without TLS is a failure otherwise.
   - **Migrations:** `migrate` applies those of its list that the database does not have, in order, in one transaction and under a lock, so that programs that start together wait for each other. The table `asterion_migrations` remembers their names and statements. If the applied ones are not the first of the list, or one was changed since, it fails with `BadMigration` and changes nothing.
-- **[PRG-32]** **DynamoDB:** `std/dynamo` has the application effect `Dynamo`, which code that asks DynamoDB performs. `connect` handles it with `Http`:
+- **[PRG-31]** **Kafka:** `std/kafka` has the application effect `Messages`, which code that sends and reads messages performs, and the system effect `Kafka`, with which `connect` handles it:
+  ```ml
+  type Placed = { id: i64, customer: String } deriving (Codec)
+
+  fn place(order: Placed) -> Unit does Messages, Fail[KafkaError] {
+    let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))
+  }
+
+  fn bill(received: Received) -> Unit does Messages, Fail[KafkaError] {
+    let read: Result[Placed, KafkaError] = try received.decode()
+    match read {
+      Ok(order) => send_bill(order)
+      Err(_) => { let _ = kafka.send(received.forward("orders-unread")) }
+    }
+  }
+
+  fn main() -> Unit does Kafka, Async, Env, Fail[EnvError], Fail[KafkaError] {
+    kafka.connect(Env.var("KAFKA_SERVERS")) {
+      kafka.consume(kafka.group("billing", ["orders"]), bill)
+    }
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `connect[T, E]` | `fn(String, fn() -> T does (Messages, E)) -> T does (Kafka, Fail[KafkaError], E)` |
+  | `connect_with[T, E]` | The same with `Options`: `servers`, `login`, and `limit` |
+  | `json[T: Encode]`, `text`, `bytes` | `fn(String, T) -> Message`, for a topic and a value, a `local String`, or an `Array[u8]` |
+  | `with_key`, `with_header` | `fn(Message, local String) -> Message`, and the same with the name of the header before its value |
+  | `send`, `send_all` | `fn(Message) -> Place` and `fn(Array[Message]) -> Array[Place]`, `does (Messages, Fail[KafkaError])` |
+  | `group` | `fn(String, Array[String]) -> Group`, for a name and topics; its other fields are `start` and `at_once` |
+  | `consume[E]` | `fn(Group, kept fn(Received) -> Unit does (Async, E)) -> Unit does (Messages, Async, Fail[KafkaError], E)` |
+  | `decode[T: Decode]`, `decode_text` | `fn(local Received) -> T` or `String`, `does Fail[KafkaError]` |
+  | `key_text`, `header`, `forward` | The key or a header of a message that came as an `Option[String]`, and the message for another topic |
+  | `in_memory[T, E]` | For tests: `fn(Array[Message], fn() -> T does (Messages, E)) -> (T, Array[Message]) does E` |
+
+  - **Messages:** A `Message` has a topic, a value, and maybe a key and headers. All but the topic and the names of headers are bytes. Messages with the same key go to the same partition of their topic, so they stay in order. A value of `None` with a key removes the key from a topic that keeps only the last message of each.
+  - **Sending:** `send` gives the `Place` of a message, `{ topic, partition, offset }`, when every replica that is in step keeps it. A message that the client sends again because an answer was lost is kept once; its `offset` is then -1 if the server does not say it any more. `send_all` sends in the order of the array, and if it fails, some of the messages may be kept. A task that is cancelled while it waits does not take its message back.
+  - **Reading:** `consume` makes the program a member of a group, which shares out the partitions of its topics among its members, and calls its function with each message. It ends only when it is cancelled, or when it or the function fails. The messages of one partition come in order, one after the other, and those of at most `at_once` (10) partitions at the same time, each in a task of the scope of `consume`. A new group starts with the oldest messages, or with `start: Newest` with those that are sent after its first member came. A message of a transaction that was taken back never comes.
+  - **When a message is done:** A message is done when the function returned for it, and not before. The servers hear of it within a second. After a crash, a failure, a panic, or a cancelled task, every message that is not done, or that the servers have not heard of, comes again to a member of the group. So no message is lost, and one can come twice: the function has to be safe to repeat.
+  - **What cannot be handled:** Nothing is left out or tried again on its own. A failure of the function that it does not handle ends `consume` with that failure, and its message is not done. A program that goes on instead says so in the function, as `bill` does with a message that is not JSON of the type: it can leave the message out, send it to another topic, or try again.
+  - **Members that come and go:** When a partition goes to another member, the message that is being handled may end first, for at most 10 seconds. When `consume` ends, also by being cancelled or by Ctrl-C, it tells the servers what is done and leaves the group, for at most about 15 seconds, so that the others get its partitions at once. A member whose program crashed loses them when the servers have not heard of it for a while, usually 45 seconds.
+  - **Failures** are the variants of `KafkaError`: `NotConnected`, `TimedOut` with whether the message may have been kept, `NoTopic`, `Rejected` with the name that Kafka gives the reason, and `Unreadable` with the place of the message. Topics are never made on the way: one that is not there is a failure, after at most 10 seconds. No message holds the password. While `consume` runs, servers that cannot be reached are asked again without an end.
+  - **Connections** go to some servers with commas between them, such as `a.example.com:9093,b.example.com:9093`, which name the others. `connect` connects to one at once, so that wrong servers or a wrong password fail there. It takes at most `limit` (30 seconds), as does each message. Connections use TLS, and the certificate and the name of each server are checked against the root certificates of the system, or those that `SSL_CERT_FILE` names. Only `plaintext://` in front of the servers turns this off. `login` is `Nobody`, or `Plain`, `Scram256`, or `Scram512` with `user` and `password`.
+  - **Tests:** `in_memory(given, body)` handles `Messages` without a server. The messages in `given` are there already, each topic has one partition, and `consume` ends when its group is done with every message. It gives the result of `body` and all messages.
+- **[PRG-32]** **DynamoDB:** `std/dynamo` has the application effect `Dynamo`, which code that asks DynamoDB performs. `connect` handles it with `Http` and signs with `std/crypto`:
   ```ml
   type Link = { code: String, url: String, visits: i64, note: Option[String] }
     deriving (ToAttribute, FromAttribute)
@@ -906,4 +1057,150 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Repeating:** A request that fails is sent again after a random wait below a limit that grows from 50 milliseconds to 2 seconds, until `limit` (15 seconds) is over; one request can take `request_limit` (5 seconds). After a failure that says that nothing was done, such as too many requests, everything is sent again. When it is not known whether a request was done, only that is sent again which is the same when it is done twice: reads, puts and deletes without a condition whose old item is not asked for, and transactions, which have a token for this. An update or a write with a condition fails with `NoAnswer` then.
   - **Failures** are the variants of `DynamoError`: `ConditionFailed` with the position of the write in its transaction, `Throttled`, `Conflict` with another transaction, `NoTable`, `NotAllowed`, `NotSetUp` without keys or a region, `NoAnswer`, `BadAttribute`, and `Rejected` with the name that DynamoDB has for every other one.
   - **Keys:** `std/aws` has the keys of AWS, and `sign`, which signs a request with Signature Version 4 for every service except S3. `Source` says where keys come from: `Given(keys)`, or temporary ones from the address in a `Container` or a virtual `Machine`, which are kept, and renewed five minutes before they end. `with_keys(source, body)` handles the effect `AwsKeys`, which gives them. `options_from_env` takes the region from `AWS_REGION` or `AWS_DEFAULT_REGION`, the address from `AWS_ENDPOINT_URL_DYNAMODB` or `AWS_ENDPOINT_URL` if one is set, and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN`, or else from the container if `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI` is set, or else from the virtual machine. The secret key is in no text that these modules make.
-  - **Digests:** `std/crypto/digest` has `sha256(bytes)` and `hmac_sha256(key, bytes)`, which give 32 bytes, `is_same(digest, other)`, which looks at every byte so that its time says nothing about them, and `hex(bytes)`.
+- **[PRG-33]** **Logs:** `std/log` has the application effect `Log`, whose one operation `write` takes an `Entry` with a `level`, a `message`, and `fields`, so the type of a function shows that it logs. `to_standard_error` handles it with the system effect `StandardError` of `std/console`:
+  ```ml
+  fn place(item: String, count: i32) -> Unit does Log {
+    log.info("order placed", [log.field("item", item), log.field("count", count)])
+  }
+
+  fn main() -> Unit does StandardError, Clock {
+    with log.to_standard_error(Info, ByTerminal)
+    place("tea", 2)
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `detail`, `info`, `warning`, `error` | `fn(String, Array[Field]) -> Unit does Log`, an entry with the level `Debug`, `Info`, `Warning`, or `Error` |
+  | `field[T: Encode]` | `fn(String, T) -> Field` |
+  | `name`, `value` | `fn(Field) -> String`, `fn(Field) -> Json` |
+  | `with_fields[T, E]` | `fn(Array[Field], fn() -> T does (Log, E)) -> T does (Log, E)` |
+  | `to_standard_error[T, E]` | `fn(Level, Shape, fn() -> T does (Log, E)) -> T does (StandardError, Clock, E)` |
+  | `collected[T, E]` | For tests: `fn(fn() -> T does (Log, E)) -> (T, Array[Entry]) does E` |
+  | `secret[T]`, `reveal[T]` | `fn(T) -> Secret[T]`, `fn(Secret[T]) -> T` |
+  | `request[X: Display, E]` | `fn(Request, fn() -> Response does (Fail[X], Log, E)) -> Response does (Log, Clock, E)` |
+
+  - **Fields** become JSON (`[TYP-26]`) only when the handler looks at them, so an entry that is left out costs no more than its message and its array of fields. `with_fields` puts its fields in front of those of each entry of its body, also in tasks that the body starts.
+  - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. `Readable` is the time, the level, the message, and the fields as `name=value`; a value that is not a text of plain characters, and a message with a character that could end the line or change the terminal, is written as JSON. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
+  - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal.
+  - **Secrets:** `Secret[T]` has no `Encode` and no `Display`, so a program that puts one into a field, a text, or a record with `deriving (Encode)` does not compile. Its `Debug` is `(secret)`, and it has `Decode` if `T` has.
+  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
+- **[PRG-34]** **Measurements:** `std/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `page()`:
+  ```ml
+  let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
+
+  fn answer(request: Request) -> Response does Metrics {
+    if request.path() == "/metrics" { return metrics.page() }
+    metrics.count(orders, ["tea"])
+    http.response(201, "placed")
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `counter`, `gauge` | `fn(String, String, Array[String]) -> Counter`, or `Gauge`, with a name, a description, and the names of the labels |
+  | `histogram` | `fn(String, String, Array[String], Array[f64]) -> Histogram`, with the upper ends of the ranges as well |
+  | `count`, `add` | `fn(Counter, Array[String]) -> Unit`, which adds 1, and with an `f64` that is not negative as a third parameter |
+  | `set`, `move_by` | `fn(Gauge, Array[String], f64) -> Unit` |
+  | `observe` | `fn(Histogram, Array[String], f64) -> Unit` |
+  | `page` | `fn() -> Response` |
+  | `in_memory[T, E]` | `fn(fn() -> T does (Metrics, E)) -> T does E` |
+  | `request[X, E]` | `fn(Request, fn() -> Response does (Fail[X], Metrics, E)) -> Response does (Metrics, Clock, Fail[X], E)` |
+
+  Those from `count` to `page` have the effect `Metrics`. The array after a metric has the values of its labels, in the order of their names.
+  - `page` writes all metrics in the text format 0.0.4 of Prometheus, sorted by name and by the values of the labels. A metric is there from its first change on.
+  - A name that Prometheus does not take, ends of ranges that do not grow, another number of values than labels, a counter that goes down, and two different metrics with one name are mistakes in the code, and panic.
+  - `request` goes around the code of one request, as that of `[PRG-33]`. It keeps the histogram `http_request_duration_seconds` with the labels `method` and `status`, and the gauge `http_requests_running`. A failure counts as status 500 and goes on. A request whose task is cancelled is not in the histogram.
+- **[PRG-35]** **Traces:** `std/trace` has the application effect `Trace`. A **span** is a named piece of work with its start and its end, and a trace is all spans of one request, also those of other services:
+  ```ml
+  fn left(item: String) -> Response does Trace, Http, Fail[HttpError] {
+    with trace.span("ask the stock", [log.field("item", item)])
+    with trace.passed_on
+    http.get("http://127.0.0.1:8090/left?item=${http.encode_segment(item)}")
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `span[T, E]` | `fn(String, Array[Field], fn() -> T does (Trace, E)) -> T does (Trace, E)` |
+  | `request[E]` | `fn(Request, fn() -> Response does (Trace, E)) -> Response does (Trace, E)` |
+  | `passed_on[T, E]` | `fn(fn() -> T does (Http, E)) -> T does (Http, Trace, E)` |
+  | `sent_to[T, E]` | `fn(String, String, fn() -> T does (Trace, Async, E)) -> T does (Http, Async, Clock, Random, Log, E)`, with the URL of a collector and the name of the service |
+  | `ignored[T, E]` | `fn(fn() -> T does (Trace, E)) -> T does E` |
+  | `collected[T, E]` | For tests: `fn(fn() -> T does (Trace, E)) -> (T, Array[Span]) does E` |
+
+  - A span is a part of the span around it, also in a task. It has failed if a failure or a cancelled task leaves it. `Trace.current()` gives the place in the trace, as for a field of a log.
+  - **Between services:** `request` goes around the code of one request, as that of `[PRG-33]`. Its span is a part of the one that the header `traceparent` of the request names, in the form of W3C Trace Context; without one, or if its form is wrong, it starts a trace. `passed_on` gives each request that its body sends with `Http` that header, with the span around `passed_on`. A trace whose caller does not keep it is not kept here either, and `ignored` still passes the header of a caller on.
+  - **Sending:** `sent_to` sends the spans that ended once a second, and at the end of its body, also when that is stopped, to the URL as OTLP over HTTP with JSON. At most 10000 spans wait, and a request to the collector may take 5 seconds. What cannot be sent is lost, which never stops the program: the log has a warning when that starts, and an entry when it is over.
+
+## 8. Cryptography
+- **[PRG-36]** **`std/crypto`** hides bytes, signs them, and makes keys, with nothing to choose. The modules below it leave every choice to the program, for formats that others have set:
+  ```ml
+  fn main() -> Unit does Random, Console {
+    let key = crypto.new_key()
+    let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
+    print_line(crypto.base64_url(sealed))
+    print_line(crypto.open(key, sealed, bound: "customer 7").debug())
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `new_key` | `fn() -> Key does Random` |
+  | `seal`, `open` | `fn(Key, Array[u8], bound: String = "") -> Array[u8] does Random`, and `-> Option[Array[u8]]` |
+  | `derive` | `fn(Key, String) -> Key`: another key for each purpose |
+  | `new_signing_key`, `verifying_key` | `fn() -> SigningKey does Random`, and `fn(SigningKey) -> VerifyingKey` |
+  | `sign`, `verify` | `fn(SigningKey, Array[u8]) -> Array[u8]`, and `fn(VerifyingKey, Array[u8], Array[u8]) -> Bool` |
+  | `key_to_text`, `key_from_text`, and the same for `signing_key` and `verifying_key` | Each key as text, and back as an `Option`; `key_to_bytes` and `key_from_bytes` have its bytes |
+  | `sha256`, `hmac_sha256` | `fn(Array[u8]) -> Array[u8]`, and with a key first |
+  | `is_same` | `fn(Array[u8], Array[u8]) -> Bool`, whose time says nothing about where the two differ |
+  | `hex`, `base64`, `base64_url` | `fn(Array[u8]) -> String`, with `from_hex`, `from_base64`, and `from_base64_url` back to an `Option` |
+
+  - `seal` gives the byte 1, a nonce of 12 random bytes, and what AES-256-GCM makes of the bytes, with its 16 bytes at the end. One key is good for 2^32 calls. A handler of `Random` that gives the same bytes twice shows what was sealed. `bound` is protected and not in the result. Signatures are those of Ed25519 (RFC 8032). `derive` is HKDF-SHA-256 without a salt, with the purpose as its `info`.
+  - `hex`, `base64`, `base64_url`, the way back, and `is_same` are also in `std/crypto/encoding`, which is the one part that works in a page (`[PKG-03]`). What a browser has for the others, `crypto.subtle`, gives every result later, so each of these functions would need `Async` everywhere for the sake of pages. A page that needs `crypto.subtle` calls it as a foreign function.
+  - **Refusing:** A function that checks something says only that it is wrong, not why, except for tokens (`[PRG-41]`). A key, a nonce, or a signature with the wrong length is `None` or `false`, never a panic.
+  - **Secrets:** The types of keys are opaque, and their `Debug` text does not have the key. The runtime library overwrites arrays that hold a key when they are freed. Copies inside `ring` and on the stack may stay, and so does a `String` or an `Array[u8]` that the program makes of a key.
+- **[PRG-37]** **Digests:** `std/crypto/digest` has `of(hash, bytes)` and `hmac(hash, key, bytes)` for a `Hash`, which is `Sha256`, `Sha384`, `Sha512`, or, for old formats only, `Sha1`. `start(hash)` or `start_hmac(hash, key)`, then `add(digest, bytes)` for each part, and `finish(digest)` give the same for bytes that come in parts, such as those of a large file. An `Unfinished` digest is a value: `add` gives a new one, so one start can have several ends. `length(hash)` is the number of bytes. `sha256`, `hmac_sha256`, `is_same`, and `hex` are those of `[PRG-36]`.
+- **[PRG-38]** **Hiding bytes with a chosen algorithm:** `std/crypto/aead` has the algorithms `Aes128Gcm`, `Aes256Gcm`, and `ChaCha20Poly1305` (RFC 8439). `new_key(algorithm)` or `key(algorithm, bytes)` makes a `Key`, `seal(key, nonce, bytes, bound)` gives the hidden bytes with the 16 bytes that protect them at the end, and `open(key, nonce, sealed, bound)` gives them back. All but `new_key` give an `Option`. A nonce has 12 bytes. Who sees two results of one key with the same nonce can find out what was hidden and change it unseen, so the program SHALL give another one each time: it counts them, or makes them with `Random.bytes(12)` and uses one key for at most 2^32 calls.
+- **[PRG-39]** **Keys and signatures:** `std/crypto/keys` has a `PrivateKey` and a `PublicKey` of the kinds `Ed25519`, `X25519`, `P256`, `P384`, and `Rsa`, and `std/crypto/signature` signs with them:
+
+  | Function | What it does |
+  |---|---|
+  | `new_ed25519`, `new_x25519`, `new_p256`, `new_p384` | `fn() -> PrivateKey does Random` |
+  | `public_key`, `private_kind`, `public_kind` | The other half, and the kind of each |
+  | `private_from_pem`, `private_from_der` | From PKCS#8, from PKCS#1 for RSA, and from the form of SEC 1 for `P256` and `P384` |
+  | `public_from_pem`, `public_from_der` | From SubjectPublicKeyInfo, and from PKCS#1 for RSA |
+  | `private_from_bytes`, `public_from_bytes`, `rsa_public_key` | From the plain bytes of a kind; from the two numbers of an RSA key |
+  | `private_to_pem`, `private_to_der`, `private_to_bytes`, and the same for `public` | PKCS#8, SubjectPublicKeyInfo, and the plain bytes |
+  | `signature.sign`, `signature.verify` | `fn(PrivateKey, Scheme, Array[u8]) -> Option[Array[u8]] does Random`, and `fn(PublicKey, Scheme, Array[u8], Array[u8]) -> Bool` |
+
+  - What reads a key gives an `Option`. A file with a password is `None`.
+  - A `Scheme` is `EdDsa`, `EcDsa(form)`, `RsaPkcs1(hash)`, or `RsaPss(hash)`, whose salt is as long as the digest. ECDSA has SHA-256 for `P256` and SHA-384 for `P384`, and the `Form` of its signature is `Fixed`, the two numbers one after the other, or `Der`. A scheme that is not for the kind of the key, or an RSA one with `Sha1`, gives `None` or `false`.
+  - `EdDsa` takes no signature of a public key of small order, for which one signature would be right for many messages.
+  - An RSA key that signs has 2048 to 4096 bits, and one that checks 2048 to 8192. The library does not make RSA keys: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072` does.
+  - ECDSA and PSS take their random bytes from the system, also when `Random` has another handler, because bytes that somebody can guess would give the key away.
+- **[PRG-40]** **Agreeing on a secret:** `std/crypto/agreement` has `shared_secret(private, public)`, which gives both sides the same bytes for two keys of the kind `X25519` (RFC 7748), `P256`, or `P384` (ECDH), and `hkdf(hash, secret, salt, info, length)` (RFC 5869), which makes keys of a secret. `agreed_key(private, public, info, length: 32)` does both, with SHA-256. Several public keys can give the same secret, so `info` SHOULD have both of them, next to the use and the direction. Each gives an `Option`: `None` for keys of two kinds, for a public key that is not a point of the curve or gives only zeros, and for a length of 0 or more than 255 digests.
+- **[PRG-41]** **Signed tokens:** `std/crypto/token` makes and checks JSON Web Tokens (RFC 7519):
+  ```ml
+  fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
+    token.check(text, [key], token.rules(audience: "board")).subject
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `shared_key` | `fn(Array[u8], hash: Hash = Sha256, allow_short: Bool = false) -> Option[SigningKey]` |
+  | `signing_key`, `checking_key` | `fn(PrivateKey, rsa: Option[Scheme] = None) -> Option[SigningKey]`, and `fn(PublicKey, String, rsa: Option[Scheme] = None) -> Option[CheckingKey]` with the issuer |
+  | `checking` | `fn(SigningKey, String) -> CheckingKey` with the issuer |
+  | `of_any_issuer` | `fn(CheckingKey) -> CheckingKey` |
+  | `named`, `checking_named` | The key with a name, the `kid` of its tokens |
+  | `claims`, `sign` | `fn(String, Time) -> Claims` for a subject and an end, and `fn(Claims, SigningKey, kind: String = "JWT") -> String does Random` |
+  | `rules`, `check` | `fn(String) -> Rules` for an audience, and `fn(String, Array[CheckingKey], Rules) -> Claims does (Clock, Fail[TokenError])` |
+  | `read_without_checking` | `fn(String) -> Option[(Json, Claims)]`: the header and the claims, which anyone can have written |
+
+  - **The key says the algorithm, never the token.** A secret is for HS256, HS384, or HS512, a key of the kind `Ed25519` for EdDSA, `P256` for ES256, `P384` for ES384, and `Rsa` for RS256, or for the other scheme with RSA that `rsa` says. A token that names another algorithm than the key, `none` among them, is not genuine. A secret that is shorter than the digest is `None` unless `allow_short` is `true`.
+  - `check` looks at the signature first. A token that no key made, or whose header has `crit`, fails with `NotGenuine` and nothing else. A key with a name takes no token with another name.
+  - Then it checks the claims: `Unreadable` if one does not have its form, `Expired` and `NotYetValid` with the time, `NoEnd` for a token without `exp`, `WrongIssuer`, `WrongKind`, and `WrongAudience`. A number of 2^53 or more among the other claims is `Unreadable`, because it could stand for another one.
+  - **A key belongs to an issuer:** a token is taken only if its `iss` is that of the key that signed it, so with the keys of several issuers none can speak for another one.
+  - The kind (`typ`) is `JWT`, or missing, unless `kind` in the rules says another one, so that a token to renew others is not taken as one to sign in with.
+  - The program turns a check off by name, as in `{ rules with audience: None }`. `leeway` is how much the clocks may differ, which is nothing at first.

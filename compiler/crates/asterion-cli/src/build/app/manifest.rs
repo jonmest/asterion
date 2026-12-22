@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use toml::{Table, Value};
 
+use crate::build;
 use crate::disk;
 use crate::packages::manifest::FILE;
 use crate::packages::workspace::{self, WorkspaceError};
@@ -92,8 +93,10 @@ impl Display for AppError {
             ),
             Self::NoIndex(page) => write!(
                 f,
-                "{}: the page of an app needs a file `index.html`, which its service sends",
-                page.display()
+                "{}: the page of an app needs a file `index.html`, which its service sends, \
+                 such as this one:\n\n{}",
+                page.display(),
+                build::page::index_of_app()
             ),
             Self::Same { path, name } => write!(
                 f,

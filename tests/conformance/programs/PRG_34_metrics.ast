@@ -1,0 +1,148 @@
+//! Measurements kept in memory, and the page on which Prometheus reads them.
+
+import std/async with Async
+import std/clock with Clock, Duration, Time
+import std/http with Response
+import std/testing with assert_panics
+import std/metrics with Counter, Gauge, Histogram, Metrics
+
+let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item", "paid"])
+let stock: Gauge = metrics.gauge("stock", "Items that are left:\nall \\ shelves.", [])
+let sizes: Histogram =
+  metrics.histogram("order_size", "Items of an order.", ["item"], [1.0, 2.5, 10.0])
+
+fn page() -> String does Metrics {
+  match try metrics.page().text() {
+    Ok(text) => text
+    Err(problem) => panic("${problem}")
+  }
+}
+
+test "a page has every metric with its description and its numbers by label" {
+  let text = metrics.in_memory {
+    metrics.count(orders, ["tea", "yes"])
+    metrics.add(orders, ["tea", "yes"], 2.5)
+    metrics.count(orders, ["a \"b\"\n\\", "no"])
+    metrics.set(stock, [], 7.0)
+    metrics.move_by(stock, [], -3.0)
+    page()
+  }
+  assert(
+    text
+      == [
+        "# HELP orders_total Orders placed.",
+        "# TYPE orders_total counter",
+        "orders_total{item=\"a \\\"b\\\"\\n\\\\\",paid=\"no\"} 1.0",
+        "orders_total{item=\"tea\",paid=\"yes\"} 3.5",
+        "# HELP stock Items that are left:\\nall \\\\ shelves.",
+        "# TYPE stock gauge",
+        "stock 4.0",
+        "",
+      ].join("\n"),
+  )
+}
+
+test "a range of a histogram has everything up to its end" {
+  let text = metrics.in_memory {
+    for size in [1.0, 2.0, 2.5, 3.0, 99.0] { metrics.observe(sizes, ["tea"], size) }
+    page()
+  }
+  assert(
+    text
+      == [
+        "# HELP order_size Items of an order.",
+        "# TYPE order_size histogram",
+        "order_size_bucket{item=\"tea\",le=\"1.0\"} 1",
+        "order_size_bucket{item=\"tea\",le=\"2.5\"} 3",
+        "order_size_bucket{item=\"tea\",le=\"10.0\"} 4",
+        "order_size_bucket{item=\"tea\",le=\"+Inf\"} 5",
+        "order_size_sum{item=\"tea\"} 107.5",
+        "order_size_count{item=\"tea\"} 5",
+        "",
+      ].join("\n"),
+  )
+}
+
+test "the page says that it is in the format of Prometheus, and is empty before the first change" {
+  let page = metrics.in_memory(metrics.page)
+  assert(page.status == 200 && page.body == [])
+  assert(http.header(page, "content-type") == Some("text/plain; version=0.0.4; charset=utf-8"))
+}
+
+test "tasks measure together" {
+  let text = async.simulate {
+    with metrics.in_memory
+    async.scope(fn(scope) {
+      for _ in 0..20 { scope.start { metrics.count(orders, ["tea", "yes"]) } }
+    })
+    page()
+  }
+  assert(text.contains("orders_total{item=\"tea\",paid=\"yes\"} 20.0\n"))
+}
+
+/// Runs `body` with a clock that is a quarter of a second later at each look.
+fn timed[T, E](body: fn() -> T does (Clock, E)) -> T does E {
+  let mut looks: i64 = 0
+  handle body() {
+    Clock.now() => {
+      looks = looks + 1
+      resume(Time.from_unix_millis(looks * 250))
+    }
+  }
+}
+
+test "requests are measured by method and status, and those that run are counted" {
+  let answered = fn(body: fn() -> Response does (Metrics, Fail[String])) {
+    try metrics.request(http.request(Get, "/orders"), body)
+  }
+  let mut during = ""
+  let text = timed {
+    with metrics.in_memory
+    let first = answered {
+      during = page()
+      http.response(200, "")
+    }
+    assert(first.is_ok())
+    assert((answered { Fail.raise("no disk") }) == Err("no disk"))
+    page()
+  }
+  assert(during.contains("\nhttp_requests_running 1.0\n"))
+  assert(text.contains("\nhttp_requests_running 0.0\n"))
+  let name = "http_request_duration_seconds"
+  assert(text.contains("\n${name}_bucket{method=\"GET\",status=\"200\",le=\"0.1\"} 0\n"))
+  assert(text.contains("\n${name}_bucket{method=\"GET\",status=\"200\",le=\"0.25\"} 1\n"))
+  assert(text.contains("\n${name}_sum{method=\"GET\",status=\"200\"} 0.25\n"))
+  assert(text.contains("\n${name}_count{method=\"GET\",status=\"500\"} 1\n"))
+}
+
+test "a request that is stopped runs no more and is not measured" {
+  let text = async.simulate {
+    with timed
+    with metrics.in_memory
+    let answered: Option[Result[Response, String]] = async.timeout(Duration.seconds(1)) {
+      try metrics.request(http.request(Get, "/slow")) {
+        Async.sleep(Duration.seconds(9))
+        http.response(200, "")
+      }
+    }
+    assert(answered == None)
+    page()
+  }
+  assert(text.contains("\nhttp_requests_running 0.0\n"))
+  assert(!text.contains("duration"))
+}
+
+test "mistakes in the code are panics" {
+  let message = assert_panics { metrics.counter("orders total", "", []) }
+  assert(message.contains("`orders total` cannot name a metric or a label"))
+  assert(assert_panics { metrics.counter("total", "", ["2nd"]) }.contains("`2nd`"))
+  assert(assert_panics { metrics.histogram("size", "", [], [2.0, 2.0]) }.contains("grow"))
+  let run = fn(body: fn() -> Unit does Metrics) assert_panics { metrics.in_memory(body) }
+  assert(run { metrics.count(orders, ["tea"]) }.contains("has 2 labels and was given 1 values"))
+  assert(run { metrics.add(orders, ["tea", "no"], -1.0) }.contains("cannot go down"))
+  let twice = run {
+    metrics.set(stock, [], 1.0)
+    metrics.count(metrics.counter("stock", "", []), [])
+  }
+  assert(twice == "two metrics have the name `stock`")
+}

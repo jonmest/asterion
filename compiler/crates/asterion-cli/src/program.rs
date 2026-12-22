@@ -1,7 +1,6 @@
 //! Compiles the program in a folder, and runs it.
 
 use std::collections::BTreeSet;
-use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -10,7 +9,7 @@ use asterion_compile::{
 };
 use asterion_render::Sources;
 
-use crate::build::record;
+use crate::build::packed;
 use crate::packages::lock::{self, Mode};
 use crate::packages::offers;
 use crate::packages::search::Found;
@@ -34,14 +33,14 @@ pub(crate) struct Compiled {
     pub(crate) only_for_tests: Vec<String>,
     /// What it reaches of the foreign code of its dependencies (PKG-11).
     pub(crate) reached: audit::Reached,
-    /// The hash of the source files that were read (PKG-19).
+    /// The hash of the source files and the packed files that were read (PKG-19).
     pub(crate) read: String,
 }
 
 /// Where a package is.
 pub(crate) struct Place {
     pub(crate) name: Option<String>,
-    /// The folder with its files of foreign code.
+    /// The folder with its modules, its files of foreign code, and its packed files.
     pub(crate) foreign: PathBuf,
     pub(crate) version: Option<Version>,
 }
@@ -229,9 +228,8 @@ pub(crate) fn compile_files(
     if packages.first().is_none_or(is_empty) {
         return no_files(target.folder(), err);
     }
-    let read = record::sources(&packages);
     let targets = packages.first().map(|package| package.targets.clone());
-    let compilation = asterion_compile::compile_packages(request.library, packages);
+    let (compilation, read) = packed::compile(request.library, packages, &places);
     let sources = Sources {
         files: &compilation.files,
         find_node: &|node| compilation.find(node),
@@ -321,6 +319,15 @@ fn reachable(found: &[Found], starts: impl IntoIterator<Item = usize>) -> BTreeS
 /// Finds the packages of `target`, and compares those from Git with `asterion.lock` (PKG-08).
 /// `None` if something is wrong with them, which is then reported.
 fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Option<Vec<Found>>> {
+    if let Target::Program(path) = target
+        && disk::is_file(path)
+        && !disk::is_source(path)
+    {
+        let message = "this is not an `.ast` file or the folder of a program, which comes first: \
+                       what the program gets comes after it, as in `asterion run . file.txt`";
+        writeln!(err, "{}: {message}", path.display())?;
+        return Ok(None);
+    }
     let packages = match target {
         Target::Program(path) => packages::search::find(path),
         Target::Fetched {
@@ -386,11 +393,15 @@ pub(crate) fn sources(
             }
         };
         for file in &found {
-            let module = module(file, root);
-            // A single file is the program, whatever it is called.
+            // A single file is the program, whatever it is called (PRG-01).
+            let is_program = files == Files::Program && file == folder;
+            let module = if is_program {
+                "main".to_owned()
+            } else {
+                module(file, root)
+            };
             let test_module = *origin == Origin::Tests || has_test_name(&module);
-            let is_left_out = files == Files::Program && disk::is_folder(folder) && test_module;
-            if is_left_out {
+            if files == Files::Program && test_module {
                 continue;
             }
             let Some(text) = text::read(file, err)? else {
@@ -423,26 +434,6 @@ fn folder(path: &Path) -> PathBuf {
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty());
     parent.unwrap_or(Path::new(".")).to_owned()
-}
-
-/// The addresses of the folders with the files of foreign code, one for each package, so that Node
-/// finds them.
-pub(crate) fn addresses(places: &[Place]) -> io::Result<Vec<String>> {
-    places.iter().map(|place| address(&place.foreign)).collect()
-}
-
-fn address(folder: &Path) -> io::Result<String> {
-    let folder = disk::full_path(folder)?;
-    let mut address = "file://".to_owned();
-    for byte in folder.as_os_str().as_encoded_bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-_.~".contains(byte) {
-            address.push(char::from(*byte));
-        } else {
-            write!(address, "%{byte:02X}").ok();
-        }
-    }
-    address.push('/');
-    Ok(address)
 }
 
 /// The path of the module in `file`, such as `domain/order`.

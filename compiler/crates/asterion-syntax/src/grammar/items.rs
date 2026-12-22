@@ -58,6 +58,7 @@ pub(super) fn item(p: &mut Parser<'_>) {
         return import(p);
     }
     p.begin_declarations();
+    p.skip_declaration_word();
     let item = p.start();
     let has_visibility = p.at(SyntaxKind::PubKw);
     if has_visibility {
@@ -108,6 +109,7 @@ fn import(p: &mut Parser<'_>) {
     }
     let import = p.start();
     p.bump();
+    p.report_import_braces();
     p.expect(SyntaxKind::LowerIdent);
     while p.eat(SyntaxKind::Slash) {
         p.expect(SyntaxKind::LowerIdent);
@@ -143,6 +145,7 @@ fn imported_names(p: &mut Parser<'_>) {
             "list the names to import, as in `with Order, confirm`",
         );
     }
+    p.report_import_braces();
     let list = p.start();
     loop {
         let name = p.start();
@@ -190,8 +193,8 @@ pub(super) fn function(p: &mut Parser<'_>, function: Marker, body: Body) {
     params.complete(p, SyntaxKind::ParamList);
     // A missing result type is reported when the names are resolved, where the value shows which
     // one it is (TYP-16).
-    if p.continues_with(SyntaxKind::Arrow) {
-        p.bump();
+    if p.continues_with(SyntaxKind::Arrow) || p.at_result_colon() {
+        p.bump_as(SyntaxKind::Arrow);
         types::ty(p);
     }
     types::optional_row(p, types::Effects::Listed);
@@ -259,12 +262,12 @@ fn param(p: &mut Parser<'_>) {
 }
 
 fn generics(p: &mut Parser<'_>) {
-    if !p.continues_with(SyntaxKind::LBracket) {
+    let Some(close) = p.type_brackets("fn first[T](items: Array[T])") else {
         return;
-    }
+    };
     let generics = p.start();
     p.bump();
-    p.list(SyntaxKind::RBracket, |p| {
+    p.list(close, |p| {
         let param = p.start();
         if !p.prefixed_upper_name(SyntaxKind::OnceKw) {
             return;
@@ -469,6 +472,7 @@ fn constant(p: &mut Parser<'_>, item: Marker) {
     if p.expect(SyntaxKind::Eq) {
         expressions::expr(p);
     }
+    statements::constant_else(p);
     item.complete(p, SyntaxKind::Const);
 }
 

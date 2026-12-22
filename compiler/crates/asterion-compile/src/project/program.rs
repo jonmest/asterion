@@ -12,6 +12,7 @@ use asterion_resolve::{
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
 
+use crate::code::text::packed::ReadPacked;
 use crate::files::{Dependency, File, Origin, Used};
 use crate::project::checking::{self, FindChecked, Known};
 use crate::project::completion::Kept;
@@ -33,6 +34,8 @@ pub(crate) struct Project<'program> {
     /// The files of the program itself, and of the packages that it needs.
     pub(crate) others: Vec<File>,
     pub(crate) packages: Vec<Link>,
+    /// Reads the files that `std/packed` puts into the program (PRG-54).
+    pub(crate) packed: &'program ReadPacked<'program>,
 }
 
 /// What a package is called, and what it may import.

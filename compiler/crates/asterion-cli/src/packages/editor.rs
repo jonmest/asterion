@@ -4,10 +4,11 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use asterion_compile::Package;
+use asterion_compile::{Package, PackedError, Source};
 use asterion_lsp::{Host, Loaded, Unreadable};
 use sha2::{Digest, Sha256};
 
+use crate::build::packed;
 use crate::disk;
 use crate::packages::lock;
 use crate::packages::manifest;
@@ -46,6 +47,10 @@ impl Host for Disk {
             Ok(None) => Err(failed()),
             Err(error) => Err(Unreadable::Packages(format!("{}: {error}", root.display()))),
         }
+    }
+
+    fn packed(&self, source: &Source, path: &str) -> Result<Vec<u8>, PackedError> {
+        packed::read(&packed::folder_of(source), path)
     }
 
     fn real_path(&mut self, path: &Path) -> PathBuf {

@@ -137,10 +137,7 @@ pub fn settled[E](
     let (drawn, shown) = shown(app, current)
     current = drawn
     let left = session.pending(current, shown.drawing).filter(fn(load) !tried.contains(load.asked))
-    let next = match left.first() {
-      Some(next) => next
-      None => return current
-    }
+    let Some(next) = left.first() else { return current }
     match answer(next.load.request) {
       Some(response) => {
         answered = answered + 1

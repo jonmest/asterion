@@ -418,13 +418,19 @@ const $ = (() => {
     if (globalThis.process !== undefined) process.exitCode = code;
   };
 
+  // The exit code that a value of `ExitCode` stands for, or zero for `Unit`.
+  const exitCodeOf = (value) => (typeof value === "number" ? value : 0);
+
   // Finishes `main` with the output and exit code required by PRG-05.
-  const report = (found) => {
+  const report = (found, code = 0) => {
     mainIsOpen = false;
     foreignWaits.clear();
     closeAll();
     printRest();
-    if (found === undefined) return;
+    if (found === undefined) {
+      setExitCode(code);
+      return;
+    }
     if ("panic" in found) {
       console.error(`panic: ${found.panic}`);
       setExitCode(101);
@@ -584,15 +590,17 @@ const $ = (() => {
     // writes the failure as text.
     // `values` calculates the values outside of functions (PRG-04).
     start: (main, values) => {
+      let code = 0;
       const found = problem((handler) => {
         values();
-        return main((text) => ({
+        const result = main((text) => ({
           raise: (error) => handler.raise(text(error)),
           format: (error) => text(error),
           [lasting]: true,
         }));
+        code = exitCodeOf(result);
       });
-      report(found);
+      report(found, code);
     },
   });
 
@@ -2071,7 +2079,7 @@ const $ = (() => {
       if (reported) return;
       reported = true;
       if (scheduler.outcome.kind === "ok") {
-        report(undefined);
+        report(undefined, exitCodeOf(scheduler.outcome.value));
         return;
       }
       const { error, isPanic } = scheduler.outcome;
@@ -2238,6 +2246,7 @@ const $ = (() => {
         return;
       }
       isRunning = false;
+      let code = 0;
       const step = (input, isThrow = false) => {
         if (hasPanicked) return;
         isRunning = true;
@@ -2245,6 +2254,7 @@ const $ = (() => {
         let handoff;
         try {
           const next = isThrow ? running.throw(input) : running.next(input);
+          if (next.done) code = exitCodeOf(next.value);
           if (!next.done) {
             if (next.value instanceof Wait) {
               cancelWait = sleepCancelable(next.value.millis, () => step());
@@ -2298,7 +2308,7 @@ const $ = (() => {
           runRealScheduler(running, handoff, owner);
           return;
         }
-        report(outcome);
+        report(outcome, code);
       };
       step();
     },
@@ -3054,6 +3064,16 @@ const $ = (() => {
   };
   Object.assign(system, {
     Console: { print, print_line: printLine, read_line: readLine, read_all: readAll },
+  });
+
+  // part: errors needs: core
+  // The standard error, which is the console in a browser. `console.error` writes a line in one
+  // piece.
+  Object.assign(system, {
+    StandardError: {
+      print_line: (text) => console.error("%s", text),
+      is_terminal: () => globalThis.process?.stderr?.isTTY === true,
+    },
   });
 
   // part: input needs: console, core

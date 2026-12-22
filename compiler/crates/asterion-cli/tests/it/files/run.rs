@@ -242,6 +242,29 @@ fn a_library_cannot_run() {
     assert_eq!(outcome.code, Some(1));
 }
 
+// [PRG-01]
+#[test]
+fn a_single_file_runs_whatever_its_name_is() {
+    let folder = folder::empty("run_single_file");
+    let file = folder.join("hello_test.ast");
+    fs::write(&file, "fn main() -> Unit does Console { print_line(7) }\n").unwrap();
+    let outcome = run(&file);
+    assert_eq!((outcome.output.as_str(), outcome.code), ("7\n", Some(0)));
+    fs::write(&file, "fn other() -> Unit {}\n").unwrap();
+    let errors = run(&file).errors;
+    assert!(
+        errors.ends_with("hello_test.ast: a program needs a function `main`\n"),
+        "{errors}"
+    );
+    let data = folder.join("data.csv");
+    fs::write(&data, "a,b\n").unwrap();
+    let errors = run(&data).errors;
+    assert!(
+        errors.contains("as in `asterion run . file.txt`"),
+        "{errors}"
+    );
+}
+
 #[test]
 fn nothing_runs_if_there_is_an_error() {
     let outcome = run_main("run_error", "fn main() -> i32 { 1 }\n");
@@ -670,5 +693,58 @@ fn main() -> Unit does Async {
             assert_eq!(ran.errors, format!("{errors}{around}"));
             assert_eq!(ran.code, Some(101));
         }
+    }
+}
+
+// [PRG-02], [PRG-05], [PRG-42]
+#[test]
+fn main_chooses_the_exit_code_and_deferred_code_still_runs() {
+    let folder = folder::empty("run_exit_code");
+    let program = "import std/console with Console
+
+fn main() -> ExitCode does Console {
+  defer Console.print_line(\"closed\")
+  print(\"before\")
+  exit_code(7)
+}
+";
+    fs::write(folder.join("src/main.ast"), program).unwrap();
+    for outcome in [run(&folder), run_page(&folder)] {
+        assert_eq!(
+            (
+                outcome.output.as_str(),
+                outcome.errors.as_str(),
+                outcome.code
+            ),
+            ("beforeclosed\n", "", Some(7))
+        );
+    }
+}
+
+// [PRG-02], [PRG-05], [PRG-42]
+#[test]
+fn a_main_that_waits_can_choose_the_exit_code_too() {
+    let folder = folder::empty("run_exit_code_waiting");
+    let program = "import std/async with Async
+import std/console with Console
+import std/clock with Duration
+
+fn main() -> ExitCode does Async, Console {
+  defer Console.print_line(\"closed\")
+  print(\"waiting \")
+  Async.sleep(Duration.millis(1))
+  exit_code(3)
+}
+";
+    fs::write(folder.join("src/main.ast"), program).unwrap();
+    for outcome in [run(&folder), run_page(&folder)] {
+        assert_eq!(
+            (
+                outcome.output.as_str(),
+                outcome.errors.as_str(),
+                outcome.code
+            ),
+            ("waiting closed\n", "", Some(3))
+        );
     }
 }

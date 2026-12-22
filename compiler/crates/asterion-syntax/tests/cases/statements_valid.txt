@@ -139,3 +139,14 @@ let ok = check(fn() run { a })
 match f(x) { _ => html.div { text("a") } }
 ----
 f(name: a) {}
+----
+let [date, amount, note] = parts else { return None }
+----
+let Some(user): Option[User] = find(id)
+else { Fail.raise(NoUser) }
+----
+let Ok(a) = if b { c } else { d } else { return }
+----
+let { a, .. } = Point { a: 1 } else { panic("") }; a
+----
+let Ok(a) = try f() else { return 0 }

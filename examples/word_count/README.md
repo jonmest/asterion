@@ -2,9 +2,8 @@
 
 A command line version of `wc`: it counts lines, words, and bytes.
 
-Run it with files, or with no files to read standard input:
-
-    asterion run examples/word_count -- README.md src/main.ast
+    asterion run examples/word_count -- --help
+    asterion run examples/word_count -- -lw README.md AGENTS.md
     echo "one two" | asterion run examples/word_count
 
-Flags `-l`, `-w`, and `-c` choose columns; `asterion test examples/word_count` tests it. Missing files print to standard error and exit with code 1.
+Its options are the record `Options`, which `std/args` reads and makes the help from. A file that cannot be read is an error on the standard error and gives the exit code 1; a wrong option gives 2. `asterion test examples/word_count` tests it.

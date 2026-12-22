@@ -103,10 +103,7 @@ fn headings(node: Html[Event]) -> Array[String] {
 
 /// The call of the notes API that `request` makes.
 pub fn call_of(request: Option[Request]) -> NotesCall {
-  let request = match request {
-    Some(request) => request
-    None => panic("no call is waiting")
-  }
+  let Some(request) = request else { panic("no call is waiting") }
   match remote.call_of(notes_shared.api(), request) {
     Some(call) => call
     None => panic("the request is not a call of the API")

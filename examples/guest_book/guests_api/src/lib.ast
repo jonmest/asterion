@@ -1,0 +1,26 @@
+//! What the page can ask of the service.
+
+import std/remote with Api
+
+pub effect Guests {
+  /// The names in the guest book, the first one first.
+  fn all() -> Array[String]
+  /// Writes a name into the guest book. Fails with the reason if it is none.
+  fn sign(name: String) -> Unit does Fail[String]
+} deriving (Remote(all))
+
+/// Where the service answers calls of `Guests`.
+pub fn api() -> Api { Api { path: "/api/guests", version: "1" } }
+
+/// The name in `text`, without spaces around it.
+pub fn checked(text: String) -> String does Fail[String] {
+  let name = text.trim()
+  if name.is_empty() { Fail.raise("Write a name first.") }
+  if name.char_count() > 40 { Fail.raise("A name has at most 40 characters.") }
+  name
+}
+
+test "a name is needed" {
+  assert((try checked(" Ada ")) == Ok("Ada"))
+  assert((try checked("  ")) == Err("Write a name first."))
+}

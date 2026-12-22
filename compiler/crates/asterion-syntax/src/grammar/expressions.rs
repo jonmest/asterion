@@ -85,6 +85,9 @@ const LEVELS: &[(TokenSet, Chain)] = &[
     ),
 ];
 
+/// Operators that end with `=`, or have one more in other languages.
+const EQUALITY: TokenSet = TokenSet::new(&[SyntaxKind::EqEq, SyntaxKind::BangEq]);
+
 /// Reads an expression, or reports that there is none.
 pub(super) fn expr(p: &mut Parser<'_>) -> Option<Value> {
     p.nested(|p| {
@@ -236,8 +239,13 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
     };
     let mut left = binary(p, tighter)?;
     let mut count = 0_usize;
-    while p.at_any(*operators) && !p.at_new_statement() {
-        if p.nth(1) == SyntaxKind::Eq {
+    while (p.at_any(*operators) || p.at_operator_word(*operators)) && !p.at_new_statement() {
+        if p.at_step() {
+            let error = left.node.precede(p);
+            p.skip_step();
+            return Some(other(error.complete(p, SyntaxKind::Error)));
+        }
+        if p.nth(1) == SyntaxKind::Eq && !p.at_any(EQUALITY) {
             let symbol = p.current_text();
             p.error(
                 SpecRule::GRM_21,
@@ -259,7 +267,7 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
         }
         let binary_expr = left.node.precede(p);
         let is_range = p.at(SyntaxKind::DotDot);
-        p.bump();
+        p.bump_operator();
         if is_range {
             p.skip_third_dot();
         }
@@ -270,7 +278,7 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
 }
 
 fn unary(p: &mut Parser<'_>) -> Option<Value> {
-    let kind = if p.at(SyntaxKind::Minus) || p.at(SyntaxKind::Bang) {
+    let kind = if p.at(SyntaxKind::Minus) || p.at(SyntaxKind::Bang) || p.at_not() {
         SyntaxKind::UnaryExpr
     } else if p.at(SyntaxKind::TryKw) && !p.at_recovered_keyword() {
         SyntaxKind::TryExpr
@@ -279,8 +287,11 @@ fn unary(p: &mut Parser<'_>) -> Option<Value> {
     };
     p.nested(|p| {
         let unary_expr = p.start();
-        p.bump();
+        p.bump_prefix();
         unary(p);
+        // A `try` with `catch` or `else` is reported as a whole.
+        let is_wrong = kind == SyntaxKind::TryExpr && p.skip_catch();
+        let kind = if is_wrong { SyntaxKind::Error } else { kind };
         Some(other(unary_expr.complete(p, kind)))
     })
 }
@@ -318,6 +329,14 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             call
         } else if p.continues_with(SyntaxKind::LBracket) {
             index(p, value)
+        } else if p.at_choice() {
+            let error = value.node.precede(p);
+            p.skip_choice();
+            expr(p);
+            if p.eat(SyntaxKind::Colon) {
+                expr(p);
+            }
+            return Some(other(error.complete(p, SyntaxKind::Error)));
         } else if p.eat_on_line(SyntaxKind::Question) {
             other(value.node.precede(p).complete(p, SyntaxKind::QuestionExpr))
         } else if p.continues_with(SyntaxKind::LBrace) && creates_record(p, value.shape) {
@@ -338,12 +357,12 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
     }
 }
 
-fn creates_record(p: &Parser<'_>, shape: Shape) -> bool {
+fn creates_record(p: &mut Parser<'_>, shape: Shape) -> bool {
     let is_type = matches!(
         shape,
         Shape::TypeName | Shape::TypeOfModule | Shape::QualifiedTypeName
     );
-    p.braces() == Braces::Allowed && is_type
+    is_type && (p.braces() == Braces::Allowed || p.report_record_in_header())
 }
 
 fn field(p: &mut Parser<'_>, value: Value) -> Value {

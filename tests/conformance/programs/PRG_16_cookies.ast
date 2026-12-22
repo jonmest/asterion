@@ -1,0 +1,40 @@
+// A service reads the cookies of a browser, from a request or through `Caller`.
+
+import std/http with Request
+import std/remote with Api, Caller
+
+fn with_cookies(value: String) -> Request {
+  http.request(Post, "/api/visits/name").with_header("Cookie", value)
+}
+
+test "a cookie is found by its whole name" {
+  let request = with_cookies("my_session=no; session=a=b==;theme=")
+  assert(request.cookie("session") == Some("a=b==") && request.cookie("theme") == Some(""))
+  assert(request.cookie("Session") == None && request.cookie("sess") == None)
+  assert(http.request(Get, "/").cookie("session") == None)
+}
+
+test "cookies in several headers are found, and the first one with a name counts" {
+  let request = with_cookies("a=1; b=2").add_header("cookie", "b=3; c=4")
+  assert(request.cookie("b") == Some("2") && request.cookie("c") == Some("4"))
+}
+
+effect Visits {
+  fn name() -> Option[String]
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/visits", version: "1" } }
+
+fn named[T, E](body: fn() -> T does (Visits, E)) -> T does Caller, E {
+  handle body() {
+    Visits.name() => resume(remote.cookie("session"))
+  }
+}
+
+// [PRG-22]
+test "the code of a service reads a cookie of its caller" {
+  let answered = Visits.receive(with_cookies("session=ada"), named).expect("an answer")
+  assert((try answered.text()).ok().expect("a text").contains("\"ada\""))
+  let other = Visits.receive(with_cookies("theme=dark"), named).expect("an answer")
+  assert((try other.text()).ok().expect("a text").contains("null"))
+}

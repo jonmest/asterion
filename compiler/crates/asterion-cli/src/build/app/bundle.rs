@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use asterion_compile::Library;
 
 use crate::build::app::{self, App};
+use crate::build::record::File;
 use crate::build::target::{self, Target};
 use crate::build::{self, native, record};
 use crate::disk;
@@ -102,28 +103,51 @@ fn name_of(folder: &Path) -> io::Result<String> {
 
 /// Copies the files of the page into `to`.
 fn copy_page(app: &App, to: &Path) -> io::Result<()> {
-    let index = disk::read(&app.page.join("index.html"))?;
-    disk::write(&to.join("index.html"), &index)?;
-    copy_build(&app.page.join("dist"), &to.join("dist"))?;
-    for asset in &app.assets {
-        let from = app.page.join(asset);
-        if disk::is_file(&from) {
-            disk::write(&to.join(asset), &disk::read(&from)?)?;
-            continue;
-        }
-        for file in disk::all_files(&from)? {
-            let name = file.strip_prefix(&app.page).unwrap_or(&file);
-            disk::write(&to.join(name), &disk::read(&file)?)?;
-        }
+    for file in page_files(app)? {
+        disk::write(&to.join(&file.name), &file.content)?;
     }
     Ok(())
 }
 
-/// Copies the files that the build in `from` wrote into `to`.
-fn copy_build(from: &Path, to: &Path) -> io::Result<()> {
-    let written = disk::read(&from.join(record::FILE))?;
-    for file in record::files_of(&String::from_utf8_lossy(&written)) {
-        disk::write(&to.join(&file.name), &disk::read(&from.join(&file.name))?)?;
+/// The files of the page of `app`, which was built, by their names from its folder.
+pub(crate) fn page_files(app: &App) -> io::Result<Vec<File>> {
+    let mut files = vec![File {
+        name: "index.html".to_owned(),
+        content: disk::read(&app.page.join("index.html"))?,
+    }];
+    for file in build_files(&app.page.join("dist"))? {
+        files.push(File {
+            name: format!("dist/{}", file.name),
+            content: file.content,
+        });
     }
-    Ok(())
+    for asset in &app.assets {
+        let from = app.page.join(asset);
+        let found = if disk::is_file(&from) {
+            vec![from]
+        } else {
+            disk::all_files(&from)?
+        };
+        for file in found {
+            let name = file.strip_prefix(&app.page).unwrap_or(&file);
+            files.push(File {
+                name: name.to_string_lossy().into_owned(),
+                content: disk::read(&file)?,
+            });
+        }
+    }
+    Ok(files)
+}
+
+/// The files that the build in `from` wrote.
+fn build_files(from: &Path) -> io::Result<Vec<File>> {
+    let written = disk::read(&from.join(record::FILE))?;
+    let mut found = Vec::new();
+    for file in record::files_of(&String::from_utf8_lossy(&written)) {
+        found.push(File {
+            content: disk::read(&from.join(&file.name))?,
+            name: file.name,
+        });
+    }
+    Ok(found)
 }

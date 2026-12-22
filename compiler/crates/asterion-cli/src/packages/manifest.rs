@@ -7,6 +7,7 @@ use std::path::{Component, Path};
 use asterion_compile::{Layer, PackageTargets};
 use toml::de::Error;
 
+use crate::build::image::settings;
 use crate::packages::layers;
 use crate::packages::search::targets;
 use crate::packages::version::{Requirement, Version};
@@ -111,6 +112,12 @@ pub(crate) enum ManifestError {
     Twice(String),
     /// A key whose value has the wrong type.
     Value(String),
+    /// A key of `[image]` with a wrong value (PKG-31).
+    Image {
+        key: &'static str,
+        /// What the value has to be.
+        needs: &'static str,
+    },
     /// A layer in `uses` that the package does not declare (PKG-09).
     UnknownLayer {
         /// The layer that has `uses`.
@@ -144,8 +151,8 @@ impl Display for ManifestError {
             Self::Syntax(problem) => write!(f, "{}", problem.trim_end()),
             Self::NotYet(key) => write!(f, "`{key}` is not supported yet"),
             Self::UnknownKey(key) => write!(f, "`{key}` is not a key of `{FILE}`"),
-            Self::Target(name) => not_a_target(f, name),
-            Self::BrowserModules => browser_modules(f),
+            Self::Target(name) => targets::not_a_target(f, name),
+            Self::BrowserModules => targets::browser_modules(f),
             Self::Workspace => write!(
                 f,
                 "this file describes a workspace, not a package: name one of its packages"
@@ -169,12 +176,7 @@ impl Display for ManifestError {
                 "a version needs the repository that has it: write `{name} = {{ git = \"...\", \
                  version = \"...\" }}`"
             ),
-            Self::Asked { name, version } => write!(
-                f,
-                "the dependency `{name}` cannot ask for the version `{version}`: write one to \
-                 three numbers, such as `2.1`, which means 2.1.0 or a later version that is \
-                 compatible with it. Before 1.0.0, two numbers are needed, such as `0.4`"
-            ),
+            Self::Asked { name, version } => not_a_version(f, name, version),
             Self::NoPath(name) => write!(
                 f,
                 "the dependency `{name}` needs `{{ path = \"...\" }}`, `{{ git = \"...\", version \
@@ -196,6 +198,7 @@ impl Display for ManifestError {
                 "`{name}` is in `[dependencies]` and in `[dev_dependencies]`: remove one of them"
             ),
             Self::Value(key) => write!(f, "`{key}` has a value of the wrong type"),
+            Self::Image { key, needs } => write!(f, "`{key}` of `[image]` needs {needs}"),
             Self::UnknownLayer { layer, uses } => unknown_layer(f, layer, uses),
             Self::NotDependency { layer, package } => not_dependency(f, layer, package),
             Self::OverlappingModules { .. } => overlap(f, self),
@@ -203,25 +206,13 @@ impl Display for ManifestError {
     }
 }
 
-/// Writes the error about `targets` with a value that it cannot have, which is empty if it is no text.
-fn not_a_target(f: &mut Formatter<'_>, name: &str) -> fmt::Result {
-    if name == "node" {
-        f.write_str("Node is not a target: a service is a native program. ")?;
-    } else if !name.is_empty() {
-        write!(f, "`{name}` is not a target. ")?;
-    }
+/// Writes the error about a version that a dependency cannot ask for.
+fn not_a_version(f: &mut Formatter<'_>, name: &str, version: &str) -> fmt::Result {
     write!(
         f,
-        "`targets` is `[\"native\"]`, `[\"browser\"]`, or `[\"native\", \"browser\"]`"
-    )
-}
-
-/// Writes the error about `browser_modules` in a package that is not for both targets.
-fn browser_modules(f: &mut Formatter<'_>) -> fmt::Result {
-    write!(
-        f,
-        "`browser_modules` is for a package that is for both targets: write `targets = \
-         [\"native\", \"browser\"]` too, or leave it out"
+        "the dependency `{name}` cannot ask for the version `{version}`: write one to \
+                 three numbers, such as `2.1`, which means 2.1.0 or a later version that is \
+                 compatible with it. Before 1.0.0, two numbers are needed, such as `0.4`"
     )
 }
 
@@ -285,6 +276,7 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
             "dev_dependencies",
             "trust",
             "layers",
+            "image",
         ],
     )?;
     let package = section(&table, "package")?.ok_or(ManifestError::NoName)?;
@@ -317,6 +309,8 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
         .map(|dependency| dependency.name.clone())
         .collect();
     let layers = layers::parse(&table, &dependencies_of_package)?;
+    // Only `asterion build --image` needs what it says, but every command shows its mistakes.
+    settings::parse(&table)?;
     Ok(Manifest {
         name,
         version,

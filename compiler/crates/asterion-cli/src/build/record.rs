@@ -12,9 +12,6 @@ use crate::program::{Compiled, Place};
 /// The name of the file in `dist`.
 pub(crate) const FILE: &str = "build.json";
 
-/// What the compiler writes.
-const TARGET: &str = "js";
-
 /// The version of the compiler.
 const COMPILER: &str = env!("CARGO_PKG_VERSION");
 
@@ -29,10 +26,19 @@ pub(crate) struct File {
 /// A build.
 pub(crate) struct Build<'build> {
     pub(crate) compiled: &'build Compiled,
+    /// What the compiler writes: `js`, or the name of a machine.
+    pub(crate) target: &'build str,
+    /// The code besides the standard library that the compiler adds to the program: its JavaScript,
+    /// or the start program for the machine.
+    pub(crate) added: &'build [&'build [u8]],
     /// What `asterion.lock` says about the packages from Git.
     pub(crate) locked: &'build [Entry],
     /// The files of foreign code, which the build copies. Sorted.
     pub(crate) foreign: &'build [File],
+    /// What else the build read: for an image, what it has besides the program (PKG-31).
+    pub(crate) read: &'build [File],
+    /// The image that the build wrote, as JSON.
+    pub(crate) image: Option<&'build str>,
     /// The files that the compiler wrote. Sorted.
     pub(crate) made: &'build [File],
 }
@@ -56,15 +62,17 @@ pub(crate) fn sources(packages: &[Package]) -> String {
     lock::hex(&all.finalize())
 }
 
-/// The hash of what the compiler itself adds to every program: its standard library and its
-/// JavaScript. Two compilers with the same version can differ in them.
-fn library() -> String {
+/// The hash of what the compiler itself adds to every program: its standard library and the code in
+/// `added`. Two compilers with the same version can differ in them.
+fn library(added: &[&[u8]]) -> String {
     let mut all = Sha256::new();
     for (module, text) in asterion_compile::library() {
         part(&mut all, module);
         part(&mut all, text);
     }
-    part(&mut all, asterion_js::runtime());
+    for code in added {
+        part(&mut all, code);
+    }
     lock::hex(&all.finalize())
 }
 
@@ -80,14 +88,14 @@ fn count(all: &mut Sha256, number: usize) {
 
 impl Build<'_> {
     /// The hash of everything that the build read: the compiler with its library, the target, the
-    /// source files, and the files of foreign code.
+    /// source files, the files of foreign code, and what else an image has.
     fn input(&self) -> String {
         let mut all = Sha256::new();
         part(&mut all, COMPILER);
-        part(&mut all, TARGET);
-        part(&mut all, library());
+        part(&mut all, self.target);
+        part(&mut all, library(self.added));
         part(&mut all, &self.compiled.read);
-        for file in self.foreign {
+        for file in self.foreign.iter().chain(self.read) {
             part(&mut all, &file.name);
             part(&mut all, &file.content);
         }
@@ -116,14 +124,17 @@ impl Build<'_> {
             let _infallible = writeln!(record, "  {}: {value},", text(key));
         };
         line("compiler", text(COMPILER));
-        line("target", text(TARGET));
-        line("library", text(&library()));
+        line("target", text(self.target));
+        line("library", text(&library(self.added)));
         line("name", optional(name));
         line("version", optional(version.as_deref()));
         line("effects", list(&compilation.effects));
         line("foreign", (!self.foreign.is_empty()).to_string());
         line("packages", block('[', &packages, ']'));
         line("input", text(&self.input()));
+        if let Some(image) = self.image {
+            line("image", image.to_owned());
+        }
         let _infallible = writeln!(record, "  \"output\": {}\n}}", block('{', &output, '}'));
         record
     }
@@ -224,17 +235,17 @@ fn block(open: char, lines: &[String], close: char) -> String {
     }
 }
 
-fn list(values: &[String]) -> String {
+pub(super) fn list(values: &[String]) -> String {
     let values: Vec<_> = values.iter().map(|value| text(value)).collect();
     format!("[{}]", values.join(", "))
 }
 
-fn optional(value: Option<&str>) -> String {
+pub(super) fn optional(value: Option<&str>) -> String {
     value.map_or_else(|| "null".to_owned(), text)
 }
 
 /// Text as JSON writes it.
-fn text(value: &str) -> String {
+pub(super) fn text(value: &str) -> String {
     let mut written = String::from('"');
     for character in value.chars() {
         match character {

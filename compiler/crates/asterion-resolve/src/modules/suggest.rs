@@ -19,6 +19,19 @@ const FOREIGN: &[(&str, &str)] = &[
     ("assert_eq", EQUAL),
     ("assertEquals", EQUAL),
     ("expect", EQUAL),
+    ("exit", ENDS),
+    ("quit", ENDS),
+    (
+        "range",
+        "the numbers from 0 to `n - 1` are `0..n`, as in `for i in 0..n`",
+    ),
+    (
+        "len",
+        "how many elements there are is `items.len()`, and `text.char_count()` counts characters",
+    ),
+    ("parseInt", READ),
+    ("parseFloat", READ),
+    ("str", "the text of a value is `\"${value}\"`"),
     (
         "loop",
         "a loop without an end is written `while true { ... }`",
@@ -48,6 +61,9 @@ const FOREIGN: &[(&str, &str)] = &[
 
 const ABSENT: &str = "there is no `null`: a value that may be missing is an `Option`, which is \
                       `None` or `Some(value)`";
+const ENDS: &str = "a program ends when `main` ends; with `Fail.raise(...)`, `main` prints the \
+                    failure and ends with the exit code 1";
+const READ: &str = "a number is read with `i32.parse(text)` or `f64.parse(text)`, which can fail";
 const EQUAL: &str = "a test compares with `assert(a == b)`, and shows both sides if they differ";
 const WHOLE: &str = "whole numbers have types such as `i32`, or `i64` for large ones";
 const FRACTION: &str = "numbers with a fraction have the type `f64`";

@@ -39,6 +39,6 @@ pub(crate) fn run(
     if !program::has_foreign_files(functions, &places, err)? {
         return Ok(ExitCode::FAILURE);
     }
-    let code = asterion_js::tests(&program, &program::addresses(&places)?);
+    let code = asterion_js::tests(&program, &run::addresses(&places)?);
     run::run_with_node(&code, &[], text::color_variable(), replace, err)
 }

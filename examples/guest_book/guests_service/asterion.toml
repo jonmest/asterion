@@ -1,0 +1,6 @@
+[package]
+name = "guests_service"
+version = "0.1.0"
+
+[dependencies]
+guests_api = { path = "../guests_api" }

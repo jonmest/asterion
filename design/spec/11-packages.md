@@ -27,13 +27,21 @@
 
     | Part | Works in |
     |---|---|
+    | `std/args` | `native` |
     | `std/aws` | `native` |
+    | `std/crypto` | `native` |
+    | `std/crypto/aead` | `native` |
+    | `std/crypto/agreement` | `native` |
     | `std/crypto/digest` | `native` |
+    | `std/crypto/keys` | `native` |
     | `std/crypto/password` | `native` |
+    | `std/crypto/signature` | `native` |
+    | `std/crypto/token` | `native` |
     | `std/dynamo` | `native` |
     | `std/env` | `native` |
     | `std/files` | `native` |
     | `HttpParts`, `HttpServer`, `HttpSetup`, `HttpsClient`, and `HttpsServer` of `std/http` | `native` |
+    | `std/kafka` | `native` |
     | `std/net` | `native` |
     | `std/postgres` | `native` |
     | `std/foreign` | `browser` |
@@ -62,6 +70,8 @@
   - `.gitignore` with `dist/`, which `asterion build` writes (`[PKG-19]`).
 
   A name that is not the name of a package (`[PKG-02]`) is an error, and so is a `<name>` that exists, or an `asterion.toml` in the directory of `asterion init`. Then nothing is written. `asterion init` keeps every file that exists. Inside a workspace folder, `asterion new` and `asterion init` add the package's path to `packages` in the workspace's `asterion.toml`, keeping the file's formatting and comments (`[PKG-04]`). Neither command uses the network, and neither writes outside the directory except for that workspace file.
+
+  With `--app`, `asterion new <name>` makes a workspace for an app (`[PKG-30]`) instead: the directory `<name>` has `asterion.toml` with `packages = ["<name>_api", "<name>_page", "<name>_service"]` and `[app]` with `page = "<name>_page"`, `service = "<name>_service"`, `address = "<NAME>_ADDRESS"`, and `files = "<NAME>_FILES"`, where `<NAME>` is `<name>` in capital letters, and `.gitignore` with `dist/`. The API package declares the effect `Greeting` with one read operation `fn greet() -> String`, writes `api()`, and has a test. The page package depends on the API, asks `Greeting.greet()` through `Greeting.at("")`, shows the answer with `src/page.js` and asks again after a click, has `index.html`, and a test that calls the page against a service in the same process. The service package depends on the API, answers `Greeting.greet()`, sends the files of the page with `files.page`, and has a test. Each package has a `version` of `0.1.0`, and `--app` conflicts with `--library` and `--page`.
 
 ## 2. Importing from Packages
 - **[PKG-05]** The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error.
@@ -181,7 +191,22 @@
   - `asterion dev <workspace>` serves the files of the page as `[PKG-22]` says, starts the service at a free port of `127.0.0.1`, with the workspace as its working directory, and passes every other request on to it. An HTML answer of the service gets the script of `asterion dev` too. `--api` cannot be given, because the app has its own service.
   - After a change, only the package is built again that the changed file belongs to, itself or through its dependencies, and the service is started again only when it was built again. Files in the directory of the service outside of `src/`, such as its data, are not watched. The errors of both builds are shown over the page. A service that ends by itself is a problem that is shown there too, and it starts again after the next good build of it.
   - When the command ends, in whatever way, the service gets the signal `SIGTERM`, and is ended after five seconds if it still runs.
-
+- **[PKG-31]** **A container image:** `asterion build --image` writes the image of a native program (`[ARC-18]`) as one file, `dist/<package>.tar`, instead of the executable. It needs no other program and no rights of root, and `docker load`, `podman load`, `skopeo`, and `crane` read the file. `[image]` says what the image needs besides the program, and all of it MAY be left out:
+  ```toml
+  [image]
+  name = "ghcr.io/acme/shop"
+  files = ["templates", "prices.json"]
+  ports = [8080]
+  environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
+  ```
+  - The image has the executable `/bin/<package>`, which gets the arguments of the start, the `files`, and nothing of any system: no shell and no other program. A program that can open connections with TLS also gets the root certificates of the machine that builds, as `/etc/ssl/certs/ca-certificates.crt`: those in the file that `SSL_CERT_FILE` names, or else in the usual place of the system. A machine without any is an error.
+  - `files` are files and directories in the directory of the package. They have the same path in `/app`, which is the working directory. A path out of the package, also through a link, is an error.
+  - The program runs as the user and the group 65532, not as root. It can write nothing in the image, and the image works with a file system that is only for reading. All files belong to root.
+  - `ports` are the TCP ports that the program listens at. `environment` lists the variables that it reads (`[PRG-12]`): `"NAME=value"` is set in the image, and `"NAME"` has to be set by whoever starts it. The label `asterion.environment` names the latter. A value in an image can be read by everyone who has the image, so it is no place for a secret.
+  - The name of the image is `name`, or the name of the package, and its tag is the version of the package, or `latest` without one. Its labels say the name and the version of the package, and the commit of the repository around it if no file differs from that commit.
+  - The image is for each machine whose runtime library is installed, `linux/amd64` and `linux/arm64`, or for the one that `--target` names. An image for both has one index. `--target browser` is an error, and so is a package that is only for the browser (`[PKG-03]`).
+  - An app (`[PKG-30]`) gives one image in the `dist` of its workspace: that of its service, by the `[image]` of the service, with the files of the page in `/page`. The variable that `files` of `[app]` names is set to that directory. The one that `address` names is set by `environment` or by whoever starts the image.
+  - The same input gives the same bytes: every time is the start of 1970, and the files are sorted. `build.json` (`[PKG-19]`) also has `image`, with the name, the digest that a registry shows, the digest for each machine, the commit, and the variables to set. The files, the certificates, the settings, and the commit are part of `input`.
 
 ## 8. Editors
 - **[PKG-24]** **A language server:** `asterion lsp` is started by an editor, which speaks the Language Server Protocol with it over the standard input and output until it sends `exit`. The process ends with the code 0 after `shutdown` and `exit`, and with 1 otherwise. Positions count bytes of UTF-8 if the editor offers that, and code units of UTF-16 otherwise.
