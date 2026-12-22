@@ -1,55 +1,86 @@
 # Asterion
 
-A small, strictly typed language for applications, in which **every function says what it can do**.
+A small, strictly typed language for applications, in which the type of every function says what it can do. It compiles to JavaScript, for Node and for pages in a browser, and to executables for Linux.
 
 ```ml
-fn total(order: Order) -> i32                                   // only calculates
-fn load(id: OrderId) -> Order does Store                        // may use the store
-fn pay(order: Order) -> Receipt does Payments, Fail[PayError]   // may take money, and may fail
+/// Somebody who answers questions.
+effect Ask {
+  fn text(question: String) -> String
+}
+
+/// What each person pays, in whole cents.
+fn share() -> Decimal does Ask, Fail[Mistake] {
+  let total = Ask.text("Total?")
+  let people = Ask.text("People?")
+  let amount = (try Decimal.parse(total)).ok().or_fail(NotAnAmount(total))
+  let count = (try i64.parse(people)).unwrap_or(0)
+  if count < 1 { Fail.raise(NotAGroup(people)) }
+  amount.divided(Decimal.from(count), 2).or_fail(NotAGroup(people))
+}
+
+fn main() -> Unit does Console, Fail[Mistake] {
+  let each = asking { share() }
+  print_line("Each one pays ${each}.")
+}
+
+/// Runs `share` with these answers, and gives its result.
+fn answered(total: String, people: String) -> Result[Decimal, Mistake] {
+  handle try share() {
+    Ask.text(question) => resume(if question == "Total?" { total } else { people })
+  }
+}
+
+test "a bill is shared in whole cents" {
+  assert(answered("84.50", "4").map(fn(each) "${each}") == Ok("21.13"))
+}
 ```
 
-**Status:** an early design. The compiler can run small programs with Node. Much of the language is still missing.
+`share` can ask and can fail with a `Mistake`, and nothing else: it cannot read a file or send a request, and the compiler checks this. `Ask` says what can be asked for, and a **handler** decides how: here the test answers by itself, and in the program a person does, in the terminal. The whole program is [`examples/bill`](examples/bill/src/main.ast).
 
-## Read in This Order
-1. [The language](docs/1-language.md): what you write, with examples
-2. [The compiler](docs/2-compiler.md): what happens to your code, step by step
-3. [Words](docs/3-words.md): every technical word, explained in a sentence or two
-4. [The library](docs/4-library.md): every type and function that a program can use
-5. [The plan](design/plan.md): what happens next
+There is no `null`, a function that can fail says so in its type, and nothing changes a value that somebody else holds.
 
-The exact rules are in [`design/spec/`](design/spec/00-conventions.md). You do not need them to follow along.
+## Install
+You need Linux, a C compiler, [Rust](https://rustup.rs), [`just`](https://just.systems), and [Node](https://nodejs.org). In a copy of this repository:
 
-## Try It
-Install the compiler, and make a first program in a folder of your own:
 ```text
 just install
-cd ~
 asterion new hello
 asterion run hello
 asterion test hello
 ```
-`just install` also installs `ast`, a short name for the same program: `ast run hello`.
-`asterion new hello --library` makes a package without `main` for other packages, and `asterion init` makes a program in the current folder.
 
-More, from the root of the repository:
+`just install` puts `asterion`, and `ast` as a short name for it, into the folder of Cargo. There is nothing to download that is already built.
+
+## A Page and Its Service
 ```text
-cd compiler
-cargo run -p asterion-cli -- fmt ../design/examples
-cargo run -p asterion-cli -- explain MOD-05
-cargo run -p asterion-cli -- test ../tests/conformance
+asterion dev examples/guest_book
 ```
 
-A first page, which `asterion dev` shows at the address it prints, and loads again after each change:
-```text
-asterion new --page hello
-cd hello
-asterion dev
-```
-`asterion dev examples/counter` serves a page with a counter from the root of the repository, and `examples/cart`, a small shop with a cart, is started in the same way. `asterion dev examples/projects_board` starts a page together with its own service, with accounts and a list that stays current on every open page.
+This builds a page and the service behind it, and prints an address to open. The page asks the service through an effect that both share, so the compiler checks the calls on both sides, and a test uses the page without a browser. A change of a file is on the page a moment later. `asterion build examples/guest_book` writes a folder with one executable and the files of the page. [`examples/projects_board`](examples/projects_board) is a larger one, with accounts and a list that stays current on every open page.
 
-A web server, which then answers `curl 'http://127.0.0.1:8081/hello?name=Ada'` with `hello Ada`:
-```text
-asterion run examples/web_server
-```
+## What Works
+- **The language**: records, sum types, `match`, generics, traits, effects and handlers, failures, tasks, and channels
+- **Programs**: files, arguments, the clock, random numbers, network connections, an HTTP client, and a web server with TLS and HTTP/2, as JavaScript in Node or as one executable for x86-64 and arm64 Linux
+- **Data**: JSON, exact decimal numbers, Postgres (only in executables), and DynamoDB
+- **Pages**: components with state and data, written first by the server if you want, and tested without a browser
+- **Packages**: from folders and Git repositories, with a lock file, and a list of what each one can do
+- **Tools**: formatting, tests, `asterion dev`, and a language server for editors
 
-`just check` runs all checks and tests. `just tools` installs what they need.
+## What Does Not Yet
+- The language still changes, also in ways that break programs.
+- There is no place where packages are published, and there are few packages.
+- The library for pages, `ui`, is an example in this repository and not a package with versions.
+- There are no executables for macOS or Windows. Asterion has only been tried on Linux.
+- The library has no dates without a time, no time zones, no WebSockets, and no way to start other programs.
+- A program cannot choose its exit code: it is 0, 1 after a failure, or 101 after a bug.
+
+[The plan](design/plan.md) says what comes next.
+
+## Read On
+1. [Start](docs/0-start.md): two whole programs in 15 minutes, for people who know another language
+2. [The language](docs/1-language.md): everything you can write, with examples
+3. [The library](docs/4-library.md): every type and function, and [which of them can stop a program](docs/5-safe.md)
+4. [Words](docs/3-words.md): every technical word, in a sentence or two
+5. [The compiler](docs/2-compiler.md): what happens to your code, step by step
+
+The exact rules are in [`design/spec/`](design/spec/00-conventions.md), and `asterion explain MOD-05` shows one. You do not need them to write programs. To work on Asterion itself, read [`AGENTS.md`](AGENTS.md); `just check` runs all checks and tests.
