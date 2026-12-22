@@ -123,6 +123,35 @@ fn a_module_cannot_have_the_name_of_a_dependency() {
     );
 }
 
+// [MOD-31], [PKG-06]
+#[test]
+fn a_name_that_a_dependency_has_names_the_import_to_write() {
+    let compilation = compile(
+        "//! package: shop -> shapes\n//! file: main\nimport std/http with Square\n\
+         fn one(square: Square, side: Side) -> Unit { double(1) }\n\
+         //! package: shapes\n//! file: lib\npub type Square = { side: i32 }\n\
+         //! file: parts\npub type Side = { length: i32 }\n\
+         pub fn double(count: i32) -> i32 { count * 2 }\n\
+         pub(pkg) type Hidden = { length: i32 }\n\
+         //! package: other\n//! file: lib\npub type Side = { length: i32 }\n",
+    );
+    let reports = compilation.diagnostics.iter().map(|found| found.report());
+    let hints: Vec<_> = reports
+        .flat_map(|report| report.hints())
+        .map(|hint| hint.message.as_str())
+        .collect();
+    assert_eq!(
+        hints,
+        [
+            "`Square` is in `shapes`: write `import shapes with Square`",
+            "`Side` is in `shapes/parts`: write `import shapes/parts with Side` at the top of \
+             the file",
+            "`double` is in `shapes/parts`: write `import shapes/parts with double` at the top of \
+             the file",
+        ]
+    );
+}
+
 // [EXP-39]
 #[test]
 fn a_trait_of_another_package_has_to_be_named() {
