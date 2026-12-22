@@ -3,4 +3,4 @@
 mod places;
 mod tail;
 
-pub use places::{Place, Places};
+pub use places::{Listed, Place, Places};

@@ -14,10 +14,11 @@ use asterion_mir::{Compared, Comparison, Operator, Value};
 
 impl Lowering<'_, '_> {
     /// Lowers an expression, and gives back the local with its value. The locals that are made for
-    /// it know its place, if it can panic.
+    /// it know its place.
     pub(crate) fn expression(&mut self, id: ExprId) -> Lowered<Valued> {
-        let place = self.body.places.get(id);
-        let site = place.map(|place| self.context.site(place)).transpose()?;
+        let place = self.body.places.of_code(id);
+        let site = place.map(|(place, listed)| self.context.site(place, listed));
+        let site = site.transpose()?;
         let around = mem::replace(&mut self.at, site);
         let value = self.expression_here(id);
         self.at = around;

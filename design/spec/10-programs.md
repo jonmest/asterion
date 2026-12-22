@@ -1348,7 +1348,7 @@ Each effect is in the module of the standard library with its name, such as `std
     src/main.ast:22 in answer
     src/main.ast:31 in main
   ```
-  - Each task that has not ended is there with what it waits for and for how long, or that it runs, and with its calls, as a panic lists them (`[MODE-42]`). The numbers are those of `[EFF-43]`. Tasks that do the same at the same place are written once. A task that waits for the tasks of its scope is not named: its calls are at the end of theirs.
+  - Each task that has not ended is there with what it waits for and for how long, or that it runs, and with its calls, as a panic lists them (`[MODE-42]`). For a task that runs, the first line is the one that it is in, also if code there calls nothing and cannot panic, or if it is in the runtime library, which that line called. The numbers are those of `[EFF-43]`. Tasks that do the same at the same place are written once. A task that waits for the tasks of its scope is not named: its calls are at the end of theirs.
   - When the system sends a program with `main` the signal `SIGQUIT`, as Ctrl-\\ and `kill -QUIT` do, the program writes this text to the standard error and goes on, whatever effects `main` has. Tests do not.
   - **Who may see it:** What `Inspect` gives shows the insides of a program: its functions, its files, and how much it has to do. It has no values of the program. The library opens no route for it. A program that answers a request with it SHALL let only the people who run it ask for it. `Inspect` in the row of a function says that it can see this.
   - Only the native target has the module (`[PKG-03]`). Any program can handle the effect itself, as in a test (`[PRG-07]`).
@@ -1368,7 +1368,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - The profile has a sample for each 10 milliseconds that a thread used the processor: the calls of the program and of the standard library, the innermost first. Time in the runtime library is there as `the runtime library`, under the function that called it. At most 128 calls are kept, the innermost ones.
   - One profile is made at a time. Another one fails with `Busy`, and with `NoTimer` if the system gives no timer. Cancelling the task ends the profile.
-  - While no profile is made, this costs nothing.
+  - While no profile is made, this costs next to nothing: the program only notes each call into the runtime library.
 - **[PRG-57]** **What fills the memory:** `Inspect.memory()` gives the objects that live, as a profile in the same format: how many there are and their bytes, by their types, as in `new Order`, and by the calls that made them.
   - It is made from samples, about one for each 512 KiB that the program takes for objects, so the numbers are estimates. An object that an earlier one was changed into in place keeps the place and the type of that one. The memory of the runtime library itself, such as that of connections, is not in it.
   - Only a program that can call `processor` or `memory` contains the names that these need, and only its objects are sampled.

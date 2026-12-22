@@ -6,13 +6,14 @@ use asterion_mir::{Block as MirBlock, Convention, Function, LabelId, LocalId, Pr
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{
     AbiParam, Block, ExtFuncData, ExternalName, FuncRef, GlobalValueData, InstBuilder, MemFlags,
-    Signature, SourceLoc, TrapCode, Value,
+    Signature, TrapCode, Value,
 };
 use cranelift_codegen::isa::CallConv;
 use cranelift_frontend::{FunctionBuilder, Variable};
 use std::mem;
 
 use crate::facts;
+use crate::image::locations;
 use crate::problem::{Made, Problem};
 use crate::symbols::Symbol;
 use crate::values;
@@ -182,7 +183,12 @@ impl<'program, 'builder> Translator<'program, 'builder> {
                 self.after_end();
             }
             self.cold = outside || rare.is_some_and(|first| position >= first);
+            let location = self.builder.srcloc();
             self.statement(statement)?;
+            if !matches!(statement, Statement::Let(..)) {
+                // The code after a branch or a loop does not belong to the last code inside of it.
+                self.builder.set_srcloc(location);
+            }
         }
         self.cold = outside;
         Ok(())
@@ -255,9 +261,10 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             self.last_call = None;
         }
         self.current = Some(local);
-        self.builder.set_srcloc(self.site(local));
+        let location = self.location(local);
+        self.builder.set_srcloc(location);
         let result = self.value(local, value);
-        self.builder.set_srcloc(SourceLoc::default());
+        self.builder.set_srcloc(locations::after(location));
         self.current = None;
         let value = result?;
         if let Some(block) = self.panic_block.take() {

@@ -67,10 +67,7 @@ fn written(samples: &Samples, time: Duration) -> Vec<u8> {
             .enumerate()
             .map(|(position, call)| match (position, *call) {
                 (0, 0) => Step::Named("the runtime library"),
-                // The code that the signal interrupted.
-                (0, address) => Step::Code(address),
-                // The code before the address that a call comes back to is the call.
-                (_, after) => Step::Code(after.saturating_sub(1)),
+                (_, after) => Step::Code(after),
             });
         let nanos = u64::from(BETWEEN_SAMPLES.subsec_nanos());
         builder.add(steps, [*count, count.saturating_mul(nanos)]);

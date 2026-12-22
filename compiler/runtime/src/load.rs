@@ -13,8 +13,8 @@ use std::slice;
 use asterion_abi::{HEADER_SIZE, Header, StartMark, TRAILER_SIZE, Trailer};
 use asterion_runtime_fibers::interrupted;
 use asterion_runtime_inspect as inspect;
-use asterion_runtime_objects::{entries, memory};
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_objects::{entries, memory};
 use asterion_runtime_panics::trace;
 
 use crate::table::{TABLE, Table};
@@ -132,26 +132,17 @@ impl Image {
         Ok(())
     }
 
-    /// Hands the table of the calls to the part that writes panics. The image stays in memory until
-    /// the process ends.
-    pub(crate) fn install_calls(&self) {
-        let size = usize::try_from(self.header.calls_size).unwrap_or_default();
-        trace::install(
-            memory::bytes(self.base, offset(self.header.calls), size),
-            self.base,
-        );
-    }
-
-    /// Hands the places of the code to the part that makes profiles, as `install_calls` does, and
-    /// notes where the code is.
+    /// Hands the table of the lines to the parts that write panics and make profiles, and notes
+    /// where the code is. The image stays in memory until the process ends.
     pub(crate) fn install_lines(&self) {
         let start = self.address(self.header.code);
         interrupted::set_code(start, start + self.header.code_size);
         let size = usize::try_from(self.header.lines_size).unwrap_or_default();
-        inspect::install(
-            memory::bytes(self.base, offset(self.header.lines), size),
-            self.base,
-        );
+        let table = memory::bytes(self.base, offset(self.header.lines), size);
+        trace::install(table, self.base);
+        if self.header.is_profiled != 0 {
+            inspect::install(table, self.base);
+        }
     }
 
     /// The word at `place` in the image, after the fixups.

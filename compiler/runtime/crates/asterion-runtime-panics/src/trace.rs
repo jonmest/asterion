@@ -2,7 +2,7 @@
 //! with its place in the code of the program (MODE-42).
 //!
 //! The calls come from the frames on the stack (`frames`), and their places from the table that the
-//! compiler put into the image (`asterion_abi::Calls`). A call without a place is one of the
+//! compiler put into the image (`asterion_abi::Lines`). A call without a place is one of the
 //! standard library or of the runtime library, and is not listed. Nothing here runs before the
 //! program panics, and nothing takes memory, because a signal handler panics too.
 
@@ -13,15 +13,15 @@ use std::slice;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicPtr, AtomicU8, AtomicUsize, Ordering};
 
-use asterion_abi::{CallPlace, Calls};
+use asterion_abi::{Lines, Place};
 use asterion_runtime_fibers::frames::{self, Frame};
 
 use crate::failure;
 use crate::listing::{Line, Listing};
 
-/// The table of the calls of the program, and the address that its addresses start at.
+/// The table of the lines of the program, and the address that its addresses start at.
 struct Table {
-    calls: Calls<'static>,
+    lines: Lines<'static>,
     image: u64,
 }
 
@@ -57,23 +57,38 @@ impl From {
     }
 }
 
-/// Hands over the table of the calls of the program, whose image starts at the address `image`.
+/// Hands over the table of the lines of the program, whose image starts at the address `image`.
 pub fn install(table: &'static [u8], image: u64) {
-    if let Some(calls) = Calls::read(table) {
-        TABLE.get_or_init(|| Table { calls, image });
+    if let Some(lines) = Lines::read(table) {
+        TABLE.get_or_init(|| Table { lines, image });
     }
 }
 
 impl Table {
-    /// The position of the place of a call, if it is one of the program.
+    /// The position of the place of a call, if it is in the code of the image.
     fn find(&self, after: u64) -> Option<u32> {
         let after = after.checked_sub(self.image)?;
-        self.calls.find(u32::try_from(after).ok()?)
+        self.lines.before(u32::try_from(after).ok()?)
+    }
+
+    /// The first place that a panic lists, from this one outward.
+    fn listed(&self, position: Option<u32>) -> Option<u32> {
+        self.lines.outward(position, |place| place.is_listed)
     }
 
     /// The place that the function of a place was copied into.
     fn around(&self, position: u32) -> Option<u32> {
-        self.calls.place(position)?.inside
+        self.listed(self.lines.place(position)?.inside)
+    }
+
+    /// The place of code that calls nothing of the program and cannot panic, if it is there that
+    /// the program is, at the innermost of its calls. A panic never comes from it.
+    fn unlisted(&self, calls: &[u64]) -> Option<u32> {
+        let mut places = calls.iter().filter_map(|after| self.find(*after));
+        let first = self
+            .lines
+            .outward(places.next(), |place| !place.file.is_empty());
+        first.filter(|first| self.listed(Some(*first)) != Some(*first))
     }
 
     /// Calls `see` with the position of the place of each call from `start` on, until it gives back
@@ -91,7 +106,7 @@ impl Table {
         let mut last = (0, None, None);
         for after in calls {
             if after != last.0 {
-                let place = self.find(after);
+                let place = self.listed(self.find(after));
                 last = (after, place, place.and_then(|place| self.around(place)));
             }
             let (_, mut place, mut around) = last;
@@ -176,6 +191,9 @@ pub fn listed(calls: &[u64]) -> String {
         return text;
     };
     let mut listing = Listing::new();
+    if let Some(position) = table.unlisted(calls) {
+        listing.add(position);
+    }
     table.each(calls.iter().copied(), |position| {
         listing.add(position);
         true
@@ -188,7 +206,7 @@ pub fn listed(calls: &[u64]) -> String {
 }
 
 /// The place of the innermost call that has one.
-fn first_place(table: &Table, start: Frame) -> Option<CallPlace<'static>> {
+fn first_place(table: &Table, start: Frame) -> Option<Place<'static>> {
     let mut first = None;
     frames::walking(|| {
         table.walk(start, |position| {
@@ -196,7 +214,7 @@ fn first_place(table: &Table, start: Frame) -> Option<CallPlace<'static>> {
             false
         });
     });
-    first.and_then(|position| table.calls.place(position))
+    first.and_then(|position| table.lines.place(position))
 }
 
 /// Writes the message, if it is not written, after going through the calls failed.
@@ -213,11 +231,7 @@ fn write_the_rest(file: i32) {
 
 /// Writes the message of a panic. The line of it that says no more than the place of the first
 /// call is left out, because the line of that call says it as well.
-fn write_message(
-    output: &mut Output,
-    message: &[u8],
-    first: Option<&CallPlace<'_>>,
-) -> fmt::Result {
+fn write_message(output: &mut Output, message: &[u8], first: Option<&Place<'_>>) -> fmt::Result {
     let lines = message.split(|byte| *byte == b'\n');
     for (position, line) in lines.enumerate() {
         if first.is_some_and(|first| is_place(line, first)) {
@@ -232,7 +246,7 @@ fn write_message(
 }
 
 /// Whether a line is that of a place and nothing else, such as `  src/main.ast:6`.
-fn is_place(line: &[u8], place: &CallPlace<'_>) -> bool {
+fn is_place(line: &[u8], place: &Place<'_>) -> bool {
     let number = line
         .strip_prefix(b"  ")
         .and_then(|line| line.strip_prefix(place.file.as_bytes()))
@@ -284,10 +298,10 @@ fn write_line(output: &mut impl Write, table: &Table, counted: &Counted) -> fmt:
     let Counted { line, counts } = *counted;
     match line {
         Line::Call(position) => {
-            let Some(place) = table.calls.place(position) else {
+            let Some(place) = table.lines.place(position) else {
                 return Ok(());
             };
-            let CallPlace {
+            let Place {
                 function,
                 file,
                 line,
@@ -352,17 +366,18 @@ impl Write for Output {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::CallPlace;
+    use asterion_abi::Place;
 
     use super::is_place;
 
     // [MODE-42]
     #[test]
     fn only_a_line_with_the_place_alone_is_the_place() {
-        let place = CallPlace {
+        let place = Place {
             function: "main",
             file: "src/main.ast",
             line: 6,
+            is_listed: true,
             inside: None,
         };
         assert!(is_place(b"  src/main.ast:6", &place));

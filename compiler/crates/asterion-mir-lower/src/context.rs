@@ -1,7 +1,7 @@
 //! What the lowering of every function can look up in the whole program, and what it adds to it.
 
 use asterion_core::{
-    Definition, EffectDeclaration, Expr, FunctionType, Implementation, Place, Trait, Ty,
+    Definition, EffectDeclaration, Expr, FunctionType, Implementation, Listed, Place, Trait, Ty,
     TypeDeclaration,
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
@@ -204,8 +204,8 @@ impl<'core> Context<'core> {
         ))
     }
 
-    /// The place of a call, which the program has only once.
-    pub(crate) fn site(&mut self, place: Place) -> Lowered<SiteId> {
+    /// The place of some code, which the program has only once.
+    pub(crate) fn site(&mut self, place: Place, listed: Listed) -> Lowered<SiteId> {
         let Place {
             function,
             file,
@@ -215,6 +215,7 @@ impl<'core> Context<'core> {
             function,
             file,
             line,
+            is_listed: listed == Listed::Yes,
             inside: None,
         };
         self.sites.add(site).ok_or_else(too_large)
@@ -318,7 +319,7 @@ fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
     })
 }
 
-/// The places of calls. Each is there once.
+/// The places of the code. Each is there once.
 #[derive(Default)]
 pub(crate) struct Sites {
     pub(crate) all: Vec<Site>,
@@ -343,6 +344,7 @@ impl Sites {
             function: format!("new {what}"),
             file: String::new(),
             line: 0,
+            is_listed: false,
             inside: at,
         })
     }
