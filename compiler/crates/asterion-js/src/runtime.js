@@ -1397,6 +1397,54 @@ const $ = (() => {
     digest_hmac_sha256: digestHmacSha256,
   });
 
+  // part: zones needs: core
+  // Time zones, from the database of the browser (PRG-58). A format of it is slow to make, so each
+  // zone keeps its own.
+  const zoneFormats = new Map();
+  const zoneFormat = (name) => {
+    const known = zoneFormats.get(name);
+    if (known !== undefined || !/^[A-Za-z]/.test(name)) return known;
+    const parts = ["year", "month", "day", "hour", "minute", "second"];
+    const options = Object.fromEntries(parts.map((part) => [part, "numeric"]));
+    let format;
+    try {
+      format = new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", {
+        ...options,
+        era: "short",
+        hourCycle: "h23",
+        timeZone: name,
+      });
+    } catch {
+      return undefined;
+    }
+    // A browser takes a name in any letters, but only the one of the database counts.
+    const found = format.resolvedOptions().timeZone;
+    if (found !== name && found.toLowerCase() === name.toLowerCase()) return undefined;
+    zoneFormats.set(name, format);
+    return format;
+  };
+  // The last second that a `Date` can hold in every zone.
+  const LAST_SECOND = 8_640_000_000_000n - 86_400n;
+  const zoneOffset = (name, seconds) => {
+    const format = zoneFormat(name);
+    if (format === undefined) return 0n;
+    let at = seconds > LAST_SECOND ? LAST_SECOND : seconds;
+    if (at < -LAST_SECOND) at = -LAST_SECOND;
+    const start = Number(at) * 1000;
+    const part = {};
+    for (const { type, value } of format.formatToParts(start)) part[type] = value;
+    const year = part.era === "BC" ? 1 - Number(part.year) : Number(part.year);
+    const shown = new Date(0);
+    shown.setUTCFullYear(year, Number(part.month) - 1, Number(part.day));
+    shown.setUTCHours(Number(part.hour), Number(part.minute), Number(part.second));
+    return BigInt((shown.getTime() - start) / 1000);
+  };
+
+  Object.assign(exported, {
+    zone_is_known: (name) => zoneFormat(name) !== undefined,
+    zone_offset: zoneOffset,
+  });
+
   // part: arrays needs: core
   const checkedPosition = (array, position, place) => {
     if (position < array.length) return position;

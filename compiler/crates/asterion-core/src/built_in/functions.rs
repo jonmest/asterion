@@ -22,6 +22,10 @@ pub enum BuiltIn {
     DigestHmacSha256,
     /// Whether two keys of passwords are the same, compared in constant time (PRG-30).
     PasswordSame,
+    /// Whether the database of time zones has a name (PRG-58).
+    ZoneIsKnown,
+    /// The seconds that a time zone is ahead of UTC at a moment, as an `i64` (PRG-58).
+    ZoneOffset,
     /// The Unicode scalar value of a character, as a `u32` (TYP-57).
     CharCode,
     /// The character with a Unicode scalar value, if the number is one (TYP-57).
@@ -182,6 +186,8 @@ impl BuiltIn {
             Self::DigestSha256,
             Self::DigestHmacSha256,
             Self::PasswordSame,
+            Self::ZoneIsKnown,
+            Self::ZoneOffset,
             Self::CharCode,
             Self::CharFromCode,
             Self::ByteLength,
@@ -233,6 +239,8 @@ impl BuiltIn {
             Self::DigestSha256 => "digest_sha256".to_owned(),
             Self::DigestHmacSha256 => "digest_hmac_sha256".to_owned(),
             Self::PasswordSame => "password_same".to_owned(),
+            Self::ZoneIsKnown => "zone_is_known".to_owned(),
+            Self::ZoneOffset => "zone_offset".to_owned(),
             Self::CharCode => "char_code".to_owned(),
             Self::CharFromCode => "char_from_code".to_owned(),
             Self::ByteLength => "byte_length".to_owned(),

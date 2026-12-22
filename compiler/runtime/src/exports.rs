@@ -56,6 +56,7 @@ pub(crate) use system::{
     ast_files_write, ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect,
     ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_password_key, ast_password_same,
     ast_print, ast_print_error_line, ast_print_line, ast_random_bytes, ast_read_all, ast_read_line,
+    ast_zone_is_known, ast_zone_offset,
 };
 pub(crate) use text::{
     ast_char_code, ast_char_from_code, ast_char_text, ast_is_decimal_number, ast_is_whole_number,

@@ -253,6 +253,8 @@ programs/PRG_32_dynamo_client.ast
 programs/PRG_33_log.ast
 programs/PRG_34_metrics.ast
 programs/PRG_35_traces.ast
+programs/PRG_58_dates.ast
+programs/PRG_58_zones.ast
 programs/value_source.ast
 same_names/MOD_08_traits_with_one_name.ast
 same_names/TYP_23_hidden_traits.ast

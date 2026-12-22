@@ -17,7 +17,7 @@ use crate::trust::Audited;
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
 /// The other modules of the standard library.
-const LIBRARY: [(&str, &str); 42] = [
+const LIBRARY: [(&str, &str); 44] = [
     (
         "std/option",
         include_str!("../../../../stdlib/src/option.ast"),
@@ -54,6 +54,7 @@ const LIBRARY: [(&str, &str); 42] = [
         "std/crypto/digest",
         include_str!("../../../../stdlib/src/crypto/digest.ast"),
     ),
+    ("std/date", include_str!("../../../../stdlib/src/date.ast")),
     (
         "std/dynamo",
         include_str!("../../../../stdlib/src/dynamo.ast"),
@@ -99,6 +100,7 @@ const LIBRARY: [(&str, &str); 42] = [
         include_str!("../../../../stdlib/src/trace.ast"),
     ),
     ("std/uuid", include_str!("../../../../stdlib/src/uuid.ast")),
+    ("std/zone", include_str!("../../../../stdlib/src/zone.ast")),
     (
         "std/testing",
         include_str!("../../../../stdlib/src/testing.ast"),

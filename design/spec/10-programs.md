@@ -190,7 +190,42 @@ Each effect is in the module of the standard library with its name, such as `std
   - The `Display` text of a `Duration` is `0ms` for zero; below one second, it is the milliseconds with `ms` (`250ms`, `999ms`); from one second to below one minute, it is whole seconds with a decimal point and the milliseconds when they are not zero, with trailing zeros left out (`1.5s`, `2s`, `59.999s`); otherwise it is the largest unit of days, hours, and minutes and the next smaller unit when that is not zero, without milliseconds (`1m 30s`, `2h 5m`, `3d 4h`); and its `Debug` text is the same text.
   - `Duration.minutes`, `hours`, and `days` count minutes of 60 seconds, hours of 60 minutes, and days of 24 hours, and treat negative and very large numbers as `Duration.seconds` does (`[EFF-41]`). `parts(duration)` gives the length in units, each as large as it can be. `parse_duration` reads whole numbers with the units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a space between them, as `1h30m` or `2d 4h`. Only seconds can have a point, with one to three digits after it. So it reads everything that `Display` writes. Other text, also a number without a unit, fails with `DurationError`.
   - `start_of(year, month, day)` is the start of that day in UTC, or `None` if there is no such day or a `Time` cannot hold it.
-  - Local time zones are not part of this rule: the parts and the text are always in UTC.
+  - Everything in this rule is in UTC. `[PRG-58]` has dates and time zones.
+- **[PRG-58]** **Dates and time zones:** `std/date` has dates and times of day, which have no time zone, and `std/zone` goes between them and moments:
+  ```ml
+  let stockholm = zone.named("Europe/Stockholm")
+  let today = stockholm.at(Clock.now()).date
+  let due = today.plus_months(1)
+  let reminder = stockholm.time(DateTime { date: due, time: date.time(9, 0, 0) })
+  ```
+
+  | Function of `std/date` | Type |
+  |---|---|
+  | `of`, `parse` | `fn(i32, i32, i32) -> Date` from a year, a month, and a day, and `fn(String) -> Date`, `does Fail[DateError]` |
+  | `year`, `month`, `day`, `weekday`, `week` | `fn(Date)` to an `i32`, a `Weekday`, or a `Week`, which has `year` and `number` |
+  | `plus_days`, `plus_months`, `plus_years` | `fn(Date, i64) -> Date`, and the other two with an `i32` |
+  | `days_since` | `fn(Date, Date) -> i64`, the later one first |
+  | `time`, `parse_time`, `midnight` | `fn(i32, i32, i32) -> TimeOfDay` from an hour, a minute, and a second, `fn(String) -> TimeOfDay`, `does Fail[DateError]`, and `fn() -> TimeOfDay` |
+  | `hour`, `minute`, `second`, `millis` | `fn(TimeOfDay) -> i32` |
+  | `since_midnight`, `after_midnight` | `fn(TimeOfDay) -> Duration`, and `fn(Duration) -> Option[TimeOfDay]` |
+  | `parse_date_time` | `fn(String) -> DateTime does Fail[DateError]` |
+  | `in_utc`, `as_utc` | `fn(Time) -> DateTime` and back |
+
+  | Function of `std/zone` | Type |
+  |---|---|
+  | `named`, `utc` | `fn(String) -> Zone does Fail[ZoneError]`, and `fn() -> Zone` |
+  | `offset` | `fn(Zone, Time) -> i64`, the seconds that the zone is ahead of UTC |
+  | `at` | `fn(Zone, Time) -> DateTime`, what its calendars and clocks show at a moment |
+  | `time`, `times` | `fn(Zone, DateTime) -> Time`, and `Array[Time]`, the moments at which they show it |
+  | `start_of_day` | `fn(Zone, Date) -> Time` |
+
+  - A **`Date`** is a day, a **`TimeOfDay`** what a clock shows, to the millisecond, and `DateTime = { date, time }` both. They are compared, and their `Display`, `Debug`, and JSON is their text: `2026-12-22`, `09:30:00`, with `.250` after it if there are milliseconds, and `2026-12-22T09:30:00`. A year outside of 0 to 9999 is written as for `Time`. `parse_time` and `parse_date_time` also read a time without seconds, as forms in a page send it. A day such as the 30th of February fails with `OutOfRange`, and other text with `NotRead`, whose message shows an example.
+  - **Months of different length:** `plus_months` and `plus_years` keep the day of the month, or take the last day of the month if it has no such day. So one month after the 31st of January is the 28th or 29th of February, and one year after the 29th of February is the 28th. Counting from the same first date each time keeps the 31st: `start.plus_months(2)` and not `start.plus_months(1).plus_months(1)`. A result that is not a `Date` is a panic; its years go to about 292 million.
+  - **Weeks** are those of ISO 8601: they start on Monday, and the first one of a year has the first Thursday. The `Display` text of a `Week` is `2026-W52`.
+  - **Zones** are those of the database of the IANA, with the names as it writes them; another name fails with `ZoneError`. On the native target the database is part of the program, so it needs no files of the system and gives the same answer on every machine. In a browser it is the one of the browser. An API or a file SHOULD keep the name of a zone with a time in the future, because the offset can still change.
+  - **An hour that is missing or there twice:** `times` gives every moment at which the clocks show something, the earliest first: almost always one, none in the hour that they jump over in spring, and two in the hour that they show twice in autumn. So a program can say itself what happens. `time` has a default: the first of two, and for none, the time as much later as the clocks jump, so that 02:30 becomes 03:30.
+  - `start_of_day` is midnight, the first one if there are two, or the end of the jump if the clocks jump over midnight. The next day starts at `start_of_day(date.plus_days(1))`, which can be 23 or 25 hours later.
+  - Nothing here asks for the present time. A program gets it from `Clock` and passes it on, so that a test can choose it.
 - **[PRG-15]** **`Random`:**
   ```ml
   pub effect Random {

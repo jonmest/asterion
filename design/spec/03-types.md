@@ -116,6 +116,7 @@ These rules hold in every build and on every target.
   | `Bool`, `String`, `Char` | boolean, string, string |
   | `Decimal` | string, such as `"12.5"` |
   | `Time` | string, such as `"2026-12-18T19:31:52.004Z"` (`[PRG-14]`) |
+  | `Date`, `TimeOfDay`, `DateTime`, `Zone` | string, such as `"2026-12-22"`, `"09:30:00"`, `"2026-12-22T09:30:00"`, `"Europe/Stockholm"` (`[PRG-58]`) |
   | `Unit` | `null` |
   | Record | object with the field names |
   | Variant without payload | `{"type": "Open"}` |

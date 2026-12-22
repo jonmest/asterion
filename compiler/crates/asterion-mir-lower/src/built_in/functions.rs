@@ -43,6 +43,7 @@ impl Lowering<'_, '_> {
                 self.bytes_of(RuntimeFunction::DigestHmacSha256, &values)
             }
             (BuiltIn::PasswordSame, [made, key]) => self.password_same(made, key),
+            (BuiltIn::ZoneIsKnown | BuiltIn::ZoneOffset, _) => self.of_zone(function, &values),
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)
@@ -98,6 +99,17 @@ impl Lowering<'_, '_> {
         let locals = vec![made.local, key.local];
         let same = Value::Runtime(RuntimeFunction::PasswordSame, locals);
         self.assign("same", Ty::Bool, same)
+    }
+
+    /// `zone_is_known(name)`, or `zone_offset(name, seconds)`, from the database of time zones.
+    fn of_zone(&mut self, function: BuiltIn, values: &[Valued]) -> Lowered<Valued> {
+        let locals = values.iter().map(|value| value.local).collect();
+        if function == BuiltIn::ZoneIsKnown {
+            let is_known = Value::Runtime(RuntimeFunction::ZoneIsKnown, locals);
+            return self.assign("is_known", Ty::Bool, is_known);
+        }
+        let offset = Value::Runtime(RuntimeFunction::ZoneOffset, locals);
+        self.assign("offset", Ty::Integer(Integer::I64), offset)
     }
 
     /// A built-in function of characters or bytes, or text as characters or bytes.
