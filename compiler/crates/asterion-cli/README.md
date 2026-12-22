@@ -16,6 +16,8 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   which target, from `asterion.toml` and `--target` (PKG-03); `linux-x64` or `linux-arm64` names
   another machine.
   `build --image` writes a container image of the executable.
+- **`debug`** builds a native program for a debugger, and starts gdb or lldb with the scripts in
+  `build/debug/` (PRG-76). With `--dap`, an editor speaks with gdb.
 - **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads
   connected pages or shows their errors. It can pass requests to a backend under `--api`.
 - **`api describe|check|accept`**, **`publish`**, and **`update`** compare public
@@ -63,6 +65,7 @@ and the native runner start external programs.
 | `src/run.rs`, `src/test.rs` | Running the JavaScript of pages and of their tests with Node |
 | `src/build/` | `build`, page files, `build.json`, and the `dev` server |
 | `src/build/native/` | The native pipeline from compile to executable, and starting it |
+| `src/build/debug/` | `debug`: finding the debugger, starting it, and the scripts in Python that show values, calls, and tasks |
 | `src/build/dist.rs`, `src/build/record.rs` | The folder `dist` and its `build.json`, for every kind of build |
 | `src/build/image/` | The container image of `build --image` |
 | `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |
@@ -87,7 +90,7 @@ and the native runner start external programs.
   `target/release`, and `just runtime-kafka` the one with the client of Kafka. Those for another machine have its name at the end
   (`just runtime-for`).
 - **Debug switches are read here.** `ASTERION_DEBUG_CORE`, `ASTERION_DEBUG_MIR`,
-  `ASTERION_DEBUG_CLIF`, `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` affect
+  `ASTERION_DEBUG_CLIF`, `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` and `ASTERION_FOR_DEBUGGER` affect
   compiler or runtime checks without changing the language.
 - **Do not let ordering depend on the filesystem.** Sort package files, foreign files, and
   diagnostic output so builds are reproducible.
@@ -108,4 +111,5 @@ cargo nextest run -p asterion-cli --locked
 ```
 
 `just check` runs all checks and the full test suite. The tests that run programs with Kafka need
-`just runtime-kafka` as well, and say when they are skipped.
+`just runtime-kafka` as well, and those with a debugger need gdb or lldb. Both say when they are
+skipped.

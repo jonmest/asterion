@@ -8,8 +8,7 @@ use std::process::ExitCode;
 
 use asterion_codegen_native::{Machine, StartMark};
 use asterion_compile::{Library, PackageTarget, Program};
-use asterion_mir_counts::Slip;
-use asterion_mir_verify::Stage;
+use asterion_mir_lower::Paths;
 use asterion_span::{FileId, UnorderedSet};
 
 use crate::build::dist;
@@ -22,6 +21,7 @@ use crate::test::Chosen;
 use crate::text;
 
 use super::launch::{self, How, Objects};
+use super::mir;
 use super::starts::{self, Start};
 
 /// Writes the executable of the program at `path` into `dist`, named after the package.
@@ -126,6 +126,26 @@ pub(crate) fn test(
         replace: chosen.replace,
     };
     launch::start(&bytes, machine, &[], how, err)
+}
+
+/// The executable of the program at `path` for a debugger on this machine (PRG-76), or `None` after
+/// the problems were shown. With `test`, it runs the first test with this text in its module and
+/// name.
+pub(crate) fn for_debugger(
+    path: &Path,
+    machine: Machine,
+    test: Option<&str>,
+    err: &mut impl Write,
+) -> io::Result<Option<Vec<u8>>> {
+    let wanted = test.map_or(Wanted::Run, |text| Wanted::Test(Chosen::only(text)));
+    let Some(mut prepared) = prepare(path, &Library::for_few(), wanted, err)? else {
+        return Ok(None);
+    };
+    prepared.program.tests.truncate(1);
+    if test.is_some() && prepared.program.tests.is_empty() {
+        return Ok(None);
+    }
+    prepared.for_debugger(machine, err)
 }
 
 /// What an executable is wanted for.
@@ -247,8 +267,42 @@ impl Prepared {
         let Some(start) = runtime(self.start, machine, err)? else {
             return Ok(None);
         };
-        let bytes = asterion_codegen_native::executable(&start, &image, machine);
+        let bytes = if is_for_debugger() {
+            self.for_debugger(machine, err)?.unwrap_or_default()
+        } else {
+            asterion_codegen_native::executable(&start, &image, machine)
+        };
         Ok(Some(Executable { bytes, start }))
+    }
+
+    /// The executable for a debugger (PRG-76), or `None` after the problems were shown.
+    /// Its files have paths from the folder of the package.
+    fn for_debugger(&self, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
+        let files = &self.compiled.compilation.files;
+        let folder = self.compiled.places.first().map(|place| &*place.folder);
+        let folder = disk::full_path(folder.unwrap_or(Path::new(".")))?;
+        let path_of = |file: FileId| {
+            let path = PathBuf::from(files[file].path());
+            let path = disk::full_path(&path).unwrap_or(path);
+            let path = path.strip_prefix(&folder).unwrap_or(&path);
+            Some(path.to_string_lossy().into_owned())
+        };
+        let paths = Paths {
+            folder: &folder.to_string_lossy(),
+            of: &path_of,
+        };
+        let mir = mir::for_debugger(&self.program, &self.standard, paths, err)?;
+        let start = runtime(self.start, machine, err)?;
+        let Some((mir, start)) = mir.zip(start) else {
+            return Ok(None);
+        };
+        match asterion_codegen_native::executable_for_debugger(&mir, &start, machine) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(problem) => {
+                writeln!(err, "error: the compiler made a mistake: {problem}")?;
+                Ok(None)
+            }
+        }
     }
 }
 
@@ -282,7 +336,7 @@ fn image(
     if disk::variable("ASTERION_DEBUG_CORE").is_some() {
         writeln!(err, "{program}")?;
     }
-    let Some(mir) = mir(program, standard, err)? else {
+    let Some(mir) = mir::of(program, standard, err)? else {
         return Ok(None);
     };
     if disk::variable("ASTERION_DEBUG_SIZE").is_some() {
@@ -315,89 +369,10 @@ fn image(
     }
 }
 
-/// MIR with reference counts, checked after each step unless `ASTERION_CHECK_MIR=0`, or `None`
-/// after the problem was shown.
-fn mir(
-    program: &Program,
-    standard: &UnorderedSet<FileId>,
-    err: &mut impl Write,
-) -> io::Result<Option<asterion_mir::Program>> {
-    let check = checks_mir();
-    let mir = match asterion_mir_lower::lower_with_standard(program, standard) {
-        Ok(mir) => mir,
-        Err(problem) => {
-            writeln!(err, "error: {problem}")?;
-            return Ok(None);
-        }
-    };
-    if check && !verified(&mir, Stage::Lowered, err)? {
-        return Ok(None);
-    }
-    let mut mir = asterion_mir_counts::add_counts(mir);
-    if let Some(slip) = slip() {
-        asterion_mir_counts::make_slip(&mut mir, slip);
-    }
-    let mir = asterion_mir_counts::release_early(mir);
-    let mir = asterion_mir_counts::remove_copies(mir);
-    let mir = asterion_mir_counts::remove_borrowed_counts(mir);
-    let mir = asterion_mir_counts::reuse_in_place(mir);
-    if check && !verified(&mir, Stage::Counted, err)? {
-        return Ok(None);
-    }
-    if disk::variable("ASTERION_DEBUG_MIR").is_some() {
-        write!(err, "{mir}")?;
-    }
-    Ok(Some(mir))
-}
-
-/// Whether MIR is checked (ARC-19): unless `ASTERION_CHECK_MIR=0`. The check takes less than one
-/// percent of the time of a native build, and it stops a mistake of the compiler in the counts
-/// before it becomes a program that crashes.
-fn checks_mir() -> bool {
-    disk::variable("ASTERION_CHECK_MIR").is_none_or(|value| value != "0")
-}
-
-/// Whether the check of MIR finds nothing, after showing what it found.
-fn verified(mir: &asterion_mir::Program, stage: Stage, err: &mut impl Write) -> io::Result<bool> {
-    let mistakes = asterion_mir_verify::verify(mir, stage);
-    if mistakes.is_empty() {
-        return Ok(true);
-    }
-    let after = match stage {
-        Stage::Lowered => "after the lowering",
-        Stage::Counted => "after adding reference counts",
-    };
-    writeln!(
-        err,
-        "error: the compiler made a mistake: the check of MIR {after} found:"
-    )?;
-    for mistake in mistakes {
-        writeln!(err, "  {mistake}")?;
-    }
-    if disk::variable("ASTERION_DEBUG_MIR").is_some() {
-        write!(err, "{mir}")?;
-    } else {
-        writeln!(
-            err,
-            "  `ASTERION_DEBUG_MIR=1` prints this MIR with the numbers of its statements"
-        )?;
-    }
-    Ok(false)
-}
-
-/// A mistake in the counts that a test makes on purpose with `ASTERION_COUNT_SLIP`, to show that
-/// the checks find it. Only a debug build of `asterion` reads it.
-fn slip() -> Option<Slip> {
-    if !cfg!(debug_assertions) {
-        return None;
-    }
-    let value = disk::variable("ASTERION_COUNT_SLIP")?;
-    match value.to_str()? {
-        "leave-out-release" => Some(Slip::LeaveOutRelease),
-        "add-release" => Some(Slip::AddRelease),
-        "leave-out-release-on-panic" => Some(Slip::LeaveOutReleaseOnPanic),
-        _ => None,
-    }
+/// Whether every program is built as for a debugger, with `ASTERION_FOR_DEBUGGER`, so that the tests
+/// can show that such a program does the same. Only a debug build of `asterion` reads it.
+fn is_for_debugger() -> bool {
+    cfg!(debug_assertions) && disk::variable("ASTERION_FOR_DEBUGGER").is_some()
 }
 
 /// Where the start program for a machine is: the file that `ASTERION_RUNTIME` names, or the one

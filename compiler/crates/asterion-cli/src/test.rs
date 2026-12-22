@@ -32,6 +32,14 @@ impl<'arguments> Chosen<'arguments> {
         }
     }
 
+    /// The tests with this text in their module and name.
+    pub(crate) fn only(text: &'arguments str) -> Self {
+        Self {
+            only: Some(text),
+            ..Self::all(Replace::No)
+        }
+    }
+
     /// Every test.
     pub(crate) fn all(replace: Replace) -> Self {
         Self {

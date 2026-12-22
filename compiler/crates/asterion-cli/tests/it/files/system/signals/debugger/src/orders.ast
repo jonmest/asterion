@@ -1,0 +1,32 @@
+/// Orders and what they cost.
+
+pub type Line = { name: String, count: i32, price: f64 }
+
+pub type State = Open | Sent(String, i32) | Held { reason: String }
+
+pub type Order = { id: i64, lines: Array[Line], state: State }
+
+pub fn total(order: Order) -> f64 {
+  let mut sum = 0.0
+  for line in order.lines {
+    let part = cost(line)
+    sum = sum + part
+  }
+  sum
+}
+
+fn cost(line: Line) -> f64 { line.count.to_f64() * line.price }
+
+pub fn biggest[T: Ord](items: Array[T], start: T) -> T {
+  let mut best = start
+  for item in items {
+    if item > best { best = item }
+  }
+  best
+}
+
+test "an order without lines costs nothing" {
+  let order = Order { id: 1, lines: [], state: Open }
+  let sum = total(order)
+  assert(sum == 1.0)
+}

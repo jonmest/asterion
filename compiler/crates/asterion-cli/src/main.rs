@@ -79,6 +79,9 @@ fn run() -> io::Result<ExitCode> {
             |path, std, _, err| audit::run(path, audit::files(arguments), std, out, err),
         );
     }
+    if let Some((build::debug::COMMAND, arguments)) = matches.subcommand() {
+        return build::debug::run(program_path(arguments), arguments, &mut text::errors());
+    }
     if let Some(("dev", arguments)) = matches.subcommand() {
         return dev(arguments);
     }
@@ -327,6 +330,7 @@ fn command() -> Command {
             .arg(target::argument())
             .arg(image_flag()),
         )
+        .subcommand(build::debug::command(program_argument()))
         .subcommand(build::dev::command())
         .subcommand(explain::command())
         .subcommand(
