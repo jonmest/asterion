@@ -1,6 +1,5 @@
 //! What went wrong with Kafka: the variants of `KafkaError` that the client makes.
 
-use std::ffi::{CStr, c_char};
 use std::ops::RangeInclusive;
 
 use asterion_runtime_io::results;
@@ -9,6 +8,8 @@ use rdkafka::bindings::{rd_kafka_err2name, rd_kafka_err2str};
 use rdkafka::error::{KafkaError, RDKafkaErrorCode};
 use rdkafka::types::RDKafkaRespErr;
 
+use crate::member::Partition;
+use crate::native;
 use crate::settings::Settings;
 
 /// A failure of Kafka, in the order of the variants of `KafkaError`.
@@ -120,6 +121,22 @@ impl Problem {
         }
     }
 
+    /// The problem of a partition whose next message cannot be read, with the reason that
+    /// `librdkafka` gives.
+    pub(crate) fn of_damage(
+        partition: &Partition,
+        code: RDKafkaErrorCode,
+        reason: &str,
+    ) -> Problem {
+        let Partition { topic, number } = partition;
+        let Texts { name, message } = Texts::of(code);
+        let reason = if reason.is_empty() { &message } else { reason };
+        Problem::Rejected {
+            code: name,
+            message: format!("the next message of `{topic}/{number}` cannot be read: {reason}"),
+        }
+    }
+
     /// `Err` of a new `KafkaError` with this problem.
     pub(crate) fn failure(&self) -> u64 {
         results::err(match self {
@@ -166,26 +183,16 @@ impl Texts {
         let name = unsafe { rd_kafka_err2name(native) };
         // SAFETY: as above.
         let message = unsafe { rd_kafka_err2str(native) };
+        // SAFETY: the names and texts of errors are constants of `librdkafka`.
+        let name = unsafe { native::text(name) };
+        // SAFETY: as above.
+        let message = unsafe { native::text(message) };
         let is_of_server = number > 0;
         Texts {
-            name: if is_of_server {
-                constant(name)
-            } else {
-                String::new()
-            },
-            message: constant(message),
+            name: if is_of_server { name } else { String::new() },
+            message,
         }
     }
-}
-
-/// A copy of a text that `librdkafka` never changes.
-fn constant(text: *const c_char) -> String {
-    if text.is_null() {
-        return String::new();
-    }
-    // SAFETY: the names and texts of errors are constants of `librdkafka` that end with a zero.
-    let text = unsafe { CStr::from_ptr(text) };
-    text.to_string_lossy().into_owned()
 }
 
 #[cfg(test)]

@@ -1,0 +1,45 @@
+A batch of messages whose checksum is wrong ends what is read of an answer.
+
+librdkafka 2.16.0 goes on after such a batch, but at a wrong place: it takes the length of the
+checked part for a position (its own FIXME says so, and `master` still had it on 2026-12-22). It then
+reads the middle of a message as the head of a batch, which can end the whole program with
+"Assertion failed: rd_slice_abs_offset(new_slice) <= new_slice->end". The place that the FIXME
+proposes would be right only as long as the length of the batch is not what was damaged.
+
+`with-musl.sh` applies this. It is not needed any more when librdkafka goes on at the right place, or
+not at all. See decision 0036.
+
+--- a/rdkafka_msgset_reader.c
++++ b/rdkafka_msgset_reader.c
+@@ -1176,27 +1176,10 @@
+                                     "calculated 0x%" PRIx32 ")",
+                                     hdr.BaseOffset, hdr.Length, hdr.Crc,
+                                     calc_crc);
+-                                /* Skip to end of MessageSet */
+-                                /**
+-                                 * FIXME: `crc_len` is a byte *length*
+-                                 * (Length - 4 - 1 - 4), but
+-                                 * rd_kafka_buf_skip_to() interprets its
+-                                 * argument as an absolute slice position.
+-                                 * The current call leaves the reader 21
+-                                 * bytes short of the end of the MessageSet
+-                                 * (when the slice base offset is 0), and
+-                                 * for any subsequent MessageSet within
+-                                 * the same slice the size_t subtraction
+-                                 * inside skip_to underflows and triggers
+-                                 * a spurious __UNDERFLOW. The intended
+-                                 * target is end-of-MessageSet, i.e.
+-                                 * `len_start + hdr.Length` — see the
+-                                 * share-consumer branch below which does
+-                                 * this correctly. Replace with:
+-                                 *     rd_kafka_buf_skip_to(rkbuf,
+-                                 *         len_start + hdr.Length);
+-                                 */
+-                                rd_kafka_buf_skip_to(rkbuf, crc_len);
++                                /* Read nothing after it: its length can be
++                                 * what is wrong. */
++                                rd_kafka_buf_skip(
++                                    rkbuf, rd_kafka_buf_read_remain(rkbuf));
+ 
+                         } else {
+                                 int16_t Attributes;

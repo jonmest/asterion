@@ -1,0 +1,16 @@
+//! Is a member of a group for two seconds.
+
+import std/async with Async
+import std/clock with Duration
+import std/env with Env, EnvError
+import std/kafka with Kafka, KafkaError, Messages
+
+fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaError] {
+  with kafka.connect(Env.var("KAFKA_SERVERS"))
+  let ended = async.timeout(Duration.seconds(2), fn() {
+    kafka.consume(kafka.group("billing", ["orders"]), fn(received) {
+      Console.print_line("${received.place}")
+    })
+  })
+  Console.print_line(ended.debug())
+}

@@ -25,7 +25,8 @@ time, because it compiles `librdkafka` and OpenSSL, which are C:
 There are three and no more. Something new that not every program needs goes into the full one.
 
 `with-musl.sh` runs a command in which such C can be compiled: it gets the headers of musl and
-makes a compiler that finds them. It needs `clang`, `curl`, `ar`, `tar`, `xz`, `perl`, and `make`.
+makes a compiler that finds them, and makes our one change to `librdkafka` (`patches/`). It needs
+`clang`, `curl`, `ar`, `tar`, `xz`, `perl`, `make`, and `patch`.
 `just runtime-kafka linux-arm64` builds it for the other machine.
 
 `just runtime-for linux-arm64` (or `linux-x64`) builds the same two for the other machine, with the

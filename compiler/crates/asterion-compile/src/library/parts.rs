@@ -8,7 +8,7 @@ use asterion_resolve::PackageId;
 use asterion_span::{FileId, SourceFiles, SymbolTable};
 
 use crate::files::{File, Origin, Package, Source};
-use crate::library::files as library_files;
+use crate::library::files;
 use crate::project::Prepared;
 
 /// The standard library after every step that does not depend on the program that uses it: parsed,
@@ -50,12 +50,12 @@ impl Library {
     /// The library for one program or a few: the steps run on what a program can reach.
     #[must_use]
     pub fn for_few() -> Self {
-        let mut files = SourceFiles::default();
-        for (module, text) in library_files::library() {
-            files.add(path_of(module), text);
+        let mut added = SourceFiles::default();
+        for (module, text) in files::library() {
+            added.add(path_of(module), text);
         }
         Self {
-            files,
+            files: added,
             whole: OnceLock::new(),
             first: OnceLock::new(),
         }
@@ -77,7 +77,7 @@ impl Library {
             return None;
         }
         let sources = packages.iter().flat_map(|package| &package.sources);
-        let reached = library_files::reached(sources.map(|source| source.text.as_str()));
+        let reached = files::reached(sources.map(|source| source.text.as_str()));
         let (modules, part) = self.first.get_or_init(|| {
             let part = self.part(&|module| reached.contains(module));
             (reached.clone(), part)
@@ -90,7 +90,7 @@ impl Library {
         let symbols = SymbolTable::default();
         let mut syntax = Diagnostics::default();
         let ids = self.files.iter().map(|(id, _)| id);
-        let modules = ids.zip(library_files::library());
+        let modules = ids.zip(files::library());
         let modules = modules.filter(|(_, (module, _))| is_wanted(module));
         let parsed = modules.map(|(id, (module, text))| {
             let source = Source {
