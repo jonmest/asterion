@@ -24,6 +24,11 @@ uses `asterion-abi`, `asterion-runtime-objects`, `corosensei`, and `libc`.
 - **`threads.rs`.** The threads that run the program, and what they do now, asked with `SIGPROF`:
   for the calls of a task that runs, and, by a timer of each thread, for the samples of a profile
   (PRG-56). `ring.rs` is the room for the samples of a thread.
+- **`frames.rs`.** The calls that have not ended, found through the frame pointers on the stack: for a
+  panic (MODE-42), and for a list of what every task does.
+- **`interrupted.rs`.** Where a signal interrupted a thread, and from which call of the program a walk
+  through the calls goes on there: in the runtime library, the one that its entry noted
+  (`entries.rs` of `asterion-runtime-objects`).
 - **`calls.rs`.** `calls::call` is the only way into compiled code from the runtime library: the code
   of a closure, with its handlers and up to eight arguments.
 
@@ -34,6 +39,8 @@ uses `asterion-abi`, `asterion-runtime-objects`, `corosensei`, and `libc`.
   panicked.
 - The functions that read what a thread notes are never inlined, because the code of a task can go
   on on another thread after it waited.
+- Code that lets the program run, by calling it or by switching to the stack of a fiber, does so in
+  `entries::keeping`, so that its own call is noted again after that.
 
 ## Tests
 

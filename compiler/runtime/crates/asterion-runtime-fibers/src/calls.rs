@@ -4,7 +4,7 @@
 use std::mem;
 
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_objects::{memory, objects, upward};
+use asterion_runtime_objects::{entries, memory, objects, upward};
 
 /// The type of the code of a closure with this many arguments after the closure and its
 /// handlers, which gives back a value and a stop signal.
@@ -21,6 +21,10 @@ type Call8 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) -> 
 /// Calls a closure with handlers and arguments.
 #[must_use]
 pub fn call(closure: u64, handlers: u64, arguments: &[u64]) -> Pair {
+    entries::keeping(|| call_code(closure, handlers, arguments))
+}
+
+fn call_code(closure: u64, handlers: u64, arguments: &[u64]) -> Pair {
     let code = memory::pointer::<u8>(objects::field(closure, 0)).cast_const();
     match *arguments {
         [] => code_of::<Call0>(code)(closure, handlers),

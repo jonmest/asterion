@@ -233,7 +233,7 @@ Every technical word we use, sorted by where you meet it.
 | **Trailer** | A short record at the end of a native executable that says where the program image starts and how long it is |
 | **Fixup** | A place in the program image that the start program fills with an address when it loads the program |
 | **Image base** | The address in memory where the start program maps the program image; each fixup gets this address added |
-| **Runtime function table** | The list of functions that the runtime library offers to compiled code, in a fixed order. The start program fills the table with their addresses when it loads the image |
+| **Runtime function table**, **entry** (of a function) | The list of functions that the runtime library offers to compiled code, in a fixed order. The start program fills the table with the addresses of their entries when it loads the image. The *entry* of such a function is a few instructions that note where the program called it, and then go on with the function |
 | **Static object** | A value that a native program has once, before it runs, such as a text or a function used as a value. It is stored in the program image |
 | **Kind of machine** | The processor and the operating system that a program is built for, such as arm64 Linux |
 | **Processor core** | One part of a processor that runs code. A server has several, and several threads run at the same time |

@@ -24,7 +24,7 @@ use std::ptr;
 
 use asterion_abi::{FIBER_MARK, PANICKED};
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_objects::{memory, objects, upward};
+use asterion_runtime_objects::{entries, memory, objects, upward};
 use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
@@ -192,6 +192,8 @@ pub fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught, opener: Frame) -> u
     let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
         // SAFETY: as in `start`.
         unsafe { (*memory::pointer::<Fiber>(fiber)).yielder = ptr::from_ref(yielder) };
+        // Until the code of the program runs, a signal finds the call that waits for the task.
+        entries::note(opener.noted());
         frames::linked(opener, code)
     });
     // SAFETY: `fiber` was just made, and its code has not started.
@@ -243,7 +245,7 @@ pub fn wait(scheduler: u64, inner: u64) -> Option<Pair> {
     let asleep = unsafe { &(*current).asleep };
     asleep.begin(Frame::here(), inner);
     // SAFETY: the yielder belongs to the code that runs now, the innermost fiber.
-    let answer = unsafe { (*yielder).suspend(Aside::Wait(scheduler)) };
+    let answer = entries::keeping(|| unsafe { (*yielder).suspend(Aside::Wait(scheduler)) });
     asleep.end();
     Some(answer)
 }
@@ -289,7 +291,7 @@ fn resume(fiber: u64, answer: Pair) -> CoroutineResult<Aside, Pair> {
     let low = unsafe { (*memory::pointer::<Fiber>(fiber)).stack.start };
     enter(fiber);
     let outer = stack::enter_fiber(low);
-    let result = code.resume(answer);
+    let result = entries::keeping(|| code.resume(answer));
     stack::leave_fiber(outer);
     leave();
     result
@@ -366,7 +368,7 @@ pub fn put_aside(target: u64, request: u64) -> Pair {
         Aside::Passed { target, request }
     };
     // SAFETY: the yielder belongs to the code that runs now, the innermost fiber.
-    unsafe { (*yielder).suspend(aside) }
+    entries::keeping(|| unsafe { (*yielder).suspend(aside) })
 }
 
 /// Whether the value that a stop with the address of a fiber carries is an object.

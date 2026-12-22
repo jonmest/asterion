@@ -11,9 +11,9 @@ use std::ptr;
 use std::slice;
 
 use asterion_abi::{HEADER_SIZE, Header, StartMark, TRAILER_SIZE, Trailer};
-use asterion_runtime_fibers::threads;
+use asterion_runtime_fibers::interrupted;
 use asterion_runtime_inspect as inspect;
-use asterion_runtime_objects::memory;
+use asterion_runtime_objects::{entries, memory};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::trace;
 
@@ -146,7 +146,7 @@ impl Image {
     /// notes where the code is.
     pub(crate) fn install_lines(&self) {
         let start = self.address(self.header.code);
-        threads::set_code(start, start + self.header.code_size);
+        interrupted::set_code(start, start + self.header.code_size);
         let size = usize::try_from(self.header.lines_size).unwrap_or_default();
         inspect::install(
             memory::bytes(self.base, offset(self.header.lines), size),
@@ -166,7 +166,7 @@ impl Image {
         // SAFETY: the image puts the addresses of functions without parameters, with the C calling
         // convention, at the places that the runtime library calls; the code is mapped as code.
         let function: extern "C" fn() -> Pair = unsafe { mem::transmute(pointer) };
-        function()
+        entries::keeping(|| function())
     }
 
     /// The address of a place in the image.

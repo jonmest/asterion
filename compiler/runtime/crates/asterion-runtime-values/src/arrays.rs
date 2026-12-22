@@ -5,7 +5,7 @@
 use std::mem;
 
 use asterion_abi::{FIELDS, Kind, LENGTH, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::{entries, memory, objects};
 
 use crate::values;
 
@@ -244,9 +244,12 @@ pub fn take_owned(array: u64, count: u64) -> u64 {
 pub fn sort_by(array: u64, compare: u64, greater: u64) -> u64 {
     let code = memory::read(compare, FIELDS);
     let call = closure_code(code);
+    // As `entries::keeping` does, which would read the note again for each pair of elements.
+    let own = entries::noted();
     let mut is_greater = |left: u64, right: u64| {
         // A closure without effects gets zero for its handlers.
         let order = call(compare, 0, left, right);
+        entries::note(own);
         let tag = Shape::tag_of(memory::read(order, SHAPE));
         if objects::count(order) != 0 {
             objects::release(order);

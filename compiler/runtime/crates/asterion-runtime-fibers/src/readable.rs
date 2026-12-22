@@ -1,8 +1,8 @@
 //! Reads memory that may not be there. The walk through the calls of code that a signal interrupted
-//! starts from a register that can hold any number, because the library that comes with Rust keeps no
-//! frame pointer (`frames`). The function that reads is two instructions of our own, so the handler
-//! of `SIGSEGV` (`stack`) knows a fault in it by its address, and goes on after it with another
-//! result. This needs no call of the system, so a signal handler may do it.
+//! can come to a frame of the library that comes with Rust, which keeps no frame pointer, so that
+//! the next address is any number (`frames`). The function that reads is two instructions of our
+//! own, so the handler of `SIGSEGV` (`stack`) knows a fault in it by its address, and goes on after
+//! it with another result. This needs no call of the system, so a signal handler may do it.
 
 use std::arch::global_asm;
 use std::mem;
