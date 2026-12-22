@@ -278,8 +278,9 @@ macro_rules! with_runtime_functions {
             /// Takes an array out of its place in `object`, right before it changes (`places.rs`).
             fn ast_empty_place(object, path, position) -> Nothing = EmptyPlace;
             /// A copy of an array, ordered by a closure that gives an `Ordering`, whose variant
-            /// `Greater` is at position `greater`. Equal elements keep their order.
-            fn ast_array_sort_by(array, compare, greater) -> Word = ArraySortBy;
+            /// `Greater` is at position `greater`. Equal elements keep their order. If the closure
+            /// panics inside `catch_panic`, the panic goes on.
+            fn ast_array_sort_by(array, compare, greater) -> Pair = ArraySortBy;
             /// The next line of the standard input as `Some`, or `None` at the end (PRG-11). It gives
             /// back the stop signal of a task that was cancelled meanwhile (EFF-36).
             fn ast_read_line() -> Pair = ReadLine;
