@@ -1,4 +1,4 @@
-//! Does the same with files on the disk and with files in memory, and writes what differs.
+/// Does the same with files on the disk and with files in memory, and writes what differs.
 
 import std/console with Written
 import std/files with FileError, Files, Mode

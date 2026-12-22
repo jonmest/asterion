@@ -1,5 +1,5 @@
-//! What `files.in_memory` keeps instead of a disk: folders and files by their paths. Its functions
-//! fail where a disk does.
+/// What `files.in_memory` keeps instead of a disk: folders and files by their paths. Its functions
+/// fail where a disk does.
 
 import std/path
 

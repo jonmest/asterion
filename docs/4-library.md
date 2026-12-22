@@ -3113,6 +3113,8 @@ fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fai
 ```
 
 ## `std/files/disk`
+What `files.in_memory` keeps instead of a disk: folders and files by their paths. Its functions
+fail where a disk does.
 
 Works only in native programs.
 
