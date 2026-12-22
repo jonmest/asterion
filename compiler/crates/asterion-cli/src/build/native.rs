@@ -32,9 +32,9 @@ enum Purpose {
 /// Whether the runtime library for a machine is there, which `asterion build` puts into each
 /// executable.
 pub(crate) fn is_available(machine: Machine) -> bool {
-    [Start::Plain, Start::Full]
+    Start::without_clients()
         .into_iter()
-        .all(|start| runtime_path(start, machine).is_ok_and(|path| disk::is_file(&path)))
+        .all(|start| runtime_path(&start, machine).is_ok_and(|path| disk::is_file(&path)))
 }
 
 /// Writes the executable of the program at `path` into `dist`, named after the package.
@@ -251,14 +251,14 @@ pub(super) fn prepared(
 impl Prepared {
     /// Whether the program can open connections with TLS, for which it needs root certificates.
     pub(super) fn has_tls(&self) -> bool {
-        self.start > Start::Plain
+        self.start.has_tls()
     }
 
     /// The machines whose start program is installed, or this one if none is, so that building for
     /// it says what is missing.
     pub(super) fn machines(&self) -> Vec<Machine> {
         let is_installed = |machine: &Machine| {
-            let path = runtime_path(self.start, *machine);
+            let path = runtime_path(&self.start, *machine);
             let start = path.and_then(|path| disk::read(&path));
             start.is_ok_and(|start| Machine::of_executable(&start) == Some(*machine))
         };
@@ -279,7 +279,7 @@ impl Prepared {
         let Some(image) = image(&self.program, machine, &self.standard, err)? else {
             return Ok(None);
         };
-        let Some(start) = runtime(self.start, machine, err)? else {
+        let Some(start) = runtime(&self.start, machine, err)? else {
             return Ok(None);
         };
         let bytes = asterion_codegen_native::executable(&start, &image, machine);
@@ -437,7 +437,7 @@ fn slip() -> Option<Slip> {
 
 /// Where the start program for a machine is: the file that `ASTERION_RUNTIME` names, or the one
 /// next to `asterion` that the program needs.
-fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
+fn runtime_path(start: &Start, machine: Machine) -> io::Result<PathBuf> {
     match disk::variable("ASTERION_RUNTIME") {
         Some(path) => Ok(PathBuf::from(path)),
         None => disk::next_to_self(&start.file(machine)),
@@ -445,7 +445,7 @@ fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
 }
 
 /// The start program of the runtime library for a machine. `None` after the problem was shown.
-fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
+fn runtime(start: &Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
     let path = runtime_path(start, machine)?;
     match disk::read(&path) {
         Ok(bytes) if Machine::of_executable(&bytes) == Some(machine) => Ok(Some(bytes)),
@@ -458,23 +458,9 @@ fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<O
             )?;
             Ok(None)
         }
-        Err(error) if Machine::here() != Some(machine) => {
-            let name = machine.name();
-            writeln!(
-                err,
-                "error: the runtime library for {name} is not installed: cannot read {}: {error}\n  \
-                 `just runtime-for {name}` builds it",
-                path.display()
-            )?;
-            Ok(None)
-        }
         Err(error) => {
-            writeln!(
-                err,
-                "error: cannot read the runtime library of the native target at {}: {error}\n  \
-                 `just runtime` builds it",
-                path.display()
-            )?;
+            let reason = format!("{}: {error}", path.display());
+            writeln!(err, "error: {}", starts::missing(start, machine, &reason))?;
             Ok(None)
         }
     }
