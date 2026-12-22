@@ -33,7 +33,7 @@ only the crates below it, as `compiler/layers.toml` says, and each has a README 
 ```text
 asterion-runtime (asterion-start)   the start, the table of exports, Ctrl-C        libc
 asterion-runtime-http               web servers and the client                     hyper, rustls, compression, tokio
-asterion-runtime-inspect            what every task does
+asterion-runtime-inspect            what tasks do, profiles, numbers               flate2, tokio
 asterion-runtime-postgres           the client of Postgres                         tokio-postgres, rustls, tokio
 asterion-runtime-io                 files, the network, the reactor, the machine   tokio, libc
 asterion-runtime-tasks              schedulers, scopes, channels, locks, park      tokio
@@ -44,7 +44,7 @@ asterion-runtime-objects            memory, counts, the allocator, upward calls 
 ```
 
 `asterion-abi` is under all of them. The lowest crates cannot call the ones above, so the few
-calls that go up (a panic, and the freeing of an object that the tasks own) are function pointers that the start
+calls that go up (a panic, the calls of a sampled object, and the freeing of an object that the tasks own) are function pointers that the start
 installs first (`upward.rs` of `asterion-runtime-objects`). All crates share the profile of the
 root manifest (fat LTO, one codegen unit, `panic = "abort"`), so the crates cost nothing at run
 time.

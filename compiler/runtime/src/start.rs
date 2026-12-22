@@ -21,6 +21,7 @@ pub(crate) fn run() -> ! {
     upward::install(Upward {
         panic: failure::panic,
         panic_from_signal: failure::panic_from_signal,
+        calls: threads::calls_here,
         native_freed: freeing::freed,
     });
     let image = match load::load() {
