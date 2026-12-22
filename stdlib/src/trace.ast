@@ -2,7 +2,7 @@
 
 import std/async with Async, Channel
 import std/clock with Clock, Duration, Time
-import std/digest
+import std/crypto/digest
 import std/http with Http, HttpError, Request, Response
 import std/json with Json
 import std/log with Field, Log
