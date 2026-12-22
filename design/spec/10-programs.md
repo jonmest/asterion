@@ -851,3 +851,60 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Encryption:** Connections use TLS, and the certificate of the server and its name are checked against the root certificates of the system, or those that `SSL_CERT_FILE` names. Only `?sslmode=disable` in the address turns this off; a server without TLS is a failure otherwise.
   - **Migrations:** `migrate` applies those of its list that the database does not have, in order, in one transaction and under a lock, so that programs that start together wait for each other. The table `asterion_migrations` remembers their names and statements. If the applied ones are not the first of the list, or one was changed since, it fails with `BadMigration` and changes nothing.
   - Only the native target has `Postgres`. A program that can reach one of its operations is an error for `asterion build` and `asterion run` on JavaScript. `Database` with another handler works on every target.
+- **[PRG-32]** **DynamoDB:** `std/dynamo` has the application effect `Dynamo`, which code that asks DynamoDB performs. `connect` handles it with `Http`, so it works on every target except in a browser:
+  ```ml
+  type Link = { code: String, url: String, visits: i64, note: Option[String] }
+    deriving (ToAttribute, FromAttribute)
+
+  fn visit(code: String) -> Option[Link] does Dynamo, Fail[DynamoError] {
+    dynamo.write_and_get(
+      dynamo.update("links", key("code", code), expr"add visits ${1}")
+        .only_if(expr"attribute_exists(code)"),
+    )
+  }
+
+  fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoError] {
+    with dynamo.connect(dynamo.options_from_env())
+    Console.print_line(visit("tea").debug())
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `connect[T, E]` | `fn(Options, fn() -> T does (Dynamo, E)) -> T does (Http, Async, Clock, Random, E)` |
+  | `options`, `options_from_env` | `fn(String, Source) -> Options` for a region and its keys, and `fn() -> Options does (Env, Fail[DynamoError])` |
+  | `key[T: ToAttribute]`, `and[T: ToAttribute]` | `fn(String, T) -> Attribute` for a key of one attribute, and `fn(Attribute, String, T) -> Attribute` for one more |
+  | `get[T: FromAttribute]`, `get_all[T: FromAttribute]` | `fn(String, Attribute, consistent: Bool = false) -> Option[T]`, and `fn(String, Array[Attribute], consistent: Bool = false) -> Array[Option[T]]` in the order of the keys |
+  | `put[T: ToAttribute]`, `update`, `delete`, `check` | `fn(String, T) -> Write`, `fn(String, Attribute, Expression) -> Write`, `fn(String, Attribute) -> Write`, `fn(String, Attribute, Expression) -> Write` |
+  | `only_if` | `fn(Write, Expression) -> Write`, with a condition on the item that is there |
+  | `write`, `write_and_get[T: FromAttribute]` | `fn(Write) -> Unit`, and `fn(Write) -> Option[T]` for the item after an update, or before a put or a delete |
+  | `put_all[T: ToAttribute]`, `delete_all` | `fn(String, Array[T]) -> Unit`, `fn(String, Array[Attribute]) -> Unit` |
+  | `transact_write`, `transact_get` | `fn(Array[Write]) -> Unit`, and `fn(Array[(String, Attribute)]) -> Array[Option[Attribute]]` for keys with their tables |
+  | `query`, `scan` | `fn(String, Expression) -> Search`, `fn(String) -> Search` |
+  | `page[T: FromAttribute]`, `each[T: FromAttribute, E]`, `all[T: FromAttribute]` | `fn(Search) -> Page[T]`, `fn(Search, fn(T) -> Unit does (Dynamo, Fail[DynamoError], E)) -> Unit`, `fn(Search) -> Array[T]` |
+  | `read[T: FromAttribute]`, `field` | `fn(Attribute) -> T does Fail[DynamoError]`, and `fn(Attribute, String) -> Option[Attribute]` |
+  | `create_table` | `fn(Table) -> Bool`, for tests and small programs: whether the table is new |
+  | `answered[T, E]`, `found[T: ToAttribute]`, `nothing` | For tests: a handler of `Dynamo` that is a function from a `Request` to its `Answer`, and two ways to make an `Answer` |
+
+  Those from `get` to `all` that do not make a `Write` or a `Search`, and `create_table`, have the effects `Dynamo` and `Fail[DynamoError]`.
+
+  - **Expressions:** `expr` is a tag (`[EXP-29]`) for the conditions and changes of DynamoDB. A word in its text is the name of an attribute, unless it is one of the keywords `and`, `or`, `not`, `between`, `in`, `set`, `remove`, `add`, and `delete` in small or capital letters, or stands before a `(`. Names and values are sent apart from the text, which has only `#n0` and `:v0` in their places, so no value can become a part of an expression, and no name can be a word that DynamoDB reserves. An `Expression` in a `${}` becomes a piece of the new one, `join(pieces, between)` puts several together, and `name(text)` is the name of an attribute that is a keyword, is not a word, or is only known at run time.
+  - **Values** are of the types with `ToAttribute` and `FromAttribute`, which `deriving` writes for a record and for a sum type, without an import as for `Encode` (`[TYP-39]`). An `opaque` type names a function that checks what is read, as in `FromAttribute(parse)` (`[MOD-21]`).
+
+    | Asterion | DynamoDB |
+    |---|---|
+    | Whole numbers, `f32`, `f64`, `Decimal` | Number, with all digits |
+    | `String`, `Time`, `Uuid` of `std/uuid` | String |
+    | `Bool`, `Array[u8]` | Boolean, binary |
+    | `Set[T]` | A set of strings, of numbers, or of binary, or a list if `T` becomes something else |
+    | `Array[T]`, `Map[String, T]` | List, map |
+    | A record, a variant of a sum type | A map with the fields, and a map in the form that `[TYP-26]` gives it in JSON |
+    | `Option[T]` | `T`, or no attribute |
+    | `Attribute` | Itself |
+
+    DynamoDB has no empty set, so an empty `Set` is no attribute either, and an attribute that is not there or is null is read as `None` or an empty `Set`. In a list and in an expression, `None` is null. A number is never rounded, except to the nearest `f32` or `f64` when it is read as one. An attribute that is missing or has another type fails with `BadAttribute`, which has the place, such as `lines[2].price`, and both types. Attributes that the record does not have are ignored.
+  - **Many items:** A `Search` is a value that says what to read; `with` changes its `index`, `filter`, `backwards`, `limit`, `consistent`, and `start`. `page` reads one page and gives the `Search` for the next one, `each` runs a function with each item and has one page in memory, and `all` reads every page. `get_all`, `put_all`, and `delete_all` send as many items at once as DynamoDB takes, and those again that it did not do.
+  - **Repeating:** A request that fails is sent again after a random wait below a limit that grows from 50 milliseconds to 2 seconds, until `limit` (15 seconds) is over; one request can take `request_limit` (5 seconds). After a failure that says that nothing was done, such as too many requests, everything is sent again. When it is not known whether a request was done, only that is sent again which is the same when it is done twice: reads, puts and deletes without a condition whose old item is not asked for, and transactions, which have a token for this. An update or a write with a condition fails with `NoAnswer` then.
+  - **Failures** are the variants of `DynamoError`: `ConditionFailed` with the position of the write in its transaction, `Throttled`, `Conflict` with another transaction, `NoTable`, `NotAllowed`, `NotSetUp` without keys or a region, `NoAnswer`, `BadAttribute`, and `Rejected` with the name that DynamoDB has for every other one.
+  - **Keys:** `std/aws` has the keys of AWS, and `sign`, which signs a request with Signature Version 4 for every service except S3. `Source` says where keys come from: `Given(keys)`, or temporary ones from the address in a `Container` or a virtual `Machine`, which are kept, and renewed five minutes before they end. `with_keys(source, body)` handles the effect `AwsKeys`, which gives them. `options_from_env` takes the region from `AWS_REGION` or `AWS_DEFAULT_REGION`, the address from `AWS_ENDPOINT_URL_DYNAMODB` or `AWS_ENDPOINT_URL` if one is set, and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN`, or else from the container if `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI` is set, or else from the virtual machine. The secret key is in no text that these modules make.
+  - **Digests:** `std/digest` has `sha256(bytes)` and `hmac_sha256(key, bytes)`, which give 32 bytes, `is_same(digest, other)`, which looks at every byte so that its time says nothing about them, and `hex(bytes)`. In a browser, the first two are a panic.
