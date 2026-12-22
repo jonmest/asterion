@@ -6,7 +6,7 @@ use std::io::{self, Read};
 use ruzstd::decoding::FrameDecoder;
 use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
 
-use super::body::Available;
+use crate::input::Input;
 
 /// The largest window that a body may need, which is memory that the decoder takes at once: what
 /// RFC 9659 allows on the web.
@@ -15,7 +15,7 @@ const MOST: u64 = 8 * 1024 * 1024;
 /// The decoder of a zstd stream, which has one frame or several one after another.
 pub(super) struct Zstd {
     decoder: FrameDecoder,
-    input: Available,
+    input: Input,
     state: State,
 }
 
@@ -39,7 +39,7 @@ impl Zstd {
         decoder.set_max_window_size(MOST);
         Zstd {
             decoder,
-            input: Available::new(),
+            input: Input::new(),
             state: State::Waiting,
         }
     }
@@ -160,14 +160,14 @@ fn one_block(available: &[u8]) -> &[u8] {
 
 /// A reader of the frame header that does not consume the bytes until the header is whole.
 struct HeaderReader<'input> {
-    input: &'input Available,
+    input: &'input Input,
     consumed: usize,
     blocked: bool,
 }
 
 impl<'input> HeaderReader<'input> {
     /// A reader over the bytes not read from `input` yet.
-    fn new(input: &'input Available) -> HeaderReader<'input> {
+    fn new(input: &'input Input) -> HeaderReader<'input> {
         HeaderReader {
             input,
             consumed: 0,

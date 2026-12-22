@@ -1,0 +1,26 @@
+[package]
+name = "asterion-runtime-compress"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+asterion-abi.workspace = true
+asterion-runtime-objects.workspace = true
+asterion-runtime-panics.workspace = true
+asterion-runtime-values.workspace = true
+brotli = { workspace = true, optional = true }
+brotli-decompressor = { workspace = true, optional = true }
+crc32fast = { workspace = true, optional = true }
+flate2.workspace = true
+ruzstd = { workspace = true, optional = true }
+
+# Everything but the decoders of gzip and deflate, which only the full start program has (decisions
+# 0035 and 0050).
+[features]
+default = ["full"]
+full = ["dep:brotli", "dep:brotli-decompressor", "dep:crc32fast", "dep:ruzstd"]
+
+[lints]
+workspace = true

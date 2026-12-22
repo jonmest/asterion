@@ -130,7 +130,7 @@ Options, arguments, and commands of a program, read into a type of its own, and 
 - `Reader[T]`, an opaque type. How a value is read. `value` makes one from a function that reads text.
 - `Described`, an opaque type. A field: its name on the command line, what is said about it, and what there is to give for it. The name is empty for what a variant holds without a name.
 - `Variant`, an opaque type. A variant, as `deriving (Arguments)` describes it: its name in the code and as a command.
-- `Part[T]`, an opaque type. A field that `deriving (Arguments)` reads.
+- `Part[T]`, an opaque type. A field that `deriving (Arguments)` reads. Traits: `Eq`, `Debug`.
 - `Given`, an opaque type. What was given: the texts for each name, the commands that are not read yet, and what the next value is read from.
 - `Program`, an opaque type. A program: its name, and what the types of its options do not say.
 
@@ -540,11 +540,12 @@ fn with_keys[T, E](
   body: fn() -> T does (AwsKeys, E),
 ) -> T does Http, Async, Clock, E
 
-/// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb`, and
-/// with the header `x-amz-date`. The signature covers every header that the request has, so it is
-/// the last step before sending. It is that of every service except S3, which wants more headers
-/// and another form of the path. AWS never points to another address, so an answer that does is
-/// not followed: whoever is there would get the body and the session token.
+/// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb` or
+/// `s3`, and with the header `x-amz-date`. The signature covers every header that the request has, so
+/// it is the last step before sending. For `s3`, the request also gets the digest of its body in the
+/// header `x-amz-content-sha256`, with which the server checks the body. AWS never points to another
+/// address, so an answer that does is not followed: whoever is there would get the body and the
+/// session token.
 fn sign(
   request: Request,
   keys: local Keys,
@@ -552,6 +553,18 @@ fn sign(
   service: local String,
   time: Time,
 ) -> Request
+
+/// The URL of `request` with a signature in its query, so that who has no keys can send the request
+/// for `length` from `time` on, such as a browser. Temporary keys can end before that. Whoever sends
+/// it sends the same method and the same headers. The body is not signed.
+fn sign_url(
+  request: Request,
+  keys: local Keys,
+  region: local String,
+  service: local String,
+  time: Time,
+  length: local Duration,
+) -> String
 ```
 
 ## `std/char`
@@ -677,6 +690,188 @@ fn weekday(time: local Time) -> Weekday
 /// Digits after the milliseconds are dropped, and the second 60 is the first second of the next
 /// minute.
 fn parse(text: String) -> Time does Fail[TimeError]
+```
+
+## `std/compress`
+Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts. `std/compress/zip` has files with many files in them.
+
+```ml
+/// A form of smaller bytes.
+pub type Format =
+  /// The one that every tool and every browser reads, with a check of the bytes (RFC 1952).
+  | Gzip
+  /// The same inside another envelope, which HTTP calls `deflate` (RFC 1950).
+  | Zlib
+  /// The inside of both, without an envelope (RFC 1951).
+  | Deflate
+  /// Fast, for files and between services (RFC 8878). Packing has one level, whatever `level` says.
+  | Zstd
+  /// The smallest for text, for browsers (RFC 7932).
+  | Brotli
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How much work packing is. More work makes fewer bytes.
+pub type Level =
+  | Fast
+  | Usual
+  /// For bytes that are packed once and read often. It can take a hundred times as long as `Fast`.
+  | Small
+  deriving (Eq, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// Why bytes could not be unpacked.
+pub type CompressError =
+  /// They are not whole bytes of this form, with the reason.
+  | Broken { format: Format, reason: String }
+  /// They would become more bytes than the limit.
+  | TooLarge { most: usize }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The name of a form, such as `gzip`.
+fn name(format: Format) -> String
+
+/// The bytes in a smaller form.
+fn pack(format: Format, bytes: local Array[u8], level: Level = Usual) -> Array[u8]
+
+/// The bytes that `pack` or another program made smaller. Fails with `TooLarge` if they become more
+/// than `most`, so that a few bytes from somebody else cannot fill the memory.
+fn unpack(
+  format: Format,
+  bytes: local Array[u8],
+  most: usize = 16777216,
+) -> Array[u8] does Fail[CompressError]
+
+/// Packs bytes that come in parts. `body` gets a function that takes the next part, and `out` gets
+/// the smaller bytes as they are made. It keeps at most about 1 MiB of them in memory:
+/// `with write = compress.pack_parts(Gzip, fn(part) http.write(out, part))`
+fn pack_parts[T, E](
+  format: Format,
+  out: fn(Array[u8]) -> Unit does E,
+  level: Level = Usual,
+  body: fn(fn(Array[u8]) -> Unit does E) -> T does E,
+) -> T does E
+
+/// Unpacks bytes that come in parts, as `pack_parts` packs them. `out` gets at most 64 KiB at once.
+/// Fails with `TooLarge` before `out` gets more than `most` bytes, and with `Broken` when it finds
+/// that the bytes are, which can be after `out` got some of them.
+fn unpack_parts[T, E](
+  format: Format,
+  out: fn(Array[u8]) -> Unit does (Fail[CompressError], E),
+  most: usize = 1073741824,
+  body: fn(fn(Array[u8]) -> Unit does (Fail[CompressError], E)) -> T does (Fail[CompressError], E),
+) -> T does Fail[CompressError], E
+
+/// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
+/// somebody changed on purpose: `std/crypto/digest` does. For bytes in parts, `before` is the CRC-32
+/// of those that came first.
+fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
+```
+
+## `std/compress/zip`
+Zip files: what is in them, reading and writing one file of them after the other, and unpacking them into a folder. A name that leads out of that folder is refused.
+
+- `Archive[E]`, an opaque type. A zip file that is read. `E` is what reading its bytes needs.
+
+```ml
+/// One file in a zip file, or a folder, whose name ends with `/`.
+pub type Entry = {
+  /// The path, with `/` between folders.
+  name: String,
+  size: u64,
+  /// How many bytes it takes in the zip file.
+  packed: u64,
+  /// When it was changed last, if the zip file says so. Old programs write their local time.
+  changed: Option[Time],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a zip file could not be read or written.
+pub type ZipError =
+  /// The bytes are not a whole zip file, with the reason.
+  | NotZip(String)
+  /// The name leads out of the folder, or is one that no file can have.
+  | BadName(String)
+  /// The name is there twice.
+  | Twice(String)
+  /// There is no file with this name.
+  | NotThere(String)
+  /// The file with this name is kept in a way that this module does not read.
+  | Unknown { name: String, reason: String }
+  /// The bytes of the file with this name are broken.
+  | Damaged { name: String, reason: String }
+  /// The files have more bytes than the limit.
+  | TooLarge { most: usize }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// Opens a zip file that is in memory.
+fn open(bytes: Array[u8]) -> Archive[()] does Fail[ZipError]
+
+/// Opens a zip file on the disk. Only its list is read now, and each file when it is asked for.
+fn open_file(
+  path: String,
+) -> Archive[(Files, Fail[FileError])] does Files, Fail[FileError], Fail[ZipError]
+
+/// Opens a zip file of `size` bytes that is somewhere else. `read_at` gives as many bytes of it as
+/// it is asked for, from a position on, and is never asked for bytes behind the end.
+fn open_parts[E](
+  size: u64,
+  read_at: kept fn(u64, usize) -> Array[u8] does E,
+) -> Archive[E] does Fail[ZipError], E
+
+/// The files and folders of a zip file, by name.
+fn entries[E](archive: local Archive[E]) -> Array[Entry]
+
+/// The bytes of the file `name`. Fails with `TooLarge` if it has more than `most`.
+fn read[E](
+  archive: local Archive[E],
+  name: String,
+  most: usize = 16777216,
+) -> Array[u8] does Fail[ZipError], E
+
+/// Gives `out` the bytes of the file `name`, at most 64 KiB at once. `out` can do what reading the zip
+/// file needs. `Damaged` can come after `out` got everything.
+fn read_parts[E](
+  archive: local Archive[E],
+  name: String,
+  out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
+  most: usize = 1073741824,
+) -> Unit does Fail[ZipError], E
+
+/// Unpacks every file into `folder`, which is created if it is missing. A file that is there already
+/// is replaced. Fails with `TooLarge` before the files have more than `most` bytes together. A link
+/// is a failure, because it could lead out of the folder. After a failure, the files before it are
+/// there.
+fn extract[E](
+  archive: Archive[E],
+  folder: String,
+  most: usize = 1073741824,
+) -> Unit does Files, Fail[FileError], Fail[ZipError], E
+
+/// A zip file with these files, each with its name.
+fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError]
+
+/// Writes a zip file in parts, which `out` gets, without a whole file in memory. `body` gets a function
+/// that adds a file, with its name and a function that writes its bytes:
+/// `add("letter.txt", fn(write) write("Hello".to_bytes()))`. A name that ends with `/` is a folder. All
+/// files have the time `changed`, or the first day that a zip file can name.
+fn pack_parts[T, E](
+  out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
+  changed: Option[Time] = None,
+  body: fn(
+    fn(
+      String,
+      fn(fn(Array[u8]) -> Unit does (Fail[ZipError], E)) -> Unit does (Fail[ZipError], E),
+    ) -> Unit does (Fail[ZipError], E)
+  ) -> T does (Fail[ZipError], E),
+) -> T does Fail[ZipError], E
 ```
 
 ## `std/console`
@@ -3875,6 +4070,436 @@ pub type ParseError =
 // Traits: Eq, Display, Debug
 ```
 
+## `std/objects`
+Object storage as an effect: files with a key, which many programs read and write, whole or in parts, and links that let somebody without a key use one of them. `std/objects/server` keeps them on a server, `std/objects/folder` in a folder during development, and `std/objects/memory` in memory for tests.
+
+```ml
+/// What is said about an object when it is written. `about` makes one, to change with `with`.
+pub type About = {
+  /// The kind of its content, such as `image/png`.
+  kind: String,
+  /// Names and values that the program keeps with it. A name has small letters, digits, and `-`. All
+  /// of them together have at most 2000 bytes.
+  metadata: Array[(String, String)],
+  /// How long a browser keeps it, such as `max-age=3600`.
+  cache: Option[String],
+  /// What a browser does with it, such as `attachment; filename="tea.pdf"`.
+  disposition: Option[String],
+  /// How its bytes are packed, such as `gzip`. A browser unpacks them, and this module does not.
+  encoding: Option[String],
+}
+  deriving (Eq, Debug, Encode, Decode)
+// Traits: Eq, Debug, Encode, Decode
+
+/// What is known about an object.
+pub type Info = {
+  key: String,
+  size: u64,
+  changed: Time,
+  /// A text that is another one when the bytes are.
+  version: String,
+  about: About,
+  /// The SHA-256 of its bytes in hexadecimal digits. An object that was written in parts has none.
+  sha256: Option[String],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// An object with its bytes, or with some of them.
+pub type Object = { info: Info, bytes: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// An object in a list.
+pub type Item = { key: String, size: u64, changed: Time, version: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Which objects a list has, in the order of their keys. `search` makes one, to change with `with`.
+pub type Search = {
+  /// What their keys start with.
+  prefix: String,
+  /// Whether keys that have a `/` after the prefix are put together, as files in a folder are.
+  by_folder: Bool,
+  /// How many are in one page, at most 1000.
+  limit: usize,
+  /// Where the page starts, which only `next` of the page before knows.
+  start: Option[String],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A part of a list.
+pub type Page = {
+  items: Array[Item],
+  /// The beginnings that keys were put together by, such as `photos/2026/`.
+  folders: Array[String],
+  /// The search for the next page, if there is one.
+  next: Option[Search],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// When an object is written.
+pub type Condition =
+  | Always
+  /// Only if there is none with this key.
+  | IfAbsent
+  /// Only if the one that is there has this version.
+  | IfVersion(String)
+  deriving (Eq, Debug, Encode, Decode)
+// Traits: Eq, Debug, Encode, Decode
+
+/// An object that is being written in parts. It can be kept as JSON, so that another program goes on.
+pub type Upload = { key: String, id: String }
+  deriving (Eq, Debug, Encode, Decode)
+// Traits: Eq, Debug, Encode, Decode
+
+/// A part that was written, counted from 1.
+pub type Part = { number: usize, version: String, size: u64 }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a link is for.
+pub type Purpose =
+  /// Reading an object, which a browser saves under the name `save_as` if there is one.
+  | Download { key: String, save_as: Option[String] }
+  /// Writing an object, with exactly `size` bytes if there is one.
+  | UploadWhole { key: String, about: About, only: Condition, size: Option[u64] }
+  /// Writing a part of one.
+  | UploadPart { upload: Upload, number: usize, size: Option[u64] }
+  deriving (Eq, Debug, Encode, Decode)
+// Traits: Eq, Debug, Encode, Decode
+
+/// A request that somebody can send for some time, without a key.
+pub type Link = {
+  method: Method,
+  url: String,
+  /// The headers that the request has to have.
+  headers: Array[Header],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why something could not be done with an object.
+pub type ObjectError =
+  /// There is no object with this key.
+  | NotFound(String)
+  /// The condition does not hold for the object with this key: it is there, or another version is.
+  | Changed(String)
+  /// The storage does not let this program do it, with the reason.
+  | NotAllowed(String)
+  /// The object has more bytes than the limit.
+  | TooLarge { key: String, most: usize }
+  /// The bytes of the object with this key are not those that were written.
+  | Damaged(String)
+  /// What was asked for is not possible, with the reason.
+  | Invalid(String)
+  /// The storage did not answer in time, or not in a way that can be read. Whether it did what was
+  /// asked is not known.
+  | NoAnswer(String)
+  /// The storage refused it for another reason, with its name for it.
+  | Rejected { code: String, message: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// A storage of objects. Its operations wait, so other tasks can run meanwhile. Programs use the
+/// functions of this module, which perform them.
+pub effect Objects {
+  fn put(
+    key: String,
+    bytes: Array[u8],
+    about: About,
+    only: Condition,
+  ) -> Unit does Fail[ObjectError]
+  /// At most `count` bytes from the position `from` on, and none if the object ends before. With a
+  /// version, it fails with `Changed` if the object has another one.
+  fn read(
+    key: String,
+    from: u64,
+    count: usize,
+    version: Option[String],
+  ) -> Object does Fail[ObjectError]
+  fn info(key: String) -> Info does Fail[ObjectError]
+  fn delete(key: String) -> Unit does Fail[ObjectError]
+  fn list(search: Search) -> Page does Fail[ObjectError]
+  fn copy(from: String, to: String, about: Option[About]) -> Unit does Fail[ObjectError]
+  fn link(purpose: Purpose, lasting: Duration) -> Link does Fail[ObjectError]
+  /// Begins an object in parts. It is there when it is finished.
+  fn begin(key: String, about: About) -> Upload does Fail[ObjectError]
+  /// Writes one part, or writes it again.
+  fn add(upload: Upload, number: usize, bytes: Array[u8]) -> Part does Fail[ObjectError]
+  /// The parts that were written, in their order.
+  fn parts(upload: Upload) -> Array[Part] does Fail[ObjectError]
+  /// Makes the object of these parts.
+  fn finish(upload: Upload, parts: Array[Part], only: Condition) -> Unit does Fail[ObjectError]
+  /// Removes the parts. Does nothing if there are none any more.
+  fn cancel(upload: Upload) -> Unit does Fail[ObjectError]
+}
+```
+
+```ml
+/// What an object is that only has a kind, such as `image/png`.
+fn about(kind: String) -> About
+
+/// The `disposition` with which a browser saves an object as a file with this name.
+fn save_as(name: String) -> String
+
+/// Writes an object, in place of the one that is there.
+fn put(
+  key: String,
+  bytes: Array[u8],
+  about: About,
+  only: Condition = Always,
+) -> Unit does Objects, Fail[ObjectError]
+
+/// Writes an object whose bytes come in parts, which can be larger than the memory. `body` gets a
+/// function that takes the next bytes. They are sent whenever there are `part` of them, at least
+/// 5 MiB, and more with every 1000 parts. The object is there when `body` has ended, and if it fails
+/// or is stopped, nothing is left of it.
+fn put_parts[T, E](
+  key: String,
+  about: About,
+  only: Condition = Always,
+  part: usize = 5242880,
+  body: fn(fn(Array[u8]) -> Unit does (Objects, Fail[ObjectError], E)) -> T does (
+    Objects,
+    Fail[ObjectError],
+    E,
+  ),
+) -> T does Objects, Fail[ObjectError], E
+
+/// Writes the file at `path` as an object, in parts if it is large.
+fn put_file(
+  key: String,
+  path: String,
+  about: About,
+  only: Condition = Always,
+) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError]
+
+/// The object with this key. Fails with `TooLarge` if it has more than `most` bytes, and with
+/// `Damaged` if its bytes do not fit its digest.
+fn get(key: String, most: usize = 104857600) -> Object does Objects, Fail[ObjectError]
+
+/// Gives `out` the bytes of an object, at most 4 MiB at once, so that it can be larger than the
+/// memory. If somebody writes the object meanwhile, it fails with `Changed`. `Damaged` can come after
+/// `out` got everything.
+fn get_parts[E](
+  key: String,
+  out: fn(Array[u8]) -> Unit does (Objects, Fail[ObjectError], E),
+) -> Unit does Objects, Fail[ObjectError], E
+
+/// Writes an object into the file at `path`. A failure leaves the file as it was.
+fn get_file(
+  key: String,
+  path: String,
+) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError]
+
+/// The bytes of an object as text. Fails with `Invalid` if they are not UTF-8.
+fn text(object: local Object) -> String does Fail[ObjectError]
+
+/// What is known about an object, without its bytes.
+fn info(key: String) -> Info does Objects, Fail[ObjectError]
+
+/// The same, or `None` if there is none with this key.
+fn find(key: String) -> Option[Info] does Objects, Fail[ObjectError]
+
+/// Removes an object. Does nothing if there is none with this key.
+fn delete(key: String) -> Unit does Objects, Fail[ObjectError]
+
+/// Copies an object inside the storage, with what is said about it unless there is something new to
+/// say.
+fn copy(
+  from: String,
+  to: String,
+  about: Option[About] = None,
+) -> Unit does Objects, Fail[ObjectError]
+
+/// A search for all objects whose keys start with `prefix`, such as `photos/`, with 1000 in a page.
+fn search(prefix: String) -> Search
+
+/// One page of a list, and the search for the next one.
+fn page(search: Search) -> Page does Objects, Fail[ObjectError]
+
+/// Calls `visit` with each object, with one page in memory at a time.
+fn each[E](
+  search: Search,
+  visit: fn(Item) -> Unit does (Objects, Fail[ObjectError], E),
+) -> Unit does Objects, Fail[ObjectError], E
+
+/// A URL with which anyone can read the object for as long as `lasting` says, at most 7 days. A
+/// browser shows it, or saves it under the name `save_as`.
+fn download_link(
+  key: String,
+  lasting: Duration,
+  save_as: Option[String] = None,
+) -> String does Objects, Fail[ObjectError]
+
+/// A request with which anyone can write this one object, for as long as `lasting` says, at most 7
+/// days. The size, if there is one, is exact. Without it, the storage takes any size.
+fn upload_link(
+  key: String,
+  lasting: Duration,
+  about: About,
+  only: Condition = Always,
+  size: Option[u64] = None,
+) -> Link does Objects, Fail[ObjectError]
+
+/// A request with which anyone can write the part `number` of an object that `Objects.begin` began.
+/// `Objects.parts` gives the parts for `Objects.finish`.
+fn part_link(
+  upload: Upload,
+  number: usize,
+  lasting: Duration,
+  size: Option[u64] = None,
+) -> Link does Objects, Fail[ObjectError]
+```
+
+## `std/objects/folder`
+An object storage in a folder on the disk, for development: `with folder.keep("data")` handles `Objects` of `std/objects`. Each object is a file at its key, so an editor can open it, and a file that somebody puts there is an object. One program at a time uses a folder.
+
+```ml
+/// Runs `body` with the objects in the folder at `path`, which is made if it is missing. The program
+/// answers the links itself, with `links.answer`; without `links` there are none. What is said about
+/// the objects, and parts of unfinished ones, are in the folder `.objects` in it.
+///
+/// A key cannot be a file and a folder: with `a`, there is no `a/b`.
+fn keep[T, E](
+  path: String,
+  links: Option[Links] = None,
+  body: fn() -> T does (Objects, E),
+) -> T does Files, Async, Clock, E
+```
+
+## `std/objects/links`
+Links for a storage that has no server of its own, such as `std/objects/folder`: the program makes them itself, and answers those who use them.
+
+- `Links`, an opaque type. Where the links go, and the secret that shows that this program made them.
+
+```ml
+/// Links to `address`, such as `http://localhost:8080/files`, where the program calls `answer`. Who
+/// knows `secret` can make links, so it is made of random bytes, at least 16.
+fn at(address: String, secret: Array[u8]) -> Links
+
+/// Makes a link that `answer` takes until `lasting` is over.
+fn make(links: Links, purpose: Purpose, lasting: Duration) -> Link does Clock
+
+/// Answers a request that somebody sent to a link: gives the object, or writes it. A link that this
+/// program did not make, or whose time is over, gets the status 403. The whole object is in memory.
+fn answer(links: Links, request: Request) -> Response does Objects, Clock
+```
+
+## `std/objects/memory`
+An object storage in memory, for tests: `with memory.keep` handles `Objects` of `std/objects` without a server.
+
+```ml
+/// Runs `body` with a storage that is empty at the beginning. Its first object is written at the
+/// start of 2026, and each other one a second later. A link has the key in it and leads nowhere: a
+/// test that wants to go on as if somebody used an upload link writes the object itself.
+fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E
+
+/// The page of `search` in a list of all objects, for a handler of its own that has such a list in
+/// the order of their keys.
+fn page_of(items: Array[Item], search: Search) -> Page
+```
+
+## `std/objects/requests`
+Requests to a server that keeps objects and speaks the protocol of S3: their addresses, their signatures, sending them again, and reading what comes back. `std/objects/server` is what programs use.
+
+```ml
+/// How to reach a bucket on a server. `options` of `std/objects/server` makes them.
+pub type Options = {
+  /// The address of the server, such as `https://storage.example.com`, without the bucket.
+  address: String,
+  bucket: String,
+  /// Where the keys come from. `given_keys` of `std/objects/server` makes one of two texts.
+  keys: Source,
+  /// The region that the signatures name. Servers with one region take `us-east-1`.
+  region: String,
+  /// Whether the bucket is a part of the name of the server, as in `https://photos.example.com`, and
+  /// not of the path, as in `https://example.com/photos`.
+  bucket_in_name: Bool,
+  /// The address for links, if others reach the server by another name than this program does.
+  link_address: Option[String],
+  /// How often a request is sent before it fails.
+  tries: i32,
+  /// How long one try can take.
+  request_limit: Duration,
+}
+  deriving (Eq)
+// Traits: Eq, Debug
+
+/// The effects of the client.
+pub effect Client = AwsKeys, Http, Async, Clock, Random
+```
+
+```ml
+/// The address of a key, or of the whole bucket for an empty one, with a query.
+fn url(
+  options: Options,
+  address: String,
+  key: String,
+  query: Array[(String, String)],
+) -> String
+
+/// Signs and sends a request, and gives its answer if that has a status below 300 or one of
+/// `expected`. A request is sent again after a random wait when no answer came, or one that says
+/// that the server has too much to do: all requests of this protocol can be repeated.
+fn call(
+  options: Options,
+  request: Request,
+  most: usize,
+  expected: Array[u16],
+) -> Response does Client, Fail[ObjectError]
+
+/// What an answer with a failure means.
+fn refusal(response: Response) -> ObjectError
+
+/// What is said about an object, as headers.
+fn headers_of(about: About) -> Array[(String, String)]
+
+/// The version in the header `etag` or an element `ETag`.
+fn version_of(etag: String) -> String
+
+/// What the headers of an answer say about an object.
+fn info_of(key: String, response: Response, size: u64) -> Info
+
+/// A time that the server gave, or the start of 1970 if it cannot be read.
+fn time_of(text: String) -> Time
+
+/// The insides of all elements with this name in XML, which no element with the same name is in.
+fn elements(xml: String, name: String) -> Array[String]
+
+/// The text of the first element with this name.
+fn element(xml: String, name: String) -> Option[String]
+
+/// A text as it is written inside of XML.
+fn escaped(text: String) -> String
+```
+
+## `std/objects/server`
+An object storage on a server that speaks the protocol of S3, as most of them do, their own or rented ones: `with server.keep(options)` handles `Objects` of `std/objects`.
+
+```ml
+/// Keys that the server gave this program: the name of the key, and the secret.
+fn given_keys(id: String, secret: String) -> Source
+
+/// The options for a bucket on the server at `address`, such as `https://storage.example.com`: the
+/// bucket in the path, the region `us-east-1`, 4 tries, and a minute for each.
+fn options(address: String, bucket: String, keys: Source) -> Options
+
+/// The options that the environment gives: `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and
+/// `OBJECTS_SECRET`, and if they are set, `OBJECTS_REGION` and `OBJECTS_LINK_ADDRESS`.
+fn options_from_env() -> Options does Env, Fail[ObjectError]
+
+/// Runs `body` with the objects in the bucket that `options` say. Nothing is sent before the first
+/// operation.
+fn keep[T, E](
+  options: Options,
+  body: fn() -> T does (Objects, E),
+) -> T does Http, Async, Clock, Random, E
+```
+
 ## `std/option`
 Functions of `Option`. `value.is_some()` finds them without an import.
 
@@ -4019,6 +4644,7 @@ pub type Value =
 pub type Part =
   | Single(Value)
   | Piece(Query)
+// Traits: Eq, Debug
 
 /// Types whose values can stand in a `${}` of `sql`.
 pub trait ToPart {

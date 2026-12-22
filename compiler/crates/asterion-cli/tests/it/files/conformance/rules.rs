@@ -279,7 +279,7 @@ fn types_3_of_3_do_what_the_rules_say() {
 }
 
 /// The examples whose tests use `std/crypto`, which only the native target has.
-const NATIVE_EXAMPLES: [&str; 2] = ["links_database", "projects_board"];
+const NATIVE_EXAMPLES: [&str; 3] = ["links_database", "photo_album", "projects_board"];
 
 /// Runs the tests of every third example, from the one at `index` in the sorted list.
 fn examples_pass(index: usize) {

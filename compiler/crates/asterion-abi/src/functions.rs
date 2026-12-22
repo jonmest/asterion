@@ -313,6 +313,19 @@ macro_rules! with_runtime_functions {
             /// without a name (PRG-51).
             fn ast_regex_group_names(pattern) -> Word = RegexGroupNames;
 
+            // Making bytes smaller and back (PRG-73).
+            /// A new value that packs bytes, if `packs` is 1, or unpacks them. `encoding` is a text
+            /// such as `gzip`, and `level` is 0, 1, or 2, for how much work packing is.
+            fn ast_compress_start(encoding, packs, level) -> Word = CompressStart;
+            /// Gives it more bytes, the last ones if `last` is 1. Gives whether it can go on.
+            fn ast_compress_add(worker, bytes, last) -> Word = CompressAdd;
+            /// What it made, as `Some` with an array of `u8`, or `None` if the bytes are broken.
+            fn ast_compress_take(worker) -> Word = CompressTake;
+            /// Why the bytes are broken, as text.
+            fn ast_compress_problem(worker) -> Word = CompressProblem;
+            /// The CRC-32 of bytes that come after others with the CRC-32 `before`.
+            fn ast_compress_crc32(before, bytes) -> Word = CompressCrc32;
+
             // The request that a task of a web server answers, and what a reader of a stream gives
             // back (PRG-19, PRG-24).
             /// `http_call_handler(asked, handler)` with the handlers of the call: notes the

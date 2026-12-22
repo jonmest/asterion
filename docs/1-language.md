@@ -782,6 +782,39 @@ fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoErro
 In `expr`, every word that is not a keyword or a function is the name of an attribute, and names and values go to the server apart from the text. `put`, `update`, and `delete` only make a write: `dynamo.write` does it, and `dynamo.transact_write` does several together or none. A condition that is not true is the failure `ConditionFailed`. A search is read with `page`, which also gives the search for the next page, with `each`, or with `all`. Requests that DynamoDB did not take are sent again for up to 15 seconds.
 
 `options_from_env` takes the region from `AWS_REGION` and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or from the container or the virtual machine that the program runs in. `AWS_ENDPOINT_URL_DYNAMODB` is the address of a DynamoDB for tests. A test needs none: `dynamo.answered` handles `Dynamo` with a function. `examples/links_database` is a web service with all of this.
+### Files in an Object Storage
+A service that runs on several machines keeps the files of its users in an object storage: a server where each file has a key. `std/objects` works with every server that speaks the protocol of S3, rented or your own. Code performs the effect `Objects`, and `server.keep` connects it:
+
+```ml
+import std/async with Async
+import std/clock with Clock, Duration
+import std/env with Env
+import std/http with Http
+import std/objects with ObjectError, Objects, about
+import std/objects/server
+import std/random with Random
+
+fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
+  objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)
+}
+
+fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[ObjectError] {
+  with server.keep(server.options_from_env())
+  keep_letter("tea.txt", "Dear Ada")
+  print_line(objects.get("letters/tea.txt").text())
+  objects.each(objects.search("letters/"), fn(item) print_line("${item.key}: ${item.size}"))
+  print_line(objects.download_link("letters/tea.txt", Duration.seconds(600)))
+}
+```
+
+`options_from_env` reads the address of the server, the bucket, and the keys from `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and `OBJECTS_SECRET`. With `only: IfAbsent`, `put` fails if the key is taken, and with `only: IfVersion(version)` if somebody else wrote the object since it was read.
+
+`put_parts` writes a file that is larger than the memory, as in `with write = objects.put_parts(key, about("video/mp4"))`, and `get_parts` reads one. If the code that writes fails or is stopped, nothing is left of the file.
+
+`download_link` gives a URL with which anyone can read one object for some time, and `upload_link` a request with which a browser writes one, so that large files do not pass through the service. `examples/photo_album` does that.
+
+A test runs the same code with `with memory.keep` of `std/objects/memory`, without a server. During development, `with folder.keep("data")` of `std/objects/folder` keeps the objects as files. Only the native target has these modules.
+
 ### Messages
 `std/kafka` sends messages to Kafka and reads them. Code performs the effect `Messages`, and `kafka.connect` connects it to servers:
 
@@ -937,6 +970,37 @@ fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenE
 ```
 
 When another system says which algorithm, which nonce, or which form of a key it wants, the modules `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto` have each of these to choose. Only the native target has cryptography, so such a program is run with `--target native`; a page has bytes as text and `is_same`.
+
+### Smaller Bytes and Zip Files
+`std/compress` makes bytes smaller, and `unpack` brings them back. `Gzip` is the form that everything reads, `Zstd` is fast, and `Brotli` makes text the smallest:
+
+```ml
+import std/compress with CompressError
+
+fn main() -> Unit does Console, Fail[CompressError] {
+  let letter = "tea and cake, ".repeat(100).to_bytes()
+  let small = compress.pack(Gzip, letter)
+  print_line("${small.len() < 100}")                                 // true
+  print_line("${compress.unpack(Gzip, small, most: 5000) == letter}")   // true
+}
+```
+
+A few bytes can stand for a million, so `unpack` stops at a limit, which is 16 MiB if the program names none. For bytes that do not fit into the memory, `pack_parts` stands between the code that makes them and the function that takes them, as in `with write = compress.pack_parts(Gzip, fn(part) http.write(out, part))`. `unpack_parts` is the way back.
+
+`std/compress/zip` puts many files into one:
+
+```ml
+import std/compress/zip with ZipError
+
+fn main() -> Unit does Console, Fail[ZipError] {
+  let packed = zip.pack([("letter.txt", "Hello".to_bytes()), ("photos/tea.txt", [])])
+  let archive = zip.open(packed)
+  for entry in zip.entries(archive) { print_line("${entry.name}: ${entry.size}") }
+  print_line(zip.read(archive, "letter.txt").debug())
+}
+```
+
+`zip.open_file` opens one on the disk, `zip.extract` unpacks it into a folder, and `zip.pack_parts` writes one while it is sent. A name such as `../../etc/passwd`, which would lead out of the folder, is a failure. Both modules are only on the native target.
 
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page of `ui` is made of.
