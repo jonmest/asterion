@@ -1,5 +1,6 @@
 //! Programs that cannot be compiled.
 
+use asterion_compile::{Origin, Package, Source};
 use insta::assert_snapshot;
 
 use crate::program;
@@ -883,4 +884,69 @@ fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
         notes.join("\n").contains("look at it with `match`"),
         "{notes:?}"
     );
+}
+
+// [ARC-21]
+#[test]
+fn a_function_that_nothing_uses_is_a_warning() {
+    let found = |text: &str| program::all_problems(&program::compile(text));
+    let warning = |line: u32, name: &str| {
+        format!(
+            "main.ast:{line} warning[ARC-21] the function `{name}` is never used; write `_{name}` \
+             if that is on purpose"
+        )
+    };
+    let text = "fn never() -> i32 { inside() }\nfn inside() -> i32 { 1 }\n\
+                fn one(n: i32) -> i32 { other(n) }\nfn other(n: i32) -> i32 { one(n) }\n\
+                fn alone(n: i32) -> i32 { alone(n) }\nfn _later() -> i32 { 1 }\n\
+                fn main() -> Unit does Console { print_line(\"a\") }\n";
+    let expected = [warning(1, "never"), warning(3, "one"), warning(5, "alone")];
+    assert_eq!(found(text), expected);
+    // What is used by a test, by an implementation, by a check of `deriving`, by a value, as a value,
+    // or from another module has none.
+    let text = "import std/json\n\
+                type Name = { text: String }\n\
+                impl Display for Name { fn display(self) -> String { shown(self) } }\n\
+                fn shown(name: Name) -> String { name.text }\n\
+                fn helper() -> i32 { 1 }\ntest \"it helps\" { assert(helper() == 1) }\n\
+                fn first() -> i32 { 1 }\npub let start: i32 = first()\n\
+                fn twice(n: i32) -> i32 { n * 2 }\n\
+                pub fn all(items: Array[i32]) -> Array[i32] { items.map(twice) }\n\
+                fn length(name: Name) -> usize { name.text.char_count() }\n\
+                pub fn sized(name: Name) -> usize { name.length() }\n\
+                pub opaque type Count = i32 deriving (Decode(counted))\n\
+                fn counted(n: i32) -> Count does Fail[String] { Count(n) }\n";
+    let found = found(text);
+    assert!(
+        found
+            .iter()
+            .all(|problem| !problem.contains("the function `")),
+        "{found:?}"
+    );
+}
+
+// [ARC-21]
+#[test]
+fn a_function_of_another_package_has_no_warning() {
+    let sources = |text: &str| {
+        vec![Source {
+            path: "lib.ast".to_owned(),
+            module: "lib".to_owned(),
+            text: text.to_owned(),
+            origin: Origin::Source,
+        }]
+    };
+    let packages = vec![
+        Package {
+            sources: sources("pub fn used() -> i32 { 1 }\n"),
+            ..Package::default()
+        },
+        Package {
+            name: Some("other".to_owned()),
+            sources: sources("fn unused() -> i32 { 1 }\n"),
+            ..Package::default()
+        },
+    ];
+    let compilation = program::compile_packages(packages);
+    assert_eq!(program::all_problems(&compilation), [""; 0]);
 }

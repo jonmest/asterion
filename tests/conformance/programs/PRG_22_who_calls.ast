@@ -20,16 +20,6 @@ impl remote.Call for NotesCall {}
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
-fn through[T, E](
-  send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
-  body: fn() -> T does (Notes, E),
-) -> T does Fail[CallProblem], E {
-  handle body() {
-    Notes.add(title) => resume(remote.outcome(send(Add { title })))
-    Notes.count() => resume(remote.value(send(Count)))
-  }
-}
-
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
     Add { title } => remote.reply_failing(fn() Notes.add(title))

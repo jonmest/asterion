@@ -23,7 +23,7 @@ use crate::project::reuse::{self, Reuse};
 use crate::project::{Prepared, Resolved};
 use crate::surface::{self, Apis, Surface, View};
 use crate::trust::{self, Audit, Audited};
-use crate::warnings::{copies, outside, unused};
+use crate::warnings::{copies, outside, unreached, unused};
 use crate::{clashes, start};
 
 /// The files of a program after parsing.
@@ -190,6 +190,7 @@ impl Project<'_> {
                 whole.own,
                 whole.checked,
             ));
+            found.push(unreached::warnings(self, whole.own, whole.checked));
         }
         let context = known.context(whole.declarations.last()?);
         let main = start::check(&context, whole.checked, found);

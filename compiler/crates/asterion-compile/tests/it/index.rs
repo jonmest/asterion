@@ -188,11 +188,11 @@ pub effect Notes {
 //! file: main
 import shared with Note, Notes, NotesCall
 
-fn sent() -> i32 does Notes {
+pub fn sent() -> i32 does Notes {
   (try Notes.through(fn(call) Notes.serve(call), fn() Notes.add(Note { title: "a" }))).unwrap_or(0)
 }
 
-fn call() -> NotesCall { NotesCall.Add { note: Note { title: "b" } } }
+pub fn call() -> NotesCall { NotesCall.Add { note: Note { title: "b" } } }
 "#;
 
 // [PRG-20], [MOD-01]

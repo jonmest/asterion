@@ -2,4 +2,5 @@
 
 pub(crate) mod copies;
 pub(crate) mod outside;
+pub(crate) mod unreached;
 pub(crate) mod unused;

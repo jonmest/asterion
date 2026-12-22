@@ -33,8 +33,19 @@ pub(crate) fn compile(text: &str) -> Compilation {
     LIBRARY.with(|library| asterion_compile::compile(library, sources))
 }
 
-/// The diagnostics as `main.ast:3 error[TYP-09] tuples are not supported yet`.
+/// The diagnostics as `main.ast:3 error[TYP-09] tuples are not supported yet`. The small programs of
+/// the tests seldom call their functions, so the warnings about that are left out.
 pub(crate) fn problems(compilation: &Compilation) -> Vec<String> {
+    let problems = all_problems(compilation);
+    let is_about_code = |problem: &String| !problem.contains(UNUSED_FUNCTION);
+    problems.into_iter().filter(is_about_code).collect()
+}
+
+/// The start of the warning about a function that nothing uses (ARC-21).
+const UNUSED_FUNCTION: &str = "warning[ARC-21] the function `";
+
+/// All diagnostics.
+pub(crate) fn all_problems(compilation: &Compilation) -> Vec<String> {
     let problem = |diagnostic: &Diagnostic| {
         let report = diagnostic.report();
         let span = match report.location() {

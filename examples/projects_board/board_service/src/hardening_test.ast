@@ -1,7 +1,7 @@
 /// Tests of the rules that keep the board safe: only owners change projects, sessions are kept as
 /// hashes, and a name may try a password only a few times a minute.
 
-import board_api with Board, Name, Password, Title
+import board_api with Board, Name, Password
 import std/async with Async
 import std/clock with Clock, Duration, from_unix_millis
 import std/crypto with Key
@@ -68,8 +68,6 @@ fn key() -> Key { crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expec
 fn name(text: String) -> Name { (try board_api.name(text)).expect("a name") }
 
 fn password(text: String) -> Password { (try board_api.password(text)).expect("a password") }
-
-fn title(text: String) -> Title { (try board_api.title(text)).expect("a title") }
 
 fn account(
   prefix: String,

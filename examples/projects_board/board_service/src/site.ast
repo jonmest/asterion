@@ -4,28 +4,7 @@
 import std/files with Files
 import std/http with HttpError, HttpParts, Request, Response
 
-/// The path in the folder and the content type of the file for `path`.
-fn file_for(path: String) -> Option[(String, String)] {
-  if path == "/" { return Some(("index.html", "text/html; charset=utf-8")) }
-  let is_script = path.starts_with("/dist/") && path.ends_with(".js") && !path.contains("..")
-  if is_script {
-    Some((path.strip_prefix("/").unwrap_or(path), "text/javascript; charset=utf-8"))
-  } else {
-    None
-  }
-}
-
 /// The file of the page in `folder` that `request` asks for.
 pub fn answer(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError] {
   files.page(folder, request)
-}
-
-test "only the page and its scripts are files" {
-  assert(file_for("/") == Some(("index.html", "text/html; charset=utf-8")))
-  assert(
-    file_for("/dist/foreign-ui/page.js").map(fn(file) file.0) == Some("dist/foreign-ui/page.js"),
-  )
-  for path in ["/dist/../board.json", "/board.json", "/dist/build.json", "/src/app.ast"] {
-    assert(file_for(path) == None)
-  }
 }
