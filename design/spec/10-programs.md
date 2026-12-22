@@ -1113,3 +1113,94 @@ Each effect is in the module of the standard library with its name, such as `std
   - **The key says the algorithm, never the token.** A secret is for HS256, HS384, or HS512, a key of the kind `Ed25519` for EdDSA, `P256` for ES256, `P384` for ES384, and `Rsa` for RS256, or for the other scheme with RSA that `rsa` says. A token that names another algorithm than the key, `none` among them, is not genuine. A secret that is shorter than the digest is `None` unless `allow_short` is `true`.
   - `check` looks at the signature first. A token that no key made, or whose header has `crit`, fails with `NotGenuine` and nothing else. A key with a name takes no token with another name.
   - Then it checks the claims: `Unreadable` if one does not have its form, `Expired` and `NotYetValid` with the time, `NoEnd` for a token without `exp`, `WrongIssuer`, and `WrongAudience`. The program turns a check off by name, as in `{ rules with audience: None }`. `leeway` is how much the clocks may differ, which is nothing at first.
+
+## 9. Resilience, Caches, Formats, and Settings
+- **[PRG-64]** **Resilience:** `std/resilience` has functions that go around a block, so that they can be put together with `with`. They use `Async` and `Clock` when they wait or look at the time, and they write nothing to a log or a metric unless the program gives them a function in `report`, which may do so. `report` is `None` by default; the program writes its own `log.info` or `metrics.count` there.
+  ```ml
+  import std/async with Async
+  import std/clock with Clock, Duration
+  import std/resilience
+
+  fn load() -> String does Async, Clock, Shared, Fail[String] {
+    with resilience.shared
+    with resilience.retry(
+      { resilience.retry_policy() with most: 4, chance: 0.2 },
+      fn(problem: String) if problem == "busy" { resilience.Decision.Again } else {
+        resilience.Decision.Stop
+      },
+      report: Some(fn(event: resilience.RetryEvent) { log.warning("${event.debug()}", []) }),
+    )
+    ask_the_service()
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `retry` | `fn(Retry, fn(X) -> Decision, Option[fn(RetryEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Fail[X], E)) -> T does (Async, Clock, Fail[X], E)` |
+  | `breaker` | `fn(String, Breaker, fn(X) -> Bool, Option[fn(BreakerEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Shared, Fail[X], E)) -> T does (Async, Clock, Shared, Fail[X], E)` |
+  | `at_most` | `fn(String, usize, Full, Option[fn(LimitEvent) -> Unit does E] = None, fn() -> T does (Async, Shared, E)) -> Result[T, Busy] does (Async, Shared, E)` |
+  | `rate` | `fn(String, Rate, Full, Option[fn(LimitEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Shared, E)) -> Result[T, Busy] does (Async, Clock, Shared, E)` |
+  | `shared` | `fn(fn() -> T does (Shared, E)) -> T does E` |
+  | `retry_policy`, `breaker_policy`, `rate_policy` | `Retry`, `Breaker`, and `fn(usize, Duration) -> Rate`, with the defaults in the text below |
+  | `retry_after` | `fn(Response, Time) -> Option[Duration]`: the `retry-after` header of a response, as whole seconds or an HTTP date |
+
+  - **Retrying:** `retry` runs `body` again when it fails with `Fail[X]` and `decide` gives `Again` or `After(d)`. `Stop` raises the failure at once. `retry_policy()` gives `most` tries together including the first, `first` 100 ms, `largest` 5 s, `grow` 2.0, `chance` 0.2, `limit` 30 s, and `seed` 0. The wait after try `n` is `min(largest, first * grow^(n-1))`; `chance` of it is left to a pseudo-random number made from `seed` and `n`, between `(1 - chance) * wait` and `wait`; `After(d)` waits at least `d`. The wait does not start when `limit` time since the first try has passed, and `most` is at least 1, `grow` at least 1, and `chance` from 0 to 1; other values are a panic. `GaveUp` and `WillRetry` are reported.
+  - **A breaker:** `breaker` keeps state for `key` in `Shared`. `breaker_policy()` gives `failures` 5 and `open_for` 30 s. A failure that `counts` accepts counts; when `failures` in a row do, the breaker opens until `open_for` has passed. Calls under an open breaker wait with `Async.sleep` for that time instead of running `body`. A call that returns a value closes the breaker. A failure that `counts` refuses leaves the state as it was. `Opened`, `Closed`, and `Waited` are reported.
+  - **At most and rate:** `at_most` lets at most `limit` calls under `key` run at once, and `rate` lets at most `policy.limit` calls under `key` start in any `policy.span`. A call that cannot run at once either waits in short turns with `Async.sleep` when `when_full` is `Wait`, or returns `Err(Busy { wait })` at once when it is `Refuse`; `rate` knows the wait, `at_most` gives `None`. A successful call returns `Ok` with the value of `body`. A limit of 0 or a span of 0 is a panic. `Waited` and `Refused` are reported. `at_most` and `rate` need `with resilience.shared` around the code that uses them; `retry` does not.
+  - **Time limit:** a limit on one call is `async.timeout` (`[EFF-46]`). All of these work under `async.simulate`: time is taken from `Clock`, which a test handles with a fake clock, and nothing waits for real time.
+- **[PRG-65]** **Values in memory:** `std/cache` keeps values of a type by key, each with an end, up to `most` values, and shares one computation between callers that ask for the same key at the same time.
+  ```ml
+  with cache.in_memory(100, Duration.seconds(60))
+  with cache.get_or_compute("order:${id}", fn() load_order(id))
+  ```
+  | Function | Type |
+  |---|---|
+  | `in_memory` | `fn(usize, Duration, fn() -> T does (Cache[V], Clock, E)) -> T does (Clock, E)` |
+  | `get_or_compute` | `fn(String, fn() -> V does (Async, E)) -> V does (Async, Clock, Cache[V], E)` |
+  | `forget`, `forget_all` | `fn(String) -> Unit does Cache[V]`, and `fn() -> Unit does Cache[V]` |
+  | `Cache[V]` | the effect with `begin`, `finish`, `fail`, `forget`, and `forget_all`; `Lookup[V]` is `Hit(V)`, `Miss`, or `Waiting` |
+
+  - A value is there until `now < expires`, where `expires` is `now + ttl` at the time it was kept. Every use counts, also a `Hit`, and records when it was last used. When a new value makes more than `most`, the value with the fewest uses goes first, and among equal ones the one used least recently. `most` of 0 is a panic.
+  - `get_or_compute` asks `Cache.begin`. A `Hit` counts as a use and gives the value. A `Miss` leaves one marker in the cache, runs `compute`, and keeps the value with `Cache.finish`; `Cache.fail` clears the marker if `compute` fails or is stopped, and the failure goes on as usual. Another caller for the same key gets `Waiting` and tries again after 5 ms, so many callers share one computation, and a failed computation is tried again by a waiting caller. A `Waiting` caller can ask again until the scope or timeout stops it.
+  - Every function works under `async.simulate`; `Clock` comes from the test or the system.
+- **[PRG-67]** **TOML and YAML:** `std/toml` reads and writes TOML 1.0, and `std/yaml` reads and writes YAML 1.2 as people use it. Each has the four functions of `std/json`:
+  ```ml
+  fn parse(text: local String) -> Json does Fail[DecodeError]
+  fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+  fn to_text(json: local Json) -> String
+  fn encode_text[T: Encode](value: T) -> String
+  ```
+  A failure while reading names the line and column in `DecodeError.place`, as `line 3, column 5`; a value of a program's type that does not fit names its place in the value as `std/json` does (`[TYP-26]`, `[TYP-39]`).
+  - **TOML:** All of TOML 1.0 is read: tables, arrays of tables, dotted keys and names, inline tables, arrays, basic and literal texts of one or several lines, whole numbers of every base, floating-point numbers, booleans, dates and times as text, comments, and the rules against a key or a table twice. A table is an object that keeps the order of its fields, an array of tables is a list, and an integer that does not fit an `f64` exactly is text of its digits, so that `i64` and `u64` keep every digit. Writing needs an object at the top; it writes numbers, texts with escapes, booleans, arrays, inline tables, tables `[a.b]`, and arrays of tables `[[a.b]]`; `null` is a panic because TOML has no null.
+  - **YAML:** Maps, lists, flow maps and lists, plain, single-quoted, and double-quoted scalars, and block texts with `|` and `>` and the chomping marks `-` and `+` are read. `null`, `~`, and nothing are `Null`; `true` and `false` in their forms are `Boolean`; whole and floating-point numbers, `0x`, `0o`, and `0b`, `.inf`, and `.nan` are `Number`; everything else is text. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says. An integer that does not fit an `f64` exactly is text of its digits, as in TOML. An anchor `&name` holds a value and `*name` uses it; the total number of values that anchors make is at most 10000, an alias of an anchor not made before it is a failure, and a failure says why. A quoted scalar or flow collection that goes over several lines, a tag, a directive, a complex name, a merge key `<<`, two documents in one text, and a name twice in one map are clear failures. Writing puts text in double quotes, so a text such as `no` stays text.
+- **[PRG-66]** **Settings:** `std/settings` fills a record type of the program through `Decode` from sources in the order in which the program writes them: defaults, a TOML, YAML, or JSON text or file, environment variables with a prefix, and the command line.
+  ```ml
+  type Config = { host: String, port: i32, token: Secret[String] }
+    deriving (Decode)
+
+  fn config() -> Config does Env, Files, Fail[Array[Problem]] {
+    let found = settings.defaults(Json.Object([
+      ("host", Json.Text("localhost")),
+      ("port", Json.Number(8080.0)),
+      ("token", Json.Text("")),
+    ]))
+      .with_file("config.toml")
+      .with_env("APP_")
+      .with_args()
+    settings.read(found)?
+  }
+  ```
+  | Function | Type |
+  |---|---|
+  | `defaults`, `defaults_of` | `fn(Json) -> Sources`, and `fn(T) -> Sources` for `T: Encode` |
+  | `with_toml`, `with_yaml`, `with_json` | `fn(Sources, String, String) -> Sources`, with a name and the text |
+  | `with_file`, `with_optional_file` | `fn(Sources, String) -> Sources does Files`: the end of the name says TOML, YAML, or JSON; the second does nothing if the file is not there |
+  | `with_env` | `fn(Sources, String) -> Sources does Env`, with the prefix |
+  | `with_args`, `with_arguments` | `fn(Sources) -> Sources does Env`, and `fn(Sources, Array[String]) -> Sources` |
+  | `read` | `fn(Sources) -> Result[T, Array[Problem]]` for `T: Decode` |
+  | `Problem` | `{ source: String, place: String, problem: String }`, whose `Display` is `source: problem` or `source: place: problem` |
+
+  - **Defaults:** `defaults` takes an object; later sources replace its fields, and objects merge field by field. A missing layer does nothing. `defaults_of` writes a value with `Encode`. The fields of the defaults say which settings exist, so the defaults are complete; if they are not an object, that is a problem.
+  - **Files and names:** each text source is parsed when it is added; a failure is kept as a problem with the given name, and the other sources still load. `with_file` reads a file and picks TOML, YAML, or JSON from the end of its name; a file that cannot be read, or whose name says none of the three, is a problem with the path as its source.
+  - **Environment and command line:** a field's path is its names joined; the environment variable is the prefix and those names in capitals with `_`, such as `APP_DATABASE_URL` for `database_url`, and nested fields join with `_` too. A variable that is not set does nothing. If the default of a field is text, its value stays text; otherwise it is read as YAML, and a wrong kind is a problem named by the variable. The command line takes `--name value` or `--name=value`, where `_` and `-` are the same and nested fields may be joined with `-` or `.`; a Boolean setting may stand alone as `true`. A name that is not a setting, a value that is missing, and an argument that is not an option are problems. A problem from a command line option names the option, not its value.
+  - **All problems at once:** `read` gives all problems of all sources in one list, each with where the value came from: `defaults`, a source name or path, `environment variable APP_PORT`, or `command line --port`. A value that does not fit `T` is reported at its place, the same field is put back to its default value, and `read` goes on to find the next one; when all such values are put back, the rest of the record is checked. No value, and no `Secret` of `std/log` (`[PRG-33]`), is ever written into a `Problem`, also not when the field has the type `Secret`.
