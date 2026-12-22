@@ -1649,37 +1649,40 @@ Each effect is in the module of the standard library with its name, such as `std
   `std/yaml` also has `fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError]`. A failure while reading names the line and column in `DecodeError.place`, as `line 3, column 5`; a value of a program's type that does not fit names its place in the value as `std/json` does (`[TYP-26]`, `[TYP-39]`).
   - **TOML:** All of TOML 1.0 is read: tables, arrays of tables, dotted keys and names, inline tables, arrays, basic and literal texts of one or several lines, whole numbers of every base, floating-point numbers, booleans, dates and times as text, comments, and the rules against a key or a table twice. A table is an object that keeps the order of its fields, an array of tables is a list, and an integer that does not fit an `f64` exactly is text of its digits, so that `i64` and `u64` keep every digit. Writing needs an object at the top; it writes numbers, texts with escapes, booleans, arrays, inline tables, tables `[a.b]`, and arrays of tables `[[a.b]]`; `null` is a panic because TOML has no null.
   - **YAML:** Maps, lists, flow maps and lists, plain, single-quoted, and double-quoted scalars, and block texts with `|` and `>` and the chomping marks `-` and `+` are read. Flow lists and maps, plain scalars, and quoted scalars may go over several lines, with folding as YAML 1.2 says, and a list item may begin another list as `- - item`. Comments may stand anywhere, `---` and `...` may mark the start and end of a document with comments after them, keys may be quoted, and a value may be empty. `null`, `~`, and nothing are `Null`; `true` and `false` in their forms are `Boolean`; whole and floating-point numbers, `0x`, `0o`, and `0b`, `.inf`, and `.nan` are `Number`; everything else is text. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says. An integer that does not fit an `f64` exactly is text of its digits, as in TOML. An anchor `&name` holds a value and `*name` uses it; the total number of values that anchors make is at most 10000, an alias of an anchor not made before it is a failure, and a failure says why. A merge key `<<` merges a map or a list of maps into a map, explicit names win over merged ones and an earlier map wins in a list; merge keys come from YAML 1.1. `parse` reads one document and fails if there is more than one; `parse_all` gives every document as an array in order. A tag, a directive, a complex name, and a name twice in one map are clear failures. Writing puts text in double quotes, so a text such as `no` stays text.
-- **[PRG-66]** **Settings:** `std/settings` fills a record type of the program through `Decode` from sources in the order in which the program writes them: defaults, a TOML, YAML, or JSON text or file, environment variables with a prefix, and the command line.
+- **[PRG-66]** **Settings:** `std/settings` fills a record type of the program through `Decode` from the sources that the program names: default values, files in TOML, YAML, or JSON, environment variables, and the command line. A later source replaces what an earlier one says:
   ```ml
-  type Config = { host: String, port: i32, token: Secret[String] }
+  type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
     deriving (Decode)
 
-  fn config() -> Config does Env, Files, Fail[Array[Problem]] {
-    let found = settings.defaults(Json.Object([
-      ("host", Json.Text("localhost")),
-      ("port", Json.Number(8080.0)),
-      ("token", Json.Text("")),
-    ]))
-      .with_file("config.toml")
-      .with_env("APP_")
-      .with_args()
-    settings.read(found)?
+  fn config() -> Config does Env, Files, Fail[SettingsError] {
+    settings.new()
+      .with_defaults("""
+        host = "localhost"
+        port = 8080
+        """)
+      .with_optional_file("shop.toml")
+      .with_env("SHOP")
+      .with_args(Env.args())
+      .read()
   }
   ```
   | Function | Type |
   |---|---|
-  | `defaults`, `defaults_of` | `fn[T: Decode](Json) -> Sources[T]`, and `fn[T: Encode + Decode](T) -> Sources[T]` |
-  | `with_toml`, `with_yaml`, `with_json` | `fn[T](Sources[T], String, String) -> Sources[T]`, with a name and the text |
-  | `with_file`, `with_optional_file` | `fn[T](Sources[T], String) -> Sources[T] does Files`: the end of the name says TOML, YAML, or JSON; the second does nothing if the file is not there |
+  | `new[T: Decode]` | `fn() -> Sources[T]`: no source yet |
+  | `with_defaults` | `fn[T](Sources[T], String) -> Sources[T]`, with default values in TOML |
+  | `with_file`, `with_optional_file` | `fn[T](Sources[T], String) -> Sources[T] does Files`: the end of the name says TOML, YAML, or JSON; the second says nothing if the file is not there |
+  | `with_text` | `fn[T](Sources[T], String, String) -> Sources[T]`, with the name of a file and its text |
   | `with_env` | `fn[T](Sources[T], String) -> Sources[T] does Env`, with the prefix |
-  | `with_args`, `with_arguments` | `fn[T](Sources[T]) -> Sources[T] does Env`, and `fn[T](Sources[T], Array[String]) -> Sources[T]` |
-  | `read` | `fn[T: Decode](Sources[T]) -> Result[T, Array[Problem]]` |
-  | `Problem` | `{ source: String, place: String, problem: String }`, whose `Display` is `source: problem` or `source: place: problem` |
+  | `with_args` | `fn[T](Sources[T], Array[String]) -> Sources[T]`, with what `Env.args()` gives |
+  | `read[T: Decode]` | `fn(Sources[T]) -> T does Fail[SettingsError]` |
+  | `SettingsError`, `Problem` | `{ problems: Array[Problem] }`, whose `Display` has a line for each, and `{ source: String, place: String, problem: String }`, whose `Display` is `source: problem` or `source: place: problem` |
 
-  - **Defaults:** `defaults` takes an object; later sources replace its fields, and objects merge field by field. A missing layer does nothing. `defaults_of` writes a value with `Encode`. A field of `T` does not need a default: `defaults` finds the names of the fields of `T` through `Decode`, so that a field without one is still read from the environment and the command line, and is reported by its name when it is nowhere. A default that is not an object is a problem.
-  - **Files and names:** each text source is parsed when it is added; a failure is kept as a problem with the given name, and the other sources still load. `with_file` reads a file and picks TOML, YAML, or JSON from the end of its name; a file that cannot be read, or whose name says none of the three, is a problem with the path as its source.
-  - **Environment and command line:** a field's path is its names joined; the environment variable is the prefix and those names in capitals with `_`, such as `APP_DATABASE_URL` for `database_url`, and nested fields join with `_` too. A variable that is not set does nothing. If the default of a field is text, or the field takes text in the empty value that `Decode` finds, its value stays text; otherwise it is read as YAML, and a wrong kind is a problem named by the variable. The command line takes `--name value` or `--name=value`, where `_` and `-` are the same and nested fields may be joined with `-` or `.`; a Boolean setting may stand alone as `true`. A name that is not a setting, a value that is missing, and an argument that is not an option are problems. A problem from a command line option names the option, not its value.
-  - **All problems at once:** `read` gives all problems of all sources in one list, each with where the value came from: `defaults`, a source name or path, `environment variable APP_PORT`, or `command line --port`. A value that does not fit `T` is reported at its place, the same field is put back to its default value, and `read` goes on to find the next one; when all such values are put back, the rest of the record is checked. Every field that is missing and has no default is reported too, by its name. No value, and no `Secret` of `std/log` (`[PRG-33]`), is ever written into a `Problem`, also not when the field has the type `Secret`.
+  - **The settings** are the fields of `T`, which `shape` of `Decode` names (`[TYP-56]`), also those that are an `Option`. A field of a record inside the record is a setting of its own, at most 8 records deep. Objects of several sources are put together field by field, and everything else is replaced.
+  - **Default values** are text in TOML, as in a file, so that a setting without one can be left out and is told when it is missing. A record of the type itself could not leave it out.
+  - **Names that no field has** in the default values or in a file are problems, with the name that is most like them. This holds inside of records, lists, maps, and variants. `Decode` elsewhere ignores them (`[TYP-39]`), because other programs may send more than was asked for, but a person who writes `limitt` made a mistake.
+  - **Environment:** The variable for `database_url`, and for `url` in the record `database`, is `SHOP_DATABASE_URL` with the prefix `SHOP`; the prefix can be written with its `_`. The shape of the field says how the text is read: a text as it is, also for a `Date`, a `Decimal`, or an `i64`; a number; a `Bool` from `true`, `false`, `1`, or `0`; a variant of a type whose variants hold nothing from its name, as in `[PRG-52]`; and everything else as YAML, as in `[1, 2]`. An empty variable is `None` for an `Option`. A variable that is not set says nothing.
+  - **Command line:** `--database-url x` and `--database-url=x` are read in the same way, and `_` and `-` are the same in a name. A `Bool` may stand without a value, for `true`. A value that begins with `--` needs the `=`. An unknown name, a value that is missing, and an argument that is no option are problems.
+  - **All problems at once:** `read` fails with all problems of all sources. Each says where the value came from: `defaults`, the path of a file, `environment variable SHOP_PORT`, or ``command line `--port` ``. A setting that is nowhere is told with the ways to give it, as in ``settings: `token` is missing: set `SHOP_TOKEN` or give `--token` ``. If a whole source cannot be read, nothing is told to be missing. No problem holds the text of a `Secret` of `std/log` (`[PRG-33]`).
 
 ## 11. Accounts
 - **[PRG-71]** **OAuth 2 and OpenID Connect:** `std/oauth` and the modules below it sign people in with an account at a provider, check the tokens of requests to an API, and get tokens for requests to other services, as RFC 9700 asks for:

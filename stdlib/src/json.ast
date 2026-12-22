@@ -208,6 +208,15 @@ fn step(name: local String) -> String {
   if is_plain(name) { "${name}" } else { "[${quoted(name)}]" }
 }
 
+/// The place of the field `name` of the value at `place`.
+pub(pkg) fn place_of_field(place: local String, name: local String) -> String {
+  let step = step(name)
+  if place.is_empty() || step.starts_with("[") { "${place}${step}" } else { "${place}.${step}" }
+}
+
+/// The JSON of a variant that holds nothing (TYP-26).
+pub(pkg) fn variant_without_values(name: String) -> Json { Object([("type", Text(name))]) }
+
 /// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
 /// a list: `[3]`.
 pub fn inside_element[T](

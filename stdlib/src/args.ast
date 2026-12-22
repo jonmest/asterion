@@ -758,7 +758,7 @@ fn section(title: String, rows: Array[(String, String)]) -> String {
 }
 
 /// A name of the code as people write it on a command line: `dry-run` for `dry_run` and `DryRun`.
-fn dashed(name: String) -> String {
+pub(pkg) fn dashed(name: String) -> String {
   let mut words = ""
   let mut before = '-'
   for letter in name.chars() {
@@ -787,7 +787,7 @@ fn first_paragraph(comment: String) -> String {
 }
 
 /// Words in backquotes: `a`, `b`, or `c`.
-fn listed(words: Array[String]) -> String {
+pub(pkg) fn listed(words: Array[String]) -> String {
   let words = words.map(fn(word) "`${word}`")
   match words {
     [] | [_] => words.join("")
@@ -797,7 +797,7 @@ fn listed(words: Array[String]) -> String {
 }
 
 /// The name that is most like `name`, if one is like it at all.
-fn nearest(name: String, names: Array[String]) -> Option[String] {
+pub(pkg) fn nearest(name: String, names: Array[String]) -> Option[String] {
   let length = name.char_count()
   // A long text is no mistyped name, and comparing it takes long.
   if length > 40 { return None }

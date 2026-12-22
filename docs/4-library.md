@@ -5659,12 +5659,33 @@ pub trait Decode {
   /// this type.
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
-  /// The same as `Encode.is_text`.
-  fn is_text() -> Bool { false }
-
-  /// The same as `Encode.can_be_null`.
-  fn can_be_null() -> Bool { false }
+  /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
+  /// `std/settings` cannot find the fields of the type or tell a text from a number.
+  fn shape() -> Shape { Unknown }
 }
+
+/// What the values of a type are read from. The parts are in a function, because a type can have a
+/// part of its own type.
+pub type Shape =
+  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  | AnyText
+  /// Text with a form of its own, such as a `Date` or the digits of an `i64`.
+  | FormedText
+  | Flag
+  | Numeric
+  /// A list, with the shape of its elements.
+  | Elements(fn() -> Shape)
+  /// An object with any names, and the shape of its values.
+  | Entries(fn() -> Shape)
+  /// `null`, or a value with this shape.
+  | Nullable(fn() -> Shape)
+  /// A record, with the names of its fields.
+  | Fields(fn() -> Array[(String, Shape)])
+  /// A sum type, with the names of its variants and the fields of each.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])])
+  /// Nothing is known about it.
+  | Unknown
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -10032,61 +10053,78 @@ fn to_array[T](set: local Set[T]) -> Array[T]
 ```
 
 ## `std/settings`
-Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a prefix, and the command line, in the order that the program writes. The fields of the type are found through `Decode`, so a field without a default is read from the environment and the command line too, and is reported by its name when it is nowhere.
+Filling a record with the settings of a program, from default values, files, environment
+variables, and the command line. A later source replaces what an earlier one says:
+
+```ml
+type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
+deriving (Decode)
+
+fn config() -> Config does Env, Files, Fail[SettingsError] {
+settings.new()
+.with_defaults("""
+host = "localhost"
+port = 8080
+""")
+.with_optional_file("shop.toml")
+.with_env("SHOP")
+.with_args(Env.args())
+.read()
+}
+```
+
+`SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once: a
+setting that is missing, a value that does not fit, and a name that no field has.
 
 Works only in native programs (`[PKG-03]`).
 
-- `Sources[T]`, an opaque type. The sources so far, and the object that they make together. `T` is the type that `read` will fill, whose field names are found through `Decode` before the environment and command line are read.
+- `Sources[T]`, an opaque type. The sources so far, for a record of type `T`.
 
 ```ml
-/// One thing that is wrong with a setting, and where the value came from.
+/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
+/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
+/// it is `settings`.
 pub type Problem = { source: String, place: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
+/// a setting.
+pub type SettingsError = { problems: Array[Problem] }
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
 
 ```ml
-/// Starts the settings with a `Json` object of default values, and finds the fields of `T` through
-/// `Decode` so that fields without a default are read from the environment and the command line
-/// too.
-fn defaults[T: Decode](json: Json) -> Sources[T]
+/// No sources yet. The type of the record follows from what `read` gives.
+fn new[T: Decode]() -> Sources[T]
 
-/// The same as `defaults`, from a value that `Encode` writes.
-fn defaults_of[T: Encode + Decode](value: T) -> Sources[T]
+/// Adds default values, written in TOML as in a file. A setting that has none has to come from
+/// another source, unless its field is an `Option`.
+fn with_defaults[T](sources: Sources[T], defaults: local String) -> Sources[T]
 
-/// Adds a TOML text as one source, with `name` in its problems.
-fn with_toml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a YAML text as one source, with `name` in its problems.
-fn with_yaml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a JSON text as one source, with `name` in its problems.
-fn with_json[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a file as one source. The name of the file says whether it is TOML, YAML, or JSON. A file
-/// that cannot be read is one of the problems.
+/// Adds a file in TOML, YAML, or JSON, as the end of its name says.
 fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
-/// The same as `with_file`, but a file that is not there does nothing.
+/// The same as `with_file`, but a file that is not there says nothing.
 fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
-/// Adds environment variables that start with `prefix` as one source. The name of each setting is
-/// the upper-case names of its path joined with `_`, so `database_url` is `PREFIX_DATABASE_URL`.
-/// A value of a setting whose default is text stays text; another value is read as YAML.
+/// The same as `with_file`, for the text of a file with this name.
+fn with_text[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
+
+/// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
+/// `SHOP`, and the field `url` of the record `database` too. Text is taken as it is. A `Bool` is
+/// `true`, `false`, `1`, or `0`, a variant that holds nothing its name as `std/args` writes it, and
+/// a list or a map is YAML, as `[1, 2]`. An empty variable is `None` for an `Option`.
 fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env
 
-/// Adds the arguments of the command line as one source, such as `--port 8080` or
-/// `--port=8080`. `_` and `-` in a name are the same, and `--` may be left out only for values
-/// after a name. A Boolean setting may stand alone to mean `true`.
-fn with_args[T](sources: Sources[T]) -> Sources[T] does Env
+/// Adds the arguments of a command line, which `Env.args()` gives: `--database-url x` or
+/// `--database-url=x` for `database_url`, with values as in the environment. A `Bool` without a value
+/// is `true`. A value that begins with `--` needs the `=`.
+fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
 
-/// The same as `with_args`, with the arguments given.
-fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
-
-/// Reads the record of type `T` from the sources, and gives all the problems in one list. A
-/// value that fails is replaced by its default, or by an empty one, so that what is checked after it
-/// can be found too. No value, and no `Secret`, is in a problem.
-fn read[T: Decode](sources: Sources[T]) -> Result[T, Array[Problem]]
+/// The record that the sources make together, or everything that is wrong with them.
+fn read[T: Decode](sources: Sources[T]) -> T does Fail[SettingsError]
 ```
 
 ## `std/sqlite`
