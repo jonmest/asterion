@@ -2668,7 +2668,7 @@ What a service keeps of a password.
 fn hash(password: local String) -> String does Random
 
 /// Whether `hash` was made of `password`. It is `false` for a text that `hash` did not make. It takes
-/// about a tenth of a second on purpose.
+/// about a tenth of a second on purpose, also for a text that it cannot read.
 fn matches(password: local String, hash: local String) -> Bool
 ```
 
