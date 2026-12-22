@@ -38,9 +38,22 @@ pub(crate) struct Compiled {
 /// Where a package is.
 pub(crate) struct Place {
     pub(crate) name: Option<String>,
+    /// Its folder, or the one around a single file.
+    pub(crate) folder: PathBuf,
     /// The folder with its files of foreign code.
     pub(crate) foreign: PathBuf,
     pub(crate) version: Option<Version>,
+}
+
+impl Place {
+    fn of(package: &Found) -> Self {
+        Self {
+            name: package.name.clone(),
+            folder: around(&package.folder),
+            foreign: folder(&package.folder),
+            version: package.version.clone(),
+        }
+    }
 }
 
 /// Compiles the program at `path` with `library`, and shows its problems. `None` if its files
@@ -193,11 +206,7 @@ pub(crate) fn compile_files(
         let Some(sources) = sources(&package.folder, files, err)? else {
             return Ok(None);
         };
-        places.push(Place {
-            name: package.name.clone(),
-            foreign: folder(&package.folder),
-            version: package.version.clone(),
-        });
+        places.push(Place::of(&package));
         packages.push(Package {
             name: package.name,
             line: package.version.as_ref().map(Version::line),
@@ -405,11 +414,15 @@ fn root(path: &Path) -> PathBuf {
 
 /// The folder of the package at `path` that contains its files of foreign code.
 fn folder(path: &Path) -> PathBuf {
-    let root = root(path);
-    if root.is_dir() {
-        return root;
+    around(&root(path))
+}
+
+/// The folder `path`, or the one that the file `path` is in.
+fn around(path: &Path) -> PathBuf {
+    if path.is_dir() {
+        return path.to_owned();
     }
-    let parent = root
+    let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty());
     parent.unwrap_or(Path::new(".")).to_owned()
@@ -460,10 +473,20 @@ pub(crate) struct Wanted<'program> {
 
 impl Wanted<'_> {
     /// The file of the function.
-    pub(crate) fn path(&self, places: &[Place]) -> PathBuf {
-        let place = places.get(self.package).or(places.first());
-        let folder = place.map_or(Path::new("."), |place| &place.foreign);
-        folder.join(self.file)
+    fn path(&self, places: &[Place]) -> PathBuf {
+        let folder = self.place(places).map(|place| &*place.foreign);
+        folder.unwrap_or(Path::new(".")).join(self.file)
+    }
+
+    /// Where its package is.
+    fn place<'places>(&self, places: &'places [Place]) -> Option<&'places Place> {
+        places.get(self.package).or(places.first())
+    }
+
+    /// The content of the file.
+    pub(crate) fn read(&self, places: &[Place]) -> io::Result<Vec<u8>> {
+        let folder = self.place(places).map(|place| &*place.folder);
+        disk::read_inside(folder.unwrap_or(Path::new(".")), &self.path(places))
     }
 }
 
@@ -475,7 +498,7 @@ pub(crate) fn has_foreign_files<'program>(
 ) -> io::Result<bool> {
     for function in functions {
         let file = function.path(places);
-        if let Err(error) = disk::read(&file) {
+        if let Err(error) = function.read(places) {
             let (file, name) = (file.display(), function.name);
             writeln!(
                 err,

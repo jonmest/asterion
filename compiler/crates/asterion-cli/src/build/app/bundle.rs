@@ -11,7 +11,7 @@ use crate::build::app::{self, App};
 use crate::build::record::File;
 use crate::build::target::Target;
 use crate::build::{self, native, record};
-use crate::disk;
+use crate::disk::{self, Use};
 use crate::packages::manifest;
 
 /// What the service of an app is compiled to where nothing else is asked for: an executable for this
@@ -78,9 +78,10 @@ fn build(
         return Ok(ExitCode::FAILURE);
     };
     let to = app.root.join("dist");
-    let page = to.join("page");
+    // This folder can come from a stranger, so nothing in it is removed or written through a link.
+    let page = disk::inside(&to, "page")?;
     disk::remove_folder(&page)?;
-    copy_page(app, &page)?;
+    copy(&page_files(app)?, &page)?;
     let name = name_of(&app.service)?;
     let service = to.join(&name);
     if disk::is_folder(&service) {
@@ -88,14 +89,15 @@ fn build(
     }
     let start = match target {
         Target::Native(_) => {
-            disk::write_executable(&service, &disk::read(&made)?)?;
+            disk::write_inside(&to, &name, &disk::read(&made)?, Use::Running)?;
             format!("./{name}")
         }
         Target::JavaScript => {
             if disk::is_file(&service) {
                 disk::remove(&service)?;
             }
-            copy_build(&app.service.join("dist"), &service, Files::Node)?;
+            let files = build_files(&app.service.join("dist"), Files::Node)?;
+            copy(&files, &service)?;
             format!("node {name}/main.js")
         }
     };
@@ -120,10 +122,10 @@ fn name_of(folder: &Path) -> io::Result<String> {
         .map_err(|error| io::Error::other(error.to_string()))
 }
 
-/// Copies the files of the page into `to`.
-fn copy_page(app: &App, to: &Path) -> io::Result<()> {
-    for file in page_files(app)? {
-        disk::write(&to.join(&file.name), &file.content)?;
+/// Writes `files` into the folder `to`.
+fn copy(files: &[File], to: &Path) -> io::Result<()> {
+    for file in files {
+        disk::write_inside(to, &file.name, &file.content, Use::Reading)?;
     }
     Ok(())
 }
@@ -132,7 +134,7 @@ fn copy_page(app: &App, to: &Path) -> io::Result<()> {
 pub(crate) fn page_files(app: &App) -> io::Result<Vec<File>> {
     let mut files = vec![File {
         name: "index.html".to_owned(),
-        content: disk::read(&app.page.join("index.html"))?,
+        content: disk::read_inside(&app.page, &app.page.join("index.html"))?,
     }];
     for file in build_files(&app.page.join("dist"), Files::Browser)? {
         files.push(File {
@@ -151,7 +153,7 @@ pub(crate) fn page_files(app: &App) -> io::Result<Vec<File>> {
             let name = file.strip_prefix(&app.page).unwrap_or(&file);
             files.push(File {
                 name: name.to_string_lossy().into_owned(),
-                content: disk::read(&file)?,
+                content: disk::read_inside(&app.page, &file)?,
             });
         }
     }
@@ -165,14 +167,6 @@ enum Files {
     /// With `package.json`, which tells Node that they are modules, and without the page that a
     /// build adds.
     Node,
-}
-
-/// Copies the files that the build in `from` wrote into `to`.
-fn copy_build(from: &Path, to: &Path, files: Files) -> io::Result<()> {
-    for file in build_files(from, files)? {
-        disk::write(&to.join(&file.name), &file.content)?;
-    }
-    Ok(())
 }
 
 /// The files that the build in `from` wrote.

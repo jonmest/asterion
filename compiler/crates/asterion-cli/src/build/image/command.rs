@@ -11,7 +11,7 @@ use toml::Table;
 
 use crate::build;
 use crate::build::app::{self, App};
-use crate::build::dist::{self, Kind as Files};
+use crate::build::dist;
 use crate::build::image::content::{self, Certificates, Commit, FOLDER};
 use crate::build::image::layout::{self, Digest, Image, Layer, Written};
 use crate::build::image::name::Name;
@@ -19,7 +19,7 @@ use crate::build::image::settings::{self, Settings, Variable};
 use crate::build::image::tar::{self, Item, Kind};
 use crate::build::native::{self, Prepared};
 use crate::build::record::{self, Build, File};
-use crate::disk;
+use crate::disk::{self, Use};
 use crate::packages::manifest;
 
 /// The user and the group that the program runs as: not root, and by number, so that the image
@@ -175,7 +175,7 @@ fn write(
         image: Some(&described),
         made: slice::from_ref(&file),
     };
-    dist::write(&subject.dist, &build, Files::Texts)?;
+    dist::write(&subject.dist, &build, Use::Reading)?;
     let file = subject.dist.join(&file.name);
     writeln!(err, "wrote {}", file.display())?;
     say_what(

@@ -42,7 +42,16 @@ static VERSION: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-fn main() -> io::Result<ExitCode> {
+fn main() -> ExitCode {
+    run().unwrap_or_else(|error| {
+        // There is no other place to say it if this fails too.
+        writeln!(io::stderr().lock(), "error: {error}").ok();
+        ExitCode::FAILURE
+    })
+}
+
+/// Runs the command that the arguments name. The error of a disk stops it.
+fn run() -> io::Result<ExitCode> {
     let matches = command().get_matches();
     if let Some(("explain", arguments)) = matches.subcommand() {
         let id = (arguments.get_one::<String>("rule")).map_or("", String::as_str);
