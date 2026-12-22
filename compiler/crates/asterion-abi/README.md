@@ -13,7 +13,7 @@ crate contains constants, small data types, and one macro; it does not compile o
   length. Records, variants, tuples, and closures keep field values after that. Text is UTF-8
   bytes, and arrays hold elements of numbers or objects. `Kind` and `Shape` say what an object
   is. `MAX_FIELDS` is 64 because one 64-bit mask records which fields are objects.
-- **Runtime functions (`functions.rs`).** `with_runtime_functions!` lists every function that
+- **Runtime functions (`functions.rs`, and their type in `table.rs`).** `with_runtime_functions!` lists every function that
   compiled code may call, with its parameter count and return form (`Nothing`, `Word`, `Pair`,
   or `Never`). A function borrows its arguments unless its description says it takes ownership;
   an object result is a new reference owned by the caller. `RuntimeFunction` is the indexed list
