@@ -1,113 +1,48 @@
-// Saving a whole file writes a new file and then keeps it, which a handler of the test can watch.
+// Saving a whole file writes a new file and then keeps it.
 
 import std/files with FileError, Files
 
-// Runs code with files that are only names and contents, and returns the operations that it did.
-// Keeping `locked` fails.
-fn watched[E](code: fn() -> Unit does (Files, E)) -> Array[String] does E {
-  let mut done: Array[String] = []
-  let mut content: Array[u8] = [104, 105]
-  let mut name = ""
-
-  handle code() {
-    Files.open(path, mode) => {
-      name = path
-      done = done.push("open ${path} ${mode.debug()}")
-      resume(Ok(files.file(1)))
-    }
-
-    Files.read(_, _) => {
-      let bytes = content
-      content = []
-      resume(Ok(bytes))
-    }
-
-    Files.read_line(_) => resume(Ok(None))
-
-    Files.write(_, bytes) => {
-      done = done.push("write ${bytes.debug()}")
-      resume(Ok(()))
-    }
-
-    Files.seek(_, _) => resume(Ok(()))
-
-    Files.keep(_) => {
-      done = done.push("keep")
-      if name == "locked" {
-        resume(Err(FileError { path: name, problem: NotAllowed }))
-      } else {
-        resume(Ok(()))
-      }
-    }
-
-    Files.close(_) => {
-      done = done.push("close")
-      resume(())
-    }
-
-    Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
-    Files.list(_) => resume(Ok([]))
-    Files.create_folder(_) => resume(Ok(()))
-    Files.move(_, _) => resume(Ok(()))
-    Files.remove(_) => resume(Ok(()))
-    return _ => done
+fn failed(change: fn() -> Unit does (Files, Fail[FileError])) -> String does Files {
+  match try change() {
+    Ok(_) => "fine"
+    Err(error) => "${error}"
   }
 }
 
-fn failed(code: fn() -> Unit does (Files, Fail[FileError])) -> Array[String] {
-  watched(fn() {
-    match try code() {
-      Ok(_) => ()
-      Err(error) => {
-        let shown = error.display()
-        assert(shown == "there is no permission to use `locked`")
-      }
-    }
-  })
+test "a text and bytes take the place of a file" {
+  with files.in_memory([("notes.json", "old")])
+  Files.save_text("notes.json", "é")
+  assert(Files.read_bytes("notes.json") == [195, 169])
+  Files.save_bytes("notes.json", [1, 2])
+  assert(Files.read_bytes("notes.json") == [1, 2])
+  assert(Files.list(".") == ["notes.json"])
 }
 
-test "a text is written into a new file, which is then kept" {
-  let done = watched(fn() {
-    match try files.save_text("notes.json", "é") {
-      Ok(_) => ()
-      Err(_) => assert(false)
-    }
-  })
-  assert(done == ["open notes.json Replace", "write [195, 169]", "keep", "close"])
+test "the path is as before until the file is kept" {
+  with files.in_memory([("a", "old")])
+  let file = Files.open("a", Replace)
+  file.write_text("new")
+  assert(Files.read_text("a") == "old")
+  Files.keep(file)
+  assert(Files.read_text("a") == "new")
+  assert(failed(fn() file.write_text("more")) == "cannot write `a`: it was not opened for this")
+  assert(failed(fn() Files.keep(file)) == "cannot keep `a`: it was not opened for this")
+  Files.close(file)
 }
 
-test "bytes are saved in the same way" {
-  let done = watched(fn() {
-    match try files.save_bytes("data", [1, 2]) {
-      Ok(_) => ()
-      Err(_) => assert(false)
-    }
-  })
-  assert(done == ["open data Replace", "write [1, 2]", "keep", "close"])
-}
-
-test "a file is closed when it cannot be kept, and the error names its path" {
-  let done = failed(fn() files.save_text("locked", "x"))
-  assert(done == ["open locked Replace", "write [120]", "keep", "close"])
+test "what cannot be kept fails, and the error names its path" {
+  with files.in_memory([("locked", "old")])
+  let saved = files.failing("locked", NotAllowed) { failed(fn() Files.save_text("locked", "x")) }
+  assert(saved == "cannot open `locked`: there is no permission")
+  assert(Files.read_text("locked") == "old")
 }
 
 test "what is not written to its end is not kept" {
-  let done = watched(fn() {
-    let failed: Result[Unit, String] = try files.save("data", fn(file) {
-      file.write_text("half")
-      Fail.raise("no more")
-    })
-    assert(failed == Err("no more"))
+  with files.in_memory([("data", "old")])
+  let failed: Result[Unit, String] = try Files.save("data", fn(file) {
+    file.write_text("half")
+    Fail.raise("no more")
   })
-  assert(done == ["open data Replace", "write [104, 97, 108, 102]", "close"])
-}
-
-test "a whole file as bytes" {
-  let done = watched(fn() {
-    match try files.read_bytes("data") {
-      Ok(bytes) => assert(bytes == [104, 105])
-      Err(_) => assert(false)
-    }
-  })
-  assert(done == ["open data Read", "close"])
+  assert(failed == Err("no more"))
+  assert(Files.read_text("data") == "old" && Files.list(".") == ["data"])
 }

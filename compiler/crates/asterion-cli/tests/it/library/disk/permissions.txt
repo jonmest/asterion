@@ -19,13 +19,13 @@ there, private, Write: new: 600
 there, private, Append: oldnew: 600
 [111]
 true
-copy of 644: FILE
+copy of 644: COPY644
 copy of 644 in place of 604: 604
 moved 644: 644
-copy of 755: FILE
+copy of 755: COPY755
 copy of 755 in place of 604: 604
 moved 755: 755
-copy of 640: 600
+copy of 640: COPY640
 copy of 640 in place of 604: 604
 moved 640: 640
 copy of 600: 600

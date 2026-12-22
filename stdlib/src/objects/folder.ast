@@ -63,7 +63,7 @@ pub fn keep[T, E](
       resume(
         try async.alone(writing, fn() {
           let found = info(path, from)
-          let bytes = failing(from, fn() files.read_bytes(file_of(path, from)))
+          let bytes = failing(from, fn() Files.read_bytes(file_of(path, from)))
           write(path, to, bytes, about.unwrap_or(found.about), found.sha256)
         }),
       )
@@ -80,7 +80,7 @@ pub fn keep[T, E](
       resume(
         try failing(key, fn() {
           Files.create_folder(parts_of(path, id))
-          files.save_text("${parts_of(path, id)}/about", json.encode_text(about))
+          Files.save_text("${parts_of(path, id)}/about", json.encode_text(about))
           Upload { key, id }
         }),
       )
@@ -88,7 +88,7 @@ pub fn keep[T, E](
 
     Objects.add(upload, number, bytes) => resume(
       try in_parts(path, upload, fn(folder) {
-        files.save_bytes("${folder}/${number}", bytes)
+        Files.save_bytes("${folder}/${number}", bytes)
         Part {
           number,
           version: hex(sha256(bytes)).take(32),
@@ -125,7 +125,7 @@ fn failing[T](
   match done {
     Ok(value) => value
     Err(FileError { problem: NotFound, .. }) => Fail.raise(NotFound(key))
-    Err(FileError { problem: NotAllowed, path }) =>
+    Err(FileError { problem: NotAllowed, path, .. }) =>
       Fail.raise(NotAllowed("`${path}` cannot be used"))
     Err(error) => Fail.raise(Rejected { code: "FileError", message: "${error}" })
   }
@@ -157,7 +157,7 @@ fn path_of(key: String) -> String {
   segments.join("/")
 }
 
-/// Whether a file with this name is one that `files.save` still writes.
+/// Whether a file with this name is one that `Files.save` still writes.
 fn is_unfinished(name: String) -> Bool {
   name.starts_with(".asterion-")
 }
@@ -244,7 +244,7 @@ fn write(
   failing(key, fn() {
     let file = file_of(path, key)
     Files.create_folder(folder_of(file))
-    files.save_bytes(file, bytes)
+    Files.save_bytes(file, bytes)
     note_about(path, key, about, sha256, version)
   })
 }
@@ -268,7 +268,7 @@ fn note_about(
 
   let place = note_of(path, key)
   Files.create_folder(folder_of(place))
-  files.save_text(place, json.encode_text(noted))
+  Files.save_text(place, json.encode_text(noted))
 }
 
 fn info(path: String, key: String) -> Info does Disk, Fail[ObjectError] {
@@ -279,9 +279,9 @@ fn info(path: String, key: String) -> Info does Disk, Fail[ObjectError] {
 /// still right.
 fn info_of(path: String, key: String) -> Info does Disk, Fail[FileError], Fail[ObjectError] {
   let file = Files.info(file_of(path, key))
-  if file.is_folder { Fail.raise(ObjectError.NotFound(key)) }
+  if file.kind == Folder { Fail.raise(ObjectError.NotFound(key)) }
 
-  let text: Result[String, FileError] = try files.read_text(note_of(path, key))
+  let text: Result[String, FileError] = try Files.read_text(note_of(path, key))
   let noted: Option[Noted] = (try json.decode_text(text.unwrap_or(""))).ok()
 
   let about = match noted {
@@ -320,7 +320,7 @@ fn read(
 
   failing(key, fn() {
     let mut parts: List[Array[u8]] = []
-    files.opened(file_of(path, key), Read, fn(file) {
+    Files.opened(file_of(path, key), Read, fn(file) {
       Files.seek(file, from)
       let mut left = count
       while left > 0 {
@@ -362,7 +362,7 @@ fn walk(path: String, inside: String) -> Array[Item] does Disk, Fail[FileError],
   for name in names.unwrap_or([]) {
     let place = if inside.is_empty() { name } else { "${inside}/${name}" }
     if place != ".objects" && !is_unfinished(name) {
-      if Files.info("${path}/${place}").is_folder {
+      if Files.info("${path}/${place}").kind == Folder {
         found = [walk(path, place), ..found]
       } else {
         let Info { key, size, changed, version, .. } = info_of(path, key_of(place))
@@ -376,7 +376,7 @@ fn walk(path: String, inside: String) -> Array[Item] does Disk, Fail[FileError],
 
 /// A part that was written, whose version is the digest of its file.
 fn part(folder: String, number: usize) -> Part does Disk, Fail[FileError] {
-  let bytes = files.read_bytes("${folder}/${number}")
+  let bytes = Files.read_bytes("${folder}/${number}")
   Part {
     number,
     version: hex(sha256(bytes)).take(32),
@@ -393,7 +393,7 @@ fn finish(
 ) -> Unit does Disk, Fail[ObjectError] {
   let key = upload.key
   let folder = parts_of(path, checked_id(upload))
-  let text: Result[String, FileError] = try files.read_text("${folder}/about")
+  let text: Result[String, FileError] = try Files.read_text("${folder}/about")
   let about: About = (try json.decode_text(text.unwrap_or(""))).ok().or_fail(unknown(upload))
   check(path, key, only)
 
@@ -404,9 +404,9 @@ fn finish(
     let file = file_of(path, key)
     Files.create_folder(folder_of(file))
 
-    files.save(file, fn(file) {
+    Files.save(file, fn(file) {
       for wanted in parts {
-        let bytes: Result[Array[u8], FileError] = try files.read_bytes("${folder}/${wanted.number}")
+        let bytes: Result[Array[u8], FileError] = try Files.read_bytes("${folder}/${wanted.number}")
         let bytes = bytes.ok().or_fail(missing)
         if hex(sha256(bytes)).take(32) != wanted.version {
           Fail.raise(missing)

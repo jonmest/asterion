@@ -122,6 +122,7 @@ fn load_file(path: String) -> StoredFile does Files, Fail[FileError] {
         Ok(stored) => stored
         Err(error) => Fail.raise(FileError {
           path,
+          tried: "read",
           problem: Other("the file is not notes JSON: ${error.display()}"),
         })
       }

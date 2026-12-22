@@ -7,10 +7,9 @@
 import std/args with Program, Stop
 import std/console with StandardError
 import std/env with Env
-import std/files with FileError, FileSystem, Files
+import std/files with FileError, Files
 import std/map with Map
 import std/packed
-import std/path
 
 /// Reports on web server logs: the busiest paths, the statuses, and the times.
 type Options = {
@@ -145,17 +144,16 @@ pub fn format_report(report: Report) -> String {
 }
 
 /// The log files that a path stands for: itself, or those in the folder.
-fn log_files(place: String) -> Array[String] does Files, FileSystem, Fail[FileError] {
-  if !Files.info(place).is_folder { return [place] }
-  files.walk(place)
-    .filter(fn(entry) entry.kind == PlainFile && path.extension(entry.path) == Some("log"))
-    .map(fn(entry) entry.path)
+fn log_files(place: String) -> Array[String] does Files, Fail[FileError] {
+  if Files.info(place).kind == Folder {
+    Files.find("${place}/**/*.log")
+  } else {
+    [place]
+  }
 }
 
 /// Reads the logs, and prints or saves their report.
-fn run(
-  options: Options,
-) -> ExitCode does Console, StandardError, Files, FileSystem, Fail[FileError] {
+fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[FileError] {
   if options.logs.is_empty() && !options.sample {
     StandardError.print_line("error: name a log file or a folder, or use `--sample`")
     return exit_code(2)
@@ -164,7 +162,11 @@ fn run(
   let mut entries = if options.sample { parse_entries(sample) } else { [] }
   for place in options.logs {
     for file in log_files(place) {
-      entries = entries.concat(parse_entries(Files.read_text(file)))
+      for line in Files.lines(file) {
+        if let Some(entry) = parse_line(line) {
+          entries = entries.push(entry)
+        }
+      }
     }
   }
 
@@ -177,7 +179,7 @@ fn run(
   exit_code(0)
 }
 
-fn main() -> ExitCode does Console, StandardError, Env, Files, FileSystem, Fail[FileError] {
+fn main() -> ExitCode does Console, StandardError, Env, Files, Fail[FileError] {
   args.run(program(), run)
 }
 

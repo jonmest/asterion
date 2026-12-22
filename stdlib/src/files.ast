@@ -1,105 +1,87 @@
-/// Files and folders, and the files of a page.
+/// Files and folders. What the disk is needed for is called with the name of the effect, as in
+/// `Files.read_text("notes.txt")`. `std/path` changes paths as text.
 
 import std/clock with Time
-import std/files/disk with Access, Disk, Refused
-import std/http with Header, HttpError, HttpParts, Request, Response, Writer
-import std/path
+import std/files/disk
+import std/files/kinds
+import std/files/memory
+import std/files/trees
+import std/map with Map
+import std/path as paths
+import std/path/pattern with search
 
 /// A file that is open. `Files.close` ends its use.
 pub opaque type File = { number: i32, held: Held }
 
-/// What keeps a file in use. The native target puts a value of its own here, and
-/// closes what it stands for when the last reference to it goes.
+/// What keeps something in use. The native target puts a value of its own here, and closes what it
+/// stands for when the last reference to it goes.
 type Held = { number: i32 }
 
-/// The file with a number. An own handler of `Files` makes its files with it.
-pub fn file(number: i32) -> File {
-  File { number, held: Held { number } }
-}
+/// Values that come one after the other from the disk, such as the lines of a file. A `for` loop goes
+/// through them. They are read while the program goes on, so they need no room together, and what
+/// they come from is closed when nothing uses the stream any more.
+/// also: Iterator, Lines
+pub opaque type Stream[T] = fn() -> Option[T] does (Files, Fail[FileError])
 
-/// The number of a file, which the handler of `Files` gave it.
-pub fn number(file: local File) -> i32 { file.number }
+/// A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
+pub opaque type Walk = { number: i32, held: Held }
 
-/// What a file is opened for.
-pub type Mode =
-  /// Reads a file that exists.
-  | Read
+/// A folder that the handler of `Files` watches. `Files.watch` uses it.
+pub opaque type Watch = { number: i32, held: Held }
 
-  /// Creates the file, or empties it.
-  | Write
+/// What a file is opened for: `Read`, `Write`, `Append`, `CreateNew`, `Replace`, `ReadWrite`, or
+/// `Private` around one of them.
+pub type Mode = kinds.Mode
 
-  /// Creates the file if needed, and writes everything at its end.
-  | Append
+/// What something in a folder is: `PlainFile`, `Folder`, `Link`, `Pipe`, `Socket`, or `Device`.
+pub type Kind = kinds.Kind
 
-  /// Creates the file, and fails with `Exists` if it is there.
-  | CreateNew
+/// What is directly in a folder: its `path` and its `kind`.
+pub type Entry = kinds.Entry
 
-  /// Writes a new file, which takes the place of the one at the path with `Files.keep`. Until then
-  /// the path is as before. `save` does both.
-  | Replace
+/// What is known about a file or folder: its `kind`, `size`, dates, `permissions`, owner, and `id`.
+/// also: Stat, Metadata
+pub type Info = kinds.Info
 
-  /// As the mode in it, and only the user can read and write the file from the moment it exists:
-  /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
-  /// nothing.
-  | Private(Mode)
-  deriving (Eq, Debug)
+/// What tells a file or folder from every other one, whatever its paths are.
+pub type FileId = kinds.FileId
 
-/// What is known about a file or folder.
-pub type Info = {
-  size: u64,
-  changed: Time,
-  is_folder: Bool,
-  is_file: Bool,
-  is_link: Bool,
-} deriving (Eq, Debug)
+/// Why something could not be done: the `path`, what was `tried`, and the `problem`.
+pub type FileError = kinds.FileError
 
-/// Why something could not be done with a file or folder.
-pub type FileError = { path: String, problem: FileProblem } deriving (Eq, Debug)
+/// The kind of problem that a file or folder operation can have, such as `NotFound`.
+pub type FileProblem = kinds.FileProblem
 
-/// The kind of problem that a file or folder operation can have.
-pub type FileProblem =
-  /// There is no file or folder at the path.
-  | NotFound
+/// Something that is different in a watched folder: its `path`, and `Created`, `Changed`, or
+/// `Removed`.
+pub type Change = kinds.Change
 
-  /// The system does not give the program permission for this.
-  | NotAllowed
+/// How something in a watched folder is different.
+pub type ChangeKind = kinds.ChangeKind
 
-  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
-  | WrongMode
+/// Who else can have a lock on a file: `Shared` or `Alone`.
+pub type Sharing = kinds.Sharing
 
-  /// The path is a folder, where a file was needed.
-  | IsFolder
+/// What a copy of a folder does with links: `Kept`, `Followed`, or `LeftOut`.
+pub type Links = kinds.Links
 
-  /// Something is already at the path.
-  | Exists
+/// A folder that a system has for its users: `Current`, `Home`, `Settings`, `Data`, `Caches`, or
+/// `Temporary`.
+pub type Known = kinds.Known
 
-  /// The content is not UTF-8.
-  | NotText
+/// The room on a disk, in bytes: `total` and `free`.
+pub type Space = kinds.Space
 
-  /// Another problem, with the message of the system.
-  | Other(String)
-  deriving (Eq, Debug)
-
-impl Display for FileError {
-  fn display(self) -> String {
-    let path = self.path
-    match self.problem {
-      NotFound => "`${path}` does not exist"
-      NotAllowed => "there is no permission to use `${path}`"
-      WrongMode => "`${path}` was not opened for this"
-      IsFolder => "`${path}` is a folder"
-      Exists => "`${path}` exists already"
-      NotText => "`${path}` is not text in UTF-8"
-      Other(message) => "`${path}`: ${message}"
-    }
-  }
-}
+/// What `checked` is asked about: `Reads(path)` or `Changes(path)`.
+pub type Use = kinds.Use
 
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
-/// starts at the folder that the program was started in.
+/// starts at the folder that the program was started in. A link is followed, except where an
+/// operation says something else.
 pub effect Files {
   /// Opens a file. A new one has the permissions of the files of other programs, so usually
-  /// everybody can read it, unless the mode is `Private`.
+  /// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
+  /// would wait for another program.
   fn open(path: String, mode: Mode) -> File does Fail[FileError]
 
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
@@ -110,11 +92,46 @@ pub effect Files {
   /// is not UTF-8.
   fn read_line(file: local File) -> Option[String] does Fail[FileError]
 
+  /// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
+  /// also: pread
+  fn read_at(file: local File, position: u64, count: usize) -> Array[u8] does Fail[FileError]
+
   /// Writes all bytes.
   fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
 
+  /// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
+  /// also: pwrite
+  fn write_at(file: local File, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
+
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+
+  /// The place of the next `read` or `write`.
+  /// also: tell
+  fn position(file: local File) -> u64 does Fail[FileError]
+
+  /// Cuts the file after `size` bytes, or makes it longer with zeros.
+  /// also: truncate, set_len
+  fn set_size(file: local File, size: u64) -> Unit does Fail[FileError]
+
+  /// Waits until everything that was written is on the disk, where it survives a power failure.
+  /// also: fsync, flush, sync_all
+  fn sync(file: local File) -> Unit does Fail[FileError]
+
+  /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
+  /// It ends with `unlock`, `close`, and the program, however that ends.
+  /// also: flock
+  fn lock(file: local File, sharing: Sharing) -> Unit does Fail[FileError]
+
+  /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
+  fn try_lock(file: local File, sharing: Sharing) -> Bool does Fail[FileError]
+
+  /// Lets go of the lock of this file.
+  fn unlock(file: local File) -> Unit does Fail[FileError]
+
+  /// Describes a file that is open, whatever is at its path now.
+  /// also: fstat, len, size
+  fn file_info(file: local File) -> Info does Fail[FileError]
 
   /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
   /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
@@ -128,61 +145,125 @@ pub effect Files {
   /// also: stat, metadata
   fn info(path: String) -> Info does Fail[FileError]
 
-  /// The names in a folder, without the path, in the order of `Ord` for `String`. Fails if a name is
-  /// not UTF-8.
-  /// also: read_dir, readdir, list_files
-  fn list(path: String) -> Array[String] does Fail[FileError]
+  /// Describes a link itself, and everything else as `info` does.
+  /// also: lstat, symlink_metadata
+  fn link_info(path: String) -> Info does Fail[FileError]
+
+  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
+  /// the folder before its name.
+  /// also: read_dir, readdir, scandir
+  fn entries(path: String) -> Array[Entry] does Fail[FileError]
 
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
   /// also: mkdir, create_dir, make_dir
   fn create_folder(path: String) -> Unit does Fail[FileError]
 
+  /// Creates a symbolic link at `path` that leads to `to`, whether something is there or not. If
+  /// `to` does not start at the root, it starts at the folder of the link.
+  /// also: symlink
+  fn create_link(path: String, to: String) -> Unit does Fail[FileError]
+
+  /// Gives the file at `to` a second path. Both are the same file then.
+  /// also: link
+  fn create_hard_link(path: String, to: String) -> Unit does Fail[FileError]
+
+  /// Where the link at `path` leads, as it is written in it.
+  /// also: readlink
+  fn read_link(path: String) -> String does Fail[FileError]
+
+  /// The path of something from the root, without links and `..`.
+  /// also: realpath, canonicalize, resolve
+  fn real_path(path: String) -> String does Fail[FileError]
+
   /// Gives a file or folder a new path, also on another disk, and replaces a file that has this path.
-  /// It keeps its permissions and its date.
+  /// It keeps its permissions and its date. A link is moved itself.
   /// also: rename, mv
   fn move(from: String, to: String) -> Unit does Fail[FileError]
 
-  /// Deletes a file, or a folder that is empty.
-  /// also: delete, unlink
+  /// `Files.copy` with all of its parameters.
+  fn copy_file(from: String, to: String, keep_dates: Bool) -> Unit does Fail[FileError]
+
+  /// `Files.copy_folder` with all of its parameters.
+  fn copy_tree(
+    from: String,
+    to: String,
+    links: Links,
+    leave_out: Array[String],
+  ) -> Unit does Fail[FileError]
+
+  /// Deletes a file, a link, or a folder that is empty.
+  /// also: delete, unlink, rmdir
   fn remove(path: String) -> Unit does Fail[FileError]
-}
 
-/// What is directly in a folder.
-pub type Entry = { path: String, kind: Kind } deriving (Eq, Debug)
-
-/// What an `Entry` is.
-pub type Kind =
-  /// A file with content.
-  | PlainFile
-  | Folder
-  /// A link to something else, whatever that is.
-  | Link
-  /// Something that is neither, such as a socket or a device.
-  | Special
-  deriving (Eq, Debug)
-
-/// What programs that look after files and folders need besides `Files`.
-pub effect FileSystem {
-  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
-  /// the folder before its name.
-  fn entries(path: String) -> Array[Entry] does Fail[FileError]
-
-  /// Who may do what with a file or folder, as Unix has it: `0o600` if only its user reads and
-  /// writes it.
-  fn permissions(path: String) -> u32 does Fail[FileError]
+  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+  /// stays. Does nothing if there is nothing at the path. Fails for `/`.
+  /// also: remove_dir_all, delete_all, rmtree
+  fn remove_all(path: String) -> Unit does Fail[FileError]
 
   /// Changes who may do what with a file or folder: `0o644` lets everybody read a file, and `0o755`
   /// lets everybody run a program or open a folder. Fails for more than `0o777`.
+  /// also: chmod
   fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+
+  /// Gives a file or folder to a user and a group, by their numbers. Most users may not do this.
+  /// also: chown
+  fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
+
+  /// Changes when a file or folder was changed and read. `None` keeps a date.
+  /// also: utime, set_times, touch
+  fn set_dates(path: String, changed: Option[Time], read: Option[Time]) -> Unit does Fail[FileError]
 
   /// Makes an empty folder that only the user can open, in the folder of the system for temporary
   /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
+  /// also: mkdtemp
   fn create_temporary_folder() -> String does Fail[FileError]
 
-  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
-  /// stays. Does nothing if there is nothing at the path.
-  /// also: remove_dir_all, delete_all, rmtree
-  fn remove_all(path: String) -> Unit does Fail[FileError]
+  /// The path of a folder that every system has for its users, which may not exist yet:
+  /// `path.join(Files.folder(Settings), "my_program")`.
+  /// also: home_dir, current_dir, getcwd, config_dir, cache_dir, temp_dir
+  fn folder(which: Known) -> String does Fail[FileError]
+
+  /// The room on the disk that has the file or folder.
+  /// also: disk_usage, statvfs, free_space
+  fn space(path: String) -> Space does Fail[FileError]
+
+  /// `Files.walk` with all of its parameters, which `next_entry` goes on with.
+  fn start_walk(
+    folder: String,
+    leave_out: Array[String],
+    depth: Option[usize],
+  ) -> Walk does Fail[FileError]
+
+  /// What a walk finds next, or why a folder could not be read. `None` at the end.
+  fn next_entry(walk: local Walk) -> Option[Result[Entry, FileError]]
+
+  /// `Files.watch` with all of its parameters, which `next_changes` goes on with.
+  fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
+
+  /// Waits until something changes. `None` when nothing is left to watch.
+  fn next_changes(watch: local Watch) -> Option[Array[Change]] does Fail[FileError]
+}
+
+/// The file with a number. An own handler of `Files` makes its files with it.
+pub fn file(number: i32) -> File {
+  File { number, held: Held { number } }
+}
+
+/// The number of a file, which the handler of `Files` gave it.
+pub fn number(file: local File) -> i32 { file.number }
+
+/// The next value of a stream, and `None` at the end. A `for` loop does this.
+pub fn next[T](stream: Stream[T]) -> Option[T] does Files, Fail[FileError] {
+  let Stream(ask) = stream
+  ask()
+}
+
+/// All values of a stream that are left, together.
+/// also: collect, to_list
+pub fn to_array[T](stream: Stream[T]) -> Array[T] does Files, Fail[FileError] {
+  let mut all: Array[T] = []
+  for value in stream { all = all.push(value) }
+  all
 }
 
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
@@ -196,111 +277,48 @@ pub fn opened[T, E](
   body(file)
 }
 
+/// The lines of a file without their line ends, for a file of any size:
+/// `for line in Files.lines("server.log") { ... }`
+/// also: read_lines, readlines
+pub fn lines(path: String) -> Stream[String] does Files, Fail[FileError] {
+  let file = Files.open(path, Read)
+  Stream(fn() Files.read_line(file))
+}
+
+/// The bytes of a file in parts of at most `size` bytes, for a file of any size.
+/// also: chunks, read_chunks
+pub fn parts(path: String, size: usize = 65536) -> Stream[Array[u8]] does Files, Fail[FileError] {
+  let file = Files.open(path, Read)
+  Stream(fn() {
+    let part = Files.read(file, size)
+    if part.is_empty() { None } else { Some(part) }
+  })
+}
+
 /// The whole content of a file.
 /// also: read, read_file
 pub fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError] {
-  opened(path, Read, fn(file) {
-    let mut all: Array[u8] = []
-    let mut part = Files.read(file, 1048576)
-    while part.len() > 0 {
-      all = all.concat(part)
-      part = Files.read(file, 1048576)
-    }
-    all
-  })
+  let mut all: Array[u8] = []
+  for part in parts(path, size: 1048576) { all = all.concat(part) }
+  all
 }
 
 /// The whole content of a file. Fails with `NotText` if it is not UTF-8.
 /// also: read, read_file, read_to_string, slurp
 pub fn read_text(path: String) -> String does Files, Fail[FileError] {
-  let parts = opened(path, Read, fn(file) { read_text_parts(file, path) })
-  String.join("", parts.reverse().to_array())
-}
+  let mut texts: Array[String] = []
+  let mut rest: Array[u8] = []
+  let error = FileError { path, tried: "read", problem: NotText }
 
-/// The parts of a text file, read a part at a time so that no large array of bytes is kept.
-fn read_text_parts(file: local File, path: String) -> List[String] does Files, Fail[FileError] {
-  let mut texts: List[String] = []
-  let mut carry: Array[u8] = []
-  let mut finished = false
-
-  while !finished {
-    let part = match try Files.read(file, 65536) {
-      Ok(part) => part
-      Err(error) => Fail.raise(error)
-    }
-
-    if part.is_empty() {
-      if carry.len() > 0 {
-        Fail.raise(FileError { path, problem: NotText })
-      }
-      finished = true
-    } else {
-      let all = if carry.is_empty() { part } else { carry.concat(part) }
-      match String.from_bytes(all) {
-        Some(text) => {
-          texts = [text, ..texts]
-          carry = []
-        }
-
-        None => match incomplete_tail(all) {
-          Some(count) => {
-            let cut = all.len() - count
-            if cut > 0 {
-              match String.from_bytes(all.slice(0, cut)) {
-                Some(text) => texts = [text, ..texts]
-                None => Fail.raise(FileError { path, problem: NotText })
-              }
-            }
-            carry = all.slice(cut, all.len())
-          }
-
-          None => Fail.raise(FileError { path, problem: NotText })
-        }
-      }
-    }
+  // A part at a time, so that no large array of bytes is kept.
+  for part in parts(path) {
+    let (text, left) = String.from_part(rest.concat(part)).or_fail(error)
+    texts = texts.push(text)
+    rest = left
   }
 
-  texts
-}
-
-/// How many bytes at the end of `bytes` are an incomplete UTF-8 sequence, if that is why it is not
-/// text.
-fn incomplete_tail(bytes: local Array[u8]) -> Option[usize] {
-  if bytes.len() == 0 { return None }
-  if bytes[bytes.len() - 1] < 128 { return None }
-
-  let mut count: usize = 0
-  let mut start = bytes.len()
-
-  while start > 0 {
-    let byte = bytes[start - 1]
-    if byte >= 128 && byte <= 191 {
-      count += 1
-      start -= 1
-    } else {
-      break
-    }
-  }
-
-  if count > 3 || start == 0 { return None }
-
-  let lead = bytes[start - 1]
-  let expected = if lead >= 194 && lead <= 223 {
-    2
-  } else if lead >= 224 && lead <= 239 {
-    3
-  } else if lead >= 240 && lead <= 244 {
-    4
-  } else {
-    0
-  }
-
-  let available = count + 1
-  if expected > 0 && available < expected {
-    Some(available)
-  } else {
-    None
-  }
+  if !rest.is_empty() { Fail.raise(error) }
+  String.join("", texts)
 }
 
 /// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
@@ -311,6 +329,18 @@ pub fn exists(path: String) -> Bool does Files, Fail[FileError] {
     Err({ problem: NotFound, .. }) => false
     Err(error) => Fail.raise(error)
   }
+}
+
+/// Whether two paths lead to the same file or folder.
+/// also: samefile, same_file
+pub fn is_same(path: String, other: String) -> Bool does Files, Fail[FileError] {
+  Files.info(path).id == Files.info(other).id
+}
+
+/// The names in a folder, without the path, in the order of `Ord` for `String`.
+/// also: read_dir, readdir, list_files, listdir
+pub fn list(folder: String) -> Array[String] does Files, Fail[FileError] {
+  Files.entries(folder).map(fn(entry) paths.name(entry.path))
 }
 
 /// Writes text to a file as UTF-8.
@@ -342,7 +372,8 @@ pub fn save_bytes(
 
 /// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
 /// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
-/// the new one. The new file has the permissions of the old one. With `private: true`, only the user
+/// the new one. So small pieces are written together, and many of them take no longer than a few
+/// large ones. The new file has the permissions of the old one. With `private: true`, only the user
 /// can read and write it, as a file with a key or a token needs it.
 pub fn save[T, E](
   path: String,
@@ -371,353 +402,521 @@ pub fn append_text(
   opened(path, mode_for(Append, private:), fn(file) Files.write(file, text.to_bytes()))
 }
 
-/// Copies the content of the file at `from` to `to`, and replaces a file there, whose permissions
-/// stay. A new file is private if not everybody can read the one at `from`. As with `save`, a crash
-/// or a failure leaves the whole old file or the whole new one, and copying a file to itself changes
-/// nothing.
-pub fn copy(from: String, to: String) -> Unit does Files, FileSystem, Fail[FileError] {
-  with source = opened(from, Read)
-  // After opening, so that a file that becomes private meanwhile is never copied as an open one.
-  let is_for_all = FileSystem.permissions(from) % 8 >= 4
-  with file = save(to, private: !is_for_all && !exists(to))
-  let mut part = Files.read(source, 1048576)
-  while !part.is_empty() {
-    Files.write(file, part)
-    part = Files.read(source, 1048576)
-  }
+/// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file
+/// has the permissions of the one at `from`. As with `save`, a crash or a failure leaves the whole
+/// old file or the whole new one. With `keep_dates: true`, the copy is as old as the file.
+/// also: cp, copy2
+pub fn copy(
+  from: String,
+  to: String,
+  keep_dates: Bool = false,
+) -> Unit does Files, Fail[FileError] {
+  Files.copy_file(from, to, keep_dates)
+}
+
+/// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
+/// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
+/// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
+/// also: copytree, cp_r, copy_dir
+pub fn copy_folder(
+  from: String,
+  to: String,
+  links: Links = Kept,
+  leave_out: Array[String] = [],
+) -> Unit does Files, Fail[FileError] {
+  Files.copy_tree(from, to, links, leave_out)
 }
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
-/// Links are in it and are not followed, so a circle of links is no problem. Fails if one of the
-/// folders cannot be read: `each` goes on then.
-/// also: walk_dir, list_recursive, glob
-pub fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError] {
-  let mut found: Array[Entry] = []
-  let mut left = FileSystem.entries(path).to_list()
+/// Links are in it and are not followed, so the walk always ends and stays in the folder. Names that
+/// fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all that is in them.
+/// With `depth: Some(1)`, it is only what is directly in the folder. Fails when it comes to a folder
+/// that cannot be read: `try_walk` goes on.
+/// also: walk_dir, list_recursive, rglob
+pub fn walk(
+  folder: String,
+  leave_out: Array[String] = [],
+  depth: Option[usize] = None,
+) -> Stream[Entry] does Files, Fail[FileError] {
+  let walk = Files.start_walk(folder, leave_out, depth)
+  Stream(fn() Files.next_entry(walk).map(fn(found) found.or_fail()))
+}
 
-  while let [entry, ..others] = left {
-    found = found.push(entry)
-    left = if entry.kind == Folder {
-      FileSystem.entries(entry.path).reverse().fold(others, fn(all, inside) [inside, ..all])
-    } else {
-      others
+/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
+/// error, and then what is behind it.
+/// also: each, onerror
+pub fn try_walk(
+  folder: String,
+  leave_out: Array[String] = [],
+  depth: Option[usize] = None,
+) -> Stream[Result[Entry, FileError]] does Files, Fail[FileError] {
+  let walk = Files.start_walk(folder, leave_out, depth)
+  Stream(fn() Files.next_entry(walk))
+}
+
+/// The paths of the files that fit a pattern of `path.matches`, in their order:
+/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that is
+/// in them. A link counts if it leads to a file, and no folder is in the result.
+/// also: glob, search
+pub fn find(
+  pattern: String,
+  leave_out: Array[String] = [],
+) -> Array[String] does Files, Fail[FileError] {
+  let { folder, depth, leave_out: hidden } = search(pattern)
+  if !exists(folder) || Files.info(folder).kind != Folder { return [] }
+
+  let mut found: Array[String] = []
+  for entry in walk(folder, leave_out: leave_out.concat(hidden), depth:) {
+    let path = entry.path.strip_prefix("./").unwrap_or(entry.path)
+    if paths.matches(path, pattern) && is_file(entry) {
+      found = found.push(path)
     }
   }
-
   found
 }
 
-/// Calls `visit` with everything below a folder, in the order of `walk`, each one as soon as it is
-/// found. If a folder cannot be read, `visit` gets the error after the entry of the folder, and the
-/// rest follows. What has a name in `leave_out`, such as `.git`, is left out with all that is in it.
-pub fn each[E](
-  folder: String,
-  leave_out: Option[Array[String]] = None,
-  visit: fn(Result[Entry, FileError]) -> Unit does (FileSystem, E),
-) -> Unit does FileSystem, E {
-  let left_out = leave_out.unwrap_or([])
-  let mut left: List[Result[Entry, FileError]] = found_in(folder, left_out)
-  while let [found, ..others] = left {
-    visit(found)
-    left = match found {
-      Ok({ path, kind: Folder }) =>
-        found_in(path, left_out).reverse().fold(others, fn(all, inside) [inside, ..all])
-      Ok(_) | Err(_) => others
-    }
+fn is_file(entry: Entry) -> Bool does Files {
+  match entry.kind {
+    PlainFile => true
+    Link => (try Files.info(entry.path)).map(fn(info) info.kind) == Ok(PlainFile)
+    Folder | Pipe | Socket | Device => false
   }
 }
 
-/// What is directly in a folder, or why it cannot be read.
-fn found_in(
-  folder: String,
-  left_out: Array[String],
-) -> List[Result[Entry, FileError]] does FileSystem {
-  match try FileSystem.entries(folder) {
-    Ok(entries) => {
-      let wanted = entries.filter(fn(entry) !left_out.contains(path.name(entry.path)))
-      wanted.map(fn(entry) Ok(entry)).to_list()
+/// The bytes in all files below a folder. A file with several paths counts once.
+/// also: du, dir_size
+pub fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
+  let mut size: u64 = 0
+  let mut seen: Map[FileId, Unit] = Map.new()
+
+  for entry in walk(folder) {
+    if entry.kind == PlainFile {
+      let info = Files.link_info(entry.path)
+      if info.links == 1 || !seen.contains(info.id) { size += info.size }
+      if info.links > 1 { seen = seen.insert(info.id, ()) }
     }
-    Err(error) => [Err(error)]
   }
+
+  size
+}
+
+/// What changes in a folder and everything below it, or in a file. Each value has the changes that
+/// came soon after each other, so a program that saves a file is one value:
+/// `for changes in Files.watch("src", leave_out: ["*.tmp"]) { build() }`
+///
+/// It begins with this call, and ends when the folder is removed. A task that waits for the next
+/// changes can be cancelled. Links are not followed, and what the program changes itself counts too.
+/// also: notify, on_change
+pub fn watch(
+  path: String,
+  leave_out: Array[String] = [],
+) -> Stream[Array[Change]] does Files, Fail[FileError] {
+  let watch = Files.start_watch(path, leave_out)
+  Stream(fn() Files.next_changes(watch))
+}
+
+/// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.
+/// also: abspath
+pub fn absolute(path: String) -> String does Files, Fail[FileError] {
+  let names = paths.parts(paths.join(Files.folder(Current), path)).skip(1)
+  "/${names.join("/")}"
+}
+
+/// `path` in `folder`, for a path that comes from outside, such as a name in a request or an archive.
+/// Fails with `Outside` if it leads out of the folder, with `..`, from the root, or through a link.
+/// Whoever can make links in the folder can still do so after this.
+/// also: safe_join, secure_join
+pub fn inside(folder: String, path: String) -> String does Files, Fail[FileError] {
+  let error = FileError { path, tried: "use", problem: Outside }
+  let place = paths.inside(folder, path).or_fail(error)
+  let root = Files.real_path(folder)
+  let mut near = place
+
+  // What does not exist yet will be where the nearest folder above it is.
+  while true {
+    match try Files.real_path(near) {
+      Ok(real) => return if paths.is_inside(real, root) { place } else { Fail.raise(error) }
+
+      Err({ problem: NotFound, .. }) => {
+        if (try Files.link_info(near)).is_ok() { Fail.raise(error) }
+        near = paths.parent(near).or_fail(error)
+      }
+
+      Err(other) => Fail.raise(other)
+    }
+  }
+
+  place
+}
+
+/// Runs `body` while no other program that asks can have the lock of the file at `path`, and first
+/// waits for it. The file is created if needed, and stays. The lock ends however `body` or the
+/// program ends.
+/// also: filelock, mutex
+pub fn locked[T, E](
+  path: String,
+  body: fn() -> T does (Files, E),
+) -> T does Files, Fail[FileError], E {
+  with file = opened(path, ReadWrite)
+  Files.lock(file, Alone)
+  body()
+}
+
+/// `locked` that never waits: `None` if somebody else has the lock.
+pub fn try_locked[T, E](
+  path: String,
+  body: fn() -> T does (Files, E),
+) -> Option[T] does Files, Fail[FileError], E {
+  with file = opened(path, ReadWrite)
+  if Files.try_lock(file, Alone) { Some(body()) } else { None }
 }
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
 /// folder with everything in it however `body` ends.
 /// also: temp_dir, tempdir, mkdtemp
 pub fn with_temporary_folder[T, E](
-  body: fn(String) -> T does (Files, FileSystem, E),
-) -> T does Files, FileSystem, Fail[FileError], E {
-  let folder = FileSystem.create_temporary_folder()
-  defer { let _ = try FileSystem.remove_all(folder) }
+  body: fn(String) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E {
+  let folder = Files.create_temporary_folder()
+  defer { let _ = try Files.remove_all(folder) }
   body(folder)
 }
 
 /// Runs `body` with the path of a new empty file that only the user can open, and removes the file
 /// however `body` ends.
+/// also: tempfile, mkstemp
 pub fn with_temporary_file[T, E](
-  body: fn(String) -> T does (Files, FileSystem, E),
-) -> T does Files, FileSystem, Fail[FileError], E {
+  body: fn(String) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E {
   with folder = with_temporary_folder
-  let path = path.join(folder, "file")
+  let path = paths.join(folder, "file")
   Files.close(Files.open(path, Private(CreateNew)))
   body(path)
 }
 
-/// A file in memory that is open. `content` is the number of its content on the disk.
-type Opened = {
-  path: String,
-  /// Without `Private`, which is in `access`.
-  mode: Mode,
-  access: Access,
-  content: usize,
-  position: usize,
-  is_kept: Bool,
-}
-
-/// The disk of `in_memory`, and its open files by their numbers.
-type Memory = { disk: Disk, open: Map[i32, Opened], count: i32 }
-
 /// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
 /// text of each one, and their folders are there too. They behave as files on a disk do, except that
-/// there are no links and that permissions forbid nothing. Each change of a file is one second later
+/// permissions forbid nothing, and that nothing waits: a watch ends when nothing changed since the
+/// last look, and `lock` fails if another open file has the lock. Each change is one second later
 /// than the one before.
 pub fn in_memory[T, E](
   contents: Array[(String, String)],
-  body: fn() -> T does (Files, FileSystem, E),
+  body: fn() -> T does (Files, E),
 ) -> T does E {
-  let mut memory = Memory { disk: disk.with_files(contents), open: Map.new(), count: 0 }
-  let done = fn(result: Result[Memory, FileError]) result.map(fn(next) { memory = next })
+  let mut state = memory.with_files(contents)
+  let done = fn(result: Result[memory.Memory, FileError]) result.map(fn(next) { state = next })
+
+  let on_disk = fn(change: fn(disk.Disk) -> disk.Disk does Fail[FileError]) {
+    done(try state.on_disk(change))
+  }
 
   handle body() {
     Files.open(path, mode) => {
-      let opened = done(try open_in(memory, path, mode))
-      resume(opened.map(fn(_) file(memory.count)))
+      let opened = done(try state.open(path, mode))
+      resume(opened.map(fn(_) file(state.last())))
     }
 
-    Files.read(file, count) => {
-      let bytes = try left_of(memory, file)
-      let bytes = bytes.map(fn(left) left.take(count))
-      memory = moved_by(memory, file, bytes.unwrap_or([]).len())
-      resume(bytes)
-    }
+    Files.read(file, count) => resume(
+      (try state.read(file.number, count)).map(fn(found) {
+        state = found.0
+        found.1
+      }),
+    )
 
     Files.read_line(file) => {
-      let line = (try left_of(memory, file)).map(first_line)
-      memory = moved_by(memory, file, line.map(fn(line) line.1).unwrap_or(0))
-      let path = opened_file(memory, file).path
-      resume(line.and_then(fn(line) text_of_line(line.0, path)))
+      let (next, line) = state.read_line(file.number)
+      state = next
+      resume(line)
     }
 
-    Files.write(file, bytes) => resume(done(try write_in(memory, file, bytes)))
+    Files.read_at(file, position, count) => resume(try state.read_at(file.number, position, count))
+    Files.write(file, bytes) => resume(done(try state.write(file.number, bytes)))
 
-    Files.seek(file, position) => {
-      let opened = { opened_file(memory, file) with position: position.try_to_usize().unwrap_or(0) }
-      memory = with_file(memory, file, opened)
-      resume(Ok(()))
+    Files.write_at(file, position, bytes) => {
+      resume(done(try state.write_at(file.number, position, bytes)))
     }
 
-    Files.keep(file) => resume(done(try keep_in(memory, file)))
+    Files.seek(file, position) => resume(done(Ok(state.seek(file.number, position))))
+    Files.position(file) => resume(Ok(state.position(file.number)))
+    Files.set_size(file, size) => resume(done(try state.set_size(file.number, size)))
+    Files.sync(file) => resume(Ok(state.sync(file.number)))
+    Files.lock(file, sharing) => resume(done(try state.lock(file.number, sharing)))
+
+    Files.try_lock(file, sharing) => {
+      let (next, is_taken) = state.try_lock(file.number, sharing)
+      state = next
+      resume(Ok(is_taken))
+    }
+
+    Files.unlock(file) => resume(done(Ok(state.unlock(file.number))))
+    Files.file_info(file) => resume(Ok(state.file_info(file.number)))
+    Files.keep(file) => resume(done(try state.keep(file.number)))
 
     Files.close(file) => {
-      let _ = opened_file(memory, file)
-      memory = { memory with open: memory.open.remove(file.number()) }
+      state = state.close(file.number)
       resume(())
     }
 
-    Files.info(path) => resume((try memory.disk.about(path)).map(info_of).map_err(refusal))
-    Files.list(path) => resume((try memory.disk.names(path)).map_err(refusal))
+    Files.info(path) => resume(try state.disk_of().info(path, Through))
+    Files.link_info(path) => resume(try state.disk_of().info(path, Itself))
+    Files.entries(path) => resume(try state.disk_of().entries("list", path))
+    Files.create_folder(path) => resume(on_disk(fn(disk) disk.create_folder(path)))
+    Files.create_link(path, to) => resume(on_disk(fn(disk) disk.create_link(path, to)))
+    Files.create_hard_link(path, to) => resume(on_disk(fn(disk) disk.create_hard_link(path, to)))
+    Files.read_link(path) => resume(try state.disk_of().read_link(path))
+    Files.real_path(path) => resume(try state.disk_of().real_path(path))
+    Files.move(from, to) => resume(on_disk(fn(disk) disk.move(from, to)))
+    Files.copy_file(from, to, keep_dates) => resume(done(try state.copy_file(from, to, keep_dates)))
 
-    Files.create_folder(path) => {
-      resume(done(try changed(memory, fn(disk) disk.create_folder(path))))
+    Files.copy_tree(from, to, links, leave_out) => {
+      resume(on_disk(fn(disk) trees.copy(disk, from, to, links, leave_out)))
     }
 
-    Files.move(from, to) => resume(done(try changed(memory, fn(disk) disk.move(from, to))))
-    Files.remove(path) => resume(done(try changed(memory, fn(disk) disk.remove(path))))
-    FileSystem.entries(path) => resume((try entries_in(memory.disk, path)).map_err(refusal))
-    FileSystem.permissions(path) => resume((try memory.disk.permissions(path)).map_err(refusal))
+    Files.remove(path) => resume(on_disk(fn(disk) disk.remove(path)))
+    Files.remove_all(path) => resume(on_disk(fn(disk) disk.remove_all(path)))
 
-    FileSystem.set_permissions(path, permissions) => {
-      resume(done(try changed(memory, fn(disk) disk.set_permissions(path, permissions))))
+    Files.set_permissions(path, permissions) => {
+      resume(on_disk(fn(disk) disk.set_permissions(path, permissions)))
     }
 
-    FileSystem.create_temporary_folder() => {
-      let path = "/tmp/asterion-${memory.count + 1}"
-      memory = { memory with count: memory.count + 1 }
-      let made = done(
-        try changed(memory, fn(disk) {
-          disk.create_folder(path).set_permissions(path, 0o700)
-        }),
+    Files.set_owner(path, user, group) => {
+      resume(on_disk(fn(disk) disk.set_owner(path, user, group)))
+    }
+
+    Files.set_dates(path, changed, read) => {
+      resume(on_disk(fn(disk) disk.set_dates(path, changed, read)))
+    }
+
+    Files.create_temporary_folder() => resume(
+      (try state.create_temporary_folder()).map(fn(made) {
+        state = made.0
+        made.1
+      }),
+    )
+
+    Files.folder(which) => resume(Ok(memory.folder(which)))
+    Files.space(path) => resume(try state.space(path))
+
+    Files.start_walk(folder, leave_out, depth) => {
+      let begun = done(try state.start_walk(folder, leave_out, depth))
+      let number = state.last()
+      resume(begun.map(fn(_) Walk { number, held: Held { number } }))
+    }
+
+    Files.next_entry(walk) => {
+      let (next, found) = state.next_entry(walk.number)
+      state = next
+      resume(found)
+    }
+
+    Files.start_watch(path, leave_out) => {
+      let begun = done(try state.start_watch(path, leave_out))
+      let number = state.last()
+      resume(begun.map(fn(_) Watch { number, held: Held { number } }))
+    }
+
+    Files.next_changes(watch) => {
+      let (next, changes) = state.next_changes(watch.number)
+      state = next
+      resume(Ok(changes))
+    }
+  }
+}
+
+/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes the
+/// operation fail with this problem. `check` can also note the use, or wait. Everything that it lets
+/// through reaches the files outside, on the disk or `in_memory`. What is done with an open file
+/// counts as a use of the path that it was opened with.
+/// also: spy, mock, intercept
+pub fn checked[T, E](
+  check: fn(Use) -> Result[Unit, FileProblem] does E,
+  body: fn() -> T does (Files, E),
+) -> T does Files, E {
+  let mut opened: Map[i32, String] = Map.new()
+  let mut errors: Map[i32, FileError] = Map.new()
+  let mut closed: Map[i32, String] = Map.new()
+
+  let ask = fn(tried: String, path: String, use: Use) {
+    check(use).map_err(fn(problem) FileError { path, tried, problem })?
+    path
+  }
+
+  let reads = fn(tried: String, path: String) ask(tried, path, Reads(path))
+  let changes = fn(tried: String, path: String) ask(tried, path, Changes(path))
+
+  // A file that was opened outside is not known here.
+  let read_of = fn(tried: String, file: local File) {
+    if let Some(path) = opened.get(file.number) {
+      let _ = reads(tried, path)
+    }
+  }
+
+  let change_of = fn(tried: String, file: local File) {
+    if let Some(path) = opened.get(file.number) {
+      let _ = changes(tried, path)
+    }
+  }
+
+  handle body() {
+    Files.open(path, mode) => {
+      let is_read = mode == Read || mode == Private(Read)
+      let used = if is_read {
+        try reads("open", path)
+      } else {
+        try changes("open", path)
+      }
+      let file = used.and_then(fn(path) try Files.open(path, mode))
+      if let Ok(file) = file { opened = opened.insert(file.number, path) }
+      resume(file)
+    }
+
+    Files.read(file, count) => resume(
+      try {
+        read_of("read", file)
+        Files.read(file, count)
+      },
+    )
+
+    Files.read_line(file) => resume(
+      try {
+        read_of("read", file)
+        Files.read_line(file)
+      },
+    )
+
+    Files.read_at(file, position, count) => resume(
+      try {
+        read_of("read", file)
+        Files.read_at(file, position, count)
+      },
+    )
+
+    Files.write(file, bytes) => resume(
+      try {
+        change_of("write", file)
+        Files.write(file, bytes)
+      },
+    )
+
+    Files.write_at(file, position, bytes) => resume(
+      try {
+        change_of("write", file)
+        Files.write_at(file, position, bytes)
+      },
+    )
+
+    Files.set_size(file, size) => resume(
+      try {
+        change_of("set the size of", file)
+        Files.set_size(file, size)
+      },
+    )
+
+    Files.keep(file) => resume(
+      try {
+        change_of("keep", file)
+        Files.keep(file)
+      },
+    )
+
+    Files.seek(file, position) => resume(try Files.seek(file, position))
+    Files.position(file) => resume(try Files.position(file))
+    Files.sync(file) => resume(try Files.sync(file))
+    Files.lock(file, sharing) => resume(try Files.lock(file, sharing))
+    Files.try_lock(file, sharing) => resume(try Files.try_lock(file, sharing))
+    Files.unlock(file) => resume(try Files.unlock(file))
+    Files.file_info(file) => resume(try Files.file_info(file))
+    Files.close(file) => resume(Files.close(file))
+    Files.info(path) => resume(try Files.info(reads("look at", path)))
+    Files.link_info(path) => resume(try Files.link_info(reads("look at", path)))
+    Files.entries(path) => resume(try Files.entries(reads("list", path)))
+    Files.read_link(path) => resume(try Files.read_link(reads("read the link", path)))
+    Files.real_path(path) => resume(try Files.real_path(reads("find", path)))
+    Files.space(path) => resume(try Files.space(reads("look at the disk of", path)))
+    Files.create_folder(path) => resume(try Files.create_folder(changes("create the folder", path)))
+    Files.create_link(path, to) =>
+      resume(try Files.create_link(changes("create the link", path), to))
+    Files.remove(path) => resume(try Files.remove(changes("remove", path)))
+    Files.remove_all(path) => resume(try Files.remove_all(changes("remove", path)))
+    Files.set_permissions(path, permissions) =>
+      resume(try Files.set_permissions(changes("change the permissions of", path), permissions))
+    Files.set_owner(path, user, group) =>
+      resume(try Files.set_owner(changes("change the owner of", path), user, group))
+    Files.set_dates(path, changed, read) =>
+      resume(try Files.set_dates(changes("change the dates of", path), changed, read))
+
+    Files.create_hard_link(path, to) => {
+      resume(
+        try Files.create_hard_link(changes("create the link", path), reads("create a link to", to)),
       )
-      resume(made.map(fn(_) path))
     }
 
-    FileSystem.remove_all(path) => {
-      memory = { memory with disk: memory.disk.remove_all(path) }
-      resume(Ok(()))
+    Files.move(from, to) => {
+      resume(try Files.move(changes("move", from), changes("move `${from}` to", to)))
     }
-  }
-}
 
-/// The failure of an operation for what the disk refused.
-fn refusal(refused: Refused) -> FileError {
-  let problem: FileProblem = match refused.reason {
-    Missing => NotFound
-    IsFolder => IsFolder
-    IsThere => Exists
-    Because(text) => Other(text)
-  }
-  FileError { path: refused.path, problem }
-}
-
-/// The memory after a change of its disk.
-fn changed(
-  memory: Memory,
-  change: fn(Disk) -> Disk does Fail[Refused],
-) -> Memory does Fail[FileError] {
-  let disk = (try change(memory.disk)).map_err(refusal)?
-  { memory with disk }
-}
-
-/// The mode without `Private`, and who may use the file.
-fn parts_of(mode: Mode) -> (Mode, Access) {
-  match mode {
-    Private(inner) => (parts_of(inner).0, Private)
-    Read | Write | Append | CreateNew | Replace => (mode, Usual)
-  }
-}
-
-fn open_in(memory: Memory, path: String, mode: Mode) -> Memory does Fail[FileError] {
-  let (mode, access) = parts_of(mode)
-  let old = try memory.disk.content(path)
-
-  let opened = try match (mode, old) {
-    (Read, _) => (memory.disk, old?)
-    (CreateNew, Ok(_)) | (CreateNew, Err({ reason: IsFolder, .. })) =>
-      Fail.raise(Refused { path, reason: IsThere })
-    (Write, Ok(content)) => (memory.disk.empty(content).put(path, content, access), content)
-    (Append, Ok(content)) => (memory.disk.put(path, content, access), content)
-
-    _ => {
-      memory.disk.takes_file(path)
-      let (disk, content) = memory.disk.with_content()
-      (
-        if mode == Replace { disk } else { disk.put(path, content, access) },
-        content,
-      )
+    Files.copy_file(from, to, keep_dates) => {
+      let target = "copy `${from}` to"
+      resume(try Files.copy_file(reads("copy", from), changes(target, to), keep_dates))
     }
-  }
 
-  let (disk, content) = opened.map_err(refusal)?
-  let count = memory.count + 1
-  let opened = Opened { path, mode, access, content, position: 0, is_kept: false }
-  Memory { disk, open: memory.open.insert(count, opened), count }
-}
-
-/// The open file with the number of `file`.
-fn opened_file(memory: local Memory, file: local File) -> Opened {
-  match memory.open.get(file.number()) {
-    Some(opened) => opened
-    None => panic("the file was closed")
-  }
-}
-
-fn with_file(memory: Memory, file: local File, opened: Opened) -> Memory {
-  { memory with open: memory.open.insert(file.number(), opened) }
-}
-
-/// The memory after `count` bytes of a file were read or written.
-fn moved_by(memory: Memory, file: local File, count: usize) -> Memory {
-  let opened = opened_file(memory, file)
-  with_file(memory, file, { opened with position: opened.position + count })
-}
-
-/// What of a file was not read yet.
-fn left_of(memory: local Memory, file: local File) -> Array[u8] does Fail[FileError] {
-  let opened = opened_file(memory, file)
-  if opened.mode != Read {
-    Fail.raise(FileError { path: opened.path, problem: WrongMode })
-  }
-  memory.disk.bytes(opened.content).skip(opened.position)
-}
-
-/// The first line of some bytes without its line end, and how many bytes it has with it. `None` if
-/// there are none.
-fn first_line(bytes: Array[u8]) -> (Option[Array[u8]], usize) {
-  if bytes.is_empty() { return (None, 0) }
-  match bytes.position(fn(byte) byte == 10) {
-    Some(end) => {
-      let line = bytes.take(end)
-      (
-        Some(if line.last() == Some(13) { line.take(end - 1) } else { line }),
-        end + 1,
-      )
+    Files.copy_tree(from, to, links, leave_out) => {
+      let target = "copy `${from}` to"
+      resume(try Files.copy_tree(reads("copy", from), changes(target, to), links, leave_out))
     }
-    None => (Some(bytes), bytes.len())
+
+    Files.create_temporary_folder() => resume(
+      try {
+        let _ = changes("create a folder in", Files.folder(Temporary))
+        Files.create_temporary_folder()
+      },
+    )
+
+    Files.folder(which) => resume(try Files.folder(which))
+
+    Files.start_walk(folder, leave_out, depth) => {
+      resume(try Files.start_walk(reads("list", folder), leave_out, depth))
+    }
+
+    // A folder that `check` refuses is as one that the system closes: its entry, and then the error.
+    Files.next_entry(walk) => match errors.get(walk.number) {
+      Some(error) => {
+        errors = errors.remove(walk.number)
+        resume(Some(Err(error)))
+      }
+
+      None => {
+        let found = next_outside(walk, closed.get(walk.number))
+        if let Some(Ok(Entry { path, kind: Folder })) = found {
+          if let Err(error) = try reads("list", path) {
+            errors = errors.insert(walk.number, error)
+            closed = closed.insert(walk.number, path)
+          }
+        }
+        resume(found)
+      }
+    }
+
+    Files.start_watch(path, leave_out) => {
+      resume(try Files.start_watch(reads("watch", path), leave_out))
+    }
+
+    Files.next_changes(watch) => resume(try Files.next_changes(watch))
   }
 }
 
-fn text_of_line(line: Option[Array[u8]], path: String) -> Result[Option[String], FileError] {
-  match line.map(fn(bytes) String.from_bytes(bytes)) {
-    None => Ok(None)
-    Some(Some(text)) => Ok(Some(text))
-    Some(None) => Err(FileError { path, problem: NotText })
+/// The next entry of a walk that is not in the folder `closed`.
+fn next_outside(
+  walk: local Walk,
+  closed: Option[String],
+) -> Option[Result[Entry, FileError]] does Files {
+  let is_closed = fn(found: Option[Result[Entry, FileError]]) match (found, closed) {
+    (Some(Ok(entry)), Some(folder)) => paths.is_inside(entry.path, folder)
+    _ => false
   }
-}
-
-fn write_in(memory: Memory, file: local File, bytes: Array[u8]) -> Memory does Fail[FileError] {
-  let { path, mode, content, position, is_kept, .. } = opened_file(memory, file)
-  if mode == Read || is_kept {
-    Fail.raise(FileError { path, problem: WrongMode })
-  }
-
-  let place = if mode == Append {
-    memory.disk.bytes(content).len()
-  } else {
-    position
-  }
-
-  let disk = memory.disk.write(content, place, bytes)
-  moved_by({ memory with disk }, file, bytes.len())
-}
-
-fn keep_in(memory: Memory, file: local File) -> Memory does Fail[FileError] {
-  let opened = opened_file(memory, file)
-  let path = opened.path
-  if opened.mode != Replace || opened.is_kept {
-    Fail.raise(FileError { path, problem: WrongMode })
-  }
-  let memory = changed(memory, fn(disk) {
-    disk.takes_file(path)
-    disk.put(path, opened.content, opened.access)
-  })
-  with_file(memory, file, { opened with is_kept: true })
-}
-
-fn info_of(about: disk.About) -> Info {
-  let { size, changed, is_folder } = about
-  let changed = Time.from_unix_millis(changed * 1000)
-  Info {
-    size: size.to_u64(),
-    changed,
-    is_folder,
-    is_file: !is_folder,
-    is_link: false,
-  }
-}
-
-fn entries_in(disk: local Disk, folder: String) -> Array[Entry] does Fail[Refused] {
-  let names = disk.names(folder)
-  let paths = names.map(fn(name) path.join(folder, name))
-  paths.map(fn(path) Entry {
-    path,
-    kind: if disk.about(path).is_folder { Folder } else { PlainFile },
-  })
-}
-
-fn is_at_or_below(used: String, closed: String) -> Bool {
-  let used = path.normalize(used)
-  let closed = path.normalize(closed)
-  used == closed || used.starts_with("${closed}/")
+  let mut found = Files.next_entry(walk)
+  while is_closed(found) { found = Files.next_entry(walk) }
+  found
 }
 
 /// Runs `body` with files of which one cannot be used, so that a test sees what happens then: what
@@ -726,285 +925,22 @@ fn is_at_or_below(used: String, closed: String) -> Bool {
 pub fn failing[T, E](
   path: String,
   problem: FileProblem,
-  body: fn() -> T does (Files, FileSystem, E),
-) -> T does Files, FileSystem, E {
-  let check = fn(used: String) {
-    if is_at_or_below(used, path) {
-      Fail.raise(FileError { path: used, problem })
-    }
-    used
+  body: fn() -> T does (Files, E),
+) -> T does Files, E {
+  let check = fn(use: Use) match use {
+    Reads(used) | Changes(used) => if paths.is_inside(used, path) { Err(problem) } else { Ok(()) }
   }
-
-  handle body() {
-    Files.open(path, mode) => resume(try Files.open(check(path), mode))
-    Files.read(file, count) => resume(try Files.read(file, count))
-    Files.read_line(file) => resume(try Files.read_line(file))
-    Files.write(file, bytes) => resume(try Files.write(file, bytes))
-    Files.seek(file, position) => resume(try Files.seek(file, position))
-    Files.keep(file) => resume(try Files.keep(file))
-    Files.close(file) => resume(Files.close(file))
-    Files.info(path) => resume(try Files.info(check(path)))
-    Files.list(path) => resume(try Files.list(check(path)))
-    Files.create_folder(path) => resume(try Files.create_folder(check(path)))
-    Files.move(from, to) => resume(try Files.move(check(from), check(to)))
-    Files.remove(path) => resume(try Files.remove(check(path)))
-    FileSystem.entries(path) => resume(try FileSystem.entries(check(path)))
-    FileSystem.permissions(path) => resume(try FileSystem.permissions(check(path)))
-
-    FileSystem.set_permissions(path, permissions) => {
-      resume(try FileSystem.set_permissions(check(path), permissions))
-    }
-
-    FileSystem.create_temporary_folder() => resume(try FileSystem.create_temporary_folder())
-    FileSystem.remove_all(path) => resume(try FileSystem.remove_all(check(path)))
-  }
+  checked(check, body)
 }
 
-/// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
-/// `index.html`. Names with another extension get `application/octet-stream`.
-pub fn media_type(name: String) -> String {
-  let small = name.to_lower()
-  if small.ends_with(".html") || small.ends_with(".htm") {
-    "text/html; charset=utf-8"
-  } else if small.ends_with(".css") {
-    "text/css; charset=utf-8"
-  } else if small.ends_with(".js") || small.ends_with(".mjs") {
-    "text/javascript; charset=utf-8"
-  } else if small.ends_with(".json") || small.ends_with(".map") {
-    "application/json"
-  } else if small.ends_with(".txt") {
-    "text/plain; charset=utf-8"
-  } else if small.ends_with(".svg") {
-    "image/svg+xml"
-  } else if small.ends_with(".png") {
-    "image/png"
-  } else if small.ends_with(".jpg") || small.ends_with(".jpeg") {
-    "image/jpeg"
-  } else if small.ends_with(".gif") {
-    "image/gif"
-  } else if small.ends_with(".webp") {
-    "image/webp"
-  } else if small.ends_with(".ico") {
-    "image/x-icon"
-  } else if small.ends_with(".wasm") {
-    "application/wasm"
-  } else if small.ends_with(".xml") {
-    "application/xml"
-  } else if small.ends_with(".pdf") {
-    "application/pdf"
-  } else if small.ends_with(".woff") {
-    "font/woff"
-  } else if small.ends_with(".woff2") {
-    "font/woff2"
-  } else if small.ends_with(".ttf") {
-    "font/ttf"
-  } else if small.ends_with(".mp4") {
-    "video/mp4"
-  } else if small.ends_with(".webm") {
-    "video/webm"
-  } else if small.ends_with(".mp3") {
-    "audio/mpeg"
-  } else {
-    "application/octet-stream"
+/// Runs `body`, which can read all that the program can read and change nothing: every change fails
+/// with `NotAllowed`. For code of others, and for a program that should show at one place that it
+/// only reads.
+/// also: read_only, readonly
+pub fn only_reading[T, E](body: fn() -> T does (Files, E)) -> T does Files, E {
+  let check: fn(Use) -> Result[Unit, FileProblem] = fn(use) match use {
+    Reads(_) => Ok(())
+    Changes(_) => Err(NotAllowed)
   }
-}
-
-/// The parts of the path of `request` below the folder, each with its `%` codes read, or `None`
-/// if a part is empty, starts with a dot, or can leave the folder. `/` is `index.html`.
-fn page_parts(path: String) -> Option[Array[String]] {
-  if path == "/" { return Some(["index.html"]) }
-
-  let rest = match path.strip_prefix("/") {
-    Some(rest) => rest
-    None => return None
-  }
-  if rest.is_empty() { return Some(["index.html"]) }
-
-  let mut parts: Array[String] = []
-  for raw in rest.split("/") {
-    if raw.is_empty() { return None }
-    let part = http.decode_segment(raw)
-    if part.is_empty() || part.starts_with(".") || part.contains("/") || part.contains("\\") {
-      return None
-    }
-    parts = parts.push(part)
-  }
-
-  Some(parts)
-}
-
-/// The path inside a folder that `path` names, without its first `/`, with each segment's `%`
-/// codes read, or `None` if it is outside the folder, has an empty segment, or has one that starts
-/// with a dot. `/` is `index.html`.
-pub fn file_path(path: String) -> Option[String] {
-  match page_parts(path) {
-    Some(parts) => Some(parts.join("/"))
-    None => None
-  }
-}
-
-/// The path and info of the file under `folder` that `parts` name, or `None` if a part is a
-/// link, a part before the last is not a folder, or the last is not a file.
-fn page_file(folder: String, parts: Array[String]) -> Option[(String, Info)] does Files {
-  let mut path = folder
-  let mut found: Option[Info] = None
-  let mut index = 0
-
-  while index < parts.len() {
-    path = "${path}/${parts[index]}"
-
-    let info = match try Files.info(path) {
-      Ok(info) => info
-      Err(_) => return None
-    }
-    if info.is_link { return None }
-
-    if index + 1 == parts.len() {
-      if !info.is_file { return None }
-    } else if !info.is_folder {
-      return None
-    }
-
-    found = Some(info)
-    index += 1
-  }
-
-  found.map(fn(info) (path, info))
-}
-
-/// Whether `value` of the header `if-none-match` names `tag`, as `*` or as one item of its list.
-fn matches_tag(value: Option[String], tag: String) -> Bool {
-  match value {
-    None => false
-    Some(value) => {
-      if value.trim() == "*" { return true }
-      value.split(",").any(fn(part) {
-        let other = part.trim()
-        other == tag || other == "W/${tag}"
-      })
-    }
-  }
-}
-
-/// Copies `count` bytes of `file` to `out` in parts of 64 KiB, so a large file is never in memory. A
-/// file that got shorter meanwhile breaks the answer off, because its length was told.
-fn copy_file(
-  file: local File,
-  count: u64,
-  out: local Writer,
-) -> Unit does Files, HttpParts, Fail[HttpError] {
-  let failed = fn(path: String, reason: String) HttpError { url: path, problem: NoAnswer(reason) }
-  let mut left = count
-
-  while left > 0 {
-    let part = (try Files.read(file, left.min(65536).try_to_usize().unwrap_or(65536)))
-      .map_err(fn(error) failed(error.path, error.display()))?
-    if part.is_empty() {
-      Fail.raise(failed("", "the file got shorter while it was sent"))
-    }
-    http.write(out, part)
-    left -= part.len().to_u64()
-  }
-}
-
-/// What a request with the header `range` wants of a file.
-type Range =
-  | All
-  /// From the first of these bytes to the second one.
-  | From(u64, u64)
-  /// Bytes that the file does not have.
-  | Outside
-
-/// The part of a file of `size` bytes that `request` asks for. More than one part, and a range that
-/// cannot be read, are the whole file, and so is a range of another version than `tag`.
-fn range_of(request: Request, tag: String, size: u64) -> Range {
-  let is_this =
-    http.header(request, "if-range").map(fn(wanted) wanted.trim() == tag).unwrap_or(true)
-  let wanted = http.header(request, "range").and_then(fn(text) text.trim().strip_prefix("bytes="))
-  let Some(wanted) = wanted.filter(fn(_) is_this) else { return All }
-  let Some((first, last)) = wanted.split_once("-") else { return All }
-
-  match (try u64.parse(first.trim()), last.trim(), try u64.parse(last.trim())) {
-    // `-500` is the last 500 bytes.
-    (Err(_), _, Ok(count)) if first.trim().is_empty() => {
-      if count == 0 || size == 0 {
-        Outside
-      } else {
-        From(size - count.min(size), size - 1)
-      }
-    }
-
-    (Ok(first), "", _) => if first < size { From(first, size - 1) } else { Outside }
-
-    (Ok(first), _, Ok(last)) if first <= last => {
-      if first < size { From(first, last.min(size - 1)) } else { Outside }
-    }
-
-    _ => All
-  }
-}
-
-/// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
-/// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
-/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304. A
-/// request with the header `range`, as for a video or a download that goes on, gets that part.
-/// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
-/// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
-pub fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError] {
-  if request.method != Get && request.method != Head {
-    return http.response(405, "method not allowed").with_header("allow", "GET, HEAD")
-  }
-
-  let parts = match page_parts(http.path(request)) {
-    Some(parts) => parts
-    None => return http.response(404, "not found")
-  }
-
-  let (file_path, info) = match page_file(folder, parts) {
-    Some(found) => found
-    None => return http.response(404, "not found")
-  }
-
-  let tag = "\"${info.size}-${info.changed.unix_millis()}\""
-  let headers = [
-    Header { name: "content-type", value: media_type(parts[parts.len() - 1]) },
-    Header { name: "etag", value: tag },
-    Header { name: "cache-control", value: "no-cache" },
-    Header { name: "accept-ranges", value: "bytes" },
-  ]
-
-  if matches_tag(http.header(request, "if-none-match"), tag) {
-    return Response { status: 304, headers, body: [] }
-  }
-
-  let (status, first, count): (u16, u64, u64) = match range_of(request, tag, info.size) {
-    All => (200, 0, info.size)
-    From(first, last) => (206, first, last - first + 1)
-    Outside => return http.response(416, "the file does not have these bytes")
-      .with_header("content-range", "bytes */${info.size}")
-  }
-
-  let headers = headers.push(Header { name: "content-length", value: "${count}" })
-  let headers = if status == 206 {
-    let range = "bytes ${first}-${first + count - 1}/${info.size}"
-    headers.push(Header { name: "content-range", value: range })
-  } else {
-    headers
-  }
-
-  if request.method == Head {
-    return Response { status, headers, body: [] }
-  }
-
-  let opened = match try Files.open(file_path, Read) {
-    Ok(opened) => opened
-    Err(_) => return http.response(404, "not found")
-  }
-  defer Files.close(opened)
-
-  if first > 0 && (try Files.seek(opened, first)).is_err() {
-    return http.response(404, "not found")
-  }
-
-  http.response_stream(status, headers, fn(out) copy_file(opened, count, out))
+  checked(check, body)
 }

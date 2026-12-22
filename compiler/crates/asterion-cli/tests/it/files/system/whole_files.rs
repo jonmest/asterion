@@ -40,9 +40,9 @@ fn save() -> Unit does Console, Files, Fail[FileError] {
 const SAVED: &str = "\
 new
 [0, 255]
-`none/a.txt` does not exist
-`data/folder` is a folder
-`missing` does not exist
+cannot open `none/a.txt`: the folder for it does not exist
+cannot open `data/folder`: it is a folder
+cannot look at `missing`: it does not exist
 new
 [\"a.txt\", \"b\", \"folder\"] []
 ";

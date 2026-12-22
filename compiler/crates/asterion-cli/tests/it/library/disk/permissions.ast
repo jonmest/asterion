@@ -1,19 +1,19 @@
 /// Makes files in every way, on the disk and then in memory, and writes who may use them.
 
-import std/files with FileError, FileSystem, Files, Mode
+import std/files with FileError, Files, Mode
 
-fn tell(what: String, path: String) -> Unit does Console, FileSystem, Fail[FileError] {
-  let mode = FileSystem.permissions(path)
+fn tell(what: String, path: String) -> Unit does Console, Files, Fail[FileError] {
+  let mode = Files.info(path).permissions
   print_line("${what}: ${mode / 64}${mode / 8 % 8}${mode % 8}")
 }
 
 /// A file with these permissions and the text `old`.
-fn old(path: String, permissions: u32) -> Unit does Files, FileSystem, Fail[FileError] {
+fn old(path: String, permissions: u32) -> Unit does Files, Fail[FileError] {
   Files.save_text(path, "old")
-  FileSystem.set_permissions(path, permissions)
+  Files.set_permissions(path, permissions)
 }
 
-fn new_files() -> Unit does Console, Files, FileSystem, Fail[FileError] {
+fn new_files() -> Unit does Console, Files, Fail[FileError] {
   for mode in [Mode.Write, Append, CreateNew] {
     files.opened("d/${mode.debug()}", mode, fn(file) file.write_text("a"))
     tell("new, ${mode.debug()}", "d/${mode.debug()}")
@@ -37,7 +37,7 @@ fn new_files() -> Unit does Console, Files, FileSystem, Fail[FileError] {
   tell("new, private, append_text", "d/plog")
 }
 
-fn files_there() -> Unit does Console, Files, FileSystem, Fail[FileError] {
+fn files_there() -> Unit does Console, Files, Fail[FileError] {
   old("d/run", 0o755)
   Files.save_text("d/run", "new")
   tell("there, save_text", "d/run")
@@ -54,7 +54,7 @@ fn files_there() -> Unit does Console, Files, FileSystem, Fail[FileError] {
   print_line((try Files.open("d/there", Private(CreateNew))).is_err().debug())
 }
 
-fn copies() -> Unit does Console, Files, FileSystem, Fail[FileError] {
+fn copies() -> Unit does Console, Files, Fail[FileError] {
   for permissions in [0o644, 0o755, 0o640, 0o600] {
     let text = "${permissions / 64}${permissions / 8 % 8}${permissions % 8}"
     old("d/from", permissions)
@@ -69,7 +69,7 @@ fn copies() -> Unit does Console, Files, FileSystem, Fail[FileError] {
   }
 }
 
-fn all() -> Unit does Console, Files, FileSystem, Fail[FileError] {
+fn all() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("d")
   tell("new folder", "d")
   new_files()
@@ -81,7 +81,7 @@ fn all() -> Unit does Console, Files, FileSystem, Fail[FileError] {
   tell("temporary file", file)
 }
 
-fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {
+fn main() -> Unit does Console, Files, Fail[FileError] {
   all()
   print_line("in memory")
   with files.in_memory([])

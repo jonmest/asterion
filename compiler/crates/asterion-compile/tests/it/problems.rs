@@ -1048,11 +1048,6 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
             "Files.remove(\"a\")",
             "`with files.in_memory([])`",
         ),
-        (
-            "std/files with FileSystem",
-            "FileSystem.remove_all(\"a\")",
-            "`with files.in_memory([])`",
-        ),
         ("std/path", "print_line(1)", "`console.collected { ... }`"),
         (
             "std/random",

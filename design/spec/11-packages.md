@@ -40,15 +40,19 @@
     | `std/crypto/password` | `native` |
     | `std/crypto/signature` | `native` |
     | `std/crypto/token` | `native` |
-    | `std/csv_files` | `native` |
+    | `std/csv/table` | `native` |
     | `std/dynamo` | `native` |
     | `std/env` | `native` |
     | `std/files` | `native` |
     | `std/files/disk` | `native` |
+    | `std/files/kinds` | `native` |
+    | `std/files/memory` | `native` |
+    | `std/files/trees` | `native` |
     | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
     | `std/inspect` | `native` |
     | `std/http/around` | `native` |
     | `std/http/route` | `native` |
+    | `std/http/site` | `native` |
     | `std/http/socket` | `native` |
     | `std/grpc` | `native` |
     | `std/grpc/health` | `native` |
