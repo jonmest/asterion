@@ -184,12 +184,11 @@ fn splitting_text_once_at_an_empty_separator_panics() {
 #[test]
 fn a_text_that_is_too_long_panics() {
     for program in [
-        "fn main() -> Unit { let _ = \"a\".pad_start(1000000000, 'x') }\n",
-        "fn main() -> Unit { let _ = \"a\".pad_end(1000000000, 'x') }\n",
-        "fn main() -> Unit { let _ = \"ab\".repeat(1000000000) }\n",
-        // Just above what a text can have, which every engine could still make.
-        "fn main() -> Unit { let _ = \"ab\".repeat(134217729) }\n",
-        "fn main() -> Unit { let part = \"ab\".repeat(100000000)\n  let _ = String.join(\"\", [part, part]) }\n",
+        "fn main() -> Unit { let _ = \"a\".pad_start(1125899906842624, 'x') }\n",
+        "fn main() -> Unit { let _ = \"a\".pad_end(1125899906842624, 'x') }\n",
+        "fn main() -> Unit { let _ = \"ab\".repeat(1125899906842624) }\n",
+        // A size that no machine has.
+        "fn main() -> Unit { let _ = \"a\".repeat(9007199254740991) }\n",
         // A text that gets too long piece by piece.
         "fn main() -> Unit {\n  let mut text = \"ab\"\n  while true { text = \"${text}${text}\" }\n}\n",
     ] {

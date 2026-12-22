@@ -119,9 +119,9 @@ mod tests {
     #[test]
     fn text_that_would_be_too_long_is_not_made() {
         let text = base::new("ab");
-        assert_eq!(repeat(text, 1 << 30), None);
-        assert_eq!(pad_start(text, 1 << 30, 48), None);
-        assert_eq!(pad_end(text, 1 << 30, 48), None);
+        assert_eq!(repeat(text, 1 << 50), None);
+        assert_eq!(pad_start(text, 1 << 50, 48), None);
+        assert_eq!(pad_end(text, 1 << 50, 48), None);
         objects::release(text);
     }
 }

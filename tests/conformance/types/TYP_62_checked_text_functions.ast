@@ -1,6 +1,8 @@
 // The functions of text that panic for a part that is empty or a result that is too long have
 // partners that give `None` instead.
 
+import std/testing with assert_panics
+
 test "an empty separator or part" {
   assert("a,b".checked_split(",") == Some(["a", "b"]) && "ab".checked_split("") == None)
   assert(
@@ -14,8 +16,9 @@ test "an empty separator or part" {
 test "repeating text" {
   assert("ab".checked_repeat(3) == Some("ababab") && "ab".checked_repeat(0) == Some(""))
   assert("".checked_repeat(1000000000000) == Some(""))
-  assert("ab".checked_repeat(134217729) == None && "a".checked_repeat(268435457) == None)
-  assert("a".checked_repeat(9007199254740991) == None)
+  assert(
+    "ab".checked_repeat(1125899906842624) == None && "a".checked_repeat(9007199254740991) == None,
+  )
 }
 
 test "padding text" {
@@ -23,8 +26,22 @@ test "padding text" {
   assert("777".checked_pad_start(2, '0') == Some("777") && "".checked_pad_end(0, '0') == Some(""))
   assert("é".checked_pad_start(2, '😀') == Some("😀é"))
   assert(
-    "".checked_pad_start(268435457, 'a') == None
+    "".checked_pad_start(1125899906842624, 'a') == None
       && "".checked_pad_end(9007199254740991, 'a') == None,
   )
-  assert("".checked_pad_start(67108865, '😀') == None && "".checked_pad_end(67108865, '😀') == None)
+  assert(
+    "".checked_pad_start(1125899906842624, '😀') == None
+      && "".checked_pad_end(1125899906842624, '😀') == None,
+  )
+}
+
+test "plain functions panic where the checked ones give None" {
+  assert(assert_panics { "a".repeat(1125899906842624) }.starts_with("the text is too long"))
+  assert(assert_panics { "a".pad_start(1125899906842624, 'a') }.starts_with("the text is too long"))
+  assert(assert_panics { "a".pad_end(1125899906842624, 'a') }.starts_with("the text is too long"))
+}
+
+test "a text just above the old limit is made" {
+  let text = "ab".repeat(134217729)
+  assert(text.byte_len() == 268435458)
 }

@@ -161,7 +161,7 @@ test "the deadlock of a simulation inside of a task is caught there" {
 }
 
 test "the text that would be too long is a panic that is caught" {
-  let message = assert_panics { ["abc", "def"].join("x".repeat(300000000)) }
+  let message = assert_panics { ["abc", "def"].join("x".repeat(1125899906842624)) }
   assert(message.starts_with("the text is too long"))
 }
 
