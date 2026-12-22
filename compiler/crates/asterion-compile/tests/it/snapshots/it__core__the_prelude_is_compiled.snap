@@ -9084,6 +9084,296 @@ fn attribute(#0 name: String, #1 value: Json) {
   }
   Json.Object { _0: Array[(String, Json)].of(("key", Json.Text { _0: #0 }), ("value", Json.Object { _0: Array[(String, Json)].of(#3) })) }
 }
+fn impl Eq for Header.eq(#0 self: Header, #1 other: Header) match String.equal(#0.name, #1.name) {
+  true => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.value, #1.value)
+  false => false
+}
+fn impl Debug for Header.debug(#0 self: Header) join("Header { name: ", impl Debug for String.debug(#0.name), ", value: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.value), " }")
+fn impl Eq for Message.eq(#0 self: Message, #1 other: Message) match match String.equal(#0.topic, #1.topic) {
+  true => impl Eq for Option[T].eq[Array[u8]] by {impl Eq for Array[T][u8] by {impl Eq for u8}}(#0.key, #1.key)
+  false => false
+} {
+  true => match impl Eq for Option[T].eq[Array[u8]] by {impl Eq for Array[T][u8] by {impl Eq for u8}}(#0.value, #1.value) {
+    true => impl Eq for Array[T].eq[Header] by {impl Eq for Header}(#0.headers, #1.headers)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Message.debug(#0 self: Message) join("Message { topic: ", impl Debug for String.debug(#0.topic), ", key: ", impl Debug for Option[T].debug[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.key), ", value: ", impl Debug for Option[T].debug[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.value), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), " }")
+fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match String.equal(#0.topic, #1.topic) {
+  true => match i32.equal(#0.partition, #1.partition) {
+    true => i64.equal(#0.offset, #1.offset)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Place.debug(#0 self: Place) join("Place { topic: ", impl Debug for String.debug(#0.topic), ", partition: ", impl Debug for i32.debug(#0.partition), ", offset: ", impl Debug for i64.debug(#0.offset), " }")
+fn impl Display for Place.display(#0 self: Place) join(#0.topic, "/", i32.text(#0.partition), "/", i64.text(#0.offset))
+fn impl Eq for Received.eq(#0 self: Received, #1 other: Received) match match impl Eq for Place.eq(#0.place, #1.place) {
+  true => eq[Time] by {impl Eq for Time}(#0.time, #1.time)
+  false => false
+} {
+  true => match impl Eq for Option[T].eq[Array[u8]] by {impl Eq for Array[T][u8] by {impl Eq for u8}}(#0.key, #1.key) {
+    true => match impl Eq for Option[T].eq[Array[u8]] by {impl Eq for Array[T][u8] by {impl Eq for u8}}(#0.value, #1.value) {
+      true => impl Eq for Array[T].eq[Header] by {impl Eq for Header}(#0.headers, #1.headers)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Received.debug(#0 self: Received) join("Received { place: ", impl Debug for Place.debug(#0.place), ", time: ", impl Debug for Time.debug(#0.time), ", key: ", impl Debug for Option[T].debug[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.key), ", value: ", impl Debug for Option[T].debug[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.value), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), " }")
+fn impl Eq for KafkaError.eq(#0 self: KafkaError, #1 other: KafkaError) match #0 {
+  NotConnected{_0: #2 left_0: String} => match #1 {
+    NotConnected{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+  TimedOut{_0: #4 left_0: String} => match #1 {
+    TimedOut{_0: #5 right_0: String} => String.equal(#4, #5)
+    _ => false
+  }
+  NoTopic{_0: #6 left_0: String} => match #1 {
+    NoTopic{_0: #7 right_0: String} => String.equal(#6, #7)
+    _ => false
+  }
+  Rejected{code: #8 left_code: String, message: #9 left_message: String} => match #1 {
+    Rejected{code: #10 right_code: String, message: #11 right_message: String} => match String.equal(#8, #10) {
+      true => String.equal(#9, #11)
+      false => false
+    }
+    _ => false
+  }
+  Unreadable{place: #12 left_place: Place, problem: #13 left_problem: String} => match #1 {
+    Unreadable{place: #14 right_place: Place, problem: #15 right_problem: String} => match impl Eq for Place.eq(#12, #14) {
+      true => String.equal(#13, #15)
+      false => false
+    }
+    _ => false
+  }
+}
+fn impl Debug for KafkaError.debug(#0 self: KafkaError) match #0 {
+  NotConnected{_0: #1 part_0: String} => join("NotConnected(", impl Debug for String.debug(#1), ")")
+  TimedOut{_0: #2 part_0: String} => join("TimedOut(", impl Debug for String.debug(#2), ")")
+  NoTopic{_0: #3 part_0: String} => join("NoTopic(", impl Debug for String.debug(#3), ")")
+  Rejected{code: #4 part_code: String, message: #5 part_message: String} => join("Rejected { code: ", impl Debug for String.debug(#4), ", message: ", impl Debug for String.debug(#5), " }")
+  Unreadable{place: #6 part_place: Place, problem: #7 part_problem: String} => join("Unreadable { place: ", impl Debug for Place.debug(#6), ", problem: ", impl Debug for String.debug(#7), " }")
+}
+fn impl Display for KafkaError.display(#0 self: KafkaError) match #0 {
+  NotConnected{_0: #1 message: String} => join("no connection to Kafka: ", #1)
+  TimedOut{_0: #2 message: String} => join("the time to wait for Kafka ran out: ", #2)
+  NoTopic{_0: #3 topic: String} => join("there is no topic `", #3, "`")
+  Rejected{code: "", message: #4 message: String} => #4
+  Rejected{code: #5 code: String, message: #6 message: String} => join(#6, " (", #5, ")")
+  Unreadable{place: #7 place: Place, problem: #8 problem: String} => join("the message ", impl Display for Place.display(#7), " cannot be read: ", #8)
+}
+fn bytes(#0 topic: String, #1 value: Array[u8]) Message { topic: #0, key: Option[Array[u8]].None { }, value: Option[Array[u8]].Some { _0: #1 }, headers: Array[Header].of() }
+fn text(#0 topic: String, #1 value: String) bytes(#0, to_bytes(#1))
+fn json[T: Encode](#0 topic: String, #1 value: T) text(#0, encode_text[T] by {#0}(#1))
+fn with_key(#0 message: Message, #1 key: String) Message { key: Option[Array[u8]].Some { _0: to_bytes(#1) }, topic: #0.topic, value: #0.value, headers: #0.headers }
+fn with_header(#0 message: Message, #1 name: String, #2 value: String) Message { headers: push[Header](#0.headers, Header { name: #1, value: to_bytes(#2) }), topic: #0.topic, key: #0.key, value: #0.value }
+fn forward(#0 received: Received, #1 topic: String) Message { topic: #1, key: #0.key, value: #0.value, headers: #0.headers }
+fn decode[T: Decode](#0 received: Received) does Fail[KafkaError] {
+  let #2 read: Result[T, DecodeError] = try #1 handler: Fail[DecodeError] decode_text[T] by {#0}(decode_text(#0)) with #1
+  match #2 {
+    Ok{_0: #3 value: T} => #3
+    Err{_0: #4 error: DecodeError} => perform Fail[KafkaError].raise(KafkaError.Unreadable { place: #0.place, problem: join(impl Display for DecodeError.display(#4)) })
+  }
+}
+fn decode_text(#0 received: Received) does Fail[KafkaError] {
+  let #1 place: Place = #0.place
+  match #0.value {
+    None{} => perform Fail[KafkaError].raise(KafkaError.Unreadable { place: #1, problem: "it has no value" })
+    Some{_0: #2 value: Array[u8]} => or_fail[String, KafkaError](from_bytes(#2), KafkaError.Unreadable { place: #1, problem: "it is not UTF-8" })
+  }
+}
+fn key_text(#0 received: Received) match #0.key {
+  Some{_0: #1 key: Array[u8]} => from_bytes(#1)
+  None{} => Option[String].None { }
+}
+fn header(#0 received: Received, #1 name: String) match last[Header](filter[Header, ()](#0.headers, fn(#2 header: Header) String.equal(#2.name, #1))) {
+  Some{_0: #3 header: Header} => from_bytes(#3.value)
+  None{} => Option[String].None { }
+}
+fn impl Eq for Start.eq(#0 self: Start, #1 other: Start) match #0 {
+  Oldest{} => match #1 {
+    Oldest{} => true
+    _ => false
+  }
+  Newest{} => match #1 {
+    Newest{} => true
+    _ => false
+  }
+}
+fn impl Debug for Start.debug(#0 self: Start) match #0 {
+  Oldest{} => join("Oldest")
+  Newest{} => join("Newest")
+}
+fn impl Eq for Group.eq(#0 self: Group, #1 other: Group) match match String.equal(#0.name, #1.name) {
+  true => impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.topics, #1.topics)
+  false => false
+} {
+  true => match impl Eq for Start.eq(#0.start, #1.start) {
+    true => usize.equal(#0.at_once, #1.at_once)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Group.debug(#0 self: Group) join("Group { name: ", impl Debug for String.debug(#0.name), ", topics: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.topics), ", start: ", impl Debug for Start.debug(#0.start), ", at_once: ", impl Debug for usize.debug(#0.at_once), " }")
+fn group(#0 name: String, #1 topics: Array[String]) Group { name: #0, topics: #1, start: Start.Oldest { }, at_once: 10usize }
+fn member_of(#0 number: i64) Member { number: #0 }
+fn number(#0 member: Member) #0.number
+fn send(#0 message: Message) does (Messages, Fail[KafkaError]) array_element(match perform Messages.send(Array[Message].of(#0)) {
+  Ok{_0: #1 value: Array[Place]} => #1
+  Err{_0: #2 error: KafkaError} => perform Fail[KafkaError].raise(#2)
+}, 0usize)
+fn send_all(#0 messages: Array[Message]) does (Messages, Fail[KafkaError]) match perform Messages.send(#0) {
+  Ok{_0: #1 value: Array[Place]} => #1
+  Err{_0: #2 error: KafkaError} => perform Fail[KafkaError].raise(#2)
+}
+fn consume[E](#0 group: Group, #1 each: fn(Received) -> Unit does (E, Async)) does (Messages, Fail[KafkaError], E, Async) {
+  let #4 member: Member = match perform Messages.join(#0) {
+    Ok{_0: #2 value: Member} => #2
+    Err{_0: #3 error: KafkaError} => perform Fail[KafkaError].raise(#3)
+  }
+  defer perform Messages.leave(#4)
+  scope[Unit, (Messages, Fail[KafkaError], E)](fn(#5 scope: Scope[(Messages, Fail[KafkaError], E)]) does (Messages, Fail[KafkaError], E, Async) {
+    let #6 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, max(#0.at_once, 1usize))
+    let mut #7 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#6)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#6, #7) {
+      Some{_0: (_, #8 next: Option[usize])} => {
+        #7 = #8
+        start[(Messages, Fail[KafkaError], E)](#5, fn() does (Messages, Fail[KafkaError], E, Async) loop1 match match perform Messages.next(#4) {
+          Ok{_0: #9 value: Option[Received]} => #9
+          Err{_0: #10 error: KafkaError} => perform Fail[KafkaError].raise(#10)
+        } {
+          Some{_0: #11 received: Received} => {
+            let #12 place: Place = #11.place
+            #1(#11)
+            perform Messages.done(#4, #12)
+          }
+          _ => break loop1
+        })
+      }
+      _ => break loop0
+    }
+  })
+}
+fn options(#0 servers: String) Options { servers: #0, login: Login.Nobody { }, limit: seconds(30i64) }
+fn connect[T, E](#0 servers: String, #1 body: fn() -> T does (Messages, E)) does (E, Kafka, Fail[KafkaError]) connect_with[T, E](options(#0), #1)
+fn connect_with[T, E](#0 options: Options, #1 body: fn() -> T does (E, Messages)) does (Kafka, Fail[KafkaError], E) {
+  let #4 client: Client = match perform Kafka.open(#0) {
+    Ok{_0: #2 value: Client} => #2
+    Err{_0: #3 error: KafkaError} => perform Fail[KafkaError].raise(#3)
+  }
+  defer perform Kafka.close(#4)
+  handle #1() with #9 {
+    #9 handler: Messages
+      send(#5 messages: Array[Message]) => resume(try #6 handler: Fail[KafkaError] match perform Kafka.send(#4, #5) {
+        Ok{_0: #7 value: Array[Place]} => #7
+        Err{_0: #8 error: KafkaError} => perform Fail[KafkaError].raise(#8) with #6
+      })
+      join(#10 group: Group) => resume(try #11 handler: Fail[KafkaError] match perform Kafka.join(#4, #10) {
+        Ok{_0: #12 value: Member} => #12
+        Err{_0: #13 error: KafkaError} => perform Fail[KafkaError].raise(#13) with #11
+      })
+      next(#14 member: Member) => resume(try #15 handler: Fail[KafkaError] match perform Kafka.next(#14) {
+        Ok{_0: #16 value: Option[Received]} => #16
+        Err{_0: #17 error: KafkaError} => perform Fail[KafkaError].raise(#17) with #15
+      })
+      done(#18 member: Member, #19 place: Place) => resume(perform Kafka.done(#18, #19))
+      leave(#20 member: Member) => resume(perform Kafka.leave(#20))
+  }
+}
+fn in_memory[T, E](#0 given: Array[Message], #1 body: fn() -> T does (E, Messages)) does E {
+  let mut #2 log: Array[Stored] = add_all(Array[Stored].of(), #0)
+  let mut #3 members: Array[Group] = Array[Group].of()
+  let mut #4 busy: Array[(i64, String, String)] = Array[(i64, String, String)].of()
+  handle #1() with #8 {
+    #8 handler: Messages
+      send(#5 messages: Array[Message]) => {
+        let #6 before: usize = len[Stored](#2)
+        #2 = add_all(#2, #5)
+        resume(Result[Array[Place], KafkaError].Ok { _0: map[Stored, Place, ()](skip[Stored](#2, #6), fn(#7 one: Stored) #7.place) })
+      }
+      join(#9 group: Group) => {
+        let #11 is_known: Bool = any[Group, ()](#3, fn(#10 member: Group) String.equal(#10.name, #9.name))
+        match match impl Eq for Start.eq(#9.start, Start.Newest { }) {
+          true => not(#11)
+          false => false
+        } {
+          true => {
+            #2 = map[Stored, Stored, ()](#2, fn(#12 one: Stored) Stored { done: push[String](#12.done, #9.name), message: #12.message, place: #12.place })
+            ()
+          }
+          false => ()
+        }
+        #3 = array_push_owned(#3, #9)
+        resume(Result[Member, KafkaError].Ok { _0: Member { number: i64.subtract(to_i64(len[Group](#3)), 1i64) } })
+      }
+      next(#13 member: Member) => {
+        let #14 group: Group = group_of(#3, #13)
+        let #17 found: Option[Stored] = find[Stored, ()](#2, fn(#15 one: Stored) match match contains[String] by {impl Eq for String}(#14.topics, #15.place.topic) {
+          true => not(contains[String] by {impl Eq for String}(#15.done, #14.name))
+          false => false
+        } {
+          true => not(any[(i64, String, String), ()](#4, fn(#16 other: (i64, String, String)) match String.equal(#16.1, #14.name) {
+            true => String.equal(#16.2, #15.place.topic)
+            false => false
+          }))
+          false => false
+        })
+        resume(Result[Option[Received], KafkaError].Ok { _0: match #17 {
+          None{} => Option[Received].None { }
+          Some{_0: #18 one: Stored} => {
+            #4 = array_push_owned(#4, (#13.number, #14.name, #18.place.topic))
+            Option[Received].Some { _0: arrived(#18) }
+          }
+        } })
+      }
+      done(#19 member: Member, #20 place: Place) => {
+        let #21 name: String = group_of(#3, #19).name
+        #4 = filter[(i64, String, String), ()](#4, fn(#22 one: (i64, String, String)) not(impl Eq for (A,B,C).eq[i64, String, String] by {impl Eq for i64, impl Eq for String, impl Eq for String}(#22, (#19.number, #21, #20.topic))))
+        #2 = map[Stored, Stored, ()](#2, fn(#23 one: Stored) match impl Eq for Place.eq(#23.place, #20) {
+          true => Stored { done: push[String](#23.done, #21), message: #23.message, place: #23.place }
+          false => #23
+        })
+        resume(())
+      }
+      leave(#24 member: Member) => {
+        #4 = filter[(i64, String, String), ()](#4, fn(#25 one: (i64, String, String)) i64.not_equal(#25.0, #24.number))
+        resume(())
+      }
+    return #26 value: T => (#26, map[Stored, Message, ()](#2, fn(#27 one: Stored) #27.message))
+  }
+}
+fn group_of(#0 members: Array[Group], #1 member: Member) match try_to_usize(#1.number) {
+  Some{_0: #2 position: usize} => array_element(#0, #2)
+  None{} => panic("there is no such member")
+}
+fn add_all(#0 log: Array[Stored], #1 messages: Array[Message]) {
+  let mut #2 all: Array[Stored] = #0
+  {
+    let #3 items: Array[Message] = #1
+    let mut #4 state: usize = impl Iter for Array[T].start[Message](#3)
+    loop0 match impl Iter for Array[T].next[Message](#3, #4) {
+      Some{_0: (#6 message: Message, #5 next: usize)} => {
+        #4 = #5
+        {
+          let #7 topic: String = #6.topic
+          let #9 offset: i64 = to_i64(len[Stored](filter[Stored, ()](#2, fn(#8 one: Stored) String.equal(#8.place.topic, #7))))
+          #2 = array_push_owned(#2, Stored { message: #6, place: Place { topic: #7, partition: 0i32, offset: #9 }, done: Array[String].of() })
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  array_share(#2)
+}
+fn arrived(#0 one: Stored) {
+  let #1 message: Message = #0.message
+  Received { place: #0.place, time: from_unix_millis(0i64), key: #1.key, value: #1.value, headers: #1.headers }
+}
 fn impl Decode for Uuid.decode(#0 json: Json) does Fail[DecodeError] checked[String, Uuid, UuidError] by {impl Display for UuidError}(impl Decode for String.decode(#0), parse)
 fn impl Display for Uuid.display(#0 self: Uuid) {
   let wrapped(#1 text: String) = #0
@@ -13850,6 +14140,54 @@ impl Eq for Span {
 }
 impl Debug for Span {
   debug = impl Debug for Span.debug
+}
+impl Eq for Header {
+  eq = impl Eq for Header.eq
+}
+impl Debug for Header {
+  debug = impl Debug for Header.debug
+}
+impl Eq for Message {
+  eq = impl Eq for Message.eq
+}
+impl Debug for Message {
+  debug = impl Debug for Message.debug
+}
+impl Eq for Place {
+  eq = impl Eq for Place.eq
+}
+impl Debug for Place {
+  debug = impl Debug for Place.debug
+}
+impl Display for Place {
+  display = impl Display for Place.display
+}
+impl Eq for Received {
+  eq = impl Eq for Received.eq
+}
+impl Debug for Received {
+  debug = impl Debug for Received.debug
+}
+impl Eq for KafkaError {
+  eq = impl Eq for KafkaError.eq
+}
+impl Debug for KafkaError {
+  debug = impl Debug for KafkaError.debug
+}
+impl Display for KafkaError {
+  display = impl Display for KafkaError.display
+}
+impl Eq for Start {
+  eq = impl Eq for Start.eq
+}
+impl Debug for Start {
+  debug = impl Debug for Start.debug
+}
+impl Eq for Group {
+  eq = impl Eq for Group.eq
+}
+impl Debug for Group {
+  debug = impl Debug for Group.debug
 }
 impl Eq for Uuid {
   eq = impl Eq for String.eq
