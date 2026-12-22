@@ -12159,11 +12159,24 @@ fn heartbeat() seconds(15i64)
 fn headers() Array[Header].of(Header { name: "content-type", value: "text/event-stream" }, Header { name: "cache-control", value: "no-cache" })
 fn response[E](#0 body: fn(fn(Event) -> Unit does (HttpParts, Fail[HttpError])) -> Unit does (HttpParts, Fail[HttpError], E)) does (HttpParts, Fail[HttpError], E) response_stream[E](200u16, headers(), fn(#1 out: Writer) does (HttpParts, Fail[HttpError], E) #0(fn(#2 event: Event) does (HttpParts, Fail[HttpError]) write_text(#1, written(#2))))
 fn response_from[E](#0 next: fn() -> Option[Event] does (Async, E)) does (HttpParts, Fail[HttpError], Async, E) response_stream[(Async, E)](200u16, headers(), fn(#1 out: Writer) does (HttpParts, Fail[HttpError], Async, E) send_from[E](#1, #0))
-fn send_from[E](#0 out: Writer, #1 next: fn() -> Option[Event] does (Async, E)) does (Async, E, HttpParts, Fail[HttpError]) loop0 match true {
-  true => match timeout[Option[Event], E](heartbeat(), #1) {
+fn send_from[E](#0 out: Writer, #1 next: fn() -> Option[Event] does (E, Async)) does (HttpParts, Fail[HttpError], E, Async) scope[Unit, (HttpParts, Fail[HttpError], E)](fn(#2 tasks: Scope[(HttpParts, Fail[HttpError], E)]) does (HttpParts, Fail[HttpError], E, Async) {
+  let #3 sent: Channel[Unit] = channel[Unit, (HttpParts, Fail[HttpError], E)](#2, 1usize)
+  start[(HttpParts, Fail[HttpError], E)](#2, fn() does (HttpParts, Fail[HttpError], E, Async) keep_alive(#0, #3))
+  loop0 match #1() {
+    Some{_0: #4 event: Event} => {
+      write_text(#0, written(#4))
+      try_send[Unit](#3, ())
+      ()
+    }
+    _ => break loop0
+  }
+  close[Unit](#3)
+})
+fn keep_alive(#0 out: Writer, #1 sent: Channel[Unit]) does (Async, HttpParts, Fail[HttpError]) loop0 match true {
+  true => match timeout[Option[Unit], ()](heartbeat(), fn() does Async receive[Unit](#1)) {
     None{} => write_text(#0, ":\n\n")
+    Some{_0: Some{_0: _}} => ()
     Some{_0: None{}} => return ()
-    Some{_0: Some{_0: #2 event: Event}} => write_text(#0, written(#2))
   }
   false => break loop0
 }
@@ -19692,21 +19705,10 @@ fn send_events(#0 api: Api, #1 stream: Stream[Json]) does (HttpParts, Http, Asyn
 fn write_events(#0 out: Writer, #1 stream: Stream[Json]) does (Http, Async, HttpParts, Fail[HttpError]) {
   let #3 next_event: fn() -> Option[Event] does (Http, Async, Fail[CallProblem]) = fn() does (Http, Async, Fail[CallProblem]) map[Json, Event, ()](next[Json](#1), fn(#2 json: Json) json[Json] by {impl Encode for Json}(#2))
   let #5 broken: fn(CallProblem) -> HttpError = fn(#4 problem: CallProblem) HttpError { url: "", problem: HttpProblem.NoAnswer { _0: impl Display for CallProblem.display(#4) } }
-  match #1 {
-    Read{source: Body{_0: _}, decode: _} => loop0 match match map_err[Option[Event], CallProblem, HttpError, ()](try #6 handler: Fail[CallProblem] #3() with #6, #5) {
-      Ok{_0: #7 value: Option[Event]} => #7
-      Err{_0: #8 error: HttpError} => perform Fail[HttpError].raise(#8)
-    } {
-      Some{_0: #9 event: Event} => write_text(#0, written(#9))
-      _ => break loop0
-    }
-    _ => {
-      let #11 sent: Result[Unit, CallProblem] = try #10 handler: Fail[CallProblem] send_from[(Http, Fail[CallProblem])](#0, #3) with #10
-      match map_err[Unit, CallProblem, HttpError, ()](#11, #5) {
-        Ok{_0: #12 value: Unit} => #12
-        Err{_0: #13 error: HttpError} => perform Fail[HttpError].raise(#13)
-      }
-    }
+  let #7 sent: Result[Unit, CallProblem] = try #6 handler: Fail[CallProblem] send_from[(Http, Fail[CallProblem])](#0, #3) with #6
+  match map_err[Unit, CallProblem, HttpError, ()](#7, #5) {
+    Ok{_0: #8 value: Unit} => #8
+    Err{_0: #9 error: HttpError} => perform Fail[HttpError].raise(#9)
   }
 }
 fn problem_text(#0 parsed: Result[Json, String], #1 status: u16) match #0 {

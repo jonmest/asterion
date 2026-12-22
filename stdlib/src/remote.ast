@@ -845,25 +845,14 @@ fn send_events(api: Api, stream: Stream[Json]) -> Response does Http, HttpParts,
 }
 
 fn write_events(
-  out: local Writer,
+  out: Writer,
   stream: Stream[Json],
 ) -> Unit does Http, HttpParts, Async, Fail[HttpError] {
   let next_event = fn() next(stream).map(fn(json) events.json(json))
   // What the stream reads broke off, so this answer breaks off too, and the caller learns it.
   let broken = fn(problem: CallProblem) HttpError { url: "", problem: NoAnswer(problem.display()) }
-  match stream {
-    // The events of another response have no heartbeat of their own: a time limit would end the
-    // reading of that response.
-    Read { source: Body(_), decode: _ } => {
-      while let Some(event) = (try next_event()).map_err(broken)? {
-        out.write_text(event.written())
-      }
-    }
-    _ => {
-      let sent: Result[Unit, CallProblem] = try events.send_from(out, next_event)
-      sent.map_err(broken)?
-    }
-  }
+  let sent: Result[Unit, CallProblem] = try events.send_from(out, next_event)
+  sent.map_err(broken)?
 }
 
 /// The text of the field `problem` of a refusal, or one that names the status.

@@ -677,7 +677,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | Type |
   |---|---|
   | `reading[T, E]` | `fn(Request, fn(fn() -> Array[u8] does (HttpParts, Fail[HttpError])) -> T does (HttpParts, Fail[HttpError], E)) -> T does (HttpParts, Fail[HttpError], E)` |
-  | `response_stream[E]` | `fn(u16, Array[Header], fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E)) -> Response does (HttpParts, Fail[HttpError], E)` |
+  | `response_stream[E]` | `fn(u16, Array[Header], fn(Writer) -> Unit does (HttpParts, Fail[HttpError], E)) -> Response does (HttpParts, Fail[HttpError], E)` |
   | `send_stream[E]` | `fn(Request, fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E)) -> Response does (Http, HttpParts, Fail[HttpError], E)` |
   | `write` | `fn(local Writer, Array[u8]) -> Unit does (HttpParts, Fail[HttpError])` |
   | `write_text` | `fn(local Writer, String) -> Unit does (HttpParts, Fail[HttpError])` |
@@ -766,7 +766,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Names of files** come from whoever sent the form. `file` has no folders, no characters that change a terminal or that a system does not take, and no dots at its start, and at most 100 characters; if nothing is left, it is `file`.
   - **Limits:** `form.limits()` are 100 parts, 64 KiB for a part without a file, 16 MiB for a file, and 64 MiB for all of the form. More is refused with 413, a form that is broken or ends too soon with 400, and another kind of body with 415. The headers of a part have at most 8 KiB. A route for a form with files needs `in_parts`, or its own limit counts first.
   - **Writing one:** `with_form_parts(request, [form.text(name, text), form.file(name, file, kind, bytes)])` makes the body, with a boundary that no part contains. For a body that is sent in parts, `form.boundary()` makes one that nobody can guess, and `boundary.content_type()`, `start(part)`, and `finish()` what stands around the contents.
-  - **Events over time:** `std/http/events` answers with `text/event-stream`. An `Event` has `data`, and it may have a `name` and an `id`. `events.response(body)` gives `body` a function that sends one, and `events.response_from(next)` sends what `next` waits for until it gives `None`, with a comment after every 15 seconds without an event, so that a proxy does not close the connection. `events.next(stream)` reads the next event of an answer. The data of an event has at most 1 MiB there.
+  - **Events over time:** `std/http/events` answers with `text/event-stream`. An `Event` has `data`, and it may have a `name` and an `id`. `events.response(body)` gives `body` a function that sends one, and `events.response_from(next)` sends what `next` waits for until it gives `None`, with a comment after every 15 seconds without an event, so that a proxy does not close the connection. The function goes on waiting meanwhile, however long it takes. `events.next(stream)` reads the next event of an answer. The data of an event has at most 1 MiB there.
 - **[PRG-63]** **A client for one server, and web sockets:** `std/http/client` keeps the address of a server and what every request needs, with JSON in and out:
   ```ml
   let shop = client.at("https://shop.example.com/api").with_bearer(token)
