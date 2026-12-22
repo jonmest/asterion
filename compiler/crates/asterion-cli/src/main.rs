@@ -34,7 +34,7 @@ use crate::run::Replace;
 use crate::test::Chosen;
 use crate::text::Shown;
 use crate::tools::watch::{self, Watching};
-use crate::tools::{check, doc, explain, fmt};
+use crate::tools::{check, completions, doc, explain, fmt};
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|error| {
@@ -80,6 +80,7 @@ fn run() -> io::Result<ExitCode> {
         }
         Some(("api", arguments)) => api(arguments),
         Some(("lsp", _)) => lsp(),
+        Some(("completions", arguments)) => completions::run(arguments, out),
         Some((watch::COMMAND, arguments)) => watch::keep(arguments, err),
         Some(_) | None => {
             write!(err, "{}", command_line::command().render_help())?;

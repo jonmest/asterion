@@ -45,3 +45,4 @@ Commands for everyday work. Those that make, build, and publish packages are in 
   - A name is a module, such as `std/http`, or something in one, such as `list.map`, `std/list.map`, `map`, `Option`, or `Files.read`. If there is one thing with this name, all of its documentation is shown, and if there are several, a list of them.
   - If nothing has the name, its words are searched for in all names and comments, and what has all of them is listed, with the best ones first. The exit code is 1 if there is nothing.
   - `--html` writes all of it into `dist/doc` instead, as a website that needs no server and loads nothing from elsewhere: a page for each module, links from the types in the code to where they are declared, and a search.
+- **[CMD-07]** **Completing commands:** `asterion completions <shell>` prints the commands for `bash`, `zsh`, or `fish` that complete the commands and options of `asterion`, and of its short name `ast`, with the Tab key.

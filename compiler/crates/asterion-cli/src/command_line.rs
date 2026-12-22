@@ -10,7 +10,7 @@ use crate::build;
 use crate::build::target;
 use crate::changes::commands;
 use crate::test;
-use crate::tools::{check, doc, explain, watch};
+use crate::tools::{check, completions, doc, explain, watch};
 
 /// What `asterion --version` says after the name (ARC-30). `build.rs` finds the commit and its date.
 static VERSION: LazyLock<String> =
@@ -19,6 +19,11 @@ static VERSION: LazyLock<String> =
 /// The command line: what `asterion` accepts. `--help` lists the commands in this order: starting,
 /// the ones of every day, those for a question, and those for packages that others use.
 pub(crate) fn command() -> Command {
+    commands().subcommand(watch::command())
+}
+
+/// The same without the command that is not for people.
+pub(crate) fn commands() -> Command {
     Command::new("asterion")
         .version(VERSION.as_str())
         .about("The Asterion compiler and tools")
@@ -43,7 +48,7 @@ pub(crate) fn command() -> Command {
         .subcommand(commands::publish_command().arg(program_argument()))
         .subcommand(api_command())
         .subcommand(lsp_command())
-        .subcommand(watch::command())
+        .subcommand(completions::command())
 }
 
 fn run_command() -> Command {
