@@ -1,8 +1,10 @@
 //! Formats a whole file, and checks that nothing was lost.
 
+use std::iter;
+
 use asterion_syntax::{SyntaxElement, SyntaxError, SyntaxKind, SyntaxNode, SyntaxToken};
 
-use crate::{doc, rules};
+use crate::{print, rules, spacing};
 
 /// The length that lines should not exceed.
 const WIDTH: usize = 100;
@@ -25,10 +27,10 @@ pub fn format(text: &str) -> Result<String, FormatError> {
     if !parsed.errors().is_empty() {
         return Err(FormatError::Syntax(parsed.errors().to_vec()));
     }
-    let formatted = doc::print(&rules::file(&parsed.syntax()), WIDTH);
+    let formatted = print::print(&rules::file(&parsed.syntax()), WIDTH);
     let again = asterion_syntax::parse(&formatted);
     if again.errors().is_empty() && content(&again.syntax()) == content(&parsed.syntax()) {
-        Ok(formatted)
+        Ok(spacing::separate(&again.syntax(), &formatted))
     } else {
         Err(FormatError::WouldChangeCode)
     }
@@ -73,10 +75,36 @@ fn is_needless(element: &SyntaxElement) -> bool {
 }
 
 /// Everything that formatting has to preserve: the structure, the tokens other than separators, and
-/// the comments.
-fn content(root: &SyntaxNode) -> Vec<(SyntaxKind, String)> {
-    let elements = root
-        .descendants_with_tokens()
+/// the comments. The order of the imports, and that of the names in one, is none of it.
+fn content(root: &SyntaxNode) -> Vec<Vec<(SyntaxKind, String)>> {
+    let is_import = |child: &SyntaxElement| child.kind() == SyntaxKind::Import;
+    let (imports, others): (Vec<_>, Vec<_>) = root.children_with_tokens().partition(is_import);
+    let imports = imports.iter().filter_map(SyntaxElement::as_node);
+    let mut parts: Vec<_> = imports.map(import).collect();
+    parts.sort();
+    parts.extend(others.into_iter().map(|child| match child {
+        SyntaxElement::Node(node) => elements(node.descendants_with_tokens()),
+        token @ SyntaxElement::Token(_) => elements(iter::once(token)),
+    }));
+    parts.retain(|part| !part.is_empty());
+    parts
+}
+
+fn import(import: &SyntaxNode) -> Vec<(SyntaxKind, String)> {
+    let is_name = |element: &SyntaxElement| {
+        let mut nodes = element.ancestors();
+        nodes.any(|node| node.kind() == SyntaxKind::ImportName)
+    };
+    let (names, mut rest): (Vec<_>, Vec<_>) = import.descendants_with_tokens().partition(is_name);
+    let mut names = elements(names.into_iter());
+    names.sort();
+    let mut rest = elements(rest.drain(..));
+    rest.append(&mut names);
+    rest
+}
+
+fn elements(elements: impl Iterator<Item = SyntaxElement>) -> Vec<(SyntaxKind, String)> {
+    let elements = elements
         .filter(|element| !is_needless(element))
         .filter_map(|element| match element {
             SyntaxElement::Node(node) => Some((node.kind(), String::new())),
