@@ -1,6 +1,6 @@
 # The Language
 
-What Asterion looks like, from simple to special. Most programs need only parts 1 to 6.
+What Asterion looks like, from simple to special. Most programs need only parts 1 to 6. [Start](0-start.md) is the short way in: how what you know from another language is written here, and two whole programs.
 
 The compiler checks and runs all of it.
 
@@ -20,6 +20,14 @@ type Ready = | Ready
 A sum type with one variant writes `|` before it, as `Ready` does. Without the `|`, `type Step = Ready` would make `Step` another name for an existing type, so the compiler asks for the `|`.
 
 There is no `null`. A value that may be missing is an `Option`: `Some(5)` or `None`.
+
+A type says after `deriving` what the compiler should write for it. `Eq` lets two values be compared with `==`, `Ord` with `<` too, and `Debug` gives the text for developers, `order.debug()`:
+
+```ml
+type Size = { width: i32, height: i32 } deriving (Eq, Debug)
+
+fn is_square(size: Size) -> Bool = size == { size with height: size.width }
+```
 
 Nothing changes after it was created. This makes a new order and leaves the old one alone:
 
@@ -59,6 +67,25 @@ A function whose body is one expression can write it after `=` instead of in bra
 ```ml
 fn is_free(order: Order) -> Bool = order.total == 0
 ```
+
+`let` gives a value a name, and `let mut` makes a variable that can get another value later. `if` and `match` are values. `for` goes through an array, a map, or a range such as `0..n`, and `while` goes on as long as its condition is true:
+
+```ml
+fn sum_of_even(numbers: Array[i32]) -> i32 {
+  let mut sum = 0
+  for number in numbers {
+    if number % 2 != 0 { continue }   // `break` ends the loop, and `return` the function
+    sum = sum + number
+  }
+  sum
+}
+
+let sizes = [3, 5]
+let size = if sizes.is_empty() { 0 } else { sizes[0] }
+let ready = size > 0 && !(size == 5 || size == 7)
+```
+
+Numbers of different types are never mixed on their own. `count.to_f64()` converts one if every value fits, and `count.try_to_i32()` gives an `Option` if one may not. `i32.parse(text)` reads a number, and can fail. Text with values in it is `"${name}: ${count}"`; there is no `+` for text.
 
 You can call a function in three ways. They mean the same:
 
@@ -180,7 +207,18 @@ let file = open(path)
 defer file.close()
 ```
 
-A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program and cannot be caught. The functions in [Functions that cannot stop the program](5-safe.md) give `None` or `Err` instead of a panic when a value comes from outside.
+A failure can also leave `main`, if `main` names it, as in `fn main() -> Unit does Console, Fail[Problem]`. Its text, its `Display`, is then written to the error output, and the program ends with exit code 1. This is how a command says that something went wrong; there is no function that ends the program:
+
+```ml
+fn main() -> Unit does Console, Env, Fail[String] {
+  let path = Env.args().first().or_fail("name a file, as in `asterion run report sales.csv`")
+  print_line("reading ${path}")
+}
+```
+
+What stands after the folder in `asterion run report sales.csv` are the arguments of the program, which `Env.args()` of `std/env` gives.
+
+A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program with exit code 101 and cannot be caught. The functions in [Functions that cannot stop the program](5-safe.md) give `None` or `Err` instead of a panic when a value comes from outside.
 
 The message says how the program got there: the calls that have not ended, the innermost first, each with its line and its function. Functions of the standard library are left out, and calls that repeat are counted:
 
@@ -722,6 +760,8 @@ http.serve("127.0.0.1:8084", fn(request) {
 If the request has a `request-id`, all entries that its code writes have it too. A failure is answered with status 500, and its text is in the entry. `examples/orders_database` has all of this.
 
 ## 8. Pages
+[Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page of `ui` is made of.
+
 `asterion new --page hello` writes a page of its own, without the library of this part: `src/main.ast` has a `main` and a test, and `src/page.js` has the few lines of JavaScript that put text and a button on the page. `asterion dev hello` serves it. That is the smallest page, and it needs nothing else. The pages below are written with the library `ui` instead, which is an example package of this repository (`examples/ui`) and not a published library. A package that uses it needs `ui` as a dependency, with the `path` to that folder, and names it under `[trust]` (part 11), because the page reaches the foreign code of `ui`. In the `asterion.toml` of such a package, with this repository next to it:
 
 ```toml
@@ -1251,6 +1291,6 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 The image is for the machines whose runtime library is installed: this one, and the other one after `just runtime-for` ([part 2](2-compiler.md)). `--target linux-arm64` builds for that one alone. `asterion build --image` for an app, such as `examples/projects_board`, gives one image of the service with the files of the page in it.
 
 ## What Is Missing
-Replies that cannot be forgotten, and waiting on several channels at once. A web server that encrypts. A server in a browser.
+Replies that cannot be forgotten, and waiting on several channels at once. A date without a time of day, and times in a time zone. An exit code of your own choice. A server in a browser.
 
 A place that all packages are published to, and time limits, retries, and one log of all calls between a page and its service. They are ideas for later, in [`design/later/`](../design/later).
