@@ -40,13 +40,16 @@ fn service(settings: session.Settings) -> Array[Route[App]] {
 }
 
 fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
-  let routes: Array[Route[(App, Session[Unit])]] =
-    [route.post("/sessions", sign_in), route.post("/orders", place), route.get("/orders/:id", find)]
-  routes
+  [
+    route.post("/sessions", sign_in),
+    route.post("/orders", place),
+    route.get("/orders/:id", find),
+  ]
     |> route.around(fn(request, next) {
       with asking_redis
       with sessions.keep
-      session.stored(settings, request, next)
+      with session.stored(settings, request)
+      next()
     })
 }
 

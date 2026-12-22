@@ -121,8 +121,5 @@ fn a_change_to_a_dependency_or_to_its_foreign_code_is_built() {
     fs::write(folder.join("index.html"), "<p>mine</p>\n").unwrap();
     assert_eq!(events.next().0, "reload");
     let page = helpers::get(port, "/").body;
-    assert!(
-        page.starts_with("<p>mine</p>\n<script>"),
-        "{page}"
-    );
+    assert!(page.starts_with("<p>mine</p>\n<script>"), "{page}");
 }

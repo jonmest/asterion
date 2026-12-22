@@ -5,7 +5,7 @@ import std/decimal with Decimal
 import std/env with Env, EnvError
 import std/files with FileError
 import std/json with Decode, DecodeError, Json
-import std/log with Secret
+import std/secret with Secret
 import std/map with Map
 import std/settings with SettingsError, Sources
 import std/yaml
@@ -64,7 +64,7 @@ test "a later source replaces what an earlier one says" {
     .with_text("third.json", "{\"host\":\"from-json\",\"ratio\":2.5}")
   assert(
     said(sources)
-      == "Config { host: \"from-json\", port: 6000, ratio: 2.5, is_open: true, password: (secret), log_file: None }",
+      == "Config { host: \"from-json\", port: 6000, ratio: 2.5, is_open: true, password: ***, log_file: None }",
   )
 }
 

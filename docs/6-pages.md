@@ -386,7 +386,26 @@ fn go(address: String) -> Unit does Changes
 fn focus(label: String) -> Unit does Changes
 
 /// Runs `run` beside the code of this event, which goes on at once. So a button is not busy while a
-/// message waits to go away: `start { Async.sleep(Duration.seconds(3))  message.set("") }`.
+/// message waits to go away:
+///
+/// ```ml
+/// import std/async with Async
+/// import std/clock with Duration
+/// import std/page/components with View, button, start, state
+/// import std/page/intent
+///
+/// fn save_part() -> Unit does View {
+///   let message = state("")
+///   button("Save") {
+///     message.set("Saved")
+///     start {
+///       Async.sleep(Duration.seconds(3))
+///       message.set("")
+///     }
+///   }
+///   intent.line(message.now())
+/// }
+/// ```
 fn start(run: kept fn() -> Unit does Action) -> Unit does Changes
 
 /// A button that runs `run` when it is pressed. While that code runs, as while it waits for a
