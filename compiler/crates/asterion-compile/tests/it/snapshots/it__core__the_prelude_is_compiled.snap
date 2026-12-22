@@ -12841,6 +12841,10 @@ fn impl Eq for Mode.eq(#0 self: Mode, #1 other: Mode) match #0 {
     Replace{} => true
     _ => false
   }
+  Private{_0: #2 left_0: Mode} => match #1 {
+    Private{_0: #3 right_0: Mode} => impl Eq for Mode.eq(#2, #3)
+    _ => false
+  }
 }
 fn impl Debug for Mode.debug(#0 self: Mode) match #0 {
   Read{} => join("Read")
@@ -12848,6 +12852,7 @@ fn impl Debug for Mode.debug(#0 self: Mode) match #0 {
   Append{} => join("Append")
   CreateNew{} => join("CreateNew")
   Replace{} => join("Replace")
+  Private{_0: #1 part_0: Mode} => join("Private(", impl Debug for Mode.debug(#1), ")")
 }
 fn impl Eq for Info.eq(#0 self: Info, #1 other: Info) match match u64.equal(#0.size, #1.size) {
   true => eq[Time] by {impl Eq for Time}(#0.changed, #1.changed)
@@ -13111,48 +13116,61 @@ fn write_text(#0 file: File, #1 text: String) does (Files, Fail[FileError]) matc
   Ok{_0: #2 value: Unit} => #2
   Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
 }
-fn save_text(#0 path: String, #1 text: String) does (Files, Fail[FileError]) save_bytes(#0, to_bytes(#1))
-fn save_bytes(#0 path: String, #1 bytes: Array[u8]) does (Files, Fail[FileError]) save[Unit, Fail[FileError]](#0, fn(#2 file: File) does (Files, Fail[FileError]) match perform Files.write(#2, #1) {
-  Ok{_0: #3 value: Unit} => #3
-  Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+fn save_text(#0 path: String, #1 text: String, #2 private: Bool) does (Files, Fail[FileError]) save_bytes(#0, to_bytes(#1), #2)
+fn save_bytes(#0 path: String, #1 bytes: Array[u8], #2 private: Bool) does (Files, Fail[FileError]) save[Unit, Fail[FileError]](#0, #2, fn(#3 file: File) does (Files, Fail[FileError]) match perform Files.write(#3, #1) {
+  Ok{_0: #4 value: Unit} => #4
+  Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
 })
-fn save[T, E](#0 path: String, #1 body: fn(File) -> T does (Files, E)) does (Files, Fail[FileError], E) {
-  let #4 file: File = match perform Files.open(#0, Mode.Replace { }) {
-    Ok{_0: #2 value: File} => #2
-    Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
+fn save[T, E](#0 path: String, #1 private: Bool, #2 body: fn(File) -> T does (Files, E)) does (Files, Fail[FileError], E) {
+  let #5 file: File = match perform Files.open(#0, mode_for(Mode.Replace { }, #1)) {
+    Ok{_0: #3 value: File} => #3
+    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
   }
-  defer perform Files.close(#4)
-  let #5 result: T = #1(#4)
-  match perform Files.keep(#4) {
-    Ok{_0: #6 value: Unit} => #6
-    Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7)
+  defer perform Files.close(#5)
+  let #6 result: T = #2(#5)
+  match perform Files.keep(#5) {
+    Ok{_0: #7 value: Unit} => #7
+    Err{_0: #8 error: FileError} => perform Fail[FileError].raise(#8)
   }
-  #5
+  #6
 }
-fn append_text(#0 path: String, #1 text: String) does (Files, Fail[FileError]) opened[Unit, Fail[FileError]](#0, Mode.Append { }, fn(#2 file: File) does (Files, Fail[FileError]) match perform Files.write(#2, to_bytes(#1)) {
-  Ok{_0: #3 value: Unit} => #3
-  Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+fn mode_for(#0 mode: Mode, #1 private: Bool) match #1 {
+  true => Mode.Private { _0: #0 }
+  false => #0
+}
+fn append_text(#0 path: String, #1 text: String, #2 private: Bool) does (Files, Fail[FileError]) opened[Unit, Fail[FileError]](#0, mode_for(Mode.Append { }, #2), fn(#3 file: File) does (Files, Fail[FileError]) match perform Files.write(#3, to_bytes(#1)) {
+  Ok{_0: #4 value: Unit} => #4
+  Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
 })
-fn copy(#0 from: String, #1 to: String) does (Files, Fail[FileError]) opened[Unit, Fail[FileError]](#0, Mode.Read { }, fn(#2 source: File) does (Files, Fail[FileError]) save[Unit, Fail[FileError]](#1, fn(#3 file: File) does (Files, Fail[FileError]) {
-  let mut #6 part: Array[u8] = match perform Files.read(#2, 1048576usize) {
-    Ok{_0: #4 value: Array[u8]} => #4
-    Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
-  }
-  loop0 match not(is_empty[u8](#6)) {
-    true => {
-      match perform Files.write(#3, #6) {
-        Ok{_0: #7 value: Unit} => #7
-        Err{_0: #8 error: FileError} => perform Fail[FileError].raise(#8)
-      }
-      #6 = match perform Files.read(#2, 1048576usize) {
-        Ok{_0: #9 value: Array[u8]} => #9
-        Err{_0: #10 error: FileError} => perform Fail[FileError].raise(#10)
-      }
-      ()
+fn copy(#0 from: String, #1 to: String) does (Files, FileSystem, Fail[FileError]) opened[Unit, (FileSystem, Fail[FileError])](#0, Mode.Read { }, fn(#2 source: File) does (Files, FileSystem, Fail[FileError]) {
+  let #5 is_for_all: Bool = u32.greater_or_equal(u32.remainder(match perform FileSystem.permissions(#0) {
+    Ok{_0: #3 value: u32} => #3
+    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+  }, 8u32), 4u32)
+  save[Unit, Fail[FileError]](#1, match not(#5) {
+    true => not(exists(#1))
+    false => false
+  }, fn(#6 file: File) does (Files, Fail[FileError]) {
+    let mut #9 part: Array[u8] = match perform Files.read(#2, 1048576usize) {
+      Ok{_0: #7 value: Array[u8]} => #7
+      Err{_0: #8 error: FileError} => perform Fail[FileError].raise(#8)
     }
-    false => break loop0
-  }
-}))
+    loop0 match not(is_empty[u8](#9)) {
+      true => {
+        match perform Files.write(#6, #9) {
+          Ok{_0: #10 value: Unit} => #10
+          Err{_0: #11 error: FileError} => perform Fail[FileError].raise(#11)
+        }
+        #9 = match perform Files.read(#2, 1048576usize) {
+          Ok{_0: #12 value: Array[u8]} => #12
+          Err{_0: #13 error: FileError} => perform Fail[FileError].raise(#13)
+        }
+        ()
+      }
+      false => break loop0
+    }
+  })
+})
 fn walk(#0 path: String) does (FileSystem, Fail[FileError]) {
   let mut #1 found: Array[Entry] = Array[Entry].of()
   let mut #4 left: List[Entry] = to_list[Entry](match perform FileSystem.entries(#0) {
@@ -13216,7 +13234,7 @@ fn with_temporary_folder[T, E](#0 body: fn(String) -> T does (FileSystem, E, Fil
 }
 fn with_temporary_file[T, E](#0 body: fn(String) -> T does (Files, FileSystem, E)) does (Files, FileSystem, Fail[FileError], E) with_temporary_folder[T, (Fail[FileError], E)](fn(#1 folder: String) does (Files, FileSystem, Fail[FileError], E) {
   let #2 path: String = join(#1, "file")
-  perform Files.close(match perform Files.open(#2, Mode.CreateNew { }) {
+  perform Files.close(match perform Files.open(#2, Mode.Private { _0: Mode.CreateNew { } }) {
     Ok{_0: #3 value: File} => #3
     Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
   })
@@ -13250,7 +13268,7 @@ fn in_memory[T, E](#0 contents: Array[(String, String)], #1 body: fn() -> T does
       seek(#27 file: File, #28 position: u64) => {
         let #30 opened: Opened = {
           let #29 record: Opened = opened_file(#2, #27)
-          Opened { position: unwrap_or[usize](try_to_usize(#28), 0usize), path: #29.path, mode: #29.mode, content: #29.content, is_kept: #29.is_kept }
+          Opened { position: unwrap_or[usize](try_to_usize(#28), 0usize), path: #29.path, mode: #29.mode, access: #29.access, content: #29.content, is_kept: #29.is_kept }
         }
         #2 = with_file(#2, #27, #30)
         resume(Result[Unit, FileError].Ok { _0: () })
@@ -13279,7 +13297,7 @@ fn in_memory[T, E](#0 contents: Array[(String, String)], #1 body: fn() -> T does
           let #59 record: Memory = #2
           Memory { count: i32.add(#2.count, 1i32), disk: #59.disk, open: #59.open }
         }
-        let #62 made: Result[Unit, FileError] = #5(try #60 handler: Fail[FileError] changed(#2, fn(#61 disk: Disk) does Fail[Refused] create_folder(#61, #58)) with #60)
+        let #62 made: Result[Unit, FileError] = #5(try #60 handler: Fail[FileError] changed(#2, fn(#61 disk: Disk) does Fail[Refused] set_permissions(create_folder(#61, #58), #58, 448u32)) with #60)
         resume(map[Unit, String, FileError, ()](#62, fn(#63 value: Unit) #58))
       }
       remove_all(#64 path: String) => {
@@ -13307,32 +13325,37 @@ fn changed(#0 memory: Memory, #1 change: fn(Disk) -> Disk does Fail[Refused]) do
   }
   Memory { disk: #5, open: #0.open, count: #0.count }
 }
+fn parts_of(#0 mode: Mode) match #0 {
+  Private{_0: #1 inner: Mode} => (parts_of(#1).0, Access.Private { })
+  (Read{} | Write{} | Append{} | CreateNew{} | Replace{}) => (#0, Access.Usual { })
+}
 fn open_in(#0 memory: Memory, #1 path: String, #2 mode: Mode) does Fail[FileError] {
-  let #4 old: Result[usize, Refused] = try #3 handler: Fail[Refused] content(#0.disk, #1) with #3
-  let #12 opened: Result[(Disk, usize), Refused] = try #5 handler: Fail[Refused] match (#2, #4) {
-    (Read{}, _) => (#0.disk, match #4 {
-      Ok{_0: #6 value: usize} => #6
-      Err{_0: #7 error: Refused} => perform Fail[Refused].raise(#7) with #5
+  let (#3 mode: Mode, #4 access: Access) = parts_of(#2)
+  let #6 old: Result[usize, Refused] = try #5 handler: Fail[Refused] content(#0.disk, #1) with #5
+  let #14 opened: Result[(Disk, usize), Refused] = try #7 handler: Fail[Refused] match (#3, #6) {
+    (Read{}, _) => (#0.disk, match #6 {
+      Ok{_0: #8 value: usize} => #8
+      Err{_0: #9 error: Refused} => perform Fail[Refused].raise(#9) with #7
     })
-    ((CreateNew{}, Ok{_0: _}) | (CreateNew{}, Err{_0: {reason: IsFolder{}}})) => perform Fail[Refused].raise(Refused { path: #1, reason: Reason.IsThere { } }) with #5
-    (Write{}, Ok{_0: #8 content: usize}) => (empty(#0.disk, #8), #8)
-    (Append{}, Ok{_0: #9 content: usize}) => (#0.disk, #9)
-    ((Write{} | Append{} | CreateNew{} | Replace{}), _) => {
-      takes_file(#0.disk, #1) with #5
-      let (#10 disk: Disk, #11 content: usize) = with_content(#0.disk)
-      (match impl Eq for Mode.eq(#2, Mode.Replace { }) {
-        true => #10
-        false => put(#10, #1, #11)
-      }, #11)
+    ((CreateNew{}, Ok{_0: _}) | (CreateNew{}, Err{_0: {reason: IsFolder{}}})) => perform Fail[Refused].raise(Refused { path: #1, reason: Reason.IsThere { } }) with #7
+    (Write{}, Ok{_0: #10 content: usize}) => (put(empty(#0.disk, #10), #1, #10, #4), #10)
+    (Append{}, Ok{_0: #11 content: usize}) => (put(#0.disk, #1, #11, #4), #11)
+    _ => {
+      takes_file(#0.disk, #1) with #7
+      let (#12 disk: Disk, #13 content: usize) = with_content(#0.disk)
+      (match impl Eq for Mode.eq(#3, Mode.Replace { }) {
+        true => #12
+        false => put(#12, #1, #13, #4)
+      }, #13)
     }
   }
-  let (#15 disk: Disk, #16 content: usize) = match map_err[(Disk, usize), Refused, FileError, ()](#12, refusal) {
-    Ok{_0: #13 value: (Disk, usize)} => #13
-    Err{_0: #14 error: FileError} => perform Fail[FileError].raise(#14)
+  let (#17 disk: Disk, #18 content: usize) = match map_err[(Disk, usize), Refused, FileError, ()](#14, refusal) {
+    Ok{_0: #15 value: (Disk, usize)} => #15
+    Err{_0: #16 error: FileError} => perform Fail[FileError].raise(#16)
   }
-  let #17 count: i32 = i32.add(#0.count, 1i32)
-  let #18 opened: Opened = Opened { path: #1, mode: #2, content: #16, position: 0usize, is_kept: false }
-  Memory { disk: #15, open: insert[i32, Opened] by {impl Ord for i32}(#0.open, #17, #18), count: #17 }
+  let #19 count: i32 = i32.add(#0.count, 1i32)
+  let #20 opened: Opened = Opened { path: #1, mode: #3, access: #4, content: #18, position: 0usize, is_kept: false }
+  Memory { disk: #17, open: insert[i32, Opened] by {impl Ord for i32}(#0.open, #19, #20), count: #19 }
 }
 fn opened_file(#0 memory: Memory, #1 file: File) match get[i32, Opened] by {impl Ord for i32}(#0.open, number(#1)) {
   Some{_0: #2 opened: Opened} => #2
@@ -13341,7 +13364,7 @@ fn opened_file(#0 memory: Memory, #1 file: File) match get[i32, Opened] by {impl
 fn with_file(#0 memory: Memory, #1 file: File, #2 opened: Opened) Memory { open: insert[i32, Opened] by {impl Ord for i32}(#0.open, number(#1), #2), disk: #0.disk, count: #0.count }
 fn moved_by(#0 memory: Memory, #1 file: File, #2 count: usize) {
   let #3 opened: Opened = opened_file(#0, #1)
-  with_file(#0, #1, Opened { position: usize.add(#3.position, #2), path: #3.path, mode: #3.mode, content: #3.content, is_kept: #3.is_kept })
+  with_file(#0, #1, Opened { position: usize.add(#3.position, #2), path: #3.path, mode: #3.mode, access: #3.access, content: #3.content, is_kept: #3.is_kept })
 }
 fn left_of(#0 memory: Memory, #1 file: File) does Fail[FileError] {
   let #2 opened: Opened = opened_file(#0, #1)
@@ -13400,9 +13423,9 @@ fn keep_in(#0 memory: Memory, #1 file: File) does Fail[FileError] {
   }
   let #5 memory: Memory = changed(#0, fn(#4 disk: Disk) does Fail[Refused] {
     takes_file(#4, #3)
-    put(#4, #3, #2.content)
+    put(#4, #3, #2.content, #2.access)
   })
-  with_file(#5, #1, Opened { is_kept: true, path: #2.path, mode: #2.mode, content: #2.content, position: #2.position })
+  with_file(#5, #1, Opened { is_kept: true, path: #2.path, mode: #2.mode, access: #2.access, content: #2.content, position: #2.position })
 }
 fn info_of(#0 about: About) {
   let {size: #1 size: usize, changed: #2 changed: i64, is_folder: #3 is_folder: Bool} = #0
@@ -13832,7 +13855,7 @@ fn with_files(#0 files: Array[(String, String)]) {
             }
           }
           let (#16 next: Disk, #17 content: usize) = with_content(#1)
-          #1 = write(put(#16, #11, #17), #17, 0usize, to_bytes(#10))
+          #1 = write(put(#16, #11, #17, Access.Usual { }), #17, 0usize, to_bytes(#10))
           ()
         }
       }
@@ -13882,7 +13905,7 @@ fn with_folder(#0 disk: Disk, #1 path: String) {
     true => return #0
     false => ()
   }
-  with_thing(#0, #1, Thing { permissions: 448u32, content: Option[usize].None { } })
+  with_thing(#0, #1, Thing { permissions: 493u32, content: Option[usize].None { } })
 }
 fn refuse[T](#0 path: String, #1 reason: Reason) does Fail[Refused] perform Fail[Refused].raise(Refused { path: #0, reason: #1 })
 fn find(#0 disk: Disk, #1 path: String) does Fail[Refused] match get[String, Thing] by {impl Ord for String}(#0.things, clean(#1)) {
@@ -13916,10 +13939,13 @@ fn takes_file(#0 disk: Disk, #1 path: String) does Fail[Refused] {
   }
   has_folder(#0, #1)
 }
-fn put(#0 disk: Disk, #1 path: String, #2 content: usize) {
-  let #3 path: String = clean(#1)
-  let #5 permissions: u32 = unwrap_or[u32](map[Thing, u32, ()](get[String, Thing] by {impl Ord for String}(#0.things, #3), fn(#4 old: Thing) #4.permissions), 384u32)
-  with_thing(#0, #3, Thing { permissions: #5, content: Option[usize].Some { _0: #2 } })
+fn put(#0 disk: Disk, #1 path: String, #2 content: usize, #3 access: Access) {
+  let #4 path: String = clean(#1)
+  let #6 permissions: u32 = match #3 {
+    Usual{} => unwrap_or[u32](map[Thing, u32, ()](get[String, Thing] by {impl Ord for String}(#0.things, #4), fn(#5 old: Thing) #5.permissions), 420u32)
+    Private{} => 384u32
+  }
+  with_thing(#0, #4, Thing { permissions: #6, content: Option[usize].Some { _0: #2 } })
 }
 fn bytes(#0 disk: Disk, #1 content: usize) unwrap_or[Array[u8]](map[Content, Array[u8], ()](get[Content](#0.contents, #1), fn(#2 found: Content) #2.bytes), Array[u8].of())
 fn write(#0 disk: Disk, #1 content: usize, #2 from: usize, #3 bytes: Array[u8]) {
@@ -18848,7 +18874,7 @@ fn read_parts[E](#0 key: String, #1 most: Option[usize], #2 out: fn(Array[u8]) -
   }
   #7
 }
-fn get_file(#0 key: String, #1 path: String) does (Files, Objects, Fail[ObjectError], Fail[FileError]) save[Unit, (Objects, Fail[ObjectError], Fail[FileError])](#1, fn(#2 file: File) does (Files, Objects, Fail[ObjectError], Fail[FileError]) get_parts[(Files, Fail[FileError])](#0, fn(#3 bytes: Array[u8]) does (Files, Objects, Fail[ObjectError], Fail[FileError]) match perform Files.write(#2, #3) {
+fn get_file(#0 key: String, #1 path: String) does (Files, Objects, Fail[ObjectError], Fail[FileError]) save[Unit, (Objects, Fail[ObjectError], Fail[FileError])](#1, false, fn(#2 file: File) does (Files, Objects, Fail[ObjectError], Fail[FileError]) get_parts[(Files, Fail[FileError])](#0, fn(#3 bytes: Array[u8]) does (Files, Objects, Fail[ObjectError], Fail[FileError]) match perform Files.write(#2, #3) {
   Ok{_0: #4 value: Unit} => #4
   Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
 }))
@@ -18984,12 +19010,12 @@ fn keep[T, E](#0 path: String, #1 links: Option[Links], #2 body: fn() -> T does 
             Ok{_0: #37 value: Unit} => #37
             Err{_0: #38 error: FileError} => perform Fail[FileError].raise(#38)
           }
-          save_text(join(parts_of(#0, #35), "/about"), encode_text[About] by {impl Encode for About}(#34, 0usize))
+          save_text(join(parts_of(#0, #35), "/about"), encode_text[About] by {impl Encode for About}(#34, 0usize), false)
           Upload { key: #33, id: #35 }
         }) with #36)
       }
       add(#39 upload: Upload, #40 number: usize, #41 bytes: Array[u8]) => resume(try #42 handler: Fail[ObjectError] in_parts[Part](#0, #39, fn(#43 folder: String) does (Async, Files, Clock, Fail[FileError]) {
-        save_bytes(join(#43, "/", usize.text(#40)), #41)
+        save_bytes(join(#43, "/", usize.text(#40)), #41, false)
         Part { number: #40, version: take(hex(sha256(#41)), 32usize), size: to_u64(len[u8](#41)) }
       }) with #42)
       parts(#44 upload: Upload) => resume(try #45 handler: Fail[ObjectError] in_parts[Array[Part]](#0, #44, fn(#46 folder: String) does (Async, Files, Clock, Fail[FileError]) {
@@ -19094,7 +19120,7 @@ fn write(#0 path: String, #1 key: String, #2 bytes: Array[u8], #3 about: About, 
       Ok{_0: #7 value: Unit} => #7
       Err{_0: #8 error: FileError} => perform Fail[FileError].raise(#8)
     }
-    save_bytes(#6, #2)
+    save_bytes(#6, #2, false)
     note_about(#0, #1, #3, #4, #5)
   })
 }
@@ -19109,7 +19135,7 @@ fn note_about(#0 path: String, #1 key: String, #2 about: About, #3 sha256: Optio
     Ok{_0: #10 value: Unit} => #10
     Err{_0: #11 error: FileError} => perform Fail[FileError].raise(#11)
   }
-  save_text(#9, encode_text[Noted] by {impl Encode for Noted}(#8, 0usize))
+  save_text(#9, encode_text[Noted] by {impl Encode for Noted}(#8, 0usize), false)
 }
 fn info(#0 path: String, #1 key: String) does (Files, Async, Clock, Fail[ObjectError]) failing[Info](#1, fn() does (Files, Async, Clock, Fail[ObjectError], Fail[FileError]) info_of(#0, #1))
 fn info_of(#0 path: String, #1 key: String) does (Files, Fail[FileError], Fail[ObjectError], Async, Clock) {
@@ -19276,7 +19302,7 @@ fn finish(#0 path: String, #1 upload: Upload, #2 parts: Array[Part], #3 only: Co
       Ok{_0: #12 value: Unit} => #12
       Err{_0: #13 error: FileError} => perform Fail[FileError].raise(#13)
     }
-    save[Unit, (Fail[ObjectError], Fail[FileError])](#11, fn(#14 file: File) does (Fail[ObjectError], Files, Fail[FileError]) {
+    save[Unit, (Fail[ObjectError], Fail[FileError])](#11, false, fn(#14 file: File) does (Fail[ObjectError], Files, Fail[FileError]) {
       let #15 items: Array[Part] = #2
       let mut #16 state: usize = impl Iter for Array[T].start[Part](#15)
       loop0 match impl Iter for Array[T].next[Part](#15, #16) {

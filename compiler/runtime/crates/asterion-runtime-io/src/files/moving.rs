@@ -9,6 +9,7 @@ use std::path::Path;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::text;
 
+use super::permissions;
 use super::problems::{self, Call, Failed, FileProblem};
 use super::replacing;
 use crate::results;
@@ -140,7 +141,7 @@ fn copy(from: &Path, new: &Path, to: &str) -> Result<(), Failed> {
     let mut source = File::open(from).map_err(reading)?;
     let mut options = OpenOptions::new();
     let options = options.write(true).create_new(true);
-    let options = options.mode(replacing::NEW_FILE);
+    let options = options.mode(permissions::PRIVATE);
     let mut file = options.open(new).map_err(writing)?;
     io::copy(&mut source, &mut file).map_err(writing)?;
     finish(&file, &old).map_err(writing)

@@ -55,7 +55,8 @@ impl Debug for Key {
 /// A new random key.
 pub fn new_key() -> Key does Random { Key(crypto_hide(Random.bytes(32))) }
 
-/// The key as text, to keep in a file or a variable of the environment.
+/// The key as text, to keep in a file or a variable of the environment. Only the user can read a file
+/// of `files.save_text(path, text, private: true)`.
 pub fn key_to_text(key: local Key) -> String {
   let Key(bytes) = key
   base64_url(bytes)
@@ -154,7 +155,7 @@ fn signing_key(secret: local Array[u8]) -> Option[SigningKey] {
   crypto_public_key("ed25519", secret).map(fn(public) SigningKey { secret, public })
 }
 
-/// The key as text, to keep in a file or a variable of the environment.
+/// The key as text, to keep in a file or a variable of the environment, as `key_to_text` says.
 pub fn signing_key_to_text(key: local SigningKey) -> String { base64_url(key.secret) }
 
 /// The key that `signing_key_to_text` made a text of.

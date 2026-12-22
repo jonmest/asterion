@@ -5,6 +5,7 @@
 mod moving;
 mod open;
 mod paths;
+mod permissions;
 mod problems;
 mod replacing;
 mod system;
