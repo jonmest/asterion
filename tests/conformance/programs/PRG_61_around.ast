@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with Header, HttpParts, Method, Refusal, Request, Response, Route
+import std/http with Header, HttpParts, Method, Request, Response, Route
 import std/http/around
 import std/http/route
 

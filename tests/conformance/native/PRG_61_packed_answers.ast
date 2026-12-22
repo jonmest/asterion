@@ -2,8 +2,7 @@
 // what is small, no text, packed already, or could tell a secret.
 
 import std/compress
-import std/f64
-import std/http with Header, HttpError, HttpParts, Method, Request, Response, Route
+import std/http with Header, HttpParts, Method, Response, Route
 import std/http/around
 import std/http/route
 
@@ -18,19 +17,27 @@ fn answers() -> Array[Route[HttpParts]] {
     route.get("/packed", fn(_) {
       http.response(200, long()).with_header("content-encoding", "br")
     }),
-    route.get("/kept", fn(_) http.response(200, long()).with_header("cache-control", "no-transform")),
+    route.get(
+      "/kept",
+      fn(_) http.response(200, long()).with_header("cache-control", "no-transform"),
+    ),
     route.get("/same", fn(_) http.empty(304).with_header("etag", "\"1\"")),
     route.get("/parts", fn(_) {
       let headers = [Header { name: "content-type", value: "text/csv" }]
-      http.response_stream(200, headers, fn(out) for _ in 0..200 {
-        out.write_text("a line of text\n")
-      })
+      http.response_stream(
+        200,
+        headers,
+        fn(out) for _ in 0..200 {
+          out.write_text("a line of text\n")
+        },
+      )
     }),
   ]
-  routes |> route.around_all(fn(request, next) {
-    with around.packed(request)
-    next()
-  })
+  routes
+    |> route.around_all(fn(request, next) {
+      with around.packed(request)
+      next()
+    })
 }
 
 fn ask(path: String, headers: Array[(String, String)]) -> Response does HttpParts {

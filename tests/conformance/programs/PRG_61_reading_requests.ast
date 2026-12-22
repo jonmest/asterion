@@ -1,7 +1,7 @@
 // The query, the headers, a form, and JSON are read into records with `deriving (Decode)`, and what
 // does not fit is refused with every mistake.
 
-import std/http with Refusal, Request, Response, Route
+import std/http with Refusal, Request, Route
 import std/http/route
 
 type Kind = Tea | Coffee deriving (Eq, Debug, Codec)

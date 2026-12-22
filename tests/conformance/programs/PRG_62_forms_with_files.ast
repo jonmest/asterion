@@ -2,7 +2,7 @@
 // the client writes one.
 
 import std/http with HttpError, HttpParts, Refusal, Request
-import std/http/form with Limits, Part
+import std/http/form with Limits
 
 /// The parts of the form in `request`: the name of the field, that of the file, the kind, and how
 /// many bytes it has.

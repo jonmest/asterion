@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with Http, HttpError, Request, Response, Route
+import std/http with Http, HttpError, Route
 import std/http/client with Client
 import std/http/route
 import std/http/url with Url

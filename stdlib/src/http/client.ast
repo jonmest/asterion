@@ -66,9 +66,9 @@ pub fn prepared(client: Client, request: Request) -> Request does Fail[HttpError
   let more = client.headers.filter(fn(header) http.header(request, header.name) == None)
   {
     request with
-    url: url,
-    headers: request.headers.concat(more),
-    follows_redirects: client.follows_redirects && request.follows_redirects,
+      url: url,
+      headers: request.headers.concat(more),
+      follows_redirects: client.follows_redirects && request.follows_redirects,
   }
 }
 
