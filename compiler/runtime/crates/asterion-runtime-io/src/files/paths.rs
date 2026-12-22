@@ -1,7 +1,8 @@
 //! What is done with paths: describing, listing, creating, renaming, and removing files and
 //! folders.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io;
 use std::time::UNIX_EPOCH;
 
 use asterion_runtime_objects::pair::Pair;
@@ -13,7 +14,7 @@ use crate::results;
 
 /// Runs work with a path on a thread for work that blocks, and makes its answer. A failure names
 /// `path`.
-fn with_path<T: Send + 'static>(
+pub(super) fn with_path<T: Send + 'static>(
     path: &str,
     work: impl FnOnce(&str) -> Result<T, FileProblem> + Send + 'static,
     make: impl FnOnce(T) -> u64,
@@ -27,7 +28,7 @@ fn with_path<T: Send + 'static>(
 }
 
 /// A call of the system with one path.
-fn call<'path>(name: &'static str, path: &'path str) -> Call<'path> {
+pub(super) fn call<'path>(name: &'static str, path: &'path str) -> Call<'path> {
     Call {
         name,
         path: Some(path),
@@ -100,12 +101,13 @@ pub fn create_folder(path: u64) -> Pair {
     with_path(&text::string(path), work, |()| results::ok_number(0))
 }
 
-/// `Files.rename(from, to)`. A failure names `from`.
+/// `Files.rename(from, to)`. A failure names `from`. The content of a file is on the disk before the
+/// file gets its new name, so that a crash of the machine leaves no empty file there.
 #[must_use]
 pub fn rename(from: u64, to: u64) -> Pair {
     let to = text::string(to);
     let work = move |from: &str| {
-        let renamed = fs::rename(from, &to);
+        let renamed = save_content(from).and_then(|()| fs::rename(from, &to));
         let call = Call {
             name: "rename",
             path: Some(from),
@@ -114,6 +116,26 @@ pub fn rename(from: u64, to: u64) -> Pair {
         renamed.map_err(|error| problems::of(&error, call))
     };
     with_path(&text::string(from), work, |()| results::ok_number(0))
+}
+
+/// Waits until the content of the file at `path` is on the disk. A folder, a file that cannot be
+/// read, and a file system that cannot do this are left as they are.
+fn save_content(path: &str) -> io::Result<()> {
+    let is_file = fs::symlink_metadata(path).is_ok_and(|found| found.is_file());
+    let Some(file) = is_file.then(|| File::open(path).ok()).flatten() else {
+        return Ok(());
+    };
+    match file.sync_data() {
+        Err(error)
+            if !matches!(
+                error.kind(),
+                io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported
+            ) =>
+        {
+            Err(error)
+        }
+        Ok(()) | Err(_) => Ok(()),
+    }
 }
 
 /// `Files.remove(path)`: a file, or a folder that is empty.

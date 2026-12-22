@@ -12,9 +12,11 @@ pub mod reactor;
 pub mod results;
 
 pub use files::{
-    close as file_close, create_folder, info as file_info, list as file_list, open as file_open,
+    close as file_close, create_folder, create_temporary_folder, entries as file_entries,
+    info as file_info, list as file_list, open as file_open, permissions as file_permissions,
     read as file_read, read_line as file_read_line, remove as file_remove, rename as file_rename,
-    seek as file_seek, unused as file_unused, write as file_write,
+    seek as file_seek, set_permissions as file_set_permissions, unused as file_unused,
+    write as file_write,
 };
 pub use net::{
     accept as net_accept, close as net_close, connect as net_connect, listen as net_listen,

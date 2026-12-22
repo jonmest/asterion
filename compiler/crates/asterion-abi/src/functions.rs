@@ -320,6 +320,14 @@ macro_rules! with_runtime_functions {
             fn ast_files_rename(from, to) -> Pair = FilesRename;
             /// `Files.remove(path)`.
             fn ast_files_remove(path) -> Pair = FilesRemove;
+            /// `FileSystem.entries(path)` (PRG-53).
+            fn ast_files_entries(path) -> Pair = FilesEntries;
+            /// `FileSystem.permissions(path)`.
+            fn ast_files_permissions(path) -> Pair = FilesPermissions;
+            /// `FileSystem.set_permissions(path, permissions)`.
+            fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
+            /// `FileSystem.create_temporary_folder()`.
+            fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
             /// `Net.listen(address)`.
             fn ast_net_listen(address) -> Pair = NetListen;
             /// `Net.accept(listener)`.

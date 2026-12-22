@@ -63,9 +63,33 @@ pub(crate) fn needed(program: &Program, library: &Library) -> Start {
 
 /// Why `program` cannot become JavaScript, if it reaches something that only the native target has.
 pub(crate) fn only_native(program: &Program, library: &Library) -> Option<&'static str> {
-    (needed(program, library) == Start::Postgres).then_some(
-        "this program connects to Postgres, which only the native target can: use `--target native`",
+    if needed(program, library) == Start::Postgres {
+        return Some(
+            "this program connects to Postgres, which only the native target can: use `--target \
+             native`",
+        );
+    }
+    let bodies = program.functions.iter().map(|function| &function.body);
+    let mut all = bodies.chain(program.tests.iter().map(|test| &test.body));
+    all.any(|body| uses_file_system(body, library)).then_some(
+        "this program uses `FileSystem` of `std/files`, which only the native target has: use \
+         `--target native`",
     )
+}
+
+/// Whether some code of the program itself performs an operation of `FileSystem`.
+fn uses_file_system(body: &Body, library: &Library) -> bool {
+    body.expressions.iter().any(|(_, expr)| {
+        let Expr::Perform { effects, .. } = expr else {
+            return false;
+        };
+        effects.row.parts().any(|effect| {
+            let Ty::Effect { id, name, .. } = effect else {
+                return false;
+            };
+            name == "FileSystem" && library.module_of(id.file) == Some("std/files")
+        })
+    })
 }
 
 /// The start program that the operations in some code need.

@@ -113,6 +113,22 @@ pub(crate) extern "C" fn ast_files_remove(path: u64) -> Pair {
     io::file_remove(path)
 }
 
+pub(crate) extern "C" fn ast_files_entries(path: u64) -> Pair {
+    io::file_entries(path)
+}
+
+pub(crate) extern "C" fn ast_files_permissions(path: u64) -> Pair {
+    io::file_permissions(path)
+}
+
+pub(crate) extern "C" fn ast_files_set_permissions(path: u64, permissions: u64) -> Pair {
+    io::file_set_permissions(path, permissions)
+}
+
+pub(crate) extern "C" fn ast_files_create_temporary_folder() -> Pair {
+    io::create_temporary_folder()
+}
+
 pub(crate) extern "C" fn ast_net_listen(address: u64) -> Pair {
     io::net_listen(address)
 }
