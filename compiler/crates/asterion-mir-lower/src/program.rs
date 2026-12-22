@@ -1,18 +1,16 @@
 //! Lowers a whole program: its functions, the values outside of functions, `main`, and the tests.
 
-use std::mem;
-
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test as CoreTest, Ty};
 use asterion_span::{FileId, UnorderedSet};
 
 use crate::code::function::Lowering;
+use crate::code::rounds::{self, Inputs};
 use crate::context::Context;
 use crate::effects::{self, Written};
-use crate::evidence::chosen;
 use crate::inline;
 use crate::problem::{Lowered, Problem};
-use crate::types::{self, Names, TypeScope, TypeText};
+use crate::types::{self, TypeScope};
 use asterion_mir::Value;
 use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, GlobalId, Local, LocalId, Program, Statement,
@@ -106,47 +104,8 @@ fn lower_function<'core>(
     let allowed = !context.is_trait_member(function.id);
     let mut lowering = Lowering::new(context, &function.body);
     lowering.direct_row_allowed = allowed;
-    let mut parameters = Vec::new();
-    if !function.type_parameters.is_empty() {
-        let bits = lowering.local("types", Class::Number)?;
-        lowering.scope = TypeScope {
-            names: Names {
-                parameters: function.type_parameters.clone(),
-                chosen: Vec::new(),
-                fixed: function.fixed.clone(),
-            },
-            bits: Some(bits),
-            ..TypeScope::default()
-        };
-        parameters.push(bits);
-    }
-    let positions = lowering.context.type_texts.of(function.id).to_vec();
-    lowering.scope.texts = text_parameters(&mut lowering, function, &positions, "text")?;
-    let positions = lowering.context.type_texts.rows_of(function.id).to_vec();
-    let rows = text_parameters(&mut lowering, function, &positions, "row")?;
-    let texts = lowering.scope.texts.iter().chain(&rows);
-    parameters.extend(texts.map(|text| text.local));
-    lowering.scope.rows.clone_from(&rows);
-    for need in &function.needs {
-        let evidence = lowering.local("evidence", Class::Object)?;
-        lowering.evidence.push(evidence);
-        lowering.needs.push(need.of);
-        parameters.push(evidence);
-    }
-    if let Some(bits) = lowering.scope.bits {
-        let names = function.type_parameters.clone();
-        let given = (&lowering.evidence.clone()[..], &function.needs[..]);
-        let texts = mem::take(&mut lowering.scope.texts);
-        lowering.scope = chosen::widen(&mut lowering, names, bits, given)?;
-        lowering.scope.names.fixed.clone_from(&function.fixed);
-        lowering.scope.texts.splice(0..0, texts);
-        lowering.scope.rows = rows;
-    }
-    let Parts {
-        parameters,
-        locals,
-        body,
-    } = lower_body(lowering, &function.body, parameters)?;
+    let parameters = rounds::lower_code(&mut lowering, function)?;
+    let (body, locals) = lowering.finish();
     context.define(
         id,
         Function {
@@ -159,80 +118,19 @@ fn lower_function<'core>(
     )
 }
 
-/// The parameters with the texts of the type parameters of a function at these positions: the
-/// texts of types or the marks of row variables, or the texts of the rows.
-fn text_parameters(
-    lowering: &mut Lowering<'_, '_>,
-    function: &CoreFunction,
-    positions: &[usize],
-    kind: &str,
-) -> Lowered<Vec<TypeText>> {
-    let mut texts = Vec::new();
-    for position in positions {
-        let name = function.type_parameters.get(*position);
-        let name = name.ok_or(Problem::Broken(
-            "the text of a type parameter that is not there",
-        ))?;
-        let local = lowering.local(kind, Class::Object)?;
-        texts.push(TypeText {
-            name: name.clone(),
-            local,
-        });
-    }
-    Ok(texts)
-}
-
-/// The parameters, the locals, and the code of a lowered function.
-struct Parts {
-    parameters: Vec<LocalId>,
-    locals: Vec<Local>,
-    body: Block,
-}
-
-/// Lowers the handlers, parameters, and code of a function, after its hidden parameters.
-fn lower_body(
-    mut lowering: Lowering<'_, '_>,
-    body: &Body,
-    mut parameters: Vec<LocalId>,
-) -> Lowered<Parts> {
-    if !types::effects_of(&body.effects)?.is_empty() {
-        let handlers = lowering.local("handlers", Class::Number)?;
-        lowering.handlers = Some(handlers);
-        parameters.push(handlers);
-        lowering.start_row(&body.effects)?;
-    }
-    for parameter in &body.parameters {
-        let declared = &body.variables[*parameter];
-        let local = lowering.local_of(&declared.name, &declared.ty)?;
-        parameters.push(local);
-        lowering.bind_parameter(*parameter, local)?;
-    }
-    lowering.setup_handlers_done();
-    let result = lowering.expression(body.value)?;
-    lowering.emit(Statement::Return(result.local));
-    let (code, locals) = lowering.finish();
-    Ok(Parts {
-        parameters,
-        locals,
-        body: code,
-    })
-}
-
 /// A test: its code as a function, and a function that the runtime library calls.
 fn lower_test<'core>(context: &mut Context<'core>, test: &'core CoreTest) -> Lowered<Test> {
     let id = context.reserve()?;
-    let lowering = Lowering::new(context, &test.body);
-    let Parts {
-        parameters,
-        locals,
-        body,
-    } = lower_body(lowering, &test.body, Vec::new())?;
+    let mut lowering = Lowering::new(context, &test.body);
+    let mut inputs = Inputs::default();
+    lowering.lower_once(&mut inputs)?;
+    let (body, locals) = lowering.finish();
     context.define(
         id,
         Function {
             name: format!("test {}", test.name),
             convention: Convention::Code,
-            parameters,
+            parameters: inputs.all,
             locals,
             body,
         },

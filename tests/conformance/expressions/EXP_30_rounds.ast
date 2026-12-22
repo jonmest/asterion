@@ -1,0 +1,107 @@
+// A call that starts the function again behaves as any other call.
+
+effect Log { fn write(text: String) -> Unit }
+
+fn logged[T](code: fn() -> T does Log) -> (T, String) {
+  let mut lines = ""
+  let value = handle code() {
+    Log.write(text) => {
+      lines = "${lines}${text};"
+      resume(())
+    }
+  }
+  (value, lines)
+}
+
+// The call in the block with `defer` keeps its frame. The one before it does not (EXP-38).
+fn deferring(count: i64, name: String) -> i64 does Log {
+  if count > 3 { return deferring(count - 1, "${name}!") }
+  defer Log.write("${name}${count}")
+  if count == 0 { return 0 }
+  deferring(count - 1, name)
+}
+
+// The `try` still catches the failure of the call in it.
+fn failing(count: i64, text: String) -> String does Fail[String] {
+  if count == 0 { Fail.raise(text) }
+  let inner: Result[String, String] = try {
+    if count < 9 { return failing(count - 1, "${text}${count}") }
+    "none"
+  }
+  match inner {
+    Ok(found) => found
+    Err(error) => if count == 3 { failing(9, "${error}.") } else { Fail.raise("(${error})") }
+  }
+}
+
+// The caller still needs what it passes, also when a parameter can change.
+fn growing(mut items: Array[String], count: i64) -> Array[String] {
+  items = items.push("${count}")
+  if count == 0 { items } else { growing(items, count - 1) }
+}
+
+fn readers(mut text: String, count: i64, all: List[fn() -> String]) -> List[fn() -> String] {
+  let now = text
+  text = "${text}${count}"
+  if count == 0 { return all }
+  readers(text, count - 1, [fn() now, ..all])
+}
+
+// Each round has other types, and its closures keep them.
+fn nested[A: Display, B: Display](
+  a: A,
+  b: B,
+  count: i64,
+  all: List[fn() -> String],
+) -> List[fn() -> String] {
+  if count == 0 { return all }
+  nested(b, "${a}+", count - 1, [fn() "${a}${b}", ..all])
+}
+
+// The handlers change with the row that `E` stands for.
+fn rows[E](count: i64, code: kept fn() -> i64 does E) -> i64 does Log, E {
+  let value = code()
+  Log.write("${count}:${value}")
+  if count == 0 { return value }
+  if count % 2 == 0 { return rows(count - 1, fn() value * 2) }
+  rows(count - 1, fn() {
+    Log.write("inner")
+    value + 1
+  })
+}
+
+fn search(items: Array[i64], wanted: i64, from: i64) -> i64 {
+  for item in items {
+    if item > wanted { return search(items, wanted + 1, from + item) }
+    if item == wanted { return from }
+  }
+  -1
+}
+
+test "deferred code runs after the call" {
+  assert(logged(fn() deferring(5, "x")) == (0, "x!!0;x!!1;x!!2;x!!3;"))
+}
+
+test "a call in the code of a `try`" {
+  let failed: Result[String, String] = try failing(3, "")
+  assert(failed == Ok("none"))
+  let failed: Result[String, String] = try failing(2, "")
+  assert(failed == Err("((21))"))
+}
+
+test "values of the caller" {
+  let items = ["first".repeat(1)]
+  assert(growing(items, 2) == ["first", "2", "1", "0"])
+  assert(items == ["first"])
+}
+
+test "closures of each round" {
+  assert(readers("a", 3, []).map(fn(read) read()) == ["a32", "a3", "a"])
+  assert(nested(1, "b", 3, []).map(fn(read) read()) == ["1+b+", "b1+", "1b"])
+}
+
+test "handlers of each round" {
+  assert(logged(fn() rows(4, fn() 5)) == (23, "4:5;3:10;inner;2:11;1:22;inner;0:23;"))
+}
+
+test "a call in a loop" { assert(search([1, 2, 5], 3, 0) == 10) }

@@ -1,8 +1,11 @@
 //! What the lowering of one function keeps track of.
 
+use std::mem;
+
 use asterion_core::{Body, LoopId, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
+use crate::code::rounds::Rounds;
 use crate::context::Context;
 use crate::effects::{self, Exit, Left, Resumed};
 use crate::problem::{Feature, Lowered, Problem};
@@ -91,6 +94,8 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) direct_row_allowed: bool,
     /// Whether the current chain of handlers has a mark of this function's own row variable.
     pub(crate) marked_handlers: HandlersMark,
+    /// For a function that ends by calling itself: the loop that its code is in (EXP-30).
+    pub(crate) rounds: Option<Rounds>,
     /// Where the expression that is being lowered is, for the calls that a panic lists (MODE-42).
     pub(crate) at: Option<SiteId>,
 }
@@ -145,6 +150,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             direct_row: None,
             direct_row_allowed: true,
             marked_handlers: HandlersMark::Plain,
+            rounds: None,
             at: None,
         }
     }
@@ -404,13 +410,19 @@ impl<'context, 'core> Lowering<'context, 'core> {
         Ok(Some(local))
     }
 
+    /// Puts the prologue in its place in the innermost block, once the code after it is lowered.
+    pub(crate) fn place_prologue(&mut self) {
+        let prologue = mem::take(&mut self.prologue);
+        if let Some(block) = self.blocks.last_mut() {
+            let at = self.prologue_at.min(block.len());
+            block.splice(at..at, prologue);
+        }
+    }
+
     /// The statements of the function, once it is lowered.
     pub(crate) fn finish(mut self) -> (Block, Vec<Local>) {
-        let mut statements = self.blocks.pop().unwrap_or_default();
-        if !self.prologue.is_empty() {
-            let at = self.prologue_at.min(statements.len());
-            statements.splice(at..at, self.prologue);
-        }
+        self.place_prologue();
+        let statements = self.blocks.pop().unwrap_or_default();
         (Block(statements), self.locals)
     }
 }

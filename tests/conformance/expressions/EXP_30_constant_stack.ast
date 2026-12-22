@@ -1,0 +1,106 @@
+// Each test has more calls of one function than there is stack for, if each keeps its frame.
+
+type Shape =
+  | Circle(i64)
+  | Square(i64)
+  | Nothing
+
+type Walk = { left: i64, label: String, seen: i64 }
+
+fn next(walk: Walk) -> Walk { Walk { left: walk.left - 1, label: walk.label, seen: walk.seen + 1 } }
+
+fn finish(walk: Walk) -> Walk {
+  if walk.left == 0 { return walk }
+  walk.next().finish()
+}
+
+fn sum(count: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
+  if count == 0 { return a + b + c + d }
+  let (e, f) = (a % 7 + count % 3, b % 11 + count % 5)
+  let (g, h) = (c % 13 + e, d % 17 + f)
+  sum(count - 1, g + h, e + h, f + g, e + f)
+}
+
+fn shapes(count: i64, shape: Shape, last: Shape, total: i64) -> i64 {
+  match shape {
+    Circle(size) if count > 0 => shapes(count - 1, Square(size + 1), shape, total + 1)
+    Square(size) if count > 0 => shapes(count - 1, last, Circle(size), total + size)
+    Nothing => shapes(count, Circle(0), Square(0), total)
+    _ => total
+  }
+}
+
+fn swap(a: String, b: String, count: i64) -> String {
+  if count == 0 { a } else { swap(b, a, count - 1) }
+}
+
+// Each call gives the function other types than it got.
+fn flip[A: Display, B: Display](a: A, b: B, count: i64) -> String {
+  if count == 0 { "${a} ${b}" } else { flip(b, a, count - 1) }
+}
+
+effect Steps { fn step(by: i64) -> Unit }
+
+fn walk[T, E](item: T, count: i64, visit: fn(T) -> i64 does E) -> T does Steps, E {
+  if count == 0 { return item }
+  Steps.step(visit(item))
+  walk(item, count - 1, visit)
+}
+
+fn turn[A, B, E](a: A, b: B, count: i64, visit: fn() -> i64 does E) -> Array[A] does Steps, E {
+  if count == 0 { return [a] }
+  Steps.step(visit())
+  match turned(count) {
+    true => turn(b, a, count - 1, visit).map(fn(_) a)
+    false => turn(a, b, count - 1, visit)
+  }
+}
+
+fn turned(count: i64) -> Bool { count == 1 }
+
+fn steps[T, E](code: fn() -> T does (Steps, E)) -> (T, i64) does E {
+  let mut total = 0
+  let value = handle code() {
+    Steps.step(by) => {
+      total = total + by
+      resume(())
+    }
+  }
+  (value, total)
+}
+
+test "numbers" { assert(sum(5_000_000, 1, 2, 3, 4) > 0) }
+
+test "a method, with a new record in each round" {
+  let walk = Walk { left: 1_000_000, label: "far".repeat(2), seen: 0 }.finish()
+  assert(walk.seen == 1_000_000)
+  assert(walk.label == "farfar")
+}
+
+test "arms of a match" { assert(shapes(1_000_000, Nothing, Nothing, 0) == 1_000_000) }
+
+test "text that changes places" {
+  let (left, right) = ("left".repeat(2), "right".repeat(2))
+  assert(swap(left, right, 1_000_001) == "rightright")
+}
+
+test "types that change places" {
+  let text = "text".repeat(2)
+  assert(flip(text, 7, 1_000_001) == "7 texttext")
+  assert(flip(1.5, text, 2) == "1.5 texttext")
+}
+
+test "a generic function with effects" {
+  let text = "text".repeat(2)
+  assert(steps(fn() walk(text, 1_000_000, fn(_) 1)) == (text, 1_000_000))
+  let outer = steps(
+    fn() steps(
+      fn() walk(3, 1_000, fn(item) {
+        Steps.step(item)
+        1
+      }),
+    ),
+  )
+  assert(outer == ((3, 4_000), 0))
+  assert(steps(fn() turn(text, 7, 1_000_000, fn() 1)) == ([text], 1_000_000))
+}

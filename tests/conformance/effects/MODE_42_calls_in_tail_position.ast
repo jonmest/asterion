@@ -1,0 +1,17 @@
+// A function that calls itself in tail position is in the list once.
+fn halve(count: i64, by: i64) -> i64 {
+  if count == 0 { return 100 / by }
+  halve(count - 1, by - 1)
+}
+
+fn flip[A, B](a: A, b: B, count: i64) -> i64 {
+  if count == 0 { halve(3, 3) } else { flip(b, a, count - 1) }
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_in_tail_position.ast:3 in MODE_42_calls_in_tail_position.halve
+// |   effects/MODE_42_calls_in_tail_position.ast:8 in MODE_42_calls_in_tail_position.flip
+// |   effects/MODE_42_calls_in_tail_position.ast:16 in test "the calls of the last round"
+test "the calls of the last round" {
+  assert(flip("a", 1, 3) == 0)
+}

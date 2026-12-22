@@ -90,6 +90,9 @@ impl Lowering<'_, '_> {
             effects,
         } = expression
         {
+            if self.ends_round(id) {
+                return self.start_round(used, arguments, effects);
+            }
             return self.call(used, arguments, effects);
         }
         if let Expr::Apply {

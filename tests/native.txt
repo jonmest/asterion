@@ -68,6 +68,7 @@ effects/EFF_48_leaving_at_once.ast
 effects/EFF_48_publishers.ast
 effects/MODE_26_panic.ast
 effects/MODE_26_where_a_panic_is.ast
+effects/MODE_42_calls_in_tail_position.ast
 effects/MODE_42_calls_of_a_panic.ast
 expressions/EXP_01_expression_values.ast
 expressions/EXP_02_blocks.ast
@@ -112,7 +113,9 @@ expressions/EXP_28_text_with_values.ast
 expressions/EXP_29_template_forms.ast
 expressions/EXP_29_templates.ast
 expressions/EXP_30_closures_in_loops.ast
+expressions/EXP_30_constant_stack.ast
 expressions/EXP_30_return_itself.ast
+expressions/EXP_30_rounds.ast
 expressions/EXP_30_tail_calls.ast
 expressions/EXP_32_defer.ast
 expressions/EXP_33_every_way_out.ast
