@@ -3825,10 +3825,347 @@ fn moment(#0 parts: Written) does Fail[TimeProblem] {
 }
 fn print[T: Display](#0 value: T) does Console perform Console.print(display[T] by {#0}(#0))
 fn print_line[T: Display](#0 value: T) does Console perform Console.print_line(display[T] by {#0}(#0))
-fn sha256(#0 bytes: Array[u8]) digest_sha256(#0)
-fn hmac_sha256(#0 key: Array[u8], #1 bytes: Array[u8]) digest_hmac_sha256(#0, #1)
+fn impl Debug for Key.debug(#0 self: Key) "Key(hidden)"
+fn new_key() does Random Key(crypto_hide(perform Random.bytes(32usize)))
+fn key_to_text(#0 key: Key) {
+  let wrapped(#1 bytes: Array[u8]) = #0
+  base64_url(#1)
+}
+fn key_from_text(#0 text: String) and_then[Array[u8], Key, ()](from_base64_url(trim(#0)), fn(#1 bytes: Array[u8]) key_from_bytes(#1))
+fn key_to_bytes(#0 key: Key) {
+  let wrapped(#1 bytes: Array[u8]) = #0
+  crypto_hide(#1)
+}
+fn key_from_bytes(#0 bytes: Array[u8]) match usize.equal(len[u8](#0), 32usize) {
+  true => Option[Key].Some { _0: Key(crypto_hide(#0)) }
+  false => Option[Key].None { }
+}
+fn derive(#0 key: Key, #1 purpose: String) {
+  let wrapped(#2 bytes: Array[u8]) = #0
+  match crypto_hkdf("sha256", #2, Array[u8].of(), to_bytes(#1), 32usize) {
+    Some{_0: #3 made: Array[u8]} => Key(#3)
+    None{} => panic("HKDF did not make a key")
+  }
+}
+fn seal(#0 key: Key, #1 bytes: Array[u8], #2 bound: String) does Random {
+  let wrapped(#3 secret: Array[u8]) = #0
+  let #4 nonce: Array[u8] = perform Random.bytes(12usize)
+  match crypto_seal("aes-256-gcm", #3, #4, to_bytes(#2), #1) {
+    Some{_0: #5 sealed: Array[u8]} => concat[u8](concat[u8](Array[u8].of(version()), #4), #5)
+    None{} => panic("the handler of `Random` did not give 12 bytes")
+  }
+}
+fn version() 1u8
+fn open(#0 key: Key, #1 sealed: Array[u8], #2 bound: String) {
+  let wrapped(#3 secret: Array[u8]) = #0
+  match not(impl Eq for Option[T].eq[u8] by {impl Eq for u8}(get[u8](#1, 0usize), Option[u8].Some { _0: version() })) {
+    true => return Option[Array[u8]].None { }
+    false => ()
+  }
+  crypto_open("aes-256-gcm", #3, take[u8](skip[u8](#1, 1usize), 12usize), to_bytes(#2), skip[u8](#1, 13usize))
+}
+fn impl Debug for SigningKey.debug(#0 self: SigningKey) "SigningKey(hidden)"
+fn impl Debug for VerifyingKey.debug(#0 self: VerifyingKey) {
+  let wrapped(#1 bytes: Array[u8]) = #0
+  join("VerifyingKey(", base64_url(#1), ")")
+}
+fn new_signing_key() does Random match signing_key(perform Random.bytes(32usize)) {
+  Some{_0: #0 key: SigningKey} => #0
+  None{} => panic("the handler of `Random` did not give 32 bytes")
+}
+fn signing_key(#0 secret: Array[u8]) {
+  let #1 secret: Array[u8] = crypto_hide(#0)
+  map[Array[u8], SigningKey, ()](crypto_public_key("ed25519", #1), fn(#2 public: Array[u8]) SigningKey { secret: #1, public: #2 })
+}
+fn signing_key_to_text(#0 key: SigningKey) base64_url(#0.secret)
+fn signing_key_from_text(#0 text: String) and_then[Array[u8], SigningKey, ()](from_base64_url(trim(#0)), fn(#1 secret: Array[u8]) signing_key(#1))
+fn verifying_key(#0 key: SigningKey) VerifyingKey(take[u8](#0.public, 32usize))
+fn verifying_key_to_text(#0 key: VerifyingKey) {
+  let wrapped(#1 bytes: Array[u8]) = #0
+  base64_url(#1)
+}
+fn verifying_key_from_text(#0 text: String) map[Array[u8], VerifyingKey, ()](filter[Array[u8], ()](from_base64_url(trim(#0)), fn(#1 bytes: Array[u8]) usize.equal(len[u8](#1), 32usize)), fn(#2 bytes: Array[u8]) VerifyingKey(#2))
+fn sign(#0 key: SigningKey, #1 bytes: Array[u8]) match crypto_sign("ed25519", #0.secret, #0.public, #1) {
+  Some{_0: #2 signature: Array[u8]} => #2
+  None{} => panic("a key that was checked does not sign")
+}
+fn verify(#0 key: VerifyingKey, #1 bytes: Array[u8], #2 signature: Array[u8]) {
+  let wrapped(#3 public: Array[u8]) = #0
+  crypto_verify("ed25519", #3, #1, #2)
+}
+fn sha256(#0 bytes: Array[u8]) sha256(#0)
+fn hmac_sha256(#0 key: Array[u8], #1 bytes: Array[u8]) hmac_sha256(#0, #1)
+fn is_same(#0 bytes: Array[u8], #1 others: Array[u8]) is_same(#0, #1)
+fn hex(#0 bytes: Array[u8]) hex(#0)
+fn from_hex(#0 text: String) {
+  let #1 digits: Array[u8] = to_bytes(#0)
+  match usize.not_equal(usize.remainder(len[u8](#1), 2usize), 0usize) {
+    true => return Option[Array[u8]].None { }
+    false => ()
+  }
+  let mut #2 bytes: Array[u8] = Array[u8].of()
+  let mut #3 first: u8 = 0u8
+  {
+    let #4 items: Array[(usize, u8)] = enumerate[u8](#1)
+    let mut #5 state: usize = impl Iter for Array[T].start[(usize, u8)](#4)
+    loop0 match impl Iter for Array[T].next[(usize, u8)](#4, #5) {
+      Some{_0: ((#7 position: usize, #8 digit: u8), #6 next: usize)} => {
+        #5 = #6
+        {
+          let #9 value: u8 = match match u8.greater_or_equal(#8, 48u8) {
+            true => u8.less_or_equal(#8, 57u8)
+            false => false
+          } {
+            true => u8.subtract(#8, 48u8)
+            false => match match u8.greater_or_equal(#8, 97u8) {
+              true => u8.less_or_equal(#8, 102u8)
+              false => false
+            } {
+              true => u8.subtract(#8, 87u8)
+              false => match match u8.greater_or_equal(#8, 65u8) {
+                true => u8.less_or_equal(#8, 70u8)
+                false => false
+              } {
+                true => u8.subtract(#8, 55u8)
+                false => return Option[Array[u8]].None { }
+              }
+            }
+          }
+          match usize.equal(usize.remainder(#7, 2usize), 0usize) {
+            true => {
+              #3 = #9
+              ()
+            }
+            false => {
+              #2 = array_push_owned(#2, u8.add(u8.multiply(#3, 16u8), #9))
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[Array[u8]].Some { _0: array_share(#2) }
+}
+fn base64(#0 bytes: Array[u8]) {
+  let #1 text: String = letters(#0, "+/")
+  match usize.remainder(len[u8](#0), 3usize) {
+    1usize => join(#1, "==")
+    2usize => join(#1, "=")
+    _ => #1
+  }
+}
+fn base64_url(#0 bytes: Array[u8]) letters(#0, "-_")
+fn from_base64(#0 text: String) {
+  let #1 filled: Bool = usize.equal(usize.remainder(byte_len(#0), 4usize), 0usize)
+  let #3 short: String = match (#1, strip_suffix(#0, "==")) {
+    (true, Some{_0: #2 short: String}) => #2
+    (true, None{}) => unwrap_or[String](strip_suffix(#0, "="), join(#0))
+    (false, _) => join(#0)
+  }
+  from_letters(#3, 43u8, 47u8)
+}
+fn from_base64_url(#0 text: String) from_letters(#0, 45u8, 95u8)
+fn letters(#0 bytes: Array[u8], #1 last: String) {
+  let #2 most: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+  let #3 characters: Array[u8] = to_bytes(join(#2, #1))
+  let mut #4 text: Array[u8] = Array[u8].of()
+  let mut #5 at: usize = 0usize
+  loop0 match usize.less(#5, len[u8](#0)) {
+    true => {
+      let #6 first: usize = to_usize(array_element(#0, #5))
+      let #7 second: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 1usize)), 0u8))
+      let #8 third: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 2usize)), 0u8))
+      #4 = push[u8](push[u8](array_share(#4), array_element(#3, usize.divide(#6, 4usize))), array_element(#3, usize.add(usize.multiply(usize.remainder(#6, 4usize), 16usize), usize.divide(#7, 16usize))))
+      match usize.less(usize.add(#5, 1usize), len[u8](#0)) {
+        true => {
+          #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#7, 16usize), 4usize), usize.divide(#8, 64usize))))
+          ()
+        }
+        false => ()
+      }
+      match usize.less(usize.add(#5, 2usize), len[u8](#0)) {
+        true => {
+          #4 = array_push_owned(#4, array_element(#3, usize.remainder(#8, 64usize)))
+          ()
+        }
+        false => ()
+      }
+      #5 = usize.add(#5, 3usize)
+      ()
+    }
+    false => break loop0
+  }
+  unwrap_or[String](from_bytes(array_share(#4)), "")
+}
+fn from_letters(#0 text: String, #1 plus: u8, #2 slash: u8) {
+  let mut #3 bytes: Array[u8] = Array[u8].of()
+  let mut #4 held: u32 = 0u32
+  let mut #5 bits: u32 = 0u32
+  {
+    let #6 items: Array[u8] = to_bytes(#0)
+    let mut #7 state: usize = impl Iter for Array[T].start[u8](#6)
+    loop0 match impl Iter for Array[T].next[u8](#6, #7) {
+      Some{_0: (#9 character: u8, #8 next: usize)} => {
+        #7 = #8
+        {
+          let #10 value: u8 = match match u8.greater_or_equal(#9, 65u8) {
+            true => u8.less_or_equal(#9, 90u8)
+            false => false
+          } {
+            true => u8.subtract(#9, 65u8)
+            false => match match u8.greater_or_equal(#9, 97u8) {
+              true => u8.less_or_equal(#9, 122u8)
+              false => false
+            } {
+              true => u8.subtract(#9, 71u8)
+              false => match match u8.greater_or_equal(#9, 48u8) {
+                true => u8.less_or_equal(#9, 57u8)
+                false => false
+              } {
+                true => u8.add(#9, 4u8)
+                false => match u8.equal(#9, #1) {
+                  true => 62u8
+                  false => match u8.equal(#9, #2) {
+                    true => 63u8
+                    false => return Option[Array[u8]].None { }
+                  }
+                }
+              }
+            }
+          }
+          #4 = u32.add(u32.multiply(#4, 64u32), to_u32(#10))
+          #5 = u32.add(#5, 6u32)
+          match u32.greater_or_equal(#5, 8u32) {
+            true => {
+              #5 = u32.subtract(#5, 8u32)
+              let #11 above: u32 = power(#5)
+              #3 = array_push_owned(#3, unwrap_or[u8](try_to_u8(u32.divide(#4, #11)), 0u8))
+              #4 = u32.remainder(#4, #11)
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match match u32.equal(#5, 6u32) {
+    true => true
+    false => u32.not_equal(#4, 0u32)
+  } {
+    true => Option[Array[u8]].None { }
+    false => Option[Array[u8]].Some { _0: array_share(#3) }
+  }
+}
+fn power(#0 bits: u32) {
+  let #1 two: u32 = 2u32
+  pow(#1, #0)
+}
+fn impl Eq for Algorithm.eq(#0 self: Algorithm, #1 other: Algorithm) match #0 {
+  Aes128Gcm{} => match #1 {
+    Aes128Gcm{} => true
+    _ => false
+  }
+  Aes256Gcm{} => match #1 {
+    Aes256Gcm{} => true
+    _ => false
+  }
+  ChaCha20Poly1305{} => match #1 {
+    ChaCha20Poly1305{} => true
+    _ => false
+  }
+}
+fn impl Debug for Algorithm.debug(#0 self: Algorithm) match #0 {
+  Aes128Gcm{} => join("Aes128Gcm")
+  Aes256Gcm{} => join("Aes256Gcm")
+  ChaCha20Poly1305{} => join("ChaCha20Poly1305")
+}
+fn name(#0 algorithm: Algorithm) match #0 {
+  Aes128Gcm{} => "aes-128-gcm"
+  Aes256Gcm{} => "aes-256-gcm"
+  ChaCha20Poly1305{} => "chacha20-poly1305"
+}
+fn key_length(#0 algorithm: Algorithm) match #0 {
+  Aes128Gcm{} => 16usize
+  (Aes256Gcm{} | ChaCha20Poly1305{}) => 32usize
+}
+fn impl Debug for Key.debug(#0 self: Key) join("Key(", impl Debug for Algorithm.debug(#0.algorithm), ", hidden)")
+fn new_key(#0 algorithm: Algorithm) does Random Key { algorithm: #0, bytes: crypto_hide(perform Random.bytes(key_length(#0))) }
+fn key(#0 algorithm: Algorithm, #1 bytes: Array[u8]) match usize.equal(len[u8](#1), key_length(#0)) {
+  true => Option[Key].Some { _0: Key { algorithm: #0, bytes: crypto_hide(#1) } }
+  false => Option[Key].None { }
+}
+fn key_to_bytes(#0 key: Key) crypto_hide(#0.bytes)
+fn seal(#0 key: Key, #1 nonce: Array[u8], #2 bytes: Array[u8], #3 bound: Array[u8]) crypto_seal(name(#0.algorithm), #0.bytes, #1, #3, #2)
+fn open(#0 key: Key, #1 nonce: Array[u8], #2 sealed: Array[u8], #3 bound: Array[u8]) crypto_open(name(#0.algorithm), #0.bytes, #1, #3, #2)
+fn shared_secret(#0 private: PrivateKey, #1 public: PublicKey) {
+  let #2 kind: Kind = private_kind(#0)
+  match not(impl Eq for Kind.eq(#2, public_kind(#1))) {
+    true => return Option[Array[u8]].None { }
+    false => ()
+  }
+  let #3 name: String = match #2 {
+    X25519{} => "x25519"
+    P256{} => "p256"
+    P384{} => "p384"
+    (Ed25519{} | Rsa{}) => return Option[Array[u8]].None { }
+  }
+  crypto_agree(#3, private_to_bytes(#0), public_to_bytes(#1))
+}
+fn hkdf(#0 hash: Hash, #1 secret: Array[u8], #2 salt: Array[u8], #3 info: Array[u8], #4 length: usize) crypto_hkdf(name(#0), #1, #2, #3, #4)
+fn agreed_key(#0 private: PrivateKey, #1 public: PublicKey, #2 info: String, #3 length: usize) match shared_secret(#0, #1) {
+  Some{_0: #4 secret: Array[u8]} => hkdf(Hash.Sha256 { }, #4, Array[u8].of(), to_bytes(#2), #3)
+  None{} => Option[Array[u8]].None { }
+}
+fn impl Eq for Hash.eq(#0 self: Hash, #1 other: Hash) match #0 {
+  Sha256{} => match #1 {
+    Sha256{} => true
+    _ => false
+  }
+  Sha384{} => match #1 {
+    Sha384{} => true
+    _ => false
+  }
+  Sha512{} => match #1 {
+    Sha512{} => true
+    _ => false
+  }
+  Sha1{} => match #1 {
+    Sha1{} => true
+    _ => false
+  }
+}
+fn impl Debug for Hash.debug(#0 self: Hash) match #0 {
+  Sha256{} => join("Sha256")
+  Sha384{} => join("Sha384")
+  Sha512{} => join("Sha512")
+  Sha1{} => join("Sha1")
+}
+fn name(#0 hash: Hash) match #0 {
+  Sha256{} => "sha256"
+  Sha384{} => "sha384"
+  Sha512{} => "sha512"
+  Sha1{} => "sha1"
+}
+fn length(#0 hash: Hash) match #0 {
+  Sha256{} => 32usize
+  Sha384{} => 48usize
+  Sha512{} => 64usize
+  Sha1{} => 20usize
+}
+fn of(#0 hash: Hash, #1 bytes: Array[u8]) crypto_digest(name(#0), #1)
+fn hmac(#0 hash: Hash, #1 key: Array[u8], #2 bytes: Array[u8]) crypto_hmac(name(#0), #1, #2)
+fn start(#0 hash: Hash) Unfinished { held: crypto_digest_start(name(#0), Array[u8].of(), false) }
+fn start_hmac(#0 hash: Hash, #1 key: Array[u8]) Unfinished { held: crypto_digest_start(name(#0), #1, true) }
+fn add(#0 digest: Unfinished, #1 bytes: Array[u8]) Unfinished { held: crypto_digest_add(#0.held, #1) }
+fn finish(#0 digest: Unfinished) crypto_digest_end(#0.held)
+fn sha256(#0 bytes: Array[u8]) of(Hash.Sha256 { }, #0)
+fn hmac_sha256(#0 key: Array[u8], #1 bytes: Array[u8]) hmac(Hash.Sha256 { }, #0, #1)
 fn is_same(#0 digest: Array[u8], #1 other: Array[u8]) {
-  let mut #2 is_same: Bool = usize.equal(len[u8](#0), len[u8](#1))
+  let mut #2 different: u8 = 0u8
   {
     let #3 items: Array[(u8, u8)] = zip[u8, u8](#0, #1)
     let mut #4 state: usize = impl Iter for Array[T].start[(u8, u8)](#3)
@@ -3836,17 +4173,17 @@ fn is_same(#0 digest: Array[u8], #1 other: Array[u8]) {
       Some{_0: ((#6 left: u8, #7 right: u8), #5 next: usize)} => {
         #4 = #5
         {
-          #2 = match u8.equal(#6, #7) {
-            true => #2
-            false => false
-          }
+          #2 = bit_or(#2, bit_xor(#6, #7))
           ()
         }
       }
       _ => break loop0
     }
   }
-  #2
+  match u8.equal(#2, 0u8) {
+    true => usize.equal(len[u8](#0), len[u8](#1))
+    false => false
+  }
 }
 fn hex(#0 bytes: Array[u8]) {
   let #1 digits: Array[Char] = chars("0123456789abcdef")
@@ -3866,6 +4203,775 @@ fn hex(#0 bytes: Array[u8]) {
     }
   }
   from_chars(#2)
+}
+fn impl Eq for Kind.eq(#0 self: Kind, #1 other: Kind) match #0 {
+  Ed25519{} => match #1 {
+    Ed25519{} => true
+    _ => false
+  }
+  X25519{} => match #1 {
+    X25519{} => true
+    _ => false
+  }
+  P256{} => match #1 {
+    P256{} => true
+    _ => false
+  }
+  P384{} => match #1 {
+    P384{} => true
+    _ => false
+  }
+  Rsa{} => match #1 {
+    Rsa{} => true
+    _ => false
+  }
+}
+fn impl Debug for Kind.debug(#0 self: Kind) match #0 {
+  Ed25519{} => join("Ed25519")
+  X25519{} => join("X25519")
+  P256{} => join("P256")
+  P384{} => join("P384")
+  Rsa{} => join("Rsa")
+}
+fn name(#0 kind: Kind) match #0 {
+  Ed25519{} => "ed25519"
+  X25519{} => "x25519"
+  P256{} => "p256"
+  P384{} => "p384"
+  Rsa{} => "rsa"
+}
+fn impl Debug for PrivateKey.debug(#0 self: PrivateKey) join("PrivateKey(", impl Debug for Kind.debug(#0.kind), ", hidden)")
+fn impl Eq for PublicKey.eq(#0 self: PublicKey, #1 other: PublicKey) match impl Eq for Kind.eq(#0.kind, #1.kind) {
+  true => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.bytes, #1.bytes)
+  false => false
+}
+fn impl Debug for PublicKey.debug(#0 self: PublicKey) join("PublicKey { kind: ", impl Debug for Kind.debug(#0.kind), ", bytes: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.bytes), " }")
+fn private_kind(#0 key: PrivateKey) #0.kind
+fn public_kind(#0 key: PublicKey) #0.kind
+fn public_key(#0 key: PrivateKey) PublicKey { kind: #0.kind, bytes: skip[u8](#0.public, 0usize) }
+fn new_ed25519() does Random new_key(Kind.Ed25519 { }, 32usize)
+fn new_x25519() does Random new_key(Kind.X25519 { }, 32usize)
+fn new_p256() does Random new_key(Kind.P256 { }, 32usize)
+fn new_p384() does Random new_key(Kind.P384 { }, 48usize)
+fn new_key(#0 kind: Kind, #1 length: usize) does Random {
+  {
+    let #2 items: Range[i32] = range[i32] by {impl Step for i32}(0i32, 100i32)
+    let mut #3 state: Option[i32] = impl Iter for Range[T].start[i32] by {impl Step for i32}(#2)
+    loop0 match impl Iter for Range[T].next[i32] by {impl Step for i32}(#2, #3) {
+      Some{_0: (_, #4 next: Option[i32])} => {
+        #3 = #4
+        match private_from_bytes(#0, perform Random.bytes(#1)) {
+          Some{_0: #5 key: PrivateKey} => return #5
+          _ => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  panic("the handler of `Random` gives no bytes that are a key")
+}
+fn private_from_bytes(#0 kind: Kind, #1 bytes: Array[u8]) {
+  let #2 bytes: Array[u8] = crypto_hide(#1)
+  map[Array[u8], PrivateKey, ()](crypto_public_key(name(#0), #2), fn(#3 public: Array[u8]) PrivateKey { kind: #0, bytes: #2, public: #3 })
+}
+fn private_to_bytes(#0 key: PrivateKey) crypto_hide(#0.bytes)
+fn public_from_bytes(#0 kind: Kind, #1 bytes: Array[u8]) {
+  let #5 fits: Bool = match #0 {
+    (Ed25519{} | X25519{}) => usize.equal(len[u8](#1), 32usize)
+    P256{} => match usize.equal(len[u8](#1), 65usize) {
+      true => u8.equal(array_element(#1, 0usize), 4u8)
+      false => false
+    }
+    P384{} => match usize.equal(len[u8](#1), 97usize) {
+      true => u8.equal(array_element(#1, 0usize), 4u8)
+      false => false
+    }
+    Rsa{} => match unwrap_or[Array[Item]](items_of(48u8, #1), Array[Item].of()) {
+      [#2 modulus: Item, #3 exponent: Item] => {
+        let #4 length: usize = len[u8](#2.content)
+        match match match u8.equal(#2.tag, 2u8) {
+          true => u8.equal(#3.tag, 2u8)
+          false => false
+        } {
+          true => usize.greater(#4, 256usize)
+          false => false
+        } {
+          true => usize.less_or_equal(#4, 1025usize)
+          false => false
+        }
+      }
+      _ => false
+    }
+  }
+  match #5 {
+    true => Option[PublicKey].Some { _0: PublicKey { kind: #0, bytes: skip[u8](#1, 0usize) } }
+    false => Option[PublicKey].None { }
+  }
+}
+fn public_to_bytes(#0 key: PublicKey) skip[u8](#0.bytes, 0usize)
+fn rsa_public_key(#0 modulus: Array[u8], #1 exponent: Array[u8]) public_from_bytes(Kind.Rsa { }, item(48u8, concat[u8](number(#0), number(#1))))
+fn private_from_pem(#0 text: String) and_then[Array[u8], PrivateKey, ()](block(#0, "PRIVATE KEY"), fn(#1 der: Array[u8]) private_from_der(#1))
+fn private_to_pem(#0 key: PrivateKey) pem("PRIVATE KEY", private_to_der(#0))
+fn public_from_pem(#0 text: String) and_then[Array[u8], PublicKey, ()](block(#0, "PUBLIC KEY"), fn(#1 der: Array[u8]) public_from_der(#1))
+fn public_to_pem(#0 key: PublicKey) pem("PUBLIC KEY", public_to_der(#0))
+fn block(#0 text: String, #1 label: String) {
+  let mut #2 inside: String = ""
+  let mut #3 lines: Array[String] = Array[String].of()
+  {
+    let #4 items: Array[String] = lines(#0)
+    let mut #5 state: usize = impl Iter for Array[T].start[String](#4)
+    loop0 match impl Iter for Array[T].next[String](#4, #5) {
+      Some{_0: (#7 line: String, #6 next: usize)} => {
+        #5 = #6
+        {
+          let #8 line: String = trim(#7)
+          match is_empty(#2) {
+            true => {
+              let #9 items: Array[String] = Array[String].of("", "EC ", "RSA ")
+              let mut #10 state: usize = impl Iter for Array[T].start[String](#9)
+              loop1 match impl Iter for Array[T].next[String](#9, #10) {
+                Some{_0: (#12 before: String, #11 next: usize)} => {
+                  #10 = #11
+                  match String.equal(#8, join("-----BEGIN ", #12, #1, "-----")) {
+                    true => {
+                      #2 = join(#12, #1)
+                      ()
+                    }
+                    false => ()
+                  }
+                }
+                _ => break loop1
+              }
+            }
+            false => match String.equal(#8, join("-----END ", #2, "-----")) {
+              true => return from_base64(join(array_share(#3), ""))
+              false => {
+                #3 = array_push_owned(#3, #8)
+                ()
+              }
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[Array[u8]].None { }
+}
+fn pem(#0 label: String, #1 der: Array[u8]) {
+  let mut #2 lines: Array[String] = Array[String].of(join("-----BEGIN ", #0, "-----"))
+  let mut #3 rest: Array[u8] = skip[u8](#1, 0usize)
+  loop0 match usize.greater(len[u8](#3), 0usize) {
+    true => {
+      #2 = array_push_owned(#2, base64(take[u8](#3, 48usize)))
+      #3 = skip[u8](#3, 48usize)
+      ()
+    }
+    false => break loop0
+  }
+  join(join(array_share(#2), "\n"), "\n-----END ", #0, "-----\n")
+}
+fn identifier(#0 kind: Kind) {
+  let #1 curve_key: Array[u8] = Array[u8].of(6u8, 7u8, 42u8, 134u8, 72u8, 206u8, 61u8, 2u8, 1u8)
+  let #2 content: Array[u8] = match #0 {
+    Ed25519{} => Array[u8].of(6u8, 3u8, 43u8, 101u8, 112u8)
+    X25519{} => Array[u8].of(6u8, 3u8, 43u8, 101u8, 110u8)
+    P256{} => concat[u8](#1, curve(Kind.P256 { }))
+    P384{} => concat[u8](#1, curve(Kind.P384 { }))
+    Rsa{} => Array[u8].of(6u8, 9u8, 42u8, 134u8, 72u8, 134u8, 247u8, 13u8, 1u8, 1u8, 1u8, 5u8, 0u8)
+  }
+  item(48u8, #2)
+}
+fn curve(#0 kind: Kind) match #0 {
+  P256{} => Array[u8].of(6u8, 8u8, 42u8, 134u8, 72u8, 206u8, 61u8, 3u8, 1u8, 7u8)
+  P384{} => Array[u8].of(6u8, 5u8, 43u8, 129u8, 4u8, 0u8, 34u8)
+  (Ed25519{} | X25519{} | Rsa{}) => Array[u8].of()
+}
+fn identified(#0 identifiers: Array[u8]) {
+  {
+    let #1 items: Array[Kind] = Array[Kind].of(Kind.Ed25519 { }, Kind.X25519 { }, Kind.P256 { }, Kind.P384 { }, Kind.Rsa { })
+    let mut #2 state: usize = impl Iter for Array[T].start[Kind](#1)
+    loop0 match impl Iter for Array[T].next[Kind](#1, #2) {
+      Some{_0: (#4 kind: Kind, #3 next: usize)} => {
+        #2 = #3
+        match impl Eq for Array[T].eq[u8] by {impl Eq for u8}(identifier(#4), #0) {
+          true => return Option[Kind].Some { _0: #4 }
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[Kind].None { }
+}
+fn public_to_der(#0 key: PublicKey) item(48u8, concat[u8](identifier(#0.kind), item(3u8, concat[u8](Array[u8].of(0u8), #0.bytes))))
+fn public_from_der(#0 bytes: Array[u8]) match unwrap_or[Array[Item]](items_of(48u8, #0), Array[Item].of()) {
+  [#1 kind: Item, #2 key: Item] if match match u8.equal(#1.tag, 48u8) {
+    true => u8.equal(#2.tag, 3u8)
+    false => false
+  } {
+    true => impl Eq for Option[T].eq[u8] by {impl Eq for u8}(get[u8](#2.content, 0usize), Option[u8].Some { _0: 0u8 })
+    false => false
+  } => and_then[Kind, PublicKey, ()](identified(#1.whole), fn(#3 kind: Kind) public_from_bytes(#3, skip[u8](#2.content, 1usize)))
+  _ => public_from_bytes(Kind.Rsa { }, #0)
+}
+fn private_to_der(#0 key: PrivateKey) {
+  let #2 inside: Array[u8] = match #0.kind {
+    (Ed25519{} | X25519{}) => item(4u8, #0.bytes)
+    (P256{} | P384{}) => {
+      let #1 public: Array[u8] = item(161u8, item(3u8, concat[u8](Array[u8].of(0u8), #0.public)))
+      item(48u8, concat[u8](concat[u8](Array[u8].of(2u8, 1u8, 1u8), item(4u8, #0.bytes)), #1))
+    }
+    Rsa{} => skip[u8](#0.bytes, 0usize)
+  }
+  let #3 version: Array[u8] = Array[u8].of(2u8, 1u8, 0u8)
+  crypto_hide(item(48u8, concat[u8](concat[u8](#3, identifier(#0.kind)), item(4u8, #2))))
+}
+fn private_from_der(#0 bytes: Array[u8]) {
+  let #1 items: Array[Item] = unwrap_or[Array[Item]](items_of(48u8, #0), Array[Item].of())
+  match usize.less(len[Item](#1), 3usize) {
+    true => return Option[PrivateKey].None { }
+    false => ()
+  }
+  match (array_element(#1, 1usize).tag, array_element(#1, 2usize).tag) {
+    (48u8, 4u8) => {
+      let #2 content: Array[u8] = array_element(#1, 2usize).content
+      match identified(array_element(#1, 1usize).whole) {
+        Some{_0: Rsa{}} => private_from_bytes(Kind.Rsa { }, #2)
+        Some{_0: P256{}} => of_curve(Kind.P256 { }, #2)
+        Some{_0: P384{}} => of_curve(Kind.P384 { }, #2)
+        Some{_0: #3 kind: Kind} => match unwrap_or[Array[Item]](items_in(#2), Array[Item].of()) {
+          [#4 key: Item] if u8.equal(#4.tag, 4u8) => private_from_bytes(#3, #4.content)
+          _ => Option[PrivateKey].None { }
+        }
+        None{} => Option[PrivateKey].None { }
+      }
+    }
+    (4u8, 160u8) => match impl Eq for Array[T].eq[u8] by {impl Eq for u8}(array_element(#1, 2usize).content, curve(Kind.P256 { })) {
+      true => of_curve(Kind.P256 { }, #0)
+      false => match impl Eq for Array[T].eq[u8] by {impl Eq for u8}(array_element(#1, 2usize).content, curve(Kind.P384 { })) {
+        true => of_curve(Kind.P384 { }, #0)
+        false => Option[PrivateKey].None { }
+      }
+    }
+    (2u8, 2u8) => private_from_bytes(Kind.Rsa { }, #0)
+    _ => Option[PrivateKey].None { }
+  }
+}
+fn of_curve(#0 kind: Kind, #1 bytes: Array[u8]) {
+  let #2 items: Array[Item] = unwrap_or[Array[Item]](items_of(48u8, #1), Array[Item].of())
+  match match usize.less(len[Item](#2), 2usize) {
+    true => true
+    false => u8.not_equal(array_element(#2, 1usize).tag, 4u8)
+  } {
+    true => return Option[PrivateKey].None { }
+    false => ()
+  }
+  filter[PrivateKey, ()](private_from_bytes(#0, array_element(#2, 1usize).content), fn(#3 key: PrivateKey) {
+    let #4 public: Array[u8] = item(3u8, concat[u8](Array[u8].of(0u8), #3.public))
+    all[Item, ()](skip[Item](#2, 2usize), fn(#5 given: Item) match u8.not_equal(#5.tag, 161u8) {
+      true => true
+      false => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#5.content, #4)
+    })
+  })
+}
+fn items_of(#0 tag: u8, #1 bytes: Array[u8]) match unwrap_or[Array[Item]](items_in(#1), Array[Item].of()) {
+  [#2 item: Item] if u8.equal(#2.tag, #0) => items_in(#2.content)
+  _ => Option[Array[Item]].None { }
+}
+fn items_in(#0 bytes: Array[u8]) ok[Array[Item], Unit](try #1 handler: Fail[Unit] read_items(#0) with #1)
+fn read_items(#0 bytes: Array[u8]) does Fail[Unit] {
+  let mut #1 items: Array[Item] = Array[Item].of()
+  let mut #2 at: usize = 0usize
+  loop0 match usize.less(#2, len[u8](#0)) {
+    true => {
+      let #3 tag: u8 = array_element(#0, #2)
+      let #4 first: usize = to_usize(or_fail[u8, Unit](get[u8](#0, usize.add(#2, 1usize)), ()))
+      let #5 more: usize = match usize.less(#4, 128usize) {
+        true => 0usize
+        false => usize.subtract(#4, 128usize)
+      }
+      match match usize.equal(#4, 128usize) {
+        true => true
+        false => usize.greater(#5, 3usize)
+      } {
+        true => perform Fail[Unit].raise(())
+        false => ()
+      }
+      let mut #6 length: usize = match usize.equal(#5, 0usize) {
+        true => #4
+        false => 0usize
+      }
+      {
+        let #7 items: Array[u8] = or_fail[Array[u8], Unit](checked_slice[u8](#0, usize.add(#2, 2usize), usize.add(usize.add(#2, 2usize), #5)), ())
+        let mut #8 state: usize = impl Iter for Array[T].start[u8](#7)
+        loop1 match impl Iter for Array[T].next[u8](#7, #8) {
+          Some{_0: (#10 next: u8, #9 next: usize)} => {
+            #8 = #9
+            {
+              #6 = usize.add(usize.multiply(#6, 256usize), to_usize(#10))
+              ()
+            }
+          }
+          _ => break loop1
+        }
+      }
+      let #11 start: usize = usize.add(usize.add(#2, 2usize), #5)
+      match usize.not_equal(#11, usize.add(usize.add(#2, 2usize), length_after(#6))) {
+        true => perform Fail[Unit].raise(())
+        false => ()
+      }
+      let #12 content: Array[u8] = or_fail[Array[u8], Unit](checked_slice[u8](#0, #11, usize.add(#11, #6)), ())
+      #1 = array_push_owned(#1, Item { tag: #3, content: #12, whole: slice[u8](#0, #2, usize.add(#11, #6)) })
+      #2 = usize.add(#11, #6)
+      ()
+    }
+    false => break loop0
+  }
+  array_share(#1)
+}
+fn length_after(#0 length: usize) match usize.less(#0, 128usize) {
+  true => 0usize
+  false => match usize.less(#0, 256usize) {
+    true => 1usize
+    false => match usize.less(#0, 65536usize) {
+      true => 2usize
+      false => 3usize
+    }
+  }
+}
+fn item(#0 tag: u8, #1 content: Array[u8]) {
+  let #2 length: usize = len[u8](#1)
+  let #4 low: fn(usize) -> u8 = fn(#3 value: usize) unwrap_or[u8](try_to_u8(usize.remainder(#3, 256usize)), 0u8)
+  let #5 start: Array[u8] = match length_after(#2) {
+    0usize => Array[u8].of(#0, #4(#2))
+    1usize => Array[u8].of(#0, 129u8, #4(#2))
+    2usize => Array[u8].of(#0, 130u8, #4(usize.divide(#2, 256usize)), #4(#2))
+    _ => Array[u8].of(#0, 131u8, #4(usize.divide(#2, 65536usize)), #4(usize.divide(#2, 256usize)), #4(#2))
+  }
+  concat[u8](#5, #1)
+}
+fn number(#0 bytes: Array[u8]) {
+  let #2 zeros: usize = unwrap_or[usize](position[u8, ()](#0, fn(#1 byte: u8) u8.not_equal(#1, 0u8)), len[u8](#0))
+  let #3 rest: Array[u8] = skip[u8](#0, #2)
+  item(2u8, match u8.greater_or_equal(unwrap_or[u8](get[u8](#3, 0usize), 128u8), 128u8) {
+    true => concat[u8](Array[u8].of(0u8), #3)
+    false => #3
+  })
+}
+fn impl Eq for Scheme.eq(#0 self: Scheme, #1 other: Scheme) match #0 {
+  EdDsa{} => match #1 {
+    EdDsa{} => true
+    _ => false
+  }
+  EcDsa{_0: #2 left_0: Form} => match #1 {
+    EcDsa{_0: #3 right_0: Form} => impl Eq for Form.eq(#2, #3)
+    _ => false
+  }
+  RsaPkcs1{_0: #4 left_0: Hash} => match #1 {
+    RsaPkcs1{_0: #5 right_0: Hash} => impl Eq for Hash.eq(#4, #5)
+    _ => false
+  }
+  RsaPss{_0: #6 left_0: Hash} => match #1 {
+    RsaPss{_0: #7 right_0: Hash} => impl Eq for Hash.eq(#6, #7)
+    _ => false
+  }
+}
+fn impl Debug for Scheme.debug(#0 self: Scheme) match #0 {
+  EdDsa{} => join("EdDsa")
+  EcDsa{_0: #1 part_0: Form} => join("EcDsa(", impl Debug for Form.debug(#1), ")")
+  RsaPkcs1{_0: #2 part_0: Hash} => join("RsaPkcs1(", impl Debug for Hash.debug(#2), ")")
+  RsaPss{_0: #3 part_0: Hash} => join("RsaPss(", impl Debug for Hash.debug(#3), ")")
+}
+fn impl Eq for Form.eq(#0 self: Form, #1 other: Form) match #0 {
+  Fixed{} => match #1 {
+    Fixed{} => true
+    _ => false
+  }
+  Der{} => match #1 {
+    Der{} => true
+    _ => false
+  }
+}
+fn impl Debug for Form.debug(#0 self: Form) match #0 {
+  Fixed{} => join("Fixed")
+  Der{} => join("Der")
+}
+fn name(#0 kind: Kind, #1 scheme: Scheme) {
+  let #4 padded: fn(String, Hash) -> Option[String] = fn(#2 padding: String, #3 hash: Hash) match match impl Eq for Kind.eq(#0, Kind.Rsa { }) {
+    true => not(impl Eq for Hash.eq(#3, Hash.Sha1 { }))
+    false => false
+  } {
+    true => Option[String].Some { _0: join("rsa-", #2, "-", name(#3)) }
+    false => Option[String].None { }
+  }
+  match (#1, #0) {
+    (EdDsa{}, Ed25519{}) => Option[String].Some { _0: "ed25519" }
+    (EcDsa{_0: Fixed{}}, P256{}) => Option[String].Some { _0: "p256" }
+    (EcDsa{_0: Der{}}, P256{}) => Option[String].Some { _0: "p256-der" }
+    (EcDsa{_0: Fixed{}}, P384{}) => Option[String].Some { _0: "p384" }
+    (EcDsa{_0: Der{}}, P384{}) => Option[String].Some { _0: "p384-der" }
+    (RsaPkcs1{_0: #5 hash: Hash}, _) => #4("pkcs1", #5)
+    (RsaPss{_0: #6 hash: Hash}, _) => #4("pss", #6)
+    _ => Option[String].None { }
+  }
+}
+fn sign(#0 key: PrivateKey, #1 scheme: Scheme, #2 bytes: Array[u8]) does Random match name(private_kind(#0), #1) {
+  Some{_0: #3 algorithm: String} => {
+    let #4 public: Array[u8] = public_to_bytes(public_key(#0))
+    crypto_sign(#3, private_to_bytes(#0), #4, #2)
+  }
+  None{} => Option[Array[u8]].None { }
+}
+fn verify(#0 key: PublicKey, #1 scheme: Scheme, #2 bytes: Array[u8], #3 signature: Array[u8]) match name(public_kind(#0), #1) {
+  Some{_0: #4 algorithm: String} => crypto_verify(#4, public_to_bytes(#0), #2, #3)
+  None{} => false
+}
+fn impl Eq for Algorithm.eq(#0 self: Algorithm, #1 other: Algorithm) match #0 {
+  Shared{_0: #2 left_0: Hash} => match #1 {
+    Shared{_0: #3 right_0: Hash} => impl Eq for Hash.eq(#2, #3)
+    _ => false
+  }
+  Pair{_0: #4 left_0: Scheme} => match #1 {
+    Pair{_0: #5 right_0: Scheme} => impl Eq for Scheme.eq(#4, #5)
+    _ => false
+  }
+}
+fn impl Debug for SigningKey.debug(#0 self: SigningKey) join("SigningKey(", #0.name, ", hidden)")
+fn impl Debug for CheckingKey.debug(#0 self: CheckingKey) join("CheckingKey(", #0.name, ", hidden)")
+fn name_of(#0 algorithm: Algorithm) {
+  let #3 sized: fn(String, Hash) -> Option[String] = fn(#1 start: String, #2 hash: Hash) match #2 {
+    Sha256{} => Option[String].Some { _0: join(#1, "256") }
+    Sha384{} => Option[String].Some { _0: join(#1, "384") }
+    Sha512{} => Option[String].Some { _0: join(#1, "512") }
+    Sha1{} => Option[String].None { }
+  }
+  match #0 {
+    Shared{_0: #4 hash: Hash} => #3("HS", #4)
+    Pair{_0: RsaPkcs1{_0: #5 hash: Hash}} => #3("RS", #5)
+    Pair{_0: RsaPss{_0: #6 hash: Hash}} => #3("PS", #6)
+    Pair{_0: EdDsa{}} => Option[String].Some { _0: "EdDSA" }
+    Pair{_0: EcDsa{_0: _}} => Option[String].None { }
+  }
+}
+fn for_kind(#0 kind: Kind, #1 rsa: Option[Scheme]) {
+  let #4 named: fn(Scheme) -> Option[(Algorithm, String)] = fn(#2 scheme: Scheme) map[String, (Algorithm, String), ()](name_of(Algorithm.Pair { _0: #2 }), fn(#3 name: String) (Algorithm.Pair { _0: #2 }, #3))
+  match (#0, #1) {
+    (Ed25519{}, _) => #4(Scheme.EdDsa { })
+    (P256{}, _) => Option[(Algorithm, String)].Some { _0: (Algorithm.Pair { _0: Scheme.EcDsa { _0: Form.Fixed { } } }, "ES256") }
+    (P384{}, _) => Option[(Algorithm, String)].Some { _0: (Algorithm.Pair { _0: Scheme.EcDsa { _0: Form.Fixed { } } }, "ES384") }
+    (Rsa{}, None{}) => #4(Scheme.RsaPkcs1 { _0: Hash.Sha256 { } })
+    (Rsa{}, Some{_0: #5 scheme: Scheme}) => match #5 {
+      (RsaPkcs1{_0: _} | RsaPss{_0: _}) => #4(#5)
+      _ => Option[(Algorithm, String)].None { }
+    }
+    _ => Option[(Algorithm, String)].None { }
+  }
+}
+fn shared_key(#0 secret: Array[u8], #1 hash: Hash, #2 allow_short: Bool) {
+  match match usize.less(len[u8](#0), length(#1)) {
+    true => not(#2)
+    false => false
+  } {
+    true => return Option[SigningKey].None { }
+    false => ()
+  }
+  map[String, SigningKey, ()](name_of(Algorithm.Shared { _0: #1 }), fn(#3 name: String) SigningKey { algorithm: Algorithm.Shared { _0: #1 }, name: #3, secret: Secret.Bytes { _0: skip[u8](#0, 0usize) }, id: Option[String].None { } })
+}
+fn signing_key(#0 key: PrivateKey, #1 rsa: Option[Scheme]) map[(Algorithm, String), SigningKey, ()](for_kind(private_kind(#0), #1), fn(#2 found: (Algorithm, String)) SigningKey { algorithm: #2.0, name: #2.1, secret: Secret.Half { _0: #0 }, id: Option[String].None { } })
+fn checking_key(#0 key: PublicKey, #1 rsa: Option[Scheme]) map[(Algorithm, String), CheckingKey, ()](for_kind(public_kind(#0), #1), fn(#2 found: (Algorithm, String)) CheckingKey { algorithm: #2.0, name: #2.1, known: Known.OtherHalf { _0: #0 }, id: Option[String].None { } })
+fn checking(#0 key: SigningKey) {
+  let #3 known: Known = match #0.secret {
+    Bytes{_0: #1 secret: Array[u8]} => Known.SameBytes { _0: #1 }
+    Half{_0: #2 private: PrivateKey} => Known.OtherHalf { _0: public_key(#2) }
+  }
+  CheckingKey { algorithm: #0.algorithm, name: #0.name, known: #3, id: #0.id }
+}
+fn named(#0 key: SigningKey, #1 id: String) SigningKey { id: Option[String].Some { _0: #1 }, algorithm: #0.algorithm, name: #0.name, secret: #0.secret }
+fn checking_named(#0 key: CheckingKey, #1 id: String) CheckingKey { id: Option[String].Some { _0: #1 }, algorithm: #0.algorithm, name: #0.name, known: #0.known }
+fn impl Eq for Claims.eq(#0 self: Claims, #1 other: Claims) match match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.subject, #1.subject) {
+  true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.issuer, #1.issuer)
+  false => false
+} {
+  true => match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.audience, #1.audience) {
+    true => impl Eq for Option[T].eq[Time] by {impl Eq for Time}(#0.expires, #1.expires)
+    false => false
+  }
+  false => false
+} {
+  true => match match impl Eq for Option[T].eq[Time] by {impl Eq for Time}(#0.not_before, #1.not_before) {
+    true => impl Eq for Option[T].eq[Time] by {impl Eq for Time}(#0.issued, #1.issued)
+    false => false
+  } {
+    true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.id, #1.id) {
+      true => impl Eq for Array[T].eq[(String, Json)] by {impl Eq for (A,B)[String, Json] by {impl Eq for String, impl Eq for Json}}(#0.more, #1.more)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Claims.debug(#0 self: Claims) join("Claims { subject: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.subject), ", issuer: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.issuer), ", audience: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.audience), ", expires: ", impl Debug for Option[T].debug[Time] by {impl Debug for Time}(#0.expires), ", not_before: ", impl Debug for Option[T].debug[Time] by {impl Debug for Time}(#0.not_before), ", issued: ", impl Debug for Option[T].debug[Time] by {impl Debug for Time}(#0.issued), ", id: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.id), ", more: ", impl Debug for Array[T].debug[(String, Json)] by {impl Debug for (A,B)[String, Json] by {impl Debug for String, impl Debug for Json}}(#0.more), " }")
+fn claims(#0 subject: String, #1 expires: Time) Claims { subject: Option[String].Some { _0: #0 }, issuer: Option[String].None { }, audience: Array[String].of(), expires: Option[Time].Some { _0: #1 }, not_before: Option[Time].None { }, issued: Option[Time].None { }, id: Option[String].None { }, more: Array[(String, Json)].of() }
+fn registered() Array[String].of("sub", "iss", "aud", "exp", "nbf", "iat", "jti")
+fn sign(#0 claims: Claims, #1 key: SigningKey) does Random {
+  let mut #2 header: Array[(String, Json)] = Array[(String, Json)].of(("alg", Json.Text { _0: #1.name }), ("typ", Json.Text { _0: "JWT" }))
+  match #1.id {
+    Some{_0: #3 id: String} => {
+      #2 = array_push_owned(#2, ("kid", Json.Text { _0: #3 }))
+      ()
+    }
+    _ => ()
+  }
+  let #5 part: fn(Json) -> String = fn(#4 json: Json) base64_url(to_bytes(to_text(#4)))
+  let #6 text: String = join(#5(Json.Object { _0: array_share(#2) }), ".", #5(written(#0)))
+  let #11 made: Option[Array[u8]] = match (#1.secret, #1.algorithm) {
+    (Bytes{_0: #7 secret: Array[u8]}, Shared{_0: #8 hash: Hash}) => Option[Array[u8]].Some { _0: hmac(#8, #7, to_bytes(#6)) }
+    (Half{_0: #9 private: PrivateKey}, Pair{_0: #10 scheme: Scheme}) => sign(#9, #10, to_bytes(#6))
+    _ => Option[Array[u8]].None { }
+  }
+  join(#6, ".", base64_url(expect[Array[u8]](#11, "a key that was checked does not sign")))
+}
+fn written(#0 claims: Claims) {
+  let mut #1 fields: Array[(String, Json)] = Array[(String, Json)].of()
+  {
+    let #2 items: Array[(String, Option[String])] = Array[(String, Option[String])].of(("sub", #0.subject), ("iss", #0.issuer), ("jti", #0.id))
+    let mut #3 state: usize = impl Iter for Array[T].start[(String, Option[String])](#2)
+    loop0 match impl Iter for Array[T].next[(String, Option[String])](#2, #3) {
+      Some{_0: ((#5 name: String, #6 value: Option[String]), #4 next: usize)} => {
+        #3 = #4
+        match #6 {
+          Some{_0: #7 text: String} => {
+            #1 = array_push_owned(#1, (#5, Json.Text { _0: #7 }))
+            ()
+          }
+          _ => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match #0.audience {
+    [] => ()
+    [#8 one: String] => {
+      #1 = array_push_owned(#1, ("aud", Json.Text { _0: #8 }))
+      ()
+    }
+    #9 all: Array[String] => {
+      #1 = array_push_owned(#1, ("aud", Json.List { _0: map[String, Json, ()](#9, fn(#10 one: String) Json.Text { _0: #10 }) }))
+      ()
+    }
+  }
+  let #11 times: Array[(String, Option[Time])] = Array[(String, Option[Time])].of(("exp", #0.expires), ("nbf", #0.not_before), ("iat", #0.issued))
+  {
+    let #12 items: Array[(String, Option[Time])] = #11
+    let mut #13 state: usize = impl Iter for Array[T].start[(String, Option[Time])](#12)
+    loop1 match impl Iter for Array[T].next[(String, Option[Time])](#12, #13) {
+      Some{_0: ((#15 name: String, #16 value: Option[Time]), #14 next: usize)} => {
+        #13 = #14
+        match #16 {
+          Some{_0: #17 time: Time} => {
+            let #18 millis: i64 = unix_millis(#17)
+            let #19 seconds: i64 = i64.divide(i64.subtract(#18, i64.remainder(i64.add(i64.remainder(#18, 1000i64), 1000i64), 1000i64)), 1000i64)
+            #1 = array_push_owned(#1, (#15, Json.Number { _0: round_to_f64(#19) }))
+            ()
+          }
+          _ => ()
+        }
+      }
+      _ => break loop1
+    }
+  }
+  let #21 more: Array[(String, Json)] = filter[(String, Json), ()](#0.more, fn(#20 field: (String, Json)) not(contains[String] by {impl Eq for String}(registered(), #20.0)))
+  Json.Object { _0: concat[(String, Json)](array_share(#1), #21) }
+}
+fn impl Eq for TokenError.eq(#0 self: TokenError, #1 other: TokenError) match #0 {
+  NotGenuine{} => match #1 {
+    NotGenuine{} => true
+    _ => false
+  }
+  Expired{_0: #2 left_0: Time} => match #1 {
+    Expired{_0: #3 right_0: Time} => eq[Time] by {impl Eq for Time}(#2, #3)
+    _ => false
+  }
+  NotYetValid{_0: #4 left_0: Time} => match #1 {
+    NotYetValid{_0: #5 right_0: Time} => eq[Time] by {impl Eq for Time}(#4, #5)
+    _ => false
+  }
+  NoEnd{} => match #1 {
+    NoEnd{} => true
+    _ => false
+  }
+  WrongAudience{} => match #1 {
+    WrongAudience{} => true
+    _ => false
+  }
+  WrongIssuer{} => match #1 {
+    WrongIssuer{} => true
+    _ => false
+  }
+  Unreadable{} => match #1 {
+    Unreadable{} => true
+    _ => false
+  }
+}
+fn impl Debug for TokenError.debug(#0 self: TokenError) match #0 {
+  NotGenuine{} => join("NotGenuine")
+  Expired{_0: #1 part_0: Time} => join("Expired(", impl Debug for Time.debug(#1), ")")
+  NotYetValid{_0: #2 part_0: Time} => join("NotYetValid(", impl Debug for Time.debug(#2), ")")
+  NoEnd{} => join("NoEnd")
+  WrongAudience{} => join("WrongAudience")
+  WrongIssuer{} => join("WrongIssuer")
+  Unreadable{} => join("Unreadable")
+}
+fn impl Display for TokenError.display(#0 self: TokenError) match #0 {
+  NotGenuine{} => "the token is not genuine"
+  Expired{_0: #1 time: Time} => join("the token ended at ", impl Display for Time.display(#1))
+  NotYetValid{_0: #2 time: Time} => join("the token begins at ", impl Display for Time.display(#2))
+  NoEnd{} => "the token has no end"
+  WrongAudience{} => "the token is for someone else"
+  WrongIssuer{} => "the token is from someone else"
+  Unreadable{} => "a claim of the token cannot be read"
+}
+fn impl Eq for Rules.eq(#0 self: Rules, #1 other: Rules) match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.issuer, #1.issuer) {
+  true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.audience, #1.audience)
+  false => false
+} {
+  true => match Bool.equal(#0.times, #1.times) {
+    true => match Bool.equal(#0.needs_end, #1.needs_end) {
+      true => eq[Duration] by {impl Eq for Duration}(#0.leeway, #1.leeway)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Rules.debug(#0 self: Rules) join("Rules { issuer: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.issuer), ", audience: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.audience), ", times: ", impl Debug for Bool.debug(#0.times), ", needs_end: ", impl Debug for Bool.debug(#0.needs_end), ", leeway: ", impl Debug for Duration.debug(#0.leeway), " }")
+fn rules(#0 issuer: String, #1 audience: String) Rules { issuer: Option[String].Some { _0: #0 }, audience: Option[String].Some { _0: #1 }, times: true, needs_end: true, leeway: seconds(0i64) }
+fn check(#0 token: String, #1 keys: Array[CheckingKey], #2 rules: Rules) does (Fail[TokenError], Clock) {
+  let (#6 header: String, #7 claims: String, #8 signature: String) = match split(#0, ".") {
+    [#3 header: String, #4 claims: String, #5 signature: String] => (#3, #4, #5)
+    _ => perform Fail[TokenError].raise(TokenError.NotGenuine { })
+  }
+  let #9 signature: Array[u8] = or_fail[Array[u8], TokenError](from_base64_url(#8), TokenError.NotGenuine { })
+  let #10 head: Json = or_fail[Json, TokenError](json_of(#6), TokenError.NotGenuine { })
+  match is_some[Json](field(#10, "crit")) {
+    true => perform Fail[TokenError].raise(TokenError.NotGenuine { })
+    false => ()
+  }
+  let #11 signed: Array[u8] = to_bytes(join(#6, ".", #7))
+  match not(any[CheckingKey, ()](#1, fn(#12 key: CheckingKey) match fits(#12, #10) {
+    true => is_signed(#12, #11, #9)
+    false => false
+  })) {
+    true => perform Fail[TokenError].raise(TokenError.NotGenuine { })
+    false => ()
+  }
+  let #14 claims: Claims = or_fail[Claims, TokenError](and_then[Json, Claims, ()](json_of(#7), fn(#13 json: Json) claims_of(#13)), TokenError.Unreadable { })
+  check_times(#14, #2)
+  match match is_some[String](#2.issuer) {
+    true => not(impl Eq for Option[T].eq[String] by {impl Eq for String}(#14.issuer, #2.issuer))
+    false => false
+  } {
+    true => perform Fail[TokenError].raise(TokenError.WrongIssuer { })
+    false => ()
+  }
+  match #2.audience {
+    Some{_0: #15 audience: String} => match not(contains[String] by {impl Eq for String}(#14.audience, #15)) {
+      true => perform Fail[TokenError].raise(TokenError.WrongAudience { })
+      false => ()
+    }
+    _ => ()
+  }
+  #14
+}
+fn check_times(#0 claims: Claims, #1 rules: Rules) does (Clock, Fail[TokenError]) {
+  match not(#1.times) {
+    true => return ()
+    false => ()
+  }
+  let #2 now: Time = perform Clock.now()
+  match #0.expires {
+    Some{_0: #3 end: Time} => match match compare[Time] by {impl Ord for Time}(plus(#3, #1.leeway), #2) {
+      Greater{} => false
+      _ => true
+    } {
+      true => perform Fail[TokenError].raise(TokenError.Expired { _0: #3 })
+      false => ()
+    }
+    None{} => match #1.needs_end {
+      true => perform Fail[TokenError].raise(TokenError.NoEnd { })
+      false => ()
+    }
+  }
+  match #0.not_before {
+    Some{_0: #4 start: Time} => match match compare[Time] by {impl Ord for Time}(#4, plus(#2, #1.leeway)) {
+      Greater{} => true
+      _ => false
+    } {
+      true => perform Fail[TokenError].raise(TokenError.NotYetValid { _0: #4 })
+      false => ()
+    }
+    _ => ()
+  }
+}
+fn fits(#0 key: CheckingKey, #1 header: Json) {
+  let #2 has_name: Bool = impl Eq for Option[T].eq[Json] by {impl Eq for Json}(field(#1, "alg"), Option[Json].Some { _0: Json.Text { _0: #0.name } })
+  let #5 other_key: Bool = match (#0.id, field(#1, "kid")) {
+    (Some{_0: #3 id: String}, Some{_0: #4 found: Json}) => not(impl Eq for Json.eq(#4, Json.Text { _0: #3 }))
+    _ => false
+  }
+  match #2 {
+    true => not(#5)
+    false => false
+  }
+}
+fn is_signed(#0 key: CheckingKey, #1 bytes: Array[u8], #2 signature: Array[u8]) match (#0.known, #0.algorithm) {
+  (SameBytes{_0: #3 secret: Array[u8]}, Shared{_0: #4 hash: Hash}) => is_same(hmac(#4, #3, #1), #2)
+  (OtherHalf{_0: #5 public: PublicKey}, Pair{_0: #6 scheme: Scheme}) => verified(#5, #6, #1, #2)
+  _ => false
+}
+fn verified(#0 key: PublicKey, #1 scheme: Scheme, #2 bytes: Array[u8], #3 made: Array[u8]) verify(#0, #1, #2, #3)
+fn read_without_checking(#0 token: String) match split(#0, ".") {
+  [#1 header: String, #2 claims: String, _] => zip[Json, Claims](json_of(#1), and_then[Json, Claims, ()](json_of(#2), fn(#3 json: Json) claims_of(#3)))
+  _ => Option[(Json, Claims)].None { }
+}
+fn json_of(#0 part: String) {
+  let #2 text: Option[String] = and_then[Array[u8], String, ()](from_base64_url(#0), fn(#1 bytes: Array[u8]) from_bytes(#1))
+  match and_then[String, Json, ()](#2, fn(#3 text: String) ok[Json, DecodeError](try #4 handler: Fail[DecodeError] parse(#3) with #4)) {
+    Some{_0: Object{_0: #5 fields: Array[(String, Json)]}} => Option[Json].Some { _0: Json.Object { _0: #5 } }
+    _ => Option[Json].None { }
+  }
+}
+fn claims_of(#0 json: Json) ok[Claims, Unit](try #1 handler: Fail[Unit] read_claims(#0) with #1)
+fn read_claims(#0 object: Json) does Fail[Unit] {
+  let #3 text: fn(String) -> Option[String] does Fail[Unit] = fn(#1 name: String) does Fail[Unit] match field(#0, #1) {
+    Some{_0: Text{_0: #2 text: String}} => Option[String].Some { _0: #2 }
+    Some{_0: _} => perform Fail[Unit].raise(())
+    None{} => Option[String].None { }
+  }
+  let #6 time: fn(String) -> Option[Time] does Fail[Unit] = fn(#4 name: String) does Fail[Unit] match field(#0, #4) {
+    Some{_0: Number{_0: #5 seconds: f64}} if match f64.greater_or_equal(#5, 0.0f64) {
+      true => f64.less(#5, 253402300800.0f64)
+      false => false
+    } => Option[Time].Some { _0: from_unix_millis(or_fail[i64, Unit](try_to_i64(floor(f64.multiply(#5, 1000.0f64))), ())) }
+    Some{_0: _} => perform Fail[Unit].raise(())
+    None{} => Option[Time].None { }
+  }
+  let #11 audience: Array[String] = match field(#0, "aud") {
+    Some{_0: Text{_0: #7 one: String}} => Array[String].of(#7)
+    Some{_0: List{_0: #8 all: Array[Json]}} => map[Json, String, Fail[Unit]](#8, fn(#9 one: Json) does Fail[Unit] match #9 {
+      Text{_0: #10 text: String} => #10
+      _ => perform Fail[Unit].raise(())
+    })
+    Some{_0: _} => perform Fail[Unit].raise(())
+    None{} => Array[String].of()
+  }
+  let #14 more: Array[(String, Json)] = match #0 {
+    Object{_0: #12 fields: Array[(String, Json)]} => filter[(String, Json), ()](#12, fn(#13 field: (String, Json)) not(contains[String] by {impl Eq for String}(registered(), #13.0)))
+    _ => Array[(String, Json)].of()
+  }
+  Claims { subject: #3("sub"), issuer: #3("iss"), audience: #11, expires: #6("exp"), not_before: #6("nbf"), issued: #6("iat"), id: #3("jti"), more: #14 }
 }
 fn impl Eq for Attribute.eq(#0 self: Attribute, #1 other: Attribute) match #0 {
   Null{} => match #1 {
@@ -7993,83 +9099,178 @@ fn service[T, E](#0 route: fn(Request) -> Response does E, #1 body: fn() -> T do
       close(#13 value: Stream) => resume(())
   }
 }
-fn start() "pbkdf2-sha512:210000:"
-fn hash(#0 password: String) does (Random, Async) {
-  let #1 salt: Array[u8] = perform Random.bytes(16usize)
-  join(start(), written(#1), ":", written(password_key(#0, #1)))
-}
-fn matches(#0 password: String, #1 hash: String) does Async {
-  let #7 parsed: Option[(Array[u8], Array[u8])] = match and_then[String, (String, String), ()](strip_prefix(#1, start()), fn(#2 rest: String) split_once(#2, ":")) {
-    None{} => Option[(Array[u8], Array[u8])].None { }
-    Some{_0: (#3 salt: String, #4 key: String)} => match (read(#3), read(#4)) {
-      (Some{_0: #5 salt: Array[u8]}, Some{_0: #6 key: Array[u8]}) if match usize.equal(len[u8](#5), 16usize) {
-        true => usize.equal(len[u8](#6), 64usize)
+fn impl Eq for Method.eq(#0 self: Method, #1 other: Method) match #0 {
+  Argon2id{memory: #2 left_memory: u32, passes: #3 left_passes: u32, lanes: #4 left_lanes: u32} => match #1 {
+    Argon2id{memory: #5 right_memory: u32, passes: #6 right_passes: u32, lanes: #7 right_lanes: u32} => match u32.equal(#2, #5) {
+      true => match u32.equal(#3, #6) {
+        true => u32.equal(#4, #7)
         false => false
-      } => Option[(Array[u8], Array[u8])].Some { _0: (#5, #6) }
-      _ => Option[(Array[u8], Array[u8])].None { }
+      }
+      false => false
     }
+    _ => false
   }
-  match #7 {
-    Some{_0: (#8 salt: Array[u8], #9 key: Array[u8])} => password_same(password_key(#0, #8), #9)
-    None{} => {
-      password_key(#0, Array[u8].of(0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8))
-      false
+  Pbkdf2{hash: #8 left_hash: Hash, rounds: #9 left_rounds: u32} => match #1 {
+    Pbkdf2{hash: #10 right_hash: Hash, rounds: #11 right_rounds: u32} => match impl Eq for Hash.eq(#8, #10) {
+      true => u32.equal(#9, #11)
+      false => false
     }
+    _ => false
   }
 }
-fn digits() chars("0123456789abcdef")
-fn written(#0 bytes: Array[u8]) {
-  let #1 all: Array[Char] = digits()
-  let mut #2 text: Array[Char] = Array[Char].of()
+fn impl Debug for Method.debug(#0 self: Method) match #0 {
+  Argon2id{memory: #1 part_memory: u32, passes: #2 part_passes: u32, lanes: #3 part_lanes: u32} => join("Argon2id { memory: ", impl Debug for u32.debug(#1), ", passes: ", impl Debug for u32.debug(#2), ", lanes: ", impl Debug for u32.debug(#3), " }")
+  Pbkdf2{hash: #4 part_hash: Hash, rounds: #5 part_rounds: u32} => join("Pbkdf2 { hash: ", impl Debug for Hash.debug(#4), ", rounds: ", impl Debug for u32.debug(#5), " }")
+}
+fn usual() Method.Argon2id { memory: 19456u32, passes: 2u32, lanes: 1u32 }
+fn work(#0 method: Method) match #0 {
+  Argon2id{memory: #1 memory: u32, passes: #2 passes: u32, lanes: #3 lanes: u32} => ("argon2id", Array[u32].of(#1, #2, #3))
+  Pbkdf2{hash: #4 hash: Hash, rounds: #5 rounds: u32} => (join("pbkdf2-", name(#4)), Array[u32].of(#5))
+}
+fn is_usable(#0 method: Method) match #0 {
+  Argon2id{memory: #1 memory: u32, passes: #2 passes: u32, lanes: #3 lanes: u32} => match match match match match u32.greater_or_equal(#3, 1u32) {
+    true => u32.less_or_equal(#3, 255u32)
+    false => false
+  } {
+    true => u32.greater_or_equal(#1, u32.multiply(8u32, #3))
+    false => false
+  } {
+    true => u32.less_or_equal(#1, 1048576u32)
+    false => false
+  } {
+    true => u32.greater_or_equal(#2, 1u32)
+    false => false
+  } {
+    true => u32.less_or_equal(#2, 1000u32)
+    false => false
+  }
+  Pbkdf2{rounds: #4 rounds: u32} => match u32.greater_or_equal(#4, 1u32) {
+    true => u32.less_or_equal(#4, 10000000u32)
+    false => false
+  }
+}
+fn hash(#0 password: String) does (Random, Async) match hash_with(#0, usual()) {
+  Some{_0: #1 hash: String} => #1
+  None{} => panic("the usual method did not make a hash")
+}
+fn hash_with(#0 password: String, #1 method: Method) does (Random, Async) {
+  let #2 salt: Array[u8] = perform Random.bytes(16usize)
+  let #4 length: usize = match #1 {
+    Argon2id{} => 32usize
+    Pbkdf2{hash: #3 hash: Hash} => length(#3)
+  }
+  let #10 settings: String = match #1 {
+    Argon2id{memory: #5 memory: u32, passes: #6 passes: u32, lanes: #7 lanes: u32} => join("argon2id$v=19$m=", u32.text(#5), ",t=", u32.text(#6), ",p=", u32.text(#7))
+    Pbkdf2{hash: #8 hash: Hash, rounds: #9 rounds: u32} => join("pbkdf2-", name(#8), "$i=", u32.text(#9), ",l=", usize.text(#4))
+  }
+  map[Array[u8], String, ()](key(#0, #2, #1, #4), fn(#11 key: Array[u8]) join("$", #10, "$", short(#2), "$", short(#11)))
+}
+fn short(#0 bytes: Array[u8]) replace(base64(#0), "=", "")
+fn key(#0 password: String, #1 salt: Array[u8], #2 method: Method, #3 length: usize) does Async {
+  match match not(is_usable(#2)) {
+    true => true
+    false => usize.greater(#3, 1024usize)
+  } {
+    true => return Option[Array[u8]].None { }
+    false => ()
+  }
+  let (#4 name: String, #5 costs: Array[u32]) = work(#2)
+  crypto_slow_key(#4, to_bytes(#0), #1, #5, #3)
+}
+fn matches(#0 password: String, #1 hash: String) does Async match read(#1) {
+  Some{_0: #2 stored: Stored} => match key(#0, #2.salt, #2.method, len[u8](#2.key)) {
+    Some{_0: #3 made: Array[u8]} => crypto_same(#3, #2.key)
+    None{} => false
+  }
+  None{} => {
+    key(#0, Array[u8].of(0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8), usual(), 32usize)
+    false
+  }
+}
+fn needs_new(#0 hash: String) needs_new_with(#0, usual())
+fn needs_new_with(#0 hash: String, #1 method: Method) {
+  let #3 made: Option[(String, Array[u32])] = map[Stored, (String, Array[u32]), ()](read(#0), fn(#2 stored: Stored) work(#2.method))
+  let (#4 name: String, #5 costs: Array[u32]) = work(#1)
+  match #3 {
+    Some{_0: (#6 other: String, #7 others: Array[u32])} => match String.not_equal(#6, #4) {
+      true => true
+      false => any[(u32, u32), ()](zip[u32, u32](#7, #5), fn(#8 both: (u32, u32)) u32.less(#8.0, #8.1))
+    }
+    None{} => true
+  }
+}
+fn read(#0 hash: String) {
+  let #16 stored: Option[(Method, Option[Array[u8]], Option[Array[u8]])] = match split(#0, "$") {
+    ["", "argon2id", "v=19", #1 settings: String, #2 salt: String, #3 key: String] => ok[(Method, Option[Array[u8]], Option[Array[u8]]), Unit](try #4 handler: Fail[Unit] {
+      let #6 number: fn(String) -> u32 does Fail[Unit] = fn(#5 name: String) does Fail[Unit] or_fail[u32, Unit](number_of(#1, #5), ())
+      let #7 method: Method = Method.Argon2id { memory: #6("m") with #4, passes: #6("t") with #4, lanes: #6("p") with #4 }
+      (#7, from_base64(#2), from_base64(#3))
+    })
+    ["", #8 name: String, #9 settings: String, #10 salt: String, #11 key: String] => {
+      let #12 rounds: Option[u32] = or[u32](number_of(#9, "i"), number_of(join("i=", #9), "i"))
+      let #14 read: fn(String) -> Option[Array[u8]] = fn(#13 text: String) from_base64(replace(#13, ".", "+"))
+      map[(Hash, u32), (Method, Option[Array[u8]], Option[Array[u8]]), ()](zip[Hash, u32](hash_named(#8), #12), fn(#15 both: (Hash, u32)) (Method.Pbkdf2 { hash: #15.0, rounds: #15.1 }, #14(#10), #14(#11)))
+    }
+    _ => old(#0)
+  }
+  match #16 {
+    Some{_0: (#17 method: Method, Some{_0: #18 salt: Array[u8]}, Some{_0: #19 key: Array[u8]})} if match match match is_usable(#17) {
+      true => usize.greater_or_equal(len[u8](#18), 8usize)
+      false => false
+    } {
+      true => usize.greater_or_equal(len[u8](#19), 16usize)
+      false => false
+    } {
+      true => usize.less_or_equal(len[u8](#19), 1024usize)
+      false => false
+    } => Option[Stored].Some { _0: Stored { method: #17, salt: #18, key: #19 } }
+    _ => Option[Stored].None { }
+  }
+}
+fn old(#0 hash: String) match split(#0, ":") {
+  ["pbkdf2-sha512", "210000", #1 salt: String, #2 key: String] if match usize.equal(byte_len(#1), 32usize) {
+    true => usize.equal(byte_len(#2), 128usize)
+    false => false
+  } => Option[(Method, Option[Array[u8]], Option[Array[u8]])].Some { _0: (Method.Pbkdf2 { hash: Hash.Sha512 { }, rounds: 210000u32 }, from_hex(#1), from_hex(#2)) }
+  _ => Option[(Method, Option[Array[u8]], Option[Array[u8]])].None { }
+}
+fn hash_named(#0 function: String) {
   {
-    let #3 items: Array[u8] = #0
-    let mut #4 state: usize = impl Iter for Array[T].start[u8](#3)
-    loop0 match impl Iter for Array[T].next[u8](#3, #4) {
-      Some{_0: (#6 byte: u8, #5 next: usize)} => {
-        #4 = #5
-        {
-          #2 = push[Char](push[Char](#2, array_element(#1, to_usize(u8.divide(#6, 16u8)))), array_element(#1, to_usize(u8.remainder(#6, 16u8))))
-          ()
+    let #1 items: Array[Hash] = Array[Hash].of(Hash.Sha256 { }, Hash.Sha384 { }, Hash.Sha512 { }, Hash.Sha1 { })
+    let mut #2 state: usize = impl Iter for Array[T].start[Hash](#1)
+    loop0 match impl Iter for Array[T].next[Hash](#1, #2) {
+      Some{_0: (#4 hash: Hash, #3 next: usize)} => {
+        #2 = #3
+        match String.equal(#0, join("pbkdf2-", name(#4))) {
+          true => return Option[Hash].Some { _0: #4 }
+          false => ()
         }
       }
       _ => break loop0
     }
   }
-  from_chars(#2)
+  match String.equal(#0, "pbkdf2") {
+    true => Option[Hash].Some { _0: Hash.Sha1 { } }
+    false => Option[Hash].None { }
+  }
 }
-fn read(#0 text: String) {
-  let mut #1 bytes: Array[u8] = Array[u8].of()
-  let mut #2 high: Option[u8] = Option[u8].None { }
+fn number_of(#0 settings: String, #1 name: String) {
   {
-    let #3 items: Array[Char] = chars(#0)
-    let mut #4 state: usize = impl Iter for Array[T].start[Char](#3)
-    loop0 match impl Iter for Array[T].next[Char](#3, #4) {
-      Some{_0: (#6 character: Char, #5 next: usize)} => {
-        #4 = #5
-        {
-          let #8 digit: u8 = match value_of(#6) {
-            Some{_0: #7 digit: u8} => #7
-            None{} => return Option[Array[u8]].None { }
-          }
-          match #2 {
-            None{} => #2 = Option[u8].Some { _0: #8 }
-            Some{_0: #9 first: u8} => {
-              #1 = array_push_owned(#1, u8.add(u8.multiply(#9, 16u8), #8))
-              #2 = Option[u8].None { }
-              ()
-            }
-          }
+    let #2 items: Array[String] = split(#0, ",")
+    let mut #3 state: usize = impl Iter for Array[T].start[String](#2)
+    loop0 match impl Iter for Array[T].next[String](#2, #3) {
+      Some{_0: (#5 setting: String, #4 next: usize)} => {
+        #3 = #4
+        match strip_prefix(#5, join(#1, "=")) {
+          Some{_0: #6 number: String} => return ok[u32, ParseError](try #7 handler: Fail[ParseError] parse(#6) with #7)
+          _ => ()
         }
       }
       _ => break loop0
     }
   }
-  match is_some[u8](#2) {
-    true => Option[Array[u8]].None { }
-    false => Option[Array[u8]].Some { _0: array_share(#1) }
-  }
+  Option[u32].None { }
 }
-fn value_of(#0 character: Char) and_then[usize, u8, ()](position[Char, ()](digits(), fn(#1 digit: Char) Char.equal(#1, #0)), fn(#2 place: usize) try_to_u8(#2))
 fn between(#0 low: i32, #1 high: i32) does Random between_at("", #0, #1)
 fn between_at(#0 place: String, #1 low: i32, #2 high: i32) does Random {
   match i32.greater(#1, #2) {
@@ -12207,6 +13408,90 @@ impl Display for Time {
 impl Debug for Time {
   debug = impl Debug for Time.debug
 }
+impl Debug for Key {
+  debug = impl Debug for Key.debug
+}
+impl Debug for SigningKey {
+  debug = impl Debug for SigningKey.debug
+}
+impl Eq for VerifyingKey {
+  eq = impl Eq for Array[T].eq[u8] by {impl Eq for u8}
+}
+impl Debug for VerifyingKey {
+  debug = impl Debug for VerifyingKey.debug
+}
+impl Eq for Algorithm {
+  eq = impl Eq for Algorithm.eq
+}
+impl Debug for Algorithm {
+  debug = impl Debug for Algorithm.debug
+}
+impl Debug for Key {
+  debug = impl Debug for Key.debug
+}
+impl Eq for Hash {
+  eq = impl Eq for Hash.eq
+}
+impl Debug for Hash {
+  debug = impl Debug for Hash.debug
+}
+impl Eq for Kind {
+  eq = impl Eq for Kind.eq
+}
+impl Debug for Kind {
+  debug = impl Debug for Kind.debug
+}
+impl Debug for PrivateKey {
+  debug = impl Debug for PrivateKey.debug
+}
+impl Eq for PublicKey {
+  eq = impl Eq for PublicKey.eq
+}
+impl Debug for PublicKey {
+  debug = impl Debug for PublicKey.debug
+}
+impl Eq for Scheme {
+  eq = impl Eq for Scheme.eq
+}
+impl Debug for Scheme {
+  debug = impl Debug for Scheme.debug
+}
+impl Eq for Form {
+  eq = impl Eq for Form.eq
+}
+impl Debug for Form {
+  debug = impl Debug for Form.debug
+}
+impl Eq for Algorithm {
+  eq = impl Eq for Algorithm.eq
+}
+impl Debug for SigningKey {
+  debug = impl Debug for SigningKey.debug
+}
+impl Debug for CheckingKey {
+  debug = impl Debug for CheckingKey.debug
+}
+impl Eq for Claims {
+  eq = impl Eq for Claims.eq
+}
+impl Debug for Claims {
+  debug = impl Debug for Claims.debug
+}
+impl Eq for TokenError {
+  eq = impl Eq for TokenError.eq
+}
+impl Debug for TokenError {
+  debug = impl Debug for TokenError.debug
+}
+impl Display for TokenError {
+  display = impl Display for TokenError.display
+}
+impl Eq for Rules {
+  eq = impl Eq for Rules.eq
+}
+impl Debug for Rules {
+  debug = impl Debug for Rules.debug
+}
 impl Eq for Attribute {
   eq = impl Eq for Attribute.eq
 }
@@ -12917,6 +14202,12 @@ impl Eq for Load[C][C: Eq] {
 }
 impl Debug for Load[C][C: Debug] {
   debug = impl Debug for Load[C].debug[C] by {#0}
+}
+impl Eq for Method {
+  eq = impl Eq for Method.eq
+}
+impl Debug for Method {
+  debug = impl Debug for Method.debug
 }
 impl Eq for Uuid {
   eq = impl Eq for String.eq
