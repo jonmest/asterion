@@ -296,6 +296,7 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
         | Derivable::Display
         | Derivable::Encode
         | Derivable::FromRow
+        | Derivable::FromCsv
         | Derivable::ToAttribute => !is_wrapper && !has_function,
     });
     match of {

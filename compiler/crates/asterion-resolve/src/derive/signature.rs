@@ -5,13 +5,12 @@ use asterion_span::{ItemId, NodeId, Symbol, SymbolTable};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 
+use super::functions::Place;
 use crate::lowering::Lowering;
-use crate::modules::names::{Definition, Names, Primitive};
-use crate::signature::{
-    Bound, Enclosing, FunctionSignature, Implementation, Parameter, Signature, SignatureKind,
-};
+use crate::modules::names::{Definition, Names};
+use crate::signature::{Bound, Enclosing, Implementation, Signature, SignatureKind};
 use crate::source_map::{Declaration, Derivation};
-use crate::types::{EffectRef, ParamId, Row, TypeId, TypeRef};
+use crate::types::{ParamId, TypeId, TypeRef};
 
 /// A trait that can be derived.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +26,8 @@ pub(crate) enum Derivable {
     Decode,
     /// `FromRow` of `std/postgres`, only for records.
     FromRow,
+    /// `FromCsv` of `std/csv`, only for records.
+    FromCsv,
     /// `ToAttribute` of `std/dynamo`, which is written as `Encode` is.
     ToAttribute,
     /// `FromAttribute` of `std/dynamo`, which is written as `Decode` is.
@@ -39,11 +40,14 @@ pub(crate) const JSON: &str = "std/json";
 /// The module with the rows of a database and the trait for them.
 pub(crate) const POSTGRES: &str = "std/postgres";
 
+/// The module with the rows of CSV and the trait for them.
+pub(crate) const CSV: &str = "std/csv";
+
 /// The module with the attributes of a database and the traits for them.
 pub(crate) const DYNAMO: &str = "std/dynamo";
 
 impl Derivable {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Eq,
         Self::Ord,
         Self::Debug,
@@ -51,6 +55,7 @@ impl Derivable {
         Self::Encode,
         Self::Decode,
         Self::FromRow,
+        Self::FromCsv,
         Self::ToAttribute,
         Self::FromAttribute,
     ];
@@ -69,6 +74,7 @@ impl Derivable {
             Self::Encode => "Encode",
             Self::Decode => "Decode",
             Self::FromRow => "FromRow",
+            Self::FromCsv => "FromCsv",
             Self::ToAttribute => "ToAttribute",
             Self::FromAttribute => "FromAttribute",
         }
@@ -80,6 +86,7 @@ impl Derivable {
             Self::Eq | Self::Ord | Self::Debug | Self::Display => None,
             Self::Encode | Self::Decode => Some(JSON),
             Self::FromRow => Some(POSTGRES),
+            Self::FromCsv => Some(CSV),
             Self::ToAttribute | Self::FromAttribute => Some(DYNAMO),
         }
     }
@@ -94,6 +101,7 @@ impl Derivable {
             Self::Encode => "encode",
             Self::Decode => "decode",
             Self::FromRow => "from_row",
+            Self::FromCsv => "from_csv",
             Self::ToAttribute => "to_attribute",
             Self::FromAttribute => "from_attribute",
         }
@@ -128,7 +136,7 @@ pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
             &["self"]
         }
         Derivable::Decode => &["json"],
-        Derivable::FromRow => &["row"],
+        Derivable::FromRow | Derivable::FromCsv => &["row"],
         Derivable::FromAttribute => &["attribute"],
     };
     names.iter().map(|name| symbols.intern(name)).collect()
@@ -153,11 +161,6 @@ pub(crate) fn in_library(names: &Names<'_>, module: &str, name: &str) -> Option<
     let file = names.program.modules.find(module)?;
     let name = names.program.symbols.intern(name);
     Some((names.program.trees)(file).named(name)?.id)
-}
-
-/// The function of `std/postgres` that reads a column of a row.
-pub(crate) fn column(names: &Names<'_>) -> Option<ItemId> {
-    in_library(names, POSTGRES, "column")
 }
 
 /// The trait that `deriving` means.
@@ -223,99 +226,7 @@ pub(crate) fn signature(
     (signature, lowering.diagnostics)
 }
 
-/// The type with `deriving`, and the place of the trait.
-#[derive(Clone, Copy)]
-struct Place {
-    target: TypeId,
-    node: NodeId,
-    /// The trait, or the proof that a problem with it was reported.
-    of: Result<ItemId, ErrorReported>,
-}
-
 impl Lowering<'_> {
-    /// The signature of the function that the compiler writes for a trait.
-    fn derived_function(&mut self, of: Derivable, place: Place) -> FunctionSignature {
-        let Place {
-            target,
-            node,
-            of: stated,
-        } = place;
-        let type_of = |lowering: &mut Self, found: Option<ItemId>| match (found, stated) {
-            (Some(item), _) => TypeRef::Named(item, Box::default()),
-            (None, Err(error)) => TypeRef::Error(error),
-            (None, Ok(_)) => TypeRef::Error(lowering.missing(node)),
-        };
-        let library_type = |lowering: &mut Self, module: &str, name: &str| {
-            let found = in_library(&lowering.names, module, name);
-            let ty = type_of(lowering, found);
-            lowering.add_type(ty, node)
-        };
-        let mut effects = Row::default();
-        let (taken, result) = match of {
-            Derivable::Eq => (
-                target,
-                self.add_type(TypeRef::Primitive(Primitive::Bool), node),
-            ),
-            Derivable::Debug | Derivable::Display => (
-                target,
-                self.add_type(TypeRef::Primitive(Primitive::String), node),
-            ),
-            Derivable::Ord => {
-                let ordering = in_prelude(&self.names, "Ordering");
-                let ordering = type_of(self, ordering);
-                (target, self.add_type(ordering, node))
-            }
-            Derivable::Encode => (target, library_type(self, JSON, "Json")),
-            Derivable::Decode => {
-                let error = library_type(self, JSON, "DecodeError");
-                effects = self.failing_with(error, node);
-                (library_type(self, JSON, "Json"), target)
-            }
-            Derivable::FromRow => {
-                let error = library_type(self, POSTGRES, "DatabaseError");
-                effects = self.failing_with(error, node);
-                (library_type(self, POSTGRES, "Row"), target)
-            }
-            Derivable::ToAttribute => (target, library_type(self, DYNAMO, "Attribute")),
-            Derivable::FromAttribute => {
-                let error = library_type(self, JSON, "DecodeError");
-                effects = self.failing_with(error, node);
-                (library_type(self, DYNAMO, "Attribute"), target)
-            }
-        };
-        let names = parameters(of, self.names.program.symbols).into_iter();
-        FunctionSignature {
-            parameters: names
-                .map(|name| Parameter {
-                    name,
-                    ty: taken,
-                    default: None,
-                })
-                .collect(),
-            result,
-            effects,
-        }
-    }
-
-    /// `Fail[error]`
-    fn failing_with(&mut self, error: TypeId, node: NodeId) -> Row {
-        let fail = self.names.program.symbols.intern("Fail");
-        match self.names.find_in_prelude(fail) {
-            Some(Definition::Effect(effect)) => Row {
-                effects: Box::new([EffectRef {
-                    effect,
-                    arguments: Box::new([error]),
-                    node,
-                }]),
-                ..Row::default()
-            },
-            _ => Row {
-                error: Some(self.missing(node)),
-                ..Row::default()
-            },
-        }
-    }
-
     /// The trait, which has to be the one of the prelude or of the module in `Derivable::module`.
     pub(crate) fn derived_trait(
         &mut self,
@@ -342,7 +253,9 @@ impl Lowering<'_> {
             "an alias has all implementations of its type already".to_owned()
         } else if written == Derivable::Display {
             "text for people cannot be generated, so write `impl Display for ...`".to_owned()
-        } else if written == Derivable::FromRow && !is_open_record(&declaration.syntax) {
+        } else if matches!(written, Derivable::FromRow | Derivable::FromCsv)
+            && !is_open_record(&declaration.syntax)
+        {
             "a row is read as a record that is not `opaque`, whose fields are the columns"
                 .to_owned()
         } else {
@@ -358,8 +271,9 @@ impl Lowering<'_> {
     }
 
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
-    /// traits of `std/json`, `FromRow` that of `std/postgres`, and `ToAttribute` and `FromAttribute`
-    /// those of `std/dynamo`, if the module has no such name of its own (TYP-39, PRG-28, PRG-32).
+    /// traits of `std/json`, `FromRow` that of `std/postgres`, `FromCsv` that of `std/csv`, and
+    /// `ToAttribute` and `FromAttribute` those of `std/dynamo`, if the module has no such name of
+    /// its own (TYP-39, PRG-28, PRG-50, PRG-32).
     /// `part` is the half of `Codec` that is asked for. Without it, `Codec` gives `Decode`, which is
     /// the half that can have a function.
     pub(crate) fn trait_after_deriving(

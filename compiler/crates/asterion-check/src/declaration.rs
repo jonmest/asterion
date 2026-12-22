@@ -271,6 +271,7 @@ fn problem_of_derived(
             "Encode",
             "Decode",
             "FromRow",
+            "FromCsv",
             "ToAttribute",
             "FromAttribute",
         ]

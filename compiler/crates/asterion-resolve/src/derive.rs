@@ -3,6 +3,7 @@
 
 pub(crate) mod code;
 mod compare;
+mod functions;
 mod json;
 pub(crate) mod remote;
 pub(crate) mod remote_rules;

@@ -15,7 +15,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, FromField, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -637,6 +637,98 @@ fn hash(password: local String) -> String does Random, Async
 fn matches(password: local String, hash: local String) -> Bool does Async
 ```
 
+## `std/csv`
+Comma-separated values: rows from text and from a file read in parts, records from rows, and writing with quotes where they are needed.
+
+- `Row`, an opaque type. One row of CSV, with the line on which it starts, the names of the columns, and its fields. Traits: `Eq`, `Debug`.
+- `Parser`, an opaque type. A parser of CSV that one text part after another can be fed into.
+
+```ml
+/// How to read or write CSV. A separator is one character; `header` says that the first row has
+/// the names of the columns; `guard_formulas` puts `'` before a value that a spreadsheet could
+/// take for a formula.
+pub type Options = {
+  separator: Char,
+  header: Bool,
+  guard_formulas: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
+/// its name; for a mistake in the text, it is the position in the line counted from one.
+pub type CsvError = { line: usize, column: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Types that a field of CSV can be read as.
+pub trait FromField {
+  /// Reads a value of this type from the text of a field.
+  fn from_field(text: String) -> Self does Fail[String]
+}
+
+/// Types that a row of CSV can be read as. `deriving (FromCsv)` writes it for a record: each field
+/// is read from the column with its name.
+pub trait FromCsv {
+  /// Reads a value of this type from a row.
+  fn from_csv(row: Row) -> Self does Fail[CsvError]
+}
+```
+
+```ml
+/// The usual options: a comma, names in the first row, and no change to formulas.
+fn options() -> Options
+
+/// The line on which `row` starts, counted from one.
+fn line(row: local Row) -> usize
+
+/// The fields of `row`, in order.
+fn values(row: local Row) -> Array[String]
+
+/// The first value of the column `name` of `row`, or `None` if there is no such column or the row
+/// is shorter.
+fn field(row: local Row, name: local String) -> Option[String]
+
+/// Reads the column `name` of a row as `T`. Fails if the column is missing, is there twice, or its
+/// value does not fit.
+fn column[T: FromField](row: local Row, name: local String) -> T does Fail[CsvError]
+
+/// A parser with no text yet.
+fn parser(options: Options) -> Parser
+
+/// Feeds text to the parser and gives back the parser and the rows that ended in this text.
+fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) does Fail[CsvError]
+
+/// Ends the text. Gives the last row, if the text did not end with a line end.
+fn finish(parser: local Parser) -> Array[Row] does Fail[CsvError]
+
+/// Parses a whole text.
+fn parse(text: String, options: Options) -> Array[Row] does Fail[CsvError]
+
+/// Reads a file in parts and gives its rows.
+fn read(
+  path: String,
+  options: Options,
+) -> Array[Row] does Files, Fail[FileError], Fail[CsvError]
+
+/// Reads records of `T` from rows.
+fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError]
+
+/// Reads records of `T` from a text.
+fn parse_records[T: FromCsv](text: String, options: Options) -> Array[T] does Fail[CsvError]
+
+/// Reads records of `T` from a file read in parts.
+fn read_records[T: FromCsv](
+  path: String,
+  options: Options,
+) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
+
+/// One row as CSV text, without a line end.
+fn write_row(values: Array[String], options: Options) -> String
+
+/// Rows as CSV text, each on a line with `\r\n` at its end.
+fn write(rows: Array[Array[String]], options: Options) -> String
+```
+
 ## `std/decimal`
 Exact numbers with decimal places.
 
@@ -873,6 +965,7 @@ pub type Options = {
   /// How long one try of a request can take.
   request_limit: Duration,
 }
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -3025,6 +3118,7 @@ pub type Options = {
   /// How long one statement can take.
   limit: Duration,
 }
+// Traits: Eq, Debug
 
 /// The client of Postgres, which only the native target has. `connect` performs its operations.
 pub effect Postgres {
