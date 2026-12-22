@@ -465,6 +465,10 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/secret",
         include_str!("../../../../../stdlib/src/secret.ast"),
     ),
+    (
+        "std/debug",
+        include_str!("../../../../../stdlib/src/debug.ast"),
+    ),
 ];
 
 /// The standard library that the compiler brings: the path and the text of each module, in a

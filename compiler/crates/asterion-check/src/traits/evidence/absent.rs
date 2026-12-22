@@ -139,7 +139,7 @@ impl Checker<'_, '_> {
     }
 
     /// Says where to add `deriving (Eq)`, `deriving (Ord)`, or `deriving (Debug)` when code
-    /// compares or shows a record or variant of this package that lacks it.
+    /// compares, shows, or logs a record or variant of this package that lacks it.
     pub(super) fn with_deriving(&self, report: Report, absent: &Absent) -> Report {
         let Missing::Implementation { ty, of } = absent.missing else {
             return report;
@@ -162,7 +162,7 @@ impl Checker<'_, '_> {
         let title = format!("add `deriving ({derived})` to `{name}`");
         let label = format!("add `deriving ({derived})` to this type");
         let report = report.label(location, label).fix(Fix::new(title, edit));
-        if derived != "Debug" {
+        if self.context.prelude_trait("Display") != Some(of) {
             return report;
         }
         report.note(format!(
@@ -193,7 +193,9 @@ impl Checker<'_, '_> {
         if self.context.prelude_trait("Ord") == Some(of) && is_binary(&ordering) {
             return Some("Ord");
         }
-        (self.context.prelude_trait("Display") == Some(of)).then_some("Debug")
+        let is_display = self.context.prelude_trait("Display") == Some(of);
+        let is_debug = self.context.prelude_trait("Debug") == Some(of);
+        (is_display || is_debug).then_some("Debug")
     }
 
     /// Whether `item` is a record or variant of this package that `deriving` can add `of` to.

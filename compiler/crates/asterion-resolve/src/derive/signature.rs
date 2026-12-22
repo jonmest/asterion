@@ -48,6 +48,8 @@ pub(crate) enum DerivedFunction {
     Main,
     /// `shape` of `Decode`: what the type is read from (TYP-39).
     Shape,
+    /// `debug_parts` of `Debug`: the value as data (TYP-50).
+    Parts,
 }
 
 impl DerivedFunction {
@@ -55,12 +57,16 @@ impl DerivedFunction {
         match self {
             Self::Main => of.function(),
             Self::Shape => "shape",
+            Self::Parts => "debug_parts",
         }
     }
 }
 
 /// The module with `Json` and the traits for it.
 pub(crate) const JSON: &str = "std/json";
+
+/// The module with the data that `Debug` makes of a value.
+pub(crate) const DEBUG: &str = "std/debug";
 
 /// The module with the rows of a database and the trait for them.
 pub(crate) const DATABASE: &str = "std/database";
@@ -138,9 +144,9 @@ impl Derivable {
     pub(crate) fn functions(self) -> &'static [DerivedFunction] {
         match self {
             Self::Decode => &[DerivedFunction::Main, DerivedFunction::Shape],
+            Self::Debug => &[DerivedFunction::Main, DerivedFunction::Parts],
             Self::Eq
             | Self::Ord
-            | Self::Debug
             | Self::Display
             | Self::Encode
             | Self::FromRow
@@ -275,6 +281,7 @@ pub(crate) fn signature(
         SignatureKind::Function(match derivation.function {
             DerivedFunction::Main => lowering.derived_function(written, place),
             DerivedFunction::Shape => lowering.shape_function(place),
+            DerivedFunction::Parts => lowering.parts_function(place),
         })
     } else {
         SignatureKind::Impl(Implementation {

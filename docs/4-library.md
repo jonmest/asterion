@@ -20,7 +20,7 @@ pub type Option[T] =
   | Some(T)
   /// also: Nothing, Null, Nil
   | None
-  deriving (Eq, Debug)
+  deriving (Eq)
 // Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Arbitrary, FromReply
 
 /// The result of something that can fail.
@@ -97,6 +97,9 @@ pub trait Display {
 /// the value.
 pub trait Debug {
   fn debug(local self) -> String
+
+  /// The same value as data, for the JSON of a log (`std/log`).
+  fn debug_parts(local self) -> debug.DebugParts { Text(self.debug()) }
 }
 
 /// Types that `for` can go through.
@@ -2567,6 +2570,28 @@ Reading a date and a time of day from text. The type and its other functions are
 /// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
 /// form in a page writes it, and with digits after a point.
 fn parse(text: String) -> DateTime does Fail[DateError]
+```
+
+## `std/debug`
+The value that `Debug` shows as data, of which `std/log` makes the JSON of a log.
+
+The type has the variants of `Json`, and is not `Json` itself, because every program has the
+prelude, and would have all of `std/json` with it.
+
+```ml
+/// A value in the parts that `debug_parts` of `Debug` gives. `deriving (Debug)` writes that function.
+/// An implementation by hand needs it only if the value is more than one text in a log.
+pub type DebugParts =
+  /// There is no value, as for `None`.
+  | Null
+  | Boolean(Bool)
+  | Number(f64)
+  | Text(String)
+  | List(Array[DebugParts])
+  /// Names with values, as those of a record.
+  | Object(Array[(String, DebugParts)])
+  deriving (Eq)
+// Traits: Eq
 ```
 
 ## `std/decimal`
@@ -5819,7 +5844,7 @@ pub type Url = {
   /// What comes after `#`, which is never sent.
   fragment: Option[String],
 }
-  deriving (Eq, Debug)
+  deriving (Eq)
 // Traits: Eq, Display, Debug, Encode, Decode
 
 /// Why a text is not a URL.
@@ -6491,7 +6516,7 @@ pub type Json =
   | List(Array[Json])
   /// also: object, dict
   | Object(Array[(String, Json)])
-  deriving (Eq, Debug)
+  deriving (Eq)
 // Traits: Eq, Debug, ToPart, FromColumn, Encode, Decode
 
 /// Why JSON could not be read, or does not fit a type. It is the first mistake, and has the others
@@ -7132,8 +7157,9 @@ pub type Shape =
 ```
 
 ```ml
-/// A field with the name `name`. The value becomes JSON only if the entry is written.
-fn field[T: Encode](name: String, value: T) -> Field
+/// A field with the name `name`. The value can be a whole record, and what its `Debug` hides, such
+/// as a `Secret`, is hidden in the log too. It becomes JSON only if the entry is written.
+fn field[T: Debug](name: String, value: T) -> Field
 
 /// The name of a field.
 fn name(field: local Field) -> String
@@ -11201,7 +11227,7 @@ fn or_else[T, E, F, X](
 ## `std/secret`
 A value that must not be seen by accident, such as a password or a key.
 
-- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`.
+- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, and so a log has `***` in its place, also inside of a record. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`.
 
 ```ml
 /// Hides a value.

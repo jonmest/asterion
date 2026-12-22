@@ -2,6 +2,7 @@
 /// become JSON and back.
 
 import std/clock with Duration, Time
+import std/debug with DebugParts
 import std/decimal with Decimal
 import std/map with Map
 import std/set with Set
@@ -25,7 +26,32 @@ pub type Json =
   | List(Array[Json])
   /// also: object, dict
   | Object(Array[(String, Json)])
-  deriving (Eq, Debug)
+  deriving (Eq)
+
+/// The text is what `deriving` writes. In a log, the value is the JSON itself.
+impl Debug for Json {
+  fn debug(self) -> String {
+    match self {
+      Null => "Null"
+      Boolean(value) => "Boolean(${value.debug()})"
+      Number(number) => "Number(${number.debug()})"
+      Text(text) => "Text(${text.debug()})"
+      List(items) => "List(${items.debug()})"
+      Object(fields) => "Object(${fields.debug()})"
+    }
+  }
+
+  fn debug_parts(self) -> DebugParts {
+    match self {
+      Null => Null
+      Boolean(value) => Boolean(value)
+      Number(number) => number.debug_parts()
+      Text(text) => text.debug_parts()
+      List(items) => items.debug_parts()
+      Object(fields) => Object(fields.map(fn(field) ("${field.0}", field.1.debug_parts())))
+    }
+  }
+}
 
 /// Why JSON could not be read, or does not fit a type. It is the first mistake, and has the others
 /// that were found with it: `mistakes` gives all of them.
@@ -735,21 +761,7 @@ impl Decode for Time {
 
 /// Text such as `1h 30m`, which `Duration.parse` reads.
 impl Encode for Duration {
-  fn encode(self) -> Json {
-    let short = "${self}"
-    // The short text has only the two largest units.
-    if (try Duration.parse(short)) == Ok(self) { return Text(short) }
-    let parts = self.parts()
-    let units = [
-      (parts.days, "d"),
-      (parts.hours, "h"),
-      (parts.minutes, "m"),
-      (parts.seconds, "s"),
-      (parts.millis, "ms"),
-    ]
-    let given = units.filter(fn(unit) unit.0 > 0)
-    Text(given.map(fn(unit) "${unit.0}${unit.1}").join(" "))
-  }
+  fn encode(self) -> Json { Text(self.exact_text()) }
 }
 
 impl Decode for Duration {

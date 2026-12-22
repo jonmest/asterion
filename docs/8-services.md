@@ -592,7 +592,7 @@ fn main() {
 }
 ```
 
-In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `Log.detail`, `Log.info`, `Log.warning`, and `Log.error`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A `Secret` cannot get into a field.
+In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `Log.detail`, `Log.info`, `Log.warning`, and `Log.error`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A field takes any value with `Debug`, also a whole record: `log.field("order", order)` is an object in the JSON. A `Secret` in it is written as `***`.
 
 `std/metrics` counts and measures for Prometheus, and `Metrics.page()` is the answer to it:
 

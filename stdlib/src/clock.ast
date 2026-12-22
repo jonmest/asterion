@@ -1,5 +1,7 @@
 /// The time of the system, and moments as text and as dates in UTC.
 
+import std/debug with DebugParts
+
 /// A moment: the milliseconds since the start of 1970 in UTC.
 /// also: Instant, Timestamp
 pub opaque type Time = i64
@@ -147,9 +149,26 @@ impl Display for Duration {
   fn display(self) -> String { duration_text(self) }
 }
 
-/// The same text, as for `Time`.
+/// The same text, as for `Time`. A log has every unit.
 impl Debug for Duration {
   fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> DebugParts { Text(self.exact_text()) }
+}
+
+/// The text with every unit that is not zero, such as `1h 30m 5s`, which `Duration.parse` reads.
+pub(pkg) fn exact_text(duration: local Duration) -> String {
+  // Below a minute, the other text leaves nothing out.
+  if duration.to_millis() < 60000 { return duration_text(duration) }
+  let parts = duration.parts()
+  let units = [
+    (parts.days, "d"),
+    (parts.hours, "h"),
+    (parts.minutes, "m"),
+    (parts.seconds, "s"),
+    (parts.millis, "ms"),
+  ]
+  let given = units.filter(fn(unit) unit.0 > 0)
+  given.map(fn(unit) "${unit.0}${unit.1}").join(" ")
 }
 
 /// The text of a duration with the largest two units that are not zero.

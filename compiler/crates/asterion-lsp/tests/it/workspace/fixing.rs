@@ -220,6 +220,17 @@ fn what_other_languages_write_is_changed() {
     assert!(fixed(chain, "Change it to `else if`").contains("else if n > 1 { 2 }"));
 }
 
+// [PKG-24], [TYP-20]
+#[test]
+fn a_type_that_a_log_or_echo_needs_to_show_gets_deriving() {
+    let text = "pub type Point = { x: i32 }\n\npub fn f(point: Point) -> Point { ^echo(point) }\n";
+    let main = fixed(text, "Add `deriving (Debug)` to `Point`");
+    assert!(
+        main.contains("pub type Point = { x: i32 } deriving (Debug)\n"),
+        "{main}"
+    );
+}
+
 // [PKG-24], [GRM-10], [GRM-21]
 #[test]
 fn an_operator_or_word_of_another_language_is_changed() {
