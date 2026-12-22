@@ -335,6 +335,12 @@ impl Parser<'_> {
         self.error_with(rule, message, None);
     }
 
+    /// Reports the current token, for which the message says to write `meant`.
+    pub(crate) fn error_meant(&mut self, rule: SpecRule, message: String, meant: &str) {
+        let change = SyntaxFix::to(meant, self.input.range(self.position));
+        self.error_with(rule, message, Some(change));
+    }
+
     /// Like [`Parser::error`], with a change that solves it.
     pub(super) fn error_with(
         &mut self,

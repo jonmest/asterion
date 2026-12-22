@@ -31,6 +31,7 @@ pub use code::tree::{
 pub use constructors::unknown_variant;
 pub use defaults::{DefaultValue, ParameterDefault};
 pub use modules::cycles::import_cycles;
+pub use modules::elsewhere::usable_modules;
 pub use modules::item_tree::{
     Abstraction, Foreign, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility,
     item_tree,
@@ -41,7 +42,7 @@ pub use modules::module_scope::{ModuleScope, module_scope};
 pub use modules::names::{Constructor, Definition, Mentions, Names, Primitive, Program};
 pub use modules::other_names::{OtherName, called, snake_case, with_variant};
 pub use modules::packages::{Modules, Offer, OnlyForTests, PackageId};
-pub use modules::suggest::{Listing, did_you_mean, nearest, similar};
+pub use modules::suggest::{Listing, did_you_mean, nearest, similar, with_names};
 pub use modules::targets::{PackageTarget, PackageTargets, TargetDenial};
 pub use modules::unused::unused_imports;
 pub use operations::{Operation, Sent};

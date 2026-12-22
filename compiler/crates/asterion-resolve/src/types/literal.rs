@@ -17,6 +17,14 @@ pub(crate) enum NeedsType {
 }
 
 impl NeedsType {
+    /// The types that fit the value, if it shows them.
+    pub(crate) fn types(&self) -> Vec<String> {
+        match self {
+            Self::NotALiteral(found) => found.clone(),
+            Self::TooLarge(_, wider) => wider.iter().map(|ty| ty.name().to_owned()).collect(),
+        }
+    }
+
     /// What to tell the person, for the value called `name`.
     pub(crate) fn message(&self, name: &str) -> String {
         let start = "a top-level `let` needs a type";

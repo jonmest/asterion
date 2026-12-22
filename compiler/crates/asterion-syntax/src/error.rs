@@ -1,6 +1,6 @@
 //! Errors found while reading a file.
 
-use asterion_diag::{Edit, Hint, Location, Report};
+use asterion_diag::{Edit, Fix, Hint, Location, Report};
 use asterion_span::{FileId, Span, TextRange};
 use asterion_spec::SpecRule;
 
@@ -27,6 +27,29 @@ pub struct SyntaxFix {
     pub range: TextRange,
     /// The new text there.
     pub text: String,
+    /// Whether the message of the error says it already.
+    pub said: Said,
+}
+
+/// Whether the message of an error says what a change of the text does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// It does, so that only an editor needs the words of the change, as an entry to choose.
+    InMessage,
+    /// The words of the change are shown under it.
+    Below,
+}
+
+impl SyntaxFix {
+    /// The change of the text at `range` to `meant`, which the message of the error says.
+    pub(crate) fn to(meant: &str, range: TextRange) -> Self {
+        Self {
+            message: format!("change it to `{meant}`"),
+            range,
+            text: meant.to_owned(),
+            said: Said::InMessage,
+        }
+    }
 }
 
 impl SyntaxError {
@@ -47,12 +70,17 @@ impl SyntaxError {
         let Some(fix) = &self.fix else {
             return report;
         };
-        report.hint(Hint {
-            message: fix.message.clone(),
-            edits: vec![Edit::Replace {
-                location: place(fix.range),
-                replacement: fix.text.clone(),
-            }],
-        })
+        let edit = Edit::Replace {
+            location: place(fix.range),
+            replacement: fix.text.clone(),
+        };
+        let message = fix.message.clone();
+        match fix.said {
+            Said::InMessage => report.fix(Fix::new(message, edit)),
+            Said::Below => report.hint(Hint {
+                message,
+                edits: vec![edit],
+            }),
+        }
     }
 }

@@ -1,6 +1,6 @@
 //! Parameters that nothing uses (ARC-21).
 
-use asterion_diag::{Diagnostics, Location, Report};
+use asterion_diag::{Diagnostics, Fix, Location, Report};
 use asterion_resolve::{Body, Expr, FunctionOwner, ItemKind};
 use asterion_span::{ItemId, UnorderedSet};
 use asterion_spec::SpecRule;
@@ -37,7 +37,9 @@ pub(crate) fn parameters(project: &Project<'_>, declarations: &[Resolved<'_>]) -
             }
             let message = format!("`{name}` is never used; write `_{name}` if that is on purpose");
             let place = Location::node(item, local.node);
-            diagnostics.warning(Report::new(SpecRule::ARC_21, place, message));
+            let new = format!("_{name}");
+            let fix = Fix::rename(place, name, new);
+            diagnostics.warning(Report::new(SpecRule::ARC_21, place, message).fix(fix));
         }
     }
     diagnostics

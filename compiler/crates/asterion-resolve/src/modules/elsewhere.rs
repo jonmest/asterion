@@ -60,6 +60,12 @@ pub(crate) struct Missing<'program> {
 /// What a message says about a name that is elsewhere.
 pub(crate) enum Advice {
     Note(String),
+    /// What `written` is called here.
+    Names {
+        note: String,
+        written: String,
+        names: Vec<String>,
+    },
     /// What to write. There are several if several modules have the name.
     Changes(Vec<Hint>),
 }
@@ -68,6 +74,11 @@ impl Advice {
     pub(crate) fn on(self, report: Report) -> Report {
         match self {
             Self::Note(note) => report.note(note),
+            Self::Names {
+                note,
+                written,
+                names,
+            } => suggest::with_names(report.note(note), &written, &names),
             Self::Changes(hints) => hints.into_iter().fold(report, Report::hint),
         }
     }
@@ -145,7 +156,8 @@ fn modules_with(program: Program<'_>, from: FileId, names: &[Symbol]) -> Vec<Str
 }
 
 /// The modules that the file `from` can import, with their paths.
-pub(crate) fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
+#[must_use]
+pub fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
     let modules = program.modules;
     let mut usable = modules.importable_files(from);
     usable.retain(|(path, file)| {

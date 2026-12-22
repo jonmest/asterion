@@ -461,10 +461,11 @@ fn ask_symbols(requests: &[Value]) -> Vec<Value> {
 
 // [PKG-24]
 #[test]
-fn workspace_symbols_find_public_names_in_every_file_by_part_of_the_name() {
+fn workspace_symbols_find_names_in_every_file_by_part_of_the_name() {
     let answers = ask_symbols(&[
         workspace_symbol_request(1, "a"),
         workspace_symbol_request(2, "labe"),
+        workspace_symbol_request(3, "hid"),
     ]);
     let symbols = memory::answer(&answers, 1)["result"]
         .as_array()
@@ -485,7 +486,9 @@ fn workspace_symbols_find_public_names_in_every_file_by_part_of_the_name() {
         [
             ("label".to_owned(), json!(12), main),
             ("Shape".to_owned(), json!(23), shapes.clone()),
-            ("area".to_owned(), json!(12), shapes),
+            ("area".to_owned(), json!(12), shapes.clone()),
+            // It comes after those that more code can use.
+            ("local".to_owned(), json!(12), shapes),
         ]
     );
     let one = memory::answer(&answers, 2)["result"]
@@ -494,6 +497,9 @@ fn workspace_symbols_find_public_names_in_every_file_by_part_of_the_name() {
         .clone();
     assert_eq!(one.len(), 1);
     assert_eq!(one[0]["name"], "label");
+    let private = &memory::answer(&answers, 3)["result"][0];
+    assert_eq!(private["name"], "hidden");
+    assert_eq!(private["containerName"], "main");
 }
 
 // [PKG-24]

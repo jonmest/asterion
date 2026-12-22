@@ -23,7 +23,7 @@ into a current span. It does not compile anything and does not decide what is an
   long. In a long one, `...` stands for the inside of long parts that are the same on both sides.
   Color, blue for the expected side and orange for the actual one, reinforces the marks and never replaces them.
 - **JSON output.** `to_json` produces one JSON value per diagnostic, with severity, rule,
-  message, resolved byte spans and line/column positions, labels, notes, hints, and the
+  message, resolved byte spans and line/column positions, labels, notes, hints, fixes, and the
   structured difference.
 
 The crate writes to a `Write` given by the caller. It never opens files or touches the terminal

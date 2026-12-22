@@ -47,7 +47,11 @@ pub(crate) fn of(
 }
 
 /// The hints for `file`, with the data that their fixes need.
+/// There are none in a test file, where stopping is what a wrong value should do.
 pub(crate) fn list(compilation: &Compilation, library: &Library, file: FileId) -> Vec<Hint> {
+    if compilation.is_test_file(file) {
+        return Vec::new();
+    }
     let source = compilation.files[file].text();
     let mut walk = Walk {
         compilation,

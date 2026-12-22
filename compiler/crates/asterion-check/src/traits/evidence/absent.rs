@@ -1,6 +1,6 @@
 //! Traits that a type does not implement, reported once for each type parameter (TYP-20).
 
-use asterion_diag::{ErrorReported, Report};
+use asterion_diag::{Edit, ErrorReported, Fix, Report};
 use asterion_resolve::{
     BinaryOperator, Definition, Expr, ExprId, Item, PackageId, ParamId, Primitive, SignatureKind,
     TypeDefinition,
@@ -153,12 +153,18 @@ impl Checker<'_, '_> {
         if !self.can_add_deriving(item, of) {
             return report;
         }
+        let location = self.context.name_of(item);
+        let name = self.text(item.name);
+        let edit = Edit::Derive {
+            location,
+            name: derived.to_owned(),
+        };
+        let title = format!("add `deriving ({derived})` to `{name}`");
         let label = format!("add `deriving ({derived})` to this type");
-        let report = report.label(self.context.name_of(item), label);
+        let report = report.label(location, label).fix(Fix::new(title, edit));
         if self.context.prelude_trait("Display") != Some(of) {
             return report;
         }
-        let name = self.text(item.name);
         report.note(format!(
             "then `.debug()` gives its text for developers; for people, write `impl Display for {name}`"
         ))

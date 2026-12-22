@@ -1,9 +1,10 @@
 //! Numbers, characters, and strings.
 
+use asterion_span::TextRange;
 use asterion_spec::SpecRule;
 
 use super::lex::{Lexer, Mode, OtherEscapes};
-use crate::SyntaxKind;
+use crate::{Said, SyntaxFix, SyntaxKind};
 
 const INTEGER_SUFFIXES: &[&str] = &[
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize",
@@ -92,6 +93,7 @@ impl Lexer<'_> {
 
     pub(super) fn character(&mut self) -> SyntaxKind {
         let start = self.cursor.position();
+        let whole = self.cursor.rest();
         self.cursor.next();
         match self.cursor.peek() {
             Some('\\') => self.escape('\'', OtherEscapes::Wrong),
@@ -108,11 +110,30 @@ impl Lexer<'_> {
         }
         if !self.cursor.eat("'") {
             self.cursor.eat_while(char::is_alphanumeric);
-            self.cursor.eat("'");
+            let is_closed = self.cursor.eat("'");
             let message = "expected `'` after one character; strings use `\"`";
             self.error_from(SpecRule::LEX_15, start, message);
+            if is_closed {
+                self.offer_string(whole, TextRange::new(start, self.cursor.position()));
+            }
         }
         SyntaxKind::Char
+    }
+
+    /// Offers `"abc"` for `'abc'`, with which `text` starts. It is at `range`, and was reported.
+    fn offer_string(&mut self, text: &str, range: TextRange) {
+        let written = text.get(..usize::from(range.len())).unwrap_or_default();
+        let inside = written.trim_matches('\'');
+        let is_plain = !inside.contains(['"', '\\', '$']);
+        if let Some(error) = self.errors.last_mut().filter(|_| is_plain) {
+            let text = format!("\"{inside}\"");
+            error.fix = Some(SyntaxFix {
+                message: format!("write it as text: `{text}`"),
+                range,
+                text,
+                said: Said::InMessage,
+            });
+        }
     }
 
     /// Reads an escape. `quote` is the quote that can be escaped here.

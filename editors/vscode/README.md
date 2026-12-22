@@ -1,6 +1,6 @@
 # Asterion for VS Code
 
-Syntax highlighting, the messages of the compiler while you type, and debugging for Asterion (`.ast`) files.
+Syntax highlighting, the messages of the compiler while you type with fixes for them, names with their imports, renaming, and debugging for Asterion (`.ast`) files. [What the editor does](../../docs/7-tools.md#in-your-editor) shows it.
 
 ## Local installation
 

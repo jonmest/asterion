@@ -139,17 +139,27 @@ impl<'program> Checker<'program, '_> {
 
     /// What to write when an expression that gives back a new array is ignored (EXP-45).
     pub(crate) fn ignored_advice(&self, value: ExprId, ty: TyId) -> String {
-        if matches!(self.unifier.get(ty), Ty::Array(_))
-            && let Expr::MethodCall { receiver, name, .. } = &self.body.expressions[value].content
-            && let Expr::Local(local) = self.body.expressions[*receiver].content
+        if let Some(variable) = self.changed_variable(value, ty)
+            && let Expr::MethodCall { name, .. } = self.body.expressions[value].content
         {
-            let variable = self.text(self.body.locals[local].name);
-            let function = self.text(*name);
+            let function = self.text(name);
             return format!(
                 "the function gives back a new array; write `{variable} = {variable}.{function}(...)`"
             );
         }
         "write `let _ = ...` to ignore it on purpose".to_owned()
+    }
+
+    /// The variable with an array for which a call such as `items.push(1)` gives a new one.
+    pub(crate) fn changed_variable(&self, value: ExprId, ty: TyId) -> Option<String> {
+        let Expr::MethodCall { receiver, .. } = self.body.expressions[value].content else {
+            return None;
+        };
+        let Expr::Local(local) = self.body.expressions[receiver].content else {
+            return None;
+        };
+        let is_array = matches!(self.unifier.get(ty), Ty::Array(_));
+        is_array.then(|| self.text(self.body.locals[local].name))
     }
 
     /// `sql"a ${x}"`, which calls `sql` with the pieces of text and the values.

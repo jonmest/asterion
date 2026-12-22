@@ -278,6 +278,20 @@ fn a_file_with_an_error_gets_no_hints() {
     }
 }
 
+// [PKG-24]
+#[test]
+fn a_helper_in_a_test_file_gets_no_hints() {
+    let text = "pub fn first(items: Array[i32]) -> i32 { items.first().expect(\"one\") }\n";
+    for (path, count) in [("src/main.ast", 1), ("src/main_test.ast", 0)] {
+        let messages = [memory::initialize(&[]), memory::open(path, text)];
+        let (said, _) = memory::session(&mut Memory::new(&[(path, text)]), &messages);
+        let hints = memory::published(&said)
+            .into_iter()
+            .flat_map(|(_, shown)| shown);
+        assert_eq!(hints.count(), count, "{path}");
+    }
+}
+
 const OTHER: &str = r"pub fn grouped(left: i32, offset: i32, right: i32) -> i32 {
   (left + offset) / right
 }
@@ -672,14 +686,11 @@ fn fixed(source: &str, part: &str) -> (Vec<String>, String) {
 fn an_import_that_is_missing_can_be_added() {
     let code = "fn f(a: Route) -> Unit {}\n\nfn main() -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
-    assert_eq!(
-        titles,
-        [
-            "`Route` is in `std/http`: write `import std/http with Route` at the top of the file",
-            "`Route` is in `std/page/routes`: write `import std/page/routes with Route` at the top \
-             of the file"
-        ]
-    );
+    let wanted = [
+        "Import `Route` from `std/http`",
+        "Import `Route` from `std/page/routes`",
+    ];
+    assert_eq!(titles, wanted);
     assert_eq!(changed, format!("import std/http with Route\n\n{code}"));
     let code = "/// About this module.\n\n/// About f.\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
@@ -694,12 +705,12 @@ fn an_import_that_is_missing_can_be_added() {
     // The standard library comes before other modules, as the formatter puts it.
     let code = "import app\n\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start = "import std/http with Route\nimport app\n\n";
+    let start = "import std/http with Route\n\nimport app\n\n";
     assert!(changed.starts_with(start), "{changed}");
     let code = "import std/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
     let line = "import std/http as web with Request, Route";
-    assert!(titles[0].contains(line), "{titles:?}");
+    assert_eq!(titles, wanted);
     assert!(changed.starts_with(&format!("{line}\n\n")), "{changed}");
     let code = "fn f() -> Unit { let _ = json.parse(\"1\") }\n";
     assert!(fixed(code, "json").1.starts_with("import std/json\n\nfn"));
@@ -744,11 +755,13 @@ fn an_import_that_is_wrong_can_be_changed() {
         (
             "import std/clock with Json\nimport std/json with parse\n",
             "Json",
-            "import std/json with parse, Json\n",
+            "import std/json with Json, parse\n",
         ),
     ] {
         let (_, changed) = fixed(&format!("{before}{end}"), part);
-        assert_eq!(changed, format!("{after}{end}"), "{before}");
+        let wanted = format!("{after}{end}");
+        // Without the import, the file does not start with an empty line.
+        assert_eq!(changed, wanted.trim_start(), "{before}");
     }
 }
 
@@ -757,7 +770,7 @@ fn an_import_that_is_wrong_can_be_changed() {
 fn a_statement_after_a_block_can_go_on_its_own_line() {
     let code = "fn main() -> Unit {\n  for x in [1] { let _ = x } exit(1)\n}\n";
     let (titles, changed) = fixed(code, "exit");
-    assert_eq!(titles, ["put `exit` on a line of its own"]);
+    assert_eq!(titles, ["Put `exit` on a line of its own"]);
     let after = "fn main() -> Unit {\n  for x in [1] { let _ = x }\n  exit(1)\n}\n";
     assert_eq!(changed, after);
     let arms = "fn f(n: i32) -> i32 {\n  match n { 1 => { 2 } _ => 3 }\n}\n";
@@ -776,7 +789,7 @@ fn a_type_that_has_to_be_written_can_be_added() {
     let line = "let found: Result[User, DecodeError] = ";
     assert_eq!(
         titles,
-        [format!("write its type after the name: `{line}...`")]
+        [format!("Write its type after the name: `{line}...`")]
     );
     assert_eq!(changed, code.replace("let found = ", line));
     let code = "type User = { name: String }\nfn f() -> Unit { let _ = fn(it) it.name }\n";

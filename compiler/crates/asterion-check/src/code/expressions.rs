@@ -3,6 +3,7 @@
 //! What is known about the type of an expression is passed down into it, so that closures and
 //! variants can use it, and mistakes are reported where they are (TYP-15).
 
+use asterion_diag::{Edge, Edit, Fix, Report};
 use asterion_resolve::{Arm, Expr, ExprId, LocalId, PatternId, Primitive, Sign, Statement};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -387,7 +388,14 @@ impl Checker<'_, '_> {
             let ty = self.writer().text(want.ty);
             let message =
                 format!("without `else`, this `if` has no value, but it should be `{ty}`");
-            self.fail(SpecRule::EXP_18, node, message);
+            let location = self.place(node);
+            let edit = Edit::Insert {
+                location,
+                side: Edge::After,
+                text: " else { todo() }".to_owned(),
+            };
+            let report = Report::new(SpecRule::EXP_18, location, message);
+            self.report(report.fix(Fix::new("add an `else`", edit)));
             Some(want)
         } else if otherwise.is_none() {
             Some(no_else)

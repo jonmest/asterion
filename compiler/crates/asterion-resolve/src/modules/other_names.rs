@@ -103,10 +103,14 @@ pub(crate) fn called_in(
     written: &str,
     program: &Program<'_>,
     from: FileId,
-) -> Option<String> {
+) -> Option<Advice> {
     let others = (program.trees)(file).known_as(written, from, program.modules);
-    let others = others.map(|other| other.real(program.symbols));
-    called(written, &others.collect::<Vec<_>>())
+    let names: Vec<_> = others.map(|other| other.real(program.symbols)).collect();
+    Some(Advice::Names {
+        note: called(written, &names)?,
+        written: written.to_owned(),
+        names,
+    })
 }
 
 /// The names that code in the file `from` can use of the module `file`.
@@ -150,7 +154,12 @@ impl Missing<'_> {
     pub(crate) fn other_name_of_known(&self, parts: Parts) -> Option<Advice> {
         let name = self.program.text(self.name);
         let known = self.known_by_other_name(&name, parts);
-        called(&name, &known).map(Advice::Note)
+        let note = called(&name, &known)?;
+        Some(Advice::Names {
+            note,
+            written: name,
+            names: known,
+        })
     }
 
     /// What every module knows and people may call `written`.
@@ -191,7 +200,7 @@ pub fn with_variant(
     let others = others.filter(|other| other.owner == Some(item.id.name));
     let others: Vec<_> = others.map(|other| program.text(other.name)).collect();
     if let Some(called) = called(written, &others) {
-        return report.note(called);
+        return suggest::with_names(report.note(called), written, &others);
     }
     let names = item.variants(from).iter().map(|name| program.text(*name));
     suggest::did_you_mean(report, written, names)

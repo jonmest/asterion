@@ -1,6 +1,6 @@
 //! Resolves the code of functions, constants, and tests.
 
-use asterion_diag::{Diagnostics, ErrorReported, Report};
+use asterion_diag::{Diagnostics, Edit, ErrorReported, Fix, Report};
 use asterion_span::{Arena, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxToken;
@@ -202,7 +202,13 @@ impl BodyLowering<'_> {
             };
             let place = self.base.place(local.node);
             let report = Report::new(SpecRule::ARC_21, place, message);
-            self.base.diagnostics.warning(report);
+            let edit = Edit::Rename {
+                location: place,
+                to: format!("_{name}"),
+                from: name,
+            };
+            let fix = Fix::new("say with `_` that it is not used", edit);
+            self.base.diagnostics.warning(report.fix(fix));
         }
     }
 

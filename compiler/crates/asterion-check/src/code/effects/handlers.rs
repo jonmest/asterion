@@ -2,7 +2,7 @@
 
 use std::ptr;
 
-use asterion_diag::{ErrorReported, Report};
+use asterion_diag::{Edit, ErrorReported, Fix, Report};
 use asterion_resolve::{Clause, EffectRef, Expr, ExprId, Operation, Primitive, ReturnClause};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -265,12 +265,20 @@ impl<'program> Checker<'program, '_> {
         };
         let name = self.text(effect.name);
         let mut missing = Vec::new();
+        let mut clauses_to_add = Vec::new();
         for operation in declared.operations {
             let clauses = group.clauses.iter();
             let mut clauses = clauses.filter(|clause| clause.operation == operation.name);
             let text = format!("`{name}.{}`", self.text(operation.name));
             if clauses.next().is_none() {
                 missing.push(text);
+                let parameters = operation.function.parameters.iter();
+                let parameters: Vec<_> = parameters.map(|one| self.text(one.name)).collect();
+                clauses_to_add.push(format!(
+                    "{name}.{}({}) => todo()",
+                    self.text(operation.name),
+                    parameters.join(", ")
+                ));
             } else if let Some(second) = clauses.next() {
                 let message = format!("{text} has two clauses");
                 self.fail(SpecRule::EFF_39, second.node, message);
@@ -278,7 +286,18 @@ impl<'program> Checker<'program, '_> {
         }
         if !missing.is_empty() {
             let message = format!("there is no clause for {}", missing.join(", "));
-            self.fail(SpecRule::EFF_39, node, message);
+            let title = match &missing[..] {
+                [only] => format!("add a clause for {only}"),
+                _ => "add the missing clauses".to_owned(),
+            };
+            let edit = Edit::Arms {
+                location: self.place(node),
+                arms: clauses_to_add,
+            };
+            let fix = Fix::new(title, edit);
+            let fix = self.import_of(effect).into_iter().fold(fix, Fix::and);
+            let report = Report::new(SpecRule::EFF_39, self.place(node), message);
+            self.report(report.fix(fix));
         }
     }
 

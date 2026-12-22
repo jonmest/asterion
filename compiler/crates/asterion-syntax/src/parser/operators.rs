@@ -5,8 +5,8 @@ use asterion_spec::SpecRule;
 
 use super::mistakes::ARGUMENT;
 use super::{Braces, Parser, Spacing};
-use crate::SyntaxKind;
 use crate::kind::TokenSet;
+use crate::{SyntaxFix, SyntaxKind};
 
 /// What ends the statement of `count++`.
 const STEP_END: TokenSet = TokenSet::new(&[
@@ -48,17 +48,18 @@ impl Parser<'_> {
                 "||"
             };
             let message = format!("there is no `{written}`; write `{meant}`");
-            self.error(SpecRule::GRM_21, message);
+            self.error_meant(SpecRule::GRM_21, message, meant);
             return self.bump_as(kind);
         }
         let kind = self.current();
         let text = self.current_text().to_owned();
         let next = self.nth(1);
         if matches!(kind, SyntaxKind::EqEq | SyntaxKind::BangEq) && next == SyntaxKind::Eq {
-            self.error(
-                SpecRule::GRM_21,
-                format!("there is no `{text}=`; write `{text}`"),
-            );
+            let message = format!("there is no `{text}=`; write `{text}`");
+            let both = self.input.range(self.position);
+            let both = both.cover(self.input.range(self.position.saturating_add(1)));
+            let change = SyntaxFix::to(&text, both);
+            self.error_with(SpecRule::GRM_21, message, Some(change));
             self.bump();
             self.skip_token();
         } else if kind == SyntaxKind::Star && next == SyntaxKind::Star {
@@ -108,10 +109,12 @@ impl Parser<'_> {
     pub(crate) fn skip_step(&mut self, start: usize) {
         let sign = self.current_text();
         let place = self.input.range(start);
+        let whole = place.cover(self.input.range(self.position.saturating_add(1)));
         let place = place.cover(self.input.range(self.position.saturating_sub(1)));
-        let place = self.input.slice(place);
-        let message = format!("there is no `{sign}{sign}`; write `{place} {sign}= 1`");
-        self.error(SpecRule::GRM_21, message);
+        let meant = format!("{} {sign}= 1", self.input.slice(place));
+        let message = format!("there is no `{sign}{sign}`; write `{meant}`");
+        let change = SyntaxFix::to(&meant, whole);
+        self.error_with(SpecRule::GRM_21, message, Some(change));
         self.bump();
         self.bump();
     }
