@@ -87,10 +87,10 @@ impl Lowering<'_, '_> {
             let items = self.expr(items)?;
             return Ok(self.expressions[items].clone());
         };
-        // `receive` of a channel is a function of no trait.
+        // The function for the next value of a channel or a stream is one of no trait.
         let signatures = self.code.context.signatures;
         if signatures(next.item).is_some_and(|signature| signature.enclosing.is_none()) {
-            return self.for_channel(next, parts);
+            return self.for_source(next, parts);
         }
         let start = self.start_of(next, node)?;
         let Round {
@@ -136,16 +136,16 @@ impl Lowering<'_, '_> {
     }
 
     /// `for value in channel { ... }` is `while let Some(value) = channel.receive() { ... }` with a
-    /// channel that is found once.
+    /// channel that is found once, and the same with `next` for a stream of files.
     // [EXP-19]
-    fn for_channel(&mut self, receive: &Use, parts: For) -> Result<Expr, ErrorReported> {
+    fn for_source(&mut self, next: &Use, parts: For) -> Result<Expr, ErrorReported> {
         let node = self.node(parts.id);
         let ty = self.ty_of(parts.items)?;
         let value = self.expr(parts.items)?;
-        let channel = self.variable("channel".to_owned(), ty);
-        let steps = [self.keep(channel, value)];
+        let source = self.variable("source".to_owned(), ty);
+        let steps = [self.keep(source, value)];
         let effects = self.effects(parts.id)?;
-        let next = self.ask(receive, &[channel], effects, node)?;
+        let next = self.ask(next, &[source], effects, node)?;
         let repeated = self.loop_(|this, end| {
             let item = this.pattern(parts.pattern)?;
             let fits = Arm {
