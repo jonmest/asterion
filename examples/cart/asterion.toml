@@ -4,7 +4,3 @@ targets = ["browser"]
 
 [dependencies]
 shop_api = { path = "../shop_api" }
-ui = { path = "../ui" }
-
-[trust]
-foreign = ["ui"]

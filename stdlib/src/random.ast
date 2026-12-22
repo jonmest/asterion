@@ -8,6 +8,7 @@ pub effect Random {
 
 /// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
 /// larger than `high`; `checked_between` gives `None` instead.
+/// also: range, int, next_int, randint, gen_range
 pub fn between(low: i32, high: i32) -> i32 does Random { between_at("", low, high) }
 
 /// `between`, for a caller that says where the call is (MODE-26).
@@ -26,12 +27,14 @@ pub fn checked_between(low: i32, high: i32) -> Option[i32] does Random {
 }
 
 /// A number that is at least 0 and less than 1.
+/// also: next_float, random
 pub fn float() -> f64 does Random {
   // 53 of the 56 bits, which is what an `f64` holds exactly.
   (number() / 8).round_to_f64() / 9007199254740992.0
 }
 
 /// One of the elements, each with the same chance. `None` for an empty array.
+/// also: choice, choose, sample
 pub fn pick[T](items: local Array[T]) -> Option[T] does Random {
   if items.len() == 0 { return None }
   match below(items.len().to_i64()).try_to_usize() {
@@ -84,6 +87,7 @@ fn number() -> i64 does Random {
 
 /// Runs `body` with bytes that follow from `seed`, for a test: they are the same every time. Whoever
 /// knows the seed knows them all, so they are no secrets.
+/// also: with_seed
 pub fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E {
   let mut state = seed
   handle body() {

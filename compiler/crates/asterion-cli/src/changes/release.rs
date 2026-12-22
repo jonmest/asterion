@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asterion_compile::{Change, Library};
+use asterion_compile::Change;
 
 use crate::changes::publish::{self, State};
 use crate::packages::git::{self, GitError, Own, Release};
@@ -15,6 +15,7 @@ use crate::packages::manifest::{self, Commit};
 use crate::packages::search::{self, PackageError};
 use crate::packages::version::{Numbers, Version};
 use crate::packages::workspace;
+use crate::program::Session;
 use crate::run::Replace;
 use crate::test::Chosen;
 use crate::{test, text};
@@ -151,7 +152,7 @@ pub(crate) fn run(
     };
     // The tests print their results themselves.
     out.flush()?;
-    let code = test::run(path, &Library::for_few(), Chosen::all(Replace::No), err)?;
+    let code = test::run(path, &Session::new(), Chosen::all(Replace::No), err)?;
     if code != ExitCode::SUCCESS {
         writeln!(err, "a test failed, so nothing was published")?;
         return Ok(code);

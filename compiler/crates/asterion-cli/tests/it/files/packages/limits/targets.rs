@@ -172,19 +172,24 @@ fn a_target_that_does_not_exist_is_an_error() {
 
 // [PKG-03], [PKG-22]
 #[test]
-fn asterion_dev_shows_only_a_package_for_the_browser() {
+fn a_page_that_becomes_a_native_program_needs_another_asterion_dev() {
     let folder = helpers::folder_with(
         "targets_dev",
         &[
-            ("shop/asterion.toml", &helpers::manifest("shop", &[])),
+            ("shop/asterion.toml", &helpers::page_manifest("shop", &[])),
             ("shop/src/main.ast", PLAIN),
         ],
     );
-    let dev = dev::helpers::start(&folder.join("shop"), &[]);
-    let expected = "`main` of this package is only for native programs, and a page needs `targets = \
-                    [\"browser\"]`";
-    let is_there = dev.prints(expected);
-    assert!(is_there, "{}", dev.printed());
+    let shop = folder.join("shop");
+    let dev = dev::helpers::start(&shop, &[]);
+    fs::write(shop.join("asterion.toml"), helpers::manifest("shop", &[])).unwrap();
+    for expected in [
+        "`main` of this package is only for native programs, and a page needs `targets = \
+         [\"browser\"]`",
+        "Or end this `asterion dev`, and start another one, which runs the program",
+    ] {
+        assert!(dev.prints(expected), "{}", dev.printed());
+    }
 }
 
 // [PKG-03], [PKG-30]

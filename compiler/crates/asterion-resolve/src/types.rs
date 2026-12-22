@@ -2,6 +2,7 @@
 
 mod copy;
 mod effect_names;
+mod failed;
 mod left_out;
 mod literal;
 mod missing;

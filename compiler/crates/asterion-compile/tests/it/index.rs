@@ -134,7 +134,7 @@ fn library_functions_have_their_place_in_the_library() {
         analyze("//! file: main\nfn size(items: Array[i32]) -> usize { items.len() }\n");
     let described = at(&compilation, "main.ast", "len()", 0);
     assert!(described.starts_with("usize => "), "{described}");
-    assert!(described.ends_with(" @ std/array.ast:18"), "{described}");
+    assert!(described.ends_with(" @ std/array.ast:19"), "{described}");
     let library = Library::new();
     let place = compilation
         .index
@@ -188,11 +188,11 @@ pub effect Notes {
 //! file: main
 import shared with Note, Notes, NotesCall
 
-fn sent() -> i32 does Notes {
+pub fn sent() -> i32 does Notes {
   (try Notes.through(fn(call) Notes.serve(call), fn() Notes.add(Note { title: "a" }))).unwrap_or(0)
 }
 
-fn call() -> NotesCall { NotesCall.Add { note: Note { title: "b" } } }
+pub fn call() -> NotesCall { NotesCall.Add { note: Note { title: "b" } } }
 "#;
 
 // [PRG-20], [MOD-01]

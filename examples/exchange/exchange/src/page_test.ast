@@ -6,7 +6,7 @@ import exchange_web/app
 import main
 import sim
 import std/http with Http
-import ui/visit
+import std/page/visit
 
 /// `Http` for a route that only uses the service's in-process calls.
 fn without_http[T, E](body: fn() -> T does (Http, E)) -> T does E {

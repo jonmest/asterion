@@ -2,17 +2,22 @@
 //! PKG-30). Each is built again when one of its own files changed.
 
 use std::io::{self, Write};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
-use asterion_compile::Library;
-
-use crate::build::app::{self, App, Running, Start};
+use crate::build::app::running::{self, Start};
+use crate::build::app::{self, App};
 use crate::build::dev::events::Outcome;
+use crate::build::dev::program;
 use crate::build::dev::proxy::Api;
-use crate::build::{self, Aim};
+use crate::build::record::File;
+use crate::build::{self, Aim, native};
 use crate::packages::search::targets;
-use crate::tools::watch::{Directly, Watched};
+use crate::program::Session;
+use crate::text;
+use crate::tools::watch::{self, Current, Directly, Moment, Watched};
 
 /// A package that is built again after its changes.
 struct Part {
@@ -27,7 +32,9 @@ struct Service {
     app: App,
     part: Part,
     /// The service of the last good build, unless it ended.
-    running: Option<Running>,
+    current: Current,
+    /// Where it listens, while it runs.
+    address: Option<SocketAddr>,
 }
 
 /// The builds of one `asterion dev`.
@@ -35,7 +42,7 @@ pub(crate) struct Builds {
     page: Part,
     service: Option<Service>,
     /// The standard library, which every build uses again.
-    library: Library,
+    library: Session,
 }
 
 /// Who answers the requests for the service of an app.
@@ -59,24 +66,35 @@ impl Part {
 }
 
 impl Service {
-    /// Builds the service, and starts it in place of the one that runs, if the build is good.
-    fn build(&mut self, library: &Library, err: &mut impl Write) -> io::Result<()> {
-        let mut made = None;
-        let app = &self.app;
-        self.part.outcome = shown(err, |err| {
-            made = app::service(app, None, library, Aim::Working, err)?;
-            Ok(made.is_some())
-        })?;
-        let Some(program) = made else {
+    /// Builds the service, and starts it in place of the one that runs, if the build is good and
+    /// gives another program. What is saved while it is built is built too, before it starts.
+    fn build(&mut self, library: &Session, err: &mut impl Write) -> io::Result<()> {
+        let made = loop {
+            let (mut made, mut said) = (None, Vec::new());
+            library.start_again();
+            self.part.watched.find_packages();
+            self.part.outcome = shown(&mut said, |err| {
+                made = executable(&self.app, library, err)?;
+                Ok(made.is_some())
+            })?;
+            let Some(changed) = self.part.watched.already() else {
+                err.write_all(&said)?;
+                break made;
+            };
+            writeln!(err, "\nchanged: {}", watch::named(&changed))?;
+        };
+        let Some(made) = made else {
             return Ok(());
         };
-        if let Some(running) = self.running.take() {
-            running.stop()?;
+        if self.current.is_same(&made.content) {
+            return writeln!(err, "the service is the same program, which goes on");
         }
-        match Running::start(&self.app, &program)? {
-            Start::Listens(running) => {
-                writeln!(err, "the service listens at {}", running.address)?;
-                self.running = Some(running);
+        self.address = None;
+        program::stop(&self.current, err)?;
+        match running::start(&self.app, made, &mut self.current)? {
+            Start::Listens(address) => {
+                writeln!(err, "the service listens at {address}")?;
+                self.address = Some(address);
             }
             Start::Failed(why) => self.fail(why, err)?,
         }
@@ -86,15 +104,14 @@ impl Service {
     /// Notes that the service does not run, for the reason `why`.
     fn fail(&mut self, why: String, err: &mut impl Write) -> io::Result<()> {
         writeln!(err, "{why}")?;
-        self.running = None;
+        self.address = None;
         self.part.outcome = Outcome::Failed(why);
         Ok(())
     }
 
     /// Whether the service ended since the last look.
     fn has_ended(&mut self, err: &mut impl Write) -> io::Result<bool> {
-        let ended = self.running.as_mut().map(Running::ended).transpose()?;
-        let Some(why) = ended.flatten() else {
+        let Some(why) = running::ended(&self.current)? else {
             return Ok(false);
         };
         self.fail(why, err)?;
@@ -102,18 +119,30 @@ impl Service {
     }
 }
 
+/// The executable of the service of `app` for this machine. `None` after its problems were shown.
+fn executable(app: &App, library: &Session, err: &mut impl Write) -> io::Result<Option<File>> {
+    match app::service_target(app, None, err)? {
+        Some(machine) => native::to_run(&app.service, machine, library, err),
+        None => Ok(None),
+    }
+}
+
 impl Builds {
     /// Builds the package in `path`, or the page and the service of `app`, and starts the service.
     pub(crate) fn new(path: &Path, app: Option<App>, err: &mut impl Write) -> io::Result<Self> {
-        let library = Library::for_few();
+        let library = Session::new();
         let folder = app.as_ref().map_or(path, |app| &app.page);
         let mut page = Part::new(folder, Directly::Watched);
         page.outcome = built(folder, &library, err)?;
-        let service = app.map(|app| Service {
-            part: Part::new(&app.service, Directly::Left),
-            running: None,
-            app,
-        });
+        let service = match app {
+            Some(app) => Some(Service {
+                part: Part::new(&app.service, Directly::Left),
+                current: Current::new()?,
+                address: None,
+                app,
+            }),
+            None => None,
+        };
         let mut builds = Self {
             page,
             service,
@@ -127,26 +156,46 @@ impl Builds {
 
     /// Builds what changed since the last look. Whether something is different for the open pages.
     pub(crate) fn look(&mut self, err: &mut impl Write) -> io::Result<bool> {
-        let is_page_due = self.page.watched.settled().is_some();
-        let is_service_due =
-            (self.service.as_mut()).is_some_and(|service| service.part.watched.settled().is_some());
-        if is_page_due || is_service_due {
-            writeln!(err, "\nchanged: building again")?;
+        let mut page = self.page.watched.settled();
+        let service = self.service.as_mut();
+        let mut service = service.and_then(|service| service.part.watched.settled());
+        if page.is_none() && service.is_none() {
+            let service = self.service.as_mut();
+            return service.map_or(Ok(false), |service| service.has_ended(err));
         }
-        if is_page_due {
-            self.page.outcome = built(&self.page.folder, &self.library, err)?;
+        // A file of both, or one that was saved with the others, is built at once with them.
+        if page.is_none() {
+            page = self.page.watched.already();
+        }
+        if let (None, Some(other)) = (&service, &mut self.service) {
+            service = other.part.watched.already();
+        }
+        let changed = [page.as_deref(), service.as_deref()];
+        let mut changed = changed.map(Option::unwrap_or_default).concat();
+        changed.sort();
+        changed.dedup();
+        writeln!(err, "\nchanged: {}", watch::named(&changed))?;
+        let begun = Moment::now();
+        if page.is_some() {
             self.page.watched.find_packages();
+            self.page.outcome = built(&self.page.folder, &self.library, err)?;
         }
-        let mut has_ended = false;
-        if let Some(service) = &mut self.service {
-            if is_service_due {
-                service.build(&self.library, err)?;
-                service.part.watched.find_packages();
-            } else {
-                has_ended = service.has_ended(err)?;
-            }
+        if let (Some(_), Some(other)) = (service, &mut self.service) {
+            other.build(&self.library, err)?;
         }
-        Ok(is_page_due || is_service_due || has_ended)
+        match self.outcome() {
+            Outcome::Good => writeln!(err, "built in {}", text::seconds(begun.passed()))?,
+            Outcome::Failed(_) => writeln!(err, "{}", program::WAITS)?,
+        }
+        Ok(true)
+    }
+
+    /// How long to wait before the next look.
+    pub(crate) fn pause(&self) -> Duration {
+        let of_service = self.service.as_ref();
+        let of_service = of_service.map(|service| service.part.watched.pause());
+        let of_page = self.page.watched.pause();
+        of_service.map_or(of_page, |of_service| of_page.min(of_service))
     }
 
     /// How the last builds went: good, or the messages of those that failed.
@@ -172,8 +221,8 @@ impl Builds {
     pub(crate) fn answering(&self) -> Answering {
         match &self.service {
             None => Answering::NoService,
-            Some(service) => match &service.running {
-                Some(running) => Answering::Service(Api::service(running.address)),
+            Some(service) => match service.address {
+                Some(address) => Answering::Service(Api::service(address)),
                 None => Answering::Nobody,
             },
         }
@@ -181,13 +230,13 @@ impl Builds {
 }
 
 /// Builds the package at `path`, and prints what `asterion build` prints.
-fn built(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<Outcome> {
+fn built(path: &Path, library: &Session, err: &mut impl Write) -> io::Result<Outcome> {
+    library.start_again();
     shown(err, |err| {
         if let Some(problem) = targets::not_a_page(path) {
             writeln!(
                 err,
-                "{problem}\n  `asterion run --watch` runs a program that is no page again after \
-                 each change"
+                "{problem}\n  Or end this `asterion dev`, and start another one, which runs the program"
             )?;
             return Ok(false);
         }

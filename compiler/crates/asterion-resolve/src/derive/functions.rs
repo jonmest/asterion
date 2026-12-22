@@ -4,7 +4,7 @@ use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
 
 use super::signature::{
-    self, ARGS, CSV, DATABASE, DATABASE_TYPES, DYNAMO, Derivable, JSON, PROPERTY,
+    self, ARGS, CSV, DATABASE, DATABASE_TYPES, DEBUG, DYNAMO, Derivable, JSON, PROPERTY,
 };
 use crate::lowering::Lowering;
 use crate::modules::names::{Definition, Primitive};
@@ -88,6 +88,21 @@ impl Lowering<'_> {
         FunctionSignature {
             parameters: Vec::new(),
             result: self.library_type(JSON, "Shape", place),
+            effects: Row::default(),
+            finds_effects: false,
+        }
+    }
+
+    /// The signature of `debug_parts` of `Debug`.
+    pub(super) fn parts_function(&mut self, place: Place) -> FunctionSignature {
+        let name = self.names.program.symbols.intern("self");
+        FunctionSignature {
+            parameters: vec![Parameter {
+                name,
+                ty: place.target,
+                default: None,
+            }],
+            result: self.library_type(DEBUG, "DebugParts", place),
             effects: Row::default(),
             finds_effects: false,
         }

@@ -4,6 +4,7 @@ expression: "problems_with_advice(\"//! file: main\\n\\\n         import std/web
 ---
 main.ast:1 error[MOD-08] there is no module `std/web`
   help: `Route` is in `std/http`: write `import std/http with Route`
+  help: `Route` is in `std/page/routes`: write `import std/page/routes with Route`
 main.ast:2 error[MOD-08] there is no module `std/http/server`
   help: `serve` is in `std/grpc`: write `import std/grpc with serve`
   help: `serve` is in `std/http`: write `import std/http with serve`
@@ -20,6 +21,7 @@ main.ast:3 error[MOD-08] `std/clock` does not declare `print_line`
 main.ast:3 error[MOD-08] `std/clock` does not declare `Some`
   help: every module knows `Some`: leave it out of the import
 main.ast:3 error[MOD-08] `std/clock` does not declare `Nowhere`
+  it has `Clock`, `Duration`, `DurationError`, `DurationParts`, `Time`, `TimeError`, `TimeProblem`, `Weekday`
 main.ast:4 error[TYP-40] `Null` cannot be imported on its own
   help: `Null` is a variant of `Json` in `std/json`: write `import std/json with encode, Json`, and then `Json.Null`, or only `Null` where its type is known
 main.ast:4 error[TYP-40] `encode` cannot be imported on its own
@@ -32,6 +34,7 @@ main.ast:7 error[TYP-40] `Gzip` cannot be imported on its own
   help: `Gzip` is a variant of `Format` in `std/compress`: write `import std/compress with Format`, and then `Format.Gzip`, or only `Gzip` where its type is known
 uses.ast:2 error[MOD-24] `Route` is not imported here
   help: `Route` is in `std/http`: write `import std/http with Request, Route`
+  help: `Route` is in `std/page/routes`: write `import std/page/routes with Route` at the top of the file
 uses.ast:3 error[MOD-24] there is no function called `sleep` here
   help: `sleep` is an operation of the effect `Async` in `std/async`: write `import std/async with Async` at the top of the file, and then `Async.sleep`
 uses.ast:4 error[MOD-24] there is no function called `sum` here
@@ -40,7 +43,6 @@ uses.ast:4 error[MOD-24] there is no name called `filled` here
 uses.ast:5 error[MOD-24] `http` does not declare `Json`
   help: `Json` is in `std/json`: write `import std/json with Json` at the top of the file
 uses.ast:5 error[MOD-24] `http` does not declare `sleep`
-  help: `sleep` is an operation of the effect `Async` in `std/async`: write `import std/async with Async` at the top of the file, and then `Async.sleep`
 uses.ast:6 error[MOD-24] `Gzip` is not imported here
   help: `Gzip` is a variant of `Format` in `std/compress`: write `import std/compress with Format` at the top of the file, and then `Format.Gzip`, or only `Gzip` where its type is known
 uses.ast:7 error[MOD-24] there is no name called `count` here

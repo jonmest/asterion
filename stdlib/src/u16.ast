@@ -27,6 +27,7 @@ extern "intrinsic" {
 }
 
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+/// also: from_string, from_str, parse_int, value_of
 pub fn parse(text: local String) -> u16 does Fail[ParseError] {
   if !is_whole_number(text) {
     Fail.raise(ParseError.NotANumber)
@@ -38,16 +39,20 @@ pub fn parse(text: local String) -> u16 does Fail[ParseError] {
 }
 
 /// The smallest value of the type, 0.
+/// also: MIN, MIN_VALUE, min_value
 pub fn smallest() -> u16 { 0 }
 
 /// The largest value of the type, 65535.
+/// also: MAX, MAX_VALUE, max_value
 pub fn largest() -> u16 { 65535 }
 
 /// The number in hexadecimal digits, with small letters: 255 is `ff`.
+/// also: hex
 pub fn to_hex(value: u16) -> String { hex(value.to_u64()) }
 
 /// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
 /// text, not even `0x`.
+/// also: from_hex, from_str_radix
 pub fn parse_hex(text: local String) -> u16 does Fail[ParseError] {
   number.parse_hex(text).try_to_u16().or_fail(ParseError.OutOfRange)
 }

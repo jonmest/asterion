@@ -10,6 +10,7 @@ extern "intrinsic" {
 
 /// A pattern that a program can match against text. `regex"..."` makes one from text, and
 /// `compile` from a value.
+/// also: Regex, RegExp
 pub opaque type Pattern = String
   deriving (Eq)
 
@@ -38,6 +39,7 @@ pub type Captures = { whole: Match, groups: Array[Group] }
   deriving (Eq, Debug)
 
 /// The pattern in `text`, or a failure that says what is wrong with it.
+/// also: new
 pub fn compile(text: String) -> Pattern does Fail[RegexError] {
   let problem = regex_valid(text)
   if problem.is_empty() { Pattern(text) } else { Fail.raise(RegexError { pattern: text, problem }) }
@@ -108,16 +110,19 @@ pub fn find(pattern: local Pattern, text: String) -> Option[Match] {
 }
 
 /// Every match of a pattern in text, from the left, without overlaps.
+/// also: match_all, scan
 pub fn find_all(pattern: local Pattern, text: String) -> Array[Match] {
   matches_of(pattern, text)
 }
 
 /// Whether a pattern matches a part of text.
+/// also: matches, test, match
 pub fn is_match(pattern: local Pattern, text: String) -> Bool {
   !matches_of(pattern, text).is_empty()
 }
 
 /// The first match of a pattern in text and its capture groups, or `None`.
+/// also: groups, exec
 pub fn captures(pattern: local Pattern, text: String) -> Option[Captures] {
   let Pattern(expression) = pattern
   let offsets = regex_capture(expression, text)
@@ -168,6 +173,7 @@ pub fn named(captures: local Captures, name: local String) -> Option[Match] {
 }
 
 /// Replaces each match of a pattern by the text that `change` gives for it.
+/// also: replace_all, gsub, sub
 pub fn replace(pattern: local Pattern, text: String, change: fn(Match) -> String) -> String {
   let found = matches_of(pattern, text)
   let mut pieces: Array[String] = []

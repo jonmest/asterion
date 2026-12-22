@@ -1,0 +1,89 @@
+/// The pages of an app and their addresses, as a value: no file has to have a name or a place for
+/// it.
+///
+/// ```ml
+/// import std/page/components with View
+/// import std/page/intent
+/// import std/page/routes with Routes, route, route_with
+///
+/// fn notes_page() -> Unit does View { intent.line("All notes") }
+///
+/// fn note_page(id: i32) -> Unit does View { intent.line("Note ${id}") }
+///
+/// fn app() -> Routes {
+///   routes.routes([
+///     route("/", notes_page),
+///     route_with("/notes/:id", fn(text) (try i32.parse(text)).ok(), note_page),
+///   ])
+/// }
+/// ```
+///
+/// The browser, the first page of a server, and a test find the page of an address with the same
+/// value. Each address is a component of its own, so a page that is left and visited again starts
+/// fresh, and so does the page of another note.
+
+import std/page/components with View
+import std/page/intent
+
+/// One page: the function that gives the view of an address, or `None` if the address is not this
+/// page's.
+pub type Route = { pattern: String, view: fn(String) -> Option[fn() -> Unit does View] }
+
+/// All pages of an app, with the pattern of the address of each one.
+pub type Routes = { all: Array[Route] }
+
+/// The pages `all`, in their order: the first page whose pattern fits an address shows it.
+pub fn routes(all: Array[Route]) -> Routes { Routes { all } }
+
+/// The page `view` at exactly `address`, such as `/`.
+pub fn route(address: String, view: kept fn() -> Unit does View) -> Route {
+  Route {
+    pattern: address,
+    view: fn(asked) if asked == address { Some(view) } else { None },
+  }
+}
+
+/// The page `view` at the addresses of `pattern`, which has one part that starts with `:`, as
+/// `/notes/:id`. `read` gives the value of that part, or `None` if the text is not one, and the
+/// page gets it: `route_with("/notes/:id", note_id, note_page)` with `note_page(id: i32)`.
+pub fn route_with[P](
+  pattern: String,
+  read: kept fn(String) -> Option[P],
+  view: kept fn(P) -> Unit does View,
+) -> Route {
+  let matches = fn(asked: String) -> Option[fn() -> Unit does View] {
+    let wanted = pattern.split("/")
+    let given = asked.split("/")
+    if wanted.len() != given.len() { return None }
+    let mut found: Option[P] = None
+    for (part, text) in wanted.zip(given) {
+      if part.starts_with(":") {
+        found = read(text)
+        if found.is_none() { return None }
+      } else if part != text {
+        return None
+      }
+    }
+    found.map(fn(value) fn() view(value))
+  }
+  Route { pattern, view: matches }
+}
+
+/// The view of `address`, or a page that says that there is none. Its query says nothing about
+/// that: `components.query` reads it.
+pub fn view_of(routes: Routes, address: String) -> fn() -> Unit does View {
+  let path = path_of(address)
+  for route in routes.all {
+    if let Some(view) = (route.view)(path) { return view }
+  }
+  fn() intent.screen("Not found") { intent.state("There is no page at ${path}.") }
+}
+
+/// Whether some page has `address`, so that a server knows which addresses are pages.
+pub fn has(routes: Routes, address: String) -> Bool {
+  let path = path_of(address)
+  routes.all.any(fn(route) (route.view)(path).is_some())
+}
+
+/// The path of `address`, without its query.
+pub fn path_of(address: String) -> String { address.split("?")[0] }

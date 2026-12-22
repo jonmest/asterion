@@ -9,7 +9,8 @@ program. The command line supplies the files; targets receive the Core `Program`
 ## The main entry points
 
 - `Library::new()` prepares the standard library once, and `Library::for_few()` only what the first
-  program can reach. A `Library` can be passed to many
+  program can reach. The modules that a program does not reach are only read when a message
+  looks for a name in them (`library/left_out.rs`), so a mistake takes no longer than a right program. A `Library` can be passed to many
   compilations and never changes what a later compilation produces (STD-14).
 - `compile(library, sources)` compiles a single package from `Source` values.
 - `compile_packages(library, packages)` compiles a program and its dependencies from `Package`
@@ -83,7 +84,7 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 | `src/shapes.rs`, `src/clashes.rs` | Type parameter questions and package/module name clashes |
 | `src/trust.rs` | Auditing effects and foreign code of dependencies |
 | `src/surface/` | Public declarations, APIs, and comparisons between versions |
-| `src/warnings/` | Unused parameters, array copies, and values from outside that reach an operation that can panic (`outside/`) |
+| `src/warnings/` | Unused parameters and functions, array copies, and values from outside that reach an operation that can panic (`outside/`) |
 | `tests/cases/unsupported.ast` | Program using syntax that is checked but not lowered yet |
 
 ## Heads-up when changing it

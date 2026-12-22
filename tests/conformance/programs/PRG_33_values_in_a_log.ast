@@ -1,0 +1,162 @@
+//! What a log has for each kind of value: data that can be searched, with `***` for a secret.
+
+import std/clock with Clock, Duration, Time
+import std/console with StandardError
+import std/date with Date
+import std/debug with DebugParts
+import std/decimal with Decimal
+import std/http/url with Url
+import std/json with Json
+import std/log with Field, Log, Shape
+import std/secret with Secret
+import std/uuid with Uuid
+
+type Account = { name: String, password: Secret[String] }
+  deriving (Debug)
+
+type Sent =
+  | Nothing
+  | Paid(i32, Decimal)
+  | Placed { id: i64, by: Account }
+  | Labelled { type: String, count: i32 }
+  deriving (Debug)
+
+/// The line for an entry with this field, without its time.
+fn line(shape: Shape, field: Field) -> String {
+  let mut written = ""
+  let body = fn() log.info("a", [field])
+  handle log.to_standard_error(Info, shape, body) {
+    StandardError.print_line(text) => {
+      written = text
+      resume(())
+    }
+    StandardError.print(_) => resume(())
+    StandardError.is_terminal() => resume(true)
+    Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => resume(0)
+    return _ => written.skip(25)
+  }
+}
+
+/// The JSON of a value in a log.
+fn logged[T: Debug](value: T) -> String { log.field("value", value).value().to_text() }
+
+fn ada() -> Account { Account { name: "Ada", password: Secret.new("hunter2") } }
+
+test "a record with a secret is logged with stars in its place" {
+  let account = log.field("account", ada())
+  assert(
+    line(JsonLines, account)
+      .ends_with("\"fields\":{\"account\":{\"name\":\"Ada\",\"password\":\"***\"}}}"),
+  )
+  assert(line(Readable, account) == "INFO a account={\"name\":\"Ada\",\"password\":\"***\"}")
+  assert(account.debug() == "account={\"name\":\"Ada\",\"password\":\"***\"}")
+}
+
+test "a secret shows stars wherever it is" {
+  let secret = Secret.new("hunter2")
+  let stars = "\"***\""
+  assert(logged(secret) == stars)
+  assert(line(Readable, log.field("password", secret)) == "INFO a password=***")
+  assert(logged([secret]) == "[${stars}]")
+  assert(logged([secret].to_list()) == "[${stars}]")
+  assert(logged(Some(secret)) == stars)
+  assert(logged((1, secret)) == "[1,${stars}]")
+  assert(logged(Map.from_array([("key", secret)])) == "{\"key\":${stars}}")
+  let placed = Sent.Placed { id: 7, by: ada() }
+  assert(
+    logged(placed)
+      == "{\"type\":\"Placed\",\"id\":7,\"by\":{\"name\":\"Ada\",\"password\":${stars}}}",
+  )
+}
+
+test "numbers, texts, and what holds them are data and not one text" {
+  assert(logged(7) == "7" && logged(0.5) == "0.5" && logged(true) == "true")
+  assert(logged(200u8) == "200" && logged(-3i16) == "-3" && logged(1.5f32) == "1.5")
+  assert(logged("a \"b\"") == "\"a \\\"b\\\"\"" && logged('x') == "\"x\"")
+  assert(logged(()) == "null")
+  assert(logged([1, 2]) == "[1,2]" && logged(Set.from_array([2, 1])) == "[1,2]")
+  assert(logged((1, "a", true, 2, 3, 4)) == "[1,\"a\",true,2,3,4]")
+  assert(logged(Sent.Nothing) == "{\"type\":\"Nothing\"}")
+  assert(logged(Sent.Paid(3, decimal"1.5")) == "{\"type\":\"Paid\",\"values\":[3,\"1.5\"]}")
+  let none: Option[i32] = None
+  assert(logged(none) == "null" && logged(Some(3)) == "3")
+  assert(logged(Some(none)) == "{\"some\":null}")
+  let ok: Result[i32, String] = Ok(1)
+  assert(logged(ok) == "{\"type\":\"Ok\",\"values\":[1]}")
+}
+
+test "a whole number of 64 bits is a number, unless a reader could lose digits" {
+  let seven: i64 = 7
+  let same: u64 = 7
+  assert(logged(seven) == "7" && logged(same) == "7")
+  let most: i64 = 999999999999999
+  assert(logged(most) == "999999999999999" && logged(-most) == "-999999999999999")
+  assert(logged(most + 1) == "\"1000000000000000\"")
+  assert(logged(-most - 1) == "\"-1000000000000000\"")
+  assert(logged(18446744073709551615u64) == "\"18446744073709551615\"")
+}
+
+test "a number that JSON does not have is its text" {
+  assert(logged(0.0 / 0.0) == "\"NaN\"" && logged(-1.0 / 0.0) == "\"-Infinity\"")
+}
+
+test "a map is an object, also if its keys are no texts" {
+  assert(logged(Map.from_array([(1, "a"), (2, "b")])) == "{\"1\":\"a\",\"2\":\"b\"}")
+  assert(logged(Map.from_array([((1, 2), true)])) == "{\"(1, 2)\":true}")
+  let empty: Map[i32, String] = Map.new()
+  assert(logged(empty) == "{}")
+}
+
+test "a field that is called like the name of a variant does not take its place" {
+  assert(
+    logged(Sent.Labelled { type: "box", count: 2 })
+      == "{\"type\":\"Labelled\",\"values\":{\"type\":\"box\",\"count\":2}}",
+  )
+}
+
+test "values with a text of their own are that text, and JSON is itself" {
+  let id: Uuid = Uuid.parse("0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88")
+  assert(logged(id) == "\"0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88\"")
+  assert(logged(Time.from_unix_millis(0)) == "\"1970-01-01T00:00:00.000Z\"")
+  let day: Date = Date.parse("2026-12-22")
+  assert(logged(day) == "\"2026-12-22\"")
+  assert(logged(Duration.millis(5405000)) == "\"1h 30m 5s\"")
+  let url: Url = Url.parse("https://example.com/a?b=c")
+  assert(logged(url) == "\"https://example.com/a?b=c\"")
+  let json = Json.Object([("a", List([Number(1.0), Null, Boolean(true), Text("b")]))])
+  assert(logged(json) == json.to_text())
+}
+
+type ByHand = { count: i32 }
+
+impl Debug for ByHand {
+  fn debug(self) -> String { "ByHand(${self.count})" }
+}
+
+type InParts = { count: i32, hidden: i32 }
+
+impl Debug for InParts {
+  fn debug(self) -> String { "InParts(${self.count})" }
+  fn debug_parts(self) -> DebugParts { Object([("count", self.count.debug_parts())]) }
+}
+
+opaque type OrderId = i64
+  deriving (Debug)
+
+test "a type that writes its own text is that text, or the parts that it gives" {
+  assert(logged(ByHand { count: 3 }) == "\"ByHand(3)\"")
+  assert(logged([InParts { count: 3, hidden: 4 }]) == "[{\"count\":3}]")
+  assert(logged(OrderId(9)) == "9")
+}
+
+fn found[T: Debug](items: Array[T]) -> Unit does Log {
+  log.info("found", [log.field("items", items), log.field("first", items.first())])
+}
+
+test "a function with a type parameter can log its values" {
+  let ((), entries) = log.collected(fn() found([ada()]))
+  let texts = entries[0].fields.map(fn(field) field.value().to_text())
+  let account = "{\"name\":\"Ada\",\"password\":\"***\"}"
+  assert(texts == ["[${account}]", account])
+}

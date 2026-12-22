@@ -1,8 +1,8 @@
-import ui/components with View, button, state
-import ui/page
-import ui/routes with Routes, route
-import ui/screen
-import ui/visit
+import std/page/components with View, button, state
+import std/page
+import std/page/routes with Routes, route
+import std/page/screen
+import std/page/visit
 
 /// A number, and the buttons that change it.
 fn counter() -> Unit does View {
@@ -31,6 +31,6 @@ test "clicks change the number" {
     assert(page.click("-").state_in("/") == Some(1))
     let reset = page.click("Reset")
     assert(reset.state_in("/") == Some(0))
-    assert(reset.written().contains("<button disabled>Reset</button>"))
+    assert(reset.written().contains("disabled>Reset</button>"))
   }
 }

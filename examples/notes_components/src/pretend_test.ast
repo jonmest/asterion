@@ -5,9 +5,9 @@ import notes_shared with NoteProblem, NotesCall, NoteView, Notes, Stats
 import std/http with Http, HttpError, Request, Response
 import std/json
 import std/remote with Versioned
-import ui/components with Event
-import ui/html with Html
-import ui/visit with Visit
+import std/page/parts with Event
+import std/page/html with Html
+import std/page/visit with Visit
 
 /// A pretend service: the notes in memory, and a count of the requests.
 pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> T does E {

@@ -1,4 +1,0 @@
-[package]
-name = "ui"
-targets = ["native", "browser"]
-browser_modules = ["browser", "screen"]

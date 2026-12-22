@@ -8,7 +8,7 @@ use asterion_resolve::PackageId;
 use asterion_span::{FileId, SourceFiles, SymbolTable};
 
 use crate::files::{File, Origin, Package, Read, Source};
-use crate::library::{files, reached};
+use crate::library::{LeftOut, files, reached};
 use crate::project::Prepared;
 
 /// The standard library after every step that does not depend on the program that uses it: parsed,
@@ -18,8 +18,8 @@ use crate::project::Prepared;
 /// library was used for before.
 ///
 /// A program that is compiled first, with [`Library::for_few`], only gets the modules that it can
-/// reach. If it has an error, it is compiled again with all of them, because the message can name a
-/// module that the program does not import.
+/// reach. The others are still there for messages, which can name a module that the program does not
+/// import.
 pub struct Library {
     /// All of its files, also those that no program needed. Those of a program come after them.
     files: SourceFiles,
@@ -36,6 +36,8 @@ pub(crate) struct Part {
     pub(crate) syntax: Diagnostics,
     /// What the steps made of it, unless it could not be parsed.
     pub(crate) prepared: Option<Prepared>,
+    /// The other modules.
+    pub(crate) left_out: Vec<LeftOut>,
 }
 
 impl Library {
@@ -91,7 +93,11 @@ impl Library {
         let mut syntax = Diagnostics::default();
         let ids = self.files.iter().map(|(id, _)| id);
         let modules = ids.zip(files::library());
-        let modules = modules.filter(|(_, (module, _))| is_wanted(module));
+        let (modules, left_out): (Vec<_>, Vec<_>) =
+            modules.partition(|(_, (module, _))| is_wanted(module));
+        let modules = modules.into_iter();
+        let left_out = left_out.into_iter();
+        let left_out = left_out.map(|(id, (module, text))| LeftOut::new(id, module, text));
         let parsed = modules.map(|(id, (module, text))| {
             let source = Source {
                 path: path_of(module),
@@ -115,6 +121,7 @@ impl Library {
             symbols,
             syntax,
             prepared,
+            left_out: left_out.collect(),
         }
     }
 
@@ -142,4 +149,39 @@ impl Default for Library {
 /// The path of the file of a module, which messages show.
 fn path_of(module: &str) -> String {
     format!("{module}.ast")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Library;
+    use crate::files::{Origin, Source};
+
+    fn has_all_after(text: &str) -> bool {
+        let library = Library::for_few();
+        let source = Source {
+            path: "main.ast".to_owned(),
+            module: "main".to_owned(),
+            text: text.to_owned(),
+            origin: Origin::Source,
+        };
+        let _said = crate::compile(&library, [source]);
+        library.whole.get().is_some()
+    }
+
+    // [MOD-31]
+    #[test]
+    fn a_mistake_does_not_prepare_the_whole_library() {
+        let mistakes = [
+            "fn wrong() -> i32 { true }",
+            "fn wrong() -> i32 { unknown }",
+            "fn wrong() -> String { Files.read_text(\"a\") }",
+            "import std/filez with Files",
+            "fn wrong( { }",
+        ];
+        for mistake in mistakes {
+            assert!(!has_all_after(mistake), "{mistake}");
+        }
+        // Only an import that is written in an unusual way needs all modules.
+        assert!(has_all_after("import std / path"));
+    }
 }

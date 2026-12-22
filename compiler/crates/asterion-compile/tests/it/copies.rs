@@ -113,8 +113,8 @@ fn nothing_is_said_where_the_cost_is_small_or_the_change_is_in_place() {
 // [EXP-07]
 #[test]
 fn a_test_file_gets_no_warning() {
-    let text = "//! file: main\nfn f() -> i32 { 1 }\n\
-                //! file: main_test\nfn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
+    let text = "//! file: main\npub fn f() -> i32 { 1 }\n\
+                //! file: main_test\npub fn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
                 for i in 0..n { out = out.push(i).push(i) }\n  out\n}\n";
     assert_eq!(warnings(text), "");
 }
@@ -122,7 +122,7 @@ fn a_test_file_gets_no_warning() {
 // [EXP-07]
 #[test]
 fn the_same_code_in_a_function_gets_a_warning() {
-    let text = "fn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
+    let text = "pub fn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
                 for i in 0..n { out = out.push(i).push(i) }\n  out\n}\n";
     assert!(warnings(text).starts_with("main.ast:3 warning[EXP-07]"));
 }

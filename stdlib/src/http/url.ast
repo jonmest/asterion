@@ -20,7 +20,7 @@ pub type Url = {
   /// What comes after `#`, which is never sent.
   fragment: Option[String],
 }
-  deriving (Eq, Debug)
+  deriving (Eq)
 
 /// Why a text is not a URL.
 pub type UrlError =
@@ -55,6 +55,11 @@ impl Display for Url {
     let fragment = self.fragment.map(fn(text) "#${http.encode_segment(text)}").unwrap_or("")
     "${self.scheme}://${self.host}${port}${path(self.path)}${query}${fragment}"
   }
+}
+
+/// The same text, as for `Time`.
+impl Debug for Url {
+  fn debug(self) -> String { "${self}" }
 }
 
 impl Encode for Url { fn encode(self) -> Json { Text("${self}") } }

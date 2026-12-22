@@ -39,6 +39,7 @@ extern "intrinsic" {
 }
 
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
+/// also: len, length, size, byte_length, byte_count
 ///
 /// ```ml
 /// assert("déjà".byte_len() == 6)
@@ -47,6 +48,7 @@ extern "intrinsic" {
 pub fn byte_len(text: local String) -> usize { byte_length(text) }
 
 /// The characters of the text, each as a Unicode scalar value.
+/// also: characters
 ///
 /// ```ml
 /// assert("déjà".chars() == ['d', 'é', 'j', 'à'])
@@ -57,23 +59,28 @@ pub fn chars(text: local String) -> Array[Char] { text_chars(text) }
 pub fn from_chars(characters: local Array[Char]) -> String { text_from_chars(characters) }
 
 /// The bytes of the text in UTF-8.
+/// also: bytes, as_bytes
 pub fn to_bytes(text: local String) -> Array[u8] { text_bytes(text) }
 
 /// The text that the bytes are in UTF-8. `None` if they are not UTF-8.
+/// also: from_utf8
 pub fn from_bytes(bytes: local Array[u8]) -> Option[String] { text_from_bytes(bytes) }
 
 /// Whether the text has no characters.
 pub fn is_empty(text: local String) -> Bool { text.byte_len() == 0 }
 
 /// Whether `part` appears in the text.
+/// also: includes, has
 pub fn contains(text: local String, part: local String) -> Bool { text_contains(text, part) }
 
 /// Whether the text begins with `start`.
+/// also: has_prefix
 pub fn starts_with(text: local String, start: local String) -> Bool {
   text_starts_with(text, start)
 }
 
 /// Whether the text ends with `end`.
+/// also: has_suffix
 pub fn ends_with(text: local String, end: local String) -> Bool { text_ends_with(text, end) }
 
 /// The pieces of the text between the separators, from the left. Panics if the separator is empty;
@@ -96,6 +103,7 @@ fn split_at(place: local String, text: local String, separator: local String) ->
 
 /// The two pieces around the first separator, or `None` if there is no separator. Panics if the
 /// separator is empty; `checked_split_once` gives `None` instead.
+/// also: cut, partition
 ///
 /// ```ml
 /// assert("name=Ada=1".split_once("=") == Some(("name", "Ada=1")))
@@ -129,6 +137,7 @@ pub fn checked_split_once(text: local String, separator: local String) -> Option
 }
 
 /// The lines of the text. Each line ends with `\n` or `\r\n`.
+/// also: split_lines, splitlines
 ///
 /// ```ml
 /// assert("one\ntwo\n".lines() == ["one", "two"])
@@ -136,6 +145,7 @@ pub fn checked_split_once(text: local String, separator: local String) -> Option
 pub fn lines(text: local String) -> Array[String] { text_lines(text) }
 
 /// The words of the text: what is between spaces, tabs, and line ends, however many there are.
+/// also: split_whitespace, fields, tokenize
 ///
 /// ```ml
 /// assert("  to be\n or  not ".words() == ["to", "be", "or", "not"])
@@ -143,6 +153,7 @@ pub fn lines(text: local String) -> Array[String] { text_lines(text) }
 pub fn words(text: local String) -> Array[String] { text_words(text) }
 
 /// The text without spaces, tabs, and line ends at both ends.
+/// also: strip
 ///
 /// ```ml
 /// assert("  tea \n".trim() == "tea")
@@ -150,13 +161,16 @@ pub fn words(text: local String) -> Array[String] { text_words(text) }
 pub fn trim(text: local String) -> String { text.trim_start().trim_end() }
 
 /// The text without spaces, tabs, and line ends at the start.
+/// also: trim_left, lstrip
 pub fn trim_start(text: local String) -> String { text_trim_start(text) }
 
 /// The text without spaces, tabs, and line ends at the end.
+/// also: trim_right, rstrip
 pub fn trim_end(text: local String) -> String { text_trim_end(text) }
 
 /// The text with every `part` changed to `new`, from the left. Panics if `part` is empty or the
 /// result is too long (`[TYP-62]`); `checked_replace` gives `None` instead.
+/// also: replace_all, gsub
 ///
 /// ```ml
 /// assert("1.000.000".replace(".", " ") == "1 000 000")
@@ -204,12 +218,15 @@ pub fn repeat(text: local String, count: usize) -> String { text_repeat(text, co
 pub fn reverse(text: local String) -> String { text_reverse(text) }
 
 /// The text in capital letters, by the rules of Unicode that do not depend on a language.
+/// also: to_uppercase, to_upper_case, uppercase, upper, upcase
 pub fn to_upper(text: local String) -> String { text_to_upper(text) }
 
 /// The text in small letters, by the rules of Unicode that do not depend on a language.
+/// also: to_lowercase, to_lower_case, lowercase, lower, downcase
 pub fn to_lower(text: local String) -> String { text_to_lower(text) }
 
 /// The text without `start` at the beginning, or `None` if it does not begin with `start`.
+/// also: remove_prefix, trim_prefix
 ///
 /// ```ml
 /// assert("v1.2".strip_prefix("v") == Some("1.2"))
@@ -220,14 +237,17 @@ pub fn strip_prefix(text: local String, start: local String) -> Option[String] {
 }
 
 /// The text without `end` at the end, or `None` if it does not end with `end`.
+/// also: remove_suffix, trim_suffix
 pub fn strip_suffix(text: local String, end: local String) -> Option[String] {
   if text.ends_with(end) { Some(text_without_end(text, end)) } else { None }
 }
 
 /// The number of characters in the text.
+/// also: len, length, size, count
 pub fn char_count(text: local String) -> usize { text_char_count(text) }
 
 /// The first `count` characters, or the whole text if it has fewer.
+/// also: left, truncate
 ///
 /// ```ml
 /// assert("Asterion".take(3) == "Ast")
@@ -235,11 +255,13 @@ pub fn char_count(text: local String) -> usize { text_char_count(text) }
 pub fn take(text: local String, count: usize) -> String { text_take(text, count) }
 
 /// The text without its first `count` characters, or empty text if it has fewer.
+/// also: drop
 pub fn skip(text: local String, count: usize) -> String { text_skip(text, count) }
 
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
 /// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_start` gives `None`
 /// instead.
+/// also: pad_left, rjust
 ///
 /// ```ml
 /// assert("7".pad_start(3, '0') == "007")
@@ -251,6 +273,7 @@ pub fn pad_start(text: local String, count: usize, fill: Char) -> String {
 /// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
 /// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_end` gives `None`
 /// instead.
+/// also: pad_right, ljust
 ///
 /// ```ml
 /// assert("tea".pad_end(6, '.') == "tea...")

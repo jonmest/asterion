@@ -1,0 +1,5 @@
+/// Amounts of money in cents.
+
+/// The amount without its first `count` cents.
+/// also: subtract, minus
+pub fn without(amount: i64, count: i64) -> i64 = amount - count

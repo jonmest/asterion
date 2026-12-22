@@ -22,10 +22,10 @@ use crate::traits::search;
 use crate::traits::search::{Missing, Need, Search};
 use crate::types::ty::{Associated, Ty, TyId};
 
-/// A secret has no text and no JSON on purpose (PRG-33).
+/// A secret has no text for people and no JSON on purpose (PRG-33).
 const HOW_TO_WRITE_A_SECRET: &str = "a secret is never written without being asked for: \
-     `secret.reveal()` gives the value for the one place that needs it, and for all others, leave \
-     the field out";
+     `secret.reveal()` gives the value for the one place that needs it, a field of a log shows \
+     `***` in its place, and for all others, leave the field out";
 
 impl Checker<'_, '_> {
     /// Finds out how all type arguments implement the traits that are needed.
@@ -66,6 +66,7 @@ impl Checker<'_, '_> {
             used.evidence = evidence.into();
         }
         self.found.functions = functions;
+        absent.retain(|one| !self.follows_from_failed_trait(&one.missing));
         self.report_absent(&absent);
         self.check_operation_evidence();
         self.check_named();

@@ -1,5 +1,7 @@
 //! The files of the standard library, which are inside the compiler.
 
+use super::pages::PAGES;
+
 const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
 /// The other modules of the standard library.
@@ -465,6 +467,10 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/secret",
         include_str!("../../../../../stdlib/src/secret.ast"),
     ),
+    (
+        "std/debug",
+        include_str!("../../../../../stdlib/src/debug.ast"),
+    ),
 ];
 
 /// The standard library that the compiler brings: the path and the text of each module, in a
@@ -473,4 +479,5 @@ pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
     [("prelude", PRELUDE)]
         .into_iter()
         .chain(LIBRARY.iter().copied())
+        .chain(PAGES.iter().copied())
 }

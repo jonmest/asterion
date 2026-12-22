@@ -40,7 +40,7 @@ const run = (code) =>
   });
 const shows = (text) => until(() => run(`return document.body.innerText.includes(${JSON.stringify(text)})`), `the text ${text}`);
 const type = (name, text) =>
-  run(`const field = document.querySelector("input.${name}");
+  run(`const field = document.querySelector("input[name=${name}]");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(text)});
     field.dispatchEvent(new Event("input", { bubbles: true }))`);
 const click = (label) =>

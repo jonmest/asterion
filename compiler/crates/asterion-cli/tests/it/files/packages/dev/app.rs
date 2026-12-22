@@ -253,6 +253,27 @@ fn the_service_ends_with_asterion_dev_however_it_ends() {
     }
 }
 
+// [PKG-30], [CMD-08]
+#[test]
+fn a_service_goes_on_if_it_is_the_same_program_and_ends_before_asterion_dev() {
+    let folder = app("same");
+    let mut dev = helpers::start(&folder, &[]);
+    let port = service_port(&dev);
+    let mut events = Events::open(dev.port);
+    let commented = format!("{SERVICE}// A comment at the end.\n");
+    write(&folder, "service/src/main.ast", &commented);
+    assert_eq!(events.next().0, "reload");
+    assert!(dev.prints("the service is the same program, which goes on"));
+    assert!(dev.prints("service/src/main.ast\n"), "{}", dev.printed());
+    assert_eq!(service_port(&dev), port);
+    let id = dev.child.id().to_string();
+    let sent = Command::new("kill").args(["-s", "INT", &id]).status();
+    assert!(sent.unwrap().success());
+    dev.child.wait().unwrap();
+    // Nothing has to be waited for any more.
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+}
+
 /// What `asterion` with `arguments` writes on the standard error, and whether it went well.
 /// `ASTERION_RUNTIME` is `runtime`, if one is given.
 fn asterion(arguments: &[&str], runtime: Option<&str>) -> (bool, String) {
@@ -378,18 +399,23 @@ fn a_new_app_builds_serves_and_its_tests_pass() {
     let index = helpers::get(dev.port, "/");
     assert!(index.status.contains("200"));
     assert!(
-        index.body.contains("<title>hello_page</title>"),
+        index.body.contains("<title>Things to do</title>"),
         "{}",
         index.body
     );
     assert!(index.body.contains("/dist/main.js"), "{}", index.body);
-    let greeting = helpers::get(dev.port, "/api/greeting/greet");
-    assert!(greeting.status.contains("200"));
-    assert_eq!(greeting.body, "\"Hello from the service!\"");
+    let tasks = helpers::get(dev.port, "/api/tasks/all");
+    assert!(tasks.status.contains("200"));
+    assert_eq!(tasks.body, "[]");
     drop(dev);
     let (is_built, built) = asterion(&["build", path], None);
     assert!(is_built, "{built}");
-    assert!(app.join("dist/page/index.html").is_file());
-    assert!(app.join("dist/page/dist/main.js").is_file());
-    assert!(app.join("dist/hello_service").is_file());
+    for file in [
+        "page/index.html",
+        "page/style.css",
+        "page/dist/main.js",
+        "hello_service",
+    ] {
+        assert!(app.join("dist").join(file).is_file(), "{file}");
+    }
 }

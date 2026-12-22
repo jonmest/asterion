@@ -4,6 +4,9 @@ use asterion_span::NodeId;
 
 use crate::code::tree::{Expr, ExprId, LocalId, TextPart};
 use crate::derive::code::{Definition, Parts, Writer};
+use crate::derive::json::Tree;
+use crate::derive::signature::{self, DEBUG, DerivedFunction};
+use crate::modules::names::Names;
 
 /// A value inside of another, with its name if it has one.
 struct Part {
@@ -13,8 +16,22 @@ struct Part {
 }
 
 impl Writer<'_> {
+    /// What `debug` gives for a value, or `debug_parts`, which has the form of JSON.
+    pub(super) fn text_or_parts(
+        &mut self,
+        definition: &Definition,
+        of: LocalId,
+        names: &Names<'_>,
+    ) -> Option<ExprId> {
+        if self.function != DerivedFunction::Parts {
+            return Some(self.text(definition, of));
+        }
+        let parts = signature::in_library(names, DEBUG, "DebugParts")?;
+        Some(self.encoded(definition, of, &Tree::of(parts)))
+    }
+
     /// The text of a value. It looks like the code that creates the value.
-    pub(super) fn text(&mut self, definition: &Definition, of: LocalId) -> ExprId {
+    fn text(&mut self, definition: &Definition, of: LocalId) -> ExprId {
         match definition {
             Definition::Record(fields) => {
                 let fields = fields.iter().map(|(name, node)| Part {

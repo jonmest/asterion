@@ -27,6 +27,7 @@ extern "intrinsic" {
 }
 
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+/// also: from_string, from_str, parse_int, value_of
 pub fn parse(text: local String) -> i32 does Fail[ParseError] {
   if !is_whole_number(text) {
     Fail.raise(ParseError.NotANumber)
@@ -38,12 +39,15 @@ pub fn parse(text: local String) -> i32 does Fail[ParseError] {
 }
 
 /// The smallest value of the type, -2147483648.
+/// also: MIN, MIN_VALUE, min_value
 pub fn smallest() -> i32 { -2147483648 }
 
 /// The largest value of the type, 2147483647.
+/// also: MAX, MAX_VALUE, max_value
 pub fn largest() -> i32 { 2147483647 }
 
 /// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+/// also: hex
 ///
 /// ```ml
 /// assert(255.to_hex() == "ff")
@@ -52,6 +56,7 @@ pub fn to_hex(value: i32) -> String { signed_hex(value.to_i64()) }
 
 /// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
 /// in the text, not even `0x`.
+/// also: from_hex, from_str_radix
 pub fn parse_hex(text: local String) -> i32 does Fail[ParseError] {
   parse_signed_hex(text).try_to_i32().or_fail(ParseError.OutOfRange)
 }

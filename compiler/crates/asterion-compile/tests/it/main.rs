@@ -1,10 +1,6 @@
 //! Tests that compile whole programs.
 
 #[cfg(test)]
-mod api;
-#[cfg(test)]
-mod changes;
-#[cfg(test)]
 mod copies;
 #[cfg(test)]
 mod core;
@@ -12,6 +8,8 @@ mod core;
 mod index;
 #[cfg(test)]
 mod library;
+#[cfg(test)]
+mod names;
 #[cfg(test)]
 mod outside;
 #[cfg(test)]
@@ -22,3 +20,5 @@ mod problems;
 mod program;
 #[cfg(test)]
 mod remote;
+#[cfg(test)]
+mod surface;

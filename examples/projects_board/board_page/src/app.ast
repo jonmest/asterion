@@ -2,24 +2,23 @@
 
 import board_api with AccountProblem, Board, Change, Project, Stage
 import std/remote with CallProblem, Problem, Versioned
-import ui/components with
+import std/page/components with
   Cell,
-  Listen,
   Run,
-  Updates,
   View,
   ask,
   button,
   field,
+  form,
   keyed,
   link,
-  listen,
   secret_field,
-  state
-import ui/data with live, load
-import ui/intent
-import ui/named with state_with
-import ui/routes with Routes, route
+  state,
+  submit
+import std/page/data with Listen, Updates, listen, live, load
+import std/page/intent
+import std/page/named with state_with
+import std/page/routes with Routes, route
 import entry
 
 pub fn app() -> Routes { routes.routes([route("/", board_page)]) }
@@ -53,33 +52,36 @@ fn board_page() -> Unit does View {
 /// The form for a name and a password, which are checked here before anything is sent, with the
 /// functions that the service checks them with.
 fn sign_in_form(on_signed_in: Run) -> Unit does View {
-  let form = state_with(entry.empty(), entry.edited)
+  let typed = state_with(entry.empty(), entry.edited)
   let provider = load(Board.exchange) { Board.provider() }
-  let shown = form.now()
+  let shown = typed.now()
   intent.section("Sign in") {
-    field("Name", shown.name, fn(text) form.send(Name(text)))
-    if let Some(reason) = shown.errors.name { intent.problem(reason) }
-    secret_field("Password", shown.password, fn(text) form.send(Password(text)))
-    if let Some(reason) = shown.errors.password { intent.problem(reason) }
     let enter = fn(
       call: kept fn(entry.Account) -> Result[Unit, Problem[AccountProblem]] does (
         components.Action,
       ),
     ) {
-      match entry.checked(form.now()) {
-        Err(errors) => form.send(Refused(errors))
+      match entry.checked(typed.now()) {
+        Err(errors) => typed.send(Refused(errors))
         Ok(account) => match call(account) {
           Ok(()) => on_signed_in()
-          Err(problem) => form.send(Refused(entry.errors_of(problem)))
+          Err(problem) => typed.send(Refused(entry.errors_of(problem)))
         }
       }
     }
-    intent.actions {
-      button("Sign in") {
-        enter(fn(account) ask(Board.exchange) { Board.sign_in(account.name, account.password) })
-      }
-      button("Make an account", kind: Plain) {
-        enter(fn(account) ask(Board.exchange) { Board.sign_up(account.name, account.password) })
+    let sign_in = fn() {
+      enter(fn(account) ask(Board.exchange) { Board.sign_in(account.name, account.password) })
+    }
+    form(sign_in) {
+      field("Name", shown.name, fn(text) typed.send(Name(text)))
+      if let Some(reason) = shown.errors.name { intent.problem(reason) }
+      secret_field("Password", shown.password, fn(text) typed.send(Password(text)))
+      if let Some(reason) = shown.errors.password { intent.problem(reason) }
+      intent.actions {
+        submit("Sign in")
+        button("Make an account", kind: Plain) {
+          enter(fn(account) ask(Board.exchange) { Board.sign_up(account.name, account.password) })
+        }
       }
     }
     if let Some(reason) = shown.errors.other { intent.problem(reason) }
@@ -90,17 +92,20 @@ fn sign_in_form(on_signed_in: Run) -> Unit does View {
 fn add_form() -> Unit does View {
   let title = state("")
   let problem: Cell[Option[String]] = state(None)
-  intent.section("New project") {
-    field("Title", title.now(), fn(text) title.set(text))
-    button("Add") {
-      match try board_api.title(title.now()) {
-        Err(reason) => problem.set(Some(reason))
-        Ok(checked) => {
-          let added = ask(Board.exchange) { Board.add(checked) }
-          if added.is_ok() { title.set("") }
-          problem.set(added.err().map(described))
-        }
+  let add = fn() {
+    match try board_api.title(title.now()) {
+      Err(reason) => problem.set(Some(reason))
+      Ok(checked) => {
+        let added = ask(Board.exchange) { Board.add(checked) }
+        if added.is_ok() { title.set("") }
+        problem.set(added.err().map(described))
       }
+    }
+  }
+  intent.section("New project") {
+    form(add) {
+      field("Title", title.now(), fn(text) title.set(text))
+      submit("Add")
     }
     if let Some(reason) = problem.now() { intent.problem(reason) }
   }

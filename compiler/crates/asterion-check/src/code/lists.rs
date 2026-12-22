@@ -2,7 +2,7 @@
 //! prelude declares `List`.
 
 use asterion_diag::Report;
-use asterion_resolve::{ExprId, Pattern, PatternId, Primitive};
+use asterion_resolve::{BinaryOperator, Expr, ExprId, Pattern, PatternId, Primitive};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
@@ -48,6 +48,14 @@ impl Checker<'_, '_> {
             | Ty::Effect(..)
             | Ty::Variable(_) => None,
         });
+        if let Some(want) = want
+            && let Ty::Error(_) = self.unifier.get(want.ty)
+        {
+            for element in elements {
+                self.expr(*element, Some(want));
+            }
+            return want.ty;
+        }
         let element = self.elements(elements, wanted, node);
         self.unifier.types.add(Ty::Array(element))
     }
@@ -80,7 +88,22 @@ impl Checker<'_, '_> {
         self.find_out(array, self.node(value));
         let ty = self.unifier.types.primitive(Primitive::Usize);
         let because = Because::Position;
-        self.expr(position, Some(Want { ty, because }));
+        let is_range = matches!(
+            self.body.expressions[position].content,
+            Expr::Binary {
+                operator: BinaryOperator::Range | BinaryOperator::RangeInclusive,
+                ..
+            }
+        );
+        let want = Want { ty, because };
+        self.expr(position, Some(want).filter(|_| !is_range));
+        if is_range && let Ty::Array(_) = self.unifier.get(array) {
+            let message = "a position is one number, and this is a range";
+            let report = Report::new(SpecRule::EXP_42, self.place(self.node(position)), message);
+            let advice = "a part of an array is `items.slice(from, to)`";
+            let error = self.report(report.note(advice));
+            return self.poison(error);
+        }
         if let Ty::Array(element) = *self.unifier.get(array) {
             self.check_position_in_array(value, position, node);
             return element;

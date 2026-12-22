@@ -122,9 +122,10 @@ impl<'source> Imports<'source> {
         changes
     }
 
-    /// Puts a new import before the first one with a later path, or after all of them.
+    /// Puts a new import before the first one that the formatter puts after it, or after all of them.
     fn inserted(&self, new: &str) -> Change {
-        let later = self.written.iter().find(|import| *import.start > *new);
+        let mut written = self.written.iter();
+        let later = written.find(|import| place(&import.start) > place(new));
         let (at, text) = if let Some(later) = later {
             (later.range.start(), format!("{new}\n"))
         } else if let Some(last) = self.written.last() {
@@ -145,6 +146,12 @@ impl<'source> Imports<'source> {
         let end = range.end() + TextSize::from(u32::from(has_end));
         TextRange::new(range.start(), end)
     }
+}
+
+/// What the order of an import depends on: those of the standard library are first, and then the
+/// path counts.
+fn place(import: &str) -> (bool, &str) {
+    (!import.starts_with("import std/"), import)
 }
 
 impl Written {

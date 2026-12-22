@@ -37,7 +37,7 @@ numbers.
 
 | Path | What is in it |
 |---|---|
-| `src/modules/` | Imports, item trees, module scopes, packages, layers, cycles, suggestions |
+| `src/modules/` | Imports, item trees, module scopes, packages, layers, cycles, suggestions, and the other names in comments (`other_names.rs`) |
 | `src/signature.rs` | Declarations without their bodies |
 | `src/code/` | Bodies and patterns with every name bound |
 | `src/derive/` | Implementations and declarations written by the compiler |

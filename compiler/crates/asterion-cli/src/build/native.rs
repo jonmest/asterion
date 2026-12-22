@@ -2,9 +2,11 @@
 
 mod executable;
 mod launch;
+mod memory;
 mod mir;
 mod starts;
 
 pub(crate) use executable::{Prepared, folder_of, prepared};
-pub(crate) use executable::{build, built, for_debugger, run, test};
+pub(crate) use executable::{build, built, for_debugger, run, test, to_run};
 pub(crate) use launch::with_this;
+pub(crate) use memory::{can_run, shared_in_memory};

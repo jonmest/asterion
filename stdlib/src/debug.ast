@@ -1,0 +1,27 @@
+/// The value that `Debug` shows as data, of which `std/log` makes the JSON of a log.
+///
+/// The type has the variants of `Json`, and is not `Json` itself, because every program has the
+/// prelude, and would have all of `std/json` with it.
+
+/// A value in the parts that `debug_parts` of `Debug` gives. `deriving (Debug)` writes that function.
+/// An implementation by hand needs it only if the value is more than one text in a log.
+pub type DebugParts =
+  /// There is no value, as for `None`.
+  | Null
+  | Boolean(Bool)
+  | Number(f64)
+  | Text(String)
+  | List(Array[DebugParts])
+  /// Names with values, as those of a record.
+  | Object(Array[(String, DebugParts)])
+  deriving (Eq)
+
+/// A whole number, as text if it has so many digits that a reader could lose some.
+pub(pkg) fn of_whole(number: f64, digits: String) -> DebugParts {
+  if number.abs() < 1000000000000000.0 { Number(number) } else { Text(digits) }
+}
+
+/// A number, as text if JSON has no number for it.
+pub(pkg) fn of_float(number: f64) -> DebugParts {
+  if number.is_finite() { Number(number) } else { Text("${number}") }
+}

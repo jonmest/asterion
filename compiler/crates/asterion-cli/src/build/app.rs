@@ -2,8 +2,7 @@
 
 mod bundle;
 mod manifest;
-mod running;
+pub(crate) mod running;
 
-pub(crate) use bundle::{Page, build_at, page, service};
+pub(crate) use bundle::{Page, build_at, page, service_target};
 pub(crate) use manifest::{App, AppError, at};
-pub(crate) use running::{Running, Start};

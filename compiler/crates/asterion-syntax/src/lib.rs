@@ -17,5 +17,5 @@ pub use kind::{SyntaxKind, is_keyword, is_word};
 pub use parse::{Entry, Parse, parse, parse_as};
 pub use tree::{
     Asterion, SyntaxElement, SyntaxNode, SyntaxToken, child_tokens, descendant_tokens,
-    documentation,
+    documentation, other_names,
 };

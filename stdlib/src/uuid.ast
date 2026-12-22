@@ -3,6 +3,7 @@
 import std/random with Random
 
 /// A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`.
+/// also: UUID, Guid
 pub opaque type Uuid = String
   deriving (Eq, Ord, Encode, Decode(parse))
 
@@ -31,6 +32,7 @@ impl Display for UuidError {
 
 /// Reads a UUID: 32 digits and letters from `a` to `f`, large or small, in groups of 8, 4, 4, 4,
 /// and 12 with `-` between them.
+/// also: from_string, from_str
 pub fn parse(text: String) -> Uuid does Fail[UuidError] {
   let small = text.to_lower()
   let lengths = small.split("-").map(fn(group) group.byte_len())
@@ -44,6 +46,7 @@ pub fn parse(text: String) -> Uuid does Fail[UuidError] {
 }
 
 /// A new UUID of random bits (version 4).
+/// also: v4, new_v4, random, generate, new
 pub fn new_random() -> Uuid does Random {
   let bytes = Random.bytes(16).enumerate().map(fn(numbered) {
     let (index, byte) = numbered
