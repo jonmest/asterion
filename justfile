@@ -147,8 +147,14 @@ dist-programs machine:
     folder=target/dist-programs/{{machine}}
     rm -rf "$folder"
     rust=$(rustc --print sysroot)/lib/rustlib/src/rust=/rustc/$(rustc -vV | sed -n 's/^commit-hash: //p')
-    export RUSTFLAGS="--remap-path-prefix=$PWD=asterion --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$rust"
+    # These take the place of the flags in `runtime/.cargo/config.toml`, so its one is here too: without
+    # frame pointers, a panic lists no calls.
+    export RUSTFLAGS="-C force-frame-pointers=yes --remap-path-prefix=$PWD=asterion --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$rust"
     just _start-programs "{{machine}}" "$folder"
+    just runtime-kafka "{{machine}}" "$folder"
+    for start in asterion-start-kafka asterion-start-postgres-kafka; do
+        if [ -e "$folder/$start" ]; then mv "$folder/$start" "$folder/$start-{{machine}}"; fi
+    done
     export "CARGO_TARGET_$(echo "$triple" | tr 'a-z-' 'A-Z_')_LINKER=rust-lld"
     export CARGO_PROFILE_RELEASE_STRIP=symbols ASTERION_BUILT_FROM="$(just _built-from)"
     cargo build --release --locked --package asterion-cli --target "$triple"
@@ -160,7 +166,7 @@ dist-archives:
     #!/usr/bin/env bash
     set -euo pipefail
     dist=target/dist programs=target/dist-programs
-    starts="asterion-start-plain asterion-start asterion-start-postgres"
+    starts="asterion-start-plain asterion-start asterion-start-postgres asterion-start-kafka asterion-start-postgres-kafka"
     rm -rf "$dist"
     mkdir -p "$dist"
     export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
