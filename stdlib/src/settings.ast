@@ -156,7 +156,7 @@ pub fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
     }
     let next = arguments.get(position + 1).filter(fn(next) !next.starts_with("--"))
     let source = "command line `${option}`"
-    position = position + 1
+    position += 1
     if !option.starts_with("--") {
       let problem = "argument ${position} is no setting, which begins with `--`"
       sources = with_problem(sources, "command line", problem)
@@ -173,7 +173,7 @@ pub fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
       None if is_flag(setting.shape) => Some("true")
       value => value
     }
-    if is_next { position = position + 1 }
+    if is_next { position += 1 }
     sources = match value {
       Some(text) => given(sources, setting, text, source)
       None => with_problem(sources, source, "the value is missing")

@@ -1,7 +1,7 @@
 //! What can be asked about a kind.
 
 use super::TokenSet;
-use super::generated::{KEYWORDS, KINDS, SyntaxKind};
+use super::generated::{KEYWORDS, KINDS, SyntaxKind, WORDS};
 
 impl SyntaxKind {
     /// The words that describe a token in error messages.
@@ -28,6 +28,21 @@ impl SyntaxKind {
     #[must_use]
     pub const fn is_comment(self) -> bool {
         TokenSet::new(&[Self::LineComment, Self::DocComment, Self::BlockComment]).contains(self)
+    }
+
+    /// Whether a token stands between a place and its new value: `=`, or an operator with it
+    /// (GRM-10).
+    #[must_use]
+    pub const fn is_assignment(self) -> bool {
+        TokenSet::new(&[
+            Self::Eq,
+            Self::PlusEq,
+            Self::MinusEq,
+            Self::StarEq,
+            Self::SlashEq,
+            Self::PercentEq,
+        ])
+        .contains(self)
     }
 
     /// Whether this token is one of the words that cannot be a name.
@@ -57,7 +72,13 @@ impl SyntaxKind {
     }
 }
 
-/// Whether the text is a keyword, which cannot be a name.
+/// Whether the text is a word of the language, which may still be a name at most places (GRM-06).
+#[must_use]
+pub fn is_word(text: &str) -> bool {
+    is_keyword(text) || WORDS.iter().any(|(word, _)| *word == text)
+}
+
+/// Whether the text is a reserved word, which cannot be a name (LEX-11).
 #[must_use]
 pub fn is_keyword(text: &str) -> bool {
     SyntaxKind::keyword(text).is_some()
@@ -82,7 +103,7 @@ mod tests {
         for (word, kind) in KEYWORDS {
             assert_eq!(SyntaxKind::keyword(word), Some(*kind));
         }
-        assert_eq!(KEYWORDS.len(), 38);
+        assert_eq!(KEYWORDS.len(), 21);
         assert_eq!(SyntaxKind::keyword("from"), None);
     }
 }

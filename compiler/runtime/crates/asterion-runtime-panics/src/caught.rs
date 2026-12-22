@@ -24,7 +24,7 @@ use asterion_abi::PANICKED;
 use asterion_runtime_fibers::fiber_stack::FiberStack;
 use asterion_runtime_fibers::{fibers, stack};
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::{entries, memory, objects};
 use asterion_runtime_values::text;
 use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
@@ -179,7 +179,7 @@ pub fn catch(body: u64, handlers: u64, objects: u64) -> Ended {
         });
     });
     let outer = stack::enter_fiber(low);
-    let result = code.resume(());
+    let result = entries::keeping(|| code.resume(()));
     stack::leave_fiber(outer);
     let ended = CATCHES.with_borrow_mut(|catches| {
         let position = catches.iter().rposition(|catch| catch.id == id)?;

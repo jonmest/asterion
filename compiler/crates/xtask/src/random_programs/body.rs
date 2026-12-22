@@ -204,8 +204,8 @@ impl Main<'_> {
             "  let mut {total}: i32 = {start}\n\
              \x20 let mut {step}: i32 = 0\n\
              \x20 while {step} < {limit} {{\n\
-             \x20   {total} = {total} + {step} * {factor} + {add}\n\
-             \x20   {step} = {step} + 1\n\
+             \x20   {total} += {step} * {factor} + {add}\n\
+             \x20   {step} += 1\n\
              \x20   Console.print_line(\"loop{tag} step=${{{step}}} total=${{{total}}}\")\n\
              \x20 }}\n\
              \x20 Console.print_line(\"loop{tag} end=${{{step}}} ${{{total}}}\")\n"

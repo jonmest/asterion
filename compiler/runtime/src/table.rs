@@ -1,16 +1,32 @@
 //! The table of the functions of the runtime library, in the order that the compiled code expects.
 
 use asterion_abi::with_runtime_functions;
+use asterion_runtime_objects::entry;
 use asterion_runtime_objects::pair::Pair;
 
 use crate::exports;
 
+/// The type of what a function of the table gives back.
+macro_rules! result {
+    (Nothing) => {
+        ()
+    };
+    (Word) => {
+        u64
+    };
+    (Pair) => {
+        Pair
+    };
+    (Panic) => {
+        u64
+    };
+}
+
 /// The type of a function of the table.
 macro_rules! signature {
-    (Nothing; $($parameter:ident)*) => { extern "C" fn($($parameter: u64),*) };
-    (Word; $($parameter:ident)*) => { extern "C" fn($($parameter: u64),*) -> u64 };
-    (Pair; $($parameter:ident)*) => { extern "C" fn($($parameter: u64),*) -> Pair };
-    (Panic; $($parameter:ident)*) => { extern "C" fn($($parameter: u64),*) -> u64 };
+    ($returns:ident; $($parameter:ident)*) => {
+        extern "C" fn($($parameter: u64),*) -> result!($returns)
+    };
 }
 
 /// Declares the table, with one field of the right type for each function, so that a function
@@ -23,9 +39,9 @@ macro_rules! table {
             $($name: signature!($returns; $($parameter)*),)*
         }
 
-        /// The table.
+        /// The table: an entry for each function, so that every call from the program is noted.
         pub(crate) static TABLE: Table = Table {
-            $($name: exports::$name,)*
+            $($name: entry!(exports::$name, ($($parameter),*), result!($returns)),)*
         };
     };
 }

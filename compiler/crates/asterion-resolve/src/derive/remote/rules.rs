@@ -67,6 +67,8 @@ enum Problem {
     /// Effects other than `Fail`, which `[EFF-44]` reports.
     OtherEffects,
     Reserved,
+    /// A parameter called `type`.
+    NamedType(SyntaxToken),
     /// Another operation before it gives the same variant.
     SameVariant(String),
     Stream(StreamProblem),
@@ -185,6 +187,10 @@ fn problem(function: &ast::Fn, name: &SyntaxToken, parameters: &[Parameter]) -> 
         if let ast::Type::FnType(_) = ty {
             return Some(Problem::Function(parameter.ty.clone()));
         }
+    }
+    let mut names = parameters.iter().map(|parameter| &parameter.name);
+    if let Some(name) = names.find(|name| name.text() == "type") {
+        return Some(Problem::NamedType(name.clone()));
     }
     let streams = streams::problem(
         parameters,
@@ -436,6 +442,12 @@ impl Lowering<'_> {
                     "`{effect}.{name}` is the function that `deriving (Remote)` writes, so no \
                      operation can have this name; rename the operation"
                 ),
+            ),
+            Problem::NamedType(parameter) => (
+                parameter.clone().into(),
+                "a call names its operation in `type`, so no parameter can have this name; give \
+                 the parameter another one"
+                    .to_owned(),
             ),
             Problem::SameVariant(earlier) => (
                 operation.name.clone().into(),

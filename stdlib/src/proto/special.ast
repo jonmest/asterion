@@ -291,7 +291,7 @@ fn without_fraction(text: String) -> (String, i32) does Fail[ProtoError] {
   let mut count = 0_usize
   for letter in rest.chars() {
     if !letter.is_digit() { break }
-    count = count + 1
+    count += 1
   }
   if count == 0 || count > 9 { failed("expected at most nine digits after the point") }
   let nanos = (try i32.parse(rest.take(count).pad_end(9, '0'))).unwrap_or(0)

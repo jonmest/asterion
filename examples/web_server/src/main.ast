@@ -20,7 +20,7 @@ pub fn counting[T, E](body: fn() -> T does (Counter, E)) -> T does E {
   let mut count = 0
   handle body() {
     Counter.next() => {
-      count = count + 1
+      count += 1
       resume(count)
     }
   }
@@ -43,7 +43,7 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
     while true {
       send(events.json(second))
       Async.sleep(Duration.seconds(1))
-      second = second + 1
+      second += 1
     }
   })
 }

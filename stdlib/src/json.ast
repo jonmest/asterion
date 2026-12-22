@@ -804,7 +804,7 @@ impl[T: Decode] Decode for Array[T] {
             Ok(value) => decoded = [value, ..decoded]
             Err(error) => wrong = wrong.concat(mistakes(error))
           }
-          position = position + 1
+          position += 1
         }
         if !wrong.is_empty() { Fail.raise(together(wrong)) }
         reversed(decoded)
@@ -951,7 +951,7 @@ fn space(text: local Array[Char], at: usize) -> usize {
   let mut at = at
   while at < text.len()
     && (text[at] == ' ' || text[at] == '\n' || text[at] == '\r' || text[at] == '\t') {
-    at = at + 1
+    at += 1
   }
   at
 }
@@ -997,7 +997,7 @@ fn word(
     if !is_at(text, at + position, characters[position]) {
       wrong(at, "this is not a value. Did you mean `${expected}`?")
     }
-    position = position + 1
+    position += 1
   }
   at + characters.len()
 }
@@ -1005,7 +1005,7 @@ fn word(
 fn number(text: local Array[Char], at: usize) -> (Json, usize) does Fail[DecodeError] {
   let mut end = at
   while end < text.len() && is_part_of_number(text[end]) {
-    end = end + 1
+    end += 1
   }
   let digits = if is_at(text, at, '-') { at + 1 } else { at }
   let has_zero_in_front =
@@ -1033,7 +1033,7 @@ fn is_part_of_number(character: Char) -> Bool {
 fn string(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
   let mut end = at
   while end < text.len() && text[end] != '"' && text[end] != '\\' && text[end].code() >= 32 {
-    end = end + 1
+    end += 1
   }
   if is_at(text, end, '"') {
     (String.from_chars(text.slice(at, end)), end + 1)
@@ -1052,7 +1052,7 @@ fn escaped_string(text: local Array[Char], at: usize) -> (String, usize) does Fa
       None => wrong(at, "the text ends inside of a string")
       Some('"') => {
         is_open = false
-        at = at + 1
+        at += 1
       }
       Some('\\') => {
         let (character, end) = escape(text, at + 1)
@@ -1064,7 +1064,7 @@ fn escaped_string(text: local Array[Char], at: usize) -> (String, usize) does Fa
       }
       Some(character) => {
         characters = [character, ..characters]
-        at = at + 1
+        at += 1
       }
     }
   }
@@ -1123,7 +1123,7 @@ fn four_hex_digits(text: local Array[Char], at: usize) -> u32 does Fail[DecodeEr
       }
       None => wrong(at, "`\\u` needs four of the digits `0` to `9` and `a` to `f`")
     }
-    position = position + 1
+    position += 1
   }
   number
 }
@@ -1216,7 +1216,7 @@ fn few_fields() -> usize { 8 }
 fn has_field(fields: local Array[(String, Json)], name: local String) -> Bool {
   let mut position = 0
   while position < fields.len() && fields[position].0 != name {
-    position = position + 1
+    position += 1
   }
   position < fields.len()
 }

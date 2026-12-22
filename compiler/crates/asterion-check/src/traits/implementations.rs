@@ -89,7 +89,7 @@ pub(crate) fn check(
         implementation,
         diagnostics,
     };
-    let mut unifier = Unifier::new();
+    let mut unifier = Unifier::default();
     let Some(target) = check.target(&mut unifier) else {
         return;
     };
@@ -265,7 +265,7 @@ impl<'state> Check<'_, 'state> {
         let Some(other) = self.context.implementation(other) else {
             return false;
         };
-        let mut unifier = Unifier::new();
+        let mut unifier = Unifier::default();
         let own = Instance::new(self.implemented(), self.context, &mut unifier).target;
         let other = Instance::new(other, self.context, &mut unifier).target;
         !unifier.types.has_error(other) && unifier.compare(own, other) != Comparison::Different

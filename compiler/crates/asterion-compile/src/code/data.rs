@@ -137,26 +137,52 @@ impl Lowering<'_, '_> {
         let (variable, path) = self.path(place)?;
         let mut steps = Vec::new();
         let (positions, mut can_change) = self.positions(&path, &mut steps)?;
+        let mut old = Old {
+            variable,
+            positions,
+        };
+        if self.calculates(value) {
+            if !path.is_empty() {
+                old.variable = self.old(variable);
+            }
+            let current = self.read(place, &old)?;
+            self.current.insert(place, current);
+        }
         let mut value = self.expr(value)?;
         can_change |= self.can_change(value);
         // A position or the new value could change the variable, but the copy is made before
         // that.
-        let mut old = variable;
-        if can_change && !path.is_empty() {
-            let ty = self.variables[variable].ty.clone();
-            old = self.variable("old".to_owned(), ty);
-            let current = self.expressions.alloc(Expr::Variable(variable));
-            steps.insert(0, self.keep(old, current));
+        if can_change && !path.is_empty() && old.variable == variable {
+            old.variable = self.old(variable);
         }
-        let old = Old {
-            variable: old,
-            positions,
-        };
+        if old.variable != variable {
+            let current = self.expressions.alloc(Expr::Variable(variable));
+            steps.insert(0, self.keep(old.variable, current));
+        }
         for part in path {
             let changed = self.changed(part, &old, value)?;
             value = self.expressions.alloc(changed);
         }
         Ok(self.after(steps, Expr::Assign { variable, value }))
+    }
+
+    /// A variable for the value that another one has before an assignment.
+    fn old(&mut self, variable: VariableId) -> VariableId {
+        let ty = self.variables[variable].ty.clone();
+        self.variable("old".to_owned(), ty)
+    }
+
+    /// Whether the new value of a place is calculated from its old one, as in `a += b`.
+    // [EXP-54]
+    fn calculates(&self, value: ExprId) -> bool {
+        let expressions = &self.code.body.expressions;
+        let asterion_resolve::Expr::Binary { left, .. } = expressions[value].content else {
+            return false;
+        };
+        matches!(
+            expressions[left].content,
+            asterion_resolve::Expr::Current(_)
+        )
     }
 
     /// Whether code could change a variable. Every call could, because a closure can share a

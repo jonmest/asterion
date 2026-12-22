@@ -48,7 +48,7 @@ fn loaded_all(visit: Visit) -> Visit does Http {
   let mut current = visit
   let mut count: usize = 0
   while let Some(next) = session.pending(current.current, current.shown.drawing).first() {
-    count = count + 1
+    count += 1
     if count > most_loads() { panic("the page wants more than ${most_loads()} loads in a row") }
     current = drawn(current.app, flow.finished(current.current, render.loading(next)))
   }

@@ -6,7 +6,7 @@ use super::expressions::{Shape, Value};
 use super::{control, expressions, patterns, records, statements, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
-use crate::parser::{Completed, Context, NameCase, Parser, Spacing};
+use crate::parser::{Completed, Context, NO_VALUE, NameCase, Parser, Spacing};
 
 type Atom = fn(&mut Parser<'_>) -> Completed;
 
@@ -19,14 +19,12 @@ const ATOMS: &[(SyntaxKind, Atom)] = &[
     (SyntaxKind::Quote, string),
     (SyntaxKind::RawQuote, string),
     (SyntaxKind::SelfKw, name),
-    (SyntaxKind::ResumeKw, name),
     (SyntaxKind::Question, hole),
     (SyntaxKind::LParen, parentheses),
     (SyntaxKind::LBracket, array),
     (SyntaxKind::LBrace, records::block_or_update),
     (SyntaxKind::IfKw, control::if_expr),
     (SyntaxKind::MatchKw, control::match_expr),
-    (SyntaxKind::HandleKw, control::handle_expr),
     (SyntaxKind::ForKw, control::for_expr),
     (SyntaxKind::WhileKw, control::while_expr),
 ];
@@ -43,6 +41,19 @@ pub(super) fn atom(p: &mut Parser<'_>) -> Option<Value> {
             node: name.complete(p, SyntaxKind::NameExpr),
             shape,
         });
+    }
+    if p.at_declaration() {
+        // Unfinished code before a declaration, whose first word could also be a name.
+        p.expected("an expression");
+        return None;
+    }
+    if p.at_handle() {
+        return Some(expressions::other(control::handle_expr(p)));
+    }
+    if p.at_resume() {
+        let resume = p.start();
+        p.bump_as(SyntaxKind::ResumeKw);
+        return Some(expressions::other(resume.complete(p, SyntaxKind::NameExpr)));
     }
     if p.at(SyntaxKind::LowerIdent) {
         return Some(name_or_template(p));
@@ -186,18 +197,21 @@ pub(super) fn element(p: &mut Parser<'_>) {
         return;
     }
     let value = expressions::expr(p);
-    if p.at(SyntaxKind::Eq) {
-        p.error(
-            SpecRule::GRM_10,
-            "an assignment is a statement; use `==` to compare",
-        );
-        if let Some(value) = value {
-            // Read as the comparison that was meant.
-            let comparison = value.node.precede(p);
-            p.bump_as(SyntaxKind::EqEq);
-            expressions::expr(p);
-            comparison.complete(p, SyntaxKind::BinaryExpr);
-        }
+    if !statements::at_assignment(p) {
+        return;
+    }
+    let message = if p.at(SyntaxKind::Eq) {
+        "an assignment is a statement; use `==` to compare"
+    } else {
+        NO_VALUE
+    };
+    p.error(SpecRule::GRM_10, message);
+    if let Some(value) = value {
+        // Read as the comparison that was meant.
+        let comparison = value.node.precede(p);
+        p.bump_as(SyntaxKind::EqEq);
+        expressions::expr(p);
+        comparison.complete(p, SyntaxKind::BinaryExpr);
     }
 }
 

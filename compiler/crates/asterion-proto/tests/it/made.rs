@@ -42,7 +42,7 @@ fn messages_become_records() {
         "note: Option[String],",
         "cups: Array[Cup],",
         "parts: Map[String, Array[u8]],",
-        "type_: CupKind,",
+        "type: CupKind,",
         "inside: Option[CupInside],",
         "/// The fields that the program does not know.",
         "unknown: proto.Unknown,",
@@ -127,6 +127,6 @@ fn the_name_of_a_module_is_one_of_the_language() {
             .clone()
     };
     assert_eq!(make("shop/v1/tea-pot.proto"), "shop/v1/tea_pot");
-    assert_eq!(make("Test/type.proto"), "test_/type_");
+    assert_eq!(make("Match/type.proto"), "match_/type");
     assert_eq!(make("cup_test.proto"), "cup_test_");
 }

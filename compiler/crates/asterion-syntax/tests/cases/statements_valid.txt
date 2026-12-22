@@ -150,3 +150,9 @@ let Ok(a) = if b { c } else { d } else { return }
 let { a, .. } = Point { a: 1 } else { panic("") }; a
 ----
 let Ok(a) = try f() else { return 0 }
+----
+state.count += 1
+----
+match n { 0 => counts[i + 1].size -= 2 * n, _ => total /= 3 }
+----
+let add = fn(n) total %= n

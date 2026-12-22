@@ -604,6 +604,29 @@ fn semantic_tokens_name_every_kind_of_word() {
     assert_eq!(at(17, 11), Some("variable"));
 }
 
+// [PKG-24], [GRM-06]
+#[test]
+fn a_word_is_a_keyword_only_where_it_has_its_meaning() {
+    let text = "type A = { type: i32 }\nfn f(local: local A) -> i32 { local.type }\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        semantic_request(1, "src/main.ast"),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let tokens = semantic_tokens(memory::answer(&answers, 1));
+    let kind = |line: u32, character: u32| {
+        let mut tokens = tokens.iter();
+        let found = tokens.find(|token| (token.0, token.1) == (line, character));
+        found.map(|(_, _, _, kind)| kind.as_str())
+    };
+    assert_eq!(kind(0, 0), Some("keyword"));
+    assert_eq!(kind(0, 11), Some("field"));
+    assert_eq!(kind(1, 5), Some("parameter"));
+    assert_eq!(kind(1, 12), Some("keyword"));
+    assert_eq!(kind(1, 30), Some("parameter"));
+}
+
 // [PKG-24]
 #[test]
 fn semantic_tokens_count_units_of_utf_16_on_a_line_with_other_characters() {

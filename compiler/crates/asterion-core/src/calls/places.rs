@@ -1,12 +1,13 @@
-//! Where the calls of a body are in the code of the program, for the calls that a panic lists
-//! (MODE-42). They are beside the body and not in it, so the code itself has no places (ARC-03).
+//! Where the code of a body is in the code of the program, for the calls that a panic lists
+//! (MODE-42) and for what a task does now (PRG-55, PRG-56). The places are beside the body and not
+//! in it, so the code itself has no places (ARC-03).
 
 use asterion_span::{UnorderedMap, UnorderedSet};
 
 use crate::in_place;
 use crate::tree::{Body, Expr, ExprId, Handler};
 
-/// The places of the calls in a body, and of everything else in it that can panic.
+/// The places of the expressions in a body.
 ///
 /// A body of the standard library has none, because its lines say nothing to the person who wrote
 /// the program.
@@ -16,8 +17,9 @@ pub struct Places {
     name: String,
     /// The path of the file in its package.
     file: String,
-    /// The line of each call, and which function in the body it is in.
-    calls: UnorderedMap<ExprId, (u32, Within)>,
+    /// The line of each expression, which function in the body it is in, and whether a panic lists
+    /// it.
+    lines: UnorderedMap<ExprId, (u32, Within, Listed)>,
 }
 
 /// Which function in a body some code belongs to.
@@ -31,10 +33,19 @@ enum Within {
     Clause,
 }
 
-/// The place of a call, as a panic lists it.
+/// Whether a panic can list the place of some code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Listed {
+    /// It calls something, or can panic itself.
+    Yes,
+    /// It does neither, so only a task that runs can be there.
+    No,
+}
+
+/// The place of some code, as a panic lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Place {
-    /// The function that the call is in, as the program names it.
+    /// The function that the code is in, as the program names it.
     pub function: String,
     /// The path of the file in its package.
     pub file: String,
@@ -43,7 +54,7 @@ pub struct Place {
 }
 
 impl Places {
-    /// The places of the calls in `body`, which belongs to the function or test `name` in `file`.
+    /// The places of the code in `body`, which belongs to the function or test `name` in `file`.
     /// `line_of` gives the line of an expression, if the code has it. A call that only Core has is
     /// at the line of the expression around it.
     #[must_use]
@@ -53,7 +64,7 @@ impl Places {
         file: String,
         line_of: impl Fn(ExprId) -> Option<u32>,
     ) -> Self {
-        let mut calls = UnorderedMap::default();
+        let mut lines = UnorderedMap::default();
         let mut found = UnorderedSet::default();
         let mut left = vec![(body.value, None, Within::Itself)];
         while let Some((id, around, within)) = left.pop() {
@@ -63,29 +74,42 @@ impl Places {
             }
             let line = line_of(id).or(around);
             let expression = &body.expressions[id];
-            if let Some(line) = line.filter(|_| can_panic(expression)) {
-                calls.insert(id, (line, within));
+            if let Some(line) = line {
+                let listed = if can_panic(expression) {
+                    Listed::Yes
+                } else {
+                    Listed::No
+                };
+                lines.insert(id, (line, within, listed));
             }
             let inside = inside(expression).into_iter();
             left.extend(inside.map(|(id, own)| (id, line, own.unwrap_or(within))));
         }
-        Self { name, file, calls }
+        Self { name, file, lines }
     }
 
     /// The place of an expression, if it can panic and is code of the program.
     #[must_use]
     pub fn get(&self, id: ExprId) -> Option<Place> {
-        let (line, within) = *self.calls.get(&id)?;
+        let (place, listed) = self.of_code(id)?;
+        (listed == Listed::Yes).then_some(place)
+    }
+
+    /// The place of any expression that is code of the program, and whether a panic can list it.
+    #[must_use]
+    pub fn of_code(&self, id: ExprId) -> Option<(Place, Listed)> {
+        let (line, within, listed) = *self.lines.get(&id)?;
         let function = match within {
             Within::Itself => self.name.clone(),
             Within::Closure => format!("a function in {}", self.name),
             Within::Clause => format!("a handler in {}", self.name),
         };
-        Some(Place {
+        let place = Place {
             function,
             file: self.file.clone(),
             line,
-        })
+        };
+        Some((place, listed))
     }
 }
 

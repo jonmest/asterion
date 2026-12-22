@@ -9,7 +9,7 @@ use asterion_abi::{
 };
 use asterion_mir::{Program, Static};
 
-use super::calls;
+use super::lines;
 use super::machine::{Compiled, FUNCTION_ALIGNMENT, Reference};
 use super::references::{self, Resolved};
 use crate::image_statics::{self, Word};
@@ -30,8 +30,6 @@ pub(super) struct Layout {
     statics: Vec<u64>,
     statics_start: u64,
     tests: u64,
-    /// The table of the calls, and where it is.
-    calls: (Vec<u8>, u64),
     /// The table of the lines, and where it is.
     lines: (Vec<u8>, u64),
     end: u64,
@@ -59,10 +57,8 @@ impl Layout {
             at += static_size(object)?;
         }
         let tests = at;
-        let calls = tests + 24 * count(program.tests.len())?;
-        let table_of_calls = calls::table(program, compiled, &functions)?;
-        let lines = (calls + count(table_of_calls.len())?).next_multiple_of(8);
-        let table_of_lines = calls::lines(program, compiled, &functions)?;
+        let lines = tests + 24 * count(program.tests.len())?;
+        let table_of_lines = lines::table(program, compiled, &functions, page + code_size)?;
         let end = lines + count(table_of_lines.len())?;
         Ok(Layout {
             page,
@@ -74,7 +70,6 @@ impl Layout {
             statics,
             statics_start,
             tests,
-            calls: (table_of_calls, calls),
             lines: (table_of_lines, lines),
             end,
         })
@@ -111,9 +106,8 @@ impl Layout {
             image.address(entry + 8, self.place(Symbol::Static(test.name))?)?;
             image.address(entry + 16, self.place(Symbol::Function(test.function))?)?;
         }
-        for (table, start) in [&self.calls, &self.lines] {
-            image.put(*start, table)?;
-        }
+        let (table, start) = &self.lines;
+        image.put(*start, table)?;
         self.finish(program, image)
     }
 
@@ -164,10 +158,9 @@ impl Layout {
             test_count: count(program.tests.len())?,
             statics: self.statics_start,
             statics_size: self.tests - self.statics_start,
-            calls: self.calls.1,
-            calls_size: count(self.calls.0.len())?,
             lines: self.lines.1,
             lines_size: count(self.lines.0.len())?,
+            is_profiled: u64::from(program.is_profiled()),
         };
         image.put(0, &header.bytes())?;
         let size = image

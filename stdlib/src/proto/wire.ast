@@ -47,7 +47,7 @@ fn varint_bytes(number: u64) -> Array[u8] {
   let mut left = number
   while left >= 128 {
     out = out.push(low(left % 128 + 128))
-    left = left / 128
+    left /= 128
   }
   out.push(low(left))
 }
@@ -58,7 +58,7 @@ fn fixed_bytes(number: u64, count: i32) -> Array[u8] {
   let mut left = number
   for _ in 0..count {
     out = out.push(low(left))
-    left = left / 256
+    left /= 256
   }
   out
 }
@@ -121,10 +121,10 @@ fn varint(bytes: local Array[u8], from: usize) -> (u64, usize) does Fail[ProtoEr
   let mut at = from
   while at < bytes.len() {
     let byte = bytes[at]
-    at = at + 1
+    at += 1
     value = value.bit_or((byte % 128).to_u64().shift_left(shift))
     if byte < 128 { return (value, at) }
-    shift = shift + 7
+    shift += 7
     if shift > 63 { broken("a number has more than ten bytes") }
   }
   broken("they end in the middle of a number")
@@ -169,7 +169,7 @@ fn fields_from(
         Varint(value)
       }
       1 => {
-        at = at + 8
+        at += 8
         Fixed64(fixed(bytes, at - 8, 8))
       }
       2 => {
@@ -188,7 +188,7 @@ fn fields_from(
       }
       4 if number == group => return (fields, at)
       5 => {
-        at = at + 4
+        at += 4
         Fixed32(fixed(bytes, at - 4, 4).try_to_u32().unwrap_or(0))
       }
       code => broken("the field ${number} has the unknown form ${code}")
@@ -212,11 +212,11 @@ pub fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoE
     match code {
       1 => {
         values = values.push(Fixed64(fixed(bytes, at, 8)))
-        at = at + 8
+        at += 8
       }
       5 => {
         values = values.push(Fixed32(fixed(bytes, at, 4).try_to_u32().unwrap_or(0)))
-        at = at + 4
+        at += 4
       }
       _ => {
         let (value, after) = varint(bytes, at)

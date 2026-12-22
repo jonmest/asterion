@@ -17,6 +17,7 @@ use crate::problem::{self, Made, Problem};
 use crate::symbols::Symbol;
 
 use super::layout::Layout;
+use super::locations::{self, Part};
 use super::placement::{alignment_lead, no_operations};
 
 /// A reference from code to a place in the image.
@@ -37,8 +38,6 @@ pub(super) struct Compiled {
     /// the loop to a place where the processor runs it fast (see `placement`).
     pub(super) bytes: Vec<u8>,
     pub(super) references: Vec<Reference>,
-    /// The calls that have a place in the code of the program.
-    pub(super) calls: Vec<SiteCall>,
     /// The code that has a place, in its order.
     pub(super) lines: Vec<SiteLine>,
 }
@@ -47,18 +46,12 @@ pub(super) struct Compiled {
 pub(super) struct SiteLine {
     /// Where it starts, from the start of the function.
     pub(super) start: u32,
-    /// Where it ends.
-    pub(super) end: u32,
-    /// Its place.
+    /// Its place, or that of the code before it.
     pub(super) site: SiteId,
-}
-
-/// A call of a function that has a place in the code of the program.
-pub(super) struct SiteCall {
-    /// Where the instruction after it is, from the start of the function.
-    pub(super) after: u32,
-    /// Its place.
-    pub(super) site: SiteId,
+    /// Which of the two.
+    pub(super) part: Part,
+    /// Whether it calls something, so that a panic can come from it.
+    pub(super) has_calls: bool,
 }
 
 /// Every function starts at a multiple of this many bytes in the image, so that the place of
@@ -93,6 +86,7 @@ fn translated(
         UserFuncName::user(0, index),
         signature(function.parameters.len(), RESULTS),
     );
+    locations::prepare(&mut func);
     let builder = FunctionBuilder::new(&mut func, builder_context);
     Translator::new(program, function, builder).translate()?;
     Ok(func)
@@ -235,35 +229,36 @@ fn machine_code(context: &Context, machine: Machine) -> Made<Compiled> {
             addend: relocation.addend,
         });
     }
-    let calls = site_calls(code, lead);
-    let places = code.buffer.get_srclocs_sorted().iter();
-    let lines = places.filter(|place| !place.loc.is_default());
-    let lines = lines.map(|place| SiteLine {
-        start: place.start + lead,
-        end: place.end + lead,
-        site: SiteId(place.loc.bits()),
-    });
     Ok(Compiled {
         bytes,
         references,
-        calls,
-        lines: lines.collect(),
+        lines: site_lines(code, lead),
     })
 }
 
-/// The calls in the code of a function that starts after `lead` bytes, with their places. The
-/// place of a call is that of the code just before the address that it comes back to.
-fn site_calls(code: &CompiledCode, lead: u32) -> Vec<SiteCall> {
-    let places = code.buffer.get_srclocs_sorted();
-    let calls = code.buffer.call_sites().filter_map(|call| {
-        let next = places.partition_point(|place| place.start < call.ret_addr);
-        let place = places.get(next.checked_sub(1)?)?;
-        let site = place.loc;
-        let is_there = call.ret_addr <= place.end && !site.is_default();
-        is_there.then(|| SiteCall {
-            after: call.ret_addr + lead,
-            site: SiteId(site.bits()),
-        })
-    });
-    calls.collect()
+/// The code with places in a function that starts after `lead` bytes, in its order, which is also
+/// that in which Cranelift lists the calls.
+fn site_lines(code: &CompiledCode, lead: u32) -> Vec<SiteLine> {
+    let mut calls = code
+        .buffer
+        .call_sites()
+        .map(|call| call.ret_addr)
+        .peekable();
+    let mut lines = Vec::new();
+    for place in code.buffer.get_srclocs_sorted() {
+        let mut has_calls = false;
+        // The place of a call is that of the code just before the address that it comes back to.
+        while let Some(after) = calls.next_if(|after| *after <= place.end) {
+            has_calls |= after > place.start;
+        }
+        if let Some((site, part)) = locations::read(place.loc) {
+            lines.push(SiteLine {
+                start: place.start + lead,
+                site,
+                part,
+                has_calls,
+            });
+        }
+    }
+    lines
 }

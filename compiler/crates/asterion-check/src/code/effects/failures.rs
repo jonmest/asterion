@@ -133,7 +133,7 @@ impl Checker<'_, '_> {
             return self.poison(error);
         };
         let ty = self.expr(value, None);
-        self.check_closures_for(ty);
+        self.find_out(ty, node);
         let message = match self.unifier.get(ty) {
             Ty::Named(item, parts) if *item == result => {
                 let &[ok, error] = &parts[..] else {

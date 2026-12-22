@@ -205,9 +205,9 @@ pub fn pow(value: i8, exponent: u32) -> i8 {
   let mut base = value
   let mut remaining = exponent
   while remaining > 0 {
-    if remaining % 2 == 1 { result = result * base }
-    remaining = remaining / 2
-    if remaining > 0 { base = base * base }
+    if remaining % 2 == 1 { result *= base }
+    remaining /= 2
+    if remaining > 0 { base *= base }
   }
   result
 }
@@ -224,7 +224,7 @@ pub fn checked_pow(value: i8, exponent: u32) -> Option[i8] {
         None => return None
       }
     }
-    remaining = remaining / 2
+    remaining /= 2
     if remaining > 0 {
       match checked_mul(base, base) {
         Some(square) => base = square

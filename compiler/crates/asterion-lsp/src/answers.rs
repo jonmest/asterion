@@ -121,7 +121,8 @@ pub(crate) fn kind(kind: OutlineKind) -> u32 {
     }
 }
 
-/// What `textDocument/codeAction` answers: quick fixes for the hints that the range touches.
+/// What `textDocument/codeAction` answers: quick fixes for the errors, warnings, and
+/// hints that the range touches.
 pub(crate) fn code_actions(
     analyzed: &Analyzed<'_>,
     library: &Library,
@@ -129,16 +130,18 @@ pub(crate) fn code_actions(
     uri: &str,
     encoding: Encoding,
 ) -> Value {
-    if diagnostics::has_error(analyzed.compilation, analyzed.file) {
-        return json!([]);
-    }
     let source = analyzed.compilation.files[analyzed.file].text();
     let place = hints::Place {
         uri,
         range,
         encoding,
     };
-    let actions = hints::actions(analyzed.compilation, library, analyzed.file, source, &place);
+    let mut actions = hints::reported_actions(analyzed.compilation, analyzed.file, &place);
+    // While there are errors, the hints about panics are not shown.
+    if !diagnostics::has_error(analyzed.compilation, analyzed.file) {
+        let hints = hints::actions(analyzed.compilation, library, analyzed.file, source, &place);
+        actions.extend(hints);
+    }
     json!(actions)
 }
 

@@ -32,7 +32,6 @@ pub(crate) fn run() -> ! {
             failure::end(70)
         }
     };
-    image.install_calls();
     image.install_lines();
     if image.header.main != 0 {
         stopping::install();

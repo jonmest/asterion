@@ -24,6 +24,8 @@ struct Token {
 pub(crate) struct Schema {
     /// Sorted by text.
     keywords: Vec<Token>,
+    /// Words that are keywords only at certain places, sorted by text.
+    words: Vec<Token>,
     punctuation: Vec<Token>,
     /// Tokens with a description instead of a text.
     others: Vec<Token>,
@@ -41,14 +43,6 @@ impl Schema {
 
     fn parse(text: &str) -> Result<Self> {
         let table: toml::Table = text.parse()?;
-        let mut keywords: Vec<_> = strings(&table, "keywords")?
-            .into_iter()
-            .map(|text| Token {
-                kind: keyword_kind(&text),
-                text,
-            })
-            .collect();
-        keywords.sort_by(|left, right| left.text.cmp(&right.text));
         let mut nodes = Vec::new();
         for name in section(&table, "nodes")?.keys() {
             nodes.push((name.clone(), pairs(section(&table, "nodes")?, name)?));
@@ -58,7 +52,8 @@ impl Schema {
             .keys()
             .map(|name| Ok((name.clone(), strings(groups, name)?)));
         Ok(Self {
-            keywords,
+            keywords: words(&table, "keywords")?,
+            words: words(&table, "words")?,
             punctuation: tokens(&table, "punctuation")?,
             others: tokens(&table, "tokens")?,
             nodes,
@@ -73,7 +68,8 @@ impl Schema {
         for token in &self.others {
             kinds.push((&token.kind, token.text.clone()));
         }
-        for token in self.punctuation.iter().chain(&self.keywords) {
+        let words = self.keywords.iter().chain(&self.words);
+        for token in self.punctuation.iter().chain(words) {
             kinds.push((&token.kind, format!("`{}`", token.text)));
         }
         let token_count = kinds.len();
@@ -98,12 +94,11 @@ impl Schema {
         for (kind, description) in &kinds {
             writeln!(out, "    (SyntaxKind::{kind}, {description:?}),")?;
         }
-        out.push_str("];\n\n/// Keywords, sorted by text.\n");
-        out.push_str("pub(crate) const KEYWORDS: &[(&str, SyntaxKind)] = &[\n");
-        for Token { kind, text } in &self.keywords {
-            writeln!(out, "    ({text:?}, SyntaxKind::{kind}),")?;
-        }
-        out.push_str("];\n\n/// Punctuation, with longer tokens before their beginnings.\n");
+        out.push_str("];\n");
+        write_words(&mut out, "KEYWORDS", "Reserved words", &self.keywords)?;
+        let what = "Words that are keywords only at certain places";
+        write_words(&mut out, "WORDS", what, &self.words)?;
+        out.push_str("\n/// Punctuation, with longer tokens before their beginnings.\n");
         out.push_str("pub(crate) const PUNCTUATION: &[(&str, SyntaxKind)] = &[\n");
         let mut punctuation = self.punctuation.clone();
         punctuation.sort_by_key(|token| Reverse(token.text.len()));
@@ -197,13 +192,24 @@ impl Schema {
 
     /// Checks that a part which is not a node is a token.
     fn token<'a>(&self, kind: &'a str) -> Result<&'a str> {
-        let lists = [&self.keywords, &self.punctuation, &self.others];
+        let lists = [&self.keywords, &self.words, &self.punctuation, &self.others];
         let mut known = lists.into_iter().flatten();
         if known.any(|token| token.kind == kind) {
             return Ok(kind);
         }
         Err(format!("{SCHEMA}: {kind} does not exist").into())
     }
+}
+
+/// Writes the table `name` of words and their kinds.
+fn write_words(out: &mut String, name: &str, what: &str, words: &[Token]) -> Result<()> {
+    writeln!(out, "\n/// {what}, sorted by text.")?;
+    writeln!(out, "pub(crate) const {name}: &[(&str, SyntaxKind)] = &[")?;
+    for Token { kind, text } in words {
+        writeln!(out, "    ({text:?}, SyntaxKind::{kind}),")?;
+    }
+    out.push_str("];\n");
+    Ok(())
 }
 
 fn write_ast_node(out: &mut String, name: &str, cast: &str, syntax: &str) -> Result<()> {
@@ -280,6 +286,19 @@ fn pairs(table: &toml::Table, name: &str) -> Result<Vec<(String, String)>> {
         Ok((key.clone(), value.to_owned()))
     };
     section(table, name)?.iter().map(pair).collect()
+}
+
+/// The words of a list with their kinds, sorted by text.
+fn words(table: &toml::Table, name: &str) -> Result<Vec<Token>> {
+    let mut words: Vec<_> = strings(table, name)?
+        .into_iter()
+        .map(|text| Token {
+            kind: keyword_kind(&text),
+            text,
+        })
+        .collect();
+    words.sort_by(|left, right| left.text.cmp(&right.text));
+    Ok(words)
 }
 
 fn strings(table: &toml::Table, name: &str) -> Result<Vec<String>> {

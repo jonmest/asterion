@@ -215,7 +215,7 @@ fn checked_about(about: About) -> About does Fail[ObjectError] {
     if name == "sha256" || name == "written" {
       Fail.raise(Invalid("the metadata `${name}` is what this module keeps itself"))
     }
-    size = size + name.byte_len() + value.byte_len()
+    size += name.byte_len() + value.byte_len()
   }
   if size > 2000 { Fail.raise(Invalid("the metadata has more than 2000 bytes")) }
   about
@@ -271,7 +271,7 @@ pub fn put_parts[T, E](
   }
   let result = body(fn(bytes) {
     waiting = [bytes, ..waiting]
-    size = size + bytes.len()
+    size += bytes.len()
     if size >= least * (1 + parts.len() / 1000) { send() }
   })
   match upload {
@@ -343,7 +343,7 @@ fn read_parts[E](
   let mut bytes = first.bytes
   while !bytes.is_empty() {
     if info.sha256.is_some() { digest = digest.add(bytes) }
-    at = at + bytes.len().to_u64()
+    at += bytes.len().to_u64()
     out(bytes)
     bytes =
       if at < info.size { Objects.read(key, at, 4194304, Some(info.version)).bytes } else { [] }

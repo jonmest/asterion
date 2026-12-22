@@ -6,7 +6,7 @@ mod syntax_kind;
 mod token_set;
 
 pub use generated::SyntaxKind;
-pub use syntax_kind::is_keyword;
+pub use syntax_kind::{is_keyword, is_word};
 
-pub(crate) use generated::PUNCTUATION;
+pub(crate) use generated::{PUNCTUATION, WORDS};
 pub(crate) use token_set::TokenSet;

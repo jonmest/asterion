@@ -54,6 +54,21 @@ fn a_foreign_function_keeps_its_visibility() {
     assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
 }
 
+// [EXP-54], [ARC-24]
+#[test]
+fn an_assignment_with_an_operator_looks_like_one_without() {
+    let code = "fn f() -> Unit {\n a.b+=1\n  c [ i ]  *=\n  2+3\n}\n";
+    let tidy = "fn f() -> Unit {\n  a.b += 1\n  c[i] *= 2 + 3\n}\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+    let long = format!(
+        "fn f() -> Unit {{\n  total += {}(first, second)\n}}\n",
+        "n".repeat(90)
+    );
+    let plain = asterion_fmt::format(&long.replace("+=", "=")).unwrap();
+    let written = asterion_fmt::format(&long).unwrap();
+    assert_eq!(written, plain.replacen("total =", "total +=", 1));
+}
+
 // [EXP-53], [ARC-24]
 #[test]
 fn a_let_with_else_is_on_one_line_if_it_fits() {

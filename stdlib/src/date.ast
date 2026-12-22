@@ -102,7 +102,7 @@ pub fn plus_months(date: local Date, count: i32) -> Date {
   let month = (months - year * 12 + 1).try_to_i32().unwrap_or(1)
   let year = year.try_to_i32().expect("the date is out of range")
   let mut day = from.day()
-  while day > 28 && clock.start_of(year, month, day).is_none() { day = day - 1 }
+  while day > 28 && clock.start_of(year, month, day).is_none() { day -= 1 }
   match clock.start_of(year, month, day) {
     Some(start) => in_utc(start).date
     None => panic("the date is out of range")

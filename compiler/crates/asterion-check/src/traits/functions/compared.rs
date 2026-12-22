@@ -81,7 +81,7 @@ impl Pair<'_, '_> {
         if own.generics().len() != wanted.generics().len() {
             return self.add(report);
         }
-        let mut unifier = Unifier::new();
+        let mut unifier = Unifier::default();
         let both = self.both(&mut unifier, around, target);
         let (expected, found) = whole(&mut unifier, &both);
         let compared = headline::compare(&self.writer(&unifier), expected, found);

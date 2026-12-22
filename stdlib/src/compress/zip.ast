@@ -83,7 +83,7 @@ fn numbers(value: u64, count: usize) -> Array[u8] {
   let mut bytes: Array[u8] = []
   for _ in 0..count {
     bytes = bytes.push((rest % 256).try_to_u8().unwrap_or(0))
-    rest = rest / 256
+    rest /= 256
   }
   bytes
 }
@@ -109,7 +109,7 @@ pub fn open_file(
       while left > 0 {
         let part = Files.read(file, left)
         if part.is_empty() { break }
-        left = left - part.len()
+        left -= part.len()
         parts = [part, ..parts]
       }
       parts.reverse().to_array().flatten()
@@ -197,7 +197,7 @@ fn place(list: local Array[u8], at: usize, name: String, extra: local Array[u8])
             1 => { packed = large }
             _ => { start = large }
           }
-          field = field + 8
+          field += 8
         }
       }
     }
@@ -206,7 +206,7 @@ fn place(list: local Array[u8], at: usize, name: String, extra: local Array[u8])
       changed =
         Some(Time.from_unix_millis(number(extra, field + 1, 4).try_to_i64().unwrap_or(0) * 1000))
     }
-    from = from + 4 + length(extra, from + 2)
+    from += 4 + length(extra, from + 2)
   }
   let mode = number(list, at + 40, 2)
   Place {
@@ -289,7 +289,7 @@ pub fn read_parts[E](
   let mut size: u64 = 0
   let mut crc: u32 = 0
   let take = fn(part: Array[u8]) {
-    size = size + part.len().to_u64()
+    size += part.len().to_u64()
     if size > place.entry.size { damaged("it has more bytes than the list says") }
     crc = compress.crc32(part, before: crc)
     out(part)
@@ -329,8 +329,8 @@ fn packed_parts[E](
   while left > 0 {
     let count = smaller(left, 65536)
     out((archive.read_at)(start, count.try_to_usize().unwrap_or(0)))
-    start = start + count
-    left = left - count
+    start += count
+    left -= count
   }
 }
 
@@ -368,7 +368,7 @@ pub fn extract[E](
         whole,
         name,
         fn(part) {
-          left = left - part.len()
+          left -= part.len()
           Files.write(file, part)
         },
         most: left,
@@ -406,7 +406,7 @@ pub fn pack_parts[T, E](
   let mut names: Set[String] = Set.new()
   let mut list: List[Array[u8]] = []
   let give = fn(part: Array[u8]) {
-    at = at + part.len().to_u64()
+    at += part.len().to_u64()
     out(part)
   }
   let result = body(fn(name, content) {
@@ -427,7 +427,7 @@ pub fn pack_parts[T, E](
     {
       with write = compress.pack_parts(Deflate, give)
       content(fn(part) {
-        size = size + part.len().to_u64()
+        size += part.len().to_u64()
         crc = compress.crc32(part, before: crc)
         write(part)
       })

@@ -72,3 +72,28 @@ trait Counter { fn grow(self) -> Unit }
 impl Counter for i32 { fn grow(self) -> Unit { self = 1 } }
 => main:2 error[EXP-07] `self`: `self` cannot be changed [line 2: `mut` cannot be written here; copy it first, as in `let mut new = self`]
 => main:2 error[GRM-10] `=`: only variables and their fields and elements can be assigned
+
+fn one() -> Unit { let count = 1; count += 2 }
+fn two() -> Unit { let mut count = 1; count += "a"; count -= true }
+fn three() -> String { let mut text = "a"; text += "b"; text }
+fn four() -> Bool { let mut open = true; open += false; open }
+type State = { name: String, open: Bool }
+fn five(mut state: State) -> State { state.name += "b"; state.open -= true; state.count += 1; state }
+fn six() -> i32 { let mut unused = 1; unused += 1; 1 }
+fn seven(mut counts: Array[i64]) -> Array[i64] { counts[0] += 1; counts["a"] += 1; counts[1] += 1.5; counts }
+fn eight() -> i32 { let mut small: u8 = 1; small += 300; 1 }
+=> main:1 warning[ARC-21] `count`: `count` gets values, but they are never used
+=> main:1 error[EXP-07] `count`: `count` cannot be changed [line 1: write `mut count` to allow it]
+=> main:2 warning[ARC-21] `count`: `count` gets values, but they are never used
+=> main:2 error[TYP-23] `"a"`: this should be `i32`, but is `String` [line 2: this is `i32`]
+=> main:2 error[TYP-23] `true`: this should be `i32`, but is `Bool` [line 2: this is `i32`]
+=> main:3 error[TYP-23] `text += "b"`: it is not possible to calculate with values of type `String` (hint: to add to a text, write `text = "${text}..."`)
+=> main:4 error[TYP-23] `open += false`: it is not possible to calculate with values of type `Bool`
+=> main:6 error[TYP-23] `state.name += "b"`: it is not possible to calculate with values of type `String` (hint: to add to a text, write `state.name = "${state.name}..."`)
+=> main:6 error[TYP-23] `state.open -= true`: it is not possible to calculate with values of type `Bool`
+=> main:6 error[TYP-06] `state.count`: `State` has no field called `count` (`State` has `name` and `open`)
+=> main:7 warning[ARC-21] `unused`: `unused` gets values, but they are never used
+=> main:8 error[EXP-42] `"a"`: the position should be `usize`, but is `String`
+=> main:8 error[TYP-17] `1.5`: this should be `i64`, but is `f64` (numbers are never converted on their own) [line 8: this is `i64`]
+=> main:9 warning[ARC-21] `small`: `small` gets values, but they are never used
+=> main:9 error[LEX-13] `300`: this number does not fit `u8` (`u8` goes from 0 to 255)

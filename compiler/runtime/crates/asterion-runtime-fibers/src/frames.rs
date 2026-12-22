@@ -19,6 +19,7 @@ use std::ops::Range;
 use std::ptr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use asterion_runtime_objects::entries::Noted;
 use asterion_runtime_objects::memory;
 
 use crate::readable;
@@ -78,14 +79,6 @@ impl Frame {
         own.outer().unwrap_or(own)
     }
 
-    /// The code that a signal interrupted, from the third argument of the handler.
-    #[must_use]
-    pub fn interrupted(context: *const libc::c_void) -> Option<Frame> {
-        // SAFETY: with `SA_SIGINFO` the system passes a valid `ucontext_t` as the third argument.
-        let context = unsafe { context.cast::<libc::ucontext_t>().as_ref() }?;
-        interrupted_frame(context)
-    }
-
     /// The call around this one: the one of the function that made it.
     #[must_use]
     pub fn outer(self) -> Option<Frame> {
@@ -94,7 +87,7 @@ impl Frame {
     }
 
     /// `outer` for a walk that may start anywhere: it touches only memory that is there.
-    fn outer_if_there(self) -> Option<Frame> {
+    pub(crate) fn outer_if_there(self) -> Option<Frame> {
         let after = readable::word(self.base.wrapping_add(8));
         (after != 0).then(|| Frame::of(readable::word(self.base), after))
     }
@@ -102,6 +95,14 @@ impl Frame {
     /// The call with these two words.
     pub(crate) fn of(base: u64, after: u64) -> Frame {
         Frame { base, after }
+    }
+
+    /// The call as an entry notes it.
+    pub(crate) fn noted(self) -> Noted {
+        Noted {
+            base: self.base,
+            after: self.after,
+        }
     }
 
     /// The two words of the call.
@@ -125,8 +126,8 @@ impl Frame {
 /// The most calls that `walk` goes through.
 const MOST_STEPS: usize = 4096;
 
-/// The calls from `start` on, the innermost first. Unlike the walk of a panic, this one may start
-/// from what a signal interrupted, and end too early or go wrong without harm.
+/// The calls from `start` on, the innermost first. Unlike the walk of a panic, this one touches only
+/// memory that is there, so it is for a signal handler too.
 pub(crate) fn walk(start: Frame) -> impl Iterator<Item = Frame> {
     iter::successors(Some(start), |frame| frame.outer_if_there()).take(MOST_STEPS)
 }
@@ -161,29 +162,6 @@ pub fn stop_walking() {
 /// Whether a panic of this thread goes through its calls now.
 pub fn is_walking() -> bool {
     WALKING.load(Ordering::Relaxed) == this_thread()
-}
-
-/// The frame of the code that a signal interrupted.
-#[cfg(target_arch = "x86_64")]
-fn interrupted_frame(context: &libc::ucontext_t) -> Option<Frame> {
-    let register = |register: libc::c_int| {
-        let register = usize::try_from(register).ok()?;
-        let value = context.uc_mcontext.gregs.get(register)?;
-        Some(value.cast_unsigned())
-    };
-    Some(Frame {
-        base: register(libc::REG_RBP)?,
-        after: register(libc::REG_RIP)?,
-    })
-}
-
-/// The frame of the code that a signal interrupted.
-#[cfg(target_arch = "aarch64")]
-fn interrupted_frame(context: &libc::ucontext_t) -> Option<Frame> {
-    Some(Frame {
-        base: *context.uc_mcontext.regs.get(29)?,
-        after: context.uc_mcontext.pc,
-    })
 }
 
 #[cfg(test)]

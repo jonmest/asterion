@@ -14,10 +14,7 @@ use crate::profile::{Builder, Kind, Step};
 pub fn memory() -> u64 {
     let mut builder = Builder::new(Kind::Memory);
     for sample in samples::all() {
-        let calls = sample
-            .calls
-            .iter()
-            .map(|after| Step::Code(after.saturating_sub(1)));
+        let calls = sample.calls.iter().map(|after| Step::Code(*after));
         let made = name(&sample).map(Step::Named);
         builder.add(made.into_iter().chain(calls), weight(sample.bytes));
     }
@@ -29,7 +26,7 @@ pub fn memory() -> u64 {
 /// starts with `new`.
 fn name(sample: &Sample) -> Option<&'static str> {
     let made = sample.calls.first();
-    let places = made.map_or_else(Vec::new, |after| code::places(after.saturating_sub(1)));
+    let places = made.map_or_else(Vec::new, |after| code::places(*after));
     let is_named = places
         .first()
         .is_some_and(|place| place.function.starts_with("new "));

@@ -140,7 +140,7 @@ pub fn settled[E](
     let Some(next) = left.first() else { return current }
     match answer(next.load.request) {
       Some(response) => {
-        answered = answered + 1
+        answered += 1
         let got = (next.load.read)(Ok(response))
         current =
           session.applied(current, Loaded { place: next.load.place, asked: next.asked, got })

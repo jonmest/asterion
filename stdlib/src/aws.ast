@@ -187,7 +187,7 @@ pub fn with_keys[T, E](
               Ok(loaded) => { held = Some(loaded) }
               Err(error) => {
                 held = None
-                failures = failures + 1
+                failures += 1
                 failure = error
               }
             }

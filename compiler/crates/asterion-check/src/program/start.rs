@@ -111,7 +111,7 @@ struct Start<'program, 'context> {
 impl Start<'_, '_> {
     /// Checks the result and the effects.
     fn check_types(&self, diagnostics: &mut Diagnostics) -> Failures {
-        let mut unifier = Unifier::new();
+        let mut unifier = Unifier::default();
         let types = &mut unifier.types;
         let source = Source::new(self.signature, &[]);
         let result = Written::silent(*self.context, self.main, types, |written| {

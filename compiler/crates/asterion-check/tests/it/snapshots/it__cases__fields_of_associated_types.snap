@@ -8,7 +8,7 @@ fn make() -> Unit { let _: Firsts[Array[i32]] = Firsts { first: Some("one") } }
 
 type Firsts[I: Iter] = { first: Option[I.Item] }
 fn make() -> Unit { let _ = Firsts { first: Some(1) } }
-=> main:2 error[TYP-41] `Firsts { first: Some(1) }`: the code does not say what the type `I` of `Firsts` is here (write the whole type down, as in `let x: Option[i32] = ...`)
+=> main:2 error[TYP-41] `Firsts { first: Some(1) }`: the code does not say what the type `I` of `Firsts` is here (give it a name with its type first, as in `let value: Firsts[_] = ...` with the right type in place of `_`)
 
 type Firsts[I: Iter] = { first: Option[I.Item] }
 fn make() -> Unit {

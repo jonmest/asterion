@@ -1,0 +1,121 @@
+type State = { count: i32, parts: Array[Part], name: String } deriving (Eq)
+type Part = { size: i64, left: f64 } deriving (Eq)
+type Money = { cents: i64 } deriving (Eq)
+
+impl Add for Money {
+  fn add(self, other: Money) -> Money {
+    Money { cents: self.cents + other.cents }
+  }
+}
+
+effect Log {
+  fn write(step: i32) -> usize
+}
+
+effect Counter {
+  fn add(count: i32) -> Unit
+}
+
+test "each operator calculates with the old value" {
+  let mut count = 7
+  count += 3
+  assert(count == 10)
+  count -= 1
+  assert(count == 9)
+  count *= 5
+  assert(count == 45)
+  count /= 2
+  assert(count == 22)
+  count %= 5
+  assert(count == 2)
+}
+
+test "the whole value on the right is calculated first" {
+  let mut count = 10
+  count -= 2 + 3
+  assert(count == 5)
+  count *= if count == 5 { 2 } else { 3 }
+  assert(count == 10)
+}
+
+test "places inside of arrays, records, and tuples" {
+  let mut state =
+    State { count: 1, parts: [Part { size: 1, left: 1.0 }, Part { size: 2, left: 8.0 }], name: "a" }
+  let before = state
+  state.count += 1
+  state.parts[1].size *= 10
+  state.parts[1].left /= 2.0
+  assert(state.count == 2 && state.parts[1] == Part { size: 20, left: 4.0 })
+  assert(before.count == 1 && before.parts[1] == Part { size: 2, left: 8.0 })
+  let mut pair = (1, [2.5])
+  pair.0 += 1
+  pair.1[0] += 1.5
+  assert(pair == (2, [4.0]))
+}
+
+test "a type of the program calculates with its own function" {
+  let mut sum = Money { cents: 100 }
+  sum += Money { cents: 50 }
+  assert(sum == Money { cents: 150 })
+}
+
+test "a position is worked out once, before the value" {
+  let mut rows = [[1, 2], [3, 4]]
+  let mut steps: List[i32] = []
+  handle {
+    rows[Log.write(1)][Log.write(2)] += if Log.write(3) == 1 { 7 } else { 8 }
+  } {
+    Log.write(step) => {
+      steps = [step, ..steps]
+      resume(1)
+    }
+  }
+  assert(rows == [[1, 2], [3, 11]] && steps == [3, 2, 1])
+}
+
+test "a position that changes while the value is calculated" {
+  let mut at: usize = 0
+  let mut counts = [10, 20]
+  let next = fn() -> i32 {
+    at += 1
+    5
+  }
+  counts[at] += next()
+  assert(counts == [15, 20] && at == 1)
+}
+
+test "the old value is read before the new one is calculated" {
+  let mut count = 1
+  let reset = fn() -> i32 {
+    count = 100
+    1
+  }
+  count += reset()
+  assert(count == 2)
+}
+
+fn sum(items: Array[i32], mut start: i32) -> i32 {
+  for item in items { start += item }
+  start
+}
+
+test "in loops, closures, arms, and handlers" {
+  assert(sum([1, 2, 3], 10) == 16)
+  let mut total = 0
+  let add = fn(count: i32) total += count
+  add(5)
+  match total {
+    5 => total *= 2
+    _ => total = 0
+  }
+  handle {
+    Counter.add(1)
+    Counter.add(2)
+  } {
+    Counter.add(count) => {
+      total += count
+      resume(())
+    }
+  }
+  assert(total == 13)
+}

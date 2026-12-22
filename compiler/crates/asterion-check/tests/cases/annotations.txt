@@ -1,0 +1,29 @@
+type User = { name: String, age: i32 }
+type Page = { name: String, size: i32 }
+trait Read { fn read(text: String) -> Self }
+fn get[T: Read](text: String) -> T { T.read(text) }
+fn some[T: Read](text: String) -> Option[T] { Some(T.read(text)) }
+fn one() -> i32 { let user = get(""); user.age }
+fn two() -> i32 { let mut user = some(""); match user { Some(user) => user.size, None => 0 } }
+fn three() -> String { let thing = get(""); let other = thing; other.name }
+fn four() -> i32 { get("").age }
+fn five() -> i32 { match some("") { Some(user) => user.age, None => 0 } }
+fn six() -> i32 { let all = some(""); all.unwrap_or([])[0] }
+fn seven() -> i32 { let f = fn(user) user.age; let g = fn(it) it.name; 1 }
+fn eight() -> i32 { let user = get(""); user.age + user.age + user.size }
+fn nine() -> i32 { let pair = (1, None); let mut items = []; items.len().try_to_i32().unwrap_or(0) }
+fn ten() -> i32 { let all = get(""); let mut sum = 0; for user in all { sum += user.age }; sum }
+fn eleven() -> i32 { let all = get(""); all[0].age }
+----
+type User = { name: String }
+fn wrong(users: Array[User]) -> String {
+  let mut last = None
+  for user in users {
+    if let Some(other) = last { return other.age }
+    last = Some(user)
+  }
+  let mut both = None
+  if both.is_none() { both = Some(1) }
+  both = Some("a")
+  ""
+}

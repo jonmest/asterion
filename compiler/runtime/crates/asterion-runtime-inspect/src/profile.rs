@@ -28,7 +28,7 @@ pub(crate) enum Kind {
 /// A step of the list of calls of a sample.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Step<'name> {
-    /// The code of the program at this address.
+    /// The code of the program just before this address, as a call that comes back to it.
     Code(u64),
     /// What has a name and no address.
     Named(&'name str),
@@ -157,9 +157,9 @@ impl<'name> Builder<'name> {
         let mut location = Message::default();
         location.number(1, number);
         let places = match step {
-            Step::Code(address) => {
-                location.number(3, address);
-                code::places(address)
+            Step::Code(after) => {
+                location.number(3, after.saturating_sub(1));
+                code::places(after)
             }
             Step::Named(_) => Vec::new(),
         };

@@ -172,6 +172,14 @@ impl Derivable {
         }
     }
 
+    /// Whether what is written for a variant has its name in `type` (TYP-26).
+    fn is_tagged(self) -> bool {
+        matches!(
+            self,
+            Self::Encode | Self::Decode | Self::ToAttribute | Self::FromAttribute
+        )
+    }
+
     /// Whether an `opaque` type names a function that checks what is read (MOD-21).
     pub(crate) fn is_checked(self) -> bool {
         matches!(self, Self::Decode | Self::FromAttribute | Self::FromColumn)
@@ -340,6 +348,13 @@ impl Lowering<'_> {
             "values that are made up could break what an `opaque` type promises, so write \
              `impl Arbitrary for ...`"
                 .to_owned()
+        } else if let Some(variant) = form::variant_with_type(&declaration.syntax)
+            && written.is_tagged()
+        {
+            format!(
+                "the name of the variant is written as `type`, so `{variant}` cannot have a field \
+                 `type`; give the field another name"
+            )
         } else {
             self.checking_function(declaration, derivation, node)?;
             return Ok(of);

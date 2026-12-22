@@ -220,6 +220,7 @@ impl BodyLowering<'_> {
                 let function = function.unwrap_or_else(|| token.clone());
                 Start::new(2, self.function_of(slice::from_ref(token), &function))
             }
+            None if token.text() == "resume" => Start::new(1, self.resume(first.node)),
             Some(
                 Definition::Primitive(_)
                 | Definition::Array

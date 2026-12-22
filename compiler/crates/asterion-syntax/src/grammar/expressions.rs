@@ -85,9 +85,6 @@ const LEVELS: &[(TokenSet, Chain)] = &[
     ),
 ];
 
-/// Operators that end with `=`, or have one more in other languages.
-const EQUALITY: TokenSet = TokenSet::new(&[SyntaxKind::EqEq, SyntaxKind::BangEq]);
-
 /// Reads an expression, or reports that there is none.
 pub(super) fn expr(p: &mut Parser<'_>) -> Option<Value> {
     p.nested(|p| {
@@ -237,20 +234,17 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
     let Some(((operators, chain), tighter)) = levels.split_first() else {
         return unary(p);
     };
+    let start = p.position();
     let mut left = binary(p, tighter)?;
     let mut count = 0_usize;
     while (p.at_any(*operators) || p.at_operator_word(*operators)) && !p.at_new_statement() {
         if p.at_step() {
             let error = left.node.precede(p);
-            p.skip_step();
+            p.skip_step(start);
             return Some(other(error.complete(p, SyntaxKind::Error)));
         }
-        if p.nth(1) == SyntaxKind::Eq && !p.at_any(EQUALITY) {
-            let symbol = p.current_text();
-            p.error(
-                SpecRule::GRM_21,
-                format!("there is no `{symbol}=`; write `value = value {symbol} ...`"),
-            );
+        if let Some(message) = p.wrong_assignment() {
+            p.error(SpecRule::GRM_21, message);
             let error = left.node.precede(p);
             p.bump();
             p.bump();

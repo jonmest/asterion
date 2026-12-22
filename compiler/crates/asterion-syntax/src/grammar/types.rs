@@ -6,35 +6,12 @@ use crate::SyntaxKind;
 use crate::kind::TokenSet;
 use crate::parser::{Marker, NameCase, Parser};
 
-const MODES: TokenSet = TokenSet::new(&[
-    SyntaxKind::LocalKw,
-    SyntaxKind::KeptKw,
-    SyntaxKind::UniqueKw,
-    SyntaxKind::OnceKw,
-]);
 const TYPE_NAME_END: TokenSet = TokenSet::new(&[SyntaxKind::UpperIdent, SyntaxKind::SelfTypeKw]);
 
 /// Types with lowercase names (GRM-09).
 const PRIMITIVES: &[&str] = &[
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64",
 ];
-
-pub(super) fn at_mode(p: &Parser<'_>) -> bool {
-    p.at_any(MODES)
-}
-
-/// Whether a mode word is followed by a type, so that it is a mode and not a name.
-fn at_mode_type(p: &Parser<'_>) -> bool {
-    at_mode(p)
-        && (matches!(
-            p.nth(1),
-            SyntaxKind::LowerIdent
-                | SyntaxKind::UpperIdent
-                | SyntaxKind::SelfTypeKw
-                | SyntaxKind::LParen
-                | SyntaxKind::FnKw
-        ) || p.nth(1).is_keyword_token())
-}
 
 /// Reads `: Type`.
 pub(super) fn annotation(p: &mut Parser<'_>) {
@@ -53,9 +30,9 @@ pub(super) fn annotation(p: &mut Parser<'_>) {
 pub(super) fn ty(p: &mut Parser<'_>) {
     p.nested(|p| {
         let ty = p.start();
-        if !p.at_recovered_keyword() && at_mode_type(p) {
-            while at_mode_type(p) {
-                p.bump();
+        if p.mode().is_some() {
+            while let Some(mode) = p.mode() {
+                p.bump_as(mode);
             }
             self::ty(p);
             ty.complete(p, SyntaxKind::ModeType);
@@ -129,6 +106,13 @@ pub(super) fn type_name(p: &mut Parser<'_>) {
         if p.at(SyntaxKind::Dot) && p.nth(1) == SyntaxKind::UpperIdent {
             p.bump();
             p.bump();
+        }
+    } else if p.at(SyntaxKind::Underscore) {
+        let message = "a type is written out, and `_` cannot stand for one";
+        p.error(SpecRule::GRM_21, message);
+        p.skip_token();
+        if !has_module {
+            return;
         }
     } else {
         p.expected("a type");

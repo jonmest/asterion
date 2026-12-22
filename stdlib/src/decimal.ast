@@ -51,15 +51,15 @@ pub fn parse(text: local String) -> Decimal does Fail[ParseError] {
         Some(found) => {
           digits = [found, ..digits]
           if after_point {
-            places = places + 1
+            places += 1
           } else {
-            whole = whole + 1
+            whole += 1
           }
         }
         None => Fail.raise(ParseError.NotANumber)
       }
     }
-    position = position + 1
+    position += 1
   }
   if whole == 0 || after_point && places == 0 {
     Fail.raise(ParseError.NotANumber)
@@ -103,7 +103,7 @@ pub fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> O
     let mut count = 0
     while compare_digits(left, small) != Ordering.Less {
       left = subtract_digits(left, small)
-      count = count + 1
+      count += 1
     }
     quotient = [count, ..quotient]
   }
@@ -177,7 +177,7 @@ fn text(value: local Decimal, places: usize) -> String {
   // There is at least one digit before the `.`.
   while count < places + 1 {
     digits = [0, ..digits]
-    count = count + 1
+    count += 1
   }
   let mut result = if value.negative { "-" } else { "" }
   let mut left = count
@@ -186,7 +186,7 @@ fn text(value: local Decimal, places: usize) -> String {
       result = "${result}."
     }
     result = "${result}${digit}"
-    left = left - 1
+    left -= 1
   }
   result
 }
@@ -197,7 +197,7 @@ fn normal(negative: Bool, digits: List[i32], places: usize) -> Decimal {
   let mut places = places
   while places > 0 && first(digits) == 0 && !is_empty(digits) {
     digits = rest(digits)
-    places = places - 1
+    places -= 1
   }
   let digits = reverse(without_zeros(reverse(digits)))
   if is_empty(digits) {
@@ -248,7 +248,7 @@ fn rest(digits: local List[i32]) -> List[i32] {
 fn length(digits: List[i32]) -> usize {
   let mut count = 0
   for _ in digits {
-    count = count + 1
+    count += 1
   }
   count
 }
@@ -276,7 +276,7 @@ fn with_zeros(digits: List[i32], count: usize) -> List[i32] {
   let mut left = if is_empty(digits) { 0 } else { count }
   while left > 0 {
     digits = [0, ..digits]
-    left = left - 1
+    left -= 1
   }
   digits
 }
@@ -317,7 +317,7 @@ fn multiply_digits(one: local List[i32], other: List[i32]) -> List[i32] {
   let mut shift = 0
   for digit in other {
     result = add_digits(result, with_zeros(times(one, digit), shift))
-    shift = shift + 1
+    shift += 1
   }
   result
 }

@@ -628,3 +628,148 @@ fn the_quick_fix_of_a_warned_operation_is_offered_anywhere_on_the_warning() {
         );
     }
 }
+
+/// The text after the change of an action.
+fn applied(source: &str, action: &Value) -> String {
+    let changes = action["edit"]["changes"].as_object().unwrap();
+    let edits = changes.values().next().unwrap().as_array().unwrap();
+    let offset = |position: &Value| {
+        let number = |name: &str| usize::try_from(position[name].as_u64().unwrap()).unwrap();
+        let before = source.split_inclusive('\n').take(number("line"));
+        before.map(str::len).sum::<usize>() + number("character")
+    };
+    let mut edits: Vec<_> = edits
+        .iter()
+        .map(|edit| {
+            let range = &edit["range"];
+            let text = edit["newText"].as_str().unwrap();
+            (offset(&range["start"]), offset(&range["end"]), text)
+        })
+        .collect();
+    edits.sort_by_key(|(start, _, _)| *start);
+    let mut result = source.to_owned();
+    for (start, end, text) in edits.into_iter().rev() {
+        result.replace_range(start..end, text);
+    }
+    result
+}
+
+/// The titles of the actions at `part`, and the text after the first one.
+fn fixed(source: &str, part: &str) -> (Vec<String>, String) {
+    let actions = actions_at(source, part, part);
+    let titles = actions
+        .iter()
+        .map(|action| action["title"].as_str().unwrap().to_owned());
+    let first = actions
+        .first()
+        .unwrap_or_else(|| panic!("no action at {part}"));
+    (titles.collect(), applied(source, first))
+}
+
+// [PKG-24], [MOD-31]
+#[test]
+fn an_import_that_is_missing_can_be_added() {
+    let code = "fn f(a: Route) -> Unit {}\n\nfn main() -> Unit {}\n";
+    let (titles, changed) = fixed(code, "Route");
+    assert_eq!(
+        titles,
+        ["`Route` is in `std/http`: write `import std/http with Route` at the top of the file"]
+    );
+    assert_eq!(changed, format!("import std/http with Route\n\n{code}"));
+    let code = "/// About this module.\n\n/// About f.\nfn f(a: Route) -> Unit {}\n";
+    let (_, changed) = fixed(code, "Route");
+    assert!(
+        changed.starts_with("/// About this module.\n\nimport std/http with Route\n\n/// About f.")
+    );
+    let code =
+        "import std/clock\nimport std/json with Json\n\nfn f(a: Route, b: Json) -> Unit {}\n";
+    let (_, changed) = fixed(code, "Route");
+    let start = "import std/clock\nimport std/http with Route\nimport std/json with Json\n\n";
+    assert!(changed.starts_with(start), "{changed}");
+    let code = "import std/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
+    let (titles, changed) = fixed(code, "Route");
+    let line = "import std/http as web with Request, Route";
+    assert!(titles[0].contains(line), "{titles:?}");
+    assert!(changed.starts_with(&format!("{line}\n\n")), "{changed}");
+    let code = "fn f() -> Unit { let _ = json.parse(\"1\") }\n";
+    assert!(fixed(code, "json").1.starts_with("import std/json\n\nfn"));
+}
+
+// [PKG-24], [MOD-31]
+#[test]
+fn an_import_that_is_wrong_can_be_changed() {
+    let end = "\nfn main() -> Unit {}\n";
+    for (before, part, after) in [
+        (
+            "import std/web with Route\n",
+            "import std",
+            "import std/http with Route\n",
+        ),
+        (
+            "import std/jsn as j\n",
+            "import std",
+            "import std/json as j\n",
+        ),
+        (
+            "import std/clock with Route, Time\n",
+            "Route",
+            "import std/clock with Time\nimport std/http with Route\n",
+        ),
+        (
+            "import std/clock with Route\n",
+            "Route",
+            "import std/http with Route\n",
+        ),
+        (
+            "import std/compress with Gzip\n",
+            "Gzip",
+            "import std/compress with Format\n",
+        ),
+        (
+            "import std/clock with sleep\n",
+            "sleep",
+            "import std/async with Async\n",
+        ),
+        ("import std/console with Some\n", "Some", ""),
+        (
+            "import std/clock with Json\nimport std/json with parse\n",
+            "Json",
+            "import std/json with parse, Json\n",
+        ),
+    ] {
+        let (_, changed) = fixed(&format!("{before}{end}"), part);
+        assert_eq!(changed, format!("{after}{end}"), "{before}");
+    }
+}
+
+// [PKG-24], [GRM-01]
+#[test]
+fn a_statement_after_a_block_can_go_on_its_own_line() {
+    let code = "fn main() -> Unit {\n  for x in [1] { let _ = x } exit(1)\n}\n";
+    let (titles, changed) = fixed(code, "exit");
+    assert_eq!(titles, ["put `exit` on a line of its own"]);
+    let after = "fn main() -> Unit {\n  for x in [1] { let _ = x }\n  exit(1)\n}\n";
+    assert_eq!(changed, after);
+    let arms = "fn f(n: i32) -> i32 {\n  match n { 1 => { 2 } _ => 3 }\n}\n";
+    assert!(fixed(arms, "_ => 3").1.contains("{ 2 }\n  _ => 3 }"));
+}
+
+// [PKG-24], [TYP-41]
+#[test]
+fn a_type_that_has_to_be_written_can_be_added() {
+    let code = "import std/json with Decode, DecodeError\n\n\
+                type User = { name: String } deriving (Decode)\n\n\
+                fn f(text: String) -> String {\n  \
+                  let found = try json.decode_text(text)\n  \
+                  match found { Ok(it) => it.name, Err(_) => \"\" }\n}\n";
+    let (titles, changed) = fixed(code, "it.name");
+    let line = "let found: Result[User, DecodeError] = ";
+    assert_eq!(
+        titles,
+        [format!("write its type after the name: `{line}...`")]
+    );
+    assert_eq!(changed, code.replace("let found = ", line));
+    let code = "type User = { name: String }\nfn f() -> Unit { let _ = fn(it) it.name }\n";
+    let (_, changed) = fixed(code, "it) it.name");
+    assert_eq!(changed, code.replace("fn(it)", "fn(it: User)"));
+}

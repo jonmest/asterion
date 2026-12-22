@@ -73,7 +73,7 @@ pub type PreconditionFailure = {
 } deriving (Eq, Debug)
 
 pub type PreconditionFailureViolation = {
-  type_: String,
+  type: String,
   subject: String,
   description: String,
   /// The fields that the program does not know.
@@ -360,7 +360,7 @@ impl proto.Message for PreconditionFailureViolation {
   fn file() -> proto.File { error_details_file }
   fn empty() -> PreconditionFailureViolation {
     PreconditionFailureViolation {
-      type_: "",
+      type: "",
       subject: "",
       description: "",
       unknown: proto.no_unknown(),
@@ -369,7 +369,7 @@ impl proto.Message for PreconditionFailureViolation {
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
-        proto.one(1, proto.string, self.type_),
+        proto.one(1, proto.string, self.type),
         proto.one(2, proto.string, self.subject),
         proto.one(3, proto.string, self.description),
       ],
@@ -378,7 +378,7 @@ impl proto.Message for PreconditionFailureViolation {
   }
   fn from_fields(read: proto.Fields) -> PreconditionFailureViolation does Fail[proto.ProtoError] {
     PreconditionFailureViolation {
-      type_: read.read_one(1, proto.string),
+      type: read.read_one(1, proto.string),
       subject: read.read_one(2, proto.string),
       description: read.read_one(3, proto.string),
       unknown: read.read_unknown([1, 2, 3]),

@@ -32,7 +32,7 @@ pub fn all[T: Decode](key: String) -> Map[String, T] does Redis, Fail[RedisError
   let mut index: usize = 0
   while index + 1 < parts.len() {
     fields = fields.insert(String.from_bytes(parts[index]).unwrap_or(""), read(parts[index + 1]))
-    index = index + 2
+    index += 2
   }
   fields
 }

@@ -71,7 +71,7 @@ fn make[T: Arbitrary](choose: fn(usize, u64) -> u64) -> Option[(T, Array[u64])] 
       None
     } else {
       let number = choose(count, most)
-      count = count + 1
+      count += 1
       choices = [number, ..choices]
       resume(number)
     }
@@ -427,7 +427,7 @@ impl Arbitrary for Decimal {
     let places = chosen(18)
     let ten = Decimal.from(10)
     let mut unit = Decimal.from(1)
-    for _ in 0..places { unit = unit * ten }
+    for _ in 0..places { unit *= ten }
     Decimal.from(digits).divided(unit, places).unwrap_or(Decimal.zero())
   }
 }

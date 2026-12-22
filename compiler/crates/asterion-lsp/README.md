@@ -3,7 +3,7 @@
 `asterion-lsp` is the Asterion language server. It speaks the Language Server Protocol to an
 editor and answers with diagnostics, hover types, definitions, references, highlights in a file,
 outlines, completion, signature help, rename, inlay hints, folding ranges, workspace symbols,
-semantic tokens, formatted text, and quick fixes for operations that can stop the program.
+semantic tokens, formatted text, and quick fixes for errors and for operations that can stop the program.
 
 The crate never reads the disk itself. A `Host` trait gives it packages and source files, so the
 same server runs against the real filesystem in `asterion-cli lsp` and against an in-memory
@@ -76,7 +76,7 @@ The server announces these capabilities in its answer to `initialize`:
 | `textDocument/signatureHelp` | The signature of the call around a place, with the parameter at it marked |
 | `textDocument/documentSymbol` | The declarations of a file as a tree |
 | `textDocument/formatting` | The formatted text of a file, or none if it does not parse |
-| `textDocument/codeAction` | Quick fixes for the hints that a range touches |
+| `textDocument/codeAction` | Quick fixes for the errors, warnings, and hints that a range touches |
 | `textDocument/inlayHint` | The type of a `let` and the effects of a function that were inferred but not written |
 | `textDocument/foldingRange` | The lines of blocks, matches, type and effect declarations, comments, and import groups that can be folded |
 | `workspace/symbol` | The public names of every file of the project that contain a part of a name |
@@ -114,6 +114,9 @@ Diagnostics are sent as `textDocument/publishDiagnostics` notifications.
 - **Keep the loop single-threaded and non-blocking.** Analyze only when the editor is idle or a
   request needs the answer. Do not wait on a background thread the protocol cannot interrupt.
 - **Only `decode.rs` reads arbitrary JSON.** Keep the rest of the server typed.
+- **Fixes of errors come from the message.** `hints/reported.rs` offers each hint of a report that
+  has edits, and `hints/imports.rs` puts an import where it belongs. What to change is decided
+  where the message is made, never here.
 - **Quick fixes use the hint data.** A quick fix reads the ranges that `hints/` kept when it
   found the hint, not the text again.
 

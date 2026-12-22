@@ -1,8 +1,8 @@
 //! Calls of trait functions, such as `shape.area()`, `Shape.area(shape)`, `T.unit()`, and
 //! `Square.unit()`.
 
-use asterion_diag::Report;
-use asterion_resolve::{ExprId, Member, ParamId, Signature};
+use asterion_diag::{Edit, ErrorReported, Hint, Report};
+use asterion_resolve::{Definition, ExprId, Member, ParamId, Signature};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -112,6 +112,25 @@ impl Checker<'_, '_> {
         usable.copied().collect()
     }
 
+    /// The error of an import that would have brought a trait with the function `name`, so that the
+    /// missing function is not a mistake of its own.
+    // [MOD-31]
+    pub(crate) fn trait_of_failed_import(&self, name: Symbol) -> Option<ErrorReported> {
+        let own = self.context.names.own;
+        let program = self.context.program();
+        let failed = |name: Symbol| match own.find(name) {
+            Some(Definition::Error(error)) => Some(error),
+            _ => None,
+        };
+        let mut traits = self.context.implementations.with_function(name).iter();
+        traits.find_map(|of| {
+            failed(of.name).or_else(|| {
+                let path = program.modules.path_of(of.file)?;
+                failed(program.symbols.intern(path.rsplit('/').next()?))
+            })
+        })
+    }
+
     /// A visible trait with this function that this file cannot name, and can import.
     ///
     /// Prefers one that the type can implement.
@@ -191,12 +210,17 @@ impl Checker<'_, '_> {
         let module = modules.path_of(of.file).unwrap_or_default();
         let label = format!("`{trait_name}` has this function");
         let report = report.label(self.context.name_of(of), label);
-        let import = format!("import {module} with {trait_name}");
-        let note = format!(
-            "the trait `{trait_name}` of `{module}` has this function, and this module does not \
-             import it: write `{import}`"
-        );
-        report.note(note)
+        report.hint(Hint {
+            message: format!(
+                "the trait `{trait_name}` of `{module}` has this function, and this module does \
+                 not import it: write `import {module} with {trait_name}`"
+            ),
+            edits: vec![Edit::Import {
+                file: self.item.file,
+                path: module,
+                name: Some(trait_name),
+            }],
+        })
     }
 
     /// Says that a trait is not the one that has its name here.

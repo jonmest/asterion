@@ -22,7 +22,7 @@ pub fn counting_requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
   let mut count = 0
   handle body() {
     Requests.next() => {
-      count = count + 1
+      count += 1
       resume(count)
     }
     Requests.last() => resume(count)
@@ -53,7 +53,7 @@ pub fn publishing[T, E](
 ) -> T does Store, Requests, Async, E {
   let mut version: u64 = 0
   let publish = fn(change: Change) {
-    version = version + 1
+    version += 1
     changes.publish(Versioned { version, value: change })
   }
   let put = fn(note: Note) publish(Put { note: forms.view(note), stats: current_stats() })

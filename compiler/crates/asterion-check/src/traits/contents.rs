@@ -75,7 +75,7 @@ pub enum Source {
 pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
     let found = context.implementation(item)?;
     let declared = context.declared_trait(found.implementation.of.ok()?)?;
-    let mut unifier = Unifier::new();
+    let mut unifier = Unifier::default();
     let target = functions::target(found, context, &mut unifier.types);
     if unifier.types.has_error(target) {
         return None;

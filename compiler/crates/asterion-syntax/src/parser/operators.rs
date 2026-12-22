@@ -70,6 +70,29 @@ impl Parser<'_> {
         }
     }
 
+    /// What is wrong with the operator here, if a `=` follows it that is not a part of it (EXP-54).
+    pub(crate) fn wrong_assignment(&self) -> Option<String> {
+        const LOGIC: TokenSet = TokenSet::new(&[SyntaxKind::AmpAmp, SyntaxKind::PipePipe]);
+        const ARITHMETIC: TokenSet = TokenSet::new(&[
+            SyntaxKind::Plus,
+            SyntaxKind::Minus,
+            SyntaxKind::Star,
+            SyntaxKind::Slash,
+            SyntaxKind::Percent,
+        ]);
+        let symbol = self.current_text();
+        if self.nth(1) != SyntaxKind::Eq {
+            None
+        } else if self.at_any(LOGIC) {
+            let advice = format!("write `value = value {symbol} ...`");
+            Some(format!("there is no `{symbol}=`; {advice}"))
+        } else if self.at_any(ARITHMETIC) {
+            Some(format!("write `{symbol}=` without a space in it"))
+        } else {
+            None
+        }
+    }
+
     /// Whether `++` or `--` is here, at the end of a statement.
     pub(crate) fn at_step(&self) -> bool {
         let kind = self.current();
@@ -80,10 +103,14 @@ impl Parser<'_> {
                 .is_none_or(|after| STEP_END.contains(after))
     }
 
-    /// Reports the operator that [`Parser::at_step`] found, and reads it.
-    pub(crate) fn skip_step(&mut self) {
+    /// Reports the operator that [`Parser::at_step`] found, and reads it. What it changes starts
+    /// at `start`.
+    pub(crate) fn skip_step(&mut self, start: usize) {
         let sign = self.current_text();
-        let message = format!("there is no `{sign}{sign}`; write `value = value {sign} 1`");
+        let place = self.input.range(start);
+        let place = place.cover(self.input.range(self.position.saturating_sub(1)));
+        let place = self.input.slice(place);
+        let message = format!("there is no `{sign}{sign}`; write `{place} {sign}= 1`");
         self.error(SpecRule::GRM_21, message);
         self.bump();
         self.bump();
@@ -248,7 +275,7 @@ impl Parser<'_> {
             return;
         };
         let next = self.next_on_line(1);
-        if next.is_some_and(SyntaxKind::is_keyword_token) {
+        if next.is_some_and(|next| next.is_keyword_token() || self.is_word(1)) {
             self.error(SpecRule::GRM_21, advice);
             self.skip_token();
         }

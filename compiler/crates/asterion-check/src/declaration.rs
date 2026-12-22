@@ -74,7 +74,7 @@ fn check_written(
     context: &Context<'_>,
     diagnostics: &mut Diagnostics,
 ) {
-    let mut unifier = Unifier::new();
+    let mut unifier = Unifier::default();
     let arguments = own_parameters(item, signature, context, &mut unifier.types);
     let all = generics::all_generics(signature);
     let source = generics::source(signature, &all, &arguments);

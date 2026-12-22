@@ -62,7 +62,8 @@ fn join_with(
         if kind == SyntaxKind::Whitespace {
             continue;
         }
-        let is_value = matches!(previous, Some(SyntaxKind::Eq | SyntaxKind::FatArrow));
+        let is_value = previous
+            .is_some_and(|previous| previous == SyntaxKind::FatArrow || previous.is_assignment());
         if !(is_value && child.as_node().is_some())
             && previous.is_some_and(|previous| has_space(parent, previous, kind))
         {

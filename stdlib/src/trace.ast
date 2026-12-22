@@ -180,7 +180,7 @@ pub fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does
   let result = handle body() {
     Trace.current() => resume(None)
     Trace.begin(parent) => {
-      last = last + 1
+      last += 1
       let trace = match parent {
         Some(parent) => parent.trace
         None => "${last}".pad_start(32, '0')
@@ -270,9 +270,9 @@ fn waiting_spans[T, E](body: fn() -> T does (Waiting, E)) -> T does E {
     Waiting.add(ended) => {
       if count < most_waiting() {
         waiting = [ended, ..waiting]
-        count = count + 1
+        count += 1
       } else {
-        left_out = left_out + 1
+        left_out += 1
       }
       resume(())
     }

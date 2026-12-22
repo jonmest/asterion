@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
 use asterion_runtime_fibers::fibers;
 use asterion_runtime_fibers::frames::{self, Frame};
+use asterion_runtime_fibers::interrupted::Interrupted;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::text;
@@ -98,7 +99,8 @@ pub fn panic_from_signal(message: &'static [u8], context: *const c_void) -> ! {
         caught::leave_from_signal(message);
         console::flush();
     }
-    let from = Frame::interrupted(context).map_or(From::Nowhere, From::FullStack);
+    let call = Interrupted::from_signal(context).and_then(|interrupted| interrupted.call);
+    let from = call.map_or(From::Nowhere, From::FullStack);
     write_panic(message, from);
     if fibers::runs_task() {
         // These use only what a signal handler may use, and the thread goes on elsewhere.
