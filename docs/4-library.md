@@ -9615,7 +9615,7 @@ fn api_service[C: Decode + Call, T, E](
 ```
 
 ## `std/resilience`
-Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a rate limit. They use `Async`, and `Clock` when they need the time.
+Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a rate limit. They use `Async`, `Clock` when they need the time, and `Random` when they need chance.
 
 ```ml
 /// How `retry` tries again.
@@ -9628,12 +9628,11 @@ pub type Retry = {
   largest: Duration,
   /// What the wait is multiplied by after each failed try.
   grow: f64,
-  /// How much of each wait is left to chance, from 0 to 1.
+  /// How much of each wait is left to chance, from 0 to 1, so that many programs that wait for the
+  /// same service do not come back at the same moment.
   chance: f64,
   /// The longest time from the first try to the start of the last one.
   limit: Duration,
-  /// The number that makes the waits differ between two programs.
-  seed: i64,
 }
 
 /// What `retry` does after a failure that the program names.
@@ -9738,16 +9737,22 @@ pub type Rate = { limit: usize, span: Duration }
 fn retry_policy() -> Retry
 
 /// Runs `body`, and tries it again when it fails with a failure that `decide` names. `decide`
-/// gives `Again` or `After` to try again, and `Stop` to give up. A wait grows from `first` by
-/// `grow`, stops at `largest`, and has `chance` of it taken at random from the try number and
-/// `seed`; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
+/// gives `Again` or `After` to try again, and `Stop` to give up; `for_http` is one for requests. A
+/// wait grows from `first` by `grow`, stops at `largest`, and is shorter by up to `chance` of it, at
+/// random; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
 /// tries are used or `limit` time has passed. `report`, if given, sees each wait and the end.
 fn retry[T, X, E](
   settings: Retry,
-  decide: fn(X) -> Decision,
+  decide: fn(X) -> Decision does (Clock, E),
   report: Option[fn(RetryEvent) -> Unit does E] = None,
-  body: fn() -> T does (Async, Clock, Fail[X], E),
-) -> T does (Async, Clock, Fail[X], E)
+  body: fn() -> T does (Async, Clock, Random, Fail[X], E),
+) -> T does (Async, Clock, Random, Fail[X], E)
+
+/// Whether a failed request of `std/http` is tried again, for `decide` of `retry`: after no answer,
+/// and after one with the status 429, 502, 503, or 504 that `decode` refused, as late as its
+/// `retry-after` says. The server can have done what a request without an answer asked for, so a
+/// request that must not be done twice needs something by which the server knows it again.
+fn for_http(error: HttpError) -> Decision does Clock
 
 /// The `retry-after` header of a response, as a wait. It reads whole seconds or an HTTP date. It
 /// gives `None` if the header is not there or cannot be read.

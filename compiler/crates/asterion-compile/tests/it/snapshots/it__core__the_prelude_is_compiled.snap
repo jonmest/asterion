@@ -30720,7 +30720,7 @@ fn get_or_compute[V, E](#0 key: String, #1 compute: fn() -> V does (Async, E)) d
   }
   panic("unreachable")
 }
-fn retry_policy() Retry { most: 5usize, first: millis(100i64), largest: seconds(5i64), grow: 2.0f64, chance: 0.2f64, limit: seconds(30i64), seed: 0i64 }
+fn retry_policy() Retry { most: 5usize, first: millis(100i64), largest: seconds(5i64), grow: 2.0f64, chance: 0.2f64, limit: seconds(30i64) }
 fn impl Eq for Decision.eq(#0 self: Decision, #1 other: Decision) match #0 {
   Again{} => match #1 {
     Again{} => true
@@ -30761,7 +30761,7 @@ fn say[T, E](#0 report: Option[fn(T) -> Unit does E], #1 event: T) does E match 
   Some{_0: #2 tell: fn(T) -> Unit does E} => #2(#1)
   None{} => ()
 }
-fn retry[T, X, E](#0 settings: Retry, #1 decide: fn(X) -> Decision, #2 report: Option[fn(RetryEvent) -> Unit does E], #3 body: fn() -> T does (Clock, E, Async, Fail[X])) does (Clock, E, Async, Fail[X]) {
+fn retry[T, X, E](#0 settings: Retry, #1 decide: fn(X) -> Decision does (Clock, E), #2 report: Option[fn(RetryEvent) -> Unit does E], #3 body: fn() -> T does (Clock, E, Async, Random, Fail[X])) does (Clock, E, Async, Random, Fail[X]) {
   check_retry(#0)
   let #4 start: Time = perform Clock.now()
   let mut #5 attempt: usize = 1usize
@@ -30827,32 +30827,25 @@ fn check_retry(#0 settings: Retry) {
     false => ()
   }
 }
-fn wait_for(#0 settings: Retry, #1 attempt: usize, #2 asked: Duration) {
+fn wait_for(#0 settings: Retry, #1 attempt: usize, #2 asked: Duration) does Random {
   let #3 first: f64 = round_to_f64(to_millis(#0.first))
   let #4 largest: f64 = round_to_f64(to_millis(#0.largest))
-  let #5 grown: f64 = f64.multiply(#3, pow(#0.grow, to_f64(usize.subtract(#1, 1usize))))
-  let #6 base: f64 = min(#4, #5)
-  let #7 low: f64 = f64.multiply(#6, f64.subtract(1.0f64, #0.chance))
-  let #8 wait: f64 = f64.add(#7, f64.multiply(f64.subtract(#6, #7), unit(#0.seed, #1)))
-  let #10 millis: i64 = match try_to_i64(round(#8)) {
-    Some{_0: #9 millis: i64} => #9
-    None{} => to_millis(#0.largest)
+  let #5 longest: f64 = min(#4, f64.multiply(#3, pow(#0.grow, to_f64(usize.subtract(#1, 1usize)))))
+  let #6 open: f64 = f64.multiply(#5, #0.chance)
+  let #7 least: f64 = max(round_to_f64(to_millis(#2)), f64.subtract(#5, #6))
+  let #8 wait: f64 = match f64.greater(#6, 0.0f64) {
+    true => f64.add(#7, f64.multiply(#6, float()))
+    false => #7
   }
-  let #11 computed: Duration = millis(#10)
-  match match compare[Duration] by {impl Ord for Duration}(#2, #11) {
-    Greater{} => true
-    _ => false
-  } {
-    true => #2
-    false => #11
-  }
+  millis(unwrap_or[i64](try_to_i64(round(#8)), to_millis(#2)))
 }
-fn unit(#0 seed: i64, #1 attempt: usize) {
-  let mut #2 mixed: i64 = wrapping_add(#0, wrapping_mul(to_i64(#1), 6364136223846793005i64))
-  #2 = wrapping_mul(bit_xor(#2, shift_right(#2, 33usize)), 6364136223846793005i64)
-  #2 = wrapping_mul(bit_xor(#2, shift_right(#2, 29usize)), 6364136223846793005i64)
-  #2 = bit_xor(#2, shift_right(#2, 32usize))
-  f64.divide(round_to_f64(bit_and(#2, 9007199254740991i64)), 9007199254740992.0f64)
+fn for_http(#0 error: HttpError) does Clock match #0.problem {
+  Unexpected{_0: #1 response: Response} if contains[u16] by {impl Eq for u16}(Array[u16].of(429u16, 502u16, 503u16, 504u16), #1.status) => match retry_after(#1, perform Clock.now()) {
+    Some{_0: #2 wait: Duration} => Decision.After { _0: #2 }
+    None{} => Decision.Again { }
+  }
+  (Refused{_0: _} | TimedOut{_0: _} | Closed{_0: _} | NoAnswer{_0: _}) => Decision.Again { }
+  (Unexpected{_0: _} | BadUrl{} | NameNotFound{_0: _} | NotText{} | InUse{} | NotAllowed{} | Unreadable{_0: _}) => Decision.Stop { }
 }
 fn retry_after(#0 response: Response, #1 now: Time) {
   let #3 text: String = match header[Response] by {impl HasHeaders for Response}(#0, "retry-after") {
