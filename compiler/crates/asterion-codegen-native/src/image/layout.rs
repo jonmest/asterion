@@ -4,7 +4,9 @@
 
 use std::mem;
 
-use asterion_abi::{HEADER_SIZE, Header, Machine, RuntimeFunction, TRAILER_SIZE, Trailer};
+use asterion_abi::{
+    FINGERPRINT, HEADER_SIZE, Header, Machine, RuntimeFunction, TRAILER_SIZE, Trailer,
+};
 use asterion_mir::{Program, Static};
 
 use super::calls;
@@ -225,7 +227,7 @@ pub fn executable(start: &[u8], image: &[u8], machine: Machine) -> Vec<u8> {
     let trailer = Trailer {
         image: u64::try_from(bytes.len()).unwrap_or_default(),
         size: u64::try_from(image.len()).unwrap_or_default(),
-        functions: u64::try_from(RuntimeFunction::ALL.len()).unwrap_or_default(),
+        fingerprint: FINGERPRINT,
     };
     bytes.extend_from_slice(image);
     bytes.extend_from_slice(&trailer.bytes());
