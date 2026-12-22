@@ -43,5 +43,5 @@ Every program has these bytes, also one without cryptography. The plain one grow
 - **SHA-1 in signatures, P-521, and encrypted tokens and keys.** No program needs them yet.
 
 ## Reconsider if
-- `ring` gets a new version. It may lack the part above, and may use a private key again by itself.
+- `ring` gets a new version. It may lack the part above, and may use a private key again by itself. The rows of Project Wycheproof check it. If a safe `ring` for TLS does not have the part, the crates above come in at once, so that TLS never waits.
 - A page needs to hide or check something. Then a module of its own, with `Async`, uses `crypto.subtle`.

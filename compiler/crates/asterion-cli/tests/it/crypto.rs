@@ -24,7 +24,7 @@ fn main() -> Unit does Async, Console, Random {
       Ready.done()
     })
     let hash = password.hash("correct horse")
-    assert(password.matches("correct horse", hash))
+    assert(password.matches("correct horse", Some(hash)))
     Console.print_line("${Ready.seen()}")
   }) {
     Ready.done() => {
@@ -52,9 +52,9 @@ import std/random with Random
 fn main() -> Unit does Async, Clock, Console, Random {
   let hash = password.hash("correct horse")
   let a = Clock.now().unix_millis()
-  assert(!password.matches("correct horse", ""))
+  assert(!password.matches("correct horse", None))
   let b = Clock.now().unix_millis()
-  assert(password.matches("correct horse", hash))
+  assert(password.matches("correct horse", Some(hash)))
   let c = Clock.now().unix_millis()
   Console.print_line("${b - a >= 10 && c - b >= 10}")
 }
@@ -62,9 +62,40 @@ fn main() -> Unit does Async, Clock, Console, Random {
 
 // [PRG-30]
 #[test]
-fn a_malformed_hash_takes_as_long_as_a_real_one() {
+fn an_unknown_name_takes_as_long_as_a_real_one() {
     let folder = folder::empty("system_slow_match");
     folder::write(&folder.join("src/main.ast"), SLOW_MATCH);
+    assert_eq!(printed_natively(&folder), "true\n");
+}
+
+const CANCELLED: &str = r#"import std/async with Async
+import std/clock with Clock, Duration
+import std/crypto/password
+import std/random with Random
+fn main() -> Unit does Async, Clock, Console, Random {
+  let timed = fn() {
+    let start = Clock.now()
+    let _ = password.hash("tea")
+    Clock.now().since(start).to_millis()
+  }
+  let alone = timed()
+  async.scope(fn(scope) {
+    for _ in 0..1000 {
+      scope.start(fn() {
+        let _ = async.timeout(Duration.millis(1), fn() password.hash("tea"))
+      })
+    }
+  })
+  let after = timed()
+  print_line("${after < 200 + alone * 6}")
+}
+"#;
+
+// [PRG-30]
+#[test]
+fn a_cancelled_hash_leaves_the_queue() {
+    let folder = folder::empty("system_password_cancelled");
+    folder::write(&folder.join("src/main.ast"), CANCELLED);
     assert_eq!(printed_natively(&folder), "true\n");
 }
 

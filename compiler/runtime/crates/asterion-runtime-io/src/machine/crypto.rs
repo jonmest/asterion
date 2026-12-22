@@ -11,7 +11,7 @@ mod signatures;
 
 pub use agreements::{agree, hkdf, public_key};
 pub use digests::{add, digest, end, freed, hmac, start};
-pub use passwords::{Work, derive, work};
+pub use passwords::{Place, Work, derive, place, work};
 pub use sealing::{open, seal};
 pub use secrets::{hide, same, secret_option};
 pub use signatures::{sign, verify};

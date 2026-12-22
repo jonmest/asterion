@@ -27,10 +27,10 @@ test "both sides get the same key, and another one for another use" {
       (keys.new_p384(), keys.new_p384()),
     ]
     for (left, right) in pairs {
-      let one = agreement.agreed_key(left, keys.public_key(right), info: "mail")
-      let other = agreement.agreed_key(right, keys.public_key(left), info: "mail")
+      let one = agreement.agreed_key(left, keys.public_key(right), "mail".to_bytes())
+      let other = agreement.agreed_key(right, keys.public_key(left), "mail".to_bytes())
       assert(one == other && one.map(fn(key) key.len()) == Some(32))
-      assert(one != agreement.agreed_key(left, keys.public_key(right), info: "chat"))
+      assert(one != agreement.agreed_key(left, keys.public_key(right), "chat".to_bytes()))
     }
     let (mine, theirs) = (keys.new_x25519(), keys.new_p256())
     assert(agreement.shared_secret(mine, keys.public_key(theirs)) == None)

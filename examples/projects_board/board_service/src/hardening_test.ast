@@ -95,6 +95,20 @@ fn enter_ada(
   called("", Board.exchange(sign_in, fn(result) result))
 }
 
+test "an old hash is made again at the next sign in" {
+  board {
+    let _ = account("", "Ada", "correct horse")
+    let old = "pbkdf2-sha512:210000:000102030405060708090a0b0c0d0e0f:978a6aaf4515ab18961276c60c157ffe1cde55c07b660b059ebe59f926582188e15d6084082542fe828cd9658cc01cd018205f7b6c9bfb6d332b746bd6b90f8e"
+    let hashes = fn() Store.now().value.accounts.map(fn(account) account.password)
+    Store.change(fn(stored) {
+      (store.with_new_hash(stored, store.Account { name: "Ada", password: old }), ())
+    })
+    assert(enter_ada("wrong password").result.is_err() && hashes() == [old])
+    assert(enter_ada("correct horse").result.is_ok() && hashes() != [old])
+    assert(enter_ada("correct horse").result.is_ok())
+  }
+}
+
 test "a name cannot try passwords without end" {
   board {
     let made: Called[Unit, board_api.AccountProblem] = account("", "Ada", "correct horse")
