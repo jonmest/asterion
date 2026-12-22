@@ -13,6 +13,7 @@ use asterion_compile::{Library, PackageTarget};
 use crate::build::foreign::{self, Wanted};
 use crate::disk;
 use crate::program;
+use crate::test::Variable;
 use crate::text;
 
 /// Whether `asterion` may become Node, or has more to do after this program (PRG-05).
@@ -43,7 +44,7 @@ pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io
         return Ok(ExitCode::FAILURE);
     }
     match asterion_js::start(&program, &foreign::addresses(&places)?) {
-        Some(code) => run_with_node(&code, arguments, None, Replace::Yes, err),
+        Some(code) => run_with_node(&code, arguments, &[], Replace::Yes, err),
         None => text::no_main(path, err),
     }
 }
@@ -75,8 +76,8 @@ enum Started {
     Not(io::Error),
 }
 
-/// Runs JavaScript, which gets `arguments` and the standard input, and `variable` with the value
-/// `1` in its environment. The exit code is that of Node.
+/// Runs JavaScript, which gets `arguments` and the standard input, and `variables` in its
+/// environment. The exit code is that of Node.
 ///
 /// The code goes to Node in its environment, so that no file can be left behind, whatever
 /// happens to the program. If the operating system refuses that, because the code is too large
@@ -84,12 +85,16 @@ enum Started {
 pub(crate) fn run_with_node(
     code: &str,
     arguments: &[String],
-    variable: Option<&str>,
+    variables: &[Variable],
     replace: Replace,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     let mut command = node();
-    command.envs(variable.map(|name| (name, "1")));
+    command.envs(
+        variables
+            .iter()
+            .map(|variable| (variable.name, &variable.value)),
+    );
     command
         .args(["--input-type=module", "-e", BOOTSTRAP, "--"])
         .args(arguments);
@@ -99,7 +104,7 @@ pub(crate) fn run_with_node(
     match start(&mut command, replace)? {
         Started::Ended(code) => Ok(code),
         Started::Not(error) if error.kind() == ErrorKind::NotFound => node_error(error, err),
-        Started::Not(_) => run_with_file(code, arguments, variable, replace, err),
+        Started::Not(_) => run_with_file(code, arguments, variables, replace, err),
     }
 }
 
@@ -134,7 +139,7 @@ fn node() -> Command {
 fn run_with_file(
     code: &str,
     arguments: &[String],
-    variable: Option<&str>,
+    variables: &[Variable],
     replace: Replace,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
@@ -142,7 +147,11 @@ fn run_with_file(
     let mut command = node();
     command.arg(&file).args(arguments);
     command.env("ASTERION_RUN_SCRIPT", &file);
-    command.envs(variable.map(|name| (name, "1")));
+    command.envs(
+        variables
+            .iter()
+            .map(|variable| (variable.name, &variable.value)),
+    );
     let started = start(&mut command, replace);
     // Nothing else removes the file if Node did not start, or did not load the program.
     remove_temporary(&file)?;

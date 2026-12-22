@@ -152,6 +152,18 @@ test "a discount is saved" {
 
 `asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built. `asterion test --only total` runs only the tests with `total` in their module or name.
 
+A test can also say what holds for every input, and let the computer make up the inputs. `forall` calls a function with 100 of them:
+
+```ml
+import std/property with forall
+
+test "a discount never makes a price larger" {
+  forall(fn(price: u16) { assert(discounted(price) <= price) })
+}
+```
+
+If the function fails for one, `forall` looks for a simpler one that fails as well, so the message shows `1` and not `48213`. The inputs are the same every time, until `asterion test --seed 7` asks for others. A record or a sum type gets `deriving (Arbitrary)` to be an input, and an `opaque` type writes `impl Arbitrary`, so that only values that its module allows are made.
+
 `resume(x)` means: go back to where `Store.load` was called, and continue there with `x`. A handler can do this only once for each call, because continuing the same code twice would also run its cleanup twice.
 
 The real program uses a different handler, one that talks to a database. `apply_discount` stays the same. This is why Asterion needs no mocks and no dependency injection.

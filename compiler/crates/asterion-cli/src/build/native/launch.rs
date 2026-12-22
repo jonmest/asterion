@@ -8,7 +8,7 @@ use asterion_codegen_native::Machine;
 
 use crate::disk;
 use crate::run::Replace;
-use crate::text;
+use crate::test::Variable;
 
 /// Whether the runtime library checks the objects: it fails if one is left alive, and stops when
 /// a count changes after its object was freed.
@@ -20,8 +20,10 @@ pub(super) enum Objects {
 
 /// How an executable runs.
 #[derive(Clone, Copy)]
-pub(super) struct How {
+pub(super) struct How<'variables> {
     pub(super) objects: Objects,
+    /// More environment variables.
+    pub(super) variables: &'variables [Variable],
     pub(super) replace: Replace,
 }
 
@@ -34,7 +36,7 @@ pub(super) fn start(
     bytes: &[u8],
     machine: Machine,
     arguments: &[String],
-    how: How,
+    how: How<'_>,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     let is_here = Machine::here() == Some(machine);
@@ -87,12 +89,16 @@ pub(crate) fn with_this(command: &mut Command) -> &mut Command {
 }
 
 /// Gives the program its arguments and what the runtime library reads from the environment.
-fn ready(command: &mut Command, arguments: &[String], how: How) {
+fn ready(command: &mut Command, arguments: &[String], how: How<'_>) {
     command.args(arguments);
     if how.objects == Objects::Checked {
         command.env("ASTERION_CHECK_OBJECTS", "2");
-        command.envs(text::color_variable().map(|name| (name, "1")));
     }
+    command.envs(
+        how.variables
+            .iter()
+            .map(|variable| (variable.name, &variable.value)),
+    );
 }
 
 /// The exit code of a program that ended. There is none if a signal ended it.

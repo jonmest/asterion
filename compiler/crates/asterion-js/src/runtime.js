@@ -2913,6 +2913,8 @@ const $ = (() => {
 
   Object.assign(exported, {
     catch_panic: catchPanic,
+    // `asterion test --seed` gives the seed in this variable (MOD-25).
+    test_seed: () => BigInt(globalThis.process?.env?.ASTERION_TEST_SEED ?? 0),
     catch_panic_waiting: catchPanicWaiting,
   });
 

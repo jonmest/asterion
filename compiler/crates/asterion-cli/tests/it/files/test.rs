@@ -77,8 +77,44 @@ fn only_the_tests_with_a_text_in_their_module_or_name_run() {
         );
         let (results, messages) = only("order: adds");
         assert_eq!(results, "0 of 0 tests passed\n");
-        assert_eq!(messages, "no test has `order: adds` in its module and name\n");
+        assert_eq!(
+            messages,
+            "no test has `order: adds` in its module and name\n"
+        );
     }
+}
+
+// [MOD-25]
+#[test]
+fn a_seed_gives_other_inputs_and_the_same_ones_again() {
+    let file = folder::empty("test_seed").join("a.ast");
+    let source = "import std/property with forall\n\n\
+                  test \"a\" { forall(fn(numbers: Array[u64]) { \
+                  assert(numbers.len() < 9 || numbers[7] % 2 == 0) }) }\n";
+    fs::write(&file, source).unwrap();
+    let path = file.to_str().unwrap();
+    let results = |target: &str, seed: &[&str]| {
+        let command = [&["test", path, "--target", target], seed].concat();
+        let output = program::asterion(&command);
+        assert_eq!(output.status.code(), Some(1));
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let usual = results("native", &[]);
+    assert!(
+        usual.contains("    [0, 0, 0, 0, 0, 0, 0, 1, 0]\n"),
+        "{usual}"
+    );
+    assert!(usual.contains("  seed 0: input "), "{usual}");
+    assert_eq!(results("native", &["--seed", "0"]), usual);
+    let other = results("native", &["--seed", "18446744073709551615"]);
+    assert!(
+        other.contains("  seed 18446744073709551615: input "),
+        "{other}"
+    );
+    assert_eq!(
+        results("browser", &["--seed", "18446744073709551615"]),
+        other
+    );
 }
 
 // [ARC-22]

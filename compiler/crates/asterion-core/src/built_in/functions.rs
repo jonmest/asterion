@@ -20,6 +20,8 @@ pub enum BuiltIn {
     ZoneIsKnown,
     /// The seconds that a time zone is ahead of UTC at a moment, as an `i64` (PRG-58).
     ZoneOffset,
+    /// The seed of the inputs that tests make up, as a `u64` (MOD-25).
+    TestSeed,
     /// Digests, keys, signatures, and hiding bytes.
     Crypto(CryptoOperation),
     /// A function of `std/regex` (PRG-51).
@@ -184,6 +186,7 @@ impl BuiltIn {
             Self::JsonText,
             Self::ZoneIsKnown,
             Self::ZoneOffset,
+            Self::TestSeed,
             Self::CharCode,
             Self::CharFromCode,
             Self::ByteLength,
@@ -236,6 +239,7 @@ impl BuiltIn {
             Self::JsonText => "json_text".to_owned(),
             Self::ZoneIsKnown => "zone_is_known".to_owned(),
             Self::ZoneOffset => "zone_offset".to_owned(),
+            Self::TestSeed => "test_seed".to_owned(),
             Self::Crypto(operation) => operation.name().to_owned(),
             Self::Regex(operation) => operation.name().to_owned(),
             Self::Compress(operation) => operation.name().to_owned(),

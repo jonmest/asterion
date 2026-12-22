@@ -24,6 +24,14 @@ pub fn var(name: u64) -> u64 {
     answer(&key, value.as_deref())
 }
 
+/// The seed of the inputs that tests make up, which `asterion test --seed` gives in a variable
+/// (MOD-25).
+#[must_use]
+pub fn test_seed() -> u64 {
+    let seed = env::var("ASTERION_TEST_SEED").ok();
+    seed.and_then(|seed| seed.parse().ok()).unwrap_or(0)
+}
+
 /// The answer for a variable with this name, which has this value if it is in the environment.
 fn answer(key: &str, value: Option<&OsStr>) -> u64 {
     if let Some(value) = value {

@@ -75,7 +75,8 @@ pub(crate) use system::{
     ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error_line, ast_print_line,
     ast_processes_end_input, ast_processes_read, ast_processes_read_line, ast_processes_run,
     ast_processes_start, ast_processes_stop, ast_processes_wait, ast_processes_write,
-    ast_random_bytes, ast_read_all, ast_read_line, ast_zone_is_known, ast_zone_offset,
+    ast_random_bytes, ast_read_all, ast_read_line, ast_test_seed, ast_zone_is_known,
+    ast_zone_offset,
 };
 pub(crate) use text::{
     ast_char_code, ast_char_from_code, ast_char_text, ast_is_decimal_number, ast_is_whole_number,

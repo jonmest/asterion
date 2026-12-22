@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use asterion_compile::{Library, PackageTarget, Program};
-use clap::{Arg, ArgMatches, Command};
+use clap::{Arg, ArgMatches, Command, value_parser};
 
 use crate::build::foreign::{self, Wanted};
 use crate::changes;
@@ -18,6 +18,8 @@ use crate::text;
 pub(crate) struct Chosen<'arguments> {
     /// The text that the module and the name of a test have to contain (MOD-22).
     only: Option<&'arguments str>,
+    /// The seed of the inputs that tests make up, if it is not the usual one (MOD-25).
+    seed: Option<u64>,
     pub(crate) replace: Replace,
 }
 
@@ -25,6 +27,7 @@ impl<'arguments> Chosen<'arguments> {
     pub(crate) fn new(arguments: &'arguments ArgMatches, replace: Replace) -> Self {
         Self {
             only: arguments.get_one::<String>("only").map(String::as_str),
+            seed: arguments.get_one::<u64>("seed").copied(),
             replace,
         }
     }
@@ -33,8 +36,23 @@ impl<'arguments> Chosen<'arguments> {
     pub(crate) fn all(replace: Replace) -> Self {
         Self {
             only: None,
+            seed: None,
             replace,
         }
+    }
+
+    /// The environment variables for the program that runs the tests: whether results have colors,
+    /// and the seed.
+    pub(crate) fn variables(self) -> Vec<Variable> {
+        let colors = text::color_variable().map(|name| Variable {
+            name,
+            value: "1".to_owned(),
+        });
+        let seed = self.seed.map(|seed| Variable {
+            name: "ASTERION_TEST_SEED",
+            value: seed.to_string(),
+        });
+        colors.into_iter().chain(seed).collect()
     }
 
     /// The program with only the chosen tests and what they need. Says so if there is none, as a
@@ -54,9 +72,22 @@ impl<'arguments> Chosen<'arguments> {
     }
 }
 
+/// An environment variable.
+pub(crate) struct Variable {
+    pub(crate) name: &'static str,
+    pub(crate) value: String,
+}
+
 /// Adds the arguments that only `asterion test` has.
 pub(crate) fn with_arguments(command: Command) -> Command {
-    command.arg(
+    let seed = Arg::new("seed")
+        .long("seed")
+        .value_name("number")
+        .value_parser(value_parser!(u64))
+        .help(
+            "Gives the tests that make up their inputs other ones than the usual, from this number",
+        );
+    command.arg(seed).arg(
         Arg::new("only").long("only").value_name("text").help(
             "Runs only the tests with this text in `<module>: <name>`, as the results show them",
         ),
@@ -92,5 +123,5 @@ pub(crate) fn run(
         return Ok(ExitCode::FAILURE);
     }
     let code = asterion_js::tests(&program, &foreign::addresses(&places)?);
-    run::run_with_node(&code, &[], text::color_variable(), chosen.replace, err)
+    run::run_with_node(&code, &[], &chosen.variables(), chosen.replace, err)
 }

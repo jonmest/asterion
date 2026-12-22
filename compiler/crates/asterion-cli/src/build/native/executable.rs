@@ -98,6 +98,7 @@ pub(crate) fn run(
     };
     let how = How {
         objects: Objects::Unchecked,
+        variables: &[],
         replace: Replace::Yes,
     };
     launch::start(&bytes, machine, arguments, how, err)
@@ -121,6 +122,7 @@ pub(crate) fn test(
     };
     let how = How {
         objects: Objects::Checked,
+        variables: &chosen.variables(),
         replace: chosen.replace,
     };
     launch::start(&bytes, machine, &[], how, err)

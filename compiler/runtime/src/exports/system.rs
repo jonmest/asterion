@@ -47,6 +47,10 @@ pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
     random::bytes(count)
 }
 
+pub(crate) extern "C" fn ast_test_seed() -> u64 {
+    env::test_seed()
+}
+
 pub(crate) extern "C" fn ast_zone_is_known(name: u64) -> u64 {
     u64::from(zones::is_known(name))
 }

@@ -271,6 +271,8 @@ macro_rules! with_runtime_functions {
             fn ast_clock_now() -> Word = ClockNow;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
+            /// The seed of the inputs that tests make up (MOD-25).
+            fn ast_test_seed() -> Word = TestSeed;
             /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds
             /// since the start of 1970 in UTC (PRG-58).
             fn ast_zone_offset(name, seconds) -> Word = ZoneOffset;

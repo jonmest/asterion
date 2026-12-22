@@ -16,14 +16,14 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Arguments, FromField, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, Arguments, FromField, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn, Arbitrary
 
 /// The result of something that can fail.
 pub type Result[T, E] =
   | Ok(T)
   | Err(E)
   deriving (Eq, Debug)
-// Traits: Eq, Debug
+// Traits: Eq, Debug, Arbitrary
 
 /// How two values compare.
 pub type Ordering =
@@ -649,8 +649,8 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`, `Arbitrary`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`.
 
 ```ml
 /// The current time.
@@ -1734,7 +1734,7 @@ fn read_records[T: FromCsv](
 ## `std/date`
 Dates, times of day, and the two together, without a time zone.  A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment: it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`, `Arbitrary`.
 - `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 
 ```ml
@@ -1841,7 +1841,7 @@ fn as_utc(local_time: local DateTime) -> Time
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`, `Arbitrary`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -3917,7 +3917,7 @@ fn in_memory[T, E](
 ## `std/list`
 Linked lists.
 
-- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Debug`, `Iter`, `Encode`, `Decode`.
+- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Debug`, `Iter`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// The number of elements.
@@ -4150,7 +4150,7 @@ fn request[X: Display, E](
 ## `std/map`
 Maps, which keep values by their keys.  The entries are kept in a balanced tree, so finding, adding, and removing a key take logarithmic time. Going through a map visits its entries in the order of the keys.
 
-- `Map[K, V]`, an opaque type. A map from keys to values. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Map[K, V]`, an opaque type. A map from keys to values. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// An empty map.
@@ -5439,6 +5439,39 @@ fn answered[T, E](
 ) -> T does E
 ```
 
+## `std/property`
+Tests with many inputs that the computer makes up.
+
+```ml
+/// The numbers that a value is made of.
+pub effect Choices {
+  /// A number from 0 to `most`. A failing input is made smaller with smaller numbers, so 0 should
+  /// stand for what is simplest.
+  fn choose(most: u64) -> u64
+}
+
+/// Types whose values can be made up. `deriving (Arbitrary)` writes it for records and sum types.
+pub trait Arbitrary {
+  /// Makes a value of this type from `Choices`. With only zeros, it should be the simplest one.
+  fn arbitrary() -> Self does Choices
+}
+```
+
+```ml
+/// Calls `property` with 100 inputs that are made up, and panics with a small one for which it
+/// panics or fails. Only a test can call it. The inputs are the same every time, unless
+/// `asterion test --seed` gives another seed.
+fn forall[T: Arbitrary + Debug, X: Display, E](
+  property: fn(T) -> Unit does (Fail[X], E),
+) -> Unit does E
+
+/// Which of `count` variants a derived `Arbitrary` makes.
+fn variant(count: usize) -> usize does Choices
+
+/// A value for a part of a type with a derived `Arbitrary`.
+fn made[T: Arbitrary]() -> T does Choices
+```
+
 ## `std/random`
 Random values.
 
@@ -6133,7 +6166,7 @@ fn or_else[T, E, F, X](
 ## `std/set`
 Sets, which keep values without repeats.  A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are visited in order.
 
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// An empty set.
