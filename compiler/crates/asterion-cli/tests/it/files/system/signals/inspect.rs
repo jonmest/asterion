@@ -183,10 +183,12 @@ fn a_program_can_ask_itself_and_sees_the_tasks_that_run() {
 task 1 runs
 ";
     assert!(text.starts_with(expected), "{text}");
-    assert!(
-        text.contains("  src/main.ast:11 in a function in main\n"),
-        "{text}"
-    );
+    // The task can be asked in either line of its loop.
+    let is_in_loop = |line: &str| {
+        let lines = [11, 12].map(|line| format!("  src/main.ast:{line} in a function in main"));
+        lines.contains(&line.to_owned())
+    };
+    assert!(text.lines().any(is_in_loop), "{text}");
 }
 
 /// A program that keeps objects, and writes both profiles to files that it names.
