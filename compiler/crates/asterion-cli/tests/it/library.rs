@@ -6,3 +6,4 @@ mod examples;
 mod http;
 mod objects;
 mod regex;
+mod types;

@@ -127,7 +127,8 @@ impl[T: Decode] Decode for Secret[T] {
       })
     }
   }
-  fn can_be_null() -> Bool { T.can_be_null() }
+
+  fn shape() -> json.Shape { T.shape() }
 }
 
 /// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks

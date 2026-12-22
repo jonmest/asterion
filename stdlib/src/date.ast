@@ -4,7 +4,7 @@
 /// it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
 import std/clock with Duration, Time, Weekday
-import std/json with Decode, DecodeError, Encode, Json
+import std/json with Decode, DecodeError, Encode, Json, Shape
 
 /// A day in the Gregorian calendar: the days since the start of 1970.
 pub opaque type Date = i64
@@ -241,6 +241,8 @@ impl Decode for Date {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
     json.checked(String.decode(value), fn(text) parse(text))
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for TimeOfDay { fn encode(self) -> Json { Text("${self}") } }
@@ -249,6 +251,8 @@ impl Decode for TimeOfDay {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
     json.checked(String.decode(value), fn(text) parse_time(text))
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for DateTime { fn encode(self) -> Json { Text("${self}") } }
@@ -257,6 +261,8 @@ impl Decode for DateTime {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
     json.checked(String.decode(value), fn(text) parse_date_time(text))
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 fn day_millis() -> i64 { 86400000 }

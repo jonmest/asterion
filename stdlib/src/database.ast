@@ -7,6 +7,7 @@ import std/database/types with Cell, FromColumn, Value
 import std/decimal with Decimal
 import std/json with Json
 import std/uuid with Uuid
+import std/zone with Zone
 
 /// A statement and its values, which go to the server apart from its text. `sql` makes one.
 pub opaque type Query = { text: Array[String], values: Array[Value] }
@@ -158,6 +159,11 @@ impl ToPart for DateTime {
 
 impl ToPart for Uuid { fn to_part(self) -> Part { Single(Id(self)) } }
 
+/// The name of the zone, as text.
+impl ToPart for Zone { fn to_part(self) -> Part { Single(Text("${self}")) } }
+
+impl ToPart for Char { fn to_part(self) -> Part { Single(Text("${self}")) } }
+
 impl ToPart for Json { fn to_part(self) -> Part { Single(Document(self.to_text())) } }
 
 /// `None` is `null`.
@@ -227,7 +233,7 @@ pub type DatabaseError =
   | BadColumn { column: String, problem: String }
   /// `one` or `value` found no row.
   | NoRow
-  /// `one`, `maybe`, or `value` found this many rows.
+  /// `one`, `maybe`, `value`, or `maybe_value` found this many rows.
   | ManyRows(usize)
   /// The migrations that were applied are not the first ones of the list.
   | BadMigration { name: String, problem: String }
@@ -409,13 +415,26 @@ pub fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[Da
 
 /// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
 pub fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError] {
-  let values = column_of(query)
-  if values.len() > 1 { Fail.raise(ManyRows(values.len())) }
-  values.first().or_fail(NoRow)
+  maybe_value(query).or_fail(NoRow)
 }
 
-/// Runs a statement and gives the number of rows that it changed, or found.
-pub fn execute(query: Query) -> usize does Database, Fail[DatabaseError] {
+/// The same as `value`, for an answer that can have no row, as in
+/// `database.maybe_value(sql"select hash from accounts where name = ${name}")`.
+pub fn maybe_value[T: FromColumn](query: Query) -> Option[T] does Database, Fail[DatabaseError] {
+  let values = column_of(query)
+  if values.len() > 1 { Fail.raise(ManyRows(values.len())) }
+  values.first()
+}
+
+/// Runs a statement whose answer does not matter, such as `create table` or `insert`.
+pub fn execute(query: Query) -> Unit does Database, Fail[DatabaseError] {
+  let _ = Database.run(None, query)
+}
+
+/// Runs a statement and gives the number of rows that it changed, as in
+/// `database.affected_rows(sql"delete from orders where id = ${id}") > 0`. For a `select`, it is the
+/// number of rows that were found.
+pub fn affected_rows(query: Query) -> usize does Database, Fail[DatabaseError] {
   Database.run(None, query).count
 }
 
@@ -429,7 +448,7 @@ pub type Migration = { name: String, statements: Array[Query] }
 pub fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[DatabaseError] {
   transaction_at(Migrating) {
     // Both Postgres and SQLite read this.
-    let _ = execute(sql"""
+    execute(sql"""
       create table if not exists asterion_migrations (
         position integer primary key,
         name text not null unique,
@@ -446,9 +465,9 @@ pub fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fai
     }
     let new = migrations.skip(known.len())
     for (position, migration) in new.enumerate() {
-      for statement in migration.statements { let _ = execute(statement) }
+      for statement in migration.statements { execute(statement) }
       let place = known.len() + position
-      let _ = execute(
+      execute(
         sql"insert into asterion_migrations (position, name, statements) values (${place}, ${migration.name}, ${written(migration)})",
       )
     }

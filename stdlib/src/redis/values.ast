@@ -146,7 +146,7 @@ fn is_plain(text: local String) -> Bool {
 /// Reads the bytes that `stored` made, or another program.
 pub fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String] {
   let text = String.from_bytes(bytes).or_fail("the value is no text in UTF-8")
-  let read = if T.is_text() {
+  let read = if T.shape().is_any_text() {
     try T.decode(Json.Text(text))
   } else {
     match try json.parse(text) {

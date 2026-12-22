@@ -162,35 +162,6 @@ pub type Stop =
 /// Reads a value with a function that takes one text, such as `i32.parse`.
 fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
 
-/// The field `name` of a record, for `deriving (Arguments)`. `about` is the comment above it.
-fn part[T: Arguments](name: String, about: String) -> Part[T]
-
-/// The description of a field, for `deriving (Arguments)`.
-fn described[T](part: Part[T]) -> Described
-
-/// The value of a field, for `deriving (Arguments)`.
-fn take[T](part: Part[T], given: Given) -> T does Fail[String]
-
-/// The reader of a record that `make` makes, for `deriving (Arguments)`.
-fn record[T](
-  about: String,
-  parts: Array[Described],
-  make: kept fn(Given) -> T does Fail[String],
-) -> Reader[T]
-
-/// A variant with what it holds, for `deriving (Arguments)`.
-fn variant(name: String, about: String, parts: Array[Described]) -> Variant
-
-/// The reader of a sum type, for `deriving (Arguments)`. `make` gets the name of the variant.
-fn choice[T](
-  about: String,
-  variants: Array[Variant],
-  make: kept fn(String, Given) -> T does Fail[String],
-) -> Reader[T]
-
-/// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
-fn unknown(name: String) -> Never
-
 /// A program with the name that its help shows.
 fn program(name: String) -> Program
 
@@ -739,8 +710,8 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`, `ToParts`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arguments`, `FromField`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
 
 ```ml
 /// The current time.
@@ -760,7 +731,7 @@ pub type Weekday =
   | Saturday
   | Sunday
   deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Debug
+// Traits: Eq, Ord, Display, Debug
 
 /// Why text could not be read as a `Time`.
 pub type TimeError = { text: String, problem: TimeProblem }
@@ -1929,7 +1900,7 @@ pub type DatabaseError =
   | BadColumn { column: String, problem: String }
   /// `one` or `value` found no row.
   | NoRow
-  /// `one`, `maybe`, or `value` found this many rows.
+  /// `one`, `maybe`, `value`, or `maybe_value` found this many rows.
   | ManyRows(usize)
   /// The migrations that were applied are not the first ones of the list.
   | BadMigration { name: String, problem: String }
@@ -2058,8 +2029,17 @@ fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[Databa
 /// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
 fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
 
-/// Runs a statement and gives the number of rows that it changed, or found.
-fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
+/// The same as `value`, for an answer that can have no row, as in
+/// `database.maybe_value(sql"select hash from accounts where name = ${name}")`.
+fn maybe_value[T: FromColumn](query: Query) -> Option[T] does Database, Fail[DatabaseError]
+
+/// Runs a statement whose answer does not matter, such as `create table` or `insert`.
+fn execute(query: Query) -> Unit does Database, Fail[DatabaseError]
+
+/// Runs a statement and gives the number of rows that it changed, as in
+/// `database.affected_rows(sql"delete from orders where id = ${id}") > 0`. For a `select`, it is the
+/// number of rows that were found.
+fn affected_rows(query: Query) -> usize does Database, Fail[DatabaseError]
 
 /// Applies the migrations that the database does not have yet, in order and in one transaction,
 /// and gives their names. Programs that start at the same time wait for each other. The table
@@ -2145,15 +2125,15 @@ Dates, times of day, and the two together, without a time zone.
 A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment:
 it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
-- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
+- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
 
 ```ml
 /// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
 /// depends on the time zone.
 pub type DateTime = { date: Date, time: TimeOfDay }
   deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, ToPart, FromColumn, Encode, Decode
+// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, Encode, Decode
 
 /// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
 /// days of January can be in the last week of the year before.
@@ -2252,7 +2232,7 @@ fn as_utc(local_time: local DateTime) -> Time
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -5227,7 +5207,7 @@ pub type Url = {
   fragment: Option[String],
 }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, Encode, Decode
 
 /// Why a text is not a URL.
 pub type UrlError =
@@ -5836,12 +5816,33 @@ pub trait Decode {
   /// this type.
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
-  /// The same as `Encode.is_text`.
-  fn is_text() -> Bool { false }
-
-  /// The same as `Encode.can_be_null`.
-  fn can_be_null() -> Bool { false }
+  /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
+  /// `std/settings` cannot find the fields of the type or tell a text from a number.
+  fn shape() -> Shape { AnyValue }
 }
+
+/// What the values of a type are read from. The parts are in a function, because a type can have a
+/// part of its own type.
+pub type Shape =
+  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  | AnyText
+  /// Text with a form of its own, such as a `Date` or the digits of an `i64`.
+  | FormedText
+  | Flag
+  | Numeric
+  /// A list, with the shape of its elements.
+  | Elements(fn() -> Shape)
+  /// An object with any names, and the shape of its values.
+  | Entries(fn() -> Shape)
+  /// `null`, or a value with this shape.
+  | Nullable(fn() -> Shape)
+  /// A record, with the names of its fields.
+  | Fields(fn() -> Array[(String, Shape)])
+  /// A sum type, with the names of its variants and the fields of each.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])])
+  /// Nothing more is known than that it is JSON.
+  | AnyValue
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -5851,20 +5852,44 @@ fn mistakes(error: DecodeError) -> Array[DecodeError]
 /// Reads a JSON value from text.
 fn parse(text: local String) -> Json does Fail[DecodeError]
 
-/// The value as text, without spaces: the fields of an object in their order, the escapes `\"`,
-/// `\\`, `\n`, `\r`, `\t`, and `\u00` with two small hex digits for another character before the
-/// space in a string, and a number as `null` if JSON does not have it, a whole number below 10^15
-/// without `.`, and another one as its text.
-fn to_text(json: local Json) -> String
+/// The value as text: the fields of an object in their order, the escapes `\"`, `\\`, `\n`, `\r`,
+/// `\t`, and `\u00` with two small hex digits for another character before the space in a string,
+/// and a number as `null` if JSON does not have it, a whole number below 10^15 without `.`, and
+/// another one as its text. It has no spaces and is on one line, unless `indent` is above 0: then
+/// each element and field has its own line, with that many spaces for each list or object around
+/// it.
+fn to_text(json: local Json, indent: usize = 0) -> String
 
 /// The value of the field `name` of an object.
 fn field(json: local Json, name: local String) -> Option[Json]
 
-/// Writes a value as JSON text.
-fn encode_text[T: Encode](value: T) -> String
+/// The value inside of objects and lists, by the names of the fields and the positions in lists:
+/// `json.at(["items", "0", "price"])`. `None` if there is none.
+fn at(json: Json, path: local Array[String]) -> Option[Json]
+
+/// The text, if the value is one.
+fn as_text(json: local Json) -> Option[String]
+
+/// The number, if the value is one.
+fn as_number(json: local Json) -> Option[f64]
+
+/// The `Bool`, if the value is one.
+fn as_bool(json: local Json) -> Option[Bool]
+
+/// The elements, if the value is a list.
+fn as_list(json: local Json) -> Option[Array[Json]]
+
+/// Writes a value as JSON text, on one line, or with an `indent` for people as `to_text` does.
+fn encode_text[T: Encode](value: T, indent: usize = 0) -> String
 
 /// Reads a value from JSON text.
 fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+
+/// Writes a value as the bytes of JSON text in UTF-8.
+fn encode_bytes[T: Encode](value: T) -> Array[u8]
+
+/// Reads a value from the bytes of JSON text in UTF-8.
+fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError]
 
 /// Fails because the JSON is not what a type needs.
 fn expected[T](what: local String, found: local Json) -> T does Fail[DecodeError]
@@ -5886,39 +5911,6 @@ fn inside_element[T](
 /// Reads the field `name` of an object. A field that is not there is read as `null`, which only
 /// fits a type that has `null` (TYP-39).
 fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[DecodeError]
-
-/// `decode_field` with its failure as a value, for a record that tells every mistake (TYP-39).
-fn try_field[T: Decode](json: Json, name: local String) -> Result[T, DecodeError]
-
-/// The mistake in a field that was read (TYP-39).
-fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError]
-
-/// The value of a field that was read, or a failure with all the mistakes in `found` if there are some
-/// (TYP-39).
-fn without[T](
-  found: Array[Option[DecodeError]],
-  read: Result[T, DecodeError],
-) -> T does Fail[DecodeError]
-
-/// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
-fn decode_variant(json: Json) -> String does Fail[DecodeError]
-
-/// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
-fn decode_value[T: Decode](
-  json: local Json,
-  position: usize,
-  count: usize,
-) -> T does Fail[DecodeError]
-
-/// Passes a value that was read to the function that checks the values of an opaque type. If the
-/// function fails, reading fails with the text of its error, and with `by_check` (MOD-21).
-fn checked[A, T, X: Display](
-  value: A,
-  check: fn(A) -> T does Fail[X],
-) -> T does Fail[DecodeError]
-
-/// Fails because a sum type has no variant with this name (TYP-39).
-fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
 ```
 
 ## `std/kafka`
@@ -8494,7 +8486,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Display, Debug, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Display, Debug, Arguments, FromField, Encode, Decode, Arbitrary, ToParts
 
 /// A message without anything in it.
 pub type Empty = {
@@ -10416,64 +10408,78 @@ fn to_array[T](set: local Set[T]) -> Array[T]
 ```
 
 ## `std/settings`
-Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a
-prefix, and the command line, in the order that the program writes. The fields of the type are
-found through `Decode`, so a field without a default is read from the environment and the
-command line too, and is reported by its name when it is nowhere.
+Filling a record with the settings of a program, from default values, files, environment
+variables, and the command line. A later source replaces what an earlier one says:
+
+```ml
+type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
+  deriving (Decode)
+
+fn config() -> Config does Env, Files, Fail[SettingsError] {
+  settings.new()
+    .with_defaults("""
+      host = "localhost"
+      port = 8080
+      """)
+    .with_optional_file("shop.toml")
+    .with_env("SHOP")
+    .with_args(Env.args())
+    .read()
+}
+```
+
+`SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once: a
+setting that is missing, a value that does not fit, and a name that no field has.
 
 Works only in native programs.
 
-- `Sources[T]`, an opaque type. The sources so far, and the object that they make together. `T` is the type that `read` will fill, whose field names are found through `Decode` before the environment and command line are read.
+- `Sources[T]`, an opaque type. The sources so far, for a record of type `T`.
 
 ```ml
-/// One thing that is wrong with a setting, and where the value came from.
+/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
+/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
+/// it is `settings`.
 pub type Problem = { source: String, place: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
+/// a setting.
+pub type SettingsError = { problems: Array[Problem] }
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
 
 ```ml
-/// Starts the settings with a `Json` object of default values, and finds the fields of `T` through
-/// `Decode` so that fields without a default are read from the environment and the command line
-/// too.
-fn defaults[T: Decode](json: Json) -> Sources[T]
+/// No sources yet. The type of the record follows from what `read` gives.
+fn new[T: Decode]() -> Sources[T]
 
-/// The same as `defaults`, from a value that `Encode` writes.
-fn defaults_of[T: Encode + Decode](value: T) -> Sources[T]
+/// Adds default values, written in TOML as in a file. A setting that has none has to come from
+/// another source, unless its field is an `Option`.
+fn with_defaults[T](sources: Sources[T], defaults: local String) -> Sources[T]
 
-/// Adds a TOML text as one source, with `name` in its problems.
-fn with_toml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a YAML text as one source, with `name` in its problems.
-fn with_yaml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a JSON text as one source, with `name` in its problems.
-fn with_json[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a file as one source. The name of the file says whether it is TOML, YAML, or JSON. A file
-/// that cannot be read is one of the problems.
+/// Adds a file in TOML, YAML, or JSON, as the end of its name says.
 fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
-/// The same as `with_file`, but a file that is not there does nothing.
+/// The same as `with_file`, but a file that is not there says nothing.
 fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
-/// Adds environment variables that start with `prefix` as one source. The name of each setting is
-/// the upper-case names of its path joined with `_`, so `database_url` is `PREFIX_DATABASE_URL`.
-/// A value of a setting whose default is text stays text; another value is read as YAML.
+/// The same as `with_file`, for the text of a file with this name.
+fn with_text[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
+
+/// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
+/// `SHOP`, and the field `url` of the record `database` too. Text is taken as it is. A `Bool` is
+/// `true`, `false`, `1`, or `0`, a variant that holds nothing its name as `std/args` writes it, and
+/// a list or a map is YAML, as `[1, 2]`. An empty variable is `None` for an `Option`.
 fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env
 
-/// Adds the arguments of the command line as one source, such as `--port 8080` or
-/// `--port=8080`. `_` and `-` in a name are the same, and `--` may be left out only for values
-/// after a name. A Boolean setting may stand alone to mean `true`.
-fn with_args[T](sources: Sources[T]) -> Sources[T] does Env
+/// Adds the arguments of a command line, which `Env.args()` gives: `--database-url x` or
+/// `--database-url=x` for `database_url`, with values as in the environment. A `Bool` without a value
+/// is `true`. A value that begins with `--` needs the `=`.
+fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
 
-/// The same as `with_args`, with the arguments given.
-fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
-
-/// Reads the record of type `T` from the sources, and gives all the problems in one list. A
-/// value that fails is replaced by its default, or by an empty one, so that what is checked after it
-/// can be found too. No value, and no `Secret`, is in a problem.
-fn read[T: Decode](sources: Sources[T]) -> Result[T, Array[Problem]]
+/// The record that the sources make together, or everything that is wrong with them.
+fn read[T: Decode](sources: Sources[T]) -> T does Fail[SettingsError]
 ```
 
 ## `std/sqlite`
@@ -11305,7 +11311,7 @@ fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 
 ```ml
 /// Text that is not a UUID.
@@ -11352,7 +11358,7 @@ Time zones, by their names in the database of the IANA, such as `Europe/Stockhol
 A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a
 zone show at a moment, and at which moment they show something.
 
-- `Zone`, an opaque type. A time zone that the database has. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
+- `Zone`, an opaque type. A time zone that the database has. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
 
 ```ml
 /// A name that the database of time zones does not have.

@@ -5,6 +5,7 @@ mod arbitrary;
 mod arguments;
 pub(crate) mod code;
 mod compare;
+pub(crate) mod declarations;
 pub(crate) mod form;
 mod functions;
 mod json;

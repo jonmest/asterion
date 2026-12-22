@@ -27,6 +27,8 @@ pub(crate) enum Derivable {
     Decode,
     /// `FromRow` of `std/database`, only for records.
     FromRow,
+    /// `FromColumn` of `std/database/types`, only for `opaque` types around another.
+    FromColumn,
     /// `Arguments` of `std/args`.
     Arguments,
     /// `FromCsv` of `std/csv`, only for records.
@@ -39,11 +41,32 @@ pub(crate) enum Derivable {
     Arbitrary,
 }
 
+/// A function that the compiler writes for a trait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DerivedFunction {
+    /// The one that `Derivable::function` names.
+    Main,
+    /// `shape` of `Decode`: what the type is read from (TYP-39).
+    Shape,
+}
+
+impl DerivedFunction {
+    pub(crate) fn name(self, of: Derivable) -> &'static str {
+        match self {
+            Self::Main => of.function(),
+            Self::Shape => "shape",
+        }
+    }
+}
+
 /// The module with `Json` and the traits for it.
 pub(crate) const JSON: &str = "std/json";
 
 /// The module with the rows of a database and the trait for them.
 pub(crate) const DATABASE: &str = "std/database";
+
+/// The module with the values of a database and the trait for a column.
+pub(crate) const DATABASE_TYPES: &str = "std/database/types";
 
 /// The module with the options of a program and the trait for them.
 pub(crate) const ARGS: &str = "std/args";
@@ -66,6 +89,7 @@ impl Derivable {
         Self::Encode,
         Self::Decode,
         Self::FromRow,
+        Self::FromColumn,
         Self::Arguments,
         Self::FromCsv,
         Self::ToAttribute,
@@ -87,6 +111,7 @@ impl Derivable {
             Self::Encode => "Encode",
             Self::Decode => "Decode",
             Self::FromRow => "FromRow",
+            Self::FromColumn => "FromColumn",
             Self::Arguments => "Arguments",
             Self::FromCsv => "FromCsv",
             Self::ToAttribute => "ToAttribute",
@@ -101,6 +126,7 @@ impl Derivable {
             Self::Eq | Self::Ord | Self::Debug | Self::Display => None,
             Self::Encode | Self::Decode => Some(JSON),
             Self::FromRow => Some(DATABASE),
+            Self::FromColumn => Some(DATABASE_TYPES),
             Self::Arguments => Some(ARGS),
             Self::FromCsv => Some(CSV),
             Self::ToAttribute | Self::FromAttribute => Some(DYNAMO),
@@ -108,7 +134,26 @@ impl Derivable {
         }
     }
 
-    /// The name of its only function.
+    /// The functions that the compiler writes for it.
+    pub(crate) fn functions(self) -> &'static [DerivedFunction] {
+        match self {
+            Self::Decode => &[DerivedFunction::Main, DerivedFunction::Shape],
+            Self::Eq
+            | Self::Ord
+            | Self::Debug
+            | Self::Display
+            | Self::Encode
+            | Self::FromRow
+            | Self::FromColumn
+            | Self::Arguments
+            | Self::FromCsv
+            | Self::ToAttribute
+            | Self::FromAttribute
+            | Self::Arbitrary => &[DerivedFunction::Main],
+        }
+    }
+
+    /// The name of the function that the trait is there for.
     pub(crate) fn function(self) -> &'static str {
         match self {
             Self::Eq => "eq",
@@ -118,6 +163,7 @@ impl Derivable {
             Self::Encode => "encode",
             Self::Decode => "decode",
             Self::FromRow => "from_row",
+            Self::FromColumn => "from_column",
             Self::Arguments => "reader",
             Self::FromCsv => "from_csv",
             Self::ToAttribute => "to_attribute",
@@ -136,7 +182,7 @@ impl Derivable {
 
     /// Whether an `opaque` type names a function that checks what is read (MOD-21).
     pub(crate) fn is_checked(self) -> bool {
-        matches!(self, Self::Decode | Self::FromAttribute)
+        matches!(self, Self::Decode | Self::FromAttribute | Self::FromColumn)
     }
 }
 
@@ -164,6 +210,7 @@ pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
         }
         Derivable::Decode => &["json"],
         Derivable::FromRow | Derivable::FromCsv => &["row"],
+        Derivable::FromColumn => &["cell"],
         Derivable::Arguments | Derivable::Arbitrary => &[],
         Derivable::FromAttribute => &["attribute"],
     };
@@ -225,7 +272,10 @@ pub(crate) fn signature(
     let target = lowering.add_type(target, node);
     let kind = if let (Some(written), Some(_)) = (derivation.of, derivation.implementation) {
         let place = Place { target, node, of };
-        SignatureKind::Function(lowering.derived_function(written, place))
+        SignatureKind::Function(match derivation.function {
+            DerivedFunction::Main => lowering.derived_function(written, place),
+            DerivedFunction::Shape => lowering.shape_function(place),
+        })
     } else {
         SignatureKind::Impl(Implementation {
             of,
@@ -286,6 +336,10 @@ impl Lowering<'_> {
         {
             "a row is read as a record that is not `opaque`, whose fields are the columns"
                 .to_owned()
+        } else if written == Derivable::FromColumn && !form::is_opaque_around(&declaration.syntax) {
+            "a column is read as one value, so only an `opaque` type around another type derives \
+             `FromColumn`"
+                .to_owned()
         } else if written == Derivable::Arguments && form::is_opaque(&declaration.syntax) {
             "arguments are read as a type that is not `opaque`; write `impl Arguments for ...` with \
              `args.value`, which can check the value"
@@ -314,7 +368,8 @@ impl Lowering<'_> {
     }
 
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
-    /// traits of `std/json`, `FromRow` that of `std/database`, `FromCsv` that of `std/csv`,
+    /// traits of `std/json`, `FromRow` that of `std/database`, `FromColumn` that of
+    /// `std/database/types`, `FromCsv` that of `std/csv`,
     /// `Arguments` that of `std/args`, and `ToAttribute` and `FromAttribute` those of `std/dynamo`, and
     /// `Arbitrary` that of `std/property`, if the module has no such name of its own (TYP-39, PRG-28,
     /// PRG-32, PRG-50, PRG-52, MOD-25).

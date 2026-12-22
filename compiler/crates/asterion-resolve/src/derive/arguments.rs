@@ -6,8 +6,7 @@ use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::pattern_tree::{Pattern, Sign};
 use crate::code::tree::{
-    Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue, Literal, LocalId,
-    Statement,
+    Argument, ClosureParameter, Expr, ExprId, FieldValue, Literal, LocalId, Statement,
 };
 use crate::derive::code::{Definition, Parts, Writer};
 use crate::derive::signature::{self, ARGS};
@@ -308,13 +307,6 @@ impl Writer<'_> {
                 annotation: None,
             });
         }
-        let closure = Closure {
-            parameters: named,
-            result: None,
-            effects: None,
-            value,
-            form: ClosureForm::Fn,
-        };
-        self.add(Expr::Closure(Box::new(closure)), self.node)
+        self.function_of(named, value)
     }
 }

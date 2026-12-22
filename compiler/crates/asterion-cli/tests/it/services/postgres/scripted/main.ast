@@ -23,7 +23,7 @@ fn orders(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
 }
 
 fn add(customer: String) -> usize does Database, Fail[DatabaseError] {
-  database.execute(sql"insert into orders (customer) values (${customer})")
+  database.affected_rows(sql"insert into orders (customer) values (${customer})")
 }
 
 fn work() -> Unit does Database, Console, Fail[DatabaseError] {
@@ -41,7 +41,7 @@ fn work() -> Unit does Database, Console, Fail[DatabaseError] {
     },
   )
   show(try database.transaction { add("twice") })
-  show(try database.execute(sql"select sleep"))
+  show(try database.affected_rows(sql"select sleep"))
   show(try add("Eve"))
 }
 

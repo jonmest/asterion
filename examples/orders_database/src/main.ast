@@ -19,6 +19,7 @@ import std/redis with Redis, RedisError
 import std/redis/memory
 import std/redis/sessions
 import std/session with Session
+import std/settings with SettingsError
 import std/trace with Trace
 
 import orders with NewOrder, Order, OrderError
@@ -120,7 +121,7 @@ fn traced[T, E](
 
 fn main() -> Unit
   does Env, Files, Console, StandardError, Clock, Random, Postgres, Net, Http, HttpServer, Async,
-    Fail[String], Fail[DatabaseError], Fail[RedisError], Fail[HttpError] {
+    Fail[SettingsError], Fail[String], Fail[DatabaseError], Fail[RedisError], Fail[HttpError] {
   let config = config.load()
   let key = crypto
     .key_from_text(config.session_key.reveal())
