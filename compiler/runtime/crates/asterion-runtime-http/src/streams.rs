@@ -21,7 +21,7 @@ use crate::kept;
 use crate::problems::HttpProblem;
 use crate::server::answers;
 use crate::server::arrived::SILENCE;
-use crate::server::gone::Gone;
+use crate::server::ending::gone::Gone;
 
 /// Where the bytes of a body come from.
 enum Body {

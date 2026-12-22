@@ -207,9 +207,19 @@ test "a failed save is a failure of the one who saves" {
 ## Running a Service
 `asterion build shop` writes one executable, `shop/dist/shop`. Copy it to a server; nothing else has to be installed. In a container or for others, it has to listen at `0.0.0.0:8080`, because `127.0.0.1` is only the machine itself.
 
-**It ends** when it gets `SIGTERM` or Ctrl-C. `http.serve` then stops: requests that still run are cancelled, and their `defer` expressions run, so a transaction is taken back. If you need to finish them, let your load balancer send no new requests before you stop the service.
+**It ends** when it gets `SIGTERM`, as from systemd, Docker, or Kubernetes, or Ctrl-C. `http.serve` then takes no more connections, and the requests that run have up to 10 seconds to end. Web sockets and events over time are ended at once, because their clients connect again. After that, what still runs is cancelled, and all `defer` expressions run, also those of `main`: a transaction is taken back. A second Ctrl-C waits for nothing. `docker stop` ends a program by force after 10 seconds, so give it a little more: `docker stop -t 15 shop`.
 
-**It has to be started again** by something else. A panic, such as `items[9]`, ends the program, also in the function of one route. With systemd, this file in `/etc/systemd/system/shop.service` does it, and starts the service with the machine:
+**A panic ends one request.** If the function of a route runs into a bug, such as `items[9]`, that request gets the status 500 and an empty body. Its `defer` expressions run, its locks are free, and a transaction that it began is taken back. The server goes on, and the standard error says what happened:
+
+```text
+panic in the request GET /share/0: division by zero
+  src/main.ast:8 in share
+  src/main.ast:16 in main
+```
+
+What the request changed before that stays, unless it was in a transaction: a line in a file, or the first of two operations of a handler. So make one operation, or one transaction, of what belongs together.
+
+**It has to be started again** by something else when it ends. That happens when a handler *around* the server panics, because all requests use the variables of that handler, and when the program runs out of stack or memory. With systemd, this file in `/etc/systemd/system/shop.service` does it, and starts the service with the machine:
 
 ```ini
 [Service]

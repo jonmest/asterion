@@ -31,6 +31,16 @@ impl Gone {
         if self.over.swap(true, Ordering::SeqCst) {
             return;
         }
+        self.stop();
+    }
+
+    /// Whether a task answers the request now.
+    pub(crate) fn has_task(&self) -> bool {
+        self.task.load(Ordering::SeqCst) != 0
+    }
+
+    /// The server ends: cancels the task of the request function, if one runs.
+    pub(crate) fn stop(&self) {
         let task = self.task.load(Ordering::SeqCst);
         if task != 0 {
             tasks::cancel_task(task);

@@ -1,7 +1,7 @@
 //! Web sockets for real (PRG-63): between two tasks of a program,
 //! over plain TCP and TLS, and with the client of Node.
 
-use super::serving::{by_node, serving};
+use super::serving::programs::{by_node, serving};
 
 /// A server with a socket that sends back what it gets, and one that says that the other side went
 /// away. The program first uses the first one itself.

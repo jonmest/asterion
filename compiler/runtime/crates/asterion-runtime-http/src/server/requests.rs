@@ -15,6 +15,7 @@ use asterion_runtime_tasks as tasks;
 use asterion_runtime_values::{bytes, handlers, text, values};
 
 use super::answers;
+use super::ending::finishing;
 use crate::{shapes, streams};
 
 /// The field of `Asked` with the request.
@@ -57,6 +58,7 @@ pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
     let answered = tasks::keep(before).is_some_and(|after| after.flag);
     let number = objects::field(asked, 0);
     streams::end_body(number);
+    finishing::ended(number);
     objects::release(asked);
     match ended {
         Ended::Panicked if answered => answer_of(text::none()),

@@ -403,7 +403,7 @@ fn first_line(path: String) -> Option[String] does Files, Fail[FileError] {
 }
 ```
 
-A mistake in the program itself, such as `items[9]`, is not a failure but a **panic**: the program ends with exit code 101, and nothing can catch it. The message has the calls that led there:
+A mistake in the program itself, such as `items[9]`, is not a failure but a **panic**: the program ends with exit code 101, and nothing can catch it. (In a [service](8-services.md#running-a-service), only the request ends.) The message has the calls that led there:
 
 ```text
 panic: division by zero
@@ -734,7 +734,7 @@ fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
 No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead. `process.started(command, fn(program) { ... })` talks with a program while it runs, and stops it when the block ends. In a test, `process.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
 
 ### How a Program Ends
-Ctrl-C, `SIGTERM`, and a closed terminal ask a program to stop. `main` then stops where it waits or at the next thing that it writes, and its `defer` expressions run: a temporary folder is removed, and a transaction is taken back. A second Ctrl-C ends it at once. A loop that only calculates has no place to stop, so the program ends after 2 seconds without its `defer` expressions, unless the loop calls `async.check()`.
+Ctrl-C, `SIGTERM`, and a closed terminal ask a program to stop. `main` then stops where it waits or at the next thing that it writes, and its `defer` expressions run: a temporary folder is removed, and a transaction is taken back. A [service](8-services.md#running-a-service) lets its requests come to their end first. A second Ctrl-C ends it at once. A loop that only calculates has no place to stop, so the program ends after 2 seconds without its `defer` expressions, unless the loop calls `async.check()`.
 
 If the output is lost, the program stops in the same way. `report | head` ends silently, and a full disk gives `error: cannot write to the standard output: no space left on device` and exit code 1.
 

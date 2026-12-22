@@ -23,6 +23,7 @@ pub use client::shared;
 pub use client::{close_all as close_connections, open, open_tls, send};
 pub use kept::{keep, kept};
 pub use server::answers::{answer, answer_parts};
+pub use server::ending::finishing::finish;
 pub use server::freeing::unused;
 pub use server::requests::{answering, asked, call_handler, clause_stopped};
 pub use server::servers::{listen, listen_setup, next, stop};

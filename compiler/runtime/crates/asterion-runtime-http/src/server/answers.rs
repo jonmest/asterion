@@ -13,7 +13,8 @@ use hyper::{Response, StatusCode};
 use tokio::sync::oneshot;
 
 use super::arrived::Peer;
-use super::gone::Gone;
+use super::ending::finishing;
+use super::ending::gone::Gone;
 use crate::io::upgraded;
 use crate::outgoing::Outgoing;
 use crate::problems::HttpProblem;
@@ -55,7 +56,7 @@ impl Waiting {
 }
 
 /// The status that says that the connection goes on in another protocol.
-const GOES_ON: u64 = 101;
+pub(crate) const GOES_ON: u64 = 101;
 
 /// How many parts the table of waiting requests has, each with a lock of its own, so that the
 /// threads that answer requests at once seldom wait for each other.
@@ -170,12 +171,16 @@ pub fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
     };
     if status == GOES_ON {
         let number = objects::field(asked, 0);
+        finishing::begins(number, &waiting.gone);
         return match waiting.upgrade.take() {
             Some(upgrade) => go_on(number, waiting, upgrade, headers),
             None => unsendable(&waiting.peer.from),
         };
     }
     let headers = shapes::header_list(headers);
+    if finishing::is_endless(status, &headers) {
+        finishing::begins(objects::field(asked, 0), &waiting.gone);
+    }
     let (body, writer) = writers::for_server(&waiting.peer.from, Arc::clone(&waiting.gone));
     let Some(made) = response(status, &headers, body) else {
         writers::forget(writer);

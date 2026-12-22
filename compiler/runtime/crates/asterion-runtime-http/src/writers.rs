@@ -20,7 +20,7 @@ use tokio::task::AbortHandle;
 use crate::client;
 use crate::outgoing::Outgoing;
 use crate::problems::HttpProblem;
-use crate::server::gone::{Gone, Watch};
+use crate::server::ending::gone::{Gone, Watch};
 
 /// Why a request of the client failed, once it did, which the request and its writer share.
 pub(super) type Failed = Arc<Mutex<Option<HttpProblem>>>;
