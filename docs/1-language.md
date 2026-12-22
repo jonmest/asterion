@@ -1291,6 +1291,6 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 The image is for the machines whose runtime library is installed: this one, and the other one after `just runtime-for` ([part 2](2-compiler.md)). `--target linux-arm64` builds for that one alone. `asterion build --image` for an app, such as `examples/projects_board`, gives one image of the service with the files of the page in it.
 
 ## What Is Missing
-Replies that cannot be forgotten, and waiting on several channels at once. A date without a time of day, and times in a time zone. An exit code of your own choice. A server in a browser.
+Replies that cannot be forgotten, and waiting on several channels at once. A date without a time of day, and times in a time zone. A server in a browser.
 
 A place that all packages are published to, and time limits, retries, and one log of all calls between a page and its service. They are ideas for later, in [`design/later/`](../design/later).

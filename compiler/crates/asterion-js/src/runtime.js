@@ -450,8 +450,11 @@ const $ = (() => {
     if (globalThis.process !== undefined) process.exitCode = code;
   };
 
+  // The exit code that a value of `ExitCode` stands for, or zero for `Unit`.
+  const exitCodeOf = (value) => (typeof value === "number" ? value : 0);
+
   // Finishes `main` with the output and exit code required by PRG-05.
-  const report = (found) => {
+  const report = (found, code = 0) => {
     mainIsOpen = false;
     foreignWaits.clear();
     removeStopSignals();
@@ -463,6 +466,8 @@ const $ = (() => {
         const signal = stopSignal;
         stopSignal = null;
         globalThis.process.kill(globalThis.process.pid, signal);
+      } else {
+        setExitCode(code);
       }
       return;
     }
@@ -633,15 +638,17 @@ const $ = (() => {
     // writes the failure as text.
     // `values` calculates the values outside of functions (PRG-04).
     start: (main, values) => {
+      let code = 0;
       const found = problem((handler) => {
         values();
-        return main((text) => ({
+        const result = main((text) => ({
           raise: (error) => handler.raise(text(error)),
           format: (error) => text(error),
           [lasting]: true,
         }));
+        code = exitCodeOf(result);
       });
-      report(found);
+      report(found, code);
     },
   });
 
@@ -2174,7 +2181,7 @@ const $ = (() => {
       reported = true;
       stopCurrentMain = () => {};
       if (scheduler.outcome.kind === "ok") {
-        report(undefined);
+        report(undefined, exitCodeOf(scheduler.outcome.value));
         return;
       }
       const { error, isPanic } = scheduler.outcome;
@@ -2346,6 +2353,7 @@ const $ = (() => {
         return;
       }
       isRunning = false;
+      let code = 0;
       const step = (input, isThrow = false, isReturn = false) => {
         if (hasPanicked) return;
         isRunning = true;
@@ -2357,6 +2365,7 @@ const $ = (() => {
             : isThrow
               ? running.throw(input)
               : running.next(input);
+          if (next.done) code = exitCodeOf(next.value);
           if (!next.done) {
             if (next.value instanceof Wait) {
               cancelWait = sleepCancelable(next.value.millis, () => step());
@@ -2410,7 +2419,7 @@ const $ = (() => {
           runRealScheduler(running, handoff, owner);
           return;
         }
-        report(outcome);
+        report(outcome, code);
       };
       let unwinding = false;
       stopCurrentMain = () => {
