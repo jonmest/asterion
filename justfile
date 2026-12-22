@@ -163,13 +163,14 @@ dist-extension:
     rm -rf target/dist-extension target/dist-vscode target/dist-pack
     mkdir -p target/dist-extension
     cp -r ../editors/vscode target/dist-vscode
+    cat ../LICENSE-MIT <(echo) ../LICENSE-APACHE >target/dist-vscode/LICENSE.txt
     cp -r ../editors/pack target/dist-pack
     for folder in target/dist-vscode target/dist-pack; do
         npm ci --prefix "$folder" --omit=dev --ignore-scripts --no-audit --no-fund
     done
     out=$PWD/target/dist-extension/asterion-vscode.vsix
     cd target/dist-vscode
-    ../dist-pack/node_modules/.bin/vsce package --skip-license --allow-missing-repository --out "$out"
+    ../dist-pack/node_modules/.bin/vsce package --allow-missing-repository --out "$out"
 
 # The last part: packs the programs of both machines, and takes the extension if it is there. Each start program is built once and is in
 # both archives, so `asterion build` writes the same executable on both machines.
@@ -193,6 +194,7 @@ dist-archives:
                 install -m 755 "$programs/$other/$start-$other" "$dist/$name/$start$end"
             done
         done
+        cp ../LICENSE-MIT ../LICENSE-APACHE "$dist/$name/"
         cargo xtask licenses >"$dist/$name/LICENSES.txt"
         cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$dist/$name/LICENSES-RUST.html"
         tar --create --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
