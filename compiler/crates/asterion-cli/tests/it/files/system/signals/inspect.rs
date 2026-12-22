@@ -357,3 +357,36 @@ fn a_program_without_a_profile_has_no_names_for_one() {
     );
     assert_eq!(has_names, (false, true));
 }
+
+/// A program that makes text all the time while it makes one profile after the other.
+const MANY_PROFILES: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/inspect with Inspect, InspectError
+
+fn work(count: i32) -> usize {
+  let mut total = 0usize
+  for i in 0..count { total = total + "Project ${i}".to_lower().byte_len() % 7 }
+  total
+}
+
+fn main() -> Unit does Async, Inspect, Console, Fail[InspectError] {
+  async.scope(fn(scope) {
+    scope.start {
+      let _ = async.timeout(Duration.millis(1300)) {
+        while true {
+          let _ = work(1000)
+          async.check()
+        }
+      }
+    }
+    for _ in 0..30 { let _ = Inspect.processor(Duration.millis(40)) }
+    print_line("done")
+  })
+}
+"#;
+
+// [PRG-56]
+#[test]
+fn many_profiles_do_not_stop_the_program() {
+    assert_eq!(printed("inspect_many", MANY_PROFILES), "done\n");
+}

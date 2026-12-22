@@ -83,6 +83,11 @@ pub fn guard_this_thread() {
     let address = unsafe { mem::transmute::<Handler, NonNull<()>>(handler) };
     action.sa_sigaction = address.addr().get();
     action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
+    // The handler reads the frames of the stack (`readable`), and so does the one of `SIGPROF`. If
+    // that one came while this one runs, its fault would be a second one, and the system ends a
+    // process that has a fault while its handler runs.
+    // SAFETY: `sa_mask` is a valid set, empty so far, and `SIGPROF` is a valid signal.
+    unsafe { libc::sigaddset(&raw mut action.sa_mask, libc::SIGPROF) };
     LOW.store(low, Ordering::Relaxed);
     // SAFETY: `action` is fully set, and `on_fault` has the signature that `SA_SIGINFO` requires.
     unsafe {
