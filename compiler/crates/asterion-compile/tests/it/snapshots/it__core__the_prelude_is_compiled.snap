@@ -3229,7 +3229,16 @@ fn source_from_env() does (Env, Fail[AwsError]) {
     _ => ()
   }
   match variable("AWS_CONTAINER_CREDENTIALS_FULL_URI") {
-    Some{_0: #8 url: String} => return Source.Container { url: #8, token: #6 }
+    Some{_0: #8 url: String} => {
+      match match not(starts_with(to_lower(#8), "https://")) {
+        true => not(is_of_this_machine(#8))
+        false => false
+      } {
+        true => perform Fail[AwsError].raise(AwsError.NotSet { _0: "`AWS_CONTAINER_CREDENTIALS_FULL_URI` needs an address with `https`, or one of this machine, because keys come from there" })
+        false => ()
+      }
+      return Source.Container { url: #8, token: #6 }
+    }
     _ => ()
   }
   match impl Eq for Option[T].eq[String] by {impl Eq for String}(map[String, String, ()](variable("AWS_EC2_METADATA_DISABLED"), fn(#9 value: String) to_lower(#9)), Option[String].Some { _0: "true" }) {
@@ -3238,45 +3247,111 @@ fn source_from_env() does (Env, Fail[AwsError]) {
   }
   Source.Machine { _0: unwrap_or[String](variable("AWS_EC2_METADATA_SERVICE_ENDPOINT"), "http://169.254.169.254") }
 }
+fn is_of_this_machine(#0 url: String) {
+  let #1 after: String = unwrap_or[String](strip_prefix(to_lower(#0), "http://"), "")
+  let #2 authority: String = unwrap_or[String](first[String](split(#1, "/")), "")
+  let #4 host: String = match split_once(#2, "]") {
+    Some{_0: (#3 inside: String, _)} => join(#3, "]")
+    None{} => unwrap_or[String](first[String](split(#2, ":")), "")
+  }
+  let #7 numbers: Array[Option[u8]] = map[String, Option[u8], ()](split(#4, "."), fn(#5 part: String) ok[u8, ParseError](try #6 handler: Fail[ParseError] parse(#5) with #6))
+  let #8 near: Array[String] = Array[String].of("localhost", "[::1]", "169.254.170.2", "169.254.170.23", "[fd00:ec2::23]")
+  match not(contains(#2, "@")) {
+    true => match contains[String] by {impl Eq for String}(#8, #4) {
+      true => true
+      false => match match usize.equal(len[Option[u8]](#7), 4usize) {
+        true => impl Eq for Option[T].eq[u8] by {impl Eq for u8}(array_element(#7, 0usize), Option[u8].Some { _0: 127u8 })
+        false => false
+      } {
+        true => all[Option[u8], ()](#7, is_some[u8])
+        false => false
+      }
+    }
+    false => false
+  }
+}
+fn is_region(#0 text: String) match not(is_empty(#0)) {
+  true => all[Char, ()](chars(to_lower(#0)), fn(#1 character: Char) match match is_digit(#1) {
+    true => true
+    false => match Char.greater_or_equal(#1, 'a') {
+      true => Char.less_or_equal(#1, 'z')
+      false => false
+    }
+  } {
+    true => true
+    false => Char.equal(#1, '-')
+  })
+  false => false
+}
 fn with_keys[T, E](#0 source: Source, #1 body: fn() -> T does (E, AwsKeys)) does (Async, E, Clock, Http) {
   let mut #2 held: Option[Loaded] = Option[Loaded].None { }
-  let #3 loading: Lock = lock()
-  handle #1() with #12 {
-    #12 handler: AwsKeys
+  let mut #3 pause: Option[Time] = Option[Time].None { }
+  let mut #4 failures: i32 = 0i32
+  let mut #5 failure: AwsError = AwsError.NoKeys { _0: "there are none" }
+  let #6 loading: Lock = lock()
+  handle #1() with #19 {
+    #19 handler: AwsKeys
       current() => match #0 {
-        Given{_0: #4 keys: Keys} => resume(Result[Keys, AwsError].Ok { _0: #4 })
+        Given{_0: #7 keys: Keys} => resume(Result[Keys, AwsError].Ok { _0: #7 })
         (Container{} | Machine{_0: _}) => {
-          let #5 now: Time = perform Clock.now()
-          let #9 found: Result[Option[Loaded], AwsError] = match lasts(#2, #5, seconds(300i64)) {
-            true => Result[Option[Loaded], AwsError].Ok { _0: #2 }
-            false => alone[Result[Option[Loaded], AwsError], Http](#3, fn() does (Async, Http) {
-              match lasts(#2, #5, seconds(300i64)) {
-                true => return Result[Option[Loaded], AwsError].Ok { _0: #2 }
-                false => ()
-              }
-              match try #6 handler: Fail[AwsError] load(#0) with #6 {
-                Ok{_0: #7 loaded: Loaded} => {
-                  #2 = Option[Loaded].Some { _0: #7 }
-                  Result[Option[Loaded], AwsError].Ok { _0: #2 }
+          let #8 now: Time = perform Clock.now()
+          let #9 before: Option[Loaded] = #2
+          let #17 found: Option[Loaded] = match lasts(#9, #8, seconds(300i64)) {
+            true => #9
+            false => match lasts(#9, #8, seconds(0i64)) {
+              true => {
+                match unwrap_or[Bool](map[Time, Bool, ()](#3, fn(#10 end: Time) match compare[Time] by {impl Ord for Time}(#10, #8) {
+                  Greater{} => false
+                  _ => true
+                }), true) {
+                  true => {
+                    #3 = Option[Time].Some { _0: plus(#8, seconds(60i64)) }
+                    match timeout[Result[Loaded, AwsError], Http](seconds(2i64), fn() does (Async, Http) try #11 handler: Fail[AwsError] load(#0) with #11) {
+                      Some{_0: Ok{_0: #12 loaded: Loaded}} => {
+                        #2 = Option[Loaded].Some { _0: #12 }
+                        ()
+                      }
+                      _ => ()
+                    }
+                  }
+                  false => ()
                 }
-                Err{_0: #8 error: AwsError} => match lasts(#2, #5, seconds(0i64)) {
-                  true => Result[Option[Loaded], AwsError].Ok { _0: #2 }
-                  false => Result[Option[Loaded], AwsError].Err { _0: #8 }
-                }
+                or[Loaded](#2, #9)
               }
-            })
+              false => {
+                let #13 seen: i32 = #4
+                alone[Unit, Http](#6, fn() does (Async, Http) {
+                  match match lasts(#2, #8, seconds(0i64)) {
+                    true => true
+                    false => i32.not_equal(#4, #13)
+                  } {
+                    true => return ()
+                    false => ()
+                  }
+                  match try #14 handler: Fail[AwsError] load(#0) with #14 {
+                    Ok{_0: #15 loaded: Loaded} => {
+                      #2 = Option[Loaded].Some { _0: #15 }
+                      ()
+                    }
+                    Err{_0: #16 error: AwsError} => {
+                      #2 = Option[Loaded].None { }
+                      #4 = i32.add(#4, 1i32)
+                      #5 = #16
+                      ()
+                    }
+                  }
+                })
+                #2
+              }
+            }
           }
-          resume(match #9 {
-            Ok{_0: Some{_0: #10 loaded: Loaded}} => Result[Keys, AwsError].Ok { _0: #10.keys }
-            Ok{_0: None{}} => Result[Keys, AwsError].Err { _0: AwsError.NoKeys { _0: "there are none" } }
-            Err{_0: #11 error: AwsError} => Result[Keys, AwsError].Err { _0: #11 }
-          })
+          resume(ok_or[Keys, AwsError](map[Loaded, Keys, ()](#17, fn(#18 loaded: Loaded) #18.keys), #5))
         }
       }
-      refused(#13 keys: Keys) => match #0 {
+      refused(#20 keys: Keys) => match #0 {
         Given{_0: _} => resume(false)
         (Container{} | Machine{_0: _}) => {
-          match impl Eq for Option[T].eq[Keys] by {impl Eq for Keys}(map[Loaded, Keys, ()](#2, fn(#14 loaded: Loaded) #14.keys), Option[Keys].Some { _0: #13 }) {
+          match impl Eq for Option[T].eq[Keys] by {impl Eq for Keys}(map[Loaded, Keys, ()](#2, fn(#21 loaded: Loaded) #21.keys), Option[Keys].Some { _0: #20 }) {
             true => {
               #2 = Option[Loaded].None { }
               ()
@@ -3328,7 +3403,7 @@ fn asked(#0 request: Request) does (Async, Http, Fail[AwsError]) {
             true => perform Async.sleep(millis(200i64))
             false => ()
           }
-          match timeout[Result[Response, HttpError], Http](seconds(2i64), fn() does (Async, Http) try #7 handler: Fail[HttpError] send(#0) with #7) {
+          match timeout[Result[Response, HttpError], Http](seconds(2i64), fn() does (Async, Http) try #7 handler: Fail[HttpError] send(without_redirects(#0)) with #7) {
             Some{_0: Ok{_0: #8 response: Response}} if is_ok(#8) => match try #9 handler: Fail[HttpError] text(#8) with #9 {
               Ok{_0: #10 text: String} => return #10
               Err{_0: #11 error: HttpError} => {
@@ -3373,7 +3448,7 @@ fn read_keys(#0 text: String) does Fail[AwsError] {
 fn sign(#0 request: Request, #1 keys: Keys, #2 region: String, #3 service: String, #4 time: Time) {
   let #5 moment: String = join(replace(replace(take(join(impl Display for Time.display(#4)), 19usize), "-", ""), ":", ""), "Z")
   let #6 day: String = take(#5, 8usize)
-  let #7 dated: Request = with_header[Request] by {impl HasHeaders for Request}(#0, "x-amz-date", #5)
+  let #7 dated: Request = with_header[Request] by {impl HasHeaders for Request}(without_redirects(#0), "x-amz-date", #5)
   let #9 request: Request = match #1.session {
     Some{_0: #8 session: String} => with_header[Request] by {impl HasHeaders for Request}(#7, "x-amz-security-token", #8)
     None{} => #7
@@ -4635,12 +4710,12 @@ fn each[T: FromAttribute, E](#0 search: Search, #1 visit: fn(T) -> Unit does (Dy
   }
 }
 fn all[T: FromAttribute](#0 search: Search) does (Dynamo, Fail[DynamoError]) {
-  let mut #1 items: Array[T] = Array[T].of()
+  let mut #1 items: List[T] = List[T].of()
   each[T, ()] by {#0}(#0, fn(#2 item: T) does (Dynamo, Fail[DynamoError]) {
-    #1 = array_push_owned(#1, #2)
+    #1 = List[T].of(#2).before(#1)
     ()
   })
-  array_share(#1)
+  to_array[T](reverse[T](#1))
 }
 fn create_table(#0 table: Table) does (Dynamo, Fail[DynamoError]) not(is_empty[Option[Attribute]](match perform Dynamo.run(Request.Create { _0: #0 }) {
   Ok{_0: #1 value: Answer} => #1
@@ -5073,6 +5148,10 @@ fn send(#0 options: Options, #1 action: String, #2 body: Array[u8]) does (Fail[P
     Err{_0: #10 error: AwsError} => #5(DynamoError.NotSetUp { _0: #10 }, Again.Never { })
   }
   let #12 region: String = #0.region
+  match not(is_region(#12)) {
+    true => #5(DynamoError.NotSetUp { _0: AwsError.NotSet { _0: join(impl Debug for String.debug(#12), " is not a region of AWS") } }, Again.Never { })
+    false => ()
+  }
   let #13 domain: String = match starts_with(#12, "cn-") {
     true => "amazonaws.com.cn"
     false => "amazonaws.com"
@@ -5653,12 +5732,15 @@ fn impl Eq for Request.eq(#0 self: Request, #1 other: Request) match match impl 
   false => false
 } {
   true => match impl Eq for Array[T].eq[Header] by {impl Eq for Header}(#0.headers, #1.headers) {
-    true => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.body, #1.body)
+    true => match impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.body, #1.body) {
+      true => Bool.equal(#0.follows_redirects, #1.follows_redirects)
+      false => false
+    }
     false => false
   }
   false => false
 }
-fn impl Debug for Request.debug(#0 self: Request) join("Request { method: ", impl Debug for Method.debug(#0.method), ", url: ", impl Debug for String.debug(#0.url), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), ", body: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.body), " }")
+fn impl Debug for Request.debug(#0 self: Request) join("Request { method: ", impl Debug for Method.debug(#0.method), ", url: ", impl Debug for String.debug(#0.url), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), ", body: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.body), ", follows_redirects: ", impl Debug for Bool.debug(#0.follows_redirects), " }")
 fn impl Eq for Response.eq(#0 self: Response, #1 other: Response) match u16.equal(#0.status, #1.status) {
   true => match impl Eq for Array[T].eq[Header] by {impl Eq for Header}(#0.headers, #1.headers) {
     true => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.body, #1.body)
@@ -5789,9 +5871,10 @@ fn impl Debug for Clients.debug(#0 self: Clients) match #0 {
   Required{_0: #2 part_0: String} => join("Required(", impl Debug for String.debug(#2), ")")
 }
 fn settings() Settings { connections: 10000usize, in_parts: false, tls: Option[Tls].None { } }
-fn request(#0 method: Method, #1 url: String) Request { method: #0, url: #1, headers: Array[Header].of(), body: Array[u8].of() }
+fn request(#0 method: Method, #1 url: String) Request { method: #0, url: #1, headers: Array[Header].of(), body: Array[u8].of(), follows_redirects: true }
+fn without_redirects(#0 request: Request) Request { follows_redirects: false, method: #0.method, url: #0.url, headers: #0.headers, body: #0.body }
 fn impl HasHeaders for Request.header_list(#0 self: Request) #0.headers
-fn impl HasHeaders for Request.with_header_list(#0 self: Request, #1 headers: Array[Header]) Request { headers: #1, method: #0.method, url: #0.url, body: #0.body }
+fn impl HasHeaders for Request.with_header_list(#0 self: Request, #1 headers: Array[Header]) Request { headers: #1, method: #0.method, url: #0.url, body: #0.body, follows_redirects: #0.follows_redirects }
 fn impl HasHeaders for Response.header_list(#0 self: Response) #0.headers
 fn impl HasHeaders for Response.with_header_list(#0 self: Response, #1 headers: Array[Header]) Response { headers: #1, status: #0.status, body: #0.body }
 fn with_header[T: HasHeaders](#0 message: T, #1 name: String, #2 value: String) {
@@ -5832,8 +5915,8 @@ fn with_header[T: HasHeaders](#0 message: T, #1 name: String, #2 value: String) 
   with_header_list[T] by {#0}(#0, array_share(#5))
 }
 fn add_header[T: HasHeaders](#0 message: T, #1 name: String, #2 value: String) with_header_list[T] by {#0}(#0, push[Header](header_list[T] by {#0}(#0), Header { name: #1, value: #2 }))
-fn with_body(#0 request: Request, #1 body: Array[u8]) Request { body: #1, method: #0.method, url: #0.url, headers: #0.headers }
-fn with_text(#0 request: Request, #1 text: String) Request { body: to_bytes(#1), method: #0.method, url: #0.url, headers: #0.headers }
+fn with_body(#0 request: Request, #1 body: Array[u8]) Request { body: #1, method: #0.method, url: #0.url, headers: #0.headers, follows_redirects: #0.follows_redirects }
+fn with_text(#0 request: Request, #1 text: String) Request { body: to_bytes(#1), method: #0.method, url: #0.url, headers: #0.headers, follows_redirects: #0.follows_redirects }
 fn opened[T, E](#0 request: Request, #1 body: fn(Stream) -> T does (Http, E)) does (Http, Fail[HttpError], E) {
   let #4 stream: Stream = match perform Http.open(#0) {
     Ok{_0: #2 value: Stream} => #2
@@ -6277,7 +6360,7 @@ fn impl Eq for Field.eq(#0 self: Field, #1 other: Field) match String.equal(#0.n
   true => impl Eq for Json.eq(value(#0), value(#1))
   false => false
 }
-fn impl Debug for Field.debug(#0 self: Field) join(#0.name, "=", readable_value(value(#0)))
+fn impl Debug for Field.debug(#0 self: Field) join(readable_value(Json.Text { _0: #0.name }), "=", readable_value(value(#0)))
 fn detail(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write(Entry { level: Level.Debug { }, message: #0, fields: #1 })
 fn info(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write(Entry { level: Level.Info { }, message: #0, fields: #1 })
 fn warning(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write(Entry { level: Level.Warning { }, message: #0, fields: #1 })
@@ -6285,7 +6368,10 @@ fn error(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write
 fn secret[T](#0 value: T) Secret[T] { hidden: #0 }
 fn reveal[T](#0 secret: Secret[T]) #0.hidden
 fn impl Debug for Secret[T].debug[T](#0 self: Secret[T]) "(secret)"
-fn impl Decode for Secret[T].decode[T: Decode](#0 json: Json) does Fail[DecodeError] secret[T](decode[T] by {#0}(#0))
+fn impl Decode for Secret[T].decode[T: Decode](#0 json: Json) does Fail[DecodeError] match try #1 handler: Fail[DecodeError] decode[T] by {#0}(#0) with #1 {
+  Ok{_0: #2 value: T} => secret[T](#2)
+  Err{_0: #3 error: DecodeError} => perform Fail[DecodeError].raise(DecodeError { place: "", at: Array[String].of(), problem: "the secret does not have the right form", by_check: #3.by_check })
+}
 fn impl Decode for Secret[T].can_be_null[T: Decode]() can_be_null[T] by {#0}()
 fn with_fields[T, E](#0 fields: Array[Field], #1 body: fn() -> T does (E, Log)) does (E, Log) handle #1() with #3 {
   #3 handler: Log
@@ -6420,8 +6506,8 @@ fn json_line(#0 time: Time, #1 entry: Entry) {
   to_text(#4)
 }
 fn readable_line(#0 time: Time, #1 entry: Entry) {
-  let #2 message: String = match has_control(#1.message) {
-    true => encode_text[String] by {impl Encode for String}(#1.message)
+  let #2 message: String = match any[Char, ()](chars(#1.message), changes_terminal) {
+    true => with_codes(encode_text[String] by {impl Encode for String}(#1.message))
     false => #1.message
   }
   let #4 fields: Array[String] = map[Field, String, ()](last_fields(#1.fields), fn(#3 field: Field) join(" ", impl Debug for Field.debug(#3)))
@@ -6432,7 +6518,23 @@ fn readable_value(#0 value: Json) match #0 {
     true => all[Char, ()](chars(#1), is_plain)
     false => false
   } => #1
-  _ => to_text(#0)
+  _ => with_codes(to_text(#0))
+}
+fn with_codes(#0 json: String) {
+  match not(any[Char, ()](chars(#0), changes_terminal)) {
+    true => return #0
+    false => ()
+  }
+  let #2 shown: Array[String] = map[Char, String, ()](chars(#0), fn(#1 character: Char) match changes_terminal(#1) {
+    true => code(code(#1))
+    false => join(Char.text(#1))
+  })
+  join(#2, "")
+}
+fn code(#0 number: u32) {
+  let #1 digits: Array[Char] = chars("0123456789abcdef")
+  let #3 digit: fn(u32) -> Char = fn(#2 place: u32) unwrap_or[Char](get[Char](#1, to_usize(u32.remainder(u32.divide(#0, #2), 16u32))), '0')
+  join("\\u", Char.text(#3(4096u32)), Char.text(#3(256u32)), Char.text(#3(16u32)), Char.text(#3(1u32)))
 }
 fn is_plain(#0 character: Char) match match match Char.greater(#0, ' ') {
   true => Char.not_equal(#0, '"')
@@ -6444,16 +6546,37 @@ fn is_plain(#0 character: Char) match match match Char.greater(#0, ' ') {
   true => u32.less(code(#0), 127u32)
   false => false
 }
-fn has_control(#0 text: String) any[Char, ()](chars(#0), fn(#1 character: Char) {
-  let #2 code: u32 = code(#1)
-  match u32.less(#2, 32u32) {
+fn changes_terminal(#0 character: Char) {
+  let #1 code: u32 = code(#0)
+  match match match match match match u32.less(#1, 32u32) {
     true => true
-    false => match u32.greater_or_equal(#2, 127u32) {
-      true => u32.less(#2, 160u32)
+    false => match u32.greater_or_equal(#1, 127u32) {
+      true => u32.less(#1, 160u32)
+      false => false
+    }
+  } {
+    true => true
+    false => u32.equal(#1, 1564u32)
+  } {
+    true => true
+    false => u32.equal(#1, 8206u32)
+  } {
+    true => true
+    false => u32.equal(#1, 8207u32)
+  } {
+    true => true
+    false => match u32.greater_or_equal(#1, 8232u32) {
+      true => u32.less_or_equal(#1, 8238u32)
+      false => false
+    }
+  } {
+    true => true
+    false => match u32.greater_or_equal(#1, 8294u32) {
+      true => u32.less_or_equal(#1, 8297u32)
       false => false
     }
   }
-})
+}
 fn impl Eq for Metric.eq(#0 self: Metric, #1 other: Metric) match match String.equal(#0.name, #1.name) {
   true => String.equal(#0.help, #1.help)
   false => false
@@ -8983,23 +9106,31 @@ fn is_hex(#0 text: String, #1 length: usize) {
 }
 fn is_zero(#0 text: String) all[Char, ()](chars(#0), fn(#1 character: Char) Char.equal(#1, '0'))
 fn waiting_spans[T, E](#0 body: fn() -> T does (E, Waiting)) does E {
-  let mut #1 waiting: Array[Ended] = Array[Ended].of()
-  handle #0() with #3 {
-    #3 handler: Waiting
-      add(#2 ended: Ended) => {
-        match usize.less(len[Ended](#1), most_waiting()) {
+  let mut #1 waiting: List[Ended] = List[Ended].of()
+  let mut #2 count: usize = 0usize
+  let mut #3 left_out: usize = 0usize
+  handle #0() with #5 {
+    #5 handler: Waiting
+      add(#4 ended: Ended) => {
+        match usize.less(#2, most_waiting()) {
           true => {
-            #1 = array_push_owned(#1, #2)
+            #1 = List[Ended].of(#4).before(#1)
+            #2 = usize.add(#2, 1usize)
             ()
           }
-          false => ()
+          false => {
+            #3 = usize.add(#3, 1usize)
+            ()
+          }
         }
         resume(())
       }
       take() => {
-        let #4 all: Array[Ended] = array_share(#1)
-        #1 = Array[Ended].of()
-        resume(#4)
+        let #6 taken: Taken = Taken { spans: to_array[Ended](reverse[Ended](#1)), left_out: #3 }
+        #1 = List[Ended].of()
+        #2 = 0usize
+        #3 = 0usize
+        resume(#6)
       }
   }
 }
@@ -9017,26 +9148,30 @@ fn send_often(#0 url: String, #1 service: String, #2 is_over: Channel[Unit]) doe
     false => break loop0
   }
 }
-fn send(#0 url: String, #1 service: String, #2 was_broken: Bool) does (Waiting, Async, Http, Log) {
-  let #3 spans: Array[Ended] = perform Waiting.take()
+fn send(#0 url: String, #1 service: String, #2 was_broken: Bool) does (Waiting, Log, Async, Http) {
+  let {spans: #3 spans: Array[Ended], left_out: #4 left_out: usize} = perform Waiting.take()
+  match usize.greater(#4, 0usize) {
+    true => warning("too many spans ended at once, and some are lost", Array[Field].of(field[usize] by {impl Encode for usize}("lost", #4), field[usize] by {impl Encode for usize}("most", most_waiting())))
+    false => ()
+  }
   match is_empty[Ended](#3) {
     true => return #2
     false => ()
   }
-  let #4 request: Request = with_text(with_header[Request] by {impl HasHeaders for Request}(request(Method.Post { }, #0), "content-type", "application/json"), to_text(spans_json(#1, #3)))
-  let #6 sent: Option[Result[Response, HttpError]] = timeout[Result[Response, HttpError], Http](patience(), fn() does (Async, Http) try #5 handler: Fail[HttpError] send(#4) with #5)
-  let #10 problem: Option[String] = match #6 {
-    Some{_0: Ok{_0: #7 response: Response}} if is_ok(#7) => Option[String].None { }
-    Some{_0: Ok{_0: #8 response: Response}} => Option[String].Some { _0: join("`", #0, "` answered with status ", u16.text(#8.status)) }
-    Some{_0: Err{_0: #9 error: HttpError}} => Option[String].Some { _0: join(impl Display for HttpError.display(#9)) }
+  let #5 request: Request = with_text(with_header[Request] by {impl HasHeaders for Request}(request(Method.Post { }, #0), "content-type", "application/json"), to_text(spans_json(#1, #3)))
+  let #7 sent: Option[Result[Response, HttpError]] = timeout[Result[Response, HttpError], Http](patience(), fn() does (Async, Http) try #6 handler: Fail[HttpError] send(#5) with #6)
+  let #11 problem: Option[String] = match #7 {
+    Some{_0: Ok{_0: #8 response: Response}} if is_ok(#8) => Option[String].None { }
+    Some{_0: Ok{_0: #9 response: Response}} => Option[String].Some { _0: join("`", #0, "` answered with status ", u16.text(#9.status)) }
+    Some{_0: Err{_0: #10 error: HttpError}} => Option[String].Some { _0: join(impl Display for HttpError.display(#10)) }
     None{} => Option[String].Some { _0: join("`", #0, "` did not answer in ", impl Display for Duration.display(patience())) }
   }
-  match #10 {
-    Some{_0: #11 problem: String} if not(#2) => warning("traces cannot be sent and are lost", Array[Field].of(field[String] by {impl Encode for String}("problem", #11)))
+  match #11 {
+    Some{_0: #12 problem: String} if not(#2) => warning("traces cannot be sent and are lost", Array[Field].of(field[String] by {impl Encode for String}("problem", #12)))
     None{} if #2 => info("traces are sent again", Array[Field].of())
     _ => ()
   }
-  is_some[String](#10)
+  is_some[String](#11)
 }
 fn spans_json(#0 service: String, #1 spans: Array[Ended]) {
   let #2 named: Json = attribute("service.name", Json.Text { _0: #0 })
