@@ -7,6 +7,7 @@ const PROGRAM: &str = r#"import std/async with Async, Publisher
 import std/clock with Duration
 import std/console with Console
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
+import std/http/route
 import std/remote with Api, CallProblem, Stream
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
@@ -25,7 +26,7 @@ fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T 
   }
 }
 
-fn route(news: Publisher[Change], request: Request) -> Response does Http, HttpParts, Async {
+fn answer(news: Publisher[Change], request: Request) -> Response does Http, HttpParts, Async {
   let serve = fn(call) serving(news) { Notes.serve(call) }
   match remote.answer_in_parts(api(), request, serve) {
     Some(response) => response
@@ -69,7 +70,7 @@ fn main() -> Unit does Async, Console, Http, HttpParts, HttpServer, Fail[HttpErr
   HttpServer.stop(probe)
   let _ = try async.scope(fn(scope) {
     let news: Publisher[Change] = scope.publisher()
-    scope.start { let _ = try http.serve(address, fn(request) route(news, request)) }
+    scope.start { let _ = try http.serve(address, [route.all(fn(request) answer(news, request))]) }
     Async.sleep(Duration.millis(50))
     Console.print_line((try read("http://${address}")).debug())
     Console.print_line("subscribers left: ${left(news)}")

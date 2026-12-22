@@ -2,7 +2,7 @@
 
 import std/clock with Clock, Time
 import std/console with StandardError
-import std/http with Request, Response
+import std/http with Refusal, Request, Response
 import std/json with Decode, DecodeError, Encode, Json
 import std/remote
 
@@ -188,7 +188,7 @@ pub fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does 
 /// away, the entry is `request stopped`, without a status.
 pub fn request[X: Display, E](
   request: Request,
-  body: fn() -> Response does (Fail[X], Log, E),
+  body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
 ) -> Response does Log, Clock, E {
   let id = match remote.request_id(request) {
     Some(id) => [field("request_id", id)]
@@ -198,7 +198,8 @@ pub fn request[X: Display, E](
   with with_fields(id)
   let mut ending: Option[Ending] = None
   defer write_request(request, start, ending)
-  match try body() {
+  let answered: Result[Response, X] = try http.or_refused(body)
+  match answered {
     Ok(response) => {
       ending = Some(Ending { status: response.status, failure: None })
       response

@@ -16,9 +16,9 @@ mod install;
 #[cfg(test)]
 mod library;
 #[cfg(test)]
-mod program;
+mod processes;
 #[cfg(test)]
-mod proto;
+mod program;
 #[cfg(test)]
 mod random;
 #[cfg(test)]

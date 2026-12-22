@@ -275,6 +275,20 @@ fn assert_panics_is_only_for_tests() {
     );
 }
 
+// [MOD-25]
+#[test]
+fn forall_is_only_for_tests() {
+    let problems = problems(
+        "//! package: shop\n//! file: main\nimport std/property with forall\n\
+         fn main() -> Unit { forall(fn(_: Bool) ()) }\n\
+         test \"fine\" { forall(fn(_: Bool) ()) }\n",
+    );
+    assert_eq!(
+        problems,
+        ["shop/main.ast:2 error[MOD-25] `forall` can only be used in a test"]
+    );
+}
+
 // [MOD-30]
 #[test]
 fn assert_panics_can_be_used_in_a_test_file() {

@@ -6,6 +6,7 @@ use crate::built_in::grpc::GrpcOperation;
 use crate::built_in::operations::{
     AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
 };
+use crate::built_in::sqlite::SqliteOperation;
 use crate::ty::{Float, Integer, Number};
 
 /// A function that every target has itself.
@@ -21,10 +22,14 @@ pub enum BuiltIn {
     ZoneIsKnown,
     /// The seconds that a time zone is ahead of UTC at a moment, as an `i64` (PRG-58).
     ZoneOffset,
+    /// The seed of the inputs that tests make up, as a `u64` (MOD-25).
+    TestSeed,
     /// Digests, keys, signatures, and hiding bytes.
     Crypto(CryptoOperation),
     /// A function of `std/regex` (PRG-51).
     Regex(RegexOperation),
+    /// A database of `SQLite` in memory (PRG-70).
+    Sqlite(SqliteOperation),
     /// Making bytes smaller and back.
     Compress(CompressOperation),
     /// A call of gRPC that is open.
@@ -187,6 +192,7 @@ impl BuiltIn {
             Self::JsonText,
             Self::ZoneIsKnown,
             Self::ZoneOffset,
+            Self::TestSeed,
             Self::CharCode,
             Self::CharFromCode,
             Self::ByteLength,
@@ -220,6 +226,7 @@ impl BuiltIn {
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
         .chain(CryptoOperation::ALL.into_iter().map(Self::Crypto))
         .chain(RegexOperation::ALL.into_iter().map(Self::Regex))
+        .chain(SqliteOperation::ALL.into_iter().map(Self::Sqlite))
         .chain(CompressOperation::ALL.into_iter().map(Self::Compress))
         .chain(GrpcOperation::ALL.into_iter().map(Self::Grpc))
         .chain(AsyncOperation::ALL.into_iter().map(Self::Async))
@@ -240,8 +247,10 @@ impl BuiltIn {
             Self::JsonText => "json_text".to_owned(),
             Self::ZoneIsKnown => "zone_is_known".to_owned(),
             Self::ZoneOffset => "zone_offset".to_owned(),
+            Self::TestSeed => "test_seed".to_owned(),
             Self::Crypto(operation) => operation.name().to_owned(),
             Self::Regex(operation) => operation.name().to_owned(),
+            Self::Sqlite(operation) => operation.name().to_owned(),
             Self::Compress(operation) => operation.name().to_owned(),
             Self::Grpc(operation) => operation.name().to_owned(),
             Self::CharCode => "char_code".to_owned(),
@@ -288,9 +297,7 @@ impl BuiltIn {
             Self::TryConvert(from, to) => {
                 format!("try_convert_{}_to_{}", from.name(), to.name())
             }
-            Self::Wrapping(operation, ty) => {
-                format!("wrapping_{}_{}", operation.name(), ty.name())
-            }
+            Self::Wrapping(kind, ty) => format!("wrapping_{}_{}", kind.name(), ty.name()),
             Self::Bits(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
             Self::Float(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
         }

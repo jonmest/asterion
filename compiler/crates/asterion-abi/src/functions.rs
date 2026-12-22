@@ -4,8 +4,8 @@
 //! that it takes it: then the caller gives up its reference. A result that is an object is new: the
 //! caller owns it.
 //!
-//! To add a function, add one line to the list in [`with_runtime_functions`], or for another service in
-//! `services.rs`, and write the function
+//! To add a function, add one line to the list in [`with_runtime_functions`], or to the one in
+//! `effect_functions.rs` if it is an operation of an effect of the system. Then write the function
 //! with the same name and the same number of parameters in `exports.rs` of the runtime library. The
 //! runtime library does not compile until both agree.
 
@@ -15,8 +15,8 @@
 #[macro_export]
 macro_rules! with_runtime_functions {
     ($then:ident) => {
-        // The functions for other services come after these, from a file of their own.
-        $crate::with_functions_of_services! { $then
+        // Those of the effects of the system come after these.
+        $crate::with_effect_functions! { $then
             /// Reserves memory for an object of `bytes` bytes, and counts it as alive. The caller
             /// fills in all of its words.
             fn ast_alloc(bytes) -> Word = Alloc;
@@ -66,11 +66,9 @@ macro_rules! with_runtime_functions {
             /// `async.scope(body)` with the handlers of the call and the key of `Async`. `objects`
             /// is 1 if the result is an object (EFF-21).
             fn ast_async_scope(body, handlers, key, objects) -> Pair = AsyncScope;
-            /// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is
-            /// an object.
+            /// `async.spawn(scope, task)`: a new task. `objects` is 1 if its result is an object.
             fn ast_async_spawn(scope, task, objects) -> Pair = AsyncSpawn;
-            /// `async.start(scope, task)`: starts a task that nothing waits for, which needs no
-            /// object.
+            /// `async.start(scope, task)`: starts a task that nothing waits for.
             fn ast_async_start(scope, task) -> Pair = AsyncStart;
             /// `async.wait(task)`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
@@ -104,8 +102,9 @@ macro_rules! with_runtime_functions {
             fn ast_async_publish(publisher, value, objects) -> Nothing = AsyncPublish;
             /// `async.subscribers(publisher)`.
             fn ast_async_subscribers(publisher) -> Word = AsyncSubscribers;
-            /// Deferred code with effects starts to run: the task that runs it is not cancelled
-            /// until it ends (EFF-36).
+            /// The milliseconds that the simulation around the code has run (EFF-24).
+            fn ast_async_elapsed() -> Word = AsyncElapsed;
+            /// Deferred code with effects starts: its task is not cancelled until it ends (EFF-36).
             fn ast_defer_enter() -> Nothing = DeferEnter;
             /// Deferred code with effects ended, in a block that the stop with `value` and `signal`
             /// leaves, or none if `signal` is 0. Gives back the stop signal of the task if it was
@@ -129,6 +128,14 @@ macro_rules! with_runtime_functions {
             fn ast_print_error_line(text) -> Nothing = PrintErrorLine;
             /// One if the standard error is a terminal (PRG-33).
             fn ast_is_error_terminal() -> Word = IsErrorTerminal;
+            /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
+            fn ast_inspect_tasks() -> Word = InspectTasks;
+            /// `Inspect.processor(time)`: the profile, or why there is none, as a `Result` (PRG-56).
+            fn ast_inspect_processor(millis) -> Pair = InspectProcessor;
+            /// `Inspect.memory()`: the profile of the objects that live, as bytes (PRG-57).
+            fn ast_inspect_memory() -> Word = InspectMemory;
+            /// `Inspect.numbers()`: a new `Numbers` (PRG-57).
+            fn ast_inspect_numbers() -> Word = InspectNumbers;
             /// A panic with a message (EXP-34).
             fn ast_panic(message) -> Panic = Panic;
             /// A panic because a result does not fit its type (TYP-43). `number` is the code of the
@@ -136,8 +143,7 @@ macro_rules! with_runtime_functions {
             fn ast_overflow(number, place) -> Panic = Overflow;
             /// A panic because of a division by zero (TYP-44). `place` is text or zero.
             fn ast_division_by_zero(place) -> Panic = DivisionByZero;
-            /// A panic because an array has no element at a position (EXP-42). `place` is text or
-            /// zero.
+            /// A panic because an array has no element there (EXP-42). `place` is text or zero.
             fn ast_no_element(position, length, place) -> Panic = NoElement;
             /// Two texts after each other, as new text.
             fn ast_text_join(left, right) -> Word = TextJoin;
@@ -155,11 +161,9 @@ macro_rules! with_runtime_functions {
             fn ast_char_text(code) -> Word = CharText;
             /// One if two texts are the same, otherwise zero (TYP-49).
             fn ast_text_equal(left, right) -> Word = TextEqual;
-            /// Minus one, zero, or one, as the left text comes before, is the same as, or comes after
-            /// the right one (TYP-49).
+            /// Minus one, zero, or one: the left text is less, the same, or greater (TYP-49).
             fn ast_text_compare(left, right) -> Word = TextCompare;
-            /// A new array with `length` elements that the caller fills in. `objects` is one if the
-            /// elements are objects.
+            /// A new array that the caller fills in. `objects` is one if the elements are objects.
             fn ast_array_new(length, objects) -> Word = ArrayNew;
             /// The remainder of two floating-point numbers of the type `number`, given by their
             /// bits, with the sign of the left one (TYP-47).
@@ -255,6 +259,8 @@ macro_rules! with_runtime_functions {
             fn ast_array_take(array, count) -> Word = ArrayTake;
             /// The same, in place, as `ast_array_push_owned`.
             fn ast_array_take_owned(array, count) -> Word = ArrayTakeOwned;
+            /// Takes an array out of its place in `object`, right before it changes (`places.rs`).
+            fn ast_empty_place(object, path, position) -> Nothing = EmptyPlace;
             /// A copy of an array, ordered by a closure that gives an `Ordering`, whose variant
             /// `Greater` is at position `greater`. Equal elements keep their order.
             fn ast_array_sort_by(array, compare, greater) -> Word = ArraySortBy;
@@ -271,6 +277,8 @@ macro_rules! with_runtime_functions {
             fn ast_clock_now() -> Word = ClockNow;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
+            /// The seed of the inputs that tests make up (MOD-25).
+            fn ast_test_seed() -> Word = TestSeed;
             /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds
             /// since the start of 1970 in UTC (PRG-58).
             fn ast_zone_offset(name, seconds) -> Word = ZoneOffset;
@@ -314,11 +322,9 @@ macro_rules! with_runtime_functions {
             fn ast_regex_valid(pattern) -> Word = RegexValid;
             /// The character offsets of the matches of a pattern in a text, as pairs (PRG-51).
             fn ast_regex_find_all(pattern, text) -> Word = RegexFindAll;
-            /// The character offsets of the capture groups of the first match, as pairs, or -1
-            /// (PRG-51).
+            /// Pairs of the offsets of the groups of the first match in characters, or -1 (PRG-51).
             fn ast_regex_capture(pattern, text) -> Word = RegexCapture;
-            /// The names of the capture groups of a pattern, in order, or empty text for one
-            /// without a name (PRG-51).
+            /// The names of the groups of a pattern in order, or empty text for none (PRG-51).
             fn ast_regex_group_names(pattern) -> Word = RegexGroupNames;
 
             // Making bytes smaller and back (PRG-73).
@@ -350,90 +356,6 @@ macro_rules! with_runtime_functions {
             /// Gives back bytes for a stream, which the next `ast_http_kept` gives.
             fn ast_http_keep(stream, bytes) -> Nothing = HttpKeep;
 
-            // Files and the network (PRG-13, PRG-17). An operation that can fail gives back a
-            // `Result`. One that waits gives back the stop signal of a task that was cancelled
-            // meanwhile (EFF-36).
-            /// `Files.open(path, mode)`.
-            fn ast_files_open(path, mode) -> Pair = FilesOpen;
-            /// `Files.read(file, count)`.
-            fn ast_files_read(file, count) -> Pair = FilesRead;
-            /// `Files.read_line(file)`.
-            fn ast_files_read_line(file) -> Pair = FilesReadLine;
-            /// `Files.write(file, bytes)`.
-            fn ast_files_write(file, bytes) -> Pair = FilesWrite;
-            /// `Files.seek(file, position)`.
-            fn ast_files_seek(file, position) -> Pair = FilesSeek;
-            /// `Files.close(file)`.
-            fn ast_files_close(file) -> Nothing = FilesClose;
-            /// `Files.info(path)`.
-            fn ast_files_info(path) -> Pair = FilesInfo;
-            /// `Files.list(path)`.
-            fn ast_files_list(path) -> Pair = FilesList;
-            /// `Files.create_folder(path)`.
-            fn ast_files_create_folder(path) -> Pair = FilesCreateFolder;
-            /// `Files.rename(from, to)`.
-            fn ast_files_rename(from, to) -> Pair = FilesRename;
-            /// `Files.remove(path)`.
-            fn ast_files_remove(path) -> Pair = FilesRemove;
-            /// `FileSystem.entries(path)` (PRG-53).
-            fn ast_files_entries(path) -> Pair = FilesEntries;
-            /// `FileSystem.permissions(path)`.
-            fn ast_files_permissions(path) -> Pair = FilesPermissions;
-            /// `FileSystem.set_permissions(path, permissions)`.
-            fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
-            /// `FileSystem.create_temporary_folder()`.
-            fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
-            /// `Net.listen(address)`.
-            fn ast_net_listen(address) -> Pair = NetListen;
-            /// `Net.accept(listener)`.
-            fn ast_net_accept(listener) -> Pair = NetAccept;
-            /// `Net.connect(address)`.
-            fn ast_net_connect(address) -> Pair = NetConnect;
-            /// `Net.read(connection, count)`.
-            fn ast_net_read(connection, count) -> Pair = NetRead;
-            /// `Net.write(connection, bytes)`.
-            fn ast_net_write(connection, bytes) -> Pair = NetWrite;
-            /// `Net.close(connection)`.
-            fn ast_net_close(connection) -> Nothing = NetClose;
-            /// `Net.stop(listener)`.
-            fn ast_net_stop(listener) -> Nothing = NetStop;
-            // The web (PRG-18, PRG-19): servers, answers and bodies in parts, and the client.
-            /// `HttpServer.listen(address)`.
-            fn ast_http_listen(address) -> Pair = HttpListen;
-            /// `HttpServer.next(server)`.
-            fn ast_http_next(server) -> Pair = HttpNext;
-            /// `HttpServer.answer(asked, response)`.
-            fn ast_http_answer(asked, response) -> Pair = HttpAnswer;
-            /// `HttpServer.stop(server)`.
-            fn ast_http_stop(server) -> Nothing = HttpStop;
-            /// `HttpParts.listen(address)`.
-            fn ast_http_parts_listen(address) -> Pair = HttpPartsListen;
-            /// `HttpParts.answer(asked, status, headers)`.
-            fn ast_http_parts_answer(asked, status, headers) -> Pair = HttpPartsAnswer;
-            /// `HttpParts.send(request)`.
-            fn ast_http_parts_send(request) -> Pair = HttpPartsSend;
-            /// `HttpParts.write(writer, bytes)`.
-            fn ast_http_parts_write(writer, bytes) -> Pair = HttpPartsWrite;
-            /// `HttpParts.end(writer)`.
-            fn ast_http_parts_end(writer) -> Pair = HttpPartsEnd;
-            /// `HttpParts.reply(writer)`.
-            fn ast_http_parts_reply(writer) -> Pair = HttpPartsReply;
-            /// `HttpParts.stop(writer)`.
-            fn ast_http_parts_stop(writer) -> Nothing = HttpPartsStop;
-            /// `Http.open(request)`.
-            fn ast_http_open(request) -> Pair = HttpOpen;
-            /// `Http.read(stream, count)`.
-            fn ast_http_read(stream, count) -> Pair = HttpRead;
-            /// `Http.close(stream)`.
-            fn ast_http_close(stream) -> Nothing = HttpClose;
-            /// `HttpsServer.listen(address, keys)`.
-            fn ast_https_listen(address, keys) -> Pair = HttpsListen;
-            /// `HttpsServer.listen_in_parts(address, keys)`.
-            fn ast_https_listen_in_parts(address, keys) -> Pair = HttpsListenInParts;
-            /// `HttpsClient.open(request, keys)`.
-            fn ast_https_open(request, keys) -> Pair = HttpsOpen;
-            /// `HttpSetup.listen(address, settings)`.
-            fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).
             /// One if the whole number in the text fits the type `number` (TYP-53).

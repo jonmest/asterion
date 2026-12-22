@@ -1,11 +1,12 @@
-//! Which start program a native program gets (decisions 0029 and 0036). There are three. The full one
-//! has everything that talks to other machines and that not every program needs: TLS, HTTP/2, the
-//! client of Postgres, gRPC, compression, and regular expressions. It is about twice the size of the plain one, so a program
-//! gets it only if code that it can reach performs `Http.open`, `HttpsClient.open`, or
-//! `HttpParts.send`, which can send requests to `https` URLs, an operation of `HttpsServer` or
-//! `HttpSetup`, whose settings may have keys, or an operation of `Postgres` or `Grpc`, or calls a function
-//! that makes bytes smaller or back or one of `std/regex`. The third one is the full one with the client of Kafka, for a
-//! program that can perform an operation of `Kafka`.
+//! Which start program a native program gets (decisions 0029 and 0036). There are three. The full
+//! one has everything that talks to other machines and that not every program needs: TLS, HTTP/2,
+//! the client of Postgres, `SQLite`, gRPC, compression, and regular expressions. It is about three times
+//! the size of the plain one, so a program gets it only if code that it can reach performs
+//! `Http.open`, `HttpsClient.open`, or `HttpParts.send`, which can send requests to `https` URLs,
+//! `Net.connect_tls`, an operation of `HttpSetup`, whose settings may have keys, or
+//! an operation of `Postgres`, `Sqlite`, or `Grpc`, or calls a function that makes bytes smaller or back, one
+//! of `std/regex`, or one for a database in memory. The third one is the full one with the client of
+//! Kafka, for a program that can perform an operation of `Kafka`.
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
 //! the program does.
 
@@ -14,19 +15,19 @@ use asterion_compile::{Library, Program};
 use asterion_core::{Body, BuiltIn, Expr, Ty};
 
 /// The operations that need TLS, with their effects.
-const WITH_TLS: [(&str, &str); 6] = [
+const WITH_TLS: [(&str, &str); 5] = [
     ("Http", "open"),
     ("HttpParts", "send"),
-    ("HttpsServer", "listen"),
-    ("HttpsServer", "listen_in_parts"),
     ("HttpSetup", "listen"),
     ("HttpsClient", "open"),
+    ("Net", "connect_tls"),
 ];
 
 /// The effects whose operations need the client of another server: the module, the name, and the
 /// start program that has the client.
-const CLIENTS: [(&str, &str, Start); 3] = [
+const CLIENTS: [(&str, &str, Start); 4] = [
     ("std/postgres", "Postgres", Start::Full),
+    ("std/sqlite", "Sqlite", Start::Full),
     ("std/grpc", "Grpc", Start::Full),
     ("std/kafka", "Kafka", Start::Kafka),
 ];
@@ -36,7 +37,7 @@ const CLIENTS: [(&str, &str, Start); 3] = [
 pub(crate) enum Start {
     /// What every program needs.
     Plain,
-    /// TLS, HTTP/2, the client of Postgres, gRPC, compression, and regular expressions as well.
+    /// TLS, HTTP/2, databases, gRPC, compression, and regular expressions as well.
     Full,
     /// The client of Kafka as well.
     Kafka,
@@ -66,29 +67,33 @@ impl Start {
 
 /// Why the start program for `machine` is not there, and what builds it.
 pub(crate) fn missing(start: Start, machine: Machine, reason: &str) -> String {
-    let is_here = Machine::here() == Some(machine);
-    let name = machine.name();
+    let recipe = recipe(start, machine);
     if start == Start::Kafka {
-        let recipe = if is_here {
-            "just runtime-kafka".to_owned()
-        } else {
-            format!("just runtime-kafka {name}")
-        };
         return format!(
             "this program connects to Kafka, and the runtime library with the client of Kafka is \
              not installed: {reason}\n  `{recipe}` in the repository of Asterion builds it"
         );
     }
-    if is_here {
+    if Machine::here() == Some(machine) {
         format!(
-            "cannot read the runtime library of the native target at {reason}\n  \
-             `just runtime` builds it"
+            "cannot read the runtime library of the native target at {reason}\n  `{recipe}` builds it"
         )
     } else {
         format!(
-            "the runtime library for {name} is not installed: cannot read {reason}\n  \
-             `just runtime-for {name}` builds it"
+            "the runtime library for {} is not installed: cannot read {reason}\n  `{recipe}` builds it",
+            machine.name()
         )
+    }
+}
+
+/// The command that builds the start program for `machine`.
+pub(crate) fn recipe(start: Start, machine: Machine) -> String {
+    let name = machine.name();
+    match (start, Machine::here() == Some(machine)) {
+        (Start::Kafka, true) => "just runtime-kafka".to_owned(),
+        (Start::Kafka, false) => format!("just runtime-kafka {name}"),
+        (Start::Plain | Start::Full, true) => "just runtime".to_owned(),
+        (Start::Plain | Start::Full, false) => format!("just runtime-for {name}"),
     }
 }
 
@@ -139,7 +144,12 @@ fn performed<'program>(
 
 /// The start program that some code needs.
 fn needed_by(body: &Body, library: &Library) -> Start {
-    let is_full = |function| matches!(function, BuiltIn::Compress(_) | BuiltIn::Regex(_));
+    let is_full = |function| {
+        matches!(
+            function,
+            BuiltIn::Compress(_) | BuiltIn::Regex(_) | BuiltIn::Sqlite(_)
+        )
+    };
     let least = if calls(body, is_full) {
         Start::Full
     } else {
@@ -161,7 +171,7 @@ fn needed_by(body: &Body, library: &Library) -> Start {
 mod tests {
     use asterion_codegen_native::Machine;
 
-    use super::Start;
+    use super::{Start, recipe};
 
     // [PRG-28], [PRG-31]
     #[test]
@@ -172,5 +182,27 @@ mod tests {
         assert_eq!(Start::Plain.file(machine), "asterion-start-plain");
         assert_eq!(Start::Full.file(machine), "asterion-start");
         assert_eq!(Start::Kafka.file(machine), "asterion-start-kafka");
+    }
+
+    // [ARC-18]
+    #[test]
+    fn a_start_program_is_built_with_the_command_for_its_parts_and_its_machine() {
+        let Some(here) = Machine::here() else {
+            return;
+        };
+        assert_eq!(recipe(Start::Full, here), "just runtime");
+        assert_eq!(recipe(Start::Kafka, here), "just runtime-kafka");
+        let others = Machine::ALL.into_iter().filter(|other| *other != here);
+        for other in others {
+            let name = other.name();
+            assert_eq!(
+                recipe(Start::Plain, other),
+                format!("just runtime-for {name}")
+            );
+            assert_eq!(
+                recipe(Start::Kafka, other),
+                format!("just runtime-kafka {name}")
+            );
+        }
     }
 }

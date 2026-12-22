@@ -163,9 +163,9 @@ impl Mover<'_> {
 
     /// For each local to move, the number of the statement after which it is let go of.
     fn cuts(&self, Block(statements): &Block) -> BTreeMap<LocalId, usize> {
-        let start = tail_start(statements);
+        let (start, end) = tail(statements);
         let mut ending: BTreeMap<LocalId, u32> = BTreeMap::new();
-        for statement in statements.iter().skip(start) {
+        for statement in statements.get(start..end).unwrap_or_default() {
             if let Statement::Drop(local) = statement {
                 let count = ending.entry(*local).or_insert(0);
                 *count = count.saturating_add(1);
@@ -261,26 +261,25 @@ fn is_between(statement: &Statement) -> bool {
     )
 }
 
-/// Where the run of `Drop`s at the end of a block starts: before its last statement if that
-/// ends the way.
-fn tail_start(statements: &[Statement]) -> usize {
-    let mut end = statements.len();
-    if let Some(last) = statements.last()
-        && matches!(
-            last,
+/// Where the run of `Drop`s at the end of a block starts and ends: before the first statement that
+/// ends the way, which nothing after it is reached from, such as after the `resume` of a clause.
+fn tail(statements: &[Statement]) -> (usize, usize) {
+    let ends = |statement: &Statement| {
+        matches!(
+            statement,
             Statement::Return(_)
                 | Statement::Unwind { .. }
                 | Statement::Panic(_)
                 | Statement::Break(_)
                 | Statement::Continue(_)
         )
-    {
-        end -= 1;
+    };
+    let end = statements.iter().position(ends).unwrap_or(statements.len());
+    let mut start = end;
+    while start > 0 && matches!(statements.get(start - 1), Some(Statement::Drop(_))) {
+        start -= 1;
     }
-    while end > 0 && matches!(statements.get(end - 1), Some(Statement::Drop(_))) {
-        end -= 1;
-    }
-    end
+    (start, end)
 }
 
 /// Notes `position` as the last use of every local that a statement names, in the blocks inside

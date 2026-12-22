@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use asterion_runtime_fibers::fibers::{self, Step};
-use asterion_runtime_fibers::stack;
+use asterion_runtime_fibers::{stack, threads};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use tokio::runtime::{Builder, Runtime};
@@ -18,7 +18,7 @@ use super::super::cells::{Cell, Hot, Thread};
 use super::super::scopes::{self, Code, State};
 use super::super::{After, Running, answer, enter, leave, with};
 use super::run::check_end;
-use super::timers::{fire, now, rearm};
+use super::timers::{fire, rearm, time};
 
 /// The runtime of Tokio, with a thread for each processor core, or as many as
 /// `TOKIO_WORKER_THREADS` says.
@@ -29,7 +29,11 @@ pub fn tokio() -> &'static Runtime {
         Builder::new_multi_thread()
             .enable_time()
             .enable_io()
-            .on_thread_start(stack::guard_fibers_of_this_thread)
+            .on_thread_start(|| {
+                stack::guard_fibers_of_this_thread();
+                threads::enter();
+            })
+            .on_thread_stop(threads::leave)
             .build()
             .unwrap_or_else(|_| failure::panic("the threads for tasks could not start"))
     })
@@ -79,7 +83,7 @@ pub(crate) fn after(action: After) {
             tokio().spawn(async move {
                 time::sleep(Duration::from_millis(millis)).await;
                 with(|world| {
-                    let now = now(world, scheduler).max(key.due);
+                    let now = time(world, scheduler).max(key.due);
                     fire(world, scheduler, now);
                     rearm(world, scheduler, key);
                     check_end(world, scheduler);
@@ -157,8 +161,12 @@ pub(super) fn step(cell: &Arc<Cell>) -> Arc<Cell> {
                 return running.cell;
             }
             Step::Waits(target) if target == running.scheduler => return running.cell,
+            Step::Panicked => {
+                scopes::left_by_panic(&running.cell);
+                return running.cell;
+            }
             Step::Waits(target) => {
-                answer = fibers::wait(target).unwrap_or_else(|| {
+                answer = fibers::wait(target, fiber).unwrap_or_else(|| {
                     failure::panic(
                         "code inside `async.simulate` waited on a task or handler from outside",
                     )

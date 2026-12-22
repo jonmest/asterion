@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use super::proto;
 use crate::files::folder;
-use crate::proto;
 
 /// A copy of the package `calls`, with the module for its `.proto` file, and its executable.
 fn built(name: &str) -> PathBuf {

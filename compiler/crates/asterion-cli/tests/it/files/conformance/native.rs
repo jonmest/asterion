@@ -109,7 +109,8 @@ fn difference(path: &Path) -> Option<String> {
     }
     let target = env::var("ASTERION_TEST_TARGET").unwrap_or_else(|_| "native".to_owned());
     let native = program::asterion(&["test", "--target", &target, subject]);
-    let printed = |output: &Output| String::from_utf8_lossy(&output.stdout).into_owned();
+    let printed =
+        |output: &Output| program::without_times(&String::from_utf8_lossy(&output.stdout));
     if printed(&native) == printed(&expected) && native.status.code() == expected.status.code() {
         return None;
     }

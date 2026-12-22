@@ -7,7 +7,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{text, values};
 
-use crate::reactor::{self, Waited};
+use crate::reactor::{self, Waited, Work};
 use crate::results;
 
 /// What has been read from standard input and not used yet.
@@ -68,7 +68,7 @@ fn taken<T>(take: impl Fn(&mut Input) -> Option<T>) -> Waited<T> {
             }
             input.parts
         };
-        match reactor::wait_blocking(move || read_more(parts)) {
+        match reactor::wait_blocking(Work::Input, move || read_more(parts)) {
             Waited::Done(Ok(())) => {}
             Waited::Done(Err(error)) => {
                 failure::panic(&format!("cannot read standard input: {error}"))

@@ -43,7 +43,8 @@ pub fn compile(text: String) -> Pattern does Fail[RegexError] {
   if problem.is_empty() { Pattern(text) } else { Fail.raise(RegexError { pattern: text, problem }) }
 }
 
-/// The pattern in a template such as `regex"[a-z]+"`. Values in `${}` are put into the pattern as
+/// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
+/// `\\$` is a dollar sign, because `\$` is only `$`. Values in `${}` are put into the pattern as
 /// written. A pattern that is wrong stops the program.
 pub fn regex(fragments: Array[String], values: Array[String]) -> Pattern {
   let mut text = ""

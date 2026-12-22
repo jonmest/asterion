@@ -45,7 +45,7 @@ test "a Quantity made on the page arrives as the same Quantity" {
     Err(_) => panic("five is a valid quantity")
   }
   let (result, seen) = service {
-    remote.service(route) {
+    http.answered(route) {
       try Shop.through(fn(call) remote.send(api(), "", call)) { Shop.pass_quantity(made) }
     }
   }

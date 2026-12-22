@@ -17,22 +17,22 @@ mod text;
 pub(crate) use arrays::{
     ast_array_concat, ast_array_concat_owned, ast_array_from_list, ast_array_new, ast_array_push,
     ast_array_push_owned, ast_array_reverse, ast_array_slice, ast_array_sort_by, ast_array_take,
-    ast_array_take_owned, ast_array_with, ast_array_with_owned,
+    ast_array_take_owned, ast_array_with, ast_array_with_owned, ast_empty_place,
 };
 pub(crate) use asterion_runtime_tasks::{
-    ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,
-    ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
-    ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_start, ast_async_subscribe,
-    ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
-    ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
+    ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_elapsed,
+    ast_async_lock, ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope,
+    ast_async_send, ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_start,
+    ast_async_subscribe, ast_async_subscribers, ast_async_timeout, ast_async_try_send,
+    ast_async_wait, ast_defer_enter, ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
 };
 pub(crate) use clients::{
-    ast_grpc_done, ast_grpc_end, ast_grpc_head, ast_grpc_left, ast_grpc_listen, ast_grpc_next,
-    ast_grpc_open, ast_grpc_receive, ast_grpc_send, ast_grpc_start, ast_grpc_stop,
+    ast_database_begin, ast_database_close, ast_database_commit, ast_database_finish,
+    ast_database_run, ast_grpc_done, ast_grpc_end, ast_grpc_head, ast_grpc_left, ast_grpc_listen,
+    ast_grpc_next, ast_grpc_open, ast_grpc_receive, ast_grpc_send, ast_grpc_start, ast_grpc_stop,
     ast_grpc_stop_server, ast_grpc_trail, ast_kafka_close, ast_kafka_done, ast_kafka_join,
-    ast_kafka_leave, ast_kafka_next, ast_kafka_open, ast_kafka_send, ast_postgres_begin,
-    ast_postgres_close, ast_postgres_commit, ast_postgres_finish, ast_postgres_open,
-    ast_postgres_run,
+    ast_kafka_leave, ast_kafka_next, ast_kafka_open, ast_kafka_send, ast_postgres_open,
+    ast_sqlite_memory, ast_sqlite_open,
 };
 pub(crate) use compress::{
     ast_compress_add, ast_compress_crc32, ast_compress_problem, ast_compress_start,
@@ -51,9 +51,8 @@ pub(crate) use fibers::{
 pub(crate) use http::{
     ast_http_answer, ast_http_answering, ast_http_asked, ast_http_call_handler, ast_http_close,
     ast_http_keep, ast_http_kept, ast_http_listen, ast_http_next, ast_http_open,
-    ast_http_parts_answer, ast_http_parts_end, ast_http_parts_listen, ast_http_parts_reply,
-    ast_http_parts_send, ast_http_parts_stop, ast_http_parts_write, ast_http_read,
-    ast_http_setup_listen, ast_http_stop, ast_https_listen, ast_https_listen_in_parts,
+    ast_http_parts_answer, ast_http_parts_end, ast_http_parts_reply, ast_http_parts_send,
+    ast_http_parts_stop, ast_http_parts_write, ast_http_read, ast_http_setup_listen, ast_http_stop,
     ast_https_open,
 };
 pub(crate) use numbers::{
@@ -75,9 +74,13 @@ pub(crate) use system::{
     ast_files_create_temporary_folder, ast_files_entries, ast_files_info, ast_files_list,
     ast_files_open, ast_files_permissions, ast_files_read, ast_files_read_line, ast_files_remove,
     ast_files_rename, ast_files_seek, ast_files_set_permissions, ast_files_write,
-    ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect, ast_net_listen,
-    ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error_line, ast_print_line,
-    ast_random_bytes, ast_read_all, ast_read_line, ast_zone_is_known, ast_zone_offset,
+    ast_inspect_memory, ast_inspect_numbers, ast_inspect_processor, ast_inspect_tasks,
+    ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect, ast_net_connect_tls,
+    ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error_line,
+    ast_print_line, ast_processes_end_input, ast_processes_read, ast_processes_read_line,
+    ast_processes_run, ast_processes_start, ast_processes_stop, ast_processes_wait,
+    ast_processes_write, ast_random_bytes, ast_read_all, ast_read_line, ast_test_seed,
+    ast_zone_is_known, ast_zone_offset,
 };
 pub(crate) use text::{
     ast_char_code, ast_char_from_code, ast_char_text, ast_is_decimal_number, ast_is_whole_number,

@@ -1020,7 +1020,7 @@ fn tree[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Html[Event] does 
 ```
 
 ## `ui/visit`
-A page of components in a test, used as a person uses it: open an address, type into a field, press a button, follow a link, and read what the page shows. Every call is sent with `Http`, so a test answers them with a pretend service, as with `remote.service`. Nothing waits: the code of an event and every load that the page wants run to their end before the call returns, and `halfway` stops the code of an event at a call that has no answer yet.  The session keeps the log of its changes, which `changes` gives as lines.
+A page of components in a test, used as a person uses it: open an address, type into a field, press a button, follow a link, and read what the page shows. Every call is sent with `Http`, so a test answers them with a pretend service, as with `http.answered`. Nothing waits: the code of an event and every load that the page wants run to their end before the call returns, and `halfway` stops the code of an event at a call that has no answer yet.  The session keeps the log of its changes, which `changes` gives as lines.
 
 ```ml
 /// A page in a test: the app, the session, and what the page shows.

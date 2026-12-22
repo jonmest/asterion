@@ -21,6 +21,7 @@ import std/console with Console
 import std/env with Env
 import std/files with FileError, Files
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
+import std/http/route
 import std/remote with Versioned
 import components_page
 
@@ -90,5 +91,5 @@ fn main() -> Unit
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
-  http.serve(address(), fn(request) log_request(page_folder, request))
+  http.serve(address(), [route.all(fn(request) log_request(page_folder, request))])
 }

@@ -24,6 +24,8 @@ pub(super) struct Planned {
     /// Reads of the variable that give the array away, which would otherwise keep the mark.
     pub(super) shared: Vec<ExprId>,
     pub(super) reorders: Vec<Reorder>,
+    /// Variables that keep the old element in a step that changes an array.
+    pub(super) places: Vec<VariableId>,
 }
 
 /// A read that gives away arrays in fields of an element.
@@ -43,8 +45,9 @@ struct Rebuilt {
     create: ExprId,
     /// The copy of the array, as `old` in `let old = stack`, which the change of the array gets.
     old: VariableId,
-    /// Whether it reads the whole element before the new record, as in `{ stack[i] with .. }`.
-    has_base: bool,
+    /// The variable with the whole element, if it reads that before the new record, as in
+    /// `{ stack[i] with .. }`.
+    base: Option<VariableId>,
     /// Fields of that element that it reads, other than for the same field of the new record.
     other_fields: Vec<String>,
     /// Reads of the variable or of `old` that keep the arrays where they are.
@@ -79,6 +82,9 @@ pub(super) fn plan(code: &Code<'_>, region: &Region<'_>, outer: &[Change]) -> Pl
         if let Some(order) = accepted(code, region, &rebuilt, &changed) {
             planned.reorders.extend(order.reorder());
             accounted.extend(rebuilt.accounted);
+            if !rebuilt.changes.is_empty() {
+                planned.places.extend(rebuilt.base);
+            }
             planned.changes.extend(rebuilt.changes);
         }
     }
@@ -126,13 +132,12 @@ fn rebuilt(code: &Code<'_>, variable: VariableId, change: &Change) -> Option<Reb
         old,
         position,
         index,
-        base: None,
         taken: Vec::new(),
         rebuilt: Rebuilt {
             value: *value,
             create: *value,
             old,
-            has_base: false,
+            base: None,
             other_fields: Vec::new(),
             accounted: Vec::new(),
             safe: Vec::new(),
@@ -153,9 +158,7 @@ struct Walk<'step, 'code> {
     /// The variable with the position, and the code that gives it its value.
     position: VariableId,
     index: ExprId,
-    /// The variable with the element read before the new record.
-    base: Option<VariableId>,
-    /// Its reads that go to the same field of the new record.
+    /// The reads of `Rebuilt::base` that go to the same field of the new record.
     taken: Vec<ExprId>,
     rebuilt: Rebuilt,
 }
@@ -168,8 +171,7 @@ impl Walk<'_, '_> {
             && let Pattern::Variable(record, None) = body.patterns[step.pattern]
             && let Some(read) = self.element(step.value)
         {
-            self.base = Some(record);
-            self.rebuilt.has_base = true;
+            self.rebuilt.base = Some(record);
             self.rebuilt.accounted.push(read);
             self.rebuilt.create = *value;
         }
@@ -184,10 +186,14 @@ impl Walk<'_, '_> {
         for field in fields {
             self.field(&field.name, field.value);
         }
-        let Some(record) = self.base else {
+        let Some(record) = self.rebuilt.base else {
             return Some(());
         };
         for read in self.code.reads.get(&record).into_iter().flatten() {
+            // A closure that reads the element later has to have its old arrays.
+            if !self.code.runs_here(*read, self.rebuilt.value) {
+                return None;
+            }
             if self.taken.contains(read) {
                 continue;
             }
@@ -206,7 +212,7 @@ impl Walk<'_, '_> {
         if let Expr::Field { value: record, .. } = &body.expressions[value]
             && self.is_field(value, name)
         {
-            if let Some(base) = self.base
+            if let Some(base) = self.rebuilt.base
                 && body.expressions[*record] == Expr::Variable(base)
             {
                 self.taken.push(*record);
@@ -331,7 +337,7 @@ fn accepted(
     let order = step.order(rebuilt.create)?;
     // Without a read of the element first, moving the read of the old array could move a panic.
     let is_kept = matches!(order, Order::Kept);
-    (rebuilt.has_base || is_kept).then_some(order)
+    (rebuilt.base.is_some() || is_kept).then_some(order)
 }
 
 /// The other reads of the variable and of its copies in steps.

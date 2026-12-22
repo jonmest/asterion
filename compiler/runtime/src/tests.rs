@@ -3,6 +3,7 @@
 
 use std::env;
 use std::io::{self, Write};
+use std::time::{Duration, Instant};
 
 use asterion_runtime_panics::console;
 use asterion_runtime_panics::failure;
@@ -27,13 +28,16 @@ pub(crate) fn run(image: &Image) -> i32 {
         let module = text::string(image.word(entry));
         let name = text::string(image.word(entry + 8));
         let function = image.word(entry + 16);
-        match run_one(function) {
+        let start = Instant::now();
+        let failure = run_one(function);
+        let time = time_of(start.elapsed());
+        match failure {
             None => {
-                println!("{} {module}: {name}", colors.paint(BLUE, "ok"));
+                println!("{} {module}: {name}{time}", colors.paint(BLUE, "ok"));
                 passed += 1;
             }
             Some(message) => println!(
-                "{} {module}: {name}: {}",
+                "{} {module}: {name}{time}: {}",
                 colors.paint(RED, "failed"),
                 colors.message(&message)
             ),
@@ -44,11 +48,22 @@ pub(crate) fn run(image: &Image) -> i32 {
     i32::from(passed != header.test_count)
 }
 
+/// How long a test took, in seconds, if it is slow (MOD-22).
+fn time_of(time: Duration) -> String {
+    if time < SLOW {
+        return String::new();
+    }
+    format!(" ({:.1}s)", time.as_secs_f64())
+}
+
 /// Colors for the result of a test, if `asterion` asks for them: blue for what only the left value
 /// has and orange for the right one, as in the messages of the compiler.
 struct Colors {
     is_on: bool,
 }
+
+/// From when on the result of a test says how long it took.
+const SLOW: Duration = Duration::from_secs(1);
 
 const RED: &str = "1;31";
 const BLUE: &str = "38;5;33";
@@ -83,8 +98,8 @@ impl Colors {
 fn run_one(function: u64) -> Option<String> {
     console::flush();
     let mut files = [0; 2];
-    // SAFETY: `files` has room for the two descriptors that `pipe` writes.
-    if unsafe { libc::pipe(files.as_mut_ptr()) } != 0 {
+    // SAFETY: `files` has room for the two descriptors that `pipe2` writes.
+    if unsafe { libc::pipe2(files.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
         return Some("cannot start the test".to_owned());
     }
     let [reading, writing] = files;
@@ -154,5 +169,20 @@ fn close(file: i32) {
     // SAFETY: closing a descriptor that this process opened and no longer uses.
     unsafe {
         libc::close(file);
+    }
+}
+
+#[cfg(test)]
+mod times {
+    use std::time::Duration;
+
+    use super::time_of;
+
+    // [MOD-22]
+    #[test]
+    fn only_a_slow_test_says_how_long_it_took() {
+        assert_eq!(time_of(Duration::from_millis(999)), "");
+        assert_eq!(time_of(Duration::from_millis(1000)), " (1.0s)");
+        assert_eq!(time_of(Duration::from_millis(61_440)), " (61.4s)");
     }
 }

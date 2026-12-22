@@ -12,15 +12,17 @@ use crate::code::tree::{
     Argument, Arm, Body, Expr, ExprId, FunctionOwner, Literal, Local, LocalId, Located, Mutability,
     PatternId,
 };
+use crate::derive::arbitrary::{self, Property};
 use crate::derive::arguments::{Args, Comments};
 use crate::derive::json::Json;
 use crate::derive::rows;
 use crate::derive::signature;
 use crate::derive::signature::Derivable;
 use crate::lowering::Lowering;
-use crate::modules::names::Constructor;
+use crate::modules::names::{Constructor, Names};
 use crate::signature::{Payload, SignatureKind, TypeDefinition, Variant};
 use crate::source_map::{Declaration, Derivation};
+use crate::types::TypeId;
 
 /// The code of a derived function. Returns `None` for the implementation around it.
 pub(crate) fn body(
@@ -43,18 +45,8 @@ pub(crate) fn body(
     let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));
     let symbols = lowering.names.program.symbols;
     let of = derivation.of?;
-    let mut writer = Writer {
-        symbols,
-        ty: derivation.ty,
-        of,
-        item: signature::home(&lowering.names, of)?,
-        ordering: signature::in_prelude(&lowering.names, "Ordering")?,
-        node,
-        expressions: Arena::default(),
-        patterns: Arena::default(),
-        locals: Arena::default(),
-    };
-    let definition = Definition::new(&definition, &lowering);
+    let mut writer = Writer::new(&lowering.names, derivation.ty, of, node)?;
+    let definition = Definition::new(&definition, derivation.ty, &lowering);
     let names = signature::parameters(of, symbols).into_iter();
     let parameters: Vec<_> = names.map(|name| writer.local(name)).collect();
     let value = match (of, &parameters[..]) {
@@ -79,6 +71,9 @@ pub(crate) fn body(
             let comments = Comments::of(item, symbols);
             writer.reader(&definition, &comments, &Args::find(&lowering.names)?)
         }
+        (Derivable::Arbitrary, []) => {
+            writer.made_up(&definition, &Property::find(&lowering.names)?)
+        }
         _ => return None,
     };
     Some(Body {
@@ -100,14 +95,16 @@ pub(super) enum Definition {
 }
 
 impl Definition {
-    fn new(definition: &TypeDefinition, lowering: &Lowering<'_>) -> Self {
+    fn new(definition: &TypeDefinition, ty: ItemId, lowering: &Lowering<'_>) -> Self {
         match definition {
             TypeDefinition::Record(fields) => {
                 let fields = fields.iter().map(|field| (field.name, field.node));
                 Self::Record(fields.collect())
             }
             TypeDefinition::Sum(variants) => {
-                let parts = variants.iter().map(|variant| Parts::new(variant, lowering));
+                let parts = variants
+                    .iter()
+                    .map(|variant| Parts::new(variant, ty, lowering));
                 let mut all: Vec<Parts> = Vec::new();
                 for parts in parts {
                     // Two variants with the same name are a mistake, which is reported once.
@@ -131,10 +128,17 @@ pub(super) struct Parts {
     pub(super) labels: Option<Vec<Symbol>>,
     /// The place of each part.
     pub(super) nodes: Vec<NodeId>,
+    /// Whether a part names the type itself, so that a value of it can be inside.
+    pub(super) has_itself: bool,
 }
 
 impl Parts {
-    fn new(variant: &Variant, lowering: &Lowering<'_>) -> Self {
+    fn new(variant: &Variant, ty: ItemId, lowering: &Lowering<'_>) -> Self {
+        let inside: Vec<TypeId> = match &variant.payload {
+            Payload::Nothing => Vec::new(),
+            Payload::Positional(types) => types.clone(),
+            Payload::Labeled(fields) => fields.iter().map(|field| field.ty).collect(),
+        };
         let (labels, nodes) = match &variant.payload {
             Payload::Nothing => (None, Vec::new()),
             Payload::Positional(types) => {
@@ -150,6 +154,9 @@ impl Parts {
             variant: variant.name,
             labels,
             nodes,
+            has_itself: inside
+                .iter()
+                .any(|part| arbitrary::names(lowering, *part, ty)),
         }
     }
 }
@@ -167,6 +174,23 @@ pub(super) struct Writer<'symbols> {
     expressions: Arena<Located<Expr>>,
     patterns: Arena<Located<Pattern>>,
     locals: Arena<Local>,
+}
+
+impl<'symbols> Writer<'symbols> {
+    /// A writer that has written nothing yet, or `None` if the library lacks what it needs.
+    fn new(names: &Names<'symbols>, ty: ItemId, of: Derivable, node: NodeId) -> Option<Self> {
+        Some(Self {
+            symbols: names.program.symbols,
+            ty,
+            of,
+            item: signature::home(names, of)?,
+            ordering: signature::in_prelude(names, "Ordering")?,
+            node,
+            expressions: Arena::default(),
+            patterns: Arena::default(),
+            locals: Arena::default(),
+        })
+    }
 }
 
 impl Writer<'_> {

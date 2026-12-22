@@ -17,11 +17,11 @@ mod values;
 
 pub use built_in::{
     AsyncOperation, BitOperation, BuiltIn, CompressOperation, CryptoOperation, FloatOperation,
-    GrpcOperation, RegexOperation, TextOperation, WrappingOperation,
+    GrpcOperation, RegexOperation, SqliteOperation, TextOperation, WrappingOperation,
 };
 pub use calls::{Place, Places};
 pub use foreign::{FieldShape, Foreign, FunctionShape, Shape, VariantShape, Variants};
-pub use in_place::{Around, InPlace, Reason, Refusal, Repeat};
+pub use in_place::{Around, Holds, InPlace, Reason, Refusal, Repeat};
 pub use pattern::{FieldPattern, Length, Pattern};
 pub use traits::{
     ChosenType, Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used,

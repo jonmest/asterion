@@ -11,6 +11,7 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_tasks as tasks;
+use asterion_runtime_tasks::Work;
 use asterion_runtime_values::{bytes, text};
 use http::HeaderMap;
 use tokio::net::TcpListener;
@@ -50,8 +51,9 @@ pub fn listen(address: u64, settings: u64) -> Pair {
         let text = format!("`{address}` is not an address such as `127.0.0.1:50051`");
         return at_once(failed(&Status::new(status::INVALID_ARGUMENT, text)));
     };
-    let bound =
-        reactor::wait(async move { TcpListener::bind((parsed.host.as_str(), parsed.port)).await });
+    let bound = reactor::wait(Work::Request, async move {
+        TcpListener::bind((parsed.host.as_str(), parsed.port)).await
+    });
     results::answer(bound, |bound| match bound {
         Ok(listener) => {
             let (number, address) = server::begin(listener, settings);
@@ -74,7 +76,7 @@ fn server_of(server: u64) -> Arc<Server> {
 #[must_use]
 pub fn next(server: u64) -> Pair {
     let server = server_of(server);
-    let came = reactor::wait(async move { server.next().await });
+    let came = reactor::wait(Work::Request, async move { server.next().await });
     results::answer(came, |came| match came {
         Some(came) => {
             let number = calls::keep(came.call);
@@ -89,7 +91,7 @@ pub fn next(server: u64) -> Pair {
 pub fn stop_server(server: u64) -> Pair {
     match server::stop(objects::field(server, 0)) {
         // The address is free again when this gives back.
-        Some(taking) => results::answer(reactor::wait(taking), |_| 0),
+        Some(taking) => results::answer(reactor::wait(Work::Request, taking), |_| 0),
         None => failure::panic("the server was stopped"),
     }
 }
@@ -117,7 +119,7 @@ pub fn open(outgoing: u64) -> Pair {
         most: outgoing.most,
     };
     // The timers of a connection can only be made on the threads of the reactor.
-    let opened = reactor::wait_there(client::open(asked));
+    let opened = reactor::wait_there(Work::Answer, client::open(asked));
     results::answer(opened, |opened| match opened {
         Ok(call) => results::ok_object(shapes::link(calls::keep(call))),
         Err(status) => failed(&status),
@@ -135,7 +137,7 @@ pub fn receive(link: u64) -> Pair {
     let Some(call) = call_of(link) else {
         return at_once(shapes::came(Came::End(Status::over())));
     };
-    let came = reactor::wait_there(async move { call.receive().await });
+    let came = reactor::wait_there(Work::Call, async move { call.receive().await });
     results::answer(came, shapes::came)
 }
 
@@ -154,7 +156,7 @@ fn part(link: u64, part: Part) -> Pair {
     let Some(call) = call_of(link) else {
         return at_once(0);
     };
-    let sent = reactor::wait_there(async move { call.send(part).await });
+    let sent = reactor::wait_there(Work::Call, async move { call.send(part).await });
     results::answer(sent, u64::from)
 }
 
@@ -204,7 +206,7 @@ pub fn head(link: u64) -> Pair {
     let Some(call) = call_of(link) else {
         return at_once(shared::headers(&HeaderMap::new()));
     };
-    let head = reactor::wait_there(async move { call.head().await });
+    let head = reactor::wait_there(Work::Call, async move { call.head().await });
     results::answer(head, |head| shared::headers(&head))
 }
 
@@ -212,7 +214,7 @@ pub fn head(link: u64) -> Pair {
 #[must_use]
 pub fn left(link: u64) -> Pair {
     match call_of(link) {
-        Some(call) => results::answer(reactor::wait(call.left()), u64::from),
+        Some(call) => results::answer(reactor::wait(Work::Call, call.left()), u64::from),
         None => at_once(0),
     }
 }
@@ -235,6 +237,7 @@ pub fn unused(handle: Handle, number: u64) {
         | Handle::Asked
         | Handle::Writer
         | Handle::Pool
-        | Handle::Transaction => {}
+        | Handle::Transaction
+        | Handle::Process => {}
     }
 }

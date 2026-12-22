@@ -6,13 +6,15 @@ Panics and failures of programs of the native target (decisions 0029 and 0030). 
 
 ## What is in it
 
-- **`failure.rs`.** How a program ends when something goes wrong: `panic` writes the message and
-  ends the process with 101 (or sends the message to the test runner, `report_to`); `raise` gives
+- **`failure.rs`.** How a program ends when something goes wrong: `panic` writes the message (or
+  sends it to the test runner, `report_to`), and then ends the process with 101, or, if a task runs,
+  leaves that task so that the others run their deferred code first (`go_on`); `raise` gives
   the message back as text instead while a `catch_panic` is active, so that compiled code unwinds
   with the stop signal `PANICKED`; `failed` reads the failure that ended `main` or a test; and the
   check of objects at the end (`checks_objects`, `objects_left`, `objects_made`). `run_tests` and `in_tests` say
   whether the program runs its tests. The start program installs `panic` and `panic_from_signal`
   as the upward calls of `asterion-runtime-objects`.
+- **`limit.rs`.** The alarm that ends a program 5 seconds after its first panic (EFF-35).
 - **`caught.rs`.** `catch_panic` (MOD-30): the code runs on a fiber of 64 MiB. A panic that can give
   back its message unwinds to it; one that cannot, such as running out of stack or a panic deep
   inside the runtime library, switches out of the fiber, which is thrown away without running

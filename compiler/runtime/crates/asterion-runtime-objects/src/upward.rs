@@ -21,6 +21,9 @@ pub struct Upward {
     /// The same from a signal handler, with the third argument of the handler, which says what the
     /// signal interrupted: it does not allocate.
     pub panic_from_signal: fn(&'static [u8], *const c_void) -> !,
+    /// Puts the addresses that the calls of the program which have not ended come back to into the
+    /// array, the innermost first, and gives back how many there are.
+    pub calls: fn(&mut [u64]) -> usize,
     /// Lets go of what a value of the runtime library holds, when its object is freed.
     pub native_freed: fn(u64),
 }
@@ -47,6 +50,12 @@ pub fn panic_from_signal(message: &'static [u8], context: *const c_void) -> ! {
         Some(upward) => (upward.panic_from_signal)(message, context),
         None => not_installed(message),
     }
+}
+
+/// The calls of the program that have not ended: how many, after putting them into the array.
+#[must_use]
+pub fn calls(into: &mut [u64]) -> usize {
+    INSTALLED.get().map_or(0, |upward| (upward.calls)(into))
 }
 
 /// Tells the tasks that a value of the runtime library was freed.

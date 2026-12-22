@@ -72,7 +72,8 @@ fn visit(world: &World, task: Id, number: u64, lines: &mut Vec<Line>) {
     }
 }
 
-fn text(world: &World, reason: Reason) -> String {
+/// What a task waits for.
+pub(super) fn text(world: &World, reason: Reason) -> String {
     let channel = |id: Id| world.channels.get(&id).map_or(0, |found| found.number);
     match reason {
         Reason::Timer(_) => "for a timer".to_owned(),
@@ -85,6 +86,6 @@ fn text(world: &World, reason: Reason) -> String {
         Reason::Turn => "for the turn of a handler".to_owned(),
         Reason::Send(id) => format!("to send to channel {}, which is full", channel(id)),
         Reason::Receive(id) => format!("to receive from channel {}", channel(id)),
-        Reason::Outside => "for input or output".to_owned(),
+        Reason::Outside(work) => work.text().to_owned(),
     }
 }

@@ -167,6 +167,9 @@
   ```
   On JavaScript a clause runs alone until it waits, so the turn costs nothing there. In machine code it is a lock.
 - **[EFF-35]** **When a task fails:** If a task raises a `Fail` that is handled outside of the scope, or panics, every other task of the scope is cancelled. Once all of them have run their pending `defer` expressions, the failure goes on from `async.scope` as if the scope had raised it. If several tasks fail, the first failure is the one that goes on. A panic in a `defer` of a task that is being cancelled goes on in place of a `Fail`, because a panic is never dropped. To keep the failure of one task from the others, handle it inside the task, for example with `try`.
+  - A panic goes on like this from scope to scope, and ends the program only after the other tasks of each of them have run their pending `defer` expressions. The task that panicked and the code that waits for one of these scopes do not run theirs (`[MODE-26]`), and their locks (`[EFF-47]`) and turns (`[EFF-33]`) are free again.
+  - The program ends at the latest 5 seconds after the panic, because a `defer` can wait forever, and a task that calculates without an operation of `Async` cannot be stopped (`[EFF-36]`). What did not run by then never runs. On JavaScript a task that calculates also holds up this end, as it holds up every other task there.
+  - Only the message of the first panic is written. It MAY be written before or after the `defer` expressions run.
 - **[EFF-36]** **When cancelling takes effect:** A task that waits is cancelled at once. A task that runs is cancelled at its next operation of `Async`. A long calculation can call `async.check()` to allow it. Cancelling a task stops it as a handler that does not call `resume` stops code (`[EFF-13]`): its pending `defer` expressions run, last one first, and `[EXP-36]` still protects them. A task that is cancelled while another one waits for it makes that `wait` be cancelled too.
 - **[EFF-46]** **Time limits:** `async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:
   ```ml
@@ -175,7 +178,9 @@
 - **[EFF-24]** **Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same. Tasks never run at the same time there, so a test sees one of the orders that `[EFF-32]` allows, always the same one. A task that is woken, by a timer, a task that ended, a lock, or a channel, joins the end of the line of tasks that are ready, so tasks that become ready at the same moment run in the order in which they were woken: first in, first out. Timers that are due at the same moment wake their tasks in the order in which they were set.
   ```ml
   fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
+  fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E
   ```
+  - `async.simulate_at` also gives `body` the time of day: `Clock.now()` is `start` when it begins, and the time that everything has slept later. So a test of code that waits and looks at the clock sees one time.
 - **[EFF-47]** **One task at a time:** Other tasks can run between any two operations of a task (`[EFF-32]`), so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code:
   ```ml
   fn lock() -> Lock does Async

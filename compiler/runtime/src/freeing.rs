@@ -24,12 +24,13 @@ pub(crate) fn freed(object: u64) {
         Handle::File => io::file_unused(number),
         Handle::Connection => io::net_unused_connection(number),
         Handle::Listener => io::net_unused_listener(number),
+        Handle::Process => io::process_unused(number),
         Handle::Server | Handle::Stream | Handle::Asked | Handle::Writer => {
             http::unused(handle, number);
         }
         Handle::Pool | Handle::Transaction => {
             #[cfg(feature = "full")]
-            asterion_runtime_postgres::unused(handle, number);
+            asterion_runtime_database::unused(handle, number);
         }
         Handle::GrpcServer | Handle::GrpcCall => {
             #[cfg(feature = "full")]

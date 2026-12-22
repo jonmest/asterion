@@ -1,7 +1,7 @@
 type Answer = { is_right: Bool, points: i32 } deriving (Eq, Ord, Debug)
 
 test "false comes before true" {
-  assert(false < true && !(true < true) && true >= false)
+  assert(false.compare(true) == Ordering.Less && true.compare(true) == Ordering.Equal)
   assert([true, false, true].sort() == [false, true, true])
   assert(Map.from_array([(true, "yes"), (false, "no")]).keys() == [false, true])
   assert(Answer { is_right: false, points: 9 } < Answer { is_right: true, points: 1 })

@@ -23,7 +23,7 @@ A service has to say what it does: to a person who looks for a mistake, to Prome
 
 ## What we did not choose
 - **A `Level` from a variable of the environment.** A program that wants one reads it with `Env.var`.
-- **Measurements of the pool of Postgres and of tasks.** The runtime library does not give its numbers to the program, and more operations of `Postgres` for this alone are not worth it yet.
+- **Measurements of the pool of Postgres and of tasks**, which `0045` added later. The runtime library does not give its numbers to the program, and more operations of `Postgres` for this alone are not worth it yet.
 - **Taking a part of all traces.** The caller decides with its header. A service with too many spans needs more.
 
 ## Reconsider if

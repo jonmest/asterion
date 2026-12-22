@@ -98,6 +98,7 @@ const CONSOLE: &[&str] = &["std/console"];
 const FILES: &[&str] = &["std/files"];
 const NET: &[&str] = &["std/net"];
 const HTTP: &[&str] = &["std/http"];
+const ROUTE: &[&str] = &["std/http/route"];
 const JSON: &[&str] = &["std/json"];
 const REMOTE: &[&str] = &["std/remote"];
 const STRING: &[&str] = &["std/string"];
@@ -124,11 +125,23 @@ const ROWS: &[Row] = &[
     row(HTTP, "get", Does::Gives(Source::Answer)),
     row(HTTP, "post", Does::Gives(Source::Answer)),
     row(HTTP, "HttpServer.next", Does::Gives(Source::Request)),
-    row(HTTP, "serve", Does::Calls(1, Source::Request)),
-    row(HTTP, "serve_in_parts", Does::Calls(1, Source::Request)),
+    row(ROUTE, "get", Does::Calls(1, Source::Request)),
+    row(ROUTE, "post", Does::Calls(1, Source::Request)),
+    row(ROUTE, "put", Does::Calls(1, Source::Request)),
+    row(ROUTE, "patch", Does::Calls(1, Source::Request)),
+    row(ROUTE, "delete", Does::Calls(1, Source::Request)),
+    row(ROUTE, "on", Does::Calls(2, Source::Request)),
+    row(ROUTE, "all", Does::Calls(0, Source::Request)),
     row(HTTP, "request_of", Does::Takes(0)),
     row(HTTP, "path", Does::Takes(0)),
     row(HTTP, "query", Does::Takes(0)),
+    row(HTTP, "part", Does::Takes(0)),
+    row(HTTP, "read_query", Does::Takes(0)),
+    row(HTTP, "read_headers", Does::Takes(0)),
+    row(HTTP, "read_json", Does::Takes(0)),
+    row(HTTP, "read_form", Does::Takes(0)),
+    row(HTTP, "cookie", Does::Takes(0)),
+    row(HTTP, "decode", Does::Takes(0)),
     row(HTTP, "header", Does::Takes(0)),
     row(HTTP, "header_values", Does::Takes(0)),
     row(HTTP, "decode_segment", Does::Takes(0)),

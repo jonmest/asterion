@@ -7,6 +7,7 @@ pub mod bytes;
 pub mod handlers;
 pub mod lists;
 pub mod numbers;
+pub mod places;
 #[cfg(feature = "regex")]
 pub mod regex;
 pub mod text;

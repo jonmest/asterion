@@ -9,7 +9,8 @@ const SOURCE: &str = r#"import std/async with Async
 import std/aws with AwsKeys, Source
 import std/clock with Clock, Duration
 import std/dynamo
-import std/http with Http, HttpError, HttpParts, HttpServer, Request
+import std/http with Http, HttpError, HttpParts, HttpServer, Request, Route
+import std/http/route
 import std/random with Random
 
 type Item = { id: String }
@@ -21,19 +22,24 @@ fn free() -> String does HttpServer, Fail[HttpError] {
   http.address(server)
 }
 
+fn routes(address: String) -> Array[Route[Console]] {
+  [
+    route.get("/other", fn(_) {
+      print_line("somebody else was asked")
+      http.response(200, "{}")
+    }),
+    route.all(fn(request: Request) {
+      let status: u16 = if http.path(request) == "/302" { 302 } else { 307 }
+      http.redirect(status, "http://${address}/other")
+    }),
+  ]
+}
+
 fn main() -> Unit
   does Http, HttpParts, HttpServer, Async, Clock, Random, Console, Fail[HttpError] {
   let address = free()
   let ended = try async.scope(fn(tasks) {
-    async.start(tasks, fn() http.serve(address, fn(request: Request) {
-      let path = http.path(request)
-      if path == "/other" {
-        print_line("somebody else was asked")
-        http.json(200, "{}")
-      } else {
-        http.redirect(if path == "/302" { 302 } else { 307 }, "http://${address}/other")
-      }
-    }))
+    async.start(tasks, fn() http.serve(address, routes(address)))
     while (try http.get("http://${address}/")).is_err() { Async.sleep(Duration.millis(10)) }
     ask("http://${address}/302")
     ask("http://${address}/307")

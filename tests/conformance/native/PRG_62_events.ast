@@ -1,0 +1,58 @@
+// Events over time: an answer whose parts are events, and a client that reads them one by one.
+
+import std/async with Async
+import std/clock with Duration
+import std/http with Http, HttpError, HttpParts, Request, Response, Stream
+import std/http/events with Event, EventError
+
+fn news(_request: Request) -> Response does HttpParts, Fail[HttpError] {
+  events.response(fn(send) {
+    send(events.text("one\ntwo"))
+    send({ events.json([1, 2]) with name: Some("numbers"), id: Some("7") })
+  })
+}
+
+test "each event has its name, its number, and its lines" {
+  let answer = http.without_server { try news(http.request(Get, "/")) }
+  let text = answer.map(fn(answer) String.from_bytes(answer.body).unwrap_or(""))
+  assert(text == Ok("data: one\ndata: two\n\nevent: numbers\nid: 7\ndata: [1,2]\n\n"))
+}
+
+fn all(stream: local Stream) -> Array[Event] does Http, Fail[EventError] {
+  let mut seen: Array[Event] = []
+  while let Some(event) = events.next(stream) { seen = seen.push(event) }
+  seen
+}
+
+test "a client reads what the server sent" {
+  let seen = http.answered(news) {
+    try http.opened(http.request(Get, "/"), fn(stream) (try all(stream)).unwrap_or([]))
+  }
+  let numbers = Event { name: Some("numbers"), id: Some("7"), data: "[1,2]" }
+  assert(seen == Ok([events.text("one\ntwo"), numbers]))
+}
+
+test "comments, unknown fields, and an event without its end" {
+  let body = ":hello\n\nretry: 5\ndata:a\r\n\r\nid\ndata\ndata: b\n\n:\n\ndata: last\n"
+  let seen = http.answered(fn(_) http.response(200, body)) {
+    try http.opened(http.request(Get, "/"), fn(stream) try all(stream))
+  }
+  let second = { events.text("\nb") with id: Some("") }
+  assert(seen == Ok(Ok([events.text("a"), second, events.text("last")])))
+}
+
+test "while nothing happens, a comment says that the connection is alive" {
+  let mut left = 2
+  let answer = async.simulate {
+    http.without_server {
+      try events.response_from(fn() {
+        left = left - 1
+        Async.sleep(Duration.seconds(20))
+        if left > 0 { Some(events.text("late")) } else { None }
+      })
+    }
+  }
+  let text = answer.map(fn(answer) String.from_bytes(answer.body).unwrap_or(""))
+  // Each of the two waits is longer than the time between two comments, and is not begun again.
+  assert(text == Ok(":\n\ndata: late\n\n:\n\n"))
+}

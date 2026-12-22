@@ -20,8 +20,9 @@ import std/async with Async
 import std/clock with Duration
 import std/env with Env, EnvError
 import std/http with HttpError, HttpParts, HttpServer, Request, Response
+import std/http/route
 
-fn route(files: String, request: Request) -> Response
+fn answer(files: String, request: Request) -> Response
   does Async, HttpParts, Fail[HttpError] {
   match http.path(request) {
     "/api/word" => http.response(200, "${shared.word()}, ${files}")
@@ -37,7 +38,7 @@ fn route(files: String, request: Request) -> Response
 
 fn main() -> Unit does Env, Async, HttpParts, HttpServer, Fail[EnvError], Fail[HttpError] {
   let files = Env.var("APP_FILES")
-  http.serve(Env.var("APP_ADDRESS"), fn(request) route(files, request))
+  http.serve(Env.var("APP_ADDRESS"), [route.all(fn(request) answer(files, request))])
 }
 "#;
 

@@ -1,0 +1,51 @@
+// Tasks on all cores change arrays in a record, in a stack of records, and in a variable, through the
+// clauses of one handler. The arrays change in place, although tasks share them, and copies that a
+// task got before stay as they were (EFF-33, EXP-07).
+
+import std/async with Async
+
+type State = { items: Array[usize], names: Array[String], count: usize }
+type Open = { name: String, children: Array[String] }
+
+effect Emit {
+  fn item(n: usize) -> State
+}
+
+fn is_whole(state: State) -> Bool {
+  state.items.len() == state.count && state.names.len() == state.count
+}
+
+fn main() -> Unit does (Console, Async) {
+  let mut state = State { items: [], names: [], count: 0 }
+  let mut stack = [Open { name: "first", children: [] }]
+  let mut plain: Array[String] = []
+  let correct = handle async.scope(fn(s) {
+    let tasks = [0, 1, 2, 3, 4, 5, 6, 7].map(
+      fn(task: usize) s.spawn {
+        let mut correct = 0
+        let mut before = Emit.item(task)
+        for n in 1..300 {
+          let now = Emit.item(n * 8 + task)
+          if is_whole(before) && now.count > before.count { correct = correct + 1 }
+          if n % 50 == 0 { before = now }
+        }
+        correct
+      },
+    )
+    tasks.fold(0, fn(all, task) all + task.wait())
+  }) {
+    Emit.item(n) => {
+      state = { state with items: state.items.push(n), count: state.count + 1 }
+      state.names = state.names.push("name ${n}")
+      stack[0].children = stack[0].children.push("child ${n}")
+      plain = plain.push("plain ${n}")
+      resume(state)
+    }
+  }
+  let sum = state.items.fold(0, fn(all, item) all + item)
+  let children = stack[0].children
+  let last = plain[plain.len() - 1].replace("plain", "child") == children[children.len() - 1]
+  Console.print_line(
+    "${correct} ${sum} ${state.names.len()} ${children.len()} ${plain.len()} ${last}",
+  )
+}

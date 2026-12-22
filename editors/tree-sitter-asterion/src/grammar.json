@@ -5504,6 +5504,13 @@
         ]
       }
     },
+    "_backslash": {
+      "type": "IMMEDIATE_TOKEN",
+      "content": {
+        "type": "PATTERN",
+        "value": "\\\\"
+      }
+    },
     "raw_string_literal": {
       "type": "SEQ",
       "members": [
@@ -5659,6 +5666,15 @@
                       {
                         "type": "SYMBOL",
                         "name": "escape_sequence"
+                      },
+                      {
+                        "type": "ALIAS",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "_backslash"
+                        },
+                        "named": true,
+                        "value": "string_content"
                       },
                       {
                         "type": "SYMBOL",

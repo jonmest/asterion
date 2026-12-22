@@ -6,7 +6,7 @@ A page and its service in one project: accounts, a form whose checks both sides 
 |---|---|
 | `board_api` | What the page can ask of the service, and the checks of a name, a password, and a title |
 | `board_page` | The page, made of components of `examples/ui` |
-| `board_service` | The service: accounts, sessions, and projects in one file, and the files of the page |
+| `board_service` | The service: accounts with a password or from a provider, sessions, and projects in one file, and the files of the page |
 
 From the root of the repository:
 
@@ -32,5 +32,14 @@ asterion build --image examples/projects_board
 docker load --input examples/projects_board/dist/board_service.tar
 docker run --read-only --cap-drop ALL --publish 8080:8080 --volume /srv/board:/data --env BOARD_DATA=/data/board.json board_service:latest
 ```
+
+People can also sign in with an account that they have already, at any provider of OpenID Connect. The page then shows a link to it. With a Keycloak that runs on this machine, whose client `board` has `http://localhost:8080/sign-in/back` in its list of addresses:
+
+```sh
+BOARD_PROVIDER=http://localhost:9080/realms/shop BOARD_PROVIDER_NAME=Keycloak BOARD_PROVIDER_ID=board \
+  BOARD_PROVIDER_SECRET=... BOARD_URL=http://localhost:8080 asterion dev examples/projects_board --port 8080
+```
+
+An account from there is a new one, and never one that has a password, whatever name it has.
 
 The board is shared: anybody who signs in can move or delete any project. The file with the data holds the hashes of the sessions of those who are signed in, not their tokens, and only the user of the service can read it. A name can try a password only a few times a minute.

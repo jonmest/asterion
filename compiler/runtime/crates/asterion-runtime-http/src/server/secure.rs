@@ -18,6 +18,7 @@ use tokio_rustls::server::TlsStream;
 use super::arrived::{Arrival, Peer};
 use super::keys::{self, KeyFiles};
 use super::{idle, names, servers};
+use crate::io::upgraded::Running;
 use crate::problems::HttpProblem;
 use crate::shapes::{Clients, Tls, TlsKeys};
 
@@ -207,6 +208,7 @@ pub(crate) fn serve(
         let peer = Arc::new(Peer {
             from,
             client: client_name(&secure),
+            running: Running::default(),
         });
         let http2 = secure.get_ref().1.alpn_protocol() == Some(b"h2");
         if !http2 {

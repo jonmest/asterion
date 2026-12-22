@@ -167,7 +167,10 @@ pub(super) async fn open(target: &Target) -> Result<Connection, HttpProblem> {
 /// TLS on a connection, and HTTP/2 or HTTP/1.1 on top, as the server chose.
 #[cfg(feature = "tls")]
 async fn secure(target: &Target, stream: TcpStream) -> Result<Connection, HttpProblem> {
-    let config = tls::config(target.identity.as_ref())?;
+    let mut config = tls::config(target.identity.as_ref())?;
+    if target.goes_on {
+        config = tls::only_http1(&config);
+    }
     over_tls(tls::connect(config, &target.host, stream).await?).await
 }
 
@@ -219,7 +222,7 @@ where
         .handshake(stream)
         .await
         .map_err(|error| problems::of_hyper(&error))?;
-    let running = reactor::tokio().spawn(connection);
+    let running = reactor::tokio().spawn(connection.with_upgrades());
     Ok(Sender::Http1(sender, running.abort_handle()))
 }
 

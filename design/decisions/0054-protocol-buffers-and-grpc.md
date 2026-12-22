@@ -19,7 +19,7 @@ Programs in all languages talk to each other with gRPC, and many also write file
 - **The full start program has it**, so there are still three (`0036-kafka.md`).
 
 ## Costs
-- `asterion-start` is 7,915,472 bytes instead of 7,497,680. `asterion-start-plain` grew by 4,096 bytes to 3,114,544, for the bits of floating-point numbers. No package is new.
+- `asterion-start` is 10,289,600 bytes instead of 9,884,096. `asterion-start-plain` stays at 3,553,008. No package is new.
 - A `.proto` file that changes needs `asterion proto` again. A build reminds of it.
 - The first line of a program with messages is `import std/proto`, also when it only writes `Order.empty()`.
 - `Bool` implements `Ord` now, because `map<bool, ...>` needs it, and `f64` and `f32` have `to_bits` and `from_bits`.

@@ -228,7 +228,8 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     assert!(starts_with(&client, "asterion-start-kafka"));
 
     let both = "import std/kafka with Kafka, KafkaError\n\
-                import std/postgres with DatabaseError, Postgres\n\n\
+                import std/database with DatabaseError\n\
+                import std/postgres with Postgres\n\n\
                 fn main() -> Unit does Kafka, Postgres, Fail[KafkaError], Fail[DatabaseError] {\n  \
                 with kafka.connect(\"plaintext://127.0.0.1:1\")\n  \
                 with postgres.connect(\"postgres://127.0.0.1:1/a\")\n  ()\n}\n";

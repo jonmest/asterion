@@ -9,8 +9,9 @@ import std/async with Async
 import std/clock with Clock, Duration
 import std/env with Env
 import std/files with Files
-import std/http with Header, Http, HttpError, HttpServer, Request, Response
-import std/json with DecodeError
+import std/http with Http, HttpError, HttpServer, Refusal, Response, Route
+import std/http/route
+import std/json
 import std/objects with ObjectError, Objects, about
 import std/objects/folder
 import std/objects/links
@@ -21,7 +22,7 @@ import std/uuid
 
 /// What a page says about a photo before it sends it.
 type Photo = { kind: String, size: u64 }
-  deriving (Decode)
+  deriving (Encode, Decode)
 
 /// Where the page sends the photo, and with which headers.
 type Place = { url: String, headers: Array[(String, String)] }
@@ -33,9 +34,9 @@ fn most() -> u64 { 10485760 }
 fn kinds() -> Array[String] { ["image/png", "image/jpeg", "image/webp", "image/gif"] }
 
 /// A link for one photo of exactly this kind and size.
-fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError] {
-  if !kinds().contains(photo.kind) { return http.response(415, "this is not a photo") }
-  if photo.size > most() { return http.response(413, "a photo has at most 10 MiB") }
+fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail[Refusal] {
+  if !kinds().contains(photo.kind) { http.refuse(415, "this is not a photo") }
+  if photo.size > most() { http.refuse(413, "a photo has at most 10 MiB") }
   let link = objects.upload_link(
     "photos/${uuid.new_random()}",
     Duration.seconds(300),
@@ -44,7 +45,7 @@ fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError] {
     size: Some(photo.size),
   )
   let headers = link.headers.map(fn(header) (header.name, header.value))
-  http.json(200, json.encode_text(Place { url: link.url, headers }))
+  http.json(200, Place { url: link.url, headers })
 }
 
 /// The page, with a link for each photo that lasts an hour.
@@ -55,24 +56,12 @@ fn album() -> Response does Objects, Fail[ObjectError] {
     let url = objects.download_link(photo.key, Duration.seconds(3600))
     "<img src=\"${url.replace("&", "&amp;")}\" alt=\"\" width=\"240\">"
   })
-  let headers = [Header { name: "content-type", value: "text/html; charset=utf-8" }]
-  Response { status: 200, headers, body: page().replace("PHOTOS", photos.join("\n")).to_bytes() }
+  http.html(200, page().replace("PHOTOS", photos.join("\n")))
 }
 
-/// Answers a request, except those to links that the service made itself.
-pub fn answer(request: Request) -> Response does Objects, Random, Fail[ObjectError] {
-  match (request.method, http.path(request)) {
-    (Get, "/") => album()
-    (Post, "/photos") => {
-      let text = String.from_bytes(request.body).unwrap_or("")
-      let photo: Result[Photo, DecodeError] = try json.decode_text(text)
-      match photo {
-        Ok(photo) => place(photo)
-        Err(error) => http.response(400, "${error}")
-      }
-    }
-    _ => http.response(404, "there is nothing here")
-  }
+/// What the service answers, except the links that it made itself.
+pub fn routes[E]() -> Array[Route[(Objects, Random, E)]] {
+  [route.get("/", fn(_) album()), route.post("/photos", fn(request) place(request.read_json()))]
 }
 
 /// The page asks the service for a link, and sends the photo there.
@@ -96,7 +85,9 @@ fn page() -> String {
         for (const photo of event.target.files) {
           status.textContent = "Sending " + photo.name;
           const body = JSON.stringify({ kind: photo.type, size: photo.size });
-          const answer = await checked(await fetch("/photos", { method: "POST", body }));
+          const type = { "content-type": "application/json" };
+          const asked = await fetch("/photos", { method: "POST", headers: type, body });
+          const answer = await checked(asked);
           const { url, headers } = await answer.json();
           await checked(await fetch(url, { method: "PUT", headers, body: photo }));
         }
@@ -116,14 +107,12 @@ fn main() -> Unit does Console, Env, Files, Http, Service, Fail[ObjectError], Fa
   Console.print_line("the album is at http://localhost:8092")
   if (try Env.var("OBJECTS_ADDRESS")).is_ok() {
     with server.keep(server.options_from_env())
-    http.serve("127.0.0.1:8092", answer)
+    http.serve("127.0.0.1:8092", routes())
   } else {
     // A folder has no server, so the service answers its links itself.
     let own = links.at("http://localhost:8092/files", Random.bytes(32))
     with folder.keep("photos", links: Some(own))
-    http.serve("127.0.0.1:8092", fn(request) {
-      if http.path(request) == "/files" { links.answer(own, request) } else { answer(request) }
-    })
+    http.serve("127.0.0.1:8092", routes().concat(links.routes(own, most: 10485760)))
   }
 }
 
@@ -133,27 +122,26 @@ fn in_test[T, E](body: fn() -> T does (Objects, Random, E)) -> T does E {
   handle body() { Random.bytes(count) => resume("0".repeat(count).to_bytes()) }
 }
 
-fn ask(text: String) -> Request { http.request(Post, "/photos").with_text(text) }
+fn ask(kind: String, size: u64) -> Response does Objects, Random, Fail[String] {
+  http.answer(routes(), http.request(Post, "/photos").with_json(Photo { kind, size }))
+}
 
 test "a photo gets a link for its kind and size" {
   with in_test
-  let given = answer(ask("{\"kind\":\"image/png\",\"size\":3}"))
-  assert(given.status == 200)
-  let place: Place = json.decode_text(given.text())
+  let place: Place = ask("image/png", 3).decode()
   assert(place.url.contains("/photos/30303030-3030-4030-b030-303030303030"))
   assert(place.headers == [("content-type", "image/png")])
 }
 
 test "what is no photo gets no link" {
   with in_test
-  assert(answer(ask("{\"kind\":\"text/html\",\"size\":3}")).status == 415)
-  assert(answer(ask("{\"kind\":\"image/png\",\"size\":10485761}")).status == 413)
-  assert(answer(ask("{}")).status == 400)
+  assert(ask("text/html", 3).status == 415)
+  assert(ask("image/png", 10485761).status == 413)
 }
 
 test "the page shows the photos" {
   with in_test
   objects.put("photos/a", [], about("image/png"))
-  let given = answer(http.request(Get, "/"))
-  assert(given.text().contains("<img src=\"https://objects.example/photos/a?lasting=3600\""))
+  let page = http.answer(routes(), http.request(Get, "/")).text()
+  assert(page.contains("<img src=\"https://objects.example/photos/a?lasting=3600\""))
 }

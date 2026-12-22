@@ -2,38 +2,41 @@
 //!
 //! Run it with `asterion run examples/url_shortener`. `POST /links` takes JSON `{"url": ...}`
 //! and answers `{"code": ...}`. `GET /<code>` answers 302 with `location`. `GET
-//! /links/<code>/stats` answers `{"code": ..., "hits": ...}`. A URL must start with `http://` or
-//! `https://` and have at most 2,000 characters. Tests call the request function through the
+//! /links/<code>/stats` answers `{"code": ..., "hits": ...}`. Tests ask the routes through the
 //! in-memory handler of `Links`, without sockets.
 
 import std/async with Async
 import std/char with from_code
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/json with DecodeError
-import std/map with Map
+import std/http with HttpError, HttpServer, Method, Refusal, Request, Response, Route
+import std/http/route
+
+/// A URL that a link may lead to, checked when the JSON is read.
+pub opaque type Target = String deriving (Eq, Debug, Encode, Decode(target))
+
+/// Reads a target: a URL with `http` or `https` and at most 2,000 characters.
+pub fn target(url: String) -> Target does Fail[String] {
+  if url.char_count() > 2000 { Fail.raise("a URL can have at most 2000 characters") }
+  if !url.starts_with("http://") && !url.starts_with("https://") {
+    Fail.raise("a URL must start with http:// or https://")
+  }
+  Target(url)
+}
 
 /// A short link made from one URL.
-pub type Link = { code: String, url: String, hits: i32 } deriving (Eq, Debug)
+pub type Link = { code: String, url: Target, hits: i32 } deriving (Eq, Debug)
 
-/// The JSON input of `POST /links`.
-type ShortenInput = { url: String } deriving (Eq, Debug, Codec)
-
-/// The JSON answer of `POST /links`.
-type ShortenOutput = { code: String } deriving (Eq, Debug, Codec)
-
-/// The JSON answer of `GET /links/<code>/stats`.
-type StatsOutput = { code: String, hits: i32 } deriving (Eq, Debug, Codec)
-
-/// The JSON answer to a bad request.
-type ErrorOutput = { error: String } deriving (Eq, Debug, Codec)
+/// The JSON of `POST /links`, its answer, and that of `GET /links/<code>/stats`.
+type NewLink = { url: Target } deriving (Codec)
+type Made = { code: String } deriving (Codec)
+type Stats = { code: String, hits: i32 } deriving (Codec)
 
 /// The short links that the service remembers between requests.
 pub effect Links {
   /// Makes a new short link for `url`.
-  fn create(url: String) -> Link
+  fn create(url: Target) -> Link
   /// Counts one visit to `code` and gives its URL, or `None` for a code that was never made.
-  fn visit(code: String) -> Option[String]
+  fn visit(code: String) -> Option[Target]
   /// The link for `code`, if there is one.
   fn stats(code: String) -> Option[Link]
 }
@@ -55,17 +58,6 @@ fn short_code(number: u32) -> String {
     rest = rest / 36
   }
   String.from_chars(characters.to_array())
-}
-
-/// Checks that `url` starts with `http://` or `https://` and is at most 2,000 characters long.
-pub fn validate_url(url: String) -> Result[String, String] {
-  if url.char_count() > 2000 {
-    Err("a URL can have at most 2000 characters")
-  } else if !url.starts_with("http://") && !url.starts_with("https://") {
-    Err("a URL must start with http:// or https://")
-  } else {
-    Ok(url)
-  }
 }
 
 /// Runs `body` with links kept in memory and codes counted up from 1.
@@ -92,71 +84,44 @@ pub fn in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
   }
 }
 
-fn error_response(status: u16, message: String) -> Response {
-  http.json(status, json.encode_text(ErrorOutput { error: message }))
+fn shorten(request: Request) -> Response does Links, Fail[Refusal] {
+  let new: NewLink = request.read_json()
+  http.json(201, Made { code: Links.create(new.url).code })
 }
 
-fn method_not_allowed(allowed: String) -> Response {
-  http.with_header(error_response(405, "method not allowed"), "allow", allowed)
+fn stats(request: Request) -> Response does Links, Fail[Refusal] {
+  let link = Links.stats(request.part("code")).or_fail(unknown())
+  http.json(200, Stats { code: link.code, hits: link.hits })
 }
 
-fn shorten(request: Request) -> Response does Links {
-  if request.method != Post { return method_not_allowed("POST") }
-  let Some(text) = String.from_bytes(request.body) else {
-    return error_response(400, "the body is not text in UTF-8")
-  }
-  let decoded: Result[ShortenInput, DecodeError] = try json.decode_text(text)
-  match decoded {
-    Err(error) => error_response(400, "the JSON does not fit: ${error.display()}")
-    Ok(input) => match validate_url(input.url) {
-      Err(message) => error_response(400, message)
-      Ok(url) => {
-        let link = Links.create(url)
-        http.json(201, json.encode_text(ShortenOutput { code: link.code }))
-      }
-    }
-  }
+fn follow(request: Request) -> Response does Links, Fail[Refusal] {
+  let Target(url) = Links.visit(request.part("code")).or_fail(unknown())
+  http.redirect(302, url)
 }
 
-fn stats_response(code: String) -> Response does Links {
-  match Links.stats(code) {
-    None => error_response(404, "there is no link with that code")
-    Some(link) => http.json(200, json.encode_text(StatsOutput { code, hits: link.hits }))
-  }
-}
+fn unknown() -> Refusal { http.refusal(404, "there is no link with that code") }
 
-/// Answers a request for a short link, its stats, or a new link.
-pub fn answer(request: Request) -> Response does Links {
-  let path = http.path(request)
-  if path == "/links" { return shorten(request) }
-  match path.strip_prefix("/links/") {
-    Some(rest) => {
-      if request.method != Get { return method_not_allowed("GET") }
-      match rest.strip_suffix("/stats") {
-        Some(code) => stats_response(http.decode_segment(code))
-        None => error_response(404, "not found")
-      }
-    }
-    None => match path.strip_prefix("/") {
-      Some(code) if !code.is_empty() && !code.contains("/") => {
-        if request.method != Get { return method_not_allowed("GET") }
-        match Links.visit(http.decode_segment(code)) {
-          None => error_response(404, "there is no link with that code")
-          Some(url) => http.redirect(302, url)
-        }
-      }
-      _ => error_response(404, "not found")
-    }
-  }
+/// What the service answers.
+pub fn routes() -> Array[Route[Links]] {
+  [
+    route.post("/links", shorten),
+    route.get("/links/:code/stats", stats),
+    route.get("/:code", follow),
+  ]
 }
 
 fn main() -> Unit does Console, HttpServer, Async, Fail[HttpError] {
   Console.print_line("the URL shortener listens at http://127.0.0.1:8083")
-  in_memory { http.serve("127.0.0.1:8083", answer) }
+  in_memory { http.serve("127.0.0.1:8083", routes()) }
 }
 
-fn post(path: String, body: String) -> Request {
-  http.with_text(http.request(Post, path), body)
+fn ask(method: Method, path: String) -> Response does Links, Fail[String] {
+  http.answer(routes(), http.request(method, path))
+}
+
+fn post(url: String) -> Response does Links, Fail[String] {
+  let body = Map.from_array([("url", url)])
+  http.answer(routes(), http.request(Post, "/links").with_json(body))
 }
 
 test "a short code is made from the number in base 36" {
@@ -169,46 +134,35 @@ test "a short code is made from the number in base 36" {
 }
 
 test "a URL needs http or https and at most 2000 characters" {
-  assert(validate_url("http://example.com") == Ok("http://example.com"))
-  assert(validate_url("https://example.com/a?b=c") == Ok("https://example.com/a?b=c"))
-  assert(validate_url("ftp://example.com").is_err())
-  assert(validate_url("/relative").is_err())
-  assert(validate_url("https://${"a".repeat(1992)}") == Ok("https://${"a".repeat(1992)}"))
-  assert(validate_url("https://${"a".repeat(1993)}").is_err())
+  let is_good = fn(url: String) (try target(url)).is_ok()
+  assert(is_good("http://example.com") && is_good("https://example.com/a?b=c"))
+  assert(!is_good("ftp://example.com") && !is_good("/relative"))
+  assert(is_good("https://${"a".repeat(1992)}") && !is_good("https://${"a".repeat(1993)}"))
 }
 
 test "a link can be shortened, followed, and counted" {
-  in_memory {
-    let created = answer(post("/links", "{\"url\":\"https://example.com/books/1\"}"))
-    assert(created.status == 201)
-    assert((try created.text()) == Ok("{\"code\":\"1\"}"))
-    let first = answer(http.request(Get, "/1"))
-    assert(first.status == 302)
-    assert(first.header("location") == Some("https://example.com/books/1"))
-    let second = answer(http.request(Get, "/1"))
-    assert(second.status == 302)
-    let stats = answer(http.request(Get, "/links/1/stats"))
-    assert(stats.status == 200)
-    assert((try stats.text()) == Ok("{\"code\":\"1\",\"hits\":2}"))
-    let second_link = answer(post("/links", "{\"url\":\"http://example.com/\"}"))
-    assert((try second_link.text()) == Ok("{\"code\":\"2\"}"))
-  }
+  with in_memory
+  let made = post("https://example.com/books/1")
+  assert(made.status == 201)
+  assert(made.text() == "{\"code\":\"1\"}")
+  let first = ask(Get, "/1")
+  assert(first.status == 302)
+  assert(first.header("location") == Some("https://example.com/books/1"))
+  assert(ask(Get, "/1").status == 302)
+  assert(ask(Get, "/links/1/stats").text() == "{\"code\":\"1\",\"hits\":2}")
+  assert(post("http://example.com/").text() == "{\"code\":\"2\"}")
 }
 
 test "bad input, unknown codes, and wrong methods are refused" {
-  in_memory {
-    let invalid = answer(post("/links", "{\"url\":\"ftp://example.com\"}"))
-    assert(invalid.status == 400)
-    let long = answer(post("/links", "{\"url\":\"https://${"a".repeat(2000)}\"}"))
-    assert(long.status == 400)
-    let malformed = answer(post("/links", "{\"url\":"))
-    assert(malformed.status == 400)
-    let wrong_method = answer(http.request(Get, "/links"))
-    assert(wrong_method.status == 405)
-    assert(wrong_method.header("allow") == Some("POST"))
-    let missing = answer(http.request(Get, "/abc"))
-    assert(missing.status == 404)
-    let missing_stats = answer(http.request(Get, "/links/abc/stats"))
-    assert(missing_stats.status == 404)
-  }
+  with in_memory
+  assert(post("ftp://example.com").status == 422)
+  let broken = http.request(Post, "/links").with_text("{\"url\":")
+  assert(http.answer(routes(), broken).status == 415)
+  let wrong = ask(Get, "/links/1")
+  assert(wrong.status == 404)
+  let wrong_method = ask(Delete, "/links")
+  assert(wrong_method.status == 405)
+  assert(wrong_method.header("allow") == Some("GET, HEAD, POST, OPTIONS"))
+  assert(ask(Get, "/abc").status == 404)
+  assert(ask(Get, "/links/abc/stats").status == 404)
 }

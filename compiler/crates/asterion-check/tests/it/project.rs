@@ -16,7 +16,7 @@ use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange, Unorder
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
-const LIBRARY: [(&str, &str); 23] = [
+const LIBRARY: [(&str, &str); 30] = [
     (
         "std/option",
         include_str!("../../../../../stdlib/src/option.ast"),
@@ -44,6 +44,26 @@ const LIBRARY: [(&str, &str); 23] = [
         include_str!("../../../../../stdlib/src/http.ast"),
     ),
     (
+        "std/http/fields",
+        include_str!("../../../../../stdlib/src/http/fields.ast"),
+    ),
+    (
+        "std/http/form",
+        include_str!("../../../../../stdlib/src/http/form.ast"),
+    ),
+    (
+        "std/json",
+        include_str!("../../../../../stdlib/src/json.ast"),
+    ),
+    (
+        "std/decimal",
+        include_str!("../../../../../stdlib/src/decimal.ast"),
+    ),
+    (
+        "std/random",
+        include_str!("../../../../../stdlib/src/random.ast"),
+    ),
+    (
         "std/string",
         include_str!("../../../../../stdlib/src/string.ast"),
     ),
@@ -55,6 +75,8 @@ const LIBRARY: [(&str, &str); 23] = [
     ("std/i16", include_str!("../../../../../stdlib/src/i16.ast")),
     ("std/i32", include_str!("../../../../../stdlib/src/i32.ast")),
     ("std/i64", include_str!("../../../../../stdlib/src/i64.ast")),
+    ("std/f32", include_str!("../../../../../stdlib/src/f32.ast")),
+    ("std/f64", include_str!("../../../../../stdlib/src/f64.ast")),
     ("std/u8", include_str!("../../../../../stdlib/src/u8.ast")),
     ("std/u16", include_str!("../../../../../stdlib/src/u16.ast")),
     ("std/u32", include_str!("../../../../../stdlib/src/u32.ast")),

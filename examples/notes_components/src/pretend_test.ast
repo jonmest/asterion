@@ -63,7 +63,7 @@ pub fn route(request: Request) -> Response does Notes {
 
 /// Runs `body` with `Http` answered by the pretend service, which starts with `notes`.
 pub fn pretend_api[T, E](notes: Array[NoteView], body: fn() -> T does (Http, E)) -> T does E {
-  pretend_notes(notes) { remote.service(route, body) }
+  pretend_notes(notes) { http.answered(route, body) }
 }
 
 /// Runs `body` with `Http` that never gets an answer, as when the service is not running.

@@ -11,6 +11,7 @@ const PAGE: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/files with Files
 import std/http with Http, HttpError, HttpParts, HttpServer, Response
+import std/http/route
 
 fn show(result: Result[Response, HttpError]) -> String {
   match result {
@@ -21,10 +22,10 @@ fn show(result: Result[Response, HttpError]) -> String {
 
 fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
   let ended = try async.scope(fn(scope) {
-    let server = HttpParts.listen("127.0.0.1:0")
+    let server = HttpServer.listen("127.0.0.1:0")
     let base = "http://${http.address(server)}"
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve_in_parts(base.strip_prefix("http://").unwrap_or(""), fn(request) files.page("public", request)))
+    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(fn(request) files.page("public", request)).in_parts()]))
     let mut root = try http.get("${base}/")
     while root.is_err() {
       Async.sleep(Duration.millis(10))

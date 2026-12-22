@@ -271,7 +271,8 @@ import guests_api with Guests
 import std/async with Async
 import std/env with Env, EnvError
 import std/files with Files
-import std/http with HttpError, HttpParts, HttpServer, Request, Response
+import std/http with HttpError, HttpParts, HttpServer
+import std/http/route
 import std/remote
 
 /// Runs `body` with a guest book in memory.
@@ -287,20 +288,13 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   }
 }
 
-fn answer(
-  folder: String,
-  request: Request,
-) -> Response does Guests, Files, HttpParts, Fail[HttpError] {
-  match remote.answer(guests_api.api(), request, Guests.serve) {
-    Some(response) => response
-    None => files.page(folder, request)
-  }
-}
-
 fn main() -> Unit does Env, Files, HttpServer, HttpParts, Async, Fail[EnvError], Fail[HttpError] {
   let folder = Env.var("GUESTS_FILES")
   with in_memory
-  http.serve(Env.var("GUESTS_ADDRESS"), fn(request) answer(folder, request))
+  http.serve(Env.var("GUESTS_ADDRESS"), [
+    remote.route(guests_api.api(), Guests.serve),
+    route.files("/", folder),
+  ])
 }
 
 test "a name that was signed is in the book" {
@@ -341,7 +335,7 @@ fn answer(request: Request) -> Response does Guests {
 
 test "a person signs, and sees the name" {
   let mut names = ["Ada"]
-  handle remote.service(answer, fn() {
+  handle http.answered(answer, fn() {
     let page = visit.open(main.app(), "/").type_into("Your name", "Bo").click("Sign")
     assert(page.shows("Ada") && page.shows("Bo"))
     assert(page.click("Sign").shows("Write a name first."))
@@ -373,7 +367,8 @@ The [page library `ui`](6-ui.md) lists every public function of [`examples/ui/sr
 
 ## 5. Where to Go On
 - [`examples/projects_board`](../examples/projects_board) is the same shape with accounts, sign-in, and a list that stays current on every open page.
-- [`examples/orders_database`](../examples/orders_database) is a service with Postgres.
+- [`examples/orders_database`](../examples/orders_database) is a service with Postgres and Redis.
+- [`examples/notes_database`](../examples/notes_database) is a small one with SQLite, which is one file to run.
 - [The language](1-language.md) explains everything in order; most programs need its parts 1 to 6.
 - `asterion explain EFF-06` shows the rule behind a message.
 - [`editors/`](../editors) has syntax colors for editors, and `asterion lsp` is the language server.

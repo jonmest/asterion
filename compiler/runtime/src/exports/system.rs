@@ -1,6 +1,8 @@
 //! What compiled code calls for the effects of the system: standard output, error, and input, arguments
-//! and environment variables, the clock, time zones, random bytes, files, and the network.
+//! and environment variables, the clock, time zones, random bytes, files, other programs, the
+//! network, and looking into the program itself.
 
+use asterion_runtime_inspect as inspect;
 use asterion_runtime_io as io;
 use asterion_runtime_io::machine::{clock, env, input, random, zones};
 use asterion_runtime_objects::pair::Pair;
@@ -47,12 +49,32 @@ pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
     random::bytes(count)
 }
 
+pub(crate) extern "C" fn ast_test_seed() -> u64 {
+    env::test_seed()
+}
+
 pub(crate) extern "C" fn ast_zone_is_known(name: u64) -> u64 {
     u64::from(zones::is_known(name))
 }
 
 pub(crate) extern "C" fn ast_zone_offset(name: u64, seconds: u64) -> u64 {
     zones::offset(name, seconds.cast_signed()).cast_unsigned()
+}
+
+pub(crate) extern "C" fn ast_inspect_tasks() -> u64 {
+    inspect::tasks()
+}
+
+pub(crate) extern "C" fn ast_inspect_processor(millis: u64) -> Pair {
+    inspect::processor(millis)
+}
+
+pub(crate) extern "C" fn ast_inspect_memory() -> u64 {
+    inspect::memory()
+}
+
+pub(crate) extern "C" fn ast_inspect_numbers() -> u64 {
+    inspect::numbers(&super::clients::pools())
 }
 
 pub(crate) extern "C" fn ast_files_open(path: u64, mode: u64) -> Pair {
@@ -115,6 +137,38 @@ pub(crate) extern "C" fn ast_files_create_temporary_folder() -> Pair {
     io::create_temporary_folder()
 }
 
+pub(crate) extern "C" fn ast_processes_run(command: u64) -> Pair {
+    io::process_run(command)
+}
+
+pub(crate) extern "C" fn ast_processes_start(command: u64) -> Pair {
+    io::process_start(command)
+}
+
+pub(crate) extern "C" fn ast_processes_read(process: u64, from: u64, count: u64) -> Pair {
+    io::process_read(process, from, count)
+}
+
+pub(crate) extern "C" fn ast_processes_read_line(process: u64, from: u64) -> Pair {
+    io::process_read_line(process, from)
+}
+
+pub(crate) extern "C" fn ast_processes_write(process: u64, bytes: u64) -> Pair {
+    io::process_write(process, bytes)
+}
+
+pub(crate) extern "C" fn ast_processes_end_input(process: u64) {
+    io::process_end_input(process);
+}
+
+pub(crate) extern "C" fn ast_processes_wait(process: u64) -> Pair {
+    io::process_wait(process)
+}
+
+pub(crate) extern "C" fn ast_processes_stop(process: u64) -> Pair {
+    io::process_stop(process)
+}
+
 pub(crate) extern "C" fn ast_net_listen(address: u64) -> Pair {
     io::net_listen(address)
 }
@@ -125,6 +179,10 @@ pub(crate) extern "C" fn ast_net_accept(listener: u64) -> Pair {
 
 pub(crate) extern "C" fn ast_net_connect(address: u64) -> Pair {
     io::net_connect(address)
+}
+
+pub(crate) extern "C" fn ast_net_connect_tls(address: u64) -> Pair {
+    io::net_connect_tls(address)
 }
 
 pub(crate) extern "C" fn ast_net_read(connection: u64, count: u64) -> Pair {

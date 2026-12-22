@@ -32,18 +32,19 @@ mod waiting;
 mod world;
 
 pub use exports::{
-    ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,
-    ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
-    ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_start, ast_async_subscribe,
-    ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
-    ast_defer_leave, defers_now, restore_defers,
+    ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_elapsed,
+    ast_async_lock, ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope,
+    ast_async_send, ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_start,
+    ast_async_subscribe, ast_async_subscribers, ast_async_timeout, ast_async_try_send,
+    ast_async_wait, ast_defer_enter, ast_defer_leave, defers_now, restore_defers,
 };
 pub use kept::{Kept, find_kept, keep};
 pub use natives::freed;
-pub use outside::{Parked, cancel_task, park, stop_main};
+pub use outside::{Parked, Work, cancel_task, park, stop_main};
 pub use running::{in_task, running_task};
 pub use scheduler::tokio;
 pub use scopes::time_left;
+pub use seen::{Does, Seen, all as all_tasks, count as count_tasks};
 pub use stopping::{ask, asked, is_stopped};
 pub use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 
@@ -57,5 +58,5 @@ use running::{
 };
 use scopes::cancel;
 use shared::{channels, kept, locks, publishers, turns};
-use waiting::{lines, outside, waking};
+use waiting::{lines, outside, seen, waking};
 use world::{After, Id, Numbered, World, hand_over, with};

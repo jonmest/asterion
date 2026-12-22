@@ -317,6 +317,26 @@ fn a_borrowed_local_is_not_used_after_its_base_is_dropped() {
     );
 }
 
+// [ARC-19], [EXP-07]
+#[test]
+fn a_borrowed_array_is_not_used_after_its_place_was_emptied() {
+    let emptied = vec![mir::l(1), mir::l(3), mir::l(3)];
+    let mut program = borrowed_from_old(vec![
+        mir::define(3, Value::Number(1)),
+        mir::define(4, Value::Runtime(RuntimeFunction::EmptyPlace, emptied)),
+        mir::define(5, Value::Length(mir::l(2))),
+        mir::release(1),
+        mir::ret(5),
+    ]);
+    let locals = &mut program.functions.first_mut().unwrap().locals;
+    let numbers = locals.last().unwrap().clone();
+    locals.extend([numbers.clone(), numbers]);
+    assert_eq!(
+        found(&program, Stage::Counted),
+        "in f0 `main`, local l2 `borrow`, statement 7: it is used after the base l1 it was read from changed at statement 6, which may have freed it"
+    );
+}
+
 // [ARC-19]
 #[test]
 fn a_borrowed_local_is_not_used_after_its_base_is_set() {

@@ -34,6 +34,8 @@ test: runtime
     rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
+    @# The same for the start programs of the other machine.
+    if [ -e target/debug/asterion-start-linux-arm64 ]; then just runtime-for linux-arm64; fi
     cargo nextest run --workspace --locked
     cd runtime && cargo test --workspace --exclude asterion-runtime-kafka --locked --target {{musl}} --quiet
     cargo test --workspace --locked --doc --quiet

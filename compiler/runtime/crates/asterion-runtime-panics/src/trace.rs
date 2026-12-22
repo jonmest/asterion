@@ -7,10 +7,11 @@
 //! program panics, and nothing takes memory, because a signal handler panics too.
 
 use std::fmt::{self, Write};
+use std::iter;
 use std::ptr;
 use std::slice;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU8, AtomicUsize, Ordering};
 
 use asterion_abi::{CallPlace, Calls};
 use asterion_runtime_fibers::frames::{self, Frame};
@@ -26,8 +27,11 @@ struct Table {
 
 static TABLE: OnceLock<Table> = OnceLock::new();
 
-/// Whether a panic is being written. The program ends after it, so there is only one.
-static WRITING: AtomicBool = AtomicBool::new(false);
+/// How far the panic that ends the program is written. Only the first one is (EFF-35).
+static WRITTEN: AtomicU8 = AtomicU8::new(NOT_YET);
+const NOT_YET: u8 = 0;
+const STARTED: u8 = 1;
+const DONE: u8 = 2;
 
 /// The message of the panic, as long as it is not written.
 static UNWRITTEN: (AtomicPtr<u8>, AtomicUsize) =
@@ -62,8 +66,8 @@ pub fn install(table: &'static [u8], image: u64) {
 
 impl Table {
     /// The position of the place of a call, if it is one of the program.
-    fn find(&self, frame: Frame) -> Option<u32> {
-        let after = frame.after.checked_sub(self.image)?;
+    fn find(&self, after: u64) -> Option<u32> {
+        let after = after.checked_sub(self.image)?;
         self.calls.find(u32::try_from(after).ok()?)
     }
 
@@ -74,19 +78,21 @@ impl Table {
 
     /// Calls `see` with the position of the place of each call from `start` on, until it gives back
     /// `false`.
-    fn walk(&self, start: Frame, mut see: impl FnMut(u32) -> bool) {
+    fn walk(&self, start: Frame, see: impl FnMut(u32) -> bool) {
+        let calls = iter::successors(Some(start), |frame| frame.outer());
+        self.each(calls.map(|frame| frame.after), see);
+    }
+
+    /// Calls `see` with the position of the place of each of the calls that come back to these
+    /// addresses, until it gives back `false`.
+    fn each(&self, calls: impl Iterator<Item = u64>, mut see: impl FnMut(u32) -> bool) {
         // A recursion comes back to the same address again and again: the last address, its place,
         // and the place around that.
         let mut last = (0, None, None);
-        let mut next = Some(start);
-        while let Some(frame) = next {
-            if frame.after != last.0 {
-                let place = self.find(frame);
-                last = (
-                    frame.after,
-                    place,
-                    place.and_then(|place| self.around(place)),
-                );
+        for after in calls {
+            if after != last.0 {
+                let place = self.find(after);
+                last = (after, place, place.and_then(|place| self.around(place)));
             }
             let (_, mut place, mut around) = last;
             while let Some(position) = place {
@@ -96,25 +102,40 @@ impl Table {
                 place = around;
                 around = place.and_then(|place| self.around(place));
             }
-            next = frame.outer();
         }
     }
 }
 
 /// Writes a panic with this message to `file`, after the text `before`: the message, and the calls
-/// of `from`. If another thread writes a panic already, waits for the end of the process.
-pub(crate) fn write(file: i32, before: &str, message: &[u8], from: From) {
+/// of `from`, and then the text `after`. If the program panicked before, only waits until that
+/// panic is written.
+pub(crate) fn write(file: i32, around: [&str; 2], message: &[u8], from: From) {
+    let [before, after] = around;
     if frames::is_walking() {
         // Going through the calls failed, and the signal of that came here.
         write_the_rest(file);
+        failure::write_all(file, after.as_bytes());
+        frames::stop_walking();
+        WRITTEN.store(DONE, Ordering::Release);
         return;
     }
-    if WRITING.swap(true, Ordering::AcqRel) {
-        loop {
-            // SAFETY: `pause` only waits for a signal.
-            unsafe { libc::pause() };
+    if WRITTEN
+        .compare_exchange(NOT_YET, STARTED, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        while WRITTEN.load(Ordering::Acquire) != DONE {
+            // SAFETY: `poll` of no files only waits, for a millisecond.
+            unsafe { libc::poll(ptr::null_mut(), 0, 1) };
         }
+        return;
     }
+    write_first(file, before, message, from);
+    failure::write_all(file, after.as_bytes());
+    WRITTEN.store(DONE, Ordering::Release);
+}
+
+/// `write` for the first panic of the program.
+fn write_first(file: i32, before: &str, message: &[u8], from: From) {
     failure::write_all(file, before.as_bytes());
     UNWRITTEN.1.store(message.len(), Ordering::Relaxed);
     UNWRITTEN
@@ -144,6 +165,26 @@ pub(crate) fn write(file: i32, before: &str, message: &[u8], from: From) {
         }
         output.flush();
     }
+}
+
+/// The lines of a panic with the calls that come back to these addresses, the innermost first, each
+/// after the end of the line before it.
+#[must_use]
+pub fn listed(calls: &[u64]) -> String {
+    let mut text = String::new();
+    let Some(table) = TABLE.get() else {
+        return text;
+    };
+    let mut listing = Listing::new();
+    table.each(calls.iter().copied(), |position| {
+        listing.add(position);
+        true
+    });
+    let counts = Counts::Exact;
+    for line in listing.finish() {
+        write_line(&mut text, table, &Counted { line, counts }).ok();
+    }
+    text
 }
 
 /// The place of the innermost call that has one.
@@ -239,7 +280,7 @@ impl fmt::Display for Count {
 }
 
 /// Writes a line of the list, after the end of the line before it.
-fn write_line(output: &mut Output, table: &Table, counted: &Counted) -> fmt::Result {
+fn write_line(output: &mut impl Write, table: &Table, counted: &Counted) -> fmt::Result {
     let Counted { line, counts } = *counted;
     match line {
         Line::Call(position) => {

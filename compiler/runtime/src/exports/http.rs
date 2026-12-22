@@ -25,7 +25,7 @@ pub(crate) extern "C" fn ast_http_keep(stream: u64, bytes: u64) {
 }
 
 pub(crate) extern "C" fn ast_http_listen(address: u64) -> Pair {
-    http::listen(address, http::Bodies::Whole)
+    http::listen(address)
 }
 
 pub(crate) extern "C" fn ast_http_next(server: u64) -> Pair {
@@ -40,20 +40,8 @@ pub(crate) extern "C" fn ast_http_stop(server: u64) {
     http::stop(server);
 }
 
-pub(crate) extern "C" fn ast_https_listen(address: u64, keys: u64) -> Pair {
-    http::listen_tls(address, keys, http::Bodies::Whole)
-}
-
-pub(crate) extern "C" fn ast_https_listen_in_parts(address: u64, keys: u64) -> Pair {
-    http::listen_tls(address, keys, http::Bodies::InParts)
-}
-
 pub(crate) extern "C" fn ast_http_setup_listen(address: u64, settings: u64) -> Pair {
     http::listen_setup(address, settings)
-}
-
-pub(crate) extern "C" fn ast_http_parts_listen(address: u64) -> Pair {
-    http::listen(address, http::Bodies::InParts)
 }
 
 pub(crate) extern "C" fn ast_http_parts_answer(asked: u64, status: u64, headers: u64) -> Pair {

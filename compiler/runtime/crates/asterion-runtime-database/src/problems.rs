@@ -1,0 +1,141 @@
+//! What went wrong with a database: the variants of `DatabaseError` that a client makes.
+
+use std::time::Duration;
+
+use asterion_runtime_io::results;
+use asterion_runtime_values::{text, values};
+
+/// The rule that a change broke: the variants of `Constraint`, in the order of its declaration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Constraint {
+    /// `unique` or `primary key`.
+    Unique,
+    /// `references`.
+    ForeignKey,
+    /// `check`.
+    Check,
+    /// `not null`.
+    NotNull,
+    /// `exclude`, which only Postgres has.
+    Exclusion,
+}
+
+/// A failure of the database.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Problem {
+    /// No connection could be opened.
+    NotConnected(String),
+    /// The connection was lost.
+    ConnectionLost(String),
+    /// A time limit ran out.
+    TimedOut(String),
+    /// A change broke a rule of a table.
+    Violated {
+        /// The kind of rule.
+        constraint: Constraint,
+        /// The name of the rule, or of the column for `NotNull`.
+        name: String,
+        /// The table.
+        table: String,
+        /// What the database says.
+        message: String,
+    },
+    /// Another transaction came in between.
+    Conflict(String),
+    /// The database refused the statement for another reason.
+    Rejected {
+        /// The code that the database gives the reason.
+        code: String,
+        /// What the database says.
+        message: String,
+        /// What the server says in its detail or hint, which can hold values. It is not shown as
+        /// the text of the problem.
+        detail: Option<String>,
+    },
+    /// A value does not fit its place in the statement.
+    BadValue(String),
+}
+
+impl Problem {
+    /// The problem of a statement that took too long.
+    #[must_use]
+    pub fn late(limit: Duration) -> Problem {
+        Problem::TimedOut(format!("a statement took longer than {limit:?}"))
+    }
+
+    /// The problem of a statement with another number of values than it has places for them.
+    #[must_use]
+    pub fn places(places: usize, given: usize) -> Problem {
+        Problem::BadValue(format!(
+            "the statement has {places} places for values, and {given} were given; a `${{}}` cannot \
+             stand inside of quotes"
+        ))
+    }
+
+    /// The code of the database, if it refused the statement.
+    #[must_use]
+    pub fn code(&self) -> Option<&str> {
+        match self {
+            Problem::Rejected { code, .. } => Some(code),
+            Problem::NotConnected(_)
+            | Problem::ConnectionLost(_)
+            | Problem::TimedOut(_)
+            | Problem::Violated { .. }
+            | Problem::Conflict(_)
+            | Problem::BadValue(_) => None,
+        }
+    }
+
+    /// The text of the problem.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        match self {
+            Problem::NotConnected(message)
+            | Problem::ConnectionLost(message)
+            | Problem::TimedOut(message)
+            | Problem::Violated { message, .. }
+            | Problem::Conflict(message)
+            | Problem::Rejected { message, .. }
+            | Problem::BadValue(message) => message,
+        }
+    }
+
+    /// `Err` of a new `DatabaseError` with this problem.
+    #[must_use]
+    pub fn failure(&self) -> u64 {
+        let made = match self {
+            Problem::NotConnected(message) => results::problem(0, Some(message)),
+            Problem::ConnectionLost(message) => results::problem(1, Some(message)),
+            Problem::TimedOut(message) => results::problem(2, Some(message)),
+            Problem::Violated {
+                constraint,
+                name,
+                table,
+                message,
+            } => {
+                let constraint = match constraint {
+                    Constraint::Unique => 0,
+                    Constraint::ForeignKey => 1,
+                    Constraint::Check => 2,
+                    Constraint::NotNull => 3,
+                    Constraint::Exclusion => 4,
+                };
+                let made = [
+                    results::problem(constraint, None),
+                    text::new(name),
+                    text::new(table),
+                    text::new(message),
+                ];
+                values::fields(3, &made, 0b1111)
+            }
+            Problem::Conflict(message) => results::problem(4, Some(message)),
+            Problem::Rejected {
+                code,
+                message,
+                detail: _,
+            } => values::fields(5, &[text::new(code), text::new(message)], 0b11),
+            Problem::BadValue(message) => results::problem(6, Some(message)),
+        };
+        results::err(made)
+    }
+}

@@ -36,14 +36,14 @@ pub(crate) enum Timer {
 
 /// Sets a timer that is due after `millis` milliseconds.
 pub(crate) fn set_timer(world: &mut World, scheduler: Id, millis: i64, timer: Timer) -> TimerKey {
-    let due = now(world, scheduler).saturating_add(millis.max(0));
+    let due = time(world, scheduler).saturating_add(millis.max(0));
     set_timer_due(world, scheduler, due, timer)
 }
 
 /// Sets a timer that is due when the clock of the scheduler shows `due`.
 pub(crate) fn set_timer_due(world: &mut World, scheduler: Id, due: i64, timer: Timer) -> TimerKey {
     let id = scheduler;
-    let now = now(world, scheduler);
+    let now = time(world, scheduler);
     let Some(scheduler) = world.schedulers.get_mut(&scheduler) else {
         failure::panic("a timer of a scheduler that has ended")
     };
@@ -72,7 +72,7 @@ pub(crate) fn set_timer_due(world: &mut World, scheduler: Id, due: i64, timer: T
 /// A timer that was taken away keeps what Tokio waits for until then, so that most timers of
 /// `async.timeout`, which end before they are due, never reach Tokio.
 pub(super) fn rearm(world: &mut World, scheduler: Id, ended: TimerKey) {
-    let now = now(world, scheduler);
+    let now = time(world, scheduler);
     let Some(found) = world.schedulers.get_mut(&scheduler) else {
         return;
     };
@@ -98,7 +98,7 @@ pub(crate) fn remove_timer(world: &mut World, scheduler: Id, key: TimerKey) {
 }
 
 /// The time of a scheduler, in milliseconds since it started.
-pub(super) fn now(world: &World, scheduler: Id) -> i64 {
+pub(crate) fn time(world: &World, scheduler: Id) -> i64 {
     let Some(scheduler) = world.schedulers.get(&scheduler) else {
         return 0;
     };

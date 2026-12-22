@@ -49,14 +49,15 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Random` | Secure random numbers | yes | yes | yes | done | |
 | `Files` | File system | yes | no | yes | done | |
 | `FileSystem` | Links, permissions, and temporary folders | no | no | yes | done | |
+| `Processes` | Other programs | no | no | yes | done | |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Postgres` | Connections to a Postgres database | no | no | yes | done | |
+| `Sqlite` | A SQLite database in a file | no | no | yes | done | |
 | `Kafka` | Connections to servers of Kafka | no | no | yes | done | |
-| `Process` | Starting other programs | yes | no | yes | deferred | `Async` |
 | `Async` | Tasks, channels, and timers | yes | yes | yes | partial | Replies and saved `resume` (`later/tasks.md`) |
 | `IO` | Calls to foreign code | yes | yes | yes | partial | C (`later/foreign-code.md`); a foreign function with `Async` waits for its promise (`FFI-12`) |
 
-`PRG-06` lists all of them except `Async` and `Process`, which are only in `later/`.
+`PRG-06` lists all of them.
 
 ## 4. What Each System Effect Can Do
 "Source" says where an operation comes from. Without one, it is only an idea.
@@ -70,6 +71,9 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Write any value with `Display`, with no import: the functions of the prelude | `print_line(value)`, `print(value)` | `PRG-11`, `MOD-20` | done | |
 | | Colors, size of the window, single keys | | | open | |
 | `StandardError` | Write a line to the standard error, and ask whether it is a terminal | `print_line(text)`, `is_terminal()` | `PRG-33` | done | |
+| `Inspect` | What every task does, as text | `tasks()` | `PRG-55` | done | Machine code only |
+| | A profile of the processor time, and one of the objects that live | `processor(time)`, `memory()` | `PRG-56`, `PRG-57` | done | The same |
+| | Memory, tasks, threads, files, connections, and the use of databases | `numbers()`, and `measure` of `std/inspect` | `PRG-57` | done | The same |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
 | | Options and commands as a record, with help | `run`, `parse` of `std/args` | `PRG-52` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | `try` gives a variable that may be missing |
@@ -96,18 +100,16 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |
 | | Look up the address of a name | | | open | The same |
-| | WebSocket | | `later/backends.md` | deferred | A library on top of `Net` |
-| `HttpServer` | Answer requests | `listen`, `next`, `answer`, `stop`, and `serve` of `std/http` | `PRG-18` | done | Native programs only. Bodies are whole, at most 16 MB |
+| | WebSocket in a page | | | deferred | Values over time (`PRG-24`) do what most pages need. Servers and native programs have `std/http/socket` (`PRG-63`) |
+| `HttpServer` | Answer requests | `listen`, `next`, `read`, `answer`, `stop`, and `serve` of `std/http` with the routes of `std/http/route` | `PRG-18`, `PRG-61` | done | Native programs only |
 | `HttpsClient` | Send requests that present a certificate | `open`, and `with_certificate` of `std/http` | `PRG-16` | done | Answers are read with `Http` |
-| `HttpSetup` | Answer requests with settings: how many connections, bodies in parts, TLS, and certificates of clients | `listen`, and `settings`, `serve_with` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer` |
-| `HttpsServer` | Answer requests over TLS, with HTTP/2 or HTTP/1.1 | `listen`, `listen_in_parts`, and `serve_tls`, `serve_tls_in_parts` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer`. |
+| `HttpSetup` | Answer requests with settings: how many connections, TLS, and certificates of clients | `listen`, and `settings`, `serve_with` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer` |
 | `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `opened` of `std/http` | `PRG-16` | done | |
-| `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time, and the client sends a request body in parts | `listen`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `serve_in_parts`, `body_stream`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19` | done | Native programs only. A browser cannot send a request body in parts |
+| `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time and web sockets, and the client sends a request body in parts | `read`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `reading`, `each_part`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19`, `PRG-62`, `PRG-63` | done | Native programs only. A browser cannot send a request body in parts |
 | `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
+| `Sqlite` | Ask a SQLite database in a file, with transactions | The operations of `Postgres`, and `connect`, `connect_with` of `std/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
 | `Kafka` | Send messages, and read them as a member of a group | `open`, `send`, `join`, `next`, `done`, `leave`, `close`, and `connect`, `connect_with` of `std/kafka`, which handle `Messages` | `PRG-31` | done | Machine code only |
-| `Process` | Start a program, and wait for its exit code | | `later/backends.md` | deferred | `Async` |
-| | Its input and output | | | open | The same |
-| | Stop it | | | open | The same |
+| `Processes` | Run a program, or start it and talk with it; stop it with all it started | `run`, `start`, `read`, `read_line`, `write`, `end_input`, `wait`, `stop` | `PRG-60` | done | |
 | `Async` | Tasks that belong to a scope | `scope`, `spawn`, `start`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
 | | Tasks in parallel, and handlers that tasks share | none | `EFF-32`, `EFF-33` | partial | Checked on every target. The turn of a clause needs a lock in machine code, which does not exist yet; on JavaScript it holds by itself. `async.simulate` tries only one order |
 | | Clauses that go on after `resume` around code that runs tasks | none | `EFF-34` (`later/tasks.md`) | open | The owner decides between a bound such as `NoAsync`, a check at the call, and no rule |

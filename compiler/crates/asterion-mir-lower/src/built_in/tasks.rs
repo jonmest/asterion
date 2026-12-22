@@ -112,6 +112,10 @@ impl Lowering<'_, '_> {
                 let arguments = vec![publisher.local, value.local, objects];
                 self.runtime_nothing(RuntimeFunction::AsyncPublish, arguments)
             }
+            (AsyncOperation::Elapsed, []) => {
+                let millis = Ty::Integer(Integer::I64);
+                self.runtime_word(RuntimeFunction::AsyncElapsed, Vec::new(), millis)
+            }
             (AsyncOperation::Subscribers, [publisher]) => {
                 let usize = Ty::Integer(Integer::Usize);
                 self.runtime_word(

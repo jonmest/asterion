@@ -1,5 +1,5 @@
 import std/async with Async, Task
-import std/clock with Duration
+import std/clock with Clock, Duration, Time
 
 effect Log {
   fn write(entry: String) -> Unit
@@ -177,4 +177,40 @@ test "simulate panics when tasks deadlock" {
       None => panic("missing task")
     }
   }
+}
+
+/// What a task that looks at the clock sees while another one sleeps.
+fn times() -> Array[String] does Async, Clock {
+  let first = Clock.now()
+  let late = async.scope(fn(s) {
+    s.start { Async.sleep(Duration.seconds(90)) }
+    let task = s.spawn {
+      Async.sleep(Duration.millis(1500))
+      Clock.now()
+    }
+    task.wait()
+  })
+  ["${first}", "${late}", "${Clock.now()}"]
+}
+
+test "the clock of a simulation goes on with what sleeps" {
+  let start = Time.from_unix_millis(1798104600250)
+  let seen = ["2026-12-24T09:30:00.250Z", "2026-12-24T09:30:01.750Z", "2026-12-24T09:31:30.250Z"]
+  assert(async.simulate_at(start, times) == seen)
+  assert(async.simulate_at(start, times) == seen)
+}
+
+/// Handles `Clock` for a simulation inside of it, which has no time of day itself.
+fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
+  handle body() { Clock.now() => resume(Time.from_unix_millis(1000)) }
+}
+
+test "a simulation without a time of day leaves the clock to the handler around it" {
+  let seen = stopped_clock(fn() {
+    async.simulate(fn() {
+      Async.sleep(Duration.seconds(5))
+      Clock.now().unix_millis()
+    })
+  })
+  assert(seen == 1000)
 }

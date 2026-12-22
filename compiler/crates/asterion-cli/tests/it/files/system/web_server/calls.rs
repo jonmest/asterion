@@ -51,7 +51,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
   }
 }
 
-fn route(request: Request) -> Response does Notes {
+fn answer(request: Request) -> Response does Notes {
   match remote.answer(api(), request, serve) {
     Some(response) => response
     None => http.response(404, "not found")
@@ -83,7 +83,8 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
       scope.start {
         for _ in 0..4 {
           let asked = HttpServer.next(server)
-          HttpServer.answer(asked, route(http.request_of(asked)))
+          let body = HttpServer.read(asked, 65536)
+          HttpServer.answer(asked, answer(http.request_of(asked).with_body(body)))
         }
         HttpServer.stop(server)
       }
@@ -98,6 +99,7 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
 const SERVICE: &str = r#"import std/async with Async
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 import std/remote with Answer, Api, CallProblem
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -105,7 +107,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  in_memory { http.serve(address, route) }
+  in_memory { http.serve(address, [route.all(answer)]) }
 }
 "#;
 

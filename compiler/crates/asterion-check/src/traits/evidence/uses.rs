@@ -5,6 +5,7 @@ use std::mem;
 use asterion_diag::Report;
 use asterion_resolve::{
     Argument, BinaryOperator, Expr, ExprId, PackageId, Primitive, Signature, SignatureKind,
+    Visibility,
 };
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
@@ -108,8 +109,8 @@ impl Checker<'_, '_> {
         matches!(self.signature.kind, SignatureKind::Test) || modules.is_test_file(self.item.file)
     }
 
-    /// Reports a use of `assert_panics` outside of a test and of a test file, because a program
-    /// cannot catch a panic (MOD-30).
+    /// Reports a use of `assert_panics` or `forall` outside of a test and of a test file, because a
+    /// program cannot catch a panic (MOD-30, MOD-25).
     pub(crate) fn check_test_only_functions(&mut self) {
         if self.is_in_test() {
             return;
@@ -118,10 +119,16 @@ impl Checker<'_, '_> {
         let mut reports = Vec::new();
         for UseAt { used, .. } in &self.found.functions {
             let is_library = modules.package_of(used.item.file) == PackageId::LIBRARY;
-            let is_module = modules.path_of(used.item.file).as_deref() == Some("std/testing");
-            if is_library && is_module && self.text(used.item.name) == "assert_panics" {
-                let message = "`assert_panics` can only be used in a test";
-                let report = Report::new(SpecRule::MOD_30, self.place(used.node), message);
+            let module = modules.path_of(used.item.file);
+            let name = self.text(used.item.name);
+            let rule = match (module.as_deref(), name.as_str()) {
+                (Some("std/testing"), "assert_panics") => SpecRule::MOD_30,
+                (Some("std/property"), "forall") => SpecRule::MOD_25,
+                _ => continue,
+            };
+            if is_library {
+                let message = format!("`{name}` can only be used in a test");
+                let report = Report::new(rule, self.place(used.node), message);
                 reports.push(
                     report.note(
                         "a program cannot catch a panic; call it in a `test` or in a test file",
@@ -137,7 +144,8 @@ impl Checker<'_, '_> {
     /// Notes the calls of functions of the standard library that stop the program on behalf of
     /// their caller, such as `expect`, so that the message says where the call is (MODE-26). Such
     /// a function has a twin in the same file, with the name of the function and `_at` after it,
-    /// and the place as its first parameter. The twin has the same type parameters.
+    /// and the place as its first parameter. The twin has the same type parameters, and only its
+    /// module can use it: a function that programs can call is another one, such as `transaction_at`.
     fn note_placed_library_calls(&mut self) {
         let modules = self.context.program().modules;
         if modules.package_of(self.item.file) == PackageId::LIBRARY {
@@ -162,7 +170,8 @@ impl Checker<'_, '_> {
                 name: self.context.program().symbols.intern(&name),
                 earlier_duplicates: 0,
             };
-            if (self.context.signatures)(twin).is_some() {
+            let declared = self.context.program().item(twin);
+            if declared.is_some_and(|item| item.visibility == Visibility::Private) {
                 let twin = Use {
                     item: twin,
                     ..used.clone()

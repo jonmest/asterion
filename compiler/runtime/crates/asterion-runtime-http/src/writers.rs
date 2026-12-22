@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_io::handles::{self, Handle};
-use asterion_runtime_io::reactor;
+use asterion_runtime_io::reactor::{self, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -36,10 +36,13 @@ pub(super) struct Client {
     pub(super) reply: Option<oneshot::Receiver<Answered>>,
     /// Stops the request.
     pub(super) abort: AbortHandle,
+    /// Whether the request asks to go on in another protocol, so that the writer goes on after the
+    /// answer.
+    pub(super) goes_on: bool,
 }
 
 /// A body that is written.
-struct Writer {
+pub(super) struct Writer {
     url: String,
     /// Takes the parts, until the body ends.
     parts: Option<mpsc::Sender<Bytes>>,
@@ -83,13 +86,33 @@ pub(super) fn for_server(from: &str, gone: Arc<Gone>) -> (Outgoing, u64) {
     (body, keep(writer))
 }
 
+/// The parts for a connection that goes on in another protocol, and the number of their writer.
+pub(super) fn for_connection(url: &str) -> (mpsc::Receiver<Bytes>, u64) {
+    let (parts, writer) = for_client_connection(url);
+    (parts, keep(writer))
+}
+
+/// The same for a connection of the client, whose writer `keep_client` keeps.
+pub(super) fn for_client_connection(url: &str) -> (mpsc::Receiver<Bytes>, Writer) {
+    let (sender, parts) = mpsc::channel(1);
+    let writer = Writer {
+        url: url.to_owned(),
+        parts: Some(sender),
+        broken: Arc::new(AtomicBool::new(false)),
+        client: None,
+    };
+    (parts, writer)
+}
+
+/// Keeps the writer of a request of the client.
+pub(super) fn keep_client(mut writer: Writer, client: Client) -> u64 {
+    writer.client = Some(client);
+    keep(writer)
+}
+
 /// A body in parts that the client sends, and the writer, which `keep_client` keeps.
-pub(super) fn for_client(url: &str) -> (Outgoing, impl FnOnce(Client) -> u64) {
-    let (body, mut writer) = writer(url, None);
-    (body, move |client| {
-        writer.client = Some(client);
-        keep(writer)
-    })
+pub(super) fn for_client(url: &str) -> (Outgoing, Writer) {
+    writer(url, None)
 }
 
 /// Forgets a writer whose answer could not be sent.
@@ -100,15 +123,34 @@ pub(super) fn forget(number: u64) {
     handles::let_go(Handle::Writer, number);
 }
 
-/// Uses the open writer of a `Writer`. Panics for one that was stopped.
-fn with_writer<T>(writer: u64, using: impl FnOnce(&mut Writer) -> T) -> T {
+/// How a program used a writer wrongly, which is a panic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Misused {
+    Stopped,
+    BodyEnded,
+    NoReply,
+    ReplyTaken,
+}
+
+impl Misused {
+    fn message(self) -> &'static str {
+        match self {
+            Misused::Stopped => "the writer was stopped",
+            Misused::BodyEnded => "the body was ended already",
+            Misused::NoReply => "an answer of a server has no reply",
+            Misused::ReplyTaken => "the reply was taken already",
+        }
+    }
+}
+
+/// Uses the open writer of a `Writer`. Panics for one that was stopped or used wrongly, but without
+/// the lock, which other tasks need after a panic (EFF-35).
+fn with_writer<T>(writer: u64, using: impl FnOnce(&mut Writer) -> Result<T, Misused>) -> T {
     let number = objects::field(writer, 0);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(found) = open.get_mut(&number) {
-        return using(found);
-    }
+    let used = open.get_mut(&number).map_or(Err(Misused::Stopped), using);
     drop(open);
-    failure::panic("the writer was stopped")
+    used.unwrap_or_else(|misused| failure::panic(misused.message()))
 }
 
 /// A `Pair` of a value without a stop signal.
@@ -117,12 +159,15 @@ fn done(value: u64) -> Pair {
 }
 
 /// The failure of a writer whose other side does not take parts anymore: the client of a server
-/// went away, or the request of the client failed. One whose answer came takes no more parts, and
-/// that is no failure.
-fn refused(url: &str, failed: Option<&Failed>) -> u64 {
-    let Some(failed) = failed else {
+/// went away, the request of the client failed, or its connection that went on closed. A request
+/// whose answer came takes no more parts, and that is no failure.
+fn refused(url: &str, failed: Option<&(Failed, bool)>) -> u64 {
+    let Some((failed, goes_on)) = failed else {
         return HttpProblem::client_gone().failure(url);
     };
+    if *goes_on {
+        return HttpProblem::Closed("the connection was closed".to_owned()).failure(url);
+    }
     let problem = failed
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -135,13 +180,13 @@ fn refused(url: &str, failed: Option<&Failed>) -> u64 {
 pub fn write(writer: u64, bytes: u64) -> Pair {
     let (parts, url, failed) = with_writer(writer, |found| {
         let Some(parts) = &found.parts else {
-            failure::panic("the body was ended already")
+            return Err(Misused::BodyEnded);
         };
         let failed = found
             .client
             .as_ref()
-            .map(|client| Arc::clone(&client.failure));
-        (parts.clone(), found.url.clone(), failed)
+            .map(|client| (Arc::clone(&client.failure), client.goes_on));
+        Ok((parts.clone(), found.url.clone(), failed))
     });
     let bytes = bytes::to_vec(bytes);
     if bytes.is_empty() || parts.is_closed() {
@@ -152,7 +197,9 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
         };
         return done(value);
     }
-    let waited = reactor::wait(async move { parts.send(Bytes::from(bytes)).await.is_ok() });
+    let waited = reactor::wait(Work::BodyWritten, async move {
+        parts.send(Bytes::from(bytes)).await.is_ok()
+    });
     results::answer(waited, |sent| {
         if sent {
             results::ok_number(0)
@@ -165,29 +212,34 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
 /// `HttpParts.end(writer)`: ends the body, so the other side sees it whole.
 #[must_use]
 pub fn end(writer: u64) -> Pair {
-    let value = with_writer(writer, |found| match found.parts.take() {
-        Some(parts) if parts.is_closed() && found.client.is_none() => {
-            HttpProblem::client_gone().failure(&found.url)
-        }
-        Some(_) | None => results::ok_number(0),
+    let value = with_writer(writer, |found| {
+        Ok(match found.parts.take() {
+            Some(parts) if parts.is_closed() && found.client.is_none() => {
+                HttpProblem::client_gone().failure(&found.url)
+            }
+            Some(_) | None => results::ok_number(0),
+        })
     });
     done(value)
 }
 
-/// `HttpParts.reply(writer)`: ends the body of a request, and waits for the answer.
+/// `HttpParts.reply(writer)`: ends the body of a request, unless its connection goes on in another
+/// protocol, and waits for the answer.
 #[must_use]
 pub fn reply(writer: u64) -> Pair {
     let (answer, url) = with_writer(writer, |found| {
-        found.parts = None;
         let Some(client) = &mut found.client else {
-            failure::panic("an answer of a server has no reply")
+            return Err(Misused::NoReply);
         };
+        if !client.goes_on {
+            found.parts = None;
+        }
         let Some(answer) = client.reply.take() else {
-            failure::panic("the reply was taken already")
+            return Err(Misused::ReplyTaken);
         };
-        (answer, found.url.clone())
+        Ok((answer, found.url.clone()))
     });
-    let waited = reactor::wait(answer);
+    let waited = reactor::wait(Work::Answer, answer);
     results::answer(waited, |answered| match answered {
         Ok(Ok(response)) => client::stream_of(response, &url),
         Ok(Err(problem)) => problem.failure(&url),

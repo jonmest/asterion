@@ -14,7 +14,7 @@ use super::problems::{self, NetProblem};
 use crate::addresses;
 use crate::handles::{self, Handle};
 use crate::race::{self, Stopper};
-use crate::reactor::{self, Waited};
+use crate::reactor::{self, Waited, Work};
 use crate::results;
 
 /// A listener that takes connections.
@@ -37,7 +37,7 @@ pub fn listen(address: u64) -> Pair {
         });
     };
     let target = address.clone();
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Connection, async move {
         let bound = TcpListener::bind((parsed.host.as_str(), parsed.port)).await;
         bound.map_err(|error| problems::of(&error, "listen", &target))
     });
@@ -75,7 +75,7 @@ pub fn accept(listener: u64) -> Pair {
         failure::panic("the listener was stopped")
     };
     let address = found.address.clone();
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Connection, async move {
         let stopped = found.stopped.stopped();
         let accepted = race::unless(found.taking.accept(), stopped).await;
         match accepted {

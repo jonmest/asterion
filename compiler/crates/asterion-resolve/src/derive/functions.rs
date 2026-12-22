@@ -3,7 +3,7 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
 
-use super::signature::{self, ARGS, CSV, DYNAMO, Derivable, JSON, POSTGRES};
+use super::signature::{self, ARGS, CSV, DATABASE, DYNAMO, Derivable, JSON, PROPERTY};
 use crate::lowering::Lowering;
 use crate::modules::names::{Definition, Primitive};
 use crate::signature::{FunctionSignature, Parameter};
@@ -41,9 +41,9 @@ impl Lowering<'_> {
                 (self.library_type(JSON, "Json", place), target)
             }
             Derivable::FromRow => {
-                let error = self.library_type(POSTGRES, "DatabaseError", place);
+                let error = self.library_type(DATABASE, "DatabaseError", place);
                 effects = self.failing_with(error, node);
-                (self.library_type(POSTGRES, "Row", place), target)
+                (self.library_type(DATABASE, "Row", place), target)
             }
             Derivable::FromCsv => {
                 let error = self.library_type(CSV, "CsvError", place);
@@ -51,6 +51,10 @@ impl Lowering<'_> {
                 (self.library_type(CSV, "Row", place), target)
             }
             Derivable::Arguments => (target, self.reader(place)),
+            Derivable::Arbitrary => {
+                effects = self.choosing(node);
+                (target, target)
+            }
             Derivable::ToAttribute => (target, self.library_type(DYNAMO, "Attribute", place)),
             Derivable::FromAttribute => {
                 let error = self.library_type(JSON, "DecodeError", place);
@@ -107,6 +111,24 @@ impl Lowering<'_> {
             (None, Ok(_)) => TypeRef::Error(self.missing(node)),
         };
         self.add_type(reader, node)
+    }
+
+    /// `Choices` of `std/property`.
+    fn choosing(&mut self, node: NodeId) -> Row {
+        match signature::in_library(&self.names, PROPERTY, "Choices") {
+            Some(effect) => Row {
+                effects: Box::new([EffectRef {
+                    effect,
+                    arguments: Box::default(),
+                    node,
+                }]),
+                ..Row::default()
+            },
+            None => Row {
+                error: Some(self.missing(node)),
+                ..Row::default()
+            },
+        }
     }
 
     /// `Fail[error]`

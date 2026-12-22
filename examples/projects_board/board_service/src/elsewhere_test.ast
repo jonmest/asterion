@@ -1,0 +1,70 @@
+//! Tests of signing in at a provider, which runs in the test.
+
+import std/async
+import std/clock with Clock, from_unix_millis
+import std/crypto
+import std/http with Http, Request, Response
+import std/http/route
+import std/log
+import std/oauth with OAuth
+import std/oauth/pretend
+import std/oauth/providers
+import std/oauth/sign_in with SignIn
+import std/random with Random
+import std/session with Session
+import elsewhere
+import store with Store
+
+fn plan() -> SignIn {
+  let app = oauth.app(providers.openid("https://id.test"), "board", "secret")
+  let key = crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes")
+  sign_in.at(app, "https://board.test/sign-in/back", key)
+}
+
+/// The answer of the service: its sign-in, and `/me`, which says who is signed in.
+fn answer(request: Request) -> Response does OAuth, Store, Clock, Random {
+  let me = route.get("/me", fn(_) {
+    http.response(200, Session.current().map(fn(found) found.person).unwrap_or("nobody"))
+  })
+  let (answered, _): (Result[Response, String], Array[log.Entry]) = log.collected {
+    with store.sessions
+    try session.stored(session.settings(plan().key), request) {
+      http.answer(elsewhere.routes(Some(plan())).push(me), request)
+    }
+  }
+  answered.expect("no failure")
+}
+
+/// Where the browser is after the sign-in, and who `/me` says it is.
+fn visit(
+  choose: fn(Response) -> Request does Http,
+) -> (Option[String], String) does Http, OAuth, Store, Clock, Random {
+  let back = answer(choose(answer(http.request(Get, "/sign-in"))))
+  let me = http.request(Get, "/me") |> pretend.with_cookies_of(back)
+  (back.header("location"), String.from_bytes(answer(me).body).unwrap_or(""))
+}
+
+test "somebody from a provider gets an account, and has the same one the next time" {
+  let there = pretend.provider(plan().app, "https://board.test/sign-in/back", [
+    pretend.person("7", "Ada", "ada@id.test"),
+  ])
+  async.simulate {
+    async.scope(fn(scope) {
+      let mut count: u8 = 0
+      with store.holding(store.nothing(), fn(_) (), scope.publisher())
+      handle {
+        with pretend.connect(there)
+        assert(visit(fn(started) pretend.agree(started, "7")) == (Some("/"), "Ada"))
+        assert(visit(fn(started) pretend.agree(started, "7")) == (Some("/"), "Ada"))
+        assert(Store.now().value.accounts.len() == 1)
+        assert(visit(fn(started) pretend.decline(started)) == (Some("/"), "nobody"))
+      } {
+        Clock.now() => resume(from_unix_millis(1000))
+        Random.bytes(length) => {
+          count = count.wrapping_add(1)
+          resume("a".repeat(length).to_bytes().map(fn(byte) byte.wrapping_add(count)))
+        }
+      }
+    })
+  }
+}

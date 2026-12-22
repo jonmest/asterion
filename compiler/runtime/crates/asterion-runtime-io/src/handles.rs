@@ -28,10 +28,12 @@ pub enum Handle {
     Asked,
     /// A `Writer` of `std/http`.
     Writer,
-    /// A `Pool` of `std/postgres`.
+    /// A `Pool` of `std/postgres` or `std/sqlite`.
     Pool,
-    /// A `Transaction` of `std/postgres`.
+    /// A `Transaction` of `std/database`.
     Transaction,
+    /// A `Process` of `std/process`.
+    Process,
     /// A `Server` of `std/grpc`.
     GrpcServer,
     /// A `Link` of `std/grpc`.
@@ -39,7 +41,7 @@ pub enum Handle {
 }
 
 impl Handle {
-    const ALL: [Handle; 11] = [
+    const ALL: [Handle; 12] = [
         Handle::File,
         Handle::Connection,
         Handle::Listener,
@@ -49,6 +51,7 @@ impl Handle {
         Handle::Writer,
         Handle::Pool,
         Handle::Transaction,
+        Handle::Process,
         Handle::GrpcServer,
         Handle::GrpcCall,
     ];
@@ -65,8 +68,9 @@ impl Handle {
             Handle::Writer => 107,
             Handle::Pool => 108,
             Handle::Transaction => 109,
-            Handle::GrpcServer => 110,
-            Handle::GrpcCall => 111,
+            Handle::Process => 110,
+            Handle::GrpcServer => 111,
+            Handle::GrpcCall => 112,
         }
     }
 }
@@ -139,6 +143,9 @@ static POOLS: Numbers = Numbers::after(0);
 /// The numbers of transactions.
 static TRANSACTIONS: Numbers = Numbers::after(0);
 
+/// The numbers of processes.
+static PROCESSES: Numbers = Numbers::after(0);
+
 /// The numbers of servers of gRPC.
 static GRPC_SERVERS: Numbers = Numbers::after(0);
 
@@ -156,6 +163,7 @@ fn numbers(handle: Handle) -> &'static Numbers {
         Handle::Writer => &WRITERS,
         Handle::Pool => &POOLS,
         Handle::Transaction => &TRANSACTIONS,
+        Handle::Process => &PROCESSES,
         Handle::GrpcServer => &GRPC_SERVERS,
         Handle::GrpcCall => &GRPC_CALLS,
     }

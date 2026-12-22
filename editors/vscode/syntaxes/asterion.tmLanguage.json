@@ -89,7 +89,7 @@
             "0": { "name": "punctuation.definition.string.end.asterion" }
           },
           "patterns": [
-            { "include": "#string-escapes" },
+            { "include": "#escapes" },
             { "include": "#interpolation" }
           ]
         },
@@ -110,12 +110,17 @@
         }
       ]
     },
-    "string-escapes": {
+    "escapes": {
       "patterns": [
         {
           "name": "constant.character.escape.asterion",
           "match": "\\\\([nrt\\\\\"$]|u\\{[0-9a-fA-F]+\\})"
-        },
+        }
+      ]
+    },
+    "string-escapes": {
+      "patterns": [
+        { "include": "#escapes" },
         {
           "name": "invalid.illegal.escape.asterion",
           "match": "\\\\."

@@ -64,6 +64,8 @@ fn kind(problem: HttpProblem) -> String {
     NotText => "NotText"
     InUse => "InUse"
     NotAllowed => "NotAllowed"
+    Unexpected(_) => "Unexpected"
+    Unreadable(_) => "Unreadable"
   }
 }
 
@@ -258,4 +260,49 @@ fn the_client_speaks_http2_where_the_server_offers_it_as_fetch_of_node_does() {
         printed(&parts),
         format!("200 PUT /c 8 bytes, HTTP 2.0, {host}\n")
     );
+}
+
+/// A client that is written with `Net`: a request over an encrypted connection, and certificates
+/// that are not accepted.
+const NET: &str = r#"import std/net with Connection, Net, NetError
+
+fn answer(address: String) -> String does Net, Fail[NetError] {
+  let connection = Net.connect_tls(address)
+  Net.write(connection, "GET /net HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n".to_bytes())
+  let mut text = ""
+  let mut part = Net.read(connection, 1000)
+  while !part.is_empty() {
+    text = "${text}${String.from_bytes(part).unwrap_or("?")}"
+    part = Net.read(connection, 1000)
+  }
+  text
+}
+
+fn main() -> Unit does Net, Console {
+  let answered = try answer("localhost:GOOD")
+  print_line("${answered.unwrap_or("nothing").contains("hello over TLS at /net")}")
+  for address in ["127.0.0.1:GOOD", "localhost:STRANGER", "localhost:EXPIRED"] {
+    match try answer(address) {
+      Ok(_) => print_line("the certificate of ${address} was accepted")
+      Err(error) => print_line("${error}".contains("certificate").debug())
+    }
+  }
+}
+"#;
+
+// [PRG-17]
+#[test]
+fn an_encrypted_connection_checks_the_certificate() {
+    let servers = Servers::start();
+    let [good, stranger, expired, ..] = servers.ports.as_slice() else {
+        panic!("the servers gave no ports: {:?}", servers.ports);
+    };
+    let source = NET
+        .replace("GOOD", good)
+        .replace("STRANGER", stranger)
+        .replace("EXPIRED", expired);
+    let output = run_natively("native_net_tls", &source);
+    let printed = String::from_utf8_lossy(&output.stdout);
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(printed, "true\ntrue\ntrue\ntrue\n", "{errors}");
 }

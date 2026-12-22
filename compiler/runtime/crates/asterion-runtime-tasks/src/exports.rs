@@ -235,6 +235,7 @@ pub extern "C" fn ast_async_alone(lock: u64, body: u64, handlers: u64, key: u64)
     match with(|world| locks::acquire(world, lock, running.as_ref(), holder)) {
         Acquired::Now => {}
         Acquired::Stopped(stop) => return stop,
+        Acquired::Panics(message) => return failure::raised(message),
         Acquired::Later => {
             let reply = running.as_ref().map_or(answer(0), suspend);
             if reply.status != 0 {
@@ -401,6 +402,15 @@ pub extern "C" fn ast_async_publish(publisher: u64, value: u64, objects: u64) {
 pub extern "C" fn ast_async_subscribers(publisher: u64) -> u64 {
     let publisher = id_of(publisher, Native::Publisher);
     with(|world| publishers::subscribers(world, publisher))
+}
+
+/// The milliseconds that the simulation around the code has run (EFF-24).
+#[must_use]
+pub extern "C" fn ast_async_elapsed() -> u64 {
+    let running = innermost(&|running| running.clock == Clock::Simulated);
+    running.map_or(0, |running| {
+        with(|world| scheduler::time(world, running.scheduler)).cast_unsigned()
+    })
 }
 
 /// Deferred code with effects starts to run: the task that runs it is not cancelled

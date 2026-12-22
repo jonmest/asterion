@@ -25,6 +25,7 @@
 
 mod elements;
 mod exits;
+mod holds;
 mod library;
 mod reasons;
 mod records;
@@ -33,6 +34,7 @@ mod tree;
 mod users;
 mod variables;
 
+pub use holds::Holds;
 pub use refusals::{Around, Reason, Refusal, Repeat};
 pub(crate) use tree::children;
 pub use variables::InPlace;

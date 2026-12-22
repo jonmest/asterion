@@ -1,0 +1,205 @@
+//! Records from names and texts, as in a query, a form, headers, or the parts of a path, and back.
+//! A type needs only `deriving (Decode)`, the same as for JSON.
+//!
+//! A text says nothing of its type, so each value is read as what the type asks for: as text, as a
+//! number, as true or false, as the name of a variant without values, and as a list.
+
+import std/json as values with Decode, DecodeError, Encode, Json
+
+/// The ways to read one field that were not tried yet, and why the first one did not fit.
+type Field = { name: String, words: Array[String], left: List[Json], problem: Option[DecodeError] }
+
+/// Reads a record from names and texts. A name that comes several times is a list, and a list that
+/// does not come is empty. A `Bool` is `true` for `true`, `on`, `yes`, and `1`, and `false` for
+/// `false`, `off`, `no`, and `0`, and also when it does not come, as a box in a form that is not
+/// ticked. An empty text is `None` for a number that may be missing. The failure has every mistake.
+pub fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[DecodeError] {
+  read_fields(grouped(pairs))
+}
+
+/// Reads one value from a text in the same way, as a part of a path.
+pub fn read_one[T: Decode](text: String) -> T does Fail[DecodeError] {
+  let mut problem: Option[DecodeError] = None
+  for json in ways([text]) {
+    match try T.decode(json) {
+      Ok(value) => return value
+      Err(error) => {
+        if problem == None || knows_best(error) { problem = Some(error) }
+      }
+    }
+  }
+  match problem {
+    Some(error) => Fail.raise(worded(error, [text]))
+    None => values.expected("a value", Null)
+  }
+}
+
+/// Whether `error` says more than that the first way was the wrong one: a check refused the value, or
+/// the type has no variant of this name.
+fn knows_best(error: DecodeError) -> Bool { error.by_check || error.at.last() == Some("type") }
+
+/// The names and texts that `read` reads the same value from. `None` is left out.
+pub fn write[T: Encode](value: T) -> Array[(String, String)] {
+  match value.encode() {
+    Object(fields) => fields.flat_map(fn(field) {
+      let (name, json) = field
+      match json {
+        Null => []
+        List(items) => items.map(fn(item) (name, text_of(item)))
+        other => [(name, text_of(other))]
+      }
+    })
+    Null | Boolean(_) | Number(_) | Text(_) | List(_) => []
+  }
+}
+
+/// The text of one value: a text without quotes, and the name of a variant without values.
+fn text_of(json: Json) -> String {
+  match json {
+    Text(text) => text
+    Object([("type", Text(name))]) => name
+    other => other.to_text()
+  }
+}
+
+/// The fields by their names, in the order in which these first came.
+fn grouped(pairs: Array[(String, String)]) -> Array[Field] {
+  let mut words: Map[String, List[String]] = Map.new()
+  let mut names: List[String] = []
+  for (name, word) in pairs {
+    match words.get(name) {
+      Some(before) => words = words.insert(name, [word, ..before])
+      None => {
+        names = [name, ..names]
+        words = words.insert(name, [word])
+      }
+    }
+  }
+  names
+    .reverse()
+    .to_array()
+    .map(fn(name) {
+      let words = words.get(name).unwrap_or([]).reverse().to_array()
+      Field { name, words, left: ways(words), problem: None }
+    })
+}
+
+/// The JSON that words can stand for, the most likely first.
+fn ways(words: Array[String]) -> List[Json] {
+  let texts = words.map(fn(word) Json.Text(word))
+  let numbers = words.filter_map(number)
+  let marks = words.filter_map(mark)
+  let mut several = [Json.List(texts)]
+  if numbers.len() == words.len() { several = several.push(Json.List(numbers)) }
+  if marks.len() == words.len() { several = several.push(Json.List(marks)) }
+  let several = several.push(Json.List(words.map(variant)))
+  let first = words.first().unwrap_or("")
+  let mut one = [Json.Text(first)]
+  one = one.concat([number(first), mark(first)].filter_map(fn(json) json))
+  one = one.push(if first.is_empty() { Null } else { variant(first) })
+  let all = if words.len() == 1 { one.concat(several) } else { several.concat(one) }
+  all.to_list()
+}
+
+fn variant(word: String) -> Json { Json.Object([("type", Json.Text(word))]) }
+
+fn number(word: String) -> Option[Json] {
+  let starts = word.strip_prefix("-").unwrap_or(word)
+  if !starts.chars().first().map(fn(first) first.is_digit()).unwrap_or(false) { return None }
+  match try f64.parse(word) {
+    Ok(number) if number - number == 0.0 => Some(Json.Number(number))
+    _ => None
+  }
+}
+
+fn mark(word: String) -> Option[Json] {
+  match word.to_lower() {
+    "true" | "on" | "yes" | "1" => Some(Json.Boolean(true))
+    "false" | "off" | "no" | "0" => Some(Json.Boolean(false))
+    _ => None
+  }
+}
+
+/// Tries the first way of each field, and the next one of those that did not fit, until all fit or
+/// no way is left. Every round uses up a way of each wrong field, so there are few.
+fn read_fields[T: Decode](given: Array[Field]) -> T does Fail[DecodeError] {
+  let mut fields = given
+  while true {
+    let json = Json.Object(
+      fields.filter_map(fn(field) match field.left {
+        [way, ..] => Some((field.name, way))
+        [] => None
+      }),
+    )
+    let error = match try T.decode(json) {
+      Ok(value) => return value
+      Err(error) => error
+    }
+    let wrong = values.mistakes(error)
+    let next = after(fields, wrong)
+    match next {
+      Some(next) => fields = next
+      None => return Fail.raise(told(fields, wrong))
+    }
+  }
+  values.expected("a value", Null)
+}
+
+/// The fields with the next way of each that is wrong, or `None` if there is no other way for any.
+fn after(fields: Array[Field], wrong: Array[DecodeError]) -> Option[Array[Field]] {
+  let mut has_changed = false
+  let mut changed = fields.map(fn(field) {
+    let mistake = wrong.find(fn(error) error.at.first() == Some(field.name))
+    match (mistake, field.left) {
+      (Some(error), [_, second, ..rest]) if !error.by_check => {
+        has_changed = true
+        let problem = if knows_best(error) { Some(error) } else { field.problem.or(Some(error)) }
+        { field with left: [second, ..rest], problem: problem }
+      }
+      _ => field
+    }
+  })
+  for error in wrong {
+    let Some(name) = error.at.first() else { continue }
+    if error.at.len() == 1 && !fields.any(fn(field) field.name == name) {
+      has_changed = true
+      changed = changed.push(Field {
+        name,
+        words: [],
+        left: [Json.Boolean(false), Json.List([])],
+        problem: Some(error),
+      })
+    }
+  }
+  if has_changed { Some(changed) } else { None }
+}
+
+/// The failure with a mistake for each wrong field: the first one that was found, because it is
+/// about the text as it came, or what a check says.
+fn told(fields: Array[Field], wrong: Array[DecodeError]) -> DecodeError {
+  let mistakes = wrong.map(fn(error) {
+    match fields.find(fn(field) error.at.first() == Some(field.name)) {
+      Some(field) if !knows_best(error) => worded(field.problem.unwrap_or(error), field.words)
+      _ => { error with others: [] }
+    }
+  })
+  match mistakes.first() {
+    Some(first) => { first with others: mistakes.skip(1) }
+    None => panic("a failure without a mistake")
+  }
+}
+
+/// `error` with the word that did not fit in place of its kind, which is always text.
+fn worded(error: DecodeError, words: Array[String]) -> DecodeError {
+  // The name of a variant is the whole text here, and not a part of it.
+  if error.at.last() == Some("type") && error.problem.starts_with("there is no variant") {
+    return { error with at: error.at.take(error.at.len() - 1), place: "", others: [] }
+  }
+  match (error.problem.strip_suffix("found a string"), words) {
+    (Some(start), [word]) => {
+      let shown = if word.is_empty() { "nothing" } else { "`${word.take(40)}`" }
+      { error with problem: "${start}found ${shown}", others: [] }
+    }
+    _ => { error with others: [] }
+  }
+}

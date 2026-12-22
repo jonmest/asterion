@@ -885,6 +885,9 @@ module.exports = grammar({
     escape_sequence: (_) =>
       token.immediate(seq('\\', choice(/[nrt\\"$]/, /u\{[0-9a-fA-F]+\}/))),
 
+    // In a tagged template, a backslash that begins no escape is text, as in regex"\w+".
+    _backslash: (_) => token.immediate(/\\/),
+
     raw_string_literal: ($) =>
       seq(
         '"""',
@@ -922,6 +925,7 @@ module.exports = grammar({
             repeat(
               choice(
                 $.escape_sequence,
+                alias($._backslash, $.string_content),
                 $.interpolation,
                 alias($._string_content, $.string_content),
               ),

@@ -91,11 +91,14 @@ Every technical word we use, sorted by where you meet it.
 | **CSV** | A text format for tables in which a line is a row and commas separate its fields. A field can be in quotes, and then it can hold commas, quotes, and line ends |
 | **Byte order mark** | The character U+FEFF at the start of a text, which says that it is UTF-8 and is not part of the first value |
 | **Regular expression** | A pattern for parts of text, such as `[0-9]+` for a row of digits. `std/regex` matches it in time that grows at most with the pattern and the text |
+| **Tag**, **tagged template** | A tag is a name directly before the quotes of a text, such as `regex` in `regex"\d+"`. Together they are a tagged template: the tag is a function that gets the text and the values in it apart from each other |
 | **Capture group**, **capture** | A part of a regular expression in parentheses whose match is remembered. A named group has a name before its `?`, such as `(?P<year>[0-9]{4})` |
 | **PEM**, **private key** | PEM is the form of text in which certificates and keys are kept in files, between lines such as `-----BEGIN CERTIFICATE-----`. The private key of a certificate is the secret part of its key: whoever has it can show the certificate as their own, so a server keeps it in a file that only it reads |
 | **HTTP/2**, **ALPN** | A newer form of HTTP that sends many requests over one connection at once, with the same methods, headers, and bodies. Over TLS, client and server pick HTTP/2 or HTTP/1.1 during the handshake, which is called ALPN |
 | **Hash of a password**, **salt**, **Argon2id**, **PBKDF2** | What a service keeps instead of a password: a text made from it by a function that is slow on purpose, and that nobody can turn back. Argon2id also needs much memory for each try; PBKDF2 is older and needs none. The *salt* is random bytes that go into it, so that two people with the same password have different hashes |
 | **Postgres**, **SQL** | A database server that many services use, and the language in which it is asked. `std/postgres` is its client |
+| **Redis**, **Valkey** | Two servers that keep values in memory for all programs of a system, each value under a key and with an end if it needs one. They speak the same language. `std/redis` is the client |
+| **SQLite** | A database in SQL that is a file and a part of the program instead of a server. `std/sqlite` has it |
 | **Parameter** (of a statement) | A value that goes to a database apart from the text of the statement, so that it cannot change what the statement does. The text has `$1` in its place |
 | **Transaction** | Several changes of a database that are kept together or not at all. A *savepoint* is a point inside one to which it can go back |
 | **Migration** | A change of the tables of a database, applied once and remembered there |
@@ -108,12 +111,16 @@ Every technical word we use, sorted by where you meet it.
 | **IANA**, **TZif** | The organization that keeps the list of all time zones, their names, such as `Europe/Stockholm`, and every change of their clocks. *TZif* is the form of a file with the changes of one zone |
 | **Log**, **entry**, **field** | What a program writes about its work. An *entry* has a level, which says how much it matters, a message, and *fields*, which are names with values. `std/log` writes them |
 | **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/args` reads them |
+| **Process**, **signal**, **session** | A *process* is a program that runs. A *signal* is a short message of the system to one: `SIGTERM` asks it to end, and `SIGKILL` ends it at once. A *session* is a process with those that it started and that did not leave it, so that a signal can reach all of them |
+| **Shell** | A program such as `sh` that reads commands as text, in which characters such as `*`, `;`, and `$` mean something. `std/process` runs programs without one |
 | **Link**, **permissions** (of a file) | A *link* is an entry in a folder that points to a file or folder somewhere else. The *permissions* say who may read, write, and run a file: `0o600` is only its user |
 | **Packed file** | A file whose content is put into the program when it is built (`std/packed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |
 | **Prometheus**, **label** | A server that reads the measurements of services from a page of theirs every few seconds and keeps them. A *label* is a name with a value that tells the numbers of one measurement apart, such as `status="404"` |
 | **Counter**, **gauge**, **histogram** | A number that only grows, a number that goes up and down, and how often values were in each of several ranges |
 | **Trace**, **span**, **`traceparent`** | A *span* is a named piece of work with its start and its end, and a *trace* is all spans that belong to one request, also those of other services. The header `traceparent` names both on the way from one service to the next |
+| **Profile**, **sample**, **pprof** | A *profile* says where a program uses the processor or the memory. It is made of *samples*: looking a hundred times in a second is enough to see where most of the time goes. pprof is the format of a file for it, and the name of the tool of Go that shows it; speedscope shows it in a browser |
+| **Signal** | A short message from the system to a program, such as the one of Ctrl-C. `kill` sends one to a program with a number |
 | **OpenTelemetry**, **collector**, **OTLP** | A standard for traces and measurements, the program that takes them from services, and the form in which they are sent to it. Jaeger is a program that takes and shows traces |
 | **Checksum** | A digest of a file, written beside it, that shows whether the file came as it was made |
 | **Attestation** | A statement signed by GitHub that says which commit and which workflow a file was made from. `gh attestation verify <file> --repo jonmest/asterion` checks it |
@@ -121,6 +128,9 @@ Every technical word we use, sorted by where you meet it.
 | **Public key**, **signature** | Keys that come in pairs: the *private* half stays secret, and everyone can have the *public* half. A *signature* is made with the private half and checked with the public one, so it shows who wrote something. Ed25519, ECDSA, and RSA do it |
 | **Agreeing on a secret**, **HKDF** | Two sides that send each other only their public keys get the same secret, which nobody else can find. X25519 and ECDH do it. HKDF makes keys of such a secret, another one for each use |
 | **Token**, **JWT**, **claim** | A short text that says who someone is and until when, with a signature. JSON Web Tokens (JWT) are the usual form. A *claim* is one thing that it says |
+| **OAuth**, **OpenID Connect**, **provider**, **scope** | OAuth 2 lets a program use a service in the name of a person without their password: a *provider*, which has the account, gives it a token. A *scope* is one thing that the token is good for, such as `orders:read`. OpenID Connect adds an *ID token*, which says who the person is, so that they can sign in with this account elsewhere. `std/oauth` has both |
+| **PKCE**, **state**, **nonce** of a sign-in | Three secrets for one use that tie an answer of a provider to the browser that asked. PKCE shows the provider that the same program asks for the token, `state` shows the program that the answer belongs to this browser, and the nonce that the ID token was made for this sign-in |
+| **Session** | What a service knows of a browser between two requests, above all who is signed in. `std/session` keeps it in a cookie or in a store |
 | **DER**, **PKCS#8** | DER is the form in bytes that keys and certificates have inside of PEM. PKCS#8 says how a private key is written in it |
 | **Pool** | Connections that are kept open and used again |
 | **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/kafka` is its client |
@@ -141,7 +151,13 @@ Every technical word we use, sorted by where you meet it.
 | **App** | A workspace whose `asterion.toml` has `[app]`: a page and the service that it talks to, which `asterion dev` and `asterion build` put together |
 | **Session** | Everything that the components of a page keep, as one value, with the *log* of the changes that made it. Each change is a value that a pure function applies |
 | **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `ui/data`, loaded again when its request changes. Live data also follows a stream of changes |
-| **Route**, **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |
+| **Route** (of a server) | Which requests a function answers, as a value: `route.get("/orders/:id", find)`. An array of routes is a server |
+| **Around** (of routes) | What a server does for several routes in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
+| **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function of a route |
+| **Multipart** | How a browser sends a form with files: each field is a part with a few headers and its content |
+| **Web socket** | A connection between a page or a program and a server on which both sides send messages whenever they want |
+| **CORS** | The headers with which a server lets pages of other sites read its answers |
+| **Route** (of a page), **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |
 | **Version** (of a value that a page keeps live) | The number of changes that a service had made when it made a value, as a `Versioned[T]` of `std/remote`. A page compares versions to put a value that it loaded and the changes of a stream in the right order; a value that is older than what the page shows is *stale* |
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
 | **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |
@@ -216,6 +232,7 @@ Every technical word we use, sorted by where you meet it.
 | **Root certificates** | The list of those whose signature makes the certificate of a server valid. A system has one, and a program needs it to use TLS |
 | **Program image** | The code, data, and list of runtime functions of a native program, put after the start program in one executable. The runtime library maps it into memory and runs it |
 | **Start program** | `asterion-start`, the part of the runtime library that starts a native program. The image of the program is appended to a copy of it, and it finds the image through a trailer at the end of the file. `asterion-start-plain` is the same without TLS, HTTP/2, the client of Postgres, gRPC, and compression, for a program that needs none of them, and `asterion-start-kafka` also has the client of Kafka. There is one of each for every kind of machine that native programs are built for |
+| **Property**, **seed** (of a test) | A *property* is what a function promises for every input, such as that sorting keeps all elements. `forall` of `std/property` tries it with inputs that are made up. They follow from a number, the *seed*, so the same seed gives the same inputs |
 | **Test runner** | The part of the start program that runs each test of a native program in a child process |
 | **Trailer** | A short record at the end of a native executable that says where the program image starts and how long it is |
 | **Fixup** | A place in the program image that the start program fills with an address when it loads the program |

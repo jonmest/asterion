@@ -1,0 +1,169 @@
+//! The functions of the runtime library for the operations of the effects of the system.
+
+/// Calls the macro `$then` with a list of functions and, after them, those of the effects of the
+/// system. Only `with_runtime_functions` calls it, and says what the lines mean.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! with_effect_functions {
+    ($then:ident $($others:tt)*) => {
+        $then! {
+            $($others)*
+            // Files and the network (PRG-13, PRG-17). An operation that can fail gives back a
+            // `Result`. One that waits gives back the stop signal of a task that was cancelled
+            // meanwhile (EFF-36).
+            /// `Files.open(path, mode)`.
+            fn ast_files_open(path, mode) -> Pair = FilesOpen;
+            /// `Files.read(file, count)`.
+            fn ast_files_read(file, count) -> Pair = FilesRead;
+            /// `Files.read_line(file)`.
+            fn ast_files_read_line(file) -> Pair = FilesReadLine;
+            /// `Files.write(file, bytes)`.
+            fn ast_files_write(file, bytes) -> Pair = FilesWrite;
+            /// `Files.seek(file, position)`.
+            fn ast_files_seek(file, position) -> Pair = FilesSeek;
+            /// `Files.close(file)`.
+            fn ast_files_close(file) -> Nothing = FilesClose;
+            /// `Files.info(path)`.
+            fn ast_files_info(path) -> Pair = FilesInfo;
+            /// `Files.list(path)`.
+            fn ast_files_list(path) -> Pair = FilesList;
+            /// `Files.create_folder(path)`.
+            fn ast_files_create_folder(path) -> Pair = FilesCreateFolder;
+            /// `Files.rename(from, to)`.
+            fn ast_files_rename(from, to) -> Pair = FilesRename;
+            /// `Files.remove(path)`.
+            fn ast_files_remove(path) -> Pair = FilesRemove;
+            /// `FileSystem.entries(path)` (PRG-53).
+            fn ast_files_entries(path) -> Pair = FilesEntries;
+            /// `FileSystem.permissions(path)`.
+            fn ast_files_permissions(path) -> Pair = FilesPermissions;
+            /// `FileSystem.set_permissions(path, permissions)`.
+            fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
+            /// `FileSystem.create_temporary_folder()`.
+            fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
+            /// `Processes.run(command)` (PRG-60).
+            fn ast_processes_run(command) -> Pair = ProcessesRun;
+            /// `Processes.start(command)`.
+            fn ast_processes_start(command) -> Pair = ProcessesStart;
+            /// `Processes.read(process, from, count)`.
+            fn ast_processes_read(process, from, count) -> Pair = ProcessesRead;
+            /// `Processes.read_line(process, from)`.
+            fn ast_processes_read_line(process, from) -> Pair = ProcessesReadLine;
+            /// `Processes.write(process, bytes)`.
+            fn ast_processes_write(process, bytes) -> Pair = ProcessesWrite;
+            /// `Processes.end_input(process)`.
+            fn ast_processes_end_input(process) -> Nothing = ProcessesEndInput;
+            /// `Processes.wait(process)`.
+            fn ast_processes_wait(process) -> Pair = ProcessesWait;
+            /// `Processes.stop(process)`.
+            fn ast_processes_stop(process) -> Pair = ProcessesStop;
+            /// `Net.listen(address)`.
+            fn ast_net_listen(address) -> Pair = NetListen;
+            /// `Net.accept(listener)`.
+            fn ast_net_accept(listener) -> Pair = NetAccept;
+            /// `Net.connect(address)`.
+            fn ast_net_connect(address) -> Pair = NetConnect;
+            /// `Net.connect_tls(address)`.
+            fn ast_net_connect_tls(address) -> Pair = NetConnectTls;
+            /// `Net.read(connection, count)`.
+            fn ast_net_read(connection, count) -> Pair = NetRead;
+            /// `Net.write(connection, bytes)`.
+            fn ast_net_write(connection, bytes) -> Pair = NetWrite;
+            /// `Net.close(connection)`.
+            fn ast_net_close(connection) -> Nothing = NetClose;
+            /// `Net.stop(listener)`.
+            fn ast_net_stop(listener) -> Nothing = NetStop;
+            // The web (PRG-18, PRG-19): servers, answers and bodies in parts, and the client.
+            /// `HttpServer.listen(address)`.
+            fn ast_http_listen(address) -> Pair = HttpListen;
+            /// `HttpServer.next(server)`.
+            fn ast_http_next(server) -> Pair = HttpNext;
+            /// `HttpServer.answer(asked, response)`.
+            fn ast_http_answer(asked, response) -> Pair = HttpAnswer;
+            /// `HttpServer.stop(server)`.
+            fn ast_http_stop(server) -> Nothing = HttpStop;
+            /// `HttpParts.answer(asked, status, headers)`.
+            fn ast_http_parts_answer(asked, status, headers) -> Pair = HttpPartsAnswer;
+            /// `HttpParts.send(request)`.
+            fn ast_http_parts_send(request) -> Pair = HttpPartsSend;
+            /// `HttpParts.write(writer, bytes)`.
+            fn ast_http_parts_write(writer, bytes) -> Pair = HttpPartsWrite;
+            /// `HttpParts.end(writer)`.
+            fn ast_http_parts_end(writer) -> Pair = HttpPartsEnd;
+            /// `HttpParts.reply(writer)`.
+            fn ast_http_parts_reply(writer) -> Pair = HttpPartsReply;
+            /// `HttpParts.stop(writer)`.
+            fn ast_http_parts_stop(writer) -> Nothing = HttpPartsStop;
+            /// `Http.open(request)`.
+            fn ast_http_open(request) -> Pair = HttpOpen;
+            /// `Http.read(stream, count)`, `HttpParts.read(stream, count)`, or
+            /// `HttpServer.read(asked, count)`: a stream and an `Asked` both start with their number.
+            fn ast_http_read(stream, count) -> Pair = HttpRead;
+            /// `Http.close(stream)`.
+            fn ast_http_close(stream) -> Nothing = HttpClose;
+            /// `HttpsClient.open(request, keys)`.
+            fn ast_https_open(request, keys) -> Pair = HttpsOpen;
+            /// `HttpSetup.listen(address, settings)`.
+            fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
+            // The clients of databases (PRG-28, PRG-70).
+            /// `Postgres.open(options)` (PRG-28).
+            fn ast_postgres_open(options) -> Pair = PostgresOpen;
+            /// `Sqlite.open(options)` (PRG-70).
+            fn ast_sqlite_open(options) -> Pair = SqliteOpen;
+            /// `run(pool, within, query)` of both databases.
+            fn ast_database_run(pool, within, query) -> Pair = DatabaseRun;
+            /// `begin(pool, within, isolation)` of both.
+            fn ast_database_begin(pool, within, isolation) -> Pair = DatabaseBegin;
+            /// `commit(transaction)` of both.
+            fn ast_database_commit(transaction) -> Pair = DatabaseCommit;
+            /// `finish(transaction)` of both.
+            fn ast_database_finish(transaction) -> Nothing = DatabaseFinish;
+            /// `close(pool)` of both.
+            fn ast_database_close(pool) -> Nothing = DatabaseClose;
+            /// A new database of `SQLite` in memory, without an operation of the program.
+            fn ast_sqlite_memory() -> Word = SqliteMemory;
+            // Calls of gRPC (PRG-75).
+            /// `Grpc.listen(address, settings)`.
+            fn ast_grpc_listen(address, settings) -> Pair = GrpcListen;
+            /// `Grpc.next(server)`.
+            fn ast_grpc_next(server) -> Pair = GrpcNext;
+            /// `Grpc.stop(server)`.
+            fn ast_grpc_stop_server(server) -> Pair = GrpcStopServer;
+            /// `Grpc.open(outgoing)`.
+            fn ast_grpc_open(outgoing) -> Pair = GrpcOpen;
+            /// `grpc_receive(link)`: the next message, or the end.
+            fn ast_grpc_receive(link) -> Pair = GrpcReceive;
+            /// `grpc_send(link, bytes, is_small)`: whether the other side takes more.
+            fn ast_grpc_send(link, bytes, is_small) -> Pair = GrpcSend;
+            /// `grpc_start(link, headers)`: sends the first headers of an answer.
+            fn ast_grpc_start(link, headers) -> Pair = GrpcStart;
+            /// `grpc_end(link, code, message, trailers)`: ends an answer.
+            fn ast_grpc_end(link, code, message, trailers) -> Pair = GrpcEnd;
+            /// `grpc_trail(link, headers)`: adds headers to the end of an answer.
+            fn ast_grpc_trail(link, headers) -> Nothing = GrpcTrail;
+            /// `grpc_done(link)`: ends the messages of a request.
+            fn ast_grpc_done(link) -> Pair = GrpcDone;
+            /// `grpc_head(link)`: the first headers of an answer.
+            fn ast_grpc_head(link) -> Pair = GrpcHead;
+            /// `grpc_left(link)`: waits for the end, and says whether the client left.
+            fn ast_grpc_left(link) -> Pair = GrpcLeft;
+            /// `grpc_stop(link)`: ends the use of a call.
+            fn ast_grpc_stop(link) -> Nothing = GrpcStop;
+            // The client of Kafka (PRG-31).
+            /// `Kafka.open(options)`.
+            fn ast_kafka_open(options) -> Pair = KafkaOpen;
+            /// `Kafka.send(client, messages)`.
+            fn ast_kafka_send(client, messages) -> Pair = KafkaSend;
+            /// `Kafka.join(client, group)`.
+            fn ast_kafka_join(client, group) -> Pair = KafkaJoin;
+            /// `Kafka.next(member)`.
+            fn ast_kafka_next(member) -> Pair = KafkaNext;
+            /// `Kafka.done(member, place)`.
+            fn ast_kafka_done(member, place) -> Nothing = KafkaDone;
+            /// `Kafka.leave(member)`.
+            fn ast_kafka_leave(member) -> Pair = KafkaLeave;
+            /// `Kafka.close(client)`.
+            fn ast_kafka_close(client) -> Nothing = KafkaClose;
+        }
+    };
+}

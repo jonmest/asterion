@@ -1,0 +1,187 @@
+//! Events over time (`text/event-stream`): one long answer whose parts a page gets as they happen,
+//! with `EventSource` or with `next`.
+
+import std/async with Async, Channel
+import std/clock with Duration
+import std/http with Header, Http, HttpError, HttpParts, Response, Stream, Writer
+import std/json as values with Encode
+
+extern "intrinsic" {
+  fn http_kept(body: local Stream) -> Array[u8] does Http
+  fn http_keep(body: local Stream, bytes: Array[u8]) -> Unit does Http
+}
+
+/// One event. `text` and `json` make one, to change with `with`.
+pub type Event = {
+  /// What happened, for a page that listens to several kinds.
+  name: Option[String],
+  /// Its number, which a browser sends as `last-event-id` when it connects again.
+  id: Option[String],
+  data: String,
+}
+  deriving (Eq, Debug)
+
+/// An event with a text, which can have several lines.
+pub fn text(data: String) -> Event { Event { name: None, id: None, data } }
+
+/// An event with a value in JSON.
+pub fn json[T: Encode](value: T) -> Event { text(value.encode().to_text()) }
+
+/// The event as it is sent.
+pub fn written(event: Event) -> String {
+  let field = fn(name: String, value: Option[String]) match value {
+    Some(value) => "${name}: ${value.replace("\r", " ").replace("\n", " ")}\n"
+    None => ""
+  }
+  let lines = event.data.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+  let data = lines.map(fn(line) "data: ${line}\n").join("")
+  "${field("event", event.name)}${field("id", event.id)}${data}\n"
+}
+
+/// How long nothing is sent before a comment is, so that a proxy on the way does not take the
+/// connection for a dead one, and the server learns when the other side is gone.
+fn heartbeat() -> Duration { Duration.seconds(15) }
+
+/// The headers of an answer with events.
+pub fn headers() -> Array[Header] {
+  [
+    Header { name: "content-type", value: "text/event-stream" },
+    Header { name: "cache-control", value: "no-cache" },
+  ]
+}
+
+/// Answers the request of this task with events: `body` gets a function that sends one, and the answer
+/// ends when `body` returns. If the other side goes away, the task is cancelled, so what waits in
+/// `body` stops and its `defer` expressions run.
+pub fn response[E](
+  body: fn(fn(Event) -> Unit does (HttpParts, Fail[HttpError])) -> Unit does (
+    HttpParts,
+    Fail[HttpError],
+    E,
+  ),
+) -> Response does HttpParts, Fail[HttpError], E {
+  http.response_stream(200, headers(), fn(out) body(fn(event) out.write_text(written(event))))
+}
+
+/// Answers the request of this task with the events that `next` waits for, such as those of a channel,
+/// until it gives `None`: `events.response_from(fn() orders.receive().map(events.json))`. While
+/// nothing happens, a comment is sent every 15 seconds.
+pub fn response_from[E](
+  next: fn() -> Option[Event] does (Async, E),
+) -> Response does HttpParts, Async, Fail[HttpError], E {
+  http.response_stream(200, headers(), fn(out) send_from(out, next))
+}
+
+/// Writes the events that `next` waits for to `out`, as `response_from` does. `next` can wait for
+/// longer than the time between two comments, because another task writes those.
+pub fn send_from[E](
+  out: Writer,
+  next: fn() -> Option[Event] does (Async, E),
+) -> Unit does HttpParts, Async, Fail[HttpError], E {
+  async.scope(fn(tasks) {
+    let sent: Channel[Unit] = async.channel(tasks, 1)
+    async.start(tasks, fn() keep_alive(out, sent))
+    while let Some(event) = next() {
+      out.write_text(written(event))
+      let _ = sent.try_send(())
+    }
+    sent.close()
+  })
+}
+
+/// Writes a comment to `out` each time that nothing came through `sent` for a while, until that is
+/// closed.
+fn keep_alive(out: Writer, sent: Channel[Unit]) -> Unit does HttpParts, Async, Fail[HttpError] {
+  while true {
+    match async.timeout(heartbeat(), fn() sent.receive()) {
+      None => out.write_text(":\n\n")
+      Some(Some(_)) => ()
+      Some(None) => return ()
+    }
+  }
+}
+
+/// How many bytes the data of one event may have when it is read: 1 MiB. So a server that never ends a
+/// line or an event cannot fill the memory.
+fn longest() -> usize { 1048576 }
+
+/// Why the next event cannot be read.
+pub type EventError =
+  /// The connection broke.
+  | Broke(HttpError)
+  /// The data of the event is longer than 1 MiB.
+  | Overlong
+  /// The body ended in the middle of a line, so the server did not end the stream there.
+  | Cut
+  deriving (Eq, Debug)
+
+impl Display for EventError {
+  fn display(self) -> String {
+    match self {
+      Broke(error) => "${error}"
+      Overlong => "an event of the stream is longer than 1 MiB"
+      Cut => "the stream ended in the middle of an event"
+    }
+  }
+}
+
+/// The position of the first line end in `bytes` from `from`, or the length of `bytes`.
+fn line_end(bytes: local Array[u8], from: usize) -> usize {
+  let mut at = from
+  while at < bytes.len() && bytes[at] != 10 { at = at + 1 }
+  at
+}
+
+/// Waits for the next event of `stream`, the answer of a server that sends events, or gives `None` at
+/// its end. Comments and fields that nobody knows are left out, and a line may end with `\r\n`. At the
+/// end, a last event without its empty line is still read. What comes after the event is kept for the
+/// next call.
+pub fn next(stream: local Stream) -> Option[Event] does Http, Fail[EventError] {
+  let mut bytes = http_kept(stream)
+  // The line that is read starts at `start`, and has no line end before `scanned`.
+  let mut start = 0
+  let mut scanned = 0
+  let mut event = text("")
+  let mut data: Array[String] = []
+  let mut size = 0
+  while true {
+    let end = line_end(bytes, scanned)
+    if end == bytes.len() {
+      if size + (end - start) > longest() { Fail.raise(Overlong) }
+      let part = (try Http.read(stream, 65536)).map_err(fn(error) Broke(error))?
+      if part.is_empty() {
+        if end > start { Fail.raise(Cut) }
+        return if data.is_empty() { None } else { Some({ event with data: data.join("\n") }) }
+      }
+      bytes = bytes.skip(start).concat(part)
+      scanned = end - start
+      start = 0
+      continue
+    }
+    let line = String.from_bytes(bytes.slice(start, end)).unwrap_or("")
+    let line = line.strip_suffix("\r").unwrap_or(line)
+    start = end + 1
+    scanned = start
+    if line.is_empty() {
+      if !data.is_empty() {
+        http_keep(stream, bytes.skip(start))
+        return Some({ event with data: data.join("\n") })
+      }
+      event = text("")
+      continue
+    }
+    let (name, value) = line.split_once(":").unwrap_or((line, ""))
+    let value = value.strip_prefix(" ").unwrap_or(value)
+    match name {
+      "data" => {
+        size = size + value.byte_len() + 1
+        if size > longest() { Fail.raise(Overlong) }
+        data = data.push(value)
+      }
+      "event" => event = { event with name: Some(value) }
+      "id" => event = { event with id: Some(value) }
+      _ => ()
+    }
+  }
+  None
+}

@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_panics::failure;
 
-use super::Id;
 use super::cells::Cell;
 use super::scopes::Scope;
+use super::{Clock, Id};
 
 /// How many parts each table has.
 const PARTS: u64 = 64;
@@ -93,6 +93,11 @@ pub(super) fn remove_task(id: Id) {
 /// The tasks of a scheduler, in the order of their numbers.
 pub(super) fn tasks_of(scheduler: Id) -> Vec<(Id, Arc<Cell>)> {
     TASKS.all(|task| task.scheduler == scheduler)
+}
+
+/// The tasks of every scheduler with the clock, in the order of their numbers.
+pub(super) fn all_tasks(clock: Clock) -> Vec<(Id, Arc<Cell>)> {
+    TASKS.all(|task| task.clock == clock)
 }
 
 /// The scope with the number, until it ended.

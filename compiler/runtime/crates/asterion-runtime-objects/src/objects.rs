@@ -11,73 +11,16 @@
 //! library, which finds the mark of a freed object and stops the program.
 
 use std::collections::VecDeque;
-use std::env;
-use std::sync::atomic::{AtomicI64, AtomicU8, Ordering};
+use std::sync::atomic::{self, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
-use crate::{memory, reuse, upward};
+use crate::checks::{self, Checking};
+use crate::left::Left;
+use crate::{memory, reuse, samples, upward};
 
-/// How many objects are alive: made, and not freed or made static. Only counted while objects are
-/// checked: every thread that makes or frees an object would change these words.
-static ALIVE: AtomicI64 = AtomicI64::new(0);
-
-/// How many objects were made, while objects are checked.
-static MADE: AtomicI64 = AtomicI64::new(0);
-
-/// The number of objects that are alive, and the number that were made, while objects are checked.
-pub fn alive() -> (i64, i64) {
-    (ALIVE.load(Ordering::Relaxed), MADE.load(Ordering::Relaxed))
-}
-
-/// What `ASTERION_CHECK_OBJECTS` asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Checking {
-    /// Unset or `0`: nothing.
-    No,
-    /// The objects that are alive are counted.
-    Counted,
-    /// `2`: they are counted and marked.
-    Marked,
-}
-
-/// What `ASTERION_CHECK_OBJECTS` asks for, read once. Every object that is made or freed asks, so
-/// the answer is one atomic byte: 0 before the variable was read, else the answer plus one.
-fn checking() -> Checking {
-    static CHECKING: AtomicU8 = AtomicU8::new(0);
-    match CHECKING.load(Ordering::Relaxed) {
-        1 => Checking::No,
-        2 => Checking::Counted,
-        3 => Checking::Marked,
-        _ => {
-            let read = match env::var_os("ASTERION_CHECK_OBJECTS") {
-                None => Checking::No,
-                Some(value) if value == "0" => Checking::No,
-                Some(value) if value == "2" => Checking::Marked,
-                Some(_) => Checking::Counted,
-            };
-            let code = match read {
-                Checking::No => 1,
-                Checking::Counted => 2,
-                Checking::Marked => 3,
-            };
-            CHECKING.store(code, Ordering::Relaxed);
-            read
-        }
-    }
-}
-
-/// Counts objects that became alive or stopped being alive, while objects are checked.
-fn count_alive(change: i64) {
-    if checking() == Checking::No {
-        return;
-    }
-    ALIVE.fetch_add(change, Ordering::Relaxed);
-    if change > 0 {
-        MADE.fetch_add(change, Ordering::Relaxed);
-    }
-}
+pub use crate::checks::{alive, sample};
 
 /// The words before an object while objects are marked: the mark, and the size of the object.
 const MARKS: u64 = 16;
@@ -98,15 +41,10 @@ const KEPT: usize = 1 << 18;
 /// The freed objects that are kept, the oldest first.
 static FREED: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 
-/// Whether objects are marked: `ASTERION_CHECK_OBJECTS=2`.
-fn marked() -> bool {
-    checking() == Checking::Marked
-}
-
 /// Reserves memory for an object of `bytes` bytes, or gives `None` when there is none.
 #[must_use]
 pub fn try_allocate(bytes: u64) -> Option<u64> {
-    let checking = checking();
+    let checking = checks::checking();
     let marks = if checking == Checking::Marked {
         MARKS
     } else {
@@ -114,15 +52,19 @@ pub fn try_allocate(bytes: u64) -> Option<u64> {
     };
     let needed = bytes.max(8).checked_add(marks)?;
     let size = usize::try_from(needed).ok()?;
+    if checking == Checking::Sampled && samples::is_next(size) {
+        let object = samples::take(size);
+        return (object != 0).then_some(object);
+    }
     let pointer = reuse::allocate(size);
     if pointer.is_null() {
         return None;
     }
     let start = memory::address(pointer);
-    if checking == Checking::No {
+    if matches!(checking, Checking::No | Checking::Sampled) {
         return Some(start);
     }
-    count_alive(1);
+    checks::count_alive(1);
     if marks == 0 {
         return Some(start);
     }
@@ -143,7 +85,7 @@ pub fn allocate(bytes: u64) -> u64 {
 /// Stops the program if objects are marked and `object` does not have the mark of one that is
 /// alive. Static objects have no mark.
 fn check(object: u64) {
-    if !marked() || count(object) == STATIC {
+    if !checks::marked() || count(object) == STATIC {
         return;
     }
     match memory::read(object, -16) {
@@ -209,16 +151,17 @@ fn wipe_secret(array: u64, shape: u64) {
 
 /// Lets go of a reference whose count is not above one.
 pub fn release(object: u64) {
-    if checking() == Checking::No {
-        release_unchecked(object);
-        return;
+    match checks::checking() {
+        Checking::No => return release_unchecked(object, reuse::free),
+        Checking::Sampled => return release_unchecked(object, reuse::free_sampled),
+        Checking::Counted | Checking::Marked => {}
     }
     let mut left = Left::new();
     let mut next = Some(object);
     while let Some(object) = next {
         check(object);
         if is_last(object) {
-            push_objects(object, &mut left);
+            left.push_objects(object);
             let shape = memory::read(object, SHAPE);
             match Kind::from_code(shape & 0xff) {
                 Some(Kind::Native) => upward::native_freed(object),
@@ -235,7 +178,7 @@ pub fn release(object: u64) {
 /// what is checked or counted for the check is left out, the shape of an object is read once, only
 /// the fields that hold objects are visited, and the list of objects that are left is made only
 /// for an object that holds others. Most objects that are freed hold none.
-fn release_unchecked(object: u64) {
+fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
     if !is_last(object) {
         return;
     }
@@ -265,7 +208,7 @@ fn release_unchecked(object: u64) {
             Some(Kind::Numbers) => wipe_secret(next, shape),
             Some(Kind::Text) | None => {}
         }
-        reuse::free(memory::pointer(next));
+        free(memory::pointer(next));
         next = loop {
             let Some(object) = left.as_mut().and_then(Left::pop) else {
                 return;
@@ -353,7 +296,8 @@ pub fn share(object: u64) {
             continue;
         }
         memory::write(object, COUNT, (-count).cast_unsigned());
-        push_objects(object, &mut left);
+        left.push_objects(object);
+        left.push_handlers(object);
     }
 }
 
@@ -367,8 +311,8 @@ pub fn make_static(object: u64) {
         }
         check(object);
         memory::write(object, COUNT, STATIC.cast_unsigned());
-        count_alive(-1);
-        push_objects(object, &mut left);
+        checks::count_alive(-1);
+        left.push_objects(object);
     }
 }
 
@@ -380,69 +324,18 @@ pub fn count(object: u64) -> i64 {
     memory::atomic_count(object).load(Ordering::Relaxed)
 }
 
-/// How many objects `Left` keeps on the stack before it needs memory of its own.
-const NEAR: usize = 16;
-
-/// The objects that are left to visit, the last one first. The first `NEAR` are on the stack, so
-/// that letting go of or sharing an ordinary object needs no memory.
-struct Left {
-    near: [u64; NEAR],
-    /// How many of `near` are used.
-    used: usize,
-    /// The objects that came while `near` was full, after those in it.
-    far: Vec<u64>,
-}
-
-impl Left {
-    const fn new() -> Left {
-        Left {
-            near: [0; NEAR],
-            used: 0,
-            far: Vec::new(),
+/// Whether an object has one reference, which the caller knows of, so that it may change. A task
+/// that has the only reference to a shared object is alone with it as well: no other can find it.
+#[must_use]
+pub fn is_only(object: u64) -> bool {
+    match count(object) {
+        1 => true,
+        -1 => {
+            // Sees what the task did that let go of the reference before.
+            atomic::fence(Ordering::Acquire);
+            true
         }
-    }
-
-    fn push(&mut self, object: u64) {
-        if self.far.is_empty()
-            && let Some(slot) = self.near.get_mut(self.used)
-        {
-            *slot = object;
-            self.used += 1;
-            return;
-        }
-        self.far.push(object);
-    }
-
-    fn pop(&mut self) -> Option<u64> {
-        if let Some(object) = self.far.pop() {
-            return Some(object);
-        }
-        self.used = self.used.checked_sub(1)?;
-        self.near.get(self.used).copied()
-    }
-}
-
-/// Adds the objects that `object` holds to `left`.
-fn push_objects(object: u64, left: &mut Left) {
-    let Some(shape) = Shape::from_word(memory::read(object, SHAPE)) else {
-        return;
-    };
-    match shape.kind {
-        Kind::Fields | Kind::Closure => {
-            let mask = memory::read(object, MASK);
-            for field in 0..shape.fields.min(64) {
-                if mask & (1 << field) != 0 {
-                    left.push(memory::read(object, field_offset(field)));
-                }
-            }
-        }
-        Kind::Objects => {
-            let length = memory::read(object, LENGTH);
-            for element in 0..u32::try_from(length).unwrap_or(0) {
-                left.push(memory::read(object, field_offset(element)));
-            }
-        }
-        Kind::Text | Kind::Numbers | Kind::Native => {}
+        _ => false,
     }
 }
 
@@ -454,8 +347,8 @@ pub fn field_offset(field: u32) -> i32 {
 }
 
 fn free(object: u64) {
-    count_alive(-1);
-    if !marked() {
+    checks::count_alive(-1);
+    if !checks::marked() {
         reuse::free(memory::pointer(object));
         return;
     }
@@ -475,9 +368,10 @@ fn free(object: u64) {
 mod tests {
     use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 
-    use super::{Checking, checking, field_offset};
+    use super::field_offset;
     use super::{alive, allocate, count, drop_reference, hidden, make_static, new_array, release};
     use super::{retain, share};
+    use crate::checks::{self, Checking};
     use crate::memory;
 
     /// A new object of three fields, with these values, of which those in `mask` are objects.
@@ -500,7 +394,7 @@ mod tests {
     // [PRG-36]
     #[test]
     fn the_memory_of_a_secret_is_overwritten_when_it_is_freed() {
-        if checking() != Checking::No {
+        if checks::checking() != Checking::No {
             // The check overwrites every freed object itself.
             return;
         }
@@ -530,7 +424,7 @@ mod tests {
     // [ARC-18]
     #[test]
     fn freeing_without_the_check_frees_the_same_objects_in_the_same_order() {
-        if checking() != Checking::No {
+        if checks::checking() != Checking::No {
             // The check keeps freed memory for a while, so the order cannot be seen here.
             return;
         }

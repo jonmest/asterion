@@ -6,6 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use asterion_codegen_native::StartMark;
+
 /// The name of another machine than this one, the number that ELF has for it, and the size of the
 /// pages that an executable for it is laid out in.
 const OTHER: (&str, u8, usize) = if cfg!(target_arch = "aarch64") {
@@ -24,11 +26,14 @@ fn program(name: &str) -> PathBuf {
     folder
 }
 
-/// The first bytes of an ELF executable for the machine with a number, and some more.
+/// The first bytes of an ELF executable for the machine with a number, the mark of a start program
+/// that fits the compiler, and some more.
 fn start_program(number: u8) -> Vec<u8> {
     let mut bytes = b"\x7fELF\x02\x01\x01".to_vec();
     bytes.resize(18, 0);
     bytes.extend([number, 0]);
+    bytes.resize(4000, 1);
+    bytes.extend(StartMark::HERE.bytes());
     bytes.resize(5000, 1);
     bytes
 }
@@ -107,6 +112,38 @@ fn a_start_program_for_the_wrong_machine_is_refused() {
     let message = format!("{} is not for {}", start.display(), OTHER.0);
     assert!(errors(&output).contains(&message), "{}", errors(&output));
     assert!(!folder.join("dist").exists());
+}
+
+// [ARC-18]
+#[test]
+fn a_start_program_of_another_version_is_refused_for_each_machine() {
+    let folder = program("machines-older");
+    let start = folder.join("start");
+    let this = if OTHER.1 == 0x3e { 0xb7 } else { 0x3e };
+    let compiler = Path::new(env!("CARGO_BIN_EXE_asterion"));
+    for (target, number, command) in [
+        (OTHER.0, OTHER.1, format!("just runtime-for {}", OTHER.0)),
+        ("native", this, "just runtime".to_owned()),
+    ] {
+        let mut bytes = start_program(number);
+        // The first byte of the fingerprint, after the 16 bytes that the mark is found by.
+        bytes[4016] ^= 1;
+        fs::write(&start, bytes).unwrap();
+        let output = Command::new(compiler)
+            .args(["build", "--target", target])
+            .arg(&folder)
+            .env("ASTERION_RUNTIME", &start)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let message = format!(
+            "error: the runtime library at {} was built for another version of `asterion`\n  \
+             `{command}` builds the one that fits\n",
+            start.display()
+        );
+        assert_eq!(errors(&output), message);
+        assert!(!folder.join("dist").exists());
+    }
 }
 
 // [ARC-18]

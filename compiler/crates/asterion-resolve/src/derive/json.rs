@@ -16,10 +16,24 @@ pub(super) struct Json {
     /// The function that makes the value of a record. Without one, it is the variant `Object`.
     object: Option<ItemId>,
     decode_field: ItemId,
+    /// What tells every mistake of a record at once. `std/dynamo` tells only the first.
+    each: Option<Each>,
     decode_variant: ItemId,
     decode_value: ItemId,
     unknown_variant: ItemId,
     checked: ItemId,
+}
+
+/// The functions of `std/json` that read the fields of a record one by one, and fail after all of
+/// them.
+#[derive(Clone, Copy)]
+struct Each {
+    /// Reads a field into a `Result`.
+    try_field: ItemId,
+    /// The mistake in such a `Result`, as an `Option`.
+    mistake: ItemId,
+    /// The value in such a `Result`, unless one of the mistakes is there.
+    without: ItemId,
 }
 
 impl Json {
@@ -35,6 +49,14 @@ impl Json {
             ty,
             object,
             decode_field: find("decode_field")?,
+            each: find("try_field")
+                .zip(find("mistake"))
+                .zip(find("without"))
+                .map(|((try_field, mistake), without)| Each {
+                    try_field,
+                    mistake,
+                    without,
+                }),
             decode_variant: find("decode_variant")?,
             decode_value: find("decode_value")?,
             unknown_variant: find("unknown_variant")?,
@@ -115,7 +137,7 @@ impl Writer<'_> {
         match definition {
             Definition::Record(fields) => {
                 let constructor = Constructor::Type(self.ty);
-                self.record(constructor, fields.iter().copied(), of, json.decode_field)
+                self.fields(constructor, fields, of, json)
             }
             Definition::Variants(all) => {
                 let mut arms = Vec::new();
@@ -142,7 +164,8 @@ impl Writer<'_> {
         };
         if let Some(labels) = &parts.labels {
             let fields = labels.iter().copied().zip(parts.nodes.iter().copied());
-            return self.record(constructor, fields, of, json.decode_field);
+            let fields: Vec<_> = fields.collect();
+            return self.fields(constructor, &fields, of, json);
         }
         let function = self.add(Expr::Constructor(constructor), self.node);
         if parts.nodes.is_empty() {
@@ -168,6 +191,61 @@ impl Writer<'_> {
             arguments,
         };
         self.add(call, self.node)
+    }
+
+    /// The fields of a record or a variant. If there are several, each is read before the first
+    /// failure goes on, so that it names every mistake:
+    /// `match json.try_field(json, "id") { id => match json.try_field(json, "total") { total =>
+    /// Order { id: json.without([json.mistake(id), json.mistake(total)], id),
+    /// total: json.without([], total) } } }`
+    fn fields(
+        &mut self,
+        constructor: Constructor,
+        fields: &[(Symbol, NodeId)],
+        of: LocalId,
+        json: &Json,
+    ) -> ExprId {
+        let Some(each) = json.each.filter(|_| fields.len() > 1) else {
+            return self.record(constructor, fields.iter().copied(), of, json.decode_field);
+        };
+        let mut results = Vec::new();
+        for (name, node) in fields {
+            let whole = self.read(of);
+            let text = self.string(&self.symbols.text(*name));
+            // At the field, so that a type without `Decode` is reported there.
+            let function = self.add(Expr::Function(each.try_field), *node);
+            let read = self.apply(function, &[whole, text], *node);
+            results.push((self.local(*name), read));
+        }
+        let mistakes: Vec<_> = results
+            .iter()
+            .map(|(result, _)| {
+                let result = self.read(*result);
+                self.call_function(each.mistake, &[result])
+            })
+            .collect();
+        let mut mistakes = Some(mistakes);
+        let mut values = Vec::new();
+        for ((name, node), (result, _)) in fields.iter().zip(&results) {
+            let mistakes = self.array(mistakes.take().unwrap_or_default());
+            let result = self.read(*result);
+            let value = self.call_function(each.without, &[mistakes, result]);
+            values.push(FieldValue {
+                name: *name,
+                value,
+                node: *node,
+            });
+        }
+        let record = Expr::Record {
+            constructor,
+            fields: values.into(),
+        };
+        let mut whole = self.add(record, self.node);
+        for (result, read) in results.into_iter().rev() {
+            let pattern = self.pattern(Pattern::Variable(result, None));
+            whole = self.choose(read, vec![(pattern, whole)]);
+        }
+        whole
     }
 
     /// A record whose fields are read by `read`, which takes the whole and the name of the field.

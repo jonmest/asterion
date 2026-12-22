@@ -1,5 +1,5 @@
 //! The request that a task of a web server answers (PRG-19). While the request function of a
-//! server runs, its task, and the tasks that it starts, know the request: `body_stream` reads its
+//! server runs, its task, and the tasks that it starts, know the request: `reading` reads its
 //! body, and `response_stream` answers it in parts.
 
 use std::mem;

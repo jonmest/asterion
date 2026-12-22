@@ -1,0 +1,332 @@
+//! Forms with files (`multipart/form-data`, RFC 7578): read in parts, so that a file is never all in
+//! memory, and written. `http.each_part` reads the form of a request, and `http.with_form_parts` sends
+//! one.
+
+import std/random with Random
+
+/// What is known about one part of a form before its content.
+pub type Part = {
+  /// The name of the field.
+  name: String,
+  /// The name of the file, for a part that is one. It comes from whoever sent the form. Folders,
+  /// characters that change a terminal, and dots at its start are taken out, and it has at most 100
+  /// characters. It can still be the name of something that is there already, so a program chooses
+  /// the names under which it keeps files itself.
+  file: Option[String],
+  /// What the sender says it is, such as `image/png`. Nobody checked it.
+  kind: Option[String],
+}
+  deriving (Eq, Debug)
+
+/// How much of a form is taken. `limits()` gives the usual ones, to change with `with`.
+pub type Limits = {
+  /// How many parts it can have.
+  parts: usize,
+  /// How many bytes a part without a file can have.
+  text: usize,
+  /// How many bytes a file can have.
+  file: usize,
+  /// How many bytes all of the form can have.
+  whole: usize,
+}
+  deriving (Eq, Debug)
+
+/// 100 parts, 64 KiB for a text, 16 MiB for a file, and 64 MiB for all of them.
+pub fn limits() -> Limits {
+  Limits { parts: 100, text: 65536, file: 16777216, whole: 67108864 }
+}
+
+/// Why a form cannot be read.
+pub type FormError =
+  /// The body is not a form with files, but of this kind.
+  | NotAForm(String)
+  /// It is not written as the rules say.
+  | Broken(String)
+  /// It has more than a limit allows.
+  | TooLarge(String)
+  deriving (Eq, Debug)
+
+impl Display for FormError {
+  fn display(self) -> String {
+    match self {
+      NotAForm("") => "a form was expected, and the body has no `content-type`"
+      NotAForm(kind) => "a form was expected, and the body is `${kind}`"
+      Broken(reason) => "the form cannot be read: ${reason}"
+      TooLarge(what) => "the form is too large: ${what}"
+    }
+  }
+}
+
+/// How many bytes the headers of a part can have.
+fn most_of_head() -> usize { 8192 }
+
+/// The value of `name` in a header such as `form-data; name="a"; filename="b.png"`.
+fn value_in(header: String, name: String) -> Option[String] {
+  let mut characters = header.chars().to_list()
+  let mut key = ""
+  let mut value = ""
+  let mut is_value = false
+  let mut is_quoted = false
+  while true {
+    match characters {
+      [] => break
+      ['\\', next, ..rest] if is_quoted && (next == '"' || next == '\\') => {
+        value = "${value}${next}"
+        characters = rest
+        continue
+      }
+      ['"', ..rest] if is_value => {
+        is_quoted = !is_quoted
+        characters = rest
+        continue
+      }
+      [';', ..rest] if !is_quoted => {
+        if is_value && key.trim().to_lower() == name { return Some(value.trim()) }
+        key = ""
+        value = ""
+        is_value = false
+        characters = rest
+        continue
+      }
+      ['=', ..rest] if !is_value => {
+        is_value = true
+        characters = rest
+        continue
+      }
+      [next, ..rest] => {
+        if is_value { value = "${value}${next}" } else { key = "${key}${next}" }
+        characters = rest
+      }
+    }
+  }
+  if is_value && key.trim().to_lower() == name { Some(value.trim()) } else { None }
+}
+
+/// The boundary of a form with this `content-type`.
+fn boundary_of(kind: String) -> String does Fail[FormError] {
+  let plain = kind.split(";")[0].trim().to_lower()
+  if plain != "multipart/form-data" { Fail.raise(NotAForm(plain)) }
+  match value_in(kind, "boundary") {
+    Some(boundary) if !boundary.is_empty() && boundary.byte_len() <= 70 => boundary
+    _ => Fail.raise(Broken("the header `content-type` names no boundary"))
+  }
+}
+
+/// The name of a file without folders, characters that change a terminal, and dots at its start.
+fn safe_name(given: String) -> String {
+  let last = given.replace("\\", "/").split("/").last().unwrap_or("")
+  let mut taken: Array[Char] = []
+  for one in last.chars() {
+    let code = one.code()
+    let is_strange = code < 32 ||
+      code >= 127 && code < 160 ||
+      code >= 8206 && code <= 8207 ||
+      code >= 8234 && code <= 8238 ||
+      code >= 8294 && code <= 8297 ||
+      ":*?\"<>|".contains("${one}")
+    if !is_strange && !(taken.is_empty() && (one == '.' || one == ' ')) { taken = taken.push(one) }
+  }
+  let name = String.from_chars(taken).take(100).trim()
+  if name.is_empty() { "file" } else { name }
+}
+
+/// What the headers of a part say.
+fn part_of(head: Array[u8]) -> Part does Fail[FormError] {
+  let Some(text) = String.from_bytes(head) else {
+    return Fail.raise(Broken("the headers of a part are not text in UTF-8"))
+  }
+  let mut shape: Option[String] = None
+  let mut kind: Option[String] = None
+  for line in text.split("\r\n") {
+    let Some((name, value)) = line.split_once(":") else { continue }
+    match name.trim().to_lower() {
+      "content-disposition" => shape = Some(value)
+      "content-type" => kind = Some(value.trim())
+      _ => ()
+    }
+  }
+  let Some(shape) = shape else { return Fail.raise(Broken("a part has no `content-disposition`")) }
+  let Some(name) = value_in(shape, "name") else { return Fail.raise(Broken("a part has no name")) }
+  Part { name, file: value_in(shape, "filename").map(safe_name), kind }
+}
+
+/// Where `wanted` starts in `bytes` from `from`, or `None`.
+fn found_at(bytes: local Array[u8], wanted: local Array[u8], from: usize) -> Option[usize] {
+  let first = wanted[0]
+  let mut at = from
+  while at + wanted.len() <= bytes.len() {
+    if bytes[at] == first {
+      let mut same = 1
+      while same < wanted.len() && bytes[at + same] == wanted[same] { same = same + 1 }
+      if same == wanted.len() { return Some(at) }
+    }
+    at = at + 1
+  }
+  None
+}
+
+/// Reads the form with the header `content-type` `kind` whose bytes `next` gives, and gives each part
+/// to `each` with a function for the next bytes of its content, which gives none at its end. What
+/// `each` does not read is left out.
+pub fn read[E](
+  kind: String,
+  limits: Limits,
+  each: fn(Part, fn() -> Array[u8] does (Fail[FormError], E)) -> Unit does (Fail[FormError], E),
+  next: fn() -> Array[u8] does E,
+) -> Unit does Fail[FormError], E {
+  let boundary = boundary_of(kind)
+  let line = "\r\n--${boundary}".to_bytes()
+  // The first boundary may be the first thing in the body, without a line end before it.
+  let mut bytes = [13, 10]
+  let mut left = limits.whole
+  let more = fn() {
+    let came = next()
+    if came.is_empty() { Fail.raise(Broken("it ends too soon")) }
+    if came.len() > left { Fail.raise(TooLarge("it has more than ${limits.whole} bytes")) }
+    left = left - came.len()
+    bytes = bytes.concat(came)
+  }
+  let mut count = 0
+  // What comes before the first boundary says nothing.
+  let mut start = found_at(bytes, line, 0)
+  while start == None {
+    if bytes.len() > most_of_head() { Fail.raise(Broken("it does not start with its boundary")) }
+    more()
+    start = found_at(bytes, line, 0)
+  }
+  bytes = bytes.skip(start.unwrap_or(0) + line.len())
+  while true {
+    while bytes.len() < 2 { more() }
+    // Two `-` after a boundary are the end.
+    if bytes[0] == 45 && bytes[1] == 45 { return () }
+    if count >= limits.parts { Fail.raise(TooLarge("it has more than ${limits.parts} parts")) }
+    count = count + 1
+    let blank = "\r\n\r\n".to_bytes()
+    let mut end = found_at(bytes, blank, 0)
+    while end == None {
+      if bytes.len() > most_of_head() { Fail.raise(TooLarge("the headers of a part are too long")) }
+      more()
+      end = found_at(bytes, blank, 0)
+    }
+    let end = end.unwrap_or(0)
+    let part = part_of(bytes.take(end))
+    bytes = bytes.skip(end + blank.len())
+    let most = if part.file == None { limits.text } else { limits.file }
+    let mut left_of_part = most
+    let mut is_over = false
+    let content = fn() {
+      let mut given: Array[u8] = []
+      while given.is_empty() && !is_over {
+        match found_at(bytes, line, 0) {
+          Some(at) => {
+            given = bytes.take(at)
+            bytes = bytes.skip(at + line.len())
+            is_over = true
+          }
+          // The end of what is here can be the start of a boundary.
+          None if bytes.len() > line.len() => {
+            given = bytes.take(bytes.len() - line.len())
+            bytes = bytes.skip(bytes.len() - line.len())
+          }
+          None => more()
+        }
+      }
+      if given.len() > left_of_part {
+        Fail.raise(TooLarge("`${part.name}` has more than ${most} bytes"))
+      }
+      left_of_part = left_of_part - given.len()
+      given
+    }
+    each(part, content)
+    while !is_over { let _ = content() }
+  }
+}
+
+/// The names and texts of the parts without a file in `body`, a whole form.
+pub fn texts(kind: String, body: Array[u8]) -> Array[(String, String)] does Fail[FormError] {
+  let mut found: Array[(String, String)] = []
+  let mut left = body
+  let next = fn() {
+    let given = left
+    left = []
+    given
+  }
+  let limits = { limits() with file: body.len(), whole: body.len() }
+  let keep = fn(part: Part, content: fn() -> Array[u8] does Fail[FormError]) {
+    if part.file == None {
+      let mut bytes: Array[u8] = []
+      let mut some = content()
+      while !some.is_empty() {
+        bytes = bytes.concat(some)
+        some = content()
+      }
+      match String.from_bytes(bytes) {
+        Some(text) => found = found.push((part.name, text))
+        None => Fail.raise(Broken("`${part.name}` is not text in UTF-8"))
+      }
+    }
+  }
+  read(kind, limits, keep, next)
+  found
+}
+
+/// A part with a text, for `http.with_form_parts`.
+pub fn text(name: String, content: local String) -> (Part, Array[u8]) {
+  (Part { name, file: None, kind: None }, content.to_bytes())
+}
+
+/// A part with a file, for `http.with_form_parts`.
+pub fn file(name: String, file: String, kind: String, content: Array[u8]) -> (Part, Array[u8]) {
+  (Part { name, file: Some(file), kind: Some(kind) }, content)
+}
+
+/// What stands between the parts of a form that is sent in parts.
+pub opaque type Boundary = String
+
+/// A boundary that no content has, because nobody can guess it.
+pub fn boundary() -> Boundary does Random {
+  Boundary("asterion-${random.text(32, "abcdefghijklmnopqrstuvwxyz0123456789")}")
+}
+
+/// The header `content-type` of a form with this boundary.
+pub fn content_type(boundary: Boundary) -> String {
+  let Boundary(text) = boundary
+  "multipart/form-data; boundary=${text}"
+}
+
+/// A name in the header of a part, where a quote or a line end would end it.
+fn quoted(text: String) -> String {
+  text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").replace("\"", "%22")
+}
+
+/// What comes before the content of `part`, in a body that is written in parts:
+/// `out.write_text(boundary.start(part))`.
+pub fn start(boundary: Boundary, part: Part) -> String {
+  let Boundary(text) = boundary
+  let file = part.file.map(fn(file) "; filename=\"${quoted(file)}\"").unwrap_or("")
+  let kind = part.kind.map(fn(kind) "content-type: ${one_line(kind)}\r\n").unwrap_or("")
+  let shape = "content-disposition: form-data; name=\"${quoted(part.name)}\"${file}\r\n"
+  "\r\n--${text}\r\n${shape}${kind}\r\n"
+}
+
+fn one_line(text: String) -> String { text.replace("\r", " ").replace("\n", " ") }
+
+/// What comes after the last part.
+pub fn finish(boundary: Boundary) -> String {
+  let Boundary(text) = boundary
+  "\r\n--${text}--\r\n"
+}
+
+/// The header `content-type` and the bytes of a form with these parts. Its boundary is the first of
+/// `asterion-1`, `asterion-2`, and so on that no part has.
+pub fn whole(parts: Array[(Part, Array[u8])]) -> (String, Array[u8]) {
+  let mut number = 1
+  let mut wanted = "asterion-1"
+  while parts.any(fn(part) found_at(part.1, wanted.to_bytes(), 0) != None) {
+    number = number + 1
+    wanted = "asterion-${number}"
+  }
+  let boundary = Boundary(wanted)
+  let written = parts.flat_map(fn(part) [boundary.start(part.0).to_bytes(), part.1])
+  (boundary.content_type(), written.push(boundary.finish().to_bytes()).flatten())
+}

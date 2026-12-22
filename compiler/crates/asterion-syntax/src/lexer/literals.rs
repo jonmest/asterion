@@ -2,7 +2,7 @@
 
 use asterion_spec::SpecRule;
 
-use super::lex::{Lexer, Mode};
+use super::lex::{Lexer, Mode, OtherEscapes};
 use crate::SyntaxKind;
 
 const INTEGER_SUFFIXES: &[&str] = &[
@@ -94,7 +94,7 @@ impl Lexer<'_> {
         let start = self.cursor.position();
         self.cursor.next();
         match self.cursor.peek() {
-            Some('\\') => self.escape('\''),
+            Some('\\') => self.escape('\'', OtherEscapes::Wrong),
             Some('\'' | '\n') | None => {
                 self.error_from(
                     SpecRule::LEX_15,
@@ -116,9 +116,12 @@ impl Lexer<'_> {
     }
 
     /// Reads an escape. `quote` is the quote that can be escaped here.
-    fn escape(&mut self, quote: char) {
+    fn escape(&mut self, quote: char, others: OtherEscapes) {
         let start = self.cursor.position();
         self.cursor.next();
+        if others == OtherEscapes::Kept && !begins_escape(self.cursor.rest(), quote) {
+            return;
+        }
         let valid = match self.cursor.next() {
             Some('n' | 'r' | 't' | '\\' | '$') => true,
             Some('u') => self.unicode_escape(),
@@ -143,9 +146,16 @@ impl Lexer<'_> {
 
     pub(super) fn open_string(&mut self) -> SyntaxKind {
         let start = self.cursor.position();
+        let before = self.tokens.last();
         if !self.cursor.eat("\"\"\"") {
             self.cursor.next();
-            self.modes.push(Mode::String(SyntaxKind::Quote));
+            // A name directly before the quote is a tag (LEX-19).
+            let is_tagged = before.is_some_and(|token| token.kind == SyntaxKind::LowerIdent);
+            self.modes.push(if is_tagged {
+                Mode::Template
+            } else {
+                Mode::String(SyntaxKind::Quote)
+            });
             return SyntaxKind::Quote;
         }
         let line = self.cursor.rest().split('\n').next().unwrap_or_default();
@@ -158,7 +168,11 @@ impl Lexer<'_> {
     }
 
     /// Reads text, `${`, or the closing quote. Returns `None` if the string ends without a quote.
-    pub(super) fn string_part(&mut self, quote: SyntaxKind) -> Option<SyntaxKind> {
+    pub(super) fn string_part(
+        &mut self,
+        quote: SyntaxKind,
+        others: OtherEscapes,
+    ) -> Option<SyntaxKind> {
         let closing = if quote == SyntaxKind::Quote {
             "\""
         } else {
@@ -178,7 +192,7 @@ impl Lexer<'_> {
             return Some(SyntaxKind::InterpolationStart);
         }
         if quote == SyntaxKind::Quote {
-            self.string_text();
+            self.string_text(others);
         } else {
             self.raw_string_text();
         }
@@ -194,12 +208,12 @@ impl Lexer<'_> {
         Some(SyntaxKind::StringText)
     }
 
-    fn string_text(&mut self) {
+    fn string_text(&mut self, others: OtherEscapes) {
         while let Some(next) = self.cursor.peek() {
             match next {
                 '"' | '\n' => break,
                 '$' if self.cursor.rest().starts_with("${") => break,
-                '\\' => self.escape('"'),
+                '\\' => self.escape('"', others),
                 _ => {
                     self.cursor.next();
                 }
@@ -226,4 +240,10 @@ impl Lexer<'_> {
             line_is_blank = next == '\n' || line_is_blank && next.is_whitespace();
         }
     }
+}
+
+/// Whether the text after a `\` makes it one of the escapes of LEX-16, or a wrong `\u{...}`.
+fn begins_escape(after: &str, quote: char) -> bool {
+    let escapes = ['n', 'r', 't', '\\', '$', quote];
+    after.starts_with(escapes) || after.starts_with("u{")
 }
