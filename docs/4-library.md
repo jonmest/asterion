@@ -552,6 +552,26 @@ fn decimal_places(value: local Decimal) -> usize
 fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalError]
 ```
 
+## `std/digest`
+Digests of bytes with SHA-256, and signatures of bytes with a shared secret.
+
+```ml
+/// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
+/// `std/password` is for.
+fn sha256(bytes: local Array[u8]) -> Array[u8]
+
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`. Only who knows the key
+/// can make them, as for the signature of a webhook. Compare them with `is_same`.
+fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing
+/// about the first ones.
+fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
+
+/// Bytes as hexadecimal digits in small letters, two for each.
+fn hex(bytes: local Array[u8]) -> String
+```
+
 ## `std/env`
 What a program is started with.
 

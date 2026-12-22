@@ -37,11 +37,10 @@ impl Lowering<'_, '_> {
                 let written = Value::Runtime(RuntimeFunction::JsonText, vec![json.local]);
                 self.assign("written", Ty::String, written)
             }
-            (BuiltIn::PasswordKey, [password, salt]) => {
-                let ty = Ty::Array(Box::new(Ty::Integer(Integer::U8)));
-                let locals = vec![password.local, salt.local];
-                let key = Value::Runtime(RuntimeFunction::PasswordKey, locals);
-                self.assign("key", ty, key)
+            (BuiltIn::PasswordKey, _) => self.bytes_of(RuntimeFunction::PasswordKey, &values),
+            (BuiltIn::DigestSha256, _) => self.bytes_of(RuntimeFunction::DigestSha256, &values),
+            (BuiltIn::DigestHmacSha256, _) => {
+                self.bytes_of(RuntimeFunction::DigestHmacSha256, &values)
             }
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
@@ -71,6 +70,13 @@ impl Lowering<'_, '_> {
             ) => self.number_built_in(function, &values),
             _ => Err(Problem::NotYet(Feature::BuiltIn(function.name()))),
         }
+    }
+
+    /// What a function of cryptography makes, which is an array of bytes (PRG-30, PRG-32).
+    fn bytes_of(&mut self, function: RuntimeFunction, values: &[Valued]) -> Lowered<Valued> {
+        let ty = Ty::Array(Box::new(Ty::Integer(Integer::U8)));
+        let locals = values.iter().map(|value| value.local).collect();
+        self.assign("bytes", ty, Value::Runtime(function, locals))
     }
 
     /// A built-in function of characters or bytes, or text as characters or bytes.

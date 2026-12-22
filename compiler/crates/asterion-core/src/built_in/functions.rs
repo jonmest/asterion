@@ -16,6 +16,10 @@ pub enum BuiltIn {
     JsonText,
     /// The key that PBKDF2 makes of a password and a salt, as an array of 64 bytes (PRG-30).
     PasswordKey,
+    /// The 32 bytes that SHA-256 makes of an array of bytes (PRG-32).
+    DigestSha256,
+    /// The 32 bytes that HMAC-SHA-256 makes of an array of bytes with a key (PRG-32).
+    DigestHmacSha256,
     /// The Unicode scalar value of a character, as a `u32` (TYP-57).
     CharCode,
     /// The character with a Unicode scalar value, if the number is one (TYP-57).
@@ -173,6 +177,8 @@ impl BuiltIn {
             Self::QuoteCharacter,
             Self::JsonText,
             Self::PasswordKey,
+            Self::DigestSha256,
+            Self::DigestHmacSha256,
             Self::CharCode,
             Self::CharFromCode,
             Self::ByteLength,
@@ -221,6 +227,8 @@ impl BuiltIn {
             Self::QuoteCharacter => "quote_character".to_owned(),
             Self::JsonText => "json_text".to_owned(),
             Self::PasswordKey => "password_key".to_owned(),
+            Self::DigestSha256 => "digest_sha256".to_owned(),
+            Self::DigestHmacSha256 => "digest_hmac_sha256".to_owned(),
             Self::CharCode => "char_code".to_owned(),
             Self::CharFromCode => "char_from_code".to_owned(),
             Self::ByteLength => "byte_length".to_owned(),

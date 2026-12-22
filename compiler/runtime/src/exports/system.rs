@@ -1,8 +1,8 @@
 //! What compiled code calls for the effects of the system: standard output and input, arguments and
-//! environment variables, the clock, random bytes, keys of passwords, files, and the network.
+//! environment variables, the clock, random bytes, digests, keys of passwords, files, and the network.
 
 use asterion_runtime_io as io;
-use asterion_runtime_io::machine::{clock, env, input, passwords, random};
+use asterion_runtime_io::machine::{clock, digests, env, input, passwords, random};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
 use asterion_runtime_values::text;
@@ -41,6 +41,14 @@ pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_password_key(password: u64, salt: u64) -> u64 {
     passwords::key(password, salt)
+}
+
+pub(crate) extern "C" fn ast_digest_sha256(bytes: u64) -> u64 {
+    digests::sha256(bytes)
+}
+
+pub(crate) extern "C" fn ast_digest_hmac_sha256(key: u64, bytes: u64) -> u64 {
+    digests::hmac_sha256(key, bytes)
 }
 
 pub(crate) extern "C" fn ast_files_open(path: u64, mode: u64) -> Pair {

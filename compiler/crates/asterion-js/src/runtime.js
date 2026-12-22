@@ -1356,6 +1356,26 @@ const $ = (() => {
     password_key: passwordKey,
   });
 
+  // part: digests needs: core
+  // SHA-256 of bytes, and HMAC-SHA-256 with a key. Only Node has them without waiting, not a
+  // browser.
+  const nodeCrypto = () => {
+    const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
+    if (crypto === undefined) panic("a browser cannot make digests");
+    return crypto;
+  };
+  const digestSha256 = (bytes) =>
+    Array.from(nodeCrypto().createHash("sha256").update(Uint8Array.from(bytes)).digest());
+  const digestHmacSha256 = (key, bytes) => {
+    const hmac = nodeCrypto().createHmac("sha256", Uint8Array.from(key));
+    return Array.from(hmac.update(Uint8Array.from(bytes)).digest());
+  };
+
+  Object.assign(exported, {
+    digest_sha256: digestSha256,
+    digest_hmac_sha256: digestHmacSha256,
+  });
+
   // part: arrays needs: core
   const checkedPosition = (array, position, place) => {
     if (position < array.length) return position;

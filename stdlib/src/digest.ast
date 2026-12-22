@@ -1,0 +1,34 @@
+//! Digests of bytes with SHA-256, and signatures of bytes with a shared secret.
+
+extern "intrinsic" {
+  fn digest_sha256(bytes: local Array[u8]) -> Array[u8] does ()
+  fn digest_hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8] does ()
+}
+
+/// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
+/// `std/password` is for.
+pub fn sha256(bytes: local Array[u8]) -> Array[u8] { digest_sha256(bytes) }
+
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`. Only who knows the key
+/// can make them, as for the signature of a webhook. Compare them with `is_same`.
+pub fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8] {
+  digest_hmac_sha256(key, bytes)
+}
+
+/// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing
+/// about the first ones.
+pub fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool {
+  let mut is_same = digest.len() == other.len()
+  for (left, right) in digest.zip(other) { is_same = (left == right) && is_same }
+  is_same
+}
+
+/// Bytes as hexadecimal digits in small letters, two for each.
+pub fn hex(bytes: local Array[u8]) -> String {
+  let digits = "0123456789abcdef".chars()
+  let mut text: Array[Char] = []
+  for byte in bytes {
+    text = text.push(digits[(byte / 16).to_usize()]).push(digits[(byte % 16).to_usize()])
+  }
+  String.from_chars(text)
+}

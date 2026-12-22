@@ -249,27 +249,27 @@ macro_rules! with_runtime_functions {
             fn ast_array_take(array, count) -> Word = ArrayTake;
             /// The same, in place, as `ast_array_push_owned`.
             fn ast_array_take_owned(array, count) -> Word = ArrayTakeOwned;
-            /// A copy of an array, ordered by a closure that takes two elements and gives back an
-            /// `Ordering`, whose variant `Greater` is at position `greater`. Equal elements keep
-            /// their order.
+            /// A copy of an array, ordered by a closure that gives an `Ordering`, whose variant
+            /// `Greater` is at position `greater`. Equal elements keep their order.
             fn ast_array_sort_by(array, compare, greater) -> Word = ArraySortBy;
-            /// The next line of the standard input without its line end, as `Some` with the
-            /// text, or `None` at the end (PRG-11).
+            /// The next line of the standard input as `Some`, or `None` at the end (PRG-11).
             fn ast_read_line() -> Word = ReadLine;
             /// The rest of the standard input, as text (PRG-11).
             fn ast_read_all() -> Word = ReadAll;
             /// The arguments of the program, without its name, as an array of text (PRG-12).
             fn ast_env_args() -> Word = EnvArgs;
-            /// A variable of the environment as `Ok` with its value or `Err` with `Missing` of
-            /// its name (PRG-12).
+            /// A variable of the environment as `Ok`, or `Err` with `Missing` (PRG-12).
             fn ast_env_var(name) -> Word = EnvVar;
             /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
-            /// The key that PBKDF2 makes of the text `password` and the bytes `salt`, as an array of
-            /// 64 bytes (PRG-30).
+            /// The 64 bytes that PBKDF2 makes of a text and the bytes of a salt (PRG-30).
             fn ast_password_key(password, salt) -> Word = PasswordKey;
+            /// The 32 bytes that SHA-256 makes of an array of `u8`, as another one (PRG-32).
+            fn ast_digest_sha256(bytes) -> Word = DigestSha256;
+            /// The 32 bytes that HMAC-SHA-256 makes of an array of `u8` with another one (PRG-32).
+            fn ast_digest_hmac_sha256(key, bytes) -> Word = DigestHmacSha256;
 
             // The request that a task of a web server answers, and what a reader of a stream gives
             // back (PRG-19, PRG-24).
