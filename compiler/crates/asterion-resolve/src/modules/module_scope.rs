@@ -256,6 +256,7 @@ impl<'program> Builder<'program> {
             let module = Module {
                 path: &import.path,
                 file,
+                visibility: import.visibility,
             };
             let definition = match self.importable(module, imported.name, place) {
                 Ok(given) => {
@@ -382,6 +383,7 @@ impl<'program> Builder<'program> {
             from: self.file,
             name,
             imported: Some(place),
+            visibility: module.visibility,
         };
         if let Some(part) = missing.part_of(module.path, module.file) {
             let message = format!("`{text}` cannot be imported on its own");
@@ -406,6 +408,8 @@ impl<'program> Builder<'program> {
 struct Module<'tree> {
     path: &'tree str,
     file: FileId,
+    /// Who the import passes its names on to.
+    visibility: Visibility,
 }
 
 /// What the name of a declaration stands for.

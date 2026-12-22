@@ -22,7 +22,9 @@ Every technical word we use, sorted by where you meet it.
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.alone { ... }` |
 | **`with`** (a statement) | A statement that passes the rest of its block to a call, as the block after the call: `with routes.counting_requests`. With names before `=`, the rest is a closure with these parameters: `with scope = async.scope` |
 | **Callback** | A function that you give to another function, which then calls it |
-| **Module** | One file |
+| **Module** | One file. `lib.ast` is the module of its folder |
+| **Index** (of a folder) | A module that passes on declarations of other modules with `pub import`, so that others do not have to know those. Most are the `lib.ast` of a folder |
+| **Part** (of a folder) | A module behind an index |
 | **Package** | A folder with the modules of one program or one library |
 | **Dependency** | A package that another package uses |
 | **Content hash** | A short text that is calculated from the content of files. If one byte changes, the text is different |

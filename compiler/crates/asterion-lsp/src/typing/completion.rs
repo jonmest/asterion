@@ -271,6 +271,11 @@ fn asked(source: &str, offset: usize) -> Asked {
 fn import_asked(before: &str) -> Option<Asked> {
     let line = before.rsplit('\n').next().unwrap_or_default();
     let line = line.trim_start();
+    // An import that passes on names asks for the same (MOD-33).
+    let line = ["pub(pkg) ", "pub "]
+        .into_iter()
+        .find_map(|word| line.strip_prefix(word))
+        .unwrap_or(line);
     let rest = line.strip_prefix("import ")?;
     if let Some((path, after)) = rest.split_once(" with ") {
         let _ = after;

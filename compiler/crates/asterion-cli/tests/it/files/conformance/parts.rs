@@ -23,6 +23,7 @@ fn other_files(folder: &str) -> Vec<PathBuf> {
     let files = fs::read_dir(root().join(folder)).unwrap();
     let paths = files.map(|file| file.unwrap().path());
     paths
+        .filter(|path| path.is_file())
         .filter(|path| path.extension().is_none_or(|extension| extension != "ast"))
         .collect()
 }

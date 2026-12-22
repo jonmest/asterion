@@ -62,6 +62,7 @@ pub(crate) fn right_module(
             from,
             name: imported.name,
             imported: Some(at),
+            visibility: import.visibility,
         };
         if let Some(Advice::Changes(more)) = missing.advice() {
             hints.extend(more);

@@ -118,3 +118,17 @@ fn c() -> i32 { a.b() + b() }
 
 pub import
 => main:1 error[GRM-21] ``: expected a lowercase name, found the end of the file
+
+//! file: a/b
+pub(pkg) fn only_there() -> i32 { 1 }
+//! file: a/c
+pub(pkg) fn c() -> i32 { 1 }
+//! file: a
+pub import a/c with only_there, c
+=> a:1 error[MOD-08] `only_there`: `a/c` does not declare `only_there` (hint: `only_there` is in `a/b`: write `pub import a/b with only_there`)
+
+//! file: a/b
+pub(pkg) fn only_there() -> i32 { 1 }
+//! file: a
+pub(pkg) import a/d with only_there
+=> a:1 error[MOD-08] `pub(pkg) import a/d with only_there`: there is no module `a/d` (hint: did you mean `a/b`? Write `pub(pkg) import a/b with only_there`)

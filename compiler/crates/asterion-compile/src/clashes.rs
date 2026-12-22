@@ -50,7 +50,10 @@ pub(crate) fn of_files(project: &Project<'_>) -> Option<Diagnostics> {
     let mut diagnostics = Diagnostics::default();
     let mut found: BTreeMap<_, &File> = BTreeMap::new();
     let files = project.others.iter();
-    for file in files.filter(|file| file.origin != Origin::Example) {
+    let mut files: Vec<_> = files.filter(|file| file.origin != Origin::Example).collect();
+    // The order of a folder on the disk says nothing.
+    files.sort_by_key(|file| &file.shown);
+    for file in files {
         let Some(first) = found.insert((file.package, &file.module), file) else {
             continue;
         };

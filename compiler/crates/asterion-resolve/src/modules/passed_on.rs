@@ -217,8 +217,12 @@ impl<'program> Program<'program> {
         if let Some(item) = own.filter(|item| item.has_own_name()) {
             return Some(own_of(item));
         }
-        let mut passed = self.passed_by(file).into_iter();
-        passed.find(|given| given.item.id.name == name)
+        if self.modules.is_left_out(file) {
+            let mut passed = self.passed_by_left_out(file).into_iter();
+            return passed.find(|given| given.item.id.name == name);
+        }
+        let mut passed = self.modules.passed_by(file).iter();
+        self.given_by_index(file, passed.find(|passed| passed.item.name == name)?)
     }
 
     /// Everything that the module in `file` has to give: its own declarations and their parts, and
@@ -271,14 +275,16 @@ impl<'program> Program<'program> {
             return self.passed_by_left_out(file);
         }
         let passed = self.modules.passed_by(file).iter();
-        let passed = passed.filter_map(|passed| {
-            Some(Given {
-                item: self.item(passed.item)?,
-                module: file,
-                visibility: passed.visibility,
-            })
-        });
+        let passed = passed.filter_map(|passed| self.given_by_index(file, passed));
         passed.collect()
+    }
+
+    fn given_by_index(&self, index: FileId, passed: &Passed) -> Option<Given<'program>> {
+        Some(Given {
+            item: self.item(passed.item)?,
+            module: index,
+            visibility: passed.visibility,
+        })
     }
 
     /// The same for a module of the library that the program does not reach, whose imports nobody

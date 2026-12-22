@@ -208,3 +208,20 @@ fn moving_a_part_changes_the_index_and_nobody_else() {
     // The index can go to a file next to the folder, and back: the module stays the same.
     move_to("yaml/lib", "yaml").is_right();
 }
+
+// [PKG-24], [ARC-24]
+#[test]
+fn a_new_import_of_an_index_comes_before_what_it_passes_on() {
+    let index = format!("{INDEX}\npub fn wait(clock: Clo^) -> Unit {{ let _ = clock }}\n");
+    let world = World::new(&[data(&[("yaml/lib", &index)])]);
+    let changed = chosen(&world, "Clock");
+    let index = changed.module("data", "yaml/lib");
+    assert!(
+        index
+            .starts_with("import std/clock with Clock\n\n/// Reading\npub import yaml/parser with"),
+        "{index}"
+    );
+    // The names that an index can pass on are offered as for every import.
+    let world = World::new(&[data(&[("other", "pub import yaml/writer with ^\n")])]);
+    assert_eq!(labels(&world), ["written_out"]);
+}

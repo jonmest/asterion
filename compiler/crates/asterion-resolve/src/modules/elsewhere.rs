@@ -8,7 +8,7 @@ use crate::modules::checks::indexes;
 use crate::modules::item_tree::{ImportedName, Item, ItemKind, Visibility};
 use crate::modules::names::{Primitive, Program};
 use crate::modules::passed_on::Given;
-use crate::modules::suggest;
+use crate::modules::{item_tree, suggest};
 
 /// The most modules that a message names.
 const MOST: usize = 3;
@@ -62,6 +62,8 @@ pub(crate) struct Missing<'program> {
     pub(crate) name: Symbol,
     /// The import that should have brought it, if one names it.
     pub(crate) imported: Option<Location>,
+    /// Who that import passes the name on to (MOD-33).
+    pub(crate) visibility: Visibility,
 }
 
 /// What a message says about a name that is elsewhere.
@@ -148,6 +150,7 @@ impl<'program> Missing<'program> {
             from,
             name,
             imported: None,
+            visibility: Visibility::Private,
         }
     }
 
@@ -401,12 +404,15 @@ impl<'program> Missing<'program> {
             ""
         };
         let mut edits = Vec::new();
-        edits.extend(self.imported.map(Edit::DropImported));
-        edits.push(Edit::Import {
-            file: self.from,
-            path: path.clone(),
-            name: Some(imported),
-        });
+        // An index has an order that only its writer knows.
+        if self.visibility == Visibility::Private {
+            edits.extend(self.imported.map(Edit::DropImported));
+            edits.push(Edit::Import {
+                file: self.from,
+                path: path.clone(),
+                name: Some(imported),
+            });
+        }
         Hint {
             message: format!("{says}: write `{line}`{place}{then}"),
             edits,
@@ -422,6 +428,9 @@ impl<'program> Missing<'program> {
     /// The whole import of `path` with `name`, together with what the file imports from there
     /// already.
     fn line(&self, path: &str, name: &str) -> String {
+        if self.visibility != Visibility::Private {
+            return format!("{} with {name}", item_tree::head(self.visibility, path));
+        }
         let symbols = self.program.symbols;
         let tree = (self.program.trees)(self.from);
         let mut own = tree.imports.iter().filter(|import| !import.passes_on());

@@ -11,6 +11,8 @@ documentation too. It reads and writes no files.
 1. **Read.** `read` takes the text of modules that can use each other and gives a `Module` for each:
    its comment, and its public declarations with their comments, their code without what only the
    module has to know, the traits that a type implements (`traits.rs`), and the operations of effects.
+   An index has what it passes on, in its groups, and modules without anything for others are left
+   out (`reading.rs`, MOD-34).
    `names.rs` keeps the imports, which say what a type name in the code means.
 2. **Find.** `find` takes a name as code writes it, or words, and gives what has the name, what has it
    as another name (`/// also: ...`, MOD-32), or what has the words, the best ones first.
@@ -25,7 +27,8 @@ to `asterion_compile::Excerpt::example`, which makes a test of each.
 
 | Path | What is in it |
 |---|---|
-| `src/modules.rs` | `Module`, `Item`, and reading them |
+| `src/modules.rs` | `Module`, `Item`, and their groups |
+| `src/reading.rs` | Reading modules, with what an index passes on |
 | `src/names.rs`, `src/traits.rs` | What a type name means, and which traits a type implements |
 | `src/search.rs` | Finding something by its name or by words |
 | `src/examples.rs` | The examples in comments |

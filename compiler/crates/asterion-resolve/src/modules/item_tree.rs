@@ -178,13 +178,18 @@ impl Import {
 
     /// The start of the import with `path` in place of its own path: `pub import domain/order`.
     pub(crate) fn head(&self, path: &str) -> String {
-        let word = match self.visibility {
-            Visibility::Private => "",
-            Visibility::Package => "pub(pkg) ",
-            Visibility::Public => "pub ",
-        };
-        format!("{word}import {path}")
+        head(self.visibility, path)
     }
+}
+
+/// The start of an import of `path` that passes its names on to `visibility`.
+pub(super) fn head(visibility: Visibility, path: &str) -> String {
+    let word = match visibility {
+        Visibility::Private => "",
+        Visibility::Package => "pub(pkg) ",
+        Visibility::Public => "pub ",
+    };
+    format!("{word}import {path}")
 }
 
 impl Item {

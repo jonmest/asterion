@@ -92,3 +92,15 @@ pub import a/b with b
 fn c() -> i32 { a.b() + b() }
 ----
 pub import
+----
+//! file: a/b
+pub(pkg) fn only_there() -> i32 { 1 }
+//! file: a/c
+pub(pkg) fn c() -> i32 { 1 }
+//! file: a
+pub import a/c with only_there, c
+----
+//! file: a/b
+pub(pkg) fn only_there() -> i32 { 1 }
+//! file: a
+pub(pkg) import a/d with only_there
