@@ -81,6 +81,38 @@ fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {
     assert_eq!(ran.output, format!("{says}{says}kept\n"));
 }
 
+// [PRG-53]
+#[test]
+fn a_folder_that_is_closed_is_an_error_in_the_middle_of_the_walk() {
+    let main = "import std/files with FileError, FileSystem, Files
+
+fn main() -> Unit does Console, Files, FileSystem {
+  with found = FileSystem.each(\"sample\", leave_out: Some([\".git\"]))
+  match found {
+    Ok(entry) => print_line(entry.path)
+    Err(error) => print_line(error)
+  }
+}
+";
+    let (ran, place) = run("closed_folder", main, |place| {
+        for name in ["a", "closed", "z", ".git"] {
+            folder::create(&place.join("sample").join(name));
+            folder::write(&place.join("sample").join(name).join("1"), "");
+        }
+        folder::set_permissions(&place.join("sample/closed"), 0);
+    });
+    let is_root = folder::can_be_listed(&place.join("sample/closed"));
+    folder::set_permissions(&place.join("sample/closed"), 0o700);
+    assert_eq!(ran.errors, "");
+    let inside = if is_root {
+        "sample/closed/1"
+    } else {
+        "there is no permission to use `sample/closed`"
+    };
+    let expected = format!("sample/a\nsample/a/1\nsample/closed\n{inside}\nsample/z\nsample/z/1\n");
+    assert_eq!(ran.output, expected);
+}
+
 // [PRG-13]
 #[test]
 fn a_folder_moves_to_another_disk_with_its_dates_and_permissions() {
@@ -96,7 +128,7 @@ fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {{
   Files.move(\"album\", \"{other}\")
   print_line((Files.info(\"{other}/a.sh\") == old).debug())
   print_line((FileSystem.permissions(\"{other}/a.sh\") == 0o755).debug())
-  print_line((try Files.info(\"album\")).is_ok().debug())
+  print_line(Files.exists(\"album\").debug())
   if let Err(error) = try Files.move(\"{other}\", \"none/album\") {{ print_line(error) }}
   Files.move(\"{other}/a.sh\", \"b.sh\")
   print_line(Files.read_text(\"b.sh\"))
@@ -183,4 +215,12 @@ fn main() -> Unit does Console, StandardError {
     let ran = commands::asterion(&["run", "--target", "browser"], &folder);
     assert_eq!(ran.errors, "40% done\nend");
     assert_eq!(ran.output, "false\n");
+}
+
+// [PRG-13], [PRG-53]
+#[test]
+fn files_in_memory_do_what_files_on_a_disk_do() {
+    let (ran, _) = run("same_files", include_str!("disk/same.ast"), |_| {});
+    assert_eq!(ran.errors, "");
+    assert_eq!(ran.output, "91 91\n");
 }

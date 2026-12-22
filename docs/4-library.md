@@ -2937,6 +2937,10 @@ fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError]
 /// The whole content of a file. Fails with `NotText` if it is not UTF-8.
 fn read_text(path: String) -> String does Files, Fail[FileError]
 
+/// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
+/// program may not open.
+fn exists(path: String) -> Bool does Files, Fail[FileError]
+
 /// Writes text to a file as UTF-8.
 fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
 
@@ -2964,8 +2968,17 @@ fn copy(from: String, to: String) -> Unit does Files, Fail[FileError]
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
 /// Links are in it and are not followed, so a circle of links is no problem. Fails if one of the
-/// folders cannot be read.
+/// folders cannot be read: `each` goes on then.
 fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError]
+
+/// Calls `visit` with everything below a folder, in the order of `walk`, each one as soon as it is
+/// found. If a folder cannot be read, `visit` gets the error after the entry of the folder, and the
+/// rest follows. What has a name in `leave_out`, such as `.git`, is left out with all that is in it.
+fn each[E](
+  folder: String,
+  leave_out: Option[Array[String]] = None,
+  visit: fn(Result[Entry, FileError]) -> Unit does (FileSystem, E),
+) -> Unit does FileSystem, E
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
 /// folder with everything in it however `body` ends.
@@ -2978,6 +2991,24 @@ fn with_temporary_folder[T, E](
 fn with_temporary_file[T, E](
   body: fn(String) -> T does (Files, FileSystem, E),
 ) -> T does Files, FileSystem, Fail[FileError], E
+
+/// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
+/// text of each one, and their folders are there too. They behave as files on a disk do, except that
+/// there are no links and that permissions forbid nothing. Each change of a file is one second later
+/// than the one before.
+fn in_memory[T, E](
+  contents: Array[(String, String)],
+  body: fn() -> T does (Files, FileSystem, E),
+) -> T does E
+
+/// Runs `body` with files of which one cannot be used, so that a test sees what happens then: what
+/// `body` does with `path`, or with something below it, fails with `problem`. Everything else reaches
+/// the files outside, such as those of `in_memory`.
+fn failing[T, E](
+  path: String,
+  problem: FileProblem,
+  body: fn() -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, E
 
 /// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
 /// `index.html`. Names with another extension get `application/octet-stream`.
@@ -2995,6 +3026,81 @@ fn file_path(path: String) -> Option[String]
 /// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
 /// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
 fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
+```
+
+## `std/files/disk`
+What `files.in_memory` keeps instead of a disk: folders and files by their paths. Its functions fail where a disk does.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Disk`, an opaque type. Folders and files. A file that is open has the number of its content, so it can still be read after somebody removed it or put another one at its path.
+
+```ml
+/// Why something could not be done, and with which path.
+pub type Refused = { path: String, reason: Reason }
+
+/// What stands in the way.
+pub type Reason =
+  | Missing
+  /// It is a folder, where a file was needed.
+  | IsFolder
+  | IsThere
+  /// Another reason, in the words of a system.
+  | Because(String)
+
+/// What is known about a file or folder.
+pub type About = { size: usize, changed: i64, is_folder: Bool }
+// Traits: Eq, Debug, Encode, Decode
+```
+
+```ml
+/// A disk with these files, each a path and a text, and with their folders.
+fn with_files(files: Array[(String, String)]) -> Disk
+
+/// The number of the content of a file.
+fn content(disk: local Disk, path: String) -> usize does Fail[Refused]
+
+/// A new content that is at no path yet, and its number.
+fn with_content(disk: Disk) -> (Disk, usize)
+
+/// Fails unless a file can be written at a path, where another file may be.
+fn takes_file(disk: local Disk, path: String) -> Unit does Fail[Refused]
+
+/// Puts a content at a path. It gets the permissions of the file that it replaces.
+fn put(disk: Disk, path: String, content: usize) -> Disk
+
+/// The bytes of a content.
+fn bytes(disk: local Disk, content: usize) -> Array[u8]
+
+/// Writes bytes into a content, from a place on. If it ends before that, zeros fill it up.
+fn write(disk: Disk, content: usize, from: usize, bytes: Array[u8]) -> Disk
+
+/// Takes all bytes out of a content.
+fn empty(disk: Disk, content: usize) -> Disk
+
+/// Describes a file or folder.
+fn about(disk: local Disk, path: String) -> About does Fail[Refused]
+
+/// The names of what is directly in a folder, in their order.
+fn names(disk: local Disk, folder: String) -> Array[String] does Fail[Refused]
+
+/// Creates a folder and those above it that are missing.
+fn create_folder(disk: Disk, path: String) -> Disk does Fail[Refused]
+
+/// Gives a file or folder a new path.
+fn move(disk: Disk, from: String, to: String) -> Disk does Fail[Refused]
+
+/// Removes a file, or a folder that is empty.
+fn remove(disk: Disk, path: String) -> Disk does Fail[Refused]
+
+/// Removes what is at a path and below it, if there is something.
+fn remove_all(disk: Disk, path: String) -> Disk
+
+/// The permissions of a file or folder.
+fn permissions(disk: local Disk, path: String) -> u32 does Fail[Refused]
+
+/// Changes the permissions of a file or folder.
+fn set_permissions(disk: Disk, path: String, permissions: u32) -> Disk does Fail[Refused]
 ```
 
 ## `std/foreign`

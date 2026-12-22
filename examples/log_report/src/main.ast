@@ -252,3 +252,16 @@ test "the formatted report lists the lines in order" {
       == "top paths:\n  2 /a\nstatuses:\n  200 1\n  201 1\np50: 10ms\np99: 20ms",
   )
 }
+
+test "the logs of a folder are read, and the report is saved" {
+  with files.in_memory([
+    ("logs/a.log", "GET /a 200 10ms\n"),
+    ("logs/old/b.log", "GET /a 200 30ms\n"),
+    ("logs/notes.txt", "GET /c 500 1ms\n"),
+  ])
+  let options = Options { top: 10, save: Some("report.txt"), sample: false, logs: ["logs"] }
+  let (_, written) = console.collected { run(options) }
+  assert(written.output == "" && written.errors == "")
+  let report = files.read_text("report.txt")
+  assert(report == "top paths:\n  2 /a\nstatuses:\n  200 2\np50: 10ms\np99: 30ms\n")
+}

@@ -1,6 +1,7 @@
 //! Files and folders, and the files of a page.
 
 import std/clock with Time
+import std/files/disk with Disk, Refused
 import std/http with Header, HttpError, HttpParts, Request, Response, Writer
 import std/path
 
@@ -248,6 +249,16 @@ fn incomplete_tail(bytes: local Array[u8]) -> Option[usize] {
   if expected > 0 && available < expected { Some(available) } else { None }
 }
 
+/// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
+/// program may not open.
+pub fn exists(path: String) -> Bool does Files, Fail[FileError] {
+  match try Files.info(path) {
+    Ok(_) => true
+    Err({ problem: NotFound, .. }) => false
+    Err(error) => Fail.raise(error)
+  }
+}
+
 /// Writes text to a file as UTF-8.
 pub fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError] {
   Files.write(file, text.to_bytes())
@@ -299,7 +310,7 @@ pub fn copy(from: String, to: String) -> Unit does Files, Fail[FileError] {
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
 /// Links are in it and are not followed, so a circle of links is no problem. Fails if one of the
-/// folders cannot be read.
+/// folders cannot be read: `each` goes on then.
 pub fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError] {
   let mut found: Array[Entry] = []
   let mut left = FileSystem.entries(path).to_list()
@@ -312,6 +323,40 @@ pub fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError] {
     }
   }
   found
+}
+
+/// Calls `visit` with everything below a folder, in the order of `walk`, each one as soon as it is
+/// found. If a folder cannot be read, `visit` gets the error after the entry of the folder, and the
+/// rest follows. What has a name in `leave_out`, such as `.git`, is left out with all that is in it.
+pub fn each[E](
+  folder: String,
+  leave_out: Option[Array[String]] = None,
+  visit: fn(Result[Entry, FileError]) -> Unit does (FileSystem, E),
+) -> Unit does FileSystem, E {
+  let left_out = leave_out.unwrap_or([])
+  let mut left: List[Result[Entry, FileError]] = found_in(folder, left_out)
+  while let [found, ..others] = left {
+    visit(found)
+    left = match found {
+      Ok({ path, kind: Folder }) =>
+        found_in(path, left_out).reverse().fold(others, fn(all, inside) [inside, ..all])
+      Ok(_) | Err(_) => others
+    }
+  }
+}
+
+/// What is directly in a folder, or why it cannot be read.
+fn found_in(
+  folder: String,
+  left_out: Array[String],
+) -> List[Result[Entry, FileError]] does FileSystem {
+  match try FileSystem.entries(folder) {
+    Ok(entries) => {
+      let wanted = entries.filter(fn(entry) !left_out.contains(path.name(entry.path)))
+      wanted.map(fn(entry) Ok(entry)).to_list()
+    }
+    Err(error) => [Err(error)]
+  }
 }
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
@@ -333,6 +378,239 @@ pub fn with_temporary_file[T, E](
   let path = path.join(folder, "file")
   Files.close(Files.open(path, CreateNew))
   body(path)
+}
+
+/// A file in memory that is open. `content` is the number of its content on the disk.
+type Opened = { path: String, mode: Mode, content: usize, position: usize, is_kept: Bool }
+
+/// The disk of `in_memory`, and its open files by their numbers.
+type Memory = { disk: Disk, open: Map[i32, Opened], count: i32 }
+
+/// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
+/// text of each one, and their folders are there too. They behave as files on a disk do, except that
+/// there are no links and that permissions forbid nothing. Each change of a file is one second later
+/// than the one before.
+pub fn in_memory[T, E](
+  contents: Array[(String, String)],
+  body: fn() -> T does (Files, FileSystem, E),
+) -> T does E {
+  let mut memory = Memory { disk: disk.with_files(contents), open: Map.new(), count: 0 }
+  let done = fn(result: Result[Memory, FileError]) result.map(fn(next) { memory = next })
+  handle body() {
+    Files.open(path, mode) => {
+      let opened = done(try open_in(memory, path, mode))
+      resume(opened.map(fn(_) file(memory.count)))
+    }
+    Files.read(file, count) => {
+      let bytes = try left_of(memory, file)
+      let bytes = bytes.map(fn(left) left.take(count))
+      memory = moved_by(memory, file, bytes.unwrap_or([]).len())
+      resume(bytes)
+    }
+    Files.read_line(file) => {
+      let line = (try left_of(memory, file)).map(first_line)
+      memory = moved_by(memory, file, line.map(fn(line) line.1).unwrap_or(0))
+      let path = opened_file(memory, file).path
+      resume(line.and_then(fn(line) text_of_line(line.0, path)))
+    }
+    Files.write(file, bytes) => resume(done(try write_in(memory, file, bytes)))
+    Files.seek(file, position) => {
+      let opened = { opened_file(memory, file) with position: position.try_to_usize().unwrap_or(0) }
+      memory = with_file(memory, file, opened)
+      resume(Ok(()))
+    }
+    Files.keep(file) => resume(done(try keep_in(memory, file)))
+    Files.close(file) => {
+      let _ = opened_file(memory, file)
+      memory = { memory with open: memory.open.remove(file.number()) }
+      resume(())
+    }
+    Files.info(path) => resume((try memory.disk.about(path)).map(info_of).map_err(refusal))
+    Files.list(path) => resume((try memory.disk.names(path)).map_err(refusal))
+    Files.create_folder(path) => {
+      resume(done(try changed(memory, fn(disk) disk.create_folder(path))))
+    }
+    Files.move(from, to) => resume(done(try changed(memory, fn(disk) disk.move(from, to))))
+    Files.remove(path) => resume(done(try changed(memory, fn(disk) disk.remove(path))))
+    FileSystem.entries(path) => resume((try entries_in(memory.disk, path)).map_err(refusal))
+    FileSystem.permissions(path) => resume((try memory.disk.permissions(path)).map_err(refusal))
+    FileSystem.set_permissions(path, permissions) => {
+      resume(done(try changed(memory, fn(disk) disk.set_permissions(path, permissions))))
+    }
+    FileSystem.create_temporary_folder() => {
+      let path = "/tmp/asterion-${memory.count + 1}"
+      memory = { memory with count: memory.count + 1 }
+      let made = done(try changed(memory, fn(disk) disk.create_folder(path)))
+      resume(made.map(fn(_) path))
+    }
+    FileSystem.remove_all(path) => {
+      memory = { memory with disk: memory.disk.remove_all(path) }
+      resume(Ok(()))
+    }
+  }
+}
+
+/// The failure of an operation for what the disk refused.
+fn refusal(refused: Refused) -> FileError {
+  let problem: FileProblem = match refused.reason {
+    Missing => NotFound
+    IsFolder => IsFolder
+    IsThere => Exists
+    Because(text) => Other(text)
+  }
+  FileError { path: refused.path, problem }
+}
+
+/// The memory after a change of its disk.
+fn changed(
+  memory: Memory,
+  change: fn(Disk) -> Disk does Fail[Refused],
+) -> Memory does Fail[FileError] {
+  let disk = (try change(memory.disk)).map_err(refusal)?
+  { memory with disk }
+}
+
+fn open_in(memory: Memory, path: String, mode: Mode) -> Memory does Fail[FileError] {
+  let old = try memory.disk.content(path)
+  let opened = try match (mode, old) {
+    (Read, _) => (memory.disk, old?)
+    (CreateNew, Ok(_)) | (CreateNew, Err({ reason: IsFolder, .. })) =>
+      Fail.raise(Refused { path, reason: IsThere })
+    (Write, Ok(content)) => (memory.disk.empty(content), content)
+    (Append, Ok(content)) => (memory.disk, content)
+    (Write | Append | CreateNew | Replace, _) => {
+      memory.disk.takes_file(path)
+      let (disk, content) = memory.disk.with_content()
+      (if mode == Replace { disk } else { disk.put(path, content) }, content)
+    }
+  }
+  let (disk, content) = opened.map_err(refusal)?
+  let count = memory.count + 1
+  let opened = Opened { path, mode, content, position: 0, is_kept: false }
+  Memory { disk, open: memory.open.insert(count, opened), count }
+}
+
+/// The open file with the number of `file`.
+fn opened_file(memory: local Memory, file: local File) -> Opened {
+  match memory.open.get(file.number()) {
+    Some(opened) => opened
+    None => panic("the file was closed")
+  }
+}
+
+fn with_file(memory: Memory, file: local File, opened: Opened) -> Memory {
+  { memory with open: memory.open.insert(file.number(), opened) }
+}
+
+/// The memory after `count` bytes of a file were read or written.
+fn moved_by(memory: Memory, file: local File, count: usize) -> Memory {
+  let opened = opened_file(memory, file)
+  with_file(memory, file, { opened with position: opened.position + count })
+}
+
+/// What of a file was not read yet.
+fn left_of(memory: local Memory, file: local File) -> Array[u8] does Fail[FileError] {
+  let opened = opened_file(memory, file)
+  if opened.mode != Read { Fail.raise(FileError { path: opened.path, problem: WrongMode }) }
+  memory.disk.bytes(opened.content).skip(opened.position)
+}
+
+/// The first line of some bytes without its line end, and how many bytes it has with it. `None` if
+/// there are none.
+fn first_line(bytes: Array[u8]) -> (Option[Array[u8]], usize) {
+  if bytes.is_empty() { return (None, 0) }
+  match bytes.position(fn(byte) byte == 10) {
+    Some(end) => {
+      let line = bytes.take(end)
+      (Some(if line.last() == Some(13) { line.take(end - 1) } else { line }), end + 1)
+    }
+    None => (Some(bytes), bytes.len())
+  }
+}
+
+fn text_of_line(line: Option[Array[u8]], path: String) -> Result[Option[String], FileError] {
+  match line.map(fn(bytes) String.from_bytes(bytes)) {
+    None => Ok(None)
+    Some(Some(text)) => Ok(Some(text))
+    Some(None) => Err(FileError { path, problem: NotText })
+  }
+}
+
+fn write_in(memory: Memory, file: local File, bytes: Array[u8]) -> Memory does Fail[FileError] {
+  let { path, mode, content, position, is_kept } = opened_file(memory, file)
+  if mode == Read || is_kept { Fail.raise(FileError { path, problem: WrongMode }) }
+  let place = if mode == Append { memory.disk.bytes(content).len() } else { position }
+  let disk = memory.disk.write(content, place, bytes)
+  moved_by({ memory with disk }, file, bytes.len())
+}
+
+fn keep_in(memory: Memory, file: local File) -> Memory does Fail[FileError] {
+  let opened = opened_file(memory, file)
+  let path = opened.path
+  if opened.mode != Replace || opened.is_kept {
+    Fail.raise(FileError { path, problem: WrongMode })
+  }
+  let memory = changed(memory, fn(disk) {
+    disk.takes_file(path)
+    disk.put(path, opened.content)
+  })
+  with_file(memory, file, { opened with is_kept: true })
+}
+
+fn info_of(about: disk.About) -> Info {
+  let { size, changed, is_folder } = about
+  let changed = Time.from_unix_millis(changed * 1000)
+  Info { size: size.to_u64(), changed, is_folder, is_file: !is_folder, is_link: false }
+}
+
+fn entries_in(disk: local Disk, folder: String) -> Array[Entry] does Fail[Refused] {
+  let names = disk.names(folder)
+  let paths = names.map(fn(name) path.join(folder, name))
+  paths.map(fn(path) Entry {
+    path,
+    kind: if disk.about(path).is_folder { Folder } else { PlainFile },
+  })
+}
+
+fn is_at_or_below(used: String, closed: String) -> Bool {
+  let used = path.normalize(used)
+  let closed = path.normalize(closed)
+  used == closed || used.starts_with("${closed}/")
+}
+
+/// Runs `body` with files of which one cannot be used, so that a test sees what happens then: what
+/// `body` does with `path`, or with something below it, fails with `problem`. Everything else reaches
+/// the files outside, such as those of `in_memory`.
+pub fn failing[T, E](
+  path: String,
+  problem: FileProblem,
+  body: fn() -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, E {
+  let check = fn(used: String) {
+    if is_at_or_below(used, path) { Fail.raise(FileError { path: used, problem }) }
+    used
+  }
+  handle body() {
+    Files.open(path, mode) => resume(try Files.open(check(path), mode))
+    Files.read(file, count) => resume(try Files.read(file, count))
+    Files.read_line(file) => resume(try Files.read_line(file))
+    Files.write(file, bytes) => resume(try Files.write(file, bytes))
+    Files.seek(file, position) => resume(try Files.seek(file, position))
+    Files.keep(file) => resume(try Files.keep(file))
+    Files.close(file) => resume(Files.close(file))
+    Files.info(path) => resume(try Files.info(check(path)))
+    Files.list(path) => resume(try Files.list(check(path)))
+    Files.create_folder(path) => resume(try Files.create_folder(check(path)))
+    Files.move(from, to) => resume(try Files.move(check(from), check(to)))
+    Files.remove(path) => resume(try Files.remove(check(path)))
+    FileSystem.entries(path) => resume(try FileSystem.entries(check(path)))
+    FileSystem.permissions(path) => resume(try FileSystem.permissions(check(path)))
+    FileSystem.set_permissions(path, permissions) => {
+      resume(try FileSystem.set_permissions(check(path), permissions))
+    }
+    FileSystem.create_temporary_folder() => resume(try FileSystem.create_temporary_folder())
+    FileSystem.remove_all(path) => resume(try FileSystem.remove_all(check(path)))
+  }
 }
 
 /// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for

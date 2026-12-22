@@ -191,6 +191,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `save_text` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
   | `save_bytes` | `fn(String, Array[u8]) -> Unit does (Files, Fail[FileError])` |
   | `save[T, E]` | `fn(String, fn(local File) -> T does (Files, E)) -> T does (Files, Fail[FileError], E)` |
+  | `exists` | `fn(String) -> Bool does (Files, Fail[FileError])` |
   | `file` | `fn(i32) -> File` |
   | `number` | `fn(local File) -> i32` |
   | `page` | `fn(String, Request) -> Response does (Files, HttpParts, Fail[HttpError])` |
@@ -212,6 +213,7 @@ Each effect is in the module of the standard library with its name, such as `std
 - `page(folder, request)` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. A request with the header `range` for one part of the file gets 206 with that part and `content-range`, or 416 if the file does not have it, unless `if-range` names another tag. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
   - **Errors:** `path` is the path that was passed, or the one that the file was opened with. `NotAllowed` is an answer of the system: the program has no permission. `WrongMode` is a mistake of the program. `Other` holds the message of the system. `FileError` implements `Display`.
   - **Names that are not UTF-8**, which old disks and zip files can have, are no text, so no path leads to them. `list` fails for a folder with such a name and says so, instead of giving a name that does not exist.
+  - `exists` says whether there is something at a path. It is `false` for a link that leads to nothing, and it fails if the answer cannot be known, as in a folder that the program may not open.
   - `opened` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `read_bytes` takes a path and returns the whole file. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
   - **Numbers of files** are from 1 to the largest `i32`. After that they start again at 1, without those in use. A number is in use until the last reference to its file goes, so a file that was closed never stands for another one.
   - **`save`** opens the file at `path` with `Replace`, passes it to a function that writes it, and keeps it when the function ends. If the function or the writing fails, the old file stays as it was. `save_text(path, text)` and `save_bytes(path, bytes)` do this with one text, written as UTF-8, or with bytes. Several tasks MAY save to the same path at the same time: the last one that is done stays.
@@ -220,6 +222,24 @@ Each effect is in the module of the standard library with its name, such as `std
       for row in rows { file.write_text("${row.name},${row.count}\n") }
     })
     ```
+  - **Files in memory:** `in_memory(contents)` handles `Files` and `FileSystem` (`[PRG-53]`) for a test, without a disk. It starts with the files of `contents`, each a path and a text, and with their folders. `failing(path, problem)` goes around code whose operations with this path, and with everything below it, fail with `problem`. All other operations reach the files outside of it, in memory or on the disk:
+    ```ml
+    test "the old notes stay when the disk is full" {
+      with files.in_memory([("notes/a.txt", "old")])
+      let saved = try files.failing("notes/a.txt", Other("the disk is full")) {
+        Files.save_text("notes/a.txt", "new")
+      }
+      assert(saved.is_err())
+      assert(Files.read_text("notes/a.txt") == "old")
+    }
+    ```
+
+    | Function | Type |
+    |---|---|
+    | `in_memory[T, E]` | `fn(Array[(String, String)], fn() -> T does (Files, FileSystem, E)) -> T does E` |
+    | `failing[T, E]` | `fn(String, FileProblem, fn() -> T does (Files, FileSystem, E)) -> T does (Files, FileSystem, E)` |
+
+    They behave as those on a disk do, with the same failures, except that there are no links, and that permissions are kept but forbid nothing. There is no clock, so the date of a file is the start of 1970, and each change of a file is one second later than the one before. The folder for temporary files is `/tmp`.
 - The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks.
 - **[PRG-53]** **Paths and folders:** `std/path` changes paths as text and looks at no disk. `std/files` has functions for whole files and folders. What `Files` cannot do is in the system effect `FileSystem`, which is an effect of its own, so that a handler of `Files` needs no more clauses (`[EFF-39]`):
   ```ml
@@ -247,12 +267,21 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function of `std/files` | Type |
   |---|---|
   | `walk` | `fn(String) -> Array[Entry] does (FileSystem, Fail[FileError])` |
+  | `each[E]` | `fn(String, leave_out: Option[Array[String]] = None, fn(Result[Entry, FileError]) -> Unit does (FileSystem, E)) -> Unit does (FileSystem, E)` |
   | `append_text` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
   | `copy` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
   | `with_temporary_folder[T, E]`, `with_temporary_file[T, E]` | `fn(fn(String) -> T does (Files, FileSystem, E)) -> T does (Files, FileSystem, Fail[FileError], E)` |
 
   - `normalize` and `relative` only read the text, so they are wrong about a path with a link before `..`.
   - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`. A link is a `Link`, whatever it points to. It fails for a folder with a name that is not UTF-8, as `list` does. **`walk`** gives everything below a folder, a folder before what is in it, and does not follow links, so it always ends. It fails if one of the folders cannot be read.
+  - **`each`** calls a function with the same entries in the same order, each one as soon as it is found. A folder that cannot be read is no end: the function gets the entry of the folder, then its error, and then what comes after the folder. Files and folders with a name in `leave_out`, and everything in them, are left out:
+    ```ml
+    with found = FileSystem.each(".", leave_out: Some([".git", "node_modules"]))
+    match found {
+      Ok(entry) => print_line(entry.path)
+      Err(error) => StandardError.print_line("${error}")
+    }
+    ```
   - **`permissions`** are the last nine bits of a file or folder as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. More bits are refused.
   - **`append_text`** writes text at the end of a file, and creates the file if needed. **`copy`** copies the content of a file and replaces the file at the second path in one step as `save_bytes` does, so copying a file to itself changes nothing. The copy has the permissions of the file that it replaces, or of every new file (`[PRG-13]`).
   - **`remove_all`** removes a file, or a folder with everything in it. It removes a link and not what it points to, and does nothing if there is nothing at the path. It also removes what has a name that is not UTF-8.
