@@ -370,6 +370,8 @@ fn subscribers[T](publisher: Publisher[T]) -> usize does Async
 ## `std/aws`
 What every service of AWS asks for: keys, and requests that are signed with them.
 
+Works only in native programs (`[PKG-03]`).
+
 - `Keys`, an opaque type. Keys that requests are signed with. The secret one is in no text that this module makes. Traits: `Eq`, `Debug`.
 
 ```ml
@@ -596,6 +598,8 @@ fn print_line[T: Display](value: local T) -> Unit does Console
 ## `std/digest`
 Digests of bytes with SHA-256, and signatures of bytes with a shared secret.
 
+Works only in native programs (`[PKG-03]`).
+
 ```ml
 /// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
 /// `std/crypto/password` is for.
@@ -615,6 +619,8 @@ fn hex(bytes: local Array[u8]) -> String
 
 ## `std/password`
 What a service keeps of a password.
+
+Works only in native programs (`[PKG-03]`).
 
 ```ml
 /// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
@@ -662,6 +668,8 @@ fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalE
 
 ## `std/dynamo`
 DynamoDB as an effect: items as records, conditions whose names and values never become a part of their text, answers page by page, and transactions.
+
+Works only in native programs (`[PKG-03]`).
 
 - `Expression`, an opaque type. A condition or a change in the language of DynamoDB. `expr` makes one. Names of attributes and values go to the server apart from its text. Traits: `Eq`, `Debug`, `ToAttribute`.
 
@@ -1034,6 +1042,8 @@ fn connect[T, E](
 ## `std/env`
 What a program is started with.
 
+Works only in native programs (`[PKG-03]`).
+
 ```ml
 /// Why a variable of the environment could not be read.
 pub type EnvError = | Missing(String)
@@ -1225,6 +1235,8 @@ fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 ## `std/files`
 Files and folders.
 
+Works only in native programs (`[PKG-03]`).
+
 - `File`, an opaque type. A file that is open. `Files.close` ends its use.
 
 ```ml
@@ -1337,6 +1349,8 @@ fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError
 ## `std/foreign`
 Code that is not written in Asterion.
 
+Works only in the browser (`[PKG-03]`).
+
 ```ml
 /// Marks functions that call foreign code. It has no operations, so a test cannot replace it.
 pub effect IO {}
@@ -1344,6 +1358,8 @@ pub effect IO {}
 
 ## `std/http`
 Requests to web servers, and web servers that answer them.
+
+`HttpParts`, `HttpServer`, `HttpSetup`, `HttpsClient`, and `HttpsServer` work only in native programs (`[PKG-03]`).
 
 - `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use. Traits: `Debug`.
 - `Server`, an opaque type. A web server that waits for requests. `HttpServer.stop` ends its use.
@@ -2515,6 +2531,8 @@ fn values[K, V](map: local Map[K, V]) -> Array[V]
 ## `std/net`
 Network connections (TCP).
 
+Works only in native programs (`[PKG-03]`).
+
 - `Listener`, an opaque type. A listener that takes connections. `Net.stop` ends its use.
 - `Connection`, an opaque type. A connection to another program. `Net.close` ends its use.
 
@@ -2676,6 +2694,8 @@ fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 
 ## `std/postgres`
 Postgres as an effect: queries whose values are always parameters, rows as records, transactions, and migrations.
+
+Works only in native programs (`[PKG-03]`).
 
 - `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
 - `Rows`, an opaque type. The answer of the server to a statement. Traits: `Eq`, `Debug`.

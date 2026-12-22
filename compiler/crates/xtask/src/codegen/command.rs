@@ -10,10 +10,11 @@ use crate::syntax::Schema;
 /// The generated files with their content.
 fn generate(repository: &Repository) -> Result<Vec<(&'static str, String)>> {
     let schema = Schema::read(repository)?;
+    let rules = spec::rules(repository)?;
     Ok(vec![
         (
             "compiler/crates/asterion-spec/src/generated.rs",
-            spec_rules(&spec::rules(repository)?)?,
+            spec_rules(&rules)?,
         ),
         (
             "compiler/crates/asterion-syntax/src/kind/generated.rs",
@@ -23,7 +24,7 @@ fn generate(repository: &Repository) -> Result<Vec<(&'static str, String)>> {
             "compiler/crates/asterion-syntax/src/ast/generated.rs",
             schema.ast()?,
         ),
-        ("docs/4-library.md", library::page(repository)?),
+        ("docs/4-library.md", library::page(repository, &rules)?),
     ])
 }
 

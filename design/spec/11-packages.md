@@ -15,6 +15,36 @@
   A version is three numbers. Which of them a change to the package raises is in `[PKG-14]`. A version that is not finished MAY have a tag after `-`, such as `2.0.0-beta.1`. It comes before the version without the tag. Tags are compared part by part, numbers by their value and before text. The version MAY be left out, except in a package that comes from Git (`[PKG-13]`).
 - **[PKG-18]** **Dependencies for tests:** `[dev_dependencies]` lists packages in the same way as `[dependencies]`. Only test files (`[MOD-03]`) MAY import them. A name SHALL NOT be in both tables. The `[dev_dependencies]` of a dependency are ignored.
 - **[PKG-02]** Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package or for a top-level module of one.
+- **[PKG-03]** **What a package is for:** A package has one or both of two targets (`[ARC-18]`): `native`, which is machine code, for services and commands, and `browser`, which is JavaScript, for pages. The key `targets` under `[package]` names them:
+  ```toml
+  [package]
+  name = "ui"
+  targets = ["native", "browser"]
+  browser_modules = ["main", "screen"]
+  ```
+  - Without the key, a package with a module `main` is for `native`, the page of an app (`[PKG-30]`) is for `browser`, and a package without `main` is for both, because it is a library. A single file, and a directory without `asterion.toml`, is for `native`.
+  - Every module of a package SHALL work on each target of the package, whether a program uses it or not, and so SHALL its test files. Importing a module, naming an effect, or declaring a foreign function that one of these targets does not have is an error where it is written. This table says what each target has. What it does not name works everywhere:
+
+    | Part | Works in |
+    |---|---|
+    | `std/aws` | `native` |
+    | `std/crypto/digest` | `native` |
+    | `std/crypto/password` | `native` |
+    | `std/dynamo` | `native` |
+    | `std/env` | `native` |
+    | `std/files` | `native` |
+    | `HttpParts`, `HttpServer`, `HttpSetup`, `HttpsClient`, and `HttpsServer` of `std/http` | `native` |
+    | `std/net` | `native` |
+    | `std/postgres` | `native` |
+    | `std/foreign` | `browser` |
+    | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
+
+    What `deriving (Remote)` writes for a service may use `HttpParts` in a package for both, because a page does not call it.
+  - `browser_modules` names modules that only the browser has, in a package for both, each with everything below it. So a library can have a part that shows its components in a page, and a service can write the same components as HTML. They are checked and compiled only for `browser`, and only modules like them can import them. If `main` is one of them, the package is a page whose other modules a service can use.
+  - A module can import a module of a dependency only if that one has every target that the first one has.
+  - `asterion run` and `asterion build` use the target `native` if `main` has it, and `browser` otherwise. `asterion test` uses `native` if the package has it, and `browser` otherwise. The tests of a library for both therefore run as machine code, while each command checks the library for both. `--target browser` runs them as JavaScript, too. Tests in `browser_modules` run only there.
+  - `--target` chooses `browser`, `native`, or the name of a machine (`[ARC-18]`). A target that the package does not have is an error. If nothing but the first rule above says what a package is for, `--target` says it instead.
+  - Node runs the JavaScript of `asterion run` and `asterion test`, so it is needed only by those who write pages. The JavaScript of a program is made for browsers, and is no way to run a service.
 - **[PKG-04]** A **workspace** is a directory whose `asterion.toml` lists several packages. They share one lock file and one set of dependency versions.
   ```toml
   [workspace]
@@ -102,6 +132,7 @@
   | Adding a variant, a field of a record that is not `opaque`, an effect operation, or a trait function without a default | first |
   | Taking the default away from a trait function | first |
   | Containing `extern` declarations for the first time | first |
+  | Taking away a target of the package or of one of its public modules (`[PKG-03]`) | first |
   | Moving to an incompatible version of a dependency whose declarations appear in the public ones | first |
   | Changing, adding, or taking away the default value of a parameter, or adding a parameter with one to a function that has none, or as its last parameter | first |
   | Adding a parameter with a default value to a function that has one already, other than as its last parameter | second |

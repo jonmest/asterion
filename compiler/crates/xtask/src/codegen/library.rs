@@ -5,9 +5,11 @@ use std::fmt::Write;
 use asterion_syntax::ast::{AstNode, TypeDecl};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
+use super::rules::{OnlyOn, only_on};
 use super::traits::Traits;
 use crate::Result;
 use crate::files::{Repository, TextFile};
+use crate::spec::Rule;
 
 const START: &str = "\
 # The standard library
@@ -31,8 +33,8 @@ struct Items {
     functions: Vec<String>,
 }
 
-/// The whole page.
-pub(super) fn page(repository: &Repository) -> Result<String> {
+/// The whole page. `rules` say which targets have a module (PKG-03).
+pub(super) fn page(repository: &Repository, rules: &[Rule]) -> Result<String> {
     let mut out = String::from(START);
     let mut files = repository.files("stdlib/src", "ast")?;
     // The prelude comes first, because every program has it.
@@ -50,6 +52,9 @@ pub(super) fn page(repository: &Repository) -> Result<String> {
         if let Some(about) = about(&text) {
             writeln!(out, "{about}")?;
         }
+        if let Some(place) = place(path.strip_prefix("stdlib/src/").unwrap_or(&path), rules) {
+            write!(out, "\n{place}\n")?;
+        }
         if !items.opaque.is_empty() {
             write!(out, "\n{}\n", items.opaque.join("\n"))?;
         }
@@ -60,6 +65,28 @@ pub(super) fn page(repository: &Repository) -> Result<String> {
         }
     }
     Ok(out)
+}
+
+/// Which target has the module in `file`, such as `crypto/digest.ast`, or its effects, if only one
+/// has them.
+fn place(file: &str, rules: &[Rule]) -> Option<String> {
+    let module = format!("std/{}", file.strip_suffix(".ast")?);
+    let rows = only_on(rules).into_iter();
+    let rows: Vec<_> = rows.filter(|row| row.module == module).collect();
+    let OnlyOn { target, .. } = rows.first()?;
+    let program = match *target {
+        "browser" => "in the browser",
+        _ => "in native programs",
+    };
+    let effects = rows.iter().filter_map(|row| row.effect);
+    let effects: Vec<_> = effects.map(|effect| format!("`{effect}`")).collect();
+    Some(match effects.split_last() {
+        None => format!("Works only {program} (`[PKG-03]`)."),
+        Some((last, before)) => format!(
+            "{}, and {last} work only {program} (`[PKG-03]`).",
+            before.join(", ")
+        ),
+    })
 }
 
 /// What the comment at the top of a module says about the module. A `///` comment there is about
