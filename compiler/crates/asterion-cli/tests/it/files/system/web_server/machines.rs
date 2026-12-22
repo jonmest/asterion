@@ -6,6 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use asterion_codegen_native::StartMark;
+
 /// The name of another machine than this one, the number that ELF has for it, and the size of the
 /// pages that an executable for it is laid out in.
 const OTHER: (&str, u8, usize) = if cfg!(target_arch = "aarch64") {
@@ -24,11 +26,14 @@ fn program(name: &str) -> PathBuf {
     folder
 }
 
-/// The first bytes of an ELF executable for the machine with a number, and some more.
+/// The first bytes of an ELF executable for the machine with a number, the mark of a start program
+/// that fits the compiler, and some more.
 fn start_program(number: u8) -> Vec<u8> {
     let mut bytes = b"\x7fELF\x02\x01\x01".to_vec();
     bytes.resize(18, 0);
     bytes.extend([number, 0]);
+    bytes.resize(4000, 1);
+    bytes.extend(StartMark::HERE.bytes());
     bytes.resize(5000, 1);
     bytes
 }
