@@ -73,7 +73,10 @@
   Every move is compared first (`[PKG-17]`). If one is refused, no file changes.
 
 ## 5. Trust
-- **[PKG-10]** Fetching, checking, or building a package SHALL NOT run any code from it. There are no build scripts or install hooks.
+- **[PKG-10]** Fetching, checking, or building a package SHALL NOT run any code from it. There are no build scripts or install hooks. So a package from a stranger can be looked at and built, whatever its directory contains:
+  - No program is started that a setting of the Git repository around the package names, such as a filter or a hook. Only `asterion publish`, which runs the tests of the package anyway, makes its Git tag with these settings.
+  - Nothing is written, changed, or removed through a link in the directory of the package or its workspace. A link with the name of a file that a command writes is replaced by that file, and a directory for such a file that is a link is an error. `asterion fmt` leaves out links in a directory.
+  - A build takes along only files of the package. Foreign code, a file of a page, or a file of an image that is behind a link out of the directory of the package is an error.
 - **[PKG-11]** A package that contains `extern` declarations can do things its effect rows do not show. The program being built SHALL list every such dependency whose foreign code is in what is built, including indirect ones; otherwise the build fails:
   ```toml
   [trust]
