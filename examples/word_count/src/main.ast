@@ -1,21 +1,37 @@
 //! Counts lines, words, and bytes in files or standard input, like `wc`.
 //!
-//! Run it with `asterion run examples/word_count -- [flags] [files]`. With no files it reads
-//! standard input. Flags `-l`, `-w`, and `-c` choose which columns to print. A file that cannot
-//! be read gives an error on standard error, after the other files are counted, and exit code 1.
+//! Run it with `asterion run examples/word_count -- --help`. A file that cannot be read gives an
+//! error on the standard error, and the exit code 1 after the other files are counted.
 
-import std/console with Console
+import std/args with Program, Stop
+import std/console with StandardError
 import std/env with Env
 import std/files with Files
 
+/// Counts the lines, words, and bytes of files, or of the standard input if there are none.
+type Options = {
+  /// Shows the number of lines.
+  lines: Bool,
+  /// Shows the number of words.
+  words: Bool,
+  /// Shows the number of bytes. Without any of the three, all of them are shown.
+  bytes: Bool,
+  /// The files to count.
+  files: Array[String],
+} deriving (Arguments, Eq, Debug)
+
+/// What the types do not say about the options.
+fn program() -> Program {
+  args
+    .program("word_count")
+    .short("lines", 'l')
+    .short("words", 'w')
+    .short("bytes", 'c')
+    .positional("files")
+}
+
 /// The three counts of one text.
 type Counts = { lines: usize, words: usize, bytes: usize } deriving (Eq)
-
-/// Which columns to print.
-type Selection = { lines: Bool, words: Bool, bytes: Bool } deriving (Eq)
-
-/// The options of a run, after the arguments are checked.
-type Options = { selection: Selection, files: Array[String] } deriving (Eq)
 
 /// Counts the lines, words, and bytes of `text`.
 fn count_text(text: String) -> Counts {
@@ -42,91 +58,50 @@ fn add(left: Counts, right: Counts) -> Counts {
   }
 }
 
-/// The columns of `counts` chosen by `selection`, as text.
-fn columns(counts: Counts, selection: Selection) -> Array[String] {
+/// The columns of `counts` that the options choose, or all if they choose none.
+fn columns(counts: Counts, options: Options) -> Array[String] {
+  let is_all = !options.lines && !options.words && !options.bytes
   let mut parts: Array[String] = []
-  if selection.lines { parts = parts.push("${counts.lines}") }
-  if selection.words { parts = parts.push("${counts.words}") }
-  if selection.bytes { parts = parts.push("${counts.bytes}") }
+  if options.lines || is_all { parts = parts.push("${counts.lines}") }
+  if options.words || is_all { parts = parts.push("${counts.words}") }
+  if options.bytes || is_all { parts = parts.push("${counts.bytes}") }
   parts
 }
 
 /// One line of output, with `name` after the counts when it is not empty.
-fn format_line(counts: Counts, name: String, selection: Selection) -> String {
-  let numbers = columns(counts, selection).join(" ")
+fn format_line(counts: Counts, name: String, options: Options) -> String {
+  let numbers = columns(counts, options).join(" ")
   if name.is_empty() { numbers } else { "${numbers} ${name}" }
 }
 
-/// Reads one combined flag such as `-lw`, and says whether it named a flag.
-fn add_flags(argument: String, selection: Selection) -> Option[Selection] {
-  if argument.byte_len() < 2 || !argument.starts_with("-") { return None }
-  let mut next = selection
-  for character in argument.skip(1).chars() {
-    if character == 'l' {
-      next = { next with lines: true }
-    } else if character == 'w' {
-      next = { next with words: true }
-    } else if character == 'c' {
-      next = { next with bytes: true }
-    } else {
-      return None
-    }
-  }
-  Some(next)
-}
-
-/// Splits the arguments into the chosen columns and the files. An unknown flag is an error.
-fn parse_arguments(arguments: Array[String]) -> Result[Options, String] {
-  let empty = Selection { lines: false, words: false, bytes: false }
-  let mut selection = empty
-  let mut files: Array[String] = []
-  for argument in arguments {
-    match add_flags(argument, selection) {
-      Some(next) => selection = next
-      None => {
-        if argument.starts_with("-") && argument.byte_len() > 1 {
-          return Err("unknown option `${argument}`")
-        } else {
-          files = files.push(argument)
-        }
-      }
-    }
-  }
-  if selection == empty {
-    selection = Selection { lines: true, words: true, bytes: true }
-  }
-  Ok(Options { selection, files })
-}
-
-/// Counts `files`, printing one line for each file and a total, or standard input when there are
-/// no files. Files that cannot be read give one error at the end.
-fn run(options: Options) -> Unit does Console, Files, Fail[String] {
+/// Counts the files, and prints one line for each and a total. Without files, it counts the standard
+/// input. Gives the exit code 1 if a file cannot be read.
+fn count(options: Options) -> ExitCode does Console, StandardError, Files {
   if options.files.is_empty() {
-    let counts = count_text(Console.read_all())
-    Console.print_line(format_line(counts, "", options.selection))
-  } else {
-    let mut total = Counts { lines: 0, words: 0, bytes: 0 }
-    let mut errors: Array[String] = []
-    for path in options.files {
-      match try files.read_text(path) {
-        Ok(text) => {
-          let counts = count_text(text)
-          total = add(total, counts)
-          Console.print_line(format_line(counts, path, options.selection))
-        }
-        Err(error) => errors = errors.push(error.display())
+    print_line(format_line(count_text(Console.read_all()), "", options))
+    return exit_code(0)
+  }
+  let mut total = Counts { lines: 0, words: 0, bytes: 0 }
+  let mut code = exit_code(0)
+  for path in options.files {
+    match try files.read_text(path) {
+      Ok(text) => {
+        let counts = count_text(text)
+        total = add(total, counts)
+        print_line(format_line(counts, path, options))
+      }
+      Err(error) => {
+        StandardError.print_line("word_count: ${error}")
+        code = exit_code(1)
       }
     }
-    Console.print_line(format_line(total, "total", options.selection))
-    if errors.len() > 0 { Fail.raise(errors.join("\n")) }
   }
+  print_line(format_line(total, "total", options))
+  code
 }
 
-fn main() -> Unit does Console, Env, Files, Fail[String] {
-  match parse_arguments(Env.args()) {
-    Ok(options) => run(options)
-    Err(message) => Fail.raise(message)
-  }
+fn main() -> ExitCode does Console, StandardError, Env, Files {
+  args.run(program(), count)
 }
 
 test "counts lines, words, and bytes of a text" {
@@ -137,24 +112,23 @@ test "counts lines, words, and bytes of a text" {
   assert(count_text("  tabs\tand\nspaces  ").words == 3)
 }
 
+/// The options that these arguments give.
+fn read(arguments: Array[String]) -> Options {
+  let read: Result[Options, Stop] = args.parse(program(), arguments)
+  read.expect("options")
+}
+
 test "formats the chosen columns, with a name when there is one" {
   let counts = Counts { lines: 2, words: 3, bytes: 14 }
-  let all = Selection { lines: true, words: true, bytes: true }
-  let only_lines = Selection { lines: true, words: false, bytes: false }
-  assert(format_line(counts, "a.txt", all) == "2 3 14 a.txt")
-  assert(format_line(counts, "a.txt", only_lines) == "2 a.txt")
-  assert(format_line(counts, "", only_lines) == "2")
+  assert(format_line(counts, "a.txt", read([])) == "2 3 14 a.txt")
+  assert(format_line(counts, "a.txt", read(["-l"])) == "2 a.txt")
+  assert(format_line(counts, "", read(["-cl"])) == "2 14")
   assert(add(counts, counts) == Counts { lines: 4, words: 6, bytes: 28 })
 }
 
-test "reads files and flags, and chooses all columns when there is no flag" {
-  let default = parse_arguments(["a.txt", "b.txt"]).expect("options")
-  assert(default.selection == Selection { lines: true, words: true, bytes: true })
-  assert(default.files == ["a.txt", "b.txt"])
-  let flags = parse_arguments(["-lc", "a.txt"]).expect("options")
-  assert(flags.selection == Selection { lines: true, words: false, bytes: true })
-  let combined = parse_arguments(["-lw"]).expect("options")
-  assert(combined.selection == Selection { lines: true, words: true, bytes: false })
-  assert(combined.files == [])
-  assert(parse_arguments(["--bad"]).is_err())
+test "reads files and options" {
+  let expected = Options { lines: true, words: true, bytes: false, files: ["a.txt", "b.txt"] }
+  assert(read(["-lw", "a.txt", "b.txt"]) == expected)
+  assert(read(["a.txt", "--words", "b.txt", "--lines"]) == expected)
+  assert(read(["-"]).files == ["-"])
 }

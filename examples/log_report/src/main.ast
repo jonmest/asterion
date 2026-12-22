@@ -1,14 +1,43 @@
-//! Reports on a web server log: the ten most requested paths, requests per status, and the 50th
-//! and 99th percentile of the answer time. The log lines have the form
-//! `METHOD path STATUS durationms`, such as `GET /books/1 200 12ms`; other lines are skipped.
+//! Reports on web server logs: the most requested paths, requests per status, and the 50th and 99th
+//! percentile of the answer time. The log lines have the form `METHOD path STATUS durationms`, such
+//! as `GET /books/1 200 12ms`; other lines are skipped.
 //!
-//! Make a log with `python3 examples/log_report/generate_log.py /tmp/server.log`, then run
-//! `asterion run examples/log_report -- /tmp/server.log`.
+//! Run it with `asterion run --target native examples/log_report -- --help`.
 
-import std/console with Console
+import std/args with Program, Stop
+import std/console with StandardError
 import std/env with Env
-import std/files with Files
+import std/files with FileError, FileSystem, Files
 import std/map with Map
+import std/packed
+import std/path
+
+/// Reports on web server logs: the busiest paths, the statuses, and the times.
+type Options = {
+  /// How many of the busiest paths to show.
+  top: usize,
+  /// Writes the report to this file, and replaces what is there.
+  save: Option[String],
+  /// Reports on a small log that is inside the program.
+  sample: Bool,
+  /// Log files, and folders in which every file that ends in `.log` is one.
+  logs: Array[String],
+} deriving (Arguments, Eq, Debug)
+
+/// What the types do not say about the options.
+fn program() -> Program {
+  args
+    .program("log_report")
+    .version("1.0")
+    .short("top", 'n')
+    .short("save", 's')
+    .default("top", "10")
+    .variable("top", "LOG_REPORT_TOP")
+    .positional("logs")
+}
+
+/// The log for `--sample`, which is read when the program is built.
+let sample: String = packed.text("sample.log")
 
 /// One parsed line of the log.
 pub type Entry = {
@@ -72,14 +101,14 @@ fn count_statuses(entries: local Array[Entry]) -> Map[u16, usize] {
   })
 }
 
-fn most_requested(counts: Map[String, usize]) -> Array[(String, usize)] {
+fn most_requested(counts: Map[String, usize], top: usize) -> Array[(String, usize)] {
   counts
     .to_array()
     .sort_by(fn(left, right) match Ord.compare(right.1, left.1) {
       Equal => Ord.compare(left.0, right.0)
       order => order
     })
-    .take(10)
+    .take(top)
 }
 
 /// The nearest-rank percentile of an array that is already sorted, or `None` if it is empty.
@@ -90,12 +119,12 @@ fn percentile(sorted: local Array[i64], percent: usize) -> Option[i64] {
   sorted.get(index)
 }
 
-/// Builds the report from the parsed entries, using pipelines and `Map`.
-pub fn report_from(entries: local Array[Entry]) -> Report {
+/// Builds the report with the `top` busiest paths from the parsed entries, using pipelines and `Map`.
+pub fn report_from(entries: local Array[Entry], top: usize) -> Report {
   let times = entries.map(fn(entry) entry.duration_ms).sort()
   Report {
     requests: entries.len(),
-    top_paths: entries |> count_paths |> most_requested,
+    top_paths: entries |> count_paths |> most_requested(top),
     statuses: entries |> count_statuses |> Map.to_array,
     p50: percentile(times, 50),
     p99: percentile(times, 99),
@@ -128,16 +157,53 @@ pub fn format_report(report: Report) -> String {
   lines.join("\n")
 }
 
-fn main() -> Unit does Console, Env, Files, Fail[String] {
-  let path = match Env.args().first() {
-    Some(path) => path
-    None => Fail.raise("give the log file as the first argument")
+/// The log files that a path stands for: itself, or those in the folder.
+fn log_files(place: String) -> Array[String] does Files, FileSystem, Fail[FileError] {
+  if !Files.info(place).is_folder { return [place] }
+  files
+    .walk(place)
+    .filter(fn(entry) entry.kind == PlainFile && path.extension(entry.path) == Some("log"))
+    .map(fn(entry) entry.path)
+}
+
+/// Reads the logs, and prints or saves their report.
+fn run(
+  options: Options,
+) -> ExitCode does Console, StandardError, Files, FileSystem, Fail[FileError] {
+  if options.logs.is_empty() && !options.sample {
+    StandardError.print_line("error: name a log file or a folder, or use `--sample`")
+    return exit_code(2)
   }
-  let text = match try files.read_text(path) {
-    Ok(text) => text
-    Err(error) => Fail.raise(error.display())
+  let mut entries = if options.sample { parse_entries(sample) } else { [] }
+  for place in options.logs {
+    for file in log_files(place) { entries = entries.concat(parse_entries(files.read_text(file))) }
   }
-  Console.print_line(format_report(text |> parse_entries |> report_from))
+  let report = format_report(report_from(entries, options.top))
+  match options.save {
+    Some(file) => files.save_text(file, "${report}\n")
+    None => print_line(report)
+  }
+  exit_code(0)
+}
+
+fn main() -> ExitCode does Console, StandardError, Env, Files, FileSystem, Fail[FileError] {
+  args.run(program(), run)
+}
+
+test "the options have a default and names for people" {
+  let read = fn(arguments: Array[String]) {
+    let read: Result[Options, Stop] = args.parse(program(), arguments)
+    read
+  }
+  let usual = Options { top: 10, save: None, sample: false, logs: ["a.log"] }
+  assert(read(["a.log"]) == Ok(usual))
+  assert(read(["-n3", "a.log", "--save=b"]) == Ok({ usual with top: 3, save: Some("b") }))
+}
+
+test "the sample fits the format" {
+  let report = report_from(parse_entries(sample), 1)
+  assert(report.requests == sample.lines().len())
+  assert(report.top_paths == [("/", 3)])
 }
 
 test "a line is parsed when it has four fields and skipped otherwise" {
@@ -162,7 +228,7 @@ test "the report counts paths and statuses and takes nearest-rank percentiles" {
     "bad line",
     "GET /a 200 50ms",
   ]
-  let report = report_from(parse_entries(lines.join("\n")))
+  let report = report_from(parse_entries(lines.join("\n")), 10)
   assert(report.requests == 5)
   assert(report.top_paths == [("/a", 3), ("/b", 1), ("/c", 1)])
   assert(report.statuses == [(200, 3), (404, 1), (500, 1)])
@@ -175,18 +241,18 @@ test "the report keeps only ten paths and handles an empty log" {
   for number in 0..12 {
     for _ in 0..number + 1 { lines = lines.push("GET /p${number} 200 1ms") }
   }
-  let report = report_from(parse_entries(lines.join("\n")))
+  let report = report_from(parse_entries(lines.join("\n")), 10)
   assert(report.top_paths.len() == 10)
   assert(report.top_paths.first() == Some(("/p11", 12)))
   assert(report.top_paths.last() == Some(("/p2", 3)))
-  let empty = report_from([])
+  let empty = report_from([], 10)
   assert(empty.requests == 0)
   assert(empty.p50 == None && empty.p99 == None)
   assert(format_report(empty) == "top paths:\n  (none)\nstatuses:\n  (none)\np50: none\np99: none")
 }
 
 test "the formatted report lists the lines in order" {
-  let report = report_from(parse_entries("GET /a 200 10ms\nGET /a 201 20ms"))
+  let report = report_from(parse_entries("GET /a 200 10ms\nGET /a 201 20ms"), 10)
   assert(
     format_report(report)
       == "top paths:\n  2 /a\nstatuses:\n  200 1\n  201 1\np50: 10ms\np99: 20ms",
