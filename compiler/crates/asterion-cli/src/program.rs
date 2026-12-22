@@ -1,10 +1,12 @@
 //! The package in a folder: its source files, and what the compiler makes of them.
 
 mod compile;
+mod input;
 mod sources;
 
 pub(crate) use compile::{
     Compiled, Place, Request, Target, Trust, compile, compile_as, compile_fetched, compile_files,
     compile_silently, compile_tests, is_trusted,
 };
+pub(crate) use input::{INPUT, compile_to_run};
 pub(crate) use sources::{Files, root, sources};

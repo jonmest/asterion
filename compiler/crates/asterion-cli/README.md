@@ -20,6 +20,7 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   which target, from `asterion.toml` and `--target` (PKG-03); `linux-x64` or `linux-arm64` names
   another machine.
   `build --image` writes a container image of the executable.
+  `run -` takes the program from the standard input (`program/input.rs`), as a file or as a few lines.
 - **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads
   connected pages or shows their errors. It can pass requests to a backend under `--api`.
 - **`api describe|check|accept`**, **`publish`**, and **`update`** compare public

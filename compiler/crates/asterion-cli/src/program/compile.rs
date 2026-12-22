@@ -13,6 +13,7 @@ use crate::packages::offers;
 use crate::packages::search::Found;
 use crate::packages::update;
 use crate::packages::version::Version;
+use crate::program::input::{self, Own};
 use crate::program::sources::{self, Files};
 use crate::{audit, disk, packages, text};
 
@@ -96,6 +97,9 @@ pub(crate) fn compile_tests(
 
 /// Where the package to compile is.
 pub(crate) enum Target<'disk> {
+    /// The program with this text, as the `main` of the package in the folder where the command
+    /// runs, if there is one.
+    Input(&'disk str),
     /// A program or package in this folder of the user.
     Program(&'disk Path),
     /// A package from Git in `folder`, which is inside `checkout`, with the lock folder `lock`.
@@ -110,6 +114,7 @@ impl Target<'_> {
     /// The folder that holds the files of the package.
     fn folder(&self) -> &Path {
         match self {
+            Self::Input(_) => Path::new("."),
             Self::Program(path) => path,
             Self::Fetched { folder, .. } => folder,
         }
@@ -246,7 +251,17 @@ pub(crate) fn compile_silently(
     let only_for_tests = only_for_tests(&found);
     for (offers, package) in offers::all(&found).into_iter().zip(found) {
         let files = files_of(request.files, &packages);
-        let Some(sources) = sources::sources(&package.folder, files, err)? else {
+        let own = match target {
+            Target::Input(text) if packages.is_empty() => input::own(&package.folder, text, err)?,
+            Target::Input(_) | Target::Program(_) | Target::Fetched { .. } => {
+                let sources = sources::sources(&package.folder, files, err)?;
+                sources.map(|sources| Own {
+                    sources,
+                    excerpts: Vec::new(),
+                })
+            }
+        };
+        let Some(Own { sources, excerpts }) = own else {
             return Ok(None);
         };
         places.push(Place::of(&package));
@@ -260,9 +275,10 @@ pub(crate) fn compile_silently(
             targets: package.targets.or_asked(asked),
             offers,
             sources,
+            excerpts,
         });
     }
-    let is_empty = |package: &Package| package.sources.is_empty();
+    let is_empty = |package: &Package| package.sources.is_empty() && package.excerpts.is_empty();
     if packages.first().is_none_or(is_empty) {
         return no_files(target.folder(), err);
     }
@@ -347,6 +363,7 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
         return Ok(None);
     }
     let packages = match target {
+        Target::Input(_) => packages::search::find(target.folder()),
         Target::Program(path) => packages::search::find(path),
         Target::Fetched {
             folder,
@@ -364,6 +381,7 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
     // The packages of a workspace have to agree before one of them is built, or the first one
     // that is built would decide what `asterion.lock` says.
     let disagreement = match target {
+        Target::Input(_) => update::sharing_problem(target.folder()),
         Target::Program(path) => update::sharing_problem(path),
         Target::Fetched { .. } => None,
     };

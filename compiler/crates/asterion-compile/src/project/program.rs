@@ -186,7 +186,7 @@ impl Project<'_> {
             ));
         }
         let context = known.context(whole.declarations.last()?);
-        let main = start::check(&context, found);
+        let main = start::check(&context, whole.checked, found);
         if checking::has_errors(found) {
             return None;
         }
@@ -281,9 +281,20 @@ impl Project<'_> {
                 Origin::Tests => {
                     modules.insert_test_into(file.package, file.module.clone(), file.id)
                 }
+                Origin::Example => {
+                    modules.insert_example_into(file.package, file.id);
+                    None
+                }
             };
         }
         modules.add_to_library(self.prelude.id);
+        let mut others = self.others.iter();
+        // The effects of the lines of a program are not written (CMD-04).
+        if let Some(lines) =
+            others.find(|file| file.origin == Origin::Source && file.added.is_some())
+        {
+            modules.leave_out_effects(lines.id);
+        }
         for link in &self.packages {
             if let Some(name) = &link.name {
                 modules.name(link.package, name.clone());

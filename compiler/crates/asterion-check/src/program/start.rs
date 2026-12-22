@@ -5,7 +5,7 @@ use asterion_resolve::{FunctionSignature, ItemKind, Primitive, Signature, Signat
 use asterion_span::{ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
 
-use crate::checked::Use;
+use crate::checked::{Checked, Use};
 use crate::context::Context;
 use crate::traits::contents;
 use crate::traits::search;
@@ -45,11 +45,13 @@ pub struct Failure {
     pub text: Use,
 }
 
-/// Checks that the program can start with `main`, which nobody calls (PRG-02, PRG-03).
+/// Checks that the program can start with `main`, which nobody calls (PRG-02, PRG-03). `checked` is
+/// what was found out about its code.
 #[must_use]
 pub fn check_main(
     main: ItemId,
     signature: &Signature,
+    checked: Option<&Checked>,
     context: &Context<'_>,
 ) -> (Failures, Diagnostics) {
     let mut diagnostics = Diagnostics::default();
@@ -71,6 +73,7 @@ pub fn check_main(
         main,
         signature,
         function,
+        found: checked.filter(|_| context.program().modules.leaves_out_effects(main.file)),
     };
     let failures = start.check_types(&mut diagnostics);
     (failures, diagnostics)
@@ -106,6 +109,8 @@ struct Start<'program, 'context> {
     main: ItemId,
     signature: &'context Signature,
     function: &'context FunctionSignature,
+    /// What the checker found out about its code, if its effects are not written.
+    found: Option<&'context Checked>,
 }
 
 impl Start<'_, '_> {
@@ -134,6 +139,14 @@ impl Start<'_, '_> {
             diagnostics.error(Report::new(SpecRule::PRG_02, self.place(node), message));
         }
         let mut all = Vec::new();
+        if let Some(found) = self.found {
+            unifier.types.clone_from(&found.types);
+            let row = found.row.map(|row| found.types.get(row));
+            for effect in row.into_iter().flat_map(Ty::parts) {
+                let place = self.context.name_of(self.main);
+                all.extend(self.leaves(&mut unifier, effect, place, diagnostics));
+            }
+        }
         for written in &self.function.effects.effects {
             let types = &mut unifier.types;
             let effect = Written::silent(*self.context, self.main, types, |all| {

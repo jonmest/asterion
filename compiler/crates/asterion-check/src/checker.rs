@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    Body, EffectRef, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Row, Signature,
+    Body, EffectRef, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Signature,
     SignatureKind, TypeId, TypeRef,
 };
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
@@ -260,7 +260,7 @@ impl<'program> Checker<'program, '_> {
     }
 
     /// Reads something in this declaration, where its type parameters stand for themselves.
-    fn in_written(
+    pub(crate) fn in_written(
         &mut self,
         types: &Arena<Located<TypeRef>>,
         diagnostics: &mut Diagnostics,
@@ -280,29 +280,6 @@ impl<'program> Checker<'program, '_> {
             self.error = Some(*error);
         }
         ty
-    }
-
-    /// The effects in the signature of this declaration.
-    fn own_row(&mut self, row: &Row) -> TyId {
-        let mut hidden = Diagnostics::default();
-        let types = &self.signature.types;
-        let before = self.found.named.len();
-        let row = self.in_written(types, &mut hidden, |written, source| {
-            written.row(row, source, NodeId::ROOT)
-        });
-        self.found.named.truncate(before);
-        self.simplify(row, NodeId::ROOT)
-    }
-
-    /// Effects that are written in the code.
-    pub(crate) fn written_row(&mut self, row: &Row, node: NodeId) -> TyId {
-        let mut diagnostics = mem::take(&mut self.diagnostics);
-        let types = &self.body.types;
-        let row = self.in_written(types, &mut diagnostics, |written, source| {
-            written.row(row, source, node)
-        });
-        self.diagnostics = diagnostics;
-        self.simplify(row, node)
     }
 
     /// An effect in front of a clause.

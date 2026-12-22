@@ -5,7 +5,7 @@
 
 use std::ffi::OsString;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
@@ -16,7 +16,7 @@ use crate::packages::workspace;
 use crate::tools::check;
 use crate::tools::watch::passed::Passed;
 use crate::tools::watch::{Directly, Kept, Watched};
-use crate::{command_line, disk, text};
+use crate::{command_line, disk, program, text};
 
 /// How often the files are compared.
 const LOOK: Duration = Duration::from_millis(100);
@@ -70,6 +70,13 @@ impl Watching {
     /// Does the command again and again without `--watch`: now, and after each change of its
     /// packages. Ends only with an error, or with the process.
     pub(crate) fn run(&self, err: &mut impl Write) -> io::Result<ExitCode> {
+        if self.path == Path::new(program::INPUT) {
+            writeln!(
+                err,
+                "the standard input is no file that can change: leave out `{FLAG}`"
+            )?;
+            return Ok(ExitCode::from(2));
+        }
         let programs = match workspace::programs(&self.path) {
             Ok(programs) => programs,
             Err(error) => {

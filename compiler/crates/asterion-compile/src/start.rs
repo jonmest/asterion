@@ -7,6 +7,7 @@ use asterion_span::{ItemId, NodeId};
 
 use crate::code::types::Translation;
 use crate::project::Project;
+use crate::project::checking::FindChecked;
 
 /// The function that the program starts with, and the failures that can leave it.
 pub(crate) struct Main {
@@ -22,10 +23,15 @@ impl Main {
 }
 
 /// Finds the function that the program starts with, and checks it. Returns `None` if there is none.
-pub(crate) fn check(context: &Context<'_>, found: &mut Vec<Diagnostics>) -> Option<Main> {
+pub(crate) fn check(
+    context: &Context<'_>,
+    checked: &FindChecked<'_>,
+    found: &mut Vec<Diagnostics>,
+) -> Option<Main> {
     let function = asterion_check::main_function(context)?;
     let signature = (context.signatures)(function)?;
-    let (failures, problems) = asterion_check::check_main(function, signature, context);
+    let (failures, problems) =
+        asterion_check::check_main(function, signature, checked(function), context);
     found.push(problems);
     Some(Main { function, failures })
 }

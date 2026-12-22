@@ -47,8 +47,10 @@ pub(crate) fn command() -> Command {
 
 fn run_command() -> Command {
     Command::new("run")
-        .about("Runs a program")
-        .arg(program_argument())
+        .about("Runs a program, or a few lines from the standard input")
+        .arg(program_argument().help(
+            "The folder of the program, a single file, or `-` for the lines of the standard input",
+        ))
         .arg(target::argument())
         .arg(watch::flag())
         .arg(

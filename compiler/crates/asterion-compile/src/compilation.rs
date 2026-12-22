@@ -10,7 +10,7 @@ use asterion_span::{
 };
 
 use crate::code::text::packed::{PackedError, ReadPacked};
-use crate::files::{File, Package, Source};
+use crate::files::{Added, File, Package, Source};
 use crate::library::{Library, Part};
 use crate::project::{Index, Link, Prepared, Project};
 use crate::surface::{Apis, Surface};
@@ -39,6 +39,8 @@ pub struct Compilation {
     /// What is at each place of the code. Only [`analyze`] fills it.
     pub index: Index,
     maps: UnorderedMap<FileId, SourceMap>,
+    /// What the compiler added to the text of files that are no whole ones.
+    added: UnorderedMap<FileId, Added>,
     /// The path of the module in each file, such as `ui/page`.
     modules: UnorderedMap<FileId, String>,
     /// The files of the standard library.
@@ -51,6 +53,8 @@ impl Compilation {
     pub fn find(&self, anchor: Anchor) -> Option<Span> {
         let file = anchor.item.file;
         let range = self.maps.get(&file)?.find(anchor)?;
+        let added = self.added.get(&file);
+        let range = added.map_or(range, |added| added.in_text(range));
         Some(Span { file, range })
     }
 
@@ -215,6 +219,9 @@ fn run_with(
         let modules = project.modules();
         for file in project.files() {
             compilation.maps.insert(file.id, file.map.clone());
+            if let Some(added) = file.added {
+                compilation.added.insert(file.id, added);
+            }
             let module = modules.path_of(file.id);
             let module = module.unwrap_or_else(|| file.module.clone());
             compilation.modules.insert(file.id, module);
@@ -239,13 +246,21 @@ fn parse<'program>(
     files: &mut SourceFiles,
     diagnostics: &mut Diagnostics,
 ) -> Result<Project<'program>, ErrorReported> {
-    let mut parse = |source, package| File::parse(source, package, files, symbols, diagnostics);
     let mut others = Vec::new();
     let mut links = Vec::new();
     for (index, package) in packages.into_iter().enumerate() {
         let id = PackageId::at(index);
         for source in package.sources {
-            others.push(parse(source, id)?);
+            others.push(File::parse(source, id, files, symbols, diagnostics)?);
+        }
+        for excerpt in package.excerpts {
+            others.push(File::parse_excerpt(
+                excerpt,
+                id,
+                files,
+                symbols,
+                diagnostics,
+            )?);
         }
         links.push(Link {
             package: id,

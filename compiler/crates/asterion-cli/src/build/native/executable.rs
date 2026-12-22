@@ -167,9 +167,8 @@ fn prepare(
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
     let compiled = match wanted {
-        Wanted::Build | Wanted::Run => {
-            program::compile(path, Some(PackageTarget::Native), library, err)?
-        }
+        Wanted::Build => program::compile(path, Some(PackageTarget::Native), library, err)?,
+        Wanted::Run => program::compile_to_run(path, PackageTarget::Native, library, err)?,
         Wanted::Test(_) => program::compile_tests(path, PackageTarget::Native, library, err)?,
     };
     let Some(mut compiled) = compiled else {

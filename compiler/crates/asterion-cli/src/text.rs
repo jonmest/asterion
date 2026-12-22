@@ -11,7 +11,7 @@ use asterion_render::{Color, Sources, visible};
 use asterion_span::{FileId, SourceFiles, Span, TextRange, TextSize};
 use asterion_spec::SpecRule;
 
-use crate::{command_line, disk};
+use crate::{command_line, disk, program};
 
 /// Reads the file at `path`. If that does not work, says why and returns nothing.
 pub(crate) fn read(path: &Path, err: &mut impl Write) -> io::Result<Option<String>> {
@@ -25,6 +25,17 @@ pub(crate) fn read(path: &Path, err: &mut impl Write) -> io::Result<Option<Strin
         }
         Err(error) => {
             writeln!(err, "{}: {error}", path.display())?;
+            Ok(None)
+        }
+    }
+}
+
+/// Reads the standard input. If it is not text, says so and returns nothing.
+pub(crate) fn read_input(err: &mut impl Write) -> io::Result<Option<String>> {
+    match io::read_to_string(io::stdin().lock()) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) => {
+            writeln!(err, "standard input: {error}")?;
             Ok(None)
         }
     }
@@ -175,6 +186,11 @@ fn not_utf8(file: FileId, offset: usize) -> Report {
 
 /// Reports that a program cannot start, because it is a library (PRG-01).
 pub(crate) fn no_main(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
+    if path == Path::new(program::INPUT) {
+        let message = "there is nothing to run: write a few lines, or a function `main`";
+        writeln!(err, "standard input: {message}")?;
+        return Ok(ExitCode::FAILURE);
+    }
     let place = if disk::is_file(path) {
         ""
     } else {

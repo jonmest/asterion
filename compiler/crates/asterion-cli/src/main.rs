@@ -143,7 +143,13 @@ fn run_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let passed = arguments.get_many::<String>("arguments");
     let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
     let (path, err) = (command_line::program_path(arguments), &mut text::errors());
-    match target::chosen(path, target::asked(arguments), Purpose::Program, err)? {
+    // Lines from the standard input run as the package here would.
+    let package = if path == Path::new(program::INPUT) {
+        Path::new(".")
+    } else {
+        path
+    };
+    match target::chosen(package, target::asked(arguments), Purpose::Program, err)? {
         Some(Target::Browser) => run::run(path, &passed, err),
         Some(Target::Native(machine)) => build::native::run(path, machine, &passed, err),
         None => Ok(ExitCode::FAILURE),
