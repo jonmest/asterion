@@ -275,7 +275,7 @@ ok main: one and one
 ```
 
 ### What comes out
-`build` writes one static executable. For a hello program on x86-64 it is about 2.9 MB; `file` calls it an `ELF 64-bit LSB pie executable, x86-64, static-pie linked`, stripped. Almost all of it is `asterion-start-plain`, and the rest is the image of the program and a trailer that says where the image is. A program that sends requests, connects to Postgres, uses SQLite, gRPC, compression, or regular expressions gets `asterion-start`, which is about 10.3 MB, and one that connects to Kafka gets `asterion-start-kafka`, about 16.5 MB.
+`build` writes one static executable. For a hello program on x86-64 it is about 2.9 MB; `file` calls it an `ELF 64-bit LSB pie executable, x86-64, static-pie linked`, stripped. Almost all of it is `asterion-start-plain`, and the rest is the image of the program and a trailer that says where the image is. A program that sends requests, connects to Postgres, uses SQLite, gRPC, compression, or regular expressions gets `asterion-start`, which is about 10.3 MB, and one that connects to Kafka gets `asterion-start-kafka`, about 19.6 MB.
 
 The executable is a copy of `asterion-start` (the runtime library, built once) followed by the image at a page boundary and the trailer. When it starts, the runtime library reads the trailer at the end of its own file (`/proc/self/exe`), maps the image privately, copies the table of runtime functions into it, adds the image base to every listed fixup, and makes the code pages executable. It then runs the values outside functions, and then `main` or the tests. [Decision 0029](../design/decisions/0029-the-native-spine.md) lists what this way of loading costs.
 
