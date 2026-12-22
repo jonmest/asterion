@@ -1,19 +1,18 @@
 //! The code of derived `Encode` and `Decode` (TYP-26, TYP-39), and of `ToAttribute` and
 //! `FromAttribute`, which use the same functions of `std/dynamo` in place of `std/json` (PRG-32).
 
-use asterion_span::{Arena, ItemId, NodeId, Symbol};
+mod choices;
+mod shapes;
+
+use asterion_span::{ItemId, NodeId, Symbol};
 
 use crate::code::pattern_tree::{Pattern, Sign};
 use crate::code::tree::{
     Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue, Literal, LocalId,
-    Located,
 };
 use crate::derive::code::{Definition, Parts, Writer};
-use crate::derive::signature::{self, DYNAMO, Derivable, JSON};
-use crate::lowering::Lowering;
+use crate::derive::signature::{self, DYNAMO, Derivable};
 use crate::modules::names::{Constructor, Names};
-use crate::signature::{Payload, TypeDefinition};
-use crate::types::{TypeId, TypeRef};
 
 /// What the code uses of `std/json`, or of `std/dynamo`.
 pub(super) struct Json {
@@ -24,6 +23,10 @@ pub(super) struct Json {
     decode_field: ItemId,
     /// What tells every mistake of a record at once. `std/dynamo` tells only the first.
     each: Option<Each>,
+    /// The name of the variant, for a sum type whose variants all hold nothing.
+    decode_choice: ItemId,
+    /// The value as an object with the name in `type`, for every other sum type.
+    as_object: ItemId,
     decode_variant: ItemId,
     decode_value: ItemId,
     unknown_variant: ItemId,
@@ -63,6 +66,8 @@ impl Json {
                     mistake,
                     without,
                 }),
+            decode_choice: find("decode_choice")?,
+            as_object: find("as_object")?,
             decode_variant: find("decode_variant")?,
             decode_value: find("decode_value")?,
             unknown_variant: find("unknown_variant")?,
@@ -71,106 +76,7 @@ impl Json {
     }
 }
 
-/// What the code of `shape` uses of `std/json`.
-struct Shapes<'types> {
-    /// The type `Shape`.
-    ty: ItemId,
-    /// The function that gives the shape of the type of a parameter.
-    shape_of: ItemId,
-    /// The types that the declaration names.
-    types: &'types Arena<Located<TypeRef>>,
-}
-
 impl Writer<'_> {
-    /// What a type is read from: `Shape.Fields(fn() [("id", json.shape_of(fn(id: i32) ()))])`. The
-    /// parts are in a function, because a type can have a part of its own type. An `opaque` type
-    /// around another has the shape of the type inside (MOD-21).
-    pub(super) fn shape(
-        &mut self,
-        definition: &TypeDefinition,
-        lowering: &Lowering<'_>,
-    ) -> Option<ExprId> {
-        let json = Shapes {
-            ty: signature::in_library(&lowering.names, JSON, "Shape")?,
-            shape_of: signature::in_library(&lowering.names, JSON, "shape_of")?,
-            types: &lowering.types,
-        };
-        Some(match definition {
-            TypeDefinition::Alias(inside) | TypeDefinition::Wrapper(inside) => {
-                self.shape_of(*inside, &json)
-            }
-            TypeDefinition::Record(fields) => {
-                let fields = fields.iter().map(|field| (field.name, field.ty));
-                let parts = self.shapes_of(fields, &json);
-                self.shape_with("Fields", parts, &json)
-            }
-            TypeDefinition::Sum(variants) => {
-                let mut choices = Vec::new();
-                for variant in variants {
-                    let parts = match &variant.payload {
-                        Payload::Nothing => self.array(Vec::new()),
-                        Payload::Labeled(fields) => {
-                            let fields = fields.iter().map(|field| (field.name, field.ty));
-                            self.shapes_of(fields, &json)
-                        }
-                        Payload::Positional(_) => {
-                            let unknown = self.shape_named("AnyValue", &json);
-                            let values = self.entry("values", unknown);
-                            self.array(vec![values])
-                        }
-                    };
-                    choices.push(self.entry(&self.symbols.text(variant.name), parts));
-                }
-                let choices = self.array(choices);
-                self.shape_with("Variants", choices, &json)
-            }
-        })
-    }
-
-    /// `[("id", json.shape_of(fn(id: i32) ()))]`
-    fn shapes_of(
-        &mut self,
-        fields: impl Iterator<Item = (Symbol, TypeId)>,
-        json: &Shapes<'_>,
-    ) -> ExprId {
-        let mut parts = Vec::new();
-        for (name, ty) in fields {
-            let shape = self.shape_of(ty, json);
-            parts.push(self.entry(&self.symbols.text(name), shape));
-        }
-        self.array(parts)
-    }
-
-    /// `json.shape_of(fn(value: i32) ())`, whose parameter says which type is meant.
-    fn shape_of(&mut self, ty: TypeId, json: &Shapes<'_>) -> ExprId {
-        let node = json.types[ty].node;
-        let value = self.local(self.symbols.intern("value"));
-        let parameter = ClosureParameter {
-            pattern: self.pattern(Pattern::Variable(value, None)),
-            annotation: Some(ty),
-        };
-        let nothing = self.add(Expr::Tuple(Box::default()), node);
-        let closure = self.function_of(vec![parameter], nothing);
-        let function = self.add(Expr::Function(json.shape_of), node);
-        self.apply(function, &[closure], node)
-    }
-
-    /// `Shape.Fields(fn() parts)`, or another variant with a function in it.
-    fn shape_with(&mut self, variant: &str, parts: ExprId, json: &Shapes<'_>) -> ExprId {
-        let parts = self.function_of(Vec::new(), parts);
-        let constructor = self.shape_named(variant, json);
-        self.apply(constructor, &[parts], self.node)
-    }
-
-    /// `Shape.AnyValue`, or another variant.
-    fn shape_named(&mut self, variant: &str, json: &Shapes<'_>) -> ExprId {
-        let constructor = Constructor::Variant {
-            of: json.ty,
-            name: self.symbols.intern(variant),
-        };
-        self.add(Expr::Constructor(constructor), self.node)
-    }
-
     /// `fn(a) value`
     pub(super) fn function_of(
         &mut self,
@@ -186,11 +92,13 @@ impl Writer<'_> {
         };
         self.add(Expr::Closure(Box::new(closure)), self.node)
     }
-}
 
-impl Writer<'_> {
     /// The JSON of a value: `Object([("id", Encode.encode(self.id))])`
     pub(super) fn encoded(&mut self, definition: &Definition, of: LocalId, json: &Json) -> ExprId {
+        if let Some(all) = definition.choices() {
+            let name = self.name_of_choice(all, of);
+            return self.json(json, "Text", name);
+        }
         match definition {
             Definition::Record(fields) => {
                 let mut entries = Vec::new();
@@ -257,27 +165,41 @@ impl Writer<'_> {
 
     /// The value that some JSON stands for: `Order { id: json.decode_field(json, "id") }`
     fn decoded(&mut self, definition: &Definition, of: LocalId, json: &Json) -> ExprId {
+        if let Some(all) = definition.choices() {
+            let whole = self.read(of);
+            let name = self.call_function(json.decode_choice, &[whole]);
+            return self.choice_named(all, name, of, json.unknown_variant);
+        }
         match definition {
             Definition::Record(fields) => {
                 let constructor = Constructor::Type(self.ty);
                 self.fields(constructor, fields, of, json)
             }
-            Definition::Variants(all) => {
-                let mut arms = Vec::new();
-                for parts in all {
-                    let name = Literal::String(parts.variant);
-                    let pattern = self.pattern(Pattern::Literal(Sign::Plus, name));
-                    arms.push((pattern, self.decoded_variant(parts, of, json)));
-                }
-                let other = self.local(self.symbols.intern("other"));
-                let pattern = self.pattern(Pattern::Variable(other, None));
-                let other = self.read(other);
-                arms.push((pattern, self.call_function(json.unknown_variant, &[other])));
-                let whole = self.read(of);
-                let name = self.call_function(json.decode_variant, &[whole]);
-                self.choose(name, arms)
-            }
+            Definition::Variants(all) => self.decoded_variants(all, of, json),
         }
+    }
+
+    /// `match json.as_object(json) { whole => match json.decode_variant(whole) { "Paid" =>
+    /// Paid(json.decode_value(whole, 0, 1)), other => json.unknown_variant(json, other) } }`
+    fn decoded_variants(&mut self, all: &[Parts], of: LocalId, json: &Json) -> ExprId {
+        let whole = self.local(self.symbols.intern("whole"));
+        let mut arms = Vec::new();
+        for parts in all {
+            let name = Literal::String(parts.variant);
+            let pattern = self.pattern(Pattern::Literal(Sign::Plus, name));
+            arms.push((pattern, self.decoded_variant(parts, whole, json)));
+        }
+        let other = self.local(self.symbols.intern("other"));
+        let pattern = self.pattern(Pattern::Variable(other, None));
+        let values = [self.read(of), self.read(other)];
+        arms.push((pattern, self.call_function(json.unknown_variant, &values)));
+        let object = self.read(whole);
+        let name = self.call_function(json.decode_variant, &[object]);
+        let value = self.choose(name, arms);
+        let given = self.read(of);
+        let object = self.call_function(json.as_object, &[given]);
+        let pattern = self.pattern(Pattern::Variable(whole, None));
+        self.choose(object, vec![(pattern, value)])
     }
 
     fn decoded_variant(&mut self, parts: &Parts, of: LocalId, json: &Json) -> ExprId {
@@ -439,7 +361,7 @@ impl Writer<'_> {
     }
 
     /// `("name", value)`
-    fn entry(&mut self, name: &str, value: ExprId) -> ExprId {
+    pub(super) fn entry(&mut self, name: &str, value: ExprId) -> ExprId {
         let name = self.string(name);
         self.add(Expr::Tuple(Box::new([name, value])), self.node)
     }

@@ -120,12 +120,12 @@ test "a record or variant parameter that does not fit is refused" {
       == "{\"problem\":\"item.count: expected a whole number, found a string\"}",
   )
   assert(
-    text(refused("status", "{\"status\":{\"type\":\"Gone\"}}"))
-      == "{\"problem\":\"status.type: there is no variant `Gone`\"}",
+    text(refused("status", "{\"status\":\"Gone\"}"))
+      == "{\"problem\":\"status: there is no variant `Gone`\"}",
   )
   assert(
     text(refused("status", "{\"status\":{}}"))
-      == "{\"problem\":\"status: the field `type` is missing\"}",
+      == "{\"problem\":\"status: expected a string, found an object\"}",
   )
 }
 

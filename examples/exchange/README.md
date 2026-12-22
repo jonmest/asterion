@@ -62,12 +62,12 @@ Calls by hand, as the API describes them:
 ```sh
 curl -s -X POST http://127.0.0.1:8093/api/exchange/submit \
   -H 'content-type: application/json' \
-  -d '{"input":{"client_id":"m1","trader":"maker","symbol":"TEA","side":{"type":"Sell"},"kind":{"type":"Resting"},"price":"10.00","quantity":4}}'
-# {"id":1,"client_id":"m1","trader":"maker","symbol":"TEA","side":{"type":"Sell"},"kind":{"type":"Resting"},"price":"10","quantity":4,"filled":0,"status":{"type":"Open"}}
+  -d '{"input":{"client_id":"m1","trader":"maker","symbol":"TEA","side":"Sell","kind":"Resting","price":"10.00","quantity":4}}'
+# {"id":1,"client_id":"m1","trader":"maker","symbol":"TEA","side":"Sell","kind":"Resting","price":"10","quantity":4,"filled":0,"status":"Open"}
 
 curl -s -X POST http://127.0.0.1:8093/api/exchange/submit \
   -H 'content-type: application/json' \
-  -d '{"input":{"client_id":"a1","trader":"ada","symbol":"TEA","side":{"type":"Buy"},"kind":{"type":"Resting"},"price":"10.00","quantity":2}}'
+  -d '{"input":{"client_id":"a1","trader":"ada","symbol":"TEA","side":"Buy","kind":"Resting","price":"10.00","quantity":2}}'
 
 curl -s 'http://127.0.0.1:8093/api/exchange/book?symbol=%22TEA%22'
 curl -s 'http://127.0.0.1:8093/api/exchange/tape'

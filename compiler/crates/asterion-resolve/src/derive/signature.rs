@@ -48,6 +48,8 @@ pub(crate) enum DerivedFunction {
     Main,
     /// `shape` of `Decode`: what the type is read from (TYP-39).
     Shape,
+    /// `is_text` of `Encode`, only for a sum type whose variants all hold nothing (TYP-26).
+    IsText,
 }
 
 impl DerivedFunction {
@@ -55,6 +57,7 @@ impl DerivedFunction {
         match self {
             Self::Main => of.function(),
             Self::Shape => "shape",
+            Self::IsText => "is_text",
         }
     }
 }
@@ -134,15 +137,15 @@ impl Derivable {
         }
     }
 
-    /// The functions that the compiler writes for it.
+    /// The functions that the compiler writes for it, if they fit the type.
     pub(crate) fn functions(self) -> &'static [DerivedFunction] {
         match self {
             Self::Decode => &[DerivedFunction::Main, DerivedFunction::Shape],
+            Self::Encode => &[DerivedFunction::Main, DerivedFunction::IsText],
             Self::Eq
             | Self::Ord
             | Self::Debug
             | Self::Display
-            | Self::Encode
             | Self::FromRow
             | Self::FromColumn
             | Self::Arguments
@@ -275,6 +278,7 @@ pub(crate) fn signature(
         SignatureKind::Function(match derivation.function {
             DerivedFunction::Main => lowering.derived_function(written, place),
             DerivedFunction::Shape => lowering.shape_function(place),
+            DerivedFunction::IsText => lowering.is_text_function(place),
         })
     } else {
         SignatureKind::Impl(Implementation {

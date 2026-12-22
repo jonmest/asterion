@@ -215,6 +215,24 @@ pub fn decode_field[T: FromAttribute](
   }
 }
 
+/// Reads the name of the variant of a sum type whose variants all hold nothing, for
+/// `deriving (FromAttribute)`.
+pub(pkg) fn decode_choice(item: Attribute) -> String does Fail[DecodeError] {
+  match (item, item.field("type")) {
+    (Text(name), _) | (Object(_), Some(Text(name))) => name
+    (other, _) => unfit("a string", other)
+  }
+}
+
+/// The attribute with the name of the variant in `type`, also if it is only the name, for
+/// `deriving (FromAttribute)`.
+pub(pkg) fn as_object(item: Attribute) -> Attribute {
+  match item {
+    Text(_) => Object([("type", item)])
+    other => other
+  }
+}
+
 /// Reads the name of the variant of a sum type, for `deriving (FromAttribute)`.
 pub fn decode_variant(item: Attribute) -> String does Fail[DecodeError] {
   decode_field(item, "type")
@@ -234,8 +252,12 @@ pub fn decode_value[T: FromAttribute](
 }
 
 /// Fails because a sum type has no such variant, for `deriving (FromAttribute)`.
-pub fn unknown_variant[T](name: local String) -> T does Fail[DecodeError] {
-  json.unknown_variant(name)
+pub fn unknown_variant[T](item: local Attribute, name: local String) -> T does Fail[DecodeError] {
+  let problem = "there is no variant `${name}`"
+  match item {
+    Object(_) => inside("type", fn() failed(problem))
+    _ => failed(problem)
+  }
 }
 
 /// Passes a value to the function that checks it, for `FromAttribute(parse)`.

@@ -39,6 +39,17 @@ pub(super) fn variant_with_type(syntax: &ast::Item) -> Option<String> {
     Some(variant.name()?.text().to_owned())
 }
 
+/// A sum type whose variants all hold nothing, so that a value is a text outside (TYP-26).
+pub(super) fn has_only_names(item: &ast::TypeDecl) -> bool {
+    let holds_nothing = |variant: ast::Variant| {
+        let fields = variant.fields().into_iter().flat_map(|list| list.fields());
+        let values = variant.payload().into_iter();
+        let values = values.flat_map(|payload| payload.elements());
+        fields.count() + values.count() == 0
+    };
+    item.variants().next().is_some() && item.variants().all(holds_nothing)
+}
+
 /// `type A = B`
 pub(super) fn is_alias(syntax: &ast::Item) -> bool {
     let ast::Item::TypeDecl(item) = syntax else {

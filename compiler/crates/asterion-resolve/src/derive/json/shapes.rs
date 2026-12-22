@@ -1,0 +1,113 @@
+//! What a type is read from, for the function `shape` of `Decode` (TYP-56).
+
+use asterion_span::{Arena, ItemId, Symbol};
+
+use crate::code::pattern_tree::Pattern;
+use crate::code::tree::{ClosureParameter, Expr, ExprId, Located};
+use crate::derive::code::Writer;
+use crate::derive::signature::{self, JSON};
+use crate::lowering::Lowering;
+use crate::modules::names::Constructor;
+use crate::signature::{Payload, TypeDefinition};
+use crate::types::{TypeId, TypeRef};
+
+/// What the code of `shape` uses of `std/json`.
+struct Shapes<'types> {
+    /// The type `Shape`.
+    ty: ItemId,
+    /// The function that gives the shape of the type of a parameter.
+    shape_of: ItemId,
+    /// The types that the declaration names.
+    types: &'types Arena<Located<TypeRef>>,
+}
+
+impl Writer<'_> {
+    /// What a type is read from: `Shape.Fields(fn() [("id", json.shape_of(fn(id: i32) ()))])`. The
+    /// parts are in a function, because a type can have a part of its own type. An `opaque` type
+    /// around another has the shape of the type inside (MOD-21).
+    pub(in crate::derive) fn shape(
+        &mut self,
+        definition: &TypeDefinition,
+        lowering: &Lowering<'_>,
+    ) -> Option<ExprId> {
+        let json = Shapes {
+            ty: signature::in_library(&lowering.names, JSON, "Shape")?,
+            shape_of: signature::in_library(&lowering.names, JSON, "shape_of")?,
+            types: &lowering.types,
+        };
+        Some(match definition {
+            TypeDefinition::Alias(inside) | TypeDefinition::Wrapper(inside) => {
+                self.shape_of(*inside, &json)
+            }
+            TypeDefinition::Record(fields) => {
+                let fields = fields.iter().map(|field| (field.name, field.ty));
+                let parts = self.shapes_of(fields, &json);
+                self.shape_with("Fields", parts, &json)
+            }
+            TypeDefinition::Sum(variants) => {
+                let mut choices = Vec::new();
+                for variant in variants {
+                    let parts = match &variant.payload {
+                        Payload::Nothing => self.array(Vec::new()),
+                        Payload::Labeled(fields) => {
+                            let fields = fields.iter().map(|field| (field.name, field.ty));
+                            self.shapes_of(fields, &json)
+                        }
+                        Payload::Positional(_) => {
+                            let unknown = self.shape_named("AnyValue", &json);
+                            let values = self.entry("values", unknown);
+                            self.array(vec![values])
+                        }
+                    };
+                    choices.push(self.entry(&self.symbols.text(variant.name), parts));
+                }
+                let choices = self.array(choices);
+                self.shape_with("Variants", choices, &json)
+            }
+        })
+    }
+
+    /// `[("id", json.shape_of(fn(id: i32) ()))]`
+    fn shapes_of(
+        &mut self,
+        fields: impl Iterator<Item = (Symbol, TypeId)>,
+        json: &Shapes<'_>,
+    ) -> ExprId {
+        let mut parts = Vec::new();
+        for (name, ty) in fields {
+            let shape = self.shape_of(ty, json);
+            parts.push(self.entry(&self.symbols.text(name), shape));
+        }
+        self.array(parts)
+    }
+
+    /// `json.shape_of(fn(value: i32) ())`, whose parameter says which type is meant.
+    fn shape_of(&mut self, ty: TypeId, json: &Shapes<'_>) -> ExprId {
+        let node = json.types[ty].node;
+        let value = self.local(self.symbols.intern("value"));
+        let parameter = ClosureParameter {
+            pattern: self.pattern(Pattern::Variable(value, None)),
+            annotation: Some(ty),
+        };
+        let nothing = self.add(Expr::Tuple(Box::default()), node);
+        let closure = self.function_of(vec![parameter], nothing);
+        let function = self.add(Expr::Function(json.shape_of), node);
+        self.apply(function, &[closure], node)
+    }
+
+    /// `Shape.Fields(fn() parts)`, or another variant with a function in it.
+    fn shape_with(&mut self, variant: &str, parts: ExprId, json: &Shapes<'_>) -> ExprId {
+        let parts = self.function_of(Vec::new(), parts);
+        let constructor = self.shape_named(variant, json);
+        self.apply(constructor, &[parts], self.node)
+    }
+
+    /// `Shape.AnyValue`, or another variant.
+    fn shape_named(&mut self, variant: &str, json: &Shapes<'_>) -> ExprId {
+        let constructor = Constructor::Variant {
+            of: json.ty,
+            name: self.symbols.intern(variant),
+        };
+        self.add(Expr::Constructor(constructor), self.node)
+    }
+}

@@ -178,8 +178,8 @@ pub trait Encode {
   /// Returns the JSON value of `self`.
   fn encode(self) -> Json
 
-  /// Whether the type is `String`, or an opaque type around it, so that a value can be the name of
-  /// a field. A `Map` with such keys becomes an object.
+  /// Whether the type is `String`, an opaque type around it, or a sum type whose variants all hold
+  /// nothing, so that a value can be the name of a field. A `Map` with such keys becomes an object.
   fn is_text() -> Bool { false }
 
   /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
@@ -222,6 +222,15 @@ pub type Shape =
 
 /// The shape of the type that the function takes, for derived code.
 pub(pkg) fn shape_of[T: Decode](_type: fn(T) -> Unit) -> Shape { T.shape() }
+
+/// Whether the shape is that of a sum type whose variants all hold nothing, so that a value is the
+/// name of its variant.
+pub(pkg) fn is_a_name(shape: local Shape) -> Bool {
+  match shape {
+    Variants(variants) => variants().all(fn(variant) variant.1.is_empty())
+    _ => false
+  }
+}
 
 /// Whether every text can be read as a value of the shape.
 pub(pkg) fn is_any_text(shape: local Shape) -> Bool {
@@ -292,9 +301,6 @@ pub(pkg) fn place_of_field(place: local String, name: local String) -> String {
   let step = step(name)
   if place.is_empty() || step.starts_with("[") { "${place}${step}" } else { "${place}.${step}" }
 }
-
-/// The JSON of a variant that holds nothing (TYP-26).
-pub(pkg) fn variant_without_values(name: String) -> Json { Object([("type", Text(name))]) }
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
 /// a list: `[3]`.
@@ -386,6 +392,24 @@ pub(pkg) fn without[T](
   read?
 }
 
+/// Reads the name of the variant from the JSON of a value of a sum type whose variants all hold
+/// nothing (TYP-26). It is also read from the form that it has in a type with other variants.
+pub(pkg) fn decode_choice(json: Json) -> String does Fail[DecodeError] {
+  match (json, json.field("type")) {
+    (Text(name), _) | (Object(_), Some(Text(name))) => name
+    (other, _) => expected("a string", other)
+  }
+}
+
+/// The JSON of a value of a sum type with the name of its variant in `type`, also if it is only the
+/// name, as when no variant held anything before (TYP-26).
+pub(pkg) fn as_object(json: Json) -> Json {
+  match json {
+    Text(_) => Object([("type", json)])
+    other => other
+  }
+}
+
 /// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
 pub(pkg) fn decode_variant(json: Json) -> String does Fail[DecodeError] {
   decode_field(json, "type")
@@ -418,15 +442,13 @@ pub(pkg) fn checked[A, T, X: Display](
   }
 }
 
-/// Fails because a sum type has no variant with this name (TYP-39).
-pub(pkg) fn unknown_variant[T](name: local String) -> T does Fail[DecodeError] {
-  Fail.raise(DecodeError {
-    place: "type",
-    at: ["type"],
-    problem: "there is no variant `${name}`",
-    by_check: false,
-    others: [],
-  })
+/// Fails because a sum type has no variant with the name that `json` has (TYP-39).
+pub(pkg) fn unknown_variant[T](json: local Json, name: local String) -> T does Fail[DecodeError] {
+  let problem = "there is no variant `${name}`"
+  match json {
+    Object(_) => inside("type", fn() failed(problem))
+    _ => failed(problem)
+  }
 }
 
 fn whole(json: local Json) -> f64 does Fail[DecodeError] {
@@ -870,7 +892,8 @@ impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
     let mut map: Map[K, V] = Map.new()
     let (can_be_names, can_be_pairs) = match K.shape() {
       AnyText => (true, false)
-      AnyValue => (true, true)
+      // The names of variants are pairs once a variant holds something, and were names before.
+      AnyValue | Variants(_) => (true, true)
       _ => (false, true)
     }
     match json {
@@ -892,10 +915,8 @@ impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
   }
 
   fn shape() -> Shape {
-    match K.shape() {
-      AnyText => Entries(fn() V.shape())
-      _ => AnyValue
-    }
+    let key = K.shape()
+    if key.is_any_text() || key.is_a_name() { Entries(fn() V.shape()) } else { AnyValue }
   }
 }
 

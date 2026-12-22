@@ -324,10 +324,10 @@ fn value_of(text: String, shape: Shape) -> Result[Json, String] {
     }
     Numeric =>
       (try f64.parse(text)).map(fn(number) Json.Number(number)).map_err(fn(_) "expected a number")
-    Variants(variants) if variants().all(fn(variant) variant.1.is_empty()) => {
+    Variants(variants) if shape.is_a_name() => {
       let names = variants().map(fn(variant) variant.0)
       match names.find(fn(name) args.dashed(name) == args.dashed(text)) {
-        Some(name) => Ok(json.variant_without_values(name))
+        Some(name) => Ok(Text(name))
         None => Err("expected ${args.listed(names.map(args.dashed))}")
       }
     }

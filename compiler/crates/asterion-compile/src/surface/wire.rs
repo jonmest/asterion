@@ -165,6 +165,20 @@ impl Ty {
     }
 }
 
+impl Shape {
+    /// Whether it is a sum type whose variants all hold nothing, so that its JSON is text (TYP-26).
+    pub(crate) fn has_only_names(&self) -> bool {
+        let Self::Sum(variants) = self else {
+            return false;
+        };
+        variants.iter().all(|variant| match &variant.payload {
+            Payload::Nothing => true,
+            Payload::Labeled(fields) => fields.is_empty(),
+            Payload::Positional(types) => types.is_empty(),
+        })
+    }
+}
+
 impl Display for Apis {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         for (index, (name, api)) in self.apis.iter().enumerate() {

@@ -265,6 +265,8 @@ impl<'api> Reading<'api> {
                 true
             }
             (_, _, Form::Library { name: other, .. }) if is_wider_number(&name, &other) => true,
+            // The JSON of a variant is its name if none holds anything (TYP-26).
+            ("String", [], Form::Own { shape, .. }) if shape.has_only_names() => true,
             // `Option[T]` reads the JSON of `T` if that is never `null`.
             ("Option", [inner], written) if !self.is_nullable(&written) => {
                 self.ty(place, inner, writer);

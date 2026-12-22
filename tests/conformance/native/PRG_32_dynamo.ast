@@ -121,6 +121,18 @@ test "a failure names the attribute and both types" {
   assert(code == Err("a code has letters"))
 }
 
+type Stage = Planned | Done deriving (Eq, Debug, ToAttribute, FromAttribute)
+
+test "a value of a type whose variants all hold nothing is a string" {
+  assert(Stage.Planned.to_attribute() == Text("Planned"))
+  let stage: Result[Stage, String] = read(Text("Done"))
+  assert(stage == Ok(Done))
+  let wrong: Result[Stage, String] = read(Text("Dnoe"))
+  assert(wrong == Err("there is no variant `Dnoe`"))
+  let number: Result[Stage, String] = read(Number("1"))
+  assert(number == Err("expected a string, found a number"))
+}
+
 test "a number with an exponent is the same number" {
   for (written, number) in [
     ("1.25E+3", "1250"),

@@ -49,6 +49,10 @@ pub(crate) fn body(
         let value = writer.shape(&definition, &lowering)?;
         return Some(writer.finish(lowering, Vec::new(), value));
     }
+    if derivation.function == DerivedFunction::IsText {
+        let value = writer.literal(Literal::Bool(true));
+        return Some(writer.finish(lowering, Vec::new(), value));
+    }
     let definition = Definition::new(&definition, derivation.ty, &lowering);
     let names = signature::parameters(of, symbols).into_iter();
     let parameters: Vec<_> = names.map(|name| writer.local(name)).collect();

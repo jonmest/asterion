@@ -94,7 +94,12 @@ fn implementation(
 ) -> Vec<Declaration> {
     let implementation = ids.next(name);
     let written = derivation.of.map_or(&[][..], Derivable::functions);
-    let functions = written.iter().filter_map(|function| {
+    let has_only_names = matches!(item, Item::TypeDecl(item) if form::has_only_names(item));
+    let fitting = |function: &&DerivedFunction| match function {
+        DerivedFunction::IsText => has_only_names,
+        DerivedFunction::Main | DerivedFunction::Shape => true,
+    };
+    let functions = written.iter().filter(fitting).filter_map(|function| {
         let text = function.name(derivation.of?);
         let member = Member {
             name: ids.symbols.intern(text),

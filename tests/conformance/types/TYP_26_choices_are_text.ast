@@ -1,0 +1,83 @@
+import std/http/fields
+import std/json with Decode, DecodeError
+
+type Status = Open | InProgress | Closed deriving (Eq, Ord, Debug, Codec)
+
+/// The same type before and after a variant that holds something.
+type Later = Open | InProgress | Closed | Waiting { on: String }
+  deriving (Eq, Ord, Debug, Codec)
+
+/// The same type before and after `Open` got a field that may be missing.
+type Noted = Open { note: Option[String] } | InProgress | Closed deriving (Eq, Debug, Codec)
+
+opaque type Shown = Status deriving (Eq, Ord, Debug, Encode, Decode(shown))
+
+fn shown(status: Status) -> Shown does Fail[String] {
+  if status == Closed { Fail.raise("closed ones are not shown") }
+  Shown(status)
+}
+
+type Task = { title: String, status: Status, before: Option[Status] } deriving (Eq, Debug, Codec)
+
+fn problem[T: Decode + Debug](result: Result[T, DecodeError]) -> String {
+  match result {
+    Ok(value) => "no problem: ${value.debug()}"
+    Err(error) => "${error}"
+  }
+}
+
+test "a type whose variants all hold nothing is text" {
+  assert(json.encode_text(Status.Open) == "\"Open\"")
+  assert(json.decode_text("\"InProgress\"") == Status.InProgress)
+  let task = Task { title: "Tea", status: InProgress, before: Some(Open) }
+  let text = "{\"title\":\"Tea\",\"status\":\"InProgress\",\"before\":\"Open\"}"
+  assert(json.encode_text(task) == text)
+  assert(json.decode_text(text) == task)
+  assert(json.encode_text([Status.Open, Closed]) == "[\"Open\",\"Closed\"]")
+  assert(json.encode_text(Shown(Open)) == "\"Open\"")
+}
+
+test "a map with such keys is an object" {
+  let counts = Map.from_array([(Status.Open, 2), (Closed, 5)])
+  assert(json.encode_text(counts) == "{\"Open\":2,\"Closed\":5}")
+  assert(json.decode_text("{\"Open\":2,\"Closed\":5}") == counts)
+  let wrong: Result[Map[Status, i32], DecodeError] = try json.decode_text("{\"Opne\":2}")
+  assert(problem(wrong) == "Opne: there is no variant `Opne`")
+  let shown = Map.from_array([(Shown(Open), true)])
+  assert(json.encode_text(shown) == "{\"Open\":true}")
+  assert(json.decode_text("{\"Open\":true}") == shown)
+}
+
+test "a mistake is at the place of the text" {
+  let wrong: Result[Task, DecodeError] =
+    try json.decode_text("{\"title\":\"Tea\",\"status\":\"Opne\",\"before\":3}")
+  let error = wrong.err().expect("two mistakes")
+  assert(
+    json.mistakes(error).map(fn(mistake) "${mistake}")
+      == ["status: there is no variant `Opne`", "before: expected a string, found a number"],
+  )
+  assert(error.at == ["status"])
+}
+
+test "what was written before a variant holds something is still read" {
+  assert(json.encode_text(Later.Open) == "{\"type\":\"Open\"}")
+  assert(json.decode_text("\"Open\"") == Later.Open)
+  assert(json.decode_text("{\"type\":\"Open\"}") == Status.Open)
+  assert(json.decode_text("\"Open\"") == Noted.Open { note: None })
+  assert(json.decode_text("{\"type\":\"Open\",\"note\":\"now\"}") == Status.Open)
+  let before = json.encode_text(Map.from_array([(Status.Open, 2)]))
+  assert(json.decode_text(before) == Map.from_array([(Later.Open, 2)]))
+  let after = json.encode_text(Map.from_array([(Later.Open, 2)]))
+  assert(after == "[[{\"type\":\"Open\"},2]]")
+  assert(json.decode_text(after) == Map.from_array([(Status.Open, 2)]))
+  let half: Result[Later, DecodeError] = try json.decode_text("\"Waiting\"")
+  assert(problem(half) == "the field `on` is missing")
+  let wrong: Result[Later, DecodeError] = try json.decode_text("\"Gone\"")
+  assert(problem(wrong) == "there is no variant `Gone`")
+}
+
+test "a query and a form have the same text" {
+  let task: Task = fields.read([("title", "Tea"), ("status", "Closed")])
+  assert(task == Task { title: "Tea", status: Closed, before: None })
+  assert(fields.write(task) == [("title", "Tea"), ("status", "Closed")])
+}

@@ -20,8 +20,13 @@ fn package(types: &str, operations: &str) -> String {
     } else {
         ""
     };
+    let map = if operations.contains("Map[") {
+        "import std/map with Map\n"
+    } else {
+        ""
+    };
     format!(
-        "import std/remote with Api{stream}\n\
+        "{map}import std/remote with Api{stream}\n\
          pub type Problem = | Missing deriving (Eq, Debug, Codec)\n\
          {types}\n\
          pub effect Notes {{\n{operations}\n}} deriving (Remote)\n\
@@ -368,6 +373,40 @@ fn a_wider_type_breaks_whoever_reads_the_narrower_one() {
     assert_eq!(
         outcomes(("", text), ("", large)),
         [works(), gets("Unreadable")]
+    );
+}
+
+// [PRG-26], [TYP-26]
+#[test]
+fn a_type_of_names_is_text_and_stays_readable_when_a_variant_holds_something() {
+    let names = "pub type Kind = Plain | Bold deriving (Eq, Ord, Debug, Codec)";
+    let holds = "pub type Kind = Plain | Bold | Other(String) deriving (Eq, Ord, Debug, Codec)";
+    for (send, answer) in [
+        ("fn add(kind: Kind) -> Unit", "fn kind() -> Kind"),
+        (
+            "fn add(counts: Map[Kind, i32]) -> Unit",
+            "fn counts() -> Map[Kind, i32]",
+        ),
+    ] {
+        // Only the new variant is a problem, and not the other form of the old ones.
+        assert_eq!(
+            outcomes((names, send), (holds, send)),
+            [works(), gets("Refused")]
+        );
+        assert_eq!(
+            outcomes((holds, answer), (names, answer)),
+            [works(), gets("Unreadable")]
+        );
+    }
+    let text = "fn add(kind: String) -> Unit";
+    let kind = "fn add(kind: Kind) -> Unit";
+    assert_eq!(
+        outcomes((names, kind), (names, text)),
+        [works(), gets("Refused")]
+    );
+    assert_eq!(
+        outcomes((holds, kind), (holds, text)),
+        [gets("Refused"), gets("Refused")]
     );
 }
 

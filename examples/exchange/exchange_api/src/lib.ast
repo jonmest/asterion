@@ -413,7 +413,7 @@ test "an order input and a view have the JSON that a caller reads" {
   }
   assert(
     json.encode_text(input)
-      == "{\"client_id\":\"c1\",\"trader\":\"ada\",\"symbol\":\"TEA\",\"side\":{\"type\":\"Buy\"},\"kind\":{\"type\":\"Resting\"},\"price\":\"12.5\",\"quantity\":3}",
+      == "{\"client_id\":\"c1\",\"trader\":\"ada\",\"symbol\":\"TEA\",\"side\":\"Buy\",\"kind\":\"Resting\",\"price\":\"12.5\",\"quantity\":3}",
   )
   let problem = CannotFill { wanted: 5, available: 2 }
   assert(json.encode_text(problem) == "{\"type\":\"CannotFill\",\"wanted\":5,\"available\":2}")

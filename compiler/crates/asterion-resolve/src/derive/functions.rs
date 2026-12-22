@@ -93,6 +93,16 @@ impl Lowering<'_> {
         }
     }
 
+    /// The signature of `is_text` of `Encode`.
+    pub(super) fn is_text_function(&mut self, place: Place) -> FunctionSignature {
+        FunctionSignature {
+            parameters: Vec::new(),
+            result: self.add_type(TypeRef::Primitive(Primitive::Bool), place.node),
+            effects: Row::default(),
+            finds_effects: false,
+        }
+    }
+
     /// The type of a derived trait's library type, or the proof that it was reported.
     pub(super) fn derived_type(
         &mut self,

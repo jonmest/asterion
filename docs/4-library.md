@@ -2705,7 +2705,7 @@ fn decode_value[T: FromAttribute](
 ) -> T does Fail[DecodeError]
 
 /// Fails because a sum type has no such variant, for `deriving (FromAttribute)`.
-fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
+fn unknown_variant[T](item: local Attribute, name: local String) -> T does Fail[DecodeError]
 
 /// Passes a value to the function that checks it, for `FromAttribute(parse)`.
 fn checked[A, T, X: Display](
@@ -6232,8 +6232,8 @@ pub trait Encode {
   /// Returns the JSON value of `self`.
   fn encode(self) -> Json
 
-  /// Whether the type is `String`, or an opaque type around it, so that a value can be the name of
-  /// a field. A `Map` with such keys becomes an object.
+  /// Whether the type is `String`, an opaque type around it, or a sum type whose variants all hold
+  /// nothing, so that a value can be the name of a field. A `Map` with such keys becomes an object.
   fn is_text() -> Bool { false }
 
   /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
