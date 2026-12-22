@@ -43,7 +43,7 @@ A panic of code that the program wrote prints its message, and then the file and
 | `random.text(length, characters)` with empty `characters` | `there are no characters to pick from` + place | `random.checked_text(length, characters) -> Option[String] does Random` |
 | `random.pick(items)` | none: it gives `Option` | no check is needed |
 | Running out of array space, memory, random bytes from the system, or stack | `the array is too large`, `there is no memory left`, `the program ran out of memory`, `cannot get random bytes...`, `the program ran out of stack` | No function can prevent these; bound the input and recursion (`[EXP-48]`). JSON reading has a depth limit of 128 (`[TYP-42]`) |
-| Using a `Files` handle, `Net` connection, `Http` stream or server, `HttpParts` writer, or `remote` stream after it ended, closing or stopping it twice, answering a request twice, or calling `body_stream` or `response_stream` outside a request function | the message says which use is a panic; a closed `remote` stream says `the stream was closed` | None: these are bugs in the program's own use of a handle that it made |
+| Using a `Files` handle, `Net` connection, `Http` stream or server, `HttpParts` writer, or `remote` stream after it ended, closing or stopping it twice, answering a request twice, or calling `response_stream` for a request that is answered already | the message says which use is a panic; a closed `remote` stream says `the stream was closed` | None: these are bugs in the program's own use of a handle that it made |
 | A value from foreign code whose form does not match its type | a mismatch is a panic (`[FFI-02]`) | Read it with a type that implements `Decode`, which fails with `Fail[DecodeError]` instead |
 
 ## Examples

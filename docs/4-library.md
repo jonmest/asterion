@@ -1895,7 +1895,8 @@ fn file_path(path: String) -> Option[String]
 
 /// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
 /// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
-/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304.
+/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304. A
+/// request with the header `range`, as for a video or a download that goes on, gets that part.
 /// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
 /// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
 fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
@@ -1910,10 +1911,10 @@ pub effect IO {}
 ```
 
 ## `std/http`
-Requests to web servers, and web servers that answer them.
+Requests to web servers, and web servers that answer them. The modules below it have the rest: `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with a base address and time limits, and `form`, `events`, `socket`, and `url` what their names say.
 
 - `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use. Traits: `Debug`.
-- `Server`, an opaque type. A web server that waits for requests. `HttpServer.stop` ends its use.
+- `Server`, an opaque type. A web server that takes requests. `HttpServer.stop` ends its use.
 - `Asked`, an opaque type. A request that waits to be answered.
 - `Writer`, an opaque type. A body that is sent in parts. `HttpParts.stop` ends its use.
 
@@ -1935,8 +1936,18 @@ pub type Header = { name: String, value: String }
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// A request to send to a web server.
-pub type Request = { method: Method, url: String, headers: Array[Header], body: Array[u8] }
+/// A request to send to a web server, or one that came to a server. `request(method, url)` makes one.
+pub type Request = {
+  method: Method,
+  /// The whole URL, or for a request that came to a server, the path with the query.
+  url: String,
+  headers: Array[Header],
+  body: Array[u8],
+  /// The parts of the path that the route of a server names, with their texts: `part` reads one.
+  parts: Array[(String, String)],
+  /// Whether the client goes on to the address that an answer points to, at most 20 times.
+  follow: Bool,
+}
   deriving (Eq, Debug)
 // Traits: Eq, Debug, HasHeaders
 
@@ -1970,6 +1981,10 @@ pub type HttpProblem =
   | InUse
   /// The program may not do this here, such as listen at this address.
   | NotAllowed
+  /// The status of the answer is not one from 200 to 299. It has the whole answer.
+  | Unexpected(Response)
+  /// The body of the answer is not JSON of the type that was asked for.
+  | Unreadable(DecodeError)
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -1989,8 +2004,11 @@ pub effect Http {
 pub effect HttpServer {
   /// Starts to take requests at `address`. Port 0 lets the system choose.
   fn listen(address: String) -> Server does Fail[HttpError]
-  /// Waits for the next request of `server`, with its whole body.
+  /// Waits for the next request of `server`, which comes as soon as its head has. Its `body` is
+  /// empty: `read` reads it.
   fn next(server: local Server) -> Asked does Fail[HttpError]
+  /// The next bytes of the body of `asked`, at most `count`, and none at its end.
+  fn read(asked: local Asked, count: usize) -> Array[u8] does Fail[HttpError]
   /// Sends the answer for `asked`. Each request is answered once, and answering twice is a panic.
   fn answer(asked: Asked, response: Response) -> Unit does Fail[HttpError]
   /// Ends the use of a server. Requests that are not answered yet get no answer. Using it
@@ -2001,10 +2019,10 @@ pub effect HttpServer {
 /// Bodies in parts: the body of a request that a server reads, and the bodies that a server or
 /// the client sends. Its operations wait, so other tasks can run meanwhile.
 pub effect HttpParts {
-  /// Starts to take requests at `address`. `HttpServer.next` gives each request as soon as its
-  /// head has come, with an empty body that is read in parts.
-  fn listen(address: String) -> Server does Fail[HttpError]
-  /// Sends the status and headers of the answer for `asked`. Its body follows with `write`.
+  /// The next bytes of the body of a request of a server, at most `count`, and none at its end.
+  fn read(stream: local Stream, count: usize) -> Array[u8] does Fail[HttpError]
+  /// Sends the status and headers of the answer for `asked`. Its body follows with `write`. After
+  /// the status 101, `read` and `write` use the connection itself.
   fn answer(asked: Asked, status: u16, headers: Array[Header]) -> Writer does Fail[HttpError]
   /// Sends the head of `request` without its body. The body follows with `write`, and `reply`
   /// gives the answer.
@@ -2028,24 +2046,10 @@ pub type TlsKeys = { certificate: String, key: String }
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// Web servers that speak TLS, for `https` URLs. Their servers are used with the operations of
-/// `HttpServer`. Its operations wait, so other tasks can run meanwhile.
-pub effect HttpsServer {
-  /// Reads the keys, and starts to take requests at `address` over TLS, with HTTP/2 or
-  /// HTTP/1.1 as each client chooses. Port 0 lets the system choose.
-  fn listen(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
-  /// Like `listen`, but `HttpServer.next` gives each request as soon as its head has come, with an
-  /// empty body that is read in parts.
-  fn listen_in_parts(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
-}
-
 /// How a server listens. `settings()` gives the usual ones, to change with `with`.
 pub type Settings = {
   /// How many connections the server has open at once. More wait until one closes.
   connections: usize,
-  /// Whether `HttpServer.next` gives each request as soon as its head has come, with an empty
-  /// body that is read in parts.
-  in_parts: Bool,
   /// What a server needs to speak TLS, for `https` URLs.
   tls: Option[Tls],
 }
@@ -2091,6 +2095,90 @@ pub trait HasHeaders {
   /// The same value with `headers` in place of its headers.
   fn with_header_list(self, headers: Array[Header]) -> Self
 }
+
+/// A cookie that an answer sets. `new_cookie` makes one with safe settings, to change with `with`.
+pub type Cookie = {
+  name: String,
+  value: String,
+  /// The start of the paths that the browser sends it with.
+  path: String,
+  /// The host whose subdomains get it too. `None` is only the host of the answer.
+  domain: Option[String],
+  /// How long the browser keeps it. `None` is until the browser is closed.
+  lives: Option[Duration],
+  same_site: SameSite,
+  /// Whether it is sent only over `https`, and to this machine.
+  is_secure: Bool,
+  /// Whether scripts of the page cannot read it.
+  is_http_only: Bool,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Whether a browser sends a cookie with requests that come from pages of other sites.
+pub type SameSite =
+  /// Only from pages of the same site.
+  | Strict
+  /// Also when a person follows a link from another site, but not when a page of it sends a form.
+  | Lax
+  /// From every site. Such a cookie is always sent only over `https`.
+  | Anywhere
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a request gets another answer than the one that was hoped for. A route answers with it, as
+/// JSON of the kind `application/problem+json` (RFC 9457).
+pub type Refusal = {
+  status: u16,
+  /// What is wrong, for the person who sent the request.
+  message: String,
+  /// What is wrong with each value of the request.
+  mistakes: Array[DecodeError],
+  headers: Array[Header],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, HasHeaders
+
+/// One kind of request that a server answers, and the function that answers it. `std/http/route` makes
+/// them. An array of routes is all that a server is.
+pub type Route[E] = {
+  /// The method, or `None` for every one.
+  method: Option[Method],
+  path: Path,
+  body: Body,
+  /// A failure is answered with status 500, and its text is for the people who run the server.
+  answer: fn(Request) -> Response does (Fail[String], E),
+}
+
+/// Which paths a route answers.
+pub type Path =
+  /// Those with these steps between their `/`.
+  | Steps(Array[Step])
+  /// Those that no other route answers. The array of routes has at most one such route that counts,
+  /// the first.
+  | Unmatched
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What stands between two `/` of the path of a route.
+pub type Step =
+  /// This text.
+  | Word(String)
+  /// Any text that is not empty, which `part` gives by this name.
+  | Named(String)
+  /// All that is left, also nothing, by this name.
+  | Rest(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a route does with the body of a request.
+pub type Body =
+  /// It is read before the function runs, unless it has more than `most` bytes, which gives 413.
+  | Whole { most: usize }
+  /// The function reads it with `reading` or `each_part`.
+  | InParts
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -2118,7 +2206,7 @@ fn server(number: i32, address: String) -> Server
 /// Makes a waiting request from its number, a request, and the address it came from.
 fn asked(number: i32, request: Request, from: String) -> Asked
 
-/// The waiting request with the name in the certificate of its client.
+/// The waiting request with the name in the certificate of its client, for an own handler.
 fn with_client(asked: Asked, name: String) -> Asked
 
 /// The name in the certificate that the client of a waiting request presented, as `client_name`
@@ -2134,8 +2222,11 @@ fn from(asked: local Asked) -> String
 /// The address that a server listens on, with the port that the system chose.
 fn address(server: local Server) -> String
 
-/// The usual settings: 10000 connections, whole bodies, and no TLS.
+/// The usual settings: 10000 connections and no TLS.
 fn settings() -> Settings
+
+/// The settings of a server that speaks TLS with `keys` and asks no client for a certificate.
+fn with_keys(settings: Settings, keys: TlsKeys) -> Settings
 
 /// A request with no headers and an empty body.
 fn request(method: Method, url: String) -> Request
@@ -2153,6 +2244,16 @@ fn with_body(request: local Request, body: Array[u8]) -> Request
 
 /// The request with `text` as its body, written in UTF-8.
 fn with_text(request: local Request, text: local String) -> Request
+
+/// The request with `value` as its body in JSON.
+fn with_json[T: Encode](request: local Request, value: T) -> Request
+
+/// The request with the fields of the record `value` as its body, as a form of a page sends them.
+fn with_form[T: Encode](request: local Request, value: T) -> Request
+
+/// The request with a form with files as its body, which is all in memory: `form.text` and
+/// `form.file` make its parts. `form.boundary` is for one that is sent in parts.
+fn with_form_parts(request: local Request, parts: Array[(Part, Array[u8])]) -> Request
 
 /// Opens a stream for `request`, runs `body` with it, and closes it however `body` ends. The
 /// stream cannot be kept.
@@ -2189,24 +2290,63 @@ fn write(out: local Writer, bytes: Array[u8]) -> Unit does HttpParts, Fail[HttpE
 /// Sends `text` in UTF-8 as the next part of a body.
 fn write_text(out: local Writer, text: String) -> Unit does HttpParts, Fail[HttpError]
 
-/// The body of the request whose function runs in this task, as a stream to read with
-/// `Http.read`. Panics outside of a request function, or for another request.
-fn body_stream(request: Request) -> Stream
+/// Reads the body of `request` in parts, so that it is never all in memory: `body` gets a function
+/// that waits for the next bytes, and gives none at the end. It is for a route with `in_parts`,
+/// whose body can be as long as the program allows. A body that was read already comes in one part.
+fn reading[T, E](
+  request: Request,
+  body: fn(fn() -> Array[u8] does (HttpParts, Fail[HttpError])) -> T does (
+    HttpParts,
+    Fail[HttpError],
+    E,
+  ),
+) -> T does HttpParts, Fail[HttpError], E
+
+/// Gives each part of a form with files to `each`, with a function that waits for the next bytes of
+/// the part and gives none at its end. What `each` does not read is left out. `limits` says how much
+/// it takes: a form with more is refused with status 413, and one that cannot be read with 400.
+fn each_part[E](
+  request: Request,
+  limits: Limits,
+  each: fn(
+    Part,
+    fn() -> Array[u8] does (HttpParts, Fail[HttpError], Fail[FormError], E),
+  ) -> Unit does (HttpParts, Fail[HttpError], Fail[FormError], E),
+) -> Unit does HttpParts, Fail[HttpError], Fail[Refusal], E
 
 /// The name in the certificate that the client of the request presented: the common name of its
-/// subject. `None` if the client presented none, or the server did not ask. `request` is the one
-/// whose function runs in this task. Panics outside of a request function, or for another request.
+/// subject. `None` if the client presented none, the server did not ask, or there is no server, as
+/// in a test. It is for the function of a route, and `request` is the one that it was given.
 fn client_name(request: Request) -> Option[String]
+
+/// The address and port that the request came from, which is that of a proxy if there is one before
+/// the server. `None` where there is no server, as in a test.
+fn client_address(request: Request) -> Option[String]
 
 /// Answers the request whose function runs in this task: sends `status` and `headers` at once,
 /// lets `body` write the body in parts, and ends it. Gives a response with an empty body, which
-/// `serve` does not send again. Panics outside of a request function, or if the request is
-/// answered already.
+/// `serve` does not send again. Panics if the request is answered already. A request with `Head`
+/// gets no body. Where there is no server, as in a test, it gives the whole answer.
 fn response_stream[E](
   status: u16,
   headers: Array[Header],
   body: fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E),
 ) -> Response does HttpParts, Fail[HttpError], E
+
+/// Answers the request whose function runs in this task with status 101 and `headers`, so that its
+/// connection goes on in another protocol, and gives `body` what comes from the connection, for
+/// `HttpParts.read`, and what goes to it. `std/http/socket` uses it. The connection is closed when
+/// `body` returns. Only the native target has it. Where there is no server, as in a test, it is
+/// refused with status 501.
+fn go_on[E](
+  headers: Array[Header],
+  body: fn(Stream, Writer) -> Unit does (HttpParts, Fail[HttpError], E),
+) -> Response does HttpParts, Fail[HttpError], Fail[Refusal], E
+
+/// Runs `body`, and adds `headers` to its answer, also to one in parts, whose headers are sent before
+/// `body` returns. A header that the answer has already stays as it is, except that `vary` and
+/// `set-cookie` are added to those that are there.
+fn adding_headers[E](headers: Array[Header], body: fn() -> Response does E) -> Response does E
 
 /// Sends a `Get` request to `url` and reads its whole answer.
 fn get(url: String) -> Response does Http, Fail[HttpError]
@@ -2223,17 +2363,45 @@ fn header[T: HasHeaders](message: T, name: local String) -> Option[String]
 /// The values of all headers of `message` with `name`, without regard to case, in order.
 fn header_values[T: HasHeaders](message: T, name: local String) -> Array[String]
 
-/// The value of the cookie `name` that a browser sent with `message`, in its header `cookie`.
+/// The value of the cookie `name` that a browser sent with `message`, in its header `cookie`, with
+/// its `%` codes read, as `with_cookie` writes it.
 fn cookie[T: HasHeaders](message: T, name: local String) -> Option[String]
+
+/// A cookie for every path of this host until the browser is closed, that only `https` carries, that
+/// scripts cannot read, and that pages of other sites cannot send with a form.
+fn new_cookie(name: String, value: String) -> Cookie
+
+/// `response` with one more cookie. Every character of its value can be there, because it is written
+/// with `%` codes, which `cookie` reads. A name that no cookie can have is a panic.
+fn with_cookie(response: Response, cookie: Cookie) -> Response
+
+/// `response` that lets the browser forget the cookie `name` of every path of this host.
+fn without_cookie(response: Response, name: String) -> Response
 
 /// The body of `response` as UTF-8 text. Fails with `NotText` if it is not UTF-8.
 fn text(response: local Response) -> String does Fail[HttpError]
 
+/// The value of the body of `response` in JSON. A status that is not from 200 to 299 fails with
+/// `Unexpected`, which has the whole answer, and another body with `Unreadable`.
+fn decode[T: Decode](response: Response) -> T does Fail[HttpError]
+
+/// `decode` for the answer of `url`, which its failures name.
+fn decode_of[T: Decode](url: String, response: Response) -> T does Fail[HttpError]
+
+/// A response with these bytes, and `kind` as their `content-type`, such as `image/png`.
+fn bytes(status: u16, kind: String, content: Array[u8]) -> Response
+
 /// Makes a response with `text` as UTF-8 and a `text/plain` content type.
 fn response(status: u16, text: local String) -> Response
 
-/// Makes a response with `text` as UTF-8 and an `application/json` content type.
-fn json(status: u16, text: local String) -> Response
+/// Makes a response with `text` as UTF-8 and a `text/html` content type.
+fn html(status: u16, text: local String) -> Response
+
+/// Makes a response with `value` in JSON and an `application/json` content type.
+fn json[T: Encode](status: u16, value: T) -> Response
+
+/// Makes a response without a body, such as 204 for something that is done.
+fn empty(status: u16) -> Response
 
 /// Makes a response with an empty body and a `location` header with `location`.
 fn redirect(status: u16, location: String) -> Response
@@ -2242,8 +2410,55 @@ fn redirect(status: u16, location: String) -> Response
 fn path(request: local Request) -> String
 
 /// The first value in the query of `request` with `name`, with `%` codes and `+` read as the
-/// characters they stand for.
+/// characters they stand for. `read_query` reads the whole query into a record.
 fn query(request: local Request, name: local String) -> Option[String]
+
+/// A refusal, as for `orders.find(id).or_fail(http.refusal(404, "there is no such order"))`.
+fn refusal(status: u16, message: String) -> Refusal
+
+/// Ends the function of a route with this answer.
+fn refuse[T](status: u16, message: String) -> T does Fail[Refusal]
+
+/// The answer that a refusal is: `{"title", "status", "detail", "mistakes"}`, where each mistake has
+/// its place as `at` and what is wrong as `problem`.
+fn refused(refusal: Refusal) -> Response
+
+/// Runs `body`, and turns a refusal into the answer that it is, as every route does.
+fn or_refused[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E
+
+/// The words that HTTP has for a status, such as `Not Found` for 404.
+fn title(status: u16) -> String
+
+/// The part `name` of the path of the route, as the type that is asked for: `:id` of `/orders/:id`
+/// is `let id: i64 = request.part("id")`. Every type with `Decode` that is a text or a number in
+/// JSON fits, also an own one with a check. A part that does not fit gives 404, because there is
+/// nothing at such an address.
+fn part[T: Decode](request: Request, name: local String) -> T does Fail[Refusal]
+
+/// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }`
+/// with `Decode` reads `?text=tea&tags=a&tags=b`. A query that does not fit gives 400, with every
+/// mistake.
+fn read_query[T: Decode](request: Request) -> T does Fail[Refusal]
+
+/// The headers as a record, in the same way: the field `user_agent` is the header `user-agent`.
+fn read_headers[T: Decode](request: Request) -> T does Fail[Refusal]
+
+/// The type of the body without what follows it, such as `application/json`.
+fn media_type[M: HasHeaders](message: M) -> String
+
+/// The JSON of the body as the type that is asked for: `let order: NewOrder = request.read_json()`.
+/// A body of another kind gives 415, one that is no JSON 400, and one that does not fit the type 422
+/// with every mistake.
+fn read_json[T: Decode](request: Request) -> T does Fail[Refusal]
+
+/// The fields of a form of a page as a record, in the same way as `read_query`, also of a form with
+/// files, which are left out: `each_part` gives those. A body of another kind gives 415, and one that
+/// does not fit 422, with every mistake.
+fn read_form[T: Decode](request: Request) -> T does Fail[Refusal]
+
+/// The names and values of a query without its `?`, or of a form, with `%` codes and `+` read as the
+/// characters they stand for. A name without `=` has an empty value.
+fn decode_query(text: String) -> Array[(String, String)]
 
 /// One segment of a path with its `%` codes read. `+` stays as it is. A `%` code that cannot be
 /// read stays as it is, and so does the whole text if its bytes are not UTF-8.
@@ -2257,41 +2472,636 @@ fn encode_segment(text: local String) -> String
 /// as `encode_segment` writes them, `=` between a name and its value, and `&` between pairs.
 fn encode_query(pairs: local Array[(String, String)]) -> String
 
-/// Listens at `address` and answers each request with `handler` in a task of its own. A failure of
-/// `handler` gives that request a 500, its `Display` text goes to the standard error output, and
-/// the server goes on. So the failure is not one of the effects of `serve`.
-fn serve[X: Display, E](
+/// The most bytes of a body that a route takes, unless `at_most` says another number: 2 MiB.
+fn most_of_body() -> usize
+
+/// The route with `most` bytes as the largest body.
+fn at_most[E](route: Route[E], most: usize) -> Route[E]
+
+/// The route whose function reads the body itself, with `reading` or `each_part`, so that a body can
+/// be larger than the memory. Only the function limits it.
+fn in_parts[E](route: Route[E]) -> Route[E]
+
+/// The route for what no other one answers, which `route.around_all` puts something around.
+fn unmatched_route[E]() -> Route[E]
+
+/// The answer of `routes` to `request`, without a server: what a test calls, and what a route with
+/// `route.all` does with a part of the requests. A failure of the function goes on.
+fn answer[E](routes: Array[Route[E]], request: Request) -> Response does Fail[String], E
+
+/// Listens at `address` and answers each request with the route for it, in a task of its own. A
+/// failure gives that request a 500, its text goes to the standard error output, and the server
+/// goes on. Panics if two routes answer the same requests.
+///
+/// A path that no route has gets 404, and a method that the path does not have 405 with the header
+/// `allow`. `Head` is answered by the route for `Get`, and `Options` with `allow`.
+fn serve[E](
   address: String,
-  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
+  routes: Array[Route[E]],
 ) -> Unit does HttpServer, Async, Fail[HttpError], E
 
-/// Like `serve`, but each request reaches `handler` as soon as its head has come, and
-/// `body_stream` reads its body in parts. Only the program limits the size of a body.
-fn serve_in_parts[X: Display, E](
-  address: String,
-  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
-) -> Unit does HttpServer, HttpParts, Async, Fail[HttpError], E
-
-/// Like `serve`, but over TLS with the keys `keys`, for `https` URLs.
-fn serve_tls[X: Display, E](
-  address: String,
-  keys: TlsKeys,
-  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
-) -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError], E
-
-/// Like `serve_in_parts`, but over TLS with the keys `keys`, for `https` URLs.
-fn serve_tls_in_parts[X: Display, E](
-  address: String,
-  keys: TlsKeys,
-  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
-) -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError], E
-
-/// Like `serve`, but with settings.
-fn serve_with[X: Display, E](
+/// Like `serve`, but with settings, as for `https` or for clients with certificates:
+/// `http.serve_with(address, http.settings().with_keys(keys), routes)`.
+fn serve_with[E](
   address: String,
   settings: Settings,
-  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
+  routes: Array[Route[E]],
 ) -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError], E
+
+/// Panics if two routes answer the same requests, so that a server does not start with them.
+fn check[E](routes: Array[Route[E]]) -> Unit
+
+/// Runs `body` where no server is, as in a test: what it would send in parts, `response_stream` gives
+/// whole, and sending or listening fails with `NotAllowed`.
+fn without_server[T, E](body: fn() -> T does (HttpParts, E)) -> T does E
+
+/// Runs `body` with every request that it sends answered by `answer`, whatever its address, without a
+/// network: the client of a test against the routes of a service, as in
+/// `http.answered(fn(request) http.answer(routes(), request)) { ... }`. A failure of `answer` is an
+/// answer with status 500. An answer that points elsewhere is given as it is.
+fn answered[T, X, E](
+  answer: fn(Request) -> Response does (Fail[X], HttpParts, E),
+  body: fn() -> T does (Http, HttpParts, E),
+) -> T does E
+
+/// Whether a page of another site sent `request`, as a browser says with the headers `origin` and
+/// `sec-fetch-site`. `origins` are sites that count as this one, such as `https://shop.example.com`.
+/// A program that is no browser says nothing, and is not from another site.
+fn is_from_another_site(request: Request, origins: Array[String]) -> Bool
+```
+
+## `std/http/around`
+What goes around the function of a route. Each is written with `with` before the answer, like
+`log.request`, `metrics.request`, and `trace.request`:
+
+```ml
+fn service() -> Array[Route[App]] {
+orders() |> route.around_all(fn(request, next) {
+with log.request(request)
+with around.safe_headers
+with around.within(Duration.seconds(20))
+next()
+})
+}
+```
+
+```ml
+/// Which pages of other sites may read the answers of a server (CORS). `for_pages_of` makes one, to
+/// change with `with`.
+pub type Cors = {
+  /// The addresses of the sites, such as `https://shop.example.com`. `*` is every one, which works
+  /// only without `with_cookies`.
+  origins: Array[String],
+  /// The methods that they may send.
+  methods: Array[String],
+  /// The headers that they may send, besides those that every page may.
+  headers: Array[String],
+  /// The headers of the answers that they may read, besides those that every page may.
+  shown: Array[String],
+  /// Whether a browser sends the cookies of the person with it.
+  with_cookies: Bool,
+  /// How long a browser remembers all this.
+  lives: Duration,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Pages of `origins` may send every method with JSON, without cookies, for 10 minutes.
+fn for_pages_of(origins: Array[String]) -> Cors
+
+/// Tells browsers that the pages of `cors` may read the answers, and answers their question before a
+/// request. A request from elsewhere goes on without this, so its browser keeps the answer from the
+/// page. It belongs into `route.around_all`, because the question comes with `Options`.
+fn cors[E](request: Request, cors: Cors, body: fn() -> Response does E) -> Response does E
+
+/// Answers with status 503 if `body` takes longer than `limit`, and cancels it. An answer in parts that
+/// has begun is broken off.
+fn within[E](
+  limit: Duration,
+  body: fn() -> Response does (Async, E),
+) -> Response does Async, E
+
+/// Adds headers that make a browser more careful with a page, unless the answer has them: it takes the
+/// type of a file as it is sent, shows the page in no frame of another site, and tells other sites no
+/// address of this one.
+fn safe_headers[E](body: fn() -> Response does E) -> Response does E
+
+/// Refuses a request that changes something and that a page of another site sent, with status 403, so
+/// that no other page can use the cookies of a person. `origins` are sites that may. It is for a
+/// server that knows people by a cookie.
+fn same_site[E](
+  request: Request,
+  origins: Array[String],
+  body: fn() -> Response does (Fail[Refusal], E),
+) -> Response does Fail[Refusal], E
+
+/// The token in the header `authorization: Bearer <token>`, or a refusal with status 401 that asks for
+/// one. Who it belongs to is for the program to say, as with `std/crypto/token`.
+fn bearer(request: Request) -> String does Fail[Refusal]
+
+/// The refusal of somebody who did not say who they are, or not in a way that holds: status 401.
+fn signed_out() -> Refusal
+```
+
+## `std/http/client`
+A client for one server: its address, the headers that every request has, and limits, with JSON in
+and out.
+
+```ml
+let shop = client.at("https://shop.example.com/api").with_bearer(token)
+let book: Book = shop.get("/books/7")
+let made: Book = shop.post("/books", NewBook { title: "Dune" })
+```
+
+```ml
+/// A server and how to ask it. `at` makes one, to change with `with` and the functions below.
+pub type Client = {
+  /// What comes before the path of each request, such as `https://shop.example.com/api`.
+  address: String,
+  /// The headers that each request has, unless it has one with the same name itself.
+  headers: Array[Header],
+  /// How long a request may take until its answer is whole.
+  within: Duration,
+  /// How many bytes the body of an answer may have.
+  most: usize,
+  /// Whether it goes on to the address that an answer points to, at most 20 times.
+  follow: Bool,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// A client for the server at `address`, whose answers may take 30 seconds and have 16 MiB, and that
+/// follows answers that point elsewhere.
+fn at(address: String) -> Client
+
+/// The client with a header for each request, in place of one with this name.
+fn with_header(client: Client, name: String, value: String) -> Client
+
+/// The client with a token for each request, in the header `authorization`.
+fn with_bearer(client: Client, token: String) -> Client
+
+/// The request as the client sends it: with the address in front of its path, and the headers. A URL
+/// of another server fails with `BadUrl`, so that nobody else gets the headers.
+fn prepared(client: Client, request: Request) -> Request does Fail[HttpError]
+
+/// Sends a request, whose URL is a path below the address of the client, and gives its answer,
+/// whatever its status. Fails with `TimedOut` if the answer is not whole in time.
+fn send(client: Client, request: Request) -> Response does Http, Async, Fail[HttpError]
+
+/// Sends a request, and gives the value of its answer in JSON. A status that is not from 200 to 299
+/// fails with `Unexpected`, which has the whole answer. An answer without a body is read as `null`,
+/// which is the value of `Unit`.
+fn ask[T: Decode](client: Client, request: Request) -> T does Http, Async, Fail[HttpError]
+
+/// The value at `path`: `let book: Book = shop.get("/books/7")`. A text from outside belongs into a
+/// path with `url.path`, as in `shop.get(url.path(["books", title]))`.
+fn get[T: Decode](client: Client, path: String) -> T does Http, Async, Fail[HttpError]
+
+/// Sends `value` to `path`, and gives the value of the answer.
+fn post[A: Encode, T: Decode](
+  client: Client,
+  path: String,
+  value: A,
+) -> T does Http, Async, Fail[HttpError]
+
+/// Puts `value` in place of what is at `path`, and gives the value of the answer.
+fn put[A: Encode, T: Decode](
+  client: Client,
+  path: String,
+  value: A,
+) -> T does Http, Async, Fail[HttpError]
+
+/// Changes what is at `path` with `value`, and gives the value of the answer.
+fn patch[A: Encode, T: Decode](
+  client: Client,
+  path: String,
+  value: A,
+) -> T does Http, Async, Fail[HttpError]
+
+/// Deletes what is at `path`. What the answer says besides that it worked is left out.
+fn delete(client: Client, path: String) -> Unit does Http, Async, Fail[HttpError]
+
+/// Sends a request, and lets `body` read its answer in parts with `Http.read`, for one that is large
+/// or that does not end. The time of the client is for the start of the answer, and its other limit
+/// does not count. The stream is closed however `body` ends.
+fn opened[T, E](
+  client: Client,
+  request: Request,
+  body: fn(local Stream) -> T does (Http, E),
+) -> T does Http, Async, Fail[HttpError], E
+```
+
+## `std/http/events`
+Events over time (`text/event-stream`): one long answer whose parts a page gets as they happen, with `EventSource` or with `next`.
+
+```ml
+/// One event. `text` and `json` make one, to change with `with`.
+pub type Event = {
+  /// What happened, for a page that listens to several kinds.
+  name: Option[String],
+  /// Its number, which a browser sends as `last-event-id` when it connects again.
+  id: Option[String],
+  data: String,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why the next event cannot be read.
+pub type EventError =
+  /// The connection broke.
+  | Broke(HttpError)
+  /// The data of the event is longer than 1 MiB.
+  | Overlong
+  /// The body ended in the middle of a line, so the server did not end the stream there.
+  | Cut
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// An event with a text, which can have several lines.
+fn text(data: String) -> Event
+
+/// An event with a value in JSON.
+fn json[T: Encode](value: T) -> Event
+
+/// The event as it is sent.
+fn written(event: Event) -> String
+
+/// The headers of an answer with events.
+fn headers() -> Array[Header]
+
+/// Answers the request of this task with events: `body` gets a function that sends one, and the answer
+/// ends when `body` returns. If the other side goes away, the task is cancelled, so what waits in
+/// `body` stops and its `defer` expressions run.
+fn response[E](
+  body: fn(fn(Event) -> Unit does (HttpParts, Fail[HttpError])) -> Unit does (
+    HttpParts,
+    Fail[HttpError],
+    E,
+  ),
+) -> Response does HttpParts, Fail[HttpError], E
+
+/// Answers the request of this task with the events that `next` waits for, such as those of a channel,
+/// until it gives `None`: `events.response_from(fn() orders.receive().map(events.json))`. While
+/// nothing happens, a comment is sent every 15 seconds.
+fn response_from[E](
+  next: fn() -> Option[Event] does (Async, E),
+) -> Response does HttpParts, Async, Fail[HttpError], E
+
+/// Writes the events that `next` waits for to `out`, as `response_from` does.
+fn send_from[E](
+  out: local Writer,
+  next: fn() -> Option[Event] does (Async, E),
+) -> Unit does HttpParts, Async, Fail[HttpError], E
+
+/// Waits for the next event of `stream`, the answer of a server that sends events, or gives `None` at
+/// its end. Comments and fields that nobody knows are left out, and a line may end with `\r\n`. At the
+/// end, a last event without its empty line is still read. What comes after the event is kept for the
+/// next call.
+fn next(stream: local Stream) -> Option[Event] does Http, Fail[EventError]
+```
+
+## `std/http/fields`
+Records from names and texts, as in a query, a form, headers, or the parts of a path, and back. A type needs only `deriving (Decode)`, the same as for JSON.  A text says nothing of its type, so each value is read as what the type asks for: as text, as a number, as true or false, as the name of a variant without values, and as a list.
+
+```ml
+/// Reads a record from names and texts. A name that comes several times is a list, and a list that
+/// does not come is empty. A `Bool` is `true` for `true`, `on`, `yes`, and `1`, and `false` for
+/// `false`, `off`, `no`, and `0`, and also when it does not come, as a box in a form that is not
+/// ticked. An empty text is `None` for a number that may be missing. The failure has every mistake.
+fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[DecodeError]
+
+/// Reads one value from a text in the same way, as a part of a path.
+fn read_one[T: Decode](text: String) -> T does Fail[DecodeError]
+
+/// The names and texts that `read` reads the same value from. `None` is left out.
+fn write[T: Encode](value: T) -> Array[(String, String)]
+```
+
+## `std/http/form`
+Forms with files (`multipart/form-data`, RFC 7578): read in parts, so that a file is never all in memory, and written. `http.each_part` reads the form of a request, and `http.with_form_parts` sends one.
+
+- `Boundary`, an opaque type. What stands between the parts of a form that is sent in parts.
+
+```ml
+/// What is known about one part of a form before its content.
+pub type Part = {
+  /// The name of the field.
+  name: String,
+  /// The name of the file, for a part that is one. It comes from whoever sent the form. Folders,
+  /// characters that change a terminal, and dots at its start are taken out, and it has at most 100
+  /// characters. It can still be the name of something that is there already, so a program chooses
+  /// the names under which it keeps files itself.
+  file: Option[String],
+  /// What the sender says it is, such as `image/png`. Nobody checked it.
+  kind: Option[String],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How much of a form is taken. `limits()` gives the usual ones, to change with `with`.
+pub type Limits = {
+  /// How many parts it can have.
+  parts: usize,
+  /// How many bytes a part without a file can have.
+  text: usize,
+  /// How many bytes a file can have.
+  file: usize,
+  /// How many bytes all of the form can have.
+  whole: usize,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a form cannot be read.
+pub type FormError =
+  /// The body is not a form with files, but of this kind.
+  | NotAForm(String)
+  /// It is not written as the rules say.
+  | Broken(String)
+  /// It has more than a limit allows.
+  | TooLarge(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// 100 parts, 64 KiB for a text, 16 MiB for a file, and 64 MiB for all of them.
+fn limits() -> Limits
+
+/// Reads the form with the header `content-type` `kind` whose bytes `next` gives, and gives each part
+/// to `each` with a function for the next bytes of its content, which gives none at its end. What
+/// `each` does not read is left out.
+fn read[E](
+  kind: String,
+  limits: Limits,
+  each: fn(Part, fn() -> Array[u8] does (Fail[FormError], E)) -> Unit does (Fail[FormError], E),
+  next: fn() -> Array[u8] does E,
+) -> Unit does Fail[FormError], E
+
+/// The names and texts of the parts without a file in `body`, a whole form.
+fn texts(kind: String, body: Array[u8]) -> Array[(String, String)] does Fail[FormError]
+
+/// A part with a text, for `http.with_form_parts`.
+fn text(name: String, content: local String) -> (Part, Array[u8])
+
+/// A part with a file, for `http.with_form_parts`.
+fn file(name: String, file: String, kind: String, content: Array[u8]) -> (Part, Array[u8])
+
+/// A boundary that no content has, because nobody can guess it.
+fn boundary() -> Boundary does Random
+
+/// The header `content-type` of a form with this boundary.
+fn content_type(boundary: Boundary) -> String
+
+/// What comes before the content of `part`, in a body that is written in parts:
+/// `out.write_text(boundary.start(part))`.
+fn start(boundary: Boundary, part: Part) -> String
+
+/// What comes after the last part.
+fn finish(boundary: Boundary) -> String
+
+/// The header `content-type` and the bytes of a form with these parts. Its boundary is the first of
+/// `asterion-1`, `asterion-2`, and so on that no part has.
+fn whole(parts: Array[(Part, Array[u8])]) -> (String, Array[u8])
+```
+
+## `std/http/route`
+The routes of a server: which function answers which requests.  A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and `request.part("id")` is the 7. `*` at the end stands for all that is left: `/files/*path`. If several routes fit, the one that says most counts, whatever their order: `/orders/new` before `/orders/:id`, and that before `/*path`.  The type of a route says which effects its function has, and those of one array are the same. An app gives them one name, `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it that is used elsewhere can leave the others open: `fn health[E]() -> Array[Route[(Clock, E)]]`.
+
+```ml
+/// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and
+/// another failure an answer with status 500, whose text goes to the people who run the server.
+fn get[X: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+) -> Route[E]
+
+/// Answers `Post` at `path`, as `get` does for `Get`.
+fn post[X: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+) -> Route[E]
+
+/// Answers `Put` at `path`, as `get` does for `Get`.
+fn put[X: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+) -> Route[E]
+
+/// Answers `Patch` at `path`, as `get` does for `Get`.
+fn patch[X: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+) -> Route[E]
+
+/// Answers `Delete` at `path`, as `get` does for `Get`.
+fn delete[X: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+) -> Route[E]
+
+/// Answers `method` at `path`, as `get` does for `Get`.
+fn on[X: Display, E](
+  method: Method,
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+) -> Route[E]
+
+/// Answers every request that no other route answers, whatever its method and path.
+fn all[X: Display, E](
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+) -> Route[E]
+
+/// Answers `Get` below `path` with the files in `folder`, as `files.page` does: with their types,
+/// ranges, and an `etag`, and never one from outside of it.
+fn files[E](path: String, folder: String) -> Route[(Files, HttpParts, E)]
+
+/// The routes with `path` in front of the path of each, such as `/api`.
+fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]]
+
+/// Puts `wrap` around the function of each route. It gets the request, and `next`, which answers it,
+/// so it can do something before and after, answer itself, or take an effect of the routes away:
+///
+/// `orders() |> route.around(fn(request, next) { with signed_in(request)  next() })`
+///
+/// The body of a request was read before, unless the route reads it in parts.
+fn around[X: Display, E, F](
+  routes: Array[Route[E]],
+  wrap: kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (
+    Fail[Refusal],
+    Fail[X],
+    F,
+  ),
+) -> Array[Route[F]]
+
+/// `around` for what goes around a whole server, such as a log: also around the answers that it gives
+/// on its own, which are 404, 405, and those to `Options`.
+fn around_all[X: Display, E, F](
+  routes: Array[Route[E]],
+  wrap: kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (
+    Fail[Refusal],
+    Fail[X],
+    F,
+  ),
+) -> Array[Route[F]]
+
+/// What a server answers: the method and the path of each route, as in `GET /orders/:id`, in order. A
+/// test can compare it, so that no address goes away unnoticed. `any` stands for every method.
+fn list[E](routes: Array[Route[E]]) -> Array[String]
+```
+
+## `std/http/socket`
+Web sockets (RFC 6455): a connection on which both sides send messages whenever they want, on a server and in a client. Only the native target has them. In a page, `std/remote` gives values over time, which most pages need.
+
+- `Socket`, an opaque type. A web socket that is open. Tasks can share it: one waits for messages, and others send some.
+
+```ml
+/// What one side sends to the other.
+pub type Message =
+  | Text(String)
+  | Bytes(Array[u8])
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a socket is used. `settings()` gives the usual ones, to change with `with`.
+pub type Settings = {
+  /// Sites whose pages may connect to a server besides its own, such as `https://shop.example.com`.
+  /// Without this rule, any page could use the cookies of a person.
+  origins: Array[String],
+  /// How many bytes a message may have that the other side sends.
+  most: usize,
+  /// How long the other side may be silent before it is asked whether it is still there. If it does
+  /// not answer in the same time again, the socket breaks.
+  quiet: Duration,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a socket ended before both sides wanted it to.
+pub type SocketError =
+  /// The connection broke, or the other side was silent for too long.
+  | Broke(HttpError)
+  /// The other side sent something that a web socket does not have.
+  | Wrong(String)
+  /// The other side sent a message that is larger than the settings allow.
+  | TooLarge { most: usize }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// Only pages of the server itself, messages of at most 1 MiB, and 30 seconds of silence.
+fn settings() -> Settings
+
+/// Answers a request that asks for a web socket, and runs `body` with it. It closes the socket when
+/// `body` returns. Another request is refused with status 426, and a page of another site with 403.
+/// It is for the function of a route with `Get`:
+///
+/// ```ml
+/// route.get("/echo", fn(request) {
+///   socket.accept(request, socket.settings(), fn(chat) {
+///     while let Some(message) = chat.next() { chat.send(message) }
+///   })
+/// })
+/// ```
+fn accept[E](
+  request: Request,
+  settings: Settings,
+  body: fn(Socket) -> Unit does (HttpParts, Async, Fail[SocketError], E),
+) -> Response does HttpParts, Async, Fail[Refusal], E
+
+/// Connects to the server at `address`, which starts with `wss://` or `ws://`, and runs `body` with
+/// the socket. It closes the socket when `body` returns. `headers` are more of them for the request, such
+/// as `authorization`. A server that does not take it is `Broke`, with the answer in `Unexpected`.
+fn connect[T, E](
+  address: String,
+  settings: Settings,
+  body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E),
+  headers: Array[Header],
+) -> T does HttpParts, Async, Random, Fail[SocketError], E
+
+/// Sends a message, and returns when the connection can take more.
+fn send(socket: Socket, message: Message) -> Unit does HttpParts, Fail[SocketError]
+
+/// Sends a text.
+fn send_text(socket: Socket, text: String) -> Unit does HttpParts, Fail[SocketError]
+
+/// Waits for the next message of the other side, or gives `None` when it closed the socket. It also
+/// answers when the other side asks whether this one is still there, so a program that wants to keep
+/// a socket waits for messages, also if it expects none. Only one task may wait at a time.
+fn next(socket: Socket) -> Option[Message] does HttpParts, Async, Fail[SocketError]
+
+/// Runs `body` with a socket that is not connected to anything, as a test does: the other side sends
+/// `given` and then closes it. Gives what `body` sent.
+fn tried[E](
+  given: Array[Message],
+  body: fn(Socket) -> Unit does (HttpParts, Async, Fail[SocketError], E),
+) -> Array[Message] does Async, Fail[SocketError], E
+```
+
+## `std/http/url`
+URLs as values: read, put together, and written with everything escaped that has to be.
+
+```ml
+/// A URL of the web. Its text is `"${url}"`.
+pub type Url = {
+  /// `http` or `https`, or another one in small letters.
+  scheme: String,
+  /// The name or the address of the server, in small letters.
+  host: String,
+  /// The port, if the URL names one.
+  port: Option[u16],
+  /// The texts between the `/` of the path, without `%` codes. `/a/b%20c/` is `["a", "b c", ""]`, and
+  /// `/` is `[""]`.
+  path: Array[String],
+  /// The names and values of the query, without `%` codes.
+  query: Array[(String, String)],
+  /// What comes after `#`, which is never sent.
+  fragment: Option[String],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Why a text is not a URL.
+pub type UrlError =
+  /// It does not start with a scheme and `://`, as in `https://`.
+  | NoScheme
+  /// It names no server.
+  | NoHost
+  /// Its port is not a number from 0 to 65535.
+  | BadPort
+  /// It has a user or a password before the server, which does not belong into a URL.
+  | HasPassword
+  /// It has a space, or a character that changes a line.
+  | BadCharacter
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The path with these steps, each escaped, so that no text can lead somewhere else:
+/// `url.path(["files", "a/b c"])` is `/files/a%2Fb%20c`.
+fn path(steps: Array[String]) -> String
+
+/// Reads a URL. Steps of dots in its path are followed, as a browser does.
+fn parse(text: String) -> Url does Fail[UrlError]
+
+/// The URL that a link `to` on the page `url` leads to: a whole URL, a path that starts with `/`, a
+/// path next to that of the page, or only `?` and a query or `#` and a fragment.
+fn join(url: Url, to: String) -> Url does Fail[UrlError]
+
+/// The URL with more steps at the end of its path, each escaped.
+fn below(url: Url, steps: Array[String]) -> Url
+
+/// The URL with the fields of the record `value` as its query, in place of the one it has. `None` is
+/// left out, and an array is its name several times.
+fn with_query[T: Encode](url: Url, value: T) -> Url
 ```
 
 ## `std/i16`
@@ -2749,7 +3559,8 @@ pub type Json =
   deriving (Eq, Debug)
 // Traits: Eq, Debug, Encode, Decode, ToPart, FromColumn
 
-/// Why JSON could not be read, or does not fit a type.
+/// Why JSON could not be read, or does not fit a type. It is the first mistake, and has the others
+/// that were found with it: `mistakes` gives all of them.
 pub type DecodeError = {
   /// Where in the input the problem is, for people, such as `items[3].price` or `character 17`.
   place: String,
@@ -2761,6 +3572,8 @@ pub type DecodeError = {
   /// Whether the JSON has the form of the type, and the function that checks the values of an
   /// opaque type refused it (MOD-21), so that the value is wrong rather than its form.
   by_check: Bool,
+  /// The other mistakes in the same value, in their order. Text that is not JSON has only one.
+  others: Array[DecodeError],
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
@@ -2793,6 +3606,9 @@ pub trait Decode {
 ```
 
 ```ml
+/// All mistakes that were found in a value, as for a form that shows each beside its field.
+fn mistakes(error: DecodeError) -> Array[DecodeError]
+
 /// Reads a JSON value from text.
 fn parse(text: local String) -> Json does Fail[DecodeError]
 
@@ -2832,6 +3648,19 @@ fn inside_element[T](
 /// fits a type that has `null` (TYP-39).
 fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[DecodeError]
 
+/// `decode_field` with its failure as a value, for a record that tells every mistake (TYP-39).
+fn try_field[T: Decode](json: Json, name: local String) -> Result[T, DecodeError]
+
+/// The mistake in a field that was read (TYP-39).
+fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError]
+
+/// The value of a field that was read, or a failure with all the mistakes in `found` if there are some
+/// (TYP-39).
+fn without[T](
+  found: Array[Option[DecodeError]],
+  read: Result[T, DecodeError],
+) -> T does Fail[DecodeError]
+
 /// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
 fn decode_variant(json: Json) -> String does Fail[DecodeError]
 
@@ -2857,7 +3686,7 @@ fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
 Kafka as an effect: messages that are kept before the program goes on, and groups of programs that share out messages, each of which is done only when the function for it returned.
 
 - `Member`, an opaque type. A member of a group. `Messages.leave` ends the membership.
-- `Client`, an opaque type. Connections to servers. `Kafka.close` ends their use.
+- `Client`, an opaque type. Connections to servers. `Kafka.close` ends their use. Traits: `Eq`, `Debug`.
 
 ```ml
 /// A name and a value that go with a message, next to its key and its value.
@@ -3300,7 +4129,7 @@ fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does E
 /// away, the entry is `request stopped`, without a status.
 fn request[X: Display, E](
   request: Request,
-  body: fn() -> Response does (Fail[X], Log, E),
+  body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
 ) -> Response does Log, Clock, E
 ```
 
@@ -3468,7 +4297,7 @@ fn in_memory[T, E](body: fn() -> T does (Metrics, E)) -> T does E
 /// stopped, as when the caller went away, is not in the histogram.
 fn request[X, E](
   request: Request,
-  body: fn() -> Response does (Fail[X], Metrics, E),
+  body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E
 ```
 
@@ -3674,6 +4503,7 @@ pub type Value =
 pub type Part =
   | Single(Value)
   | Piece(Query)
+// Traits: Eq, Debug
 
 /// Types whose values can stand in a `${}` of `sql`.
 pub trait ToPart {
@@ -4187,6 +5017,20 @@ fn answer[C: Decode + Call, E](
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E
 
+/// The route of a server that answers the calls of `api` with `serve`, as `answer` does. The files of
+/// the page are another one:
+/// `http.serve(address, [remote.route(notes_api.api(), Notes.serve), route.files("/", folder)])`.
+fn route[C: Decode + Call, E](
+  api: Api,
+  serve: kept fn(C) -> Answer does (Caller, E),
+) -> Route[E]
+
+/// `route` for an API that has operations that give a `Stream`, as `answer_in_parts` answers them.
+fn route_in_parts[C: Decode + Call, E](
+  api: Api,
+  serve: kept fn(C) -> Answer does (Caller, E),
+) -> Route[(Http, HttpParts, Async, E)]
+
 /// `answer`, with `limit` bytes as the largest body that it takes. A larger body is answered with
 /// status 413 and `{"problem": "<why>"}` before it is decoded.
 fn answer_within[C: Decode + Call, E](
@@ -4305,13 +5149,6 @@ fn api_service[C: Decode + Call, T, E](
   serve: fn(C) -> Answer does (Caller, E),
   body: fn() -> T does (Http, E),
 ) -> T does Async, E
-
-/// Runs `body` with `Http` answered by `route` in this process, as a test that runs a caller
-/// against the real code of the service does. Every request reaches `route`, whatever its address.
-fn service[T, E](
-  route: fn(Request) -> Response does E,
-  body: fn() -> T does (Http, E),
-) -> T does E
 ```
 
 ## `std/result`
