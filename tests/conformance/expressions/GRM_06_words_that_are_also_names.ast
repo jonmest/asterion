@@ -64,6 +64,8 @@ test "`handle` is a name unless a value and clauses follow" {
   }
   assert(taken == 5)
   if handle == None { assert(false) }
+  let handle = [1, 2]
+  assert(handle[0] + handle[1] == 3)
 }
 
 fn event_of(resume: i32) -> Event = Event { type: "", test: false, resume, local: true, module: "" }
@@ -83,6 +85,10 @@ test "`handle` with a value in parentheses still handles" {
     Ask.handle(local) => resume(local * 10)
   }
   assert(answer == 30)
+  let all = handle [1, 2].map(fn(n) Ask.handle(n)) {
+    Ask.handle(local) => resume(local * 10)
+  }
+  assert(all == [10, 20])
   let block = handle (with_block(1) { Ask.handle(1) }) {
     Ask.handle(_) => {
       let event = event_of(resume: 5)

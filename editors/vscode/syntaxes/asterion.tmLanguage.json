@@ -267,7 +267,7 @@
         },
         {
           "name": "keyword.control.asterion",
-          "match": "(?<!\\.|if |match |while |in )\\bhandle\\b(?=\\s*\\{|\\s+[A-Za-z_0-9(\"'!])|(?<!\\.)\\bhandle\\b(?=\\s+[A-Za-z_0-9])"
+          "match": "(?<!\\.|if |match |while |in )\\bhandle\\b(?=\\s*\\{|\\s+[A-Za-z_0-9(\\[\"'!])|(?<!\\.)\\bhandle\\b(?=\\s+[A-Za-z_0-9])"
         },
         {
           "name": "keyword.control.asterion",

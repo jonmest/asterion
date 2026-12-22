@@ -7,8 +7,8 @@ use super::{Braces, Parser, Spacing};
 use crate::SyntaxKind;
 use crate::kind::{TokenSet, WORDS};
 
-/// What can start the value after `handle`. A `(`, which can also start the arguments of a function
-/// with this name, needs a closer look.
+/// What can start the value after `handle`. A `(` and a `[`, which can also follow a function or an
+/// array with this name, need a closer look.
 const VALUE: TokenSet = TokenSet::new(&[
     SyntaxKind::LowerIdent,
     SyntaxKind::UpperIdent,
@@ -161,7 +161,7 @@ impl Parser<'_> {
         if next == SyntaxKind::LBrace {
             // In a header, the block belongs to what is around it, as in `if handle { ... }`.
             self.braces() == Braces::Allowed
-        } else if next == SyntaxKind::LParen {
+        } else if matches!(next, SyntaxKind::LParen | SyntaxKind::LBracket) {
             self.has_clauses()
         } else if matches!(
             next,

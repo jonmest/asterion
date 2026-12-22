@@ -50,7 +50,7 @@ extern      = "extern" string [ "from" string ] "{" { [ visibility ] signature }
   - `import`, `pub`, `type`, `opaque`, `trait`, `impl`, `effect`, `extern`, and `test` begin a declaration, and `type` a type in a `trait` or an `impl`. In code, they are names.
   - `as` and `from` stand in an import and an `extern` block, and `pkg` in `pub(pkg)`.
   - `local`, `kept`, `unique`, and `once` stand before a type, before `self`, or before a type parameter: `items: local Items`, but also `local: i32`.
-  - `handle` begins an expression when a value follows it on its line. Before `(`, where a call of a function `handle` looks the same, it does so only if the `{ }` with the clauses follows as well. So `handle(request)`, `handle.close()`, and `if handle { ... }` use a name.
+  - `handle` begins an expression when a value follows it on its line. Before `(` and `[`, where a call of a function `handle` or an element of an array looks the same, it does so only if the `{ }` with the clauses follows as well. So `handle(request)`, `handle.close()`, and `if handle { ... }` use a name.
   - `resume` goes on with the handled code everywhere in the clauses of a `handle`, except after a `.` and as the name of a field or an argument. A variable declared there SHALL NOT have this name.
 
 ## 3. Types

@@ -85,14 +85,16 @@ pub(crate) fn right_module(
     let paths = program.modules.importable_from(from);
     let similar = suggest::similar(&import.path, paths);
     let similar = similar.filter(|path| names.is_empty() || with_all.contains(path));
-    let alike = same_name.next().cloned().or(similar);
-    let alike = alike.map(|path| (format!("the module is `{path}`"), path));
+    let same = same_name.next().cloned();
+    let same = same.map(|path| (format!("the module is `{path}`: write"), path));
+    let similar = similar.map(|path| (format!("did you mean `{path}`? Write"), path));
+    let alike = same.or(similar);
     let only = match &with_all[..] {
         [path] if !names.is_empty() => {
             let names = names.iter().map(|name| program.text(*name));
             let names: Vec<_> = names.map(|name| format!("`{name}`")).collect();
             let are = if names.len() == 1 { "is" } else { "are" };
-            let says = format!("{} {are} in `{path}`", names.join(", "));
+            let says = format!("{} {are} in `{path}`: write", names.join(", "));
             Some((says, path.clone()))
         }
         _ => None,
@@ -100,7 +102,7 @@ pub(crate) fn right_module(
     if let Some((says, path)) = alike.or(only) {
         let line = import.written(&path, program.symbols);
         return Some(Advice::Changes(vec![Hint {
-            message: format!("{says}: write `{line}`"),
+            message: format!("{says} `{line}`"),
             edits: vec![Edit::Replace {
                 location: place,
                 replacement: line,
