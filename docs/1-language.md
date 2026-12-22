@@ -331,8 +331,19 @@ items.sort_by(fn(a, b) Ord.compare(b, a))   // [3, 2, 1]
 items.zip(["a", "b"])   // [(3, "a"), (1, "b")]
 items.enumerate()   // [(0, 3), (1, 1), (2, 2)]
 items.take(2)   // [3, 1]
+items.chunks(2)   // [[3, 1], [2]]
+items.group_by(fn(n) n % 2).get(1)   // Some([3, 1])
+Array.repeat(0, 3)   // [0, 0, 0]
 let list: List[i32] = [3, 1, 2]
 list.map(fn(n) n * 2)   // [6, 2, 4]
+```
+
+A range has some of them too. `reverse` and `step_by` give a range again, so a loop over the result makes no array:
+
+```ml
+(1..=3).map(fn(n) n * n)   // [1, 4, 9]
+(0..10).step_by(4).to_array()   // [0, 4, 8]
+(0..3).reverse().to_array()   // [2, 1, 0]
 ```
 
 ```ml
@@ -386,12 +397,14 @@ Text has functions too:
 "Ada".strip_prefix("A")   // Some("da")
 "7".pad_start(3, '0')   // "007"
 "a,b,c".split(",")   // ["a", "b", "c"]
+" to  be ".words()   // ["to", "be"]
 ```
 
 Numbers have functions too:
 
 ```ml
 3.max(4)   // 4
+2.5.with_places(2)   // "2.50"
 i32.min(3, 4)   // 3
 (-3).abs()   // 3
 2.pow(10)   // 1024
@@ -466,6 +479,7 @@ for entry in files.walk("notes") {
   if path.extension(entry.path) == Some("md") { print_line(files.read_text(entry.path)) }
 }
 files.save_text("report.txt", report)   // the whole old file or the whole new one, also after a crash
+files.save_text("token.txt", token, private: true)   // only its user can read it
 files.with_temporary_folder(fn(folder) {
   files.copy("report.txt", path.join(folder, "copy.txt"))
 })   // the folder is gone, also after a failure
@@ -1301,7 +1315,7 @@ fn main() {
 }
 ```
 
-A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well.
+A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, in a file that is saved with `private: true`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well.
 
 `std/crypto/password` keeps passwords. `matches` takes what the store has for a name, also `None`, and then takes as long as for a wrong password, so that nobody can find out from the time which names exist. After a right one, `needs_new` says whether to keep a new hash, because the old one has less work than new ones have:
 
@@ -1924,7 +1938,7 @@ pub fn parse(text: String) -> Email does Fail[String] {
 }
 ```
 
-Money is calculated with `Decimal` from `std/decimal`, which is exact: `0.1 + 0.2 == 0.3`. `price.rounded(2)` rounds it, `total.divided(Decimal.from(3), 2)` divides it, and `with_places(2)` writes `1.5` as `1.50`.
+Money is calculated with `Decimal` from `std/decimal`, which is exact: `0.1 + 0.2 == 0.3`. An amount in the program is `decimal"2.35"`, which the compiler checks. `price.rounded(2)` rounds it, `total.divided(Decimal.from(3), 2)` divides it, and `with_places(2)` writes `1.5` as `1.50`. An `f64` has `with_places` too: `"${share.with_places(1)} %"`.
 
 ## 11. Packages
 A package is a folder with `asterion.toml` and the modules in `src/`. Names come from other modules with `import`:

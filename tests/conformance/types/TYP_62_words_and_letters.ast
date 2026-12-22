@@ -1,0 +1,22 @@
+test "the words of a text" {
+  assert("to be or not".words() == ["to", "be", "or", "not"])
+  assert("  to  be\t\r\n or\n\nnot ".words() == ["to", "be", "or", "not"])
+  assert("".words() == [] && " \n ".words() == [])
+  assert("déjà vu 日本".words() == ["déjà", "vu", "日本"])
+  // Only what `trim` removes is between words.
+  assert("a\u{a0}b".words() == ["a\u{a0}b"])
+}
+
+test "letters of every language" {
+  for letter in "azAZéßяΩ日".chars() { assert(letter.is_letter()) }
+  for other in "1 _-.\n€😀".chars() { assert(!other.is_letter()) }
+}
+
+test "capital and small letters of a character" {
+  assert('a'.to_upper() == 'A' && 'é'.to_upper() == 'É' && 'я'.to_upper() == 'Я')
+  assert('A'.to_lower() == 'a' && 'É'.to_lower() == 'é' && 'Ω'.to_lower() == 'ω')
+  assert('1'.to_upper() == '1' && '日'.to_lower() == '日' && 'A'.to_upper() == 'A')
+  // They would become two characters.
+  assert('ß'.to_upper() == 'ß' && 'ß'.to_lower() == 'ß')
+  assert('\u{130}'.to_lower() == '\u{130}')
+}

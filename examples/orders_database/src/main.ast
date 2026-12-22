@@ -152,7 +152,7 @@ fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
 /// The answers to requests one after the other, of a service that nobody used before, and what it
 /// wrote into its log. Each request has the cookies of the answers before it.
 fn answered(requests: Array[Request]) -> (Array[Response], Array[Entry]) {
-  let key = crypto.key_from_bytes(some_bytes(32, 7)).expect("a key has 32 bytes")
+  let key = crypto.key_from_bytes(Array.repeat(7, 32)).expect("a key has 32 bytes")
   let run = fn() {
     with memory.keep
     with database.answered(small_database)
@@ -177,15 +177,9 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[Entry]) {
   handle run() {
     Random.bytes(count) => {
       last += 1
-      resume(some_bytes(count, last))
+      resume(Array.repeat(last, count))
     }
   }
-}
-
-fn some_bytes(count: usize, byte: u8) -> Array[u8] {
-  let mut bytes: Array[u8] = []
-  for _ in 0..count { bytes = bytes.push(byte) }
-  bytes
 }
 
 fn text(response: Response) -> String { String.from_bytes(response.body).unwrap_or("") }

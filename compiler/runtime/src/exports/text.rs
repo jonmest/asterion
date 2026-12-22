@@ -75,6 +75,10 @@ pub(crate) extern "C" fn ast_text_lines(text: u64) -> u64 {
     text::lines(text)
 }
 
+pub(crate) extern "C" fn ast_text_words(text: u64) -> u64 {
+    text::words(text)
+}
+
 pub(crate) extern "C" fn ast_text_trim_start(text: u64) -> u64 {
     text::trim_start(text)
 }
@@ -198,6 +202,10 @@ pub(crate) extern "C" fn ast_char_code(code: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_char_from_code(code: u64) -> u64 {
     text::char_from_code(code)
+}
+
+pub(crate) extern "C" fn ast_char_is_letter(code: u64) -> u64 {
+    text::char_is_letter(code)
 }
 
 pub(crate) extern "C" fn ast_is_whole_number(text: u64) -> u64 {

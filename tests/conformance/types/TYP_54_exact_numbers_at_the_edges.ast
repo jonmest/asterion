@@ -1,4 +1,4 @@
-import std/decimal with Decimal, DecimalError
+import std/decimal with Decimal
 import std/number with ParseError
 
 fn exact(text: String) -> Decimal {
@@ -73,13 +73,13 @@ test "numbers with different decimal places have an order" {
 }
 
 test "text with a number of places" {
-  assert((try exact("2.5").with_places(4)) == Ok("2.5000"))
-  assert((try exact("-0.05").with_places(3)) == Ok("-0.050"))
-  assert((try exact("7").with_places(3)) == Ok("7.000"))
-  assert((try Decimal.zero().with_places(2)) == Ok("0.00"))
-  assert((try exact("1.500").with_places(1)) == Ok("1.5"))
-  assert((try exact("1.500").with_places(0)) == Err(DecimalError.TooManyPlaces))
-  assert((try exact("1.234").with_places(2)) == Err(DecimalError.TooManyPlaces))
+  assert(exact("2.5").with_places(4) == "2.5000")
+  assert(exact("-0.05").with_places(3) == "-0.050")
+  assert(exact("7").with_places(3) == "7.000")
+  assert(Decimal.zero().with_places(2) == "0.00")
+  assert(exact("1.500").with_places(1) == "1.5")
+  assert(exact("1.500").with_places(0) == "2")
+  assert(exact("1.234").with_places(2) == "1.23")
 }
 
 test "the text of numbers below one" {

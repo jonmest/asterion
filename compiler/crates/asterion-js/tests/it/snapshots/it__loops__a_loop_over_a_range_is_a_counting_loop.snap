@@ -16,19 +16,17 @@ $.test([
     name: "main: loop",
     run: () => {
       let sum = 0n;
-      const items = { from: 0n, to: 10n, has_end: false };
-      const $$from0 = items.from;
-      const $$to0 = items.to;
-      const $$hasEnd0 = items.has_end;
-      let $$number0 = $$from0;
-      let $$more0 = $$hasEnd0 ? $$from0 <= $$to0 : $$from0 < $$to0;
+      const items = { first: 0n, last: 9n, step: 1n, is_empty: false };
+      let $$number0 = items.first;
+      const $$last0 = items.last;
+      const $$step0 = $$last0 < $$number0 ? -items.step : items.step;
+      let $$more0 = !items.is_empty;
       while ($$more0) {
         const item = $$number0;
-        if ($$number0 === $$to0) {
+        if ($$number0 === $$last0) {
           $$more0 = false;
         } else {
-          $$number0 = $$number0 + 1n;
-          $$more0 = $$hasEnd0 ? $$number0 <= $$to0 : $$number0 < $$to0;
+          $$number0 = $$number0 + $$step0;
         }
         sum = $.i64(sum + item);
       }

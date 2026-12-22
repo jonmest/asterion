@@ -16,3 +16,122 @@ impl Display for ParseError {
     }
   }
 }
+
+/// `255` as `ff`, for `to_hex` of the types for whole numbers.
+pub(pkg) fn hex(value: u64) -> String {
+  let digits = "0123456789abcdef".chars()
+  let mut text: Array[Char] = []
+  let mut left = value
+  while left > 0 || text.is_empty() {
+    text = text.push(digits[(left % 16).try_to_usize().unwrap_or(0)])
+    left /= 16
+  }
+  String.from_chars(text.reverse())
+}
+
+/// `-255` as `-ff`.
+pub(pkg) fn signed_hex(value: i64) -> String {
+  if value >= 0 { return hex(value.try_to_u64().unwrap_or(0)) }
+  // The smallest number has no positive one.
+  "-${hex((-(value + 1)).try_to_u64().unwrap_or(0) + 1)}"
+}
+
+/// Reads hexadecimal digits after an optional `-`, for `parse_hex` of the types that have no
+/// number below 0.
+pub(pkg) fn parse_hex(text: local String) -> u64 does Fail[ParseError] {
+  let (is_negative, size) = hex_parts(text)
+  if is_negative && size > 0 { Fail.raise(ParseError.OutOfRange) }
+  size
+}
+
+/// The same for the types that have numbers below 0.
+pub(pkg) fn parse_signed_hex(text: local String) -> i64 does Fail[ParseError] {
+  let (is_negative, size) = hex_parts(text)
+  if is_negative && size > 0 {
+    -(size - 1).try_to_i64().or_fail(ParseError.OutOfRange) - 1
+  } else {
+    size.try_to_i64().or_fail(ParseError.OutOfRange)
+  }
+}
+
+/// Whether a number starts with `-`, and the number without it.
+fn hex_parts(text: local String) -> (Bool, u64) does Fail[ParseError] {
+  let characters = text.chars()
+  let is_negative = characters.first() == Some('-')
+  let digits = if is_negative { characters.skip(1) } else { characters }
+  if digits.is_empty() { Fail.raise(ParseError.NotANumber) }
+  let values = digits.map(fn(digit) hex_value(digit).or_fail(ParseError.NotANumber))
+  let mut size: u64 = 0
+  for value in values {
+    if size > 1152921504606846975 { Fail.raise(ParseError.OutOfRange) }
+    size = size * 16 + value.to_u64()
+  }
+  (is_negative, size)
+}
+
+fn hex_value(digit: Char) -> Option[u32] {
+  if digit.is_digit() {
+    digit.to_digit()
+  } else if digit >= 'a' && digit <= 'f' {
+    Some(digit.code() - 87)
+  } else if digit >= 'A' && digit <= 'F' {
+    Some(digit.code() - 55)
+  } else {
+    None
+  }
+}
+
+/// The text of a finite number without an exponent: `1.5e-7` as `0.00000015`.
+pub(pkg) fn without_exponent(text: String) -> String {
+  let Some((digits, exponent)) = text.split_once("e") else { return text }
+  let (sign, digits) = without_sign(digits)
+  let (whole, fraction) = digits.split_once(".").unwrap_or((digits, ""))
+  let fraction = if fraction == "0" { "" } else { fraction }
+  let digits = "${whole}${fraction}"
+  match exponent.strip_prefix("-") {
+    // There is one digit before the `.` of a number with an exponent.
+    Some(places) => "${sign}0.${"0".repeat(count_of(places) - 1)}${digits}"
+    None => "${sign}${digits.pad_end(count_of(exponent) + 1, '0')}"
+  }
+}
+
+/// The count that an exponent has.
+fn count_of(digits: String) -> usize { (try usize.parse(digits)).unwrap_or(1) }
+
+/// The text of a number without an exponent, with `places` digits after the `.`. In the middle
+/// between two, it is the number that is further from 0.
+pub(pkg) fn rounded_text(text: String, places: usize) -> String {
+  let (sign, digits) = without_sign(text)
+  let (whole, fraction) = digits.split_once(".").unwrap_or((digits, ""))
+  let kept = "${whole}${fraction.take(places).pad_end(places, '0')}"
+  let goes_up = fraction.skip(places).take(1) >= "5"
+  let kept = if goes_up { after(kept) } else { kept }
+  let sign = if kept.chars().all(fn(digit) digit == '0') { "" } else { sign }
+  if places == 0 { return "${sign}${kept}" }
+  // The digits are all of one byte.
+  let point = kept.byte_len() - places
+  "${sign}${kept.take(point)}.${kept.skip(point)}"
+}
+
+fn without_sign(text: String) -> (String, String) {
+  match text.strip_prefix("-") {
+    Some(digits) => ("-", digits)
+    None => ("", text)
+  }
+}
+
+/// The digits of the next whole number.
+fn after(digits: String) -> String {
+  let start = digits.chars()
+  let mut changed = start
+  let mut position = start.len()
+  while position > 0 {
+    position -= 1
+    if start[position] != '9' {
+      changed[position] = Char.from_code(start[position].code() + 1).unwrap_or('9')
+      return String.from_chars(changed)
+    }
+    changed[position] = '0'
+  }
+  "1${String.from_chars(changed)}"
+}

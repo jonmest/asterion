@@ -19,6 +19,8 @@ const TYPES: &[(&str, &str)] = &[
     ("std/list", "List"),
     ("std/map", "Map"),
     ("std/option", "Option"),
+    ("std/ordering", "Ordering"),
+    ("std/range", "Range"),
     ("std/result", "Result"),
     ("std/set", "Set"),
 ];

@@ -297,9 +297,10 @@ fn declared_types(names: &Names) -> Vec<TypeDeclaration> {
         fields: Box::default(),
     };
     let range = [
-        field("from", t.clone()),
-        field("to", t),
-        field("has_end", Ty::Bool),
+        field("first", t.clone()),
+        field("last", t),
+        field("step", Ty::Integer(Integer::U64)),
+        field("is_empty", Ty::Bool),
     ];
     let countdown = Definition::Record([field("from", I64)].into());
     let link = VariantType {
@@ -345,12 +346,18 @@ fn named(names: &Names, home: Home, name: &str, arguments: &[Ty]) -> Ty {
     }
 }
 
-/// `0..10` as the prelude makes it, without the upper end, or `0..=10` with it.
-fn range_of_ten(code: &mut Writer, ty: &Ty, has_end: Literal) -> ExprId {
-    let from = code.number(0);
-    let to = code.number(10);
-    let end = code.add(Expr::Literal(has_end));
-    let fields = [("from", from), ("to", to), ("has_end", end)];
+/// `0..10` as the prelude makes it, or `(0..10).reverse()` if the numbers go down.
+fn range_of_ten(code: &mut Writer, ty: &Ty, [first, last]: [i128; 2]) -> ExprId {
+    let first = code.number(first);
+    let last = code.number(last);
+    let step = code.add(Expr::Literal(Literal::Integer(1, Integer::U64)));
+    let is_empty = code.add(Expr::Literal(Literal::Bool(false)));
+    let fields = [
+        ("first", first),
+        ("last", last),
+        ("step", step),
+        ("is_empty", is_empty),
+    ];
     let fields = fields.map(|(name, value)| Field {
         name: name.to_owned(),
         value,
@@ -381,8 +388,8 @@ fn countdown_from_three(code: &mut Writer, ty: &Ty) -> ExprId {
 enum Source {
     /// `0..10` of `Range[i64]`, in the prelude.
     Range,
-    /// `0..=10` of `Range[i64]`.
-    RangeWithEnd,
+    /// `(0..10).reverse()` of `Range[i64]`.
+    RangeDown,
     /// `[4, 5]`, an array of the prelude.
     Array,
     /// `[4, 5]`, a list of the prelude.
@@ -395,14 +402,14 @@ impl Source {
     fn home(self) -> Home {
         match self {
             Source::Countdown => Home::Program,
-            Source::Range | Source::RangeWithEnd | Source::Array | Source::List => Home::Prelude,
+            Source::Range | Source::RangeDown | Source::Array | Source::List => Home::Prelude,
         }
     }
 
     /// The name of the type in the name of its implementation of `Iter`.
     fn name(self) -> &'static str {
         match self {
-            Source::Range | Source::RangeWithEnd => "Range[T]",
+            Source::Range | Source::RangeDown => "Range[T]",
             Source::Array => "Array[T]",
             Source::List => "List[T]",
             Source::Countdown => "Countdown",
@@ -413,7 +420,7 @@ impl Source {
     fn types(self, names: &Names) -> (Ty, Ty) {
         let option = || named(names, Home::Prelude, "Option", &[I64]);
         match self {
-            Source::Range | Source::RangeWithEnd => {
+            Source::Range | Source::RangeDown => {
                 (named(names, Home::Prelude, "Range", &[I64]), option())
             }
             Source::Array => (Ty::Array(Box::new(I64)), I64),
@@ -429,8 +436,8 @@ impl Source {
     fn make(self, code: &mut Writer, ty: &Ty) -> ExprId {
         let elements = |code: &mut Writer| [code.number(4), code.number(5)];
         match self {
-            Source::Range => range_of_ten(code, ty, Literal::Bool(false)),
-            Source::RangeWithEnd => range_of_ten(code, ty, Literal::Bool(true)),
+            Source::Range => range_of_ten(code, ty, [0, 9]),
+            Source::RangeDown => range_of_ten(code, ty, [9, 0]),
             Source::Array => {
                 let elements = elements(code).into();
                 code.add(Expr::Array {
@@ -537,28 +544,26 @@ fn lines_with(text: &str, has: &str, not: &str) -> usize {
 // [EXP-19]
 #[test]
 fn a_loop_over_a_range_adds_without_a_check_and_compares_once() {
-    for source in [Source::Range, Source::RangeWithEnd] {
+    for source in [Source::Range, Source::RangeDown] {
         let code = lowered_main(source);
         let inside = loop_text(&code);
         // The only add that checks for overflow is the one of the sum.
         assert_eq!(lines_with(inside, "add i64", "wrapping"), 1, "{code}");
-        // The number of the round, and the count of rounds.
+        // The number of the round, and the distance to the last one.
         assert_eq!(inside.matches("wrapping add i64").count(), 1, "{code}");
-        assert_eq!(inside.matches("wrapping add u64").count(), 1, "{code}");
+        assert_eq!(inside.matches("subtract").count(), 1, "{code}");
+        assert!(inside.contains("wrapping subtract u64"), "{code}");
         assert_eq!(inside.matches("compare").count(), 1, "{code}");
-        assert_eq!(inside.matches("subtract").count(), 0, "{code}");
     }
 }
 
 // [EXP-19]
 #[test]
 fn a_loop_over_a_range_tests_for_a_round_before_it_takes_the_number() {
-    for source in [Source::Range, Source::RangeWithEnd] {
+    for source in [Source::Range, Source::RangeDown] {
         let code = lowered_main(source);
         let inside = loop_text(&code);
-        let test = inside
-            .find("compare less-or-equal u64")
-            .unwrap_or(usize::MAX);
+        let test = inside.find("break").unwrap_or(usize::MAX);
         let number = inside.find("wrapping add i64").unwrap_or(0);
         assert!(test < number, "{code}");
     }
@@ -566,12 +571,12 @@ fn a_loop_over_a_range_tests_for_a_round_before_it_takes_the_number() {
 
 // [EXP-19]
 #[test]
-fn a_loop_over_a_range_finds_the_last_number_before_the_loop_without_a_check() {
-    // The distance from the start to the end, and one less of it without the upper end. The end
-    // is not tested after it, so that a range up to the largest number does not wrap into a round.
-    let code = lowered_main(Source::RangeWithEnd);
+fn a_loop_over_a_range_finds_its_distance_and_direction_before_the_loop_without_a_check() {
+    // The distance up, the distance down, and the step down, so that a round tests nothing about
+    // the direction.
+    let code = lowered_main(Source::Range);
     let before = code.split("loop '").next().unwrap_or_default();
-    assert_eq!(before.matches("wrapping subtract u64").count(), 2, "{code}");
+    assert_eq!(before.matches("wrapping subtract u64").count(), 3, "{code}");
     assert_eq!(before.matches("subtract i64").count(), 0, "{code}");
 }
 

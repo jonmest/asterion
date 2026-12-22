@@ -4,23 +4,21 @@
 //! write directly: a range keeps its next number and whether there is one, an array keeps a
 //! position and reads its elements, and a list follows its links. The ends, length, or list are
 //! read once before the first round. The next number or position is moved on before the body, so
-//! `continue` works, and a range with the upper end stops at `to` without adding one to it.
+//! `continue` works, and a range stops at its last number without going on from it.
 
 use std::fmt::Write as _;
 
-use asterion_core::{Integer, Literal, PatternId};
+use asterion_core::{Integer, PatternId};
 
 use crate::code::iterations::{ForLoop, Kind};
 use crate::code::statements::{self, Code, Target};
-use crate::values;
 
 /// The names of a counting loop over a range.
 struct RangeNames {
     number: String,
-    to: String,
-    has_end: String,
+    last: String,
+    step: String,
     more: String,
-    one: String,
 }
 
 /// The names of a loop over an array.
@@ -55,23 +53,26 @@ impl Code<'_> {
         let space = statements::indent(depth);
         let items = self.variable(found.items);
         let id = found.id.0;
-        let from = format!("$$from{id}");
-        let to = format!("$$to{id}");
-        let has_end = format!("$$hasEnd{id}");
         let names = RangeNames {
             number: format!("$$number{id}"),
-            to: to.clone(),
-            has_end: has_end.clone(),
+            last: format!("$$last{id}"),
+            step: format!("$$step{id}"),
             more: format!("$$more{id}"),
-            one: values::literal(&Literal::Integer(1, integer)),
+        };
+        let (number, last) = (&names.number, &names.last);
+        // The step is a `u64`, which is a `BigInt`.
+        let is_big = matches!(integer, Integer::I64 | Integer::U64);
+        let step = if is_big {
+            format!("{items}.step")
+        } else {
+            format!("Number({items}.step)")
         };
         let mut text = format!(
-            "{space}const {from} = {items}.from;\n\
-             {space}const {to} = {items}.to;\n\
-             {space}const {has_end} = {items}.has_end;\n\
-             {space}let {number} = {from};\n\
-             {space}let {more} = {has_end} ? {from} <= {to} : {from} < {to};\n",
-            number = names.number,
+            "{space}let {number} = {items}.first;\n\
+             {space}const {last} = {items}.last;\n\
+             {space}const {name} = {last} < {number} ? -{step} : {step};\n\
+             {space}let {more} = !{items}.is_empty;\n",
+            name = names.step,
             more = names.more,
         );
         let condition = names.more.clone();
@@ -84,16 +85,15 @@ impl Code<'_> {
     fn range_round(&self, found: &ForLoop, names: &RangeNames, depth: usize) -> String {
         let space = statements::indent(depth);
         let inside = statements::indent(depth + 1);
-        let (number, to) = (&names.number, &names.to);
-        let (has_end, more, one) = (&names.has_end, &names.more, &names.one);
+        let (number, last) = (&names.number, &names.last);
+        let (step, more) = (&names.step, &names.more);
         let mut text = self.bind_item(found.item, number, depth);
         write!(
             text,
-            "{space}if ({number} === {to}) {{\n\
+            "{space}if ({number} === {last}) {{\n\
              {inside}{more} = false;\n\
              {space}}} else {{\n\
-             {inside}{number} = {number} + {one};\n\
-             {inside}{more} = {has_end} ? {number} <= {to} : {number} < {to};\n\
+             {inside}{number} = {number} + {step};\n\
              {space}}}\n"
         )
         .ok();

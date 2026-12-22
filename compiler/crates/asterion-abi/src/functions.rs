@@ -199,6 +199,8 @@ macro_rules! with_runtime_functions {
             fn ast_text_split_first(text, separator) -> Word = TextSplitFirst;
             /// The lines of the text, each ending with a line end.
             fn ast_text_lines(text) -> Word = TextLines;
+            /// The pieces of the text between spaces, tabs, and line ends, without empty ones.
+            fn ast_text_words(text) -> Word = TextWords;
             /// The text without spaces, tabs, and line ends at the start.
             fn ast_text_trim_start(text) -> Word = TextTrimStart;
             /// The text without spaces, tabs, and line ends at the end.
@@ -243,6 +245,8 @@ macro_rules! with_runtime_functions {
             fn ast_char_code(code) -> Word = CharCode;
             /// The character with a Unicode scalar value, if there is one.
             fn ast_char_from_code(code) -> Word = CharFromCode;
+            /// Whether a character is a letter in Unicode.
+            fn ast_char_is_letter(code) -> Word = CharIsLetter;
             /// Whether text is an optional `-` and at least one of the digits `0` to `9`.
             fn ast_is_whole_number(text) -> Word = IsWholeNumber;
             /// Whether text is a number with an optional fraction and exponent, as TYP-53 says.

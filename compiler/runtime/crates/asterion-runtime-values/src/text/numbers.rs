@@ -19,6 +19,13 @@ pub fn char_from_code(code: u64) -> u64 {
     }
 }
 
+/// Whether a character is a letter in Unicode, as a number for a `Bool`.
+#[must_use]
+pub fn char_is_letter(code: u64) -> u64 {
+    let character = u32::try_from(code).ok().and_then(char::from_u32);
+    u64::from(character.is_some_and(char::is_alphabetic))
+}
+
 /// Whether text is an optional `-` and at least one of the digits `0` to `9`.
 pub fn is_whole_number(text: u64) -> u64 {
     let bytes = base::bytes(text);
@@ -78,11 +85,22 @@ mod tests {
     use asterion_abi::{SHAPE, Shape};
     use asterion_runtime_objects::{memory, objects};
 
-    use super::{char_code, char_from_code, is_decimal_number, is_whole_number};
+    use super::{char_code, char_from_code, char_is_letter, is_decimal_number, is_whole_number};
     use crate::text::base;
 
     fn tag(object: u64) -> u16 {
         Shape::from_word(memory::read(object, SHAPE)).map_or(0xffff, |shape| shape.tag)
+    }
+
+    // [TYP-62]
+    #[test]
+    fn letters_are_those_of_every_script() {
+        for letter in ['a', 'Z', 'é', 'ß', 'я', '日', 'ª'] {
+            assert_eq!(char_is_letter(u64::from(letter)), 1, "{letter}");
+        }
+        for other in ['1', ' ', '_', '-', '\n', '€', '😀'] {
+            assert_eq!(char_is_letter(u64::from(other)), 0, "{other}");
+        }
     }
 
     // [TYP-57]

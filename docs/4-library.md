@@ -9,7 +9,7 @@ What every module can use without importing it. It also has the effect `Console`
 functions `print` and `print_line` of `std/console`.
 
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
-- `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it. Traits: `Iter`.
+- `Range[T]`, an opaque type. Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, the numbers go down. Traits: `Iter`.
 
 ```ml
 /// A value that may be missing.
@@ -102,6 +102,18 @@ pub effect Fail[E] {
 
 /// In `[E: NoFail]`, the effects that `E` stands for cannot fail.
 pub trait NoFail {}
+
+/// Whole numbers, which ranges can count.
+pub trait Step: Ord {
+  /// The number after this one.
+  fn number_after(self) -> Self
+  /// The number before this one.
+  fn number_before(self) -> Self
+  /// How many numbers of the type are smaller.
+  fn place_of_number(self) -> u64
+  /// The number that this many numbers of the type are smaller than.
+  fn number_at(place: u64) -> Self
+}
 
 /// Whole numbers whose values can be added with a check for overflow.
 pub trait CheckedAdd {
@@ -303,6 +315,14 @@ fn flat_map[A, B, E](
 /// ```
 fn fold[T, R, E](items: local Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E
 
+/// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
+/// elements differ.
+///
+/// ```ml
+/// assert(Array.repeat(0, 3) == [0, 0, 0])
+/// ```
+fn repeat[T](item: T, count: usize) -> Array[T]
+
 /// An array with the elements of `items`, and then those of `others`.
 fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
 
@@ -316,6 +336,66 @@ fn take[T](items: local Array[T], count: usize) -> Array[T]
 
 /// The elements after the first `count`, or an empty array if there are fewer.
 fn skip[T](items: local Array[T], count: usize) -> Array[T]
+
+/// The elements before the first one for which `condition` is false.
+///
+/// ```ml
+/// assert([1, 2, 9, 3].take_while(fn(number) number < 5) == [1, 2])
+/// ```
+fn take_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// The elements from the first one for which `condition` is false.
+///
+/// ```ml
+/// assert([1, 2, 9, 3].skip_while(fn(number) number < 5) == [9, 3])
+/// ```
+fn skip_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// The elements in groups of `size`, in order. The last group has fewer if there are not enough.
+/// Panics if `size` is 0.
+///
+/// ```ml
+/// assert([1, 2, 3, 4, 5].chunks(2) == [[1, 2], [3, 4], [5]])
+/// ```
+fn chunks[T](items: local Array[T], size: usize) -> Array[Array[T]]
+
+/// Each run of `size` elements that are next to each other, from the left. There is none if the
+/// array has fewer. Panics if `size` is 0.
+///
+/// ```ml
+/// assert([3, 5, 9].windows(2).map(fn(pair) pair[1] - pair[0]) == [2, 4])
+/// ```
+fn windows[T](items: local Array[T], size: usize) -> Array[Array[T]]
+
+/// The elements without those that are equal to an earlier one by `Ord`.
+///
+/// ```ml
+/// assert(["b", "a", "b"].distinct() == ["b", "a"])
+/// ```
+fn distinct[T: Ord](items: local Array[T]) -> Array[T]
+
+/// The elements in groups with the same key. In each group, they are in their order.
+///
+/// ```ml
+/// let words = ["tea", "bread", "toast"]
+/// let by_letter = words.group_by(fn(word) word.take(1))
+/// assert(by_letter.get("t") == Some(["tea", "toast"]))
+/// ```
+fn group_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, Array[T]] does E
+
+/// How many elements have each key.
+///
+/// ```ml
+/// let counts = "hello".chars().count_by(fn(letter) letter)
+/// assert(counts.get('l') == Some(2))
+/// ```
+fn count_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, usize] does E
 
 /// Pairs of elements from both arrays, up to the end of the shorter one.
 ///
@@ -726,6 +806,22 @@ fn is_digit(character: Char) -> Bool
 
 /// Whether the character is one of the spaces, tabs, and line ends that `trim` removes.
 fn is_whitespace(character: Char) -> Bool
+
+/// Whether the character is a letter of any language, such as `é` or `日`.
+fn is_letter(character: Char) -> Bool
+
+/// The capital letter, by the rules of Unicode that do not depend on a language. A character
+/// without one, or with several, such as `ß`, stays as it is.
+///
+/// ```ml
+/// assert('é'.to_upper() == 'É')
+/// assert('ß'.to_upper() == 'ß')
+/// ```
+fn to_upper(character: Char) -> Char
+
+/// The small letter, by the rules of Unicode that do not depend on a language. A character without
+/// one, or with several, stays as it is.
+fn to_lower(character: Char) -> Char
 
 /// Whether the character is one of `a` to `z` or `A` to `Z`.
 fn is_ascii_letter(character: Char) -> Bool
@@ -1144,7 +1240,8 @@ Works only in native programs.
 /// A new random key.
 fn new_key() -> Key does Random
 
-/// The key as text, to keep in a file or a variable of the environment.
+/// The key as text, to keep in a file or a variable of the environment. Only the user can read a file
+/// of `files.save_text(path, text, private: true)`.
 fn key_to_text(key: local Key) -> String
 
 /// The key that `key_to_text` made a text of.
@@ -1183,7 +1280,7 @@ fn open(
 /// A new random key for signatures.
 fn new_signing_key() -> SigningKey does Random
 
-/// The key as text, to keep in a file or a variable of the environment.
+/// The key as text, to keep in a file or a variable of the environment, as `key_to_text` says.
 fn signing_key_to_text(key: local SigningKey) -> String
 
 /// The key that `signing_key_to_text` made a text of.
@@ -2300,20 +2397,29 @@ Exact numbers with decimal places.
 - `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
-/// Why a `Decimal` cannot be written as text.
-pub type DecimalError =
-  /// The number has more decimal places than were asked for.
-  | TooManyPlaces
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
 /// 0
 fn zero() -> Decimal
 
+/// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
+/// reads a number from outside.
+///
+/// ```ml
+/// import std/decimal
+///
+/// let price = decimal"2.35"
+/// assert((price + price).with_places(2) == "4.70")
+/// ```
+fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
+
 /// A whole number.
 fn from(number: i64) -> Decimal
+
+/// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
+/// numbers.
+fn from_f64(number: f64) -> Option[Decimal]
+
+/// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
+fn round_to_f64(value: local Decimal) -> f64
 
 /// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
 /// spaces, and there are digits on both sides of a `.`.
@@ -2322,8 +2428,12 @@ fn parse(text: local String) -> Decimal does Fail[ParseError]
 /// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
 fn decimal_places(value: local Decimal) -> usize
 
-/// The number with exactly `places` digits after the `.`, such as `1.50`.
-fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalError]
+/// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
+/// `rounded` does if it has more.
+fn with_places(value: local Decimal, places: usize) -> String
+
+/// `value` without its sign.
+fn abs(value: local Decimal) -> Decimal
 
 /// The nearest number with at most `places` digits after the `.`. In the middle between two, it is
 /// the one that is further from 0: `2.345` with two places is `2.35`.
@@ -2751,6 +2861,21 @@ Functions for `f32`.
 /// spaces. The result is the nearest number of the type.
 fn parse(text: local String) -> f32 does Fail[ParseError]
 
+/// The number as text with exactly `places` digits after the `.`. It rounds the digits that
+/// `"${value}"` shows, and in the middle between two, it takes the one that is further from 0:
+/// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as they
+/// are.
+fn with_places(value: f32, places: usize) -> String
+
+/// The circumference of a circle divided by its diameter, 3.1415927.
+fn pi() -> f32
+
+/// The smallest finite value of the type, -3.4028235e38.
+fn smallest() -> f32
+
+/// The largest finite value of the type, 3.4028235e38.
+fn largest() -> f32
+
 /// The square root. A negative number gives `NaN`.
 fn sqrt(value: f32) -> f32
 
@@ -2842,6 +2967,26 @@ Functions for `f64`.
 /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
 /// spaces. The result is the nearest number of the type.
 fn parse(text: local String) -> f64 does Fail[ParseError]
+
+/// The number as text with exactly `places` digits after the `.`. It rounds the digits that
+/// `"${value}"` shows, and in the middle between two, it takes the one that is further from 0:
+/// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as they
+/// are.
+///
+/// ```ml
+/// assert(2.5.with_places(2) == "2.50")
+/// assert((2.0 / 3.0).with_places(1) == "0.7")
+/// ```
+fn with_places(value: f64, places: usize) -> String
+
+/// The circumference of a circle divided by its diameter, 3.141592653589793.
+fn pi() -> f64
+
+/// The smallest finite value of the type, -1.7976931348623157e308.
+fn smallest() -> f64
+
+/// The largest finite value of the type, 1.7976931348623157e308.
+fn largest() -> f64
 
 /// The square root. A negative number gives `NaN`.
 fn sqrt(value: f64) -> f64
@@ -2949,6 +3094,10 @@ pub type Mode =
   /// Writes a new file, which takes the place of the one at the path with `Files.keep`. Until then
   /// the path is as before. `save` does both.
   | Replace
+  /// As the mode in it, and only the user can read and write the file from the moment it exists:
+  /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
+  /// nothing.
+  | Private(Mode)
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -2990,7 +3139,8 @@ pub type FileProblem =
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
 /// starts at the folder that the program was started in.
 pub effect Files {
-  /// Opens a file.
+  /// Opens a file. A new one has the permissions of the files of other programs, so usually
+  /// everybody can read it, unless the mode is `Private`.
   fn open(path: String, mode: Mode) -> File does Fail[FileError]
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
   /// array is empty.
@@ -3003,8 +3153,8 @@ pub effect Files {
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
   /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
-  /// whole old file or the whole new one. It gets the permissions of the old one. A link stays, and
-  /// the file that it leads to is replaced.
+  /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
+  /// `Private`. A link stays, and the file that it leads to is replaced.
   fn keep(file: local File) -> Unit does Fail[FileError]
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close(file: File) -> Unit
@@ -3086,27 +3236,45 @@ fn exists(path: String) -> Bool does Files, Fail[FileError]
 /// Writes text to a file as UTF-8.
 fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with text in UTF-8, or creates it. See `save`.
-fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
+/// Replaces the whole file at `path` with text in UTF-8, or creates it. With `private: true`, only
+/// the user can ever read it. See `save`.
+fn save_text(
+  path: String,
+  text: local String,
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with bytes, or creates it. See `save`.
-fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
+/// Replaces the whole file at `path` with bytes, or creates it. With `private: true`, only the user
+/// can ever read it. See `save`.
+fn save_bytes(
+  path: String,
+  bytes: Array[u8],
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
 
 /// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
 /// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
-/// the new one. The new file has the permissions of the old one.
+/// the new one. The new file has the permissions of the old one. With `private: true`, only the user
+/// can read and write it, as a file with a key or a token needs it.
 fn save[T, E](
   path: String,
+  private: Bool = false,
   body: fn(local File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E
 
-/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
-fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
+/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed. With
+/// `private: true`, only the user can read and write the file, also one that is there already.
+fn append_text(
+  path: String,
+  text: local String,
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
 
 /// Copies the content of the file at `from` to `to`, and replaces a file there, whose permissions
-/// stay. As with `save`, a crash or a failure leaves the whole old file or the whole new one, and
-/// copying a file to itself changes nothing.
-fn copy(from: String, to: String) -> Unit does Files, Fail[FileError]
+/// stay. A new file is private if not everybody can read the one at `from`. As with `save`, a crash
+/// or a failure leaves the whole old file or the whole new one, and copying a file to itself changes
+/// nothing.
+fn copy(from: String, to: String) -> Unit does Files, FileSystem, Fail[FileError]
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
 /// Links are in it and are not followed, so a circle of links is no problem. Fails if one of the
@@ -3191,6 +3359,14 @@ pub type Reason =
   /// Another reason, in the words of a system.
   | Because(String)
 
+/// Who may use a file that is put at a path.
+pub type Access =
+  /// As before if there is a file, and otherwise everybody may read it.
+  | Usual
+  /// Only its user.
+  | Private
+// Traits: Eq, Debug
+
 /// What is known about a file or folder.
 pub type About = { size: usize, changed: i64, is_folder: Bool }
 // Traits: Eq, Debug, Encode, Decode
@@ -3209,8 +3385,9 @@ fn with_content(disk: Disk) -> (Disk, usize)
 /// Fails unless a file can be written at a path, where another file may be.
 fn takes_file(disk: local Disk, path: String) -> Unit does Fail[Refused]
 
-/// Puts a content at a path. It gets the permissions of the file that it replaces.
-fn put(disk: Disk, path: String, content: usize) -> Disk
+/// Puts a content at a path. It gets the permissions of the file that it replaces, or those of a new
+/// file with the umask `0o022`, unless it is private.
+fn put(disk: Disk, path: String, content: usize, access: Access) -> Disk
 
 /// The bytes of a content.
 fn bytes(disk: local Disk, content: usize) -> Array[u8]
@@ -5450,6 +5627,19 @@ Functions for `i16`.
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i16 does Fail[ParseError]
 
+/// The smallest value of the type, -32768.
+fn smallest() -> i16
+
+/// The largest value of the type, 32767.
+fn largest() -> i16
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+fn to_hex(value: i16) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
+/// in the text, not even `0x`.
+fn parse_hex(text: local String) -> i16 does Fail[ParseError]
+
 fn to_i32(value: i16) -> i32
 
 fn to_i64(value: i16) -> i64
@@ -5559,6 +5749,23 @@ Functions for `i32`.
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i32 does Fail[ParseError]
+
+/// The smallest value of the type, -2147483648.
+fn smallest() -> i32
+
+/// The largest value of the type, 2147483647.
+fn largest() -> i32
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+///
+/// ```ml
+/// assert(255.to_hex() == "ff")
+/// ```
+fn to_hex(value: i32) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
+/// in the text, not even `0x`.
+fn parse_hex(text: local String) -> i32 does Fail[ParseError]
 
 fn to_i64(value: i32) -> i64
 
@@ -5670,6 +5877,19 @@ Functions for `i64`.
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i64 does Fail[ParseError]
 
+/// The smallest value of the type, -9223372036854775808.
+fn smallest() -> i64
+
+/// The largest value of the type, 9223372036854775807.
+fn largest() -> i64
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+fn to_hex(value: i64) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
+/// in the text, not even `0x`.
+fn parse_hex(text: local String) -> i64 does Fail[ParseError]
+
 fn round_to_f64(value: i64) -> f64
 
 fn round_to_f32(value: i64) -> f32
@@ -5779,6 +5999,19 @@ Functions for `i8`.
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i8 does Fail[ParseError]
+
+/// The smallest value of the type, -128.
+fn smallest() -> i8
+
+/// The largest value of the type, 127.
+fn largest() -> i8
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+fn to_hex(value: i8) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
+/// in the text, not even `0x`.
+fn parse_hex(text: local String) -> i8 does Fail[ParseError]
 
 fn to_i16(value: i8) -> i16
 
@@ -6405,6 +6638,35 @@ fn take[T](items: local List[T], count: usize) -> List[T]
 /// The elements after the first `count`, or an empty list if there are fewer.
 fn skip[T](items: List[T], count: usize) -> List[T]
 
+/// The elements before the first one for which `condition` is false.
+fn take_while[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> List[T] does E
+
+/// The elements from the first one for which `condition` is false.
+fn skip_while[T, E](items: List[T], condition: fn(T) -> Bool does E) -> List[T] does E
+
+/// The elements in groups of `size`, in order. The last group has fewer if there are not enough.
+/// Panics if `size` is 0.
+fn chunks[T](items: local List[T], size: usize) -> List[List[T]]
+
+/// Each run of `size` elements that are next to each other, from the first one. There is none if
+/// the list has fewer. Panics if `size` is 0.
+fn windows[T](items: local List[T], size: usize) -> List[List[T]]
+
+/// The elements without those that are equal to an earlier one by `Ord`.
+fn distinct[T: Ord](items: local List[T]) -> List[T]
+
+/// The elements in groups with the same key. In each group, they are in their order.
+fn group_by[T, K: Ord, E](
+  items: local List[T],
+  key: fn(T) -> K does E,
+) -> Map[K, List[T]] does E
+
+/// How many elements have each key.
+fn count_by[T, K: Ord, E](
+  items: local List[T],
+  key: fn(T) -> K does E,
+) -> Map[K, usize] does E
+
 /// Pairs of elements from both lists, up to the end of the shorter one.
 fn zip[A, B](items: List[A], others: List[B]) -> List[(A, B)]
 
@@ -6623,6 +6885,17 @@ fn get_or_else[K: Ord, V, E](
 
 /// A map where the value for `key` is replaced by calling `change` on the old value, if there
 /// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
+///
+/// The map still has the old value while `change` runs, so `change` copies an array that it makes
+/// longer. `items.group_by(key)` puts all elements into groups without that, and a list grows
+/// with `[item, ..old]`, which copies nothing.
+///
+/// ```ml
+/// import std/map
+///
+/// let counts = map.from_array([("a", 2)])
+/// assert(counts.update("a", fn(old) old.unwrap_or(0) + 1).get("a") == Some(3))
+/// ```
 fn update[K: Ord, V, E](
   map: local Map[K, V],
   key: K,
@@ -8178,6 +8451,21 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
+## `std/ordering`
+Functions for `Ordering`, which says how two values compare.
+
+```ml
+/// This order, or `next` if the two values are equal. So a comparison goes by one thing first, and
+/// then by another.
+///
+/// ```ml
+/// let people = [("Bo", 30), ("Al", 30), ("Cy", 25)]
+/// let sorted = people.sort_by(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+/// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
+/// ```
+fn then(order: Ordering, next: Ordering) -> Ordering
+```
+
 ## `std/packed`
 Files that are read when a program is built, and that the program then carries inside itself.
 Their paths start at the folder of the modules of the package, `src`, and are literals.
@@ -9036,6 +9324,64 @@ fn checked_text(length: usize, characters: local String) -> Option[String] does 
 fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
 ```
 
+## `std/range`
+Functions for ranges, such as `0..10`. A loop over a range makes no array, also not when the range
+goes backwards or leaves numbers out.
+
+```ml
+/// The same numbers from the last one to the first.
+///
+/// ```ml
+/// assert((0..3).reverse().to_array() == [2, 1, 0])
+/// ```
+fn reverse[T](range: Range[T]) -> Range[T]
+
+/// The first number, and every `count`th one after it. Panics if `count` is 0.
+///
+/// ```ml
+/// assert((0..10).step_by(4).to_array() == [0, 4, 8])
+/// assert((0..10).reverse().step_by(4).to_array() == [9, 5, 1])
+/// ```
+fn step_by[T: Step](range: Range[T], count: usize) -> Range[T]
+
+/// Whether `number` is one of the numbers.
+///
+/// ```ml
+/// assert((1..=6).contains(6))
+/// assert(!(0..10).step_by(2).contains(3))
+/// ```
+fn contains[T: Step](range: Range[T], number: T) -> Bool
+
+/// An array of what `change` gives for each number.
+///
+/// ```ml
+/// assert((1..=3).map(fn(number) number * number) == [1, 4, 9])
+/// ```
+fn map[T: Step, R, E](range: Range[T], change: fn(T) -> R does E) -> Array[R] does E
+
+/// An array of the numbers for which `condition` is true.
+fn filter[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// Whether `condition` is true for at least one number.
+///
+/// ```ml
+/// fn is_prime(number: i32) -> Bool {
+///   number > 1 && !(2..number).any(fn(divisor) number % divisor == 0)
+/// }
+/// ```
+fn any[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Bool does E
+
+/// Whether `condition` is true for every number.
+fn all[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Bool does E
+
+/// An array of the numbers.
+///
+/// ```ml
+/// assert((0..3).to_array() == [0, 1, 2])
+/// ```
+fn to_array[T: Step](range: Range[T]) -> Array[T]
+```
+
 ## `std/redis`
 Redis and Valkey as an effect: values that every program can reach, with an end if they need one.
 The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in
@@ -9735,6 +10081,12 @@ fn compile(text: String) -> Pattern does Fail[RegexError]
 /// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
 /// `\\$` is a dollar sign, because `\$` is only `$`. Values in `${}` are put into the pattern as
 /// written. A pattern that is wrong stops the program.
+///
+/// ```ml
+/// import std/regex
+///
+/// assert(regex"^[0-9]+$".is_match("42"))
+/// ```
 fn regex(fragments: Array[String], values: Array[String]) -> Pattern
 
 /// The text of a pattern, for messages and tests.
@@ -10832,6 +11184,13 @@ fn checked_split_once(text: local String, separator: local String) -> Option[(St
 /// ```
 fn lines(text: local String) -> Array[String]
 
+/// The words of the text: what is between spaces, tabs, and line ends, however many there are.
+///
+/// ```ml
+/// assert("  to be\n or  not ".words() == ["to", "be", "or", "not"])
+/// ```
+fn words(text: local String) -> Array[String]
+
 /// The text without spaces, tabs, and line ends at both ends.
 ///
 /// ```ml
@@ -11067,6 +11426,19 @@ Functions for `u16`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u16 does Fail[ParseError]
 
+/// The smallest value of the type, 0.
+fn smallest() -> u16
+
+/// The largest value of the type, 65535.
+fn largest() -> u16
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+fn to_hex(value: u16) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+fn parse_hex(text: local String) -> u16 does Fail[ParseError]
+
 fn to_i32(value: u16) -> i32
 
 fn to_i64(value: u16) -> i64
@@ -11160,6 +11532,19 @@ Functions for `u32`.
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u32 does Fail[ParseError]
+
+/// The smallest value of the type, 0.
+fn smallest() -> u32
+
+/// The largest value of the type, 4294967295.
+fn largest() -> u32
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+fn to_hex(value: u32) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+fn parse_hex(text: local String) -> u32 does Fail[ParseError]
 
 fn to_i64(value: u32) -> i64
 
@@ -11255,6 +11640,19 @@ Functions for `u64`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u64 does Fail[ParseError]
 
+/// The smallest value of the type, 0.
+fn smallest() -> u64
+
+/// The largest value of the type, 18446744073709551615.
+fn largest() -> u64
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+fn to_hex(value: u64) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+fn parse_hex(text: local String) -> u64 does Fail[ParseError]
+
 fn round_to_f64(value: u64) -> f64
 
 fn round_to_f32(value: u64) -> f32
@@ -11349,6 +11747,19 @@ Functions for `u8`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u8 does Fail[ParseError]
 
+/// The smallest value of the type, 0.
+fn smallest() -> u8
+
+/// The largest value of the type, 255.
+fn largest() -> u8
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+fn to_hex(value: u8) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+fn parse_hex(text: local String) -> u8 does Fail[ParseError]
+
 fn to_i16(value: u8) -> i16
 
 fn to_i32(value: u8) -> i32
@@ -11442,6 +11853,19 @@ Functions for `usize`.
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> usize does Fail[ParseError]
+
+/// The smallest value of the type, 0.
+fn smallest() -> usize
+
+/// The largest value of the type, 9007199254740991.
+fn largest() -> usize
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+fn to_hex(value: usize) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+fn parse_hex(text: local String) -> usize does Fail[ParseError]
 
 fn to_i64(value: usize) -> i64
 
