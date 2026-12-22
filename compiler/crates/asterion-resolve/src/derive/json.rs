@@ -1,17 +1,20 @@
-//! The code of derived `Encode` and `Decode` (TYP-26, TYP-39).
+//! The code of derived `Encode` and `Decode` (TYP-26, TYP-39), and of `ToAttribute` and
+//! `FromAttribute`, which use the same functions of `std/dynamo` in place of `std/json` (PRG-32).
 
 use asterion_span::{ItemId, NodeId, Symbol};
 
 use crate::code::pattern_tree::{Pattern, Sign};
-use crate::code::tree::{Argument, Expr, ExprId, FieldValue, FunctionOwner, Literal, LocalId};
+use crate::code::tree::{Argument, Expr, ExprId, FieldValue, Literal, LocalId};
 use crate::derive::code::{Definition, Parts, Writer};
-use crate::derive::signature::{self, JSON};
+use crate::derive::signature::{self, DYNAMO, Derivable};
 use crate::modules::names::{Constructor, Names};
 
-/// What the code uses of `std/json`.
+/// What the code uses of `std/json`, or of `std/dynamo`.
 pub(super) struct Json {
-    /// The type `Json`.
+    /// The type `Json`, or `Attribute`.
     ty: ItemId,
+    /// The function that makes the value of a record. Without one, it is the variant `Object`.
+    object: Option<ItemId>,
     decode_field: ItemId,
     decode_variant: ItemId,
     decode_value: ItemId,
@@ -20,10 +23,17 @@ pub(super) struct Json {
 }
 
 impl Json {
-    pub(super) fn find(names: &Names<'_>) -> Option<Self> {
-        let find = |name| signature::in_library(names, JSON, name);
+    pub(super) fn find(names: &Names<'_>, of: Derivable) -> Option<Self> {
+        let module = of.module()?;
+        let find = |name| signature::in_library(names, module, name);
+        let (ty, object) = if module == DYNAMO {
+            (find("Attribute")?, Some(find("object")?))
+        } else {
+            (find("Json")?, None)
+        };
         Some(Self {
-            ty: find("Json")?,
+            ty,
+            object,
             decode_field: find("decode_field")?,
             decode_variant: find("decode_variant")?,
             decode_value: find("decode_value")?,
@@ -41,7 +51,7 @@ impl Writer<'_> {
                 let mut entries = Vec::new();
                 for (name, node) in fields {
                     let value = self.field(of, *name, *node);
-                    let value = self.function_of_trait("encode", &[value], *node);
+                    let value = self.call(&[value], *node);
                     entries.push(self.entry(&self.symbols.text(*name), value));
                 }
                 self.object(entries, json)
@@ -65,7 +75,7 @@ impl Writer<'_> {
         let mut entries = vec![self.entry("type", name)];
         let encoded = values.iter().zip(&parts.nodes);
         let encoded: Vec<_> = encoded
-            .map(|(value, node)| self.function_of_trait("encode", &[*value], *node))
+            .map(|(value, node)| self.call(&[*value], *node))
             .collect();
         if let Some(labels) = &parts.labels {
             for (label, value) in labels.iter().zip(encoded) {
@@ -93,7 +103,7 @@ impl Writer<'_> {
             self.decoded(definition, of, json)
         } else {
             let whole = self.read(of);
-            self.function_of_trait("decode", &[whole], self.node)
+            self.call(&[whole], self.node)
         };
         let Some(check) = check else { return value };
         let check = self.add(Expr::Function(check), self.node);
@@ -187,16 +197,6 @@ impl Writer<'_> {
         )
     }
 
-    /// `Encode.encode(value)`
-    fn function_of_trait(&mut self, name: &str, values: &[ExprId], node: NodeId) -> ExprId {
-        let function = Expr::FunctionOf {
-            of: FunctionOwner::Trait(self.item),
-            name: self.symbols.intern(name),
-        };
-        let function = self.add(function, node);
-        self.apply(function, values, node)
-    }
-
     fn call_function(&mut self, function: ItemId, values: &[ExprId]) -> ExprId {
         let function = self.add(Expr::Function(function), self.node);
         self.apply(function, values, self.node)
@@ -228,10 +228,13 @@ impl Writer<'_> {
         self.apply(function, &[value], self.node)
     }
 
-    /// `Json.Object([...])`
+    /// `Json.Object([...])`, or `dynamo.object([...])`
     fn object(&mut self, entries: Vec<ExprId>, json: &Json) -> ExprId {
         let entries = self.array(entries);
-        self.json(json, "Object", entries)
+        match json.object {
+            Some(object) => self.call_function(object, &[entries]),
+            None => self.json(json, "Object", entries),
+        }
     }
 
     /// `("name", value)`

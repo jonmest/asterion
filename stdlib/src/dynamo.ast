@@ -1,0 +1,1496 @@
+//! DynamoDB as an effect: items as records, conditions whose names and values never become a part
+//! of their text, answers page by page, and transactions.
+
+import std/async with Async
+import std/aws with AwsError, AwsKeys, Source
+import std/clock with Clock, Duration, Time
+import std/decimal with Decimal
+import std/env with Env
+import std/http with Http, HttpError
+import std/json with DecodeError, Json, inside, inside_element
+import std/number with ParseError
+import std/random with Random
+import std/uuid with Uuid
+
+/// A value of DynamoDB. An item is an `Object`.
+pub type Attribute =
+  | Null
+  | Boolean(Bool)
+  /// The digits of a number. DynamoDB keeps 38 of them.
+  | Number(String)
+  | Text(String)
+  | Binary(Array[u8])
+  | List(Array[Attribute])
+  /// A map from names to values.
+  | Object(Array[(String, Attribute)])
+  | TextSet(Array[String])
+  | NumberSet(Array[String])
+  | BinarySet(Array[Array[u8]])
+  deriving (Eq, Debug)
+
+/// A record as an attribute. A value that is `Null` is left out, so that the attribute of a
+/// `None` is not there.
+pub fn object(fields: Array[(String, Attribute)]) -> Attribute {
+  Object(fields.filter(fn(field) field.1 != Null))
+}
+
+/// The attribute with this name of an item or another `Object`.
+pub fn field(item: local Attribute, name: local String) -> Option[Attribute] {
+  match item {
+    Object(fields) => fields.find_map(fn(field) if field.0 == name { Some(field.1) } else { None })
+    _ => None
+  }
+}
+
+/// The key of an item with one attribute, as in `key("code", code)`.
+pub fn key[T: ToAttribute](name: String, value: T) -> Attribute {
+  Object([(name, value.to_attribute())])
+}
+
+/// The key with one more attribute, for a table with a sort key.
+pub fn and[T: ToAttribute](key: Attribute, name: String, value: T) -> Attribute {
+  match key {
+    Object(fields) => Object(fields.push((name, value.to_attribute())))
+    _ => Object([(name, value.to_attribute())])
+  }
+}
+
+/// A piece of an expression.
+type Fragment =
+  /// A part of the text that has no names of attributes and no values.
+  | Words(String)
+  | Name(String)
+  | Value(Attribute)
+  deriving (Eq, Debug)
+
+/// A condition or a change in the language of DynamoDB. `expr` makes one. Names of attributes and
+/// values go to the server apart from its text.
+pub opaque type Expression = { fragments: Array[Fragment] }
+  deriving (Eq, Debug)
+
+/// Makes an expression of a template such as `expr"set visits = visits + ${1}"`. Every word that is
+/// not a keyword or a function is the name of an attribute. An expression in a `${}` becomes a
+/// piece of the new one.
+pub fn expr(text: Array[String], values: Array[Expression]) -> Expression {
+  let mut fragments: Array[Fragment] = []
+  for (index, piece) in text.enumerate() {
+    fragments = followed(fragments, names_in(piece))
+    if let Some(value) = values.get(index) { fragments = followed(fragments, value.fragments) }
+  }
+  Expression { fragments }
+}
+
+/// Makes a piece of an expression of what stands in a `${}` of `expr`.
+pub fn embed[T: ToAttribute](value: T) -> Expression { value.to_expression() }
+
+/// The name of an attribute as a piece of an expression, for one that is only known at run time,
+/// is not a word, or is a keyword such as `set`.
+pub fn name(name: String) -> Expression { Expression { fragments: [Name(name)] } }
+
+/// The pieces with `between` between them, as in `join(conditions, expr" and ")`.
+pub fn join(pieces: Array[Expression], between: Expression) -> Expression {
+  let mut fragments: Array[Fragment] = []
+  for (index, piece) in pieces.enumerate() {
+    if index > 0 { fragments = followed(fragments, between.fragments) }
+    fragments = followed(fragments, piece.fragments)
+  }
+  Expression { fragments }
+}
+
+/// The fragments of two pieces. Words next to each other become one fragment, so that expressions
+/// with the same meaning are equal however they were put together.
+fn followed(fragments: Array[Fragment], more: Array[Fragment]) -> Array[Fragment] {
+  match (fragments.last(), more.first()) {
+    (Some(Words(last)), Some(Words(first))) =>
+      fragments.take(fragments.len() - 1).push(Words("${last}${first}")).concat(more.skip(1))
+    _ => fragments.concat(more)
+  }
+}
+
+/// The names of attributes in a piece of text, and what is between them.
+fn names_in(text: local String) -> Array[Fragment] {
+  let characters = text.chars()
+  let mut fragments: Array[Fragment] = []
+  let mut from = 0
+  let mut at = 0
+  while at < characters.len() {
+    let start = at
+    while at < characters.len() && is_in_word(characters[at]) { at = at + 1 }
+    if at == start {
+      at = at + 1
+    } else {
+      let word = String.from_chars(characters.slice(start, at))
+      let mut next = at
+      while characters.get(next) == Some(' ') { next = next + 1 }
+      if is_name(word, characters.get(next)) {
+        fragments = fragments.push(Words(String.from_chars(characters.slice(from, start))))
+        fragments = fragments.push(Name(word))
+        from = at
+      }
+    }
+  }
+  fragments = fragments.push(Words(String.from_chars(characters.slice(from, characters.len()))))
+  fragments.filter(fn(fragment) fragment != Words(""))
+}
+
+fn is_in_word(character: Char) -> Bool {
+  character.is_ascii_letter() || character.is_digit() || character == '_'
+}
+
+/// Whether a word is the name of an attribute, and not a keyword, a function, or a number.
+fn is_name(word: local String, next: Option[Char]) -> Bool {
+  let keywords = ["and", "or", "not", "between", "in", "set", "remove", "add", "delete"]
+  let is_number = word.chars().first().map(fn(first) first.is_digit()).unwrap_or(false)
+  !is_number && !keywords.contains(word.to_lower()) && next != Some('(')
+}
+
+/// Types whose values can be kept as attributes. `deriving (ToAttribute)` writes it for a record,
+/// which becomes an `Object`, and for a sum type, in the form that `Encode` has.
+pub trait ToAttribute {
+  /// The attribute that `self` becomes. `Null` in a record means that there is none.
+  fn to_attribute(self) -> Attribute
+
+  /// The attribute that an array of the type becomes.
+  fn array_to_attribute(items: Array[Self]) -> Attribute {
+    List(items.map(fn(item) item.to_attribute()))
+  }
+
+  /// What `self` stands for in a `${}` of `expr`: a value.
+  fn to_expression(self) -> Expression { Expression { fragments: [Value(self.to_attribute())] } }
+}
+
+/// Types whose values can be read from attributes. `deriving (FromAttribute)` writes it for a
+/// record and for a sum type. An `opaque` type names a function that checks the value, as in
+/// `FromAttribute(parse)`.
+pub trait FromAttribute {
+  /// Reads a value of this type. A failure has the place in the item, such as `lines[2].price`.
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError]
+
+  /// Reads an array of values of this type.
+  fn array_from_attribute(attribute: Attribute) -> Array[Self] does Fail[DecodeError] {
+    match attribute {
+      List(items) => items.enumerate().map(fn(numbered) {
+        inside_element(numbered.0, fn() Self.from_attribute(numbered.1))
+      })
+      _ => unfit("a list", attribute)
+    }
+  }
+
+  /// The value of an attribute that is not there, if the type has one, as `Option` does.
+  fn missing() -> Option[Self] { None }
+}
+
+fn failed[T](problem: String) -> T does Fail[DecodeError] {
+  Fail.raise(DecodeError { place: "", at: [], problem, by_check: false })
+}
+
+/// Fails because an attribute is not what a type needs.
+pub fn unfit[T](wanted: local String, found: local Attribute) -> T does Fail[DecodeError] {
+  let kind = match found {
+    Null => "null"
+    Boolean(_) => "true or false"
+    Number(_) => "a number"
+    Text(_) => "a string"
+    Binary(_) => "bytes"
+    List(_) => "a list"
+    Object(_) => "a map"
+    TextSet(_) => "a set of strings"
+    NumberSet(_) => "a set of numbers"
+    BinarySet(_) => "a set of bytes"
+  }
+  failed("expected ${wanted}, found ${kind}")
+}
+
+/// Reads the attribute `name` of an item, for `deriving (FromAttribute)`.
+pub fn decode_field[T: FromAttribute](
+  item: Attribute,
+  name: local String,
+) -> T does Fail[DecodeError] {
+  match (item, item.field(name)) {
+    (_, Some(value)) => inside(name, fn() T.from_attribute(value))
+    (Object(_), None) =>
+      T.missing().unwrap_or_else(fn() failed("the attribute `${name}` is missing"))
+    (other, None) => unfit("a map", other)
+  }
+}
+
+/// Reads the name of the variant of a sum type, for `deriving (FromAttribute)`.
+pub fn decode_variant(item: Attribute) -> String does Fail[DecodeError] {
+  decode_field(item, "type")
+}
+
+/// Reads one of the `count` values of a variant, for `deriving (FromAttribute)`.
+pub fn decode_value[T: FromAttribute](
+  item: Attribute,
+  position: usize,
+  count: usize,
+) -> T does Fail[DecodeError] {
+  match item.field("values") {
+    Some(List(values)) if values.len() == count =>
+      inside("values", fn() inside_element(position, fn() T.from_attribute(values[position])))
+    _ => failed("the attribute `values` is not a list with ${count} values")
+  }
+}
+
+/// Fails because a sum type has no such variant, for `deriving (FromAttribute)`.
+pub fn unknown_variant[T](name: local String) -> T does Fail[DecodeError] {
+  json.unknown_variant(name)
+}
+
+/// Passes a value to the function that checks it, for `FromAttribute(parse)`.
+pub fn checked[A, T, X: Display](
+  value: A,
+  check: fn(A) -> T does Fail[X],
+) -> T does Fail[DecodeError] {
+  json.checked(value, check)
+}
+
+/// An expression stands for itself in a `${}` of `expr`. It is no value: `join` makes one
+/// expression of several.
+impl ToAttribute for Expression {
+  fn to_attribute(self) -> Attribute {
+    panic("an expression of DynamoDB cannot be kept as a value")
+  }
+  fn to_expression(self) -> Expression { self }
+}
+
+impl ToAttribute for Attribute { fn to_attribute(self) -> Attribute { self } }
+
+impl FromAttribute for Attribute {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] { attribute }
+}
+
+impl ToAttribute for Bool { fn to_attribute(self) -> Attribute { Boolean(self) } }
+
+impl FromAttribute for Bool {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    match attribute {
+      Boolean(value) => value
+      _ => unfit("true or false", attribute)
+    }
+  }
+}
+
+/// Reads a number with `parse`.
+fn read_number[T](
+  attribute: Attribute,
+  wanted: local String,
+  parse: fn(String) -> T does Fail[ParseError],
+) -> T does Fail[DecodeError] {
+  match attribute {
+    Number(digits) => match try parse(plain(digits)) {
+      Ok(number) => number
+      Err(_) => failed("the number ${digits} does not fit `${wanted}`")
+    }
+    _ => unfit("a number", attribute)
+  }
+}
+
+/// A number without an exponent, which DynamoDB may write: `1.2E+3` is `1200`.
+fn plain(number: String) -> String {
+  let (digits, power) = match number.to_lower().split_once("e") {
+    None => return number
+    Some((digits, power)) => (digits, try i32.parse(power.strip_prefix("+").unwrap_or(power)))
+  }
+  // DynamoDB has no number with a larger one.
+  let power = match power {
+    Ok(power) if power.abs() < 200 => power
+    _ => return number
+  }
+  let (sign, digits) = match digits.strip_prefix("-") {
+    Some(rest) => ("-", rest)
+    None => ("", digits)
+  }
+  let (whole, rest) = digits.split_once(".").unwrap_or((digits, ""))
+  let (zeros, point) = match (power.try_to_usize(), (-power).try_to_usize()) {
+    (Some(up), _) => ("", whole.char_count() + up)
+    (None, Some(down)) => ("0".repeat(down), whole.char_count())
+    (None, None) => ("", whole.char_count())
+  }
+  let all = "${zeros}${whole}${rest}".pad_end(point, '0')
+  let (before, after) = (all.take(point), all.skip(point))
+  "${sign}${before}${if after.is_empty() { "" } else { ".${after}" }}"
+}
+
+impl ToAttribute for i8 { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+impl FromAttribute for i8 {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "i8", fn(digits) i8.parse(digits))
+  }
+}
+
+impl ToAttribute for i16 { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+impl FromAttribute for i16 {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "i16", fn(digits) i16.parse(digits))
+  }
+}
+
+impl ToAttribute for i32 { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+impl FromAttribute for i32 {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "i32", fn(digits) i32.parse(digits))
+  }
+}
+
+impl ToAttribute for i64 { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+impl FromAttribute for i64 {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "i64", fn(digits) i64.parse(digits))
+  }
+}
+
+/// An array of `u8` is one `Binary`.
+impl ToAttribute for u8 {
+  fn to_attribute(self) -> Attribute { Number("${self}") }
+  fn array_to_attribute(items: Array[u8]) -> Attribute { Binary(items) }
+}
+
+impl FromAttribute for u8 {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "u8", fn(digits) u8.parse(digits))
+  }
+
+  fn array_from_attribute(attribute: Attribute) -> Array[u8] does Fail[DecodeError] {
+    match attribute {
+      Binary(bytes) => bytes
+      _ => unfit("bytes", attribute)
+    }
+  }
+}
+
+impl ToAttribute for u16 { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+impl FromAttribute for u16 {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "u16", fn(digits) u16.parse(digits))
+  }
+}
+
+impl ToAttribute for u32 { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+impl FromAttribute for u32 {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "u32", fn(digits) u32.parse(digits))
+  }
+}
+
+impl ToAttribute for u64 { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+impl FromAttribute for u64 {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "u64", fn(digits) u64.parse(digits))
+  }
+}
+
+impl ToAttribute for usize { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+impl FromAttribute for usize {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "usize", fn(digits) usize.parse(digits))
+  }
+}
+
+impl ToAttribute for f32 { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+/// The nearest number of the type, as for `f64`.
+impl FromAttribute for f32 {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "f32", fn(digits) f32.parse(digits))
+  }
+}
+
+/// DynamoDB has no `NaN` and no infinite numbers, and refuses them.
+impl ToAttribute for f64 { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+impl FromAttribute for f64 {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "f64", fn(digits) f64.parse(digits))
+  }
+}
+
+impl ToAttribute for Decimal { fn to_attribute(self) -> Attribute { Number("${self}") } }
+
+impl FromAttribute for Decimal {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    read_number(attribute, "Decimal", fn(digits) Decimal.parse(digits))
+  }
+}
+
+/// The string in an attribute.
+fn text(attribute: Attribute) -> String does Fail[DecodeError] {
+  match attribute {
+    Text(text) => text
+    _ => unfit("a string", attribute)
+  }
+}
+
+impl ToAttribute for String { fn to_attribute(self) -> Attribute { Text(self) } }
+
+impl FromAttribute for String {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] { text(attribute) }
+}
+
+/// The text of the time, such as `2026-12-18T19:31:52.004Z`, so that a key is in the order of time.
+impl ToAttribute for Time { fn to_attribute(self) -> Attribute { Text("${self}") } }
+
+impl FromAttribute for Time {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    checked(text(attribute), fn(text) Time.parse(text))
+  }
+}
+
+impl ToAttribute for Uuid { fn to_attribute(self) -> Attribute { Text("${self}") } }
+
+impl FromAttribute for Uuid {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    checked(text(attribute), fn(text) Uuid.parse(text))
+  }
+}
+
+/// `None` is no attribute, and `null` in an expression.
+impl[T: ToAttribute] ToAttribute for Option[T] {
+  fn to_attribute(self) -> Attribute {
+    match self {
+      Some(value) => value.to_attribute()
+      None => Null
+    }
+  }
+}
+
+impl[T: FromAttribute] FromAttribute for Option[T] {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    if attribute == Null { None } else { Some(T.from_attribute(attribute)) }
+  }
+  fn missing() -> Option[Self] { Some(None) }
+}
+
+impl[T: ToAttribute] ToAttribute for Array[T] {
+  fn to_attribute(self) -> Attribute { T.array_to_attribute(self) }
+}
+
+impl[T: FromAttribute] FromAttribute for Array[T] {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    T.array_from_attribute(attribute)
+  }
+}
+
+/// A set of strings, numbers, or bytes is a set of DynamoDB, and another one a list. DynamoDB has
+/// no empty sets, so an empty one is no attribute.
+impl[T: ToAttribute] ToAttribute for Set[T] {
+  fn to_attribute(self) -> Attribute {
+    let items = self.to_array().map(fn(item) item.to_attribute())
+    let texts = items.filter_map(fn(item) match item { Text(text) => Some(text), _ => None })
+    let numbers = items.filter_map(fn(item) match item { Number(text) => Some(text), _ => None })
+    let bytes = items.filter_map(fn(item) match item { Binary(bytes) => Some(bytes), _ => None })
+    if items.is_empty() {
+      Null
+    } else if texts.len() == items.len() {
+      TextSet(texts)
+    } else if numbers.len() == items.len() {
+      NumberSet(numbers)
+    } else if bytes.len() == items.len() {
+      BinarySet(bytes)
+    } else {
+      List(items)
+    }
+  }
+}
+
+impl[T: FromAttribute + Ord] FromAttribute for Set[T] {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    let items = match attribute {
+      Null => []
+      TextSet(texts) => texts.map(fn(text) Text(text))
+      NumberSet(numbers) => numbers.map(fn(number) Number(number))
+      BinarySet(all) => all.map(fn(bytes) Binary(bytes))
+      List(items) => items
+      _ => unfit("a set", attribute)
+    }
+    Set.from_array(items.map(fn(item) T.from_attribute(item)))
+  }
+  fn missing() -> Option[Self] { Some(Set.new()) }
+}
+
+impl[T: ToAttribute] ToAttribute for Map[String, T] {
+  fn to_attribute(self) -> Attribute {
+    object(self.to_array().map(fn(entry) (entry.0, entry.1.to_attribute())))
+  }
+}
+
+impl[T: FromAttribute] FromAttribute for Map[String, T] {
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    match attribute {
+      Object(fields) => Map.from_array(
+        fields.map(fn(field) {
+          let (name, value) = field
+          (name, inside(name, fn() T.from_attribute(value)))
+        }),
+      )
+      _ => unfit("a map", attribute)
+    }
+  }
+}
+
+/// A change of one item, or only a condition on it. `put`, `update`, `delete`, and `check` make
+/// one, and nothing happens until it goes to `write` or `transact_write`.
+pub type Write = {
+  table: String,
+  /// The key of the item. The whole item for `Put`.
+  item: Attribute,
+  action: Action,
+  /// What has to be true of the item that is there, or the change does not happen.
+  only_if: Option[Expression],
+}
+  deriving (Eq, Debug)
+
+/// What a `Write` does.
+pub type Action =
+  /// Keeps the item in place of the one with its key.
+  | Put
+  /// Changes attributes of the item, or makes it.
+  | Update(Expression)
+  | Delete
+  /// Only looks at the condition, in a transaction.
+  | Check
+  deriving (Eq, Debug)
+
+/// Keeps `item` in place of the one that has its key.
+pub fn put[T: ToAttribute](table: String, item: T) -> Write {
+  Write { table, item: item.to_attribute(), action: Put, only_if: None }
+}
+
+/// Changes the item with `key`, as in `update("links", key("code", code), expr"add visits ${1}")`.
+/// If there is none, it is made.
+pub fn update(table: String, key: Attribute, change: Expression) -> Write {
+  Write { table, item: key, action: Update(change), only_if: None }
+}
+
+/// Removes the item with `key`, if there is one.
+pub fn delete(table: String, key: Attribute) -> Write {
+  Write { table, item: key, action: Delete, only_if: None }
+}
+
+/// Changes nothing, and lets a transaction happen only if `condition` is true of the item with
+/// `key`.
+pub fn check(table: String, key: Attribute, condition: Expression) -> Write {
+  Write { table, item: key, action: Check, only_if: Some(condition) }
+}
+
+/// The write, but only if `condition` is true of the item that is there. Otherwise it fails with
+/// `ConditionFailed`. With a condition already, both have to be true.
+pub fn only_if(write: Write, condition: Expression) -> Write {
+  let all = match write.only_if {
+    Some(first) => expr"(${first}) and (${condition})"
+    None => condition
+  }
+  { write with only_if: Some(all) }
+}
+
+/// A search in a table or an index. `query` and `scan` make one, `with` changes it, and `page`,
+/// `each`, and `all` read it.
+pub type Search = {
+  table: String,
+  /// The name of the index to search in, in place of the table.
+  index: Option[String],
+  /// The condition on the key. Without one, the whole table is read.
+  key: Option[Expression],
+  /// What else has to be true. DynamoDB reads the other items too, and only does not send them.
+  filter: Option[Expression],
+  /// Whether the largest sort key comes first.
+  backwards: Bool,
+  /// How many items a page looks at. Without a number, it is as many as fit 1 MB.
+  limit: Option[i32],
+  /// Whether every write that has ended before is seen. It costs twice as much.
+  consistent: Bool,
+  /// The key after which the search goes on.
+  start: Option[Attribute],
+}
+  deriving (Eq, Debug)
+
+/// The items whose key fits, in the order of the sort key, as in
+/// `query("orders", expr"customer = ${customer} and placed > ${day}")`.
+pub fn query(table: String, key: Expression) -> Search { { scan(table) with key: Some(key) } }
+
+/// All items of a table, in no order.
+pub fn scan(table: String) -> Search {
+  Search {
+    table,
+    index: None,
+    key: None,
+    filter: None,
+    backwards: false,
+    limit: None,
+    consistent: false,
+    start: None,
+  }
+}
+
+/// The type of an attribute that is a part of a key.
+pub type KeyType =
+  | TextKey
+  | NumberKey
+  | BinaryKey
+  deriving (Eq, Debug)
+
+/// The attributes of the key of a table or an index. `partition` is what `=` asks for in a query,
+/// and `sort` is what the items are in the order of.
+pub type KeyShape = { partition: (String, KeyType), sort: Option[(String, KeyType)] }
+  deriving (Eq, Debug)
+
+/// A table for `create_table`, with its indexes by name.
+pub type Table = { name: String, key: KeyShape, indexes: Array[(String, KeyShape)] }
+  deriving (Eq, Debug)
+
+/// What a program asks DynamoDB for. An own handler of `Dynamo` matches on it.
+pub type Request =
+  /// The answer has one item or `None` for each key, in their order.
+  | Get { table: String, keys: Array[Attribute], consistent: Bool }
+  /// Like `Get`, for keys with their tables, and as they all are at one moment.
+  | TransactGet(Array[(String, Attribute)])
+  | Find(Search)
+  /// With `wants_item`, the answer has the item as it is after an update, or as it was before a put
+  /// or a delete.
+  | Change { write: Write, wants_item: Bool }
+  | PutAll { table: String, items: Array[Attribute] }
+  | DeleteAll { table: String, keys: Array[Attribute] }
+  | TransactWrite(Array[Write])
+  /// The answer has an item if the table is new.
+  | Create(Table)
+  deriving (Eq, Debug)
+
+/// What DynamoDB answers: items, and for a search the key after which the next page begins.
+pub type Answer = { items: Array[Option[Attribute]], next: Option[Attribute] }
+  deriving (Eq, Debug)
+
+/// An answer with these items, for an own handler of `Dynamo`.
+pub fn found[T: ToAttribute](items: Array[T]) -> Answer {
+  Answer { items: items.map(fn(item) Some(item.to_attribute())), next: None }
+}
+
+/// An answer without an item, for an own handler of `Dynamo`.
+pub fn nothing() -> Answer { Answer { items: [], next: None } }
+
+/// Why DynamoDB did not do what was asked.
+pub type DynamoError =
+  /// A condition was not true, so nothing was changed. `write` is the position of its write in the
+  /// transaction, and 0 outside of one.
+  | ConditionFailed { write: usize }
+  /// The table or the account got more requests than it takes, until the time limit ran out.
+  | Throttled(String)
+  /// Another transaction used an item at the same time, until the time limit ran out.
+  | Conflict(String)
+  /// There is no such table or index.
+  | NoTable(String)
+  /// The keys are wrong, or may not do this.
+  | NotAllowed(String)
+  /// There are no keys or no region.
+  | NotSetUp(AwsError)
+  /// No answer came. Whether a change happened is not known.
+  | NoAnswer(String)
+  /// DynamoDB refused the request for another reason, with its name for it.
+  | Rejected { code: String, message: String }
+  /// An attribute cannot be read as the type of its field, or is not there. `place` is where it is
+  /// in the item, such as `lines[2].price`.
+  | BadAttribute { place: String, problem: String }
+  deriving (Eq, Debug)
+
+impl Display for DynamoError {
+  fn display(self) -> String {
+    match self {
+      ConditionFailed { write: 0 } => "the condition of the write is not true"
+      ConditionFailed { write } => "the condition of the write ${write} is not true"
+      Throttled(message) => "DynamoDB got too many requests: ${message}"
+      Conflict(message) => "another transaction was in the way: ${message}"
+      NoTable(message) => "there is no such table or index: ${message}"
+      NotAllowed(message) => "DynamoDB did not allow it: ${message}"
+      NotSetUp(error) => "${error}"
+      NoAnswer(message) => "no answer from DynamoDB: ${message}"
+      Rejected { code, message } => "${message} (${code})"
+      BadAttribute { place: "", problem } => problem
+      BadAttribute { place, problem } => "${place}: ${problem}"
+    }
+  }
+}
+
+/// DynamoDB. Its operation waits, so other tasks can run meanwhile. Programs use the functions of
+/// this module, which perform it.
+pub effect Dynamo {
+  fn run(request: Request) -> Answer does Fail[DynamoError]
+}
+
+/// Reads an item as a record, as every function here does with what it gets.
+pub fn read[T: FromAttribute](item: Attribute) -> T does Fail[DynamoError] {
+  match try T.from_attribute(item) {
+    Ok(value) => value
+    Err(error) => Fail.raise(BadAttribute { place: error.place, problem: error.problem })
+  }
+}
+
+/// Reads the items that are there.
+fn read_each[T: FromAttribute](
+  items: Array[Option[Attribute]],
+) -> Array[Option[T]] does Fail[DynamoError] {
+  items.map(fn(item) match item {
+    Some(item) => Some(read(item))
+    None => None
+  })
+}
+
+/// The item with `key`, or `None`. With `consistent`, it is as every write left it that has ended
+/// before, which costs twice as much.
+pub fn get[T: FromAttribute](
+  table: String,
+  key: Attribute,
+  consistent: Bool = false,
+) -> Option[T] does Dynamo, Fail[DynamoError] {
+  read_each(Dynamo.run(Get { table, keys: [key], consistent }).items).first().flatten()
+}
+
+/// The items with these keys, in their order, with `None` for a key without an item. It asks for
+/// 100 at once, and again for those that DynamoDB left out.
+pub fn get_all[T: FromAttribute](
+  table: String,
+  keys: Array[Attribute],
+  consistent: Bool = false,
+) -> Array[Option[T]] does Dynamo, Fail[DynamoError] {
+  read_each(Dynamo.run(Get { table, keys, consistent }).items)
+}
+
+/// Up to 100 items of any tables, as they all are at one moment, in the order of the keys. `read`
+/// makes a record of each.
+pub fn transact_get(
+  keys: Array[(String, Attribute)],
+) -> Array[Option[Attribute]] does Dynamo, Fail[DynamoError] {
+  Dynamo.run(TransactGet(keys)).items
+}
+
+/// Does what a `Write` says.
+pub fn write(write: Write) -> Unit does Dynamo, Fail[DynamoError] {
+  let _ = Dynamo.run(Change { write, wants_item: false })
+}
+
+/// Does what a `Write` says, and gives the item as it is after an update, or as it was before a put
+/// or a delete.
+pub fn write_and_get[T: FromAttribute](write: Write) -> Option[T] does Dynamo, Fail[DynamoError] {
+  read_each(Dynamo.run(Change { write, wants_item: true }).items).first().flatten()
+}
+
+/// Up to 100 writes that happen together, or not at all. Fails with `ConditionFailed` if the
+/// condition of one is not true.
+pub fn transact_write(writes: Array[Write]) -> Unit does Dynamo, Fail[DynamoError] {
+  let _ = Dynamo.run(TransactWrite(writes))
+}
+
+/// Keeps the items, each in place of the one that has its key. It sends 25 at once, and those again
+/// that DynamoDB did not take. After a failure, some of them can be there.
+pub fn put_all[T: ToAttribute](
+  table: String,
+  items: Array[T],
+) -> Unit does Dynamo, Fail[DynamoError] {
+  let items = items.map(fn(item) item.to_attribute())
+  let _ = Dynamo.run(PutAll { table, items })
+}
+
+/// Removes the items with these keys, in the same way as `put_all`.
+pub fn delete_all(table: String, keys: Array[Attribute]) -> Unit does Dynamo, Fail[DynamoError] {
+  let _ = Dynamo.run(DeleteAll { table, keys })
+}
+
+/// One page of a search, and the search for the next one, if there can be more.
+pub type Page[T] = { items: Array[T], next: Option[Search] }
+  deriving (Eq, Debug)
+
+/// Reads one page of a search. A page with few items or none can have a next one, because `filter`
+/// leaves items out after a page is full.
+pub fn page[T: FromAttribute](search: Search) -> Page[T] does Dynamo, Fail[DynamoError] {
+  let answer = Dynamo.run(Find(search))
+  let items = answer.items.filter_map(fn(item) item).map(fn(item) read(item))
+  let next = answer.next.map(fn(key) { search with start: Some(key) })
+  Page { items, next }
+}
+
+/// Runs `visit` with each item of a search. It asks for a page when the one before is done, so only
+/// one is in memory.
+pub fn each[T: FromAttribute, E](
+  search: Search,
+  visit: fn(T) -> Unit does (Dynamo, Fail[DynamoError], E),
+) -> Unit does Dynamo, Fail[DynamoError], E {
+  let mut rest = Some(search)
+  while let Some(search) = rest {
+    let page = page(search)
+    for item in page.items { visit(item) }
+    rest = page.next
+  }
+}
+
+/// All items of a search, from every page.
+pub fn all[T: FromAttribute](search: Search) -> Array[T] does Dynamo, Fail[DynamoError] {
+  let mut items: Array[T] = []
+  each(search, fn(item) { items = items.push(item) })
+  items
+}
+
+/// Makes a table that is paid for by request, waits until it can be used, and gives `true`. Gives
+/// `false` if there is one with its name, which stays as it is. It is for tests and for small
+/// programs: a service gets its tables from whoever sets it up.
+pub fn create_table(table: Table) -> Bool does Dynamo, Fail[DynamoError] {
+  !Dynamo.run(Create(table)).items.is_empty()
+}
+
+/// Runs `body` with a DynamoDB that is only a function from a request to its answer, for tests.
+pub fn answered[T, E](
+  answer: kept fn(Request) -> Answer does (Fail[DynamoError], E),
+  body: fn() -> T does (Dynamo, E),
+) -> T does E {
+  handle body() {
+    Dynamo.run(request) => resume(try answer(request))
+  }
+}
+
+/// How to reach DynamoDB.
+pub type Options = {
+  /// The region of the tables, such as `eu-north-1`.
+  region: String,
+  keys: Source,
+  /// The address, such as `http://127.0.0.1:8000`, if it is not the one of the region.
+  endpoint: Option[String],
+  /// How long a request can be repeated. An operation with many items sends several.
+  limit: Duration,
+  /// How long one try of a request can take.
+  request_limit: Duration,
+}
+
+/// The options for a region: 15 seconds for an operation, and 5 for a request.
+pub fn options(region: String, keys: Source) -> Options {
+  Options {
+    region,
+    keys,
+    endpoint: None,
+    limit: Duration.seconds(15),
+    request_limit: Duration.seconds(5),
+  }
+}
+
+/// The options that the environment gives: `region_from_env` and `source_from_env` of `std/aws`,
+/// and the address in `AWS_ENDPOINT_URL_DYNAMODB` or `AWS_ENDPOINT_URL`, if one is set.
+pub fn options_from_env() -> Options does Env, Fail[DynamoError] {
+  let found = try options(aws.region_from_env(), aws.source_from_env())
+  match found {
+    Ok(options) => {
+      let set = fn(name: String) (try Env.var(name)).ok().filter(fn(value) !value.is_empty())
+      let own = set("AWS_ENDPOINT_URL_DYNAMODB")
+      { options with endpoint: own.or(set("AWS_ENDPOINT_URL")) }
+    }
+    Err(error) => Fail.raise(NotSetUp(error))
+  }
+}
+
+/// Runs `body` with the DynamoDB that `options` say. Nothing is sent before the first operation.
+pub fn connect[T, E](
+  options: Options,
+  body: fn() -> T does (Dynamo, E),
+) -> T does Http, Async, Clock, Random, E {
+  with aws.with_keys(options.keys)
+  handle body() {
+    Dynamo.run(request) => resume(try run(options, request))
+  }
+}
+
+/// The effects of the client.
+effect Client = AwsKeys, Http, Async, Clock, Random
+
+/// Sends what a request needs, and gives its whole answer.
+fn run(options: Options, request: Request) -> Answer does Client, Fail[DynamoError] {
+  match request {
+    Get { table, keys: [key], consistent } => {
+      let input = [
+        ("TableName", Json.Text(table)),
+        ("Key", item_json(key)),
+        ("ConsistentRead", Json.Boolean(consistent)),
+      ]
+      let answer = call(options, "GetItem", input, true)
+      Answer { items: [answer.field("Item").map(item_from)], next: None }
+    }
+    Get { table, keys, consistent } =>
+      in_parts(keys, 100, fn(keys) get_part(options, table, keys, consistent))
+    TransactGet(keys) => {
+      let gets = keys.map(fn(key) {
+        let get = Json.Object([("TableName", Text(key.0)), ("Key", item_json(key.1))])
+        Json.Object([("Get", get)])
+      })
+      let answer = call(options, "TransactGetItems", [("TransactItems", List(gets))], true)
+      let items = elements(answer.field("Responses"))
+      Answer { items: items.map(fn(item) item.field("Item").map(item_from)), next: None }
+    }
+    Find(search) => {
+      let action = if search.key.is_some() { "Query" } else { "Scan" }
+      let answer = call(options, action, search_json(search), true)
+      Answer {
+        items: elements(answer.field("Items")).map(fn(item) Some(item_from(item))),
+        next: answer.field("LastEvaluatedKey").map(item_from),
+      }
+    }
+    Change { write, wants_item } => change(options, write, wants_item)
+    PutAll { table, items } => in_parts(items, 25, fn(items) {
+      let puts = items.map(fn(item) wrapped("PutRequest", "Item", item))
+      write_part(options, table, puts)
+    })
+    DeleteAll { table, keys } => in_parts(keys, 25, fn(keys) {
+      let deletes = keys.map(fn(key) wrapped("DeleteRequest", "Key", key))
+      write_part(options, table, deletes)
+    })
+    TransactWrite(writes) => {
+      let changes = writes.map(fn(write) {
+        let (name, input) = write_json(write)
+        Json.Object([(name, Object(input))])
+      })
+      // With a token, DynamoDB does a transaction once, however often it is sent.
+      let token = ("ClientRequestToken", Json.Text("${uuid.new_random()}"))
+      let input = [("TransactItems", Json.List(changes)), token]
+      let _ = call(options, "TransactWriteItems", input, true)
+      nothing()
+    }
+    Create(table) => create(options, table)
+  }
+}
+
+/// The answers for `count` items at a time, as one.
+fn in_parts[E](
+  items: Array[Attribute],
+  count: usize,
+  send: fn(Array[Attribute]) -> Array[Option[Attribute]] does E,
+) -> Answer does E {
+  let mut found: Array[Option[Attribute]] = []
+  let mut rest = items
+  while !rest.is_empty() {
+    found = found.concat(send(rest.take(count)))
+    rest = rest.skip(count)
+  }
+  Answer { items: found, next: None }
+}
+
+/// The items with up to 100 keys. DynamoDB can leave some out, and gives them in any order.
+fn get_part(
+  options: Options,
+  table: String,
+  keys: Array[Attribute],
+  consistent: Bool,
+) -> Array[Option[Attribute]] does Client, Fail[DynamoError] {
+  let mut different: Array[Attribute] = []
+  for key in keys {
+    if !different.any(fn(other) has_key(other, key)) { different = different.push(key) }
+  }
+  let mut items: Array[Attribute] = []
+  until_done(options, different.map(item_json), fn(keys) {
+    let asked = Json.Object([("Keys", List(keys)), ("ConsistentRead", Boolean(consistent))])
+    let input = [("RequestItems", Json.Object([(table, asked)]))]
+    let answer = call(options, "BatchGetItem", input, true)
+    let found = answer.field("Responses").and_then(fn(tables) tables.field(table))
+    items = items.concat(elements(found).map(item_from))
+    let left = answer.field("UnprocessedKeys").and_then(fn(tables) tables.field(table))
+    elements(left.and_then(fn(left) left.field("Keys")))
+  })
+  keys.map(fn(key) items.find(fn(item) has_key(item, key)))
+}
+
+/// Sends up to 25 puts and deletes.
+fn write_part(
+  options: Options,
+  table: String,
+  writes: Array[Json],
+) -> Array[Option[Attribute]] does Client, Fail[DynamoError] {
+  until_done(options, writes, fn(writes) {
+    let input = [("RequestItems", Json.Object([(table, List(writes))]))]
+    let answer = call(options, "BatchWriteItem", input, true)
+    elements(answer.field("UnprocessedItems").and_then(fn(tables) tables.field(table)))
+  })
+  []
+}
+
+/// Runs `send` with `items`, and with those again that it gives back, after growing waits and until
+/// the time limit is over.
+fn until_done[E](
+  options: Options,
+  items: Array[Json],
+  send: fn(Array[Json]) -> Array[Json] does (Async, Random, E),
+) -> Unit does Async, Random, Fail[DynamoError], E {
+  let mut rest = send(items)
+  let done = async.timeout(options.limit, fn() {
+    let mut round = 0
+    while !rest.is_empty() {
+      pause(round)
+      round = round + 1
+      rest = send(rest)
+    }
+  })
+  done.or_fail(Throttled("not everything was taken within ${options.limit}"))
+}
+
+/// Whether an item has the attributes of a key. DynamoDB writes a number in its own way, so
+/// numbers are compared as numbers.
+fn has_key(item: Attribute, key: Attribute) -> Bool {
+  match key {
+    Object(fields) => fields.all(fn(field) match (item.field(field.0), field.1) {
+      (Some(Number(left)), Number(right)) =>
+        (try Decimal.parse(plain(left))) == (try Decimal.parse(plain(right)))
+      (Some(found), wanted) => found == wanted
+      (None, _) => false
+    })
+    _ => false
+  }
+}
+
+/// Sends one write on its own.
+fn change(
+  options: Options,
+  write: Write,
+  wants_item: Bool,
+) -> Answer does Client, Fail[DynamoError] {
+  let (_, input) = write_json(write)
+  let (action, wanted) = match write.action {
+    Put => ("PutItem", "ALL_OLD")
+    Update(_) => ("UpdateItem", "ALL_NEW")
+    Delete => ("DeleteItem", "ALL_OLD")
+    Check => {
+      let _ = call(
+        options,
+        "TransactWriteItems",
+        [
+          ("TransactItems", Json.List([Object([("ConditionCheck", Object(input))])])),
+        ],
+        true,
+      )
+      return nothing()
+    }
+  }
+  // An update can add to a number, a condition can be false because of the first try, and the old
+  // item can be the new one, so only the other writes are the same when they are done twice.
+  let is_repeatable = match write.action {
+    Put | Delete => write.only_if.is_none() && !wants_item
+    Update(_) | Check => false
+  }
+  let returned = ("ReturnValues", Json.Text(if wants_item { wanted } else { "NONE" }))
+  let answer = call(options, action, input.push(returned), is_repeatable)
+  Answer { items: [answer.field("Attributes").map(item_from)], next: None }
+}
+
+/// The name of a write in a transaction, and what it consists of.
+fn write_json(write: Write) -> (String, Array[(String, Json)]) {
+  let mut places = Places { names: [], values: [] }
+  let place = fn(name: String, expression: Option[Expression]) match expression {
+    Some(expression) => {
+      let (text, after) = placed(expression, places)
+      places = after
+      [(name, Json.Text(text))]
+    }
+    None => []
+  }
+  let item = item_json(write.item)
+  let (name, input) = match write.action {
+    Put => ("Put", [("Item", item)])
+    Update(change) => ("Update", [("Key", item)].concat(place("UpdateExpression", Some(change))))
+    Delete => ("Delete", [("Key", item)])
+    Check => ("ConditionCheck", [("Key", item)])
+  }
+  let condition = place("ConditionExpression", write.only_if)
+  let table = [("TableName", Json.Text(write.table))]
+  (name, table.concat(input).concat(condition).concat(places_json(places)))
+}
+
+/// What a search consists of.
+fn search_json(search: Search) -> Array[(String, Json)] {
+  let mut places = Places { names: [], values: [] }
+  let mut input = [
+    ("TableName", Json.Text(search.table)),
+    ("ConsistentRead", Json.Boolean(search.consistent)),
+  ]
+  if let Some(index) = search.index { input = input.push(("IndexName", Text(index))) }
+  if let Some(limit) = search.limit { input = input.push(("Limit", Number(limit.to_f64()))) }
+  if let Some(start) = search.start {
+    input = input.push(("ExclusiveStartKey", item_json(start)))
+  }
+  if let Some(key) = search.key {
+    let (text, after) = placed(key, places)
+    places = after
+    input = input.push(("KeyConditionExpression", Text(text)))
+    input = input.push(("ScanIndexForward", Boolean(!search.backwards)))
+  }
+  if let Some(filter) = search.filter {
+    let (text, after) = placed(filter, places)
+    places = after
+    input = input.push(("FilterExpression", Text(text)))
+  }
+  input.concat(places_json(places))
+}
+
+/// The names and the values of the expressions of a request. The first ones are `#n0` and `:v0` in
+/// their text.
+type Places = { names: Array[String], values: Array[Attribute] }
+
+/// The text of an expression, whose names and values are added to `places`.
+fn placed(expression: Expression, places: Places) -> (String, Places) {
+  let mut names = places.names
+  let mut values = places.values
+  let mut text = ""
+  for fragment in expression.fragments {
+    match fragment {
+      Words(words) => { text = "${text}${words}" }
+      Name(name) => {
+        let place = names.position(fn(other) other == name).unwrap_or(names.len())
+        if place == names.len() { names = names.push(name) }
+        text = "${text}#n${place}"
+      }
+      Value(value) => {
+        text = "${text}:v${values.len()}"
+        values = values.push(value)
+      }
+    }
+  }
+  (text, Places { names, values })
+}
+
+fn places_json(places: Places) -> Array[(String, Json)] {
+  let names = places.names.enumerate().map(fn(name) ("#n${name.0}", Json.Text(name.1)))
+  let values = places.values.enumerate().map(fn(value) (":v${value.0}", to_json(value.1)))
+  [
+    ("ExpressionAttributeNames", names),
+    ("ExpressionAttributeValues", values),
+  ].filter(fn(part) !part.1.is_empty()).map(fn(part) (part.0, Json.Object(part.1)))
+}
+
+/// Makes a table if there is none with its name, and waits until it can be used.
+fn create(options: Options, table: Table) -> Answer does Client, Fail[DynamoError] {
+  let mut attributes: Map[String, KeyType] = Map.new()
+  for shape in table.indexes.map(fn(index) index.1).push(table.key) {
+    for (name, kind) in shape.sort.to_array().push(shape.partition) {
+      attributes = attributes.insert(name, kind)
+    }
+  }
+  let types = attributes.to_array().map(fn(attribute) {
+    let kind = match attribute.1 { TextKey => "S", NumberKey => "N", BinaryKey => "B" }
+    Json.Object([("AttributeName", Text(attribute.0)), ("AttributeType", Text(kind))])
+  })
+  let shape = fn(key: KeyShape) {
+    let sort = key.sort.to_array().map(fn(sort) ("RANGE", sort.0))
+    (
+      "KeySchema",
+      Json.List(
+        [("HASH", key.partition.0)].concat(sort).map(fn(part) {
+          Json.Object([("AttributeName", Text(part.1)), ("KeyType", Text(part.0))])
+        }),
+      ),
+    )
+  }
+  let indexes = table.indexes.map(fn(index) {
+    let everything = Json.Object([("ProjectionType", Text("ALL"))])
+    Json.Object([("IndexName", Text(index.0)), shape(index.1), ("Projection", everything)])
+  })
+  let named = [("TableName", Json.Text(table.name))]
+  let input = named.concat([
+    ("AttributeDefinitions", Json.List(types)),
+    shape(table.key),
+    ("BillingMode", Text("PAY_PER_REQUEST")),
+  ])
+  let input =
+    if indexes.is_empty() { input } else { input.push(("GlobalSecondaryIndexes", List(indexes))) }
+  let is_new = match try call(options, "CreateTable", input, false) {
+    Ok(_) => true
+    Err(Rejected { code: "ResourceInUseException", .. }) => false
+    Err(error) => Fail.raise(error)
+  }
+  // DynamoDB takes some seconds to make a table, and says at first that there is none.
+  let ready = async.timeout(Duration.seconds(120), fn() {
+    while !is_ready(try call(options, "DescribeTable", named, true)) {
+      Async.sleep(Duration.millis(500))
+    }
+  })
+  ready.or_fail(NoAnswer("the table `${table.name}` cannot be used after 2 minutes"))
+  if is_new { Answer { items: [None], next: None } } else { nothing() }
+}
+
+/// Whether the description of a table says that it and its indexes can be used.
+fn is_ready(described: Result[Json, DynamoError]) -> Bool does Fail[DynamoError] {
+  let table = match described {
+    Ok(answer) => answer.field("Table").unwrap_or(Json.Null)
+    Err(NoTable(_)) => Json.Null
+    Err(error) => Fail.raise(error)
+  }
+  let indexes = elements(table.field("GlobalSecondaryIndexes"))
+  table.field("TableStatus") == Some(Text("ACTIVE"))
+    && indexes.all(fn(index) index.field("IndexStatus") == Some(Text("ACTIVE")))
+}
+
+/// Whether a request that failed can be sent again.
+type Again =
+  | Never
+  /// Only if doing it twice is the same as doing it once, because it may have been done.
+  | IfRepeatable
+  /// Nothing was done.
+  | Always
+  deriving (Eq)
+
+type Problem = { error: DynamoError, again: Again }
+
+/// Sends a request and gives its answer. It is sent again after a failure that can pass, but if
+/// `is_repeatable` is `false`, only after one that says that nothing was done.
+fn call(
+  options: Options,
+  action: String,
+  input: Array[(String, Json)],
+  is_repeatable: Bool,
+) -> Json does Client, Fail[DynamoError] {
+  let body = Json.Object(input).to_text().to_bytes()
+  let unknown = NoAnswer("none came within ${options.limit}")
+  let mut problem = unknown
+  let answer = async.timeout(options.limit, fn() {
+    let mut round = 0
+    let mut answer: Option[Json] = None
+    while answer.is_none() {
+      match try send(options, action, body) {
+        Ok(json) => { answer = Some(json) }
+        Err(Problem { error, again }) => {
+          if again == Never || again == IfRepeatable && !is_repeatable { Fail.raise(error) }
+          problem = error
+          pause(round)
+          round = round + 1
+          // If the time runs out from here on, this request may have been done.
+          if !is_repeatable { problem = unknown }
+        }
+      }
+    }
+    answer
+  })
+  answer.flatten().or_fail(problem)
+}
+
+/// Waits before a request is sent again: a random time below a limit that grows from 50
+/// milliseconds to 2 seconds, so that programs that failed together do not come back together.
+fn pause(round: i32) -> Unit does Async, Random {
+  let longest = if round > 5 { 2000 } else { 50 * 2.pow(round.try_to_u32().unwrap_or(0)) }
+  Async.sleep(Duration.millis(random.between(0, longest).to_i64()))
+}
+
+/// Signs and sends a request once.
+fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, Fail[Problem] {
+  let stop = fn(error: DynamoError, again: Again) Fail.raise(Problem { error, again })
+  let keys = match try AwsKeys.current() {
+    Ok(keys) => keys
+    Err(error) => stop(NotSetUp(error), Never)
+  }
+  let region = options.region
+  let domain = if region.starts_with("cn-") { "amazonaws.com.cn" } else { "amazonaws.com" }
+  let url = options.endpoint.unwrap_or("https://dynamodb.${region}.${domain}/")
+  let request = http
+    .request(Post, url)
+    .with_body(body)
+    .with_header("content-type", "application/x-amz-json-1.0")
+    .with_header("x-amz-target", "DynamoDB_20120810.${action}")
+  let signed = aws.sign(request, keys, region, "dynamodb", Clock.now())
+  let response = match async.timeout(options.request_limit, fn() try http.send(signed)) {
+    Some(Ok(response)) => response
+    Some(Err(error)) => stop(NoAnswer("${error}"), after(error))
+    None => stop(NoAnswer("none came within ${options.request_limit}"), IfRepeatable)
+  }
+  let text = String.from_bytes(response.body).unwrap_or("")
+  let answer = match try json.parse(text) {
+    Ok(answer) => answer
+    Err(_) if response.is_ok() => stop(NoAnswer("it is not JSON"), IfRepeatable)
+    Err(_) => Json.Null
+  }
+  if response.is_ok() { return answer }
+  let problem = problem_of(response.status, answer)
+  if problem.error == NotAllowed(ended()) {
+    stop(problem.error, if AwsKeys.refused(keys) { Always } else { Never })
+  }
+  Fail.raise(problem)
+}
+
+/// Whether a request can be sent again after a failure of HTTP.
+fn after(error: HttpError) -> Again {
+  match error.problem {
+    Refused(_) | NameNotFound(_) => Always
+    BadUrl | NotAllowed | InUse | NotText => Never
+    TimedOut(_) | Closed(_) | NoAnswer(_) => IfRepeatable
+  }
+}
+
+/// What DynamoDB says when the time of temporary keys is over.
+fn ended() -> String { "the time of the keys is over" }
+
+/// What an answer with a failure means.
+fn problem_of(status: u16, answer: Json) -> Problem {
+  let text = fn(name: String) match answer.field(name) { Some(Text(text)) => text, _ => "" }
+  let kind = text("__type")
+  let code = kind.split("#").last().unwrap_or(kind)
+  let message = if text("message").is_empty() { text("Message") } else { text("message") }
+  let said = if message.is_empty() { "status ${status} ${code}".trim() } else { message }
+  match code {
+    "ConditionalCheckFailedException" =>
+      Problem { error: ConditionFailed { write: 0 }, again: Never }
+    "ProvisionedThroughputExceededException" | "ThrottlingException" | "RequestLimitExceeded" | "LimitExceededException" =>
+      Problem { error: Throttled(said), again: Always }
+    "TransactionConflictException" | "TransactionInProgressException" | "ReplicatedWriteConflictException" =>
+      Problem { error: Conflict(said), again: Always }
+    "TransactionCanceledException" => canceled(elements(answer.field("CancellationReasons")), said)
+    "ResourceNotFoundException" => Problem { error: NoTable(said), again: Never }
+    "ExpiredTokenException" => Problem { error: NotAllowed(ended()), again: Never }
+    "AccessDeniedException" | "UnrecognizedClientException" | "InvalidSignatureException" | "IncompleteSignatureException" | "MissingAuthenticationTokenException" =>
+      Problem { error: NotAllowed(said), again: Never }
+    _ if status >= 500 => Problem { error: NoAnswer(said), again: IfRepeatable }
+    _ => Problem { error: Rejected { code, message: said }, again: Never }
+  }
+}
+
+/// Why a transaction did not happen: the reason of the first write whose problem is not that of
+/// another one.
+fn canceled(reasons: Array[Json], message: String) -> Problem {
+  let codes = reasons.map(fn(reason) match reason.field("Code") {
+    Some(Text(code)) => code
+    _ => "None"
+  })
+  let conflicts = ["TransactionConflict"]
+  let limits = ["ThrottlingError", "ProvisionedThroughputExceeded"]
+  let passing = ["None"].concat(conflicts).concat(limits)
+  match (codes.position(fn(code) code == "ConditionalCheckFailed"), codes) {
+    (Some(write), _) => Problem { error: ConditionFailed { write }, again: Never }
+    (None, codes) => match codes.position(fn(code) !passing.contains(code)) {
+      Some(position) => {
+        let said = match reasons[position].field("Message") {
+          Some(Text(text)) => text
+          _ => message
+        }
+        Problem { error: Rejected { code: codes[position], message: said }, again: Never }
+      }
+      None if codes.any(fn(code) limits.contains(code)) =>
+        Problem { error: Throttled(message), again: Always }
+      None => Problem { error: Conflict(message), again: Always }
+    }
+  }
+}
+
+/// The elements of a list of JSON, or none.
+fn elements(json: Option[Json]) -> Array[Json] {
+  match json {
+    Some(List(items)) => items
+    _ => []
+  }
+}
+
+/// `{"PutRequest": {"Item": {...}}}`
+fn wrapped(outside: String, inside: String, item: Attribute) -> Json {
+  Json.Object([(outside, Object([(inside, item_json(item))]))])
+}
+
+/// An item as DynamoDB writes it: its names with their values.
+fn item_json(item: Attribute) -> Json {
+  match item {
+    Object(fields) => Json.Object(fields.map(fn(field) (field.0, to_json(field.1))))
+    // DynamoDB refuses it, and says that it is not an item.
+    other => to_json(other)
+  }
+}
+
+fn item_from(json: Json) -> Attribute {
+  match json {
+    Object(fields) => Attribute.Object(fields.map(fn(field) (field.0, from_json(field.1))))
+    _ => Attribute.Object([])
+  }
+}
+
+/// The form of a value in the JSON of DynamoDB: an object whose one name says the type.
+fn to_json(attribute: Attribute) -> Json {
+  let texts = fn(items: Array[String]) Json.List(items.map(fn(item) Json.Text(item)))
+  let (kind, value) = match attribute {
+    Null => ("NULL", Json.Boolean(true))
+    Boolean(value) => ("BOOL", Json.Boolean(value))
+    Number(digits) => ("N", Json.Text(digits))
+    Text(text) => ("S", Json.Text(text))
+    Binary(bytes) => ("B", Json.Text(base64(bytes)))
+    List(items) => ("L", Json.List(items.map(to_json)))
+    Object(_) => ("M", item_json(attribute))
+    TextSet(items) => ("SS", texts(items))
+    NumberSet(items) => ("NS", texts(items))
+    BinarySet(items) => ("BS", texts(items.map(fn(bytes) base64(bytes))))
+  }
+  Json.Object([(kind, value)])
+}
+
+/// Reads what `to_json` writes. DynamoDB sends nothing else, so another form is read as `Null`.
+fn from_json(json: Json) -> Attribute {
+  let texts = fn(items: Array[Json]) items.map(fn(item) match item {
+    Text(text) => text
+    _ => ""
+  })
+  match json {
+    Object([("BOOL", Boolean(value))]) => Boolean(value)
+    Object([("N", Text(digits))]) => Number(digits)
+    Object([("S", Text(text))]) => Text(text)
+    Object([("B", Text(text))]) => Binary(from_base64(text))
+    Object([("L", List(items))]) => List(items.map(from_json))
+    Object([("M", item)]) => item_from(item)
+    Object([("SS", List(items))]) => TextSet(texts(items))
+    Object([("NS", List(items))]) => NumberSet(texts(items))
+    Object([("BS", List(items))]) => BinarySet(texts(items).map(fn(text) from_base64(text)))
+    _ => Null
+  }
+}
+
+/// The 64 characters of base64.
+fn base64_characters() -> Array[u8] {
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".to_bytes()
+}
+
+/// Bytes as text in base64, four characters for each three bytes.
+fn base64(bytes: local Array[u8]) -> String {
+  let characters = base64_characters()
+  let mut text: Array[u8] = []
+  let mut at = 0
+  while at < bytes.len() {
+    let first = bytes[at].to_usize()
+    let second = bytes.get(at + 1).unwrap_or(0).to_usize()
+    let third = bytes.get(at + 2).unwrap_or(0).to_usize()
+    text = text.push(characters[first / 4]).push(characters[first % 4 * 16 + second / 16])
+    text =
+      text.push(if at + 1 < bytes.len() { characters[second % 16 * 4 + third / 64] } else { 61 })
+    text = text.push(if at + 2 < bytes.len() { characters[third % 64] } else { 61 })
+    at = at + 3
+  }
+  String.from_bytes(text).unwrap_or("")
+}
+
+/// The bytes that text in base64 stands for.
+fn from_base64(text: local String) -> Array[u8] {
+  let mut bytes: Array[u8] = []
+  let mut held: u32 = 0
+  let mut count = 0
+  for character in text.to_bytes() {
+    let value = if character >= 65 && character <= 90 {
+      character - 65
+    } else if character >= 97 && character <= 122 {
+      character - 71
+    } else if character >= 48 && character <= 57 {
+      character + 4
+    } else if character == 43 {
+      62
+    } else if character == 47 {
+      63
+    } else {
+      // Only `=` is left, which fills the last four characters.
+      break
+    }
+    held = held % 256 * 64 + value.to_u32()
+    count = count + 1
+    match count % 4 {
+      2 => { bytes = bytes.push((held / 16 % 256).try_to_u8().unwrap_or(0)) }
+      3 => { bytes = bytes.push((held / 4 % 256).try_to_u8().unwrap_or(0)) }
+      0 => { bytes = bytes.push((held % 256).try_to_u8().unwrap_or(0)) }
+      _ => ()
+    }
+  }
+  bytes
+}

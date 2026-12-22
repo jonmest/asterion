@@ -289,13 +289,14 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
     let has_function = syntax.function().is_some() && !is_half;
     let of = Derivable::named(name).filter(|of| match of {
         // Without a function, an `opaque` type gets a message that asks for one.
-        Derivable::Decode => true,
+        Derivable::Decode | Derivable::FromAttribute => true,
         Derivable::Eq
         | Derivable::Ord
         | Derivable::Debug
         | Derivable::Display
         | Derivable::Encode
-        | Derivable::FromRow => !is_wrapper && !has_function,
+        | Derivable::FromRow
+        | Derivable::ToAttribute => !is_wrapper && !has_function,
     });
     match of {
         Some(of) => Source::Written(of),

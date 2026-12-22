@@ -27,6 +27,10 @@ pub(crate) enum Derivable {
     Decode,
     /// `FromRow` of `std/postgres`, only for records.
     FromRow,
+    /// `ToAttribute` of `std/dynamo`, which is written as `Encode` is.
+    ToAttribute,
+    /// `FromAttribute` of `std/dynamo`, which is written as `Decode` is.
+    FromAttribute,
 }
 
 /// The module with `Json` and the traits for it.
@@ -35,8 +39,11 @@ pub(crate) const JSON: &str = "std/json";
 /// The module with the rows of a database and the trait for them.
 pub(crate) const POSTGRES: &str = "std/postgres";
 
+/// The module with the attributes of a database and the traits for them.
+pub(crate) const DYNAMO: &str = "std/dynamo";
+
 impl Derivable {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 9] = [
         Self::Eq,
         Self::Ord,
         Self::Debug,
@@ -44,6 +51,8 @@ impl Derivable {
         Self::Encode,
         Self::Decode,
         Self::FromRow,
+        Self::ToAttribute,
+        Self::FromAttribute,
     ];
 
     /// The trait with this name.
@@ -60,6 +69,8 @@ impl Derivable {
             Self::Encode => "Encode",
             Self::Decode => "Decode",
             Self::FromRow => "FromRow",
+            Self::ToAttribute => "ToAttribute",
+            Self::FromAttribute => "FromAttribute",
         }
     }
 
@@ -69,6 +80,7 @@ impl Derivable {
             Self::Eq | Self::Ord | Self::Debug | Self::Display => None,
             Self::Encode | Self::Decode => Some(JSON),
             Self::FromRow => Some(POSTGRES),
+            Self::ToAttribute | Self::FromAttribute => Some(DYNAMO),
         }
     }
 
@@ -82,7 +94,14 @@ impl Derivable {
             Self::Encode => "encode",
             Self::Decode => "decode",
             Self::FromRow => "from_row",
+            Self::ToAttribute => "to_attribute",
+            Self::FromAttribute => "from_attribute",
         }
+    }
+
+    /// Whether an `opaque` type names a function that checks what is read (MOD-21).
+    pub(crate) fn is_checked(self) -> bool {
+        matches!(self, Self::Decode | Self::FromAttribute)
     }
 }
 
@@ -105,9 +124,12 @@ const REMOTE: &str = "Remote";
 pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
     let names: &[&str] = match of {
         Derivable::Eq | Derivable::Ord => &["self", "other"],
-        Derivable::Debug | Derivable::Display | Derivable::Encode => &["self"],
+        Derivable::Debug | Derivable::Display | Derivable::Encode | Derivable::ToAttribute => {
+            &["self"]
+        }
         Derivable::Decode => &["json"],
         Derivable::FromRow => &["row"],
+        Derivable::FromAttribute => &["attribute"],
     };
     names.iter().map(|name| symbols.intern(name)).collect()
 }
@@ -254,6 +276,12 @@ impl Lowering<'_> {
                 effects = self.failing_with(error, node);
                 (library_type(self, POSTGRES, "Row"), target)
             }
+            Derivable::ToAttribute => (target, library_type(self, DYNAMO, "Attribute")),
+            Derivable::FromAttribute => {
+                let error = library_type(self, JSON, "DecodeError");
+                effects = self.failing_with(error, node);
+                (library_type(self, DYNAMO, "Attribute"), target)
+            }
         };
         let names = parameters(of, self.names.program.symbols).into_iter();
         FunctionSignature {
@@ -288,7 +316,7 @@ impl Lowering<'_> {
         }
     }
 
-    /// The trait, which has to be the one of the prelude, `std/json`, or `std/postgres`.
+    /// The trait, which has to be the one of the prelude or of the module in `Derivable::module`.
     pub(crate) fn derived_trait(
         &mut self,
         declaration: &Declaration,
@@ -330,10 +358,10 @@ impl Lowering<'_> {
     }
 
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
-    /// traits of `std/json`, and `FromRow` that of `std/postgres`, if the module has no such name
-    /// of its own (TYP-39, PRG-28). `part` is the half
-    /// of `Codec` that is asked for. Without it, `Codec` gives `Decode`, which is the half that can
-    /// have a function.
+    /// traits of `std/json`, `FromRow` that of `std/postgres`, and `ToAttribute` and `FromAttribute`
+    /// those of `std/dynamo`, if the module has no such name of its own (TYP-39, PRG-28, PRG-32).
+    /// `part` is the half of `Codec` that is asked for. Without it, `Codec` gives `Decode`, which is
+    /// the half that can have a function.
     pub(crate) fn trait_after_deriving(
         &mut self,
         name: &ast::TypeName,
@@ -373,19 +401,20 @@ impl Lowering<'_> {
         let ast::Item::TypeDecl(item) = &declaration.syntax else {
             return Ok(None);
         };
-        if derivation.of != Some(Derivable::Decode) {
+        let Some(of) = derivation.of.filter(|of| of.is_checked()) else {
             return Ok(None);
-        }
+        };
+        let of = of.name();
         let is_opaque = item.opaque().is_some();
         let function = derivation.syntax.function();
         let problem = match (&function, is_opaque) {
             (None, false) => return Ok(None),
-            (None, true) => "name the function of this module that checks the values, as in \
-                             `Decode(parse)`"
-                .to_owned(),
-            (Some(_), false) => "only an `opaque` type names a function that checks its values; \
-                                 write `Decode`"
-                .to_owned(),
+            (None, true) => format!(
+                "name the function of this module that checks the values, as in `{of}(parse)`"
+            ),
+            (Some(_), false) => format!(
+                "only an `opaque` type names a function that checks its values; write `{of}`"
+            ),
             (Some(name), true) => {
                 let found = self
                     .names

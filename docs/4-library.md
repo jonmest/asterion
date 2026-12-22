@@ -15,7 +15,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -467,7 +467,7 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 - `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`.
 
 ```ml
@@ -596,7 +596,7 @@ fn print_line[T: Display](value: local T) -> Unit does Console
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -643,6 +643,377 @@ fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
 
 /// Bytes as hexadecimal digits in small letters, two for each.
 fn hex(bytes: local Array[u8]) -> String
+```
+
+## `std/dynamo`
+DynamoDB as an effect: items as records, conditions whose names and values never become a part of their text, answers page by page, and transactions.
+
+- `Expression`, an opaque type. A condition or a change in the language of DynamoDB. `expr` makes one. Names of attributes and values go to the server apart from its text. Traits: `Eq`, `Debug`, `ToAttribute`.
+
+```ml
+/// A value of DynamoDB. An item is an `Object`.
+pub type Attribute =
+  | Null
+  | Boolean(Bool)
+  /// The digits of a number. DynamoDB keeps 38 of them.
+  | Number(String)
+  | Text(String)
+  | Binary(Array[u8])
+  | List(Array[Attribute])
+  /// A map from names to values.
+  | Object(Array[(String, Attribute)])
+  | TextSet(Array[String])
+  | NumberSet(Array[String])
+  | BinarySet(Array[Array[u8]])
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, ToAttribute, FromAttribute
+
+/// Types whose values can be kept as attributes. `deriving (ToAttribute)` writes it for a record,
+/// which becomes an `Object`, and for a sum type, in the form that `Encode` has.
+pub trait ToAttribute {
+  /// The attribute that `self` becomes. `Null` in a record means that there is none.
+  fn to_attribute(self) -> Attribute
+
+  /// The attribute that an array of the type becomes.
+  fn array_to_attribute(items: Array[Self]) -> Attribute {
+    List(items.map(fn(item) item.to_attribute()))
+  }
+
+  /// What `self` stands for in a `${}` of `expr`: a value.
+  fn to_expression(self) -> Expression { Expression { fragments: [Value(self.to_attribute())] } }
+}
+
+/// Types whose values can be read from attributes. `deriving (FromAttribute)` writes it for a
+/// record and for a sum type. An `opaque` type names a function that checks the value, as in
+/// `FromAttribute(parse)`.
+pub trait FromAttribute {
+  /// Reads a value of this type. A failure has the place in the item, such as `lines[2].price`.
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError]
+
+  /// Reads an array of values of this type.
+  fn array_from_attribute(attribute: Attribute) -> Array[Self] does Fail[DecodeError] {
+    match attribute {
+      List(items) => items.enumerate().map(fn(numbered) {
+        inside_element(numbered.0, fn() Self.from_attribute(numbered.1))
+      })
+      _ => unfit("a list", attribute)
+    }
+  }
+
+  /// The value of an attribute that is not there, if the type has one, as `Option` does.
+  fn missing() -> Option[Self] { None }
+}
+
+/// A change of one item, or only a condition on it. `put`, `update`, `delete`, and `check` make
+/// one, and nothing happens until it goes to `write` or `transact_write`.
+pub type Write = {
+  table: String,
+  /// The key of the item. The whole item for `Put`.
+  item: Attribute,
+  action: Action,
+  /// What has to be true of the item that is there, or the change does not happen.
+  only_if: Option[Expression],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a `Write` does.
+pub type Action =
+  /// Keeps the item in place of the one with its key.
+  | Put
+  /// Changes attributes of the item, or makes it.
+  | Update(Expression)
+  | Delete
+  /// Only looks at the condition, in a transaction.
+  | Check
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A search in a table or an index. `query` and `scan` make one, `with` changes it, and `page`,
+/// `each`, and `all` read it.
+pub type Search = {
+  table: String,
+  /// The name of the index to search in, in place of the table.
+  index: Option[String],
+  /// The condition on the key. Without one, the whole table is read.
+  key: Option[Expression],
+  /// What else has to be true. DynamoDB reads the other items too, and only does not send them.
+  filter: Option[Expression],
+  /// Whether the largest sort key comes first.
+  backwards: Bool,
+  /// How many items a page looks at. Without a number, it is as many as fit 1 MB.
+  limit: Option[i32],
+  /// Whether every write that has ended before is seen. It costs twice as much.
+  consistent: Bool,
+  /// The key after which the search goes on.
+  start: Option[Attribute],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The type of an attribute that is a part of a key.
+pub type KeyType =
+  | TextKey
+  | NumberKey
+  | BinaryKey
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The attributes of the key of a table or an index. `partition` is what `=` asks for in a query,
+/// and `sort` is what the items are in the order of.
+pub type KeyShape = { partition: (String, KeyType), sort: Option[(String, KeyType)] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A table for `create_table`, with its indexes by name.
+pub type Table = { name: String, key: KeyShape, indexes: Array[(String, KeyShape)] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a program asks DynamoDB for. An own handler of `Dynamo` matches on it.
+pub type Request =
+  /// The answer has one item or `None` for each key, in their order.
+  | Get { table: String, keys: Array[Attribute], consistent: Bool }
+  /// Like `Get`, for keys with their tables, and as they all are at one moment.
+  | TransactGet(Array[(String, Attribute)])
+  | Find(Search)
+  /// With `wants_item`, the answer has the item as it is after an update, or as it was before a put
+  /// or a delete.
+  | Change { write: Write, wants_item: Bool }
+  | PutAll { table: String, items: Array[Attribute] }
+  | DeleteAll { table: String, keys: Array[Attribute] }
+  | TransactWrite(Array[Write])
+  /// The answer has an item if the table is new.
+  | Create(Table)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, HasHeaders
+
+/// What DynamoDB answers: items, and for a search the key after which the next page begins.
+pub type Answer = { items: Array[Option[Attribute]], next: Option[Attribute] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why DynamoDB did not do what was asked.
+pub type DynamoError =
+  /// A condition was not true, so nothing was changed. `write` is the position of its write in the
+  /// transaction, and 0 outside of one.
+  | ConditionFailed { write: usize }
+  /// The table or the account got more requests than it takes, until the time limit ran out.
+  | Throttled(String)
+  /// Another transaction used an item at the same time, until the time limit ran out.
+  | Conflict(String)
+  /// There is no such table or index.
+  | NoTable(String)
+  /// The keys are wrong, or may not do this.
+  | NotAllowed(String)
+  /// There are no keys or no region.
+  | NotSetUp(AwsError)
+  /// No answer came. Whether a change happened is not known.
+  | NoAnswer(String)
+  /// DynamoDB refused the request for another reason, with its name for it.
+  | Rejected { code: String, message: String }
+  /// An attribute cannot be read as the type of its field, or is not there. `place` is where it is
+  /// in the item, such as `lines[2].price`.
+  | BadAttribute { place: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// DynamoDB. Its operation waits, so other tasks can run meanwhile. Programs use the functions of
+/// this module, which perform it.
+pub effect Dynamo {
+  fn run(request: Request) -> Answer does Fail[DynamoError]
+}
+
+/// One page of a search, and the search for the next one, if there can be more.
+pub type Page[T] = { items: Array[T], next: Option[Search] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How to reach DynamoDB.
+pub type Options = {
+  /// The region of the tables, such as `eu-north-1`.
+  region: String,
+  keys: Source,
+  /// The address, such as `http://127.0.0.1:8000`, if it is not the one of the region.
+  endpoint: Option[String],
+  /// How long a request can be repeated. An operation with many items sends several.
+  limit: Duration,
+  /// How long one try of a request can take.
+  request_limit: Duration,
+}
+```
+
+```ml
+/// A record as an attribute. A value that is `Null` is left out, so that the attribute of a
+/// `None` is not there.
+fn object(fields: Array[(String, Attribute)]) -> Attribute
+
+/// The attribute with this name of an item or another `Object`.
+fn field(item: local Attribute, name: local String) -> Option[Attribute]
+
+/// The key of an item with one attribute, as in `key("code", code)`.
+fn key[T: ToAttribute](name: String, value: T) -> Attribute
+
+/// The key with one more attribute, for a table with a sort key.
+fn and[T: ToAttribute](key: Attribute, name: String, value: T) -> Attribute
+
+/// Makes an expression of a template such as `expr"set visits = visits + ${1}"`. Every word that is
+/// not a keyword or a function is the name of an attribute. An expression in a `${}` becomes a
+/// piece of the new one.
+fn expr(text: Array[String], values: Array[Expression]) -> Expression
+
+/// Makes a piece of an expression of what stands in a `${}` of `expr`.
+fn embed[T: ToAttribute](value: T) -> Expression
+
+/// The name of an attribute as a piece of an expression, for one that is only known at run time,
+/// is not a word, or is a keyword such as `set`.
+fn name(name: String) -> Expression
+
+/// The pieces with `between` between them, as in `join(conditions, expr" and ")`.
+fn join(pieces: Array[Expression], between: Expression) -> Expression
+
+/// Fails because an attribute is not what a type needs.
+fn unfit[T](wanted: local String, found: local Attribute) -> T does Fail[DecodeError]
+
+/// Reads the attribute `name` of an item, for `deriving (FromAttribute)`.
+fn decode_field[T: FromAttribute](
+  item: Attribute,
+  name: local String,
+) -> T does Fail[DecodeError]
+
+/// Reads the name of the variant of a sum type, for `deriving (FromAttribute)`.
+fn decode_variant(item: Attribute) -> String does Fail[DecodeError]
+
+/// Reads one of the `count` values of a variant, for `deriving (FromAttribute)`.
+fn decode_value[T: FromAttribute](
+  item: Attribute,
+  position: usize,
+  count: usize,
+) -> T does Fail[DecodeError]
+
+/// Fails because a sum type has no such variant, for `deriving (FromAttribute)`.
+fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
+
+/// Passes a value to the function that checks it, for `FromAttribute(parse)`.
+fn checked[A, T, X: Display](
+  value: A,
+  check: fn(A) -> T does Fail[X],
+) -> T does Fail[DecodeError]
+
+/// Keeps `item` in place of the one that has its key.
+fn put[T: ToAttribute](table: String, item: T) -> Write
+
+/// Changes the item with `key`, as in `update("links", key("code", code), expr"add visits ${1}")`.
+/// If there is none, it is made.
+fn update(table: String, key: Attribute, change: Expression) -> Write
+
+/// Removes the item with `key`, if there is one.
+fn delete(table: String, key: Attribute) -> Write
+
+/// Changes nothing, and lets a transaction happen only if `condition` is true of the item with
+/// `key`.
+fn check(table: String, key: Attribute, condition: Expression) -> Write
+
+/// The write, but only if `condition` is true of the item that is there. Otherwise it fails with
+/// `ConditionFailed`. With a condition already, both have to be true.
+fn only_if(write: Write, condition: Expression) -> Write
+
+/// The items whose key fits, in the order of the sort key, as in
+/// `query("orders", expr"customer = ${customer} and placed > ${day}")`.
+fn query(table: String, key: Expression) -> Search
+
+/// All items of a table, in no order.
+fn scan(table: String) -> Search
+
+/// An answer with these items, for an own handler of `Dynamo`.
+fn found[T: ToAttribute](items: Array[T]) -> Answer
+
+/// An answer without an item, for an own handler of `Dynamo`.
+fn nothing() -> Answer
+
+/// Reads an item as a record, as every function here does with what it gets.
+fn read[T: FromAttribute](item: Attribute) -> T does Fail[DynamoError]
+
+/// The item with `key`, or `None`. With `consistent`, it is as every write left it that has ended
+/// before, which costs twice as much.
+fn get[T: FromAttribute](
+  table: String,
+  key: Attribute,
+  consistent: Bool = false,
+) -> Option[T] does Dynamo, Fail[DynamoError]
+
+/// The items with these keys, in their order, with `None` for a key without an item. It asks for
+/// 100 at once, and again for those that DynamoDB left out.
+fn get_all[T: FromAttribute](
+  table: String,
+  keys: Array[Attribute],
+  consistent: Bool = false,
+) -> Array[Option[T]] does Dynamo, Fail[DynamoError]
+
+/// Up to 100 items of any tables, as they all are at one moment, in the order of the keys. `read`
+/// makes a record of each.
+fn transact_get(
+  keys: Array[(String, Attribute)],
+) -> Array[Option[Attribute]] does Dynamo, Fail[DynamoError]
+
+/// Does what a `Write` says.
+fn write(write: Write) -> Unit does Dynamo, Fail[DynamoError]
+
+/// Does what a `Write` says, and gives the item as it is after an update, or as it was before a put
+/// or a delete.
+fn write_and_get[T: FromAttribute](write: Write) -> Option[T] does Dynamo, Fail[DynamoError]
+
+/// Up to 100 writes that happen together, or not at all. Fails with `ConditionFailed` if the
+/// condition of one is not true.
+fn transact_write(writes: Array[Write]) -> Unit does Dynamo, Fail[DynamoError]
+
+/// Keeps the items, each in place of the one that has its key. It sends 25 at once, and those again
+/// that DynamoDB did not take. After a failure, some of them can be there.
+fn put_all[T: ToAttribute](
+  table: String,
+  items: Array[T],
+) -> Unit does Dynamo, Fail[DynamoError]
+
+/// Removes the items with these keys, in the same way as `put_all`.
+fn delete_all(table: String, keys: Array[Attribute]) -> Unit does Dynamo, Fail[DynamoError]
+
+/// Reads one page of a search. A page with few items or none can have a next one, because `filter`
+/// leaves items out after a page is full.
+fn page[T: FromAttribute](search: Search) -> Page[T] does Dynamo, Fail[DynamoError]
+
+/// Runs `visit` with each item of a search. It asks for a page when the one before is done, so only
+/// one is in memory.
+fn each[T: FromAttribute, E](
+  search: Search,
+  visit: fn(T) -> Unit does (Dynamo, Fail[DynamoError], E),
+) -> Unit does Dynamo, Fail[DynamoError], E
+
+/// All items of a search, from every page.
+fn all[T: FromAttribute](search: Search) -> Array[T] does Dynamo, Fail[DynamoError]
+
+/// Makes a table that is paid for by request, waits until it can be used, and gives `true`. Gives
+/// `false` if there is one with its name, which stays as it is. It is for tests and for small
+/// programs: a service gets its tables from whoever sets it up.
+fn create_table(table: Table) -> Bool does Dynamo, Fail[DynamoError]
+
+/// Runs `body` with a DynamoDB that is only a function from a request to its answer, for tests.
+fn answered[T, E](
+  answer: kept fn(Request) -> Answer does (Fail[DynamoError], E),
+  body: fn() -> T does (Dynamo, E),
+) -> T does E
+
+/// The options for a region: 15 seconds for an operation, and 5 for a request.
+fn options(region: String, keys: Source) -> Options
+
+/// The options that the environment gives: `region_from_env` and `source_from_env` of `std/aws`,
+/// and the address in `AWS_ENDPOINT_URL_DYNAMODB` or `AWS_ENDPOINT_URL`, if one is set.
+fn options_from_env() -> Options does Env, Fail[DynamoError]
+
+/// Runs `body` with the DynamoDB that `options` say. Nothing is sent before the first operation.
+fn connect[T, E](
+  options: Options,
+  body: fn() -> T does (Dynamo, E),
+) -> T does Http, Async, Clock, Random, E
 ```
 
 ## `std/env`
@@ -2031,7 +2402,7 @@ fn join(items: local List[String], separator: local String) -> String
 ## `std/map`
 Maps, which keep values by their keys.  The entries are kept in a balanced tree, so finding, adding, and removing a key take logarithmic time. Going through a map visits its entries in the order of the keys.
 
-- `Map[K, V]`, an opaque type. A map from keys to values. Traits: `Eq`, `Debug`, `Iter`, `Encode`, `Decode`.
+- `Map[K, V]`, an opaque type. A map from keys to values. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 
 ```ml
 /// An empty map.
@@ -2656,7 +3027,7 @@ pub type Answer =
   | Refusal(Json)
   | Values(Stream[Json])
   deriving (Debug)
-// Traits: Debug
+// Traits: Eq, Debug
 
 /// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
 /// message.
@@ -3012,7 +3383,7 @@ fn or_else[T, E, F, X](
 ## `std/set`
 Sets, which keep values without repeats.  A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are visited in order.
 
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Traits: `Eq`, `Debug`, `Iter`, `Encode`, `Decode`.
+- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 
 ```ml
 /// An empty set.
@@ -3677,7 +4048,7 @@ fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 
 ```ml
 /// Text that is not a UUID.

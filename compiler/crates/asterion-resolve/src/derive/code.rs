@@ -60,12 +60,12 @@ pub(crate) fn body(
             writer.comparison(&definition, [*left, *right])
         }
         (Derivable::Debug | Derivable::Display, [value]) => writer.text(&definition, *value),
-        (Derivable::Encode, [value]) => {
-            let json = Json::find(&lowering.names)?;
+        (Derivable::Encode | Derivable::ToAttribute, [value]) => {
+            let json = Json::find(&lowering.names, of)?;
             writer.encoded(&definition, *value, &json)
         }
-        (Derivable::Decode, [value]) => {
-            let json = Json::find(&lowering.names)?;
+        (Derivable::Decode | Derivable::FromAttribute, [value]) => {
+            let json = Json::find(&lowering.names, of)?;
             let definition = (!is_wrapper).then_some(&definition);
             writer.checked(definition, *value, check, &json)
         }

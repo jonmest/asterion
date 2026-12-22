@@ -254,20 +254,32 @@ fn problem_of_derived(
 ) -> Option<(String, &'static str)> {
     let Ok(of) = derived.of else { return None };
     let name = context.text(of.name);
-    // Only `Decode` has a function in parentheses (MOD-21).
-    let (message, note) = if derived.function.is_some() && name != "Decode" {
+    // Only `Decode` and `FromAttribute` have a function in parentheses (MOD-21).
+    let has_function = derived.function.is_some();
+    let (message, note) = if has_function && name != "Decode" && name != "FromAttribute" {
         let message = format!("`{name}` cannot have a function in parentheses");
-        (message, "only `Decode` has one, as in `Decode(parse)`")
+        (
+            message,
+            "only `Decode` and `FromAttribute` have one, as in `Decode(parse)`",
+        )
     } else {
         let is_written = [
-            "Eq", "Ord", "Debug", "Display", "Encode", "Decode", "FromRow",
+            "Eq",
+            "Ord",
+            "Debug",
+            "Display",
+            "Encode",
+            "Decode",
+            "FromRow",
+            "ToAttribute",
+            "FromAttribute",
         ]
         .contains(&name.as_str());
         if is_written || matches!(definition, TypeDefinition::Wrapper(_)) {
             return None;
         }
-        let note = "`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, and `FromRow`, \
-                    and an `opaque` type around another type passes on the other traits of that type";
+        let note = "`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, \
+                    `ToAttribute`, and `FromAttribute`, and an `opaque` type around another type passes on the other traits of that type";
         (format!("`{name}` cannot be derived"), note)
     };
     Some((message, note))

@@ -60,6 +60,32 @@ fn only_an_open_record_of_columns_can_derive_from_row() {
     }
 }
 
+// [PRG-32], [TYP-24], [MOD-21]
+#[test]
+fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
+    for (code, message) in [
+        (
+            "type B = { c: i32 }\ntype A = { b: B } deriving (ToAttribute)",
+            "`B` does not implement `ToAttribute`",
+        ),
+        (
+            "opaque type A = i32 deriving (FromAttribute)",
+            "as in `FromAttribute(parse)`",
+        ),
+        (
+            "type A = { b: i32 } deriving (FromAttribute(parse))",
+            "write `FromAttribute`",
+        ),
+        (
+            "type A = { b: i32 } deriving (ToAttribute(parse))",
+            "`ToAttribute` cannot have a function in parentheses",
+        ),
+    ] {
+        let problems = problems(code);
+        assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
 // [EFF-07]
 #[test]
 fn an_implementation_with_one_effect_twice_is_only_warned_about() {
