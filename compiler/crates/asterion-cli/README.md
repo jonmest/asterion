@@ -2,7 +2,7 @@
 
 `asterion-cli` builds the `asterion` command. It is the outer driver of the compiler: it handles
 the command line, reads and writes files, finds packages, calls the compiler libraries, and starts
-Node or a native executable.
+the program: a native executable, or Node with the JavaScript of a page.
 
 Everything below it is a library. This crate is the only part of the compiler allowed to read
 files, look at the environment or clock, and print (STD-12, STD-13).
@@ -12,8 +12,9 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 - **`new`, `init`** create a new program, library, or page package. **`fmt`** formats files or
   checks them. **`explain`** prints a specification rule. **`audit`** reports what dependencies
   can do and where the program reaches their foreign code.
-- **`build`, `run`, `test`** compile the package in a folder. The default target is JavaScript;
-  `--target native` selects machine code, and `linux-x64` or `linux-arm64` names the machine.
+- **`build`, `run`, `test`** compile the package in a folder. `packages/targets.rs` says for
+  which target, from `asterion.toml` and `--target` (PKG-03); `linux-x64` or `linux-arm64` names
+  another machine.
 - **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads
   connected pages or shows their errors. It can pass requests to a backend under `--api`.
 - **`api describe|check|accept`**, **`publish`**, and **`update`** compare public
@@ -32,17 +33,17 @@ files, look at the environment or clock, and print (STD-12, STD-13).
    diagnostics with `asterion-render`. It records foreign folders, packages, trust checks, and
    build hashes.
 3. **Choose a target.**
-   - **JavaScript:** `asterion_js::start` or `tests` produces a module. `run` and `test` send it
+   - **For the browser:** `asterion_js::start` or `tests` produces a module. `run` and `test` send it
      to Node, using its environment or a temporary file if it is too large. `build` writes
-     `dist/main.js`, foreign folders, `package.json`, an `index.html` if needed, and
+     `dist/main.js`, foreign folders, an `index.html` if needed, and
      `build.json`.
    - **Native:** `build/native.rs` takes the Core `Program`, lowers it with `asterion_mir_lower::lower`,
      verifies the lowered form with `asterion_mir_verify`, adds counts with `asterion_mir_counts`,
      verifies the counted form, calls
      `asterion_codegen_native::compile`, reads the prebuilt start program that `build/starts.rs`
      chooses, and joins
-     them with `asterion_codegen_native::executable`. `run` uses a temporary executable; `test`
-     enables the runtime's object checks.
+     them with `asterion_codegen_native::executable`. `run` becomes the program, which it starts from
+     memory; `test` does the same and enables the runtime's object checks.
 4. **Finish.** The exit code is the program's, or failure if diagnostics prevented a program.
 
 The only places that touch the filesystem or processes are the modules under this crate: `disk.rs`
@@ -55,7 +56,7 @@ and the native runner start external programs.
 |---|---|
 | `src/main.rs` | Command-line definition and dispatch |
 | `src/program.rs` | Turning a folder into packages, sources, and a `Compilation` |
-| `src/run.rs`, `src/test.rs` | Running JavaScript programs and tests with Node |
+| `src/run.rs`, `src/test.rs` | Running the JavaScript of pages and of their tests with Node |
 | `src/build/` | `build`, page files, `build.json`, and the `dev` server |
 | `src/build/native.rs` | The native pipeline from compile to executable |
 | `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |

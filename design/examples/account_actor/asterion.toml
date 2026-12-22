@@ -2,4 +2,4 @@
 name = "account_actor"
 version = "1.0.0"
 asterion = "1.0"
-targets = ["native", "node"]
+targets = ["native"]

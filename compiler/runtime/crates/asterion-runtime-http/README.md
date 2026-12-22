@@ -91,7 +91,7 @@ Two blocks in `io.rs`, which let Tokio fill the buffers of hyper, and two in
 From `compiler/runtime`: `cargo test -p asterion-runtime-http --target x86_64-unknown-linux-musl`.
 The servers and the client are tested through programs, from `compiler/`, with
 `cargo nextest run -p asterion-cli conformance::web conformance::client conformance::tls`; the last
-two run the client against servers of Node, and servers of both targets against Node and curl, with the certificates for tests in
+two run the client against servers of Node, and the servers against `fetch` of Node and curl, with the certificates for tests in
 `compiler/crates/asterion-cli/tests/it/files/conformance/certificates/`.
 
 `ring` is C and assembly; its C uses only what musl and glibc share, so the C compiler of the system

@@ -8,7 +8,7 @@ fn load(id: OrderId) -> Order does Store                        // may use the s
 fn pay(order: Order) -> Receipt does Payments, Fail[PayError]   // may take money, and may fail
 ```
 
-**Status:** an early design. The compiler can run small programs with Node. Much of the language is still missing.
+**Status:** an early design. The compiler makes services and commands for Linux, and pages for a browser. Much of the language is still missing.
 
 ## Read in This Order
 1. [The language](docs/1-language.md): what you write, with examples
@@ -36,7 +36,7 @@ More, from the root of the repository:
 cd compiler
 cargo run -p asterion-cli -- fmt ../design/examples
 cargo run -p asterion-cli -- explain MOD-05
-cargo run -p asterion-cli -- test ../tests/conformance
+cargo run -p asterion-cli -- test ../tests/conformance/expressions
 ```
 
 A first page, which `asterion dev` shows at the address it prints, and loads again after each change:

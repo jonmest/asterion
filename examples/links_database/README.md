@@ -2,7 +2,7 @@
 
 A web service that keeps short links in DynamoDB: a condition so that no code is taken twice, a counter that many requests change at once, links that end, and the links of an owner page by page.
 
-It runs on both targets. Start a DynamoDB for tests first, for example one that Docker removes again when it stops:
+Start a DynamoDB for tests first, for example one that Docker removes again when it stops:
 
     docker run --rm -d --name links -p 127.0.0.1:8000:8000 amazon/dynamodb-local
     export AWS_ENDPOINT_URL_DYNAMODB=http://127.0.0.1:8000

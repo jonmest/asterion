@@ -13,8 +13,8 @@ Whether this is reached is found out with programs, not with more rules.
 | Part | What works |
 |---|---|
 | The language | Types, records, `match`, traits, effects and handlers, tasks, `local`, text with `${...}`, loops, arrays, `Map`, `Set`, and numbers of every size (`spec/`) |
-| JavaScript | Programs for Node and pages for the browser. A program contains only the parts of the runtime that it uses (`[PKG-23]`) |
-| Machine code | `--target native` writes one executable for x86-64 Linux, which needs nothing else installed ([decision 0027](decisions/0027-the-native-target.md)). It runs the same programs with the same results, `asterion test` included, except for those that call JavaScript |
+| JavaScript | Pages for the browser, and nothing else ([decision 0042](decisions/0042-javascript-is-for-the-browser.md)). A page contains only the parts of the runtime that it uses (`[PKG-23]`) |
+| Machine code | Services and commands: one executable for Linux, which needs nothing else installed ([decision 0027](decisions/0027-the-native-target.md)). What works in a page works there with the same results |
 | What programs need | Arguments, input, files, time, random numbers, JSON, connections, an HTTP client and a web server with TLS and HTTP/2 |
 | Calls between programs | A page and its service share an effect as their API ([decision 0026](decisions/0026-an-api-is-an-effect.md)), with values over time and a check of its versions |
 | Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)) |
