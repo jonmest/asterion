@@ -18,7 +18,7 @@ pub const IMAGE_MAGIC: u64 = u64::from_le_bytes(*b"ASTIMG01");
 pub const TRAILER_MAGIC: u64 = u64::from_le_bytes(*b"ASTEND01");
 
 /// The size of the header, in bytes. The rest of its page is zero.
-pub const HEADER_SIZE: usize = 17 * 8;
+pub const HEADER_SIZE: usize = 19 * 8;
 
 /// The size of the trailer, in bytes.
 pub const TRAILER_SIZE: usize = 4 * 8;
@@ -62,6 +62,11 @@ pub struct Header {
     pub calls: u64,
     /// The length of the table of the calls, in bytes.
     pub calls_size: u64,
+    /// Where the table of the lines is, in a program that can make a profile: a table like that of
+    /// the calls, with the address where the code of each place starts.
+    pub lines: u64,
+    /// The length of the table of the lines, in bytes, or zero if the program has none.
+    pub lines_size: u64,
 }
 
 impl Header {
@@ -86,6 +91,8 @@ impl Header {
             self.statics_size,
             self.calls,
             self.calls_size,
+            self.lines,
+            self.lines_size,
         ];
         words.iter().flat_map(|word| word.to_le_bytes()).collect()
     }
@@ -115,6 +122,8 @@ impl Header {
             statics_size: next()?,
             calls: next()?,
             calls_size: next()?,
+            lines: next()?,
+            lines_size: next()?,
         })
     }
 }

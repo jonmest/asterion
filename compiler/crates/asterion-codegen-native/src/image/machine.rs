@@ -39,6 +39,18 @@ pub(super) struct Compiled {
     pub(super) references: Vec<Reference>,
     /// The calls that have a place in the code of the program.
     pub(super) calls: Vec<SiteCall>,
+    /// The code that has a place, in its order.
+    pub(super) lines: Vec<SiteLine>,
+}
+
+/// A part of the code of a function that has a place in the code of the program.
+pub(super) struct SiteLine {
+    /// Where it starts, from the start of the function.
+    pub(super) start: u32,
+    /// Where it ends.
+    pub(super) end: u32,
+    /// Its place.
+    pub(super) site: SiteId,
 }
 
 /// A call of a function that has a place in the code of the program.
@@ -224,10 +236,18 @@ fn machine_code(context: &Context, machine: Machine) -> Made<Compiled> {
         });
     }
     let calls = site_calls(code, lead);
+    let places = code.buffer.get_srclocs_sorted().iter();
+    let lines = places.filter(|place| !place.loc.is_default());
+    let lines = lines.map(|place| SiteLine {
+        start: place.start + lead,
+        end: place.end + lead,
+        site: SiteId(place.loc.bits()),
+    });
     Ok(Compiled {
         bytes,
         references,
         calls,
+        lines: lines.collect(),
     })
 }
 
