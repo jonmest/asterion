@@ -1,0 +1,30 @@
+import std/decimal with Decimal
+
+fn exact(text: String) -> Decimal { (try Decimal.parse(text)).expect("a number") }
+
+fn rounded(text: String, places: usize) -> String { "${exact(text).rounded(places)}" }
+
+fn divided(value: String, divisor: String, places: usize) -> Option[String] {
+  exact(value).divided(exact(divisor), places).map(fn(result) "${result}")
+}
+
+test "a number is rounded to the nearest one, and away from zero in the middle" {
+  assert(rounded("2.344", 2) == "2.34" && rounded("2.345", 2) == "2.35")
+  assert(rounded("-2.344", 2) == "-2.34" && rounded("-2.345", 2) == "-2.35")
+  assert(rounded("0.5", 0) == "1" && rounded("0.49", 0) == "0" && rounded("-0.4", 0) == "0")
+  assert(rounded("99.995", 2) == "100" && rounded("1099.5", 0) == "1100")
+  assert(rounded("1.5", 9) == "1.5" && rounded("0", 0) == "0")
+  assert((try exact("1.005").rounded(2).with_places(2)) == Ok("1.01"))
+}
+
+test "a division says how many places it keeps" {
+  assert(divided("10", "3", 2) == Some("3.33") && divided("20", "3", 2) == Some("6.67"))
+  assert(divided("-1", "8", 3) == Some("-0.125") && divided("-1", "-8", 2) == Some("0.13"))
+  assert(divided("1", "0.04", 0) == Some("25") && divided("0.001", "1000", 3) == Some("0"))
+  assert(divided("0", "7", 2) == Some("0") && divided("100.10", "10.01", 0) == Some("10"))
+  assert(divided("123456789012345678901234567890", "3", 0) == Some("41152263004115226300411522630"))
+}
+
+test "nothing is divided by zero" {
+  assert(divided("1", "0", 2) == None && divided("0", "0.00", 2) == None)
+}

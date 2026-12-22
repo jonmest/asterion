@@ -331,6 +331,7 @@ types/TYP_50_text_of_floating_point_numbers.ast
 types/TYP_53_reading_numbers.ast
 types/TYP_54_exact_numbers.ast
 types/TYP_54_exact_numbers_at_the_edges.ast
+types/TYP_55_rounding_and_dividing_exact_numbers.ast
 types/TYP_55_the_one_form_of_exact_numbers.ast
 types/TYP_56_json_text_at_the_edges.ast
 types/TYP_56_json_values.ast

@@ -667,6 +667,14 @@ fn decimal_places(value: local Decimal) -> usize
 
 /// The number with exactly `places` digits after the `.`, such as `1.50`.
 fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalError]
+
+/// The nearest number with at most `places` digits after the `.`. In the middle between two, it is
+/// the one that is further from 0: `2.345` with two places is `2.35`.
+fn rounded(value: local Decimal, places: usize) -> Decimal
+
+/// `value / divisor`, rounded to `places` digits after the `.` as `rounded` does. `None` if
+/// `divisor` is 0.
+fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
 ```
 
 ## `std/dynamo`
