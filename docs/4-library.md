@@ -2623,6 +2623,76 @@ fn keys[K, V](map: local Map[K, V]) -> Array[K]
 fn values[K, V](map: local Map[K, V]) -> Array[V]
 ```
 
+## `std/metrics`
+Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on which Prometheus reads them.
+
+- `Counter`, an opaque type. A number that only grows, such as the orders since the program started. `counter` makes one.
+- `Gauge`, an opaque type. A number that goes up and down, such as the open connections. `gauge` makes one.
+- `Histogram`, an opaque type. How often values were in each of several ranges, such as the times of requests. `histogram` makes one.
+- `Metric`, an opaque type. What is measured, as its page describes it. Traits: `Eq`.
+- `Change`, an opaque type. A change of a measurement.
+
+```ml
+/// The measurements of a program, wherever its handler keeps them.
+pub effect Metrics {
+  /// Changes the number of `metric` that has these values as its labels.
+  fn change(metric: Metric, labels: Array[String], change: Change) -> Unit
+  /// All measurements in the text format of Prometheus.
+  fn text() -> String
+}
+```
+
+```ml
+/// A counter. `name` consists of letters of English, digits, and `_`, does not start with a digit,
+/// and ends with `_total` by custom. `help` says what it counts, and `labels` are the names of its
+/// labels, in the order in which `count` gives their values. A label that has very many values,
+/// such as the ID of a user, fills the memory. Panics if a name is not allowed.
+fn counter(name: String, help: String, labels: Array[String]) -> Counter
+
+/// A gauge, with the parameters of `counter`. Panics if a name is not allowed.
+fn gauge(name: String, help: String, labels: Array[String]) -> Gauge
+
+/// A histogram, with the parameters of `counter` and the upper ends of its ranges, such as
+/// `[0.1, 0.5, 1.0]`. One more range has all larger values. Panics if a name is not allowed, or if
+/// the ends do not grow.
+fn histogram(name: String, help: String, labels: Array[String], ends: Array[f64]) -> Histogram
+
+/// Adds 1 to the number of `counter` with these values of its labels. Panics if there are more or
+/// fewer values than labels.
+fn count(counter: Counter, labels: Array[String]) -> Unit does Metrics
+
+/// Adds `amount` to the number of `counter`, as `count` adds 1. Panics if it is negative.
+fn add(counter: Counter, labels: Array[String], amount: f64) -> Unit does Metrics
+
+/// Sets the number of `gauge` with these values of its labels. Panics if there are more or fewer
+/// values than labels.
+fn set(gauge: Gauge, labels: Array[String], number: f64) -> Unit does Metrics
+
+/// Adds `amount`, which can be negative, to the number of `gauge`. Panics as `set` does.
+fn move_by(gauge: Gauge, labels: Array[String], amount: f64) -> Unit does Metrics
+
+/// Puts `number` into its range of `histogram`. Panics if there are more or fewer values than
+/// labels.
+fn observe(histogram: Histogram, labels: Array[String], number: f64) -> Unit does Metrics
+
+/// All measurements so far as the answer to a request of Prometheus. A measurement is there from
+/// its first change on.
+fn page() -> Response does Metrics
+
+/// Runs `body`, and keeps its measurements in memory as long as it runs. Panics if two metrics
+/// that are not the same have one name.
+fn in_memory[T, E](body: fn() -> T does (Metrics, E)) -> T does E
+
+/// Answers a request with `body`, and measures it: the histogram `http_request_duration_seconds`
+/// with the labels `method` and `status`, whose `_count` is the number of requests, and the gauge
+/// `http_requests_running`. A failure of `body` counts as status 500 and goes on. A request that is
+/// stopped, as when the caller went away, is not in the histogram.
+fn request[X, E](
+  request: Request,
+  body: fn() -> Response does (Fail[X], Metrics, E),
+) -> Response does Metrics, Clock, Fail[X], E
+```
+
 ## `std/net`
 Network connections (TCP).
 
