@@ -2,7 +2,7 @@
 
 use asterion_diag::Report;
 use asterion_resolve::{
-    Definition, Expr, ExprId, Listing, Signature, SignatureKind, TypeId, TypeRef, Visibility,
+    Definition, Expr, ExprId, Item, Listing, Signature, SignatureKind, TypeId, TypeRef, Visibility,
 };
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -132,6 +132,20 @@ impl Checker<'_, '_> {
             _ => (self.name_of_type(ty), &parameters[..]),
         };
         format!("{before}.{name}({})", given.join(", "))
+    }
+
+    /// Adds the variant of a type that may have been meant.
+    pub(crate) fn with_variant(
+        &self,
+        report: Report,
+        written: &str,
+        item: Option<&Item>,
+    ) -> Report {
+        let (program, file) = (self.context.program(), self.item.file);
+        match item {
+            Some(item) => asterion_resolve::with_variant(report, written, item, &program, file),
+            None => report,
+        }
     }
 
     /// What the functions of the type `ty` are called that people may call `written`.

@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    Body, EffectRef, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Signature,
+    Body, EffectRef, Expr, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Signature,
     SignatureKind, TypeId, TypeRef,
 };
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
@@ -43,6 +43,9 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) diagnostics: Diagnostics,
     /// Proof that this declaration has an error, if it does.
     pub(crate) error: Option<ErrorReported>,
+    /// A name that could not be found, in this code or in what it uses. What nothing says because
+    /// of that is no mistake of its own.
+    pub(crate) failed: Option<ErrorReported>,
     pub(crate) found: Found,
     /// What `return` has to return, from the outermost to the innermost function.
     pub(crate) results: Vec<Want>,
@@ -95,6 +98,13 @@ pub(crate) struct Hole {
 impl<'program> Checker<'program, '_> {
     pub(crate) fn declaration(&mut self) {
         let signature = self.signature;
+        // What cannot be found out because of a name that is not there is no mistake of its own.
+        let mut expressions = self.body.expressions.iter();
+        let failed = expressions.find_map(|(_, expression)| match expression.content {
+            Expr::Error(error) => Some(error),
+            _ => None,
+        });
+        self.note_failed(failed.or_else(|| signature.error()));
         let mut row = self.unifier.types.pure();
         let mut limit = Limit::Constant;
         let want = match &signature.kind {
@@ -289,6 +299,12 @@ impl<'program> Checker<'program, '_> {
 
     pub(crate) fn node(&self, id: ExprId) -> NodeId {
         self.body.expressions[id].node
+    }
+
+    /// Notes a name that could not be found, in this code or in what it uses.
+    pub(crate) fn note_failed(&mut self, failed: Option<ErrorReported>) {
+        self.failed = self.failed.or(failed);
+        self.error = self.error.or(failed);
     }
 
     pub(crate) fn report(&mut self, report: Report) -> ErrorReported {

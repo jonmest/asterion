@@ -48,6 +48,14 @@ impl Checker<'_, '_> {
             | Ty::Effect(..)
             | Ty::Variable(_) => None,
         });
+        if let Some(want) = want
+            && let Ty::Error(_) = self.unifier.get(want.ty)
+        {
+            for element in elements {
+                self.expr(*element, Some(want));
+            }
+            return want.ty;
+        }
         let element = self.elements(elements, wanted, node);
         self.unifier.types.add(Ty::Array(element))
     }

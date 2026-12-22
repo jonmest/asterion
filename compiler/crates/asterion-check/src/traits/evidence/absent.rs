@@ -1,7 +1,9 @@
 //! Traits that a type does not implement, reported once for each type parameter (TYP-20).
 
 use asterion_diag::Report;
-use asterion_resolve::{BinaryOperator, Expr, ExprId, PackageId, ParamId, TypeDefinition};
+use asterion_resolve::{
+    BinaryOperator, Definition, Expr, ExprId, PackageId, ParamId, Primitive, TypeDefinition,
+};
 use asterion_span::ItemId;
 
 use crate::checked::Use;
@@ -70,6 +72,23 @@ impl Checker<'_, '_> {
             }
             self.report(report);
         }
+    }
+
+    /// Whether a type lacks a trait only because the trait could not be found where the type is
+    /// declared, which was reported there.
+    pub(super) fn follows_from_failed_trait(&mut self, missing: &Missing) -> bool {
+        let Missing::Implementation { ty, of } = *missing else {
+            return false;
+        };
+        let is_error = |found: Option<Definition>| matches!(found, Some(Definition::Error(_)));
+        let error = match *self.unifier.get(ty) {
+            Ty::Named(item, _) => self.context.failed_deriving(item),
+            _ => None,
+        };
+        self.note_failed(error);
+        // Nothing says what the type is, because of another mistake.
+        let is_lost = self.error.is_some() && self.unifier.is(ty, Primitive::Never);
+        is_lost || error.is_some() || is_error(self.context.names.own.find(of.name))
     }
 
     /// For a type that has `Debug` where `Display` is missing, how to show it as text for

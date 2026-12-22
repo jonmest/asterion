@@ -1,5 +1,6 @@
 //! Operations such as `Store.load`, and which version of an effect is meant.
 
+use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, FunctionSignature, Signature};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -71,6 +72,8 @@ impl Checker<'_, '_> {
         let types = self.operation_types(effect, &operation.function, &all);
         // `I.Item`, and `I: Iter[Item = i32]` (TYP-34).
         let types = types.change(|ty| self.simplify(ty, node));
+        // What follows from a mistake in the operation is not one of its callers.
+        self.note_failed(self.error_in_types(&types));
         if !operation.generics.is_empty() {
             let own = generics::only_bounds_of(declared.signature, operation);
             self.fix_types(&own, &all, node);
@@ -142,6 +145,12 @@ impl Checker<'_, '_> {
         Written::silent(self.context, effect, &mut self.unifier.types, |written| {
             written::function_types(written, operation, source)
         })
+    }
+
+    /// A mistake in the types of the parameters or of the result of an operation.
+    fn error_in_types(&self, types: &FunctionTypes) -> Option<ErrorReported> {
+        let mut parts = types.parameters.iter().chain([&types.result]);
+        parts.find_map(|ty| self.unifier.error_in(*ty))
     }
 
     /// The type arguments of an effect, if the code here can only have one version of it.

@@ -1,6 +1,6 @@
 //! What the checker can ask about the rest of the program.
 
-use asterion_diag::Location;
+use asterion_diag::{ErrorReported, Location};
 use asterion_resolve::{
     BinaryOperator, Definition, Generic, Implementation, ItemKind, Names, Operation, Program,
     Signature, SignatureKind, Trait, TypeDefinition, TypeShape,
@@ -241,6 +241,14 @@ impl<'program> Context<'program> {
     pub(crate) fn is_hidden(&self, of: ItemId) -> bool {
         let found = self.names.find(of.name);
         found.is_some_and(|found| found != Definition::Trait(of))
+    }
+
+    /// The mistake in a trait after `deriving` of a type, if one could not be found.
+    pub(crate) fn failed_deriving(&self, item: ItemId) -> Option<ErrorReported> {
+        let SignatureKind::Type(_, derived) = &(self.signatures)(item)?.kind else {
+            return None;
+        };
+        derived.iter().find_map(|derived| derived.of.err())
     }
 
     /// A function of a trait in the prelude.

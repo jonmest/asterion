@@ -177,11 +177,19 @@ impl Lowering<'_> {
     }
 
     fn path_type(&mut self, path: &ast::PathType, node: NodeId) -> TypeRef {
-        let arguments = self.type_arguments(path.arguments().as_ref());
         let found = match path.name() {
             Some(name) => self.type_name(&name, "type"),
             None => Err(self.missing(node)),
         };
+        // Only the type says whether an argument stands for a type or for effects.
+        let failed = match &found {
+            Err(error) | Ok(Found::Definition(Definition::Error(error))) => Some(*error),
+            Ok(_) => None,
+        };
+        if let Some(error) = failed {
+            return TypeRef::Error(error);
+        }
+        let arguments = self.type_arguments(path.arguments().as_ref());
         let content = match found {
             Err(error) | Ok(Found::Definition(Definition::Error(error))) => {
                 return TypeRef::Error(error);

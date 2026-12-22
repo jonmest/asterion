@@ -743,6 +743,34 @@ fn what_follows_from_a_failed_import_is_not_reported() {
     assert_eq!(found, expected);
 }
 
+// [MOD-31]
+#[test]
+fn a_type_or_an_effect_that_failed_is_not_reported_where_it_is_missed() {
+    let code = "import std/missing with Clock, Decode, Problem, Route, open\n\
+                import std/database with Database\nimport std/json\n\
+                type Search = { search: Option[String] } deriving (Decode)\n\
+                type Mine = | NoItems | Other\ntype Yours = | NoItems | More\n\
+                effect Keep { fn all() -> Array[Problem] }\n\
+                pub fn service() -> Array[Route[(Database, Clock)]] { [] }\n\
+                fn read(text: String) -> Option[Search] { (try json.decode_text(text)).ok() }\n\
+                fn found(answer: Result[i32, Problem[Mine]]) -> i32 {\n\
+                  match answer { Ok(n) => n, Err(Refused(NoItems)) => 1, Err(_) => 2 }\n}\n\
+                fn waits(body: fn() -> i32 does Clock) -> i32 { body() }\n\
+                fn wrong() -> i32 {\n\
+                  let opened = open(NoItems, fn(request) request.name.trim())\n\
+                  let tried = try waits { 1 }\n\
+                  opened.len() + Keep.all().map(fn(one) one.size).sum()\n}\n";
+    let found = program::problems(&program::compile(code));
+    let errors: Vec<_> = found
+        .iter()
+        .filter(|problem| problem.contains(" error["))
+        .collect();
+    assert_eq!(
+        errors,
+        ["main.ast:1 error[MOD-08] there is no module `std/missing`"]
+    );
+}
+
 // [EXP-26]
 #[test]
 fn an_assignment_after_equals_says_to_use_a_block() {

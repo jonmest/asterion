@@ -4,7 +4,7 @@
 use std::mem;
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{Constructor, Expr, ExprId, Field, Item, Pattern, Payload, TypeDefinition};
+use asterion_resolve::{Constructor, Expr, ExprId, Field, Pattern, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -283,15 +283,6 @@ impl Checker<'_, '_> {
         self.report(self.with_variant(report, &text, item))
     }
 
-    /// Adds the variant of a type that may have been meant.
-    fn with_variant(&self, report: Report, written: &str, item: Option<&Item>) -> Report {
-        let (program, file) = (self.context.program(), self.item.file);
-        match item {
-            Some(item) => asterion_resolve::with_variant(report, written, item, &program, file),
-            None => report,
-        }
-    }
-
     /// A type whose type arguments are still to be found out.
     pub(crate) fn created(
         &mut self,
@@ -426,6 +417,12 @@ impl Checker<'_, '_> {
             }
             _ => {
                 let report = asterion_resolve::unknown_variant(name, &self.context.names, anchor);
+                // If everything had been found, the type that is expected would have said it.
+                if let Some(error) = self.failed
+                    && report.rule() == Some(SpecRule::TYP_40)
+                {
+                    return Err(error);
+                }
                 self.advice_for_let(report, want)
             }
         };

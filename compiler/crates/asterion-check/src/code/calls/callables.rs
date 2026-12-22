@@ -6,7 +6,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Use;
 use crate::checker::Checker;
-use crate::types::mismatch::Want;
+use crate::types::mismatch::{Because, Want};
 use crate::types::modes;
 use crate::types::ty::{Function, Ty, TyId};
 use crate::types::unify::VariableKind;
@@ -97,10 +97,14 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Finds further mistakes in the arguments of a call that makes no sense.
+    /// Finds further mistakes in the arguments of a call that makes no sense. What the call would
+    /// say about them, such as the type of a closure or of a variant, is not missing.
     pub(crate) fn check_alone(&mut self, arguments: &[Argument]) {
+        let because = Because::ClosureParameter;
         for argument in arguments {
-            self.expr(argument.value, None);
+            let error = self.error;
+            let ty = error.map(|error| self.unifier.types.error(error));
+            self.expr(argument.value, ty.map(|ty| Want { ty, because }));
         }
     }
 
@@ -208,6 +212,8 @@ impl Checker<'_, '_> {
             let error = self.broken(node, "this is not a function");
             return Err(self.poison(error));
         };
+        // What follows from a mistake in the function is not one of its callers.
+        self.note_failed(signature.error());
         let arguments = self.fresh(signature, item.name, node);
         let source = Source::new(signature, &arguments);
         let types = Written::silent(self.context, item, &mut self.unifier.types, |written| {
