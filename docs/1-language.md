@@ -712,7 +712,7 @@ fn service() -> Array[Route[()]] {
 }
 ```
 
-A real program checks the cookie against what it keeps. `log.request`, `metrics.request`, and `trace.request` go around routes in the same way, and `around.within` is a time limit. `with around.packed(request)` sends text in fewer bytes to clients that can read them, and leaves out answers whose length could tell a secret to another site. `http.new_cookie` makes a cookie that scripts and other sites cannot use, and `with_cookie` puts it into an answer. `route.group("/api", routes)` has a path in front, and `route.files("/", folder)` answers with files.
+A real program does not do this by hand: `std/session` and `std/oauth` say who asks, as *Signing In* below shows. `log.request`, `metrics.request`, and `trace.request` go around routes in the same way, and `around.within` is a time limit. `with around.packed(request)` sends text in fewer bytes to clients that can read them, and leaves out answers whose length could tell a secret to another site. `http.new_cookie` makes a cookie that scripts and other sites cannot use, and `with_cookie` puts it into an answer. `route.group("/api", routes)` has a path in front, and `route.files("/", folder)` answers with files.
 
 What a server remembers between requests comes from an effect. Its handler is around `serve`, so every request asks the same handler. The answers here are `visit 1`, `visit 2`, and so on. A test gives the routes its own handler of `Visits`, and a real program could give one that uses a database. `examples/web_server` is a whole server like this, with its tests:
 

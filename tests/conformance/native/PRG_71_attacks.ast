@@ -199,6 +199,10 @@ test "a provider that says that it is another one is not asked for anything" {
       try sign_in.start({ plan() with app: { id_app() with provider: open } }, back(), "/")
     let address = "http://id.test/.well-known/openid-configuration"
     assert(found.err() == Some(NotSecure(address)))
+    // A code that comes back without `https` could be read by others.
+    let plain = sign_in.at(id_app(), "http://board.test/in/back", key())
+    let found = try sign_in.start(plan: plain, request: back(), to: "/")
+    assert(found.err() == Some(NotSecure("http://board.test/in/back")))
   }
 }
 

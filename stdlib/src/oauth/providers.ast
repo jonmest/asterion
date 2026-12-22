@@ -75,7 +75,8 @@ pub fn github() -> Provider {
 }
 
 /// Accounts of Apple. It says the name of a person only the first time that they sign in, and
-/// `apple_app` makes its app.
+/// `apple_app` makes its app. Its browser comes back with a form, so if `around.same_site` is around
+/// the routes, `https://appleid.apple.com` has to be in its list.
 pub fn apple() -> Provider {
   {
     openid("https://appleid.apple.com") with

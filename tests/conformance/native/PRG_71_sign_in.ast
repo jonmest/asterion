@@ -94,3 +94,18 @@ test "somebody signs in at each provider" {
   let github = signed_in(apps[6], "8", "/in")
   assert(github == "8@https://github.com/login/oauth, Bo, bo@board.test not checked, /, true")
 }
+
+test "a provider that is away is a failure that the program sees" {
+  let answer: Result[Response, String] = still {
+    try {
+      with http.answered(fn(_) http.empty(503))
+      with http.without_server
+      with oauth.connect
+      http.answer(
+        routes(plan(oauth.app(providers.google(), "board", "s"))),
+        http.request(Get, "/in"),
+      )
+    }
+  }
+  assert(answer.map(fn(answer) answer.status) == Ok(502))
+}

@@ -17,6 +17,7 @@ Whether this is reached is found out with programs, not with more rules.
 | Machine code | Services and commands: one executable for x86-64 or arm64 Linux, which needs nothing else installed ([decision 0027](decisions/0027-the-native-target.md)), and images for containers. What works in a page works there with the same results |
 | What programs need | Arguments, options with help, exit codes, input, files, time, dates and time zones, random numbers, connections, an HTTP client and a web server with TLS and HTTP/2, logs, measurements, and traces |
 | Data | JSON, TOML, YAML, CSV, regular expressions, exact decimal numbers, compression, cryptography, and settings from files, the environment, and the command line |
+| Accounts | Signing in at providers with OpenID Connect, sessions, and tokens for and from other services ([decision 0053](decisions/0053-accounts-at-providers-and-sessions.md)) |
 | Other services | PostgreSQL, Kafka, DynamoDB, and object storage, with functions for trying again, limits, and caches |
 | Calls between programs | A page and its service share an effect as their API ([decision 0026](decisions/0026-an-api-is-an-effect.md)), with values over time and a check of its versions |
 | Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)), and a page with its service as one project |
@@ -34,9 +35,8 @@ The order is the order of the table. Parts that do not touch each other are buil
 | 2. Looking into running programs | A profile, the list of tasks, and memory, of a program that runs |
 | 3. More services | Redis and SQLite, with one effect for both SQL databases |
 | 4. Other programs | Starting them, with their input and output |
-| 5. Signing in | OAuth 2 and OpenID Connect, and sessions |
-| 6. gRPC | Protocol Buffers and calls to and from services in other languages |
-| 7. The first release | A license, files to install without Rust, and a guide that was tried by people who did not write the language |
+| 5. gRPC | Protocol Buffers and calls to and from services in other languages |
+| 6. The first release | A license, files to install without Rust, and a guide that was tried by people who did not write the language |
 
 Speed is good enough for now, and the parts above come first. A program that got much slower, or needs far more time than it should, is a mistake to fix. The web server keeps one runtime for all cores: one for each core would be faster for short answers, but one slow request would hold up every connection of its core.
 

@@ -5785,7 +5785,8 @@ fn microsoft(tenant: String) -> Provider
 fn github() -> Provider
 
 /// Accounts of Apple. It says the name of a person only the first time that they sign in, and
-/// `apple_app` makes its app.
+/// `apple_app` makes its app. Its browser comes back with a form, so if `around.same_site` is around
+/// the routes, `https://appleid.apple.com` has to be in its list.
 fn apple() -> Provider
 
 /// The app with this id (`Services ID`) of a team at Apple, which has no secret but a key: the file
@@ -5943,7 +5944,7 @@ fn claim(person: Person, name: String) -> Option[Json]
 
 /// The two routes of a sign-in. `Get` at `path` starts it: a link to `/sign-in/google?to=/orders`
 /// leads to the provider, and after it to `body`, with the person or why there is none, and with
-/// `to`, which is only ever a path of this service.
+/// `to`, which is only ever a path of this service. `body` also hears why nobody could be sent there.
 fn routes[X: Display, E](
   plan: SignIn,
   path: String,
