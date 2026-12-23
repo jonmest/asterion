@@ -54,7 +54,7 @@ fn list_now(page: Drawn) -> session.Change does Http {
     Some(pending) => pending
     None => panic("the page does not load the list")
   }
-  let got = (wanted.load.read)(try Http.send(wanted.load.request))
+  let got = (wanted.load.read)(Http.send(wanted.load.request))
   Loaded { place: wanted.load.place, asked: wanted.asked, got }
 }
 
@@ -64,7 +64,7 @@ fn add(title: String, published: Channel[Versioned[Change]]) -> session.Change d
     Ok(input) => input
     Err(errors) => panic(errors.debug())
   }
-  let added = try Notes.at("") { try Notes.add(input) }
+  let added = Notes.at("") { Notes.add(input) }
   assert(added.is_ok())
   let change = published.receive().expect("the change of the new note")
   let heard: Heard[Versioned[Json]] =

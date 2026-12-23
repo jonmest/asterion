@@ -23,6 +23,6 @@ pub fn checked(text: String) -> String does Fail[String] {
 }
 
 test "a name is needed" {
-  assert((try checked(" Ada ")) == Ok("Ada"))
-  assert((try checked("  ")) == Err("Write a name first."))
+  assert(checked(" Ada ") == Ok("Ada"))
+  assert(checked("  ") == Err("Write a name first."))
 }

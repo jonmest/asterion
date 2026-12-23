@@ -18,21 +18,21 @@ fn shown(result: Result[Unit, FileError]) -> String {
 }
 
 fn save() -> Unit does Console, Files, Fail[FileError] {
-  Files.create_folder("data/folder")
-  files.save_text("data/a.txt", "old text that is longer")
-  files.save_text("data/a.txt", "new")
-  Console.print_line(files.read_text("data/a.txt"))
-  files.save_bytes("data/b", [0, 255])
-  Console.print_line(files.read_bytes("data/b").debug())
-  Console.print_line(shown(try files.save_text("none/a.txt", "x")))
-  Console.print_line(shown(try files.save_text("data/folder", "x")))
-  let lost = try files.save("data/a.txt", fn(file) {
-    file.write_text("lost")
-    let _ = Files.info("missing")
+  Files.create_folder("data/folder")?
+  files.save_text("data/a.txt", "old text that is longer")?
+  files.save_text("data/a.txt", "new")?
+  Console.print_line(files.read_text("data/a.txt")?)
+  files.save_bytes("data/b", [0, 255])?
+  Console.print_line(files.read_bytes("data/b")?.debug())
+  Console.print_line(shown(files.save_text("none/a.txt", "x")))
+  Console.print_line(shown(files.save_text("data/folder", "x")))
+  let lost = files.save("data/a.txt", fn(file) {
+    file.write_text("lost")?
+    let _ = Files.info("missing")?
   })
   Console.print_line(shown(lost))
-  Console.print_line(files.read_text("data/a.txt"))
-  Console.print_line("${Files.list("data").debug()} ${Files.list("data/folder").debug()}")
+  Console.print_line(files.read_text("data/a.txt")?)
+  Console.print_line("${Files.list("data")?.debug()} ${Files.list("data/folder")?.debug()}")
 }
 "#;
 
@@ -40,9 +40,9 @@ fn save() -> Unit does Console, Files, Fail[FileError] {
 const SAVED: &str = "\
 new
 [0, 255]
-`none/a.txt` does not exist
-`data/folder` is a folder
-`missing` does not exist
+cannot open `none/a.txt`: the folder for it does not exist
+cannot open `data/folder`: it is a folder
+cannot look at `missing`: it does not exist
 new
 [\"a.txt\", \"b\", \"folder\"] []
 ";
@@ -74,7 +74,7 @@ fn assert_no_new_files(folder: &Path) {
 // [PRG-13]
 #[test]
 fn saving_leaves_the_whole_old_file_or_the_whole_new_one_when_files_block() {
-    let main = "\nfn main() -> Unit does Console, Files, Fail[FileError] { save() }\n";
+    let main = "\nfn main() -> Unit does Console, Files, Fail[FileError] { save()? }\n";
     let folder = run_saving("system_whole_files_blocking", "", main);
     assert_no_new_files(&folder);
 }
@@ -83,7 +83,7 @@ fn saving_leaves_the_whole_old_file_or_the_whole_new_one_when_files_block() {
 #[test]
 fn saving_leaves_the_whole_old_file_or_the_whole_new_one_when_files_wait() {
     let imports = "import std/async with Async\n";
-    let main = "\nfn main() -> Unit does Async, Console, Files, Fail[FileError] { save() }\n";
+    let main = "\nfn main() -> Unit does Async, Console, Files, Fail[FileError] { save()? }\n";
     let folder = run_saving("system_whole_files_waiting", imports, main);
     assert_no_new_files(&folder);
 }

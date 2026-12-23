@@ -57,12 +57,12 @@ fn only_a_program_that_sends_requests_or_serves_over_tls_gets_the_start_program_
     assert!(built(&place, "web_server").starts_with(&plain));
     let client = "import std/http with Http, HttpError\n\n\
                   fn main() -> Unit does Http, Console, Fail[HttpError] {\n  \
-                  Console.print_line(http.text(http.get(\"https://example.com/\")))\n}\n";
+                  Console.print_line(http.text(http.get(\"https://example.com/\")?)?)\n}\n";
     assert!(program("start_program_client", client).starts_with(&full));
     let parts = "import std/http with Http, HttpError, HttpParts\n\n\
                  fn main() -> Unit does Http, HttpParts, Fail[HttpError] {\n  \
                  let _ = http.send_stream(http.request(Post, \"https://example.com/\"), \
-                 fn(out) { http.write_text(out, \"a\") })\n}\n";
+                 fn(out) { http.write_text(out, \"a\")? })?\n}\n";
     assert!(program("start_program_parts", parts).starts_with(&full));
     let tls = "import std/async with Async\n\
                import std/http with HttpError, HttpServer, HttpSetup, TlsKeys\n\
@@ -70,6 +70,6 @@ fn only_a_program_that_sends_requests_or_serves_over_tls_gets_the_start_program_
                fn main() -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError] {\n  \
                let keys = TlsKeys { certificate: \"a.pem\", key: \"b.pem\" }\n  \
                http.serve_with(\"127.0.0.1:0\", http.settings().with_keys(keys), \
-               [route.all(fn(request) http.response(200, request.url))])\n}\n";
+               [route.all(fn(request) http.response(200, request.url))])?\n}\n";
     assert!(program("start_program_tls_server", tls).starts_with(&full));
 }

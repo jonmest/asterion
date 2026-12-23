@@ -145,7 +145,7 @@ test "fields of a block come first, hold in its tasks, and give way to a later o
 type SignIn = { name: String, password: Secret[String] } deriving (Decode, Debug)
 
 test "a secret is read from JSON, shows nothing, and gives its value where it is needed" {
-  let read = try json.decode_text("{\"name\":\"ada\",\"password\":\"hunter2\"}")
+  let read = json.decode_text("{\"name\":\"ada\",\"password\":\"hunter2\"}")
   let found: SignIn = match read {
     Ok(found) => found
     Err(problem) => panic("${problem}")

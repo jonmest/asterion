@@ -68,7 +68,7 @@ fn sign_in_form(on_signed_in: Run) -> Unit does View {
     }
 
     let sign_in = fn() {
-      enter(fn(account) ask(Board.exchange) { Board.sign_in(account.name, account.password) })
+      enter(fn(account) ask(Board.exchange) { Board.sign_in(account.name, account.password)? })
     }
 
     form(sign_in) {
@@ -79,7 +79,7 @@ fn sign_in_form(on_signed_in: Run) -> Unit does View {
       intent.actions {
         submit("Sign in")
         button("Make an account", kind: Plain) {
-          enter(fn(account) ask(Board.exchange) { Board.sign_up(account.name, account.password) })
+          enter(fn(account) ask(Board.exchange) { Board.sign_up(account.name, account.password)? })
         }
       }
     }
@@ -96,7 +96,7 @@ fn add_form() -> Unit does View {
   let problem: Cell[Option[String]] = state(None)
 
   let add = fn() {
-    match try board_api.title(title.now()) {
+    match board_api.title(title.now()) {
       Err(reason) => problem.set(Some(reason))
       Ok(checked) => {
         let added = ask(Board.exchange) { Board.add(checked) }
@@ -152,11 +152,11 @@ fn project_row(project: Project) -> Unit does View {
     intent.actions {
       let (label, next) = next_stage(project.stage)
       button(label, kind: Plain) {
-        let moved = ask(Board.exchange) { Board.move_to(project.id, next) }
+        let moved = ask(Board.exchange) { Board.move_to(project.id, next)? }
         problem.set(moved.err().map(described))
       }
       button("Delete", kind: Danger) {
-        let deleted = ask(Board.exchange) { Board.delete(project.id) }
+        let deleted = ask(Board.exchange) { Board.delete(project.id)? }
         problem.set(deleted.err().map(described))
       }
     }

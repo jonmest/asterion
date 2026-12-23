@@ -1,6 +1,6 @@
 ---
 source: crates/asterion-compile/tests/it/core.rs
-expression: "core(\"\neffect Store { fn load(id: i32) -> i32; fn save(id: i32, total: i32) -> Unit }\neffect Db { fn query(table: i32) -> i32 does Fail[Bool] }\nfn update() -> Unit does Store { Store.save(total: Store.load(1), id: 2) }\nfn answer() -> Bool {\n  handle update() {\n    Store.load(id) => resume(id)\n    Store.save(_, total) => { let rest = resume(()); rest && total == 1 }\n    return () => true\n  }\n}\nfn query() -> i32 does Db, Fail[Bool] { Db.query(1) }\nfn caught() -> Result[i32, Bool] { try handle query() { Db.query(_) => resume(Err(false)) } }\nfn passed() -> fn(i32) -> i32 does Store { Store.load }\n\")"
+expression: "core(\"\neffect Store { fn load(id: i32) -> i32; fn save(id: i32, total: i32) -> Unit }\neffect Db { fn query(table: i32) -> i32 does Fail[Bool] }\nfn update() -> Unit does Store { Store.save(total: Store.load(1), id: 2) }\nfn answer() -> Bool {\n  handle update() {\n    Store.load(id) => resume(id)\n    Store.save(_, total) => { let rest = resume(()); rest && total == 1 }\n    return () => true\n  }\n}\nfn query() -> i32 does Db, Fail[Bool] { Db.query(1)? }\nfn caught() -> Result[i32, Bool] { attempt { handle query()? { Db.query(_) => resume(Err(false)) } } }\nfn passed() -> fn(i32) -> i32 does Store { Store.load }\n\")"
 ---
 fn update() does Store {
   let #0 total: i32 = perform Store.load(1i32)

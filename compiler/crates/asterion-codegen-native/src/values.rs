@@ -118,7 +118,7 @@ impl Translator<'_, '_> {
                 let message = self.runtime(function, &arguments)?;
                 self.panicked(message);
                 let unreached = self.builder.create_block();
-                self.builder.switch_to_block(unreached);
+                self.enter(unreached);
                 Ok(self.builder.ins().iconst(I64, 0))
             }
             Returns::Nothing | Returns::Word => self.runtime(function, &arguments),

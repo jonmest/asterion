@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_resolve::{
-    Abstraction, Bound, DefaultValue, FunctionSignature, Generic, Implementation, ItemKind,
+    Abstraction, Bound, DefaultValue, Field, FunctionSignature, Generic, Implementation, ItemKind,
     Literal, Mode, Modules, Operation, PackageId, PackageTarget, ParamId, Payload, Row, Signature,
     SignatureKind, Trait, TypeDefinition, TypeId, TypeRef, Visibility,
 };
@@ -70,10 +70,10 @@ impl View<'_> {
             surface.declarations.extend(written);
             return;
         }
-        if item.visibility != Visibility::Public {
+        if item.audience(self.modules) != Visibility::Public {
             return;
         }
-        self.add_targets(id.file, surface);
+        self.add_targets(self.modules.place_of(id), surface);
         let name = self.name(id);
         let is_opaque = matches!(item.kind, ItemKind::Type(_, Abstraction::Opaque));
         let generics = writer.generics(&signature.generics);
@@ -129,7 +129,7 @@ impl View<'_> {
         let name = self.project.text(id.name);
         let package = self.modules.package_of(id.file);
         self.named.borrow_mut().insert(package);
-        match self.modules.path_of(id.file) {
+        match self.modules.path_to(id) {
             Some(module) if package != PackageId::PROGRAM => format!("@{module}.{name}"),
             Some(module) => format!("{module}.{name}"),
             None => name,
@@ -140,7 +140,7 @@ impl View<'_> {
     fn is_public(&self, id: ItemId) -> bool {
         let is_other = self.modules.package_of(id.file) != PackageId::PROGRAM;
         let item = self.project.item(id);
-        is_other || item.is_some_and(|item| item.visibility == Visibility::Public)
+        is_other || item.is_some_and(|item| item.audience(self.modules) == Visibility::Public)
     }
 }
 
@@ -345,20 +345,21 @@ impl Writer<'_, '_> {
     }
 
     fn definition(&self, definition: &TypeDefinition) -> String {
-        let field = |name, ty| format!("{}: {}", self.view.project.text(name), self.ty(ty));
+        let named = |name, outside| shapes::with_outside(self.view.project, name, outside);
+        let field = |one: &Field| format!("{}: {}", named(one.name, one.outside), self.ty(one.ty));
         match definition {
             TypeDefinition::Record(fields) => {
-                let fields: Vec<_> = fields.iter().map(|one| field(one.name, one.ty)).collect();
+                let fields: Vec<_> = fields.iter().map(field).collect();
                 format!("{{ {} }}", fields.join(", "))
             }
             TypeDefinition::Sum(variants) => {
                 let variants = variants.iter().map(|variant| {
-                    let name = self.view.project.text(variant.name);
+                    let name = named(variant.name, variant.outside);
                     match &variant.payload {
                         Payload::Nothing => name,
                         Payload::Positional(types) => format!("{name}({})", self.types(types)),
                         Payload::Labeled(fields) => {
-                            let fields = fields.iter().map(|one| field(one.name, one.ty));
+                            let fields = fields.iter().map(field);
                             format!("{name} {{ {} }}", fields.collect::<Vec<_>>().join(", "))
                         }
                     }

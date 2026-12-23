@@ -17,7 +17,7 @@ fn checked(
   rules: Rules,
   seconds: i64,
 ) -> Result[Claims, TokenError] {
-  clock.at(time(seconds), fn() try token.check(text, [key], rules))
+  clock.at(time(seconds), fn() token.check(text, [key], rules))
 }
 
 fn time(seconds: i64) -> Time {
@@ -279,7 +279,7 @@ test "a key speaks only for its own issuer" {
     let claims = token.claims("ada", time(2000))
     let text = token.sign({ claims with issuer: Some(issuer), audience: ["api"] }, key)
     let found: Result[Claims, TokenError] =
-      clock.at(time(1500), fn() try token.check(text, keys, board()))
+      clock.at(time(1500), fn() token.check(text, keys, board()))
     found.err()
   }
 
@@ -367,7 +367,7 @@ test "the name of a key says which one to check with" {
     token.checking(first, "board"),
   ]
 
-  let found = clock.at(time(1500), fn() try token.check(text, several, board()))
+  let found = clock.at(time(1500), fn() token.check(text, several, board()))
   assert(found.is_ok())
 }
 

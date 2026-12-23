@@ -2,7 +2,7 @@ type Problem = NoTable | Busy { seconds: i32 } deriving (Debug)
 
 effect Db { fn query(table: i32) -> i32 does Fail[Problem] }
 
-fn sum() -> i32 does Db, Fail[Problem] { Db.query(1) + Db.query(2) }
+fn sum() -> i32 does Db, Fail[Problem] { Db.query(1)? + Db.query(2)? }
 
 fn seconds(result: Result[i32, Problem]) -> i32 {
   match result {
@@ -13,7 +13,7 @@ fn seconds(result: Result[i32, Problem]) -> i32 {
 }
 
 fn run(table: i32) -> i32 does Fail[Problem] {
-  handle Db.query(table) {
+  handle Db.query(table)? {
     Db.query(t) => match t {
       1 => resume(Ok(10))
       3 => resume(Err(NoTable))
@@ -24,18 +24,18 @@ fn run(table: i32) -> i32 does Fail[Problem] {
 }
 
 fn both() -> i32 does Fail[Problem] {
-  handle sum() { Db.query(t) => resume(Ok(t * 10)) }
+  handle sum()? { Db.query(t) => resume(Ok(t * 10)) }
 }
 
 test "values and failures" {
-  assert(seconds(try run(1)) == 10)
-  assert(seconds(try run(3)) == 100)
-  assert(seconds(try run(4)) == 4)
-  assert(seconds(try run(5)) == -1)
-  assert(seconds(try both()) == 30)
+  assert(seconds(run(1)) == 10)
+  assert(seconds(run(3)) == 100)
+  assert(seconds(run(4)) == 4)
+  assert(seconds(run(5)) == -1)
+  assert(seconds(both()) == 30)
 }
 
 // panics: it failed with NoTable
 // |   effects/EFF_44_answers_of_failing_operations.ast:16 in EFF_44_answers_of_failing_operations.run
 // |   effects/EFF_44_answers_of_failing_operations.ast:41 in test "nothing catches it"
-test "nothing catches it" { let _ = run(3) }
+test "nothing catches it" { let _ = run(3)? }

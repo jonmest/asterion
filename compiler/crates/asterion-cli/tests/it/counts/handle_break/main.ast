@@ -1,0 +1,16 @@
+fn main() -> Unit does Console {
+  let mut log = "log:"
+  let mut round = 0
+  while round < 3 {
+    round = round + 1
+    let result: Result[Never, String] = handle {
+      if round == 1 { Fail.raise(" failed") }
+      break
+    } {
+      return value => Ok(value)
+      Fail.raise(error) => Err(error)
+    }
+    log = match result { Err(text) => "${log}${text}" }
+  }
+  print_line("${log} after ${round}")
+}

@@ -137,9 +137,9 @@ fn failures() {
     assert_snapshot!(core(
         "
 fn check(x: i32) -> i32 does Fail[i32] { if x < 0 { Fail.raise(x) } else { x } }
-fn caught(x: i32) -> Result[i32, i32] { try check(x) }
+fn caught(x: i32) -> Result[i32, i32] { check(x) }
 fn passed_on(x: Result[i32, Bool]) -> i32 does Fail[Bool] { x? }
-fn attempt[T, E](code: fn() -> T does (Fail[i32], E)) -> Result[T, i32] does E { try code() }
+fn attempt[T, E](code: fn() -> T does (Fail[i32], E)) -> Result[T, i32] does E { code() }
 fn hidden[E](code: fn() -> i32 does E) -> Result[i32, i32] does E { attempt(code) }
 "
     ));
@@ -160,8 +160,8 @@ fn answer() -> Bool {
     return () => true
   }
 }
-fn query() -> i32 does Db, Fail[Bool] { Db.query(1) }
-fn caught() -> Result[i32, Bool] { try handle query() { Db.query(_) => resume(Err(false)) } }
+fn query() -> i32 does Db, Fail[Bool] { Db.query(1)? }
+fn caught() -> Result[i32, Bool] { attempt { handle query()? { Db.query(_) => resume(Err(false)) } } }
 fn passed() -> fn(i32) -> i32 does Store { Store.load }
 "
     ));

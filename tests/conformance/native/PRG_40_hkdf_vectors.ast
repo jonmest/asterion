@@ -11,7 +11,7 @@ test "HKDF makes the keys of Project Wycheproof" {
       [name, secret, salt, info, length, key] => (name, secret, salt, info, length, key)
       _ => panic("a row has the wrong length")
     }
-    let length = (try usize.parse(length)).unwrap_or(0)
+    let length = usize.parse(length).unwrap_or(0)
     let made = agreement.hkdf(hash(name), bytes(secret), bytes(salt), bytes(info), length)
     assert(made == if key == "none" { None } else { Some(bytes(key)) })
   }

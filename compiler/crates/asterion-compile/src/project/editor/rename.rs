@@ -1,6 +1,7 @@
 //! Where a name is used, and what each of these places says after it is renamed. [`names`] finds
 //! them.
 
+use asterion_resolve::Visibility;
 use asterion_span::{FileId, Span, TextRange, TextSize};
 use asterion_syntax::ast::{AstNode, Item};
 use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
@@ -300,29 +301,30 @@ fn described(asked: &Asked<'_>, place: Span) -> Option<(String, NameKind, Audien
         | NameKind::TraitMember
         | NameKind::Parameter
         | NameKind::Value
-        | NameKind::Module => audience_of(&token),
+        | NameKind::Module => audience_of(asked, place.file, &token),
     };
     Some((token.text().to_owned(), kind, audience))
 }
 
-/// Who can use the declaration around a name, as its visibility says (MOD-11).
-fn audience_of(token: &SyntaxToken) -> Audience {
+/// Who can use the declaration around a name, as its visibility and the indexes that pass it on say
+/// (MOD-11, MOD-33).
+fn audience_of(asked: &Asked<'_>, file: FileId, token: &SyntaxToken) -> Audience {
     let item = token.parent_ancestors().filter_map(Item::cast).last();
-    let Some(item) = item else {
-        return Audience::Everywhere;
-    };
     // An implementation says nothing about it: its trait does, which can be anywhere.
-    if matches!(item, Item::Impl(_)) {
+    let Some(item) = item.filter(|item| !matches!(item, Item::Impl(_))) else {
         return Audience::Everywhere;
-    }
-    let Some(visibility) = item.visibility() else {
-        return Audience::Package;
     };
-    let mut tokens = asterion_syntax::child_tokens(visibility.syntax());
-    if tokens.any(|token| token.kind() == SyntaxKind::LParen) {
-        Audience::Package
+    // A function in an `extern` block has its own visibility.
+    let name = if let Item::Extern(_) = item {
+        Some(token.clone())
     } else {
-        Audience::Everywhere
+        places::name_token(item.syntax())
+    };
+    let symbol = name.and_then(|name| asked.kept.symbols.find(name.text()));
+    let declared = symbol.and_then(|symbol| asked.tree(file).named(symbol));
+    match declared.map(|declared| declared.audience(&asked.kept.modules)) {
+        Some(Visibility::Private | Visibility::Package) => Audience::Package,
+        Some(Visibility::Public) | None => Audience::Everywhere,
     }
 }
 

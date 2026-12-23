@@ -19,9 +19,9 @@ fn answer(request: Request) -> Response does Visits {
 }
 
 fn title(url: String) -> String does Http, Fail[HttpError] {
-  let response = http.get(url)
+  let response = http.get(url)?
   if response.is_ok() {
-    response.text()
+    response.text()?
   } else {
     "no title (${response.status})"
   }
@@ -66,7 +66,7 @@ fn replaying[T, E](
     HttpServer.read(_, _) => resume(Ok([]))
 
     HttpServer.answer(_, response) => {
-      let text = (try response.text()).unwrap_or("not text")
+      let text = response.text().unwrap_or("not text")
       answers = answers.push(text)
       resume(Ok(()))
     }
@@ -85,21 +85,21 @@ test "the request function is called with a request, without a server" {
       answer(http.request(Get, "/nothing")),
     )
   })
-  assert(named.status == 200 && (try named.text()) == Ok("hello Ada"))
-  assert((try plain.text()) == Ok("hello world"))
+  assert(named.status == 200 && named.text() == Ok("hello Ada"))
+  assert(plain.text() == Ok("hello world"))
   assert(missing.status == 404)
 }
 
 test "a handler around serve keeps its state between requests" {
   let urls = ["/count", "/hello?name=Ada", "/count"]
   let outcome: Result[(Option[Unit], Array[String]), HttpError] = async.simulate(fn() {
-    try replaying(urls, fn() {
+    replaying(urls, fn() {
       counting_visits(
         fn() async.timeout(
           Duration.millis(50),
-          fn() http.serve("127.0.0.1:0", [route.all(answer)]),
-        ),
-      )
+          fn() http.serve("127.0.0.1:0", [route.all(answer)])?,
+        )?,
+      )?
     })
   })
 
@@ -107,7 +107,7 @@ test "a handler around serve keeps its state between requests" {
 }
 
 test "an own handler of Http answers 404, and the answer is not a failure" {
-  let found = handle try title("https://example.com/books/2") {
+  let found = handle title("https://example.com/books/2") {
     Http.open(_) => resume(Ok(http.stream(1, 404, [])))
     Http.read(_, _) => resume(Ok([]))
     Http.close(_) => resume(())
@@ -117,7 +117,7 @@ test "an own handler of Http answers 404, and the answer is not a failure" {
 
 test "an own handler of Http gives a body once, and then the end" {
   let mut body = "Dune".to_bytes()
-  let found = handle try title("https://example.com/books/1") {
+  let found = handle title("https://example.com/books/1") {
     Http.open(_) => resume(Ok(http.stream(1, 200, [])))
     Http.read(_, _) => {
       let part = body
@@ -131,7 +131,7 @@ test "an own handler of Http gives a body once, and then the end" {
 }
 
 test "an own handler of Http can fail as the network does" {
-  let found = handle try title("https://example.com/books/1") {
+  let found = handle title("https://example.com/books/1") {
     Http.open(request) => resume(Err(HttpError { url: request.url, problem: NoAnswer("refused") }))
     Http.read(_, _) => resume(Ok([]))
     Http.close(_) => resume(())

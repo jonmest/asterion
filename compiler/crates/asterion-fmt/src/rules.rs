@@ -11,5 +11,5 @@ mod records;
 pub(crate) use arguments::joins_brackets;
 pub(crate) use declarations::{expression_body, file};
 pub(crate) use effects::{effects, row, row_variable};
-pub(crate) use imports::imported_names;
+pub(crate) use imports::{imported_names, keeps_order};
 pub(crate) use node::{join, node, spaced};

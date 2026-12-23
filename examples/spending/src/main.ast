@@ -9,7 +9,7 @@ type Purchase = { what: String, price: Decimal } deriving (Eq, Debug)
 /// Reads one line.
 fn purchase(line: String) -> Purchase does Fail[String] {
   let Some((what, text)) = line.split_once(",") else { Fail.raise("`${line}` has no comma") }
-  let price = (try Decimal.parse(text.trim())).ok().or_fail("`${line}` has no price")
+  let price = Decimal.parse(text.trim()).ok_or("`${line}` has no price")?
   Purchase { what: what.trim(), price }
 }
 
@@ -20,8 +20,8 @@ fn total(purchases: Array[Purchase]) -> Decimal {
 }
 
 fn main() {
-  let file = Env.args().first().or_fail("name a file, as in `asterion run spending week.txt`")
-  let purchases = Files.read_text(file).lines().map(purchase)
+  let file = Env.args().first().ok_or("name a file, as in `asterion run spending week.txt`")?
+  let purchases = Files.read_text(file)?.lines().map(purchase)?
   print_line("${purchases.len()} purchases, ${total(purchases).with_places(2)} together")
   for (what, group) in purchases.group_by(fn(purchase) purchase.what) {
     print_line("${what}: ${total(group).with_places(2)}")
@@ -29,10 +29,10 @@ fn main() {
 }
 
 test "a line becomes a purchase" {
-  assert(purchase("tea, 4.50") == Purchase { what: "tea", price: decimal"4.5" })
+  assert(purchase("tea, 4.50")? == Purchase { what: "tea", price: decimal"4.5" })
 }
 
 test "a line without a price says what is wrong" {
-  assert((try purchase("tea")) == Err("`tea` has no comma"))
-  assert((try purchase("tea, much")) == Err("`tea, much` has no price"))
+  assert(purchase("tea") == Err("`tea` has no comma"))
+  assert(purchase("tea, much") == Err("`tea, much` has no price"))
 }

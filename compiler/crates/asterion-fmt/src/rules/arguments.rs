@@ -131,9 +131,21 @@ pub(crate) fn joins_brackets(element: &SyntaxNode) -> bool {
     KINDS.contains(&element.kind()) || is_plain_call(element)
 }
 
-/// Whether this is a call such as `f(a)` or `a.f(b)`, whose brackets are the only ones, and which
-/// is not a chain over several lines.
+/// `f(a)` in `f(a)?`.
+fn without_questions(value: &SyntaxNode) -> SyntaxNode {
+    let mut value = value.clone();
+    while value.kind() == SyntaxKind::QuestionExpr
+        && let Some(inner) = value.first_child()
+    {
+        value = inner;
+    }
+    value
+}
+
+/// Whether this is a call such as `f(a)`, `f(a)?`, or `a.f(b)`, whose brackets are the only ones,
+/// and which is not a chain over several lines.
 fn is_plain_call(value: &SyntaxNode) -> bool {
+    let value = without_questions(value);
     let has_arguments = value
         .last_child()
         .is_some_and(|last| last.kind() == SyntaxKind::ArgList && last.first_child().is_some());
@@ -155,7 +167,7 @@ fn has_only_call(value: &SyntaxNode) -> bool {
     let first = elements.next();
     value.kind() == SyntaxKind::ArrayExpr
         && elements.next().is_none()
-        && first.is_some_and(|first| first.kind() == SyntaxKind::CallExpr)
+        && first.is_some_and(|first| without_questions(&first).kind() == SyntaxKind::CallExpr)
 }
 
 /// Whether the value of an argument ends with brackets that can break on their own.

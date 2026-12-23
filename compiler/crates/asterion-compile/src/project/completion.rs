@@ -10,7 +10,7 @@ use asterion_resolve::{
     Definition, Item, ItemKind, ItemTree, ModuleScope, Modules, Names, Primitive, Signature,
     Visibility,
 };
-use asterion_span::{FileId, ItemId, Symbol, SymbolTable, TextRange, TextSize};
+use asterion_span::{FileId, ItemId, Symbol, SymbolTable, TextRange, TextSize, UnorderedSet};
 use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::AstNode;
 
@@ -111,8 +111,10 @@ impl Compilation {
         let Some(asked) = Asked::new(self, library, file) else {
             return Vec::new();
         };
-        let paths = asked.kept.modules.importable_from(file);
-        let paths: Vec<_> = paths.filter(|path| path.starts_with(prefix)).collect();
+        let paths =
+            asked.with_names(|names| asterion_resolve::importable_paths(names.program, file));
+        let mut paths = paths.unwrap_or_default();
+        paths.retain(|path| path.starts_with(prefix));
         paths
             .into_iter()
             .map(|path| {
@@ -134,12 +136,8 @@ impl Compilation {
         if target == file {
             return Vec::new();
         }
-        let items = asked.tree(target).items.iter();
-        let usable = items.filter(|item| {
-            item.has_own_name()
-                && item.visible_to(file, &asked.kept.modules)
-                && item.id.file != file
-        });
+        let usable = asked.given_by(target).into_iter();
+        let usable = usable.filter(|item| item.has_own_name() && item.id.file != file);
         usable
             .filter_map(|item| {
                 let kind = item_kind(&item.kind)?;
@@ -268,6 +266,22 @@ impl<'analysis> Asked<'analysis> {
         self.tree(id.file).item(id)
     }
 
+    /// What the module in `file` declares or passes on that the file that asks can import.
+    pub(crate) fn given_by(&self, file: FileId) -> Vec<&'analysis Item> {
+        let given = self.with_names(|names| {
+            let given = names.program.all_given(file).into_iter();
+            let given = given.filter(|given| given.is_for(self.from, &self.kept.modules));
+            given.map(|given| given.item.id).collect::<Vec<_>>()
+        });
+        let given = given.unwrap_or_default().into_iter();
+        given.filter_map(|item| self.item(item)).collect()
+    }
+
+    /// The path that the file that asks imports a declaration by (MOD-34).
+    pub(crate) fn import_path(&self, item: ItemId) -> Option<String> {
+        self.with_names(|names| names.program.import_path(item, self.from))?
+    }
+
     pub(crate) fn signature(&self, item: ItemId) -> Option<&'analysis Signature> {
         let own = self.kept.resolution.signature(item);
         own.or_else(|| self.prepared.resolution.signature(item))
@@ -275,7 +289,13 @@ impl<'analysis> Asked<'analysis> {
 
     /// The signatures of all declarations, those of the standard library first.
     pub(crate) fn signatures(&self) -> impl Iterator<Item = (ItemId, &'analysis Signature)> {
+        // A file of the library can be there with another text.
         let library = self.prepared.resolution.signatures();
+        let mut kept = UnorderedSet::default();
+        for file in &self.kept.files {
+            kept.insert(file.id);
+        }
+        let library = library.filter(move |(item, _)| !kept.contains(&item.file));
         library.chain(self.kept.resolution.signatures())
     }
 
@@ -290,8 +310,12 @@ impl<'analysis> Asked<'analysis> {
             return self.kept.scopes.get(position);
         }
         // The prelude comes before the other modules of the library.
-        let in_library = position(&self.prepared.modules)?;
-        self.prepared.scopes.get(in_library + 1)
+        let position = match position(&self.prepared.modules) {
+            Some(position) => position + 1,
+            None if self.from == self.prepared.prelude.id => 0,
+            None => return None,
+        };
+        self.prepared.scopes.get(position)
     }
 
     /// Runs `question` with the names that the file that asks can use.

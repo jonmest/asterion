@@ -1,0 +1,25 @@
+/// Drawing as an effect.
+
+import modules/shapes/shape with Shape
+
+pub(pkg) effect Draw {
+  fn line(length: i32) -> Unit
+}
+
+/// `area` is in another file of the folder, which this one does not import.
+pub(pkg) fn drawn(shape: Shape) -> Unit does Draw {
+  Draw.line(shape.area())
+}
+
+pub(pkg) fn on_paper[E](body: fn() -> Unit does (Draw, E)) -> i32 does E {
+  let mut total = 0
+
+  handle body() {
+    Draw.line(length) => {
+      total += length
+      resume(())
+    }
+  }
+
+  total
+}

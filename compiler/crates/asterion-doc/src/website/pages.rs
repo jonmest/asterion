@@ -2,7 +2,8 @@
 
 use std::fmt::Write;
 
-use crate::modules::{self, Item, Kind, Member, Module};
+use crate::modules::{self, Item, Member, Module};
+use crate::names::Place;
 use crate::search::{self, Found};
 use crate::website::code;
 use crate::website::markup;
@@ -148,7 +149,7 @@ fn index(title: &str, modules: &[Module]) -> String {
     for module in modules {
         let links = code::Links {
             modules,
-            from: module,
+            from: Place::of(module, None),
             root: "",
         };
         let summary = markup::line(&modules::summary(&module.about), &links);
@@ -168,7 +169,7 @@ fn about_module(title: &str, modules: &[Module], module: &Module) -> String {
     let root = root_from(module);
     let links = code::Links {
         modules,
-        from: module,
+        from: Place::of(module, None),
         root: &root,
     };
     let mut out = format!("<h1>{}</h1>\n", module.path);
@@ -182,37 +183,45 @@ fn about_module(title: &str, modules: &[Module], module: &Module) -> String {
     }
     out.push_str(&markup::blocks(&module.about, &links));
     out.push_str(&contents(module));
-    for item in &module.items {
-        out.push_str(&about_item(item, &links));
+    for group in module.groups() {
+        let heading = markup::line(&group.heading, &links);
+        writeln!(out, "<h2 class=\"group\">{heading}</h2>").ok();
+        out.push_str(&markup::blocks(&group.text, &links));
+        out.extend(
+            group
+                .items
+                .iter()
+                .map(|item| about_item(module, item, &links)),
+        );
     }
+    if !module.groups().is_empty() && module.others().next().is_some() {
+        out.push_str("<h2 class=\"group\">More</h2>\n");
+    }
+    out.extend(module.others().map(|item| about_item(module, item, &links)));
     let heading = format!("{} - {title}", module.path);
     let navigation = navigation(title, modules, &root, Some(module));
     page(&heading, &root, &navigation, &out)
 }
 
-/// The names of what is in a module, by kind.
+/// The names of what is in a module, by the groups of an index or by kind.
 fn contents(module: &Module) -> String {
     let mut out = String::new();
-    for (heading, kinds) in [
-        ("Types", &[Kind::Type, Kind::Opaque][..]),
-        ("Effects", &[Kind::Effect]),
-        ("Traits", &[Kind::Trait]),
-        ("Values", &[Kind::Value]),
-        ("Functions", &[Kind::Function]),
-    ] {
-        let items = module.items.iter();
-        let items = items.filter(|item| kinds.contains(&item.kind));
-        let links = items.map(|item| format!("<a href=\"#{0}\">{0}</a>", item.name));
+    for section in module.sections() {
+        let links = section.items.iter();
+        let links = links.map(|item| format!("<a href=\"#{0}\">{0}</a>", item.name));
         let links: Vec<_> = links.collect();
-        if !links.is_empty() {
-            writeln!(out, "<p><b>{heading}:</b> {}</p>", links.join(", ")).ok();
-        }
+        let heading = markup::escaped(&section.heading);
+        writeln!(out, "<p><b>{heading}:</b> {}</p>", links.join(", ")).ok();
     }
     out
 }
 
 /// A declaration, with a heading that a link can lead to.
-fn about_item(item: &Item, links: &code::Links<'_>) -> String {
+fn about_item(module: &Module, item: &Item, links: &code::Links<'_>) -> String {
+    let links = &code::Links {
+        from: Place::of(module, Some(item)),
+        ..*links
+    };
     let name = &item.name;
     let mut out = format!("<section id=\"{name}\">\n<h2><a href=\"#{name}\">{name}</a></h2>\n");
     out.push_str(&code::block(&item.code, links));

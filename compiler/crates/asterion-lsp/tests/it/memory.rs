@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use asterion_compile::{Library, Origin, Package, Source};
-use asterion_lsp::{Ending, Host, Loaded, Unreadable};
+use asterion_lsp::{Ending, Host, Loaded, Role, Unreadable};
 use serde_json::{Value, json};
 
 thread_local! {
@@ -43,6 +43,9 @@ impl Memory {
 impl Host for Memory {
     fn packages(&mut self, path: &Path) -> Result<Loaded, Unreadable> {
         self.reads += 1;
+        if path.starts_with(LIBRARY_FOLDER) {
+            return Ok(library(LIBRARY_FOLDER, Role::LibraryCopy, &[]));
+        }
         if !path.starts_with(ROOT) {
             return Err(Unreadable::Packages(format!(
                 "{}: no package",
@@ -66,6 +69,7 @@ impl Host for Memory {
         Ok(Loaded {
             root: PathBuf::from(ROOT),
             packages: vec![package],
+            role: Role::Program,
         })
     }
 
@@ -81,6 +85,31 @@ impl Host for Memory {
 /// Where the sources of the standard library are said to be. Nothing is written there.
 pub(crate) const LIBRARY_FOLDER: &str = "/cache/asterion/0.0.0-test/stdlib";
 
+/// The standard library in `folder`, where the modules in `other` have another text. Those without
+/// one are left out.
+pub(crate) fn library(folder: &str, role: Role, other: &[(&str, Option<String>)]) -> Loaded {
+    let sources = asterion_compile::library().filter_map(|(module, text)| {
+        let changed = other.iter().find(|(name, _)| *name == module);
+        let text = changed.map_or_else(|| Some(text.to_owned()), |(_, text)| text.clone())?;
+        let path = asterion_lsp::library_file(Path::new(folder), module);
+        Some(Source {
+            path: path.to_string_lossy().into_owned(),
+            module: module.to_owned(),
+            text,
+            origin: Origin::Source,
+        })
+    });
+    let package = Package {
+        sources: sources.collect(),
+        ..Package::default()
+    };
+    Loaded {
+        root: PathBuf::from(folder),
+        packages: vec![package],
+        role,
+    }
+}
+
 /// The address of a file of the package.
 pub(crate) fn uri(path: &str) -> String {
     format!("file://{ROOT}/{path}")
@@ -88,7 +117,7 @@ pub(crate) fn uri(path: &str) -> String {
 
 /// The messages of a session: everything is sent at once, so that the server sees each message
 /// waiting behind the one before.
-pub(crate) fn session(host: &mut Memory, messages: &[Value]) -> (Vec<Value>, Ending) {
+pub(crate) fn session(host: &mut impl Host, messages: &[Value]) -> (Vec<Value>, Ending) {
     let mut input = Vec::new();
     for message in messages {
         let body = message.to_string();

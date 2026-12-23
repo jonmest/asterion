@@ -3,7 +3,6 @@
 /// The effects that the system handles, and the modules that declare them (PRG-06).
 pub(crate) const SYSTEM_EFFECTS: &[SystemEffect] = &[
     FILES,
-    FILE_SYSTEM,
     PROCESSES,
     NET,
     HTTP,
@@ -38,16 +37,10 @@ pub(crate) const SYSTEM_EFFECTS: &[SystemEffect] = &[
     IO,
 ];
 
-/// Files and folders (PRG-13).
+/// Files and folders (PRG-13, PRG-53).
 const FILES: SystemEffect = SystemEffect {
     module: "std/files",
     name: "Files",
-};
-
-/// Links, permissions, and temporary folders (PRG-53).
-const FILE_SYSTEM: SystemEffect = SystemEffect {
-    module: "std/files",
-    name: "FileSystem",
 };
 
 /// Other programs (PRG-60).
@@ -156,7 +149,6 @@ pub(crate) struct SystemEffect {
 /// effect, and what to write (MOD-23).
 pub(crate) const FOR_TESTS: &[(&str, &str, &str)] = &[
     ("std/files", "Files", FILES_IN_MEMORY),
-    ("std/files", "FileSystem", FILES_IN_MEMORY),
     ("std/console", "Console", COLLECTED),
     ("std/console", "StandardError", COLLECTED),
     (

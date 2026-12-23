@@ -3,13 +3,13 @@ fn check[X](is_fine: Bool, error: X) -> () does Fail[X] {
 }
 
 fn both[X, Y](first: X, second: Y, is_first: Bool) -> () does Fail[X], Fail[Y] {
-  check(!is_first, first)
-  check(false, second)
+  check(!is_first, first)?
+  check(false, second)?
 }
 
 fn caught(is_first: Bool) -> i32 {
-  let outer: Result[i32, (i32, Bool)] = try {
-    let inner: Result[(), i32] = try both(1, (2, true), is_first)
+  let outer: Result[i32, (i32, Bool)] = attempt {
+    let inner: Result[(), i32] = attempt { both(1, (2, true), is_first)? }?
     match inner {
       Ok(_) => 0
       Err(error) => error

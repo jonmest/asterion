@@ -1,0 +1,31 @@
+# What the library refuses on purpose. A `*` stands for any text.
+2AUY -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+33X3 -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+52DL -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+565N -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+57H4 -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+6JWB -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+6M2F -- a map, a list, or nothing as the name of a field, which `Json` does not have
+6PBE -- a map, a list, or nothing as the name of a field, which `Json` does not have
+6WLZ -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+735Y -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+8MK2 -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+9WXW -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+BU8L -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+CUP7 -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+DFF7 -- a map, a list, or nothing as the name of a field, which `Json` does not have
+EHF6 -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+F2C7 -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+FH7J -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+FRK4 -- a map, a list, or nothing as the name of a field, which `Json` does not have
+KK5P -- a map, a list, or nothing as the name of a field, which `Json` does not have
+LE5A -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+M2N8/00 -- a map, a list, or nothing as the name of a field, which `Json` does not have
+M2N8/01 -- a map, a list, or nothing as the name of a field, which `Json` does not have
+M5C3 -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+M5DY -- a map, a list, or nothing as the name of a field, which `Json` does not have
+S4JQ -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+UKK6/02 -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+V9D5 -- a map, a list, or nothing as the name of a field, which `Json` does not have
+WZ62 -- a tag: the module says that it takes none, because a tag names a type that the reader has to make
+Z67P -- a tag: the module says that it takes none, because a tag names a type that the reader has to make

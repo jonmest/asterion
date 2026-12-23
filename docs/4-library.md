@@ -21,7 +21,7 @@ pub type Option[T] =
   /// also: Nothing, Null, Nil
   | None
   deriving (Eq)
-// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Arbitrary, FromReply
+// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, ToHtml, Encode, Decode, Arbitrary, FromReply
 
 /// The result of something that can fail.
 ///
@@ -112,7 +112,8 @@ pub trait Iter {
   fn next(self, state: Self.State) -> Option[(Self.Item, Self.State)]
 }
 
-/// Functions with this effect can fail. `try` catches the failure.
+/// Functions with this effect can fail. A call of one gives a `Result`, and `?` after the call passes
+/// the failure on.
 pub effect Fail[E] {
   /// also: throw, fail
   fn raise(err: E) -> Never
@@ -146,6 +147,17 @@ fn exit_code(code: i32) -> ExitCode
 
 /// The number of an exit code, from 0 to 255.
 fn exit_number(code: local ExitCode) -> i32
+
+/// Runs a block of several calls that can fail, and gives one `Result` for all of them. The first
+/// failure ends the block.
+///
+/// ```ml
+/// let sum = attempt { i32.parse("4")? + i32.parse("x")? }
+/// assert(sum.is_err())
+/// ```
+///
+/// Also known as `try`, `catch`, `except`, `rescue`.
+fn attempt[T, X, E](body: fn() -> T does (Fail[X], E)) -> Result[T, X] does E
 
 /// Stops the program, because it has a bug. The message also says where the call is.
 ///
@@ -548,7 +560,7 @@ fn find_map[A, B, E](
 /// Changes each element into an `Option`, and keeps the values of the `Some` ones.
 ///
 /// ```ml
-/// assert(["1", "x", "3"].filter_map(fn(text) (try i32.parse(text)).ok()) == [1, 3])
+/// assert(["1", "x", "3"].filter_map(fn(text) i32.parse(text).ok()) == [1, 3])
 /// ```
 ///
 /// Also known as `compact_map`, `map_not_null`.
@@ -851,8 +863,8 @@ fn sign_url(
 ```
 
 ## `std/cache`
-Values in memory by key: each has an end, a limit on how many are kept, the least used go
-first, and many callers that ask for one key at the same time share one computation.
+Values in memory by key: each has an end, a limit on how many are kept, those that nobody used for
+the longest time go first, and many callers that ask for one key at the same time share one computation.
 
 ```ml
 /// The answer of a cache to an ask.
@@ -871,7 +883,7 @@ pub effect Cache[V] {
   fn finish(key: String, value: V, now: Time) -> Unit
   /// Says that the computation of `key` did not finish, so another caller may try.
   fn fail(key: String) -> Unit
-  /// Removes `key` from the cache.
+  /// Removes `key` from the cache, also if its value is still being computed.
   fn forget(key: String) -> Unit
   /// Removes all values from the cache.
   fn forget_all() -> Unit
@@ -895,7 +907,8 @@ fn forget_all[V]() -> Unit does Cache[V]
 
 /// Gives the value under `key`. If it is not there, or its time has ended, `compute` makes it:
 /// one computation for all callers that ask for the same key at the same time. If `compute` fails
-/// or is stopped, nothing is kept and a waiting caller tries again.
+/// or is stopped, nothing is kept and a waiting caller tries again. A value that was being computed
+/// when `forget` removed its key is given to its caller, and not kept.
 fn get_or_compute[V, E](
   key: String,
   compute: fn() -> V does (Async, E),
@@ -955,8 +968,8 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Also known as `Instant`, `Timestamp`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `Arguments`, `FromField`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Also known as `Instant`, `Timestamp`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `Arguments`, `FromField`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
 
 ```ml
 /// The current time.
@@ -1385,20 +1398,33 @@ for formats that others have set.
 
 Works only in native programs.
 
-- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`.
+- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`, `Decode`.
 - `SigningKey`, an opaque type. The secret half of a pair of keys for signatures (Ed25519). Traits: `Debug`.
 - `VerifyingKey`, an opaque type. The half that everyone can have, to check signatures with. Traits: `Eq`, `Debug`.
+
+```ml
+/// Why a text is not a key. It has nothing of the text, which may be almost all of the key.
+pub type KeyError =
+  /// The text is not in base64.
+  | NotBase64
+
+  /// The text stands for another number of bytes than 32.
+  | WrongLength(usize)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
 
 ```ml
 /// A new random key.
 fn new_key() -> Key does Random
 
 /// The key as text, to keep in a file or a variable of the environment. Only the user can read a file
-/// of `files.save_text(path, text, private: true)`.
+/// of `Files.save_text(path, text, private: true)`.
 fn key_to_text(key: local Key) -> String
 
-/// The key that `key_to_text` made a text of.
-fn key_from_text(text: local String) -> Option[Key]
+/// The key in a text, such as one of `key_to_text` or of `openssl rand -base64 32`. Both forms of
+/// base64 are read, with and without `=` at the end.
+fn key_from_text(text: local String) -> Key does Fail[KeyError]
 
 /// The 32 bytes of the key.
 fn key_to_bytes(key: local Key) -> Array[u8]
@@ -1436,8 +1462,8 @@ fn new_signing_key() -> SigningKey does Random
 /// The key as text, to keep in a file or a variable of the environment, as `key_to_text` says.
 fn signing_key_to_text(key: local SigningKey) -> String
 
-/// The key that `signing_key_to_text` made a text of.
-fn signing_key_from_text(text: local String) -> Option[SigningKey]
+/// The key that `signing_key_to_text` made a text of, read as `key_from_text` does.
+fn signing_key_from_text(text: local String) -> SigningKey does Fail[KeyError]
 
 /// The other half, to give to those who check the signatures.
 fn verifying_key(key: local SigningKey) -> VerifyingKey
@@ -1445,8 +1471,8 @@ fn verifying_key(key: local SigningKey) -> VerifyingKey
 /// The key as text, to send to others.
 fn verifying_key_to_text(key: local VerifyingKey) -> String
 
-/// The key that `verifying_key_to_text` made a text of.
-fn verifying_key_from_text(text: local String) -> Option[VerifyingKey]
+/// The key that `verifying_key_to_text` made a text of, read as `key_from_text` does.
+fn verifying_key_from_text(text: local String) -> VerifyingKey does Fail[KeyError]
 
 /// The 64 bytes of a signature, which show that who has the key has seen `bytes`.
 fn sign(key: local SigningKey, bytes: local Array[u8]) -> Array[u8]
@@ -1494,7 +1520,7 @@ the nonce, for formats that others have set. `std/crypto` has `seal` and `open`,
 
 Works only in native programs.
 
-- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`.
+- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`, `Decode`.
 
 ```ml
 /// An algorithm. Each has a nonce of 12 bytes, and adds 16 bytes to what it hides.
@@ -2080,7 +2106,7 @@ fn read_without_checking(token: local String) -> Option[(Json, Claims)]
 
 ## `std/csv`
 Comma-separated values: rows from text, records from rows, and writing with quotes where they are
-needed. `std/csv_files` reads them from a file.
+needed. `std/csv/table` reads them from a file.
 
 - `Row`, an opaque type. One row of CSV, with the line on which it starts, the names of the columns, and its fields. Traits: `Eq`, `Debug`.
 - `Parser`, an opaque type. A parser of CSV that one text part after another can be fed into.
@@ -2097,11 +2123,13 @@ pub type Options = {
 // Traits: Eq, Debug
 
 /// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
-/// its name; for a mistake in the text, it is the position in the line counted from one.
+/// its name; for a field without a column, its number; and for a mistake in the text, the position in
+/// the line. Both are counted from one.
 pub type CsvError = { line: usize, column: String, problem: String } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
-/// Types that a field of CSV can be read as.
+/// Types that a field of CSV can be read as. `deriving (FromField)` writes it for a sum type whose
+/// variants all hold nothing, which is read from the name of the variant.
 pub trait FromField {
   /// Reads a value of this type from the text of a field.
   fn from_field(text: String) -> Self does Fail[String]
@@ -2162,7 +2190,7 @@ fn write_row(values: Array[String], options: Options) -> String
 fn write(rows: Array[Array[String]], options: Options) -> String
 ```
 
-## `std/csv_files`
+## `std/csv/table`
 Comma-separated values from a file, which is read in parts.
 
 Works only in native programs.
@@ -2199,7 +2227,8 @@ pub type Part =
   | Piece(Query)
 // Traits: Eq, Debug
 
-/// Types whose values can stand in a `${}` of `sql`.
+/// Types whose values can stand in a `${}` of `sql`. `deriving (ToPart)` writes it for an opaque type
+/// around another, and for a sum type whose variants all hold nothing, which is text.
 pub trait ToPart {
   /// The part that `self` stands for.
   fn to_part(self) -> Part
@@ -2491,7 +2520,9 @@ pub type Cell = { value: Value, kind: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Types whose values can be read from a column. A failure says why, such as
-/// `` `i32` cannot be read from `text` ``.
+/// `` `i32` cannot be read from `text` ``. `deriving (FromColumn)` writes it for a sum type whose
+/// variants all hold nothing, which is text with the name of the variant or an enum of Postgres, and
+/// `deriving (FromColumn(check))` for an opaque type around another.
 pub trait FromColumn {
   /// Reads a value of this type.
   fn from_column(cell: Cell) -> Self does Fail[String]
@@ -2500,9 +2531,9 @@ pub trait FromColumn {
   fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
     let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
     match cell.value {
-      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind }))
+      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind })?)?
       Text(text) if cell.is_loose() =>
-        elements(text).map(fn(value) Self.from_column(Cell { value, kind: "ANY" }))
+        elements(text)?.map(fn(value) Self.from_column(Cell { value, kind: "ANY" })?)?
       _ => unfit(cell, "an array")
     }
   }
@@ -2511,7 +2542,7 @@ pub trait FromColumn {
 
 ```ml
 /// Fails because a value cannot be read as the type `wanted`.
-fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
+fn unfit(cell: local Cell, wanted: local String) -> Never does Fail[String]
 ```
 
 ## `std/date`
@@ -2520,14 +2551,14 @@ Dates, times of day, and the two together, without a time zone.
 A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment:
 it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
-- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`.
+- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`.
 
 ```ml
 /// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
 /// depends on the time zone.
 pub type DateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, Encode, Decode
+// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, ToHtml, Encode, Decode
 
 /// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
 /// days of January can be in the last week of the year before.
@@ -2661,7 +2692,7 @@ pub type DebugParts =
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// 0
@@ -2787,8 +2818,8 @@ pub trait FromAttribute {
   fn array_from_attribute(attribute: Attribute) -> Array[Self] does Fail[DecodeError] {
     match attribute {
       List(items) => items.enumerate().map(fn(numbered) {
-        inside_element(numbered.0, fn() Self.from_attribute(numbered.1))
-      })
+        inside_element(numbered.0, fn() Self.from_attribute(numbered.1)?)?
+      })?
       _ => unfit("a list", attribute)
     }
   }
@@ -2986,7 +3017,7 @@ fn name(name: String) -> Expression
 fn join(pieces: Array[Expression], between: Expression) -> Expression
 
 /// Fails because an attribute is not what a type needs.
-fn unfit[T](wanted: local String, found: local Attribute) -> T does Fail[DecodeError]
+fn unfit(wanted: local String, found: local Attribute) -> Never does Fail[DecodeError]
 
 /// Reads the attribute `name` of an item, for `deriving (FromAttribute)`.
 fn decode_field[T: FromAttribute](
@@ -3005,7 +3036,7 @@ fn decode_value[T: FromAttribute](
 ) -> T does Fail[DecodeError]
 
 /// Fails because a sum type has no such variant, for `deriving (FromAttribute)`.
-fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
+fn unknown_variant(item: local Attribute, name: local String) -> Never does Fail[DecodeError]
 
 /// Passes a value to the function that checks it, for `FromAttribute(parse)`.
 fn checked[A, T, X: Display](
@@ -3399,83 +3430,82 @@ fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 ```
 
 ## `std/files`
-Files and folders, and the files of a page.
+Files and folders. What the disk is needed for is called with the name of the effect, as in
+`Files.read_text("notes.txt")`. `std/paths` changes paths as text.
 
 Works only in native programs.
 
 - `File`, an opaque type. A file that is open. `Files.close` ends its use. Traits: `Debug`.
+- `Stream[T]`, an opaque type. Values that come one after the other from the disk, such as the lines of a file. A `for` loop goes through them. They are read while the program goes on, so they need no room together, and what they come from is closed when nothing uses the stream any more. Also known as `Iterator`, `Lines`. Traits: `Debug`.
+- `Walk`, an opaque type. A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
+- `Watch`, an opaque type. A folder that the handler of `Files` watches. `Files.watch` uses it.
 
 ```ml
-/// What a file is opened for.
-pub type Mode =
-  /// Reads a file that exists.
-  | Read
-
-  /// Creates the file, or empties it.
-  | Write
-
-  /// Creates the file if needed, and writes everything at its end.
-  | Append
-
-  /// Creates the file, and fails with `Exists` if it is there.
-  | CreateNew
-
-  /// Writes a new file, which takes the place of the one at the path with `Files.keep`. Until then
-  /// the path is as before. `save` does both.
-  | Replace
-
-  /// As the mode in it, and only the user can read and write the file from the moment it exists:
-  /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
-  /// nothing.
-  | Private(Mode)
-  deriving (Eq, Debug)
+/// What a file is opened for: `Read`, `Write`, `Append`, `CreateNew`, `Replace`, `ReadWrite`, or
+/// `Private` around one of them.
+pub type FileMode = kinds.FileMode
 // Traits: Eq, Debug
 
-/// What is known about a file or folder.
-pub type Info = {
-  size: u64,
-  changed: Time,
-  is_folder: Bool,
-  is_file: Bool,
-  is_link: Bool,
-} deriving (Eq, Debug)
+/// What something in a folder is: `PlainFile`, `Folder`, `Link`, `Pipe`, `Socket`, or `Device`.
+pub type FileKind = kinds.FileKind
 // Traits: Eq, Debug
 
-/// Why something could not be done with a file or folder.
-pub type FileError = { path: String, problem: FileProblem } deriving (Eq, Debug)
+/// What is directly in a folder: its `path` and its `kind`.
+pub type FileEntry = kinds.FileEntry
+// Traits: Eq, Debug
+
+/// What is known about a file or folder: its `kind`, `size`, dates, `permissions`, owner, and `id`.
+///
+/// Also known as `Stat`, `Metadata`.
+pub type FileInfo = kinds.FileInfo
+// Traits: Eq, Debug
+
+/// Why something could not be done: the `path`, what was `tried`, and the `problem`.
+pub type FileError = kinds.FileError
 // Traits: Eq, Display, Debug
 
-/// The kind of problem that a file or folder operation can have.
-pub type FileProblem =
-  /// There is no file or folder at the path.
-  | NotFound
+/// The kind of problem that a file or folder operation can have, such as `NotFound`.
+pub type FileProblem = kinds.FileProblem
+// Traits: Eq, Debug
 
-  /// The system does not give the program permission for this.
-  | NotAllowed
+/// Something that is different in a watched folder: its `path`, and `Created`, `Changed`, or
+/// `Removed`.
+pub type FileChange = kinds.FileChange
+// Traits: Eq, Debug
 
-  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
-  | WrongMode
+/// How something in a watched folder is different.
+pub type ChangeKind = kinds.ChangeKind
+// Traits: Eq, Debug
 
-  /// The path is a folder, where a file was needed.
-  | IsFolder
+/// Who else can have a lock on a file: `Shared` or `Alone`.
+pub type LockKind = kinds.LockKind
+// Traits: Eq, Debug
 
-  /// Something is already at the path.
-  | Exists
+/// What a copy of a folder does with links: `Kept`, `Followed`, or `LeftOut`.
+pub type LinkRule = kinds.LinkRule
+// Traits: Eq, Debug
 
-  /// The content is not UTF-8.
-  | NotText
+/// A folder that a system has for its users: `Current`, `Home`, `Settings`, `Data`, `Caches`, or
+/// `Temporary`.
+pub type Place = kinds.Place
+// Traits: Eq, Display, Debug
 
-  /// Another problem, with the message of the system.
-  | Other(String)
-  deriving (Eq, Debug)
+/// The room on a disk, in bytes: `free` and `whole`.
+pub type DiskSpace = kinds.DiskSpace
+// Traits: Eq, Debug
+
+/// What `checked` is asked about: a `path`, and whether the use `writes`.
+pub type FileUse = kinds.FileUse
 // Traits: Eq, Debug
 
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
-/// starts at the folder that the program was started in.
+/// starts at the folder that the program was started in. A link is followed, except where an
+/// operation says something else.
 pub effect Files {
   /// Opens a file. A new one has the permissions of the files of other programs, so usually
-  /// everybody can read it, unless the mode is `Private`.
-  fn open(path: String, mode: Mode) -> File does Fail[FileError]
+  /// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
+  /// would wait for another program.
+  fn open(path: String, mode: FileMode) -> File does Fail[FileError]
 
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
   /// array is empty.
@@ -3485,11 +3515,46 @@ pub effect Files {
   /// is not UTF-8.
   fn read_line(file: local File) -> Option[String] does Fail[FileError]
 
+  /// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
+  /// also: pread
+  fn read_at(file: local File, position: u64, count: usize) -> Array[u8] does Fail[FileError]
+
   /// Writes all bytes.
   fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
 
+  /// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
+  /// also: pwrite
+  fn write_at(file: local File, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
+
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+
+  /// The place of the next `read` or `write`.
+  /// also: tell
+  fn position(file: local File) -> u64 does Fail[FileError]
+
+  /// Cuts the file after `size` bytes, or makes it longer with zeros.
+  /// also: truncate, set_len
+  fn set_size(file: local File, size: u64) -> Unit does Fail[FileError]
+
+  /// Waits until everything that was written is on the disk, where it survives a power failure.
+  /// also: fsync, flush, sync_all
+  fn sync(file: local File) -> Unit does Fail[FileError]
+
+  /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
+  /// It ends with `unlock`, `close`, and the program, however that ends.
+  /// also: flock
+  fn lock(file: local File, kind: LockKind) -> Unit does Fail[FileError]
+
+  /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
+  fn lock_now(file: local File, kind: LockKind) -> Bool does Fail[FileError]
+
+  /// Lets go of the lock of this file.
+  fn unlock(file: local File) -> Unit does Fail[FileError]
+
+  /// Describes a file that is open, whatever is at its path now.
+  /// also: fstat, len, size
+  fn file_info(file: local File) -> FileInfo does Fail[FileError]
 
   /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
   /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
@@ -3501,65 +3566,108 @@ pub effect Files {
 
   /// Describes a file or folder.
   /// also: stat, metadata
-  fn info(path: String) -> Info does Fail[FileError]
+  fn info(path: String) -> FileInfo does Fail[FileError]
 
-  /// The names in a folder, without the path, in the order of `Ord` for `String`. Fails if a name is
-  /// not UTF-8.
-  /// also: read_dir, readdir, list_files
-  fn list(path: String) -> Array[String] does Fail[FileError]
+  /// Describes a link itself, and everything else as `info` does.
+  /// also: lstat, symlink_metadata
+  fn link_info(path: String) -> FileInfo does Fail[FileError]
+
+  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
+  /// the folder before its name.
+  /// also: read_dir, readdir, scandir
+  fn entries(path: String) -> Array[FileEntry] does Fail[FileError]
 
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
   /// also: mkdir, create_dir, make_dir
   fn create_folder(path: String) -> Unit does Fail[FileError]
 
+  /// Creates a symbolic link at `path` that leads to `to`, whether something is there or not. If
+  /// `to` does not start at the root, it starts at the folder of the link.
+  /// also: symlink
+  fn create_link(path: String, to: String) -> Unit does Fail[FileError]
+
+  /// Gives the file at `to` a second path. Both are the same file then.
+  /// also: link
+  fn create_hard_link(path: String, to: String) -> Unit does Fail[FileError]
+
+  /// Where the link at `path` leads, as it is written in it.
+  /// also: readlink
+  fn read_link(path: String) -> String does Fail[FileError]
+
+  /// The path of something from the root, without links and `..`.
+  /// also: realpath, canonicalize, resolve
+  fn real_path(path: String) -> String does Fail[FileError]
+
   /// Gives a file or folder a new path, also on another disk, and replaces a file that has this path.
-  /// It keeps its permissions and its date.
+  /// It keeps its permissions and its date. A link is moved itself.
   /// also: rename, mv
   fn move(from: String, to: String) -> Unit does Fail[FileError]
 
-  /// Deletes a file, or a folder that is empty.
-  /// also: delete, unlink
+  /// `Files.copy` with all of its parameters.
+  fn copy_file(from: String, to: String, keep_dates: Bool) -> Unit does Fail[FileError]
+
+  /// `Files.copy_folder` with all of its parameters.
+  fn copy_tree(
+    from: String,
+    to: String,
+    links: LinkRule,
+    leave_out: Array[String],
+  ) -> Unit does Fail[FileError]
+
+  /// Deletes a file, a link, or a folder that is empty.
+  /// also: delete, unlink, rmdir
   fn remove(path: String) -> Unit does Fail[FileError]
-}
 
-/// What is directly in a folder.
-pub type Entry = { path: String, kind: Kind } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What an `Entry` is.
-pub type Kind =
-  /// A file with content.
-  | PlainFile
-  | Folder
-  /// A link to something else, whatever that is.
-  | Link
-  /// Something that is neither, such as a socket or a device.
-  | Special
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What programs that look after files and folders need besides `Files`.
-pub effect FileSystem {
-  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
-  /// the folder before its name.
-  fn entries(path: String) -> Array[Entry] does Fail[FileError]
-
-  /// Who may do what with a file or folder, as Unix has it: `0o600` if only its user reads and
-  /// writes it.
-  fn permissions(path: String) -> u32 does Fail[FileError]
+  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+  /// stays. Does nothing if there is nothing at the path. Fails for `/`.
+  /// also: remove_dir_all, delete_all, rmtree
+  fn remove_all(path: String) -> Unit does Fail[FileError]
 
   /// Changes who may do what with a file or folder: `0o644` lets everybody read a file, and `0o755`
   /// lets everybody run a program or open a folder. Fails for more than `0o777`.
+  /// also: chmod
   fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
 
+  /// Gives a file or folder to a user and a group, by their numbers. Most users may not do this.
+  /// also: chown
+  fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
+
+  /// `Files.set_dates` with all of its parameters.
+  fn change_dates(
+    path: String,
+    changed: Option[Time],
+    read: Option[Time],
+  ) -> Unit does Fail[FileError]
+
   /// Makes an empty folder that only the user can open, in the folder of the system for temporary
-  /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
+  /// files, and gives its path. Nothing removes it: `temporary_folder` does.
+  /// also: mkdtemp
   fn create_temporary_folder() -> String does Fail[FileError]
 
-  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
-  /// stays. Does nothing if there is nothing at the path.
-  /// also: remove_dir_all, delete_all, rmtree
-  fn remove_all(path: String) -> Unit does Fail[FileError]
+  /// The path of a folder that every system has for its users, which may not exist yet:
+  /// `paths.join(Files.folder(Settings), "my_program")`.
+  /// also: home_dir, current_dir, getcwd, config_dir, cache_dir, temp_dir
+  fn folder(place: Place) -> String does Fail[FileError]
+
+  /// The room on the disk that has the file or folder.
+  /// also: disk_usage, statvfs, free_space
+  fn space(path: String) -> DiskSpace does Fail[FileError]
+
+  /// `Files.walk` with all of its parameters, which `next_entry` goes on with.
+  fn start_walk(
+    folder: String,
+    leave_out: Array[String],
+    depth: Option[usize],
+  ) -> Walk does Fail[FileError]
+
+  /// What a walk finds next, or why a folder could not be read. `None` at the end.
+  fn next_entry(walk: local Walk) -> Option[Result[FileEntry, FileError]]
+
+  /// `Files.watch` with all of its parameters, which `next_changes` goes on with.
+  fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
+
+  /// Waits until something changes. `None` when nothing is left to watch.
+  fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
 }
 ```
 
@@ -3570,12 +3678,31 @@ fn file(number: i32) -> File
 /// The number of a file, which the handler of `Files` gave it.
 fn number(file: local File) -> i32
 
+/// The next value of a stream, and `None` at the end. A `for` loop does this.
+fn next[T](stream: Stream[T]) -> Option[T] does Files, Fail[FileError]
+
+/// All values of a stream that are left, together.
+///
+/// Also known as `collect`, `to_list`.
+fn to_array[T](stream: Stream[T]) -> Array[T] does Files, Fail[FileError]
+
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
 fn opened[T, E](
   path: String,
-  mode: Mode,
+  mode: FileMode,
   body: fn(local File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E
+
+/// The lines of a file without their line ends, for a file of any size:
+/// `for line in Files.lines("server.log") { ... }`
+///
+/// Also known as `read_lines`, `readlines`.
+fn lines(path: String) -> Stream[String] does Files, Fail[FileError]
+
+/// The bytes of a file in parts of at most `size` bytes, for a file of any size.
+///
+/// Also known as `chunks`, `read_chunks`.
+fn parts(path: String, size: usize = 65536) -> Stream[Array[u8]] does Files, Fail[FileError]
 
 /// The whole content of a file.
 ///
@@ -3590,6 +3717,16 @@ fn read_text(path: String) -> String does Files, Fail[FileError]
 /// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
 /// program may not open.
 fn exists(path: String) -> Bool does Files, Fail[FileError]
+
+/// Whether two paths lead to the same file or folder.
+///
+/// Also known as `samefile`, `same_file`.
+fn is_same(path: String, other: String) -> Bool does Files, Fail[FileError]
+
+/// The names in a folder, without the path, in the order of `Ord` for `String`.
+///
+/// Also known as `read_dir`, `readdir`, `list_files`, `listdir`.
+fn list(folder: String) -> Array[String] does Files, Fail[FileError]
 
 /// Writes text to a file as UTF-8.
 ///
@@ -3614,7 +3751,8 @@ fn save_bytes(
 
 /// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
 /// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
-/// the new one. The new file has the permissions of the old one. With `private: true`, only the user
+/// the new one. So small pieces are written together, and many of them take no longer than a few
+/// large ones. The new file has the permissions of the old one. With `private: true`, only the user
 /// can read and write it, as a file with a key or a token needs it.
 fn save[T, E](
   path: String,
@@ -3632,50 +3770,156 @@ fn append_text(
   private: Bool = false,
 ) -> Unit does Files, Fail[FileError]
 
-/// Copies the content of the file at `from` to `to`, and replaces a file there, whose permissions
-/// stay. A new file is private if not everybody can read the one at `from`. As with `save`, a crash
-/// or a failure leaves the whole old file or the whole new one, and copying a file to itself changes
-/// nothing.
-fn copy(from: String, to: String) -> Unit does Files, FileSystem, Fail[FileError]
+/// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file
+/// has the permissions of the one at `from`. As with `save`, a crash or a failure leaves the whole
+/// old file or the whole new one. With `keep_dates: true`, the copy is as old as the file.
+///
+/// Also known as `cp`, `copy2`.
+fn copy(
+  from: String,
+  to: String,
+  keep_dates: Bool = false,
+) -> Unit does Files, Fail[FileError]
+
+/// Changes when a file or folder was changed and read. `None` keeps a date.
+/// `Files.set_dates(path, changed: Some(Clock.now()))`
+///
+/// Also known as `utime`, `set_times`, `touch`.
+fn set_dates(
+  path: String,
+  changed: Option[Time] = None,
+  read: Option[Time] = None,
+) -> Unit does Files, Fail[FileError]
+
+/// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
+/// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
+/// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
+///
+/// Also known as `copytree`, `cp_r`, `copy_dir`.
+fn copy_folder(
+  from: String,
+  to: String,
+  links: LinkRule = Kept,
+  leave_out: Array[String] = [],
+) -> Unit does Files, Fail[FileError]
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
-/// Links are in it and are not followed, so a circle of links is no problem. Fails if one of the
-/// folders cannot be read: `each` goes on then.
+/// Links are in it and are not followed, so the walk always ends and stays in the folder. Names that
+/// fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all that is in them.
+/// With `depth: Some(1)`, it is only what is directly in the folder. Fails when it comes to a folder
+/// that cannot be read: `walk_results` goes on.
 ///
-/// Also known as `walk_dir`, `list_recursive`, `glob`.
-fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError]
-
-/// Calls `visit` with everything below a folder, in the order of `walk`, each one as soon as it is
-/// found. If a folder cannot be read, `visit` gets the error after the entry of the folder, and the
-/// rest follows. What has a name in `leave_out`, such as `.git`, is left out with all that is in it.
-fn each[E](
+/// Also known as `walk_dir`, `list_recursive`, `rglob`.
+fn walk(
   folder: String,
-  leave_out: Option[Array[String]] = None,
-  visit: fn(Result[Entry, FileError]) -> Unit does (FileSystem, E),
-) -> Unit does FileSystem, E
+  leave_out: Array[String] = [],
+  depth: Option[usize] = None,
+) -> Stream[FileEntry] does Files, Fail[FileError]
+
+/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
+/// error, and then what is behind it.
+///
+/// Also known as `each`, `onerror`.
+fn walk_results(
+  folder: String,
+  leave_out: Array[String] = [],
+  depth: Option[usize] = None,
+) -> Stream[Result[FileEntry, FileError]] does Files, Fail[FileError]
+
+/// The paths of the files that fit a pattern of `paths.matches`, in their order:
+/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that is
+/// in them. A link counts if it leads to a file, and no folder is in the result.
+///
+/// Also known as `glob`, `search`.
+fn find(
+  pattern: String,
+  leave_out: Array[String] = [],
+) -> Array[String] does Files, Fail[FileError]
+
+/// The bytes in all files below a folder. A file with several paths counts once.
+///
+/// Also known as `du`, `dir_size`.
+fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
+
+/// What changes in a folder and everything below it, or in a file. Each value has the changes that
+/// came soon after each other, so a program that saves a file is one value:
+/// `for changes in Files.watch("src", leave_out: ["*.tmp"]) { build() }`
+///
+/// It begins with this call, and ends when the folder is removed. A task that waits for the next
+/// changes can be cancelled. Links are not followed, and what the program changes itself counts too.
+///
+/// Also known as `notify`, `on_change`.
+fn watch(
+  path: String,
+  leave_out: Array[String] = [],
+) -> Stream[Array[FileChange]] does Files, Fail[FileError]
+
+/// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.
+///
+/// Also known as `abspath`.
+fn absolute(path: String) -> String does Files, Fail[FileError]
+
+/// `path` in `folder`, for a path that comes from outside, such as a name in a request or an archive.
+/// `None` if it leads out of the folder: from the root, with `..`, or through a link.
+///
+/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the text
+/// only.
+///
+/// Also known as `safe_join`, `secure_join`.
+fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileError]
+
+/// Runs `body` while no other program that asks can have the lock of the file at `path`, and first
+/// waits for it. The file is created if needed, and stays. The lock ends however `body` or the
+/// program ends.
+///
+/// Also known as `filelock`, `mutex`.
+fn locked[T, E](
+  path: String,
+  body: fn() -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
+
+/// `locked` that never waits: `None` if somebody else has the lock.
+fn locked_now[T, E](
+  path: String,
+  body: fn() -> T does (Files, E),
+) -> Option[T] does Files, Fail[FileError], E
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
 /// folder with everything in it however `body` ends.
 ///
 /// Also known as `temp_dir`, `tempdir`, `mkdtemp`.
-fn with_temporary_folder[T, E](
-  body: fn(String) -> T does (Files, FileSystem, E),
-) -> T does Files, FileSystem, Fail[FileError], E
+fn temporary_folder[T, E](
+  body: fn(String) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
 
 /// Runs `body` with the path of a new empty file that only the user can open, and removes the file
 /// however `body` ends.
-fn with_temporary_file[T, E](
-  body: fn(String) -> T does (Files, FileSystem, E),
-) -> T does Files, FileSystem, Fail[FileError], E
+///
+/// Also known as `tempfile`, `mkstemp`.
+fn temporary_file[T, E](
+  body: fn(String) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
 
 /// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
 /// text of each one, and their folders are there too. They behave as files on a disk do, except that
-/// there are no links and that permissions forbid nothing. Each change of a file is one second later
+/// permissions forbid nothing, and that nothing waits: a watch ends when nothing changed since the
+/// last look, and `lock` fails if another open file has the lock. Each change is one second later
 /// than the one before.
 fn in_memory[T, E](
   contents: Array[(String, String)],
-  body: fn() -> T does (Files, FileSystem, E),
+  body: fn() -> T does (Files, E),
 ) -> T does E
+
+/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes the
+/// operation fail with this problem. `check` can also note the use, or wait. Everything that it lets
+/// through reaches the files outside, on the disk or `in_memory`. What is done with an open file
+/// counts as a use of the path that it was opened with.
+///
+/// Also known as `spy`, `mock`, `intercept`.
+fn checked[T, E](
+  check: fn(FileUse) -> Result[Unit, FileProblem] does E,
+  body: fn() -> T does (Files, E),
+) -> T does Files, E
 
 /// Runs `body` with files of which one cannot be used, so that a test sees what happens then: what
 /// `body` does with `path`, or with something below it, fails with `problem`. Everything else reaches
@@ -3683,47 +3927,31 @@ fn in_memory[T, E](
 fn failing[T, E](
   path: String,
   problem: FileProblem,
-  body: fn() -> T does (Files, FileSystem, E),
-) -> T does Files, FileSystem, E
+  body: fn() -> T does (Files, E),
+) -> T does Files, E
 
-/// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
-/// `index.html`. Names with another extension get `application/octet-stream`.
-fn media_type(name: String) -> String
-
-/// The path inside a folder that `path` names, without its first `/`, with each segment's `%`
-/// codes read, or `None` if it is outside the folder, has an empty segment, or has one that starts
-/// with a dot. `/` is `index.html`.
-fn file_path(path: String) -> Option[String]
-
-/// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
-/// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
-/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304. A
-/// request with the header `range`, as for a video or a download that goes on, gets that part.
-/// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
-/// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
-fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
+/// Runs `body`, which can read all that the program can read and change nothing: every change fails
+/// with `NotAllowed`. For code of others, and for a program that should show at one place that it
+/// only reads.
+///
+/// Also known as `read_only`, `readonly`.
+fn only_reading[T, E](body: fn() -> T does (Files, E)) -> T does Files, E
 ```
 
 ## `std/files/disk`
-What `files.in_memory` keeps instead of a disk: folders and files by their paths. Its functions
-fail where a disk does.
+What `files.in_memory` keeps instead of a disk: folders, files, and links by their paths. Its
+functions fail where a disk does, with the same words.
 
 Works only in native programs.
 
-- `Disk`, an opaque type. Folders and files. A file that is open has the number of its content, so it can still be read after somebody removed it or put another one at its path.
+- `Disk`, an opaque type. Folders, files and links. A file that is open has the number of its node, so it can still be read after somebody removed it or put another one at its path. Paths here start at the root and go through no link.
+- `current: String`, a value. The folder that the program was started in.
+- `home: String`, a value. The folder of the user.
 
 ```ml
-/// Why something could not be done, and with which path.
-pub type Refused = { path: String, reason: Reason }
-
-/// What stands in the way.
-pub type Reason =
-  | Missing
-  /// It is a folder, where a file was needed.
-  | IsFolder
-  | IsThere
-  /// Another reason, in the words of a system.
-  | Because(String)
+/// Whether the last name of a path leads on, if it is a link.
+pub type Last = Through | Itself deriving (Eq)
+// Traits: Eq
 
 /// Who may use a file that is put at a path.
 pub type Access =
@@ -3731,62 +3959,469 @@ pub type Access =
   | Usual
   /// Only its user.
   | Private
+  /// As before if there is a file, and otherwise as a file with these permissions.
+  | Like(u32)
 // Traits: Eq, Debug
-
-/// What is known about a file or folder.
-pub type About = { size: usize, changed: i64, is_folder: Bool }
-// Traits: Eq, Debug, Encode, Decode
 ```
 
 ```ml
 /// A disk with these files, each a path and a text, and with their folders.
 fn with_files(files: Array[(String, String)]) -> Disk
 
-/// The number of the content of a file.
-fn content(disk: local Disk, path: String) -> usize does Fail[Refused]
+/// A new file that is at no path yet, and its number.
+fn with_file(disk: Disk) -> (Disk, usize)
 
-/// A new content that is at no path yet, and its number.
-fn with_content(disk: Disk) -> (Disk, usize)
+/// Where a path leads, link after link: the place of something, or one in a folder where nothing is
+/// yet.
+fn find(disk: local Disk, path: String, last: Last) -> String does Fail[FileProblem]
 
-/// Fails unless a file can be written at a path, where another file may be.
-fn takes_file(disk: local Disk, path: String) -> Unit does Fail[Refused]
+/// Where a file can be written, and the number of the one that is there.
+fn for_file(
+  disk: local Disk,
+  tried: String,
+  path: String,
+) -> (String, Option[usize]) does Fail[FileError]
 
-/// Puts a content at a path. It gets the permissions of the file that it replaces, or those of a new
-/// file with the umask `0o022`, unless it is private.
-fn put(disk: Disk, path: String, content: usize, access: Access) -> Disk
+/// The number of a file that is there.
+fn file(disk: local Disk, tried: String, path: String) -> usize does Fail[FileError]
 
-/// The bytes of a content.
-fn bytes(disk: local Disk, content: usize) -> Array[u8]
+/// Whether nothing is at a path, not even a link.
+fn is_free(disk: local Disk, path: String) -> Bool
 
-/// Writes bytes into a content, from a place on. If it ends before that, zeros fill it up.
-fn write(disk: Disk, content: usize, from: usize, bytes: Array[u8]) -> Disk
+/// Puts a file at a place, with the permissions of the one that it replaces, or those of a new file
+/// with the umask `0o022`, unless it is private.
+fn put_file(disk: Disk, place: String, number: usize, access: Access) -> Disk
 
-/// Takes all bytes out of a content.
-fn empty(disk: Disk, content: usize) -> Disk
+/// The bytes of a file.
+fn bytes(disk: local Disk, number: usize) -> Array[u8]
 
-/// Describes a file or folder.
-fn about(disk: local Disk, path: String) -> About does Fail[Refused]
+/// Gives a file other bytes.
+fn with_bytes(disk: Disk, number: usize, bytes: Array[u8]) -> Disk
 
-/// The names of what is directly in a folder, in their order.
-fn names(disk: local Disk, folder: String) -> Array[String] does Fail[Refused]
+/// Describes a file or folder by its number.
+fn about(disk: local Disk, number: usize) -> FileInfo
+
+/// Describes what is at a path.
+fn info(disk: local Disk, path: String, last: Last) -> FileInfo does Fail[FileError]
+
+/// The number of what is at a path, and the change of the disk that it had last.
+fn version(disk: local Disk, path: String) -> Option[(usize, i64)]
+
+/// What is directly in a folder, in the order of the names.
+fn entries(
+  disk: local Disk,
+  tried: String,
+  folder: String,
+) -> Array[FileEntry] does Fail[FileError]
 
 /// Creates a folder and those above it that are missing.
-fn create_folder(disk: Disk, path: String) -> Disk does Fail[Refused]
+fn create_folder(disk: Disk, path: String) -> Disk does Fail[FileError]
+
+/// Makes a link that leads to `to`, whether something is there or not.
+fn create_link(disk: Disk, path: String, to: String) -> Disk does Fail[FileError]
+
+/// Gives a file another path.
+fn create_hard_link(disk: Disk, path: String, to: String) -> Disk does Fail[FileError]
+
+/// Where a link leads, as it is written.
+fn read_link(disk: local Disk, path: String) -> String does Fail[FileError]
+
+/// The path of something from the root, without links.
+fn real_path(disk: local Disk, path: String) -> String does Fail[FileError]
 
 /// Gives a file or folder a new path.
-fn move(disk: Disk, from: String, to: String) -> Disk does Fail[Refused]
+fn move(disk: Disk, from: String, to: String) -> Disk does Fail[FileError]
 
-/// Removes a file, or a folder that is empty.
-fn remove(disk: Disk, path: String) -> Disk does Fail[Refused]
+/// Removes a file, a link, or a folder that is empty.
+fn remove(disk: Disk, path: String) -> Disk does Fail[FileError]
 
 /// Removes what is at a path and below it, if there is something.
-fn remove_all(disk: Disk, path: String) -> Disk
+fn remove_all(disk: Disk, path: String) -> Disk does Fail[FileError]
 
-/// The permissions of a file or folder.
-fn permissions(disk: local Disk, path: String) -> u32 does Fail[Refused]
+/// Changes who may do what with a file or folder.
+fn set_permissions(disk: Disk, path: String, permissions: u32) -> Disk does Fail[FileError]
 
-/// Changes the permissions of a file or folder.
-fn set_permissions(disk: Disk, path: String, permissions: u32) -> Disk does Fail[Refused]
+/// Gives a file or folder to a user and a group.
+fn set_owner(disk: Disk, path: String, user: u32, group: u32) -> Disk does Fail[FileError]
+
+/// Changes the dates of a file or folder. `None` keeps one.
+fn set_dates(
+  disk: Disk,
+  path: String,
+  changed: Option[Time],
+  read: Option[Time],
+) -> Disk does Fail[FileError]
+```
+
+## `std/files/kinds`
+What `std/files` works with: what is known about files and folders, and what can go wrong. A
+program names these types as those of `std/files`.
+
+Works only in native programs.
+
+```ml
+/// What a file is opened for.
+pub type FileMode =
+  /// Reads a file that exists.
+  | Read
+
+  /// Creates the file, or empties it.
+  | Write
+
+  /// Creates the file if needed, and writes everything at its end.
+  | Append
+
+  /// Creates the file, and fails with `Exists` if it is there.
+  | CreateNew
+
+  /// Writes a new file, which takes the place of the one at the path with `Files.keep`. Until then
+  /// the path is as before. `save` does both.
+  | Replace
+
+  /// Reads and writes the file, and creates it if needed. What is in it stays, as a database needs it.
+  | ReadWrite
+
+  /// As the mode in it, and only the user can read and write the file from the moment it exists:
+  /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
+  /// nothing.
+  | Private(FileMode)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What something in a folder is.
+pub type FileKind =
+  /// A file with content.
+  | PlainFile
+  | Folder
+
+  /// A symbolic link to something else, whatever that is.
+  | Link
+
+  /// A named pipe, through which two programs talk.
+  | Pipe
+
+  /// A socket, at which a program answers others.
+  | Socket
+
+  /// A device, such as a disk or a terminal.
+  | Device
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What is directly in a folder.
+pub type FileEntry = { path: String, kind: FileKind } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What is known about a file or folder.
+///
+/// Also known as `Stat`, `Metadata`.
+pub type FileInfo = {
+  kind: FileKind,
+
+  /// The bytes in the file, and 0 for everything else.
+  size: u64,
+
+  /// When its content changed.
+  changed: Time,
+
+  /// When it was read. Many systems note this only once a day.
+  read: Time,
+
+  /// When it was created, if the disk knows it.
+  created: Option[Time],
+
+  /// Who may do what with it, as Unix has it: `0o644` if everybody reads it and its user writes it.
+  permissions: u32,
+
+  /// The numbers of its user and its group.
+  user: u32,
+  group: u32,
+
+  /// How many paths the file has: more than 1 with hard links.
+  links: u64,
+
+  /// What tells it from every other file: two paths with the same `id` lead to the same one. It says
+  /// nothing after the file was removed.
+  /// also: inode
+  id: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why something could not be done with a file or folder: `cannot open "a.txt": it does not exist`.
+pub type FileError = {
+  path: String,
+
+  /// What the program wanted to do with `path`, in words that go before it, such as `open`.
+  tried: String,
+  problem: FileProblem,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// The kind of problem that a file or folder operation can have.
+pub type FileProblem =
+  /// There is nothing at the path.
+  | NotFound
+
+  /// The folder in which something should be made does not exist.
+  | NoFolder
+
+  /// The system does not give the program permission for this.
+  | NotAllowed
+
+  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
+  | WrongMode
+
+  /// The path is a folder, where a file was needed.
+  | IsFolder
+
+  /// The path is no folder, where one was needed.
+  | NotFolder
+
+  /// Something is already at the path.
+  | Exists
+
+  /// There is something in the folder.
+  | NotEmpty
+
+  /// The content is not UTF-8.
+  | NotText
+
+  /// There is no room on the disk, or none for this user.
+  | NoSpace
+
+  /// Another problem, in words.
+  | Other(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How something in a watched folder is different.
+pub type ChangeKind = Created | Changed | Removed deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Something that is different in a watched folder. A new name for a file is `Removed` for the old
+/// path and `Created` for the new one.
+pub type FileChange = { path: String, kind: ChangeKind } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Who else can have a lock on a file at the same time.
+pub type LockKind =
+  /// Others that share it too, for reading.
+  | Shared
+
+  /// Nobody, for writing.
+  | Alone
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a copy of a folder does with the links in it.
+pub type LinkRule =
+  /// The copy has the same links.
+  | Kept
+
+  /// The copy has what they lead to, wherever that is.
+  | Followed
+  | LeftOut
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A folder that a system has for its users.
+pub type Place =
+  /// The one that the program was started in.
+  | Current
+
+  /// The one of the user: `/home/ada`.
+  | Home
+
+  /// For settings of programs: `/home/ada/.config`.
+  | Settings
+
+  /// For what programs keep: `/home/ada/.local/share`.
+  | Data
+
+  /// For what a program can make again: `/home/ada/.cache`.
+  | Caches
+
+  /// For files that nobody needs for long: `/tmp`.
+  | Temporary
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// The room on a disk, in bytes.
+pub type DiskSpace = {
+  /// What this user can still fill.
+  free: u64,
+
+  /// The size of the disk.
+  whole: u64,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What `checked` is asked about: a path, and whether something there is written, made, or removed.
+pub type FileUse = { path: String, writes: Bool } deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+## `std/files/memory`
+The state of `files.in_memory`: a disk, and what is open on it. Each function is an operation of
+`Files`.
+
+Works only in native programs.
+
+- `Memory`, an opaque type. A disk in memory and what is open, by numbers.
+
+```ml
+/// A memory with these files, each a path and a text.
+fn with_files(files: Array[(String, String)]) -> Memory
+
+/// The number of what was opened last.
+fn last(memory: local Memory) -> i32
+
+/// The memory after a change of its disk.
+fn on_disk(
+  memory: Memory,
+  change: fn(Disk) -> Disk does Fail[FileError],
+) -> Memory does Fail[FileError]
+
+/// The disk.
+fn disk_of(memory: local Memory) -> Disk
+
+/// Opens a file, whose number is then `last`.
+fn open(memory: Memory, path: String, mode: FileMode) -> Memory does Fail[FileError]
+
+/// Ends the use of a file.
+fn close(memory: Memory, file: i32) -> Memory
+
+/// The next bytes of a file, and the memory after that.
+fn read(memory: Memory, file: i32, count: usize) -> (Memory, Array[u8]) does Fail[FileError]
+
+/// The bytes at a place in a file.
+fn read_at(
+  memory: local Memory,
+  file: i32,
+  position: u64,
+  count: usize,
+) -> Array[u8] does Fail[FileError]
+
+/// The next line of a file without its line end, and the memory after that, also if it is no text.
+fn read_line(memory: Memory, file: i32) -> (Memory, Result[Option[String], FileError])
+
+/// Writes bytes where the program is in the file.
+fn write(memory: Memory, file: i32, bytes: Array[u8]) -> Memory does Fail[FileError]
+
+/// Writes bytes at a place in the file.
+fn write_at(
+  memory: Memory,
+  file: i32,
+  position: u64,
+  bytes: Array[u8],
+) -> Memory does Fail[FileError]
+
+/// Cuts a file, or makes it longer with zeros.
+fn set_size(memory: Memory, file: i32, size: u64) -> Memory does Fail[FileError]
+
+/// Sets where the program is in the file.
+fn seek(memory: Memory, file: i32, position: u64) -> Memory
+
+/// Where the program is in the file.
+fn position(memory: local Memory, file: i32) -> u64
+
+/// Describes an open file.
+fn file_info(memory: local Memory, file: i32) -> FileInfo
+
+/// Whether a file is open. Everything is on the disk at once.
+fn sync(memory: local Memory, file: i32) -> Unit
+
+/// Takes a lock, and says whether that worked. The lock that the file had is gone if it did.
+fn lock_now(memory: Memory, file: i32, kind: LockKind) -> (Memory, Bool)
+
+/// Takes a lock. Nothing can wait here, so it fails if another open file has one.
+fn lock(memory: Memory, file: i32, kind: LockKind) -> Memory does Fail[FileError]
+
+/// Lets go of a lock.
+fn unlock(memory: Memory, file: i32) -> Memory
+
+/// Puts a file that was opened with `Replace` at its path.
+fn keep(memory: Memory, file: i32) -> Memory does Fail[FileError]
+
+/// Copies a file, and replaces the one that is there.
+fn copy_file(
+  memory: Memory,
+  from: String,
+  to: String,
+  keep_dates: Bool,
+) -> Memory does Fail[FileError]
+
+/// Begins a walk, whose number is then `last`.
+fn start_walk(
+  memory: Memory,
+  folder: String,
+  leave_out: Array[String],
+  depth: Option[usize],
+) -> Memory does Fail[FileError]
+
+/// The next entry of a walk, and the memory after that.
+fn next_entry(memory: Memory, walk: i32) -> (Memory, Option[Result[FileEntry, FileError]])
+
+/// Begins to watch, with a number that is then `last`.
+fn start_watch(
+  memory: Memory,
+  path: String,
+  leave_out: Array[String],
+) -> Memory does Fail[FileError]
+
+/// What changed since the last look, and the memory after that. `None` if nothing did: nobody else
+/// can change anything here, so the program would wait for ever.
+fn next_changes(memory: Memory, watch: i32) -> (Memory, Option[Array[FileChange]])
+
+/// Makes an empty folder for this program, and gives its path.
+fn create_temporary_folder(memory: Memory) -> (Memory, String) does Fail[FileError]
+
+/// The path of a folder that every system has for its users.
+fn folder(place: Place) -> String
+
+/// The room on the disk: a gibibyte, of which half is free. Fails if there is nothing at the path.
+fn space(memory: local Memory, path: String) -> DiskSpace does Fail[FileError]
+```
+
+## `std/files/trees`
+Folders with everything in them, on the disk of `files.in_memory`: walks, copies, and what
+changed.
+
+Works only in native programs.
+
+- `Walk`, an opaque type. A walk through a folder: what was found and not given yet, each with how deep it is, and the folder that comes next.
+- `Watch`, an opaque type. A folder or a file that is watched, and the state of everything in it at the last look: which file it was, and its version.
+
+```ml
+/// Begins a walk through a folder.
+fn walk(
+  disk: local Disk,
+  folder: String,
+  leave_out: Array[String],
+  depth: Option[usize],
+) -> Walk does Fail[FileError]
+
+/// The next entry of a walk, and the walk after that.
+fn next(disk: local Disk, walk: Walk) -> (Walk, Option[Result[FileEntry, FileError]])
+
+/// Begins to watch a folder or a file.
+fn watch(
+  disk: local Disk,
+  root: String,
+  leave_out: Array[String],
+) -> Watch does Fail[FileError]
+
+/// What changed since the last look, in the order of the paths, and the watch after that.
+fn changes(disk: local Disk, watch: Watch) -> (Watch, Array[FileChange])
+
+/// Copies a folder with everything in it. Folders that are there already get what is missing.
+fn copy(
+  disk: Disk,
+  from: String,
+  to: String,
+  links: LinkRule,
+  leave_out: Array[String],
+) -> Disk does Fail[FileError]
 ```
 
 ## `std/foreign`
@@ -3805,7 +4440,7 @@ Patterns for the text of dates and times, which write it and read it.
 A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`.
 The parts are variants of `DatePart`, so the compiler finds one that does not exist.
 
-- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`.
+- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`, `ToRegex`.
 
 ```ml
 /// A piece of a date or a time in a pattern.
@@ -4759,6 +5394,52 @@ fn stream_of[T, E](scope: local Scope[E], items: Array[T]) -> Stream[T] does Asy
 fn from_channel[T](channel: Channel[T]) -> Stream[T]
 ```
 
+## `std/html`
+HTML that a service writes itself. `html"..."` makes it from text and values, and no value can
+change what stands around it: `<` in a value is shown as `<`, and begins nothing.
+
+```ml
+import std/html
+
+let who = "<script>alert(1)</script>"
+assert("${html"<p>Hello ${who}</p>"}" == "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>")
+```
+
+A page that does something in the browser is made with `std/page`.
+
+- `Html`, an opaque type. HTML. `html"..."` makes it, and `"${page}"` is its text. Traits: `Eq`, `Display`, `Debug`, `ToHtml`.
+- `Part`, an opaque type. What stands in a `${}` of `html"..."`. Traits: `Eq`, `Debug`.
+
+```ml
+/// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
+/// `impl ToHtml for Price { fn to_html(self) -> Part { html"<b>${self.cents} ct</b>".to_html() } }`.
+pub trait ToHtml {
+  /// What `self` is in HTML.
+  fn to_html(self) -> Part
+}
+```
+
+```ml
+/// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
+/// must not have anything in it that somebody else could write.
+fn trusted(text: String) -> Html
+
+/// Makes a part of what stands in a `${}` of `html"..."`.
+fn embed[T: ToHtml](value: T) -> Part
+
+/// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
+/// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
+/// language of the page, so the template is a panic there, whatever the value is: in a tag, in an
+/// attribute without quotes, in `script`, `style`, and comments, and in an attribute whose value is
+/// code, such as `onclick`. A script reads a value from an attribute, such as `data-price`.
+///
+/// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
+/// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
+///
+/// A template ends where text can go on, so that it can stand in another one.
+fn html(fragments: Array[String], values: Array[Part]) -> Html
+```
+
 ## `std/http`
 Requests to web servers, and web servers that answer them. The modules below it have the rest:
 `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with
@@ -4784,8 +5465,10 @@ pub type Method =
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
-/// One name and value sent with a request or an answer.
-pub type Header = { name: String, value: String } deriving (Eq, Debug)
+/// One name and value sent with a request or an answer. `Debug` shows `***` in place of a value that
+/// can be a key, such as that of `authorization`, `cookie`, or `x-api-key`, because it ends up in logs
+/// and in failed tests.
+pub type Header = { name: String, value: String } deriving (Eq)
 // Traits: Eq, Debug
 
 /// A request to send to a web server, or one that came to a server. `request(method, url)` makes one.
@@ -4985,7 +5668,7 @@ pub type Cookie = {
 
   /// Whether scripts of the page cannot read it.
   is_http_only: Bool,
-} deriving (Eq, Debug)
+} deriving (Eq)
 // Traits: Eq, Debug
 
 /// Whether a browser sends a cookie with requests that come from pages of other sites.
@@ -5274,8 +5957,16 @@ fn bytes(status: u16, kind: String, content: Array[u8]) -> Response
 /// Makes a response with `text` as UTF-8 and a `text/plain` content type.
 fn response(status: u16, text: local String) -> Response
 
-/// Makes a response with `text` as UTF-8 and a `text/html` content type.
-fn html(status: u16, text: local String) -> Response
+/// Makes a response with HTML, which `html"..."` of `std/html` makes: no value in it can change the
+/// page. A page that is text already, such as a file, is `html.trusted(text)`.
+///
+/// ```ml
+/// import std/html
+/// import std/http with Response
+///
+/// fn hello(who: String) -> Response { http.html(200, html"<p>Hello ${who}</p>") }
+/// ```
+fn html(status: u16, page: Html) -> Response
 
 /// Makes a response with `value` in JSON and an `application/json` content type.
 fn json[T: Encode](status: u16, value: T) -> Response
@@ -5293,11 +5984,11 @@ fn path(request: local Request) -> String
 /// characters they stand for. `read_query` reads the whole query into a record.
 fn query(request: local Request, name: local String) -> Option[String]
 
-/// A refusal, as for `orders.find(id).or_fail(http.refusal(404, "there is no such order"))`.
+/// A refusal, as for `orders.find(id).ok_or(http.refusal(404, "there is no such order"))?`.
 fn refusal(status: u16, message: String) -> Refusal
 
 /// Ends the function of a route with this answer.
-fn refuse[T](status: u16, message: String) -> T does Fail[Refusal]
+fn refuse(status: u16, message: String) -> Never does Fail[Refusal]
 
 /// The answer that a refusal is: `{"title", "status", "detail", "mistakes"}`, where each mistake has
 /// its place as `at` and what is wrong as `problem`.
@@ -5430,7 +6121,7 @@ fn service() -> Array[Route[App]] {
     with log.request(request)
     with around.safe_headers
     with around.within(Duration.seconds(20))
-    next()
+    next()?
   })
 }
 ```
@@ -5527,8 +6218,8 @@ type Book = { id: i64, title: String } deriving (Decode)
 
 fn added(token: String) -> Book does Http, Async, Fail[HttpError] {
   let shop = client.at("https://shop.example.com/api").with_bearer(token)
-  let _seventh: Book = shop.get("/books/7")
-  shop.post("/books", NewBook { title: "Dune" })
+  let _seventh: Book = shop.get("/books/7")?
+  shop.post("/books", NewBook { title: "Dune" })?
 }
 ```
 
@@ -5561,7 +6252,8 @@ fn with_header(client: Client, name: String, value: String) -> Client
 fn with_bearer(client: Client, token: String) -> Client
 
 /// The request as the client sends it: with the address in front of its path, and the headers. A URL
-/// of another server fails with `BadUrl`, so that nobody else gets the headers.
+/// of another server fails with `BadUrl`, so that nobody else gets the headers, and so does a path
+/// with a step `.` or `..`, which a text from outside can have.
 fn prepared(client: Client, request: Request) -> Request does Fail[HttpError]
 
 /// Sends a request, whose URL is a path below the address of the client, and gives its answer,
@@ -5850,7 +6542,7 @@ fn all[X: Display, E](
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
 ) -> Route[E]
 
-/// Answers `Get` below `path` with the files in `folder`, as `files.page` does: with their types,
+/// Answers `Get` below `path` with the files in `folder`, as `static.page` does: with their types,
 /// ranges, and an `etag`, and never one from outside of it.
 fn files[E](path: String, folder: String) -> Route[(Files, HttpParts, E)]
 
@@ -5947,8 +6639,8 @@ fn settings() -> Settings
 /// fn echo() -> Route[(HttpParts, Async)] {
 ///   route.get("/echo", fn(request) {
 ///     socket.accept(request, socket.settings(), fn(chat) {
-///       while let Some(message) = chat.next() { chat.send(message) }
-///     })
+///       while let Some(message) = chat.next()? { chat.send(message)? }
+///     })?
 ///   })
 /// }
 /// ```
@@ -5961,11 +6653,31 @@ fn accept[E](
 /// Connects to the server at `address`, which starts with `wss://` or `ws://`, and runs `body` with
 /// the socket. It closes the socket when `body` returns. `headers` are more of them for the request, such
 /// as `authorization`. A server that does not take it is `Broke`, with the answer in `Unexpected`.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/http with HttpParts
+/// import std/http/socket with SocketError
+/// import std/random with Random
+///
+/// fn first() -> Option[socket.Message] does HttpParts, Async, Random, Fail[SocketError] {
+///   with chat = socket.connect("wss://chat.example.com/")?
+///   chat.send(Text("hello"))?
+///   chat.next()?
+/// }
+/// ```
 fn connect[T, E](
   address: String,
-  settings: Settings,
+  headers: Array[Header] = [],
   body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E),
-  headers: Array[Header],
+) -> T does HttpParts, Async, Random, Fail[SocketError], E
+
+/// `connect` with other settings than `settings()`.
+fn connect_with[T, E](
+  address: String,
+  settings: Settings,
+  headers: Array[Header] = [],
+  body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E),
 ) -> T does HttpParts, Async, Random, Fail[SocketError], E
 
 /// Sends a message, and returns when the connection can take more.
@@ -5985,6 +6697,30 @@ fn tried[E](
   given: Array[Message],
   body: fn(Socket) -> Unit does (HttpParts, Async, Fail[SocketError], E),
 ) -> Array[Message] does Async, Fail[SocketError], E
+```
+
+## `std/http/static`
+The files of a page or a site, sent by a web server.
+
+Works only in native programs.
+
+```ml
+/// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
+/// `index.html`. Names with another extension get `application/octet-stream`.
+fn media_type(name: String) -> String
+
+/// The path inside a folder that `path` names, without its first `/`, with each segment's `%`
+/// codes read, or `None` if it is outside the folder, has an empty segment, or has one that starts
+/// with a dot. `/` is `index.html`.
+fn file_path(path: String) -> Option[String]
+
+/// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
+/// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
+/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304. A
+/// request with the header `range`, as for a video or a download that goes on, gets that part.
+/// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
+/// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
+fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
 ```
 
 ## `std/http/url`
@@ -6036,8 +6772,12 @@ pub type UrlError =
 
 ```ml
 /// The path with these steps, each escaped, so that no text can lead somewhere else:
-/// `url.path(["files", "a/b c"])` is `/files/a%2Fb%20c`.
-fn path(steps: Array[String]) -> String
+/// `url.path(["files", "a/b c"])` is `/files/a%2Fb%20c`. Fails with `BadUrl` if a step is empty, `.`,
+/// or `..`: those lead to another folder, and nothing that can be written in their place does not.
+fn path(steps: Array[String]) -> String does Fail[HttpError]
+
+/// The path of a URL as it is written in one, with `%` codes: `/a/b%20c/` for `["a", "b c", ""]`.
+fn path_text(url: local Url) -> String
 
 /// Reads a URL. Steps of dots in its path are followed, as a browser does.
 fn parse(text: String) -> Url does Fail[UrlError]
@@ -6046,8 +6786,8 @@ fn parse(text: String) -> Url does Fail[UrlError]
 /// path next to that of the page, or only `?` and a query or `#` and a fragment.
 fn join(url: Url, to: String) -> Url does Fail[UrlError]
 
-/// The URL with more steps at the end of its path, each escaped.
-fn below(url: Url, steps: Array[String]) -> Url
+/// The URL with more steps at the end of its path, each escaped. Fails as `path` does.
+fn below(url: Url, steps: Array[String]) -> Url does Fail[HttpError]
 
 /// The URL with the fields of the record `value` as its query, in place of the one it has. `None` is
 /// left out, and an array is its name several times.
@@ -6728,8 +7468,8 @@ pub trait Encode {
   /// Returns the JSON value of `self`.
   fn encode(self) -> Json
 
-  /// Whether the type is `String`, or an opaque type around it, so that a value can be the name of
-  /// a field. A `Map` with such keys becomes an object.
+  /// Whether the type is `String`, an opaque type around it, or a sum type whose variants all hold
+  /// nothing, so that a value can be the name of a field. A `Map` with such keys becomes an object.
   fn is_text() -> Bool { false }
 
   /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
@@ -6842,7 +7582,7 @@ fn encode_bytes[T: Encode](value: T) -> Array[u8]
 fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError]
 
 /// Fails because the JSON is not what a type needs.
-fn expected[T](what: local String, found: local Json) -> T does Fail[DecodeError]
+fn expected(what: local String, found: local Json) -> Never does Fail[DecodeError]
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the field `name`. A name that
 /// is not a plain word is shown as `["the name"]`, so that it cannot be taken for something else.
@@ -7740,10 +8480,12 @@ fn address(listener: local Listener) -> String
 fn peer(connection: local Connection) -> String
 
 /// Listens at `address`, and runs `handler` in a task for each connection, each in a scope of
-/// its own. A failure in a task that `handler` does not handle ends `serve`.
+/// its own. If a connection fails and `handler` does not handle it, only this connection ends, and
+/// the reason goes to the standard error, except when the other side went away. A failure of another
+/// type ends `serve`, because nothing here knows what it means.
 fn serve[E](
   address: String,
-  handler: kept fn(Connection) -> Unit does (Net, Async, E),
+  handler: kept fn(Connection) -> Unit does (Net, Async, Fail[NetError], E),
 ) -> Unit does Net, Async, Fail[NetError], E
 
 /// Connects to `address`, runs `body` with the connection, and closes it however `body` ends.
@@ -7799,7 +8541,7 @@ fn main() {
   http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
     Ok(found) => http.redirect(303, found.to)
     Err(problem) => Fail.raise(sign_in.refusal(problem))
-  }))
+  }))?
 }
 ```
 
@@ -8043,7 +8785,7 @@ import std/oauth/access
 fn orders(app: App) -> Array[String] does Http, OAuth, Clock, Async, Fail[HttpError] {
   let orders = access.service(app, "https://orders.example.com", ["orders:read"])
   with access.to(orders)
-  client.at(orders.address).get("/orders")
+  client.at(orders.address).get("/orders")?
 }
 ```
 
@@ -8143,7 +8885,7 @@ import std/oauth/providers
 
 fn orders() -> Array[Route[Bearer]] {
   let all = route.get("/orders", fn(_) {
-    api.needs("orders:read")
+    api.needs("orders:read")?
     http.response(200, "none")
   })
   [all]
@@ -8153,8 +8895,8 @@ fn service() -> Array[Route[(OAuth, Clock)]] {
   let provider = providers.openid("https://id.example.com")
   let guard = api.guard(provider, "https://orders.example.com")
   orders() |> route.around(fn(request, next) {
-    with api.checked(guard, request)
-    next()
+    with api.checked(guard, request)?
+    next()?
   })
 }
 ```
@@ -8701,7 +9443,8 @@ pub type ObjectError =
 // Traits: Eq, Display, Debug
 
 /// A storage of objects. Its operations wait, so other tasks can run meanwhile. Programs use the
-/// functions of this module, which perform them.
+/// functions of this module, which perform them. The operations refuse the same keys and metadata
+/// with `Invalid`.
 pub effect Objects {
   fn put(
     key: String,
@@ -8748,6 +9491,18 @@ fn about(kind: String) -> About
 
 /// The `disposition` with which a browser saves an object as a file with this name.
 fn save_as(name: String) -> String
+
+/// The key, if it can be used with every storage: 1 to 1024 bytes without control characters, and no
+/// `/` at the beginning, two of them together, or `.` or `..` between them. Each handler of `Objects`
+/// asks this for each key, because the operations can be performed without the functions here, and
+/// the address of an empty key is that of the whole bucket.
+fn checked(key: String) -> String does Fail[ObjectError]
+
+/// The same for what is said about an object: the names of the metadata, and how much of it there is.
+fn checked_about(about: About) -> About does Fail[ObjectError]
+
+/// The same for what a link is for.
+fn checked_purpose(purpose: Purpose) -> Purpose does Fail[ObjectError]
 
 /// Writes an object, in place of the one that is there.
 fn put(
@@ -9053,7 +9808,7 @@ fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B]
 /// Uses `next` to make the next step from the value, if there is one.
 ///
 /// ```ml
-/// assert(Some("7").and_then(fn(text) (try i32.parse(text)).ok()) == Some(7))
+/// assert(Some("7").and_then(fn(text) i32.parse(text).ok()) == Some(7))
 /// ```
 ///
 /// Also known as `flat_map`, `bind`, `chain`.
@@ -9087,26 +9842,13 @@ fn unwrap_or_else[A, E](option: local Option[A], make: fn() -> A does E) -> A do
 /// Also known as `to_result`.
 fn ok_or[A, E](option: local Option[A], error: E) -> Result[A, E]
 
-/// The value, or fails with `error` if there is none.
-///
-/// ```ml
-/// fn port(text: Option[String]) -> String does Fail[String] {
-///   text.or_fail("give a port")
-/// }
-///
-/// assert((try port(None)) == Err("give a port"))
-/// ```
-///
-/// Also known as `or_raise`, `or_throw`.
-fn or_fail[A, E](option: local Option[A], error: E) -> A does Fail[E]
-
 /// An array with the value if there is one, and no elements otherwise.
 fn to_array[A](option: local Option[A]) -> Array[A]
 
 /// The value, or stops the program with `message` if there is none.
 ///
 /// Only for a value that can be missing because of a bug. For a value that input can make missing,
-/// `unwrap_or` gives a default, and `ok_or` and `or_fail` give an error.
+/// `unwrap_or` gives a default, and `ok_or` gives an error.
 ///
 /// Also known as `unwrap`, `get`.
 fn expect[A](option: local Option[A], message: local String) -> A
@@ -9158,11 +9900,16 @@ fn text(path: String) -> String
 fn bytes(path: String) -> Array[u8]
 ```
 
-## `std/path`
+## `std/paths`
 Paths of files as text, with `/` between folders. Nothing here looks at the disk.
 
+A name on a disk of Linux can have bytes that are not UTF-8. In a path, each of them is a zero
+character and two digits, which no name has, so such a path works as every other one. `shown` is
+for people.
+
 ```ml
-/// `path` inside `folder`. If `path` starts at the root or `folder` is empty, it is `path` alone.
+/// `path` below `folder`, also if `path` starts at the root: `/srv/etc` for `/srv` and `/etc`. A
+/// `..` stays, so a path from outside needs `inside`.
 fn join(folder: String, path: String) -> String
 
 /// The path without its last name: `Some("a")` for `a/b`, and `None` for `a` and `/`.
@@ -9181,6 +9928,59 @@ fn name(path: String) -> String
 /// Also known as `extname`, `ext`.
 fn extension(path: String) -> Option[String]
 
+/// The name without its extension: `b` for `a/b.txt`, and `.profile` for `.profile`.
+///
+/// Also known as `file_stem`, `without_extension`.
+fn stem(path: String) -> String
+
+/// The path with another last name: `a/c` for `a/b` and `c`.
+fn with_name(path: String, name: String) -> String
+
+/// The path with another extension: `a/b.md` for `a/b.txt` and `md`. With `""`, it has none.
+///
+/// Also known as `with_suffix`, `set_extension`, `replace_extension`.
+fn with_extension(path: String, extension: String) -> String
+
+/// The names in a path, without `.` and empty ones: `["a", "b"]` for `a//b`. That of a path that
+/// starts at the root has `/` first.
+///
+/// Also known as `components`, `split`.
+fn parts(path: String) -> Array[String]
+
+/// Whether the path starts at the root.
+///
+/// Also known as `is_rooted`.
+fn is_absolute(path: String) -> Bool
+
+/// The folder that all of the paths are in or are: `/a` for `/a/b` and `/a/c/d`. `None` if there is
+/// none, or no path.
+///
+/// Also known as `common_path`, `common_prefix`.
+fn common(paths: Array[String]) -> Option[String]
+
+/// Whether a path is a folder or in it, as text: `a/b` and `a` are in `a`, and `a/../b` is not.
+///
+/// Also known as `is_relative_to`, `starts_with`.
+fn is_inside(path: String, folder: String) -> Bool
+
+/// `path` in `folder`, for a path that comes from outside, such as a name in an archive. `None` if it
+/// starts at the root or goes out of the folder with `..`. `Files.inside` also
+/// looks where links lead.
+///
+/// Also known as `safe_join`, `secure_join`.
+fn inside(folder: String, path: String) -> Option[String]
+
+/// Whether a path fits a pattern: `*` stands for any characters in one name, `?` for one of them,
+/// `[a-z]` and `[!a-z]` for one that is or is not in a set, `**` for any number of folders, and
+/// `{md,txt}` for one of several texts. Names that start with a dot need a pattern that does so too.
+/// `paths.matches("src/a/b.md", "src/**/*.md")`
+///
+/// Also known as `glob`, `fnmatch`.
+fn matches(path: String, pattern: String) -> Bool
+
+/// The path as text for people: `r\xe9` for a name with the byte `e9`, which is not UTF-8.
+fn shown(path: String) -> String
+
 /// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
 /// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.
 ///
@@ -9193,6 +9993,44 @@ fn normalize(path: String) -> String
 ///
 /// Also known as `relative_to`.
 fn relative(path: String, folder: String) -> Option[String]
+```
+
+## `std/paths/pattern`
+Patterns for paths, such as `src/**/*.{md,txt}`. `path.matches` uses them.
+
+```ml
+/// How the files that fit a pattern are found.
+pub type Search = {
+  /// The folder to start in.
+  folder: String,
+
+  /// How many folders below it the files can be at most.
+  depth: Option[usize],
+
+  /// What cannot be in the result.
+  leave_out: Array[String],
+}
+// Traits: Eq, Debug
+```
+
+```ml
+/// Whether a name fits a pattern for one name. `*` stands for any characters, `?` for one, and
+/// `[a-z]` and `[!a-z]` for one that is or is not in a set. A name that starts with a dot needs a
+/// pattern that starts with one.
+///
+/// After a `*`, only the last one is tried again, so the time is at most the product of the two
+/// lengths.
+fn fits_name(name: String, pattern: String) -> Bool
+
+/// Whether the names of a path fit the names of a pattern, in which `**` stands for any number of
+/// folders. As with `*`, only the last `**` is tried again.
+fn fits_names(names: Array[String], pattern: Array[String]) -> Bool
+
+/// The patterns that a pattern with `{a,b}` stands for. Without a `}`, a `{` stands for itself.
+fn choices(pattern: String) -> Array[String]
+
+/// Where to look for the files that fit a pattern, so that nothing is read for nothing.
+fn search(pattern: String) -> Search
 ```
 
 ## `std/postgres`
@@ -9679,7 +10517,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Sub, Display, Debug, Arguments, FromField, Encode, Decode, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Sub, Display, Debug, Arguments, FromField, ToHtml, Encode, Decode, Arbitrary, ToParts
 
 /// A message without anything in it.
 pub type Empty = {
@@ -9978,7 +10816,7 @@ fn deepest() -> u32
 fn most_fields() -> usize
 
 /// Fails because bytes are not a message.
-fn broken[T](problem: String) -> T does Fail[ProtoError]
+fn broken(problem: String) -> Never does Fail[ProtoError]
 
 /// The bytes of fields, one after the other.
 fn join(fields: Array[Field]) -> Array[u8]
@@ -9990,7 +10828,7 @@ fn pack(values: Array[Wire]) -> Array[u8]
 fn split(bytes: local Array[u8]) -> Array[Field] does Fail[ProtoError]
 
 /// Fails because messages are too deep inside of each other.
-fn too_deep[T]() -> T does Fail[ProtoError]
+fn too_deep() -> Never does Fail[ProtoError]
 
 /// The values in the bytes of a packed field, whose numbers have the form `code`.
 fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoError]
@@ -10530,7 +11368,7 @@ fn answered(
   request: Request,
   service: fn(Request) -> Response does SessionStore,
 ) -> Response does Redis, Fail[redis.RedisError] {
-  with sessions.keep
+  with sessions.keep?
   service(request)
 }
 ```
@@ -10718,7 +11556,7 @@ pub trait FromReply {
   /// Reads an array of the type.
   fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String] {
     match reply {
-      Several(items) => items.map(fn(item) Self.from_reply(item))
+      Several(items) => items.map(fn(item) Self.from_reply(item)?)?
       _ => unfit(reply, "an array")
     }
   }
@@ -10727,7 +11565,7 @@ pub trait FromReply {
 
 ```ml
 /// Fails because a reply is not what was asked for.
-fn unfit[T](reply: local Reply, wanted: local String) -> T does Fail[String]
+fn unfit(reply: local Reply, wanted: local String) -> Never does Fail[String]
 
 /// The bytes that stand for a value in Redis: text as it is, a number as its digits, and everything
 /// else as JSON.
@@ -10781,7 +11619,8 @@ fn reply() -> Reply does Incoming, Fail[Broken]
 Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple
 part that means the same there works; another pattern says that only the native target has it.
 
-- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Also known as `Regex`, `RegExp`. Traits: `Eq`, `Debug`.
+- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Also known as `Regex`, `RegExp`. Traits: `Eq`, `Debug`, `ToRegex`.
+- `Part`, an opaque type. What stands in a `${}` of `regex"..."`. Traits: `Eq`, `Debug`.
 
 ```ml
 /// Why a pattern is not a regular expression.
@@ -10801,6 +11640,12 @@ pub type Group = { name: Option[String], capture: Option[Match] } deriving (Eq, 
 /// The whole match and its capture groups.
 pub type Captures = { whole: Match, groups: Array[Group] } deriving (Eq, Debug)
 // Traits: Eq, Debug
+
+/// What can stand in a `${}` of `regex"..."`.
+pub trait ToRegex {
+  /// What `self` is in a pattern.
+  fn to_regex(self) -> Part
+}
 ```
 
 ```ml
@@ -10809,16 +11654,23 @@ pub type Captures = { whole: Match, groups: Array[Group] } deriving (Eq, Debug)
 /// Also known as `new`.
 fn compile(text: String) -> Pattern does Fail[RegexError]
 
+/// Makes the value of a `${}`. Every `regex"..."` calls it.
+fn embed[T: ToRegex](value: T) -> Part
+
 /// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
-/// `\\$` is a dollar sign, because `\$` is only `$`. Values in `${}` are put into the pattern as
-/// written. A pattern that is wrong stops the program.
+/// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
+/// is in it, and a pattern in `${}` stays a pattern. A pattern that is wrong stops the program.
 ///
 /// ```ml
 /// import std/regex
 ///
 /// assert(regex"^[0-9]+$".is_match("42"))
+///
+/// let name = "a.b"
+/// let number = regex"[0-9]+"
+/// assert(regex"^${name}:${number}$".is_match("a.b:42"))
 /// ```
-fn regex(fragments: Array[String], values: Array[String]) -> Pattern
+fn regex(fragments: Array[String], values: Array[Part]) -> Pattern
 
 /// The text of a pattern, for messages and tests.
 fn text(pattern: local Pattern) -> String
@@ -11173,37 +12025,37 @@ fn send_within[C: Encode + Call](
   call: C,
 ) -> Answer does Http, Async, Fail[CallProblem]
 
-/// The request for the one call that `body` makes, and the function that makes a message of its
+/// The request for the one call that `ask` makes, and the function that makes a message of its
 /// response, for a page that keeps its requests as values. `through` is the handler of
 /// the API that turns an operation into a call. The message gets the result of the operation, or
 /// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
 ///
-/// `body` runs once to find the call, which stops it, and once more with the answer, which gives
-/// its result. A body that makes no call is a panic; a second call gets `Unreadable`.
+/// `ask` runs once to find the call, which stops it, and once more with the answer, which gives
+/// its result. One that makes no call is a panic; a second call gets `Unreadable`.
 fn exchange[C: Encode + Call, T, X, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
     fn() -> Result[T, X] does R,
   ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
-  body: kept fn() -> T does (Fail[X], R),
+  ask: kept fn() -> T does (Fail[X], R),
   message: kept fn(Result[T, Problem[X]]) -> Msg,
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
 
-/// The request for the stream that `body` asks for, and the function that makes a message of each
+/// The request for the stream that `ask` asks for, and the function that makes a message of each
 /// thing that a page hears on it, for a page that keeps what it sends as values.
 /// `through` is the handler of the API that turns an operation into a call. `follow` reads the
 /// stream and gives what it hears to the function.
 ///
-/// `body` runs once to find the call, which stops it, and once more to learn how a value of the
-/// stream is read. A body that makes no call is a panic.
+/// `ask` runs once to find the call, which stops it, and once more to learn how a value of the
+/// stream is read. One that makes no call is a panic.
 fn listen[C: Encode + Call, T, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
     fn() -> Stream[T] does R,
   ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
-  body: kept fn() -> Stream[T] does R,
+  ask: kept fn() -> Stream[T] does R,
   message: kept fn(Heard[T]) -> Msg,
 ) -> (Request, fn(Event) -> Msg)
 
@@ -11284,7 +12136,8 @@ pub type BreakerEvent =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// How the shared state of `breaker`, `at_most`, and `rate` decides.
+/// How the shared state of `breaker`, `at_most`, and `rate` decides. Its times are of a clock that never
+/// goes back, `Clock.elapsed_nanos`, and not times of day.
 pub effect Shared {
   /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
   /// trial call to answer.
@@ -11481,8 +12334,8 @@ fn unwrap_or_else[T, E, X](result: local Result[T, E], make: fn(E) -> T does X) 
 /// The value as `Some` if it is `Ok`, and `None` otherwise.
 ///
 /// ```ml
-/// assert((try i32.parse("12")).ok() == Some(12))
-/// assert((try i32.parse("x")).ok() == None)
+/// assert(i32.parse("12").ok() == Some(12))
+/// assert(i32.parse("x").ok() == None)
 /// ```
 ///
 /// Also known as `to_option`.
@@ -11493,18 +12346,24 @@ fn ok[T, E](result: local Result[T, E]) -> Option[T]
 /// Also known as `error`.
 fn err[T, E](result: local Result[T, E]) -> Option[E]
 
-/// The value if it is `Ok`, and fails with the error if it is `Err`.
+/// The value, or `error` in place of the error that is there. For an error that is made from the old
+/// one, or that is costly to make, there is `map_err`.
 ///
-/// Also known as `or_fail_with`, `or_raise`, `or_throw`.
-fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E]
+/// ```ml
+/// assert(i32.parse("x").ok_or("write a number") == Err("write a number"))
+/// ```
+///
+/// Also known as `or_error`, `with_error`.
+fn ok_or[T, E, F](result: local Result[T, E], error: F) -> Result[T, F]
 
-/// The value, or stops the program with `message` if it is `Err`.
+/// The value, or stops the program with `message` and the error if it is `Err`. A `Secret` in the error
+/// is shown as `***`.
 ///
 /// Only for a result that can fail because of a bug. For one that input can make fail, `unwrap_or`
-/// gives a default, and `or_fail` gives the error.
+/// gives a default, and `?` passes the failure on.
 ///
 /// Also known as `unwrap`, `get`.
-fn expect[T, E](result: local Result[T, E], message: local String) -> T
+fn expect[T, E: Debug](result: local Result[T, E], message: local String) -> T
 
 /// This result, or `other` if this one is `Err`.
 fn or[T, E](result: local Result[T, E], other: Result[T, E]) -> Result[T, E]
@@ -11551,8 +12410,8 @@ fn me(_request: Request) -> Response does Session[String] {
 
 fn service(key: Key) -> Array[Route[(Clock, Random)]] {
   [route.get("/me", me)] |> route.around_all(fn(request, next) {
-    with session.sealed(session.settings(key), request)
-    next()
+    with session.sealed(session.settings(key), request)?
+    next()?
   })
 }
 ```
@@ -11770,8 +12629,9 @@ fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 /// Whether the two sets have no elements in common.
 fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 
-/// Changes each element, keeping the first of any results that are equal by `Ord`.
-fn map[T, B: Ord, E](set: local Set[T], change: fn(T) -> B does E) -> Set[B] does E
+/// What `change` gives for each element, in order. It is an array, so that equal results are all there,
+/// as in the sum of `items.map(fn(item) item.price)`. `Set.from_array` makes a set of them.
+fn map[T, B, E](set: local Set[T], change: fn(T) -> B does E) -> Array[B] does E
 
 /// Keeps the elements for which `condition` is true, in order.
 fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E
@@ -11806,7 +12666,7 @@ fn config() -> Config does Env, Files, Fail[SettingsError] {
     .with_optional_file("shop.toml")
     .with_env("SHOP")
     .with_args(Env.args())
-    .read()
+    .read()?
 }
 ```
 
@@ -11849,9 +12709,10 @@ fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does F
 fn with_text[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
 
 /// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
-/// `SHOP`, and the field `url` of the record `database` too. Text is taken as it is. A `Bool` is
-/// `true`, `false`, `1`, or `0`, a variant that holds nothing its name as `std/args` writes it, and
-/// a list or a map is YAML, as `[1, 2]`. An empty variable is `None` for an `Option`.
+/// `SHOP`, also if files call it `databaseUrl`, and so is the field `url` of the record `database`.
+/// Text is taken as it is. A `Bool` is `true`, `false`, `1`, or `0`, a variant that holds nothing its
+/// name as `std/args` writes it, and a list or a map is YAML, as `[1, 2]`. An empty variable is
+/// `None` for an `Option`.
 fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env
 
 /// Adds the arguments of a command line, which `Env.args()` gives: `--database-url x` or
@@ -11974,6 +12835,12 @@ fn to_bytes(text: local String) -> Array[u8]
 ///
 /// Also known as `from_utf8`.
 fn from_bytes(bytes: local Array[u8]) -> Option[String]
+
+/// The text of a part of a longer row of bytes, and the bytes at its end that only begin a character.
+/// They go before the next part. `None` if the part is not UTF-8.
+///
+/// Also known as `from_utf8_lossy`, `decode`.
+fn from_part(bytes: local Array[u8]) -> Option[(String, Array[u8])]
 
 /// Whether the text has no characters.
 fn is_empty(text: local String) -> Bool
@@ -12886,7 +13753,7 @@ fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`.
 
 ```ml
 /// Text that is not a UUID.
@@ -12912,6 +13779,8 @@ YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts,
 a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear
 failure.
 
+### Reading
+
 ```ml
 /// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
 /// A text that holds more than one document is a failure; `parse_all` reads all of them.
@@ -12926,7 +13795,11 @@ fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError]
 ///
 /// Also known as `deserialize`, `unmarshal`.
 fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+```
 
+### Writing
+
+```ml
 /// Writes a JSON value as YAML text. Text is in double quotes, so `no` stays text.
 ///
 /// Also known as `dumps`, `stringify`.

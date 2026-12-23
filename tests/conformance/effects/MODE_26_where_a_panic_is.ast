@@ -70,7 +70,7 @@ test "expect of an option" {
   assert(none.expect("there must be a value") == 0)
 }
 
-// panics: there must be a result
+// panics: there must be a result: "no"
 // |   effects/MODE_26_where_a_panic_is.ast:77 in test "expect of a result"
 test "expect of a result" {
   let failed: Result[i32, String] = Err("no")

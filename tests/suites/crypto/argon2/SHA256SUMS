@@ -1,0 +1,4 @@
+# https://github.com/P-H-C/phc-winner-argon2
+# commit f57e61e19229e23c4445b85494dbf7c07de721cb of 2021-06-25
+ac36638bcfcedb75441a5daeeaf4ef75b565911712583c272830e9fa7fddb590  LICENSE
+ec518844e823fb6a1bd38f79f2b5d1bbddf23f490c0a343c450aa8e3f5af5988  src/test.c

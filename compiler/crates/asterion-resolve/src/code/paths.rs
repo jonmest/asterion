@@ -322,8 +322,17 @@ impl BodyLowering<'_> {
             return Expr::Error(self.base.error(SpecRule::EFF_37, node, message));
         }
         let missing = format!("the effect `{owner}` has no operation called `{text}`");
+        // The function can be in the module of the effect, or behind an index that passes it on.
+        let program = self.base.names.program;
+        let from = self.base.item.file;
+        let mut homes = program.modules.homes(effect);
+        let home = homes.find(|home| {
+            let given = program.given(*home, name);
+            given.is_some_and(|given| given.is_for(from, program.modules))
+        });
+        let home = home.unwrap_or_else(|| program.modules.place_of(effect));
         let base = &mut self.base;
-        let found = base.item_of_module(effect.file, function, &missing, operations);
+        let found = base.item_of_module(home, function, &missing, operations);
         match found.map(module_scope::definition) {
             Ok(Definition::Function(function)) => Expr::FunctionOf {
                 of: FunctionOwner::Effect { effect, function },

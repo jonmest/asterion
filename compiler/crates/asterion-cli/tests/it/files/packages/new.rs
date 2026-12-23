@@ -1,4 +1,4 @@
-//! `asterion new` and `asterion init`.
+//! `asterion new`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ fn asterion_in(folder: &Path, arguments: &[&str]) -> Outcome {
     }
 }
 
-/// An empty folder for one test of `asterion new` or `asterion init`.
+/// An empty folder for one test of `asterion new`.
 fn empty_for_new(name: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("new")
@@ -70,7 +70,7 @@ fn a_new_program_runs_and_its_test_passes() {
     let hello = base.join("hello");
     assert_eq!(
         fs::read_to_string(hello.join("asterion.toml")).unwrap(),
-        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n"
+        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nasterion = \"0.1\"\n"
     );
     assert_eq!(
         fs::read_to_string(hello.join(".gitignore")).unwrap(),
@@ -147,7 +147,7 @@ fn a_new_page_builds_and_its_test_passes() {
     let hello = base.join("hello");
     assert_eq!(
         fs::read_to_string(hello.join("asterion.toml")).unwrap(),
-        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\ntargets = [\"browser\"]\n"
+        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nasterion = \"0.1\"\ntargets = [\"browser\"]\n"
     );
     assert_eq!(asterion_in(&hello, &["fmt", "--check"]).code, Some(0));
     let tested = asterion_in(&hello, &["test"]);
@@ -219,17 +219,17 @@ fn a_folder_that_exists_is_kept() {
     assert_eq!(made.output, "");
     assert_eq!(
         made.errors,
-        "`hello` exists already: choose another name, or use `asterion init` in that folder\n"
+        "`hello` exists already: choose another name, or use `asterion new .` in that folder\n"
     );
     assert_eq!(listed(&base), ["hello/notes.txt"]);
 }
 
 // [PKG-20]
 #[test]
-fn init_refuses_a_package() {
+fn new_here_refuses_a_package() {
     let base = empty_for_new("package");
     fs::write(base.join("asterion.toml"), "[package]\nname = \"other\"\n").unwrap();
-    let made = asterion_in(&base, &["init"]);
+    let made = asterion_in(&base, &["new", "."]);
     assert_eq!(made.code, Some(1));
     assert_eq!(made.output, "");
     assert_eq!(
@@ -272,16 +272,16 @@ fn a_bad_name_is_refused() {
 
 // [PKG-20], [PKG-02]
 #[test]
-fn init_refuses_a_folder_with_a_bad_name() {
+fn new_here_refuses_a_folder_with_a_bad_name() {
     let base = empty_for_new("my-app");
     fs::write(base.join("notes.txt"), "mine").unwrap();
-    let made = asterion_in(&base, &["init"]);
+    let made = asterion_in(&base, &["new", "."]);
     assert_eq!(made.code, Some(1));
     assert_eq!(made.output, "");
     assert_eq!(
         made.errors,
         format!(
-            "`my-app` cannot be the name of a package: {ALLOWED}; `asterion init` uses the name of \
+            "`my-app` cannot be the name of a package: {ALLOWED}; `asterion new .` uses the name of \
              the folder, so rename it, for example to `my_app`\n"
         )
     );
@@ -290,13 +290,13 @@ fn init_refuses_a_folder_with_a_bad_name() {
 
 // [PKG-20]
 #[test]
-fn init_keeps_the_files_that_exist() {
+fn new_here_keeps_the_files_that_exist() {
     let base = empty_for_new("own_files");
     let main = "fn main() -> Unit {  }\n// mine\n";
     fs::create_dir_all(base.join("src")).unwrap();
     fs::write(base.join("src/main.ast"), main).unwrap();
     fs::write(base.join(".gitignore"), "target/\n").unwrap();
-    let made = asterion_in(&base, &["init"]);
+    let made = asterion_in(&base, &["new", "."]);
     assert_eq!(made.errors, "");
     assert_eq!(made.code, Some(0));
     assert_eq!(
@@ -314,15 +314,15 @@ fn init_keeps_the_files_that_exist() {
     );
     assert_eq!(
         fs::read_to_string(base.join("asterion.toml")).unwrap(),
-        "[package]\nname = \"own_files\"\nversion = \"0.1.0\"\n"
+        "[package]\nname = \"own_files\"\nversion = \"0.1.0\"\nasterion = \"0.1\"\n"
     );
 }
 
 // [PKG-20]
 #[test]
-fn init_makes_a_library_in_an_empty_folder() {
+fn new_here_makes_a_library_in_an_empty_folder() {
     let base = empty_for_new("init_library");
-    let made = asterion_in(&base, &["init", "--library"]);
+    let made = asterion_in(&base, &["new", ".", "--library"]);
     assert_eq!(made.code, Some(0), "{}", made.errors);
     assert_eq!(
         listed(&base),
@@ -348,19 +348,19 @@ fn a_package_made_by_new_inside_a_workspace_is_listed() {
     );
     assert_eq!(
         fs::read_to_string(base.join("hello/asterion.toml")).unwrap(),
-        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n"
+        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nasterion = \"0.1\"\n"
     );
 }
 
 // [PKG-20], [PKG-04]
 #[test]
-fn a_package_made_by_init_inside_a_workspace_is_listed_with_its_path() {
+fn a_package_made_here_inside_a_workspace_is_listed_with_its_path() {
     let base = empty_for_new("workspace_init");
     let workspace = "[workspace]\npackages = [\n  \"shop\",  # first\n]  # list\n";
     fs::write(base.join("asterion.toml"), workspace).unwrap();
     let check = base.join("tools/check");
     fs::create_dir_all(&check).unwrap();
-    let made = asterion_in(&check, &["init", "--library"]);
+    let made = asterion_in(&check, &["new", ".", "--library"]);
     assert_eq!(made.code, Some(0), "{}", made.errors);
     assert_eq!(made.errors, "");
     assert_eq!(
@@ -371,4 +371,20 @@ fn a_package_made_by_init_inside_a_workspace_is_listed_with_its_path() {
         listed(&check),
         [".gitignore", "asterion.toml", "src/lib.ast"]
     );
+}
+
+// [PKG-20], [PKG-30]
+#[test]
+fn new_here_makes_an_app_with_the_name_of_the_folder() {
+    let base = empty_for_new("chores");
+    let made = asterion_in(&base, &["new", ".", "--app"]);
+    assert_eq!((made.code, &*made.errors), (Some(0), ""));
+    assert!(
+        made.output.starts_with("wrote asterion.toml\n"),
+        "{}",
+        made.output
+    );
+    let checked = asterion_in(&base, &["check", "--deny-warnings"]);
+    assert_eq!(checked.code, Some(0), "{}", checked.errors);
+    assert!(base.join("chores_page/src/main.ast").is_file());
 }

@@ -1,0 +1,361 @@
+# The cases that fail today, and what comes out. A case that passes has to leave this list.
+# Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
+host "-x.ß" -- at .host gives "-x.ß", not "-x.xn--zca"
+host "-†" -- at .host gives "-†", not "xn----xhn"
+host "01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.0123456789012345678901234567890123456789012345678.ß" -- at .host gives "01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567.., not "01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567..
+host "<­̸" -- at .host gives "<­̸", not "xn--gdh"
+host "≮" -- at .host gives "≮", not "xn--gdh"
+host "=­̸" -- at .host gives "=­̸", not "xn--1ch"
+host "≠" -- at .host gives "≠", not "xn--1ch"
+host ">­̸" -- at .host gives ">­̸", not "xn--hdh"
+host "≯" -- at .host gives "≯", not "xn--hdh"
+host "Bücher.de" -- at .host gives "bücher.de", not "xn--bcher-kva.de"
+host "ab--c.ß" -- at .host gives "ab--c.ß", not "ab--c.xn--zca"
+host "a­b" -- at .host gives "a­b", not "ab"
+host "a†--" -- at .host gives "a†--", not "xn--a---kp0a"
+host "faß.de" -- at .host gives "faß.de", not "xn--fa-hia.de"
+host "foò.bar.com" -- at .host gives "foò.bar.com", not "xn--fo-3ja.bar.com"
+host "looḱout.net" -- at .host gives "looḱout.net", not "xn--looout-kp7b.net"
+host "look͏out.net" -- at .host gives "look͏out.net", not "lookout.net"
+host "look־out.net" -- is taken, as {"scheme":"https","host":"look־out.net","port":null,"path":["x"],"query":[],"fragment":nul..
+host "look۝out.net" -- is taken, as {"scheme":"https","host":"look۝out.net","port":null,"path":["x"],"query":[],"fragment":nul..
+host "look᠎out.net" -- at .host gives "look᠎out.net", not "lookout.net"
+host "look‮out.net" -- is taken, as {"scheme":"https","host":"look‮out.net","port":null,"path":["x"],"query":[],"fragment":nul..
+host "look⁠out.net" -- at .host gives "look⁠out.net", not "lookout.net"
+host "look⁫out.net" -- at .host gives "look⁫out.net", not "lookout.net"
+host "look⿰out.net" -- is taken, as {"scheme":"https","host":"look⿰out.net","port":null,"path":["x"],"query":[],"fragment":nul..
+host "look﻿out.net" -- at .host gives "look\u{feff}out.net", not "lookout.net"
+host "look￺out.net" -- is taken, as {"scheme":"https","host":"look￺out.net","port":null,"path":["x"],"query":[],"fragment":nul..
+host "look🿾out.net" -- is taken, as {"scheme":"https","host":"look🿾out.net","port":null,"path":["x"],"query":[],"fragment":nul..
+host "look󠀁out.net" -- is taken, as {"scheme":"https","host":"look󠀁out.net","port":null,"path":["x"],"query":[],"fragment":nul..
+host "look󠀠out.net" -- is taken, as {"scheme":"https","host":"look󠀠out.net","port":null,"path":["x"],"query":[],"fragment":nul..
+host "www.lookout.net⩴80" -- is taken, as {"scheme":"https","host":"www.lookout.net⩴80","port":null,"path":["x"],"query":[],"fragmen..
+host "www.lookout.сом" -- at .host gives "www.lookout.сом", not "www.lookout.xn--l1adi"
+host "www.lookout‧net" -- at .host gives "www.lookout‧net", not "www.xn--lookoutnet-406e"
+host "www.looĸout.net" -- at .host gives "www.looĸout.net", not "www.xn--looout-5bb.net"
+host "www .lookout.net" -- is taken, as {"scheme":"https","host":"www\u{a0}.lookout.net","port":null,"path":["x"],"query":[],"frag..
+host "www‥lookout.net" -- is taken, as {"scheme":"https","host":"www‥lookout.net","port":null,"path":["x"],"query":[],"fragment":..
+host "x-.ß" -- at .host gives "x-.ß", not "x-.xn--zca"
+host "x..ß" -- at .host gives "x..ß", not "x..xn--zca"
+host "x01234567890123456789012345678901234567890123456789012345678901x.ß" -- at .host gives "x01234567890123456789012345678901234567890123456789012345678901x.ß", not "x01234567890123456789012345678901234567890123456789012345678901x.xn--zca"
+host "x01234567890123456789012345678901234567890123456789012345678901†" -- at .host gives "x01234567890123456789012345678901234567890123456789012345678901†", not "xn--x01234567890123456789012345678901234567890123456789012345678901-6963b"
+host "xn--a.ß" -- is taken, as {"scheme":"https","host":"xn--a.ß","port":null,"path":["x"],"query":[],"fragment":null}
+host "xn--tešla" -- is taken, as {"scheme":"https","host":"xn--tešla","port":null,"path":["x"],"query":[],"fragment":null}
+host "xn--zca.ß" -- at .host gives "xn--zca.ß", not "xn--zca.xn--zca"
+host "͸.net" -- is taken, as {"scheme":"https","host":"͸.net","port":null,"path":["x"],"query":[],"fragment":null}
+host "βόλος.com" -- at .host gives "βόλος.com", not "xn--nxasmm1c.com"
+host "Ӏ.com" -- at .host gives "ӏ.com", not "xn--s5a.com"
+host "نامه‌ای" -- at .host gives "نامه‌ای", not "xn--mgba3gch31f060k"
+host "نامه‌ای.com" -- at .host gives "نامه‌ای.com", not "xn--mgba3gch31f060k.com"
+host "يa" -- is taken, as {"scheme":"https","host":"يa","port":null,"path":["x"],"query":[],"fragment":null}
+host "ড়.com" -- at .host gives "ড়.com", not "xn--15b8c.com"
+host "ශ්‍රී" -- at .host gives "ශ්‍රී", not "xn--10cl1a0b660p"
+host "ශ්‍රී.com" -- at .host gives "ශ්‍රී.com", not "xn--10cl1a0b660p.com"
+host "ᗯᗯᗯ.lookout.net" -- at .host gives "ᗯᗯᗯ.lookout.net", not "xn--1qeaa.lookout.net"
+host " lookout.net" -- is taken, as {"scheme":"https","host":" lookout.net","port":null,"path":["x"],"query":[],"fragment":nul..
+host "ẞ.com" -- at .host gives "ß.com", not "xn--zca.com"
+host "ẞ.foo.com" -- at .host gives "ß.foo.com", not "xn--zca.foo.com"
+host "‍.example" -- is taken, as {"scheme":"https","host":"‍.example","port":null,"path":["x"],"query":[],"fragment":null}
+host "Ↄ.com" -- at .host gives "ↄ.com", not "xn--r5g.com"
+host "≠" -- at .host gives "≠", not "xn--1ch"
+host "≮" -- at .host gives "≮", not "xn--gdh"
+host "≯" -- at .host gives "≯", not "xn--hdh"
+host "♥.net" -- at .host gives "♥.net", not "xn--g6h.net"
+host "�.com" -- is taken, as {"scheme":"https","host":"�.com","port":null,"path":["x"],"query":[],"fragment":null}
+host "㛼.com" -- at .host gives "㛼.com", not "xn--snl.com"
+query "%C2" -- at [0][0] gives "%C2", not "�"
+query "%C2x" -- at [0][0] gives "%C2x", not "�x"
+query "%FE%FF" -- at [0][0] gives "%FE%FF", not "��"
+query "%FF%FE" -- at [0][0] gives "%FF%FE", not "��"
+query "_charset_=windows-1252&test=%C2x" -- at [1][1] gives "%C2x", not "�x"
+url 167 "http://example.com\\\\foo\\\\bar" -- at .host gives "example.com\\\\foo\\\\bar", not "example.com"
+url 178 "http://192.0x00A80001" -- at .host gives "192.0x00a80001", not "192.168.0.1"
+url 280 "http://[]" on http://other.com/ -- is taken, as {"scheme":"http","host":"[]","port":null,"path":[""],"query":[],"fragment":null}
+url 281 "http://[:]" on http://other.com/ -- is taken, as {"scheme":"http","host":"[:]","port":null,"path":[""],"query":[],"fragment":null}
+url 282 "http://GOO 　goo.com" on http://other.com/ -- is taken, as {"scheme":"http","host":"goo\u{a0}　goo.com","port":null,"path":[""],"query":[],"fragment":..
+url 283 "http://GOO​⁠﻿goo.com" on http://other.com/ -- at .host gives "goo​⁠\u{feff}goo.com", not "googoo.com"
+url 296 "http://www.foo。bar.com" on http://other.com/ -- at .host gives "www.foo。bar.com", not "www.foo.bar.com"
+url 297 "http://﷐zyx.com" on http://other.com/ -- is taken, as {"scheme":"http","host":"﷐zyx.com","port":null,"path":[""],"query":[],"fragment":null}
+url 298 "http://%ef%b7%90zyx.com" on http://other.com/ -- is taken, as {"scheme":"http","host":"%ef%b7%90zyx.com","port":null,"path":[""],"query":[],"fragment":n..
+url 299 "https://�" -- is taken, as {"scheme":"https","host":"�","port":null,"path":[""],"query":[],"fragment":null}
+url 300 "https://%EF%BF%BD" -- is taken, as {"scheme":"https","host":"%ef%bf%bd","port":null,"path":[""],"query":[],"fragment":null}
+url 308 "http://Ｇｏ.com" on http://other.com/ -- at .host gives "ｇｏ.com", not "go.com"
+url 309 "http://％４１.com" on http://other.com/ -- is taken, as {"scheme":"http","host":"％４１.com","port":null,"path":[""],"query":[],"fragment":null}
+url 310 "http://%ef%bc%85%ef%bc%94%ef%bc%91.com" on http://other.com/ -- is taken, as {"scheme":"http","host":"%ef%bc%85%ef%bc%94%ef%bc%91.com","port":null,"path":[""],"query":..
+url 311 "http://％００.com" on http://other.com/ -- is taken, as {"scheme":"http","host":"％００.com","port":null,"path":[""],"query":[],"fragment":null}
+url 312 "http://%ef%bc%85%ef%bc%90%ef%bc%90.com" on http://other.com/ -- is taken, as {"scheme":"http","host":"%ef%bc%85%ef%bc%90%ef%bc%90.com","port":null,"path":[""],"query":..
+url 313 "http://example.com／foo/" -- is taken, as {"scheme":"http","host":"example.com／foo","port":null,"path":[""],"query":[],"fragment":nu..
+url 314 "http://www.lookout.net：80/" -- is taken, as {"scheme":"http","host":"www.lookout.net：80","port":null,"path":[""],"query":[],"fragment"..
+url 315 "http://你好你好" on http://other.com/ -- at .host gives "你好你好", not "xn--6qqa088eba"
+url 316 "https://faß.ExAmPlE/" -- at .host gives "faß.example", not "xn--fa-hia.example"
+url 317 "sc://faß.ExAmPlE/" -- at .host gives "faß.example", not "fa%C3%9F.ExAmPlE"
+url 318 "http://%E4%BD%A0%E5%A5%BD你好" on http://other.com/ -- at .host gives "%e4%bd%a0%e5%a5%bd你好", not "xn--6qqa088eba"
+url 319 "http://т(" on http://other.com/ -- at .host gives "т(", not "xn--(-8tb"
+url 324 "http://\\./" -- at .host gives "\\.", not "."
+url 325 "http://\\google.com/foo/" -- at .host gives "\\google.com", not "google.com"
+url 326 "http://\\\\google.com/foo/" -- at .host gives "\\\\google.com", not "google.com"
+url 329 "ws://UnicodeFête/" -- at .host gives "unicodefête", not "xn--unicodefte-t7a"
+url 331 "ftp://UnicodeFête/" -- at .host gives "unicodefête", not "xn--unicodefte-t7a"
+url 332 "file://UnicodeFête/" -- at .host gives "unicodefête", not "xn--unicodefte-t7a"
+url 333 "http://%zz%66%a.com" on http://other.com/ -- is taken, as {"scheme":"http","host":"%zz%66%a.com","port":null,"path":[""],"query":[],"fragment":null}
+url 334 "http://%25" on http://other.com/ -- is taken, as {"scheme":"http","host":"%25","port":null,"path":[""],"query":[],"fragment":null}
+url 335 "http://hello%00" on http://other.com/ -- is taken, as {"scheme":"http","host":"hello%00","port":null,"path":[""],"query":[],"fragment":null}
+url 336 "http://%30%78%63%30%2e%30%32%35%30.01" on http://other.com/ -- at .host gives "%30%78%63%30%2e%30%32%35%30.01", not "192.168.0.1"
+url 337 "http://%30%78%63%30%2e%30%32%35%30.01%2e" on http://other.com/ -- at .host gives "%30%78%63%30%2e%30%32%35%30.01%2e", not "192.168.0.1"
+url 338 "http://192.168.0.257" on http://other.com/ -- is taken, as {"scheme":"http","host":"192.168.0.257","port":null,"path":[""],"query":[],"fragment":null..
+url 339 "http://%3g%78%63%30%2e%30%32%35%30%2E.01" on http://other.com/ -- is taken, as {"scheme":"http","host":"%3g%78%63%30%2e%30%32%35%30%2e.01","port":null,"path":[""],"query..
+url 342 "http://０Ｘｃ０．０２５０．０１" on http://other.com/ -- at .host gives "０ｘｃ０．０２５０．０１", not "192.168.0.1"
+url 346 "http://[www.google.com]/" -- is taken, as {"scheme":"http","host":"[www.google.com]","port":null,"path":[""],"query":[],"fragment":n..
+url 347 "http://[google.com]" on http://other.com/ -- is taken, as {"scheme":"http","host":"[google.com]","port":null,"path":[""],"query":[],"fragment":null}
+url 348 "http://[::1.2.3.4x]" on http://other.com/ -- is taken, as {"scheme":"http","host":"[::1.2.3.4x]","port":null,"path":[""],"query":[],"fragment":null}
+url 349 "http://[::1.2.3.]" on http://other.com/ -- is taken, as {"scheme":"http","host":"[::1.2.3.]","port":null,"path":[""],"query":[],"fragment":null}
+url 350 "http://[::1.2.]" on http://other.com/ -- is taken, as {"scheme":"http","host":"[::1.2.]","port":null,"path":[""],"query":[],"fragment":null}
+url 351 "http://[::.1.2]" on http://other.com/ -- is taken, as {"scheme":"http","host":"[::.1.2]","port":null,"path":[""],"query":[],"fragment":null}
+url 352 "http://[::1.]" on http://other.com/ -- is taken, as {"scheme":"http","host":"[::1.]","port":null,"path":[""],"query":[],"fragment":null}
+url 353 "http://[::.1]" on http://other.com/ -- is taken, as {"scheme":"http","host":"[::.1]","port":null,"path":[""],"query":[],"fragment":null}
+url 354 "http://[::%31]" on http://other.com/ -- is taken, as {"scheme":"http","host":"[::%31]","port":null,"path":[""],"query":[],"fragment":null}
+url 355 "http://%5B::1]" on http://other.com/ -- is taken, as {"scheme":"http","host":"%5b::1]","port":null,"path":[""],"query":[],"fragment":null}
+url 358 "http://[61:27]:98" -- is taken, as {"scheme":"http","host":"[61:27]","port":"98","path":[""],"query":[],"fragment":null}
+url 4 "non-special://test:@test/x" -- is refused: a URL starts with `https://` or `http://`
+url 40 "\\x" on http://example.org/foo/bar -- at .path gives ["foo","\\x"], not ["x"]
+url 408 "sc://ñ.test/" -- at .host gives "ñ.test", not "%C3%B1.test"
+url 41 "\\\\x\\hello" on http://example.org/foo/bar -- at .host gives "example.org", not "x"
+url 414 "x" on sc://ñ -- at .host gives "ñ", not "%C3%B1"
+url 422 "sc://a<b" -- is taken, as {"scheme":"sc","host":"a<b","port":null,"path":[""],"query":[],"fragment":null}
+url 423 "sc://a>b" -- is taken, as {"scheme":"sc","host":"a>b","port":null,"path":[""],"query":[],"fragment":null}
+url 424 "sc://a[b/" -- is taken, as {"scheme":"sc","host":"a[b","port":null,"path":[""],"query":[],"fragment":null}
+url 425 "sc://a\\b/" -- is taken, as {"scheme":"sc","host":"a\\b","port":null,"path":[""],"query":[],"fragment":null}
+url 427 "sc://a^b" -- is taken, as {"scheme":"sc","host":"a^b","port":null,"path":[""],"query":[],"fragment":null}
+url 428 "sc://a|b/" -- is taken, as {"scheme":"sc","host":"a|b","port":null,"path":[""],"query":[],"fragment":null}
+url 462 "http://a%b/" -- is taken, as {"scheme":"http","host":"a%b","port":null,"path":[""],"query":[],"fragment":null}
+url 463 "http://a<b" -- is taken, as {"scheme":"http","host":"a<b","port":null,"path":[""],"query":[],"fragment":null}
+url 464 "http://a>b" -- is taken, as {"scheme":"http","host":"a>b","port":null,"path":[""],"query":[],"fragment":null}
+url 465 "http://a[b/" -- is taken, as {"scheme":"http","host":"a[b","port":null,"path":[""],"query":[],"fragment":null}
+url 467 "http://a^b" -- is taken, as {"scheme":"http","host":"a^b","port":null,"path":[""],"query":[],"fragment":null}
+url 468 "http://a|b/" -- is taken, as {"scheme":"http","host":"a|b","port":null,"path":[""],"query":[],"fragment":null}
+url 473 "http://ho%00st/" -- is taken, as {"scheme":"http","host":"ho%00st","port":null,"path":[""],"query":[],"fragment":null}
+url 474 "http://ho%01st/" -- is taken, as {"scheme":"http","host":"ho%01st","port":null,"path":[""],"query":[],"fragment":null}
+url 475 "http://ho%02st/" -- is taken, as {"scheme":"http","host":"ho%02st","port":null,"path":[""],"query":[],"fragment":null}
+url 476 "http://ho%03st/" -- is taken, as {"scheme":"http","host":"ho%03st","port":null,"path":[""],"query":[],"fragment":null}
+url 477 "http://ho%04st/" -- is taken, as {"scheme":"http","host":"ho%04st","port":null,"path":[""],"query":[],"fragment":null}
+url 478 "http://ho%05st/" -- is taken, as {"scheme":"http","host":"ho%05st","port":null,"path":[""],"query":[],"fragment":null}
+url 479 "http://ho%06st/" -- is taken, as {"scheme":"http","host":"ho%06st","port":null,"path":[""],"query":[],"fragment":null}
+url 480 "http://ho%07st/" -- is taken, as {"scheme":"http","host":"ho%07st","port":null,"path":[""],"query":[],"fragment":null}
+url 481 "http://ho%08st/" -- is taken, as {"scheme":"http","host":"ho%08st","port":null,"path":[""],"query":[],"fragment":null}
+url 482 "http://ho%09st/" -- is taken, as {"scheme":"http","host":"ho%09st","port":null,"path":[""],"query":[],"fragment":null}
+url 483 "http://ho%0Ast/" -- is taken, as {"scheme":"http","host":"ho%0ast","port":null,"path":[""],"query":[],"fragment":null}
+url 484 "http://ho%0Bst/" -- is taken, as {"scheme":"http","host":"ho%0bst","port":null,"path":[""],"query":[],"fragment":null}
+url 485 "http://ho%0Cst/" -- is taken, as {"scheme":"http","host":"ho%0cst","port":null,"path":[""],"query":[],"fragment":null}
+url 486 "http://ho%0Dst/" -- is taken, as {"scheme":"http","host":"ho%0dst","port":null,"path":[""],"query":[],"fragment":null}
+url 487 "http://ho%0Est/" -- is taken, as {"scheme":"http","host":"ho%0est","port":null,"path":[""],"query":[],"fragment":null}
+url 488 "http://ho%0Fst/" -- is taken, as {"scheme":"http","host":"ho%0fst","port":null,"path":[""],"query":[],"fragment":null}
+url 489 "http://ho%10st/" -- is taken, as {"scheme":"http","host":"ho%10st","port":null,"path":[""],"query":[],"fragment":null}
+url 490 "http://ho%11st/" -- is taken, as {"scheme":"http","host":"ho%11st","port":null,"path":[""],"query":[],"fragment":null}
+url 491 "http://ho%12st/" -- is taken, as {"scheme":"http","host":"ho%12st","port":null,"path":[""],"query":[],"fragment":null}
+url 492 "http://ho%13st/" -- is taken, as {"scheme":"http","host":"ho%13st","port":null,"path":[""],"query":[],"fragment":null}
+url 493 "http://ho%14st/" -- is taken, as {"scheme":"http","host":"ho%14st","port":null,"path":[""],"query":[],"fragment":null}
+url 494 "http://ho%15st/" -- is taken, as {"scheme":"http","host":"ho%15st","port":null,"path":[""],"query":[],"fragment":null}
+url 495 "http://ho%16st/" -- is taken, as {"scheme":"http","host":"ho%16st","port":null,"path":[""],"query":[],"fragment":null}
+url 496 "http://ho%17st/" -- is taken, as {"scheme":"http","host":"ho%17st","port":null,"path":[""],"query":[],"fragment":null}
+url 497 "http://ho%18st/" -- is taken, as {"scheme":"http","host":"ho%18st","port":null,"path":[""],"query":[],"fragment":null}
+url 498 "http://ho%19st/" -- is taken, as {"scheme":"http","host":"ho%19st","port":null,"path":[""],"query":[],"fragment":null}
+url 499 "http://ho%1Ast/" -- is taken, as {"scheme":"http","host":"ho%1ast","port":null,"path":[""],"query":[],"fragment":null}
+url 5 "non-special://:@test/x" -- is refused: a URL starts with `https://` or `http://`
+url 500 "http://ho%1Bst/" -- is taken, as {"scheme":"http","host":"ho%1bst","port":null,"path":[""],"query":[],"fragment":null}
+url 501 "http://ho%1Cst/" -- is taken, as {"scheme":"http","host":"ho%1cst","port":null,"path":[""],"query":[],"fragment":null}
+url 502 "http://ho%1Dst/" -- is taken, as {"scheme":"http","host":"ho%1dst","port":null,"path":[""],"query":[],"fragment":null}
+url 503 "http://ho%1Est/" -- is taken, as {"scheme":"http","host":"ho%1est","port":null,"path":[""],"query":[],"fragment":null}
+url 504 "http://ho%1Fst/" -- is taken, as {"scheme":"http","host":"ho%1fst","port":null,"path":[""],"query":[],"fragment":null}
+url 505 "http://ho%20st/" -- is taken, as {"scheme":"http","host":"ho%20st","port":null,"path":[""],"query":[],"fragment":null}
+url 506 "http://ho%23st/" -- is taken, as {"scheme":"http","host":"ho%23st","port":null,"path":[""],"query":[],"fragment":null}
+url 507 "http://ho%25st/" -- is taken, as {"scheme":"http","host":"ho%25st","port":null,"path":[""],"query":[],"fragment":null}
+url 508 "http://ho%2Fst/" -- is taken, as {"scheme":"http","host":"ho%2fst","port":null,"path":[""],"query":[],"fragment":null}
+url 509 "http://ho%3Ast/" -- is taken, as {"scheme":"http","host":"ho%3ast","port":null,"path":[""],"query":[],"fragment":null}
+url 510 "http://ho%3Cst/" -- is taken, as {"scheme":"http","host":"ho%3cst","port":null,"path":[""],"query":[],"fragment":null}
+url 511 "http://ho%3Est/" -- is taken, as {"scheme":"http","host":"ho%3est","port":null,"path":[""],"query":[],"fragment":null}
+url 512 "http://ho%3Fst/" -- is taken, as {"scheme":"http","host":"ho%3fst","port":null,"path":[""],"query":[],"fragment":null}
+url 513 "http://ho%40st/" -- is taken, as {"scheme":"http","host":"ho%40st","port":null,"path":[""],"query":[],"fragment":null}
+url 514 "http://ho%5Bst/" -- is taken, as {"scheme":"http","host":"ho%5bst","port":null,"path":[""],"query":[],"fragment":null}
+url 515 "http://ho%5Cst/" -- is taken, as {"scheme":"http","host":"ho%5cst","port":null,"path":[""],"query":[],"fragment":null}
+url 516 "http://ho%5Dst/" -- is taken, as {"scheme":"http","host":"ho%5dst","port":null,"path":[""],"query":[],"fragment":null}
+url 517 "http://ho%7Cst/" -- is taken, as {"scheme":"http","host":"ho%7cst","port":null,"path":[""],"query":[],"fragment":null}
+url 518 "http://ho%7Fst/" -- is taken, as {"scheme":"http","host":"ho%7fst","port":null,"path":[""],"query":[],"fragment":null}
+url 52 "http://foo.com/\\@" on http://example.org/foo/bar -- at .path gives ["\\@"], not ["","@"]
+url 521 "ftp://example.com%80/" -- is taken, as {"scheme":"ftp","host":"example.com%80","port":null,"path":[""],"query":[],"fragment":null..
+url 522 "ftp://example.com%A0/" -- is taken, as {"scheme":"ftp","host":"example.com%a0","port":null,"path":[""],"query":[],"fragment":null..
+url 523 "https://example.com%80/" -- is taken, as {"scheme":"https","host":"example.com%80","port":null,"path":[""],"query":[],"fragment":nu..
+url 524 "https://example.com%A0/" -- is taken, as {"scheme":"https","host":"example.com%a0","port":null,"path":[""],"query":[],"fragment":nu..
+url 525 "ftp://%e2%98%83" -- at .host gives "%e2%98%83", not "xn--n3h"
+url 526 "https://%e2%98%83" -- at .host gives "%e2%98%83", not "xn--n3h"
+url 553 "http://1.2.3.4./" on http://other.com/ -- at .host gives "1.2.3.4.", not "1.2.3.4"
+url 554 "http://192.168.257" on http://other.com/ -- at .host gives "192.168.257", not "192.168.1.1"
+url 555 "http://192.168.257." on http://other.com/ -- at .host gives "192.168.257.", not "192.168.1.1"
+url 557 "http://256" on http://other.com/ -- at .host gives "256", not "0.0.1.0"
+url 559 "http://999999999" on http://other.com/ -- at .host gives "999999999", not "59.154.201.255"
+url 560 "http://999999999." on http://other.com/ -- at .host gives "999999999.", not "59.154.201.255"
+url 562 "http://10000000000" on http://other.com/ -- is taken, as {"scheme":"http","host":"10000000000","port":null,"path":[""],"query":[],"fragment":null}
+url 564 "http://4294967295" on http://other.com/ -- at .host gives "4294967295", not "255.255.255.255"
+url 565 "http://4294967296" on http://other.com/ -- is taken, as {"scheme":"http","host":"4294967296","port":null,"path":[""],"query":[],"fragment":null}
+url 566 "http://18446744073709551616" on http://other.com/ -- is taken, as {"scheme":"http","host":"18446744073709551616","port":null,"path":[""],"query":[],"fragmen..
+url 567 "http://18446744075840258049" on http://other.com/ -- is taken, as {"scheme":"http","host":"18446744075840258049","port":null,"path":[""],"query":[],"fragmen..
+url 568 "http://0xffffffff" on http://other.com/ -- at .host gives "0xffffffff", not "255.255.255.255"
+url 569 "http://0xffffffff1" on http://other.com/ -- is taken, as {"scheme":"http","host":"0xffffffff1","port":null,"path":[""],"query":[],"fragment":null}
+url 570 "http://256.256.256.256" on http://other.com/ -- is taken, as {"scheme":"http","host":"256.256.256.256","port":null,"path":[""],"query":[],"fragment":nu..
+url 571 "https://0x.0x.0" -- at .host gives "0x.0x.0", not "0.0.0.0"
+url 572 "https://0x.0x.0x.0x" -- at .host gives "0x.0x.0x.0x", not "0.0.0.0"
+url 573 "https://00.00.00.00" -- at .host gives "00.00.00.00", not "0.0.0.0"
+url 574 "https://0000000000000000000000000000000000000000177.0.0.1" -- at .host gives "0000000000000000000000000000000000000000177.0.0.1", not "127.0.0.1"
+url 575 "https://0x100000000/test" -- is taken, as {"scheme":"https","host":"0x100000000","port":null,"path":["test"],"query":[],"fragment":n..
+url 576 "https://256.0.0.1/test" -- is taken, as {"scheme":"https","host":"256.0.0.1","port":null,"path":["test"],"query":[],"fragment":nul..
+url 577 "http://0300.0250.00.01" -- at .host gives "0300.0250.00.01", not "192.168.0.1"
+url 578 "http://0xC0.0Xa8.0x0.0x1" -- at .host gives "0xc0.0xa8.0x0.0x1", not "192.168.0.1"
+url 579 "http://030052000001" -- at .host gives "030052000001", not "192.168.0.1"
+url 580 "http://0xc0.052000001" -- at .host gives "0xc0.052000001", not "192.168.0.1"
+url 581 "http://19a.168.0.1" -- is taken, as {"scheme":"http","host":"19a.168.0.1","port":null,"path":[""],"query":[],"fragment":null}
+url 582 "http://0xCG.0xA8.0x0.0x1" -- is taken, as {"scheme":"http","host":"0xcg.0xa8.0x0.0x1","port":null,"path":[""],"query":[],"fragment":..
+url 583 "http://0.0xFFFFFF" -- at .host gives "0.0xffffff", not "0.255.255.255"
+url 584 "http://0.0x1000000" -- is taken, as {"scheme":"http","host":"0.0x1000000","port":null,"path":[""],"query":[],"fragment":null}
+url 585 "http://0.0.0xFFFF" -- at .host gives "0.0.0xffff", not "0.0.255.255"
+url 586 "http://0.0.0x10000" -- is taken, as {"scheme":"http","host":"0.0.0x10000","port":null,"path":[""],"query":[],"fragment":null}
+url 587 "http://0.0xFF.0.0" -- at .host gives "0.0xff.0.0", not "0.255.0.0"
+url 588 "http://0.0x100.0.0" -- is taken, as {"scheme":"http","host":"0.0x100.0.0","port":null,"path":[""],"query":[],"fragment":null}
+url 589 "http://0.0.0xFF.0" -- at .host gives "0.0.0xff.0", not "0.0.255.0"
+url 590 "http://0.0.0x100.0" -- is taken, as {"scheme":"http","host":"0.0.0x100.0","port":null,"path":[""],"query":[],"fragment":null}
+url 596 "file://%43%3A" -- is taken, as {"scheme":"file","host":"%43%3a","port":null,"path":[""],"query":[],"fragment":null}
+url 597 "file://%43%7C" -- is taken, as {"scheme":"file","host":"%43%7c","port":null,"path":[""],"query":[],"fragment":null}
+url 598 "file://%43|" -- is taken, as {"scheme":"file","host":"%43|","port":null,"path":[""],"query":[],"fragment":null}
+url 599 "file://C%7C" -- is taken, as {"scheme":"file","host":"c%7c","port":null,"path":[""],"query":[],"fragment":null}
+url 600 "file://%43%7C/" -- is taken, as {"scheme":"file","host":"%43%7c","port":null,"path":[""],"query":[],"fragment":null}
+url 601 "https://%43%7C/" -- is taken, as {"scheme":"https","host":"%43%7c","port":null,"path":[""],"query":[],"fragment":null}
+url 602 "asdf://%43|/" -- is taken, as {"scheme":"asdf","host":"%43|","port":null,"path":[""],"query":[],"fragment":null}
+url 603 "asdf://%43%7C/" -- at .host gives "%43%7c", not "%43%7C"
+url 608 "/" on file://h/C:/a/b -- at .path gives [""], not ["C:",""]
+url 627 "file://\\/localhost//cat" -- at .host gives "\\", not ""
+url 628 "file://localhost//a//../..//" -- at .host gives "localhost", not ""
+url 630 "\\//pig" on file://lion/ -- at .host gives "lion", not ""
+url 631 "\\/localhost//pig" on file://lion/ -- at .host gives "lion", not ""
+url 632 "//localhost//pig" on file://lion/ -- at .host gives "localhost", not ""
+url 637 "C|" on file://host/dir/file -- at .path gives ["dir","C|"], not ["C:"]
+url 638 "C|" on file://host/D:/dir1/dir2/file -- at .path gives ["D:","dir1","dir2","C|"], not ["C:"]
+url 639 "C|#" on file://host/dir/file -- at .path gives ["dir","C|"], not ["C:"]
+url 640 "C|?" on file://host/dir/file -- at .path gives ["dir","C|"], not ["C:"]
+url 641 "C|/" on file://host/dir/file -- at .path gives ["dir","C|",""], not ["C:",""]
+url 643 "C|\\" on file://host/dir/file -- at .path[0] gives "dir", not "C:"
+url 651 ".." on file://x/C:/ -- at .path gives [""], not ["C:",""]
+url 655 "C|/" on file://host/ -- at .path[0] gives "C|", not "C:"
+url 659 "//C:/" on file://host/ -- at .host gives "c", not ""
+url 660 "file://C:/" on file://host/ -- at .host gives "c", not ""
+url 664 "file://C|/" -- at .host gives "c|", not ""
+url 678 "file://localhost//a//../..//foo" -- at .host gives "localhost", not ""
+url 679 "file://localhost////foo" -- at .host gives "localhost", not ""
+url 689 "https://[0:1:2:3:4:5:192.0.02.1]/" -- is taken, as {"scheme":"https","host":"[0:1:2:3:4:5:192.0.02.1]","port":null,"path":[""],"query":[],"fr..
+url 690 "https://[192.0.2.1::]/" -- is taken, as {"scheme":"https","host":"[192.0.2.1::]","port":null,"path":[""],"query":[],"fragment":nul..
+url 691 "http://[1:0::]" on http://example.net/ -- at .host gives "[1:0::]", not "[1::]"
+url 692 "http://[0:1:2:3:4:5:6:7:8]" on http://example.net/ -- is taken, as {"scheme":"http","host":"[0:1:2:3:4:5:6:7:8]","port":null,"path":[""],"query":[],"fragment..
+url 693 "https://[0::0::0]" -- is taken, as {"scheme":"https","host":"[0::0::0]","port":null,"path":[""],"query":[],"fragment":null}
+url 694 "https://[0:.0]" -- is taken, as {"scheme":"https","host":"[0:.0]","port":null,"path":[""],"query":[],"fragment":null}
+url 695 "https://[0:0:]" -- is taken, as {"scheme":"https","host":"[0:0:]","port":null,"path":[""],"query":[],"fragment":null}
+url 696 "https://[0:1:2:3:4:5:6:7.0.0.0.1]" -- is taken, as {"scheme":"https","host":"[0:1:2:3:4:5:6:7.0.0.0.1]","port":null,"path":[""],"query":[],"f..
+url 697 "https://[0:1.00.0.0.0]" -- is taken, as {"scheme":"https","host":"[0:1.00.0.0.0]","port":null,"path":[""],"query":[],"fragment":nu..
+url 698 "https://[0:1.290.0.0.0]" -- is taken, as {"scheme":"https","host":"[0:1.290.0.0.0]","port":null,"path":[""],"query":[],"fragment":n..
+url 699 "https://[0:1.23.23]" -- is taken, as {"scheme":"https","host":"[0:1.23.23]","port":null,"path":[""],"query":[],"fragment":null}
+url 700 "http://[" -- is taken, as {"scheme":"http","host":"[","port":null,"path":[""],"query":[],"fragment":null}
+url 702 "http://[000:01:02:003:004:5:6:007]" -- at .host gives "[000:01:02:003:004:5:6:007]", not "[0:1:2:3:4:5:6:7]"
+url 704 "http://[1:0:0:2::3:0]" -- at .host gives "[1:0:0:2::3:0]", not "[1::2:0:0:3:0]"
+url 705 "http://[1:2:3:4:5:6::8]" -- at .host gives "[1:2:3:4:5:6::8]", not "[1:2:3:4:5:6:0:8]"
+url 706 "http://[0:0::0:0:8]" -- at .host gives "[0:0::0:0:8]", not "[::8]"
+url 707 "http://[2001::192.168.0.1]" -- at .host gives "[2001::192.168.0.1]", not "[2001::c0a8:1]"
+url 708 "http://[1:2:3:4:5:6::192.168.0.1]" -- is taken, as {"scheme":"http","host":"[1:2:3:4:5:6::192.168.0.1]","port":null,"path":[""],"query":[],"f..
+url 709 "http://[::ffff:0xC0.0Xa8.0x0.0x1]" -- is taken, as {"scheme":"http","host":"[::ffff:0xc0.0xa8.0x0.0x1]","port":null,"path":[""],"query":[],"f..
+url 71 "http://2001::1]" on http://example.org/foo/bar -- is taken, as {"scheme":"http","host":"2001::1]","port":null,"path":[""],"query":[],"fragment":null}
+url 710 "http://[2001:db8:::1]" -- is taken, as {"scheme":"http","host":"[2001:db8:::1]","port":null,"path":[""],"query":[],"fragment":nul..
+url 711 "http://[:::]" -- is taken, as {"scheme":"http","host":"[:::]","port":null,"path":[""],"query":[],"fragment":null}
+url 712 "http://[:0:0::0:0:8]" -- is taken, as {"scheme":"http","host":"[:0:0::0:0:8]","port":null,"path":[""],"query":[],"fragment":null..
+url 713 "http://[-1:2:3:4:5:6:7:8]" -- is taken, as {"scheme":"http","host":"[-1:2:3:4:5:6:7:8]","port":null,"path":[""],"query":[],"fragment"..
+url 715 "http://[1::%1]" -- is taken, as {"scheme":"http","host":"[1::%1]","port":null,"path":[""],"query":[],"fragment":null}
+url 716 "http://[1::%eth0]" -- is taken, as {"scheme":"http","host":"[1::%eth0]","port":null,"path":[""],"query":[],"fragment":null}
+url 72 "http://2001::1]:80" on http://example.org/foo/bar -- is taken, as {"scheme":"http","host":"2001::1]","port":"80","path":[""],"query":[],"fragment":null}
+url 734 "sc://ñ" -- at .host gives "ñ", not "%C3%B1"
+url 735 "sc://ñ?x" -- at .host gives "ñ", not "%C3%B1"
+url 736 "sc://ñ#x" -- at .host gives "ñ", not "%C3%B1"
+url 737 "#x" on sc://ñ -- at .host gives "ñ", not "%C3%B1"
+url 738 "?x" on sc://ñ -- at .host gives "ñ", not "%C3%B1"
+url 74 "http://[::127.0.0.1]" on http://example.org/foo/bar -- at .host gives "[::127.0.0.1]", not "[::7f00:1]"
+url 75 "http://[::127.0.0.1.]" on http://example.org/foo/bar -- is taken, as {"scheme":"http","host":"[::127.0.0.1.]","port":null,"path":[""],"query":[],"fragment":nul..
+url 753 "git+https://github.com/foo/bar" -- is refused: a URL starts with `https://` or `http://`
+url 76 "http://[0:0:0:0:0:0:13.1.68.3]" on http://example.org/foo/bar -- at .host gives "[0:0:0:0:0:0:13.1.68.3]", not "[::d01:4403]"
+url 769 "non-special://%E2%80%A0/" -- is refused: a URL starts with `https://` or `http://`
+url 770 "non-special://H%4fSt/path" -- is refused: a URL starts with `https://` or `http://`
+url 771 "non-special://[1:2:0:0:5:0:0:0]/" -- is refused: a URL starts with `https://` or `http://`
+url 772 "non-special://[1:2:0:0:0:0:0:3]/" -- is refused: a URL starts with `https://` or `http://`
+url 773 "non-special://[1:2::3]:80/" -- is refused: a URL starts with `https://` or `http://`
+url 775 "blob:https://example.com:443/" -- is refused: a URL starts with `https://` or `http://`
+url 776 "blob:http://example.org:88/" -- is refused: a URL starts with `https://` or `http://`
+url 780 "blob:blob:https://example.org/" -- is refused: a URL starts with `https://` or `http://`
+url 782 "blob:file://host/path" -- is refused: a URL starts with `https://` or `http://`
+url 783 "blob:ftp://host/path" -- is refused: a URL starts with `https://` or `http://`
+url 784 "blob:ws://example.org/" -- is refused: a URL starts with `https://` or `http://`
+url 785 "blob:wss://example.org/" -- is refused: a URL starts with `https://` or `http://`
+url 789 "http://[::127.0.0.0.1]" -- is taken, as {"scheme":"http","host":"[::127.0.0.0.1]","port":null,"path":[""],"query":[],"fragment":nu..
+url 799 "http://example.org/test?a#%EF" -- at .fragment gives "%EF", not "�"
+url 816 "file://a­b/p" -- at .host gives "a­b", not "ab"
+url 817 "file://a%C2%ADb/p" -- at .host gives "a%c2%adb", not "ab"
+url 818 "file://loC𝐀𝐋𝐇𝐨𝐬𝐭/usr/bin" -- at .host gives "loc𝐀𝐋𝐇𝐨𝐬𝐭", not ""
+url 819 "file://­/p" -- is taken, as {"scheme":"file","host":"­","port":null,"path":["p"],"query":[],"fragment":null}
+url 820 "file://%C2%AD/p" -- is taken, as {"scheme":"file","host":"%c2%ad","port":null,"path":["p"],"query":[],"fragment":null}
+url 84 "file://example:1/" -- is taken, as {"scheme":"file","host":"example","port":"1","path":[""],"query":[],"fragment":null}
+url 845 "http://1.2.3.4.5" on http://other.com/ -- is taken, as {"scheme":"http","host":"1.2.3.4.5","port":null,"path":[""],"query":[],"fragment":null}
+url 846 "http://1.2.3.4.5." on http://other.com/ -- is taken, as {"scheme":"http","host":"1.2.3.4.5.","port":null,"path":[""],"query":[],"fragment":null}
+url 847 "http://0..0x300/" -- is taken, as {"scheme":"http","host":"0..0x300","port":null,"path":[""],"query":[],"fragment":null}
+url 848 "http://0..0x300./" -- is taken, as {"scheme":"http","host":"0..0x300.","port":null,"path":[""],"query":[],"fragment":null}
+url 849 "http://256.256.256.256.256" on http://other.com/ -- is taken, as {"scheme":"http","host":"256.256.256.256.256","port":null,"path":[""],"query":[],"fragment..
+url 850 "http://256.256.256.256.256." on http://other.com/ -- is taken, as {"scheme":"http","host":"256.256.256.256.256.","port":null,"path":[""],"query":[],"fragmen..
+url 851 "http://1.2.3.08" -- is taken, as {"scheme":"http","host":"1.2.3.08","port":null,"path":[""],"query":[],"fragment":null}
+url 852 "http://1.2.3.08." -- is taken, as {"scheme":"http","host":"1.2.3.08.","port":null,"path":[""],"query":[],"fragment":null}
+url 853 "http://1.2.3.09" -- is taken, as {"scheme":"http","host":"1.2.3.09","port":null,"path":[""],"query":[],"fragment":null}
+url 854 "http://09.2.3.4" -- is taken, as {"scheme":"http","host":"09.2.3.4","port":null,"path":[""],"query":[],"fragment":null}
+url 855 "http://09.2.3.4." -- is taken, as {"scheme":"http","host":"09.2.3.4.","port":null,"path":[""],"query":[],"fragment":null}
+url 856 "http://01.2.3.4.5" -- is taken, as {"scheme":"http","host":"01.2.3.4.5","port":null,"path":[""],"query":[],"fragment":null}
+url 857 "http://01.2.3.4.5." -- is taken, as {"scheme":"http","host":"01.2.3.4.5.","port":null,"path":[""],"query":[],"fragment":null}
+url 858 "http://0x100.2.3.4" -- is taken, as {"scheme":"http","host":"0x100.2.3.4","port":null,"path":[""],"query":[],"fragment":null}
+url 859 "http://0x100.2.3.4." -- is taken, as {"scheme":"http","host":"0x100.2.3.4.","port":null,"path":[""],"query":[],"fragment":null}
+url 86 "file://example%/" -- is taken, as {"scheme":"file","host":"example%","port":null,"path":[""],"query":[],"fragment":null}
+url 860 "http://0x1.2.3.4.5" -- is taken, as {"scheme":"http","host":"0x1.2.3.4.5","port":null,"path":[""],"query":[],"fragment":null}
+url 861 "http://0x1.2.3.4.5." -- is taken, as {"scheme":"http","host":"0x1.2.3.4.5.","port":null,"path":[""],"query":[],"fragment":null}
+url 862 "http://foo.1.2.3.4" -- is taken, as {"scheme":"http","host":"foo.1.2.3.4","port":null,"path":[""],"query":[],"fragment":null}
+url 863 "http://foo.1.2.3.4." -- is taken, as {"scheme":"http","host":"foo.1.2.3.4.","port":null,"path":[""],"query":[],"fragment":null}
+url 864 "http://foo.2.3.4" -- is taken, as {"scheme":"http","host":"foo.2.3.4","port":null,"path":[""],"query":[],"fragment":null}
+url 865 "http://foo.2.3.4." -- is taken, as {"scheme":"http","host":"foo.2.3.4.","port":null,"path":[""],"query":[],"fragment":null}
+url 866 "http://foo.09" -- is taken, as {"scheme":"http","host":"foo.09","port":null,"path":[""],"query":[],"fragment":null}
+url 867 "http://foo.09." -- is taken, as {"scheme":"http","host":"foo.09.","port":null,"path":[""],"query":[],"fragment":null}
+url 868 "http://foo.0x4" -- is taken, as {"scheme":"http","host":"foo.0x4","port":null,"path":[""],"query":[],"fragment":null}
+url 869 "http://foo.0x4." -- is taken, as {"scheme":"http","host":"foo.0x4.","port":null,"path":[""],"query":[],"fragment":null}
+url 87 "file://[example]/" -- is taken, as {"scheme":"file","host":"[example]","port":null,"path":[""],"query":[],"fragment":null}
+url 871 "http://0999999999999999999/" -- is taken, as {"scheme":"http","host":"0999999999999999999","port":null,"path":[""],"query":[],"fragment..
+url 872 "http://foo.0x" -- is taken, as {"scheme":"http","host":"foo.0x","port":null,"path":[""],"query":[],"fragment":null}
+url 873 "http://foo.0XFfFfFfFfFfFfFfFfFfAcE123" -- is taken, as {"scheme":"http","host":"foo.0xfffffffffffffffffface123","port":null,"path":[""],"query":[..
+url 874 "http://💩.123/" -- is taken, as {"scheme":"http","host":"💩.123","port":null,"path":[""],"query":[],"fragment":null}
+url 879 "https://￿y" -- is taken, as {"scheme":"https","host":"￿y","port":null,"path":[""],"query":[],"fragment":null}
+url 893 "https://a%C2%ADb/" -- at .host gives "a%c2%adb", not "ab"
+url 894 "https://­/" -- is taken, as {"scheme":"https","host":"­","port":null,"path":[""],"query":[],"fragment":null}
+url 895 "https://%C2%AD/" -- is taken, as {"scheme":"https","host":"%c2%ad","port":null,"path":[""],"query":[],"fragment":null}
+url 899 "constructor://HOST:80" -- at .host gives "host", not "HOST"
+url 905 "data://[:1]" -- is taken, as {"scheme":"data","host":"[:1]","port":null,"path":[""],"query":[],"fragment":null}
+url 911 "javascript://[:1]" -- is taken, as {"scheme":"javascript","host":"[:1]","port":null,"path":[""],"query":[],"fragment":null}
+url 917 "mailto://[:1]" -- is taken, as {"scheme":"mailto","host":"[:1]","port":null,"path":[""],"query":[],"fragment":null}
+url 923 "intent://[:1]" -- is taken, as {"scheme":"intent","host":"[:1]","port":null,"path":[""],"query":[],"fragment":null}
+url 929 "urn://[:1]" -- is taken, as {"scheme":"urn","host":"[:1]","port":null,"path":[""],"query":[],"fragment":null}
+url 935 "turn://[:1]" -- is taken, as {"scheme":"turn","host":"[:1]","port":null,"path":[""],"query":[],"fragment":null}
+url 941 "stun://[:1]" -- is taken, as {"scheme":"stun","host":"[:1]","port":null,"path":[""],"query":[],"fragment":null}
+url 946 "chromeos-steam://x:0/a" -- is refused: a URL starts with `https://` or `http://`
+url 948 "materialized-view://x:0/a" -- is refused: a URL starts with `https://` or `http://`
+url 949 "android-app://x:0" -- is refused: a URL starts with `https://` or `http://`
+url 950 "chrome-distiller://x:0" -- is refused: a URL starts with `https://` or `http://`
+url 951 "chrome-extension://x:0" -- is refused: a URL starts with `https://` or `http://`
+url 952 "chrome-native://x:0" -- is refused: a URL starts with `https://` or `http://`
+url 953 "chrome-resource://x:0" -- is refused: a URL starts with `https://` or `http://`
+url 954 "chrome-search://x:0" -- is refused: a URL starts with `https://` or `http://`
+url 955 "fuchsia-dir://x:0" -- is refused: a URL starts with `https://` or `http://`
+url 956 "isolated-app://x:0" -- is refused: a URL starts with `https://` or `http://`
+url 964 "/\\/\\//example.org/../path" on http://example.org/ -- at .path gives ["\\","\\","","path"], not ["path"]
+url 974 "non-special://host/a\\b" -- is refused: a URL starts with `https://` or `http://`

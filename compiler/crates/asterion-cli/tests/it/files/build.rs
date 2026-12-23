@@ -422,8 +422,8 @@ fn main() -> Unit does Async, Console {
     let numbers: Channel[i32] = s.channel(1)
     s.start(fn() {
       defer numbers.close()
-      let _ = try numbers.send(1)
-      let _ = try numbers.send(2)
+      let _ = numbers.send(1)
+      let _ = numbers.send(2)
     })
     let mut sum = 0
     while let Some(n) = numbers.receive() { sum = sum + n }
@@ -449,7 +449,7 @@ fn main() -> Unit does Async, Console {
 import std/http with Http
 
 fn main() -> Unit does Console, Http {
-  match try http.get(\"not a url\") {
+  match http.get(\"not a url\") {
     Ok(_) => Console.print_line(\"an answer\")
     Err(_) => Console.print_line(\"no answer\")
   }

@@ -7,7 +7,7 @@ use asterion_span::SourceFiles;
 use asterion_syntax::{Entry, SyntaxKind};
 
 /// Lists the errors as `line:column rule message`.
-fn errors(entry: Entry, code: &str) -> String {
+pub(crate) fn errors(entry: Entry, code: &str) -> String {
     let mut files = SourceFiles::default();
     let file = files.add("main.ast", code);
     let mut diagnostics = Diagnostics::default();
@@ -120,14 +120,11 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
             "write `if condition { a } else { b }`",
         ),
         ("f(a ?? 2)", 1, "write `value.unwrap_or(other)`"),
-        ("try { f() } catch e { g() }", 1, "`try` has no `catch`"),
-        ("try { f() } catch (e) { g() }", 1, "`try` has no `catch`"),
-        ("let a = try f() else { 1 }", 1, "`try` has no `else`"),
         ("for (x in items) { f(x) }", 1, "write `for item in items"),
         ("for (let i = 0; i < 3; i++) { f(i) }", 1, "`for i in 0..n"),
         ("if A { x: 1 } == b { 1 }", 1, "`if (Point { x: 1 }) =="),
         ("let a: Array<i32> = b", 1, "types go in `[ ]`"),
-        ("let a = 1 # one", 2, "a comment starts with `//`"),
+        ("let a = 1 # one", 1, "a comment starts with `//`"),
         ("User { ...u, age: 4 }", 1, "`{ u with x: 1 }`"),
         ("let a = User { age: 4, ..b.u }", 1, "`{ b with x: 1 }`"),
         ("f({ ...u, age: 4 })", 1, "`{ u with x: 1 }`"),
@@ -158,6 +155,27 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
         assert!(shown.contains(advice), "{code}\n{shown}");
         assert_eq!(shown.lines().count(), count, "{code}\n{shown}");
     }
+}
+
+// [EFF-19], [EFF-49], [GRM-21]
+#[test]
+fn a_try_of_other_languages_says_what_to_write() {
+    let call = "there is no `try`: the call of a function that can fail gives a `Result`";
+    let block = "there is no `try`: `attempt` of the prelude gives one `Result` for a block";
+    for (code, column, message) in [
+        ("let a = try f()", 9, call),
+        ("let a = try f() else { 1 }", 9, call),
+        ("match try f() { Ok(a) => a }", 7, call),
+        ("(try f()).ok()", 2, call),
+        ("try { f() } catch e { g() }", 1, block),
+        ("try { f() } catch (e) { g() }", 1, block),
+        ("let a = try { f() }", 9, block),
+    ] {
+        let expected = format!("1:{column} EFF-19 {message}\n");
+        assert_eq!(errors(Entry::Fragment, code), expected, "{code}");
+    }
+    // It is a name like others.
+    assert_eq!(errors(Entry::Fragment, "let try = 1\ntry + 1"), "");
 }
 
 // [GRM-21], [PRG-04]
@@ -223,6 +241,34 @@ fn declarations_after_a_mistake_are_still_found() {
     );
 }
 
+// [TYP-67]
+#[test]
+fn a_name_for_the_outside_has_one_place_and_quotes() {
+    let late = "a name for the outside comes directly after the name in the code, as in";
+    for (code, shown) in [
+        (
+            "type A = { user_id: u32 as \"userId\" }",
+            format!("1:25 TYP-67 {late} `user_id as \"userId\": u32`\n"),
+        ),
+        (
+            "type A = | Paid(i32) as \"paid\"",
+            format!("1:22 TYP-67 {late} `Paid as \"paid\" (i32)`\n"),
+        ),
+        (
+            "type A = { b: u32 } as \"camelCase\" deriving (Codec)",
+            format!("1:21 TYP-67 {late} `type User as \"camelCase\" = ...`\n"),
+        ),
+        (
+            "type A = { user_id as userId: u32 }",
+            "1:23 TYP-67 a name for the outside is a text in quotes, as in `user_id as \
+             \"userId\": u32`\n"
+                .to_owned(),
+        ),
+    ] {
+        assert_eq!(errors(Entry::File, code), shown, "{code}");
+    }
+}
+
 // [GRM-12]
 #[test]
 fn a_closure_as_an_operand_needs_parentheses() {
@@ -277,7 +323,7 @@ fn a_block_after_a_call_in_a_header_says_what_to_write() {
         "while go(x) { b } { c }",
         "for x in list(items) { b } { c }",
         "handle run(a) { b } { return x => x }",
-        "match try Stock.at(u) { b } { _ => 1 }",
+        "match Stock.at(u) { b } { _ => 1 }",
     ] {
         assert_eq!(
             errors(Entry::Fragment, code),
@@ -331,8 +377,8 @@ fn keywords_cannot_be_names_in_declarations() {
     let cases = [
         (
             Entry::Fragment,
-            "let try = 5",
-            format!("1:5 LEX-11 {}\n", used_word("try", "try_value")),
+            "let in = 5",
+            format!("1:5 LEX-11 {}\n", used_word("in", "in_value")),
         ),
         (
             Entry::Fragment,
@@ -351,8 +397,8 @@ fn keywords_cannot_be_names_in_declarations() {
         ),
         (
             Entry::File,
-            "type try = i32",
-            format!("1:6 LEX-11 {}\n", used_word("try", "TryValue")),
+            "type in = i32",
+            format!("1:6 LEX-11 {}\n", used_word("in", "InValue")),
         ),
         (
             Entry::File,
@@ -430,8 +476,8 @@ fn a_variable_in_a_clause_is_not_called_resume() {
 #[test]
 fn a_keyword_reported_as_a_name_is_used_as_that_name_afterwards() {
     assert_eq!(
-        errors(Entry::Fragment, "let try = 5\nkept + 1"),
-        format!("1:5 LEX-11 {}\n", used_word("try", "try_value"))
+        errors(Entry::Fragment, "let in = 5\nkept + 1"),
+        format!("1:5 LEX-11 {}\n", used_word("in", "in_value"))
     );
     assert_eq!(
         errors(Entry::File, "fn f(with: i32) -> i32 { with }"),

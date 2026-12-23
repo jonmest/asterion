@@ -11,9 +11,9 @@ use crate::packages::git;
 use crate::packages::lock::{self, Fetched};
 use crate::packages::manifest::{self, Commit, Manifest, Source};
 use crate::packages::search::choices::{Asker, Choices, Keep};
-use crate::packages::search::problem::PackageError;
+use crate::packages::search::problem::{self, PackageError};
 use crate::packages::search::targets::{self, Targets};
-use crate::packages::version::Version;
+use crate::packages::version::{Requirement, Version};
 use crate::packages::workspace;
 
 /// A package on the disk.
@@ -22,6 +22,8 @@ pub(crate) struct Found {
     pub(crate) folder: PathBuf,
     pub(crate) name: Option<String>,
     pub(crate) version: Option<Version>,
+    /// The versions of `asterion` that it is for (PKG-33).
+    pub(crate) asterion: Option<Requirement>,
     pub(crate) dependencies: Vec<Dependency>,
     /// The packages that may contain foreign code (PKG-11).
     pub(crate) trusted: Vec<String>,
@@ -177,6 +179,9 @@ impl<'choices> Search<'choices> {
         let version = manifest
             .as_ref()
             .and_then(|manifest| manifest.version.clone());
+        let asterion = manifest
+            .as_ref()
+            .and_then(|manifest| manifest.asterion.clone());
         self.check_name(name.as_deref(), shown)?;
         let index = self.packages.len();
         self.known.insert(folder.to_owned(), index);
@@ -184,6 +189,7 @@ impl<'choices> Search<'choices> {
             folder: shown.to_owned(),
             name,
             version,
+            asterion,
             dependencies: Vec::new(),
             trusted: trusted.unwrap_or_default(),
             layers: layers.unwrap_or_default(),
@@ -231,11 +237,7 @@ impl<'choices> Search<'choices> {
         fetched_from: Option<&Path>,
     ) -> Result<usize, PackageError> {
         let Origin { shown, fetched } = self.origin(from, around, wanted, fetched_from)?;
-        let missing = || PackageError::NoPackage {
-            from: from.to_owned(),
-            name: wanted.name.clone(),
-            folder: shown.clone(),
-        };
+        let missing = || problem::no_package(from, &wanted.name, &shown);
         let folder = disk::full_path(&shown).map_err(|_| missing())?;
         let origin = match &fetched {
             Some(fetched) => Some(fetched.checkout.as_path()),
@@ -260,11 +262,7 @@ impl<'choices> Search<'choices> {
         let found = package.and_then(|package| package.name.clone());
         match found {
             Some(found) if found == wanted.name => Ok(index),
-            Some(found) => Err(PackageError::WrongName {
-                from: from.to_owned(),
-                name: wanted.name.clone(),
-                found,
-            }),
+            Some(found) => Err(problem::wrong_name(from, &wanted.name, &found)),
             None => Err(missing()),
         }
     }
@@ -476,11 +474,10 @@ fn read(file: &Path) -> Result<Option<Manifest>, PackageError> {
     };
     let text = String::from_utf8(bytes)
         .map_err(|error| failed(io::Error::new(ErrorKind::InvalidData, error)))?;
-    let manifest = manifest::parse(&text).map_err(|error| PackageError::Manifest {
-        path: file.to_owned(),
-        error,
-    })?;
-    Ok(Some(manifest))
+    let manifest = manifest::parse(&text);
+    let manifest =
+        manifest.map_err(|error| PackageError::Mistake(error.mistake().shown(file, &text)));
+    manifest.map(Some)
 }
 
 /// The package error for a path dependency of a package from Git that cannot be used.

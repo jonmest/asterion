@@ -67,9 +67,9 @@ fn g() -> Unit {
   )
   x |> f(_, 1) |> g()?
 
-  let saved = try {
-    check(order)
-    save(order)
+  let saved = attempt {
+    check(order)?
+    save(order)?
   }
 
   x

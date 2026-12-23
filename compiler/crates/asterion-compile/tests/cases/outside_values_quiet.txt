@@ -1,6 +1,6 @@
 import std/env with Env
 
-fn read_count() -> i32 does Env { (try i32.parse(Env.args().first().unwrap_or("1"))).unwrap_or(1) }
+fn read_count() -> i32 does Env { i32.parse(Env.args().first().unwrap_or("1")).unwrap_or(1) }
 
 fn main() -> Unit does Console, Env {
   let count = read_count()
@@ -19,7 +19,7 @@ fn main() -> Unit does Console, Env {
 import std/env with Env
 
 fn main() -> Unit does Console, Env {
-  let count = (try i32.parse(Env.args().first().unwrap_or("1"))).unwrap_or(1)
+  let count = i32.parse(Env.args().first().unwrap_or("1")).unwrap_or(1)
   if count <= 0 {
     return print_line("no count")
   }
@@ -31,7 +31,7 @@ import std/env with Env
 
 fn main() -> Unit does Console, Env {
   let items = [10, 20, 30]
-  let position = (try usize.parse(Env.args().first().unwrap_or("0"))).unwrap_or(0)
+  let position = usize.parse(Env.args().first().unwrap_or("0")).unwrap_or(0)
   print_line("${items[position % items.len()]} ${items.get(position).debug()}")
   if position < items.len() { print_line("${items[position]}") }
   for index in 0..position.min(3) { print_line("${items[index]}") }
@@ -39,7 +39,7 @@ fn main() -> Unit does Console, Env {
 ----
 fn main() -> Unit does Console {
   let count = 4
-  let parsed = (try i32.parse("5")).unwrap_or(1)
+  let parsed = i32.parse("5").unwrap_or(1)
   let items = [1, 2, 3]
   print_line("${100 / count} ${100 / parsed} ${items[count.try_to_usize().unwrap_or(0)]}")
   print_line("a,b".split(",").len().display())
@@ -52,7 +52,7 @@ import std/http/route
 fn average(total: i32, count: i32) -> i32 { if count == 0 { 0 } else { total / count } }
 
 fn answer(request: Request) -> Response {
-  let count = (try i32.parse(http.query(request, "count").unwrap_or("1"))).unwrap_or(1)
+  let count = i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
   match http.path(request) {
     "/average" => http.response(200, "${average(100, count)}")
     _ => http.response(404, "not found")
@@ -60,7 +60,7 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.get("/", answer)])
+  http.serve("127.0.0.1:8080", [route.get("/", answer)])?
 }
 ----
 import std/async with Async
@@ -72,12 +72,12 @@ fn down(total: i32, count: i32) -> i32 { if total > 100 { up(total, count) } els
 fn up(total: i32, count: i32) -> i32 { down(total - 1, count) }
 
 fn answer(request: Request) -> Response {
-  let count = (try i32.parse(http.query(request, "count").unwrap_or("1"))).unwrap_or(1)
+  let count = i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
   http.response(200, "${down(200, count)}")
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.get("/", answer)])
+  http.serve("127.0.0.1:8080", [route.get("/", answer)])?
 }
 ----
 import std/async with Async
@@ -87,20 +87,20 @@ import std/http/route
 type Page = { size: usize, number: usize }
 
 fn answer(request: Request) -> Response {
-  let size = (try usize.parse(http.query(request, "size").unwrap_or("10"))).unwrap_or(10)
+  let size = usize.parse(http.query(request, "size").unwrap_or("10")).unwrap_or(10)
   let page = Page { size, number: 1 }
   let doubled = [1, 2].map(fn(item) item * 2)
   http.response(200, "${1000 / page.number} ${100 / size.max(1)} ${doubled.len()}")
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.get("/", answer)])
+  http.serve("127.0.0.1:8080", [route.get("/", answer)])?
 }
 ----
 import std/http with Request
 
 pub fn divide(request: Request, total: i32) -> i32 {
-  let count = (try i32.parse(http.query(request, "count").unwrap_or("1"))).unwrap_or(1)
+  let count = i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
   total / count
 }
 
@@ -128,7 +128,7 @@ fn main() -> Unit does Console, Env {
 import std/env with Env
 
 fn main() -> Unit does Console, Env {
-  let mut count = (try i32.parse(Env.args().first().unwrap_or("1"))).unwrap_or(1)
+  let mut count = i32.parse(Env.args().first().unwrap_or("1")).unwrap_or(1)
   count = count.max(1)
   print_line("${100 / count}")
 }

@@ -10,19 +10,19 @@ import std/compress
 import std/http with Header, Http, HttpError, HttpServer, Response
 
 fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")
+  let server = HttpServer.listen("127.0.0.1:0")?
   defer HttpServer.stop(server)
   let small = compress.pack(Gzip, "tea".to_bytes())
   with scope = async.scope
   async.start(scope, fn() {
     for _ in 0..2 {
       let headers = [Header { name: "content-encoding", value: "gzip" }]
-      HttpServer.answer(HttpServer.next(server), Response { status: 200, headers, body: small })
+      HttpServer.answer(HttpServer.next(server)?, Response { status: 200, headers, body: small })?
     }
   })
   let request = http.request(Get, "http://${http.address(server)}/")
-  Console.print_line(http.send(request).text())
-  let plain = http.send(request.with_header("Accept-Encoding", "identity"))
+  Console.print_line(http.send(request)?.text()?)
+  let plain = http.send(request.with_header("Accept-Encoding", "identity"))?
   Console.print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
 }
 "#;

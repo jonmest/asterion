@@ -24,7 +24,7 @@ fn ordered(range: Range) -> Range does Fail[String] {
 type Letter = { to: Email, pages: Range } deriving (Eq, Debug, Encode, Decode)
 
 fn problem(text: String) -> String {
-  let result: Result[Letter, DecodeError] = try json.decode_text(text)
+  let result: Result[Letter, DecodeError] = json.decode_text(text)
   match result {
     Ok(letter) => "no problem: ${letter.debug()}"
     Err(error) => "${error.place}: ${error.problem}"
@@ -38,7 +38,7 @@ test "an opaque type is written as the type inside" {
 
 test "a value that is read goes through the function of the module" {
   let letter = Letter { to: Email("a@b"), pages: Range { low: 1, high: 2 } }
-  assert(json.decode_text("{\"to\":\"a@b\",\"pages\":{\"low\":1,\"high\":2}}") == letter)
+  assert(json.decode_text("{\"to\":\"a@b\",\"pages\":{\"low\":1,\"high\":2}}")? == letter)
 }
 
 test "if the function fails, reading fails with its error" {

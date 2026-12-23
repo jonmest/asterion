@@ -2,7 +2,7 @@
 //! that can panic is checked, and the check lets go of what the function owns.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_mir::{Operator, Program, Statement, Value};
+use asterion_mir::{Block, Operator, Program, Statement, Value};
 use asterion_mir_verify::Stage;
 
 use crate::mir;
@@ -182,5 +182,69 @@ clause(l0, l1)
 5  l4 = runtime ast_turn_give(l1)
 6  return l3
 "
+    );
+}
+
+/// `catching` as a program that answers requests: `main` has the server call the closure.
+fn answering() -> Program {
+    let mut program = catching();
+    for main in program.functions.iter_mut().take(1) {
+        for statement in &mut main.body.0 {
+            if let Statement::Let(_, Value::Runtime(function, _)) = statement {
+                *function = RuntimeFunction::HttpCallHandler;
+            }
+        }
+    }
+    program
+}
+
+// [PRG-100]
+#[test]
+fn a_program_that_answers_requests_has_the_same_checks_and_keeps_its_own_ways_out() {
+    assert_eq!(mir::counted(answering(), 1), mir::counted(catching(), 1));
+    // The lowering made this way out, which does something for each stop, also for a panic.
+    let own = mir::function(
+        "own",
+        1,
+        "n called value signal looked",
+        vec![
+            mir::define(1, mir::call(2, &[0])),
+            Statement::Stopped {
+                value: mir::l(2),
+                signal: mir::l(3),
+                then: Block(vec![
+                    mir::define(4, Value::Runtime(RuntimeFunction::DeferEnter, Vec::new())),
+                    Statement::Unwind {
+                        value: mir::l(2),
+                        signal: mir::l(3),
+                    },
+                ]),
+            },
+            mir::ret(1),
+        ],
+    );
+    let with_own = |mut program: Program| {
+        program.functions.push(own.clone());
+        mir::counted(program, 3)
+    };
+    let kept = with_own(answering());
+    assert_eq!(
+        kept,
+        "\
+own(l0)
+  locals: l0 n (number), l1 called (number), l2 value (number), l3 signal (number), l4 looked (number)
+0  l1 = call f2(l0)
+1  if stopped l2 l3 {
+2    l4 = runtime ast_defer_enter()
+3    unwind l2 l3
+   }
+4  return l1
+"
+    );
+    // A panic that `catch_panic` catches leaves first, without the deferred code.
+    assert!(
+        with_own(catching()).contains("compare"),
+        "{}",
+        with_own(catching())
     );
 }

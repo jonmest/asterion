@@ -111,7 +111,7 @@ fn the_build_of_the_board_serves_its_page_and_its_api_over_tls() {
          403\n\
          200 Path=/ Max-Age=1209600 SameSite=Lax Secure HttpOnly\n\
          400\n\
-         {\"id\":1,\"title\":\"Tea\",\"owner\":\"Ada\",\"stage\":{\"type\":\"Planned\"}}\n"
+         {\"id\":1,\"title\":\"Tea\",\"owner\":\"Ada\",\"stage\":\"Planned\"}\n"
     );
     let kept = fs::read_to_string(data).unwrap();
     assert!(kept.contains("\"title\":\"Tea\"") && !kept.contains("correct horse"));

@@ -18,6 +18,6 @@ mod uri;
 mod wire;
 mod workspace;
 
-pub use host::{Host, Loaded, Unreadable, library_file};
+pub use host::{Host, Loaded, Role, Unreadable, library_file};
 pub use requests::debugging;
 pub use server::{Ending, serve};

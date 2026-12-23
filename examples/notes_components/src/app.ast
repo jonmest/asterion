@@ -23,7 +23,7 @@ pub fn app() -> Routes {
 
 /// The id of a note in its address, as `3` in `/notes/3`.
 pub fn note_id(text: String) -> Option[i32] {
-  (try i32.parse(text)).ok()
+  i32.parse(text).ok()
 }
 
 /// The address of the page of one note.
@@ -137,7 +137,7 @@ fn note_form(on_added: Handler[NoteView]) -> Unit does View {
   let draft = state_with(draft.filled("", ""), draft.edited)
   let add = fn() {
     if let Some(input) = checked(draft) {
-      let added = ask(Notes.exchange) { Notes.add(input) }
+      let added = ask(Notes.exchange) { Notes.add(input)? }
       if let Some(note) = taken(draft, added) {
         draft.send(Cleared)
         focus("Title")
@@ -212,7 +212,7 @@ fn note_row(note: NoteView, on_changed: Run) -> Unit does View {
       intent.actions {
         button("Yes, delete", kind: Danger) {
           is_confirming.set(false)
-          let removed = ask(Notes.exchange) { Notes.remove(note.id) }
+          let removed = ask(Notes.exchange) { Notes.remove(note.id)? }
           match removed {
             Ok(_) => on_changed()
             Err(wrong) => problem.set(Some(draft.describe(wrong)))
@@ -241,7 +241,7 @@ fn note_editor(note: NoteView, close: Run, on_changed: Run) -> Unit does View {
   let draft = state_with(draft.filled(note.title, note.text), draft.edited)
   let save = fn() {
     if let Some(input) = checked(draft) {
-      let changed = ask(Notes.exchange) { Notes.change(note.id, input) }
+      let changed = ask(Notes.exchange) { Notes.change(note.id, input)? }
       if let Some(_) = taken(draft, changed) {
         close()
         on_changed()

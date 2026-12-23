@@ -4,11 +4,13 @@ use asterion_diag::{Diagnostics, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Span, Symbol, TextRange, UnorderedMap};
 use asterion_spec::SpecRule;
 
+use crate::modules::checks::{imports, indexes};
 use crate::modules::elsewhere::{self, Missing};
 use crate::modules::item_tree::{Foreign, Import, Item, ItemKind, ItemTree, Visibility};
 use crate::modules::layers::LayerDenial;
 use crate::modules::names::{Definition, Program};
 use crate::modules::packages::OnlyForTests;
+use crate::modules::passed_on::Given;
 use crate::modules::suggest::Listing;
 use crate::modules::{names, other_names, suggest, targets};
 
@@ -75,7 +77,7 @@ struct Builder<'program> {
     diagnostics: Diagnostics,
 }
 
-impl Builder<'_> {
+impl<'program> Builder<'program> {
     fn check_layers(&mut self) {
         let modules = self.program.modules;
         if let Some(denial) = modules.unlayered(self.file) {
@@ -154,7 +156,7 @@ impl Builder<'_> {
             }
             if let (Some(Definition::Module(file)), Definition::Function(function)) =
                 (known, definition)
-                && function.file == file
+                && self.gives(file, function)
             {
                 // [EXP-29]
                 report = report.note(format!(
@@ -170,6 +172,11 @@ impl Builder<'_> {
         self.scope.names.push(name);
     }
 
+    fn gives(&self, module: FileId, item: ItemId) -> bool {
+        let given = self.program.given(module, item.name);
+        given.is_some_and(|given| given.item.id == item)
+    }
+
     fn add_variants(&mut self, item: &Item) {
         for name in item.variants(self.file) {
             let mut owners = self.scope.owners.get(name).cloned().unwrap_or_default();
@@ -179,44 +186,48 @@ impl Builder<'_> {
     }
 
     fn import(&mut self, import: &Import, tree: &ItemTree) {
-        let at = |node| Location::node(tree.imports_id, node);
-        // Without a name, the parser has already reported an error.
-        let Some(binding) = import.binding else {
+        // The parser has already reported an import without a path.
+        if import.path.is_empty() {
             return;
+        }
+        let place = Location::node(tree.imports_id, import.node);
+        let module = self.module(import, place);
+        let is_known = module.is_ok();
+        match module {
+            Ok(file) => self.add_imported(import, file, tree),
+            Err(report) => self.error_import(import, *report, tree),
+        }
+        if is_known && let Some(report) = indexes::wrong_form(import, place, self.program.symbols) {
+            self.diagnostics.error(report);
+        }
+    }
+
+    /// Finds the module of an import, if this one can import it.
+    fn module(&self, import: &Import, place: Location) -> Result<FileId, Box<Report>> {
+        let (program, path) = (&self.program, &import.path);
+        let modules = program.modules;
+        let Some(file) = modules.find_from(self.file, path) else {
+            return Err(Box::new(self.unknown_module(import, place)));
         };
-        let modules = self.program.modules;
-        let module = modules.find_from(self.file, &import.path);
-        let only_for_tests = module.and_then(|_| modules.only_for_tests(self.file, &import.path));
-        if let Some(why) = only_for_tests {
-            let report = for_tests(why, &import.path, at(import.node));
-            self.error_import(import, binding, report, tree);
-            return;
+        if let Some(why) = modules.only_for_tests(self.file, path) {
+            return Err(Box::new(for_tests(why, path, place)));
         }
-        let denied = module.and_then(|_| modules.forbidden_import(self.file, &import.path));
-        if let Some(denial) = denied {
-            let report = layer_denial(denial, at(import.node));
-            self.error_import(import, binding, report, tree);
-            return;
+        if let Some(denial) = modules.forbidden_import(self.file, path) {
+            return Err(Box::new(layer_denial(denial, place)));
         }
-        let without = module.and_then(|file| {
-            let denial =
-                targets::import_without_target(self.program, self.file, &import.path, file)?;
-            Some(denial.report(at(import.node)))
-        });
-        if let Some(report) = without {
-            self.error_import(import, binding, report, tree);
-            return;
+        if let Some(denial) = targets::import_without_target(*program, self.file, path, file) {
+            return Err(Box::new(denial.report(place)));
         }
-        let Some(file) = module else {
-            let report = self.unknown_module(import, at(import.node));
-            self.error_import(import, binding, report, tree);
-            return;
-        };
-        self.add_imported(import, binding, file, tree);
+        let is_other = modules.package_of(file) != modules.package_of(self.file);
+        if is_other && !program.has_something_for_others(file) {
+            let report = indexes::nothing_for_others(program, self.file, import, file, place);
+            return Err(Box::new(report));
+        }
+        Ok(file)
     }
 
     /// Adds the names of an import of the module in `file`.
-    fn add_imported(&mut self, import: &Import, binding: Symbol, file: FileId, tree: &ItemTree) {
+    fn add_imported(&mut self, import: &Import, file: FileId, tree: &ItemTree) {
         let at = |node| Location::node(tree.imports_id, node);
         let same = tree
             .imports
@@ -224,13 +235,14 @@ impl Builder<'_> {
             .filter(|other| other.is_same_module(import));
         let same: Vec<&Import> = same.collect();
         let is_first = same.first().is_none_or(|first| first.node == import.node);
-        if is_first {
+        let binding = import.binding.filter(|_| !import.passes_on());
+        if is_first && let Some(binding) = binding {
             let module = Definition::Module(file);
             self.add(binding, module, at(import.node), SpecRule::MOD_08);
         } else if let [first, second, ..] = same[..]
             && second.node == import.node
         {
-            let report = elsewhere::imported_twice(&self.program, &same, at(import.node));
+            let report = imports::imported_twice(&self.program, &same, at(import.node));
             self.diagnostics
                 .error(report.label(at(first.node), "the first one"));
         }
@@ -244,19 +256,28 @@ impl Builder<'_> {
             let module = Module {
                 path: &import.path,
                 file,
+                visibility: import.visibility,
             };
             let definition = match self.importable(module, imported.name, place) {
-                Ok(item) => definition(&item),
+                Ok(given) => {
+                    let problem = indexes::problem(&self.program, self.file, *imported, &given);
+                    if let Some(report) = problem.filter(|_| import.passes_on()) {
+                        self.diagnostics.error(report);
+                    }
+                    definition(given.item)
+                }
                 Err(report) => Definition::Error(self.diagnostics.error(*report)),
             };
             self.add(imported.name, definition, place, SpecRule::MOD_08);
         }
     }
 
-    fn error_import(&mut self, import: &Import, binding: Symbol, report: Report, tree: &ItemTree) {
+    fn error_import(&mut self, import: &Import, report: Report, tree: &ItemTree) {
         let at = |node| Location::node(tree.imports_id, node);
         let definition = Definition::Error(self.diagnostics.error(report));
-        self.add(binding, definition, at(import.node), SpecRule::MOD_08);
+        if let Some(binding) = import.binding {
+            self.add(binding, definition, at(import.node), SpecRule::MOD_08);
+        }
         for imported in &import.names {
             self.add(
                 imported.name,
@@ -284,10 +305,13 @@ impl Builder<'_> {
                 None => format!("add `{first}` to the dependencies in `asterion.toml`"),
             });
         }
-        if let Some(advice) = elsewhere::right_module(self.program, self.file, import, place) {
+        if let Some(advice) = imports::right_module(self.program, self.file, import, place) {
             return advice.on(report);
         }
-        let report = suggest::did_you_mean(report, path, modules.importable_from(self.file));
+        let report = {
+            let paths = elsewhere::importable_paths(self.program, self.file);
+            suggest::did_you_mean(report, path, paths.into_iter())
+        };
         if modules.starts_an_import(self.file, first) {
             return report;
         }
@@ -327,28 +351,29 @@ impl Builder<'_> {
         module: Module<'_>,
         name: Symbol,
         place: Location,
-    ) -> Result<Item, Box<Report>> {
+    ) -> Result<Given<'program>, Box<Report>> {
         let file = module.file;
-        let tree = (self.program.trees)(file);
         let text = self.program.text(name);
-        let items = tree.items.iter();
-        let mut named = items.filter(|item| item.id.name == name && item.has_own_name());
-        let is_for_all = |item: &&Item| !self.program.is_internal(item, self.file);
-        let Some(item) = named.next().filter(is_for_all) else {
+        let is_for_all = |given: &Given<'_>| !self.program.is_internal(given.item, self.file);
+        let Some(given) = self.program.given(file, name).filter(is_for_all) else {
             return Err(Box::new(self.not_declared(module, name, place)));
         };
-        if item.visibility == Visibility::Private {
-            return Err(Box::new(names::private(item, &text, place)));
-        }
         let modules = self.program.modules;
-        let is_same_package = modules.package_of(file) == modules.package_of(self.file);
-        if item.visibility == Visibility::Package && !is_same_package {
-            return Err(Box::new(names::other_package(item, &text, place)));
+        if !given.is_for(self.file, modules) {
+            let item = given.item;
+            let elsewhere = indexes::from_index(&self.program, self.file, item, &text, place);
+            return Err(Box::new(elsewhere.unwrap_or_else(|| {
+                if given.visibility == Visibility::Private {
+                    names::private(item, &text, place)
+                } else {
+                    names::other_package(item, &text, place)
+                }
+            })));
         }
         if let Some(denial) = modules.effect_without_target(self.file, file, &text) {
             return Err(Box::new(denial.report(place)));
         }
-        Ok(item.clone())
+        Ok(given)
     }
 
     fn not_declared(&self, module: Module<'_>, name: Symbol, place: Location) -> Report {
@@ -358,6 +383,7 @@ impl Builder<'_> {
             from: self.file,
             name,
             imported: Some(place),
+            visibility: module.visibility,
         };
         if let Some(part) = missing.part_of(module.path, module.file) {
             let message = format!("`{text}` cannot be imported on its own");
@@ -382,6 +408,8 @@ impl Builder<'_> {
 struct Module<'tree> {
     path: &'tree str,
     file: FileId,
+    /// Who the import passes its names on to.
+    visibility: Visibility,
 }
 
 /// What the name of a declaration stands for.

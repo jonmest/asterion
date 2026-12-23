@@ -52,10 +52,6 @@ impl Values<'_> {
             // The other fields are read after the new ones are known.
             self.check_resumed_since(copied, &before);
         }
-        if let Expr::Try(value) = content {
-            // The value becomes a part of a `Result`.
-            self.keep(*value, Use::Stored);
-        }
         None
     }
 

@@ -200,7 +200,7 @@ pub fn read[E](
   each: fn(Part, fn() -> Array[u8] does (Fail[FormError], E)) -> Unit does (Fail[FormError], E),
   next: fn() -> Array[u8] does E,
 ) -> Unit does Fail[FormError], E {
-  let boundary = boundary_of(kind)
+  let boundary = boundary_of(kind)?
   let line = "\r\n--${boundary}".to_bytes()
 
   // The first boundary may be the first thing in the body, without a line end before it.
@@ -225,13 +225,13 @@ pub fn read[E](
     if bytes.len() > most_of_head() {
       Fail.raise(Broken("it does not start with its boundary"))
     }
-    more()
+    more()?
     start = found_at(bytes, line, 0)
   }
 
   bytes = bytes.skip(start.unwrap_or(0) + line.len())
   while true {
-    while bytes.len() < 2 { more() }
+    while bytes.len() < 2 { more()? }
 
     // Two `-` after a boundary are the end.
     if bytes[0] == 45 && bytes[1] == 45 { return () }
@@ -248,12 +248,12 @@ pub fn read[E](
       if bytes.len() > most_of_head() {
         Fail.raise(TooLarge("the headers of a part are too long"))
       }
-      more()
+      more()?
       end = found_at(bytes, blank, 0)
     }
 
     let end = end.unwrap_or(0)
-    let part = part_of(bytes.take(end))
+    let part = part_of(bytes.take(end))?
     bytes = bytes.skip(end + blank.len())
 
     let most = if part.file == None { limits.text } else { limits.file }
@@ -276,7 +276,7 @@ pub fn read[E](
             bytes = bytes.skip(bytes.len() - line.len())
           }
 
-          None => more()
+          None => more()?
         }
       }
 
@@ -288,8 +288,8 @@ pub fn read[E](
       given
     }
 
-    each(part, content)
-    while !is_over { let _ = content() }
+    each(part, content)?
+    while !is_over { let _ = content()? }
   }
 }
 
@@ -308,10 +308,10 @@ pub fn texts(kind: String, body: Array[u8]) -> Array[(String, String)] does Fail
   let keep = fn(part: Part, content: fn() -> Array[u8] does Fail[FormError]) {
     if part.file == None {
       let mut bytes: Array[u8] = []
-      let mut some = content()
+      let mut some = content()?
       while !some.is_empty() {
         bytes = bytes.concat(some)
-        some = content()
+        some = content()?
       }
       match String.from_bytes(bytes) {
         Some(text) => found = found.push((part.name, text))
@@ -320,7 +320,7 @@ pub fn texts(kind: String, body: Array[u8]) -> Array[(String, String)] does Fail
     }
   }
 
-  read(kind, limits, keep, next)
+  read(kind, limits, keep, next)?
   found
 }
 

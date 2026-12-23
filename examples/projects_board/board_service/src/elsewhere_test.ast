@@ -32,10 +32,10 @@ fn answer(request: Request) -> Response does OAuth, Store, Clock, Random {
   })
 
   let (answered, _): (Result[Response, String], Array[log.Entry]) = log.collected {
-    try {
-      with store.sessions
+    attempt {
+      with store.sessions?
       with session.stored(session.settings(plan().key), request)
-      http.answer(elsewhere.routes(Some(plan())).push(me), request)
+      http.answer(elsewhere.routes(Some(plan())).push(me), request)?
     }
   }
 

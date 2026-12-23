@@ -9,11 +9,11 @@ use crate::program;
 /// Packages start with a line such as `//! package: shop -> shop_api, money`, which names the
 /// package and its dependencies. A dependency for tests ends in ` (tests)`. The first one is the
 /// program. Files start with `//! file: `.
-fn compile(text: &str) -> Compilation {
+pub(super) fn compile(text: &str) -> Compilation {
     program::compile_packages(packages(text))
 }
 
-fn packages(text: &str) -> Vec<Package> {
+pub(super) fn packages(text: &str) -> Vec<Package> {
     let texts: Vec<_> = text.split("//! package: ").skip(1).collect();
     let name = |text: &str| {
         let line = text.lines().next().unwrap();
@@ -38,9 +38,10 @@ fn packages(text: &str) -> Vec<Package> {
             } else {
                 Origin::Source
             };
+            let path = format!("{module}.ast");
             Source {
-                path: format!("{name}/{module}.ast"),
-                module: module.to_owned(),
+                module: asterion_compile::module_of_path(&path),
+                path: format!("{name}/{path}"),
                 text: text.to_owned(),
                 origin,
             }
@@ -65,7 +66,7 @@ fn packages(text: &str) -> Vec<Package> {
     packages.collect()
 }
 
-fn problems(text: &str) -> Vec<String> {
+pub(super) fn problems(text: &str) -> Vec<String> {
     let compilation = compile(text);
     assert!(compilation.program.is_none());
     program::problems(&compilation)

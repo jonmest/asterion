@@ -1,12 +1,12 @@
 import std/number with ParseError
 
 test "whole numbers" {
-  assert((try i32.parse("12")) == Ok(12) && (try i32.parse("-12")) == Ok(-12))
-  assert((try i32.parse("007")) == Ok(7) && (try u8.parse("-0")) == Ok(0))
+  assert(i32.parse("12") == Ok(12) && i32.parse("-12") == Ok(-12))
+  assert(i32.parse("007") == Ok(7) && u8.parse("-0") == Ok(0))
 }
 
 fn is_number(text: String) -> Bool {
-  (try i64.parse(text)) != Err(NotANumber)
+  i64.parse(text) != Err(NotANumber)
 }
 
 test "everything else is not a number" {
@@ -17,21 +17,18 @@ test "everything else is not a number" {
 }
 
 test "the smallest and largest numbers" {
-  assert((try i8.parse("-128")) == Ok(-128) && (try i8.parse("128")) == Err(OutOfRange))
-  assert((try i16.parse("32767")) == Ok(32_767) && (try i16.parse("-32769")) == Err(OutOfRange))
-  assert((try i32.parse("2147483647")) == Ok(2_147_483_647))
-  assert((try i32.parse("2147483648")) == Err(OutOfRange))
-  assert((try i64.parse("-9223372036854775808")) == Ok(-9_223_372_036_854_775_808))
-  assert((try i64.parse("9223372036854775808")) == Err(OutOfRange))
-  assert((try u8.parse("255")) == Ok(255) && (try u8.parse("-1")) == Err(OutOfRange))
+  assert(i8.parse("-128") == Ok(-128) && i8.parse("128") == Err(OutOfRange))
+  assert(i16.parse("32767") == Ok(32_767) && i16.parse("-32769") == Err(OutOfRange))
+  assert(i32.parse("2147483647") == Ok(2_147_483_647))
+  assert(i32.parse("2147483648") == Err(OutOfRange))
+  assert(i64.parse("-9223372036854775808") == Ok(-9_223_372_036_854_775_808))
+  assert(i64.parse("9223372036854775808") == Err(OutOfRange))
+  assert(u8.parse("255") == Ok(255) && u8.parse("-1") == Err(OutOfRange))
 
-  assert(
-    (try u16.parse("65536")) == Err(OutOfRange)
-      && (try u32.parse("4294967295")) == Ok(4_294_967_295),
-  )
+  assert(u16.parse("65536") == Err(OutOfRange) && u32.parse("4294967295") == Ok(4_294_967_295))
 
-  assert((try u64.parse("18446744073709551615")) == Ok(18_446_744_073_709_551_615))
-  assert((try usize.parse("9007199254740992")) == Err(OutOfRange))
+  assert(u64.parse("18446744073709551615") == Ok(18_446_744_073_709_551_615))
+  assert(usize.parse("9007199254740992") == Err(OutOfRange))
 }
 
 test "the failure can be shown" {
@@ -40,15 +37,15 @@ test "the failure can be shown" {
 }
 
 test "floating-point numbers" {
-  assert((try f64.parse("12")) == Ok(12.0) && (try f64.parse("-1.5")) == Ok(-1.5))
-  assert((try f64.parse("2.5e-3")) == Ok(0.0025) && (try f64.parse("1E3")) == Ok(1000.0))
-  assert((try f64.parse("0.1")) == Ok(0.1) && (try f32.parse("0.5")) == Ok(0.5f32))
-  assert((try f64.parse("1e400")) == Err(OutOfRange) && (try f32.parse("1e40")) == Err(OutOfRange))
-  assert((try f64.parse("1e-400")) == Ok(0.0))
+  assert(f64.parse("12") == Ok(12.0) && f64.parse("-1.5") == Ok(-1.5))
+  assert(f64.parse("2.5e-3") == Ok(0.0025) && f64.parse("1E3") == Ok(1000.0))
+  assert(f64.parse("0.1") == Ok(0.1) && f32.parse("0.5") == Ok(0.5f32))
+  assert(f64.parse("1e400") == Err(OutOfRange) && f32.parse("1e40") == Err(OutOfRange))
+  assert(f64.parse("1e-400") == Ok(0.0))
 }
 
 fn is_float(text: String) -> Bool {
-  (try f64.parse(text)) != Err(NotANumber)
+  f64.parse(text) != Err(NotANumber)
 }
 
 test "what is not a floating-point number" {
@@ -58,13 +55,13 @@ test "what is not a floating-point number" {
 }
 
 test "f32 rounds decimal text directly" {
-  assert((try f32.parse("18014399583223809")) == Ok(18014400656965632.0f32))
-  assert((try f32.parse("18014399583223808")) == Ok(18014398509481984.0f32))
-  assert((try f32.parse("18014399583223807")) == Ok(18014398509481984.0f32))
-  assert((try f32.parse("-18014399583223809")) == Ok(-18014400656965632.0f32))
+  assert(f32.parse("18014399583223809") == Ok(18014400656965632.0f32))
+  assert(f32.parse("18014399583223808") == Ok(18014398509481984.0f32))
+  assert(f32.parse("18014399583223807") == Ok(18014398509481984.0f32))
+  assert(f32.parse("-18014399583223809") == Ok(-18014400656965632.0f32))
 }
 
 test "f32 rounds a fraction and an exponent directly" {
-  assert((try f32.parse("16777217.0000001")) == Ok(16777218.0f32))
-  assert((try f32.parse("1.8014399583223809e16")) == Ok(18014400656965632.0f32))
+  assert(f32.parse("16777217.0000001") == Ok(16777218.0f32))
+  assert(f32.parse("1.8014399583223809e16") == Ok(18014400656965632.0f32))
 }

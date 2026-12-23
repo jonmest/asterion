@@ -3594,6 +3594,52 @@ const $ = (() => {
       return false;
     }
   };
+  // The headers that go on to another origin, as in `redirects.rs` of the native target.
+  const forEverybody = new Set(
+    (
+      "accept accept-charset accept-encoding accept-language cache-control content-encoding " +
+      "content-language content-location content-type if-match if-modified-since if-none-match " +
+      "if-range if-unmodified-since range user-agent"
+    ).split(" "),
+  );
+  // Those that `fetch` leaves out there on its own.
+  const leftOut = new Set(["authorization", "cookie", "host", "proxy-authorization"]);
+  const isOwn = ([name]) => {
+    const lower = name.toLowerCase();
+    return !forEverybody.has(lower) && !leftOut.has(lower);
+  };
+  // `fetch` that follows an answer to another address. It gives headers such as `x-api-key` to every
+  // address, so with one of them each step is a request of its own.
+  const fetchOn = async (target, options) => {
+    if (options.redirect !== "follow" || !options.headers.some(isOwn)) {
+      return globalThis.fetch(target, options);
+    }
+    let url = new globalThis.URL(target);
+    let next = { ...options, redirect: "manual" };
+    for (let count = 0; count <= 20; count += 1) {
+      const response = await globalThis.fetch(url.href, next);
+      const place = response.headers.get("location");
+      if (![301, 302, 303, 307, 308].includes(response.status) || place === null) return response;
+      const to = new globalThis.URL(place, url);
+      if (to.protocol !== "http:" && to.protocol !== "https:") {
+        throw new TypeError("URL scheme must be a HTTP(S) scheme");
+      }
+      let { body, headers, method } = next;
+      const isRead = method === "GET" || method === "HEAD";
+      if (response.status === 303 ? !isRead : response.status < 303 && method === "POST") {
+        method = "GET";
+        body = undefined;
+        headers = headers.filter(([name]) => !/^content-/i.test(name));
+      }
+      if (to.origin !== url.origin) {
+        headers = headers.filter(([name]) => forEverybody.has(name.toLowerCase()));
+      }
+      await response.body?.cancel();
+      url = to;
+      next = { ...next, body, headers, method };
+    }
+    throw new TypeError("redirect count exceeded");
+  };
   // Sends a request with `fetch`.
   const openStream = waiting(function* (request) {
     const url = request.url;
@@ -3628,7 +3674,7 @@ const $ = (() => {
     }
     let response;
     try {
-      response = yield new PromiseWait(globalThis.fetch(target, options), () => controller.abort());
+      response = yield new PromiseWait(fetchOn(target, options), () => controller.abort());
     } catch (error) {
       return httpError(url, httpProblem(error));
     }

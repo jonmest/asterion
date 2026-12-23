@@ -4,7 +4,7 @@ trait Source {
   fn read(self) -> i32 does Ask
   fn next[A, E](self, error: A, code: fn(i32) -> i32 does E) -> i32 does Fail[A], E
   fn checked[A](self, error: A) -> i32 does Fail[A] {
-    self.next(error, fn(number) number + 1)
+    self.next(error, fn(number) number + 1)?
   }
 }
 
@@ -32,7 +32,7 @@ impl[T: Source] Source for Option[T] {
   }
   fn next[A, E](self, error: A, code: fn(i32) -> i32 does E) -> i32 does Fail[A], E {
     match self {
-      Some(source) => source.next(error, code)
+      Some(source) => source.next(error, code)?
       None => Fail.raise(error)
     }
   }
@@ -47,7 +47,7 @@ fn with_seven[S: Source](source: S) -> i32 {
 }
 
 fn next_or[S: Source](source: S, other: i32) -> i32 does Ask {
-  let result = try source.next(other, fn(number) number + Ask.ask())
+  let result = source.next(other, fn(number) number + Ask.ask())
   match result {
     Ok(number) => number
     Err(number) => number
@@ -55,7 +55,7 @@ fn next_or[S: Source](source: S, other: i32) -> i32 does Ask {
 }
 
 fn checked_or[S: Source, A](source: S, error: A, read: fn(A) -> i32) -> i32 {
-  match try source.checked(error) {
+  match source.checked(error) {
     Ok(number) => number
     Err(error) => read(error)
   }

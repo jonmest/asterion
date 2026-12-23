@@ -51,7 +51,7 @@ test "the results have the order of the items, and only so many run at once" {
 
 test "the first failure cancels the rest and goes on" {
   let (result, _, began) = watched {
-    try async.map(
+    async.map(
       [10, 20, 30, 40],
       fn(item) {
         let done = work(item)
@@ -78,7 +78,7 @@ test "the first result counts, and the others are cancelled" {
 
 test "a failure that comes first goes on" {
   let (result, _, _) = watched {
-    try async.first([
+    async.first([
       fn() work(20),
       fn() {
         let _ = work(10)

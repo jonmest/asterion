@@ -8,6 +8,7 @@ use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
+use crate::code::effects::missing::LOOK_AT_RESULT;
 use crate::code::effects::scopes::Performed;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::Comparison;
@@ -52,7 +53,7 @@ impl Checker<'_, '_> {
             (Some(error), _) => {
                 let error = self.writer().text(error);
                 let but = format!("this can fail with `{error}`");
-                (but, "catch the failure with `try`".to_owned())
+                (but, LOOK_AT_RESULT.to_owned())
             }
             (None, Ty::Param(_)) => (
                 format!("`{text}` can be any effect"),

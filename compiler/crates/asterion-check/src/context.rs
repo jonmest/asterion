@@ -122,6 +122,12 @@ impl<'program> Context<'program> {
         Some(item)
     }
 
+    /// `attempt`, which gives one `Result` for several calls (EFF-49).
+    #[must_use]
+    pub fn attempt(&self) -> Option<ItemId> {
+        self.prelude_function("attempt")
+    }
+
     /// A trait of the prelude.
     pub(crate) fn prelude_trait(&self, name: &str) -> Option<ItemId> {
         let Definition::Trait(item) = self.in_prelude(name)? else {
@@ -144,7 +150,8 @@ impl<'program> Context<'program> {
     }
 
     /// The effect of functions that can fail (EFF-17).
-    pub(crate) fn fail(&self) -> Option<ItemId> {
+    #[must_use]
+    pub fn fail(&self) -> Option<ItemId> {
         if let Definition::Effect(item) = self.in_prelude("Fail")? {
             return Some(item);
         }
@@ -198,7 +205,8 @@ impl<'program> Context<'program> {
     fn effect_item(&self, effect: &SystemEffect) -> Option<ItemId> {
         let program = self.program();
         let file = program.modules.find(effect.module)?;
-        let item = (program.trees)(file).named(program.symbols.intern(effect.name))?;
+        let given = program.given(file, program.symbols.intern(effect.name))?;
+        let item = given.item;
         matches!(item.kind, ItemKind::Effect(_)).then_some(item.id)
     }
 
@@ -207,7 +215,7 @@ impl<'program> Context<'program> {
         let Program {
             symbols, modules, ..
         } = self.program();
-        modules.find(ASYNC.module) == Some(item.file)
+        modules.find(ASYNC.module) == Some(modules.place_of(item))
             && (symbols.intern("spawn") == item.name || symbols.intern("start") == item.name)
     }
 
@@ -215,7 +223,8 @@ impl<'program> Context<'program> {
         let Program {
             symbols, modules, ..
         } = self.program();
-        modules.find(effect.module) == Some(item.file) && symbols.intern(effect.name) == item.name
+        modules.find(effect.module) == Some(modules.place_of(item))
+            && symbols.intern(effect.name) == item.name
     }
 
     /// Whether a type parameter stands only for effects that cannot fail (EFF-45).
@@ -243,7 +252,7 @@ impl<'program> Context<'program> {
         let program = self.program();
         let file = program.modules.find(module)?;
         let name = program.symbols.intern(name);
-        let found = (program.trees)(file).named(name)?;
+        let found = program.given(file, name)?.item;
         matches!(found.kind, ItemKind::Type(..)).then_some(found.id)
     }
 
@@ -273,7 +282,7 @@ impl<'program> Context<'program> {
         None
     }
 
-    /// The type of `try` (EFF-19).
+    /// The type of the call of a function that can fail (EFF-19).
     pub(crate) fn result(&self) -> Option<ItemId> {
         if let Definition::Type(item) = self.in_prelude("Result")? {
             return Some(item);

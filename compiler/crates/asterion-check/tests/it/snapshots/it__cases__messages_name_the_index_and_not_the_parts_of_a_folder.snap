@@ -1,0 +1,46 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/indexes.txt\"))"
+---
+//! file: std/shapes/shape
+pub(pkg) type Shape = { side: i32 }
+pub(pkg) opaque type Hidden = i32
+pub(pkg) fn square(side: i32) -> Shape { Shape { side } }
+/// also: triple
+pub(pkg) fn twice(shape: Shape) -> i32 { shape.side * 2 }
+pub(pkg) fn corner(shape: Shape) -> i32 { shape.side }
+pub(pkg) fn hide() -> Hidden { Hidden(1) }
+//! file: std/shapes/area
+import std/shapes/shape with Shape
+pub(pkg) trait Round { fn round(self) -> i32 }
+impl Round for Shape { fn round(self) -> i32 { self.side } }
+pub(pkg) effect Draw { fn line(length: i32) -> Unit }
+pub(pkg) fn area(shape: Shape) -> i32 { shape.side * shape.side }
+//! file: std/shapes
+pub import std/shapes/shape with Shape, Hidden, square, twice, hide
+pub import std/shapes/area with area, Round, Draw
+pub fn side(n: i32) -> i32 { n }
+//! file: main
+import std/shapes with square
+fn a() -> i32 { square(2).twise() }
+fn b() -> i32 { square(2).triple() }
+fn c() -> i32 { square(2).corner() }
+fn d() -> i32 { square(2).round() }
+fn e() -> i32 { shapes.Shape.side(1) }
+fn f() -> i32 { square(2) }
+fn g() -> Unit { shapes.Draw.line(1) }
+fn h() -> i32 { shapes.Hidden(1) }
+fn i() -> i32 { shapes.corner(square(1)) }
+fn j() -> i32 { shapes.Draw.area(square(1)) }
+type Shape = { corners: i32 }
+fn k() -> Shape { square(1) }
+=> main:2 error[EXP-39] `square(2).twise()`: there is no function `twise` for the type `Shape` (did you mean `twice`?)
+=> main:3 error[EXP-39] `square(2).triple()`: there is no function `triple` for the type `Shape` (`triple` is called `twice` here, as in `value.twice()`)
+=> main:4 error[EXP-39] `square(2).corner()`: there is no function `corner` for the type `Shape` (it has `area`, `square`, `twice`)
+=> main:6 error[EXP-40] `shapes.Shape.side`: there is no `Shape.side`: `side` in `std/shapes` neither takes nor gives `Shape` (write `shapes.side(...)`)
+=> main:7 error[TYP-15] `square(2)`: this should be `i32`, but is `Shape` [line 7: the type of the result]
+=> main:8 error[EFF-06] `shapes.Draw.line(1)`: `line` can use the effect `Draw`, but the type of `g` does not say so (write `does Draw` after the type of the result)
+=> main:9 error[MOD-14] `Hidden`: only the module that declares `Hidden` can create or open it
+=> main:10 error[MOD-24] `corner`: `shapes` does not declare `corner` (it has `area`, `hide`, `side`, `square`, `twice`)
+=> main:11 error[EXP-40] `shapes.Draw.area`: `Draw` has no operation `area`, and `area` in `std/shapes` does not use `Draw` (it uses no effect of this module: write `shapes.area(...)`) (the operation of `Draw` is `line`)
+=> main:13 error[TYP-15] `square(1)`: this should be `main.Shape`, but is `std/shapes.Shape` [line 13: the type of the result]

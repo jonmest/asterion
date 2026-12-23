@@ -46,7 +46,7 @@ fn g() -> i32 { handle work() { Store.load(_) => { let again = resume; 1 } } }
 fn h() -> i32 { handle Fail.raise("a") { Fail.raise(_) => resume(1) } }
 fn i() -> i32 { handle work() { Store.load(x) => match x { _ if resume(1) == 1 => 1, _ => 2 } } }
 fn j() -> i32 { handle work() { Store.load(_) => handle 1 { Fail.raise(_) => 1, return _ => resume(1) } } }
-fn k() -> i32 { handle work() { Store.load(_) => { let x: Result[i32, i32] = try { Fail.raise(1); resume(1) }; 2 } } }
+fn k() -> i32 { handle work() { Store.load(_) => { let x = handle { Fail.raise(1); resume(1) } { Fail.raise(_) => 3 }; 2 } } }
 => main:3 error[EFF-12] `"a"`: the answer of `load` should be `i32`, but is `String`
 => main:4 error[EFF-12] `resume`: `resume` needs 1 argument, the answer of the operation
 => main:5 error[EFF-14] `resume`: `resume` may have been called already, and can be called only once [line 5: the first call]
@@ -75,12 +75,12 @@ effect Many[E] { fn run(code: fn() -> Unit does E) -> Unit }
 effect Any { fn any[T]() -> T }
 effect Both = Log
 effect Db { fn query(text: String) -> i32 does Fail[String] }
-fn a() -> i32 does Db { Db.query("a") }
-fn b() -> i32 does Fail[String] { handle Db.query("a") { Db.query(_) => resume(1) } }
+fn a() -> i32 does Db { Db.query("a")? }
+fn b() -> i32 does Fail[String] { handle Db.query("a")? { Db.query(_) => resume(1) } }
 fn c() -> Unit does Both {}
 => main:1 error[EFF-44] `Log`: an operation can have only the effect `Fail` (what it needs to do its work belongs to its handler)
 => main:2 error[EFF-38] `E`: `E` stands for effects, but the parameters of an effect are types (only a type can have a parameter that stands for effects)
-=> main:6 error[EFF-06] `Db.query("a")`: `query` can fail with `String`, but the type of `a` does not say so (catch the failure with `try` before the call, or add `Fail[String]` to the effects of `a` to pass it on)
+=> main:6 error[EFF-06] `Db.query("a")`: `query` can fail with `String`, but the type of `a` does not say so (add `Fail[String]` to the effects of `a` to pass it on, or leave out `?`, and look at the `Result` of the call)
 => main:7 error[EFF-12] `1`: the answer of `query` should be `Result[i32, String]`, but is `i32`
 
 effect Two = Fail[i32], Fail[String]
@@ -121,9 +121,9 @@ fn on_purpose() -> Bool {
 => main:7 warning[EFF-13] `sell`: this clause does not call `resume`, so the code after `Store.sell(...)` never runs (write `resume(Ok(...))` to go on, or stop on purpose with a value other than `()`, such as `false`)
 
 effect Store { fn name() -> String; fn sell(id: i32) -> i32 does Fail[String]; fn has(id: i32) -> Bool }
-fn work() -> Unit does Store, Fail[String] { let _ = (Store.name(), Store.sell(1), Store.has(1)) }
+fn work() -> Unit does Store, Fail[String] { let _ = (Store.name(), Store.sell(1)?, Store.has(1)) }
 fn forgotten() -> Unit does Fail[String] {
-  handle work() { Store.name() => "Ada", Store.sell(id) => id, Store.has(_) => if true { true } else { resume(false) } }
+  handle work()? { Store.name() => "Ada", Store.sell(id) => id, Store.has(_) => if true { true } else { resume(false) } }
 }
 fn returned() -> i32 {
   handle { let _ = (Store.name(), Store.has(1)); 1 } {

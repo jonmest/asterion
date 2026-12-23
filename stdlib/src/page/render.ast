@@ -21,7 +21,7 @@ pub type Shown = { nodes: Array[Html[Event]], drawing: Drawing }
 /// Draws `current`, and gives the session after the draw.
 pub fn shown(app: Routes, current: Session) -> (Session, Shown) {
   let view = routes.view_of(app, current.address)
-  let mut drawing = Drawing { wanted: [], places: [], named: Map.new() }
+  let mut drawing = Drawing { wanted: [], places: [], named: Map.new(), keys: Map.new() }
   let nodes = tree.nodes {
     plain.design {
       drawing = session.drawn(current, routes.path_of(current.address), view)

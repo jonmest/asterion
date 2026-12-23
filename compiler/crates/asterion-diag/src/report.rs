@@ -61,8 +61,6 @@ pub enum Edit {
         /// The new text.
         text: String,
     },
-    /// Writes `try` before code that can fail, in parentheses if more follows it.
-    Try(Location),
     /// Writes something directly after code that is one value, such as `.display()`. The code gets
     /// parentheses if it needs them, as in `(a + b).display()`.
     Follow {
@@ -125,7 +123,6 @@ impl Edit {
             Self::Replace { location, .. }
             | Self::DropImported(location)
             | Self::Insert { location, .. }
-            | Self::Try(location)
             | Self::Follow { location, .. }
             | Self::Rename { location, .. }
             | Self::Effects {

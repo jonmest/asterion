@@ -1,6 +1,7 @@
 //! The lossless syntax tree (ARC-05).
 
 use crate::SyntaxKind;
+use crate::ast::{AstNode, Item};
 
 /// Connects `rowan`, which knows nothing about Asterion, with [`SyntaxKind`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -35,6 +36,20 @@ pub fn child_tokens(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + us
 pub fn descendant_tokens(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + use<> {
     node.descendants_with_tokens()
         .filter_map(SyntaxElement::into_token)
+}
+
+/// Whether the parser found where the code in `node` ends, and no declaration that goes elsewhere.
+/// Otherwise what the code means is only a guess, and the parser has said what is wrong (ARC-02).
+#[must_use]
+pub fn is_whole(node: &SyntaxNode) -> bool {
+    node.descendants().all(|node| {
+        let has = |kind| child_tokens(&node).any(|token| token.kind() == kind);
+        let is_open = has(SyntaxKind::LBrace) && !has(SyntaxKind::RBrace);
+        let is_declaration =
+            |child: SyntaxNode| child.kind() == SyntaxKind::Import || Item::cast(child).is_some();
+        let is_misplaced = node.kind() == SyntaxKind::Error && node.children().any(is_declaration);
+        !is_open && !is_misplaced
+    })
 }
 
 /// The doc comment directly before a declaration, a field, or a variant, which the parser puts into

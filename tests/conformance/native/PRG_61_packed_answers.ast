@@ -28,16 +28,16 @@ fn answers() -> Array[Route[HttpParts]] {
         200,
         headers,
         fn(out) for _ in 0..200 {
-          out.write_text("a line of text\n")
+          out.write_text("a line of text\n")?
         },
-      )
+      )?
     }),
   ]
 
   routes
   |> route.around_all(fn(request, next) {
     with around.packed(request)
-    next()
+    next()?
   })
 }
 
@@ -54,7 +54,7 @@ fn asked(
   for (name, value) in headers {
     request = request.with_header(name, value)
   }
-  (try http.answer(answers(), request)).unwrap_or(http.empty(500))
+  http.answer(answers(), request).unwrap_or(http.empty(500))
 }
 
 /// The form of the answer at `path` for this `accept-encoding`.
@@ -78,13 +78,13 @@ test "what comes out is what went in" {
   with http.without_server
   let br = ask("/text", [("accept-encoding", "br")])
   assert(br.body.len() < 200)
-  assert(compress.unpack(Brotli, br.body) == long().to_bytes())
+  assert(compress.unpack(Brotli, br.body)? == long().to_bytes())
   assert(br.header("etag") == Some("W/\"1\""))
   let gzip = ask("/parts", [("accept-encoding", "gzip")])
-  assert(compress.unpack(Gzip, gzip.body) == long().to_bytes())
+  assert(compress.unpack(Gzip, gzip.body)? == long().to_bytes())
   let zstd = ask("/json", [("accept-encoding", "zstd")])
   assert(zstd.header("content-encoding") == Some("zstd"))
-  assert(compress.unpack(Zstd, zstd.body).len() > long().byte_len())
+  assert(compress.unpack(Zstd, zstd.body)?.len() > long().byte_len())
 }
 
 test "some answers stay as they are" {

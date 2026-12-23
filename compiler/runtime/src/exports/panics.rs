@@ -2,17 +2,18 @@
 //! missing element.
 
 use asterion_abi::NumberType;
+use asterion_runtime_fibers::fibers::Caught;
 use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::objects;
 use asterion_runtime_panics::{caught, failure, trace};
 use asterion_runtime_values::text;
 
 pub(crate) extern "C" fn ast_panic(message: u64) -> u64 {
-    if caught::active() {
+    if caught::now() == Caught::Test {
         objects::retain(message);
         return message;
     }
-    failure::panic(&text::string(message))
+    failure::raise(&text::string(message))
 }
 
 pub(crate) extern "C" fn ast_failed_in_test(text: u64) -> u64 {

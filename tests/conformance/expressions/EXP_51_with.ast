@@ -148,8 +148,8 @@ fn parse(text: String) -> i32 does Fail[String] {
 }
 
 test "`?` and `Fail` leave the rest as they leave a closure" {
-  assert(try parse("1") == Ok(2))
-  assert(try parse("a") == Err("not a number"))
+  assert(parse("1") == Ok(2))
+  assert(parse("a") == Err("not a number"))
 }
 
 test "`with` works in branches, loops, and closures, and with a method" {

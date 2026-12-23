@@ -20,7 +20,7 @@ fn fail[Show_name](value: Show_name, number: i32) -> i32 does Fail[Show_name] {
 }
 
 test "a type parameter does not hide a function" {
-  assert(match try fail("a", 1) {
+  assert(match fail("a", 1) {
     Ok(_) => false
     Err(_) => true
   })

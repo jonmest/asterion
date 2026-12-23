@@ -20,14 +20,16 @@ The work is split into rounds so that an edit repeats as little as possible (PAT
    kinds without looking into bodies. Editing code inside a function leaves this unchanged.
 2. **Find names per module.** `modules/module_scope.rs` builds what each module declares and
    imports, adds the prelude, and reports missing, ambiguous, or unused imports. Related files
-   handle import cycles, visibility, package boundaries, layers, and spelling suggestions. `modules/elsewhere.rs` finds a name in the
+   handle visibility, package boundaries, layers, and spelling suggestions, and `modules/checks/` import cycles, unused imports, and indexes. `modules/passed_on.rs` follows `pub import`: `Program::given` is what a module has under a name, also if it only passes it on (MOD-33), and `Modules::place_of` the module that others import a declaration from (MOD-34). `modules/elsewhere.rs` finds a name in the
    modules that a file could import, for the message that shows the import to write (MOD-31).
 3. **Resolve declarations and bodies.** `signature.rs` resolves types, bounds, and effects in a
    declaration. `code/` resolves the body into arenas with `ExprId`, `PatternId`, and `LocalId`.
    Type-independent shorthand is written out here: pipelines become calls, grouping parentheses
    disappear, labeled arguments get their values, and patterns get a canonical tree.
 4. **Write derived declarations.** `derive/` creates the implementations and declarations that
-   `deriving` asks for, such as `Eq`, `Ord`, `Debug`, and remote effect support.
+   `deriving` asks for, such as `Eq`, `Ord`, `Debug`, and remote effect support. What it writes for
+   other programs uses the names for the outside, which `types/outside.rs` finds for each field and
+   variant (TYP-67).
 
 Resolved code contains IDs, not source positions. `SourceMap` records where each declaration and
 node came from, and only diagnostics need it (PAT-01). Whitespace and comments do not take node
@@ -37,7 +39,7 @@ numbers.
 
 | Path | What is in it |
 |---|---|
-| `src/modules/` | Imports, item trees, module scopes, packages, layers, cycles, suggestions, and the other names in comments (`other_names.rs`) |
+| `src/modules/` | Imports, item trees, module scopes, packages, layers, cycles, indexes, suggestions, and the other names in comments (`other_names.rs`) |
 | `src/signature.rs` | Declarations without their bodies |
 | `src/code/` | Bodies and patterns with every name bound |
 | `src/derive/` | Implementations and declarations written by the compiler |
@@ -58,6 +60,8 @@ numbers.
 
 ## Heads-up when changing it
 
+- **Look up names with `Program::given`, not in an `ItemTree`.** The tree has only what the file
+  declares. Paths in messages come from `Modules::path_to`, which names the index.
 - **Only resolve what names mean.** Type-dependent decisions, including choosing traits or
   effects, stay in `asterion-check`.
 - **Keep IDs stable and local.** `ItemId` should survive unrelated edits, and `NodeId` numbering

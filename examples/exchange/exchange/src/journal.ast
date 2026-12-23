@@ -52,14 +52,14 @@ pub fn memory[T, E](body: fn() -> T does (EngineJournal, E)) -> T does E {
 /// unreadable or corrupt file is an error, never silently replaced.
 pub fn load(folder: String) -> Result[Option[EngineFile], String] does Files {
   let path = "${folder}/engine.json"
-  match try Files.read_text(path) {
+  match Files.read_text(path) {
     Err(error) => match error.problem {
       FileProblem.NotFound => Ok(None)
       _ => Err("cannot read `${path}`: ${error.display()}")
     }
 
     Ok(text) => {
-      let decoded: Result[EngineFile, DecodeError] = try json.decode_text(text)
+      let decoded: Result[EngineFile, DecodeError] = json.decode_text(text)
       match decoded {
         Ok(file) => Ok(Some(file))
         Err(error) => Err("`${path}` is not an engine file: ${error.display()}")
@@ -76,9 +76,9 @@ pub fn file_journal[T, E](
 ) -> T does (Files, Console, E) {
   handle body() {
     EngineJournal.save(file) => {
-      let _ = try Files.create_folder(folder)
+      let _ = Files.create_folder(folder)
       let path = "${folder}/engine.json"
-      match try Files.save_text(path, json.encode_text(file)) {
+      match Files.save_text(path, json.encode_text(file)) {
         Ok(_) => ()
         Err(error) => Console.print_line("exchange: cannot save `${path}`: ${error.display()}")
       }
@@ -112,6 +112,6 @@ test "an engine file survives a round trip through JSON" {
   }
 
   let text = json.encode_text(file)
-  let again: Result[EngineFile, DecodeError] = try json.decode_text(text)
+  let again: Result[EngineFile, DecodeError] = json.decode_text(text)
   assert(again == Ok(file))
 }

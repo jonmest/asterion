@@ -109,7 +109,7 @@ pub fn forward(received: Received, topic: String) -> Message {
 
 /// Reads the value of a message from JSON. Fails with `Unreadable` if it is something else.
 pub fn decode[T: Decode](received: local Received) -> T does Fail[KafkaError] {
-  let read: Result[T, DecodeError] = try json_mod.decode_text(decode_text(received))
+  let read: Result[T, DecodeError] = json_mod.decode_text(decode_text(received)?)
   match read {
     Ok(value) => value
     Err(error) => Fail.raise(Unreadable { place: received.place, problem: "${error}" })
@@ -121,8 +121,7 @@ pub fn decode_text(received: local Received) -> String does Fail[KafkaError] {
   let place = received.place
   match received.value {
     None => Fail.raise(Unreadable { place, problem: "it has no value" })
-    Some(value) =>
-      String.from_bytes(value).or_fail(Unreadable { place, problem: "it is not UTF-8" })
+    Some(value) => String.from_bytes(value).ok_or(Unreadable { place, problem: "it is not UTF-8" })?
   }
 }
 
@@ -197,13 +196,13 @@ pub effect Messages {
 
 /// Sends a message and waits until every replica keeps it.
 pub fn send(message: Message) -> Place does Messages, Fail[KafkaError] {
-  Messages.send([message])[0]
+  Messages.send([message])?[0]
 }
 
 /// Sends messages in their order and waits until every replica keeps them. If it fails, some of
 /// them may be kept.
 pub fn send_all(messages: Array[Message]) -> Array[Place] does Messages, Fail[KafkaError] {
-  Messages.send(messages)
+  Messages.send(messages)?
 }
 
 /// Calls `each` with every message that the group gives this member, until it is cancelled or
@@ -214,20 +213,20 @@ pub fn consume[E](
   group: Group,
   each: kept fn(Received) -> Unit does (Async, E),
 ) -> Unit does Messages, Async, Fail[KafkaError], E {
-  let member = Messages.join(group)
+  let member = Messages.join(group)?
   defer Messages.leave(member)
 
   async.scope(fn(scope) {
     for _ in 0..group.at_once.max(1) {
       async.start(scope, fn() {
-        while let Some(received) = Messages.next(member) {
+        while let Some(received) = Messages.next(member)? {
           let place = received.place
           each(received)
           Messages.done(member, place)
         }
       })
     }
-  })
+  })?
 }
 
 /// How a program says who it is.
@@ -289,7 +288,7 @@ pub fn connect[T, E](
   servers: String,
   body: fn() -> T does (Messages, E),
 ) -> T does Kafka, Fail[KafkaError], E {
-  connect_with(options(servers), body)
+  connect_with(options(servers), body)?
 }
 
 /// `connect` with options.
@@ -297,12 +296,12 @@ pub fn connect_with[T, E](
   options: Options,
   body: fn() -> T does (Messages, E),
 ) -> T does Kafka, Fail[KafkaError], E {
-  let client = Kafka.open(options)
+  let client = Kafka.open(options)?
   defer Kafka.close(client)
   handle body() {
-    Messages.send(messages) => resume(try Kafka.send(client, messages))
-    Messages.join(group) => resume(try Kafka.join(client, group))
-    Messages.next(member) => resume(try Kafka.next(member))
+    Messages.send(messages) => resume(Kafka.send(client, messages))
+    Messages.join(group) => resume(Kafka.join(client, group))
+    Messages.next(member) => resume(Kafka.next(member))
     Messages.done(member, place) => resume(Kafka.done(member, place))
     Messages.leave(member) => resume(Kafka.leave(member))
   }

@@ -34,7 +34,7 @@ fn named[T, E](body: fn() -> T does (Visits, E)) -> T does Caller, E {
 // [PRG-22]
 test "the code of a service reads a cookie of its caller" {
   let answered = Visits.receive(with_cookies("session=ada"), named).expect("an answer")
-  assert((try answered.text()).ok().expect("a text").contains("\"ada\""))
+  assert(answered.text().ok().expect("a text").contains("\"ada\""))
   let other = Visits.receive(with_cookies("theme=dark"), named).expect("an answer")
-  assert((try other.text()).ok().expect("a text").contains("null"))
+  assert(other.text().ok().expect("a text").contains("null"))
 }

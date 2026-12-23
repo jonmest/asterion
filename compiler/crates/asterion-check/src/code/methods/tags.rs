@@ -119,8 +119,8 @@ impl Checker<'_, '_> {
     }
 
     fn is_library_function(&self, item: ItemId, module: &str, name: &str) -> bool {
-        self.context.program().modules.find(module) == Some(item.file)
-            && self.context.text(item.name) == name
+        let modules = self.context.program().modules;
+        modules.find(module) == Some(modules.place_of(item)) && self.context.text(item.name) == name
     }
 
     /// The text of a tag without values.

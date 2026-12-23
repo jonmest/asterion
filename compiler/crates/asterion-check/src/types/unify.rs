@@ -120,6 +120,17 @@ impl Unifier {
         self.types.add(Ty::Variable(id))
     }
 
+    /// Says that a type is `Never` if nothing else decides it, because code that never ends stands
+    /// where it is needed. Another branch can still decide it.
+    pub(crate) fn never_by_default(&mut self, ty: TyId) {
+        let ty = self.resolve(ty);
+        if let Ty::Variable(variable) = self.types.get(ty)
+            && self.variables[*variable].kind == VariableKind::Any
+        {
+            self.variables[*variable].origin = Origin::Hole;
+        }
+    }
+
     /// How many variables there are.
     pub(crate) fn variable_count(&self) -> usize {
         self.variables.len()

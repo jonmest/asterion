@@ -13,7 +13,8 @@ use hyper::{Response, StatusCode};
 use tokio::sync::oneshot;
 
 use super::arrived::Peer;
-use super::gone::Gone;
+use super::ending::finishing;
+use super::ending::gone::Gone;
 use crate::io::upgraded;
 use crate::outgoing::Outgoing;
 use crate::problems::HttpProblem;
@@ -55,7 +56,7 @@ impl Waiting {
 }
 
 /// The status that says that the connection goes on in another protocol.
-const GOES_ON: u64 = 101;
+pub(crate) const GOES_ON: u64 = 101;
 
 /// How many parts the table of waiting requests has, each with a lock of its own, so that the
 /// threads that answer requests at once seldom wait for each other.
@@ -86,6 +87,11 @@ pub(crate) fn watch_of(number: u64) -> Option<Arc<Gone>> {
         .map(|waiting| Arc::clone(&waiting.gone))
 }
 
+/// Whether the request `number` still waits for its answer.
+pub(crate) fn is_waiting(number: u64) -> bool {
+    part(number).contains_key(&number)
+}
+
 /// Cuts off the client of the request `number` if it waits: hyper closes the connection, and an
 /// answer that still comes goes nowhere.
 pub(crate) fn cut_off(number: u64) {
@@ -101,14 +107,13 @@ pub(crate) fn forget(number: u64) {
     drop(forgotten);
 }
 
-/// Takes the request of an `Asked` out of those that wait. Panics for one that was answered.
-fn take(asked: u64) -> Waiting {
+/// The message of the panic for a second answer to a request.
+const ANSWERED: &str = "the request was already answered";
+
+/// Takes the request of an `Asked` out of those that wait, if it was not answered.
+fn take(asked: u64) -> Option<Waiting> {
     let number = objects::field(asked, 0);
-    let taken = part(number).remove(&number);
-    match taken {
-        Some(waiting) => waiting,
-        None => failure::panic("the request was already answered"),
-    }
+    part(number).remove(&number)
 }
 
 /// A response of hyper, if its status and headers can be sent.
@@ -135,6 +140,13 @@ fn whole_response(response: u64) -> Option<Response<Outgoing>> {
     Some(made)
 }
 
+/// The same for the request of an `Asked`, which goes on to wait for an answer.
+fn unsent(asked: u64, waiting: Waiting) -> Pair {
+    let from = Arc::clone(&waiting.peer.from);
+    waits(objects::field(asked, 0), waiting);
+    unsendable(&from)
+}
+
 /// The failure of an answer whose status or headers cannot be sent.
 fn unsendable(from: &str) -> Pair {
     let problem = HttpProblem::NoAnswer("the answer could not be sent".to_owned());
@@ -145,12 +157,14 @@ fn unsendable(from: &str) -> Pair {
 }
 
 /// `HttpServer.answer(asked, response)`. A client that went away gets nothing, and that is no
-/// failure.
+/// failure. After an answer that cannot be sent, the request still waits for one that can.
 #[must_use]
 pub fn answer(asked: u64, response: u64) -> Pair {
-    let waiting = take(asked);
+    let Some(waiting) = take(asked) else {
+        return failure::raised(ANSWERED);
+    };
     let Some(made) = whole_response(response) else {
-        return unsendable(&waiting.peer.from);
+        return unsent(asked, waiting);
     };
     waiting.send(made);
     Pair {
@@ -164,19 +178,25 @@ pub fn answer(asked: u64, response: u64) -> Pair {
 /// the connection itself.
 #[must_use]
 pub fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
-    let mut waiting = take(asked);
+    let Some(mut waiting) = take(asked) else {
+        return failure::raised(ANSWERED);
+    };
     if status == GOES_ON {
         let number = objects::field(asked, 0);
+        finishing::begins(number, &waiting.gone);
         return match waiting.upgrade.take() {
             Some(upgrade) => go_on(number, waiting, upgrade, headers),
             None => unsendable(&waiting.peer.from),
         };
     }
     let headers = shapes::header_list(headers);
+    if finishing::is_endless(status, &headers) {
+        finishing::begins(objects::field(asked, 0), &waiting.gone);
+    }
     let (body, writer) = writers::for_server(&waiting.peer.from, Arc::clone(&waiting.gone));
     let Some(made) = response(status, &headers, body) else {
         writers::forget(writer);
-        return unsendable(&waiting.peer.from);
+        return unsent(asked, waiting);
     };
     waiting.send(made);
     Pair {

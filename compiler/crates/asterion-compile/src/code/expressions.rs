@@ -14,7 +14,10 @@ const NO_CURRENT: &str = "the value of a place was not read before its assignmen
 
 impl Lowering<'_, '_> {
     pub(crate) fn expr(&mut self, id: ExprId) -> Result<asterion_core::ExprId, ErrorReported> {
-        let expr = self.content(id)?;
+        let expr = match self.code.checked.caught.get(&id).copied() {
+            Some(failure) if !self.is_operation(id) => self.kept(id, failure)?,
+            Some(_) | None => self.content(id)?,
+        };
         let value = self.expressions.alloc(expr);
         self.place(id, value);
         let value = match self.code.checked.widened.get(&id).copied() {
@@ -37,7 +40,7 @@ impl Lowering<'_, '_> {
         }
     }
 
-    fn content(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
+    pub(crate) fn content(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
         let node = self.node(id);
         let content = &self.code.body.expressions[id].content;
         if let Some(content) = self.packed.get(&id) {
@@ -128,9 +131,6 @@ impl Lowering<'_, '_> {
         } = content
         {
             return self.handle(id, *value, clauses, *on_return);
-        }
-        if let asterion_resolve::Expr::Try(value) = content {
-            return self.try_(id, *value);
         }
         if let asterion_resolve::Expr::Question(value) = content {
             return self.question(id, *value);

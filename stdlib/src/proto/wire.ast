@@ -38,7 +38,7 @@ pub fn deepest() -> u32 { 100 }
 pub fn most_fields() -> usize { 1000000 }
 
 /// Fails because bytes are not a message.
-pub fn broken[T](problem: String) -> T does Fail[ProtoError] {
+pub fn broken(problem: String) -> Never does Fail[ProtoError] {
   Fail.raise(ProtoError { place: "", problem })
 }
 
@@ -169,7 +169,7 @@ fn fixed(bytes: local Array[u8], from: usize, count: usize) -> u64 does Fail[Pro
 
 /// The fields in the bytes of a message.
 pub fn split(bytes: local Array[u8]) -> Array[Field] does Fail[ProtoError] {
-  let (fields, _) = fields_from(bytes, 0, 0, 0)
+  let (fields, _) = fields_from(bytes, 0, 0, 0)?
   fields
 }
 
@@ -185,7 +185,7 @@ fn fields_from(
   let mut at = from
 
   while at < bytes.len() {
-    let (start, after) = varint(bytes, at)
+    let (start, after) = varint(bytes, at)?
     at = after
 
     let number = (start / 8).try_to_u32().unwrap_or(0)
@@ -199,28 +199,28 @@ fn fields_from(
 
     let value = match start % 8 {
       0 => {
-        let (value, after) = varint(bytes, at)
+        let (value, after) = varint(bytes, at)?
         at = after
         Varint(value)
       }
 
       1 => {
         at += 8
-        Fixed64(fixed(bytes, at - 8, 8))
+        Fixed64(fixed(bytes, at - 8, 8)?)
       }
 
       2 => {
-        let (length, after) = varint(bytes, at)
+        let (length, after) = varint(bytes, at)?
         let end = length.try_to_usize().filter(fn(length) length <= bytes.len() - after)
-        let end = after
-          + end.or_fail(ProtoError { place: "", problem: "they end in the middle of a field" })
+        let end =
+          after + end.ok_or(ProtoError { place: "", problem: "they end in the middle of a field" })?
         at = end
         Bytes(bytes.slice(after, end))
       }
 
       3 => {
         if depth == deepest() { too_deep() }
-        let (inside, after) = fields_from(bytes, at, number, depth + 1)
+        let (inside, after) = fields_from(bytes, at, number, depth + 1)?
         at = after
         Group(inside)
       }
@@ -229,7 +229,7 @@ fn fields_from(
 
       5 => {
         at += 4
-        Fixed32(fixed(bytes, at - 4, 4).try_to_u32().unwrap_or(0))
+        Fixed32(fixed(bytes, at - 4, 4)?.try_to_u32().unwrap_or(0))
       }
 
       code => broken("the field ${number} has the unknown form ${code}")
@@ -243,7 +243,7 @@ fn fields_from(
 }
 
 /// Fails because messages are too deep inside of each other.
-pub fn too_deep[T]() -> T does Fail[ProtoError] {
+pub fn too_deep() -> Never does Fail[ProtoError] {
   broken("it has messages inside of each other more than ${deepest()} deep")
 }
 
@@ -255,17 +255,17 @@ pub fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoE
   while at < bytes.len() {
     match code {
       1 => {
-        values = values.push(Fixed64(fixed(bytes, at, 8)))
+        values = values.push(Fixed64(fixed(bytes, at, 8)?))
         at += 8
       }
 
       5 => {
-        values = values.push(Fixed32(fixed(bytes, at, 4).try_to_u32().unwrap_or(0)))
+        values = values.push(Fixed32(fixed(bytes, at, 4)?.try_to_u32().unwrap_or(0)))
         at += 4
       }
 
       _ => {
-        let (value, after) = varint(bytes, at)
+        let (value, after) = varint(bytes, at)?
         values = values.push(Varint(value))
         at = after
       }

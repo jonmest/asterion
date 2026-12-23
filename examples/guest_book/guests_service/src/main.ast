@@ -13,7 +13,7 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   handle body() {
     Guests.all() => resume(names)
     Guests.sign(text) => {
-      let checked = try guests_api.checked(text)
+      let checked = guests_api.checked(text)
       if let Ok(name) = checked { names = names.push(name) }
       resume(checked.map(fn(_) ()))
     }
@@ -21,18 +21,18 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
 }
 
 fn main() {
-  let folder = Env.var("GUESTS_FILES")
+  let folder = Env.var("GUESTS_FILES")?
   with in_memory
-  http.serve(Env.var("GUESTS_ADDRESS"), [
+  http.serve(Env.var("GUESTS_ADDRESS")?, [
     remote.route(guests_api.api(), Guests.serve),
     route.files("/", folder),
-  ])
+  ])?
 }
 
 test "a name that was signed is in the book" {
   let names = in_memory {
-    let _ = try Guests.sign(" Ada ")
-    let _ = try Guests.sign("")
+    let _ = Guests.sign(" Ada ")
+    let _ = Guests.sign("")
     Guests.all()
   }
   assert(names == ["Ada"])

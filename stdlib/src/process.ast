@@ -204,7 +204,7 @@ pub fn command(program: String, arguments: Array[String]) -> Command {
 
 /// Runs a program. Fails with `Failed` unless its exit code is 0.
 pub fn succeed(command: Command) -> Finished does Processes, Fail[ProcessError] {
-  let finished = Processes.run(command)
+  let finished = Processes.run(command)?
   if finished.exit != Code(0) {
     let errors = String.from_bytes(finished.errors).unwrap_or("")
     let problem = Failed { exit: finished.exit, errors }
@@ -215,9 +215,9 @@ pub fn succeed(command: Command) -> Finished does Processes, Fail[ProcessError] 
 
 /// Runs a program as `succeed` does, and gives its output as text.
 pub fn output(command: Command) -> String does Processes, Fail[ProcessError] {
-  let finished = succeed(command)
+  let finished = succeed(command)?
   let error = ProcessError { program: command.program, problem: NotText }
-  String.from_bytes(finished.output).or_fail(error)
+  String.from_bytes(finished.output).ok_or(error)?
 }
 
 /// Starts a program, runs `body` with it, and stops it however `body` ends. The process cannot be
@@ -226,7 +226,7 @@ pub fn started[T, E](
   command: Command,
   body: fn(local Process) -> T does (Processes, E),
 ) -> T does Processes, Fail[ProcessError], E {
-  let process = Processes.start(command)
+  let process = Processes.start(command)?
   defer Processes.stop(process)
   body(process)
 }
@@ -236,7 +236,7 @@ pub fn write_text(
   process: local Process,
   text: local String,
 ) -> Unit does Processes, Fail[ProcessError] {
-  Processes.write(process, text.to_bytes())
+  Processes.write(process, text.to_bytes())?
 }
 
 /// A program that ended with the exit code 0 and wrote this text, as an answer for `answered`.

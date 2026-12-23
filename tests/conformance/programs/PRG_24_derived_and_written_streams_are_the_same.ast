@@ -31,8 +31,8 @@ fn written_through[T, E](
   body: fn() -> T does (Notes, E),
 ) -> T does Fail[CallProblem], E {
   handle body() {
-    Notes.add(title) => resume(remote.value(send(WrittenCall.Add { title })))
-    Notes.changes(query) => resume(remote.values(send(WrittenCall.Changes { query })))
+    Notes.add(title) => resume(remote.value(send(WrittenCall.Add { title })?)?)
+    Notes.changes(query) => resume(remote.values(send(WrittenCall.Changes { query })?)?)
   }
 }
 
@@ -61,7 +61,7 @@ fn work() -> Array[Option[String]] does Notes, Http, Async, Fail[CallProblem] {
   let changes = Notes.changes("t")
   Notes.add("tea")
   Notes.add("toast")
-  [changes.next(), changes.next()]
+  [changes.next()?, changes.next()?]
 }
 
 test "the derived and the written code make the same request" {
@@ -77,11 +77,11 @@ test "through both, the caller reads the same values over HTTP" {
         let titles: Channel[String] = s.channel(4)
         if derived {
           remote.api_service(api(), fn(call) serving(titles) { Notes.serve(call) }) {
-            try Notes.through(fn(call) remote.send(api(), "", call), work)
+            Notes.through(fn(call) remote.send(api(), "", call)?, work)
           }
         } else {
           remote.api_service(api(), fn(call) serving(titles) { written_serve(call) }) {
-            try written_through(fn(call) remote.send(api(), "", call), work)
+            written_through(fn(call) remote.send(api(), "", call)?, work)
           }
         }
       })

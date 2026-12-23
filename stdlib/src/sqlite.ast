@@ -88,7 +88,7 @@ pub fn connect[T, E](
   path: String,
   body: fn() -> T does (Database, E),
 ) -> T does Sqlite, Fail[DatabaseError], E {
-  connect_with(options(path), body)
+  connect_with(options(path), body)?
 }
 
 /// `connect` with options.
@@ -96,12 +96,12 @@ pub fn connect_with[T, E](
   options: Options,
   body: fn() -> T does (Database, E),
 ) -> T does Sqlite, Fail[DatabaseError], E {
-  let pool = Sqlite.open(options)
+  let pool = Sqlite.open(options)?
   defer Sqlite.close(pool)
   handle body() {
-    Database.run(within, query) => resume(try Sqlite.run(pool, within, query))
-    Database.begin(within, isolation) => resume(try Sqlite.begin(pool, within, isolation))
-    Database.commit(transaction) => resume(try Sqlite.commit(transaction))
+    Database.run(within, query) => resume(Sqlite.run(pool, within, query))
+    Database.begin(within, isolation) => resume(Sqlite.begin(pool, within, isolation))
+    Database.commit(transaction) => resume(Sqlite.commit(transaction))
     Database.finish(transaction) => resume(Sqlite.finish(transaction))
   }
 }

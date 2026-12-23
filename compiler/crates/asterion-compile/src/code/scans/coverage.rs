@@ -80,7 +80,6 @@ fn directly_in(expression: &Expr) -> Vec<ExprId> {
         | Expr::Call { .. }
         | Expr::MethodCall { .. }
         | Expr::Index { .. }
-        | Expr::Try(_)
         | Expr::Question(_)
         | Expr::Assign { .. } => Vec::new(),
     }

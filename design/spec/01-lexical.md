@@ -7,7 +7,7 @@
 
 ## 2. Comments
 - **[LEX-04]** Line comments start with `//` and extend to the next line feed or EOF.
-- **[LEX-05]** Doc comments start with `///`, contain Markdown, and attach to the immediately following declaration, field, variant, or operation. A doc comment at the top of a file, followed by a blank line, documents the module. Anywhere else, a doc comment is a compile-time error.
+- **[LEX-05]** Doc comments start with `///`, contain Markdown, and attach to the immediately following declaration, field, variant, or operation, or to an import that passes on names, for which it is the heading of a group in the documentation (`[CMD-06]`). A doc comment at the top of a file, followed by a blank line, documents the module. Anywhere else, a doc comment is a compile-time error.
 - **[LEX-06]** Block comments are delimited by `/*` and `*/` and SHALL support arbitrary nesting. A line break inside one counts as a line break.
 
 ## 3. Identifiers & Naming Conventions
@@ -19,11 +19,11 @@
 ## 4. Keywords
 - **[LEX-11]** **Reserved words** SHALL NOT be used as names. They are the words that can stand where a name can, so that code with such a name would have two readings:
   - `let`, `defer`, and `with` begin a statement, and `mut` stands before a name.
-  - `fn`, `if`, `match`, `for`, `while`, `try`, `return`, `break`, and `continue` begin an expression.
+  - `fn`, `if`, `match`, `for`, `while`, `return`, `break`, and `continue` begin an expression.
   - `else`, `does`, and `deriving` go on with the code before them, also at the start of a line (`[GRM-01]`), and `in` ends a pattern.
   - `true`, `false`, `self`, and `Self` are values and a type.
 
-  Using one as a name SHALL be reported at the word, saying that it is a word of the language, and suggesting another name. All other words with a meaning, such as `type` and `handle`, have it only at certain places and MAY be names (`[GRM-06]`).
+  Using one as a name SHALL be reported at the word, saying that it is a word of the language, and suggesting another name. All other words with a meaning, such as `type` and `handle`, have it only at certain places and MAY be names (`[GRM-06]`). `try` is no word of the language. Where it stands before an expression, as in languages that have it, the message says what to write instead (`[EFF-19]`).
 
 ## 5. Literals
 - **[LEX-12]** Integer literals support decimal (`42`), hexadecimal (`0x2A`), octal (`0o52`), and binary (`0b101010`) forms, with optional `_` visual separators (`1_000_000`).

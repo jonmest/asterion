@@ -1,0 +1,16 @@
+# What the library refuses on purpose. A `*` stands for any text.
+web " \t\n\f\r ab\t\n\f\r cd\t\n\f\r " -- a space or a line end: RFC 4648 says to refuse what is not in the alphabet
+web " abcd" -- a space or a line end: RFC 4648 says to refuse what is not in the alphabet
+web "A/" -- bits that are left at the end are not zero, so one array would have several texts
+web "AA/" -- bits that are left at the end are not zero, so one array would have several texts
+web "YR" -- bits that are left at the end are not zero, so one array would have several texts
+web "ab cd" -- a space or a line end: RFC 4648 says to refuse what is not in the alphabet
+web "ab" -- bits that are left at the end are not zero, so one array would have several texts
+web "ab==" -- bits that are left at the end are not zero, so one array would have several texts
+web "ab\fcd" -- a space or a line end: RFC 4648 says to refuse what is not in the alphabet
+web "ab\ncd" -- a space or a line end: RFC 4648 says to refuse what is not in the alphabet
+web "ab\rcd" -- a space or a line end: RFC 4648 says to refuse what is not in the alphabet
+web "ab\t\n\f\r =\t\n\f\r =\t\n\f\r " -- a space or a line end: RFC 4648 says to refuse what is not in the alphabet
+web "ab\t\n\f\r cd" -- a space or a line end: RFC 4648 says to refuse what is not in the alphabet
+web "ab\tcd" -- a space or a line end: RFC 4648 says to refuse what is not in the alphabet
+web "abcd " -- a space or a line end: RFC 4648 says to refuse what is not in the alphabet

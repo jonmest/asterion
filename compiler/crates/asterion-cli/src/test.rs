@@ -1,10 +1,11 @@
 //! `asterion test`: which tests it runs, and running them for the browser.
 
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use asterion_compile::{PackageTarget, Program};
+use asterion_core::Test;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build::foreign::{self, Wanted};
@@ -19,6 +20,8 @@ use crate::tools::watch;
 pub(crate) struct Chosen<'arguments> {
     /// The text that the module and the name of a test have to contain (MOD-22).
     only: Option<&'arguments str>,
+    /// The file whose tests run, if it is only one of its package (PKG-32).
+    file: Option<&'arguments OneFile>,
     /// The seed of the inputs that tests make up, if it is not the usual one (MOD-25).
     seed: Option<u64>,
     /// Whether to show which lines the tests reach (CMD-03).
@@ -28,11 +31,24 @@ pub(crate) struct Chosen<'arguments> {
     pub(crate) replace: Replace,
 }
 
+/// A file of a package whose tests are asked for.
+#[derive(PartialEq, Eq)]
+pub(crate) struct OneFile {
+    pub(crate) path: PathBuf,
+    /// The path of its module.
+    pub(crate) module: String,
+}
+
 impl<'arguments> Chosen<'arguments> {
-    pub(crate) fn new(arguments: &'arguments ArgMatches, replace: Replace) -> Self {
+    pub(crate) fn new(
+        arguments: &'arguments ArgMatches,
+        file: Option<&'arguments OneFile>,
+        replace: Replace,
+    ) -> Self {
         let has_coverage = arguments.get_flag("coverage");
         Self {
             only: arguments.get_one::<String>("only").map(String::as_str),
+            file,
             seed: arguments.get_one::<u64>("seed").copied(),
             time_limit: arguments.get_one::<u64>("time-limit").copied(),
             has_coverage,
@@ -53,6 +69,7 @@ impl<'arguments> Chosen<'arguments> {
     pub(crate) fn all(replace: Replace) -> Self {
         Self {
             only: None,
+            file: None,
             seed: None,
             has_coverage: false,
             time_limit: None,
@@ -78,8 +95,34 @@ impl<'arguments> Chosen<'arguments> {
         colors.into_iter().chain(seed).chain(time_limit).collect()
     }
 
-    /// The program with only the chosen tests and what they need. Says so if there is none, as a
-    /// mistyped text would otherwise look like tests that pass. `also` stands for what the tests
+    /// Whether the program has a test that was asked for. If only some are asked for and there is
+    /// none, the command fails, as a mistyped text would otherwise look like tests that pass.
+    pub(crate) fn has_any(self, program: &Program) -> bool {
+        let is_for_all = self.only.is_none() && self.file.is_none();
+        is_for_all || program.tests.iter().any(|test| self.is_asked_for(test))
+    }
+
+    fn is_asked_for(self, test: &Test) -> bool {
+        let is_in_file = self.file.is_none_or(|file| file.module == test.module);
+        let name = format!("{}: {}", test.module, test.name);
+        is_in_file && self.only.is_none_or(|only| name.contains(only))
+    }
+
+    /// Says that no test is one that was asked for.
+    pub(crate) fn say_none(self, err: &mut impl Write) -> io::Result<()> {
+        let of_file = self.file.map(|file| format!(" of {}", file.path.display()));
+        let of_file = of_file.unwrap_or_default();
+        match (self.only, self.file) {
+            (None, Some(file)) => writeln!(err, "there are no tests in {}", file.path.display()),
+            (only, _) => writeln!(
+                err,
+                "no test{of_file} has `{}` in its module and name",
+                only.unwrap_or_default()
+            ),
+        }
+    }
+
+    /// The program with only the chosen tests and what they need. `also` stands for what the tests
     /// use besides the code.
     pub(crate) fn tests_of(
         self,
@@ -87,14 +130,7 @@ impl<'arguments> Chosen<'arguments> {
         also: u64,
         err: &mut impl Write,
     ) -> io::Result<Program> {
-        if let Some(only) = self.only {
-            program
-                .tests
-                .retain(|test| format!("{}: {}", test.module, test.name).contains(only));
-            if program.tests.is_empty() {
-                writeln!(err, "no test has `{only}` in its module and name")?;
-            }
-        }
+        program.tests.retain(|test| self.is_asked_for(test));
         let mut program = program.for_tests();
         // What the tests reach is what all of them reach together.
         if !self.has_coverage {
@@ -141,13 +177,14 @@ pub(crate) fn with_arguments(command: Command) -> Command {
     )
 }
 
-/// Runs the chosen tests of the program at `path`. They print their results themselves.
+/// Runs the chosen tests of the program at `path`. They print their results themselves. `None` if no
+/// test is one that was asked for.
 pub(crate) fn run(
     path: &Path,
     library: &Session,
     chosen: Chosen<'_>,
     err: &mut impl Write,
-) -> io::Result<ExitCode> {
+) -> io::Result<Option<ExitCode>> {
     if chosen.has_coverage {
         writeln!(err, "there is no coverage of tests that run as JavaScript")?;
     }
@@ -163,8 +200,11 @@ pub(crate) fn run(
     let Some((Some(program), places)) =
         compiled.map(|compiled| (compiled.compilation.program, compiled.places))
     else {
-        return Ok(ExitCode::FAILURE);
+        return Ok(Some(ExitCode::FAILURE));
     };
+    if !chosen.has_any(&program) {
+        return Ok(None);
+    }
     let also = if watch::is_watching() {
         foreign::hash(&places)
     } else {
@@ -172,7 +212,7 @@ pub(crate) fn run(
     };
     let program = chosen.tests_of(program, also, err)?;
     if is_done(&program) {
-        return Ok(ExitCode::SUCCESS);
+        return Ok(Some(ExitCode::SUCCESS));
     }
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,
@@ -180,8 +220,8 @@ pub(crate) fn run(
         package: function.package,
     });
     if !foreign::has_foreign_files(functions, &places, err)? {
-        return Ok(ExitCode::FAILURE);
+        return Ok(Some(ExitCode::FAILURE));
     }
     let code = asterion_js::tests(&program, &foreign::addresses(&places)?);
-    run::run_with_node(&code, &[], &chosen.variables(), chosen.replace, err)
+    run::run_with_node(&code, &[], &chosen.variables(), chosen.replace, err).map(Some)
 }

@@ -72,6 +72,25 @@ pub fn from_bytes(bytes: local Array[u8]) -> Option[String] {
   text_from_bytes(bytes)
 }
 
+/// The text of a part of a longer row of bytes, and the bytes at its end that only begin a character.
+/// They go before the next part. `None` if the part is not UTF-8.
+/// also: from_utf8_lossy, decode
+pub fn from_part(bytes: local Array[u8]) -> Option[(String, Array[u8])] {
+  if let Some(text) = from_bytes(bytes) { return Some((text, [])) }
+
+  for count in 1..=bytes.len().min(3) {
+    let end = bytes.len() - count
+    // The byte before the ones that follow says how long its character is.
+    let byte = bytes[end]
+    let length: usize = if byte >= 240 { 4 } else if byte >= 224 { 3 } else { 2 }
+    if byte >= 194 && byte <= 244 && length > count {
+      return from_bytes(bytes.slice(0, end)).map(fn(text) (text, bytes.slice(end, bytes.len())))
+    }
+  }
+
+  None
+}
+
 /// Whether the text has no characters.
 pub fn is_empty(text: local String) -> Bool { text.byte_len() == 0 }
 

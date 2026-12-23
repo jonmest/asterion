@@ -16,7 +16,7 @@ test "a handler around the block" {
 // panics: a handler stopped the code of a `defer`
 // |   expressions/EXP_36_deferred_code_that_stops.ast:20 in test "a handler further out"
 test "a handler further out" {
-  let _: Result[i32, Bool] = try {
+  let _: Result[i32, Bool] = attempt {
     handle work() {
       Log.write(_) => {
         Fail.raise(true)

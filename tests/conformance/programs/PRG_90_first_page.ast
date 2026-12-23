@@ -36,7 +36,7 @@ fn app() -> Routes {
 /// A service that counts up to `last` and then says `stop`, and refuses every other request.
 fn counting(last: i32) -> fn(Request) -> Option[Response] {
   fn(request) {
-    let n = http.query(request, "n").and_then(fn(text) (try i32.parse(text)).ok())
+    let n = http.query(request, "n").and_then(fn(text) i32.parse(text).ok())
     n.map(fn(n) http.response(200, if n > last { "stop" } else { "<${n}>" }))
   }
 }

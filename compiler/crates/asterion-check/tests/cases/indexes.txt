@@ -1,0 +1,32 @@
+//! file: std/shapes/shape
+pub(pkg) type Shape = { side: i32 }
+pub(pkg) opaque type Hidden = i32
+pub(pkg) fn square(side: i32) -> Shape { Shape { side } }
+/// also: triple
+pub(pkg) fn twice(shape: Shape) -> i32 { shape.side * 2 }
+pub(pkg) fn corner(shape: Shape) -> i32 { shape.side }
+pub(pkg) fn hide() -> Hidden { Hidden(1) }
+//! file: std/shapes/area
+import std/shapes/shape with Shape
+pub(pkg) trait Round { fn round(self) -> i32 }
+impl Round for Shape { fn round(self) -> i32 { self.side } }
+pub(pkg) effect Draw { fn line(length: i32) -> Unit }
+pub(pkg) fn area(shape: Shape) -> i32 { shape.side * shape.side }
+//! file: std/shapes
+pub import std/shapes/shape with Shape, Hidden, square, twice, hide
+pub import std/shapes/area with area, Round, Draw
+pub fn side(n: i32) -> i32 { n }
+//! file: main
+import std/shapes with square
+fn a() -> i32 { square(2).twise() }
+fn b() -> i32 { square(2).triple() }
+fn c() -> i32 { square(2).corner() }
+fn d() -> i32 { square(2).round() }
+fn e() -> i32 { shapes.Shape.side(1) }
+fn f() -> i32 { square(2) }
+fn g() -> Unit { shapes.Draw.line(1) }
+fn h() -> i32 { shapes.Hidden(1) }
+fn i() -> i32 { shapes.corner(square(1)) }
+fn j() -> i32 { shapes.Draw.area(square(1)) }
+type Shape = { corners: i32 }
+fn k() -> Shape { square(1) }

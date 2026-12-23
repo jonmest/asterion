@@ -81,7 +81,7 @@ fn only_an_open_record_of_columns_can_derive_from_row() {
 fn only_an_opaque_type_around_another_can_derive_from_column() {
     let one_value = "a column is read as one value";
     for (code, message) in [
-        ("type A = | B deriving (FromColumn)", one_value),
+        ("type A = | B(i32) deriving (FromColumn)", one_value),
         ("type A = { b: i32 } deriving (FromColumn)", one_value),
         (
             "opaque type A = { b: i32 } deriving (FromColumn(c))\n\
@@ -498,7 +498,7 @@ fn channels_cannot_carry_local_values() {
                let mut count = 0\n  \
                async.scope(fn(s) {\n    \
                  let jobs: Channel[fn() -> Unit] = s.channel(1)\n    \
-                 let _ = try jobs.send(fn() { count = count + 1 })\n  \
+                 let _ = jobs.send(fn() { count = count + 1 })\n  \
                })\n\
              }\n",
             "MODE-20",
@@ -510,7 +510,7 @@ fn channels_cannot_carry_local_values() {
              fn run(tx: local Tx) -> Unit does Async {\n  \
                async.scope(fn(s) {\n    \
                  let txs: Channel[Tx] = s.channel(1)\n    \
-                 let _ = try txs.send(tx)\n  \
+                 let _ = txs.send(tx)\n  \
                })\n\
              }\n",
             "MODE-05",
@@ -594,17 +594,17 @@ fn a_reserved_word_in_a_value_name_gives_one_message_for_the_declaration_and_its
         (
             "fn f(a: i32, b: i32) -> i32 = a + b\n\n\
              fn main() -> Unit does Console {\n  \
-               let try = 5\n  \
-               let _ = try + 1\n  \
-               let _ = [try]\n  \
-               let _ = try.max(1)\n  \
-               let _ = f(3, try)\n\
+               let in = 5\n  \
+               let _ = in + 1\n  \
+               let _ = [in]\n  \
+               let _ = in.max(1)\n  \
+               let _ = f(3, in)\n\
              }",
-            "main.ast:4 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `try_value`",
+            "main.ast:4 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `in_value`",
         ),
         (
-            "fn main() -> Unit {\n  let mut try = 0\n  try = try + 1\n  let _ = try\n}",
-            "main.ast:2 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `try_value`",
+            "fn main() -> Unit {\n  let mut in = 0\n  in = in + 1\n  let _ = in\n}",
+            "main.ast:2 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `in_value`",
         ),
         (
             "fn f(with: i32) -> i32 { with }\n\nfn main() -> Unit { let _ = f(1) }",
@@ -615,16 +615,16 @@ fn a_reserved_word_in_a_value_name_gives_one_message_for_the_declaration_and_its
             "main.ast:1 error[LEX-11] `for` is a word of the language and cannot be a name: choose another name, such as `for_value`",
         ),
         (
-            "fn main() -> Unit {\n  let _ = match 1 {\n    try => try\n  }\n}",
-            "main.ast:3 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `try_value`",
+            "fn main() -> Unit {\n  let _ = match 1 {\n    in => in\n  }\n}",
+            "main.ast:3 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `in_value`",
         ),
         (
-            "fn main() -> Unit {\n  let f = fn(try) try\n  let _ = f(1)\n}",
-            "main.ast:2 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `try_value`",
+            "fn main() -> Unit {\n  let f = fn(in) in\n  let _ = f(1)\n}",
+            "main.ast:2 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `in_value`",
         ),
         (
-            "fn main() -> Unit {\n  for try in [1, 2] {\n    let _ = try\n  }\n}",
-            "main.ast:2 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `try_value`",
+            "fn main() -> Unit {\n  for in in [1, 2] {\n    let _ = in\n  }\n}",
+            "main.ast:2 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `in_value`",
         ),
     ]);
 }
@@ -634,12 +634,12 @@ fn a_reserved_word_in_a_value_name_gives_one_message_for_the_declaration_and_its
 fn a_reserved_word_in_a_type_variant_field_or_module_gives_one_message() {
     keyword_cases(&[
         (
-            "type try = i32\n\nfn main() -> Unit {\n  let x: try = 1\n  let _ = x\n}",
-            "main.ast:1 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `TryValue`",
+            "type in = i32\n\nfn main() -> Unit {\n  let x: in = 1\n  let _ = x\n}",
+            "main.ast:1 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `InValue`",
         ),
         (
-            "type try = { value: i32 }\n\nfn main() -> Unit {\n  let x: try = try { value: 1 }\n  let _ = x\n}",
-            "main.ast:1 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `TryValue`",
+            "type in = { value: i32 }\n\nfn main() -> Unit {\n  let x: in = in { value: 1 }\n  let _ = x\n}",
+            "main.ast:1 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `InValue`",
         ),
         (
             "type Mode = | mut | Many\n\nfn main() -> Unit {\n  let x: Mode = mut\n  let _ = x\n}",
@@ -658,12 +658,12 @@ fn a_reserved_word_in_a_type_variant_field_or_module_gives_one_message() {
             "main.ast:1 error[LEX-11] `else` is a word of the language and cannot be a name: choose another name, such as `else_value`",
         ),
         (
-            "//! file: try\npub fn value() -> i32 = 1\n//! file: main\nimport try\nfn main() -> Unit { let _ = try.value() }",
-            "main.ast:1 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `try_value`",
+            "//! file: in\npub fn value() -> i32 = 1\n//! file: main\nimport in\nfn main() -> Unit { let _ = in.value() }",
+            "main.ast:1 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `in_value`",
         ),
         (
-            "//! file: try\npub type Item = i32\n//! file: main\nimport try\nfn main() -> Unit { let _: try.Item = 1 }",
-            "main.ast:1 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `try_value`",
+            "//! file: in\npub type Item = i32\n//! file: main\nimport in\nfn main() -> Unit { let _: in.Item = 1 }",
+            "main.ast:1 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `in_value`",
         ),
     ]);
 }
@@ -689,8 +689,8 @@ fn a_keyword_used_as_a_name_without_a_declaration_gives_one_message() {
             "main.ast:2 error[LEX-11] `for` is a word of the language and cannot be a name: choose another name, such as `for_value`",
         ),
         (
-            "fn main() -> Unit {\n  let x: try = 1\n  let _ = x\n}",
-            "main.ast:2 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `TryValue`",
+            "fn main() -> Unit {\n  let x: in = 1\n  let _ = x\n}",
+            "main.ast:2 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `InValue`",
         ),
     ];
     for (code, expected) in cases {
@@ -702,12 +702,12 @@ fn a_keyword_used_as_a_name_without_a_declaration_gives_one_message() {
 // [LEX-11]
 #[test]
 fn a_reserved_word_declared_in_a_function_gives_one_message() {
-    let code = "fn f(a: i32) -> i32 = a\n\nfn main() -> Unit does Console {\n  let try = 5\n  let x = f(try)\n}";
+    let code = "fn f(a: i32) -> i32 = a\n\nfn main() -> Unit does Console {\n  let in = 5\n  let x = f(in)\n}";
     let compilation = program::compile(code);
     assert_eq!(
         program::problems(&compilation),
         [
-            "main.ast:4 error[LEX-11] `try` is a word of the language and cannot be a name: choose another name, such as `try_value`"
+            "main.ast:4 error[LEX-11] `in` is a word of the language and cannot be a name: choose another name, such as `in_value`"
         ]
     );
 }
@@ -736,6 +736,71 @@ fn a_field_called_type_is_an_error_where_json_has_the_name_of_a_variant() {
     let found = problems(effect);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("no parameter can have this name"));
+}
+
+// [TYP-67]
+#[test]
+fn a_name_for_the_outside_is_one_that_something_uses() {
+    let styles = "`\"camelCase\"`, `\"PascalCase\"`, `\"snake_case\"`, `\"kebab-case\"`, or \
+                  `\"UPPER_CASE\"`";
+    let nothing = "nothing reads or writes values of this type with its names for the outside; add \
+                   what does, such as `deriving (Codec)`";
+    for (code, message) in [
+        ("type A as \"aB\" = { b: u8 } deriving (Codec)", styles),
+        (
+            "type A as \"camelCase\" = u8",
+            "this type has no fields or variants",
+        ),
+        ("type A = { b as \"c\": u8 } deriving (Eq, Debug)", nothing),
+        ("type A as \"camelCase\" = B | C", nothing),
+        (
+            "type A = { b as \"c\": u8, c: u8 } deriving (Codec)",
+            "two fields are called `c` outside",
+        ),
+        (
+            "type A as \"snake_case\" = B as \"new_one\" | NewOne deriving (Codec)",
+            "two variants are called `new_one` outside",
+        ),
+        (
+            "type A = { b as \"\": u8 } deriving (Codec)",
+            "the name of `b` for the outside is empty",
+        ),
+        (
+            "type A = | B { c as \"type\": u8 } | D deriving (Decode)",
+            "`B` cannot have a field `type`",
+        ),
+    ] {
+        let problems = program::problems(&program::compile(code));
+        assert_eq!(problems.len(), 1, "{code}\n{problems:?}");
+        assert!(problems[0].contains(message), "{code}\n{problems:?}");
+    }
+    // The name in the code does not matter where there is one for the outside.
+    let code = "type A = | B { type as \"kind\": u8 } | C deriving (Codec)";
+    assert_eq!(
+        program::problems(&program::compile(code)),
+        Vec::<String>::new()
+    );
+}
+
+// [TYP-24], [PRG-28], [PRG-50]
+#[test]
+fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing() {
+    let refused = |ty: &str, of: &str| {
+        let problems = program::problems(&program::compile(&format!("{ty} deriving ({of})\n")));
+        assert!(problems.len() <= 1, "{problems:?}");
+        problems.first().cloned().unwrap_or_default()
+    };
+    for (of, takes) in [
+        ("FromColumn", "a column is read as one value"),
+        ("ToPart", "a query takes one value"),
+        ("FromField", "a field of CSV is one text"),
+    ] {
+        assert_eq!(refused("type A = Open | Closed", of), "");
+        for other in ["type A = Open | Paid(i32)", "type A = { id: i32 }"] {
+            let problem = refused(other, of);
+            assert!(problem.contains(takes), "{other} deriving {of}: {problem}");
+        }
+    }
 }
 
 // [MOD-31]
@@ -805,13 +870,13 @@ fn a_type_or_an_effect_that_failed_is_not_reported_where_it_is_missed() {
                 type Mine = | NoItems | Other\ntype Yours = | NoItems | More\n\
                 effect Keep { fn all() -> Array[Problem] }\n\
                 pub fn service() -> Array[Route[(Database, Clock)]] { [] }\n\
-                fn read(text: String) -> Option[Search] { (try json.decode_text(text)).ok() }\n\
+                fn read(text: String) -> Option[Search] { json.decode_text(text).ok() }\n\
                 fn found(answer: Result[i32, Problem[Mine]]) -> i32 {\n\
                   match answer { Ok(n) => n, Err(Refused(NoItems)) => 1, Err(_) => 2 }\n}\n\
                 fn waits(body: fn() -> i32 does Clock) -> i32 { body() }\n\
                 fn wrong() -> i32 does Keep {\n\
                   let opened = open(NoItems, fn(request) request.name.trim())\n\
-                  let tried = try waits { 1 }\n\
+                  let tried = waits { 1 }\n\
                   opened.len() + Keep.all().map(fn(one) one.size).sum()\n}\n";
     let found = program::problems(&program::compile(code));
     let errors: Vec<_> = found
@@ -1012,8 +1077,8 @@ fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
          fn missing() -> Date { date\"2027-02-29\" }\n\
          fn other() -> Date { date\"31.12.2027\" }\n\
          fn made(year: i32) -> Date { date\"${year}-01-01\" }\n\
-         fn read() -> Date { Date.parse(\"2027-01-31\") }\n\
-         fn from_outside(text: String) -> Date { Date.parse(text) }\n"
+         fn read() -> Date { Date.parse(\"2027-01-31\")? }\n\
+         fn from_outside(text: String) -> Date { Date.parse(text)? }\n"
     ));
 }
 
@@ -1034,8 +1099,8 @@ fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {
          fn good() -> Decimal { decimal\"-2.35\" }\n\
          fn wrong() -> Decimal { decimal\"2,35\" }\n\
          fn made(amount: i32) -> Decimal { decimal\"${amount}.50\" }\n\
-         fn read() -> Decimal { Decimal.parse(\"2.35\") }\n\
-         fn from_outside(text: String) -> Decimal { Decimal.parse(text) }\n"
+         fn read() -> Decimal { Decimal.parse(\"2.35\")? }\n\
+         fn from_outside(text: String) -> Decimal { Decimal.parse(text)? }\n"
     ));
 }
 
@@ -1048,12 +1113,7 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
             "Files.remove(\"a\")",
             "`with files.in_memory([])`",
         ),
-        (
-            "std/files with FileSystem",
-            "FileSystem.remove_all(\"a\")",
-            "`with files.in_memory([])`",
-        ),
-        ("std/path", "print_line(1)", "`console.collected { ... }`"),
+        ("std/paths", "print_line(1)", "`console.collected { ... }`"),
         (
             "std/random",
             "let _ = random.float()",
@@ -1090,4 +1150,79 @@ fn a_field_without_decode_is_reported_once() {
     let compilation = program::compile(code);
     let found = program::problems(&compilation);
     assert_eq!(found.len(), 4, "{found:?}");
+}
+
+// [ARC-02], [GRM-21]
+#[test]
+fn code_with_a_missing_brace_gives_no_other_message() {
+    let brace = "this `{` is never closed with `}`";
+    let inside = "a function inside of another one is a closure";
+    for (code, message) in [
+        // Without the types that do not fit, the arms that are missing, and names that do not exist.
+        (
+            "fn one(n: i32) -> i32 {\n  if n > 0 {\n    let m = n + 1\n    m * 2\n\n  n\n}\n",
+            brace,
+        ),
+        (
+            "fn kind(n: i32) -> String {\n  match n {\n    0 => \"zero\"\n    1 => {\n      \"one\"\n    \
+             _ => \"many\"\n  }\n}\n",
+            brace,
+        ),
+        ("type A = {\n  x: i32,\n", brace),
+        (
+            "type A = { x: i32 }\n\nimpl Display for A {\n  fn display(self) -> String { \"a\" }\n",
+            brace,
+        ),
+        (
+            "fn one(n: i32) -> i32 {\n  fn two(m: i32) -> i32 { m }\n  two(n)\n}\n",
+            inside,
+        ),
+    ] {
+        // The code after it is checked, and knows what was declared.
+        let code =
+            format!("{code}\nfn after(n: i32) -> i32 {{ n }}\n\nfn last() -> String {{ 1 }}\n");
+        let found = problems(&code);
+        let lines: Vec<_> = found.lines().collect();
+        assert_eq!(lines.len(), 2, "{code}\n{found}");
+        assert!(found.contains(message), "{code}\n{found}");
+        assert!(found.contains("TYP-15"), "{code}\n{found}");
+    }
+}
+
+// [TYP-48], [LEX-23], [ARC-02]
+#[test]
+fn operators_for_bits_and_references_cause_no_other_message() {
+    let code = "fn low(n: u32) -> u32 {\n  let high = (n >> 4) & 15\n  high + ~n\n}\n\n\
+                fn all() -> u32 { low(&3) }\n";
+    let found = problems(code);
+    let lines: Vec<_> = found.lines().collect();
+    assert_eq!(lines.len(), 3, "{found}");
+    for (code, function) in [
+        ("n.shift_right(4).bit_and(15)", "u32"),
+        ("n.bit_or(1).bit_xor(n.bit_not()).shift_left(2)", "i64"),
+        ("(n + 1).shift_right(2)", "usize"),
+    ] {
+        let source = format!("pub fn f(n: {function}) -> {function} {{ {code} }}\n");
+        assert!(program::compile(&source).program.is_some(), "{source}");
+    }
+}
+
+// [EXP-05], [EXP-46], [GRM-11], [ARC-02]
+#[test]
+fn a_form_of_another_language_is_checked_as_what_was_meant() {
+    let pair = "fn pair() -> (i32, i32) { (1, 2) }\n\n";
+    let double = "fn double(a: Array[i32]) -> Array[i32] { a.map(fn(n) n * 2) }\n\n";
+    for code in [
+        "let (mut a, mut b) = pair()\n  a += 1\n  b += a\n  b == 1",
+        "let mut (a, b) = pair()\n  a += 1\n  b += a\n  b == 1",
+        "match Some(1) {\n    Some(mut a) => { a += 1; a == 2 }\n    None => false\n  }",
+        "if let Some(n) = Some(3) && n > 2 { n == 3 } else { false }",
+        "if true && let Some(n) = Some(3) { n == 3 } else { false }",
+        "if let Some(n) = Some(3) && let Some(m) = Some(n) { n == m } else { false }",
+        "[1] |> double() == [2] && pair().0 == 1",
+    ] {
+        let source = format!("{pair}{double}pub fn f() -> Bool {{\n  {code}\n}}\n");
+        let found = problems(&source);
+        assert_eq!(found.lines().count(), 1, "{source}\n{found}");
+    }
 }

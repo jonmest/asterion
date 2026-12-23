@@ -37,15 +37,14 @@ pub fn trait_elsewhere(
     modules.retain(|(_, file)| program.modules.is_left_out(*file));
     modules.retain(|(_, file)| (program.mentions)(*file, &name));
     modules.into_iter().find_map(|(module, file)| {
-        let mut items = (program.trees)(file).items.iter();
-        items.find_map(|item| {
-            let ItemKind::TraitFunction { takes_self } = item.kind else {
+        program.all_given(file).into_iter().find_map(|given| {
+            let ItemKind::TraitFunction { takes_self } = given.item.kind else {
                 return None;
             };
-            let whole = program.text(item.id.name);
+            let whole = program.text(given.item.id.name);
             let (owner, function) = whole.split_once('.')?;
             let fits = function == name && (takes_self || called == CalledOn::Type);
-            (fits && item.visible_to(from, program.modules)).then(|| TraitElsewhere {
+            (fits && given.is_for(from, program.modules)).then(|| TraitElsewhere {
                 module: module.clone(),
                 name: owner.to_owned(),
             })

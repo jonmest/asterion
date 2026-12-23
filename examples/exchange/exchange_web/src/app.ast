@@ -174,7 +174,7 @@ fn order_form(
   let shown = form.now()
   let send = fn() {
     if let Some(input) = ready(form) {
-      let result = ask(Exchange.exchange) { Exchange.submit(input) }
+      let result = ask(Exchange.exchange) { Exchange.submit(input)? }
       if let Some(order) = accepted(form, result) {
         notice.set(
           Some("Order ${order.id}: ${order.status}, filled ${order.filled} of ${order.quantity}"),
@@ -352,7 +352,7 @@ fn order_row(order: OrderView, notice: Cell[Option[String]], refresh: Run) -> Un
     if order.status == OrderStatus.Open {
       intent.actions {
         button("Cancel", kind: Danger) {
-          let result = ask(Exchange.exchange) { Exchange.cancel(order.id) }
+          let result = ask(Exchange.exchange) { Exchange.cancel(order.id)? }
           match result {
             Ok(cancelled) => {
               notice.set(Some("Cancelled order ${cancelled.id}"))
@@ -387,7 +387,7 @@ test "a trade goes to the front of the tape and a settlement updates it in place
 }
 
 fn symbol_ok(text: String) -> Symbol {
-  match try exchange_api.symbol(text) {
+  match exchange_api.symbol(text) {
     Ok(value) => value
     Err(_) => panic("the test symbol `${text}` is not valid")
   }
@@ -416,7 +416,7 @@ fn price_fixture() -> exchange_api.Price {
 }
 
 fn trader_fixture(name: String) -> exchange_api.Trader {
-  match try exchange_api.trader(name) {
+  match exchange_api.trader(name) {
     Ok(value) => value
     Err(_) => panic("the test trader `${name}` is not valid")
   }

@@ -42,7 +42,7 @@ fn fixed[T, E](body: fn() -> T does (Inspect, E)) -> T does E {
 }
 
 fn text(response: Response) -> String {
-  match try response.text() {
+  match response.text() {
     Ok(text) => text
     Err(problem) => panic("${problem}")
   }
@@ -72,9 +72,9 @@ test "measure puts every number on the page of the metrics" {
 }
 
 test "a handler of the program takes the place of the system" {
-  let given = fixed { (Inspect.tasks(), try Inspect.processor(Duration.seconds(1))) }
+  let given = fixed { (Inspect.tasks(), Inspect.processor(Duration.seconds(1))) }
   assert(given == ("no tasks", Ok([1, 2])))
-  let refused = fixed { try Inspect.processor(Duration.millis(0)) }
+  let refused = fixed { Inspect.processor(Duration.millis(0)) }
   assert(refused == Err(InspectError.Busy))
 }
 

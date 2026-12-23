@@ -1,6 +1,7 @@
 //! How a program ends when something goes wrong: panics, and the check that no object was left.
 //!
-//! A panic writes its message at once. If a task runs on this thread, the panic then leaves the
+//! A panic in a request of a web server ends the request, and compiled code unwinds to it (`raise`,
+//! PRG-100). Any other panic ends the program, and writes its message at once. If a task runs on this thread, the panic then leaves the
 //! task and the thread goes on, so that the other tasks run their deferred code before the program
 //! ends (EFF-35); `limit` says for how long. Otherwise the program ends right away.
 
@@ -13,7 +14,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
-use asterion_runtime_fibers::fibers;
+use asterion_runtime_fibers::fibers::{self, Caught};
 use asterion_runtime_fibers::frames::{self, Frame};
 use asterion_runtime_fibers::interrupted::Interrupted;
 use asterion_runtime_objects::pair::Pair;
@@ -101,6 +102,11 @@ fn write_panic(message: &[u8], from: From) {
     } else {
         trace::write(2, ["panic: ", "\n"], message, from);
     }
+    stop_for_debugger(message);
+}
+
+/// Stops in the debugger that runs the program, if one does (PRG-76).
+fn stop_for_debugger(message: &[u8]) {
     let stop = STOP.load(Ordering::Relaxed);
     if stop != 0 {
         let stop = memory::pointer::<u8>(stop).cast_const();
@@ -134,15 +140,39 @@ pub fn panic_from_signal(message: &'static [u8], context: *const c_void) -> ! {
     unsafe { libc::_exit(PANICKED) }
 }
 
-/// A panic of compiled code with a message: inside `catch_panic`, gives back the message as new
-/// text, which the compiled code passes on with the stop signal `PANICKED` (MOD-30). Otherwise it
-/// ends the program.
+/// A panic of compiled code with a message: inside `catch_panic` or a request, gives back the
+/// message as new text, which the compiled code passes on with the stop signal `PANICKED` (MOD-30,
+/// PRG-100). Otherwise it ends the program.
 #[must_use]
 pub fn raise(message: &str) -> u64 {
-    if caught::active() {
-        return text::new(message);
+    match caught::now() {
+        Caught::Test => {}
+        Caught::Request => write_in_request(message),
+        Caught::No => panic(message),
     }
-    panic(message)
+    text::new(message)
+}
+
+/// What gives the name of the request that runs, such as `GET /orders`, for a panic in it.
+type NameOfRequest = fn() -> Option<String>;
+
+static REQUEST: OnceLock<NameOfRequest> = OnceLock::new();
+
+/// Has `name` say which request runs. There is only one such function.
+pub fn name_requests_with(name: NameOfRequest) {
+    REQUEST.get_or_init(|| name);
+}
+
+/// Writes a panic that ends a request to the standard error, with its calls (PRG-100). Each one is
+/// written, unlike those that end the program.
+fn write_in_request(message: &str) {
+    console::flush().ok();
+    let calls = trace::listed_from(Frame::here());
+    let message = trace::without_place(message, &calls);
+    let request = REQUEST.get().and_then(|name| name());
+    let request = request.map_or_else(String::new, |request| format!(" in the request {request}"));
+    console::print_error_line(format!("panic{request}: {message}{calls}").as_bytes());
+    stop_for_debugger(message.as_bytes());
 }
 
 /// `raise` as the result of a function that gives back a value and a stop signal: the message with
@@ -172,7 +202,8 @@ pub fn failed(ended: Pair) -> Option<String> {
         return None;
     }
     if ended.status == PANICKED_SIGNAL {
-        // Only code inside `catch_panic` unwinds, so this does not happen; if it did, it is a panic.
+        // Only code inside `catch_panic` or a request unwinds, so this does not happen; if it did,
+        // it is a panic.
         let message = if ended.value == 0 {
             String::new()
         } else {

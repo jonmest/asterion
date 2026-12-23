@@ -101,10 +101,9 @@ impl Lowering<'_> {
                 let Some(Definition::Module(file)) = self.find(module) else {
                     return false;
                 };
-                let tree = (self.names.program.trees)(file);
-                let found = tree.named(self.symbol(name));
-                found.is_some_and(|item| {
-                    matches!(module_scope::definition(item), Definition::Effect(_))
+                let found = self.names.program.given(file, self.symbol(name));
+                found.is_some_and(|given| {
+                    matches!(module_scope::definition(given.item), Definition::Effect(_))
                 })
             }
             _ => false,

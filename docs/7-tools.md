@@ -3,7 +3,7 @@
 What `asterion` does while you write a program, besides running it. `ast` is a short name for it, and `ast --help` lists all commands. The exact rules are in [`design/spec/12-tools.md`](../design/spec/12-tools.md).
 
 ## See the Mistakes
-`ast check` shows the errors and warnings of a program and its tests, and builds nothing. It takes a folder, a workspace, or one file:
+`ast check` shows the errors and warnings of a program and its tests, and builds nothing. It takes a folder, a workspace, or one file, and without any of them it is about the package that you are in, as every command:
 
 <!-- in: compiler/crates/asterion-cli/tests/it/library/documents/mistake -->
 ```text
@@ -15,12 +15,12 @@ error[MOD-24]: there is no name called `pric` here
   |                                     ^^^^
   |
   = note: did you mean `price`?
-  = see: asterion explain MOD-24
+  = see: asterion doc MOD-24
 
 1 error in 2 files
 ```
 
-For a check of every change on a server, `ast check --deny-warnings` also fails if there is a warning, and `--json` writes each problem as a line of JSON.
+`--deny-warnings` also fails if there is a warning, and `--json` writes each problem as a line of JSON, for other programs.
 
 ## Work on a Running Program
 `ast dev` runs a program and starts it again when you save a file. What the program gets comes after `--`:
@@ -55,7 +55,7 @@ ok cart: a total
 waiting for a change, until Ctrl-C
 ```
 
-Only the tests run whose code, or code that they call, is different, and those that did not pass.
+Only the tests run whose code, or code that they call, is different, and those that did not pass. `ast test src/cart.ast` runs the tests of one file, and `--only total` those with this text in their module or name.
 
 ## Read the Documentation
 `ast doc` knows the standard library, the package in the current folder, and what it uses:
@@ -88,6 +88,7 @@ Also known as `split_by`.
 | `ast doc map` | A list of everything that is called `map` |
 | `ast doc mkdir` | What does the same here under another name |
 | `ast doc split text` | Everything with these words in its name or its comment |
+| `ast doc EFF-06` | The rule that a message names, with a wrong and a right program for the most common ones |
 | `ast doc --html` | A website with all of it in `dist/doc`, to open without a server |
 
 To document your own code, write `///` above it, and at the top of a file, before an empty line, for the module. Code between `` ```ml `` and `` ``` `` is an **example**, and `ast test` runs it, so that it cannot become wrong:
@@ -124,7 +125,7 @@ Nobody can call `subtract`, but the message about it then says that it is called
 ```text
 $ ast run - <<'END'
 import std/files with Files
-let names = Files.read_text("names.txt").lines()
+let names = Files.read_text("names.txt")?.lines()
 print_line("${names.len()} names, first ${names.first().unwrap_or("nobody")}")
 END
 3 names, first Ada
@@ -149,6 +150,31 @@ wrote shop/dist/lcov.info
 ```
 
 `dist/lcov.info` has the same in the format **lcov**. Editors show it beside the code, and services compare it over time. This is for native programs: the tests of a page have no coverage.
+
+## Check Every Change on a Server
+This file in a repository makes GitHub check each change. The package is in the folder of the repository, or that folder is a workspace:
+
+```yaml
+# .github/workflows/check.yml
+name: check
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: curl -fsSLO https://github.com/jonmest/asterion/releases/download/v0.1.0/install.sh
+      - run: sh install.sh --version 0.1.0
+      - run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: asterion fmt --check
+      - run: asterion check --deny-warnings
+      - run: asterion test
+      - run: asterion build
+```
+
+Each command ends with another exit code than 0 if something is wrong, and the check stops there. `asterion test --only <text>` does so too if no test has the text. A service can end with `asterion build --image`, which [Services](8-services.md) explains. Anywhere else than on GitHub, the same lines after `run:` do it.
+
+The version is written out, so that a new one does not change what the check says. The package names it as well, in its `asterion.toml`: with `asterion = "0.1"`, another version says that it does not fit, before it shows a mistake that is none. There is no release of Asterion yet, so the lines with `install.sh` work only from 0.1.0 on.
 
 ## Step Through a Program
 When a program does something else than you think, look at it while it runs. `asterion debug` builds a native program for a **debugger** and starts the one that you have, `gdb` or `lldb`. You then say where it stops, a **breakpoint**, and go on from line to line:
@@ -190,7 +216,7 @@ These commands of `gdb` are enough for most questions. Pressing Enter does the l
 In VS Code, with [our extension](../editors/vscode/README.md) and gdb 14 or later, click left of a line and press F5. The browser debugs a page.
 
 ## In Your Editor
-An editor that runs `ast lsp`, the **language server**, shows the errors and warnings of the package while you type, also in files that are not open and in other packages of the workspace that use what you change. It shows the type and the comment of what is under the cursor, goes to declarations, and formats. Your editor starts it.
+An editor that runs `ast lsp`, the **language server**, shows the errors and warnings of the package while you type, also in files that are not open and in other packages of the workspace that use what you change. It shows the type and the comment of what is under the cursor, goes to declarations, and formats. Declarations of the standard library are in files that you can read and walk through like your own. Your editor starts it.
 
 **It writes the imports.** Type the start of a name that the file does not import, and choose it:
 
@@ -208,7 +234,7 @@ This adds `import std/decimal with Decimal`, or the name to the import of `std/d
 | `Clock` is not imported | `import std/clock with Clock` |
 | The type of a function does not say an effect | `does Clock` after the result, with the import |
 | A `match`, a `handle`, or a record is not complete | Each arm, clause, or field that is missing, with `todo()` to fill in |
-| A call can fail, and its `Result` is needed | `try` before it, with parentheses if it needs them |
+| A call can fail, and its value is needed | `?` after it, and `Fail` in the type of the function if it is not there |
 | `coutn`, or `drop`, which is called `skip` here | The right name |
 | Two values of a type cannot be compared | `deriving (Eq)` after the type, also in another file |
 | An import or a variable is not used | Takes the import away, one or all of them. The variable gets a `_` |
@@ -236,7 +262,8 @@ vim.filetype.add({ extension = { ast = "asterion" } })
 vim.lsp.config("asterion", {
   cmd = { "asterion", "lsp" },
   filetypes = { "asterion" },
-  root_markers = { "asterion.toml" },
+  -- One server does all packages of a repository.
+  root_markers = { ".git", "asterion.toml" },
 })
 vim.lsp.enable("asterion")
 -- Offers names after each letter. Ctrl-Y chooses one, and writes its import.
@@ -261,7 +288,7 @@ args = ["lsp"]
 name = "asterion"
 scope = "source.asterion"
 file-types = ["ast"]
-roots = ["asterion.toml"]
+roots = [".git", "asterion.toml"]
 comment-token = "//"
 indent = { tab-width = 2, unit = "  " }
 language-servers = ["asterion"]

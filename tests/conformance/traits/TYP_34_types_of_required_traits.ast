@@ -61,13 +61,13 @@ impl Broken for File {
 impl Reader for File {
   fn read(self) -> i32 does Fail[Self.Error] {
     let check = fn() -> i32 does Fail[Self.Error] { Fail.raise("bad") }
-    handle check() {
+    handle check()? {
       Fail[Self.Error].raise(text) => Fail.raise("${text} file")
     }
   }
 }
 
 test "an effect uses a type that a required trait has" {
-  let found = try File { id: 1 }.read()
+  let found = File { id: 1 }.read()
   assert(found == Err("bad file"))
 }

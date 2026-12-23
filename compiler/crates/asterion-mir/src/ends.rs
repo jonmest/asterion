@@ -158,20 +158,41 @@ impl Reach<'_> {
     }
 }
 
-/// Whether a program calls `catch_panic`, so that a panic can come back from a call.
-#[must_use]
-pub fn catches(program: &Program) -> bool {
-    program
-        .functions
-        .iter()
-        .any(|function| calls_catch(&function.body))
+/// What a panic can end besides the program, so that it can come back from a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panics {
+    /// Nothing: every panic ends the program.
+    EndProgram,
+    /// A call of `catch_panic`, which runs no deferred code (MOD-30).
+    EndCatch,
+    /// A request that the program answers, whose deferred code runs (PRG-100). The lowering made the
+    /// ways out where there is some.
+    EndRequest,
 }
 
-fn calls_catch(Block(statements): &Block) -> bool {
+/// What a panic can end in a program.
+#[must_use]
+pub fn panics(program: &Program) -> Panics {
+    let calls = |wanted| {
+        let mut functions = program.functions.iter();
+        functions.any(|function| calls(&function.body, wanted))
+    };
+    if calls(RuntimeFunction::CatchPanic) {
+        Panics::EndCatch
+    } else if program.tests.is_empty() && calls(RuntimeFunction::HttpCallHandler) {
+        Panics::EndRequest
+    } else {
+        Panics::EndProgram
+    }
+}
+
+fn calls(Block(statements): &Block, wanted: RuntimeFunction) -> bool {
     statements.iter().any(|statement| {
         matches!(
             statement,
-            Statement::Let(_, Value::Runtime(RuntimeFunction::CatchPanic, _))
-        ) || blocks::inner_blocks(statement).into_iter().any(calls_catch)
+            Statement::Let(_, Value::Runtime(function, _)) if *function == wanted
+        ) || blocks::inner_blocks(statement)
+            .into_iter()
+            .any(|inner| calls(inner, wanted))
     })
 }

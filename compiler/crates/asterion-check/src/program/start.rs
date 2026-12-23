@@ -247,7 +247,9 @@ impl Start<'_, '_> {
              `Display`"
         );
         let report = Report::new(SpecRule::PRG_03, place, message);
-        diagnostics.error(report.note("catch the failure in `main` with `try`"));
+        diagnostics.error(
+            report.note("look at the `Result` of the call in `main`, instead of a `?` after it"),
+        );
         None
     }
 

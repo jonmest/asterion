@@ -69,4 +69,4 @@ fn h() -> i32 { Option.Soma(1) }
 => main:3 error[TYP-40] `Soma`: this type has no variant called `Soma` (did you mean `Some`?)
 
 fn f() -> i32 { let a = {
-=> main:1 error[GRM-21] ``: expected an expression, found the end of the file
+=> main:1 error[GRM-21] `{`: this `{` is never closed with `}`

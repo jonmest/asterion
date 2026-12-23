@@ -5,7 +5,6 @@ use asterion_syntax::ast::{AstNode, Fn, TypeDecl};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::names::Names;
-use crate::traits::Traits;
 
 /// The source of a module.
 #[derive(Debug, Clone, Copy)]
@@ -28,7 +27,8 @@ pub struct Module {
     pub about: String,
     /// Where it works, if that is not everywhere (PKG-03).
     pub place: Option<String>,
-    /// Its public declarations, in the order of the code.
+    /// What others can import from it: what it passes on (MOD-33), in the order of its imports, and
+    /// then its public declarations, in the order of the code.
     pub items: Vec<Item>,
     /// What the names in its code mean.
     pub(crate) names: Names,
@@ -69,6 +69,19 @@ pub struct Item {
     pub traits: Vec<String>,
     /// The operations of an effect, or the functions of a trait.
     pub members: Vec<Member>,
+    /// Where it comes from, if the module only passes it on.
+    pub(crate) passed_on: Option<PassedOn>,
+}
+
+/// What is known of a declaration that an index passes on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PassedOn {
+    /// The comment above the import that starts its group. Empty before the first one.
+    pub(crate) heading: String,
+    /// The modules that it goes through, from the one that declares it.
+    pub(crate) homes: Vec<String>,
+    /// What the names in its code mean, which is in the module that declares it.
+    pub(crate) names: Names,
 }
 
 /// An operation of an effect, or a function of a trait.
@@ -93,7 +106,76 @@ impl Module {
     }
 }
 
+/// Some of the declarations of a module, under a heading.
+pub(crate) struct Group<'module> {
+    pub(crate) heading: String,
+    /// What the comment says after its first paragraph.
+    pub(crate) text: String,
+    pub(crate) items: Vec<&'module Item>,
+}
+
+/// The headings of declarations that are in no group of an index.
+const KINDS: [(&str, &[Kind]); 5] = [
+    ("Types", &[Kind::Type, Kind::Opaque]),
+    ("Effects", &[Kind::Effect]),
+    ("Traits", &[Kind::Trait]),
+    ("Values", &[Kind::Value]),
+    ("Functions", &[Kind::Function]),
+];
+
+impl Module {
+    /// The groups that an index makes (CMD-06), without what is in none of them.
+    pub(crate) fn groups(&self) -> Vec<Group<'_>> {
+        let mut groups: Vec<(&str, Vec<&Item>)> = Vec::new();
+        for item in &self.items {
+            let Some(comment) = item.heading() else {
+                continue;
+            };
+            match groups.last_mut() {
+                Some((last, items)) if *last == comment => items.push(item),
+                _ => groups.push((comment, vec![item])),
+            }
+        }
+        let groups = groups.into_iter().map(|(comment, items)| Group {
+            heading: summary(comment),
+            text: comment
+                .split_once("\n\n")
+                .map_or(String::new(), |(_, text)| text.to_owned()),
+            items,
+        });
+        groups.collect()
+    }
+
+    /// The declarations that are in no group.
+    pub(crate) fn others(&self) -> impl Iterator<Item = &Item> {
+        self.items.iter().filter(|item| item.heading().is_none())
+    }
+
+    /// The groups, and then the others by what they are.
+    pub(crate) fn sections(&self) -> Vec<Group<'_>> {
+        let mut sections = self.groups();
+        for (heading, kinds) in KINDS {
+            let items = self.others().filter(|item| kinds.contains(&item.kind));
+            let items: Vec<_> = items.collect();
+            if !items.is_empty() {
+                sections.push(Group {
+                    heading: heading.to_owned(),
+                    text: String::new(),
+                    items,
+                });
+            }
+        }
+        sections
+    }
+}
+
 impl Item {
+    /// The comment that starts its group in an index, if it is in one.
+    fn heading(&self) -> Option<&str> {
+        let passed_on = self.passed_on.as_ref()?;
+        Some(&*passed_on.heading).filter(|heading| !heading.is_empty())
+    }
+
     /// Whether it is a type, an effect, or a trait, which share their names.
     pub(crate) fn is_type(&self) -> bool {
         !matches!(self.kind, Kind::Function | Kind::Value)
@@ -124,42 +206,13 @@ pub(crate) fn summary(comment: &str) -> String {
     first.join(" ")
 }
 
-/// Reads the documentation of modules, which can use each other. The traits of a type can be
-/// written in any of them.
-#[must_use]
-pub fn read(modules: &[ModuleText<'_>]) -> Vec<Module> {
-    let traits = Traits::collect(modules.iter().map(|module| module.text));
-    let modules = modules.iter().map(|module| {
-        let parsed = asterion_syntax::parse(module.text);
-        let nodes = parsed.syntax().children();
-        let items = nodes.filter(is_public).filter_map(|node| {
-            let traits = type_name(&node).map(|name| traits.of(&name));
-            item(&node, module.text, traits.unwrap_or_default())
-        });
-        Module {
-            path: module.path.to_owned(),
-            about: about(module.text),
-            place: place(module.path),
-            items: items.collect(),
-            names: Names::of(module.package, &parsed.syntax()),
-        }
-    });
-    modules.collect()
-}
-
-/// Whether other packages can use a declaration. `pub(pkg)` is only for its own one.
-fn is_public(node: &SyntaxNode) -> bool {
-    node.children().any(|child| {
-        child.kind() == SyntaxKind::Visibility
-            && !asterion_syntax::child_tokens(&child)
-                .any(|token| token.kind() == SyntaxKind::LParen)
-    })
-}
-
-fn item(node: &SyntaxNode, text: &str, traits: Vec<String>) -> Option<Item> {
+pub(crate) fn item(node: &SyntaxNode, text: &str, traits: Vec<String>) -> Option<Item> {
     let kind = kind(node)?;
     let code = shown(node, text)?;
-    let without_pub = code.strip_prefix("pub ").unwrap_or(code);
+    // What an index passes on has `pub(pkg)` in its own module, and is for everyone here (MOD-34).
+    let without_pub = code.strip_prefix("pub(pkg) ");
+    let without_pub = without_pub.or_else(|| code.strip_prefix("pub "));
+    let without_pub = without_pub.unwrap_or(code);
     Some(Item {
         kind,
         name: name(node)?,
@@ -167,10 +220,13 @@ fn item(node: &SyntaxNode, text: &str, traits: Vec<String>) -> Option<Item> {
         other_names: asterion_syntax::other_names(node),
         code: match kind {
             Kind::Function | Kind::Value => without_pub.to_owned(),
-            Kind::Type | Kind::Opaque | Kind::Effect | Kind::Trait => code.to_owned(),
+            Kind::Type | Kind::Opaque | Kind::Effect | Kind::Trait => {
+                format!("pub {without_pub}")
+            }
         },
         traits,
         members: members(node, text),
+        passed_on: None,
     })
 }
 
@@ -193,7 +249,7 @@ fn kind(node: &SyntaxNode) -> Option<Kind> {
 }
 
 /// The name that a node declares.
-fn name(node: &SyntaxNode) -> Option<String> {
+pub(crate) fn name(node: &SyntaxNode) -> Option<String> {
     let is_name = |kind| [SyntaxKind::LowerIdent, SyntaxKind::UpperIdent].contains(&kind);
     let mut tokens = asterion_syntax::child_tokens(node);
     let name = tokens.find(|token| is_name(token.kind()))?;
@@ -238,7 +294,7 @@ fn without_indent(code: &str, indent: usize) -> String {
 
 /// What the comment at the top of a module says about the module. A comment there is about the
 /// module only if an empty line follows it (LEX-05).
-fn about(text: &str) -> String {
+pub(crate) fn about(text: &str) -> String {
     let lines: Vec<&str> = text
         .lines()
         .take_while(|line| line.starts_with("///"))
@@ -255,7 +311,7 @@ fn about(text: &str) -> String {
 }
 
 /// Which target has a module, such as `std/crypto/digest`, or its effects, if only one has them.
-fn place(module: &str) -> Option<String> {
+pub(crate) fn place(module: &str) -> Option<String> {
     let rows: Vec<_> = (OnlyOn::ALL.iter())
         .filter(|row| row.module == module)
         .collect();
@@ -283,7 +339,7 @@ fn shown<'text>(node: &SyntaxNode, text: &'text str) -> Option<&'text str> {
 }
 
 /// The name of a type that a node declares.
-fn type_name(node: &SyntaxNode) -> Option<String> {
+pub(crate) fn type_name(node: &SyntaxNode) -> Option<String> {
     let declared = TypeDecl::cast(node.clone())?;
     Some(declared.name()?.text().to_owned())
 }
@@ -325,7 +381,7 @@ mod tests {
             path: "std/clock",
             text,
         };
-        super::read(&[module]).pop().unwrap()
+        crate::read(&[module]).pop().unwrap()
     }
 
     fn shown(items: &[Item]) -> Vec<(&str, &str)> {
@@ -375,7 +431,7 @@ mod tests {
             ""
         );
         assert_eq!(
-            read("/// Lists.\n///\n/// More.\n\nfn f() -> i32 { 1 }\n").about,
+            read("/// Lists.\n///\n/// More.\n\npub fn f() -> i32 { 1 }\n").about,
             "Lists.\n\nMore."
         );
     }

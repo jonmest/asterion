@@ -75,7 +75,7 @@ fn count(options: Options) -> ExitCode does Console, StandardError, Files {
   let mut code = exit_code(0)
 
   for path in options.files {
-    match try Files.read_text(path) {
+    match Files.read_text(path) {
       Ok(text) => {
         let counts = count_text(text)
         total = add(total, counts)

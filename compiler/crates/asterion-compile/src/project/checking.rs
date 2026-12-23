@@ -49,7 +49,9 @@ pub(crate) fn check_code<'program>(
         found.push(asterion_check::check_signature(item, signature, &context));
         if let Some(body) = declaration.body {
             let (code, problems) = asterion_check::check_body(item, signature, body, &context);
-            found.push(problems);
+            if body.is_whole {
+                found.push(problems);
+            }
             checked.insert(item, code);
         }
     }
@@ -71,6 +73,12 @@ pub(crate) fn check_together<'program>(
     let items: Vec<_> = items.collect();
     found.push(asterion_check::endless_types(&items, &context, checked));
     found.push(asterion_check::circular_values(&items, &context, checked));
+}
+
+/// Which types have which traits.
+pub(crate) fn implementations(declarations: &[Resolved<'_>]) -> Implementations {
+    let all = declarations.iter();
+    Implementations::new(all.map(|declaration| (declaration.item, declaration.signature)))
 }
 
 /// The signature of each declaration.

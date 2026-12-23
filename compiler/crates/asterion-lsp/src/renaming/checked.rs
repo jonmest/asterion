@@ -12,7 +12,7 @@ use crate::host::{Host, Loaded};
 use crate::renaming::edits::{Edits, Part, Spot};
 use crate::renaming::moving;
 use crate::renaming::rename::Refusal;
-use crate::workspace::{Around, Document, Program, Workspace};
+use crate::workspace::{Around, Depth, Document, Program, Workspace};
 
 /// Checks that every name of the program still stands for the same declaration after the changes,
 /// and that there is no new error.
@@ -29,7 +29,7 @@ pub(crate) fn check(
     for (file, source) in before.files.iter() {
         let path = edits.path_of(source.path());
         let mut files = after.files.iter();
-        if around.library.module_of(file).is_none()
+        if !before.is_library(file)
             && let Some((new, _)) = files.find(|(_, new)| new.path() == path)
         {
             let files = Same {
@@ -75,7 +75,10 @@ fn changed(
         }
     }
     let is_changed = !instead.is_empty();
-    is_changed.then(|| workspace.analyze(loaded, around.library, &instead, around.host))
+    is_changed.then(|| {
+        let compiled = workspace.analyze(loaded, &instead, Depth::Changed, around);
+        compiled.compilation
+    })
 }
 
 /// A file, in the program before and after the changes.

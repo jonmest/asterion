@@ -2,7 +2,7 @@
 //! the function of `std/packed`, and gets the content of the file as its argument.
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{Expr, ExprId, Literal, PackageId};
+use asterion_resolve::{Expr, ExprId, Literal};
 use asterion_span::{ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
 
@@ -126,8 +126,8 @@ fn form_of(code: &Code<'_, '_>, function: ExprId) -> Option<Form> {
 }
 
 fn form(code: &Code<'_, '_>, function: ItemId) -> Option<Form> {
-    let file = code.project.file(function.file);
-    if file.package != PackageId::LIBRARY || file.module != MODULE {
+    let modules = code.context.names.program.modules;
+    if modules.place_of(function) != modules.find(MODULE)? {
         return None;
     }
     match &*code.project.text(function.name) {

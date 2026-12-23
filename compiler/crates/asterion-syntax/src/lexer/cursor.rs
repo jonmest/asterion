@@ -2,6 +2,7 @@
 
 use asterion_span::TextSize;
 
+#[derive(Debug, Clone, Copy)]
 pub(super) struct Cursor<'text> {
     rest: &'text str,
     position: TextSize,

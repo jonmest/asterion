@@ -59,15 +59,12 @@ struct Outcome {
 }
 
 impl<'program> Checker<'program, '_> {
-    /// `try`, `?`, `handle`, and `resume`.
+    /// `?`, `handle`, and `resume`.
     pub(crate) fn with_effects(&mut self, id: ExprId, want: Option<Want>) -> TyId {
         let node = self.node(id);
         let content = &self.body.expressions[id].content;
-        if let Expr::Try(value) = content {
-            return self.try_(id, *value, want);
-        }
         if let Expr::Question(value) = content {
-            return self.question(id, *value);
+            return self.question(id, *value, want);
         }
         if let Expr::Handle {
             value,
@@ -191,7 +188,7 @@ impl<'program> Checker<'program, '_> {
             let node = group.node;
             match self.version(performed, group.handled) {
                 Version::Found(version) => group.handled.version = Some(version),
-                Version::Unknown(_) => is_complete = false,
+                Version::Unknown => is_complete = false,
                 Version::Several(one, other) => {
                     let (one, other) = self.writer().both(one, other);
                     let message = format!("the code has the effects `{one}` and `{other}`");

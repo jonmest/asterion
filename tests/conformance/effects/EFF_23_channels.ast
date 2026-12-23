@@ -21,7 +21,7 @@ fn produce(channel: Channel[i32], first: i32, last: i32) -> Unit does (Async, Lo
   defer channel.close()
   for n in first..=last {
     Log.write("send ${n}")
-    let _ = try channel.send(n)
+    let _ = channel.send(n)
   }
 }
 
@@ -78,11 +78,11 @@ test "values come out in the order in which they went in" {
       let words: Channel[String] = s.channel(3)
       s.start(fn() {
         defer words.close()
-        let _ = try {
-          words.send("a")
-          words.send("b")
-          words.send("c")
-          words.send("d")
+        let _ = attempt {
+          words.send("a")?
+          words.send("b")?
+          words.send("c")?
+          words.send("d")?
         }
       })
 
@@ -99,12 +99,12 @@ test "after close, receive gives what is left and then None, and send raises Clo
   let result = async.simulate(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(4)
-      let _ = try numbers.send(1)
-      let _ = try numbers.send(2)
+      let _ = numbers.send(1)
+      let _ = numbers.send(2)
       numbers.close()
       numbers.close()
 
-      let sent = try numbers.send(3)
+      let sent = numbers.send(3)
       (
         sent,
         numbers.receive(),
@@ -123,10 +123,10 @@ test "close wakes the senders and receivers that wait" {
     async.scope(fn(s) {
       let full: Channel[i32] = s.channel(1)
       let empty: Channel[i32] = s.channel(1)
-      let _ = try full.send(1)
+      let _ = full.send(1)
 
       let sender = s.spawn(fn() {
-        let sent = try full.send(2)
+        let sent = full.send(2)
         Log.write("sender woke")
         sent
       })
@@ -154,15 +154,15 @@ test "senders that wait get their turn in the order in which they came" {
   let (_, events) = record(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
-      let _ = try numbers.send(0)
+      let _ = numbers.send(0)
 
       s.start(fn() {
-        let _ = try numbers.send(1)
+        let _ = numbers.send(1)
         Log.write("first sent")
       })
 
       s.start(fn() {
-        let _ = try numbers.send(2)
+        let _ = numbers.send(2)
         Log.write("second sent")
       })
 
@@ -185,11 +185,11 @@ test "several producers share one channel, and a task closes it when all are don
     async.scope(fn(s) {
       let words: Channel[String] = s.channel(2)
       let first = s.spawn(fn() {
-        for word in ["a1", "a2", "a3"] { let _ = try words.send(word) }
+        for word in ["a1", "a2", "a3"] { let _ = words.send(word) }
       })
 
       let second = s.spawn(fn() {
-        for word in ["b1", "b2", "b3"] { let _ = try words.send(word) }
+        for word in ["b1", "b2", "b3"] { let _ = words.send(word) }
       })
 
       s.start(fn() {
@@ -215,7 +215,7 @@ test "a pipeline of three stages" {
       s.start(fn() {
         defer squares.close()
         while let Some(n) = numbers.receive() {
-          let _ = try squares.send(n * n)
+          let _ = squares.send(n * n)
         }
       })
 
@@ -240,7 +240,7 @@ test "a time limit on receive" {
       let numbers: Channel[i32] = s.channel(1)
       s.start(fn() {
         Async.sleep(Duration.millis(20))
-        let _ = try numbers.send(7)
+        let _ = numbers.send(7)
       })
       let early = async.timeout(Duration.millis(10), fn() numbers.receive())
       let late = async.timeout(Duration.millis(50), fn() numbers.receive())
@@ -255,8 +255,8 @@ test "a send that is cancelled while it waits sends nothing" {
   let result = async.simulate(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
-      let _ = try numbers.send(1)
-      let late = async.timeout(Duration.millis(10), fn() try numbers.send(2))
+      let _ = numbers.send(1)
+      let late = async.timeout(Duration.millis(10), fn() numbers.send(2))
       numbers.close()
       (late, numbers.receive(), numbers.receive())
     })
@@ -268,19 +268,19 @@ test "a value given to a receiver that is cancelled before it runs goes back" {
   let result = async.simulate(fn() {
     async.scope(fn(outer) {
       let numbers: Channel[i32] = outer.channel(4)
-      let stopped: Result[Unit, String] = try async.scope(fn(s) {
+      let stopped: Result[Unit, String] = async.scope(fn(s) {
         s.start(fn() {
           let _ = numbers.receive()
           panic("the receiver ran")
         })
         s.start(fn() {
           // The receiver waits, so 5 goes to it, and then this task fails at once.
-          let _ = try numbers.send(5)
+          let _ = numbers.send(5)
           Fail.raise("stop")
         })
       })
 
-      let _ = try numbers.send(6)
+      let _ = numbers.send(6)
       (stopped, numbers.receive(), numbers.receive())
     })
   })
@@ -290,7 +290,7 @@ test "a value given to a receiver that is cancelled before it runs goes back" {
 
 test "a task that waits on a channel is cancelled when its scope fails" {
   let (result, events) = record(fn() {
-    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+    let outcome: Result[Unit, String] = async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
       s.start(fn() {
         defer Log.write("receiver cleaned up")
@@ -314,10 +314,10 @@ test "a channel is closed and emptied when its scope ends" {
   let result = async.simulate(fn() {
     let numbers: Channel[i32] = async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(2)
-      let _ = try numbers.send(1)
+      let _ = numbers.send(1)
       numbers
     })
-    let sent = try numbers.send(2)
+    let sent = numbers.send(2)
     (numbers.receive(), sent)
   })
   assert(result == (None, Err(Closed)))
@@ -335,7 +335,7 @@ test "a pool of workers gives results in the order in which they are done" {
         let worker = s.spawn(fn() {
           while let Some((index, millis)) = jobs.receive() {
             Async.sleep(Duration.millis(millis))
-            let _ = try results.send((index, millis * 2))
+            let _ = results.send((index, millis * 2))
           }
         })
         workers = workers.push(worker)
@@ -350,7 +350,7 @@ test "a pool of workers gives results in the order in which they are done" {
       s.start(fn() {
         defer jobs.close()
         for index in 0..durations.len() {
-          let _ = try jobs.send((index, durations[index]))
+          let _ = jobs.send((index, durations[index]))
         }
       })
 
@@ -377,7 +377,7 @@ test "a value that was sent does not change when the sender changes its array" {
       let lists: Channel[Array[i32]] = s.channel(2)
       let mut items: Array[i32] = []
       for i in 0..3 { items = items.push(i) }
-      let _ = try lists.send(items)
+      let _ = lists.send(items)
       items[0] = 100
       items = items.push(3)
       let got = lists.receive()
@@ -425,7 +425,7 @@ fn total(count: i32) -> i32 does Async {
     let numbers: Channel[i32] = s.channel(8)
     s.start(fn() {
       defer numbers.close()
-      let _ = try for n in 1..=count { numbers.send(n) }
+      let _ = attempt { for n in 1..=count { numbers.send(n)? } }
     })
     let mut sum = 0
     while let Some(n) = numbers.receive() { sum = sum + n }

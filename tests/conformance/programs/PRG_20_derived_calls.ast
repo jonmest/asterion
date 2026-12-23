@@ -46,15 +46,15 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
 
 /// Code of the caller, which knows only the effect.
 fn work() -> (Array[String], Result[i32, NoteProblem], Result[Unit, NoteProblem]) does Notes {
-  let _ = try Notes.add("tea")
-  let _ = try Notes.add("toast")
-  let missing = try Notes.add("")
-  let renamed = try Notes.rename(7, "cake")
+  let _ = Notes.add("tea")
+  let _ = Notes.add("toast")
+  let missing = Notes.add("")
+  let renamed = Notes.rename(7, "cake")
   (Notes.list("t"), missing, renamed)
 }
 
 test "the caller's code runs against the service's handler, through calls" {
-  let result = in_memory { try Notes.through(fn(call) Notes.serve(call), work) }
+  let result = in_memory { Notes.through(fn(call) Notes.serve(call), work) }
   assert(result == Ok((["tea", "toast"], Err(NoTitle), Err(NoNote { id: 7 }))))
 }
 
@@ -65,7 +65,7 @@ test "without the handler of calls, the same code runs against the service's han
 test "each operation becomes the call with its name and its arguments" {
   let mut sent: Array[NotesCall] = []
   let _ = in_memory {
-    try Notes.through(
+    Notes.through(
       fn(call) {
         sent = sent.push(call)
         Notes.serve(call)
@@ -84,7 +84,7 @@ test "each operation becomes the call with its name and its arguments" {
 }
 
 test "a problem on the way ends the code that made the call, and the failure of an operation does not" {
-  let down: Result[usize, CallProblem] = try Notes.through(
+  let down: Result[usize, CallProblem] = Notes.through(
     fn(_) Fail.raise(CallProblem.Unreachable("down")),
   ) {
     Notes.count()
@@ -92,8 +92,8 @@ test "a problem on the way ends the code that made the call, and the failure of 
   assert(down == Err(Unreachable("down")))
 
   let refused = in_memory {
-    try Notes.through(fn(call) Notes.serve(call)) {
-      let first = try Notes.add("")
+    Notes.through(fn(call) Notes.serve(call)) {
+      let first = Notes.add("")
       (first, Notes.count())
     }
   }
@@ -104,12 +104,12 @@ test "a problem on the way ends the code that made the call, and the failure of 
 fn refuse() -> usize does Fail[NoteProblem] { Fail.raise(NoTitle) }
 
 test "an answer that does not fit the operation is unreadable" {
-  let wrong: Result[usize, CallProblem] = try Notes.through(fn(_) remote.reply("many")) {
+  let wrong: Result[usize, CallProblem] = Notes.through(fn(_) remote.reply("many")) {
     Notes.count()
   }
   assert(wrong.is_err())
 
-  let refusal = try Notes.through(fn(_) remote.reply_failing(refuse)) {
+  let refusal = Notes.through(fn(_) remote.reply_failing(refuse)) {
     Notes.count()
   }
   assert(refusal == Err(Unreadable("the service refused an operation that cannot fail")))

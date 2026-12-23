@@ -213,7 +213,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     };
     let in_memory = "fn main() -> Unit does Console {\n  \
                      let (_, sent) = kafka.in_memory([]) {\n    \
-                     try kafka.send(kafka.text(\"orders\", \"tea\"))\n  }\n  \
+                     kafka.send(kafka.text(\"orders\", \"tea\"))\n  }\n  \
                      Console.print_line(\"${sent.len()}\")\n}\n";
     let in_memory = format!("import std/kafka\n\n{in_memory}");
     assert!(starts_with(
@@ -231,8 +231,8 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
                 import std/database with DatabaseError\n\
                 import std/postgres with Postgres\n\n\
                 fn main() -> Unit does Kafka, Postgres, Fail[KafkaError], Fail[DatabaseError] {\n  \
-                with kafka.connect(\"plaintext://127.0.0.1:1\")\n  \
-                with postgres.connect(\"postgres://127.0.0.1:1/a\")\n  ()\n}\n";
+                with kafka.connect(\"plaintext://127.0.0.1:1\")?\n  \
+                with postgres.connect(\"postgres://127.0.0.1:1/a\")?\n  ()\n}\n";
     assert!(starts_with(
         &built("kafka_and_postgres", both),
         "asterion-start-kafka"

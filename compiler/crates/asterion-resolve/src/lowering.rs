@@ -16,6 +16,7 @@ use crate::modules::item_tree::{Item, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Names, Primitive};
 use crate::modules::other_names::Parts;
+use crate::modules::passed_on::Given;
 use crate::modules::suggest::Listing;
 use crate::modules::{names, other_names, suggest};
 use crate::signature::Binding;
@@ -316,19 +317,19 @@ impl<'program> Lowering<'program> {
         missing: &str,
         more: &[Symbol],
     ) -> Result<&'program Item, ErrorReported> {
-        let tree = (self.names.program.trees)(file);
-        let modules = self.names.program.modules;
-        let place = self.place(self.node(token.clone()));
         let program = self.names.program;
-        let named = tree.named(self.symbol(token));
-        let is_known = |item: &&Item| !program.is_internal(item, self.item.file);
-        let Some(item) = named.filter(is_known) else {
+        let modules = program.modules;
+        let place = self.place(self.node(token.clone()));
+        let is_known = |given: &Given<'_>| !program.is_internal(given.item, self.item.file);
+        let given = program.given(file, self.symbol(token)).filter(is_known);
+        let Some(given) = given else {
             let report = Report::new(SpecRule::MOD_24, place, missing);
             let report = self.with_other_item(report, file, token, more);
             return Err(self.diagnostics.error(report));
         };
-        if !item.visible_to(self.item.file, modules) {
-            let report = if item.visibility == Visibility::Private {
+        let item = given.item;
+        if !given.is_for(self.item.file, modules) {
+            let report = if given.visibility == Visibility::Private {
                 names::private(item, token.text(), place)
             } else {
                 names::other_package(item, token.text(), place)

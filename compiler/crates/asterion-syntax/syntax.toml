@@ -4,7 +4,7 @@
 # Words that are never a name (LEX-11).
 keywords = [
   "break", "continue", "defer", "deriving", "does", "else", "false", "fn", "for", "if", "in", "let",
-  "match", "mut", "return", "self", "Self", "true", "try", "while", "with",
+  "match", "mut", "return", "self", "Self", "true", "while", "with",
 ]
 
 # Words that the parser understands only at certain places, and that are names everywhere else
@@ -79,7 +79,7 @@ Underscore = "_"
 [nodes]
 Error = {}
 SourceFile = { imports = "Import*", items = "Item*" }
-Import = { path = "LowerIdent*", names = "ImportList" }
+Import = { visibility = "Visibility", path = "LowerIdent*", names = "ImportList" }
 ImportList = { names = "ImportName*" }
 ImportName = { lower = "LowerIdent", upper = "UpperIdent" }
 Visibility = {}
@@ -93,10 +93,11 @@ ParamList = { self_param = "SelfParam", params = "Param*" }
 SelfParam = {}
 Param = { mutable = "MutKw", name = "LowerIdent", annotation = "Type", default = "Expr" }
 
-TypeDecl = { visibility = "Visibility", opaque = "OpaqueKw", name = "UpperIdent", generics = "GenericParams", variants = "Variant*", fields = "FieldList", alias = "Type", deriving = "DerivingClause" }
-Variant = { name = "UpperIdent", payload = "TupleType", fields = "FieldList" }
+TypeDecl = { visibility = "Visibility", opaque = "OpaqueKw", name = "UpperIdent", generics = "GenericParams", outside = "OutsideName", variants = "Variant*", fields = "FieldList", alias = "Type", deriving = "DerivingClause" }
+Variant = { name = "UpperIdent", outside = "OutsideName", payload = "TupleType", fields = "FieldList" }
 FieldList = { fields = "Field*" }
-Field = { name = "LowerIdent", annotation = "Type" }
+Field = { name = "LowerIdent", outside = "OutsideName", annotation = "Type" }
+OutsideName = { text = "StringLit" }
 DerivingClause = { traits = "DerivedTrait*" }
 DerivedTrait = { name = "TypeName", function = "LowerIdent" }
 Trait = { visibility = "Visibility", name = "UpperIdent", bounds = "Bound*", members = "MemberList" }
@@ -168,16 +169,15 @@ ArgList = { arguments = "Arg*" }
 Arg = { name = "LowerIdent", value = "Expr", placeholder = "Underscore" }
 IndexExpr = { value = "Expr", index = "Expr#2" }
 QuestionExpr = { value = "Expr" }
-TryExpr = { value = "Expr" }
 
 OrPat = { alternatives = "Pattern*" }
 WildcardPat = {}
 LiteralPat = { text = "StringLit" }
-BindPat = { name = "LowerIdent", pattern = "Pattern" }
+BindPat = { mutable = "MutKw", name = "LowerIdent", pattern = "Pattern" }
 VariantPat = { name = "TypeName", payload = "PatternList" }
 PatternList = { patterns = "Pattern*" }
 RecordPat = { name = "TypeName", fields = "RecordPatField*", rest = "RestPat" }
-RecordPatField = { name = "LowerIdent", pattern = "Pattern" }
+RecordPatField = { mutable = "MutKw", name = "LowerIdent", pattern = "Pattern" }
 RestPat = { name = "LowerIdent" }
 TuplePat = { elements = "Pattern*" }
 ListPat = { elements = "Pattern*", rest = "RestPat" }
@@ -191,6 +191,6 @@ Expr = [
   "Literal", "StringLit", "TemplateExpr", "NameExpr", "HoleExpr", "ParenExpr", "TupleExpr",
   "ArrayExpr", "RecordExpr", "UpdateExpr", "Block", "IfExpr", "MatchExpr", "HandleExpr", "ForExpr",
   "WhileExpr", "ClosureExpr", "ReturnExpr", "BreakExpr", "ContinueExpr", "PipeExpr", "BinaryExpr",
-  "UnaryExpr", "FieldExpr", "CallExpr", "IndexExpr", "QuestionExpr", "TryExpr",
+  "UnaryExpr", "FieldExpr", "CallExpr", "IndexExpr", "QuestionExpr",
 ]
 Pattern = ["OrPat", "WildcardPat", "LiteralPat", "BindPat", "VariantPat", "RecordPat", "TuplePat", "ListPat"]

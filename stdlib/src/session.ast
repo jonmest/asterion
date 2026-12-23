@@ -18,8 +18,8 @@
 ///
 /// fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 ///   [route.get("/me", me)] |> route.around_all(fn(request, next) {
-///     with session.sealed(session.settings(key), request)
-///     next()
+///     with session.sealed(session.settings(key), request)?
+///     next()?
 ///   })
 /// }
 /// ```
@@ -116,7 +116,7 @@ pub fn check_form[T](request: Request) -> Unit does Session[T], Fail[Refusal] {
   let sent = match http.header(request, "x-form-token") {
     Some(text) => Some(text)
     None => {
-      let form: FormToken = request.read_form()
+      let form: FormToken = request.read_form()?
       form.form_token
     }
   }
@@ -177,7 +177,7 @@ pub fn sealed[T: Encode + Decode, E](
   request: Request,
   body: fn() -> Response does (Session[T], E),
 ) -> Response does Clock, Random, Fail[String], E {
-  sealed_since(settings, request, fn(_) None, body)
+  sealed_since(settings, request, fn(_) None, body)?
 }
 
 /// `sealed`, but a session that started before the moment that `since` gives for its person does not
@@ -199,7 +199,7 @@ pub fn sealed_since[T: Encode + Decode, E](
         })
       })
       let text = bytes.and_then(fn(bytes) String.from_bytes(bytes))
-      resume(text.and_then(fn(text) (try json.decode_text(text)).ok()))
+      resume(text.and_then(fn(text) json.decode_text(text).ok()))
     }
 
     Place.write(inside, _) => {
@@ -405,7 +405,7 @@ fn headers_of(cookie: Option[Cookie]) -> Array[Header] {
 /// A session whose value does not fit the program any more, as after an update, is none.
 fn signed_in[T: Decode](inside: Inside) -> Option[SignedIn[T]] {
   let { person, value, started, .. } = inside.record
-  let read = (try json.decode_text(value)).ok()
+  let read = json.decode_text(value).ok()
   read.map(fn(value) SignedIn { person, value, started, id: digest(inside.id) })
 }
 

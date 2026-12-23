@@ -24,7 +24,7 @@ fn orders(messages: Array[Message], topic: String) -> Array[i64] {
   let mut numbers: Array[i64] = []
   for message in messages.filter(fn(message) message.topic == topic) {
     let read: Result[Order, KafkaError] =
-      try { received(message.value) with place: Place { topic, partition: 0, offset: 0 } }.decode()
+      { received(message.value) with place: Place { topic, partition: 0, offset: 0 } }.decode()
     match read {
       Ok(order) => { numbers = numbers.push(order.id) }
       Err(error) => panic("${error}")
@@ -47,10 +47,10 @@ test "a message has a topic, and may have a key and headers" {
 
 test "a value is read as its type, or the failure names the message" {
   let written = kafka.json("orders", Order { id: 7, customer: "Ada" }).value
-  let read: Result[Order, KafkaError] = try received(written).decode()
+  let read: Result[Order, KafkaError] = received(written).decode()
   assert(read == Ok(Order { id: 7, customer: "Ada" }))
 
-  let wrong: Result[Order, KafkaError] = try received(Some("{\"id\":\"7\"}".to_bytes())).decode()
+  let wrong: Result[Order, KafkaError] = received(Some("{\"id\":\"7\"}".to_bytes())).decode()
   assert(
     wrong.map_err(fn(error) "${error}")
       == Err("the message orders/2/17 cannot be read: the field `customer` is missing"),
@@ -58,21 +58,18 @@ test "a value is read as its type, or the failure names the message" {
 
   let place = Place { topic: "orders", partition: 2, offset: 17 }
   assert(
-    (try received(Some([255])).decode_text())
-      == Err(Unreadable { place, problem: "it is not UTF-8" }),
+    received(Some([255])).decode_text() == Err(Unreadable { place, problem: "it is not UTF-8" }),
   )
 
-  assert(
-    (try received(None).decode_text()) == Err(Unreadable { place, problem: "it has no value" }),
-  )
+  assert(received(None).decode_text() == Err(Unreadable { place, problem: "it has no value" }))
 }
 
 test "a group handles every message once, and what it sends is kept" {
   let (result, messages) = async.simulate(fn() {
     kafka.in_memory([order(1), order(2)]) {
-      try kafka.consume(kafka.group("billing", ["orders"]), fn(received) {
-        let order: Order = received.decode()
-        let _ = kafka.send(kafka.json("invoices", { order with id: order.id * 10 }))
+      kafka.consume(kafka.group("billing", ["orders"]), fn(received) {
+        let order: Order = received.decode()?
+        let _ = kafka.send(kafka.json("invoices", { order with id: order.id * 10 }))?
       })
     }
   })
@@ -89,13 +86,13 @@ test "a message whose function failed comes again" {
   let ((first, second), _) = async.simulate(fn() {
     kafka.in_memory([order(1), order(2)]) {
       let group = kafka.group("billing", ["orders"])
-      let first: Result[Unit, Problem] = try kafka_or_panic(fn() {
+      let first: Result[Unit, Problem] = kafka_or_panic(fn() {
         kafka.consume(group, fn(received) {
           if received.place.offset == 1 { Fail.raise(Problem("no paper")) }
-        })
+        })?
       })
-      let second: Result[Unit, Problem] = try kafka_or_panic(fn() {
-        kafka.consume(group, fn(received) { Fail.raise(Problem("again ${received.place}")) })
+      let second: Result[Unit, Problem] = kafka_or_panic(fn() {
+        kafka.consume(group, fn(received) { Fail.raise(Problem("again ${received.place}")) })?
       })
       (first, second)
     }
@@ -107,7 +104,7 @@ test "a message whose function failed comes again" {
 
 /// Runs code that Kafka never fails.
 fn kafka_or_panic[E](body: fn() -> Unit does (Fail[KafkaError], E)) -> Unit does E {
-  let done: Result[Unit, KafkaError] = try body()
+  let done: Result[Unit, KafkaError] = body()
   if let Err(error) = done { panic("${error}") }
 }
 
@@ -116,12 +113,12 @@ test "a program says in its code what happens to a message that it cannot read" 
     kafka.in_memory([kafka.text("orders", "tea"), order(2)]) {
       kafka_or_panic(fn() {
         kafka.consume(kafka.group("billing", ["orders"]), fn(received) {
-          let read: Result[Order, KafkaError] = try received.decode()
+          let read: Result[Order, KafkaError] = received.decode()
           let _ = kafka.send(match read {
             Ok(order) => kafka.json("invoices", order)
             Err(error) => received.forward("unread").with_header("problem", "${error}")
-          })
-        })
+          })?
+        })?
       })
     }
   })
@@ -137,10 +134,10 @@ test "a new group can leave out what was sent before it" {
       let mut seen = 0
       kafka_or_panic(fn() {
         let group = { kafka.group("billing", ["orders"]) with start: Newest }
-        let member = Messages.join(group)
-        assert(Messages.next(member) == None)
-        let _ = kafka.send(order(2))
-        while let Some(received) = Messages.next(member) {
+        let member = Messages.join(group)?
+        assert(Messages.next(member)? == None)
+        let _ = kafka.send(order(2))?
+        while let Some(received) = Messages.next(member)? {
           seen = seen + received.place.offset
           Messages.done(member, received.place)
         }

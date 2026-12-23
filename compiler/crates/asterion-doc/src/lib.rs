@@ -8,10 +8,12 @@ pub mod examples;
 pub mod markdown;
 mod modules;
 mod names;
+mod reading;
 mod search;
 pub mod terminal;
 mod traits;
 pub mod website;
 
-pub use modules::{Item, Kind, Member, Module, ModuleText, read};
+pub use modules::{Item, Kind, Member, Module, ModuleText};
+pub use reading::read;
 pub use search::{Answer, Found, find};

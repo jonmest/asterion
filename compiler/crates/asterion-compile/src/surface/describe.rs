@@ -234,7 +234,7 @@ impl Describer<'_, '_> {
             TypeDefinition::Record(fields) => Shape::Record(self.fields(signature, fields)),
             TypeDefinition::Sum(variants) => {
                 let variants = variants.iter().map(|variant| Variant {
-                    name: self.view.project.text(variant.name),
+                    name: self.view.project.text(variant.outside),
                     payload: match &variant.payload {
                         Contents::Nothing => Payload::Nothing,
                         Contents::Positional(types) => {
@@ -256,10 +256,10 @@ impl Describer<'_, '_> {
         }
     }
 
-    /// Fields sorted by their names, because JSON finds a field by its name.
+    /// Fields sorted by their names for the outside, because JSON finds a field by its name.
     fn fields(&mut self, signature: &Signature, fields: &[asterion_resolve::Field]) -> Vec<Field> {
         let fields = fields.iter().map(|field| Field {
-            name: self.view.project.text(field.name),
+            name: self.view.project.text(field.outside),
             ty: self.ty(signature, field.ty),
             may_be_missing: false,
         });

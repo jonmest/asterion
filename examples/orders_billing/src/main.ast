@@ -16,24 +16,24 @@ effect Bills {
 /// Handles one message. What becomes of one that is no event is said here: it goes to a topic of
 /// its own, and then it is done.
 fn handle_message(received: Received) -> Unit does Messages, Bills, Fail[KafkaError] {
-  let read: Result[OrderPlaced, KafkaError] = try received.decode()
+  let read: Result[OrderPlaced, KafkaError] = received.decode()
   match read {
     Ok(event) => Bills.add(event)
     Err(problem) => {
       let unread = received.forward("orders-unread").with_header("problem", "${problem}")
-      let _ = kafka.send(unread)
+      let _ = kafka.send(unread)?
     }
   }
 }
 
 fn read_all() -> Unit does Messages, Bills, Async, Fail[KafkaError] {
-  kafka.consume(kafka.group("billing", [events.topic()]), handle_message)
+  kafka.consume(kafka.group("billing", [events.topic()]), handle_message)?
 }
 
 fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS"))
+  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
   Console.print_line("waiting for orders")
-  handle read_all() {
+  handle read_all()? {
     Bills.add(event) => {
       Console.print_line("${event.customer} pays for ${event.quantity} ${event.item}")
       resume(())
@@ -44,7 +44,7 @@ fn main() {
 /// Reads messages that are only in memory, and gives the orders with a bill and all messages.
 fn billed(messages: Array[Message]) -> (Array[OrderPlaced], Array[Message]) {
   let mut billed: Array[OrderPlaced] = []
-  let (done, all) = handle async.simulate(fn() kafka.in_memory(messages, fn() try read_all())) {
+  let (done, all) = handle async.simulate(fn() kafka.in_memory(messages, fn() read_all())) {
     Bills.add(event) => {
       billed = billed.push(event)
       resume(())

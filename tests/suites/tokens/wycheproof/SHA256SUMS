@@ -1,0 +1,5 @@
+# https://github.com/C2SP/wycheproof
+# commit cb2308fa39a7451e03405ef4796d62dc9924d82d of 2026-12-14
+58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd  LICENSE
+be983255bce26406f97020ec5458b33930a90d5f868e604fcd569c300aba2862  testvectors_v1/json_web_key_test.json
+8e687a06fe8359f4ec51480f1a9f73c8faebd6f4c01b818b843b44eee54fd5d9  testvectors_v1/json_web_signature_test.json

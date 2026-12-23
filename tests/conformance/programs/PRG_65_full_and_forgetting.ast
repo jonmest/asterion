@@ -1,0 +1,68 @@
+//! A cache takes new values when it is full, and forgets what it is told to forget.
+
+import std/async with Async
+import std/cache
+import std/clock with Clock, Duration, Time
+
+fn timed[T](body: fn() -> T does (Async, Clock)) -> T {
+  async.simulate_at(Time.from_unix_millis(0), body)
+}
+
+test "a full cache keeps a new value, and drops the one that nobody used for the longest time" {
+  let found = timed {
+    with cache.in_memory(2, Duration.seconds(60))
+    let ask = fn(key: String, value: i32) cache.get_or_compute(key, fn() value)
+    for _ in 0..5 {
+      let _ = ask("old", 1)
+      let _ = ask("used", 1)
+    }
+    let _ = ask("new", 1)
+    (ask("new", 2), ask("used", 2), ask("old", 2))
+  }
+
+  assert(found == (1, 1, 2))
+}
+
+test "a value whose time has ended goes before one that is good" {
+  let found = timed {
+    with cache.in_memory(2, Duration.seconds(10))
+    let ask = fn(key: String, value: i32) cache.get_or_compute(key, fn() value)
+    let _ = ask("first", 1)
+    Async.sleep(Duration.seconds(9))
+    let _ = ask("second", 1)
+    let _ = ask("first", 2)
+    Async.sleep(Duration.seconds(2))
+    let _ = ask("third", 1)
+    (ask("second", 2), ask("third", 2))
+  }
+
+  assert(found == (1, 1))
+}
+
+test "a value that was being computed when its key was removed is not kept" {
+  for all in [false, true] {
+    let (first, second) = timed {
+      with cache.in_memory(2, Duration.seconds(60))
+      let mut stored = "before"
+
+      let first = async.scope(fn(scope) {
+        let slow = scope.spawn {
+          cache.get_or_compute("x") {
+            let read = "before"
+            Async.sleep(Duration.seconds(1))
+            read
+          }
+        }
+
+        Async.sleep(Duration.millis(500))
+        stored = "after"
+        if all { cache.forget_all() } else { cache.forget("x") }
+        slow.wait()
+      })
+
+      (first, cache.get_or_compute("x", fn() stored))
+    }
+
+    assert(first == "before" && second == "after")
+  }
+}

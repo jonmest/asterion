@@ -92,14 +92,14 @@ Order { id: a - b }
 ====
 -(2.abs())
 ----
-try a.b(c) == d
+a.b(c)? == d
 ====
-(try (a.b(c))) == d
+((a.b(c))?) == d
 ----
-try a |> f()
+a? |> f()
 ====
-(try a) |> f()
+(a?) |> f()
 ----
-!try a?
+!a?
 ====
-!(try (a?))
+!(a?)

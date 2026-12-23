@@ -1,6 +1,6 @@
 //! Types and effect rows as they are written, with their names resolved.
 
-use asterion_diag::ErrorReported;
+use asterion_diag::{ErrorReported, Report};
 use asterion_span::{ArenaIndex, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
@@ -380,7 +380,8 @@ impl Lowering<'_> {
     // [MOD-12]
     fn check_audience(&mut self, item: &Item, token: &SyntaxToken) {
         // The effect reports its own types.
-        if item.visibility >= self.audience || self.is_copied(token) {
+        let modules = self.names.program.modules;
+        if item.audience(modules) >= self.audience || self.is_copied(token) {
             return;
         }
         let who = match self.audience {
@@ -392,7 +393,20 @@ impl Lowering<'_> {
             token.text()
         );
         let node = self.node(token.clone());
-        self.error(SpecRule::MOD_12, node, message);
+        let report = Report::new(SpecRule::MOD_12, self.place(node), message);
+        let of = self.item;
+        let declared = self.names.program.item(of);
+        // An index makes it visible to more than its own module does (MOD-33).
+        let by_index = declared.filter(|declared| declared.visibility < self.audience);
+        let index = by_index.and_then(|_| modules.path_to(of));
+        self.diagnostics.error(match index {
+            Some(index) => report.note(format!(
+                "`{index}` passes on `{}`: let it pass on `{}` as well",
+                self.text(of.name),
+                token.text()
+            )),
+            None => report,
+        });
     }
 
     /// Resolves the name of a trait.

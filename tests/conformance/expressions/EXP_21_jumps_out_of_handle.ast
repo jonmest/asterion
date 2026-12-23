@@ -1,0 +1,29 @@
+// `break` and `continue` leave a `handle` in a loop, also in a function with effects, before the
+// `handle` has a result.
+
+effect Tick { fn tick(n: i32) -> Unit }
+
+fn summed() -> i32 does Tick {
+  let mut sum = 0
+  let mut i = 0
+
+  while i < 5 {
+    i = i + 1
+
+    handle {
+      Tick.tick(i)
+      if i == 2 { continue }
+      if i == 4 { break }
+      if i == 99 { Fail.raise("no") }
+      sum = sum + i
+    } {
+      Fail.raise(_) => ()
+    }
+  }
+
+  sum
+}
+
+test "the loop goes on and ends inside of handle" {
+  assert(handle summed() { Tick.tick(_) => resume(()) } == 4)
+}

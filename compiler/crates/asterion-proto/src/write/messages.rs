@@ -317,7 +317,7 @@ impl Writer<'_> {
             .ok();
             writeln!(
                 read,
-                "        {number} => Some({ty}.{variant}(read.read_one({number}, {kind})))"
+                "        {number} => Some({ty}.{variant}(read.read_one({number}, {kind})?))"
             )
             .ok();
         }
@@ -347,7 +347,7 @@ impl Writer<'_> {
             return Code {
                 empty: "Map.new()".to_owned(),
                 write: format!("proto.map({number}, {kinds}, self.{name})"),
-                read: format!("read.read_map({number}, {kinds})"),
+                read: format!("read.read_map({number}, {kinds})?"),
             };
         }
         let kind = kind_code(&field.kind);
@@ -365,7 +365,7 @@ impl Writer<'_> {
                 Form::Repeated { .. } => "[]".to_owned(),
             },
             write: format!("proto.{write}({number}, {kind}, self.{name})"),
-            read: format!("read.{read}({number}, {kind})"),
+            read: format!("read.{read}({number}, {kind})?"),
         }
     }
 

@@ -117,10 +117,23 @@ pub trait Iter {
   fn next(self, state: Self.State) -> Option[(Self.Item, Self.State)]
 }
 
-/// Functions with this effect can fail. `try` catches the failure.
+/// Functions with this effect can fail. A call of one gives a `Result`, and `?` after the call passes
+/// the failure on.
 pub effect Fail[E] {
   /// also: throw, fail
   fn raise(err: E) -> Never
+}
+
+/// Runs a block of several calls that can fail, and gives one `Result` for all of them. The first
+/// failure ends the block.
+/// also: try, catch, except, rescue
+///
+/// ```ml
+/// let sum = attempt { i32.parse("4")? + i32.parse("x")? }
+/// assert(sum.is_err())
+/// ```
+pub fn attempt[T, X, E](body: fn() -> T does (Fail[X], E)) -> Result[T, X] does E {
+  body()
 }
 
 /// In `[E: NoFail]`, the effects that `E` stands for cannot fail.

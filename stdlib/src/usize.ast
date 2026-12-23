@@ -54,7 +54,7 @@ pub fn to_hex(value: usize) -> String { hex(value.to_u64()) }
 /// text, not even `0x`.
 /// also: from_hex, from_str_radix
 pub fn parse_hex(text: local String) -> usize does Fail[ParseError] {
-  number.parse_hex(text).try_to_usize().or_fail(ParseError.OutOfRange)
+  number.parse_hex(text)?.try_to_usize().ok_or(ParseError.OutOfRange)?
 }
 
 pub fn to_i64(value: usize) -> i64 { convert_usize_to_i64(value) }

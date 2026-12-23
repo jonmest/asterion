@@ -103,7 +103,7 @@ impl Builder<'_> {
         if self.depth > 0 {
             // Leading comments go before the node, except for its own doc comments.
             let trivia = self.leading_trivia();
-            let documentation = if DOCUMENTED.contains(&kind) {
+            let documentation = if DOCUMENTED.contains(&kind) || self.passes_on(kind, trivia) {
                 self.documentation(trivia)
             } else {
                 0
@@ -170,6 +170,14 @@ impl Builder<'_> {
             }
         }
         count
+    }
+
+    /// Whether an import passes on names, which a comment can be the heading of (MOD-33). `trivia`
+    /// is how many comments and spaces are before it.
+    fn passes_on(&self, kind: SyntaxKind, trivia: usize) -> bool {
+        let first = self.tokens.get(trivia);
+        let is_pub = first.is_some_and(|first| self.token_text(first) == "pub");
+        kind == SyntaxKind::Import && is_pub
     }
 
     fn line_breaks(&self, token: &Token) -> usize {

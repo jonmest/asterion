@@ -8,6 +8,10 @@ pub(crate) extern "C" fn ast_http_call_handler(asked: u64, handler: u64, handler
     http::call_handler(asked, handler, handlers)
 }
 
+pub(crate) extern "C" fn ast_http_clause_stopped(clause: u64, signal: u64) {
+    http::clause_stopped(clause, signal);
+}
+
 pub(crate) extern "C" fn ast_http_asked() -> u64 {
     http::asked()
 }
@@ -24,6 +28,10 @@ pub(crate) extern "C" fn ast_http_keep(stream: u64, bytes: u64) {
     http::keep(stream, bytes);
 }
 
+pub(crate) extern "C" fn ast_http_write_failure(text: u64) {
+    http::write_failure(text);
+}
+
 pub(crate) extern "C" fn ast_http_listen(address: u64) -> Pair {
     http::listen(address)
 }
@@ -36,8 +44,8 @@ pub(crate) extern "C" fn ast_http_answer(asked: u64, response: u64) -> Pair {
     http::answer(asked, response)
 }
 
-pub(crate) extern "C" fn ast_http_stop(server: u64) {
-    http::stop(server);
+pub(crate) extern "C" fn ast_http_stop(server: u64) -> Pair {
+    http::stop(server)
 }
 
 pub(crate) extern "C" fn ast_http_setup_listen(address: u64, settings: u64) -> Pair {
@@ -64,8 +72,8 @@ pub(crate) extern "C" fn ast_http_parts_reply(writer: u64) -> Pair {
     http::reply(writer)
 }
 
-pub(crate) extern "C" fn ast_http_parts_stop(writer: u64) {
-    http::stop_writer(writer);
+pub(crate) extern "C" fn ast_http_parts_stop(writer: u64) -> Pair {
+    http::stop_writer(writer)
 }
 
 pub(crate) extern "C" fn ast_http_open(request: u64) -> Pair {
@@ -80,6 +88,6 @@ pub(crate) extern "C" fn ast_http_read(stream: u64, count: u64) -> Pair {
     http::read(stream, count)
 }
 
-pub(crate) extern "C" fn ast_http_close(stream: u64) {
-    http::close(stream);
+pub(crate) extern "C" fn ast_http_close(stream: u64) -> Pair {
+    http::close(stream)
 }

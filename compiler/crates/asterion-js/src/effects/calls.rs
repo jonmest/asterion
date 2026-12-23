@@ -1,4 +1,4 @@
-//! Calls with effects, operations, and `try`.
+//! Calls with effects, operations, and what catches a failure.
 
 use asterion_core::{AsyncOperation, BuiltIn, Effects, Expr, ExprId, Ty, VariableId};
 
@@ -305,7 +305,7 @@ impl Code<'_> {
         )
     }
 
-    /// A generator function for a waiting closure, `try`, `handle`, or `defer`.
+    /// A generator function for a waiting closure, a caught failure, `handle`, or `defer`.
     pub(crate) fn generator(
         &self,
         around: Around,

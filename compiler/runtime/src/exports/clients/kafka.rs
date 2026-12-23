@@ -21,16 +21,16 @@ pub(crate) extern "C" fn ast_kafka_next(member: u64) -> Pair {
     client::next(member)
 }
 
-pub(crate) extern "C" fn ast_kafka_done(member: u64, place: u64) {
-    client::done(member, place);
+pub(crate) extern "C" fn ast_kafka_done(member: u64, place: u64) -> Pair {
+    client::done(member, place)
 }
 
 pub(crate) extern "C" fn ast_kafka_leave(member: u64) -> Pair {
     client::leave(member)
 }
 
-pub(crate) extern "C" fn ast_kafka_close(client: u64) {
-    client::close(client);
+pub(crate) extern "C" fn ast_kafka_close(client: u64) -> Pair {
+    client::close(client)
 }
 
 /// What a start program without the client has of it: `open` fails, so nothing else is reached.
@@ -60,15 +60,15 @@ mod client {
         failure::panic(MISSING)
     }
 
-    pub(super) fn done(_: u64, _: u64) {
-        failure::panic(MISSING);
+    pub(super) fn done(_: u64, _: u64) -> Pair {
+        failure::panic(MISSING)
     }
 
     pub(super) fn leave(_: u64) -> Pair {
         failure::panic(MISSING)
     }
 
-    pub(super) fn close(_: u64) {
-        failure::panic(MISSING);
+    pub(super) fn close(_: u64) -> Pair {
+        failure::panic(MISSING)
     }
 }

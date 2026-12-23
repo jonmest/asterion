@@ -70,6 +70,10 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) handlers: Option<LocalId>,
     /// What the ways out of the current code pass, the innermost last (ARC-26).
     pub(crate) exits: Vec<Exit>,
+    /// In a request: what the ways out pass at a value whose panic nothing checks yet.
+    pub(crate) unchecked: Option<Vec<Exit>>,
+    /// What went wrong while a check was added, which `finish` gives back.
+    pub(crate) problem: Option<Problem>,
     /// The variables that can change and that clauses share, which live in cells.
     cells: Vec<VariableId>,
     /// In a clause that can go on after `resume`: the fiber of its `handle` (EFF-12).
@@ -148,6 +152,8 @@ impl<'context, 'core> Lowering<'context, 'core> {
             needs: Vec::new(),
             handlers: None,
             exits: Vec::new(),
+            unchecked: None,
+            problem: None,
             cells: effects::shared_variables(body),
             resumed: None,
             leaving: Vec::new(),
@@ -186,8 +192,8 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.local(name, class)
     }
 
-    /// Adds a statement to the innermost block.
-    pub(crate) fn emit(&mut self, statement: Statement) {
+    /// Adds a statement to the innermost block, and nothing for a panic in it, as `emit` does.
+    pub(crate) fn push(&mut self, statement: Statement) {
         if let Some(block) = self.blocks.last_mut() {
             block.push(statement);
         }
@@ -245,7 +251,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
                 .context
                 .text("a call that never comes back came back")?;
             let message = self.assign("message", Ty::String, Value::Static(message))?;
-            self.emit(Statement::Panic(message.local));
+            self.push(Statement::Panic(message.local));
         }
         Ok(called)
     }
@@ -255,8 +261,10 @@ impl<'context, 'core> Lowering<'context, 'core> {
         &mut self,
         lower: impl FnOnce(&mut Self) -> Lowered<T>,
     ) -> Lowered<(Block, T)> {
+        self.check_panic();
         self.blocks.push(Vec::new());
         let result = lower(self);
+        self.check_panic();
         let statements = self.blocks.pop().unwrap_or_default();
         Ok((Block(statements), result?))
     }
@@ -467,6 +475,10 @@ impl<'context, 'core> Lowering<'context, 'core> {
         name: String,
         parameters: Vec<LocalId>,
     ) -> Lowered<()> {
+        self.check_panic();
+        if let Some(problem) = self.problem.take() {
+            return Err(problem);
+        }
         self.place_prologue();
         self.note_function(id, &parameters)?;
         let statements = self.blocks.pop().unwrap_or_default();

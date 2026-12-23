@@ -12,7 +12,7 @@ use asterion_span::{
 use crate::code::text::packed::{PackedError, ReadPacked};
 use crate::files::{Added, File, Package, Source};
 use crate::library::{Library, Part};
-use crate::project::{Index, Link, Prepared, Project};
+use crate::project::{Index, Link, LookedAt, Prepared, Project};
 use crate::surface::{Apis, Surface};
 use crate::trust::Audited;
 
@@ -55,6 +55,8 @@ pub struct Compilation {
     added: UnorderedMap<FileId, Added>,
     /// The path of the module in each file, such as `ui/page`.
     modules: UnorderedMap<FileId, String>,
+    /// The path of the module that others import a declaration from, if an index passes it on.
+    passed_on: UnorderedMap<ItemId, String>,
     /// The files of the standard library.
     library_files: UnorderedSet<FileId>,
 }
@@ -76,10 +78,31 @@ impl Compilation {
         self.library_files.contains(&file)
     }
 
+    /// The path of the module in a file, such as `std/list`, if the file belongs to the standard
+    /// library that the program uses. A library that is itself what was compiled has no such files.
+    #[must_use]
+    pub fn library_module(&self, file: FileId) -> Option<&str> {
+        self.module_of(file).filter(|_| self.is_library(file))
+    }
+
     /// The path of the module in a file, such as `ui/page`, as other modules import it.
     #[must_use]
     pub fn module_of(&self, file: FileId) -> Option<&str> {
         self.modules.get(&file).map(String::as_str)
+    }
+
+    /// The path of the module that others import a declaration from: that of its file, or an index
+    /// that passes it on (MOD-34).
+    #[must_use]
+    pub fn module_with(&self, item: ItemId) -> Option<&str> {
+        let index = self.passed_on.get(&item).map(String::as_str);
+        index.or_else(|| self.module_of(item.file))
+    }
+
+    pub(crate) fn set_diagnostics(&mut self, found: &[Diagnostics]) {
+        let diagnostics = found.iter().flat_map(Diagnostics::iter);
+        self.diagnostics = diagnostics.cloned().collect();
+        self.sort();
     }
 
     /// Puts the messages in the order of the code, and leaves out those that say again what one
@@ -255,15 +278,13 @@ fn run_with(
         }
         compilation.index = index;
     }
-    let diagnostics = found.iter().flat_map(Diagnostics::iter);
-    compilation.diagnostics = diagnostics.cloned().collect();
-    compilation.sort();
+    compilation.set_diagnostics(&found);
     Some(compilation)
 }
 
 impl Compilation {
     /// Says which module each file of the project is, and where its declarations are.
-    fn add_files(&mut self, project: &Project<'_>) {
+    pub(crate) fn add_files(&mut self, project: &Project<'_>) {
         let modules = project.modules();
         for file in project.files() {
             self.maps.insert(file.id, file.map.clone());
@@ -273,6 +294,13 @@ impl Compilation {
             let module = modules.path_of(file.id);
             let module = module.unwrap_or_else(|| file.module.clone());
             self.modules.insert(file.id, module);
+            for item in &file.tree.items {
+                if modules.place_of(item.id) != file.id
+                    && let Some(path) = modules.path_to(item.id)
+                {
+                    self.passed_on.insert(item.id, path);
+                }
+            }
         }
     }
 }
@@ -320,5 +348,6 @@ fn parse<'program>(
         packed: &no_files,
         has_coverage: false,
         left_out: Vec::new(),
+        looked_at: LookedAt::Program,
     })
 }

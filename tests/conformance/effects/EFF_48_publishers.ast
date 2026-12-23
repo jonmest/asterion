@@ -94,15 +94,15 @@ test "when the scope of the publisher ends, its subscribers' channels are closed
         let news: Publisher[i32] = inner.publisher()
         let mine = news.subscribe(4)
         news.publish(1)
-        found.send(mine)
-      })
+        found.send(mine)?
+      })?
 
       match found.receive() {
         Some(mine) => (mine.try_send(2), mine.receive())
         None => (true, Some(0))
       }
-    })
-  }
+    })?
+  }?
 
   assert(got == (false, None))
 }

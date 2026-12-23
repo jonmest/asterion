@@ -6,15 +6,15 @@ import std/json
 import std/zone with Zone
 
 fn in_zone(name: String) -> Zone {
-  (try zone.named(name)).expect("a zone")
+  zone.named(name).expect("a zone")
 }
 
 fn moment(text: String) -> Time {
-  (try Time.parse(text)).expect("a time")
+  Time.parse(text).expect("a time")
 }
 
 fn shown(text: String) -> DateTime {
-  (try DateTime.parse(text)).expect("a date and a time")
+  DateTime.parse(text).expect("a date and a time")
 }
 
 fn clocks(name: String, text: String) -> String {
@@ -36,13 +36,13 @@ test "a zone has its name in the database" {
 
   for name in ["", "Europe/Atlantis", "europe/stockholm", "+01:00", "../UTC"] {
     let expected = "`${name}` is not a time zone such as `Europe/Stockholm`"
-    assert((try zone.named(name)).map_err(fn(error) "${error}") == Err(expected))
+    assert(zone.named(name).map_err(fn(error) "${error}") == Err(expected))
   }
 
   assert(json.encode_text(stockholm) == "\"Europe/Stockholm\"")
-  assert(json.decode_text("\"Europe/Stockholm\"") == stockholm)
+  assert(json.decode_text("\"Europe/Stockholm\"")? == stockholm)
 
-  let wrong: Result[Zone, json.DecodeError] = try json.decode_text("\"Mars\"")
+  let wrong: Result[Zone, json.DecodeError] = json.decode_text("\"Mars\"")
   assert(wrong.is_err())
 }
 

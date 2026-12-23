@@ -343,7 +343,8 @@ impl Main<'_> {
         let cond = self.expr(Type::Bool, 1);
         let payload = self.expr(Type::I32, 1);
         let word = numbers::text_word(self.rng);
-        let tried = format!("try {{\n  if {cond} {{ Fail.raise(\"{word}\") }}\n  {payload}\n}}");
+        let tried =
+            format!("attempt {{\n  if {cond} {{ Fail.raise(\"{word}\") }}\n  {payload}\n}}");
         let var = self.add_typed("Result[i32, String]", Printing::Debug, &tried);
         let matched = Self::result_match(&var);
         self.add_typed("String", Printing::Text, &matched);

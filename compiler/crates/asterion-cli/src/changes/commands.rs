@@ -8,6 +8,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::changes::publish;
 use crate::changes::release::{self, Goal};
+use crate::packages::search::nearest::Place;
 use crate::packages::update;
 use crate::text;
 
@@ -29,7 +30,11 @@ pub(crate) fn update(arguments: &ArgMatches) -> io::Result<ExitCode> {
     };
     let (out, err) = (&mut text::output(), &mut text::errors());
     match update::Wanted::read(all("packages"), all("accept")) {
-        Ok(wanted) => update::run(&wanted, out, err),
+        Ok(mut wanted) => {
+            let place = Place::around(&wanted.folder).map_err(io::Error::other)?;
+            wanted.folder = place.path;
+            update::run(&wanted, out, err)
+        }
         Err(error) => {
             writeln!(err, "{error}")?;
             Ok(ExitCode::from(2))

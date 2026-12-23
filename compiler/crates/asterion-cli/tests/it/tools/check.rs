@@ -1,6 +1,7 @@
 //! `asterion check`.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use crate::commands::{self, Outcome};
 use crate::files::folder;
@@ -141,4 +142,44 @@ fn a_mistake_in_the_file_of_the_package_fails_the_check() {
     assert!(outcome.errors.contains("nme"), "{}", outcome.errors);
     let missing = program::asterion(&["check", folder.join("missing").to_str().unwrap()]);
     assert_eq!(missing.status.code(), Some(1));
+}
+
+/// The commands of `asterion` in the file for GitHub in the documents.
+fn commands_on_a_server() -> Vec<String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let page = String::from_utf8(folder::read(&root.join("docs/7-tools.md"))).unwrap();
+    let lines = page.lines();
+    let commands = lines.filter_map(|line| line.trim().strip_prefix("- run: asterion "));
+    commands.map(str::to_owned).collect()
+}
+
+// [CMD-01], [ARC-24]
+#[test]
+fn a_new_package_passes_the_check_of_a_server_and_a_warning_does_not() {
+    let place = folder::empty("check_server");
+    let run = |command: &str, folder: &Path| {
+        let mut asterion = Command::new(env!("CARGO_BIN_EXE_asterion"));
+        let output = asterion
+            .args(command.split(' '))
+            .current_dir(folder)
+            .output();
+        commands::outcome(&output.unwrap())
+    };
+    assert_eq!(run("new shop", &place).code, Some(0));
+    let shop = place.join("shop");
+    let steps = commands_on_a_server();
+    assert_eq!(
+        steps,
+        ["fmt --check", "check --deny-warnings", "test", "build"]
+    );
+    for step in &steps {
+        let outcome = run(step, &shop);
+        assert_eq!(outcome.code, Some(0), "{step}: {}", outcome.errors);
+    }
+    folder::write(
+        &shop.join("src/cart.ast"),
+        "import std/list\n\npub fn total() -> i32 { 1 }\n",
+    );
+    let failed = steps.iter().filter(|step| run(step, &shop).code != Some(0));
+    assert_eq!(failed.collect::<Vec<_>>(), ["check --deny-warnings"]);
 }

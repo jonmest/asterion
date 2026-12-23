@@ -4,7 +4,7 @@ use asterion_span::NodeId;
 
 use crate::code::pattern_tree::Pattern;
 use crate::code::tree::{BinaryOperator, Expr, ExprId, Literal, LocalId, PatternId};
-use crate::derive::code::{Definition, Parts, Writer};
+use crate::derive::code::{Definition, Parts, RecordField, Writer};
 use crate::derive::signature::Derivable;
 use crate::modules::names::{Constructor, Primitive};
 
@@ -23,9 +23,8 @@ impl Writer<'_> {
         match definition {
             Definition::Record(fields) => {
                 let mut pairs = Vec::new();
-                for (name, node) in fields {
-                    let [left, right] = sides.map(|side| self.field(side, *name, *node));
-                    let node = *node;
+                for RecordField { name, node, .. } in fields.iter().copied() {
+                    let [left, right] = sides.map(|side| self.field(side, name, node));
                     pairs.push(Pair { left, right, node });
                 }
                 self.all(&pairs)

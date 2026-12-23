@@ -9,5 +9,5 @@ pub fn parse(text: String) -> DateTime does Fail[DateError] {
     Some((day, time)) => "${day}T${date.with_seconds(time)}Z"
     None => text
   }
-  date.in_utc(date.read(full, text, "a date and a time such as `2026-12-22T09:30:00`"))
+  date.in_utc(date.read(full, text, "a date and a time such as `2026-12-22T09:30:00`")?)
 }

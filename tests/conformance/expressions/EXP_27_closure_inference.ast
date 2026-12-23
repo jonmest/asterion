@@ -40,8 +40,8 @@ test "closures infer types, effects, and returns from context and captures" {
 
 test "a result type leaves the effects to the code" {
   let asked = fn(add: i32) -> i32 { Ask.ask() + add }
-  let fails = fn(text: String) -> i32 { i32.parse(text) }
+  let fails = fn(text: String) -> i32 { i32.parse(text)? }
   let value = handle asked(1) { Ask.ask() => resume(2) }
   assert(value == 3)
-  assert((try fails("x")).is_err())
+  assert(fails("x").is_err())
 }

@@ -12,7 +12,7 @@ use crate::code::effects::failures::Parts;
 use crate::code::functions::{Ordered, Parameters};
 use crate::code::lowering::{Lowering, PassedOn};
 
-/// A `try` or `handle` around the code, for one effect.
+/// A `handle` around the code, or what catches the failure of a call, for one effect.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Handler {
     pub(crate) effect: TyId,
@@ -59,7 +59,13 @@ impl Lowering<'_, '_> {
         let Ty::Row(effects) = self.code.checked.types.get(row) else {
             return Err(self.broken(self.node(id), "these are not effects"));
         };
-        self.handled(&effects.effects, self.node(id))
+        let mut calls = self.kept.iter().rev();
+        let own = calls.find(|kept| kept.call == id).map(|kept| kept.handler);
+        let count = self.handlers.len();
+        self.handlers.extend(own);
+        let handled = self.handled(&effects.effects, self.node(id));
+        self.handlers.truncate(count);
+        handled
     }
 
     fn handled(&mut self, effects: &[TyId], node: NodeId) -> Result<Effects, ErrorReported> {
@@ -95,6 +101,10 @@ impl Lowering<'_, '_> {
         };
         let mut performed = self.performed(row, ok, operation, node)?;
         performed.own = self.own_types(operation.id)?;
+        if self.code.checked.caught.get(&id).is_some() {
+            // The answer of the handler is the `Result` (EFF-44).
+            performed.failure = None;
+        }
         let performed = self.perform(operation, performed, arguments, node)?;
         Ok(self.after(steps, performed))
     }

@@ -11,9 +11,9 @@ use asterion_render::Sources;
 use crate::build::packed;
 use crate::packages::lock::{self, Mode};
 use crate::packages::offers;
-use crate::packages::search::Found;
+use crate::packages::search::{self, Found};
 use crate::packages::update;
-use crate::packages::version::Version;
+use crate::packages::version::{Requirement, Version};
 use crate::program::input::{self, Own};
 use crate::program::session::Session;
 use crate::program::sources::{self, Files};
@@ -29,6 +29,8 @@ pub(crate) struct Compiled {
     pub(crate) places: Vec<Place>,
     /// The version that its `asterion.toml` gives it.
     pub(crate) version: Option<Version>,
+    /// The versions of `asterion` that it is for (PKG-33).
+    pub(crate) asterion: Option<Requirement>,
     /// What it is compiled for (PKG-03).
     pub(crate) targets: PackageTargets,
     /// The packages that its `asterion.toml` trusts (PKG-11).
@@ -49,6 +51,8 @@ pub(crate) struct Place {
     /// The folder with its modules, its files of foreign code, and its packed files.
     pub(crate) foreign: PathBuf,
     pub(crate) version: Option<Version>,
+    /// The versions of `asterion` that it is for (PKG-33).
+    asterion: Option<Requirement>,
 }
 
 impl Place {
@@ -58,6 +62,7 @@ impl Place {
             folder: sources::around(&package.folder),
             foreign: sources::folder(&package.folder),
             version: package.version.clone(),
+            asterion: package.asterion.clone(),
         }
     }
 }
@@ -102,9 +107,11 @@ pub(crate) fn compile_tests(
 
 /// Where the package to compile is.
 pub(crate) enum Target<'disk> {
-    /// The program with this text, as the `main` of the package in the folder where the command
-    /// runs, if there is one.
-    Input(&'disk str),
+    /// The program with this text, as the `main` of the package in `folder`, if there is one.
+    Input {
+        text: &'disk str,
+        folder: &'disk Path,
+    },
     /// A program or package in this folder of the user.
     Program(&'disk Path),
     /// A package from Git in `folder`, which is inside `checkout`, with the lock folder `lock`.
@@ -119,9 +126,8 @@ impl Target<'_> {
     /// The folder that holds the files of the package.
     fn folder(&self) -> &Path {
         match self {
-            Self::Input(_) => Path::new("."),
             Self::Program(path) => path,
-            Self::Fetched { folder, .. } => folder,
+            Self::Input { folder, .. } | Self::Fetched { folder, .. } => folder,
         }
     }
 }
@@ -277,8 +283,10 @@ pub(crate) fn compile_silently(
     for (offers, package) in offers::all(&found).into_iter().zip(found) {
         let files = files_of(request.files, &packages);
         let own = match target {
-            Target::Input(text) if packages.is_empty() => input::own(&package.folder, text, err)?,
-            Target::Input(_) | Target::Program(_) | Target::Fetched { .. } => {
+            Target::Input { text, .. } if packages.is_empty() => {
+                input::own(&package.folder, text, err)?
+            }
+            Target::Input { .. } | Target::Program(_) | Target::Fetched { .. } => {
                 let sources = sources::sources(&package.folder, files, err)?;
                 sources.map(|sources| Own {
                     excerpts: match files {
@@ -317,6 +325,7 @@ pub(crate) fn compile_silently(
     Ok(Some(Compiled {
         reached: audit::reached(&compilation, &places, request.files),
         version: places.first().and_then(|place| place.version.clone()),
+        asterion: places.first().and_then(|place| place.asterion.clone()),
         compilation,
         files,
         places,
@@ -329,8 +338,9 @@ pub(crate) fn compile_silently(
 
 /// Reports that the package in `folder` has no code.
 fn no_files(folder: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
+    let new = text::no_package(folder);
     let folder = sources::root(folder).display().to_string();
-    writeln!(err, "{folder}: there are no `.ast` files here").map(|()| None)
+    writeln!(err, "{folder}: there are no `.ast` files here{new}").map(|()| None)
 }
 
 /// The names of the packages that only the tests of the program can reach (PKG-18).
@@ -391,13 +401,13 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
         return Ok(None);
     }
     let packages = match target {
-        Target::Input(_) => packages::search::find(target.folder()),
-        Target::Program(path) => packages::search::find(path),
+        Target::Input { .. } => search::find(target.folder()),
+        Target::Program(path) => search::find(path),
         Target::Fetched {
             folder,
             checkout,
             lock,
-        } => packages::search::find_fetched(folder, checkout, lock),
+        } => search::find_fetched(folder, checkout, lock),
     };
     let packages = match packages {
         Ok(packages) => packages,
@@ -406,10 +416,16 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
             return Ok(None);
         }
     };
+    // A package that is only compared never runs, and an earlier version is for an earlier `asterion`.
+    let other = search::other_asterion(&packages.found).filter(|_| mode != Mode::Leave);
+    if let Some(problem) = other {
+        writeln!(err, "{problem}")?;
+        return Ok(None);
+    }
     // The packages of a workspace have to agree before one of them is built, or the first one
     // that is built would decide what `asterion.lock` says.
     let disagreement = match target {
-        Target::Input(_) => update::sharing_problem(target.folder()),
+        Target::Input { .. } => update::sharing_problem(target.folder()),
         Target::Program(path) => update::sharing_problem(path),
         Target::Fetched { .. } => None,
     };

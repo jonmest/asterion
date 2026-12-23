@@ -96,7 +96,7 @@ fn order(lines: Array[Line]) -> Result[NewOrder, Array[LineProblem]] {
   let mut problems: Array[LineProblem] = []
 
   for line in lines {
-    match try quantity(line.count) {
+    match quantity(line.count) {
       Ok(quantity) => {
         let item = Item { product: line.product.name, quantity, price: line.product.price }
         items = items.push(item)
@@ -124,7 +124,7 @@ fn rechecked(problems: Array[LineProblem], lines: Array[Line]) -> Array[LineProb
 /// The line that the place of a refused value names, as `["order", "items", "1", "quantity"]`.
 fn line_at(lines: Array[Line], at: Array[String]) -> Option[Line] {
   match at {
-    ["order", "items", position, "quantity"] => match try usize.parse(position) {
+    ["order", "items", position, "quantity"] => match usize.parse(position) {
       Ok(index) => lines.get(index)
       Err(_) => None
     }
@@ -197,7 +197,7 @@ fn cart_page() -> Unit does View {
         Err(problems) => cart.send(Refused(problems))
         Ok(order) => {
           cart.send(Sent)
-          cart.send(outcome(lines, ask(OrderApi.exchange) { OrderApi.place(order) }))
+          cart.send(outcome(lines, ask(OrderApi.exchange) { OrderApi.place(order)? }))
         }
       }
     }

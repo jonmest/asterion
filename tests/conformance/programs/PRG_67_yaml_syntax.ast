@@ -9,14 +9,14 @@ fn check(condition: Bool, message: String) -> Unit {
 }
 
 fn parsed(text: String) -> Json {
-  match try yaml.parse(text) {
+  match yaml.parse(text) {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
 }
 
 fn failure(text: String) -> String {
-  match try yaml.parse(text) {
+  match yaml.parse(text) {
     Ok(_) => panic("there was no failure")
     Err(error) => "${error.place}: ${error.problem}"
   }
@@ -138,7 +138,7 @@ name: one
 """)
   assert(one.field("name") == Some(Json.Text("one")))
 
-  let documents = match try yaml.parse_all("---\n# first\nname: one\n---\nname: two\n...\n# after\n") {
+  let documents = match yaml.parse_all("---\n# first\nname: one\n---\nname: two\n...\n# after\n") {
     Ok(items) => items
     Err(error) => panic("${error}")
   }
@@ -147,7 +147,7 @@ name: one
   assert(documents[0].field("name") == Some(Json.Text("one")))
   assert(documents[1].field("name") == Some(Json.Text("two")))
 
-  let empty: Array[Json] = match try yaml.parse_all("# only a comment\n") {
+  let empty: Array[Json] = match yaml.parse_all("# only a comment\n") {
     Ok(items) => items
     Err(error) => panic("${error}")
   }

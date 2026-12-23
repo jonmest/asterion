@@ -1,46 +1,98 @@
 //! What went wrong with a file or folder: the variants of `FileProblem`, from the errors of the
-//! system, as the JavaScript target gives them (PRG-13).
+//! system (PRG-13).
 
 use std::io;
 
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_values::{text, values};
 
 use crate::reactor::{self, Work};
 use crate::results;
 
-/// A variant of `FileProblem`.
+/// A variant of `FileProblem`. Only the library fails with its last one, `Outside`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FileProblem {
     NotFound,
+    NoFolder,
     NotAllowed,
     WrongMode,
     IsFolder,
+    NotFolder,
     Exists,
+    NotEmpty,
     NotText,
-    /// Another problem, with the message that Node would give.
+    DiskFull,
+    /// Another problem, in words.
     Other(String),
 }
 
 impl FileProblem {
     /// The value of `FileProblem`.
-    pub(crate) fn object(&self) -> u64 {
+    fn object(&self) -> u64 {
         match self {
             FileProblem::NotFound => results::problem(0, None),
-            FileProblem::NotAllowed => results::problem(1, None),
-            FileProblem::WrongMode => results::problem(2, None),
-            FileProblem::IsFolder => results::problem(3, None),
-            FileProblem::Exists => results::problem(4, None),
-            FileProblem::NotText => results::problem(5, None),
-            FileProblem::Other(message) => results::problem(6, Some(message)),
+            FileProblem::NoFolder => results::problem(1, None),
+            FileProblem::NotAllowed => results::problem(2, None),
+            FileProblem::WrongMode => results::problem(3, None),
+            FileProblem::IsFolder => results::problem(4, None),
+            FileProblem::NotFolder => results::problem(5, None),
+            FileProblem::Exists => results::problem(6, None),
+            FileProblem::NotEmpty => results::problem(7, None),
+            FileProblem::NotText => results::problem(8, None),
+            FileProblem::DiskFull => results::problem(9, None),
+            FileProblem::Other(message) => results::problem(10, Some(message)),
         }
     }
 }
 
-/// A failure, with the path that it is about.
-#[derive(Debug)]
+/// A failure: what was tried with which path, as in "cannot `tried` `path`", and why it failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Failed {
     pub path: String,
+    pub tried: String,
     pub problem: FileProblem,
+}
+
+impl Failed {
+    pub(super) fn new(tried: impl Into<String>, path: &str, problem: FileProblem) -> Failed {
+        Failed {
+            path: path.to_owned(),
+            tried: tried.into(),
+            problem,
+        }
+    }
+
+    /// The failure for an error of the system.
+    pub(super) fn of(tried: impl Into<String>, path: &str, error: &io::Error) -> Failed {
+        Failed::new(tried, path, of(error))
+    }
+
+    /// The failure to make something at `path`: if something was not found, it is the folder.
+    pub(super) fn to_make(tried: impl Into<String>, path: &str, error: &io::Error) -> Failed {
+        let mut problem = of(error);
+        if problem == FileProblem::NotFound && !path.is_empty() {
+            problem = FileProblem::NoFolder;
+        }
+        Failed::new(tried, path, problem)
+    }
+
+    /// The value of `FileError`.
+    pub(super) fn object(&self) -> u64 {
+        let parts = [
+            text::new(&self.path),
+            text::new(&self.tried),
+            self.problem.object(),
+        ];
+        values::fields(0, &parts, 0b111)
+    }
+}
+
+/// Makes the answer of an operation.
+pub(crate) fn answer<T>(result: Result<T, Failed>, make: impl FnOnce(T) -> u64) -> u64 {
+    match result {
+        Ok(value) => make(value),
+        Err(failed) => results::err(failed.object()),
+    }
 }
 
 /// Runs work on a thread for work that blocks, and makes the answer of its operation.
@@ -49,64 +101,47 @@ pub(crate) fn wait<T: Send + 'static>(
     make: impl FnOnce(T) -> u64,
 ) -> Pair {
     let waited = reactor::wait_blocking(Work::File, work);
-    results::answer(waited, |result| match result {
-        Ok(value) => make(value),
-        Err(failed) => results::err(results::error(&failed.path, failed.problem.object())),
-    })
-}
-
-/// A failed call of the system: its name, as Node names it, and the paths that it was given.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Call<'path> {
-    pub name: &'static str,
-    pub path: Option<&'path str>,
-    pub to: Option<&'path str>,
+    results::answer(waited, |result| answer(result, make))
 }
 
 /// The problem of an error of the system.
-pub(crate) fn of(error: &io::Error, call: Call<'_>) -> FileProblem {
-    match error.raw_os_error() {
-        Some(libc::ENOENT | libc::ENOTDIR) => FileProblem::NotFound,
-        Some(libc::EACCES | libc::EPERM) => FileProblem::NotAllowed,
-        Some(libc::EISDIR) => FileProblem::IsFolder,
-        Some(libc::EEXIST) => FileProblem::Exists,
-        Some(number) => FileProblem::Other(message(number, error, call)),
-        None => FileProblem::Other(error.to_string()),
+pub(crate) fn of(error: &io::Error) -> FileProblem {
+    let Some(number) = error.raw_os_error() else {
+        return FileProblem::Other(error.to_string());
+    };
+    match number {
+        // The second one is for `a/b` where `a` is a file.
+        libc::ENOENT | libc::ENOTDIR => FileProblem::NotFound,
+        libc::EACCES | libc::EPERM => FileProblem::NotAllowed,
+        libc::EISDIR => FileProblem::IsFolder,
+        libc::EEXIST => FileProblem::Exists,
+        libc::ENOTEMPTY => FileProblem::NotEmpty,
+        libc::ENOSPC | libc::EDQUOT => FileProblem::DiskFull,
+        other => {
+            let words = words(other).map_or_else(|| error.to_string(), str::to_owned);
+            FileProblem::Other(words)
+        }
     }
 }
 
-/// The message of Node for an error, such as `ENOSPC: no space left on device, write`.
-fn message(number: i32, error: &io::Error, call: Call<'_>) -> String {
-    let Some((code, text)) = described(number) else {
-        return error.to_string();
-    };
-    let path = call
-        .path
-        .map(|path| format!(" '{path}'"))
-        .unwrap_or_default();
-    let to = call.to.map(|to| format!(" -> '{to}'")).unwrap_or_default();
-    format!("{code}: {text}, {}{path}{to}", call.name)
-}
-
-/// The name and text of libuv, which Node uses, for the errors that a file system gives most.
-fn described(number: i32) -> Option<(&'static str, &'static str)> {
+/// Plain words for the errors that a file system gives most.
+fn words(number: i32) -> Option<&'static str> {
     let found = match number {
-        libc::ENOSPC => ("ENOSPC", "no space left on device"),
-        libc::EROFS => ("EROFS", "read-only file system"),
-        libc::ENOTEMPTY => ("ENOTEMPTY", "directory not empty"),
-        libc::EMFILE => ("EMFILE", "too many open files"),
-        libc::ENFILE => ("ENFILE", "file table overflow"),
-        libc::ELOOP => ("ELOOP", "too many symbolic links encountered"),
-        libc::ENAMETOOLONG => ("ENAMETOOLONG", "name too long"),
-        libc::EXDEV => ("EXDEV", "cross-device link not permitted"),
-        libc::EIO => ("EIO", "i/o error"),
-        libc::EBUSY => ("EBUSY", "resource busy or locked"),
-        libc::EINVAL => ("EINVAL", "invalid argument"),
-        libc::EFBIG => ("EFBIG", "file too large"),
-        libc::ETXTBSY => ("ETXTBSY", "text file is busy"),
-        libc::EAGAIN => ("EAGAIN", "resource temporarily unavailable"),
-        libc::ENXIO => ("ENXIO", "no such device or address"),
-        libc::ENODEV => ("ENODEV", "no such device"),
+        libc::EROFS => "this disk can only be read",
+        libc::EMFILE => "this program has too many files open",
+        libc::ENFILE => "all programs together have too many files open",
+        libc::ELOOP => "its links lead in a circle",
+        libc::ENAMETOOLONG => "the name is too long",
+        libc::EXDEV => "the two are on different disks",
+        libc::EIO => "the disk could not be read or written",
+        libc::EBUSY => "it is in use",
+        libc::EFBIG => "the file would be too large",
+        libc::ETXTBSY => "it is a program that runs",
+        libc::EMLINK => "it has too many links",
+        libc::ENXIO => "no other program uses the other end",
+        libc::ENODEV => "there is no such device",
+        libc::EOPNOTSUPP => "this disk cannot do that",
+        libc::EINVAL => "the system does not allow this here",
         _ => return None,
     };
     Some(found)
@@ -116,27 +151,27 @@ fn described(number: i32) -> Option<(&'static str, &'static str)> {
 mod tests {
     use std::io;
 
-    use super::{Call, FileProblem, of};
+    use super::{Failed, FileProblem, of};
 
+    // [PRG-13]
     #[test]
-    fn errors_of_the_system_are_the_problems_of_javascript() {
-        let call = Call {
-            name: "open",
-            path: Some("a"),
-            to: None,
-        };
+    fn errors_of_the_system_are_problems_in_plain_words() {
+        let error = io::Error::from_raw_os_error;
+        assert_eq!(of(&error(libc::ENOENT)), FileProblem::NotFound);
+        assert_eq!(of(&error(libc::ENOSPC)), FileProblem::DiskFull);
+        let circle = FileProblem::Other("its links lead in a circle".to_owned());
+        assert_eq!(of(&error(libc::ELOOP)), circle);
+    }
+
+    // [PRG-13]
+    #[test]
+    fn what_cannot_be_made_has_no_folder() {
         let missing = io::Error::from_raw_os_error(libc::ENOENT);
-        assert_eq!(of(&missing, call), FileProblem::NotFound);
-        let full = io::Error::from_raw_os_error(libc::ENOSPC);
-        let expected = "ENOSPC: no space left on device, open 'a'".to_owned();
-        assert_eq!(of(&full, call), FileProblem::Other(expected));
-        let rename = Call {
-            name: "rename",
-            path: Some("a"),
-            to: Some("b"),
-        };
-        let across = io::Error::from_raw_os_error(libc::EXDEV);
-        let expected = "EXDEV: cross-device link not permitted, rename 'a' -> 'b'".to_owned();
-        assert_eq!(of(&across, rename), FileProblem::Other(expected));
+        let failed = Failed::to_make("create", "a/b", &missing);
+        assert_eq!(failed.problem, FileProblem::NoFolder);
+        assert_eq!(
+            Failed::of("open", "a/b", &missing).problem,
+            FileProblem::NotFound
+        );
     }
 }

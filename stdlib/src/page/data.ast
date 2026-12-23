@@ -34,12 +34,12 @@ pub fn listen[C, R](
 /// Whether the page hears the changes of a stream (`updates`).
 pub type Updates = parts.Updates
 
-/// Data that a component loads, read with `now`.
-pub type Data[T] = { place: String }
+/// Data that a component loads, read with `now`. `asked` is the key of the request (`key_of`).
+pub type Data[T] = { place: String, asked: String }
 
 /// What the page has of the data.
 pub type Load[T] =
-  /// Nothing came yet.
+  /// Nothing came yet for the request of this draw.
   | Loading
   | Loaded(T)
   /// The data could not be loaded, for this reason. `reload` asks again.
@@ -70,7 +70,7 @@ pub fn load_call[T: Encode + Decode](
     }
   }
   Parts.want(Wanted { place, request: call.request, read, follows: None })
-  Data { place }
+  Data { place, asked: key_of(call.request) }
 }
 
 /// The data that `body` asks for, as `load` gives it, kept current with the changes of `changes`:
@@ -102,7 +102,7 @@ pub fn live[T: Encode + Decode, C: Encode + Decode, R](
 
   let follows = Follow { stream: stream(changes), apply: applied }
   Parts.want(Wanted { place, request: call.request, read, follows: Some(follows) })
-  Data { place }
+  Data { place, asked: key_of(call.request) }
 }
 
 /// The problem of a load, which declares no failure of its own.
@@ -126,10 +126,13 @@ pub fn stream[C: Encode](changes: Listen[Versioned[C]]) -> Stream {
   Stream { request: changes.request, heard: erased }
 }
 
-/// What the page has of the data now.
+/// What the page has of the data now. The answer to an earlier request is not shown as that to this
+/// one: when the request changes, as with the number of the note in it, this is `Loading` until its
+/// answer is there. A `reload` of the same request keeps what is there.
 pub fn now[T: Decode](data: Data[T]) -> Load[T] does State {
   match State.slot(data.place) {
     None => Loading
+    Some(slot) if !slot.asked.starts_with("${data.asked} #") => Loading
     Some(slot) => match (slot.problem, slot.value) {
       (Some(problem), _) => Failed(problem)
       (None, Some(json)) => Loaded(components.decoded(json, data.place))

@@ -97,7 +97,7 @@ fn is_public_signature(
     let Some(item) = project.item(id) else {
         return false;
     };
-    if item.visibility == Visibility::Public {
+    if item.audience(context.names.program.modules) == Visibility::Public {
         return true;
     }
     if matches!(&item.kind, ItemKind::Impl) {
@@ -127,7 +127,7 @@ fn implementation_is_public(project: &Project<'_>, context: &Context<'_>, id: It
     let is_public = |item: ItemId| {
         project
             .item(item)
-            .is_some_and(|item| item.visibility == Visibility::Public)
+            .is_some_and(|item| item.audience(context.names.program.modules) == Visibility::Public)
     };
     let trait_is_public = is_public(of);
     let alias_of = |item| shapes::alias_of(context.signatures, item);

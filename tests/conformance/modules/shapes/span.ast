@@ -1,0 +1,9 @@
+/// A length of time. `scaled` is a function of a shape as well, so the index cannot pass on both.
+
+pub(pkg) type Span = { seconds: i32 } deriving (Eq, Debug)
+
+pub fn of(seconds: i32) -> Span { Span { seconds } }
+
+pub fn scaled(span: Span, by: i32) -> Span {
+  Span { seconds: span.seconds * by }
+}

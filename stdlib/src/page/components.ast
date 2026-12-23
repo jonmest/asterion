@@ -25,6 +25,7 @@
 
 import std/async with Async
 import std/clock with Clock
+import std/html
 import std/http with HttpError, Request, Response
 import std/json with Decode, Encode, Json
 import std/page with Page
@@ -108,18 +109,18 @@ pub fn held[T: Decode](cell: Cell[T], json: Option[Json]) -> T {
 fn from_outside[T: Decode](json: Json) -> Option[T] {
   let forms = match json {
     Text(text) => {
-      let written = (try Json.parse(text)).ok().map(fn(json) [json]).unwrap_or([])
+      let written = Json.parse(text).ok().map(fn(json) [json]).unwrap_or([])
       [json, Json.Object([("type", json)])].concat(written)
     }
     _ => [json]
   }
-  forms.find_map(fn(form) (try Decode.decode(form)).ok())
+  forms.find_map(fn(form) Decode.decode(form).ok())
 }
 
 /// The value that `json` holds, which `state` wrote, so that it has the type of the state. A place
 /// whose value has another type is a mistake of the library, not of the page.
 pub fn decoded[T: Decode](json: Json, place: String) -> T {
-  match try Decode.decode(json) {
+  match Decode.decode(json) {
     Ok(value) => value
     Err(problem) => panic("the state at `${place}` does not have its type: ${problem}")
   }
@@ -223,15 +224,17 @@ pub fn start(run: kept fn() -> Unit does Action) -> Unit does Changes {
 }
 
 /// A button that runs `run` when it is pressed. While that code runs, as while it waits for a
-/// service, a second press does nothing, and the button keeps the focus. With `disabled`, it cannot
-/// be pressed.
+/// service, a second press does nothing, and the button keeps the focus. That is so for the button
+/// that is written at this place (`at`, which the compiler fills in), also if its label changes
+/// meanwhile, as from `Save` to `Saving...`. With `disabled`, it cannot be pressed.
 pub fn button(
   label: String,
   kind: Kind = Main,
   disabled: Bool = false,
+  at: String = caller,
   run: kept fn() -> Unit does Action,
 ) -> Unit does View {
-  let key = key_of(label)
+  let key = Parts.key(at, label)
   intent.action(
     label,
     kind,
@@ -375,8 +378,9 @@ pub fn on_leave(run: kept fn() -> Unit does Action) -> Unit does View {
 }
 
 /// A link to `address` of the page. The page goes there without loading again, and the browser's
-/// back button comes back.
+/// back button comes back. An address that is code, such as `javascript:alert(1)`, leads nowhere.
 pub fn link(label: String, address: String) -> Unit does View {
+  let address = html.safe_value("href", address)
   page.element("a") {
     page.attribute("href", address)
     page.on_click(Go(address))

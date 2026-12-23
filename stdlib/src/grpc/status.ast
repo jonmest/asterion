@@ -145,7 +145,7 @@ pub fn with_detail[T: Message](status: Status, detail: T) -> Status {
 /// The first detail of a type, as in `let retry: Option[RetryInfo] = status.detail()`.
 pub fn detail[T: Message](status: Status) -> Option[T] {
   status.details.find_map(fn(any) {
-    let read: Result[Option[T], ProtoError] = try any.unpacked()
+    let read: Result[Option[T], ProtoError] = any.unpacked()
     read.unwrap_or(None)
   })
 }
@@ -164,7 +164,7 @@ pub fn received(number: u32, message: String, trailers: Array[Header]) -> Status
   let written = trailers.find(is_details).and_then(fn(header) binary(header.value))
 
   let read = written.and_then(fn(bytes) {
-    let read: Result[details.Status, ProtoError] = try proto.decode(bytes)
+    let read: Result[details.Status, ProtoError] = proto.decode(bytes)
     read.ok()
   })
 

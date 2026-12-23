@@ -9,7 +9,6 @@ use asterion_spec::SpecRule;
 
 use super::MethodCall;
 use super::foreign;
-use super::found::is_function;
 use crate::checker::Checker;
 use crate::traits::calls::Form;
 use crate::types::ty::{Ty, TyId};
@@ -30,8 +29,8 @@ impl Checker<'_, '_> {
     ) -> Report {
         let (text, type_name) = (self.text(name), self.name_of_type(ty));
         // One that can be used here would have been found.
-        let hidden = self.home(ty);
-        let hidden = hidden.and_then(|module| self.function_of_module(module, name));
+        let mut homes = self.homes(ty).into_iter();
+        let hidden = homes.find_map(|module| self.function_of_module(module, name));
         let hidden =
             hidden.filter(|item| !self.context.program().is_internal(item, self.item.file));
         let message = match hidden.map(|item| item.visibility) {
@@ -90,12 +89,11 @@ impl Checker<'_, '_> {
     fn with_nearest(&self, report: Report, ty: TyId, written: &str) -> Report {
         let mut names = Vec::new();
         for module in self.modules_of(ty) {
-            let modules = self.context.program().modules;
-            let items = (self.context.program().trees)(module).items.iter();
-            let functions = items
-                .filter(|item| is_function(&item.kind) && item.visible_to(self.item.file, modules));
-            let about_it = functions.filter(|item| self.mentions(item.id, ty));
-            names.extend(about_it.map(|item| self.text(item.id.name)));
+            let functions = self.functions_of_module(module).into_iter();
+            let about_it = functions.filter(|item| self.mentions(*item, ty));
+            let found = about_it.map(|item| self.text(item.name));
+            let found: Vec<_> = found.filter(|name| !names.contains(name)).collect();
+            names.extend(found);
         }
         // Nobody has to be told what is in the same file.
         let all = if self.home(ty) == Some(self.item.file) {
@@ -110,9 +108,8 @@ impl Checker<'_, '_> {
     /// value of the type.
     fn example_call(&self, ty: TyId, name: &str) -> String {
         let symbol = self.context.program().symbols.intern(name);
-        let mut functions = self.modules_of(ty);
-        let function =
-            functions.find_map(|module| Some(self.function_of_module(module, symbol)?.id));
+        let mut modules = self.modules_of(ty);
+        let function = modules.find_map(|module| Some(self.function_of_module(module, symbol)?.id));
         let signature = function.and_then(|function| (self.context.signatures)(function));
         let mut parameters = Vec::new();
         if let Some(signature) = signature
@@ -159,22 +156,25 @@ impl Checker<'_, '_> {
         let program = self.context.program();
         let mut names = Vec::new();
         for module in self.modules_of(ty) {
-            let others = (program.trees)(module);
-            let others = others.known_as(written, self.item.file, program.modules);
+            let others = program
+                .known_as(module, written, self.item.file)
+                .into_iter();
             let functions = others.filter(|other| {
                 let function = self.function_of_module(module, other.name);
                 function.is_some_and(|function| self.mentions(function.id, ty))
             });
-            names.extend(functions.map(|other| self.text(other.name)));
+            let found = functions.map(|other| self.text(other.name));
+            let found: Vec<_> = found.filter(|name| !names.contains(name)).collect();
+            names.extend(found);
         }
         names
     }
 
     /// The modules with the functions of a type.
     fn modules_of(&self, ty: TyId) -> impl Iterator<Item = FileId> {
-        let home = self.home(ty);
-        let own = self.own_module(ty).filter(|own| Some(*own) != home);
-        home.into_iter().chain(own)
+        let homes = self.homes(ty);
+        let own = self.own_module(ty).filter(|own| !homes.contains(own));
+        homes.into_iter().chain(own)
     }
 
     /// The name of a type, without what is in the brackets of a declared one.
@@ -219,8 +219,7 @@ impl Checker<'_, '_> {
             return None;
         };
         let modules = self.context.program().modules;
-        self.function_of_module(file, call.name)
-            .filter(|item| item.visible_to(self.item.file, modules))?;
+        self.usable_function(file, call.name)?;
         let (text, function) = (self.text(variable), self.text(call.name));
         let what = if self.body.parameters.contains(&local) {
             "parameter"

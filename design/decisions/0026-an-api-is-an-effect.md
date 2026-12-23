@@ -63,7 +63,7 @@ Code that is not a page, such as a program that calls a service or a test, uses 
 
 ### The call site (proposed, added after review)
 A review of the design named the call site of the page as its weakest part. It was
-```ml
+```text
 api.call(fn() try Notes.add(draft), fn(result) Added(api.either(result)))
 api.call(fn() Notes.list(query), fn(result) Listed(query, api.only(result)))
 ```
@@ -257,7 +257,7 @@ GET /api/notes/list 200 1ms list request 9a192a3e668c5079
 
 ## One phrase for each side (proposed, added after review)
 A review of a service that calls another service (`examples/orders`, which calls `examples/stock`) found it hard to read. With the long form, its function for a request was
-```ml
+```text
 let to_stock = fn(call) remote.send(stock_api.api(), stock_url, call)
 let answered = try Stock.through(to_stock) {
   remote.answer(orders_api.api(), request, fn(call) taking.taking_orders { Orders.serve(call) })
@@ -271,7 +271,7 @@ A person assembles a call from the parts that the library is built of: `through`
 - A plain-text 503 reaches the caller of the order service as `Refused` with the text "the service answered 503", without the reason, because `read` takes the text from `{"problem": ...}`.
 
 There are only two things to say: "that effect is answered by a service over there", and "this request asks for my effect; answer it with my code". So `deriving (Remote)` writes four more functions next to `fn api() -> Api`, each a line of the long form with `api()` and the handlers filled in (`[PRG-20]`):
-```ml
+```text
 fn answer(request: Request) -> Response does Http, Async, Env, Book {
   let answered = try Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
   match answered {

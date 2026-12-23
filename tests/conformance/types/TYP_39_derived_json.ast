@@ -11,11 +11,11 @@ type Status =
 type Page[T] = { items: Array[T], next: Option[i32] } deriving (Eq, Debug, Encode, Decode)
 
 fn back[T: Encode + Decode](value: T) -> Result[T, DecodeError] {
-  try json.decode_text(json.encode_text(value))
+  json.decode_text(json.encode_text(value))
 }
 
 fn problem[T: Decode + Debug](text: String, _like: T) -> String {
-  let result: Result[T, DecodeError] = try json.decode_text(text)
+  let result: Result[T, DecodeError] = json.decode_text(text)
   match result {
     Ok(value) => "no problem: ${value.debug()}"
     Err(error) => "${error.place}: ${error.problem}"
@@ -30,7 +30,7 @@ test "a record is an object with its fields" {
 
 test "a missing field is `None`, and a field that the type does not have is ignored" {
   let item = Item { name: "a", count: 2, note: None }
-  assert(json.decode_text("{\"name\":\"a\",\"count\":2,\"more\":1}") == item)
+  assert(json.decode_text("{\"name\":\"a\",\"count\":2,\"more\":1}")? == item)
   assert(problem("{\"name\":\"a\"}", item) == ": the field `count` is missing")
 }
 

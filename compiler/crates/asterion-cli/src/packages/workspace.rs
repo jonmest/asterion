@@ -2,12 +2,14 @@
 
 use std::fmt::{self, Display, Formatter};
 use std::io::{self, ErrorKind};
+use std::iter;
 use std::path::{Component, Path, PathBuf};
 
+use asterion_spec::SpecRule;
 use toml::{Table, Value};
 
 use crate::disk;
-use crate::packages::manifest::FILE;
+use crate::packages::manifest::{At, FILE, Mistake};
 
 /// A workspace.
 #[derive(Debug)]
@@ -25,34 +27,8 @@ pub(crate) enum WorkspaceError {
         path: PathBuf,
         error: io::Error,
     },
-    /// The file has more than `[workspace]` and `[app]`.
-    Mixed {
-        path: PathBuf,
-        key: String,
-    },
-    /// `packages` is missing, or is not a list of texts.
-    NoList(PathBuf),
-    /// A package that is not a folder inside the workspace.
-    Outside {
-        path: PathBuf,
-        member: String,
-    },
-    /// A package that is in the list twice.
-    Twice {
-        path: PathBuf,
-        member: String,
-    },
-    /// A package in the list that is below another workspace inside of this one.
-    Nested {
-        path: PathBuf,
-        member: String,
-        inner: PathBuf,
-    },
-    /// A folder in the list without an `asterion.toml` of a package.
-    NoPackage {
-        path: PathBuf,
-        member: String,
-    },
+    /// The message about a mistake in its `asterion.toml`.
+    Mistake(String),
     /// Two packages of the workspace need different commits of a package.
     TwoCommits {
         path: PathBuf,
@@ -65,39 +41,7 @@ impl Display for WorkspaceError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read { path, error } => write!(f, "{}: {error}", path.display()),
-            Self::Mixed { path, key } => write!(
-                f,
-                "{}: a file with `[workspace]` describes no package, so `{key}` cannot be in it: \
-                 move the package into a folder of its own",
-                path.display()
-            ),
-            Self::NoList(path) => write!(
-                f,
-                "{}: `[workspace]` needs the folders of its packages, such as `packages = \
-                 [\"shop\", \"shop_api\"]`, and nothing else",
-                path.display()
-            ),
-            Self::Outside { path, member } => write!(
-                f,
-                "{}: the package `{member}` has to be a folder inside the workspace, without `..`",
-                path.display()
-            ),
-            Self::Nested {
-                path,
-                member,
-                inner,
-            } => write!(
-                f,
-                "{}: the package `{member}` is inside of another workspace, {}, and a package \
-                 belongs to the nearest workspace above it: list it there, or move it",
-                path.display(),
-                inner.display()
-            ),
-            Self::Twice { path, member } => write!(
-                f,
-                "{}: the package `{member}` is in the list twice",
-                path.display()
-            ),
+            Self::Mistake(message) => write!(f, "{message}"),
             Self::TwoCommits {
                 path,
                 name,
@@ -109,11 +53,88 @@ impl Display for WorkspaceError {
                  everywhere",
                 path.display()
             ),
-            Self::NoPackage { path, member } => write!(
+        }
+    }
+}
+
+/// What is wrong in the file of a workspace.
+enum Problem {
+    /// The file has more than `[workspace]` and `[app]`.
+    Mixed(String),
+    /// `[workspace]` has a key that no rule describes.
+    UnknownKey(String),
+    /// `packages` is missing, or is not a list of texts.
+    NoList,
+    /// A package that is not a folder inside the workspace.
+    Outside(String),
+    /// A package that is in the list twice.
+    Twice(String),
+    /// A package in the list that is below another workspace inside of this one.
+    Nested { member: String, inner: PathBuf },
+    /// A folder in the list without an `asterion.toml` of a package.
+    NoPackage(String),
+}
+
+impl Problem {
+    /// The error about this problem in `file`.
+    fn at(&self, file: &Path) -> WorkspaceError {
+        let keys = |keys: &[&str]| keys.iter().map(ToString::to_string).collect();
+        let (at, meant) = match self {
+            Self::Mixed(key) => {
+                let known = ["workspace", "app"].map(str::to_owned).into_iter();
+                let meant = asterion_compile::similar(key, known);
+                (At::Key(keys(&[key])), meant)
+            }
+            Self::UnknownKey(key) => {
+                let meant = asterion_compile::similar(key, iter::once("packages".to_owned()));
+                (At::Key(keys(&["workspace", key])), meant)
+            }
+            Self::NoList => (At::Key(keys(&["workspace", "packages"])), None),
+            Self::Outside(member)
+            | Self::Twice(member)
+            | Self::Nested { member, .. }
+            | Self::NoPackage(member) => {
+                (At::Value(keys(&["workspace", "packages", member])), None)
+            }
+        };
+        let mistake = Mistake {
+            rule: SpecRule::PKG_04,
+            at,
+            message: self.to_string(),
+            note: meant.map(|key| format!("did you mean `{key}`?")),
+        };
+        WorkspaceError::Mistake(mistake.in_file(file))
+    }
+}
+
+impl Display for Problem {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Mixed(key) => write!(
                 f,
-                "{}: the folder `{member}` has no `{FILE}` of a package",
-                path.display()
+                "a file with `[workspace]` describes no package, so `{key}` cannot be in it: \
+                 move the package into a folder of its own"
             ),
+            Self::UnknownKey(key) => write!(f, "`{key}` is not a key of `[workspace]`"),
+            Self::NoList => write!(
+                f,
+                "`[workspace]` needs the folders of its packages, such as `packages = [\"shop\", \
+                 \"shop_api\"]`"
+            ),
+            Self::Outside(member) => write!(
+                f,
+                "the package `{member}` has to be a folder inside the workspace, without `..`"
+            ),
+            Self::Nested { member, inner } => write!(
+                f,
+                "the package `{member}` is inside of another workspace, {}, and a package belongs \
+                 to the nearest workspace above it: list it there, or move it",
+                inner.display()
+            ),
+            Self::Twice(member) => write!(f, "the package `{member}` is in the list twice"),
+            Self::NoPackage(member) => {
+                write!(f, "the folder `{member}` has no `{FILE}` of a package")
+            }
         }
     }
 }
@@ -142,7 +163,7 @@ fn table(file: &Path) -> Result<Option<Table>, WorkspaceError> {
 }
 
 /// The texts in the list of a workspace, also if the file has mistakes.
-fn named(table: &Table) -> Vec<&str> {
+pub(crate) fn named(table: &Table) -> Vec<&str> {
     let packages = table
         .get("workspace")
         .and_then(|workspace| workspace.get("packages"));
@@ -163,17 +184,16 @@ fn listed(file: &Path) -> Result<Option<Vec<String>>, WorkspaceError> {
         .keys()
         .find(|key| !["workspace", "app"].contains(&key.as_str()))
     {
-        return Err(WorkspaceError::Mixed {
-            path: file.to_owned(),
-            key: key.clone(),
-        });
+        return Err(Problem::Mixed(key.clone()).at(file));
     }
-    let no_list = || WorkspaceError::NoList(file.to_owned());
+    let no_list = || Problem::NoList.at(file);
     let Value::Table(workspace) = workspace else {
         return Err(no_list());
     };
-    let Some(Value::Array(packages)) = workspace.get("packages").filter(|_| workspace.len() == 1)
-    else {
+    if let Some(key) = workspace.keys().find(|key| *key != "packages") {
+        return Err(Problem::UnknownKey(key.clone()).at(file));
+    }
+    let Some(Value::Array(packages)) = workspace.get("packages") else {
         return Err(no_list());
     };
     let mut members = Vec::new();
@@ -203,31 +223,26 @@ pub(crate) fn at(folder: &Path) -> Result<Option<Workspace>, WorkspaceError> {
     let mut members = Vec::new();
     let mut seen = Vec::new();
     for member in listed {
-        let path = file.clone();
         let inside = folder.join(&member);
         if !is_inside(&member) {
-            return Err(WorkspaceError::Outside { path, member });
+            return Err(Problem::Outside(member).at(&file));
         }
         let Ok(full) = disk::full_path(&inside) else {
-            return Err(WorkspaceError::NoPackage { path, member });
+            return Err(Problem::NoPackage(member).at(&file));
         };
         // A link could lead out of the workspace, to a package with another `asterion.lock`.
         // Nothing is read there.
         if !full.starts_with(&root) {
-            return Err(WorkspaceError::Outside { path, member });
+            return Err(Problem::Outside(member).at(&file));
         }
         if listed_in(&inside)?.is_some() || !disk::is_file(&inside.join(FILE)) {
-            return Err(WorkspaceError::NoPackage { path, member });
+            return Err(Problem::NoPackage(member).at(&file));
         }
         if seen.contains(&full) {
-            return Err(WorkspaceError::Twice { path, member });
+            return Err(Problem::Twice(member).at(&file));
         }
         if let Some(inner) = between(&root, &full) {
-            return Err(WorkspaceError::Nested {
-                path,
-                member,
-                inner,
-            });
+            return Err(Problem::Nested { member, inner }.at(&file));
         }
         seen.push(full);
         members.push(inside);

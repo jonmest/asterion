@@ -38,22 +38,24 @@ impl Lowering<'_> {
             }
             Derivable::Encode => (target, self.library_type(JSON, "Json", place)),
             Derivable::Decode => {
-                let error = self.library_type(JSON, "DecodeError", place);
-                effects = self.failing_with(error, node);
+                effects = self.failing_as(JSON, "DecodeError", place);
                 (self.library_type(JSON, "Json", place), target)
             }
             Derivable::FromRow => {
-                let error = self.library_type(DATABASE, "DatabaseError", place);
-                effects = self.failing_with(error, node);
+                effects = self.failing_as(DATABASE, "DatabaseError", place);
                 (self.library_type(DATABASE, "Row", place), target)
             }
             Derivable::FromColumn => {
                 effects = self.failing_with(text, node);
                 (self.library_type(DATABASE_TYPES, "Cell", place), target)
             }
+            Derivable::ToPart => (target, self.library_type(DATABASE, "Part", place)),
+            Derivable::FromField => {
+                effects = self.failing_with(text, node);
+                (text, target)
+            }
             Derivable::FromCsv => {
-                let error = self.library_type(CSV, "CsvError", place);
-                effects = self.failing_with(error, node);
+                effects = self.failing_as(CSV, "CsvError", place);
                 (self.library_type(CSV, "Row", place), target)
             }
             Derivable::Arguments => (target, self.reader(place)),
@@ -63,8 +65,7 @@ impl Lowering<'_> {
             }
             Derivable::ToAttribute => (target, self.library_type(DYNAMO, "Attribute", place)),
             Derivable::FromAttribute => {
-                let error = self.library_type(JSON, "DecodeError", place);
-                effects = self.failing_with(error, node);
+                effects = self.failing_as(JSON, "DecodeError", place);
                 (self.library_type(DYNAMO, "Attribute", place), target)
             }
         };
@@ -88,6 +89,16 @@ impl Lowering<'_> {
         FunctionSignature {
             parameters: Vec::new(),
             result: self.library_type(JSON, "Shape", place),
+            effects: Row::default(),
+            finds_effects: false,
+        }
+    }
+
+    /// The signature of `is_text` of `Encode`.
+    pub(super) fn is_text_function(&mut self, place: Place) -> FunctionSignature {
+        FunctionSignature {
+            parameters: Vec::new(),
+            result: self.add_type(TypeRef::Primitive(Primitive::Bool), place.node),
             effects: Row::default(),
             finds_effects: false,
         }
@@ -161,6 +172,12 @@ impl Lowering<'_> {
                 ..Row::default()
             },
         }
+    }
+
+    /// `Fail` of a type of the library.
+    fn failing_as(&mut self, module: &str, error: &str, place: Place) -> Row {
+        let error = self.library_type(module, error, place);
+        self.failing_with(error, place.node)
     }
 
     /// `Fail[error]`

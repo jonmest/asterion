@@ -135,7 +135,7 @@ fn performed<'program>(
             let Ty::Effect { id, name, .. } = effect else {
                 return None;
             };
-            let module = library.module_of(id.file).unwrap_or_default();
+            let module = library.place_of(id.file, name).unwrap_or_default();
             Some((module, name.as_str(), operation.as_str()))
         });
         named.collect()

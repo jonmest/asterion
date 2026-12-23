@@ -25,12 +25,12 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   defer print_line("closed")
   print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
 
@@ -48,11 +48,11 @@ fn handler(request: Request) -> Response does Async, Console {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
 
@@ -68,11 +68,11 @@ fn handler(request: Request) -> Response does Async {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
 

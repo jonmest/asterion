@@ -1,6 +1,6 @@
 //! What holds for every text (TST-06).
 
-use asterion_syntax::{Entry, Parse};
+use asterion_syntax::{Entry, Parse, SyntaxKind};
 use proptest::prelude::{Strategy, any, prop};
 use proptest::{prop_assert_eq, prop_oneof, proptest};
 
@@ -8,10 +8,10 @@ use proptest::{prop_assert_eq, prop_oneof, proptest};
 const PIECES: &[&str] = &[
     "a", "Order", "_", "1", "2.5", "'c'", "\"", "\"\"\"", "${", "\\", "(", ")", "[", "]", "{", "}",
     "|", "||", "|>", "->", "=>", "=", "==", "+", "-", "!", "?", "@", ".", "..", ",", ":", ";", "/",
-    " ", "\n", "\n\n", "// c\n", "/// d\n", "/*", "*/", "å", "\u{feff}", "let", "mut", "fn",
-    "type", "match", "handle", "if", "else", "for", "in", "while", "return", "defer", "with",
-    "pub", "effect", "trait", "impl", "test", "import", "extern", "deriving", "local", "once",
-    "self", "Self",
+    "&", "^", "~", "<", ">", "|>", "\n}", "\n  }", "\nfn", " ", "\n", "\n\n", "// c\n", "/// d\n",
+    "/*", "*/", "å", "\u{feff}", "let", "mut", "fn", "type", "match", "handle", "if", "else",
+    "for", "in", "while", "return", "defer", "with", "pub", "effect", "trait", "impl", "test",
+    "import", "extern", "deriving", "local", "once", "self", "Self",
 ];
 
 fn code() -> impl Strategy<Value = String> {
@@ -35,6 +35,12 @@ fn errors_are_inside(parsed: &Parse, text: &str) -> bool {
     })
 }
 
+/// Whether there is an error if the lexer did not know a character.
+fn unknown_is_reported(parsed: &Parse) -> bool {
+    let mut tokens = asterion_syntax::descendant_tokens(&parsed.syntax());
+    !parsed.errors().is_empty() || tokens.all(|token| token.kind() != SyntaxKind::Unknown)
+}
+
 proptest! {
     // [ARC-02], [ARC-05], [LEX-01]
     #[test]
@@ -43,6 +49,7 @@ proptest! {
             let parsed = asterion_syntax::parse_as(entry, &text);
             prop_assert_eq!(parsed.syntax().text().to_string(), text.as_str());
             prop_assert_eq!(errors_are_inside(&parsed, &text), true);
+            prop_assert_eq!(unknown_is_reported(&parsed), true);
         }
     }
 
@@ -70,6 +77,8 @@ fn deep_nesting_is_an_error_and_not_a_crash() {
         "match a { _ => ".repeat(many),
         format!("let {}", "(".repeat(many)),
         format!("let {}", "a @ ".repeat(many)),
+        "a & ".repeat(many),
+        "~".repeat(many),
         "a |> b()".replace("|>", &"|> b() ".repeat(many)),
         closures,
         types,
@@ -84,6 +93,28 @@ fn deep_nesting_is_an_error_and_not_a_crash() {
             .map(|error| error.rule.id())
             .collect();
         assert!(rules.contains(&"ARC-20"), "{start}: {rules:?}");
+    }
+}
+
+// [ARC-20]
+#[test]
+fn many_open_brackets_and_quotes_take_no_time() {
+    let many = 10_000;
+    let brackets = format!("{}\"{}", "(".repeat(many), ")".repeat(many + 1));
+    let cases = [
+        "f(\"a)\n".repeat(many),
+        "fn a() -> Unit {\n".repeat(many),
+        "if a {\n  if b {\n}\n".repeat(many),
+        "{\n".repeat(many) + &"  }\n".repeat(many - 1),
+        "a | b\n".repeat(many),
+        "if a && let b = c {}\n".repeat(many),
+        "let (mut a, mut b) = c\n".repeat(many),
+        format!("let ({}) = b", "mut a, ".repeat(many)),
+        brackets,
+    ];
+    for text in cases {
+        let parsed = asterion_syntax::parse_as(Entry::Fragment, &text);
+        assert!(!parsed.errors().is_empty());
     }
 }
 

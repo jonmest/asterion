@@ -201,12 +201,12 @@ impl Translator<'_, '_> {
         let (bad, good) = (self.builder.create_block(), self.builder.create_block());
         self.builder.ins().brif(failed, bad, &[], good, &[]);
         self.builder.set_cold_block(bad);
-        self.builder.switch_to_block(bad);
+        self.enter(bad);
         let code = self.builder.ins().iconst(I64, number.code().cast_signed());
         let place = self.place(place);
         let message = self.runtime(RuntimeFunction::Overflow, &[code, place])?;
         self.panicked(message);
-        self.builder.switch_to_block(good);
+        self.enter(good);
         Ok(())
     }
 
@@ -231,11 +231,11 @@ impl Translator<'_, '_> {
             let (bad, good) = (self.builder.create_block(), self.builder.create_block());
             self.builder.ins().brif(right, good, &[], bad, &[]);
             self.builder.set_cold_block(bad);
-            self.builder.switch_to_block(bad);
+            self.enter(bad);
             let at = self.place(place);
             let message = self.runtime(RuntimeFunction::DivisionByZero, &[at])?;
             self.panicked(message);
-            self.builder.switch_to_block(good);
+            self.enter(good);
         }
         if !matches!(facts::family(number), Family::Signed(..)) || safety.overflow_safe() {
             return Ok(self.divide_plain(operator, number, left, right));
@@ -290,7 +290,7 @@ impl Translator<'_, '_> {
             .ins()
             .brif(minus_one, special, &[], normal, &[]);
         self.builder.set_cold_block(special);
-        self.builder.switch_to_block(special);
+        self.enter(special);
         let negated = match operator {
             Operator::Remainder => self.builder.ins().iconst(I64, 0),
             Operator::Add | Operator::Subtract | Operator::Multiply | Operator::Divide => {
@@ -303,10 +303,10 @@ impl Translator<'_, '_> {
             }
         };
         self.builder.ins().jump(after, &[negated.into()]);
-        self.builder.switch_to_block(normal);
+        self.enter(normal);
         let result = self.divide_plain(operator, number, left, right);
         self.builder.ins().jump(after, &[result.into()]);
-        self.builder.switch_to_block(after);
+        self.enter(after);
         let params = self.builder.block_params(after);
         params
             .first()

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
 use asterion_runtime_fibers::calls;
-use asterion_runtime_fibers::fibers::{self, Results};
+use asterion_runtime_fibers::fibers::{self, Caught, Results};
 use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
@@ -114,7 +114,7 @@ fn fiber_for_body(running: &Running) -> Option<u64> {
         return None;
     }
     let fiber = running.cell.hot().fiber;
-    (fibers::is_innermost(fiber) && !caught::active()).then_some(fiber)
+    (fibers::is_innermost(fiber) && caught::now() != Caught::Test).then_some(fiber)
 }
 
 /// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is
@@ -445,15 +445,22 @@ pub extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
         return answer(0);
     };
     // The stop of the task goes on in place of the one that left the block.
-    if signal != 0
-        && stop_results(Pair {
-            value,
-            status: signal,
-        }) == Results::Objects
-    {
-        objects::release(value);
+    if signal != 0 {
+        ast_stop_replaced(value, signal);
     }
     stop
+}
+
+/// Another stop goes on in place of the one with `value` and `signal`: lets go of `value` if it is
+/// an object.
+pub extern "C" fn ast_stop_replaced(value: u64, signal: u64) {
+    let stop = Pair {
+        value,
+        status: signal,
+    };
+    if stop_results(stop) == Results::Objects {
+        objects::release(value);
+    }
 }
 
 /// How much deferred code the innermost task runs now, if a task runs.

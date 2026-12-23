@@ -17,8 +17,8 @@ use crate::text::{self, Encoding, Position};
 use crate::workspace::Analyzed;
 
 /// The keywords that start a statement in code.
-const IN_CODE: [&str; 11] = [
-    "let", "if", "match", "for", "while", "return", "break", "continue", "defer", "handle", "try",
+const IN_CODE: [&str; 10] = [
+    "let", "if", "match", "for", "while", "return", "break", "continue", "defer", "handle",
 ];
 
 /// The keywords that start a declaration.
@@ -83,6 +83,7 @@ impl Question {
         else {
             return Vec::new();
         };
+        let library = analyzed.library(library);
         let compilation = analyzed.compilation;
         compilation.importable(library, analyzed.file, &self.word)
     }
@@ -100,6 +101,7 @@ impl Question {
         let before = source.get(..*end)?;
         let name = last_word(before);
         let ahead = before.strip_suffix(name)?;
+        let library = analyzed.library(library);
         let compilation = analyzed.compilation;
         let is_alone = !name.is_empty() && !ahead.ends_with('.');
         is_alone.then(|| compilation.importable_members(library, analyzed.file, name))?
@@ -113,6 +115,7 @@ impl Question {
         source: &str,
     ) -> Option<Vec<Candidate>> {
         analyses.iter().find_map(|analyzed| {
+            let library = analyzed.library(library);
             let compilation = analyzed.compilation;
             let file = analyzed.file;
             let at = |offset| place_in(compilation.files[file].text(), source, offset);
@@ -271,6 +274,11 @@ fn asked(source: &str, offset: usize) -> Asked {
 fn import_asked(before: &str) -> Option<Asked> {
     let line = before.rsplit('\n').next().unwrap_or_default();
     let line = line.trim_start();
+    // An import that passes on names asks for the same (MOD-33).
+    let line = ["pub(pkg) ", "pub "]
+        .into_iter()
+        .find_map(|word| line.strip_prefix(word))
+        .unwrap_or(line);
     let rest = line.strip_prefix("import ")?;
     if let Some((path, after)) = rest.split_once(" with ") {
         let _ = after;

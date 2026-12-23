@@ -198,6 +198,16 @@ pub fn listed_from(start: Frame) -> String {
     lines_of(None, &calls)
 }
 
+/// The message of a panic without a line at its end that says no more than the place of the first of
+/// these calls, whose line says it as well.
+#[must_use]
+pub(crate) fn without_place<'message>(message: &'message str, calls: &str) -> &'message str {
+    match message.rsplit_once('\n') {
+        Some((before, place)) if calls.starts_with(&format!("\n{place} in ")) => before,
+        Some(_) | None => message,
+    }
+}
+
 /// The lines for the place `first`, if there is one, and for the calls after it.
 fn lines_of(first: Option<u32>, calls: &[u64]) -> String {
     let mut text = String::new();
@@ -382,7 +392,17 @@ impl Write for Output {
 mod tests {
     use asterion_abi::Place;
 
-    use super::is_place;
+    use super::{is_place, without_place};
+
+    // [PRG-100], [MODE-42]
+    #[test]
+    fn a_message_loses_its_place_only_if_the_first_call_has_it() {
+        let calls = "\n  main.ast:6 in share\n  main.ast:9 in main";
+        assert_eq!(without_place("no\n  main.ast:6", calls), "no");
+        assert_eq!(without_place("no\n  main.ast:7", calls), "no\n  main.ast:7");
+        assert_eq!(without_place("no\nmore", calls), "no\nmore");
+        assert_eq!(without_place("no", ""), "no");
+    }
 
     // [MODE-42]
     #[test]

@@ -14,6 +14,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time;
 
 use super::arrived::{self, Arrival, Peer};
+use super::ending::finishing::Finishing;
 use super::servers::WAITING_FOR_A_HEAD;
 use crate::executor::Reactor;
 use crate::io::Io;
@@ -99,10 +100,14 @@ async fn unused(requests: &Shared, limit: Duration) {
 }
 
 /// Answers the requests of one connection with HTTP/2, until the client closes it or no request
-/// was open for `WAITING_FOR_A_HEAD`. Then the client hears that no more are taken; if it does not
-/// close the connection, it is closed after the same time again.
-pub(super) async fn serve_http2<S>(stream: S, peer: Arc<Peer>, arrival: Arc<Arrival>)
-where
+/// was open for `WAITING_FOR_A_HEAD`, or the server ends. Then the client hears that no more are
+/// taken; if it does not close the connection, it is closed after the same time again without one.
+pub(super) async fn serve_http2<S>(
+    stream: S,
+    peer: Arc<Peer>,
+    arrival: Arc<Arrival>,
+    finishing: Arc<Finishing>,
+) where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let requests = Arc::new(Mutex::new(Requests {
@@ -123,7 +128,8 @@ where
         .max_concurrent_streams(MOST_REQUESTS)
         .serve_connection(Io(stream), service);
     let mut connection = pin!(connection);
-    let ended = race::unless(connection.as_mut(), unused(&requests, WAITING_FOR_A_HEAD)).await;
+    let over = race::either(unused(&requests, WAITING_FOR_A_HEAD), finishing.asked());
+    let ended = race::unless(connection.as_mut(), over).await;
     if ended.is_some() {
         return;
     }

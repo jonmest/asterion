@@ -90,7 +90,7 @@ fn effect_hint(declared: &Declared<'_>, function: &ast::Fn, body: &Body) -> Opti
     })
 }
 
-/// The effects that the body has and no `try` or `handle` catches.
+/// The effects that the body has, without those that a `handle` or the `Result` of a call catches.
 fn body_effects(
     declared: &Declared<'_>,
     checked: &asterion_check::Checked,
@@ -98,11 +98,6 @@ fn body_effects(
 ) -> Option<String> {
     let mut excluded = Vec::new();
     for (id, expression) in body.expressions.iter() {
-        if let Expr::Try(_) = &expression.content
-            && let Some(ty) = checked.caught.get(&id)
-        {
-            excluded.push(*ty);
-        }
         if let Expr::Handle { .. } = &expression.content
             && let Some(types) = checked.handled.get(&id)
         {

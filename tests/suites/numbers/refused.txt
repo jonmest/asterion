@@ -1,0 +1,11 @@
+# What the library refuses on purpose. A `*` stands for any text.
+f64 * .* -- a digit has to stand before the point
+f32 * .* -- a digit has to stand before the point
+f64 * *.e* -- a digit has to stand after the point
+f32 * *.e* -- a digit has to stand after the point
+usize "9007199254740992" -- TYP-45: a `usize` ends at 2^53 - 1
+usize "9007199254740993" -- TYP-45: a `usize` ends at 2^53 - 1
+usize "9007199254740994" -- TYP-45: a `usize` ends at 2^53 - 1
+usize "922337203685477580*" -- TYP-45: a `usize` ends at 2^53 - 1
+usize "9223372036854775810" -- TYP-45: a `usize` ends at 2^53 - 1
+usize "1844674407370955161*" -- TYP-45: a `usize` ends at 2^53 - 1

@@ -22,7 +22,9 @@ Every technical word we use, sorted by where you meet it.
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.alone { ... }` |
 | **`with`** (a statement) | A statement that passes the rest of its block to a call, as the block after the call: `with routes.counting_requests`. With names before `=`, the rest is a closure with these parameters: `with scope = async.scope` |
 | **Callback** | A function that you give to another function, which then calls it |
-| **Module** | One file |
+| **Module** | One file. `lib.ast` is the module of its folder |
+| **Index** (of a folder) | A module that passes on declarations of other modules with `pub import`, so that others do not have to know those. Most are the `lib.ast` of a folder |
+| **Part** (of a folder) | A module behind an index |
 | **Package** | A folder with the modules of one program or one library |
 | **Dependency** | A package that another package uses |
 | **Content hash** | A short text that is calculated from the content of files. If one byte changes, the text is different |
@@ -54,14 +56,14 @@ Every technical word we use, sorted by where you meet it.
 | **Resume** | Continue the code that was waiting for an answer |
 | **Clause** | The part of a handler that answers one operation |
 | **Generator** | A JavaScript function that can wait in the middle and go on later |
-| **`Fail`** | The effect of functions that can fail. `try` catches the failure |
-| **Panic** | The program ends because of a bug |
+| **`Fail`** | The effect of functions that can fail. A call of one gives a `Result`, and `?` after it passes the failure on |
+| **Panic** | The program ends because of a bug, or, if a request to its server ran into it, that request |
 | **Checked function** | A function such as `checked_div` or `checked_add` that gives `None` where the plain function would stop the program |
 | **Slice** | A part of an array from one position up to another, without the upper end, as `items.slice(from, to)` gives |
 | **Task** | Code that runs while other code goes on |
 | **Scheduler** | The part of the runtime library that decides which task runs next |
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
-| **Lock** | A value that lets only one task at a time run a piece of code |
+| **Lock** | A value that lets only one task at a time run a piece of code. A lock on a *file* does this for several programs |
 | **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it calls `resume`, ends, or waits |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
 | **Channel** | A line of values that tasks send each other. Its *capacity* is how many values can wait in it |
@@ -119,7 +121,10 @@ Every technical word we use, sorted by where you meet it.
 | **Environment variable** | A name with a text that a program gets from whoever starts it, such as `SHOP_ADDRESS` |
 | **systemd** | The part of most Linux systems that starts services with the machine, and again after they ended |
 | **Proxy** | A server that takes requests and passes them on to another one, often because it speaks TLS for it |
-| **Link**, **permissions** (of a file), **umask** | A *link* is an entry in a folder that points to a file or folder somewhere else. The *permissions* say who may read, write, and run a file: `0o600` is only its user. The *umask* is a setting of each process that says which permissions its new files do not get: with `0o022`, others can read them and not write them |
+| **Link**, **permissions** (of a file), **umask** | A *link* is an entry in a folder that points to a file or folder somewhere else. A *hard link* is a second path of the same file. The *permissions* say who may read, write, and run a file: `0o600` is only its user. The *umask* is a setting of each process that says which permissions its new files do not get: with `0o022`, others can read them and not write them |
+| **Pattern** (of a path) | Text with signs that stand for others, such as `src/**/*.md`: `*` for any characters of a name, `**` for any folders |
+| **Named pipe**, **socket**, **device** | Things in a folder that are no files: two programs talk through a *named pipe*, a program answers others at a *socket*, and a *device* is a part of the machine, such as a disk |
+| **Watch** (a folder) | To wait for changes in it, as `Files.watch` does |
 | **Packed file** | A file whose content is put into the program when it is built (`std/packed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |
 | **Prometheus**, **label** | A server that reads the measurements of services from a page of theirs every few seconds and keeps them. A *label* is a name with a value that tells the numbers of one measurement apart, such as `status="404"` |
@@ -133,6 +138,7 @@ Every technical word we use, sorted by where you meet it.
 | **Sealing**, **nonce**, **AEAD** | *Sealing* hides bytes with a key, and protects them and other bytes next to them from changes, which others call AEAD. AES-GCM and ChaCha20-Poly1305 do it. A *nonce* is a few bytes that are another ones each time a key is used, and no secret |
 | **Public key**, **signature** | Keys that come in pairs: the *private* half stays secret, and everyone can have the *public* half. A *signature* is made with the private half and checked with the public one, so it shows who wrote something. Ed25519, ECDSA, and RSA do it |
 | **Agreeing on a secret**, **HKDF** | Two sides that send each other only their public keys get the same secret, which nobody else can find. X25519 and ECDH do it. HKDF makes keys of such a secret, another one for each use |
+| **Quantum computer**, **ML-KEM**, **X25519MLKEM768** | A *quantum computer* that is large enough could find the secret of X25519 and ECDH from what was sent, also from a connection that was recorded years before. Nobody has one yet. *ML-KEM* agrees on a secret in a way for which no such method is known: one side sends a public key, and the other one hides a secret with it. *X25519MLKEM768* is both together, so that both have to be broken |
 | **Token**, **JWT**, **claim** | A short text that says who someone is and until when, with a signature. JSON Web Tokens (JWT) are the usual form. A *claim* is one thing that it says |
 | **OAuth**, **OpenID Connect**, **provider**, **scope** | OAuth 2 lets a program use a service in the name of a person without their password: a *provider*, which has the account, gives it a token. A *scope* is one thing that the token is good for, such as `orders:read`. OpenID Connect adds an *ID token*, which says who the person is, so that they can sign in with this account elsewhere. `std/oauth` has both |
 | **PKCE**, **state**, **nonce** of a sign-in | Three secrets for one use that tie an answer of a provider to the browser that asked. PKCE shows the provider that the same program asks for the token, `state` shows the program that the answer belongs to this browser, and the nonce that the ID token was made for this sign-in |
@@ -146,7 +152,7 @@ Every technical word we use, sorted by where you meet it.
 | **Metadata**, **trailers** | What goes with a call of gRPC besides its messages, as names and values. *Trailers* are those at the end, where the server says how the call went |
 | **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
-| **rustls**, **ring** | A Rust library for TLS, and the library of cryptography in Rust, C, and assembly under it |
+| **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the code in C that adds ML-KEM |
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while a component wants the data that follows it, or a channel that a `Publisher` gives each reader |
@@ -289,7 +295,7 @@ Every technical word we use, sorted by where you meet it.
 | **Upward call** | A call from a lower crate into a higher one, through a function pointer that the higher one installs at the start, so that the lower crate does not depend on it |
 | **`unsafe`** | Rust code that the Rust compiler cannot prove safe, such as reading memory at an address. The runtime library needs it; the compiler forbids it |
 | **`extern "C"`** | A Rust function that is called the way C calls functions, so that machine code from Cranelift can call it |
-| **Stop signal** | The second word that a function of native code gives back: zero, or what stops the code that called it, such as a failure or a panic inside `catch_panic` |
+| **Stop signal** | The second word that a function of native code gives back: zero, or what stops the code that called it, such as a failure, or a panic inside `catch_panic` or a request |
 | **Signal handler** | A function that the operating system calls when something goes wrong in a program, such as a read beyond the end of a stack |
 | **Guard area** | Memory at the end of a stack that may not be read or written, so that a stack that is full is noticed instead of overwriting other memory |
 | **Standard output**, **standard input** | Where a program prints text, and where it reads text that comes from outside. A panic writes standard output out before it ends the program |

@@ -12,7 +12,7 @@
 /// fn orders(app: App) -> Array[String] does Http, OAuth, Clock, Async, Fail[HttpError] {
 ///   let orders = access.service(app, "https://orders.example.com", ["orders:read"])
 ///   with access.to(orders)
-///   client.at(orders.address).get("/orders")
+///   client.at(orders.address).get("/orders")?
 /// }
 /// ```
 
@@ -51,7 +51,7 @@ pub fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail[OAut
     _ => None
   }
 
-  let access = text("access_token").or_fail(Unreadable("it has no `access_token`"))
+  let access = text("access_token").ok_or(Unreadable("it has no `access_token`"))?
   if text("token_type").unwrap_or("bearer").to_lower() != "bearer" {
     Fail.raise(Unreadable("its token is not of the type `Bearer`"))
   }
@@ -97,7 +97,7 @@ pub fn service(app: App, address: String, scopes: Array[String]) -> Service {
 /// A token for a service in the name of this program (`client_credentials`). It is kept, and the
 /// next one comes a little before its end. All tasks that need one share one request.
 pub fn token(service: Service) -> Tokens does OAuth, Fail[OAuthError] {
-  tokens_of(asked(service, UntilEnd), service.scopes)
+  tokens_of(asked(service, UntilEnd)?, service.scopes)?
 }
 
 fn asked(service: Service, keep: oauth.Keep) -> Answer does OAuth, Fail[OAuthError] {
@@ -108,14 +108,14 @@ fn asked(service: Service, keep: oauth.Keep) -> Answer does OAuth, Fail[OAuthErr
   }
 
   let form = [("grant_type", "client_credentials")].concat(scope).concat(service.more)
-  let address = OAuth.addresses(service.app.provider).tokens
+  let address = OAuth.addresses(service.app.provider)?.tokens
 
   OAuth.send(
     service.app,
-    address.or_fail(OAuthError.NotOffered("tokens")),
+    address.ok_or(OAuthError.NotOffered("tokens"))?,
     form,
     keep,
-  )
+  )?
 }
 
 /// Runs `body`, in which each request to the service has a token of `token`, unless it has the header
@@ -128,13 +128,13 @@ pub fn to[T, E](service: Service, body: fn() -> T does (Http, E)) -> T does Http
       let is_ours =
         is_below(service.address, request.url) && http.header(request, "authorization") == None
       resume(if is_ours {
-        try opened(service, request)
+        opened(service, request)
       } else {
-        try Http.open(request)
+        Http.open(request)
       })
     }
 
-    Http.read(stream, count) => resume(try Http.read(stream, count))
+    Http.read(stream, count) => resume(Http.read(stream, count))
     Http.close(stream) => resume(Http.close(stream))
   }
 }
@@ -158,20 +158,20 @@ fn opened(service: Service, request: Request) -> Stream does Http, OAuth, Clock,
   }
 
   let send = fn(answer: Answer) {
-    let tokens = (try tokens_of(answer, service.scopes)).map_err(failed)?
+    let tokens = tokens_of(answer, service.scopes).map_err(failed)?
     // An answer that points elsewhere would take the token along.
     let signed =
       request.without_redirects()
       |> http.with_header("authorization", "Bearer ${tokens.access}")
-    Http.open(signed)
+    Http.open(signed)?
   }
 
-  let first = (try asked(service, UntilEnd)).map_err(failed)?
-  let stream = send(first)
+  let first = asked(service, UntilEnd).map_err(failed)?
+  let stream = send(first)?
   let is_old = Clock.now().since(first.at) > Duration.seconds(10)
   if stream.status() != 401 || !is_old { return stream }
   Http.close(stream)
-  send((try asked(service, After(first.at))).map_err(failed)?)
+  send(asked(service, After(first.at)).map_err(failed)?)?
 }
 
 /// The tokens of a person, renewed if they end within half a minute. Tasks that do this at the same
@@ -184,14 +184,14 @@ pub fn renewed(app: App, tokens: Tokens) -> Tokens does OAuth, Clock, Fail[OAuth
     return tokens
   }
 
-  let refresh = tokens.refresh.or_fail(OAuthError.NotOffered("renewing these tokens"))
+  let refresh = tokens.refresh.ok_or(OAuthError.NotOffered("renewing these tokens"))?
   let form = [("grant_type", "refresh_token"), ("refresh_token", refresh)]
-  let address = OAuth.addresses(app.provider).tokens.or_fail(OAuthError.NotOffered("tokens"))
+  let address = OAuth.addresses(app.provider)?.tokens.ok_or(OAuthError.NotOffered("tokens"))?
 
   let new = tokens_of(
-    OAuth.send(app, address, form, For(Duration.minutes(1))),
+    OAuth.send(app, address, form, For(Duration.minutes(1)))?,
     tokens.scopes,
-  )
+  )?
 
   { new with
     refresh: new.refresh.or(tokens.refresh),
@@ -202,14 +202,14 @@ pub fn renewed(app: App, tokens: Tokens) -> Tokens does OAuth, Clock, Fail[OAuth
 /// Ends tokens before their time at the provider (RFC 7009), as when somebody takes a connection
 /// away.
 pub fn revoke(app: App, tokens: Tokens) -> Unit does OAuth, Fail[OAuthError] {
-  let address = OAuth.addresses(app.provider).revoke
-  let address = address.or_fail(OAuthError.NotOffered("ending tokens"))
+  let address = OAuth.addresses(app.provider)?.revoke
+  let address = address.ok_or(OAuthError.NotOffered("ending tokens"))?
   // The end of `refresh` is that of all tokens that came from it.
   let (kind, token) = match tokens.refresh {
     Some(refresh) => ("refresh_token", refresh)
     None => ("access_token", tokens.access)
   }
-  let _ = OAuth.send(app, address, [("token", token), ("token_type_hint", kind)], Not)
+  let _ = OAuth.send(app, address, [("token", token), ("token_type_hint", kind)], Not)?
 }
 
 /// What a person needs to say yes on another machine.
@@ -232,18 +232,18 @@ pub fn on_device[E](
   scopes: Array[String],
   show: fn(DeviceCode) -> Unit does E,
 ) -> Tokens does OAuth, Async, Clock, Fail[OAuthError], E {
-  let addresses = OAuth.addresses(app.provider)
-  let start = addresses.device.or_fail(OAuthError.NotOffered("signing in on another machine"))
-  let address = addresses.tokens.or_fail(OAuthError.NotOffered("tokens"))
+  let addresses = OAuth.addresses(app.provider)?
+  let start = addresses.device.ok_or(OAuthError.NotOffered("signing in on another machine"))?
+  let address = addresses.tokens.ok_or(OAuthError.NotOffered("tokens"))?
   let asked = [("client_id", app.id), ("scope", scopes.join(" "))]
-  let answer = OAuth.send(app, start, asked, Not)
+  let answer = OAuth.send(app, start, asked, Not)?
 
   let text = fn(name: String) match json.field(answer.json, name) {
     Some(Text(text)) => Some(text)
     _ => None
   }
 
-  let needed = fn(name: String) text(name).or_fail(OAuthError.Unreadable("it has no `${name}`"))
+  let needed = fn(name: String) text(name).ok_or(OAuthError.Unreadable("it has no `${name}`"))?
   let seconds = fn(name: String, usual: i64, most: i64) match json.field(answer.json, name) {
     Some(Number(given)) => given
       .max(1.0)
@@ -256,23 +256,23 @@ pub fn on_device[E](
 
   let ends = answer.at.plus(Duration.seconds(seconds("expires_in", 600, 3600)))
   show(DeviceCode {
-    code: oauth.shown(needed("user_code")),
-    address: oauth.shown(needed("verification_uri")),
+    code: oauth.shown(needed("user_code")?),
+    address: oauth.shown(needed("verification_uri")?),
     link: text("verification_uri_complete").map(oauth.shown),
     ends,
   })
 
   let form = [
     ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
-    ("device_code", needed("device_code")),
+    ("device_code", needed("device_code")?),
     ("client_id", app.id),
   ]
 
   let mut wait = seconds("interval", 5, 60)
   while Clock.now() < ends {
     Async.sleep(Duration.seconds(wait))
-    match try OAuth.send(app, address, form, Not) {
-      Ok(answer) => return tokens_of(answer, scopes)
+    match OAuth.send(app, address, form, Not) {
+      Ok(answer) => return tokens_of(answer, scopes)?
       Err(Refused("authorization_pending", _)) => ()
       // A provider that is away for a moment is asked less often, too.
       Err(Refused("slow_down", _)) | Err(NoAnswer(_)) => { wait += 5 }

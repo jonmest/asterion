@@ -17,6 +17,35 @@ use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
 
+/// A type of the library whose next value is found with effects, which `next` of `Iter` cannot have.
+struct Source {
+    module: &'static str,
+    name: &'static str,
+    /// The function of the module that gives the next value, or `None` at the end.
+    next: &'static str,
+}
+
+// [EXP-19]
+const SOURCES: &[Source] = &[
+    Source {
+        module: "std/async",
+        name: "Channel",
+        next: "receive",
+    },
+    Source {
+        module: "std/files",
+        name: "Stream",
+        next: "next",
+    },
+];
+
+/// What a loop goes through: its type and its place.
+#[derive(Clone, Copy)]
+struct Received {
+    ty: TyId,
+    node: NodeId,
+}
+
 impl Checker<'_, '_> {
     pub(crate) fn let_(&mut self, pattern: PatternId, annotation: Option<TypeId>, value: ExprId) {
         if annotation.is_none() && self.wait_for_uses(pattern, value) {
@@ -41,7 +70,7 @@ impl Checker<'_, '_> {
         self.lets.push(annotation.is_none().then_some(pattern));
         let ty = match want {
             Some(_) => self.expr(value, want),
-            None => self.compared_value(value, "let", [pattern].into_iter()),
+            None => self.compared_value(value, &[pattern]),
         };
         self.lets.pop();
         ty
@@ -70,7 +99,7 @@ impl Checker<'_, '_> {
             | Ty::Row(_)
             | Ty::Effect(..) => false,
         };
-        if is_fine {
+        if is_fine || self.report_lost(value, ty) {
             return;
         }
         let place = self.place(self.node(value));
@@ -213,15 +242,19 @@ impl Checker<'_, '_> {
     // [EXP-19]
     fn item(&mut self, id: ExprId, items: ExprId) -> TyId {
         let ty = self.expr(items, None);
+        let ty = self.plain(items, ty);
         let node = self.node(items);
         // Code that never has a value fits everywhere (TYP-04), and the loop never starts.
         if let Ty::Primitive(Primitive::Never) = self.unifier.get(ty) {
             return ty;
         }
-        if let Ty::Named(owner, _) = *self.unifier.get(ty)
-            && self.context.module_type("std/async", "Channel") == Some(owner)
-        {
-            return self.received(id, ty, node);
+        if let Ty::Named(owner, _) = *self.unifier.get(ty) {
+            let source = SOURCES
+                .iter()
+                .find(|source| self.context.module_type(source.module, source.name) == Some(owner));
+            if let Some(source) = source {
+                return self.received(id, source, Received { ty, node });
+            }
         }
         // `functions` keeps the last one of an expression.
         let mut next = None;
@@ -262,20 +295,24 @@ impl Checker<'_, '_> {
         self.fail_broken(node, "`Iter.next` has another type")
     }
 
-    /// The type of the values that the loop `id` receives from a channel until it is closed.
-    // [EXP-19], [EFF-23]
-    fn received(&mut self, id: ExprId, channel: TyId, node: NodeId) -> TyId {
-        let receive = self.context.program().symbols.intern("receive");
-        let Some(receive) = self.module_function(channel, receive) else {
-            return self.fail_broken(node, "`std/async` has no `receive`");
+    /// The type of the values that the loop `id` asks a source for until there are no more.
+    // [EXP-19], [EFF-23], [PRG-53]
+    fn received(&mut self, id: ExprId, source: &Source, items: Received) -> TyId {
+        let Received { ty, node } = items;
+        let next = self.context.program().symbols.intern(source.next);
+        let Some(next) = self.module_function(ty, next) else {
+            return self.fail_broken(
+                node,
+                "the module of a source has no function for the next value",
+            );
         };
-        let function = match self.function(id, receive, node) {
+        let function = match self.function(id, next, node) {
             Ok(function) => function,
             Err(error) => return error,
         };
         if let Some(of) = function.parameters.first() {
             let because = Because::For;
-            self.expect(channel, Want { ty: *of, because }, node);
+            self.expect(ty, Want { ty: *of, because }, node);
         }
         self.perform_at(node, id, function.row, function.name);
         // `Option[Item]`
@@ -284,7 +321,7 @@ impl Checker<'_, '_> {
         {
             return item;
         }
-        self.fail_broken(node, "`receive` has another type")
+        self.fail_broken(node, "the next value of a source has another type")
     }
 
     /// The block of a loop.

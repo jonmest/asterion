@@ -153,6 +153,7 @@ pub(crate) fn run(
     // The tests print their results themselves.
     out.flush()?;
     let code = test::run(path, &Session::new(), Chosen::all(Replace::No), err)?;
+    let code = code.unwrap_or(ExitCode::SUCCESS);
     if code != ExitCode::SUCCESS {
         writeln!(err, "a test failed, so nothing was published")?;
         return Ok(code);

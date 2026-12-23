@@ -2,6 +2,6 @@
 
 mod check;
 mod shared;
-mod tree;
+pub(crate) mod tree;
 
 pub(crate) use check::HandledCode;

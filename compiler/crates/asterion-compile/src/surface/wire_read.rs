@@ -3,7 +3,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use crate::surface::wire::{
-    Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Place, Shape, Ty, Variant,
+    self, Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Place, Shape, Ty, Variant,
 };
 
 /// Why the text of a description cannot be read.
@@ -230,16 +230,22 @@ impl<'text> Cursor<'text> {
     /// A name, such as `lib.NoteView`, `@shop_api.Item`, or `i32`.
     fn word(&mut self) -> Option<String> {
         let rest = self.rest();
-        let is_part = |character: char| {
-            character.is_alphanumeric() || matches!(character, '_' | '.' | '/' | '@' | '-')
-        };
-        let length = rest.find(|character| !is_part(character));
+        let length = rest.find(|character| !wire::is_in_name(character));
         let word = rest.get(..length.unwrap_or(rest.len()))?;
         if word.is_empty() {
             return None;
         }
         self.at += word.len();
         Some(word.to_owned())
+    }
+
+    /// The name of a field or a variant, which is in quotes if it is not one word.
+    fn name(&mut self) -> Option<String> {
+        if self.rest().starts_with('"') {
+            self.quoted()
+        } else {
+            self.word()
+        }
     }
 
     fn quoted(&mut self) -> Option<String> {
@@ -296,7 +302,7 @@ impl<'text> Cursor<'text> {
             if !fields.is_empty() {
                 self.eat(",").then_some(())?;
             }
-            let name = self.word()?;
+            let name = self.name()?;
             let may_be_missing = self.eat("?");
             self.eat(":").then_some(())?;
             let ty = self.ty()?;
@@ -313,7 +319,7 @@ impl<'text> Cursor<'text> {
     fn variants(&mut self) -> Option<Vec<Variant>> {
         let mut variants = Vec::new();
         while self.eat("|") {
-            let name = self.word()?;
+            let name = self.name()?;
             let payload = if self.eat("{") {
                 Payload::Labeled(self.fields('}')?)
             } else if self.eat("(") {

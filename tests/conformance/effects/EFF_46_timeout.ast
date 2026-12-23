@@ -105,7 +105,7 @@ test "nested timeouts with shorter and longer limits" {
 
 test "failure inside timeout propagates instead of returning None" {
   let result: Result[Option[i32], String] = async.simulate(fn() {
-    try async.timeout(Duration.millis(50), fn() {
+    async.timeout(Duration.millis(50), fn() {
       Async.sleep(Duration.millis(5))
       Fail.raise("broke")
     })

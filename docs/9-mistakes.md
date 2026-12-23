@@ -1,6 +1,6 @@
 # Mistakes
 
-The rules that messages name most, each with a wrong and a right program. `asterion explain EXP-39` shows the part of this page about a rule, and then the rule itself.
+The rules that messages name most, each with a wrong and a right program. `asterion doc EXP-39` shows the part of this page about a rule, and then the rule itself.
 
 ## EXP-39: There Is No Such Function
 Wrong:
@@ -33,22 +33,59 @@ Wrong:
 ```ml
 fn age(text: String) -> i32 {
   print_line("reading ${text}")
-  i32.parse(text)
+  i32.parse(text)?
 }
 ```
 
-A function says after `does` what it does outside of itself, and how it can fail. Only `main` may leave it out. Whoever calls `age` then has to say the same, or decide it with `try` or a handler.
+A function says after `does` what it does outside of itself, and how it can fail. Only `main` may leave it out. Whoever calls `age` then has to pass that on with a `?` and say the same, or look at the `Result`.
 
 ```ml
 import std/number with ParseError
 
 fn age(text: String) -> i32 does Console, Fail[ParseError] {
   print_line("reading ${text}")
-  i32.parse(text)
+  i32.parse(text)?
 }
 ```
 
 To look at a value while you search for a mistake, use `echo(value)`, which needs nothing in the type.
+
+## EFF-19: A Forgotten `?`
+Wrong:
+
+<!-- with
+import std/files with FileError, Files
+-->
+<!-- wrong: EFF-19 -->
+```ml
+fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
+  Files.read_text(path).lines()
+}
+```
+
+A call that can fail gives a `Result`: `Ok` with the value, or `Err` with the problem. `?` after it takes the value out, and passes the failure on to whoever called. The type of the function has to say that, with `Fail` after `does`:
+
+<!-- with
+import std/files with FileError, Files
+-->
+```ml
+fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
+  Files.read_text(path)?.lines()
+}
+```
+
+Or look at the `Result`, and nothing has to be said:
+
+<!-- with
+import std/files with Files
+-->
+```ml
+fn lines_or_none(path: String) -> Array[String] does Files {
+  Files.read_text(path).unwrap_or("").lines()
+}
+```
+
+If the function fails with another error than the one it called, change it before the `?`: `.ok_or("cannot read ${path}")?`, or `.map_err(NotRead)?` for a variant that holds the old one.
 
 ## MOD-23: A Test Uses an Effect
 Wrong:
@@ -56,13 +93,13 @@ Wrong:
 <!-- with
 import std/files with FileError, Files
 fn first_name() -> String does Files, Fail[FileError] {
-  Files.read_text("names.txt").lines().first().unwrap_or("nobody")
+  Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
 -->
 <!-- wrong: MOD-23 -->
 ```ml
 test "the first name is found" {
-  assert(first_name() == "Ada")
+  assert(first_name()? == "Ada")
 }
 ```
 
@@ -71,13 +108,13 @@ A test reaches nothing outside of the program, so that it gives the same result 
 <!-- with
 import std/files with FileError, Files
 fn first_name() -> String does Files, Fail[FileError] {
-  Files.read_text("names.txt").lines().first().unwrap_or("nobody")
+  Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
 -->
 ```ml
 test "the first name is found" {
   with files.in_memory([("names.txt", "Ada\nBen\n")])
-  assert(first_name() == "Ada")
+  assert(first_name()? == "Ada")
 }
 ```
 
@@ -107,7 +144,7 @@ fn maybe_city(cities: Map[i32, String], id: i32) -> Option[String] {
 }
 ```
 
-If the value is a `Result`, there is a `try` in front that you may not need, or a `match` that is missing.
+A call that can fail gives a `Result` in the same way, and `?` after it takes the value out: see [EFF-19](#eff-19-a-forgotten-).
 
 ## TYP-17: Two Types of Numbers
 Wrong:

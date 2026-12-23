@@ -5,9 +5,10 @@ use std::mem;
 use asterion_abi::PANICKED;
 use asterion_mir::{Block as MirBlock, LabelId, LocalId};
 use cranelift_codegen::ir::types::I64;
-use cranelift_codegen::ir::{Block, InstBuilder};
+use cranelift_codegen::ir::{Block, InstBuilder, Value};
 use cranelift_frontend::Switch;
 
+use super::exits;
 use super::translator::{Given, Label, LastCall, Translator};
 use crate::debug::NextRound;
 use crate::facts;
@@ -20,23 +21,27 @@ impl Translator<'_, '_> {
             return Ok(());
         };
         let LastCall { local: call, given } = last;
+        // A debugger shows the locals of each place, so there each check has its own way out.
+        if self.watch.is_none()
+            && let Some(dropped) = exits::dropped(then)
+        {
+            self.stopped_shared(given, dropped);
+            return Ok(());
+        }
         let after = self.new_block();
         let (given, stop) = match given {
             Given::Pair { value, signal } => {
                 let stopping = self.new_block();
                 self.builder.ins().brif(signal, stopping, &[], after, &[]);
                 self.builder.set_cold_block(stopping);
-                self.builder.switch_to_block(stopping);
+                self.enter(stopping);
                 (value, signal)
             }
             Given::Panicked(stopping) => {
                 self.builder.ins().jump(after, &[]);
                 self.unchecked.retain(|block| *block != stopping);
-                self.builder.switch_to_block(stopping);
-                let message = self.builder.block_params(stopping).first().copied();
-                let message = message.ok_or(Problem::Broken("a panic without its message"))?;
-                let signal = self.builder.ins().iconst(I64, PANICKED.cast_signed());
-                (message, signal)
+                self.enter(stopping);
+                self.panicked_stop(stopping)?
             }
         };
         let zero = self.builder.ins().iconst(I64, 0);
@@ -49,8 +54,33 @@ impl Translator<'_, '_> {
         if !self.is_ended() {
             self.builder.ins().jump(after, &[]);
         }
-        self.builder.switch_to_block(after);
+        self.enter(after);
         Ok(())
+    }
+
+    /// `stopped` for a check that only lets go of locals and leaves the function.
+    fn stopped_shared(&mut self, given: Given, dropped: Vec<LocalId>) {
+        let exit = self.exit(dropped);
+        match given {
+            Given::Pair { value, signal } => {
+                let after = self.new_block();
+                let stop = [value.into(), signal.into()];
+                self.builder.ins().brif(signal, exit, &stop, after, &[]);
+                self.enter(after);
+            }
+            Given::Panicked(stopping) => {
+                self.unchecked.retain(|block| *block != stopping);
+                self.exits.panic_leaves(stopping, exit);
+            }
+        }
+    }
+
+    /// The message of a panic whose block runs, and its stop signal.
+    pub(super) fn panicked_stop(&mut self, stopping: Block) -> Made<(Value, Value)> {
+        let message = self.builder.block_params(stopping).first().copied();
+        let message = message.ok_or(Problem::Broken("a panic without its message"))?;
+        let signal = self.builder.ins().iconst(I64, PANICKED.cast_signed());
+        Ok((message, signal))
     }
 
     pub(super) fn branch(
@@ -73,7 +103,7 @@ impl Translator<'_, '_> {
                 self.builder.ins().jump(after, &[]);
             }
         }
-        self.builder.switch_to_block(after);
+        self.enter(after);
         Ok(())
     }
 
@@ -96,7 +126,7 @@ impl Translator<'_, '_> {
                 self.builder.ins().jump(after, &[]);
             }
         }
-        self.builder.switch_to_block(after);
+        self.enter(after);
         Ok(())
     }
 
@@ -126,13 +156,14 @@ impl Translator<'_, '_> {
         }
         if let Some(watch) = &mut self.watch {
             let NextRound { number, slot } = watch.end_loop();
-            self.builder.switch_to_block(next);
+            self.enter(next);
             self.builder.set_srcloc(number);
             let zero = self.builder.ins().iconst(I64, 0);
             self.builder.ins().stack_store(zero, slot, 0);
             self.builder.ins().jump(header, &[]);
         }
-        self.builder.switch_to_block(after);
+        self.builder.seal_block(header);
+        self.enter(after);
         Ok(())
     }
 
@@ -148,7 +179,7 @@ impl Translator<'_, '_> {
         if !self.is_ended() {
             self.builder.ins().jump(after, &[]);
         }
-        self.builder.switch_to_block(after);
+        self.enter(after);
         Ok(())
     }
 

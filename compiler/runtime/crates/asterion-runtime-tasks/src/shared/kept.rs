@@ -14,11 +14,14 @@ use asterion_runtime_objects::objects;
 use super::super::cells::Cell;
 use super::super::running::running_cell;
 
-/// What a task keeps: an object, which the caller holds a reference to, and a mark.
+/// What a task keeps: an object, which the caller holds a reference to, with the handlers around it,
+/// and a mark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Kept {
     /// The object.
     pub value: u64,
+    /// The handlers that the code gets which the value is kept for: those from outside of it.
+    pub handlers: u64,
     /// A mark that the caller sets and reads, such as whether a request was answered in parts.
     pub flag: bool,
 }
@@ -162,7 +165,11 @@ mod tests {
     fn a_kept_value_is_found_and_shared_only_once_a_task_starts_below() {
         let shown = in_main(|| {
             let value = objects::new_array(0, Kind::Objects);
-            let none = keep(Some(Kept { value, flag: false }));
+            let none = keep(Some(Kept {
+                value,
+                handlers: 0,
+                flag: false,
+            }));
             let found = find_kept(|_| true) == Some(value);
             let answering = |kept: &mut Kept| !mem::replace(&mut kept.flag, true);
             let first = find_kept(answering).is_some();
@@ -192,9 +199,23 @@ mod tests {
     #[test]
     fn outside_of_tasks_the_program_keeps_one_value() {
         let value = objects::new_array(0, Kind::Objects);
-        assert_eq!(keep(Some(Kept { value, flag: false })), None);
+        assert_eq!(
+            keep(Some(Kept {
+                value,
+                handlers: 0,
+                flag: false
+            })),
+            None
+        );
         assert_eq!(find_kept(|_| true), Some(value));
-        assert_eq!(keep(None), Some(Kept { value, flag: false }));
+        assert_eq!(
+            keep(None),
+            Some(Kept {
+                value,
+                handlers: 0,
+                flag: false
+            })
+        );
         assert_eq!(find_kept(|_| true), None);
         objects::release(value);
     }

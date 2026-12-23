@@ -12,6 +12,20 @@ fn messy_code_becomes_tidy() {
     insta::assert_snapshot!(formatted);
 }
 
+// [TYP-67]
+#[test]
+fn names_for_the_outside_stay_beside_the_names_in_the_code() {
+    let tidy = |code: &str| asterion_fmt::format(code).unwrap();
+    assert_eq!(
+        tidy("type A  as\"camelCase\"={user_id   as  \"id\" :u32,b:u8}deriving(Codec)\n"),
+        "type A as \"camelCase\" = { user_id as \"id\": u32, b: u8 } deriving (Codec)\n"
+    );
+    assert_eq!(
+        tidy("type A=|B  as \"b\"|C as\"c\"(i32)|D as \"d\"{at:u8}\n"),
+        "type A = B as \"b\" | C as \"c\" (i32) | D as \"d\" { at: u8 }\n"
+    );
+}
+
 // [GRM-05]
 #[test]
 fn the_first_bar_of_a_sum_type_depends_on_the_lines() {
@@ -249,10 +263,10 @@ fn calls_are_on_one_line_when_they_fit() {
 // [ARC-24]
 #[test]
 fn the_last_argument_hugs_the_call_only_if_the_others_fit() {
-    let code = "fn g() -> Unit {\n  let failed: Result[Unit, HttpError] = try http.with_stream(\
+    let code = "fn g() -> Unit {\n  let failed: Result[Unit, HttpError] = http.with_stream(\
                 http.request(Get, \"https://example.test/parts\"), fn(stream) {\n    \
                 stream.status()\n    done()\n  })\n}\n";
-    let broken = "fn g() -> Unit {\n  let failed: Result[Unit, HttpError] = try http.with_stream(\n    \
+    let broken = "fn g() -> Unit {\n  let failed: Result[Unit, HttpError] = http.with_stream(\n    \
                   http.request(Get, \"https://example.test/parts\"),\n    fn(stream) {\n      \
                   stream.status()\n      done()\n    },\n  )\n}\n";
     assert_eq!(tidy(code), broken);
@@ -264,11 +278,37 @@ fn the_last_argument_hugs_the_call_only_if_the_others_fit() {
 // [ARC-24]
 #[test]
 fn a_value_moves_to_the_next_line_before_its_type_breaks() {
-    let code = "let result: Result[Map[String, Map[String, Array[i32]]], json.DecodeError] = try \
+    let code = "let result: Result[Map[String, Map[String, Array[i32]]], json.DecodeError] = \
                 json.decode_text_of_an_answer(text)\n";
     let moved = "let result: Result[Map[String, Map[String, Array[i32]]], json.DecodeError] =\n  \
-                 try json.decode_text_of_an_answer(text)\n";
+                 json.decode_text_of_an_answer(text)\n";
     assert_eq!(tidy(code), moved);
+}
+
+// [EFF-18]
+#[test]
+fn a_question_mark_stays_at_its_call() {
+    let tidy_code = "\
+fn f(path: String) -> Array[String] does Files, Fail[String] {
+  let names = Files.read_text(path)?
+    .lines()
+    .filter(fn(line) !line.is_empty())?
+    .map(fn(line) purchase(line)?)?
+    .sort_by_key(fn(one) one.name)?
+  database.transaction { save(names)? }?
+
+  send(
+    first_of_all_the_orders_of(customer),
+    since_the_beginning_of_the_year,
+    limits_of_the_shop,
+  )?
+
+  names
+}
+";
+    let one_line = tidy_code.replace("\n    .", ".").replace("(\n    ", "(");
+    assert_eq!(tidy(&one_line), tidy_code);
+    assert_eq!(tidy(tidy_code), tidy_code);
 }
 
 // [EXP-50]

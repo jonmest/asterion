@@ -4,9 +4,9 @@
 //! and the number may be given again. So a value never means another file or connection than the
 //! one that it was made for, however long the program runs.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
@@ -38,10 +38,14 @@ pub enum Handle {
     GrpcServer,
     /// A `Link` of `std/grpc`.
     GrpcCall,
+    /// A `Walk` of `std/files`.
+    Walk,
+    /// A `Watch` of `std/files`.
+    Watch,
 }
 
 impl Handle {
-    const ALL: [Handle; 12] = [
+    const ALL: [Handle; 14] = [
         Handle::File,
         Handle::Connection,
         Handle::Listener,
@@ -54,6 +58,8 @@ impl Handle {
         Handle::Process,
         Handle::GrpcServer,
         Handle::GrpcCall,
+        Handle::Walk,
+        Handle::Watch,
     ];
 
     /// The first word of its `Held`, which no value of `asterion-runtime-tasks` has.
@@ -71,6 +77,8 @@ impl Handle {
             Handle::Process => 110,
             Handle::GrpcServer => 111,
             Handle::GrpcCall => 112,
+            Handle::Walk => 113,
+            Handle::Watch => 114,
         }
     }
 }
@@ -152,6 +160,12 @@ static GRPC_SERVERS: Numbers = Numbers::after(0);
 /// The numbers of calls of gRPC.
 static GRPC_CALLS: Numbers = Numbers::after(0);
 
+/// The numbers of walks through folders.
+static WALKS: Numbers = Numbers::after(0);
+
+/// The numbers of watches.
+static WATCHES: Numbers = Numbers::after(0);
+
 /// The numbers that a kind of handle takes its own from.
 fn numbers(handle: Handle) -> &'static Numbers {
     match handle {
@@ -166,6 +180,8 @@ fn numbers(handle: Handle) -> &'static Numbers {
         Handle::Process => &PROCESSES,
         Handle::GrpcServer => &GRPC_SERVERS,
         Handle::GrpcCall => &GRPC_CALLS,
+        Handle::Walk => &WALKS,
+        Handle::Watch => &WATCHES,
     }
 }
 
@@ -207,6 +223,38 @@ pub fn freed(object: u64) -> Option<(Handle, u64)> {
         .into_iter()
         .find(|handle| handle.code() == code)?;
     Some((handle, objects::field(object, 1)))
+}
+
+/// Something that is open, which several threads can use.
+type Shared<T> = Arc<Mutex<T>>;
+
+/// What is open, by its number.
+pub(crate) struct Table<T>(Mutex<BTreeMap<u64, Shared<T>>>);
+
+impl<T> Table<T> {
+    pub(crate) const fn new() -> Table<T> {
+        Table(Mutex::new(BTreeMap::new()))
+    }
+
+    pub(crate) fn insert(&self, number: u64, opened: T) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.insert(number, Arc::new(Mutex::new(opened)));
+    }
+
+    /// What has the number, if it is open. The table is free again when this returns, because other
+    /// tasks close what they opened after a panic (EFF-35).
+    pub(crate) fn get(&self, number: u64) -> Option<Shared<T>> {
+        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.get(&number).map(Arc::clone)
+    }
+
+    /// Lets go of what has the number, and says whether it was open.
+    pub(crate) fn remove(&self, number: u64) -> bool {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let removed = all.remove(&number);
+        drop(all);
+        removed.is_some()
+    }
 }
 
 #[cfg(test)]

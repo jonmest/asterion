@@ -165,6 +165,20 @@ impl Ty {
     }
 }
 
+impl Shape {
+    /// Whether it is a sum type whose variants all hold nothing, so that its JSON is text (TYP-26).
+    pub(crate) fn has_only_names(&self) -> bool {
+        let Self::Sum(variants) = self else {
+            return false;
+        };
+        variants.iter().all(|variant| match &variant.payload {
+            Payload::Nothing => true,
+            Payload::Labeled(fields) => fields.is_empty(),
+            Payload::Positional(types) => types.is_empty(),
+        })
+    }
+}
+
 impl Display for Apis {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         for (index, (name, api)) in self.apis.iter().enumerate() {
@@ -235,7 +249,7 @@ impl Display for Ty {
 impl Display for Field {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let mark = if self.may_be_missing { "?" } else { "" };
-        write!(f, "{}{mark}: {}", self.name, self.ty)
+        write!(f, "{}{mark}: {}", name(&self.name), self.ty)
     }
 }
 
@@ -260,7 +274,7 @@ impl Display for Shape {
 
 impl Display for Variant {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.name)?;
+        f.write_str(&name(&self.name))?;
         match &self.payload {
             Payload::Nothing => Ok(()),
             Payload::Labeled(fields) => write!(f, " {}", Fields(fields)),
@@ -285,6 +299,21 @@ impl Display for Fields<'_> {
 fn list(items: &[impl Display]) -> String {
     let items: Vec<_> = items.iter().map(ToString::to_string).collect();
     items.join(", ")
+}
+
+/// Whether a character can be in a name that is written without quotes.
+pub(crate) fn is_in_name(character: char) -> bool {
+    character.is_alphanumeric() || matches!(character, '_' | '.' | '/' | '@' | '-')
+}
+
+/// The name of a field or a variant, in quotes if it is not one word, as a name for the outside can
+/// be (TYP-67).
+fn name(name: &str) -> String {
+    if !name.is_empty() && name.chars().all(is_in_name) {
+        name.to_owned()
+    } else {
+        quoted(name)
+    }
 }
 
 /// A text in quotes, with `\` before `"` and `\`.

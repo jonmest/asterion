@@ -20,7 +20,7 @@ type Picture = {
 
 /// The places and the problems of all mistakes in `text`.
 fn wrong(text: String) -> Array[(String, String)] {
-  let read: Result[Picture, DecodeError] = try json.decode_text(text)
+  let read: Result[Picture, DecodeError] = json.decode_text(text)
   match read {
     Ok(_) => []
     Err(error) => json.mistakes(error).map(fn(one) (one.at.join("/"), one.problem))

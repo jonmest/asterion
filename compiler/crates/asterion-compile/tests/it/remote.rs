@@ -225,14 +225,14 @@ fn main() -> Unit {
 
 /// The calls of `Notes` go through `serve` in the same process.
 fn served() -> Stats does Notes {
-  match try Notes.through(fn(call) Notes.serve(call), fn() Notes.stats()) {
+  match Notes.through(fn(call) Notes.serve(call), fn() Notes.stats()) {
     Ok(stats) => stats
     Err(_) => Stats { notes: 0 }
   }
 }
 
 fn now() -> i64 does Clock {
-  (try Clock.through(fn(call) Clock.serve(call), fn() Clock.now())).unwrap_or(0)
+  Clock.through(fn(call) Clock.serve(call), fn() Clock.now()).unwrap_or(0)
 }
 "#;
 

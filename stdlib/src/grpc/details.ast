@@ -164,9 +164,9 @@ impl proto.Message for Status {
 
   fn from_fields(read: proto.Fields) -> Status does Fail[proto.ProtoError] {
     Status {
-      code: read.read_one(1, proto.int32),
-      message: read.read_one(2, proto.string),
-      details: read.read_repeated(3, proto.message()),
+      code: read.read_one(1, proto.int32)?,
+      message: read.read_one(2, proto.string)?,
+      details: read.read_repeated(3, proto.message())?,
       unknown: read.read_unknown([1, 2, 3]),
     }
   }
@@ -204,9 +204,9 @@ impl proto.Message for ErrorInfo {
 
   fn from_fields(read: proto.Fields) -> ErrorInfo does Fail[proto.ProtoError] {
     ErrorInfo {
-      reason: read.read_one(1, proto.string),
-      domain: read.read_one(2, proto.string),
-      metadata: read.read_map(3, proto.string, proto.string),
+      reason: read.read_one(1, proto.string)?,
+      domain: read.read_one(2, proto.string)?,
+      metadata: read.read_map(3, proto.string, proto.string)?,
       unknown: read.read_unknown([1, 2, 3]),
     }
   }
@@ -229,7 +229,7 @@ impl proto.Message for RetryInfo {
 
   fn from_fields(read: proto.Fields) -> RetryInfo does Fail[proto.ProtoError] {
     RetryInfo {
-      retry_delay: read.read_optional(1, proto.message()),
+      retry_delay: read.read_optional(1, proto.message())?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -259,8 +259,8 @@ impl proto.Message for DebugInfo {
 
   fn from_fields(read: proto.Fields) -> DebugInfo does Fail[proto.ProtoError] {
     DebugInfo {
-      stack_entries: read.read_repeated(1, proto.string),
-      detail: read.read_one(2, proto.string),
+      stack_entries: read.read_repeated(1, proto.string)?,
+      detail: read.read_one(2, proto.string)?,
       unknown: read.read_unknown([1, 2]),
     }
   }
@@ -283,7 +283,7 @@ impl proto.Message for QuotaFailure {
 
   fn from_fields(read: proto.Fields) -> QuotaFailure does Fail[proto.ProtoError] {
     QuotaFailure {
-      violations: read.read_repeated(1, proto.message()),
+      violations: read.read_repeated(1, proto.message())?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -325,14 +325,14 @@ impl proto.Message for QuotaFailureViolation {
 
   fn from_fields(read: proto.Fields) -> QuotaFailureViolation does Fail[proto.ProtoError] {
     QuotaFailureViolation {
-      subject: read.read_one(1, proto.string),
-      description: read.read_one(2, proto.string),
-      api_service: read.read_one(3, proto.string),
-      quota_metric: read.read_one(4, proto.string),
-      quota_id: read.read_one(5, proto.string),
-      quota_dimensions: read.read_map(6, proto.string, proto.string),
-      quota_value: read.read_one(7, proto.int64),
-      future_quota_value: read.read_optional(8, proto.int64),
+      subject: read.read_one(1, proto.string)?,
+      description: read.read_one(2, proto.string)?,
+      api_service: read.read_one(3, proto.string)?,
+      quota_metric: read.read_one(4, proto.string)?,
+      quota_id: read.read_one(5, proto.string)?,
+      quota_dimensions: read.read_map(6, proto.string, proto.string)?,
+      quota_value: read.read_one(7, proto.int64)?,
+      future_quota_value: read.read_optional(8, proto.int64)?,
       unknown: read.read_unknown([1, 2, 3, 4, 5, 6, 7, 8]),
     }
   }
@@ -355,7 +355,7 @@ impl proto.Message for PreconditionFailure {
 
   fn from_fields(read: proto.Fields) -> PreconditionFailure does Fail[proto.ProtoError] {
     PreconditionFailure {
-      violations: read.read_repeated(1, proto.message()),
+      violations: read.read_repeated(1, proto.message())?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -390,9 +390,9 @@ impl proto.Message for PreconditionFailureViolation {
 
   fn from_fields(read: proto.Fields) -> PreconditionFailureViolation does Fail[proto.ProtoError] {
     PreconditionFailureViolation {
-      type: read.read_one(1, proto.string),
-      subject: read.read_one(2, proto.string),
-      description: read.read_one(3, proto.string),
+      type: read.read_one(1, proto.string)?,
+      subject: read.read_one(2, proto.string)?,
+      description: read.read_one(3, proto.string)?,
       unknown: read.read_unknown([1, 2, 3]),
     }
   }
@@ -418,7 +418,7 @@ impl proto.Message for BadRequest {
 
   fn from_fields(read: proto.Fields) -> BadRequest does Fail[proto.ProtoError] {
     BadRequest {
-      field_violations: read.read_repeated(1, proto.message()),
+      field_violations: read.read_repeated(1, proto.message())?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -452,10 +452,10 @@ impl proto.Message for BadRequestFieldViolation {
 
   fn from_fields(read: proto.Fields) -> BadRequestFieldViolation does Fail[proto.ProtoError] {
     BadRequestFieldViolation {
-      field: read.read_one(1, proto.string),
-      description: read.read_one(2, proto.string),
-      reason: read.read_one(3, proto.string),
-      localized_message: read.read_optional(4, proto.message()),
+      field: read.read_one(1, proto.string)?,
+      description: read.read_one(2, proto.string)?,
+      reason: read.read_one(3, proto.string)?,
+      localized_message: read.read_optional(4, proto.message())?,
       unknown: read.read_unknown([1, 2, 3, 4]),
     }
   }
@@ -485,8 +485,8 @@ impl proto.Message for RequestInfo {
 
   fn from_fields(read: proto.Fields) -> RequestInfo does Fail[proto.ProtoError] {
     RequestInfo {
-      request_id: read.read_one(1, proto.string),
-      serving_data: read.read_one(2, proto.string),
+      request_id: read.read_one(1, proto.string)?,
+      serving_data: read.read_one(2, proto.string)?,
       unknown: read.read_unknown([1, 2]),
     }
   }
@@ -520,10 +520,10 @@ impl proto.Message for ResourceInfo {
 
   fn from_fields(read: proto.Fields) -> ResourceInfo does Fail[proto.ProtoError] {
     ResourceInfo {
-      resource_type: read.read_one(1, proto.string),
-      resource_name: read.read_one(2, proto.string),
-      owner: read.read_one(3, proto.string),
-      description: read.read_one(4, proto.string),
+      resource_type: read.read_one(1, proto.string)?,
+      resource_name: read.read_one(2, proto.string)?,
+      owner: read.read_one(3, proto.string)?,
+      description: read.read_one(4, proto.string)?,
       unknown: read.read_unknown([1, 2, 3, 4]),
     }
   }
@@ -546,7 +546,7 @@ impl proto.Message for Help {
 
   fn from_fields(read: proto.Fields) -> Help does Fail[proto.ProtoError] {
     Help {
-      links: read.read_repeated(1, proto.message()),
+      links: read.read_repeated(1, proto.message())?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -576,8 +576,8 @@ impl proto.Message for HelpLink {
 
   fn from_fields(read: proto.Fields) -> HelpLink does Fail[proto.ProtoError] {
     HelpLink {
-      description: read.read_one(1, proto.string),
-      url: read.read_one(2, proto.string),
+      description: read.read_one(1, proto.string)?,
+      url: read.read_one(2, proto.string)?,
       unknown: read.read_unknown([1, 2]),
     }
   }
@@ -607,8 +607,8 @@ impl proto.Message for LocalizedMessage {
 
   fn from_fields(read: proto.Fields) -> LocalizedMessage does Fail[proto.ProtoError] {
     LocalizedMessage {
-      locale: read.read_one(1, proto.string),
-      message: read.read_one(2, proto.string),
+      locale: read.read_one(1, proto.string)?,
+      message: read.read_one(2, proto.string)?,
       unknown: read.read_unknown([1, 2]),
     }
   }

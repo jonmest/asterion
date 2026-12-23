@@ -118,7 +118,7 @@ test "a function that a range calls can have effects" {
   assert(found)
   assert(seen == [0, 1, 2])
 
-  let failed = try (0..3).map(fn(number) {
+  let failed = (0..3).map(fn(number) {
     if number == 1 { Fail.raise("one") }
     number
   })

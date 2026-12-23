@@ -292,11 +292,11 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
 
@@ -336,11 +336,11 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_post", source);
@@ -382,11 +382,11 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_headers", source);
@@ -417,11 +417,11 @@ fn handler(request: Request) -> Response does Async {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_parallel", source);
@@ -461,11 +461,11 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_keep_alive", source);

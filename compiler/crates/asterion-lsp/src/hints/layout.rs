@@ -25,7 +25,6 @@ impl<'source> Layout<'source> {
                 text: replacement.clone(),
             },
             Edit::Insert { side, text, .. } => insert(range, *side, text),
-            Edit::Try(_) => self.with_try(range)?,
             Edit::Follow { text, .. } => return self.follow(range, text),
             Edit::Rename { from, to, .. } => self.rename(range, from, to)?,
             Edit::Effects { effects, .. } => self.effects(range, effects)?,
@@ -37,37 +36,6 @@ impl<'source> Layout<'source> {
             Edit::Import { .. } | Edit::DropImported(_) => return None,
         };
         Some(vec![change])
-    }
-
-    /// Writes `try` before the code at `range`. If more follows it, as in `parse(text).unwrap()`,
-    /// the two get parentheses.
-    fn with_try(self, range: TextRange) -> Option<Change> {
-        let parent = self.exactly(range)?.parent()?;
-        let is_part = matches!(
-            parent.kind(),
-            SyntaxKind::FieldExpr
-                | SyntaxKind::CallExpr
-                | SyntaxKind::IndexExpr
-                | SyntaxKind::QuestionExpr
-                | SyntaxKind::PipeExpr
-                | SyntaxKind::BinaryExpr
-                | SyntaxKind::UnaryExpr
-        );
-        if !is_part {
-            return Some(insert(range, Edge::Before, "try "));
-        }
-        // `try` before the whole was meant for this call.
-        let after_try = parent.ancestors().find_map(ast::TryExpr::cast);
-        let moved = after_try.filter(|outer| {
-            let value = outer.value().and_then(|value| code_range(value.syntax()));
-            value.is_some_and(|value| value.start() == range.start())
-        });
-        let start = moved.and_then(|outer| code_range(outer.syntax()));
-        let start = start.map_or(range.start(), TextRange::start);
-        Some(Change {
-            range: TextRange::new(start, range.end()),
-            text: format!("(try {})", self.text(range)),
-        })
     }
 
     /// Writes something after the value at `range`, which gets parentheses if the dot would belong

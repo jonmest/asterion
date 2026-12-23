@@ -11,4 +11,4 @@ error[TYP-15]: `f` can use the effect `Mail`, which is not allowed here
   = expected: fn() -> Unit does (Log)
   = actual:   fn() -> Unit does (   Mail)
   =                                 ++++
-  = see: asterion explain TYP-15
+  = see: asterion doc TYP-15

@@ -17,34 +17,78 @@ macro_rules! with_effect_functions {
             fn ast_files_read(file, count) -> Pair = FilesRead;
             /// `Files.read_line(file)`.
             fn ast_files_read_line(file) -> Pair = FilesReadLine;
+            /// `Files.read_at(file, position, count)`.
+            fn ast_files_read_at(file, position, count) -> Pair = FilesReadAt;
             /// `Files.write(file, bytes)`.
             fn ast_files_write(file, bytes) -> Pair = FilesWrite;
+            /// `Files.write_at(file, position, bytes)`.
+            fn ast_files_write_at(file, position, bytes) -> Pair = FilesWriteAt;
             /// `Files.seek(file, position)`.
             fn ast_files_seek(file, position) -> Pair = FilesSeek;
+            /// `Files.position(file)`.
+            fn ast_files_position(file) -> Pair = FilesPosition;
+            /// `Files.set_size(file, size)`.
+            fn ast_files_set_size(file, size) -> Pair = FilesSetSize;
+            /// `Files.sync(file)`.
+            fn ast_files_sync(file) -> Pair = FilesSync;
+            /// `Files.lock(file, kind)`.
+            fn ast_files_lock(file, kind) -> Pair = FilesLock;
+            /// `Files.lock_now(file, kind)`.
+            fn ast_files_lock_now(file, kind) -> Pair = FilesLockNow;
+            /// `Files.unlock(file)`.
+            fn ast_files_unlock(file) -> Pair = FilesUnlock;
+            /// `Files.file_info(file)`.
+            fn ast_files_file_info(file) -> Pair = FilesFileInfo;
             /// `Files.keep(file)`.
             fn ast_files_keep(file) -> Pair = FilesKeep;
             /// `Files.close(file)`.
-            fn ast_files_close(file) -> Nothing = FilesClose;
+            fn ast_files_close(file) -> Pair = FilesClose;
             /// `Files.info(path)`.
             fn ast_files_info(path) -> Pair = FilesInfo;
-            /// `Files.list(path)`.
-            fn ast_files_list(path) -> Pair = FilesList;
+            /// `Files.link_info(path)`.
+            fn ast_files_link_info(path) -> Pair = FilesLinkInfo;
+            /// `Files.entries(path)`.
+            fn ast_files_entries(path) -> Pair = FilesEntries;
             /// `Files.create_folder(path)`.
             fn ast_files_create_folder(path) -> Pair = FilesCreateFolder;
+            /// `Files.create_link(path, to)`.
+            fn ast_files_create_link(path, to) -> Pair = FilesCreateLink;
+            /// `Files.create_hard_link(path, to)`.
+            fn ast_files_create_hard_link(path, to) -> Pair = FilesCreateHardLink;
+            /// `Files.read_link(path)`.
+            fn ast_files_read_link(path) -> Pair = FilesReadLink;
+            /// `Files.real_path(path)`.
+            fn ast_files_real_path(path) -> Pair = FilesRealPath;
             /// `Files.move(from, to)`.
             fn ast_files_move(from, to) -> Pair = FilesMove;
+            /// `Files.copy_file(from, to, keep_dates)`.
+            fn ast_files_copy_file(from, to, keep_dates) -> Pair = FilesCopyFile;
+            /// `Files.copy_tree(from, to, links, leave_out)`.
+            fn ast_files_copy_tree(from, to, links, leave_out) -> Pair = FilesCopyTree;
             /// `Files.remove(path)`.
             fn ast_files_remove(path) -> Pair = FilesRemove;
-            /// `FileSystem.entries(path)` (PRG-53).
-            fn ast_files_entries(path) -> Pair = FilesEntries;
-            /// `FileSystem.permissions(path)`.
-            fn ast_files_permissions(path) -> Pair = FilesPermissions;
-            /// `FileSystem.set_permissions(path, permissions)`.
-            fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
-            /// `FileSystem.create_temporary_folder()`.
-            fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
-            /// `FileSystem.remove_all(path)`.
+            /// `Files.remove_all(path)`.
             fn ast_files_remove_all(path) -> Pair = FilesRemoveAll;
+            /// `Files.set_permissions(path, permissions)`.
+            fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
+            /// `Files.set_owner(path, user, group)`.
+            fn ast_files_set_owner(path, user, group) -> Pair = FilesSetOwner;
+            /// `Files.change_dates(path, changed, read)`.
+            fn ast_files_change_dates(path, changed, read) -> Pair = FilesChangeDates;
+            /// `Files.create_temporary_folder()`.
+            fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
+            /// `Files.folder(place)`.
+            fn ast_files_folder(place) -> Pair = FilesFolder;
+            /// `Files.space(path)`.
+            fn ast_files_space(path) -> Pair = FilesSpace;
+            /// `Files.start_walk(path, leave_out, depth)`.
+            fn ast_files_start_walk(path, leave_out, depth) -> Pair = FilesStartWalk;
+            /// `Files.next_entry(walk)`.
+            fn ast_files_next_entry(walk) -> Pair = FilesNextEntry;
+            /// `Files.start_watch(path, leave_out)`.
+            fn ast_files_start_watch(path, leave_out) -> Pair = FilesStartWatch;
+            /// `Files.next_changes(watch)`.
+            fn ast_files_next_changes(watch) -> Pair = FilesNextChanges;
             /// `Processes.run(command)` (PRG-60).
             fn ast_processes_run(command) -> Pair = ProcessesRun;
             /// `Processes.start(command)`.
@@ -56,7 +100,7 @@ macro_rules! with_effect_functions {
             /// `Processes.write(process, bytes)`.
             fn ast_processes_write(process, bytes) -> Pair = ProcessesWrite;
             /// `Processes.end_input(process)`.
-            fn ast_processes_end_input(process) -> Nothing = ProcessesEndInput;
+            fn ast_processes_end_input(process) -> Pair = ProcessesEndInput;
             /// `Processes.wait(process)`.
             fn ast_processes_wait(process) -> Pair = ProcessesWait;
             /// `Processes.stop(process)`.
@@ -74,9 +118,9 @@ macro_rules! with_effect_functions {
             /// `Net.write(connection, bytes)`.
             fn ast_net_write(connection, bytes) -> Pair = NetWrite;
             /// `Net.close(connection)`.
-            fn ast_net_close(connection) -> Nothing = NetClose;
+            fn ast_net_close(connection) -> Pair = NetClose;
             /// `Net.stop(listener)`.
-            fn ast_net_stop(listener) -> Nothing = NetStop;
+            fn ast_net_stop(listener) -> Pair = NetStop;
             // The web (PRG-18, PRG-19): servers, answers and bodies in parts, and the client.
             /// `HttpServer.listen(address)`.
             fn ast_http_listen(address) -> Pair = HttpListen;
@@ -85,7 +129,7 @@ macro_rules! with_effect_functions {
             /// `HttpServer.answer(asked, response)`.
             fn ast_http_answer(asked, response) -> Pair = HttpAnswer;
             /// `HttpServer.stop(server)`.
-            fn ast_http_stop(server) -> Nothing = HttpStop;
+            fn ast_http_stop(server) -> Pair = HttpStop;
             /// `HttpParts.answer(asked, status, headers)`.
             fn ast_http_parts_answer(asked, status, headers) -> Pair = HttpPartsAnswer;
             /// `HttpParts.send(request)`.
@@ -97,14 +141,14 @@ macro_rules! with_effect_functions {
             /// `HttpParts.reply(writer)`.
             fn ast_http_parts_reply(writer) -> Pair = HttpPartsReply;
             /// `HttpParts.stop(writer)`.
-            fn ast_http_parts_stop(writer) -> Nothing = HttpPartsStop;
+            fn ast_http_parts_stop(writer) -> Pair = HttpPartsStop;
             /// `Http.open(request)`.
             fn ast_http_open(request) -> Pair = HttpOpen;
             /// `Http.read(stream, count)`, `HttpParts.read(stream, count)`, or
             /// `HttpServer.read(asked, count)`: a stream and an `Asked` both start with their number.
             fn ast_http_read(stream, count) -> Pair = HttpRead;
             /// `Http.close(stream)`.
-            fn ast_http_close(stream) -> Nothing = HttpClose;
+            fn ast_http_close(stream) -> Pair = HttpClose;
             /// `HttpsClient.open(request, keys)`.
             fn ast_https_open(request, keys) -> Pair = HttpsOpen;
             /// `HttpSetup.listen(address, settings)`.
@@ -121,9 +165,9 @@ macro_rules! with_effect_functions {
             /// `commit(transaction)` of both.
             fn ast_database_commit(transaction) -> Pair = DatabaseCommit;
             /// `finish(transaction)` of both.
-            fn ast_database_finish(transaction) -> Nothing = DatabaseFinish;
+            fn ast_database_finish(transaction) -> Pair = DatabaseFinish;
             /// `close(pool)` of both.
-            fn ast_database_close(pool) -> Nothing = DatabaseClose;
+            fn ast_database_close(pool) -> Pair = DatabaseClose;
             /// A new database of `SQLite` in memory, without an operation of the program.
             fn ast_sqlite_memory() -> Word = SqliteMemory;
             // Calls of gRPC (PRG-75).
@@ -163,11 +207,11 @@ macro_rules! with_effect_functions {
             /// `Kafka.next(member)`.
             fn ast_kafka_next(member) -> Pair = KafkaNext;
             /// `Kafka.done(member, place)`.
-            fn ast_kafka_done(member, place) -> Nothing = KafkaDone;
+            fn ast_kafka_done(member, place) -> Pair = KafkaDone;
             /// `Kafka.leave(member)`.
             fn ast_kafka_leave(member) -> Pair = KafkaLeave;
             /// `Kafka.close(client)`.
-            fn ast_kafka_close(client) -> Nothing = KafkaClose;
+            fn ast_kafka_close(client) -> Pair = KafkaClose;
         }
     };
 }

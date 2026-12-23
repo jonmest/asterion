@@ -9,6 +9,8 @@ mod sealing;
 mod secrets;
 mod signatures;
 
+#[cfg(all(test, feature = "tls"))]
+pub(crate) use agreements::given;
 pub use agreements::{agree, hkdf, public_key};
 pub use digests::{add, digest, end, freed, hmac, start};
 pub use passwords::{Place, Work, derive, place, work};

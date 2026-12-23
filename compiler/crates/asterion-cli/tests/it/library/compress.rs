@@ -20,18 +20,18 @@ import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[ZipError], Fail[FileError] {
   {
-    with file = files.opened("letters.zip", Write)
-    with add = zip.pack_parts(fn(part) Files.write(file, part))
-    add("one.txt", fn(write) write("tea".to_bytes()))
+    with file = files.opened("letters.zip", Write)?
+    with add = zip.pack_parts(fn(part) Files.write(file, part)?)?
+    add("one.txt", fn(write) write("tea".to_bytes())?)?
     add("far/away/two.txt", fn(write) {
-      for _ in 0..100 { write("0123456789".repeat(1000).to_bytes()) }
-    })
+      for _ in 0..100 { write("0123456789".repeat(1000).to_bytes())? }
+    })?
   }
-  let archive = zip.open_file("letters.zip")
-  zip.extract(archive, "out")
-  Console.print_line(files.read_text("out/one.txt"))
-  Console.print_line("${Files.info("out/far/away/two.txt").size}")
-  let small: Result[Unit, ZipError] = try zip.extract(archive, "small", most: 1000002)
+  let archive = zip.open_file("letters.zip")?
+  zip.extract(archive, "out")?
+  Console.print_line(files.read_text("out/one.txt")?)
+  Console.print_line("${Files.info("out/far/away/two.txt")?.size}")
+  let small: Result[Unit, ZipError] = attempt { zip.extract(archive, "small", most: 1000002)? }?
   Console.print_line(small.debug())
 }
 "#;

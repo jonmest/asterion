@@ -26,10 +26,10 @@ impl Display for Mistake {
 fn share() -> Decimal does Ask, Fail[Mistake] {
   let total = Ask.text("Total?")
   let people = Ask.text("People?")
-  let amount = (try Decimal.parse(total)).ok().or_fail(NotAnAmount(total))
-  let count = (try i64.parse(people)).unwrap_or(0)
+  let amount = Decimal.parse(total).ok_or(NotAnAmount(total))?
+  let count = i64.parse(people).unwrap_or(0)
   if count < 1 { Fail.raise(NotAGroup(people)) }
-  amount.divided(Decimal.from(count), 2).or_fail(NotAGroup(people))
+  amount.divided(Decimal.from(count), 2).ok_or(NotAGroup(people))?
 }
 
 /// Runs `body` with answers from the terminal.
@@ -43,13 +43,13 @@ fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does Console, E {
 }
 
 fn main() {
-  let each = asking { share() }
+  let each = asking { share()? }?
   print_line("Each one pays ${each}.")
 }
 
 /// Runs `share` with these answers, and gives its result.
 fn answered(total: String, people: String) -> Result[Decimal, Mistake] {
-  handle try share() {
+  handle share() {
     Ask.text(question) => resume(if question == "Total?" { total } else { people })
   }
 }

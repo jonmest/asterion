@@ -1,8 +1,8 @@
 //! Stopping the program before `main` ended (PRG-05, PRG-11): the system asks for it, with Ctrl-C,
 //! `SIGTERM`, or `SIGHUP`, or text for the standard output is lost. `main` is stopped as a task that
 //! is cancelled (`tasks::ask`), so its pending `defer` expressions run, and then the program ends by
-//! the same signal, or with exit code 1. A second signal ends the program at once, and so does code
-//! that goes on calculating. There is no time limit for the `defer` expressions. And `SIGQUIT`
+//! the same signal, or with exit code 1. Before that, its web servers finish the requests that run
+//! (PRG-18). A second signal ends the program at once, and so does code that goes on calculating. There is no time limit for the `defer` expressions. And `SIGQUIT`
 //! (PRG-55): a person asks what every task does, which is written to the standard error, and the
 //! program goes on.
 //!
@@ -14,6 +14,7 @@ use std::ptr;
 use std::thread;
 use std::time::Duration;
 
+use asterion_runtime_http as http;
 use asterion_runtime_inspect as inspect;
 use asterion_runtime_io as io;
 use asterion_runtime_panics::{console, failure};
@@ -102,6 +103,7 @@ pub(crate) fn end_with(parent: libc::pid_t, signal: i32) {
 /// program.
 fn wait_for_signals(interrupts: Interrupts) {
     let set = signals(interrupts);
+    let mut is_asked = false;
     loop {
         let mut signal = 0;
         // SAFETY: `set` holds signals that every thread blocks, and `signal` is valid for writing.
@@ -111,11 +113,27 @@ fn wait_for_signals(interrupts: Interrupts) {
         if signal == libc::SIGQUIT {
             // With an empty line after it, so that one text after another can be read.
             console::print_error_line(inspect::text_of_tasks().as_bytes());
-        } else if tasks::asked().is_some() {
+        } else if is_asked || tasks::asked().is_some() {
             end_now(Request::Signal(signal));
         } else {
-            ask(Request::Signal(signal));
+            is_asked = true;
+            finish_and_ask(Request::Signal(signal));
         }
+    }
+}
+
+/// Has the servers finish the requests that run, and then stops the program. The thread that waits
+/// for signals goes on meanwhile.
+fn finish_and_ask(request: Request) {
+    let finishing = move || {
+        http::finish();
+        ask(request);
+    };
+    let started = thread::Builder::new()
+        .name("asterion-finish".to_owned())
+        .spawn(finishing);
+    if started.is_err() {
+        ask(request);
     }
 }
 

@@ -63,7 +63,7 @@ impl Features {
         matches!(self, Self::Abcd | Self::Abcde | Self::Abcdf | Self::Abcdef)
     }
 
-    /// Group E: `Option`, `Result`, and `Fail` with `try`.
+    /// Group E: `Option`, `Result`, and `Fail` with `attempt`.
     pub(crate) fn options_and_fail(self) -> bool {
         matches!(self, Self::Abce | Self::Abcde | Self::Abcdef)
     }

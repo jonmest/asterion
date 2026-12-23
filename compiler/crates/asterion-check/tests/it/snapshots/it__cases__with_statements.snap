@@ -58,7 +58,7 @@ fn e() -> i32 {
 => main:4 error[EXP-51] `with run`: `with` passes the rest of its block to the call, but nothing follows it
 => main:7 error[EXP-51] `run()`: leave out the empty `()`, because `with f` says the same as `with f()`
 => main:11 error[EXP-51] `run { 1 }`: the call after `with` cannot have a block, because the rest of the block is its block
-=> main:15 error[EXP-51] `try run`: `try` cannot follow `with`; put the `with` statements in a block or a function, and use `try` on that
+=> main:15 error[EFF-19] `try`: there is no `try`: the call of a function that can fail gives a `Result` (hint: leave out `try`; to pass the failure on, write `?` after the call)
 => main:19 error[EXP-51] `1 + 2`: `with` takes a call or the name of a function, as in `with f(a)` or `with f`
 
 fn twice(count: i32, body: fn() -> i32) -> i32 { count * body() }

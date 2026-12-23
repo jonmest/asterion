@@ -6,7 +6,8 @@ use super::atoms::{self, Arguments};
 use super::expressions::{self, Value};
 use super::{records, statements};
 use crate::SyntaxKind;
-use crate::parser::{Braces, Commas, Parser, Spacing};
+use crate::kind::TokenSet;
+use crate::parser::{Braces, Commas, NameCase, Parser, Spacing};
 
 /// Whether a `{` here would be a block after a call: it is on the same line, and not the one that
 /// starts the block of an `if` or a loop (GRM-13).
@@ -161,4 +162,65 @@ pub(super) fn misplaced_block(p: &mut Parser<'_>, tail: Tail) {
     let error = p.start();
     statements::block(p);
     error.complete(p, SyntaxKind::Error);
+}
+
+/// Reads each `|> f(a)` after `value`, with the `?` after it (GRM-16).
+pub(super) fn stages(p: &mut Parser<'_>, mut value: Value) -> Value {
+    while p.continues_with(SyntaxKind::PipeGt) {
+        let pipe = value.node.precede(p);
+        p.bump();
+        stage(p);
+        value = expressions::other(pipe.complete(p, SyntaxKind::PipeExpr));
+        while p.eat_on_line(SyntaxKind::Question) {
+            let question = value.node.precede(p);
+            value = expressions::other(question.complete(p, SyntaxKind::QuestionExpr));
+        }
+    }
+    value
+}
+
+/// Reads `Queue.push(_, item)` after `|>`.
+fn stage(p: &mut Parser<'_>) {
+    const NAME: TokenSet = TokenSet::new(&[SyntaxKind::LowerIdent, SyntaxKind::UpperIdent]);
+    let is_name = |p: &Parser<'_>| {
+        p.at_any(NAME) || p.at(SyntaxKind::SelfTypeKw) || p.current().is_keyword_token()
+    };
+    if !is_name(p) {
+        return p.error(
+            SpecRule::GRM_21,
+            "a pipeline continues with the name of a function",
+        );
+    }
+    let stage = p.start();
+    stage_name(p);
+    while p.at(SyntaxKind::Dot) && is_name_at(p, 1) {
+        p.bump();
+        stage_name(p);
+    }
+    if p.continues_with(SyntaxKind::LParen) {
+        atoms::arguments(p, atoms::Placeholders::Allowed);
+    }
+    stage.complete(p, SyntaxKind::Stage);
+    if at_block(p) {
+        misplaced_block(p, Tail::Stage);
+    }
+}
+
+/// Whether the token `ahead` places ahead is a name, including a keyword used as one.
+fn is_name_at(p: &Parser<'_>, ahead: usize) -> bool {
+    let kind = p.nth(ahead);
+    matches!(kind, SyntaxKind::LowerIdent | SyntaxKind::UpperIdent)
+        || kind.is_keyword_token() && kind != SyntaxKind::SelfTypeKw
+}
+
+/// Reads a name in a stage, with a keyword as that name for recovery.
+fn stage_name(p: &mut Parser<'_>) {
+    if p.at(SyntaxKind::SelfTypeKw) {
+        p.bump();
+    } else if p.current().is_keyword_token() {
+        let case = p.recovered_case().unwrap_or(NameCase::Lower);
+        p.keyword_name(case);
+    } else {
+        p.bump();
+    }
 }

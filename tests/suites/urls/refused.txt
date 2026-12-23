@@ -1,0 +1,367 @@
+# What the library refuses on purpose. A `*` stands for any text.
+url 0 "http://example\t.\norg" on http://example.org/foo/bar -- a space or a control character, which only a browser corrects
+url 1 "http://user:pass@foo:21/bar;par?b#c" on http://example.org/foo/bar -- a user or a password, which logs and messages would show
+url 10 "http://f:21/ b ? d # e " on http://example.org/foo/bar -- a space or a control character, which only a browser corrects
+url 100 "gopher:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 101 "ws:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 102 "wss:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 103 "data:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 104 "javascript:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 105 "mailto:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 107 "/a/ /c" on http://example.org/foo/bar -- a space or a control character, which only a browser corrects
+url 11 "lolscheme:x x#x x" -- a space or a control character, which only a browser corrects
+url 111 "data:text/html,test#test" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 112 "tel:1234567890" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 114 "file:c:\\foo\\bar.html" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 115 "  File:c|////foo\\bar.html" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 116 "C|/foo/bar" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 117 "/C|\\foo\\bar" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 118 "//C|/foo/bar" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 119 "//server/file" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 120 "\\\\server\\file" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 121 "/\\server/file" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 122 "file:///foo/bar.txt" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 123 "file:///home/me" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 124 "//" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 125 "///" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 126 "///test" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 127 "file://test" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 128 "file://localhost" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 129 "file://localhost/" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 130 "file://localhost/test" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 131 "test" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 132 "file:test" on file:///tmp/mock/path -- no server: the type is for addresses of servers
+url 133 "file:///w|m" -- no server: the type is for addresses of servers
+url 134 "file:///w||m" -- no server: the type is for addresses of servers
+url 135 "file:///w|/m" -- no server: the type is for addresses of servers
+url 136 "file:C|/m/" -- no scheme with `://`: the type is for addresses of servers
+url 137 "file:C||/m/" -- no scheme with `://`: the type is for addresses of servers
+url 162 "http://example.com/foo\t%91" -- a space or a control character, which only a browser corrects
+url 166 "http://example.com/foo\tbar" -- a space or a control character, which only a browser corrects
+url 175 "http://www.google.com/foo?bar=baz# »" -- a space or a control character, which only a browser corrects
+url 176 "data:test# »" -- a space or a control character, which only a browser corrects
+url 18 "http://f:\n/c" on http://example.org/foo/bar -- a space or a control character, which only a browser corrects
+url 182 "http://%25DOMAIN:foobar@foodomain.com/" -- a user or a password, which logs and messages would show
+url 183 "http:\\\\www.google.com\\foo" -- no scheme with `://`: the type is for addresses of servers
+url 2 "https://test:@test" -- a user or a password, which logs and messages would show
+url 202 "http:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 203 "ftp:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 204 "https:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 205 "madeupscheme:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 206 "file:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 207 "ftps:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 208 "gopher:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 209 "ws:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 210 "wss:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 211 "data:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 212 "javascript:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 213 "mailto:/example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 214 "http:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 215 "ftp:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 216 "https:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 217 "madeupscheme:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 218 "ftps:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 219 "gopher:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 220 "ws:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 221 "wss:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 222 "data:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 223 "javascript:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 224 "mailto:example.com/" -- no scheme with `://`: the type is for addresses of servers
+url 226 "http:@www.example.com" -- no scheme with `://`: the type is for addresses of servers
+url 227 "http:/@www.example.com" -- no scheme with `://`: the type is for addresses of servers
+url 228 "http://@www.example.com" -- a user or a password, which logs and messages would show
+url 229 "http:a:b@www.example.com" -- no scheme with `://`: the type is for addresses of servers
+url 230 "http:/a:b@www.example.com" -- no scheme with `://`: the type is for addresses of servers
+url 231 "http://a:b@www.example.com" -- a user or a password, which logs and messages would show
+url 232 "http://@pple.com" -- a user or a password, which logs and messages would show
+url 233 "http::b@www.example.com" -- no scheme with `://`: the type is for addresses of servers
+url 234 "http:/:b@www.example.com" -- no scheme with `://`: the type is for addresses of servers
+url 235 "http://:b@www.example.com" -- a user or a password, which logs and messages would show
+url 24 "  \t" on http://example.org/foo/bar -- a space or a control character, which only a browser corrects
+url 246 "http:a:@www.example.com" -- no scheme with `://`: the type is for addresses of servers
+url 247 "http:/a:@www.example.com" -- no scheme with `://`: the type is for addresses of servers
+url 248 "http://a:@www.example.com" -- a user or a password, which logs and messages would show
+url 249 "http://www.@pple.com" -- a user or a password, which logs and messages would show
+url 25 ":foo.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 253 "http://:@www.example.com" -- a user or a password, which logs and messages would show
+url 26 ":foo.com\\" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 266 "file:..." on http://www.example.com/test -- no scheme with `://`: the type is for addresses of servers
+url 267 "file:.." on http://www.example.com/test -- no scheme with `://`: the type is for addresses of servers
+url 268 "file:a" on http://www.example.com/test -- no scheme with `://`: the type is for addresses of servers
+url 269 "file:." -- no scheme with `://`: the type is for addresses of servers
+url 27 ":" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 270 "file:." on http://www.example.com/test -- no scheme with `://`: the type is for addresses of servers
+url 272 "javascript:" -- no scheme with `://`: the type is for addresses of servers
+url 273 "JavaScript:Foo" -- no scheme with `://`: the type is for addresses of servers
+url 274 "javascript:alert(\t 1 \n\r)" -- a space or a control character, which only a browser corrects
+url 275 "javascript:alert(\" \u0001 β \")" -- a space or a control character, which only a browser corrects
+url 276 "http:////////user:@google.com:99?foo" -- no server: the type is for addresses of servers
+url 28 ":a" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 284 "\u0000\u001b\u0004\u0012 http://example.com/\u001f \r " -- a space or a control character, which only a browser corrects
+url 286 "javascript:alert(1)" on http://example.org/foo/bar -- a space or a control character, which only a browser corrects
+url 287 "http://example.com/" -- a space or a control character, which only a browser corrects
+url 288 "non-special:opaque  " -- a space or a control character, which only a browser corrects
+url 289 "non-special:opaque  ?hi" -- a space or a control character, which only a browser corrects
+url 29 ":/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 290 "non-special:opaque  #hi" -- a space or a control character, which only a browser corrects
+url 291 "non-special:opaque  x?hi" -- a space or a control character, which only a browser corrects
+url 292 "non-special:opaque  x#hi" -- a space or a control character, which only a browser corrects
+url 293 "non-special:opaque \t\t  \t#hi" -- a space or a control character, which only a browser corrects
+url 294 "non-special:opaque \t\t  #hi" -- a space or a control character, which only a browser corrects
+url 295 "non-special:opaque\t\t  \r #hi" -- a space or a control character, which only a browser corrects
+url 3 "https://:@test" -- a user or a password, which logs and messages would show
+url 30 ":\\" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 31 ":#" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 320 "http://go\\@ogle.com" on http://other.com/ -- a user or a password, which logs and messages would show
+url 359 "http://foo:💩@example.com/bar" on http://other.com/ -- a user or a password, which logs and messages would show
+url 360 "http://😀x@host/" -- a user or a password, which logs and messages would show
+url 361 "http://a:😀x@host/" -- a user or a password, which logs and messages would show
+url 362 "http://😀@host/" -- a user or a password, which logs and messages would show
+url 365 "#" on test:test -- no scheme with `://`: the type is for addresses of servers
+url 366 "#x" on mailto:x@x.com -- no scheme with `://`: the type is for addresses of servers
+url 367 "#x" on data:, -- no scheme with `://`: the type is for addresses of servers
+url 368 "#x" on about:blank -- no scheme with `://`: the type is for addresses of servers
+url 369 "#x:y" on about:blank -- no scheme with `://`: the type is for addresses of servers
+url 370 "#" on test:test?test -- no scheme with `://`: the type is for addresses of servers
+url 371 "https://@test@test@example:800/" on http://doesnotmatter/ -- a user or a password, which logs and messages would show
+url 372 "https://@@@example" on http://doesnotmatter/ -- a user or a password, which logs and messages would show
+url 373 "http://`{}:`{}@h/`{}?`{}" on http://doesnotmatter/ -- a user or a password, which logs and messages would show
+url 376 "/some/path" on http://user@example.org/smth -- a user or a password, which logs and messages would show
+url 377 "" on http://user:pass@example.org:21/smth -- a user or a password, which logs and messages would show
+url 378 "/some/path" on http://user:pass@example.org:21/smth -- a user or a password, which logs and messages would show
+url 38 ":23" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 381 "i" on sc:/pa/pa -- no scheme with `://`: the type is for addresses of servers
+url 383 "i" on sc:///pa/pa -- no server: the type is for addresses of servers
+url 386 "../i" on sc:/pa/pa -- no scheme with `://`: the type is for addresses of servers
+url 388 "../i" on sc:///pa/pa -- no server: the type is for addresses of servers
+url 391 "/i" on sc:/pa/pa -- no scheme with `://`: the type is for addresses of servers
+url 393 "/i" on sc:///pa/pa -- no server: the type is for addresses of servers
+url 396 "?i" on sc:/pa/pa -- no scheme with `://`: the type is for addresses of servers
+url 398 "?i" on sc:///pa/pa -- no server: the type is for addresses of servers
+url 399 "#i" on sc:sd -- no scheme with `://`: the type is for addresses of servers
+url 400 "#i" on sc:sd/sd -- no scheme with `://`: the type is for addresses of servers
+url 401 "#i" on sc:/pa/pa -- no scheme with `://`: the type is for addresses of servers
+url 403 "#i" on sc:///pa/pa -- no server: the type is for addresses of servers
+url 404 "about:/../" -- no scheme with `://`: the type is for addresses of servers
+url 405 "data:/../" -- no scheme with `://`: the type is for addresses of servers
+url 406 "javascript:/../" -- no scheme with `://`: the type is for addresses of servers
+url 407 "mailto:/../" -- no scheme with `://`: the type is for addresses of servers
+url 415 "sc:\\../" -- no scheme with `://`: the type is for addresses of servers
+url 416 "sc::a@example.net" -- no scheme with `://`: the type is for addresses of servers
+url 417 "wow:%NBD" -- no scheme with `://`: the type is for addresses of servers
+url 418 "wow:%1G" -- no scheme with `://`: the type is for addresses of servers
+url 419 "wow:￿" -- no scheme with `://`: the type is for addresses of servers
+url 42 "::" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 429 "foo://ho\tst/" -- a space or a control character, which only a browser corrects
+url 43 "::23" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 430 "foo://ho\nst/" -- a space or a control character, which only a browser corrects
+url 431 "foo://ho\rst/" -- a space or a control character, which only a browser corrects
+url 44 "foo://" on http://example.org/foo/bar -- no server: the type is for addresses of servers
+url 45 "http://a:b@c:29/d" on http://example.org/foo/bar -- a user or a password, which logs and messages would show
+url 46 "http://é@é" -- a user or a password, which logs and messages would show
+url 47 "http://é@example.com" -- a user or a password, which logs and messages would show
+url 470 "http://ho\tst/" -- a space or a control character, which only a browser corrects
+url 471 "http://ho\nst/" -- a space or a control character, which only a browser corrects
+url 472 "http://ho\rst/" -- a space or a control character, which only a browser corrects
+url 48 "http::@c:29" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 49 "http://&a:foo(b]c@d:2/" on http://example.org/foo/bar -- a user or a password, which logs and messages would show
+url 50 "http://::@c@d:2" on http://example.org/foo/bar -- a user or a password, which logs and messages would show
+url 51 "http://foo.com:b@d/" on http://example.org/foo/bar -- a user or a password, which logs and messages would show
+url 520 "sc://\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\u000b\f\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f!\"$%&'()*+,-.;=_`{}~/" -- a space or a control character, which only a browser corrects
+url 53 "http:\\\\foo.com\\" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 530 "h\tt\nt\rp://h\to\ns\rt:9\t0\n0\r0/p\ta\nt\rh?q\tu\ne\rry#f\tr\na\rg" -- a space or a control character, which only a browser corrects
+url 533 "http:" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 535 "sc:" on https://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 536 "http://foo.bar/baz?qux#foo\bbar" -- a space or a control character, which only a browser corrects
+url 54 "http:\\\\a\\b:c\\d@foo.com\\" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 543 "mailto:addr1@foo.com" -- no scheme with `://`: the type is for addresses of servers
+url 544 "mailto:addr1 \t " -- a space or a control character, which only a browser corrects
+url 545 "mailto:addr1, addr2" -- a space or a control character, which only a browser corrects
+url 546 "mailto:addr1,\"addr2\"" -- no scheme with `://`: the type is for addresses of servers
+url 547 "mailto:addr1%2caddr2" -- no scheme with `://`: the type is for addresses of servers
+url 548 "mailto:𐌀" -- no scheme with `://`: the type is for addresses of servers
+url 549 "mailto:í " -- no scheme with `://`: the type is for addresses of servers
+url 55 "http://a:b@c\\" -- a user or a password, which logs and messages would show
+url 550 "mailto:addr1?to=jon" -- no scheme with `://`: the type is for addresses of servers
+url 551 "mailto:addr1?" -- no scheme with `://`: the type is for addresses of servers
+url 56 "ws://a@b\\c" -- a user or a password, which logs and messages would show
+url 57 "foo:/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 58 "foo:/bar.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 59 "foo://///////" on http://example.org/foo/bar -- no server: the type is for addresses of servers
+url 594 "file:///C%3A/" -- no server: the type is for addresses of servers
+url 595 "file:///C%7C/" -- no server: the type is for addresses of servers
+url 6 "http:foo.com" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 60 "foo://///////bar.com/" on http://example.org/foo/bar -- no server: the type is for addresses of servers
+url 604 "pix/submit.gif" on file:///C:/Users/Domenic/Dropbox/GitHub/tmpvar/jsdom/test/level2/html/files/anchor.html -- no server: the type is for addresses of servers
+url 605 ".." on file:///C:/ -- no server: the type is for addresses of servers
+url 606 ".." on file:/// -- no server: the type is for addresses of servers
+url 607 "/" on file:///C:/a/b -- no server: the type is for addresses of servers
+url 61 "foo:////://///" on http://example.org/foo/bar -- no server: the type is for addresses of servers
+url 610 "//d:" on file:///C:/a/b -- no server: the type is for addresses of servers
+url 611 "//d:/.." on file:///C:/a/b -- no server: the type is for addresses of servers
+url 612 ".." on file:///ab:/ -- no server: the type is for addresses of servers
+url 613 ".." on file:///1:/ -- no server: the type is for addresses of servers
+url 614 "" on file:///test?test#test -- no server: the type is for addresses of servers
+url 615 "file:" on file:///test?test#test -- no server: the type is for addresses of servers
+url 616 "?x" on file:///test?test#test -- no server: the type is for addresses of servers
+url 617 "file:?x" on file:///test?test#test -- no server: the type is for addresses of servers
+url 618 "#x" on file:///test?test#test -- no server: the type is for addresses of servers
+url 619 "file:#x" on file:///test?test#test -- no server: the type is for addresses of servers
+url 62 "c:/foo" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 620 "file:\\\\//" -- no scheme with `://`: the type is for addresses of servers
+url 621 "file:\\\\\\\\" -- no scheme with `://`: the type is for addresses of servers
+url 622 "file:\\\\\\\\?fox" -- no scheme with `://`: the type is for addresses of servers
+url 623 "file:\\\\\\\\#guppy" -- no scheme with `://`: the type is for addresses of servers
+url 625 "file:\\\\localhost//" -- no scheme with `://`: the type is for addresses of servers
+url 626 "file:///localhost//cat" -- no server: the type is for addresses of servers
+url 629 "/////mouse" on file:///elephant -- no server: the type is for addresses of servers
+url 634 "file://" on file://ape/ -- no server: the type is for addresses of servers
+url 642 "C|\n/" on file://host/dir/file -- a space or a control character, which only a browser corrects
+url 646 "/c:/foo/bar" on file:///c:/baz/qux -- no server: the type is for addresses of servers
+url 647 "/c|/foo/bar" on file:///c:/baz/qux -- no server: the type is for addresses of servers
+url 648 "file:\\c:\\foo\\bar" on file:///c:/baz/qux -- no server: the type is for addresses of servers
+url 657 "file:C:/" on file://host/ -- no scheme with `://`: the type is for addresses of servers
+url 658 "file:/C:/" on file://host/ -- no scheme with `://`: the type is for addresses of servers
+url 661 "///C:/" on file://host/ -- no server: the type is for addresses of servers
+url 662 "file:///C:/" on file://host/ -- no server: the type is for addresses of servers
+url 663 "file:/C|/" -- no scheme with `://`: the type is for addresses of servers
+url 665 "file:" -- no scheme with `://`: the type is for addresses of servers
+url 666 "file:?q=v" -- no scheme with `://`: the type is for addresses of servers
+url 667 "file:#frag" -- no scheme with `://`: the type is for addresses of servers
+url 668 "file:///Y:" -- no server: the type is for addresses of servers
+url 669 "file:///Y:/" -- no server: the type is for addresses of servers
+url 67 "[61:24:74]:98" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 670 "file:///./Y" -- no server: the type is for addresses of servers
+url 671 "file:///./Y:" -- no server: the type is for addresses of servers
+url 673 "file:///y:" -- no server: the type is for addresses of servers
+url 674 "file:///y:/" -- no server: the type is for addresses of servers
+url 675 "file:///./y" -- no server: the type is for addresses of servers
+url 676 "file:///./y:" -- no server: the type is for addresses of servers
+url 68 "http:[61:27]/:foo" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 680 "file:////foo" -- no server: the type is for addresses of servers
+url 681 "file:///one/two" on file:/// -- no server: the type is for addresses of servers
+url 682 "file:////one/two" on file:/// -- no server: the type is for addresses of servers
+url 683 "//one/two" on file:/// -- no server: the type is for addresses of servers
+url 684 "///one/two" on file:/// -- no server: the type is for addresses of servers
+url 685 "////one/two" on file:/// -- no server: the type is for addresses of servers
+url 686 "file:///.//" on file://// -- no server: the type is for addresses of servers
+url 687 "file:.//p" -- no scheme with `://`: the type is for addresses of servers
+url 688 "file:/.//p" -- no scheme with `://`: the type is for addresses of servers
+url 7 "\t   :foo.com   \n" on http://example.org/foo/bar -- a space or a control character, which only a browser corrects
+url 722 "gopher:///" -- no server: the type is for addresses of servers
+url 739 "sc://?" -- no server: the type is for addresses of servers
+url 740 "sc://#" -- no server: the type is for addresses of servers
+url 741 "///" on sc://x/ -- no server: the type is for addresses of servers
+url 742 "////" on sc://x/ -- no server: the type is for addresses of servers
+url 743 "////x/" on sc://x/ -- no server: the type is for addresses of servers
+url 745 "telnet://user:pass@foobar.com:23/" -- a user or a password, which logs and messages would show
+url 747 "redis://foo:bar@somehost:6379/0?baz=bam&qux=baz" -- a user or a password, which logs and messages would show
+url 748 "rsync://foo@host:911/sup" -- a user or a password, which logs and messages would show
+url 754 "urn:ietf:rfc:2648" -- no scheme with `://`: the type is for addresses of servers
+url 755 "tag:joe@example.org,2001:foo/bar" -- no scheme with `://`: the type is for addresses of servers
+url 756 "non-spec:/.//" -- no scheme with `://`: the type is for addresses of servers
+url 757 "non-spec:/..//" -- no scheme with `://`: the type is for addresses of servers
+url 758 "non-spec:/a/..//" -- no scheme with `://`: the type is for addresses of servers
+url 759 "non-spec:/.//path" -- no scheme with `://`: the type is for addresses of servers
+url 760 "non-spec:/..//path" -- no scheme with `://`: the type is for addresses of servers
+url 761 "non-spec:/a/..//path" -- no scheme with `://`: the type is for addresses of servers
+url 762 "/.//path" on non-spec:/p -- no scheme with `://`: the type is for addresses of servers
+url 763 "/..//path" on non-spec:/p -- no scheme with `://`: the type is for addresses of servers
+url 764 "..//path" on non-spec:/p -- no scheme with `://`: the type is for addresses of servers
+url 765 "a/..//path" on non-spec:/p -- no scheme with `://`: the type is for addresses of servers
+url 766 "" on non-spec:/..//p -- no scheme with `://`: the type is for addresses of servers
+url 767 "path" on non-spec:/..//p -- no scheme with `://`: the type is for addresses of servers
+url 768 "../path" on non-spec:/.//p -- no scheme with `://`: the type is for addresses of servers
+url 777 "blob:d3958f5c-0777-0845-9dcf-2cb28783acaf" -- no scheme with `://`: the type is for addresses of servers
+url 778 "blob:" -- no scheme with `://`: the type is for addresses of servers
+url 779 "blob:blob:" -- no scheme with `://`: the type is for addresses of servers
+url 78 "http:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 781 "blob:about:blank" -- no scheme with `://`: the type is for addresses of servers
+url 786 "blob:http%3a//example.org/" -- no scheme with `://`: the type is for addresses of servers
+url 79 "http:/" on http://example.com/ -- no scheme with `://`: the type is for addresses of servers
+url 8 " foo.com  " on http://example.org/foo/bar -- a space or a control character, which only a browser corrects
+url 80 "ftp:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 806 "test-a-colon-slash.html" on a:/ -- no scheme with `://`: the type is for addresses of servers
+url 807 "test-a-colon-slash-slash.html" on a:// -- no server: the type is for addresses of servers
+url 808 "test-a-colon-slash-b.html" on a:/b -- no scheme with `://`: the type is for addresses of servers
+url 81 "https:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 810 "http://example.org/test?a#b\u0000c" -- a space or a control character, which only a browser corrects
+url 811 "non-spec://example.org/test?a#b\u0000c" -- a space or a control character, which only a browser corrects
+url 812 "non-spec:/test?a#b\u0000c" -- a space or a control character, which only a browser corrects
+url 813 "10.0.0.7:8080/foo.html" on file:///some/dir/bar.html -- no server: the type is for addresses of servers
+url 814 "a!@$*=/foo.html" on file:///some/dir/bar.html -- no server: the type is for addresses of servers
+url 815 "a1234567890-+.:foo/bar" on http://example.com/dir/file -- no scheme with `://`: the type is for addresses of servers
+url 82 "madeupscheme:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 823 "non-special:cannot-be-a-base-url-\u0000\u0001\u001f\u001e~" -- a space or a control character, which only a browser corrects
+url 824 "non-special:cannot-be-a-base-url-!\"$%&'()*+,-.;<=>@[\\]^_`{|}~@/" -- no scheme with `://`: the type is for addresses of servers
+url 825 "https://www.example.com/path{path.html?query'=query#fragment<fragment" -- a space or a control character, which only a browser corrects
+url 826 "https://user:pass[@foo/bar" on http://example.org -- a space or a control character, which only a browser corrects
+url 827 "foo:// !\"$%&'()*+,-.;<=>@[\\]^_`{|}~@host/" -- a space or a control character, which only a browser corrects
+url 828 "wss:// !\"$%&'()*+,-.;<=>@[]^_`{|}~@host/" -- a space or a control character, which only a browser corrects
+url 829 "foo://joe: !\"$%&'()*+,-.:;<=>@[\\]^_`{|}~@host/" -- a space or a control character, which only a browser corrects
+url 83 "file:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 830 "wss://joe: !\"$%&'()*+,-.:;<=>@[]^_`{|}~@host/" -- a space or a control character, which only a browser corrects
+url 833 "foo://host/ !\"$%&'()*+,-./:;<=>@[\\]^_`{|}~" -- a space or a control character, which only a browser corrects
+url 834 "wss://host/ !\"$%&'()*+,-./:;<=>@[\\]^_`{|}~" -- a space or a control character, which only a browser corrects
+url 835 "foo://host/dir/? !\"$%&'()*+,-./:;<=>?@[\\]^_`{|}~" -- a space or a control character, which only a browser corrects
+url 836 "wss://host/dir/? !\"$%&'()*+,-./:;<=>?@[\\]^_`{|}~" -- a space or a control character, which only a browser corrects
+url 837 "foo://host/dir/# !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~" -- a space or a control character, which only a browser corrects
+url 838 "wss://host/dir/# !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~" -- a space or a control character, which only a browser corrects
+url 839 "abc:rootless" on abc://host/path -- no scheme with `://`: the type is for addresses of servers
+url 840 "abc:rootless" on abc:/path -- no scheme with `://`: the type is for addresses of servers
+url 841 "abc:rootless" on abc:path -- no scheme with `://`: the type is for addresses of servers
+url 842 "abc:/rooted" on abc://host/path -- no scheme with `://`: the type is for addresses of servers
+url 876 "https://x/\u0000y" -- a space or a control character, which only a browser corrects
+url 877 "https://x/?\u0000y" -- a space or a control character, which only a browser corrects
+url 878 "https://x/?#\u0000y" -- a space or a control character, which only a browser corrects
+url 88 "ftps:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 883 "non-special:\u0000y" -- a space or a control character, which only a browser corrects
+url 884 "non-special:x/\u0000y" -- a space or a control character, which only a browser corrects
+url 885 "non-special:x/?\u0000y" -- a space or a control character, which only a browser corrects
+url 886 "non-special:x/?#\u0000y" -- a space or a control character, which only a browser corrects
+url 887 "non-special:￿y" -- no scheme with `://`: the type is for addresses of servers
+url 888 "non-special:x/￿y" -- no scheme with `://`: the type is for addresses of servers
+url 889 "non-special:x/?￿y" -- no scheme with `://`: the type is for addresses of servers
+url 89 "gopher:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 890 "non-special:x/?#￿y" -- no scheme with `://`: the type is for addresses of servers
+url 897 "constructor:example" -- no scheme with `://`: the type is for addresses of servers
+url 898 "constructor:/example" -- no scheme with `://`: the type is for addresses of servers
+url 9 "a:\t foo.com" on http://example.org/foo/bar -- a space or a control character, which only a browser corrects
+url 90 "ws:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 901 "data:///test" -- no server: the type is for addresses of servers
+url 907 "javascript:///test" -- no server: the type is for addresses of servers
+url 91 "wss:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 913 "mailto:///test" -- no server: the type is for addresses of servers
+url 919 "intent:///test" -- no server: the type is for addresses of servers
+url 92 "data:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 925 "urn:///test" -- no server: the type is for addresses of servers
+url 93 "javascript:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 931 "turn:///test" -- no server: the type is for addresses of servers
+url 937 "stun:///test" -- no server: the type is for addresses of servers
+url 94 "mailto:/example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 95 "http:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 957 "///test" on http://example.org/ -- no server: the type is for addresses of servers
+url 958 "///\\//\\//test" on http://example.org/ -- no server: the type is for addresses of servers
+url 959 "///example.org/path" on http://example.org/ -- no server: the type is for addresses of servers
+url 96 "ftp:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 960 "///example.org/../path" on http://example.org/ -- no server: the type is for addresses of servers
+url 961 "///example.org/../../" on http://example.org/ -- no server: the type is for addresses of servers
+url 962 "///example.org/../path/../../" on http://example.org/ -- no server: the type is for addresses of servers
+url 963 "///example.org/../path/../../path" on http://example.org/ -- no server: the type is for addresses of servers
+url 965 "///abcdef/../" on file:/// -- no server: the type is for addresses of servers
+url 966 "/\\//\\/a/../" on file:/// -- no server: the type is for addresses of servers
+url 967 "//a/../" on file:/// -- no server: the type is for addresses of servers
+url 968 "non-special:\\\\opaque" -- no scheme with `://`: the type is for addresses of servers
+url 969 "non-special:\\\\opaque/path" -- no scheme with `://`: the type is for addresses of servers
+url 97 "https:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 970 "non-special:\\\\opaque\\path" -- no scheme with `://`: the type is for addresses of servers
+url 971 "non-special:\\/opaque" -- no scheme with `://`: the type is for addresses of servers
+url 972 "non-special:/\\path" -- no scheme with `://`: the type is for addresses of servers
+url 978 "data:text/plain,test#<foo> <bar>" -- a space or a control character, which only a browser corrects
+url 979 "about:blank#<foo> <bar>" -- a space or a control character, which only a browser corrects
+url 98 "madeupscheme:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers
+url 980 "data:text/plain,test#\u0000\u0001\t\n\r\u001f !\"#$%&'()*+,-./09:;<=>?@AZ[\\]^_`az{|}~Éé" -- a space or a control character, which only a browser corrects
+url 981 "about:blank#\u0000\u0001\t\n\r\u001f !\"#$%&'()*+,-./09:;<=>?@AZ[\\]^_`az{|}~Éé" -- a space or a control character, which only a browser corrects
+url 985 "?q2" on git:/.//a?q#r -- no scheme with `://`: the type is for addresses of servers
+url 986 "#h" on git:/.//a?q#r -- no scheme with `://`: the type is for addresses of servers
+url 99 "ftps:example.com/" on http://example.org/foo/bar -- no scheme with `://`: the type is for addresses of servers

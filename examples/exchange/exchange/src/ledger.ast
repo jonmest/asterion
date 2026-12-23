@@ -502,14 +502,14 @@ test "a hold refuses more cash or shares than are free" {
 }
 
 fn symbol_ok(text: String) -> Symbol {
-  match try symbol(text) {
+  match symbol(text) {
     Ok(symbol) => symbol
     Err(_) => panic("the test symbol `${text}` is not valid")
   }
 }
 
 fn trader_ok(text: String) -> Trader {
-  match try trader(text) {
+  match trader(text) {
     Ok(trader) => trader
     Err(_) => panic("the test trader `${text}` is not valid")
   }
@@ -523,7 +523,7 @@ fn price_ok(text: String) -> Price {
 }
 
 fn quantity_ok(count: i32) -> Quantity {
-  match try quantity(count) {
+  match quantity(count) {
     Ok(quantity) => quantity
     Err(_) => panic("the test quantity ${count} is not valid")
   }

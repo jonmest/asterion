@@ -47,7 +47,7 @@ fn asking[T](answers: Array[String], body: fn() -> T does (AwsKeys, Async)) -> (
 
 /// The keys, if they come within so many seconds.
 fn within(seconds: i64) -> Option[Result[Keys, AwsError]] does AwsKeys, Async {
-  async.timeout(Duration.seconds(seconds), fn() try AwsKeys.current())
+  async.timeout(Duration.seconds(seconds), fn() AwsKeys.current())
 }
 
 /// What `count` tasks get at the same time.
@@ -86,7 +86,7 @@ test "tasks that wait for keys share the failure" {
 
 /// Where the keys come from when the environment names this address for a container.
 fn at_address(address: String) -> Result[Source, AwsError] {
-  handle try aws.source_from_env() {
+  handle aws.source_from_env() {
     Env.args() => resume([])
     Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => resume(if name == "AWS_CONTAINER_CREDENTIALS_FULL_URI" {
@@ -129,7 +129,7 @@ test "a region cannot lead a request to another host" {
     let mut asked = false
 
     let written: Result[Unit, DynamoError] = async.simulate {
-      handle dynamo.connect(options, fn() try dynamo.delete_all("t", [key("id", 1)])) {
+      handle dynamo.connect(options, fn() dynamo.delete_all("t", [key("id", 1)])) {
         Http.open(_) => {
           asked = true
           resume(Ok(http.stream(1, 200, [])))

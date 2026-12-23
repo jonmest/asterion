@@ -1,20 +1,21 @@
 //! The parser itself: what it has read, and the errors it has found.
 
-use std::mem;
-
+use asterion_span::TextRange;
 use asterion_spec::SpecRule;
 use rowan::GreenNode;
 
+use super::braces::{self, OpenCode};
 use super::build;
 use super::context::{Braces, Context, LineBreaks};
 use super::events::Event;
 use super::input::{Input, InputToken, Spacing};
+use super::words;
 use crate::kind::TokenSet;
-use crate::lexer::Token;
+use crate::lexer::{BIT_OPERATORS, Token};
 use crate::{Entry, SyntaxError, SyntaxFix, SyntaxKind, grammar};
 
 /// How deeply code can be nested before the parser gives up (ARC-20).
-const MAX_NESTING: u32 = 200;
+pub(super) const MAX_NESTING: usize = 200;
 
 /// Tokens that continue the previous line, even at the start of a line (GRM-01).
 const CONTINUES_LINE: TokenSet = TokenSet::new(&[
@@ -46,6 +47,11 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
     let mut parser = Parser {
         input: &input,
         position: 0,
+        end: usize::MAX,
+        open_code: Vec::new(),
+        errors_before: 0,
+        words_before: 0,
+        guessed: Vec::new(),
         events: Vec::new(),
         errors: Vec::new(),
         missing_line_end: None,
@@ -57,11 +63,18 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
         has_declarations: false,
         recovered_words: Vec::new(),
     };
+    parser.find_open_code();
     grammar::root(&mut parser, entry);
     let Parser {
-        events, mut errors, ..
+        events,
+        mut errors,
+        guessed,
+        ..
     } = parser;
-    let green = build::build(events, text, tokens, &mut errors);
+    let mut more = Vec::new();
+    let green = build::build(events, text, tokens, &mut more);
+    more.retain(|error| error.rule == SpecRule::ARC_20 || !braces::is_guessed(&guessed, error));
+    errors.append(&mut more);
     (green, errors)
 }
 
@@ -94,14 +107,24 @@ impl NameCase {
 pub(crate) struct Parser<'input> {
     pub(super) input: &'input Input<'input>,
     pub(super) position: usize,
+    /// Where the parser sees the end of the file, if it is in code without its `}`.
+    pub(super) end: usize,
+    /// The code without its `}` that was not read yet, the last one first.
+    pub(super) open_code: Vec<OpenCode>,
+    /// How many errors there were before the code without its `}`.
+    pub(super) errors_before: usize,
+    /// How many recovered words there were before it.
+    pub(super) words_before: usize,
+    /// The text after each `{` without its `}`, about which nothing else is reported.
+    pub(super) guessed: Vec<TextRange>,
     pub(super) events: Vec<Event>,
     pub(super) errors: Vec<SyntaxError>,
     /// The token before which the last line end was missing (GRM-01).
     pub(super) missing_line_end: Option<usize>,
     /// The token that the last error is about.
-    last_error: Option<usize>,
-    context: Context,
-    nesting: u32,
+    pub(super) last_error: Option<usize>,
+    pub(super) context: Context,
+    nesting: usize,
     /// How many clauses of a `handle` are around the code. In them, `resume` is a word (GRM-06).
     pub(super) clauses: u32,
     /// The first token of the current statement or declaration.
@@ -114,7 +137,12 @@ pub(crate) struct Parser<'input> {
 
 impl Parser<'_> {
     fn token(&self, ahead: usize) -> InputToken {
-        self.input.get(self.position + ahead)
+        let position = self.position + ahead;
+        if position < self.end {
+            self.input.get(position)
+        } else {
+            self.input.end
+        }
     }
 
     /// Notes that no more imports can follow.
@@ -163,6 +191,11 @@ impl Parser<'_> {
         self.input.text(self.position)
     }
 
+    /// The text of the token after the current one.
+    pub(crate) fn text_after(&self) -> &str {
+        self.input.text(self.position + 1)
+    }
+
     /// The space before a later token.
     pub(crate) fn spacing(&self, ahead: usize) -> Spacing {
         self.token(ahead).spacing
@@ -187,6 +220,7 @@ impl Parser<'_> {
     /// Adds the current token to the tree.
     pub(crate) fn bump(&mut self) {
         if !self.at_end() {
+            self.enter_open_code();
             self.events.push(Event::Token);
             self.position += 1;
         }
@@ -260,6 +294,16 @@ impl Parser<'_> {
         found.map(|(_, case)| *case)
     }
 
+    /// How many keywords were reported as names.
+    pub(super) fn recovered_words(&self) -> usize {
+        self.recovered_words.len()
+    }
+
+    /// Forgets the keywords that were reported as names after the first `count`.
+    pub(super) fn forget_recovered_words(&mut self, count: usize) {
+        self.recovered_words.truncate(count);
+    }
+
     /// Reports a keyword used where a name belongs, and binds it as that name.
     pub(crate) fn keyword_as_name(&mut self, case: NameCase) -> bool {
         let kind = self.current();
@@ -291,7 +335,7 @@ impl Parser<'_> {
 
     fn report_keyword(&mut self, case: NameCase) {
         let word = self.current_text().to_owned();
-        let suggestion = suggested_name(&word, case);
+        let suggestion = words::suggested_name(&word, case);
         let message = format!(
             "`{word}` is a word of the language and cannot be a name: choose another name, such as \
              `{suggestion}`"
@@ -348,7 +392,11 @@ impl Parser<'_> {
         message: impl Into<String>,
         fix: Option<SyntaxFix>,
     ) {
-        if self.last_error != Some(self.position) {
+        // The lexer has reported what it does not know, except for what is an operator elsewhere.
+        let is_reported = self.at(SyntaxKind::Unknown)
+            && rule != SpecRule::LEX_23
+            && !BIT_OPERATORS.contains(self.current_text());
+        if self.last_error != Some(self.position) && !is_reported {
             self.last_error = Some(self.position);
             let range = if self.is_cut_off() {
                 self.input.end_of_previous(self.position)
@@ -359,57 +407,6 @@ impl Parser<'_> {
             error.fix = fix;
             self.errors.push(error);
         }
-    }
-
-    /// Right after a `..`: reports a third dot, which a person used to other languages writes
-    /// (`...tail`), and skips it, so that the rest is read as if there were two (GRM-19).
-    pub(crate) fn skip_third_dot(&mut self) {
-        if !self.at(SyntaxKind::Dot) || self.spacing(0) != Spacing::Joined {
-            return;
-        }
-        let name = (self.nth(1) == SyntaxKind::LowerIdent && self.spacing(1) == Spacing::Joined)
-            .then(|| self.input.text(self.position + 1));
-        let message = match name {
-            Some(name) => format!("write the rest with two dots, as in `..{name}`"),
-            None => "write `..` with two dots, not three".to_owned(),
-        };
-        let first = self.input.range(self.position.saturating_sub(1));
-        let range = first.cover(self.input.range(self.position));
-        self.last_error = Some(self.position);
-        self.errors
-            .push(SyntaxError::new(SpecRule::GRM_19, range, message));
-        // Not an error node: the rest is understood, so the code around it is checked.
-        self.bump();
-    }
-
-    /// Runs `parse` with other rules for line breaks and braces.
-    pub(crate) fn within<T>(&mut self, context: Context, parse: impl FnOnce(&mut Self) -> T) -> T {
-        let outer = mem::replace(&mut self.context, context);
-        let result = parse(self);
-        self.context = outer;
-        result
-    }
-
-    /// Runs `parse` for an expression that is followed by a block.
-    pub(crate) fn in_header<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
-        let context = Context {
-            braces: Braces::Forbidden,
-            ..self.context
-        };
-        self.within(context, parse)
-    }
-
-    pub(crate) fn has_let_else(&self) -> bool {
-        self.context.has_let_else
-    }
-
-    /// Runs `parse` for the value of a `let` whose pattern may not fit.
-    pub(crate) fn before_let_else<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
-        let context = Context {
-            has_let_else: true,
-            ..self.context
-        };
-        self.within(context, parse)
     }
 
     /// The text of the token before the current one.
@@ -449,25 +446,4 @@ impl Parser<'_> {
     pub(crate) fn nest_rest(&mut self) {
         self.nesting = MAX_NESTING.min(self.nesting + 1);
     }
-}
-
-/// Another name that is always valid where a name belongs.
-fn suggested_name(word: &str, case: NameCase) -> String {
-    let mut name = String::new();
-    for (index, ch) in word.chars().enumerate() {
-        if index == 0 {
-            let first = match case {
-                NameCase::Upper => ch.to_ascii_uppercase(),
-                NameCase::Lower => ch.to_ascii_lowercase(),
-            };
-            name.push(first);
-        } else {
-            name.push(ch);
-        }
-    }
-    name.push_str(match case {
-        NameCase::Upper => "Value",
-        NameCase::Lower => "_value",
-    });
-    name
 }

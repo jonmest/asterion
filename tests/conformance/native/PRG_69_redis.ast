@@ -47,14 +47,14 @@ test "text is stored as it is, numbers as digits, and the rest as JSON" {
   assert(shown(stored(["a", "b"])) == Some("[\"a\",\"b\"]"))
   // The text `null` in an `Option` is not `None`.
   assert(shown(stored(Some("null"))) == Some("\"null\""))
-  let time: Result[Time, RedisError] = try redis.read("1970-01-01T00:00:00.000Z".to_bytes())
+  let time: Result[Time, RedisError] = redis.read("1970-01-01T00:00:00.000Z".to_bytes())
   assert(time == Ok(Time.from_unix_millis(0)))
 }
 
 /// Reads one reply from text.
 fn parsed(text: String) -> Result[Reply, Broken] {
   let mut rest = text
-  handle try wire.reply() {
+  handle wire.reply() {
     Incoming.line() => {
       let (line, after) = rest.split_once("\r\n").unwrap_or((rest, ""))
       rest = after
@@ -107,7 +107,7 @@ fn scripted[T](
 
   let work = fn() {
     with async.simulate_at(Time.from_unix_millis(0))
-    try redis.connect_with(options, body)
+    redis.connect_with(options, body)
   }
 
   let result = handle work() {
@@ -153,7 +153,7 @@ fn scripted[T](
 
 /// The number under the key `n`, or why there is none.
 fn asked() -> Result[i64, RedisError] does Redis {
-  try redis.ask(cmd"get n")
+  redis.ask(cmd"get n")
 }
 
 test "a program logs in, chooses a database, and reads replies that come in pieces" {
@@ -212,7 +212,7 @@ test "a wrong password and an address that cannot be read are failures at once" 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
   with async.simulate_at(Time.from_unix_millis(1798104600250))
-  let ended = memory.keep { try body() }
+  let ended = memory.keep { body() }
   match ended {
     Ok(value) => value
     Err(error) => panic("${error}")
@@ -221,12 +221,12 @@ fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) ->
 
 test "a value in memory ends with the time of the simulation" {
   let seen = in_memory {
-    redis.set("session", "Ada", ends: After(Duration.seconds(1800)))
+    redis.set("session", "Ada", ends: After(Duration.seconds(1800)))?
     Async.sleep(Duration.seconds(1799))
-    let before: Option[String] = redis.get("session")
-    let left = redis.time_left("session")
+    let before: Option[String] = redis.get("session")?
+    let left = redis.time_left("session")?
     Async.sleep(Duration.seconds(1))
-    let after: Option[String] = redis.get("session")
+    let after: Option[String] = redis.get("session")?
     (before, left, after)
   }
   assert(seen == (Some("Ada"), Some(Duration.seconds(1)), None))
@@ -236,13 +236,13 @@ test "who waits for work in memory gets it when it comes, or nothing after the t
   let seen = in_memory {
     let got = async.scope(fn(scope) {
       let got: async.Task[Option[String]] =
-        scope.spawn { lists.wait_for_first("work", Duration.seconds(60)) }
+        scope.spawn { lists.wait_for_first("work", Duration.seconds(60))? }
       Async.sleep(Duration.seconds(30))
-      let _ = lists.push("work", "tea")
+      let _ = lists.push("work", "tea")?
       got.wait()
-    })
+    })?
     let start = Clock.now()
-    let none: Option[String] = lists.wait_for_first("work", Duration.seconds(5))
+    let none: Option[String] = lists.wait_for_first("work", Duration.seconds(5))?
     (got, none, Clock.now().since(start))
   }
 
@@ -251,23 +251,25 @@ test "who waits for work in memory gets it when it comes, or nothing after the t
 
 test "a listener hears what is published while it listens" {
   let seen: Array[Heard] = in_memory {
-    let _ = redis.publish("news", "too early")
+    let _ = redis.publish("news", "too early")?
     async.scope(fn(scope) {
       let heard = scope.channel(4)
       let listening = scope.spawn {
-        let ended: Result[Unit, String] = try redis.listen([Like("n?ws")], fn(one) {
-          let _ = heard.try_send(one)
-          if one != Listening { Fail.raise("enough") }
-        })
+        let ended: Result[Unit, String] = attempt {
+          redis.listen([Like("n?ws")], fn(one) {
+            let _ = heard.try_send(one)
+            if one != Listening { Fail.raise("enough") }
+          })?
+        }?
         ended
       }
 
       let first = heard.receive()
-      assert(redis.publish("news", "now") == 1 && redis.publish("others", "now") == 0)
+      assert(redis.publish("news", "now")? == 1 && redis.publish("others", "now")? == 0)
 
       let _ = listening.wait()
       [first, heard.receive()].filter_map(fn(one) one)
-    })
+    })?
   }
 
   assert(seen == [Listening, Message { topic: "news", content: "now".to_bytes() }])
@@ -275,30 +277,25 @@ test "a listener hears what is published while it listens" {
 
 test "a lock is kept while its code runs, and lost when the server forgets it" {
   in_memory {
-    let long: Result[Unit, LockError] = try locks.alone(
-      "a",
-      Duration.seconds(10),
-      Duration.seconds(0),
-      fn(_) {
+    let long: Result[Unit, LockError] = attempt {
+      locks.alone("a", Duration.seconds(10), Duration.seconds(0), fn(_) {
         Async.sleep(Duration.seconds(100))
-        let other: Result[i64, LockError] =
-          try locks.alone("a", Duration.seconds(10), Duration.seconds(5), fn(number) number)
+        let other: Result[i64, LockError] = attempt {
+          locks.alone("a", Duration.seconds(10), Duration.seconds(5), fn(number) number)?
+        }?
         assert(other == Err(NotFree("a")))
-      },
-    )
+      })?
+    }?
     assert(long == Ok(()))
 
     let mut is_over = false
-    let lost: Result[Unit, LockError] = try locks.alone(
-      "a",
-      Duration.seconds(10),
-      Duration.seconds(0),
-      fn(_) {
-        let _ = redis.remove("{a}:lock")
+    let lost: Result[Unit, LockError] = attempt {
+      locks.alone("a", Duration.seconds(10), Duration.seconds(0), fn(_) {
+        let _ = redis.remove("{a}:lock")?
         Async.sleep(Duration.seconds(100))
         is_over = true
-      },
-    )
+      })?
+    }?
 
     assert(lost == Err(Lost("a")) && !is_over)
   }
@@ -316,10 +313,10 @@ test "sessions are kept until they end, change, and are deleted together" {
     }
   }
 
-  let ended: Result[Unit, RedisError] = try {
+  let ended: Result[Unit, RedisError] = attempt {
     with async.simulate_at(Time.from_unix_millis(0))
     with memory.keep
-    with sessions.keep
+    with sessions.keep?
 
     SessionStore.add("a", record("Ada", 0, 1000))
     SessionStore.add("b", record("Ada", 0, 5000))
@@ -339,16 +336,16 @@ test "sessions are kept until they end, change, and are deleted together" {
     SessionStore.delete("c")
     assert(SessionStore.find("c") == None)
     Async.sleep(Duration.millis(5000))
-    redis.each_key("*", fn(key) panic("${key} is left"))
+    redis.each_key("*", fn(key) panic("${key} is left"))?
   }
 
   assert(ended == Ok(()))
 }
 
 test "a server in memory says which command it does not know" {
-  let refused = in_memory { try redis.script("return 1", ["a"], []) }
+  let refused = in_memory { redis.script("return 1", ["a"], []) }
   let answered: Result[Unit, RedisError] = refused
   assert(answered.is_err())
-  let unknown: Result[Unit, RedisError] = in_memory { try redis.ask(cmd"geoadd a 1 1 b") }
+  let unknown: Result[Unit, RedisError] = in_memory { redis.ask(cmd"geoadd a 1 1 b") }
   assert(unknown.map_err(fn(error) "${error}".contains("`geoadd`")) == Err(true))
 }

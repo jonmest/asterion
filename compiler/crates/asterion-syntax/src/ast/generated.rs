@@ -223,6 +223,11 @@ impl AstNode for BindPat {
 }
 
 impl BindPat {
+    /// The mutable, if present.
+    #[must_use]
+    pub fn mutable(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::MutKw)
+    }
     /// The name, if present.
     #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
@@ -843,6 +848,11 @@ impl Field {
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
+    /// The outside, if present.
+    #[must_use]
+    pub fn outside(&self) -> Option<OutsideName> {
+        support::child(&self.syntax, 0)
+    }
 }
 
 /// A `FieldExpr` node.
@@ -1258,6 +1268,11 @@ impl Import {
     /// The path, if present.
     pub fn path(&self) -> impl Iterator<Item = SyntaxToken> + use<> {
         support::tokens(&self.syntax, SyntaxKind::LowerIdent)
+    }
+    /// The visibility, if present.
+    #[must_use]
+    pub fn visibility(&self) -> Option<Visibility> {
+        support::child(&self.syntax, 0)
     }
 }
 
@@ -1718,6 +1733,30 @@ impl OrPat {
     }
 }
 
+/// A `OutsideName` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OutsideName {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for OutsideName {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::OutsideName).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl OutsideName {
+    /// The text, if present.
+    #[must_use]
+    pub fn text(&self) -> Option<StringLit> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `Param` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Param {
@@ -2049,6 +2088,11 @@ impl AstNode for RecordPatField {
 }
 
 impl RecordPatField {
+    /// The mutable, if present.
+    #[must_use]
+    pub fn mutable(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::MutKw)
+    }
     /// The name, if present.
     #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
@@ -2381,30 +2425,6 @@ impl Trait {
     }
 }
 
-/// A `TryExpr` node.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct TryExpr {
-    syntax: SyntaxNode,
-}
-
-impl AstNode for TryExpr {
-    fn cast(syntax: SyntaxNode) -> Option<Self> {
-        (syntax.kind() == SyntaxKind::TryExpr).then_some(Self { syntax })
-    }
-
-    fn syntax(&self) -> &SyntaxNode {
-        &self.syntax
-    }
-}
-
-impl TryExpr {
-    /// The value, if present.
-    #[must_use]
-    pub fn value(&self) -> Option<Expr> {
-        support::child(&self.syntax, 0)
-    }
-}
-
 /// A `TupleExpr` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TupleExpr {
@@ -2548,6 +2568,11 @@ impl TypeDecl {
     pub fn opaque(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::OpaqueKw)
     }
+    /// The outside, if present.
+    #[must_use]
+    pub fn outside(&self) -> Option<OutsideName> {
+        support::child(&self.syntax, 0)
+    }
     /// The variants, if present.
     #[must_use]
     pub fn variants(&self) -> Children<Variant> {
@@ -2667,6 +2692,11 @@ impl Variant {
     #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
+    }
+    /// The outside, if present.
+    #[must_use]
+    pub fn outside(&self) -> Option<OutsideName> {
+        support::child(&self.syntax, 0)
     }
     /// The payload, if present.
     #[must_use]
@@ -2856,8 +2886,6 @@ pub enum Expr {
     IndexExpr(IndexExpr),
     /// A `QuestionExpr` node.
     QuestionExpr(QuestionExpr),
-    /// A `TryExpr` node.
-    TryExpr(TryExpr),
 }
 
 impl AstNode for Expr {
@@ -2890,7 +2918,6 @@ impl AstNode for Expr {
             .or_else(|| CallExpr::cast(syntax.clone()).map(Self::CallExpr))
             .or_else(|| IndexExpr::cast(syntax.clone()).map(Self::IndexExpr))
             .or_else(|| QuestionExpr::cast(syntax.clone()).map(Self::QuestionExpr))
-            .or_else(|| TryExpr::cast(syntax.clone()).map(Self::TryExpr))
     }
 
     fn syntax(&self) -> &SyntaxNode {
@@ -2922,7 +2949,6 @@ impl AstNode for Expr {
             Self::CallExpr(node) => node.syntax(),
             Self::IndexExpr(node) => node.syntax(),
             Self::QuestionExpr(node) => node.syntax(),
-            Self::TryExpr(node) => node.syntax(),
         }
     }
 }

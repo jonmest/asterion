@@ -4,6 +4,7 @@
 mod completing;
 mod dependents;
 mod fixing;
+mod indexes;
 mod moving;
 mod renaming;
 mod uses;

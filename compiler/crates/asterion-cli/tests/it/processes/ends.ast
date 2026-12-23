@@ -11,32 +11,32 @@ impl Display for Problem {
 
 /// Starts a program that starts another one, and prints the numbers of both.
 fn started() -> Process does Processes, Console, Fail[ProcessError] {
-  let shell = Processes.start(process.command("/bin/sh", ["-c", "sleep 300 & echo $$ $!; wait"]))
-  print_line(Processes.read_line(shell, Output).unwrap_or("nothing"))
+  let shell = Processes.start(process.command("/bin/sh", ["-c", "sleep 300 & echo $$ $!; wait"]))?
+  print_line(Processes.read_line(shell, Output)?.unwrap_or("nothing"))
   shell
 }
 
 /// Ends in the way that its argument names while programs run.
 fn main() -> Unit does Env, Processes, Console, Async, Fail[ProcessError], Fail[Problem] {
   match Env.args() {
-    ["kept"] => { let _shell = started() }
+    ["kept"] => { let _shell = started()? }
     ["failed"] => {
-      let shell = started()
-      let _ = Processes.start(process.command("sleep", ["300"]))
+      let shell = started()?
+      let _ = Processes.start(process.command("sleep", ["300"]))?
       let text = "it failed with ${shell.number()}"
       Fail.raise(Problem { text })
     }
     ["panicked"] => {
-      let shell = started()
+      let shell = started()?
       panic("it panicked with ${shell.number()}")
     }
     ["alone"] => {
       // The program ends by itself and leaves the other one running.
       let command = process.command("/bin/sh", ["-c", "sleep 300 & echo $$ $!"])
-      print(process.output(command))
+      print(process.output(command)?)
     }
     _ => {
-      let shell = started()
+      let shell = started()?
       Async.sleep(Duration.seconds(300))
       Processes.stop(shell)
     }

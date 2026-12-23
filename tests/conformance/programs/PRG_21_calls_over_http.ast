@@ -27,14 +27,14 @@ fn through[T, E](
   body: fn() -> T does (Notes, E),
 ) -> T does Fail[CallProblem], E {
   handle body() {
-    Notes.add(title) => resume(remote.outcome(send(Add { title })))
-    Notes.count() => resume(remote.value(send(Count)))
+    Notes.add(title) => resume(remote.outcome(send(Add { title })?)?)
+    Notes.count() => resume(remote.value(send(Count)?)?)
   }
 }
 
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
-    Add { title } => remote.reply_failing(fn() Notes.add(title))
+    Add { title } => remote.reply_failing(fn() Notes.add(title)?)
     Count => remote.reply(Notes.count())
   }
 }
@@ -176,14 +176,14 @@ test "the answer of the service becomes the result, or the problem on the way" {
 
 /// Code of the caller, which knows only the effect.
 fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does Notes {
-  let first = try Notes.add("tea")
-  let refused = try Notes.add("")
+  let first = Notes.add("tea")
+  let refused = Notes.add("")
   (first, refused, Notes.count())
 }
 
 test "the caller's code runs over HTTP against the service's function in the same process" {
   let result = in_memory {
-    http.answered(route) { try through(fn(call) remote.send(api(), "", call), work) }
+    http.answered(route) { through(fn(call) remote.send(api(), "", call)?, work) }
   }
   assert(result == Ok((Ok(1), Err(NoteProblem { reason: "a note needs a title" }), 1)))
 }
@@ -191,14 +191,14 @@ test "the caller's code runs over HTTP against the service's function in the sam
 test "a caller of another version gets that problem, and not one about the data" {
   let older = Api { path: "/api/notes", version: "0" }
   let result = in_memory {
-    http.answered(route) { try through(fn(call) remote.send(older, "", call), work) }
+    http.answered(route) { through(fn(call) remote.send(older, "", call)?, work) }
   }
   assert(result == Err(OtherVersion { caller: "0", service: "1" }))
 }
 
 test "a service that cannot be reached ends the caller's code with that problem" {
   let result = http.answered(fn(_) http.response(502, "")) {
-    try through(fn(call) remote.send(api(), "", call), work)
+    through(fn(call) remote.send(api(), "", call)?, work)
   }
   assert(result == Err(Refused { status: 502, message: "the service answered 502" }))
 }

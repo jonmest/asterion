@@ -12,13 +12,13 @@ import shop_api with Money, OrderError, OrderId
 type PaymentMessage = { order: OrderId, amount: Money } deriving (Debug, Decode)
 
 pub fn consume(consumer: Consumer) -> Unit does IO, Async, Log, OrderStore, Fail[KafkaError] {
-  while let Some(message) = consumer.next() {
-    match try record(message) {
-      Ok(_) => consumer.commit(message)
-      Err(Conflict) => consumer.retry(message)
+  while let Some(message) = consumer.next()? {
+    match record(message) {
+      Ok(_) => consumer.commit(message)?
+      Err(Conflict) => consumer.retry(message)?
       Err(Unavailable(reason)) => {
         Log.error("payment not recorded: ${reason}")
-        consumer.retry(message)
+        consumer.retry(message)?
       }
     }
   }
@@ -26,11 +26,12 @@ pub fn consume(consumer: Consumer) -> Unit does IO, Async, Log, OrderStore, Fail
 
 /// Safe to run twice for the same message: a paid order refuses a second payment.
 fn record(message: Message) -> Unit does Log, OrderStore, Fail[StoreError] {
-  let decoded: Result[PaymentMessage, DecodeError] = try json.decode_text(message.body)
+  let decoded: Result[PaymentMessage, DecodeError] = json.decode_text(message.body)
   match decoded {
     Err(problem) => Log.error("ignored a broken payment message: ${problem}")
     Ok({ order, amount }) => {
-      let outcome: Result[Unit, OrderError] = try orders.execute(order, RecordPayment(amount))
+      let outcome: Result[Unit, OrderError] =
+        attempt { orders.execute(order, RecordPayment(amount))? }?
       match outcome {
         Ok(_) => Log.info("order ${order} paid")
         Err(refused) => Log.warn("payment for ${order} refused: ${refused.debug()}")

@@ -6,8 +6,8 @@ use asterion_resolve::{Item, ItemKind, PackageId, Visibility};
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
-use crate::files::Origin;
-use crate::project::{Project, Resolved};
+use crate::files::{File, Origin};
+use crate::project::{LookedAt, Project, Resolved};
 
 /// Finds what the checker found out about a declaration.
 type FindChecked<'code> = dyn Fn(ItemId) -> Option<&'code Checked> + 'code;
@@ -15,7 +15,7 @@ type FindChecked<'code> = dyn Fn(ItemId) -> Option<&'code Checked> + 'code;
 /// The functions that each declaration uses.
 type Uses = UnorderedMap<ItemId, Vec<ItemId>>;
 
-/// Warns about the private functions of the program itself that nothing reaches: not `main`, a
+/// Warns about the private functions of the code that is looked at that nothing reaches: not `main`, a
 /// test, an implementation, a top-level value, or what other modules can use.
 ///
 /// A function that only tests reach gets no warning, because most of them are there for the tests.
@@ -61,13 +61,30 @@ fn is_for_its_module(project: &Project<'_>, found: &Item) -> bool {
     let file = project.file(found.id.file);
     let name = project.text(found.id.name);
     // A function in an example can be there only to be compiled (CMD-05).
-    file.package == PackageId::PROGRAM
+    let looked_at = match project.looked_at {
+        LookedAt::Program => PackageId::PROGRAM,
+        LookedAt::Library(_) => PackageId::LIBRARY,
+    };
+    file.package == looked_at
         && file.origin != Origin::Example
         && found.kind == ItemKind::Function
         && found.visibility == Visibility::Private
         && found.written_for.is_none()
         && name != "main"
         && !name.starts_with('_')
+        && !is_twin(file, project, &name)
+}
+
+/// Whether it is a function of the standard library that the compiler calls in place of the one
+/// without `_at` in its name, to say where the call is (MODE-26).
+fn is_twin(file: &File, project: &Project<'_>, name: &str) -> bool {
+    let twin = name
+        .strip_suffix("_at")
+        .filter(|_| file.package == PackageId::LIBRARY);
+    twin.is_some_and(|twin| {
+        let mut items = file.tree.items.iter();
+        items.any(|item| project.text(item.id.name) == twin)
+    })
 }
 
 /// What the declarations `from` use, also through others, and themselves.

@@ -15,7 +15,7 @@ fn through_if(tx: local Tx, flag: Bool) -> Tx { if flag { tx } else { Tx { id: 2
 fn through_match(tx: local Tx) -> Tx { match tx { other => other } }
 fn early(tx: local Tx) -> Tx { return tx }
 fn raised(tx: local Tx) -> i32 does Fail[Tx] { Fail.raise(tx) }
-fn tried(tx: local Tx) -> Result[Tx, String] { try { if tx.id == 0 { Fail.raise("zero") }; tx } }
+fn tried(tx: local Tx) -> Result[Tx, String] { attempt { if tx.id == 0 { Fail.raise("zero") }; tx } }
 fn compared(tx: local Tx, other: local Tx) -> Bool { tx == other }
 fn in_text(count: local i32) -> String { "${count}" }
 fn changed(tx: local Tx, mut holder: Holder) -> Holder { holder.tx = tx; holder }

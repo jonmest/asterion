@@ -18,6 +18,8 @@ pub fn unused(handle: Handle, number: u64) {
         }
         Handle::Writer => writers::unused(number),
         Handle::File
+        | Handle::Walk
+        | Handle::Watch
         | Handle::Connection
         | Handle::Listener
         | Handle::Pool

@@ -9,12 +9,12 @@ type Stopped = | Stopped
   deriving (Debug)
 
 fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaError] {
-  with kafka.connect(Env.var("KAFKA_SERVERS"))
-  for number in 0..4 { let _ = kafka.send(kafka.text("orders", "${number}")) }
+  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+  for number in 0..4 { let _ = kafka.send(kafka.text("orders", "${number}"))? }
   let group = { kafka.group("billing", ["orders"]) with start: Newest }
-  let ended: Result[Unit, Stopped] = try kafka.consume(group, fn(received) {
+  let ended: Result[Unit, Stopped] = attempt { kafka.consume(group, fn(received) {
     Console.print_line("${received.place}")
     if received.place.offset == 3 { Fail.raise(Stopped) }
-  })
+  })? }?
   Console.print_line(ended.debug())
 }

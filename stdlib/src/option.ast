@@ -31,7 +31,7 @@ pub fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Optio
 /// also: flat_map, bind, chain
 ///
 /// ```ml
-/// assert(Some("7").and_then(fn(text) (try i32.parse(text)).ok()) == Some(7))
+/// assert(Some("7").and_then(fn(text) i32.parse(text).ok()) == Some(7))
 /// ```
 pub fn and_then[A, B, E](
   option: local Option[A],
@@ -90,23 +90,6 @@ pub fn ok_or[A, E](option: local Option[A], error: E) -> Result[A, E] {
   }
 }
 
-/// The value, or fails with `error` if there is none.
-/// also: or_raise, or_throw
-///
-/// ```ml
-/// fn port(text: Option[String]) -> String does Fail[String] {
-///   text.or_fail("give a port")
-/// }
-///
-/// assert((try port(None)) == Err("give a port"))
-/// ```
-pub fn or_fail[A, E](option: local Option[A], error: E) -> A does Fail[E] {
-  match option {
-    Some(value) => value
-    None => Fail.raise(error)
-  }
-}
-
 /// An array with the value if there is one, and no elements otherwise.
 pub fn to_array[A](option: local Option[A]) -> Array[A] {
   match option {
@@ -119,7 +102,7 @@ pub fn to_array[A](option: local Option[A]) -> Array[A] {
 /// also: unwrap, get
 ///
 /// Only for a value that can be missing because of a bug. For a value that input can make missing,
-/// `unwrap_or` gives a default, and `ok_or` and `or_fail` give an error.
+/// `unwrap_or` gives a default, and `ok_or` gives an error.
 pub fn expect[A](option: local Option[A], message: local String) -> A {
   expect_at("", option, message)
 }

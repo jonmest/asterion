@@ -15,5 +15,5 @@ pub use limits::time_left;
 pub(crate) use panicked::{is_alive, left_by_panic};
 pub(crate) use scope::{Opening, Scope, Timeout, open, open_on_fiber, set_waiting_timers};
 pub(crate) use task::{
-    Cancel, Closure, Code, Outcome, Reason, State, caught_now, ended, finish, let_go, spawn, start,
+    Cancel, Closure, Code, Outcome, Reason, State, ended, finish, let_go, spawn, start,
 };

@@ -19,8 +19,10 @@
 //! Giving back a turn that the task does not have changes nothing, so a check after a call that
 //! gave the turn back already for its wait needs nothing else.
 //!
-//! Only the code of tests can call `catch_panic` (MOD-30). In a program that never calls it, no
-//! panic comes back, so the pass adds nothing there, and its calls cost no check at all.
+//! Only the code of tests can call `catch_panic` (MOD-30). A program that answers requests has the
+//! same checks, so that a panic ends only its request (PRG-100). There, deferred code runs on the
+//! way: where some is, the lowering made the check, which stays as it is. In every other program,
+//! no panic comes back, so the pass adds nothing there, and its calls cost no check at all.
 
 use std::mem;
 
@@ -30,9 +32,19 @@ use asterion_mir::ownership;
 use asterion_mir::{Block, Class, Function, Local, LocalId, Statement};
 use asterion_mir::{Compared, Comparison, Value};
 
+/// Whether deferred code runs on the way out of a panic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Deferred {
+    /// It is left out, as in a program that ends.
+    LeftOut,
+    /// It runs. The lowering made the ways out that have some.
+    Runs,
+}
+
 /// Adds a check of the stop signal after each value of a function that gives one and has none.
-pub(crate) fn add_exits(function: &mut Function) {
+pub(crate) fn add_exits(function: &mut Function, deferred: Deferred) {
     let mut exits = Exits {
+        deferred,
         locals: &mut function.locals,
         turn: None,
     };
@@ -42,6 +54,7 @@ pub(crate) fn add_exits(function: &mut Function) {
 
 /// The state of the pass in one function.
 struct Exits<'function> {
+    deferred: Deferred,
     /// The locals of the function, which get two for each check.
     locals: &'function mut Vec<Local>,
     /// The turn of the clause, once it took it.
@@ -90,7 +103,8 @@ impl Exits<'_> {
                 then,
             } => {
                 let Block(mut then) = self.block(then);
-                if !passes_on(&then)
+                if self.deferred == Deferred::LeftOut
+                    && !passes_on(&then)
                     && let Some(panicked) = self.pass_panic(value, signal)
                 {
                     then.splice(0..0, panicked);

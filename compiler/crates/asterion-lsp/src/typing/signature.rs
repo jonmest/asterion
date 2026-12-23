@@ -66,6 +66,7 @@ impl Call {
         source: &str,
     ) -> Option<Called> {
         analyses.iter().find_map(|analyzed| {
+            let library = analyzed.library(library);
             let compilation = analyzed.compilation;
             let file = analyzed.file;
             let at = |offset| completion::place_in(compilation.files[file].text(), source, offset);

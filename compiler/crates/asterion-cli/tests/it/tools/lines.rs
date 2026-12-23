@@ -8,7 +8,7 @@ use crate::commands::{self, Outcome};
 use crate::files::folder;
 
 /// Runs `text` in `folder`.
-fn run(folder: &Path, text: &str, more: &[&str]) -> Outcome {
+pub(super) fn run(folder: &Path, text: &str, more: &[&str]) -> Outcome {
     let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .args(["run", "-"])
         .args(more)
@@ -32,7 +32,7 @@ fn lines_run_with_the_effects_that_they_have() {
     let lines = "import std/env with Env\nimport std/files\n\n\
                  fn twice(text: String) -> String { \"${text}${text}\" }\n\n\
                  // The name.\n\
-                 let name = files.read_text(\"name.txt\").trim()\n\
+                 let name = files.read_text(\"name.txt\")?.trim()\n\
                  print_line(\"${twice(name)} ${Env.args().len()}\")\n";
     let outcome = run(&folder, lines, &["a", "b"]);
     assert_eq!((outcome.code, &*outcome.errors), (Some(0), ""));

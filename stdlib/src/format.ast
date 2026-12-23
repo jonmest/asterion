@@ -107,12 +107,12 @@ pub fn format_date_time(pattern: local Pattern, shown: local DateTime) -> String
 /// `zone`, as for `zone.time`. Parts of the time of day that the pattern does not have are 0.
 /// Panics if the pattern has no year, month, or day, as the functions below do.
 pub fn parse(pattern: local Pattern, text: String, zone: local Zone) -> Time does Fail[DateError] {
-  let (shown, offset) = read(pattern, text)
+  let (shown, offset) = read(pattern, text)?
   match offset {
     Some(seconds) => {
       let at = date.as_utc(shown)
       let millis = at.unix_millis().checked_add(-seconds * 1000)
-      clock.from_unix_millis(millis.or_fail(DateError.OutOfRange { text }))
+      clock.from_unix_millis(millis.ok_or(DateError.OutOfRange { text })?)
     }
     None => zone.time(shown)
   }
@@ -120,12 +120,12 @@ pub fn parse(pattern: local Pattern, text: String, zone: local Zone) -> Time doe
 
 /// Reads the text of a date. Parts of the time of day are read and left out.
 pub fn parse_date(pattern: local Pattern, text: String) -> Date does Fail[DateError] {
-  read(pattern, text).0.date
+  read(pattern, text)?.0.date
 }
 
 /// Reads the text of a date and a time of day. The offset is read and left out.
 pub fn parse_date_time(pattern: local Pattern, text: String) -> DateTime does Fail[DateError] {
-  read(pattern, text).0
+  read(pattern, text)?.0
 }
 
 fn is_of_time(part: DatePart) -> Bool {
@@ -263,7 +263,7 @@ fn offset_text(seconds: i64) -> String {
 
 /// Reads the date, the time of day, and the offset if the pattern has it.
 fn read(pattern: local Pattern, text: String) -> (DateTime, Option[i64]) does Fail[DateError] {
-  let found = match try numbers(pattern, text) {
+  let found = match numbers(pattern, text) {
     Ok(found) => found
     Err(()) => Fail.raise(DateError.NotRead { text, form: "text such as `${example(pattern)}`" })
   }
@@ -272,12 +272,12 @@ fn read(pattern: local Pattern, text: String) -> (DateTime, Option[i64]) does Fa
     needed(found, [Year]),
     needed(found, [Month, MonthNumber, MonthName, MonthShort]),
     needed(found, [Day, DayNumber]),
-  )
+  )?
 
   let minutes = hours(found) * 60 + find(found, [Minute]).unwrap_or(0)
   let seconds = minutes * 60 + find(found, [Second]).unwrap_or(0)
   let millis = seconds * 1000 + find(found, [Millis]).unwrap_or(0)
-  let time = date.after_midnight(Duration.millis(millis)).or_fail(DateError.OutOfRange { text })
+  let time = date.after_midnight(Duration.millis(millis)).ok_or(DateError.OutOfRange { text })?
   let (shown, offset) = (DateTime { date: day, time }, find(found, [Offset]))
 
   // What the date and the time are made of has to be in range, and the rest has to fit them, as a
@@ -324,13 +324,13 @@ fn example(pattern: local Pattern) -> String {
 /// The parts of a text and their numbers. This and the functions below fail if the text does not
 /// have the form that it should.
 fn numbers(pattern: local Pattern, text: String) -> Array[(DatePart, i64)] does Fail[Unit] {
-  let mut rest = text.strip_prefix(pattern.fragments[0]).or_fail(())
+  let mut rest = text.strip_prefix(pattern.fragments[0]).ok_or(())?
   let mut found: Array[(DatePart, i64)] = []
 
   for (index, part) in pattern.parts.enumerate() {
-    let (number, after) = read_part(part, rest)
+    let (number, after) = read_part(part, rest)?
     found = found.push((part, number))
-    rest = after.strip_prefix(pattern.fragments[index + 1]).or_fail(())
+    rest = after.strip_prefix(pattern.fragments[index + 1]).ok_or(())?
   }
 
   if !rest.is_empty() {
@@ -345,26 +345,26 @@ fn read_part(part: local DatePart, text: String) -> (i64, String) does Fail[Unit
   match part {
     Year | WeekYear => match sign(text) {
       Some(sign) => {
-        let (year, rest) = read_digits(text.skip(1), 6, 9)
+        let (year, rest) = read_digits(text.skip(1), 6, 9)?
         (sign * year, rest)
       }
-      None => read_digits(text, 4, 4)
+      None => read_digits(text, 4, 4)?
     }
 
     Offset => if text.starts_with("Z") {
       (0, text.skip(1))
     } else {
-      read_offset(text)
+      read_offset(text)?
     }
 
     _ => match names(part) {
       Some((names, first)) => {
-        let position = names.position(fn(name) text.starts_with(name)).or_fail(())
+        let position = names.position(fn(name) text.starts_with(name)).ok_or(())?
         (position.to_i64() + first, text.skip(names[position].char_count()))
       }
       None => {
         let (least, most) = digits(part)
-        read_digits(text, least, most)
+        read_digits(text, least, most)?
       }
     }
   }
@@ -382,12 +382,12 @@ fn sign(text: local String) -> Option[i64] {
 
 /// The seconds of an offset such as `+01:00` or `+01:12:12`, and the text after it.
 fn read_offset(text: String) -> (i64, String) does Fail[Unit] {
-  let sign = sign(text).or_fail(())
-  let (hours, rest) = read_digits(text.skip(1), 2, 2)
-  let (minutes, rest) = read_digits(rest.strip_prefix(":").or_fail(()), 2, 2)
+  let sign = sign(text).ok_or(())?
+  let (hours, rest) = read_digits(text.skip(1), 2, 2)?
+  let (minutes, rest) = read_digits(rest.strip_prefix(":").ok_or(())?, 2, 2)?
 
   let (seconds, rest) = match rest.strip_prefix(":") {
-    Some(after) => (try read_digits(after, 2, 2)).unwrap_or((0, rest))
+    Some(after) => read_digits(after, 2, 2).unwrap_or((0, rest))
     None => (0, rest)
   }
 
@@ -406,5 +406,5 @@ fn read_digits(text: String, least: usize, most: usize) -> (i64, String) does Fa
   if count < least {
     Fail.raise(())
   }
-  ((try i64.parse(text.take(count))).ok().or_fail(()), text.skip(count))
+  (i64.parse(text.take(count)).ok_or(())?, text.skip(count))
 }

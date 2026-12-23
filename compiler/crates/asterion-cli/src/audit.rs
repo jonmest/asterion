@@ -327,7 +327,7 @@ impl Names<'_> {
         if self.program.main.as_ref().map(|main| main.function) == Some(item) {
             return "`main`".to_owned();
         }
-        let module = self.compilation.module_of(item.file).unwrap_or_default();
+        let module = self.compilation.module_with(item).unwrap_or_default();
         let mut implementations = self.program.implementations.iter();
         if let Some(implementation) = implementations.find(|found| found.id == item) {
             return format!("`impl {}` in `{module}`", implementation.name);

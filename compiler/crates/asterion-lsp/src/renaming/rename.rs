@@ -7,7 +7,7 @@ use asterion_compile::{NameKind, RenameProblem};
 use asterion_span::TextSize;
 use serde_json::{Value, json};
 
-use crate::host::Host;
+use crate::host::{Host, Role};
 use crate::renaming::edits::{Edits, Moved};
 use crate::renaming::uses::{self, Target};
 use crate::renaming::{checked, moving};
@@ -87,11 +87,8 @@ fn renamable(
 ) -> Result<Target, Refusal> {
     let target = uses::target(analyzed, offset, around);
     let target = target.ok_or(Refusal::Name(RenameProblem::NoName))?;
-    if around
-        .library
-        .module_of(target.declared.place.file)
-        .is_some()
-    {
+    let is_library = analyzed.compilation.is_library(target.declared.place.file);
+    if is_library || analyzed.role() != Role::Program {
         return Err(Refusal::Library);
     }
     if around.host.is_git_file(Path::new(&target.path)) {
@@ -133,15 +130,13 @@ pub(crate) fn rename(
         if asked.files == FilesOfEditor::Fixed {
             return Err(Refusal::NoFiles);
         }
-        let from = PathBuf::from(&target.path);
-        let to = from.with_file_name(format!("{}.ast", asked.new_name));
-        let moved = vec![Moved { from, to }];
+        let moved = vec![renamed_module(&target, asked.new_name, analyzed)];
         programs = moving::programs(workspace, &moved, around);
         edits = moving::edits(&programs, moved, library);
     } else {
         programs = target.programs(workspace, around);
         let old_name = &target.declared.name;
-        for place in uses::of(&programs, &target, library, around.encoding) {
+        for place in uses::of(&programs, &target, around) {
             let text = place.found.renamed(old_name, asked.new_name);
             edits.replace(&place.path, &place.source, place.replaced, text);
         }
@@ -150,6 +145,26 @@ pub(crate) fn rename(
         checked::check(workspace, program, &edits, around)?;
     }
     Ok(edits.answer(workspace, around.encoding))
+}
+
+/// The file of a module that gets another name, or the folder of a `lib.ast` (MOD-01).
+fn renamed_module(target: &Target, new_name: &str, analyzed: &Analyzed<'_>) -> Moved {
+    let file = PathBuf::from(&target.path);
+    let module = analyzed
+        .compilation
+        .source_module(target.declared.place.file)
+        .unwrap_or_default();
+    let path = target.path.replace('\\', "/");
+    if asterion_compile::is_module_of_folder(&path, module)
+        && let Some(folder) = file.parent()
+    {
+        return Moved {
+            from: folder.to_owned(),
+            to: folder.with_file_name(new_name),
+        };
+    }
+    let to = file.with_file_name(format!("{new_name}.ast"));
+    Moved { from: file, to }
 }
 
 /// What a rename asks for.

@@ -8,14 +8,14 @@ fn check(condition: Bool, message: String) -> Unit {
 }
 
 fn parsed(text: String) -> Json {
-  match try yaml.parse(text) {
+  match yaml.parse(text) {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
 }
 
 fn failure(text: String) -> String {
-  match try yaml.parse(text) {
+  match yaml.parse(text) {
     Ok(_) => panic("there was no failure")
     Err(error) => "${error.place}: ${error.problem}"
   }
@@ -250,13 +250,13 @@ test "writing YAML and reading it again" {
 type Settings = { name: String, count: i32 } deriving (Decode, Eq, Debug)
 
 test "reading a record through Decode names a bad place" {
-  let good: Settings = match try yaml.decode_text("name: Ada\ncount: 2\n") {
+  let good: Settings = match yaml.decode_text("name: Ada\ncount: 2\n") {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
   assert(good == Settings { name: "Ada", count: 2 })
 
-  let result: Result[Settings, DecodeError] = try yaml.decode_text("name: Ada\ncount: two\n")
+  let result: Result[Settings, DecodeError] = yaml.decode_text("name: Ada\ncount: two\n")
   let bad = match result {
     Ok(_) => panic("no failure")
     Err(error) => "${error}"

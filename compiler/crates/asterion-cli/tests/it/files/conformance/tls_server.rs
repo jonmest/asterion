@@ -22,31 +22,31 @@ fn answer(request: Request) -> Response does Http, HttpParts, Fail[HttpError] {
   if http.path(request) == "/events" {
     let headers = [Header { name: "content-type", value: "text/event-stream" }]
     return http.response_stream(200, headers, fn(out) {
-      out.write_text("data: 1\n\n")
-      out.write_text("data: 2\n\n")
-    })
+      out.write_text("data: 1\n\n")?
+      out.write_text("data: 2\n\n")?
+    })?
   }
   let mut total: usize = 0
   http.reading(request, fn(next) {
-    let mut part = next()
+    let mut part = next()?
     while !part.is_empty() {
       total = total + part.len()
-      part = next()
+      part = next()?
     }
-  })
+  })?
   let host = http.header(request, "host").unwrap_or("-").split(":").first().unwrap_or("-")
   http.response(200, "${request.method.debug()} ${request.url} ${total} bytes, host ${host}")
 }
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
-    Ok(response) => "${response.status} ${(try http.text(response)).unwrap_or("?")}"
+    Ok(response) => "${response.status} ${http.text(response).unwrap_or("?")}"
     Err(error) => error.display()
   }
 }
 
 fn tried(keys: TlsKeys) -> String does HttpServer, HttpSetup {
-  match try HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys)) {
+  match HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys)) {
     Ok(server) => {
       HttpServer.stop(server)
       "listens"
@@ -61,18 +61,18 @@ fn main() -> Unit does Http, HttpParts, HttpServer, HttpSetup, Async, Console, F
   print_line(tried({ keys with certificate: "CERTS/none.pem" }).replace("CERTS", "."))
   print_line(tried({ keys with key: "CERTS/root.pem" }).replace("CERTS", "."))
   print_line(tried({ keys with certificate: "CERTS/root.pem" }).replace("CERTS", "."))
-  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))
+  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))?
   let port = http.address(probe).split(":").last().unwrap_or("")
   HttpServer.stop(probe)
   let base = "https://localhost:${port}"
-  let ended = try async.scope(fn(scope) {
-    async.start(scope, fn() http.serve_with("127.0.0.1:${port}", http.settings().with_keys(keys), [route.all(answer).in_parts()]))
-    while (try http.get("${base}/ready")).is_err() {
+  let ended = async.scope(fn(scope) {
+    async.start(scope, fn() http.serve_with("127.0.0.1:${port}", http.settings().with_keys(keys), [route.all(answer).in_parts()])?)
+    while http.get("${base}/ready").is_err() {
       Async.sleep(Duration.millis(10))
     }
-    print_line(shown(try http.get("${base}/hello?x=1")))
-    print_line(shown(try http.send(http.request(Post, "${base}/upload").with_text("hello"))))
-    print_line(shown(try http.get("${base}/events")))
+    print_line(shown(http.get("${base}/hello?x=1")))
+    print_line(shown(http.send(http.request(Post, "${base}/upload").with_text("hello"))))
+    print_line(shown(http.get("${base}/events")))
     Fail.raise(HttpError { url: "the end", problem: BadUrl })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
@@ -107,9 +107,9 @@ fn answer(request: Request) -> Response does HttpParts, Fail[HttpError] {
   if http.path(request) == "/events" {
     let headers = [Header { name: "content-type", value: "text/event-stream" }]
     return http.response_stream(200, headers, fn(out) {
-      out.write_text("data: 1\n\n")
-      out.write_text("data: 2\n\n")
-    })
+      out.write_text("data: 1\n\n")?
+      out.write_text("data: 2\n\n")?
+    })?
   }
   let host = http.header(request, "host").unwrap_or("-").split(":").first().unwrap_or("-")
   http.response(200, "${request.method.debug()} ${request.url} ${request.body.len()} bytes, host ${host}")
@@ -117,12 +117,12 @@ fn answer(request: Request) -> Response does HttpParts, Fail[HttpError] {
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, HttpParts, Fail[HttpError] {
   let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))
+  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))?
   let address = http.address(probe)
   HttpServer.stop(probe)
   defer print_line("closed")
   print_line(address)
-  http.serve_with(address, http.settings().with_keys(keys), [route.all(answer)])
+  http.serve_with(address, http.settings().with_keys(keys), [route.all(answer)])?
 }
 "#;
 
@@ -206,9 +206,9 @@ impl Drop for Started {
     }
 }
 
-/// Builds the server and starts it. Gives back the process, its output, and its port.
-fn started() -> (Started, BufReader<ChildStdout>, String) {
-    let name = "tls_server";
+/// Builds the server as the package `name` and starts it. Gives back the process, its output, and
+/// its port.
+fn started(name: &str) -> (Started, BufReader<ChildStdout>, String) {
     let source = SERVER.replace("CERTS", certificates().to_str().unwrap());
     let place = same::package(name, &source);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -268,7 +268,7 @@ fn by_curl(port: &str) -> Option<String> {
 // [PRG-05], [PRG-18]
 #[test]
 fn a_server_over_tls_answers_node_and_curl_and_stops_on_sigterm() {
-    let (mut server, mut output, port) = started();
+    let (mut server, mut output, port) = started("tls_server");
     wait_for(&port);
     let mut client = Command::new("node")
         .args(["-e", NODE])
@@ -303,4 +303,41 @@ fn a_server_over_tls_answers_node_and_curl_and_stops_on_sigterm() {
     assert_eq!(rest, "closed\n");
     // The number of `SIGTERM` on Linux.
     assert_eq!(status.signal(), Some(15));
+}
+
+/// Clients of Node that each know one way to agree on keys: the one that a quantum computer cannot
+/// undo, and two older ones. Prints a line for each.
+const AGREEING: &str = r#"
+const fs = require("node:fs");
+const https = require("node:https");
+const ca = fs.readFileSync(process.env.ROOT);
+const ask = (ecdhCurve) =>
+  new Promise((done) => {
+    const options = { host: "localhost", port: process.env.PORT, ca, ecdhCurve, agent: false };
+    const request = https.get(options, (response) => {
+      response.resume();
+      response.on("end", () => done(`${ecdhCurve} ${response.statusCode}`));
+    });
+    request.on("error", (error) => done(`${ecdhCurve} ${error.message}`));
+  });
+(async () => {
+  for (const curve of ["X25519MLKEM768", "X25519", "P-384"]) console.log(await ask(curve));
+})();
+"#;
+
+// [PRG-16], [PRG-18]
+#[test]
+fn a_server_agrees_on_keys_that_a_quantum_computer_cannot_find_if_the_client_can() {
+    let (_server, _output, port) = started("tls_server_agreeing");
+    wait_for(&port);
+    let client = Command::new("node")
+        .args(["-e", AGREEING])
+        .env("ROOT", certificates().join("root.pem"))
+        .env("PORT", &port)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8_lossy(&client.stdout);
+    let errors = String::from_utf8_lossy(&client.stderr);
+    let expected = "X25519MLKEM768 200\nX25519 200\nP-384 200\n";
+    assert_eq!(printed, expected, "{errors}");
 }

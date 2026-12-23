@@ -25,6 +25,15 @@ pub(crate) enum Parent {
     Derived(Derivation),
 }
 
+/// Who wrote the code of a function.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Author {
+    /// A person, or a text that `deriving` makes and that is read like the code of a person.
+    Person,
+    /// `deriving`. Each failure of a call in this code goes on without a `?`.
+    Deriving,
+}
+
 /// `Eq` after `deriving`. It stands for an implementation and, except for `opaque` types, each of
 /// its functions, which the compiler writes. Their code is that of the type, so the places in messages
 /// are right.

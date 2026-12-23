@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-16
 
+**Status:** replaced by decision 0071. `Fail` is still the way to fail, and there is no `try` any more.
+
 ## Context
 There were two ways to write a function that can fail: return a `Result`, or use the effect `Fail`. Our own examples mixed them. Catching a failure was also hard to read: `Result.catch(|| check(order))`.
 
@@ -10,7 +12,7 @@ There were two ways to write a function that can fail: return a `Result`, or use
 2. `try check(order)` gives a `Result` (`[EFF-19]`). It replaces `Result.catch`.
 3. `try` applies only to the call or block after it, so `try parse(text) == Err(Empty)` works without parentheses.
 
-```ml
+```text
 let id = place(order)                        // a failure goes on to the caller
 let answer = describe(try place(order))      // a failure is handled here
 ```

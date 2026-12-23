@@ -9,14 +9,14 @@ fn check(condition: Bool, message: String) -> Unit {
 }
 
 fn parsed(text: String) -> Json {
-  match try toml.parse(text) {
+  match toml.parse(text) {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
 }
 
 fn failure(text: String) -> String {
-  match try toml.parse(text) {
+  match toml.parse(text) {
     Ok(_) => panic("there was no failure")
     Err(error) => "${error.place}: ${error.problem}"
   }
@@ -190,14 +190,14 @@ type Settings = {
 } deriving (Decode, Encode, Eq, Debug)
 
 test "reading a record through Decode names a bad place" {
-  let good: Settings = match try toml.decode_text("title = \"x\"\ncount = 2\ntags = [\"a\", \"b\"]\n") {
+  let good: Settings = match toml.decode_text("title = \"x\"\ncount = 2\ntags = [\"a\", \"b\"]\n") {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
   assert(good == Settings { title: "x", count: 2, tags: ["a", "b"] })
 
   let bad_result: Result[Settings, DecodeError] =
-    try toml.decode_text("title = \"x\"\ncount = \"two\"\ntags = []\n")
+    toml.decode_text("title = \"x\"\ncount = \"two\"\ntags = []\n")
   let bad = match bad_result {
     Ok(_) => panic("no failure")
     Err(error) => "${error}"
@@ -247,7 +247,7 @@ test "writing TOML and reading it again" {
 
 test "encoding a type writes its JSON as TOML" {
   let text = toml.encode_text(Settings { title: "x", count: 2, tags: ["a"] })
-  let back: Settings = match try toml.decode_text(text) {
+  let back: Settings = match toml.decode_text(text) {
     Ok(value) => value
     Err(error) => panic("${error} ${text}")
   }

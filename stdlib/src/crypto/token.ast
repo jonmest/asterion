@@ -373,8 +373,8 @@ pub fn check(
     _ => Fail.raise(NotGenuine)
   }
 
-  let signature = from_base64_url(signature).or_fail(NotGenuine)
-  let head = json_of(header).or_fail(NotGenuine)
+  let signature = from_base64_url(signature).ok_or(NotGenuine)?
+  let head = json_of(header).ok_or(NotGenuine)?
 
   // A token that says `crit` asks for something that has to be understood, which is nothing here.
   if json.field(head, "crit").is_some() { Fail.raise(NotGenuine) }
@@ -383,8 +383,8 @@ pub fn check(
   let signers = keys.filter(fn(key) fits(key, head) && is_signed(key, signed, signature))
   if signers.len() == 0 { Fail.raise(NotGenuine) }
 
-  let claims = json_of(claims).and_then(fn(json) claims_of(json)).or_fail(Unreadable)
-  check_times(claims, rules)
+  let claims = json_of(claims).and_then(fn(json) claims_of(json)).ok_or(Unreadable)?
+  check_times(claims, rules)?
 
   if !signers.any(fn(key) key.issuer.is_none() || key.issuer == claims.issuer) {
     Fail.raise(WrongIssuer)
@@ -470,7 +470,7 @@ pub fn read_without_checking(token: local String) -> Option[(Json, Claims)] {
 /// The JSON object in a part of a token.
 fn json_of(part: local String) -> Option[Json] {
   let text = from_base64_url(part).and_then(fn(bytes) String.from_bytes(bytes))
-  match text.and_then(fn(text) (try json.parse(text)).ok()) {
+  match text.and_then(fn(text) json.parse(text).ok()) {
     Some(Object(fields)) => Some(Json.Object(fields))
     _ => None
   }
@@ -478,7 +478,7 @@ fn json_of(part: local String) -> Option[Json] {
 
 /// The claims in a JSON object, or `None` if one does not have its form.
 fn claims_of(json: Json) -> Option[Claims] {
-  (try read_claims(json)).ok()
+  read_claims(json).ok()
 }
 
 fn read_claims(object: Json) -> Claims does Fail[Unit] {
@@ -491,7 +491,7 @@ fn read_claims(object: Json) -> Claims does Fail[Unit] {
   let time = fn(name: String) match json.field(object, name) {
     // The largest one is in the year 9999.
     Some(Number(seconds)) if seconds >= 0.0 && seconds < 253402300800.0 =>
-      Some(Time.from_unix_millis((seconds * 1000.0).floor().try_to_i64().or_fail(())))
+      Some(Time.from_unix_millis((seconds * 1000.0).floor().try_to_i64().ok_or(())?))
     Some(_) => Fail.raise(())
     None => None
   }
@@ -501,7 +501,7 @@ fn read_claims(object: Json) -> Claims does Fail[Unit] {
     Some(List(all)) => all.map(fn(one) match one {
       Text(text) => text
       _ => Fail.raise(())
-    })
+    })?
     Some(_) => Fail.raise(())
     None => []
   }
@@ -518,13 +518,13 @@ fn read_claims(object: Json) -> Claims does Fail[Unit] {
   }
 
   Claims {
-    subject: text("sub"),
-    issuer: text("iss"),
+    subject: text("sub")?,
+    issuer: text("iss")?,
     audience,
-    expires: time("exp"),
-    not_before: time("nbf"),
-    issued: time("iat"),
-    id: text("jti"),
+    expires: time("exp")?,
+    not_before: time("nbf")?,
+    issued: time("iat")?,
+    id: text("jti")?,
     more,
   }
 }

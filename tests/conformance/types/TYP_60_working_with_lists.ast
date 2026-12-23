@@ -250,8 +250,8 @@ test "list functions pass on effects in element order" {
   assert(sum == 10 && fold_log == [1, 2, 3, 4])
 
   let mixed: List[i32] = [1, -2, 3]
-  assert(try mixed.flat_map(fn(x) [positive(x)]) == Err("negative"))
-  assert(try mixed.find(fn(x) positive(x) > 5) == Err("negative"))
+  assert(mixed.flat_map(fn(x) [positive(x)?]) == Err("negative"))
+  assert(mixed.find(fn(x) positive(x)? > 5) == Err("negative"))
 }
 
 test "a list of 100000 elements does not overflow the stack" {
@@ -297,7 +297,7 @@ test "filter_map on lists keeps some values in order" {
   assert(mapped == [2] && log == [1, 2, 3, 4])
 
   let mixed: List[i32] = [1, -2]
-  let attempted: Result[List[i32], String] = try mixed.filter_map(fn(x) Some(positive(x)))
+  let attempted: Result[List[i32], String] = mixed.filter_map(fn(x) Some(positive(x)?))
   assert(attempted == Err("negative"))
 }
 
@@ -321,8 +321,8 @@ test "find_map on lists gives the first `Some`" {
   assert(result == Some(2) && log == [1, 2])
 
   let mixed: List[i32] = [1, -2]
-  let attempted: Result[Option[i32], String] = try mixed.find_map(fn(x) {
-    if positive(x) > 10 { Some(x) } else { None }
+  let attempted: Result[Option[i32], String] = mixed.find_map(fn(x) {
+    if positive(x)? > 10 { Some(x) } else { None }
   })
 
   assert(attempted == Err("negative"))
@@ -363,7 +363,7 @@ test "partition on lists splits elements and keeps their order" {
   assert(evens_logged == [2, 4] && odds_logged == [1, 3, 5] && log == [1, 2, 3, 4, 5])
 
   let mixed: List[i32] = [1, -2]
-  let attempted: Result[(List[i32], List[i32]), String] = try mixed.partition(fn(x) positive(x) > 0)
+  let attempted: Result[(List[i32], List[i32]), String] = mixed.partition(fn(x) positive(x)? > 0)
   assert(attempted == Err("negative"))
 }
 

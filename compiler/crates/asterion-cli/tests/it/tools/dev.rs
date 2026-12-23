@@ -35,7 +35,7 @@ fn service(word: &str) -> String {
          fn main() -> Unit does Async, Console, Env, HttpParts, HttpServer, Fail[HttpError] {{\n  \
          defer print_line(\"{word} ends\")\n  \
          print_line(\"{word} starts\")\n  \
-         http.serve(Env.args().join(\"\"), [route.all(fn(_) http.response(200, \"{word}\"))])\n}}\n"
+         http.serve(Env.args().join(\"\"), [route.all(fn(_) http.response(200, \"{word}\"))])?\n}}\n"
     )
 }
 

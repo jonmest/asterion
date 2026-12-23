@@ -91,11 +91,11 @@ fn world[T](body: fn() -> T does (All, Http, HttpParts, OAuth, Fail[OAuthError])
   let mut away = false
 
   let run: Result[T, OAuthError] = async.simulate {
-    handle try {
-      with http.answered(fn(request) http.answer(routes(), request))
+    handle (attempt {
+      with http.answered(fn(request) http.answer(routes(), request)?)
       with oauth.connect
-      body()
-    } {
+      body()?
+    }) {
       Clock.now() => resume(now)
       Clock.elapsed_nanos() => resume(0)
 
@@ -155,7 +155,7 @@ fn holds(name: String) -> Result[Unit, OAuthError] does OAuth, Clock, Random {
     audience: ["shop"],
   }
   let made = token.sign(claims, key)
-  (try api.check(providers.openid("https://id.test"), made, token.rules("shop"))).map(fn(_) ())
+  api.check(providers.openid("https://id.test"), made, token.rules("shop")).map(fn(_) ())
 }
 
 test "keys are kept for an hour, and an unknown one is asked for once a minute" {
@@ -182,18 +182,18 @@ test "keys are kept for an hour, and an unknown one is asked for once a minute" 
 test "many tasks share one token, and the next one comes before its end" {
   world {
     let all = async.scope(fn(scope) {
-      let tasks = [1, 2, 3].map(fn(_) scope.spawn(fn() access.token(orders()).access))
+      let tasks = [1, 2, 3].map(fn(_) scope.spawn(fn() access.token(orders())?.access))
       tasks.map(fn(task) task.wait())
-    })
+    })?
 
     assert(all == ["a 0", "a 0", "a 0"] && World.notes() == ["told", asked()])
     World.pass(Duration.seconds(239))
-    assert(access.token(orders()).access == "a 0" && World.notes() == [])
+    assert(access.token(orders())?.access == "a 0" && World.notes() == [])
     World.pass(Duration.seconds(1))
-    assert(access.token(orders()).access == "a 240" && World.notes() == [asked()])
+    assert(access.token(orders())?.access == "a 240" && World.notes() == [asked()])
 
     // Other scopes are another token.
-    let less = access.token({ orders() with scopes: [] })
+    let less = access.token({ orders() with scopes: [] })?
     assert(less.scopes == [] && World.notes() == ["tokens grant_type=client_credentials"])
   }
 }
@@ -202,17 +202,17 @@ test "tasks that wait for a provider that is away share its failure, and the nex
   world {
     World.set_away(true)
     let all = async.scope(fn(scope) {
-      let tasks = [1, 2, 3].map(fn(_) scope.spawn(fn() (try access.token(orders())).is_err()))
+      let tasks = [1, 2, 3].map(fn(_) scope.spawn(fn() access.token(orders()).is_err()))
       tasks.map(fn(task) task.wait())
     })
     assert(all == [true, true, true] && World.notes() == ["told", asked()])
     World.set_away(false)
-    assert(access.token(orders()).access == "a 0")
+    assert(access.token(orders())?.access == "a 0")
   }
 }
 
 fn got(url: String) -> String does Http {
-  let answer = (try http.get(url)).expect("an answer")
+  let answer = http.get(url).expect("an answer")
   "${answer.status} ${String.from_bytes(answer.body).unwrap_or("")}"
 }
 
@@ -248,13 +248,13 @@ fn tokens() -> Tokens {
 test "the tokens of a person are renewed once for all tasks" {
   world {
     let app = app()
-    assert(access.renewed(app, tokens()) == tokens() && World.notes() == [])
+    assert(access.renewed(app, tokens())? == tokens() && World.notes() == [])
     World.pass(Duration.seconds(30))
 
     let all = async.scope(fn(scope) {
-      let tasks = [1, 2].map(fn(_) scope.spawn(fn() access.renewed(app, tokens())))
+      let tasks = [1, 2].map(fn(_) scope.spawn(fn() access.renewed(app, tokens())?))
       tasks.map(fn(task) task.wait())
-    })
+    })?
 
     let new = { tokens() with
       access: "a 30",
@@ -268,7 +268,7 @@ test "the tokens of a person are renewed once for all tasks" {
 
     let asked = "tokens grant_type=refresh_token&refresh_token=first"
     assert(World.notes() == ["told", asked])
-    access.revoke(app, all[0])
+    access.revoke(app, all[0])?
     assert(World.notes() == ["revoke token=next&token_type_hint=refresh_token"])
     assert(!all[0].debug().contains("next"))
   }

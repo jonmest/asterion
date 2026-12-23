@@ -61,7 +61,7 @@ fn logged[E](code: fn() -> i32 does (Log, E)) -> i32 does E {
 }
 
 test "a failure passes through other handlers" {
-  let result: Result[i32, i32] = try logged(fn() {
+  let result: Result[i32, i32] = logged(fn() {
     Log.write(1)
     Fail.raise(7)
   })

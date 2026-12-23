@@ -26,7 +26,7 @@ pub(super) struct InputToken {
 pub(super) struct Input<'text> {
     text: &'text str,
     tokens: Vec<InputToken>,
-    end: InputToken,
+    pub(super) end: InputToken,
 }
 
 impl<'text> Input<'text> {

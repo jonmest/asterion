@@ -49,7 +49,7 @@ test "the function can use effects, in the order of the elements" {
 
 test "a failure in the middle leaves the array as it was" {
   let items = [1, -2, 3]
-  let result = try items.map(positive)
+  let result = items.map(positive)
   assert(result == Err("negative") && items == [1, -2, 3])
-  assert(try [1, 2].map(positive) == Ok([1, 2]))
+  assert([1, 2].map(positive) == Ok([1, 2]))
 }

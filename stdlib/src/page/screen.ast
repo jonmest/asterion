@@ -87,7 +87,7 @@ pub fn run(app: Routes) -> Unit does Runs, Async {
 fn forward(inbox: Channel[Input[Session, Event]]) -> Unit does Browser, Async {
   while true {
     for event in Browser.next() {
-      let _ = try inbox.send(Happened(event))
+      let _ = inbox.send(Happened(event))
     }
   }
 }

@@ -1,0 +1,60 @@
+//! How a program of a suite gets its cases and answers them. The harness in
+//! `compiler/crates/asterion-cli/tests/it/library/suites/` writes one line for each case: its fields as
+//! hexadecimal digits with a space between them, `-` for an empty one. The program writes one line
+//! for each: `ok` and a text, or `refused` and why. This file uses nothing of the library but what
+//! needs no import, so that a mistake there does not hide another one.
+
+/// Answers every case of the standard input.
+pub fn answer_all[E](
+  answer: fn(Array[Array[u8]]) -> Result[String, String] does E,
+) -> Unit does (Console, E) {
+  while let Some(line) = Console.read_line() {
+    let fields = line.split(" ").map(bytes_of)
+    print_line(match answer(fields) {
+      Ok(text) => "ok ${on_one_line(text)}"
+      Err(problem) => "refused ${on_one_line(problem)}"
+    })
+  }
+}
+
+/// The field at `at` as text. The harness sends no field that is not UTF-8 where a text is meant.
+pub fn text(fields: local Array[Array[u8]], at: usize) -> String {
+  String.from_bytes(fields[at]).expect("the field ${at} is not UTF-8")
+}
+
+/// The text whose bytes two hexadecimal digits each stand for.
+pub fn text_of(field: String) -> String {
+  String.from_bytes(bytes_of(field)).expect("not UTF-8")
+}
+
+/// The bytes that two hexadecimal digits each stand for.
+fn bytes_of(field: String) -> Array[u8] {
+  if field == "-" { return [] }
+  let digits = field.to_bytes()
+  let mut bytes: Array[u8] = []
+  for at in 0..digits.len() / 2 {
+    bytes = bytes.push(digit(digits[2 * at]) * 16 + digit(digits[2 * at + 1]))
+  }
+  bytes
+}
+
+fn digit(code: u8) -> u8 {
+  if code >= 97 { code - 87 } else { code - 48 }
+}
+
+/// Two hexadecimal digits for each byte, as the harness writes them.
+pub fn hex(bytes: local Array[u8]) -> String {
+  if bytes.is_empty() { return "-" }
+  let digits = "0123456789abcdef".to_bytes()
+  let mut text: Array[u8] = []
+  for byte in bytes {
+    text = text.push(digits[(byte / 16).to_usize()])
+    text = text.push(digits[(byte % 16).to_usize()])
+  }
+  String.from_bytes(text).unwrap_or("")
+}
+
+/// The text with `\n` for a line end, `\r` for a carriage return, and `\\` for a backslash.
+fn on_one_line(text: String) -> String {
+  text.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
+}

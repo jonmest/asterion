@@ -70,7 +70,7 @@ test "a receive that is cancelled gives its value back" {
       let numbers: Channel[String] = s.channel(2)
       let got = async.timeout(Duration.millis(10), fn() { numbers.receive() })
       Log.write("first ${got.debug()}")
-      let _ = try numbers.send("one".to_upper())
+      let _ = numbers.send("one".to_upper())
       let later = numbers.receive()
       Log.write("then ${later.debug()}")
     })

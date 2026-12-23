@@ -13,7 +13,7 @@ into a current span. It does not compile anything and does not decide what is an
   when the diagnostic is shown (PAT-12).
 - **Terminal output.** `to_terminal` writes the severity and rule, the message, the marked
   source lines with labels, any type difference, notes, hints, and a line pointing to
-  `asterion explain <rule>`. `Color::Ansi` adds color; `Color::Plain` emits the same text
+  `asterion doc <rule>`. `Color::Ansi` adds color; `Color::Plain` emits the same text
   without escape codes so pipes and files stay readable.
 - **Text from strangers.** Code, paths, and names can hold characters that change a terminal.
   `visible.rs` has the list of them, and shows each as it is written in code. The command line

@@ -11,4 +11,4 @@ error[TYP-15]: the first parameter of `update` of `run_page` should be `i32`, bu
   = expected: fn(i32,         String, Array[String]) -> Unit
   = actual:   fn(Option[i32], String, Bool)          -> Unit
   =              ^^^^^^^^^^^          ^^^^^^^^^^^^^
-  = see: asterion explain TYP-15
+  = see: asterion doc TYP-15

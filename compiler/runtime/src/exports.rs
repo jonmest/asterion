@@ -24,8 +24,8 @@ pub(crate) use asterion_runtime_tasks::{
     ast_async_elapsed, ast_async_lock, ast_async_publish, ast_async_publisher, ast_async_receive,
     ast_async_scope, ast_async_send, ast_async_simulate, ast_async_sleep, ast_async_spawn,
     ast_async_start, ast_async_subscribe, ast_async_subscribers, ast_async_timeout,
-    ast_async_try_send, ast_async_wait, ast_defer_enter, ast_defer_leave, ast_turn_give,
-    ast_turn_new, ast_turn_take,
+    ast_async_try_send, ast_async_wait, ast_defer_enter, ast_defer_leave, ast_stop_replaced,
+    ast_turn_give, ast_turn_new, ast_turn_take,
 };
 pub(crate) use clients::{
     ast_database_begin, ast_database_close, ast_database_commit, ast_database_finish,
@@ -50,11 +50,11 @@ pub(crate) use fibers::{
     ast_fiber_suspend,
 };
 pub(crate) use http::{
-    ast_http_answer, ast_http_answering, ast_http_asked, ast_http_call_handler, ast_http_close,
-    ast_http_keep, ast_http_kept, ast_http_listen, ast_http_next, ast_http_open,
-    ast_http_parts_answer, ast_http_parts_end, ast_http_parts_reply, ast_http_parts_send,
-    ast_http_parts_stop, ast_http_parts_write, ast_http_read, ast_http_setup_listen, ast_http_stop,
-    ast_https_open,
+    ast_http_answer, ast_http_answering, ast_http_asked, ast_http_call_handler,
+    ast_http_clause_stopped, ast_http_close, ast_http_keep, ast_http_kept, ast_http_listen,
+    ast_http_next, ast_http_open, ast_http_parts_answer, ast_http_parts_end, ast_http_parts_reply,
+    ast_http_parts_send, ast_http_parts_stop, ast_http_parts_write, ast_http_read,
+    ast_http_setup_listen, ast_http_stop, ast_http_write_failure, ast_https_open,
 };
 pub(crate) use numbers::{
     ast_fits, ast_float_bits, ast_float_cos, ast_float_exp, ast_float_ln, ast_float_pow,
@@ -73,17 +73,23 @@ pub(crate) use regex::{
 };
 pub(crate) use system::{
     ast_clock_elapsed_nanos, ast_clock_now, ast_debugger_tasks, ast_env_args, ast_env_var,
-    ast_env_zone, ast_files_close, ast_files_create_folder, ast_files_create_temporary_folder,
-    ast_files_entries, ast_files_info, ast_files_keep, ast_files_list, ast_files_move,
-    ast_files_open, ast_files_permissions, ast_files_read, ast_files_read_line, ast_files_remove,
-    ast_files_remove_all, ast_files_seek, ast_files_set_permissions, ast_files_write,
-    ast_inspect_memory, ast_inspect_numbers, ast_inspect_processor, ast_inspect_tasks,
-    ast_is_error_terminal, ast_is_output_terminal, ast_net_accept, ast_net_close, ast_net_connect,
-    ast_net_connect_tls, ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_print,
-    ast_print_error, ast_print_error_line, ast_print_line, ast_processes_end_input,
-    ast_processes_read, ast_processes_read_line, ast_processes_run, ast_processes_start,
-    ast_processes_stop, ast_processes_wait, ast_processes_write, ast_random_bytes, ast_reached,
-    ast_read_all, ast_read_line, ast_test_seed, ast_zone_is_known, ast_zone_offset,
+    ast_env_zone, ast_files_change_dates, ast_files_close, ast_files_copy_file,
+    ast_files_copy_tree, ast_files_create_folder, ast_files_create_hard_link,
+    ast_files_create_link, ast_files_create_temporary_folder, ast_files_entries,
+    ast_files_file_info, ast_files_folder, ast_files_info, ast_files_keep, ast_files_link_info,
+    ast_files_lock, ast_files_lock_now, ast_files_move, ast_files_next_changes,
+    ast_files_next_entry, ast_files_open, ast_files_position, ast_files_read, ast_files_read_at,
+    ast_files_read_line, ast_files_read_link, ast_files_real_path, ast_files_remove,
+    ast_files_remove_all, ast_files_seek, ast_files_set_owner, ast_files_set_permissions,
+    ast_files_set_size, ast_files_space, ast_files_start_walk, ast_files_start_watch,
+    ast_files_sync, ast_files_unlock, ast_files_write, ast_files_write_at, ast_inspect_memory,
+    ast_inspect_numbers, ast_inspect_processor, ast_inspect_tasks, ast_is_error_terminal,
+    ast_is_output_terminal, ast_net_accept, ast_net_close, ast_net_connect, ast_net_connect_tls,
+    ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error,
+    ast_print_error_line, ast_print_line, ast_processes_end_input, ast_processes_read,
+    ast_processes_read_line, ast_processes_run, ast_processes_start, ast_processes_stop,
+    ast_processes_wait, ast_processes_write, ast_random_bytes, ast_reached, ast_read_all,
+    ast_read_line, ast_test_seed, ast_zone_is_known, ast_zone_offset,
 };
 pub(crate) use text::{
     ast_char_code, ast_char_from_code, ast_char_is_letter, ast_char_text, ast_is_decimal_number,

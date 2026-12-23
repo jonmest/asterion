@@ -420,3 +420,27 @@ fn rename_refuses_a_standard_library_name() {
         "{two}"
     );
 }
+
+// [TYP-67]
+#[test]
+fn a_name_for_the_outside_stays_when_the_name_in_the_code_changes() {
+    let main = "pub type User = { as as \"as\": u8, user_id as \"userId\": u32 } deriving (Codec)\n\n\
+                pub fn read(user: User) -> u32 {\n  user.user_id\n}\n";
+    let files = [("src/main.ast", main)];
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", main),
+        rename_request(1, "src/main.ast", 3, 8, "number"),
+        rename_request(2, "src/main.ast", 0, 18, "kind"),
+    ];
+    let answers = memory::session(&mut Memory::new(&files), &messages).0;
+    let number = changed(&files, memory::answer(&answers, 1));
+    let renamed = main
+        .replace("user_id as", "number as")
+        .replace("user.user_id", "user.number");
+    assert_eq!(number, [("src/main.ast".to_owned(), renamed)]);
+    let kind = changed(&files, memory::answer(&answers, 2));
+    let renamed = main.replace("{ as as", "{ kind as");
+    assert_eq!(kind, [("src/main.ast".to_owned(), renamed)]);
+    compiles_clean(&files, &number);
+}

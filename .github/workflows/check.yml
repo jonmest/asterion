@@ -36,6 +36,9 @@ jobs:
       # The first start on a new machine can take longer than the tests wait.
       - run: google-chrome --headless=new --disable-gpu --dump-dom about:blank
       - run: just check
+        env:
+          # The time limits for this machine, which is slower than those of people (`.config/nextest.toml`).
+          NEXTEST_PROFILE: ci
   # The native target on a real machine of the other kind: an emulator hides some mistakes with
   # threads (decision 0031).
   arm64:

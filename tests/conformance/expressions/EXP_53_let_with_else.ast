@@ -6,7 +6,7 @@ effect Log { fn write(text: String) -> Unit }
 
 fn entry(line: String) -> Option[Entry] {
   let [date, amount, note] = line.split(",") else { return None }
-  let Ok(amount) = try i32.parse(amount) else { return None }
+  let Ok(amount) = i32.parse(amount) else { return None }
   Some(Entry { date, amount, note })
 }
 
@@ -23,8 +23,8 @@ fn user(id: i32) -> String does Fail[Problem] {
 }
 
 test "a failure" {
-  assert((try user(1)) == Ok("Ada"))
-  let Err(NoUser(id)) = try user(3) else { panic("it did not fail") }
+  assert(user(1) == Ok("Ada"))
+  let Err(NoUser(id)) = user(3) else { panic("it did not fail") }
   assert(id == 3)
 }
 
@@ -32,7 +32,7 @@ fn sum(texts: Array[String]) -> i32 {
   let mut total = 0
   for text in texts {
     if text == "end" { break }
-    let Ok(number) = try i32.parse(text) else { continue }
+    let Ok(number) = i32.parse(text) else { continue }
     total = total + number
   }
   total

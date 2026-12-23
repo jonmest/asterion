@@ -154,13 +154,13 @@ fn opened<T>(change: impl FnOnce(&mut BTreeMap<u64, Arc<Open>>) -> T) -> T {
     change(&mut OPEN.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// The program of a `Process`. Panics for one that was stopped.
-fn open_of(process: u64) -> Arc<Open> {
+/// The message of the panic for the use of a process that was stopped.
+const STOPPED: &str = "the process was stopped";
+
+/// The program of a `Process`, or `None` for one that was stopped.
+fn open_of(process: u64) -> Option<Arc<Open>> {
     let number = objects::field(process, 0);
-    match opened(|all| all.get(&number).cloned()) {
-        Some(found) => found,
-        None => failure::panic("the process was stopped"),
-    }
+    opened(|all| all.get(&number).cloned())
 }
 
 /// The output that a `Source` names.
@@ -175,7 +175,9 @@ fn source_of(source: u64) -> Source {
 /// `Processes.read(process, from, count)`: at most `count` bytes, and none at the end.
 #[must_use]
 pub fn read(process: u64, from: u64, count: u64) -> Pair {
-    let open = open_of(process);
+    let Some(open) = open_of(process) else {
+        return failure::raised(STOPPED);
+    };
     let source = source_of(from);
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let waited = reactor::wait(Work::Program, async move {
@@ -188,7 +190,9 @@ pub fn read(process: u64, from: u64, count: u64) -> Pair {
 /// `Processes.read_line(process, from)`.
 #[must_use]
 pub fn read_line(process: u64, from: u64) -> Pair {
-    let open = open_of(process);
+    let Some(open) = open_of(process) else {
+        return failure::raised(STOPPED);
+    };
     let program = open.program.clone();
     let source = source_of(from);
     let waited = reactor::wait(Work::Program, async move {
@@ -205,7 +209,9 @@ pub fn read_line(process: u64, from: u64) -> Pair {
 /// `Processes.write(process, bytes)`: writes all bytes.
 #[must_use]
 pub fn write(process: u64, bytes: u64) -> Pair {
-    let open = open_of(process);
+    let Some(open) = open_of(process) else {
+        return failure::raised(STOPPED);
+    };
     let program = open.program.clone();
     let bytes = bytes::to_vec(bytes);
     let waited = reactor::wait(Work::Program, async move {
@@ -218,14 +224,22 @@ pub fn write(process: u64, bytes: u64) -> Pair {
 }
 
 /// `Processes.end_input(process)`.
-pub fn end_input(process: u64) {
-    open_of(process).pipes.input.end();
+#[must_use]
+pub fn end_input(process: u64) -> Pair {
+    let Some(open) = open_of(process) else {
+        return failure::raised(STOPPED);
+    };
+    open.pipes.input.end();
+    results::unit()
 }
 
 /// `Processes.wait(process)`.
 #[must_use]
 pub fn wait(process: u64) -> Pair {
-    let child = Arc::clone(&open_of(process).child);
+    let Some(open) = open_of(process) else {
+        return failure::raised(STOPPED);
+    };
+    let child = Arc::clone(&open.child);
     let waited = reactor::wait(Work::Program, async move { child.exit().await });
     results::answer(waited, exit_object)
 }
@@ -234,7 +248,7 @@ pub fn wait(process: u64) -> Pair {
 #[must_use]
 pub fn stop(process: u64) -> Pair {
     let Some(open) = opened(|all| all.remove(&objects::field(process, 0))) else {
-        failure::panic("the process was stopped")
+        return failure::raised(STOPPED);
     };
     let child = Arc::clone(&open.child);
     child.end();

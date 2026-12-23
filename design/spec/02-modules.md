@@ -1,13 +1,13 @@
 # 02 — Modules, Visibility & Opaque Types
 
 ## 1. File-to-Module Mapping
-- **[MOD-01]** Each `.ast` source file defines exactly one module; the module path is derived from the file path relative to the package source root (e.g., `src/domain/order.ast` maps to `domain/order`).
+- **[MOD-01]** Each `.ast` source file defines exactly one module; the module path is derived from the file path relative to the package source root (e.g., `src/domain/order.ast` maps to `domain/order`). A file `lib.ast` is the module of its folder: `src/yaml/lib.ast` is `yaml`, next to `src/yaml/parser.ast`, which is `yaml/parser`. The same holds in `tests/`. Only `src/lib.ast` itself has the path `lib` inside of its package, and the name of the package outside (`[PKG-05]`). Two files for one module, such as `src/yaml.ast` and `src/yaml/lib.ast`, are an error that names both.
 - **[MOD-02]** Nested inline `module { ... }` blocks inside a file are NOT permitted in v1; file boundaries are module boundaries.
 - **[MOD-03]** Test files MAY live alongside source files (e.g., `order_test.ast`) or in a dedicated `tests/` directory; test modules MAY import internal (`pub(pkg)`) or public items per `[MOD-10]`. A test file is a module whose name ends in `_test`, or one in the directory `tests/` next to `src/`, whose path starts with `tests/`. A directory `tests/` inside `src/` holds ordinary modules; a package with test files in `tests/` next to `src/` SHALL NOT also have it, because their paths would be the same. Test files are left out of normal builds, and only test files MAY import them. Those of a dependency are not read.
 
 ## 2. Acyclic Dependency Graph
 - **[MOD-04]** Module imports SHALL form a directed acyclic graph (DAG) across the entire workspace.
-- **[MOD-05]** If module `A` transitively imports module `A`, the compiler SHALL reject the build and emit the full cycle path (e.g., `order -> billing -> user -> order`).
+- **[MOD-05]** If module `A` transitively imports module `A`, the compiler SHALL reject the build and emit the full cycle path (e.g., `order -> billing -> user -> order`). If one of them is an index (`[MOD-33]`) that another one imports, the message SHALL be at that import, and say which modules to import instead: the parts of a folder import each other, and not their index.
 - **[MOD-06]** Mutually recursive types or functions SHALL be defined within the same module.
 
 ## 3. Imports & Resolution
@@ -22,13 +22,38 @@
 - **[MOD-29]** **No duplicate names:** Names SHALL be unique among the declarations of a module, the fields of a record or variant, the variants of a type, the operations of an effect, the functions of a trait or implementation, the parameters and the type parameters of a declaration, and the variables of a pattern. The alternatives of an or-pattern are separate patterns (`[EXP-13]`).
 - **[MOD-09]** Wildcard imports (`import domain/order with *`) are NOT permitted; every unqualified symbol in scope SHALL be explicitly named.
 
+### Passing on
+- **[MOD-33]** **An index:** `pub import` passes on declarations of other modules of the package, as if they were declared here for everyone. `pub(pkg) import` passes them on to the package only. A module with such an import is an **index**. Most are the `lib.ast` of a folder (`[MOD-01]`):
+  ```ml
+  /// YAML, as people write it in settings files.
+
+  /// Reading
+  pub import yaml/parser with parse, parse_all
+
+  /// Writing
+  pub import yaml/writer with encode_text, to_text
+  ```
+  Others write `import yaml` and `yaml.parse(text)`, or `import yaml with parse`, and do not have to know the files. For them, `[MOD-31]` and `[MOD-32]` work as if `parse` were declared in `yaml`.
+  - Everything with a name of its own can be passed on: types, effects, traits, functions, and top-level values. A type comes with its variants and fields, an effect with its operations and what `deriving (Remote)` wrote for it, and a trait with its functions. An opaque type stays opaque (`[MOD-14]`).
+  - The names after `with` are needed. A whole module is not passed on: others import `net/route` by its path, if it has something for them. A name is passed on as it is, and not under another one.
+  - The names can also be used in the index itself, but the import gives the module no name there: `import yaml/parser` does, next to it. So `pub import shapes/area with area` is fine, and `as` is an error.
+  - A name that is passed on is never unused (`[ARC-21]`). An index can have declarations and other imports of its own, and several imports that pass on names of one module.
+- **[MOD-34]** **One place for each name:** A declaration has one module that others import it from. So a module can pass on only what `pub(pkg)` makes visible to it, and each name of a module can be passed on by one index only. A `pub import` of something that is `pub` already is an error, also if it is from another package, and so is a second index for one name. The word before a declaration says who can import it from its own file, and the word before `import` who can import it from the index. If `src/yaml/lib.ast` has the import above, `src/yaml/parser.ast` has:
+  ```ml
+  pub(pkg) fn parse(text: String) -> Json { read(text) }
+  ```
+  - An index can pass on what another index passes on with `pub(pkg) import`. The last one is the place of the name.
+  - **The same thing everywhere:** What is passed on is the same declaration, wherever it is imported from. Messages, the editor, the documentation (`[CMD-06]`), and the comparison of versions (`[PKG-14]`) name its module as others import it: `yaml.parse`, and never `yaml/parser.parse`. The place of a line in a file, as in a panic (`[MODE-26]`), is still that of its file.
+  - Another package can import a module only if it has a declaration that is `pub`, or an index that passes one on with `pub import`. For `import yaml/parser`, the message SHALL show the import of the index that has its names.
+  - Inside of the package, a module can import both `yaml` and `yaml/parser`. Messages and the editor offer the index, except to a module that the index itself imports, which would be a circle (`[MOD-05]`).
+
 ## 4. Visibility
 - **[MOD-10]** All top-level declarations (`fn`, `type`, `trait`, `effect`, `let`) are module-private by default.
 - **[MOD-11]** Visibility modifiers:
   - *(none)*: visible only within the declaring module.
   - `pub(pkg)`: visible to all modules within the same package (including package tests), hidden from external packages.
   - `pub`: visible to all modules and external packages.
-- **[MOD-12]** A declaration SHALL NOT mention a type, trait, or effect that is less visible than itself. A `pub` function, for example, cannot return a private or `pub(pkg)` type.
+- **[MOD-12]** A declaration SHALL NOT mention a type, trait, or effect that is less visible than itself. A `pub` function, for example, cannot return a private or `pub(pkg)` type. A declaration that an index passes on is as visible as the index makes it (`[MOD-33]`). So if `yaml` passes on `parse` with `pub import`, it also passes on each type of its package that `parse` takes or gives, and the message says so.
 
 ## 5. Opaque Types
 - **[MOD-13]** An opaque type is declared with `pub opaque type Name = UnderlyingType` (or `pub(pkg) opaque type ...`).
@@ -63,12 +88,12 @@
 - **[MOD-22]** `test "name" { ... }` declares a test at the top level of any module. Names SHALL be unique within a module. Tests can use private items of their own module and are left out of normal builds.
   ```ml
   test "parse rejects text without @" {
-    assert(try parse("anna") == Err(MissingAt))
+    assert(parse("anna") == Err(MissingAt))
   }
   ```
   - `asterion test` runs every test of a package, in the order of the modules and of their code, and writes one line for each on the standard output, `ok <module>: <name>`, or `failed <module>: <name>: <why>`, and then how many passed. After the name of a test that took a second or longer, the line says how long, as in `ok cart: many orders (1.4s)`.
   - **Tests that do not end:** After 10 seconds, the standard error says which test runs, as in `still running: cart: many orders (10s)`. After 60 seconds, the test fails: its message says so and lists what it does, which is its calls (`[MODE-42]`), and under `async.simulate` what each task does with its calls (`[EFF-43]`). The next tests run as usual. `asterion test --time-limit <seconds>` sets another limit, and the first line comes after a sixth of it. JavaScript cannot stop such a test, so for the target `browser` the message has no calls, and the run ends there.
-  - `asterion test --only <text>` runs only the tests with this text in `<module>: <name>`, so `--only "cart: "` runs those of one module. If there is none, it says so on the standard error.
+  - `asterion test --only <text>` runs only the tests with this text in `<module>: <name>`, so `--only "cart: "` runs those of one module. `asterion test src/cart.ast` runs the tests of this file (`[PKG-32]`). If there is no such test, also in no other package of the workspace, the message says so, and the exit code is 1, because a mistyped text would otherwise look like tests that pass.
 - **[MOD-23]** A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. For a `Fail`, the message is `it failed with` and the `Debug` text of the failure, or its `Display` text if the type has no `Debug`, and then the calls that led to the `raise` (`[MODE-42]`). If the type has neither, the message names the type. `assert(condition)`, in the prelude, panics when the condition is false. The message of that panic says that an assertion does not hold, and on the next line gives the path of the file in its package, the line of the call, and the call as it is written. If the condition is a comparison with `==`, `!=`, `<`, `<=`, `>`, or `>=` whose operands have a type that implements `Debug`, the message ends with the `Debug` text of the two operands, `left` and `right`, each on its own line. In the code of a test and of a test file (`[MOD-03]`), if one of the two is longer than 50 bytes and they differ, the message shows how instead: both texts are put on lines, with each part of a long value and each line of a long text on a line of its own, `-` stands before a line that only the left value has and `+` before one that only the right value has, marks under two such lines show the part that differs, and `...` stands for lines that are the same and not near a difference. The operands are still evaluated once each, in the order of the code. All effects other than `Fail` SHALL be handled inside the test. If the library has a handler for tests, such as `files.in_memory` for `Files` (`[PRG-13]`), the message about an effect that is not handled names it. The test runner, which is not part of the program, notices the panic and goes on with the next test. A test is over only when the timers that it started through foreign code are over, and a panic in a function that foreign code calls until then is a panic of the test. A test whose timers are not over after 5 seconds fails, and its timers are stopped.
 - **[MOD-30]** **Expecting a panic:** `assert_panics(body)` of `std/testing` runs `body`, a function without parameters, and gives the message of the panic that ends it, as a `String`, with the line of its place after it as `[MODE-26]` says. So a test can check what a function does when its caller makes a mistake:
   ```ml
@@ -81,7 +106,7 @@
   ```
   - Its type is `fn assert_panics[T, E](body: fn() -> T does E) -> String does E`, so the effects of `body` are those of the call. A `Fail` that `body` raises is not a panic: it goes on to the handler around the call, and `assert_panics` gives nothing.
   - If `body` does not panic, `assert_panics` panics itself, with a message that says so and the place of the call, so the test fails (`[MOD-23]`).
-  - A panic ends `body` as it ends a program (`[MODE-26]`): the `defer` expressions that are pending inside `body` do not run, no `handle` or `try` inside `body` sees it, and nothing in `body` can catch it, except another `assert_panics`. Only the call of `assert_panics` stops it, and the code after the call goes on as in any test: values that `body` changed stay changed, and the `defer` expressions and handlers around the call work as always.
+  - A panic ends `body` as it ends a program (`[MODE-26]`): the `defer` expressions that are pending inside `body` do not run, no `handle` or `attempt` inside `body` sees it, and nothing in `body` can catch it, except another `assert_panics`. Only the call of `assert_panics` stops it, and the code after the call goes on as in any test: values that `body` changed stay changed, and the `defer` expressions and handlers around the call work as always.
   - A panic in a task that `body` starts in a scope inside of `body` ends that scope and is then the panic of `body` (`[EFF-22]`). The same holds under `async.simulate` inside of `body`, and `assert_panics` may also be inside of `async.simulate`. A panic of a task that `body` did not start is not caught by it.
   - Only the code of a test can call `assert_panics`: the body of a `test` (`[MOD-22]`) and the code of a test file (`[MOD-03]`), which are both left out of a program. Anywhere else it is a compile-time error, so a program still cannot catch a panic.
 - **[MOD-25]** **Tests with many inputs:** `forall(property)` of `std/property` calls a function with 100 inputs that it makes up. The test fails with the first input for which the function panics or fails:

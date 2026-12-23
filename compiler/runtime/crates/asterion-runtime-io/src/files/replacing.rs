@@ -3,10 +3,11 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, fchown};
 use std::path::{Path, PathBuf};
 
-use super::permissions::{self, Access, PERMISSIONS, PRIVATE};
+use super::permissions::{self, Access, NEW_FILE, PERMISSIONS, PRIVATE};
 use crate::machine::random;
 
 /// How many links after each other are followed, as the system does it.
@@ -41,8 +42,9 @@ impl Replacing {
         }
         let mode = match (self.access, &old) {
             (Access::Private, _) => PRIVATE,
-            (Access::Usual, Some(old)) => old.mode() & PERMISSIONS,
-            (Access::Usual, None) => permissions::of_new_file(),
+            (Access::Usual | Access::Like(_), Some(old)) => old.mode() & PERMISSIONS,
+            (Access::Usual, None) => permissions::of_new_file(NEW_FILE),
+            (Access::Like(mode), None) => permissions::of_new_file(mode & PERMISSIONS),
         };
         permissions::set(file, mode)?;
         save_content(file)?;
@@ -52,11 +54,13 @@ impl Replacing {
 
 /// Opens a new file for `path`. What is neither a file nor a folder, such as `/dev/null`, is opened
 /// itself, because nothing can take its place. Until the new file is kept, only its user can read it.
-pub(super) fn open(path: &str, access: Access) -> io::Result<(File, Option<Replacing>)> {
+pub(super) fn open(path: &Path, access: Access) -> io::Result<(File, Option<Replacing>)> {
     let path = match fs::metadata(path) {
         Ok(found) if found.is_dir() => return Err(io::Error::from_raw_os_error(libc::EISDIR)),
         Ok(found) if !found.is_file() => {
-            let file = OpenOptions::new().write(true).open(path)?;
+            let mut options = OpenOptions::new();
+            let options = options.write(true).custom_flags(libc::O_NONBLOCK);
+            let file = options.open(path)?;
             return Ok((file, None));
         }
         Ok(_) => fs::canonicalize(path)?,
@@ -71,14 +75,15 @@ pub(super) fn open(path: &str, access: Access) -> io::Result<(File, Option<Repla
 }
 
 /// Where a file belongs that is not there yet: at `path`, or where a link at `path` leads to.
-fn new_path(path: &str) -> io::Result<PathBuf> {
-    if path.is_empty() {
+fn new_path(path: &Path) -> io::Result<PathBuf> {
+    let bytes = path.as_os_str().as_bytes();
+    if bytes.is_empty() {
         return Err(io::Error::from_raw_os_error(libc::ENOENT));
     }
-    if path.ends_with('/') {
+    if bytes.ends_with(b"/") {
         return Err(io::Error::from_raw_os_error(libc::EISDIR));
     }
-    let mut path = PathBuf::from(path);
+    let mut path = path.to_owned();
     for _ in 0..MOST_LINKS {
         let Ok(target) = fs::read_link(&path) else {
             return Ok(path);

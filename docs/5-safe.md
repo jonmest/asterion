@@ -4,9 +4,9 @@ This page is the companion of [`4-library.md`](4-library.md), which lists every 
 
 ## Panic is a bug
 
-A **panic** means that the program has a bug. It ends the whole program with exit code 101 and cannot be caught (`[MODE-26]`). Only a test can expect one, with `assert_panics` of `std/testing` (`[MOD-30]`); the compiler refuses `assert_panics` in a program. The code that panicked runs none of its pending `defer` expressions; other tasks run theirs before the program ends, for at most 5 seconds (`[EFF-35]`).
+A **panic** means that the program has a bug. It ends the whole program with exit code 101 and cannot be caught (`[MODE-26]`). In the function of a route of `http.serve`, it ends only that request, with status 500 (`[PRG-100]`). Only a test can expect one, with `assert_panics` of `std/testing` (`[MOD-30]`); the compiler refuses `assert_panics` in a program. When the program ends, the code that panicked runs none of its pending `defer` expressions; other tasks run theirs before, for at most 5 seconds (`[EFF-35]`). A request runs all of its own.
 
-A failure is different: `Fail` is in the type of a function, `try` catches it as a `Result`, and a handler can resume after it. When a value comes from outside, such as a command-line argument, a file, a request, or a text that a person typed, check it before use. A value that is zero, too large, or outside an array must become `None` or `Err`, not a panic. The `checked_*` functions, `get`, and the functions that return an `Option` do that.
+A failure is different: `Fail` is in the type of a function, whoever calls it gets a `Result`, and the program goes on. When a value comes from outside, such as a command-line argument, a file, a request, or a text that a person typed, check it before use. A value that is zero, too large, or outside an array must become `None` or `Err`, not a panic. The `checked_*` functions, `get`, and the functions that return an `Option` do that.
 
 A panic of code that the program wrote prints its message, and then the file and line of the expression, as `main.ast:1`. A function of the standard library that stops the program for its caller gives the line of the call. `+ place` in the table below means that line.
 
@@ -37,7 +37,7 @@ A panic of code that the program wrote prints its message, and then the file and
 | `text.pad_start(count, fill)` or `text.pad_end(count, fill)` when the result is too long for the target | `the text is too long` | `text.checked_pad_start(count, fill) -> Option[String]`, `text.checked_pad_end(count, fill) -> Option[String]` |
 | `text.join(separator, parts)` when the result is too long for the target | `the text is too long` | No checked join; it needs parts whose total is too large for the target |
 | Interpolating `"${...}"` until the text is too long | `the text is too long` | No function; it is an operator |
-| `option.expect(message)` or `result.expect(message)` | `message` + place | For `Option`: `unwrap_or`, `unwrap_or_else`, `ok_or`, `or_fail`, or `match`. For `Result`: `unwrap_or`, `unwrap_or_else`, `or_fail`, `ok`, or `match` |
+| `option.expect(message)` or `result.expect(message)` | `message`, for a `Result` with the error after it + place | For `Option`: `unwrap_or`, `unwrap_or_else`, `ok_or`, or `match`. For `Result`: `?`, `unwrap_or`, `unwrap_or_else`, `ok_or`, `ok`, or `match` |
 | `assert(condition)` or `assert(a == b)` that does not hold | `an assertion does not hold` + place (and the two values for `==`) | None: an assertion checks a bug, not input |
 | `panic(message)` | `message` + place | None: a panic is for a bug |
 | `random.between(low, high)` when `low > high` | `there is no number from 5 to 1` + place | `random.checked_between(low, high) -> Option[i32] does Random` |
@@ -58,7 +58,7 @@ import std/env with Env
 
 fn main() {
   let text = Env.args().first().unwrap_or("0")
-  let divisor = (try i32.parse(text)).unwrap_or(0)
+  let divisor = i32.parse(text).unwrap_or(0)
   match i32.checked_div(100, divisor) {
     Some(value) => print_line("100 / ${divisor} = ${value}")
     None => print_line("cannot divide 100 by ${divisor}")
@@ -74,7 +74,7 @@ import std/env with Env
 fn main() {
   let items = [10, 20, 30]
   let text = Env.args().first().unwrap_or("0")
-  let position = (try usize.parse(text)).unwrap_or(0)
+  let position = usize.parse(text).unwrap_or(0)
   match items.get(position) {
     Some(item) => print_line("${item}")
     None => print_line("no item at position ${position}")
@@ -117,7 +117,7 @@ warning[TYP-64]: this divides by zero, so it always stops the program
   |                               ^^^^^^^^^
   |
   = note: `checked_div` gives `None` for a divisor of zero
-  = see: asterion explain TYP-64
+  = see: asterion doc TYP-64
 
 warning[EXP-52]: this array has 3 elements, so there is no element at position 3
  --> main.ast:3:21
@@ -126,21 +126,21 @@ warning[EXP-52]: this array has 3 elements, so there is no element at position 3
   |                     ^^^^^^^^^^^^
   |
   = note: `get(3)` gives `None` for a position that is not in the array
-  = see: asterion explain EXP-52
+  = see: asterion doc EXP-52
 ```
 
 For a remainder, the note of `[TYP-64]` names `checked_rem` instead. The warning for `[EXP-52]` uses the number of elements of the array and the position that was written.
 
 ## A value from outside
 
-A third warning, `[TYP-65]`, is about values that come from outside the program: a request, a command-line argument, an environment variable, a file, the network, the standard input, or the answer of another server. When such a value goes into a divisor, a position in an array, or an argument of a function in the table above, and the code did not compare it on the way, any request or any user can stop the whole program. The compiler follows the value through variables, fields, arithmetic, and the functions of the program, and says nothing where it cannot be sure. A comparison of the value, such as `if count == 0`, `count > 0`, or a `match` with numbers, silences it, and so does the function that gives `None`. Here is a program that divides by its first argument, and the output of `asterion run main.ast -- 0`:
+A third warning, `[TYP-65]`, is about values that come from outside the program: a request, a command-line argument, an environment variable, a file, the network, the standard input, or the answer of another server. When such a value goes into a divisor, a position in an array, or an argument of a function in the table above, and the code did not compare it on the way, any user can stop the whole program, and any request gets an error instead of an answer. The compiler follows the value through variables, fields, arithmetic, and the functions of the program, and says nothing where it cannot be sure. A comparison of the value, such as `if count == 0`, `count > 0`, or a `match` with numbers, silences it, and so does the function that gives `None`. Here is a program that divides by its first argument, and the output of `asterion run main.ast -- 0`:
 
 ```ml
 import std/env with Env
 
 fn main() {
   let text = Env.args().first().unwrap_or("1")
-  let count = (try i32.parse(text)).unwrap_or(1)
+  let count = i32.parse(text).unwrap_or(1)
   print_line("${120 / count}")
 }
 ```
@@ -154,7 +154,7 @@ warning[TYP-65]: a command-line argument can stop the program here
   |                       ----- `count` comes from a command-line argument and can be 0
   |
   = note: `checked_div` gives `None` instead
-  = see: asterion explain TYP-65
+  = see: asterion doc TYP-65
 
 panic: division by zero
   main.ast:6

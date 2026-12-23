@@ -13,7 +13,7 @@ fn failing() -> String does Count {
 }
 
 test "a clause fails without resume, and deferred code calls a clause that resumes" {
-  let result: Result[String, String] = try {
+  let result: Result[String, String] = attempt {
     handle failing() {
       Count.next() => {
         let rest = resume(())

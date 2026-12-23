@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::diagnostics;
 use crate::hints;
-use crate::host::{self, Host};
+use crate::host::{self, Host, Role};
 use crate::reply;
 use crate::text::{self, Encoding, Position, Range};
 use crate::uri;
@@ -22,7 +22,7 @@ pub(crate) fn hover(
 ) -> Value {
     let compilation = analyzed.compilation;
     let spot = compilation.index.at(analyzed.file, offset);
-    let own = own_name(analyzed, offset, around.library, spot);
+    let own = own_name(analyzed, offset, analyzed.library(around.library), spot);
     let (range, shown, referred) = match (own, spot) {
         (Some((range, referred)), _) => (range, None, Some(referred)),
         (None, Some(spot)) => (spot.range, shown(spot), spot.referred.clone()),
@@ -96,7 +96,7 @@ pub(crate) fn definition(
 ) -> Value {
     let compilation = analyzed.compilation;
     let spot = compilation.index.at(analyzed.file, offset);
-    let own = own_name(analyzed, offset, around.library, spot);
+    let own = own_name(analyzed, offset, analyzed.library(around.library), spot);
     let place = match own {
         Some((_, referred)) => referred.place,
         None => spot.and_then(|spot| spot.referred.as_ref()?.place),
@@ -105,7 +105,7 @@ pub(crate) fn definition(
         return Value::Null;
     };
     let file = &compilation.files[place.file];
-    let uri = match around.library.module_of(place.file) {
+    let uri = match compilation.library_module(place.file) {
         Some(module) => match &workspace.library {
             Some(folder) => uri::from_path(&host::library_file(folder, module)),
             None => return Value::Null,
@@ -169,10 +169,14 @@ pub(crate) fn code_actions(
     library: &Library,
     place: &hints::Place<'_>,
 ) -> Value {
+    if analyzed.role() == Role::LibraryCopy {
+        return json!([]);
+    }
     let source = analyzed.compilation.files[analyzed.file].text();
     let mut actions = hints::reported_actions(analyzed.compilation, analyzed.file, place);
     // While there are errors, the hints about panics are not shown.
-    if !diagnostics::has_error(analyzed.compilation, analyzed.file) {
+    let is_program = analyzed.role() == Role::Program;
+    if is_program && !diagnostics::has_error(analyzed.compilation, analyzed.file) {
         let hints = hints::actions(analyzed.compilation, library, analyzed.file, source, place);
         actions.extend(hints);
     }

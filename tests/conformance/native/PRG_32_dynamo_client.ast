@@ -37,7 +37,7 @@ fn against[T](
   let mut time = 0
   with async.simulate
 
-  handle dynamo.connect(options(), fn() try body()) {
+  handle dynamo.connect(options(), fn() body()) {
     Http.open(request) => {
       let action = request.header("x-amz-target").unwrap_or("")
       let text = String.from_bytes(request.body).unwrap_or("")
@@ -108,7 +108,7 @@ test "names and values are sent apart from the text of an expression" {
   .only_if(expr"visits < ${10} and ${dynamo.name("set")} = ${true}")
 
   let (answer, asked) = against([Says(200, "{\"Attributes\":${written()}}")]) {
-    dynamo.write_and_get(change)
+    dynamo.write_and_get(change)?
   }
   assert(answer == Ok(Some(link())))
 
@@ -138,8 +138,8 @@ test "every kind of value has its form in JSON" {
 
   let json = "{\"n\":{\"NULL\":true},\"b\":{\"B\":\"aGVsbG8=\"},\"l\":{\"L\":[{\"BOOL\":false}]},\"m\":{\"M\":{\"x\":{\"N\":\"1\"}}},\"ss\":{\"SS\":[\"a\"]},\"ns\":{\"NS\":[\"1\"]},\"bs\":{\"BS\":[\"YQ==\",\"YWI=\"]}}"
   let (found, asked) = against([Says(200, "{}"), Says(200, "{\"Item\":${json}}")]) {
-    dynamo.write(dynamo.put("t", all))
-    dynamo.get("t", key("n", 1))
+    dynamo.write(dynamo.put("t", all))?
+    dynamo.get("t", key("n", 1))?
   }
 
   assert(found == Ok(Some(all)))
@@ -150,22 +150,22 @@ test "a request that was not taken is sent again, and the last failure stays at 
   let busy = failure("ProvisionedThroughputExceededException")
   let count = expr"add visits ${1}"
   let (answer, asked) = against([busy, busy, Says(200, "{}")]) {
-    dynamo.write(dynamo.update("links", key("code", "a"), count))
+    dynamo.write(dynamo.update("links", key("code", "a"), count))?
   }
   assert(answer == Ok(()) && asked.len() == 3)
   let mut always: Array[Reply] = []
   while always.len() < 1000 { always = always.push(busy) }
-  let (answer, asked) = against(always) { dynamo.write(dynamo.put("links", link())) }
+  let (answer, asked) = against(always) { dynamo.write(dynamo.put("links", link()))? }
   assert(answer == Err(Throttled("no")) && asked.len() > 10 && asked.len() < 1000)
 }
 
 test "only what can be done twice is sent again when it may have been done" {
   let put = dynamo.put("links", link())
   for lost in [Breaks(Closed("lost")), Says(500, "{}"), Hangs] {
-    let (answer, asked) = against([lost, Says(200, "{}")]) { dynamo.write(put) }
+    let (answer, asked) = against([lost, Says(200, "{}")]) { dynamo.write(put)? }
     assert(answer == Ok(()) && asked.len() == 2)
     let (answer, asked) = against([lost, Says(200, "{}")]) {
-      dynamo.write(put.only_if(expr"attribute_not_exists(code)"))
+      dynamo.write(put.only_if(expr"attribute_not_exists(code)"))?
     }
     assert(asked.len() == 1)
     assert(match answer {
@@ -176,7 +176,7 @@ test "only what can be done twice is sent again when it may have been done" {
 
   // The server was not reached, so nothing was done.
   let (answer, asked) = against([Breaks(Refused("no")), Says(200, "{}")]) {
-    dynamo.write(put.only_if(expr"attribute_not_exists(code)"))
+    dynamo.write(put.only_if(expr"attribute_not_exists(code)"))?
   }
 
   assert(answer == Ok(()) && asked.len() == 2)
@@ -196,7 +196,7 @@ test "failures are told apart" {
       Rejected { code: "ValidationException", message: "no" },
     ),
   ] {
-    let (answer, asked) = against([failure(code)]) { dynamo.write(dynamo.put("links", link())) }
+    let (answer, asked) = against([failure(code)]) { dynamo.write(dynamo.put("links", link()))? }
     assert(answer == Err(error) && asked.len() == 1)
   }
 }
@@ -216,7 +216,7 @@ test "a transaction has a token, and says which condition was not true" {
     dynamo.transact_write([
       dynamo.delete("links", key("code", "a")),
       dynamo.check("users", key("name", "ada"), expr"attribute_exists(name)"),
-    ])
+    ])?
   }
 
   assert(answer == Err(ConditionFailed { write: 1 }))
@@ -230,7 +230,7 @@ test "what a batch did not do is sent again, and the items come in the order of 
   let rest = "{\"Responses\":{\"links\":[{\"code\":{\"N\":\"1\"}}]},\"UnprocessedKeys\":{}}"
 
   let (found, asked) = against([Says(200, left), Says(200, rest)]) {
-    dynamo.get_all("links", [key("code", 1.0), key("code", 2), key("code", 3), key("code", 2)])
+    dynamo.get_all("links", [key("code", 1.0), key("code", 2), key("code", 3), key("code", 2)])?
   }
 
   let item = fn(code: i32) Some(key("code", code))
@@ -251,7 +251,7 @@ test "what a batch did not do is sent again, and the items come in the order of 
   }
 
   let (answer, asked) = against([Says(200, left), Says(200, "{}"), Says(200, "{}")]) {
-    dynamo.delete_all("links", keys.map(fn(code) key("code", code)))
+    dynamo.delete_all("links", keys.map(fn(code) key("code", code)))?
   }
   assert(answer == Ok(()))
 
@@ -269,7 +269,7 @@ test "a search goes on where a page ended" {
   }
 
   let (found, asked) = against([Says(200, first), Says(200, "{\"Items\":[]}")]) {
-    dynamo.all(search)
+    dynamo.all(search)?
   }
   assert(found == Ok([link()]) && actions(asked) == ["Query", "Query"])
 

@@ -11,14 +11,15 @@
 ///
 /// fn added(token: String) -> Book does Http, Async, Fail[HttpError] {
 ///   let shop = client.at("https://shop.example.com/api").with_bearer(token)
-///   let _seventh: Book = shop.get("/books/7")
-///   shop.post("/books", NewBook { title: "Dune" })
+///   let _seventh: Book = shop.get("/books/7")?
+///   shop.post("/books", NewBook { title: "Dune" })?
 /// }
 /// ```
 
 import std/async with Async
 import std/clock with Duration
 import std/http with Header, Http, HttpError, Request, Response, Stream
+import std/http/url
 import std/json with Decode, Encode
 
 /// A server and how to ask it. `at` makes one, to change with `with` and the functions below.
@@ -59,10 +60,11 @@ pub fn with_bearer(client: Client, token: String) -> Client {
 }
 
 /// The request as the client sends it: with the address in front of its path, and the headers. A URL
-/// of another server fails with `BadUrl`, so that nobody else gets the headers.
+/// of another server fails with `BadUrl`, so that nobody else gets the headers, and so does a path
+/// with a step `.` or `..`, which a text from outside can have.
 pub fn prepared(client: Client, request: Request) -> Request does Fail[HttpError] {
   let start = "${client.address}/"
-  let url = if request.url.starts_with("/") {
+  let address = if request.url.starts_with("/") {
     "${client.address}${request.url}"
   } else if request.url.starts_with("?") || request.url.is_empty() {
     "${client.address}${request.url}"
@@ -72,9 +74,13 @@ pub fn prepared(client: Client, request: Request) -> Request does Fail[HttpError
     return Fail.raise(HttpError { url: request.url, problem: BadUrl })
   }
 
+  if url.leads_up(address.strip_prefix(client.address).unwrap_or(address)) {
+    Fail.raise(HttpError { url: address, problem: BadUrl })
+  }
+
   let more = client.headers.filter(fn(header) http.header(request, header.name) == None)
   { request with
-    url: url,
+    url: address,
     headers: request.headers.concat(more),
     follows_redirects: client.follows_redirects && request.follows_redirects,
   }
@@ -83,8 +89,8 @@ pub fn prepared(client: Client, request: Request) -> Request does Fail[HttpError
 /// Sends a request, whose URL is a path below the address of the client, and gives its answer,
 /// whatever its status. Fails with `TimedOut` if the answer is not whole in time.
 pub fn send(client: Client, request: Request) -> Response does Http, Async, Fail[HttpError] {
-  let request = client.prepared(request)
-  match async.timeout(client.within, fn() try http.send_at_most(request, client.most)) {
+  let request = client.prepared(request)?
+  match async.timeout(client.within, fn() http.send_at_most(request, client.most)) {
     Some(answered) => answered?
     None => Fail.raise(ran_out(client, request))
   }
@@ -101,19 +107,19 @@ fn ran_out(client: Client, request: Request) -> HttpError {
 /// fails with `Unexpected`, which has the whole answer. An answer without a body is read as `null`,
 /// which is the value of `Unit`.
 pub fn ask[T: Decode](client: Client, request: Request) -> T does Http, Async, Fail[HttpError] {
-  let response = client.send(request)
+  let response = client.send(request)?
   let response = if response.is_ok() && response.body.is_empty() {
     { response with body: "null".to_bytes() }
   } else {
     response
   }
-  http.decode_of(client.prepared(request).url, response)
+  http.decode_of(client.prepared(request)?.url, response)?
 }
 
 /// The value at `path`: `let book: Book = shop.get("/books/7")`. A text from outside belongs into a
 /// path with `url.path`, as in `shop.get(url.path(["books", title]))`.
 pub fn get[T: Decode](client: Client, path: String) -> T does Http, Async, Fail[HttpError] {
-  client.ask(http.request(Get, path))
+  client.ask(http.request(Get, path))?
 }
 
 /// Sends `value` to `path`, and gives the value of the answer.
@@ -122,7 +128,7 @@ pub fn post[A: Encode, T: Decode](
   path: String,
   value: A,
 ) -> T does Http, Async, Fail[HttpError] {
-  client.ask(http.request(Post, path).with_json(value))
+  client.ask(http.request(Post, path).with_json(value))?
 }
 
 /// Puts `value` in place of what is at `path`, and gives the value of the answer.
@@ -131,7 +137,7 @@ pub fn put[A: Encode, T: Decode](
   path: String,
   value: A,
 ) -> T does Http, Async, Fail[HttpError] {
-  client.ask(http.request(Put, path).with_json(value))
+  client.ask(http.request(Put, path).with_json(value))?
 }
 
 /// Changes what is at `path` with `value`, and gives the value of the answer.
@@ -140,15 +146,15 @@ pub fn patch[A: Encode, T: Decode](
   path: String,
   value: A,
 ) -> T does Http, Async, Fail[HttpError] {
-  client.ask(http.request(Patch, path).with_json(value))
+  client.ask(http.request(Patch, path).with_json(value))?
 }
 
 /// Deletes what is at `path`. What the answer says besides that it worked is left out.
 pub fn delete(client: Client, path: String) -> Unit does Http, Async, Fail[HttpError] {
   let request = http.request(Delete, path)
-  let response = client.send(request)
+  let response = client.send(request)?
   if !response.is_ok() {
-    Fail.raise(HttpError { url: client.prepared(request).url, problem: Unexpected(response) })
+    Fail.raise(HttpError { url: client.prepared(request)?.url, problem: Unexpected(response) })
   }
 }
 
@@ -160,8 +166,8 @@ pub fn opened[T, E](
   request: Request,
   body: fn(local Stream) -> T does (Http, E),
 ) -> T does Http, Async, Fail[HttpError], E {
-  let request = client.prepared(request)
-  let stream = match async.timeout(client.within, fn() try Http.open(request)) {
+  let request = client.prepared(request)?
+  let stream = match async.timeout(client.within, fn() Http.open(request)) {
     Some(answered) => answered?
     None => return Fail.raise(ran_out(client, request))
   }

@@ -2,7 +2,8 @@
 //! on the threads of the reactor with hyper, and keeps itself alive between requests.
 
 use std::collections::BTreeMap;
-use std::future::Future;
+use std::future::{self, Future};
+use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -26,6 +27,7 @@ use tokio::time;
 
 use super::answers::{self, Waiting};
 use super::arrived::{self, Arrival, Arrived, Peer};
+use super::ending::finishing::{Finishing, Open};
 use super::open_files;
 use super::secure::{self, Keys};
 use crate::io::Io;
@@ -40,6 +42,8 @@ struct Server {
     address: String,
     queue: Lock<mpsc::UnboundedReceiver<Arrived>>,
     stopped: Stopper,
+    /// Its end when the program is asked to stop.
+    finishing: Arc<Finishing>,
     /// The task of Tokio that takes connections and owns the socket that listens.
     taking: Mutex<Option<JoinHandle<Option<()>>>>,
 }
@@ -124,14 +128,15 @@ fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
         address: address.clone(),
         queue: Lock::new(queue),
         stopped: Stopper::new(),
+        finishing: Arc::new(Finishing::new()),
         taking: Mutex::new(None),
     });
     let arrival = Arc::new(Arrival { queue: sender });
     let stopped = server.stopped.stopped();
-    let taking = reactor::tokio().spawn(race::unless(
-        take(listener, setup, arrival, Arc::clone(&server)),
-        stopped,
-    ));
+    let finished = server.finishing.asked();
+    let taking = take(listener, setup, arrival, Arc::clone(&server));
+    let taking = race::unless(taking, race::either(stopped, finished));
+    let taking = reactor::tokio().spawn(taking);
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
     let number = handles::number(Handle::Server);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -155,11 +160,13 @@ async fn take(listener: TcpListener, setup: Setup, arrival: Arc<Arrival>, server
         let from: Arc<str> = Arc::from(addresses::text(peer));
         let arrival = Arc::clone(&arrival);
         let stopped = server.stopped.stopped();
+        let finishing = Arc::clone(&server.finishing);
+        let place = (place, server.finishing.opened());
         if let Some(keys) = &setup.keys {
-            let connection = secure::serve(keys, stream, from, arrival);
+            let connection = secure::serve(keys, stream, from, arrival, finishing);
             reactor::tokio().spawn(until_closed(connection, stopped, place));
         } else {
-            let connection = serve(stream, from, arrival);
+            let connection = serve(stream, from, arrival, finishing);
             reactor::tokio().spawn(until_closed(connection, stopped, place));
         }
     }
@@ -169,29 +176,36 @@ async fn take(listener: TcpListener, setup: Setup, arrival: Arc<Arrival>, server
 async fn until_closed(
     connection: impl Future<Output = ()>,
     stopped: impl Future<Output = ()>,
-    place: OwnedSemaphorePermit,
+    place: (OwnedSemaphorePermit, Open),
 ) {
     race::unless(connection, stopped).await;
     drop(place);
 }
 
 /// Answers the requests of one connection.
-fn serve(stream: TcpStream, from: Arc<str>, arrival: Arc<Arrival>) -> impl Future<Output = ()> {
+fn serve(
+    stream: TcpStream,
+    from: Arc<str>,
+    arrival: Arc<Arrival>,
+    finishing: Arc<Finishing>,
+) -> impl Future<Output = ()> {
     drop(stream.set_nodelay(true));
     let peer = Peer {
         from,
         client: None,
         running: Running::default(),
     };
-    serve_http1(stream, Arc::new(peer), arrival)
+    serve_http1(stream, Arc::new(peer), arrival, finishing)
 }
 
 /// Answers the requests of one connection with HTTP/1.1, also over TLS, and runs what goes on in
-/// another protocol on it afterwards.
+/// another protocol on it afterwards. When the server ends, the connection closes after the request
+/// that runs on it.
 pub(crate) fn serve_http1<S>(
     stream: S,
     peer: Arc<Peer>,
     arrival: Arc<Arrival>,
+    finishing: Arc<Finishing>,
 ) -> impl Future<Output = ()> + use<S>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -206,7 +220,12 @@ where
         .serve_connection(Io(stream), service)
         .with_upgrades();
     async move {
-        drop(connection.await);
+        let mut connection = pin!(connection);
+        let ended = race::unless(connection.as_mut(), finishing.asked()).await;
+        if ended.is_none() {
+            connection.as_mut().graceful_shutdown();
+            drop(connection.await);
+        }
         of_connection.running.ended().await;
     }
 }
@@ -214,7 +233,9 @@ where
 /// `HttpServer.next(server)`: waits for the next request.
 #[must_use]
 pub fn next(server: u64) -> Pair {
-    let found = server_of(server);
+    let Some(found) = server_of(server) else {
+        return failure::raised(STOPPED);
+    };
     // Under load a request has often arrived already, and then nothing waits.
     let arrived = found
         .queue
@@ -227,12 +248,18 @@ pub fn next(server: u64) -> Pair {
     let address = found.address.clone();
     let waited = reactor::wait(Work::Request, async move {
         let stopped = found.stopped.stopped();
-        let taking = async { found.queue.lock().await.recv().await };
-        race::unless(taking, stopped).await.flatten()
+        let taking = async {
+            match found.queue.lock().await.recv().await {
+                Some(arrived) => arrived,
+                // The program ends, and its last connection closed. It is stopped while it waits.
+                None => future::pending().await,
+            }
+        };
+        race::unless(taking, stopped).await
     });
     results::answer(waited, |arrived| match arrived {
         Some(arrived) => results::ok_object(asked(arrived)),
-        None => HttpProblem::NoAnswer("the server was stopped".to_owned()).failure(&address),
+        None => HttpProblem::NoAnswer(STOPPED.to_owned()).failure(&address),
     })
 }
 
@@ -248,14 +275,22 @@ fn asked(arrived: Arrived) -> u64 {
     asked
 }
 
-/// The server of a `Server`. Panics for one that was stopped.
-fn server_of(server: u64) -> Arc<Server> {
+/// The ends of the servers that listen.
+pub(super) fn finishing() -> Vec<Arc<Finishing>> {
+    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    open.values()
+        .map(|server| Arc::clone(&server.finishing))
+        .collect()
+}
+
+/// The message of the panic for the use of a server that was stopped.
+const STOPPED: &str = "the server was stopped";
+
+/// The server of a `Server`, or `None` for one that was stopped.
+fn server_of(server: u64) -> Option<Arc<Server>> {
     let number = objects::field(server, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    let found = open.get(&number).map(Arc::clone);
-    // Other tasks stop their servers after a panic (EFF-35).
-    drop(open);
-    found.unwrap_or_else(|| failure::panic("the server was stopped"))
+    open.get(&number).map(Arc::clone)
 }
 
 /// Stops the server `number` if it listens, when the last reference to its `Server` went.
@@ -271,14 +306,15 @@ pub(crate) fn unused(number: u64) {
 
 /// `HttpServer.stop(server)`: stops listening and ends its connections. Stopping a server that
 /// was stopped is a panic.
-pub fn stop(server: u64) {
+#[must_use]
+pub fn stop(server: u64) -> Pair {
     let number = objects::field(server, 0);
     let removed = OPEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number);
     let Some(found) = removed else {
-        failure::panic("the server was stopped")
+        return failure::raised(STOPPED);
     };
     found.stopped.stop();
     // The address is free again when `stop` gives back, as on JavaScript: the task that owns the
@@ -291,4 +327,5 @@ pub fn stop(server: u64) {
     if let Some(taking) = taking {
         drop(reactor::wait(Work::Request, taking));
     }
+    results::unit()
 }

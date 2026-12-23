@@ -125,7 +125,7 @@ impl Checker<'_, '_> {
         let mut traits = self.context.implementations.with_function(name).iter();
         traits.find_map(|of| {
             failed(of.name).or_else(|| {
-                let path = program.modules.path_of(of.file)?;
+                let path = program.modules.path_to(*of)?;
                 failed(program.symbols.intern(path.rsplit('/').next()?))
             })
         })
@@ -146,7 +146,7 @@ impl Checker<'_, '_> {
         let traits = context.implementations.with_function(name).iter();
         let traits = traits.filter(|of| {
             let importable_here = modules
-                .path_of(of.file)
+                .path_to(**of)
                 .is_some_and(|path| importable.contains(&path));
             let visible = context
                 .program()
@@ -217,8 +217,9 @@ impl Checker<'_, '_> {
     /// Says which trait a module that is not imported has, and the import line to write.
     fn with_advice_about_not_named(&self, report: Report, of: ItemId) -> Report {
         let trait_name = self.text(of.name);
-        let modules = self.context.program().modules;
-        let module = modules.path_of(of.file).unwrap_or_default();
+        let program = self.context.program();
+        let modules = program.modules;
+        let module = program.import_path(of, self.item.file).unwrap_or_default();
         // Nobody has to read the standard library to call its functions.
         let report = if modules.is_in_library(of.file) {
             report

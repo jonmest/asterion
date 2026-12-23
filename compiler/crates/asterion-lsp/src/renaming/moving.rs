@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use asterion_compile::{Compilation, Imported, Library, Source};
 use asterion_span::{FileId, TextRange};
 
-use crate::host::Host;
+use crate::host::{Host, Role};
 use crate::renaming::edits::{Edits, Moved};
 use crate::workspace::{Around, Program, Workspace};
 
@@ -24,7 +24,10 @@ pub(crate) fn programs<'workspace>(
         packages.push(moved.from.clone());
         packages.extend(around.host.workspace_files(&moved.from));
     }
-    workspace.programs(&packages, "import", around)
+    let mut programs = workspace.programs(&packages, "import", around);
+    // The names of the modules of the standard library are part of the compiler.
+    programs.retain(|program| program.loaded.role == Role::Program);
+    programs
 }
 
 /// The changes of the text in `programs` for files that get another path. Files that are no
@@ -33,7 +36,7 @@ pub(crate) fn edits(programs: &[Program<'_>], moved: Vec<Moved>, library: &Libra
     let mut edits = Edits::default();
     for compilation in programs.iter().map(Program::compilation) {
         for (file, _) in compilation.files.iter() {
-            if library.module_of(file).is_none() {
+            if !compilation.is_library(file) {
                 add(compilation, library, file, &moved, &mut edits);
             }
         }
@@ -55,7 +58,7 @@ fn add(
         let new_path = moved.iter().find_map(|moved| moved.path_of(path))?;
         let old = compilation.source_module(module)?;
         let new = module_at(path, old, &new_path)?;
-        (old != ROOT && new != ROOT).then(|| (old.to_owned(), new))
+        (old != ROOT && new != ROOT && old != new).then(|| (old.to_owned(), new))
     };
     let imports = compilation.imports_in(library, file);
     for import in &imports {
@@ -94,10 +97,14 @@ pub(crate) fn module_after(source: &Source, to: &str) -> Option<String> {
 /// The module in the file `to`, for a file `from` with the module `module` in the same package.
 /// `None` if it is no module of that package.
 fn module_at(from: &Path, module: &str, to: &Path) -> Option<String> {
-    let folder = from.ancestors().nth(module.split('/').count())?;
-    let below = to.strip_prefix(folder).ok()?.to_str()?;
-    let path = below.replace('\\', "/");
-    let path = path.strip_suffix(".ast")?;
+    let written = |path: &Path| Some(path.to_str()?.replace('\\', "/"));
+    let from = written(from)?;
+    // A single file is a program, whatever it is called.
+    let folder = asterion_compile::root_of(&from, module)
+        .or_else(|| from.rfind('/').and_then(|at| from.get(..=at)))?;
+    let to = written(to)?;
+    let below = to.strip_prefix(folder)?;
+    let path = asterion_compile::module_of_path(below.strip_suffix(".ast").map(|_| below)?);
     let is_name = |part: &str| {
         part.starts_with(|first: char| first.is_ascii_lowercase())
             && part
@@ -105,5 +112,5 @@ fn module_at(from: &Path, module: &str, to: &Path) -> Option<String> {
                 .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
             && !asterion_compile::is_keyword(part)
     };
-    path.split('/').all(is_name).then(|| path.to_owned())
+    path.split('/').all(is_name).then_some(path)
 }

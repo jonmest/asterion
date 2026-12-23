@@ -29,7 +29,7 @@ pub struct Checked {
     pub defaults: UnorderedMap<ExprId, Box<[Defaulted]>>,
     /// The effects of calls and of `?`, unless they have none.
     pub effects: UnorderedMap<ExprId, TyId>,
-    /// The effect that each `try` catches.
+    /// For each call that gives a `Result` because its function can fail, that effect (EFF-19).
     pub caught: UnorderedMap<ExprId, TyId>,
     /// For each `for`, the type of what `Iter.next` returns. `functions` has that function.
     pub rounds: UnorderedMap<ExprId, TyId>,

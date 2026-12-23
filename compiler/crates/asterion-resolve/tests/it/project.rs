@@ -105,6 +105,7 @@ impl Project {
     fn resolve(&mut self) {
         let files = &self.files;
         let find = |id| &files.iter().find(|file| file.id == id).unwrap().tree;
+        self.modules.pass_on(&find, &self.symbols);
         let program = Program {
             symbols: &self.symbols,
             modules: &self.modules,

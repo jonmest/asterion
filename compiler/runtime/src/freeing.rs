@@ -4,6 +4,7 @@
 
 use asterion_runtime_http as http;
 use asterion_runtime_io as io;
+use asterion_runtime_io::files;
 use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::machine::crypto;
 use asterion_runtime_tasks as tasks;
@@ -21,7 +22,9 @@ pub(crate) fn freed(object: u64) {
         return;
     };
     match handle {
-        Handle::File => io::file_unused(number),
+        Handle::File => files::unused(number),
+        Handle::Walk => files::unused_walk(number),
+        Handle::Watch => files::unused_watch(number),
         Handle::Connection => io::net_unused_connection(number),
         Handle::Listener => io::net_unused_listener(number),
         Handle::Process => io::process_unused(number),

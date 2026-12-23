@@ -83,14 +83,14 @@ fn kept(peer: &str, halves: Halves) -> u64 {
     values::fields(0, &[number, text::new(peer), held], 0b110)
 }
 
-/// The open connection of a `Connection`. Panics for one that was closed.
-fn connection_of(connection: u64) -> Arc<Connection> {
+/// The message of the panic for the use of a connection that was closed.
+const CLOSED: &str = "the connection was closed";
+
+/// The open connection of a `Connection`, or `None` for one that was closed.
+fn connection_of(connection: u64) -> Option<Arc<Connection>> {
     let number = objects::field(connection, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    let found = open.get(&number).map(Arc::clone);
-    // Other tasks close their connections after a panic (EFF-35).
-    drop(open);
-    found.unwrap_or_else(|| failure::panic("the connection was closed"))
+    open.get(&number).map(Arc::clone)
 }
 
 /// `Net.connect(address)`.
@@ -157,7 +157,9 @@ pub fn connect_tls(address: u64) -> Pair {
 /// `Net.read(connection, count)`: at most `count` bytes, and none at the end.
 #[must_use]
 pub fn read(connection: u64, count: u64) -> Pair {
-    let found = connection_of(connection);
+    let Some(found) = connection_of(connection) else {
+        return failure::raised(CLOSED);
+    };
     let peer = found.peer.clone();
     if count == 0 {
         return results::answer(reactor::Waited::Done(()), |()| {
@@ -201,7 +203,9 @@ pub fn read(connection: u64, count: u64) -> Pair {
 /// `Net.write(connection, bytes)`: writes all bytes.
 #[must_use]
 pub fn write(connection: u64, bytes: u64) -> Pair {
-    let found = connection_of(connection);
+    let Some(found) = connection_of(connection) else {
+        return failure::raised(CLOSED);
+    };
     let peer = found.peer.clone();
     let bytes = bytes::to_vec(bytes);
     let waited = reactor::wait(Work::Connection, async move {
@@ -235,9 +239,12 @@ pub fn write(connection: u64, bytes: u64) -> Pair {
 }
 
 /// `Net.close(connection)`. Closing a connection that was closed is a panic.
-pub fn close(connection: u64) {
-    if !remove(objects::field(connection, 0)) {
-        failure::panic("the connection was closed");
+#[must_use]
+pub fn close(connection: u64) -> Pair {
+    if remove(objects::field(connection, 0)) {
+        results::unit()
+    } else {
+        failure::raised(CLOSED)
     }
 }
 

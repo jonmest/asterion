@@ -31,6 +31,16 @@ pub(crate) struct Handled {
 pub(crate) struct Within {
     row: TyId,
     scopes: usize,
+    failures: Destination,
+}
+
+/// Where a failure of a closure ends up that is an argument of a call.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Destination {
+    /// In the code around the call.
+    Around,
+    /// In the `Result` that the call gives, which has the error of this one if it is known (EFF-19).
+    Result(Option<TyId>),
 }
 
 /// Which version of an effect some code has, such as `State[i32]`.
@@ -41,7 +51,7 @@ pub(crate) enum Version {
     /// It has at least these two.
     Several(TyId, TyId),
     /// Some effects are not known because of an error.
-    Unknown(TyId),
+    Unknown,
 }
 
 impl Checker<'_, '_> {
@@ -163,7 +173,7 @@ impl Checker<'_, '_> {
     }
 
     /// The version of an effect that the code here can have, if it can have only one.
-    fn only_effect(&mut self, effect: ItemId) -> Option<TyId> {
+    pub(crate) fn only_effect(&mut self, effect: ItemId) -> Option<TyId> {
         let versions = self.versions_here(effect)?;
         let first = versions.first().copied()?;
         let is_same = |other: TyId| self.unifier.compare(first, other) == Comparison::Equal;
@@ -199,20 +209,25 @@ impl Checker<'_, '_> {
                     let Some(rest) = effects.rest else {
                         return Some(versions);
                     };
-                    end = self.scopes_around(rest, index)?;
+                    let within = self.call_around(rest, index)?;
+                    if let Destination::Result(wanted) = within.failures
+                        && self.context.fail() == Some(effect)
+                    {
+                        versions.push(wanted?);
+                        return Some(versions);
+                    }
+                    end = within.scopes;
                 }
             }
         }
         None
     }
 
-    /// For the variable for more effects of a closure that is an argument, the number of scopes
-    /// around the call, among whose effects they are.
-    fn scopes_around(&self, rest: VariableId, below: usize) -> Option<usize> {
+    /// For the variable for more effects of a closure that is an argument, the call that gets it.
+    fn call_around(&self, rest: VariableId, below: usize) -> Option<&Within> {
         let rows = self.within.iter().rev();
         let mut rows = rows.filter(|within| within.scopes <= below);
-        let found = rows.find(|within| self.unifier.effects(within.row).rest == Some(rest))?;
-        Some(found.scopes)
+        rows.find(|within| self.unifier.effects(within.row).rest == Some(rest))
     }
 
     /// Makes each effect of a call the version of it that the code here can have, if it can have
@@ -220,13 +235,16 @@ impl Checker<'_, '_> {
     /// types (TYP-40). Then the effects that the variable for more effects of the call stands for
     /// are known to be among those that the code here can have. What does not fit is reported
     /// when the effects of the call are added to those of the code here.
-    pub(crate) fn decide_effects(&mut self, row: TyId) {
+    pub(crate) fn decide_effects(&mut self, row: TyId, failures: Destination) {
         let effects = self.unifier.effects(row);
         for effect in effects.known {
-            let Ty::Effect(item, _) = self.unifier.get(effect) else {
+            let Ty::Effect(item, _) = *self.unifier.get(effect) else {
                 continue;
             };
-            let only = self.only_effect(*item);
+            let only = match failures {
+                Destination::Result(wanted) if self.context.fail() == Some(item) => wanted,
+                Destination::Result(_) | Destination::Around => self.only_effect(item),
+            };
             if let Some(only) = only
                 && self.unifier.compare(effect, only) == Comparison::Possible
             {
@@ -235,8 +253,11 @@ impl Checker<'_, '_> {
             }
         }
         if effects.rest.is_some() {
-            let scopes = self.scopes.len();
-            self.within.push(Within { row, scopes });
+            self.within.push(Within {
+                row,
+                scopes: self.scopes.len(),
+                failures,
+            });
         }
     }
 
@@ -253,7 +274,8 @@ impl Checker<'_, '_> {
         for performed in performed {
             let effects = self.unifier.effects(performed.row);
             if let Some(error) = effects.error {
-                return Version::Unknown(self.poison(error));
+                self.error = Some(error);
+                return Version::Unknown;
             }
             for effect in effects.known {
                 let is_same =

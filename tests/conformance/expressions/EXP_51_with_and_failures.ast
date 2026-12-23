@@ -1,0 +1,56 @@
+// A `with` has a `?` if its function itself says that it can fail, and none for the rest.
+
+fn half(number: i32) -> i32 does Fail[String] {
+  if number % 2 == 1 { Fail.raise("${number} is odd") }
+  number / 2
+}
+
+/// Fails itself, before it runs the body.
+fn connected[T, E](address: String, body: fn(String) -> T does E) -> T does Fail[String], E {
+  if address.is_empty() { Fail.raise("no address") }
+  body("to ${address}")
+}
+
+/// Cannot fail itself.
+fn framed[T, E](body: fn() -> T does E) -> (String, T) does E {
+  ("frame", body())
+}
+
+/// Runs the body again if it fails.
+fn again[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E {
+  match body() {
+    Ok(value) => value
+    Err(_) => body()?
+  }
+}
+
+fn both(address: String, number: i32) -> (String, String) does Fail[String] {
+  with framed
+  with link = connected(address)?
+  "${link}: ${half(number)?}"
+}
+
+test "each `with` says only whether its function can fail" {
+  assert(both("a", 4) == Ok(("frame", "to a: 2")))
+  assert(both("a", 5) == Err("5 is odd"))
+  assert(both("", 5) == Err("no address"))
+}
+
+test "the rest passes on what it needs" {
+  let mut runs = 0
+  let once = fn() {
+    with again?
+    runs += 1
+    half(runs + 2)?
+  }
+  assert(once() == Ok(2))
+  assert(runs == 2)
+}
+
+test "the failure of an argument is marked there" {
+  let whole = attempt {
+    with link = connected("a".repeat(half(5)?.to_i64().try_to_usize().unwrap_or(0)))?
+    link
+  }
+  assert(whole == Err("5 is odd"))
+}

@@ -1,0 +1,5 @@
+# https://github.com/protocolbuffers/protobuf
+# version 21.12, commit f0dc78d7e6e331b8c6bb2d5283e06aa26883ca7c
+6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d  LICENSE
+30518da031f9a586544e90eb00dfc2435021082964b2db89f260d6aacb1fd41f  src/google/protobuf/test_messages_proto2.proto
+e4412e2c8de677f158e783bb34bea44cd5ead44e0167263946334cd9949e0223  src/google/protobuf/test_messages_proto3.proto

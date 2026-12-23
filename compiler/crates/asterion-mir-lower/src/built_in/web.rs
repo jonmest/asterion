@@ -27,6 +27,9 @@ impl Lowering<'_, '_> {
             }
             (BuiltIn::Http(HttpOperation::Kept), _) => Some(self.http_kept(arguments)),
             (BuiltIn::Http(HttpOperation::Keep), _) => Some(self.http_keep(arguments)),
+            (BuiltIn::Http(HttpOperation::WriteFailure), _) => {
+                Some(self.http_write_failure(arguments))
+            }
             _ => None,
         }
     }
@@ -79,6 +82,17 @@ impl Lowering<'_, '_> {
         let stream = self.expression(*stream)?;
         let bytes = self.expression(*bytes)?;
         let value = Value::Runtime(RuntimeFunction::HttpKeep, vec![stream.local, bytes.local]);
+        self.local_value("done", Class::Number, value)?;
+        self.unit()
+    }
+
+    /// `http_write_failure(text)`: writes a failure to the standard error.
+    fn http_write_failure(&mut self, arguments: &[ExprId]) -> Lowered<Valued> {
+        let [text] = arguments else {
+            return Err(Problem::Broken("`http_write_failure` without one argument"));
+        };
+        let text = self.expression(*text)?;
+        let value = Value::Runtime(RuntimeFunction::HttpWriteFailure, vec![text.local]);
         self.local_value("done", Class::Number, value)?;
         self.unit()
     }

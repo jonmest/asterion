@@ -94,7 +94,7 @@ impl Writer<'_> {
             };
             writeln!(
                 clauses,
-                "    {effect}.{name}({parameter}) => resume(try grpc.{ask}({calls}target, \
+                "    {effect}.{name}({parameter}) => resume(grpc.{ask}({calls}target, \
                  \"/{whole}/{}\", {parameter}))",
                 method.name
             )
@@ -131,7 +131,7 @@ impl Writer<'_> {
             } = named;
             writeln!(
                 arms,
-                "      \"{}\" => call.{answer}(fn({parameter}) {effect}.{name}({parameter}))",
+                "      \"{}\" => call.{answer}(fn({parameter}) {effect}.{name}({parameter})?)",
                 method.name
             )
             .ok();

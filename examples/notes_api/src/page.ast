@@ -92,7 +92,7 @@ fn answer_without_page(
 }
 
 fn text_of(response: Response) -> String {
-  match try response.text() {
+  match response.text() {
     Ok(text) => text
     Err(_) => panic("not text")
   }

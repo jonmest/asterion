@@ -125,7 +125,7 @@ impl Checker<'_, '_> {
         let mut reports = Vec::new();
         for UseAt { used, .. } in &self.found.functions {
             let is_library = modules.package_of(used.item.file) == PackageId::LIBRARY;
-            let module = modules.path_of(used.item.file);
+            let module = modules.path_to(used.item);
             let name = self.text(used.item.name);
             let rule = match (module.as_deref(), name.as_str()) {
                 (Some("std/testing"), "assert_panics") => SpecRule::MOD_30,

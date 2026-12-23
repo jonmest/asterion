@@ -54,7 +54,7 @@ pub fn to_hex(value: i16) -> String { signed_hex(value.to_i64()) }
 /// in the text, not even `0x`.
 /// also: from_hex, from_str_radix
 pub fn parse_hex(text: local String) -> i16 does Fail[ParseError] {
-  parse_signed_hex(text).try_to_i16().or_fail(ParseError.OutOfRange)
+  parse_signed_hex(text)?.try_to_i16().ok_or(ParseError.OutOfRange)?
 }
 
 pub fn to_i32(value: i16) -> i32 { convert_i16_to_i32(value) }

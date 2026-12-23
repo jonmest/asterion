@@ -15,11 +15,11 @@ test "PBKDF2 makes the keys of Project Wycheproof" {
 
     let method = password.Method.Pbkdf2 {
       hash: hash(name),
-      rounds: (try u32.parse(rounds)).unwrap_or(0),
+      rounds: u32.parse(rounds).unwrap_or(0),
     }
 
     let text = String.from_bytes(bytes(secret)).unwrap_or("")
-    let length = (try usize.parse(length)).unwrap_or(0)
+    let length = usize.parse(length).unwrap_or(0)
     let made = async.simulate { password.key(text, bytes(salt), method, length) }
     assert(made == Some(bytes(key)))
   }

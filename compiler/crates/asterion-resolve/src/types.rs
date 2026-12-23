@@ -6,6 +6,7 @@ mod failed;
 mod left_out;
 mod literal;
 mod missing;
+pub(crate) mod outside;
 mod rows;
 mod written;
 

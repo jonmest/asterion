@@ -37,8 +37,8 @@ fn work() -> i32 does Store, Fail[Odd], Fail[String] { Store.load() }
 fn main() {
   print_line("fine")
   with passing
-  let _ = work()
-  handle print_line(work()) { Store.load() => resume(1), Fail[Odd].raise(_) => (), Fail[String].raise(_) => () }
+  let _ = work()?
+  handle print_line(work()?) { Store.load() => resume(1), Fail[Odd].raise(_) => (), Fail[String].raise(_) => () }
 }
 ----
 fn other() -> Unit does Console { main() }
@@ -56,4 +56,4 @@ pub fn main() -> Unit { print_line("a") }
 //! file: other
 pub fn main(count: i32) { count }
 //! file: main
-fn main() does Console { print_line("a"); let _ = i32.parse("1") }
+fn main() does Console { print_line("a"); let _ = i32.parse("1")? }

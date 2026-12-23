@@ -100,11 +100,11 @@ import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
 fn answer(request: Request) -> Response {
-  let count = (try i32.parse(http.query(request, "count").unwrap_or("1"))).unwrap_or(1)
+  let count = i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
   http.response(200, "${120 / count} ${count / 2}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] { http.serve("127.0.0.1:8080", [route.all(answer)]) }
+fn main() -> Unit does HttpServer, Async, Fail[HttpError] { http.serve("127.0.0.1:8080", [route.all(answer)])? }
 "#;
 
 const BROKEN: &str = r#"fn divide(left: i32, right: i32) -> i32 { left / right }
@@ -136,7 +136,7 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "result.expect(message)",
         "expect",
-        "stops the program when the value is `Err`; `or_fail` returns the error instead",
+        "stops the program when the value is `Err`; `?` passes the failure on instead",
     ),
     (
         "items.slice(from, to)",
@@ -616,7 +616,7 @@ fn a_division_by_a_value_from_a_request_is_a_warning_without_a_hint() {
     );
     assert_eq!(
         warning["message"],
-        "a request can stop the program here\n`checked_div` gives `None` instead"
+        "a request can cause a panic here\n`checked_div` gives `None` instead"
     );
     let label = &warning["relatedInformation"][0];
     assert_eq!(
@@ -783,7 +783,7 @@ fn a_type_that_has_to_be_written_can_be_added() {
     let code = "import std/json with Decode, DecodeError\n\n\
                 type User = { name: String } deriving (Decode)\n\n\
                 fn f(text: String) -> String {\n  \
-                  let found = try json.decode_text(text)\n  \
+                  let found = json.decode_text(text)\n  \
                   match found { Ok(it) => it.name, Err(_) => \"\" }\n}\n";
     let (titles, changed) = fixed(code, "it.name");
     let line = "let found: Result[User, DecodeError] = ";
@@ -795,4 +795,29 @@ fn a_type_that_has_to_be_written_can_be_added() {
     let code = "type User = { name: String }\nfn f() -> Unit { let _ = fn(it) it.name }\n";
     let (_, changed) = fixed(code, "it) it.name");
     assert_eq!(changed, code.replace("fn(it)", "fn(it: User)"));
+}
+
+// [ARC-22], [TYP-48], [GRM-11], [EXP-05]
+#[test]
+fn a_form_of_another_language_can_be_changed_to_the_one_that_is_meant() {
+    for (before, part, after) in [
+        (
+            "let a = n >> 4 & 15",
+            "n >> 4 & 15",
+            "let a = n.shift_right(4).bit_and(15)",
+        ),
+        (
+            "let a = [n] |> f() == [2]",
+            "[n] |> f()",
+            "let a = ([n] |> f()) == [2]",
+        ),
+        (
+            "let (mut a, b) = (n, 1)",
+            "(mut a, b)",
+            "let (a_value, b) = (n, 1)\n  let mut a = a_value",
+        ),
+    ] {
+        let code = |line: &str| format!("fn g(n: i32) -> Unit {{\n  {line}\n}}\n");
+        assert_eq!(fixed(&code(before), part).1, code(after));
+    }
 }

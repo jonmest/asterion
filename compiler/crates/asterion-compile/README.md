@@ -26,6 +26,10 @@ program. The command line supplies the files; targets receive the Core `Program`
 - `analyze(library, packages)` does the same and also fills an `Index` with the type and
   declaration at each place and the hints that the editor shows without writing them, for the
   language server.
+- `Library::of(sources)` is the library in other files than those that the compiler brings, and
+  `Library::analyze(sources, indexed)` an analysis of the library itself, for an editor or `asterion check`.
+  Only the files whose text differs from the library run through the steps again
+  (`library/looked_at.rs`). `Library::compare` says whether that is enough.
 - `library()` returns the paths and text of the embedded standard library modules.
 - `Compilation::declared` says what the name at a place stands for, `Compilation::uses_in` what each
   name in a file stands for, and `Compilation::can_rename` whether a declaration can have another
@@ -77,13 +81,14 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 | Path | What is in it |
 |---|---|
 | `src/compilation.rs` | The public entry points and `Compilation` |
-| `src/library.rs` | `Library`, and the files of the standard library |
+| `src/library.rs` | `Library`, the files of the standard library, and what its indexes pass on |
 | `src/project/` | All files of a program together; checking, reuse, lowering, index, rename, and inlay hints |
 | `src/code/` | Source-level code and checked facts lowered into Core |
 | `src/files/` | Source, package, dependency, and origin types, and a file after parsing |
+| `src/files/module_path.rs` | Which module a file is, with `lib.ast` for a folder (MOD-01) |
 | `src/files/excerpts.rs` | `Excerpt`: what is added to lines and examples, and the way back to the places in their text |
 | `src/start.rs` | Finding `main`, its failures, and lowering the program start |
-| `src/shapes.rs`, `src/clashes.rs` | Type parameter questions and package/module name clashes |
+| `src/shapes.rs`, `src/clashes.rs` | Type parameter questions and package/module name clashes, and two files for one module |
 | `src/trust.rs` | Auditing effects and foreign code of dependencies |
 | `src/surface/` | Public declarations, APIs, and comparisons between versions |
 | `src/warnings/` | Unused parameters and functions, array copies, and values from outside that reach an operation that can panic (`outside/`) |

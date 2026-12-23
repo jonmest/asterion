@@ -20,8 +20,8 @@ fn logged_db[T, E](body: fn() -> T does (Db, E)) -> T does Console, E {
 }
 
 fn body() -> i32 does Db, Fail[Problem] {
-  let first = Db.load(1)
-  let second = match try Db.load(2) {
+  let first = Db.load(1)?
+  let second = match Db.load(2) {
     Ok(n) => n
     Err(Missing) => 100
   }
@@ -31,8 +31,8 @@ fn body() -> i32 does Db, Fail[Problem] {
 test "a handler function connects an effect and may use another" {
   let mut prints = 0
   let value = handle {
-    let loaded = memory_db(fn() Db.load(1))
-    let logged = handle logged_db(fn() loaded + Db.load(2)) {
+    let loaded = memory_db(fn() Db.load(1)?)?
+    let logged = handle logged_db(fn() loaded + Db.load(2)?)? {
       Console.print(_) => resume(())
       Console.is_terminal() => resume(false)
       Console.read_line() => resume(None)
@@ -53,6 +53,6 @@ test "a handler function connects an effect and may use another" {
 }
 
 test "a handler function reports a failure where it was made" {
-  let result: Result[i32, Problem] = try memory_db(body)
+  let result: Result[i32, Problem] = memory_db(body)
   assert(result == Ok(110))
 }

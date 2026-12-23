@@ -1,8 +1,8 @@
 //! Loops, and what leaves them: `break`, `continue`, and `return`. Functions that end by calling
 //! themselves become loops as well.
 //!
-//! JavaScript needs functions in places where Asterion does not, such as for the code of a `try`. Its
-//! own `break` and `return` cannot leave those, so that takes an exception.
+//! JavaScript needs functions in places where Asterion does not, such as for a call whose failure
+//! is caught. Its own `break` and `return` cannot leave those, so that takes an exception.
 
 use asterion_core::{Arm, Effects, Expr, ExprId, Literal, LoopId, Pattern};
 

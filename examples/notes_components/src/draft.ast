@@ -55,7 +55,7 @@ pub fn edited(form: Form, edit: Edit) -> Form {
       let errors = if form.errors.title.is_none() {
         form.errors
       } else {
-        { form.errors with title: (try notes_shared.title(title)).err() }
+        { form.errors with title: notes_shared.title(title).err() }
       }
       Form { draft: { form.draft with title }, errors }
     }
@@ -64,7 +64,7 @@ pub fn edited(form: Form, edit: Edit) -> Form {
       let errors = if form.errors.text.is_none() {
         form.errors
       } else {
-        { form.errors with text: (try notes_shared.note_text(text)).err() }
+        { form.errors with text: notes_shared.note_text(text).err() }
       }
       Form { draft: { form.draft with text }, errors }
     }
@@ -79,8 +79,8 @@ pub fn edited(form: Form, edit: Edit) -> Form {
 /// the functions of `notes_shared` that the service checks with, so no call leaves with a field
 /// that the service would refuse.
 pub fn checked(draft: Draft) -> Result[NoteInput, DraftErrors] {
-  let title = try notes_shared.title(draft.title)
-  let text = try notes_shared.note_text(draft.text)
+  let title = notes_shared.title(draft.title)
+  let text = notes_shared.note_text(draft.text)
   match (title, text) {
     (Ok(title), Ok(text)) => Ok(NoteInput { title, text })
     _ => Err(DraftErrors { title: title.err(), text: text.err(), other: None })

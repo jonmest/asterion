@@ -229,17 +229,17 @@ pub fn ticket(
   price_text: String,
   count: i32,
 ) -> OrderInput {
-  let client_value: ClientId = match try client_id(client) {
+  let client_value: ClientId = match client_id(client) {
     Ok(value) => value
     Err(reason) => panic("the ticket client id `${client}` is not valid: ${reason}")
   }
 
-  let trader_value: Trader = match try trader(who) {
+  let trader_value: Trader = match trader(who) {
     Ok(value) => value
     Err(reason) => panic("the ticket trader `${who}` is not valid: ${reason}")
   }
 
-  let symbol_value: Symbol = match try symbol(what) {
+  let symbol_value: Symbol = match symbol(what) {
     Ok(value) => value
     Err(reason) => panic("the ticket symbol `${what}` is not valid: ${reason}")
   }
@@ -249,7 +249,7 @@ pub fn ticket(
     Err(reason) => panic("the ticket price `${price_text}` is not valid: ${reason}")
   }
 
-  let quantity_value: Quantity = match try quantity(count) {
+  let quantity_value: Quantity = match quantity(count) {
     Ok(value) => value
     Err(reason) => panic("the ticket quantity ${count} is not valid: ${reason}")
   }
@@ -288,14 +288,14 @@ fn display_cancel(result: Result[OrderView, CancelProblem]) -> String {
 }
 
 fn symbol_ok(text: String) -> Symbol {
-  match try symbol(text) {
+  match symbol(text) {
     Ok(value) => value
     Err(_) => panic("the scenario symbol `${text}` is not valid")
   }
 }
 
 fn ledger_ok() -> Array[AccountView] does Clearing {
-  let outcome: Result[Array[AccountView], ClearingProblem] = try Clearing.ledger()
+  let outcome: Result[Array[AccountView], ClearingProblem] = Clearing.ledger()
   match outcome {
     Ok(accounts) => accounts
     Err(problem) => panic("the simulated clearing house should answer: ${problem.display()}")

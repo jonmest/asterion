@@ -46,7 +46,7 @@ pub fn encode[T: Message](message: T) -> Array[u8] {
 /// The message in bytes. Fields that the program does not know stay in the message, in the field
 /// `unknown`, and `encode` writes them again.
 pub fn decode[T: Message](bytes: local Array[u8]) -> T does Fail[ProtoError] {
-  T.from_fields(fields_of(wire.split(bytes)))
+  T.from_fields(fields_of(wire.split(bytes)?))?
 }
 
 /// The fields of a message that the program does not know, because it was built with an older
@@ -73,7 +73,7 @@ pub opaque type Kind[T] = {
   read: fn(Wire, u32) -> T does Fail[ProtoError],
 }
 
-fn other[T](found: Wire) -> T does Fail[ProtoError] {
+fn other(found: Wire) -> Never does Fail[ProtoError] {
   let name = match found {
     Varint(_) => "a number"
     Fixed64(_) => "64 bits"
@@ -231,7 +231,7 @@ pub fn message[T: Message]() -> Kind[T] {
     is_usual: fn(_: T) false,
     write: fn(value: T) Bytes(encode(value)),
     read: fn(found: Wire, depth: u32) match found {
-      Bytes(bytes) => read_inside(wire.split(bytes), depth)
+      Bytes(bytes) => read_inside(wire.split(bytes)?, depth)?
       _ => other(found)
     },
   }
@@ -245,7 +245,7 @@ pub fn group[T: Message]() -> Kind[T] {
     is_usual: fn(_: T) false,
     write: fn(value: T) Group(value.to_fields()),
     read: fn(found: Wire, depth: u32) match found {
-      Group(fields) => read_inside(fields, depth)
+      Group(fields) => read_inside(fields, depth)?
       _ => other(found)
     },
   }
@@ -253,7 +253,7 @@ pub fn group[T: Message]() -> Kind[T] {
 
 fn read_inside[T: Message](all: Array[Field], depth: u32) -> T does Fail[ProtoError] {
   if depth >= wire.deepest() { wire.too_deep() }
-  T.from_fields(Fields { all, depth: depth + 1 })
+  T.from_fields(Fields { all, depth: depth + 1 })?
 }
 
 /// All fields of a message, from those of each field, and the unknown ones at the end.
@@ -329,7 +329,7 @@ pub fn read_optional[T](
 
   let read = kind.read
   match last {
-    Some(value) => Some(read(value, fields.depth))
+    Some(value) => Some(read(value, fields.depth)?)
     None => None
   }
 }
@@ -342,12 +342,12 @@ fn merges[T](kind: Kind[T]) -> Bool {
 
 /// The field `number`, or what it is without being there.
 pub fn read_one[T](fields: Fields, number: u32, kind: Kind[T]) -> T does Fail[ProtoError] {
-  read_optional(fields, number, kind).unwrap_or(kind.usual)
+  read_optional(fields, number, kind)?.unwrap_or(kind.usual)
 }
 
 /// The field `number`, which has to be there.
 pub fn read_required[T](fields: Fields, number: u32, kind: Kind[T]) -> T does Fail[ProtoError] {
-  match read_optional(fields, number, kind) {
+  match read_optional(fields, number, kind)? {
     Some(value) => value
     None => broken("the field ${number}, which is required, is not there")
   }
@@ -366,11 +366,11 @@ pub fn read_repeated[T](
     if field.number != number { continue }
     match field.value {
       Bytes(bytes) if kind.code != 2 => {
-        for value in wire.unpack(bytes, kind.code) {
-          values = values.push(read(value, fields.depth))
+        for value in wire.unpack(bytes, kind.code)? {
+          values = values.push(read(value, fields.depth)?)
         }
       }
-      value => values = values.push(read(value, fields.depth))
+      value => values = values.push(read(value, fields.depth)?)
     }
   }
 
@@ -388,10 +388,10 @@ pub fn read_map[K: Ord, V](
   for field in fields.all {
     if field.number != number { continue }
     let inside = match field.value {
-      Bytes(bytes) => Fields { all: wire.split(bytes), depth: fields.depth }
+      Bytes(bytes) => Fields { all: wire.split(bytes)?, depth: fields.depth }
       found => other(found)
     }
-    entries = entries.insert(read_one(inside, 1, key), read_one(inside, 2, value))
+    entries = entries.insert(read_one(inside, 1, key)?, read_one(inside, 2, value)?)
   }
   entries
 }

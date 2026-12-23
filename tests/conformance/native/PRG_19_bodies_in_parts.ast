@@ -136,39 +136,39 @@ fn count_body(request: Request) -> Response does HttpParts, Fail[HttpError] {
   http.reading(request, fn(next) {
     let mut total: usize = 0
     let mut parts = 0
-    let mut part = next()
+    let mut part = next()?
     while !part.is_empty() {
       total = total + part.len()
       parts = parts + 1
-      part = next()
+      part = next()?
     }
     http.response(200, "${total} bytes in ${parts} parts")
-  })
+  })?
 }
 
 fn answer(request: Request) -> Response does HttpParts, Async, Fail[HttpError] {
   match request.path() {
-    "/upload" => count_body(request)
+    "/upload" => count_body(request)?
 
     "/events" => {
       let headers = [Header { name: "content-type", value: "text/event-stream" }]
       http.response_stream(200, headers, fn(out) {
-        out.write_text("one")
+        out.write_text("one")?
         Async.sleep(Duration.millis(5))
-        out.write_text("two")
-      })
+        out.write_text("two")?
+      })?
     }
 
     "/broken" => http.response_stream(200, [], fn(out) {
-      out.write_text("first")
-      out.write_text("gone")
-      out.write_text("never")
-    })
+      out.write_text("first")?
+      out.write_text("gone")?
+      out.write_text("never")?
+    })?
 
     "/slow" => http.response_stream(200, [], fn(out) {
-      let waited = async.timeout(Duration.millis(10), fn() out.write_text("slow"))
-      out.write_text(if waited == None { "gave up" } else { "waited" })
-    })
+      let waited = async.timeout(Duration.millis(10), fn() out.write_text("slow")?)?
+      out.write_text(if waited == None { "gave up" } else { "waited" })?
+    })?
 
     _ => http.response(404, "not found")
   }
@@ -180,7 +180,7 @@ fn serve_for_a_while(incoming: Array[Incoming]) -> Array[String] {
     fake_parts(incoming, fn() {
       async.timeout(
         Duration.millis(500),
-        fn() try http.serve("127.0.0.1:0", [route.all(answer).in_parts()]),
+        fn() http.serve("127.0.0.1:0", [route.all(answer).in_parts()]),
       )
     })
   })
@@ -233,9 +233,9 @@ test "a write under a time limit that runs out leaves the writer usable" {
 test "send_stream sends the head and the parts, and reads the whole reply" {
   let outcome = async.simulate(fn() {
     fake_parts([], fn() {
-      try http.send_stream(http.request(Put, "https://example.test/files/a"), fn(out) {
-        out.write_text("a")
-        out.write([98])
+      http.send_stream(http.request(Put, "https://example.test/files/a"), fn(out) {
+        out.write_text("a")?
+        out.write([98])?
       })
     })
   })
@@ -267,11 +267,11 @@ test "writer and writer_number make and read a writer" {
 test "without a server, a body that is there comes in one part, and an answer in parts is whole" {
   let request = http.request(Post, "/upload").with_text("abcdef")
   let (counted, sent) = http.without_server {
-    let sent = try http.response_stream(201, [], fn(out) {
-      out.write_text("a")
-      out.write_text("b")
+    let sent = http.response_stream(201, [], fn(out) {
+      out.write_text("a")?
+      out.write_text("b")?
     })
-    (try count_body(request), sent)
+    (count_body(request), sent)
   }
   assert(counted.map(fn(response) response.body) == Ok("6 bytes in 1 parts".to_bytes()))
   assert(sent == Ok({ http.empty(201) with body: "ab".to_bytes() }))

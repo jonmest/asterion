@@ -1,10 +1,12 @@
 //! Operators, brackets, and words of other languages in places where nothing of Asterion starts with
 //! them. Each is reported once with how to write it, and read as what it was meant for (ARC-22).
 
+use asterion_span::TextRange;
 use asterion_spec::SpecRule;
 
 use super::mistakes::ARGUMENT;
 use super::{Braces, Parser, Spacing};
+use crate::error::Said;
 use crate::kind::TokenSet;
 use crate::{SyntaxFix, SyntaxKind};
 
@@ -32,10 +34,11 @@ impl Parser<'_> {
         }
     }
 
-    /// Whether the current token, which follows a value, is `and` or `or` for one of `operators`.
-    pub(crate) fn at_operator_word(&self, operators: TokenSet) -> bool {
-        self.operator_of_word()
-            .is_some_and(|kind| operators.contains(kind))
+    /// Whether one of `operators` follows a value here, also as the word `and` or `or`.
+    pub(crate) fn at_operator(&self, operators: TokenSet) -> bool {
+        let word = self.operator_of_word();
+        let is_word = word.is_some_and(|kind| operators.contains(kind));
+        (self.at_any(operators) || is_word) && !self.at_new_statement()
     }
 
     /// Reads the operator here, also one that is written as a word or with one more character.
@@ -125,7 +128,7 @@ impl Parser<'_> {
         self.at_word("not") && next.is_some_and(|next| ARGUMENT.contains(next))
     }
 
-    /// Reads `-`, `!`, or `try`, and reports `not`, which is read as `!`.
+    /// Reads `-` or `!`, and reports `not`, which is read as `!`.
     pub(crate) fn bump_prefix(&mut self) {
         if self.at_not() {
             self.error(
@@ -138,11 +141,27 @@ impl Parser<'_> {
         }
     }
 
-    /// Whether a value goes on with `? a : b` or `?? b`.
+    /// Skips the `&` or `&mut` before a value or a type, which other languages have for references.
+    pub(crate) fn skip_reference(&mut self) {
+        while self.at(SyntaxKind::Unknown) && self.current_text() == "&" {
+            let message = "there are no references: a value is passed as it is; leave out the `&`";
+            self.error(SpecRule::LEX_23, message);
+            self.skip_token();
+            if self.at(SyntaxKind::MutKw) {
+                self.skip_token();
+            }
+        }
+    }
+
+    /// Whether a value goes on with `? a : b` or `?? b`. Two `?` with no value after them are two
+    /// failures that go on (EFF-19).
     pub(crate) fn at_choice(&self) -> bool {
-        let next = self.next_on_line(1);
+        let is_argument = |ahead| {
+            let next = self.next_on_line(ahead);
+            next.is_some_and(|next| ARGUMENT.contains(next))
+        };
         self.continues_with(SyntaxKind::Question)
-            && next.is_some_and(|next| ARGUMENT.contains(next) || next == SyntaxKind::Question)
+            && (is_argument(1) || self.nth(1) == SyntaxKind::Question && is_argument(2))
     }
 
     /// Reports the operator that [`Parser::at_choice`] found, and skips it.
@@ -162,27 +181,93 @@ impl Parser<'_> {
         self.bump();
     }
 
-    /// Skips `catch` or `else` with its block after a `try`. `false` if there is none.
-    pub(crate) fn skip_catch(&mut self) -> bool {
+    /// Whether the word `try` stands before code, as in languages that have it.
+    pub(crate) fn at_try(&self) -> bool {
+        const BRACKETS: TokenSet = TokenSet::new(&[SyntaxKind::LParen, SyntaxKind::LBracket]);
+        const WORDS: TokenSet = TokenSet::new(&[
+            SyntaxKind::LBrace,
+            SyntaxKind::SelfKw,
+            SyntaxKind::SelfTypeKw,
+            SyntaxKind::IfKw,
+            SyntaxKind::MatchKw,
+            SyntaxKind::ForKw,
+            SyntaxKind::WhileKw,
+        ]);
+        self.at_word("try")
+            && self.next_on_line(1).is_some_and(|next| {
+                let is_apart = self.spacing(1) == Spacing::SameLine;
+                ARGUMENT.contains(next)
+                    || WORDS.contains(next)
+                    || is_apart && BRACKETS.contains(next)
+            })
+    }
+
+    /// Reports and skips the `try` that [`Parser::at_try`] found.
+    // [EFF-19]
+    pub(crate) fn skip_try(&mut self) {
+        let word = self.input.range(self.position);
+        let (message, fix) = if self.nth(1) == SyntaxKind::LBrace {
+            let fix = SyntaxFix {
+                message: "write `attempt { ... }`, with a `?` after each call that can fail"
+                    .to_owned(),
+                range: word,
+                text: "attempt".to_owned(),
+                said: Said::Below,
+            };
+            let message = "there is no `try`: `attempt` of the prelude gives one `Result` for a \
+                           block";
+            (message, fix)
+        } else {
+            let end = self.input.range(self.position + 1).start();
+            let fix = SyntaxFix {
+                message: "leave out `try`; to pass the failure on, write `?` after the call"
+                    .to_owned(),
+                range: TextRange::new(word.start(), end),
+                text: String::new(),
+                said: Said::Below,
+            };
+            let message = "there is no `try`: the call of a function that can fail gives a \
+                           `Result`";
+            (message, fix)
+        };
+        self.error_with(SpecRule::EFF_19, message, Some(fix));
+        self.skip_token();
+    }
+
+    /// After the code of a `try`: skips the `catch`, `except`, or `else` of other languages with
+    /// its block, about which the message at the `try` says enough.
+    pub(crate) fn skip_catch(&mut self) {
         let is_word = self.at_word("catch") || self.at_word("except");
         if !is_word && !self.at(SyntaxKind::ElseKw) || self.spacing(0) == Spacing::NewLine {
-            return false;
+            return;
         }
         // In `let Ok(a) = try f() else { ... }`, the `else` is that of the `let`.
         if !is_word && self.has_let_else() {
-            return false;
+            return;
         }
-        let message = format!(
-            "`try` has no `{}`: it gives a `Result`, and `match try f() {{ Ok(value) => ..., \
-             Err(error) => ... }}` looks at both cases",
-            self.current_text()
-        );
-        self.error(SpecRule::GRM_21, message);
         self.skip_until(TokenSet::new(&[SyntaxKind::LBrace]));
         if self.at(SyntaxKind::LBrace) {
             self.skip_block();
         }
-        true
+    }
+
+    /// Whether `&& let` follows in the header of an `if` or a loop, which starts here.
+    pub(crate) fn has_let_after_and(&self) -> bool {
+        const END: TokenSet = TokenSet::new(&[
+            SyntaxKind::EndOfFile,
+            SyntaxKind::LBrace,
+            SyntaxKind::RBrace,
+            SyntaxKind::Semicolon,
+            SyntaxKind::LetKw,
+            SyntaxKind::IfKw,
+            SyntaxKind::WhileKw,
+        ]);
+        let mut ahead = 0;
+        while !END.contains(self.nth(ahead)) {
+            ahead = self.after_brackets(ahead);
+        }
+        let is_and = |ahead| self.nth(ahead) == SyntaxKind::AmpAmp;
+        self.nth(ahead) == SyntaxKind::LetKw && ahead.checked_sub(1).is_some_and(is_and)
     }
 
     /// Whether the fields of a record follow its name in the header of an `if` or a loop, where a

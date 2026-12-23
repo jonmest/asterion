@@ -39,6 +39,15 @@ pub fn error(place: &str, problem: u64) -> u64 {
     values::fields(0, &[text::new(place), problem], 0b11)
 }
 
+/// The answer `()` of an operation that did not wait.
+#[must_use]
+pub fn unit() -> Pair {
+    Pair {
+        value: 0,
+        status: 0,
+    }
+}
+
 /// The answer of an operation that waited: what `make` makes of the result, or the stop signal of
 /// a task that was cancelled meanwhile.
 pub fn answer<T>(waited: Waited<T>, make: impl FnOnce(T) -> u64) -> Pair {

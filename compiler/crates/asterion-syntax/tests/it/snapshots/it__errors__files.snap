@@ -65,13 +65,13 @@ fn f() -> Unit {
 
 type A = { a: B
 fn f() -> Unit { }
->>> 2:1 GRM-21 expected `,` or `}`, found `fn`
+>>> 1:10 GRM-21 this `{` is never closed with `}`
 
 fn f() -> Unit {
   g(
 
 fn h() -> Unit { }
->>> 4:1 GRM-21 expected an expression, found `fn`
+>>> 1:16 GRM-21 this `{` is never closed with `}`
 
 effect E { fn f() -> A { } }
 >>> 1:24 GRM-21 a function that is only declared here has no body

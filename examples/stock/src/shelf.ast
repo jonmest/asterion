@@ -35,9 +35,9 @@ pub fn first_rows() -> Array[Row] {
 
 test "the shelf gives what it has, and refuses more than that" {
   let result = shelf(first_rows()) {
-    let taken = try Stock.reserve("tea", 3)
-    let too_many = try Stock.reserve("tea", 3)
-    let unknown = try Stock.reserve("cake", 1)
+    let taken = Stock.reserve("tea", 3)
+    let too_many = Stock.reserve("tea", 3)
+    let unknown = Stock.reserve("cake", 1)
     (taken, too_many, unknown, Stock.left("tea"))
   }
 

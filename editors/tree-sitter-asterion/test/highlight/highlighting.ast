@@ -27,7 +27,7 @@ pub fn demo[T: Ord](x: T) -> String does Fail[T] {
 //                                       ^ type
   /* outer /* nested */ comment */
   // ^ comment
-  let n = i32.parse("42\n")?
+  let n = i32.parse("42\n")??
   // <- keyword
   //      ^ type.builtin
   //          ^ function.method.call
@@ -65,6 +65,11 @@ type Event = { type: String, local: i32 }
 // <- keyword
 //             ^ variable.member
 //                           ^ variable.member
+
+type User as "camelCase" = { user_id as "id": u32 }
+//        ^ keyword
+//           ^ string
+//                                   ^ keyword
 
 fn changed(type: i32, items: local Items) -> Unit does Log {
 //         ^ variable.parameter

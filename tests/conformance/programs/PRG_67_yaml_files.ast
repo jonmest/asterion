@@ -9,7 +9,7 @@ fn check(condition: Bool, message: String) -> Unit {
 }
 
 fn documents(text: String) -> Array[Json] {
-  match try yaml.parse_all(text) {
+  match yaml.parse_all(text) {
     Ok(items) => items
     Err(error) => panic("${error}")
   }
@@ -49,7 +49,7 @@ jobs:
 """
 
 test "a GitHub workflow" {
-  let json = match try yaml.parse(workflow) {
+  let json = match yaml.parse(workflow) {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
@@ -130,7 +130,7 @@ volumes:
 """
 
 test "a Compose file with a merge key from YAML 1.1" {
-  let json = match try yaml.parse(compose) {
+  let json = match yaml.parse(compose) {
     Ok(value) => value
     Err(error) => panic("${error}")
   }

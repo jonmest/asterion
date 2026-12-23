@@ -9,14 +9,14 @@ fn check(condition: Bool, message: String) -> Unit {
 }
 
 fn parsed(text: String) -> Json {
-  match try toml.parse(text) {
+  match toml.parse(text) {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
 }
 
 fn failure(text: String) -> String {
-  match try toml.parse(text) {
+  match toml.parse(text) {
     Ok(_) => panic("there was no failure")
     Err(error) => "${error.place}: ${error.problem}"
   }

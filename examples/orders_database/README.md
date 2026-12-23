@@ -8,7 +8,7 @@ Start both servers first, for example with Docker, which removes them again when
     docker run --rm -d --name orders_redis -p 127.0.0.1:6379:6379 redis:7-alpine
     export ORDERS_DATABASE_URL='postgres://postgres:pw@127.0.0.1:5432/postgres?sslmode=disable'
     export ORDERS_REDIS_URL='redis://127.0.0.1:6379'
-    export ORDERS_SESSION_KEY=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')
+    export ORDERS_SESSION_KEY=$(openssl rand -base64 32)
     export ORDERS_IS_SECURE=false
     asterion run examples/orders_database
 

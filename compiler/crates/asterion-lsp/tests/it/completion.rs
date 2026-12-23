@@ -210,7 +210,7 @@ fn without_a_dot_the_names_in_scope_and_the_keywords_are_offered() {
     assert!(names.contains(&"print_line".to_owned()), "{names:?}");
     assert!(!names.contains(&"radius".to_owned()), "{names:?}");
     // After them, there are only names that need an import.
-    let last = names.iter().position(|name| name == "try").unwrap();
+    let last = names.iter().position(|name| name == "handle").unwrap();
     let items = answer["result"]["items"].as_array().unwrap();
     let rest = items[last + 1..].iter();
     assert!(rest.clone().count() > 0);

@@ -3,7 +3,7 @@
 effect Ask { fn ask(x: i32) -> i32 }
 
 fn main() -> Unit does Console {
-  let escaped: Result[i32, i32] = try handle {
+  let escaped: Result[i32, i32] = attempt { handle {
     let a = Ask.ask(2)
     Fail.raise(a)
   } {
@@ -11,7 +11,7 @@ fn main() -> Unit does Console {
       let r = resume(0 - x)
       r + 1
     }
-  }
+  } }
   print(match escaped {
     Ok(_) => "ok",
     Err(_) => "err",

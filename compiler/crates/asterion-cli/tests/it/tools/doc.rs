@@ -5,6 +5,7 @@ use std::process::Command;
 
 use crate::commands::{self, Outcome};
 use crate::files::folder;
+use crate::program;
 
 /// A workspace with the packages `money` and `shop`, which uses it.
 fn workspace(name: &str) -> PathBuf {
@@ -175,5 +176,46 @@ fn examples_run_as_tests_and_their_mistakes_are_shown_in_the_comment() {
         Some(0),
         "examples are no part of the program: {}",
         built.errors
+    );
+}
+
+// [CMD-06], [ARC-22]
+#[test]
+fn a_rule_is_shown_by_its_id() {
+    let output = program::asterion(&["doc", "mode-41"]);
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(output.status.success());
+    assert!(
+        text.starts_with("MODE-41\n\nFunctions as arguments"),
+        "{text}"
+    );
+}
+
+// [CMD-06], [ARC-22]
+#[test]
+fn a_rule_comes_after_a_wrong_and_a_right_program() {
+    let output = program::asterion(&["doc", "EFF-06"]);
+    let text = String::from_utf8(output.stdout).unwrap();
+    let start = "EFF-06\n\nThe Type Does Not Say What the Function Does\nWrong:\n\n```ml\n";
+    assert!(text.starts_with(start), "{text}");
+    let (example, rule) = text.split_once("\n\nThe rule:\n").unwrap();
+    assert!(
+        example.contains("does Console, Fail[ParseError] {"),
+        "{text}"
+    );
+    assert!(rule.contains("SHALL NOT"), "{text}");
+    assert!(!text.contains("<!--"), "{text}");
+}
+
+// [CMD-06], [ARC-22]
+#[test]
+fn an_unknown_rule_is_no_name_either() {
+    let output = program::asterion(&["doc", "MODE-999"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("nothing is called `MODE-999`")
     );
 }

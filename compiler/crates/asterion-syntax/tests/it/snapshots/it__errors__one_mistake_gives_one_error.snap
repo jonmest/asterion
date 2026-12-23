@@ -24,7 +24,7 @@ let y = 3
 >>> 2:1 GRM-21 expected `,` or `]`, found `let`
 
 if a { b
->>> 1:9 GRM-21 expected `}`, found the end of the file
+>>> 1:6 GRM-21 this `{` is never closed with `}`
 
 match x { Some(y) -> y, None => 1 }
 >>> 1:19 GRM-21 expected `=>`, found `->`
@@ -33,7 +33,7 @@ let x = a == b == c
 >>> 1:16 GRM-11 `==` cannot follow another one like it
 
 let mut (a, b) = t
->>> 1:9 GRM-21 `let mut` takes a single name
+>>> 1:9 EXP-05 `let mut` takes a single name: write `let (a_value, b_value) = ...`, and after it `let mut a = a_value` and `let mut b = b_value`
 
 let f = a || return b
 >>> 1:14 GRM-12 put parentheses around code that starts with `return`
@@ -55,7 +55,7 @@ a b
 
 let s = "abc
 let y = 2
->>> 1:13 LEX-16 this string is not closed on its line
+>>> 1:13 LEX-16 this string is not closed on its line; a text of several lines goes between `"""` and `"""`
 
 let s = "a ${b"
 >>> 1:16 LEX-16 this string never ends

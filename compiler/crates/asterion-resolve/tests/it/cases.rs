@@ -63,7 +63,7 @@ pub fn reply[T](value: T) -> Answer { Value }
 pub fn reply_failing[T](body: fn() -> T) -> Answer { Value }
 ";
 
-// [MOD-06], [MOD-08], [MOD-11], [MOD-24]
+// [MOD-06], [MOD-08], [MOD-11], [MOD-24], [MOD-33]
 #[test]
 fn valid_programs() {
     for case in split(include_str!("../cases/valid.txt")) {
@@ -76,6 +76,12 @@ fn valid_programs() {
 #[test]
 fn mistakes_with_modules() {
     assert_snapshot!(report(include_str!("../cases/modules_invalid.txt")));
+}
+
+// [MOD-05], [MOD-12], [MOD-31], [MOD-32], [MOD-33], [MOD-34]
+#[test]
+fn mistakes_with_indexes() {
+    assert_snapshot!(report(include_str!("../cases/indexes_invalid.txt")));
 }
 
 // [FFI-01], [MOD-11], [MOD-12]

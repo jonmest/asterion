@@ -8,7 +8,7 @@ import std/kafka with Kafka, KafkaError, Messages
 /// Prints the messages, and how reading them ended.
 fn read() -> Unit does Messages, Console, Async {
   let group = kafka.group("billing", ["orders"])
-  let ended: Result[Unit, KafkaError] = try kafka.consume(group, fn(received) {
+  let ended: Result[Unit, KafkaError] = kafka.consume(group, fn(received) {
     Console.print_line("${received.place}")
   })
   match ended {
@@ -18,11 +18,11 @@ fn read() -> Unit does Messages, Console, Async {
 }
 
 fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaError] {
-  with kafka.connect(Env.var("KAFKA_SERVERS"))
+  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
   for customer in ["Ada", "Bob", "Cleo"] {
     // `librdkafka` took zeros in a damaged message for the head of the next one.
     let zeros = "\u{0}".repeat(400)
-    let _ = kafka.send(kafka.text("orders", "pay 100 to ${customer}${zeros}"))
+    let _ = kafka.send(kafka.text("orders", "pay 100 to ${customer}${zeros}"))?
   }
   read()
   read()

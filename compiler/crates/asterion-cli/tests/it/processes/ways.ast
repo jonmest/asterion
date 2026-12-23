@@ -8,47 +8,47 @@ fn tried(
   name: String,
   body: fn() -> String does (Processes, Fail[ProcessError]),
 ) -> Unit does (Processes, Console) {
-  match try body() {
+  match body() {
     Ok(text) => print_line("${name}: ${text.trim()}")
     Err(error) => print_line("${name} failed: ${error}")
   }
 }
 
 fn run_programs() -> Unit does Processes, Console {
-  tried("arguments") { process.output(process.command("printf", ["%s|", "a b", "*", "$HOME"])) }
-  tried("folder") { process.output({ process.command("pwd", []) with folder: Some("/usr") }) }
+  tried("arguments") { process.output(process.command("printf", ["%s|", "a b", "*", "$HOME"]))? }
+  tried("folder") { process.output({ process.command("pwd", []) with folder: Some("/usr") })? }
   let environment = process.command("/usr/bin/env", [])
   let only = Variables.Only([("A", "1"), ("B", "2")])
-  tried("only") { process.output({ environment with variables: only }) }
+  tried("only") { process.output({ environment with variables: only })? }
   let added = Variables.Added([("A", "1")])
-  tried("added") { process.output({ sh("echo $A $GIVEN") with variables: added }) }
-  tried("input") { process.output({ process.command("cat", []) with input: "hello".to_bytes() }) }
+  tried("added") { process.output({ sh("echo $A $GIVEN") with variables: added })? }
+  tried("input") { process.output({ process.command("cat", []) with input: "hello".to_bytes() })? }
   let much = "hello".repeat(100000).to_bytes()
   tried("input that nobody reads") {
-    process.output({ process.command("true", []) with input: much })
+    process.output({ process.command("true", []) with input: much })?
   }
   tried("both outputs") {
-    let done = process.succeed(sh("head -c 300000 /dev/zero; head -c 400000 /dev/zero >&2"))
+    let done = process.succeed(sh("head -c 300000 /dev/zero; head -c 400000 /dev/zero >&2"))?
     "${done.output.len()} ${done.errors.len()}"
   }
   tried("shown") {
     let done =
-      process.succeed({ sh("echo out; echo error >&2") with output: Shown, errors: Dropped })
+      process.succeed({ sh("echo out; echo error >&2") with output: Shown, errors: Dropped })?
     "${done.output.len()} ${done.errors.len()}"
   }
 }
 
 fn run_programs_that_fail() -> Unit does Processes, Console {
-  tried("missing") { process.output(process.command("no-such-program", [])) }
-  tried("no program") { process.output(process.command("/etc/passwd", [])) }
-  tried("no folder") { process.output({ process.command("pwd", []) with folder: Some("/none") }) }
-  tried("a code") { process.output(sh("echo oh no >&2; exit 3")) }
-  tried("a signal") { process.output(sh("kill -9 $$")) }
-  tried("too much") { process.output({ process.command("yes", []) with most: 1000 }) }
+  tried("missing") { process.output(process.command("no-such-program", []))? }
+  tried("no program") { process.output(process.command("/etc/passwd", []))? }
+  tried("no folder") { process.output({ process.command("pwd", []) with folder: Some("/none") })? }
+  tried("a code") { process.output(sh("echo oh no >&2; exit 3"))? }
+  tried("a signal") { process.output(sh("kill -9 $$"))? }
+  tried("too much") { process.output({ process.command("yes", []) with most: 1000 })? }
   let within = Some(Duration.millis(100))
-  tried("too long") { process.output({ sh("sleep 300; true") with within }) }
-  tried("no text") { process.output(sh("printf '\\377'")) }
-  tried("no terminal") { process.output(sh("read answer < /dev/tty 2> /dev/null; echo \"$?\"")) }
+  tried("too long") { process.output({ sh("sleep 300; true") with within })? }
+  tried("no text") { process.output(sh("printf '\\377'"))? }
+  tried("no terminal") { process.output(sh("read answer < /dev/tty 2> /dev/null; echo \"$?\""))? }
 }
 
 fn talk() -> Unit does Processes, Console {
@@ -56,41 +56,41 @@ fn talk() -> Unit does Processes, Console {
     process.started(
       { process.command("cat", []) with input: "zero\n".to_bytes() },
       fn(cat) {
-        let zero = Processes.read_line(cat, Output)
-        cat.write_text("one\ntwo")
-        let one = Processes.read(cat, Output, 2)
+        let zero = Processes.read_line(cat, Output)?
+        cat.write_text("one\ntwo")?
+        let one = Processes.read(cat, Output, 2)?
         Processes.end_input(cat)
-        let rest = Processes.read_line(cat, Output)
-        let two = Processes.read_line(cat, Output)
-        let end = Processes.read_line(cat, Output)
-        let late = try Processes.write(cat, [1])
+        let rest = Processes.read_line(cat, Output)?
+        let two = Processes.read_line(cat, Output)?
+        let end = Processes.read_line(cat, Output)?
+        let late = Processes.write(cat, [1])
         let texts = [zero.debug(), one.debug(), rest.debug(), two.debug(), end.debug()]
         "${texts.join(" ")} ${Processes.wait(cat)} ${late.is_err()}"
       },
-    )
+    )?
   }
   tried("errors") {
     process.started(sh("echo a >&2; exit 4"), fn(program) {
-      let line = Processes.read_line(program, Errors)
+      let line = Processes.read_line(program, Errors)?
       "${line.debug()} ${Processes.wait(program)} ${Processes.wait(program).debug()}"
-    })
+    })?
   }
 }
 
 /// One task writes more than a pipe holds, and another one reads it.
 fn talk_from_tasks() -> Unit does Processes, Async, Console, Fail[ProcessError] {
-  let cat = Processes.start(process.command("cat", []))
+  let cat = Processes.start(process.command("cat", []))?
   defer Processes.stop(cat)
   let count = async.scope(fn(scope) {
     let reading = async.spawn(scope, fn() {
       let mut count: usize = 0
-      while let Some(line) = Processes.read_line(cat, Output) { count = count + line.byte_len() }
+      while let Some(line) = Processes.read_line(cat, Output)? { count = count + line.byte_len() }
       count
     })
-    for _ in 0..100 { cat.write_text("${"x".repeat(9999)}\n") }
+    for _ in 0..100 { cat.write_text("${"x".repeat(9999)}\n")? }
     Processes.end_input(cat)
     async.wait(reading)
-  })
+  })?
   print_line("tasks: ${count}")
 }
 
@@ -98,9 +98,9 @@ fn main() -> Unit does Processes, Console, Clock, Async, Fail[ProcessError] {
   run_programs()
   run_programs_that_fail()
   talk()
-  talk_from_tasks()
+  talk_from_tasks()?
   let start = Clock.now()
-  let late = async.timeout(Duration.millis(100)) { try process.output(sh("sleep 300; true")) }
+  let late = async.timeout(Duration.millis(100)) { process.output(sh("sleep 300; true")) }
   print_line(
     "cancelled: ${late.is_none()}, soon: ${Clock.now().since(start) < Duration.seconds(4)}",
   )

@@ -1,5 +1,5 @@
-/// Values in memory by key: each has an end, a limit on how many are kept, the least used go
-/// first, and many callers that ask for one key at the same time share one computation.
+/// Values in memory by key: each has an end, a limit on how many are kept, those that nobody used for
+/// the longest time go first, and many callers that ask for one key at the same time share one computation.
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
@@ -19,13 +19,13 @@ pub effect Cache[V] {
   fn finish(key: String, value: V, now: Time) -> Unit
   /// Says that the computation of `key` did not finish, so another caller may try.
   fn fail(key: String) -> Unit
-  /// Removes `key` from the cache.
+  /// Removes `key` from the cache, also if its value is still being computed.
   fn forget(key: String) -> Unit
   /// Removes all values from the cache.
   fn forget_all() -> Unit
 }
 
-type Entry[V] = { value: V, expires: Time, uses: usize, last: Time, order: u64 }
+type Entry[V] = { value: V, expires: Time, order: u64 }
 
 /// Runs `body` with a cache of at most `most` values, each kept for `ttl`. Panics if `most` is
 /// zero.
@@ -38,6 +38,9 @@ pub fn in_memory[V, T, E](
 
   let mut entries: Map[String, Entry[V]] = Map.new()
   let mut loading: Set[String] = Set.new()
+
+  // The keys that were removed while a value for them was computed, which is old then.
+  let mut outdated: Set[String] = Set.new()
   let mut next_order: u64 = 0
 
   handle body() {
@@ -45,11 +48,7 @@ pub fn in_memory[V, T, E](
       match entries.get(key) {
         Some(entry) if now < entry.expires => {
           next_order += 1
-          entries = entries.insert(key, { entry with
-            uses: entry.uses + 1,
-            last: now,
-            order: next_order,
-          })
+          entries = entries.insert(key, { entry with order: next_order })
           resume(Hit(entry.value))
         }
 
@@ -76,33 +75,32 @@ pub fn in_memory[V, T, E](
 
     Cache.finish(key, value, now) => {
       loading = loading.remove(key)
+      let is_outdated = outdated.contains(key)
+      outdated = outdated.remove(key)
       next_order += 1
 
-      let entry: Entry[V] = Entry {
-        value,
-        expires: plus_or_far(now, ttl),
-        uses: 1,
-        last: now,
-        order: next_order,
+      if !is_outdated {
+        let entry: Entry[V] = Entry { value, expires: plus_or_far(now, ttl), order: next_order }
+        entries = evict(entries.insert(key, entry), most, now)
       }
-
-      let next = entries.insert(key, entry)
-      entries = evict(next, most)
       resume(())
     }
 
     Cache.fail(key) => {
       loading = loading.remove(key)
+      outdated = outdated.remove(key)
       resume(())
     }
 
     Cache.forget(key) => {
       entries = entries.remove(key)
+      if loading.contains(key) { outdated = outdated.insert(key) }
       resume(())
     }
 
     Cache.forget_all() => {
       entries = Map.new()
+      outdated = loading
       resume(())
     }
   }
@@ -115,8 +113,12 @@ fn plus_or_far(time: Time, duration: Duration) -> Time {
   }
 }
 
-fn evict[V](entries: Map[String, Entry[V]], most: usize) -> Map[String, Entry[V]] {
-  let mut found = entries
+/// `entries` with at most `most` of them: without those whose time has ended, and then without those
+/// that were used last the longest time ago.
+fn evict[V](entries: Map[String, Entry[V]], most: usize, now: Time) -> Map[String, Entry[V]] {
+  if entries.len() <= most { return entries }
+
+  let mut found = entries.filter(fn(_, entry) now < entry.expires)
   while found.len() > most {
     let mut victim: Option[String] = None
     let mut victim_entry: Option[Entry[V]] = None
@@ -124,7 +126,7 @@ fn evict[V](entries: Map[String, Entry[V]], most: usize) -> Map[String, Entry[V]
     for (key, entry) in found {
       let take = match (victim_entry, entry) {
         (None, _) => true
-        (Some(old), new) => new.uses < old.uses || new.uses == old.uses && new.order < old.order
+        (Some(old), new) => new.order < old.order
       }
       if take {
         victim = Some(key)
@@ -151,7 +153,8 @@ pub fn forget_all[V]() -> Unit does Cache[V] { Cache.forget_all() }
 
 /// Gives the value under `key`. If it is not there, or its time has ended, `compute` makes it:
 /// one computation for all callers that ask for the same key at the same time. If `compute` fails
-/// or is stopped, nothing is kept and a waiting caller tries again.
+/// or is stopped, nothing is kept and a waiting caller tries again. A value that was being computed
+/// when `forget` removed its key is given to its caller, and not kept.
 pub fn get_or_compute[V, E](
   key: String,
   compute: fn() -> V does (Async, E),
@@ -162,8 +165,10 @@ pub fn get_or_compute[V, E](
       Hit(value) => return value
       Waiting => Async.sleep(Duration.millis(5))
       Miss => {
-        defer Cache.fail(key)
+        let mut is_done = false
+        defer if !is_done { Cache.fail(key) }
         let value = compute()
+        is_done = true
         Cache.finish(key, value, Clock.now())
         return value
       }

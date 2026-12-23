@@ -17,7 +17,7 @@ pub fn of(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
 /// milliseconds are dropped.
 pub fn parse(text: String) -> TimeOfDay does Fail[DateError] {
   let full = "1970-01-01T${date.with_seconds(text)}Z"
-  let read = date.in_utc(date.read(full, text, "a time such as `09:30:00`"))
+  let read = date.in_utc(date.read(full, text, "a time such as `09:30:00`")?)
   // The second 60 of the last minute is on the next day.
   if read.date.day() != 1 { Fail.raise(OutOfRange { text }) }
   read.time

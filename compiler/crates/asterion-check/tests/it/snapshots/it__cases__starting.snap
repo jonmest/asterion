@@ -38,11 +38,11 @@ fn main() -> Unit does Console, Fail[String], Fail[Problem] {
   if true { Fail.raise("b") }
   Fail.raise(Missing)
 }
-=> main:5 error[PRG-03] `Fail[Problem]`: a failure of type `Problem` cannot end the program, because `Problem` does not implement `Display` (catch the failure in `main` with `try`)
+=> main:5 error[PRG-03] `Fail[Problem]`: a failure of type `Problem` cannot end the program, because `Problem` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
 
 fn main() -> Unit does Fail[List[i32]], Fail[()] { if true { Fail.raise([1]) }; Fail.raise(()) }
-=> main:1 error[PRG-03] `Fail[List[i32]]`: a failure of type `List[i32]` cannot end the program, because `List[i32]` does not implement `Display` (catch the failure in `main` with `try`)
-=> main:1 error[PRG-03] `Fail[()]`: a failure of type `Unit` cannot end the program, because `Unit` does not implement `Display` (catch the failure in `main` with `try`)
+=> main:1 error[PRG-03] `Fail[List[i32]]`: a failure of type `List[i32]` cannot end the program, because `List[i32]` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
+=> main:1 error[PRG-03] `Fail[()]`: a failure of type `Unit` cannot end the program, because `Unit` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
 => main:1 error[EFF-06] `Fail.raise([1])`: this can fail with `Array[i32]`, but the type of `main` does not say so (add `Fail[Array[i32]]` to the effects of `main`) (`main` can also leave out `does`, and then its code says them)
 
 type Odd = { value: i32 }
@@ -52,10 +52,10 @@ fn work() -> i32 does Store, Fail[Odd], Fail[String] { Store.load() }
 fn main() {
   print_line("fine")
   with passing
-  let _ = work()
-  handle print_line(work()) { Store.load() => resume(1), Fail[Odd].raise(_) => (), Fail[String].raise(_) => () }
+  let _ = work()?
+  handle print_line(work()?) { Store.load() => resume(1), Fail[Odd].raise(_) => (), Fail[String].raise(_) => () }
 }
-=> main:8 error[PRG-03] `work()`: `work` can fail with `Odd`, which cannot end the program, because `Odd` does not implement `Display` (catch the failure with `try`, or write `impl Display for Odd`) [line 7: this call passes it on]
+=> main:8 error[PRG-03] `work()`: `work` can fail with `Odd`, which cannot end the program, because `Odd` does not implement `Display` (leave out `?`, and look at the `Result` of the call, or write `impl Display for Odd`) [line 7: this call passes it on]
 => main:8 error[PRG-03] `work()`: `work` can use the effect `Store`, but nothing here handles it (put a `handle` with the operations of `Store` around it, or a function that has one; the system handles only effects of the standard library, such as `Console`) [line 7: this call passes it on]
 
 fn other() -> Unit does Console { main() }
@@ -81,6 +81,6 @@ pub fn main() -> Unit { print_line("a") }
 //! file: other
 pub fn main(count: i32) { count }
 //! file: main
-fn main() does Console { print_line("a"); let _ = i32.parse("1") }
-=> main:1 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `main` does not say so (catch the failure with `try` before the call, or add `Fail[ParseError]` to the effects of `main` to pass it on) (`main` can also leave out `does`, and then its code says them)
+fn main() does Console { print_line("a"); let _ = i32.parse("1")? }
+=> main:1 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `main` does not say so (add `Fail[ParseError]` to the effects of `main` to pass it on, or leave out `?`, and look at the `Result` of the call) (`main` can also leave out `does`, and then its code says them)
 => other:1 error[TYP-16] `(count: i32)`: a function needs the type of its result: write `-> i32` after the parameters (without `pub`, `main` can leave out its result and its effects)

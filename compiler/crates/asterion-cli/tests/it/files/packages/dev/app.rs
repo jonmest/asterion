@@ -22,23 +22,26 @@ import std/env with Env, EnvError
 import std/http with HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
 
+fn endless(count: i64) -> i64 { 1 + endless(count + 1) }
+
 fn answer(files: String, request: Request) -> Response
   does Async, HttpParts, Fail[HttpError] {
   match http.path(request) {
     "/api/word" => http.response(200, "${shared.word()}, ${files}")
     "/about" => http.response(200, "<p>about</p></body>").with_header("content-type", "text/html")
     "/api/stream" => http.response_stream(200, [], fn(out) {
-      out.write_text("one\n")
+      out.write_text("one\n")?
       Async.sleep(Duration.seconds(600))
-    })
-    "/api/end" => panic("asked to end")
+    })?
+    // A request that runs out of stack ends the service.
+    "/api/end" => http.response(200, "${endless(0)}")
     _ => http.response(404, "nothing here")
   }
 }
 
 fn main() -> Unit does Env, Async, HttpParts, HttpServer, Fail[EnvError], Fail[HttpError] {
-  let files = Env.var("APP_FILES")
-  http.serve(Env.var("APP_ADDRESS"), [route.all(fn(request) answer(files, request))])
+  let files = Env.var("APP_FILES")?
+  http.serve(Env.var("APP_ADDRESS")?, [route.all(fn(request) answer(files, request)?)])?
 }
 "#;
 

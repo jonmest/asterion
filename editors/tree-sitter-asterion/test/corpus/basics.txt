@@ -6,6 +6,7 @@ Declarations and imports
 
 import std/list with List
 import std/text as text
+pub(pkg) import std/yaml/parser with parse, Json
 
 pub type Option[T] =
   | Some(T)
@@ -30,6 +31,14 @@ pub fn add(a: i32, b: i32) -> i32 {
       (identifier)
       (identifier))
     alias: (identifier))
+  (import_declaration
+    (visibility)
+    path: (module_path
+      (identifier)
+      (identifier)
+      (identifier))
+    (identifier)
+    (type_identifier))
   (type_declaration
     (visibility)
     name: (type_identifier)
@@ -515,3 +524,51 @@ fn main() does Console = run()
     (call_expression
       (identifier)
       (arguments))))
+
+==================
+Names for the outside
+==================
+
+type User as "camelCase" = { user_id: u32, url as "URL": String } deriving (Codec)
+
+type Status = Open as "open" | Paid as "paid" (i32)
+
+---
+
+(source_file
+  (type_declaration
+    (type_identifier)
+    (outside_name
+      (string_literal
+        (string_content)))
+    (record_fields
+      (record_field
+        (identifier)
+        (type_name
+          (primitive_type)))
+      (record_field
+        (identifier)
+        (outside_name
+          (string_literal
+            (string_content)))
+        (type_name
+          (type_identifier))))
+    (deriving_clause
+      (deriving_item
+        (type_name
+          (type_identifier)))))
+  (type_declaration
+    (type_identifier)
+    (sum_variants
+      (variant
+        (type_identifier)
+        (outside_name
+          (string_literal
+            (string_content))))
+      (variant
+        (type_identifier)
+        (outside_name
+          (string_literal
+            (string_content)))
+        (type_name
+          (primitive_type))))))

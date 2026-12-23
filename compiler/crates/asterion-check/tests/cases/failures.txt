@@ -1,0 +1,102 @@
+fn read(path: String) -> String does Fail[String] { Fail.raise(path) }
+fn a() -> Array[String] does Fail[String] { read("a").lines() }
+fn b() -> usize { read("a").byte_len() }
+fn c() -> usize does Fail[String] {
+  let text = read("a")
+  let length = text.byte_len()
+  length + text.trim().byte_len()
+}
+fn d() -> String does Fail[String] { "${read("a")}" }
+fn e() -> String does Fail[String] { read("a") }
+fn f() -> String { if true { read("a") } else { "b" } }
+fn g(text: String) -> Unit {}
+fn h() -> Unit does Fail[String] { g(read("a")) }
+----
+fn count(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> i32 does Fail[String] { count("a") + 1 }
+fn b() -> Bool does Fail[String] { count("a") == 1 }
+fn c() -> Bool does Fail[String] { 1 == count("a") }
+fn d() -> i32 does Fail[String] { match count("a") { 1 => 2, _ => 3 } }
+fn e() -> Unit does Fail[String] { for i in 0..count("a") { let _ = i } }
+fn f(items: Array[i32]) -> i32 does Fail[String] { let mut sum = 0; for i in items.map(fn(_) count("a")?) { sum += i }; sum }
+fn g() -> i32 does Fail[String] { let found = if true { count("a") } else { 0 }; 1 }
+fn h() -> (i32, i32) does Fail[String] { (count("a"), 1) }
+fn i(items: Array[i32]) -> Bool does Fail[String] { items.map(fn(n) n + count("a")) == [1] }
+----
+type Pair = { left: i32, right: i32 }
+fn pair() -> Pair does Fail[String] { Fail.raise("no") }
+fn a() -> i32 does Fail[String] { pair().left }
+fn b() -> i32 does Fail[String] { let Pair { left, .. } = pair(); left }
+fn c() -> Pair does Fail[String] { { pair() with left: 1 } }
+fn d(items: fn() -> Array[i32] does Fail[String]) -> i32 does Fail[String] { items()[0] }
+----
+fn save(text: String) -> Unit does Fail[String] { Fail.raise(text) }
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> Unit does Fail[String] { save("a"); save("b")? }
+fn b() -> Unit { save("a") }
+fn c() -> Unit does Fail[String] { number("a"); () }
+fn d() -> Unit does Fail[String] { for i in 0..3 { save("${i}") } }
+fn e(items: Array[String]) -> Unit does Fail[String] { items.map(save); () }
+fn f(kept: Result[i32, String]) -> Unit { kept; () }
+fn g() -> Unit { defer save("a"); () }
+fn h() -> Unit does Fail[String] { defer save("a")?; () }
+fn i() -> Unit { if true { save("a") } }
+----
+fn fine(n: i32) -> i32 { n }
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> i32 does Fail[String] { fine(1)? }
+fn b(n: i32) -> i32 does Fail[String] { n? }
+fn c(n: Option[i32]) -> i32 does Fail[String] { n? }
+fn d() -> i32 does Fail[String] { Fail.raise("a")? }
+fn e() -> Result[i32, String] { number("a")? }
+fn f() -> i32 does Fail[String] { number("a")?? }
+fn g() -> i32 { Ok(1)? }
+effect Shop { fn buy(item: String) -> i32 does Fail[String] }
+fn h() -> i32 { handle 1 + Shop.buy("a").unwrap_or(0) { Shop.buy(item) => resume(number(item)?) } }
+fn i() -> i32 { handle number("a") { Fail.raise(_) => 0 } }
+----
+type Problem = | NotANumber(String) | Empty
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> i32 { number("a")? }
+fn b() -> i32 does Fail[Problem] { number("a")? }
+fn c() -> i32 does Fail[Problem] { number("a") }
+fn d() -> i32 does Fail[i32] { number("a")? }
+fn e(items: Array[String]) -> Array[i32] { items.map(number)? }
+fn f(items: Array[String]) -> Array[i32] does Fail[Problem] { items.map(fn(item) number(item)?)? }
+let g: i32 = number("a")?
+fn h(n: i32) -> i32 { match n { m if number("a")? == m => 1, _ => 0 } }
+test "i" { let x: i32 = number("a") }
+----
+fn both(n: i32) -> i32 does Fail[i32], Fail[String] { if n == 0 { Fail.raise(1) } else { Fail.raise("a") } }
+fn a() -> Unit { let _ = both(1) }
+fn b() -> Result[i32, i32] { both(1) }
+fn c() -> i32 does Fail[i32], Fail[String] { both(1).unwrap_or(1) }
+fn d() -> Unit does Fail[i32], Fail[String] { let _ = attempt { both(1)? } }
+fn e() -> i32 does Fail[i32] { both(1)? }
+----
+fn may[T, E](body: fn() -> T does E) -> T does Fail[String], E { body() }
+fn never[T, E](body: fn() -> T does E) -> T does E { body() }
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> i32 does Fail[String] { with may; number("a")? }
+fn b() -> i32 does Fail[String] { with never?; number("a")? }
+fn c() -> i32 does Fail[String] { with never; number("a") }
+fn d() -> i32 does Fail[String] { with may()?; 1 }
+----
+fn risky(n: i32) -> i32 does Fail[String] { Fail.raise("${n}") }
+fn a() -> i32 does Fail[String] {
+  let run = fn(n: i32) n + 1
+  let one = run(1)
+  let all = [run, risky]
+  one + all.len().try_to_i32().unwrap_or(0)
+}
+fn b() -> i32 {
+  let read = fn(x) risky(x)?
+  read([].len())
+}
+fn c[T](run: T) -> i32 { let f = fn(g) g(); 1 }
+----
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> i32 { match number("a")? { Ok(n) => n, Err(_) => 0 } }
+fn b() -> i32 { number("a")?.unwrap_or(0) }
+fn c() -> i32 { if let Ok(n) = number("a")? { n } else { 0 } }
+fn d(items: Array[String]) -> i32 { items.map(number)?.unwrap_or([]).len().try_to_i32().unwrap_or(0) }

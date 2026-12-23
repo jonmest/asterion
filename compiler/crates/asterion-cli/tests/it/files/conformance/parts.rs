@@ -11,22 +11,38 @@ pub(super) fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/conformance")
 }
 
+/// The path of the file of a module from `tests/conformance`: `lib.ast` in its folder if it is an
+/// index, as `modules/shapes` is (MOD-01). `None` if there is none.
+pub(super) fn file_of(name: &str) -> Option<String> {
+    let files = [format!("{name}.ast"), format!("{name}/lib.ast")];
+    files.into_iter().find(|file| root().join(file).is_file())
+}
+
 /// The files of `folder` that are not programs, such as the JavaScript that programs import.
 fn other_files(folder: &str) -> Vec<PathBuf> {
     let files = fs::read_dir(root().join(folder)).unwrap();
     let paths = files.map(|file| file.unwrap().path());
     paths
+        .filter(|path| path.is_file())
         .filter(|path| path.extension().is_none_or(|extension| extension != "ast"))
         .collect()
 }
 
-/// The names that the file `name` imports and that are files of `tests/conformance`.
+/// The names that the file `name` imports and that are files of `tests/conformance`, and the index of
+/// its folder.
 fn imports(name: &str) -> Vec<String> {
-    let text = fs::read_to_string(root().join(format!("{name}.ast"))).unwrap();
-    let imported = text.lines().filter_map(|line| line.strip_prefix("import "));
+    let text = fs::read_to_string(root().join(file_of(name).unwrap())).unwrap();
+    let imported = text.lines().filter_map(|line| {
+        let line = line.strip_prefix("pub(pkg) ").unwrap_or(line);
+        let line = line.strip_prefix("pub ").unwrap_or(line);
+        line.strip_prefix("import ")
+    });
     let paths = imported.filter_map(|rest| rest.split_whitespace().next());
-    let files = paths.filter(|path| root().join(format!("{path}.ast")).is_file());
-    files.map(str::to_owned).collect()
+    let files = paths.filter(|path| file_of(path).is_some());
+    // The functions of the types of a part can be behind the index of its folder.
+    let folder = name.rsplit_once('/').map(|(folder, _)| folder);
+    let index = folder.filter(|folder| root().join(folder).join("lib.ast").is_file());
+    files.chain(index).map(str::to_owned).collect()
 }
 
 /// The names in `part` and the files that they import, and those files import, sorted.
@@ -48,9 +64,10 @@ pub(super) fn with_imports(part: &[String]) -> Vec<String> {
 pub(super) fn copy_package(package: &Path, names: &[String]) {
     drop(fs::remove_dir_all(package));
     for name in names {
-        let copy = package.join(format!("{name}.ast"));
+        let file = file_of(name).unwrap();
+        let copy = package.join(&file);
         fs::create_dir_all(copy.parent().unwrap()).unwrap();
-        fs::copy(root().join(format!("{name}.ast")), copy).unwrap();
+        fs::copy(root().join(file), copy).unwrap();
     }
     let folders = names.iter().filter_map(|name| name.split_once('/'));
     for (folder, _) in folders {

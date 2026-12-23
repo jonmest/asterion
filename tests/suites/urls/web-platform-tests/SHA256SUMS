@@ -1,0 +1,7 @@
+# https://github.com/web-platform-tests/wpt
+# commit 33f7cded7f426a8642d80a2c8da104938f928989 of 2026-12-22
+5fac07febb0e2a97fb0d7b0def149ec08b642e1ba4b9c345283ab1cbd2af6570  LICENSE.md
+9f64289265b9a2f660ced52918169d636233058ae280d3b1bce68554fbb0e426  url/README.md
+644eba9d5b593df8095cfa307222f3014542ff9cc02d555f8e5660059d80470f  url/resources/toascii.json
+3a3b289969b327a7801c62cc05001a441bb4b8acd64ef33c4b8b761f04640af3  url/resources/urltestdata.json
+9d3514f33a6bce8ab4d0163a77d79f0231ef30239ca237cf75f9e206a8b0c3e8  url/urlencoded-parser.any.js

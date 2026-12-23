@@ -21,8 +21,15 @@ const NAMES: TokenSet = TokenSet::new(&[
 ]);
 const NUMBERS: TokenSet = TokenSet::new(&[SyntaxKind::Integer, SyntaxKind::Float]);
 
-/// Reads alternatives separated by `|`, also on new lines (GRM-03).
+/// Reads a pattern outside of a `let`. A `mut` in it is an error, and read as what was meant.
 pub(super) fn pattern(p: &mut Parser<'_>) {
+    let start = p.position();
+    alternatives(p);
+    p.report_mut_in_pattern(p.part_from(start));
+}
+
+/// Reads alternatives separated by `|`, also on new lines (GRM-03).
+pub(super) fn alternatives(p: &mut Parser<'_>) {
     let pattern = p.start();
     let mut has_alternatives = p.eat(SyntaxKind::Pipe);
     atom(p);
@@ -53,18 +60,16 @@ pub(super) fn atom(p: &mut Parser<'_>) {
         } else if p.at(SyntaxKind::Quote) || p.at(SyntaxKind::RawQuote) {
             atoms::expect_string(p);
             SyntaxKind::LiteralPat
+        } else if p.at_mut_name() {
+            p.bump();
+            variable(p)
         } else if let Some(kind) = keyword_atom(p) {
             kind
         } else if p.at(SyntaxKind::LowerIdent) && p.nth(1) != SyntaxKind::Dot {
-            p.check_bound_name();
-            p.bump();
-            if p.eat(SyntaxKind::At) {
-                self::atom(p);
-            }
-            SyntaxKind::BindPat
+            variable(p)
         } else if p.at(SyntaxKind::LParen) {
             p.bump();
-            p.list(SyntaxKind::RParen, pattern);
+            p.list(SyntaxKind::RParen, alternatives);
             SyntaxKind::TuplePat
         } else if p.at(SyntaxKind::LBracket) {
             p.bump();
@@ -82,6 +87,16 @@ pub(super) fn atom(p: &mut Parser<'_>) {
         atom.complete(p, kind);
         Some(())
     });
+}
+
+/// Reads `name` or `name @ pattern`.
+fn variable(p: &mut Parser<'_>) -> SyntaxKind {
+    p.check_bound_name();
+    p.bump();
+    if p.eat(SyntaxKind::At) {
+        atom(p);
+    }
+    SyntaxKind::BindPat
 }
 
 /// Reads a keyword pattern: a type-like pattern or a keyword used as the name of a variable.
@@ -117,7 +132,7 @@ fn named(p: &mut Parser<'_>) -> SyntaxKind {
     if p.continues_with(SyntaxKind::LParen) {
         let payload = p.start();
         p.bump();
-        p.list(SyntaxKind::RParen, pattern);
+        p.list(SyntaxKind::RParen, alternatives);
         payload.complete(p, SyntaxKind::PatternList);
     }
     SyntaxKind::VariantPat
@@ -126,7 +141,7 @@ fn named(p: &mut Parser<'_>) -> SyntaxKind {
 /// Reads a pattern, `..`, or `..rest`.
 fn list_element(p: &mut Parser<'_>) {
     if !p.at(SyntaxKind::DotDot) {
-        return pattern(p);
+        return alternatives(p);
     }
     let rest = p.start();
     p.bump();
@@ -158,6 +173,9 @@ fn fields(p: &mut Parser<'_>) {
             field.complete(p, SyntaxKind::RestPat);
             expect_last(p, SyntaxKind::RBrace);
         } else {
+            if p.at_mut_name() {
+                p.bump();
+            }
             if p.nth(1) != SyntaxKind::Colon {
                 p.check_bound_name();
             }
@@ -165,7 +183,7 @@ fn fields(p: &mut Parser<'_>) {
                 return;
             }
             if p.eat(SyntaxKind::Colon) {
-                pattern(p);
+                alternatives(p);
             }
             field.complete(p, SyntaxKind::RecordPatField);
         }

@@ -64,6 +64,9 @@ fn listening(listener: TcpListener, address: &str) -> u64 {
     values::fields(0, &[number, text::new(&address), held], 0b110)
 }
 
+/// The message of the panic for the use of a listener that was stopped.
+const STOPPED: &str = "the listener was stopped";
+
 /// `Net.accept(listener)`: waits for the next connection.
 pub fn accept(listener: u64) -> Pair {
     let number = objects::field(listener, 0);
@@ -72,7 +75,7 @@ pub fn accept(listener: u64) -> Pair {
         open.get(&number).map(Arc::clone)
     };
     let Some(found) = found else {
-        failure::panic("the listener was stopped")
+        return failure::raised(STOPPED);
     };
     let address = found.address.clone();
     let waited = reactor::wait(Work::Connection, async move {
@@ -91,9 +94,12 @@ pub fn accept(listener: u64) -> Pair {
 }
 
 /// `Net.stop(listener)`. Stopping a listener that was stopped is a panic.
-pub fn stop(listener: u64) {
-    if !remove(objects::field(listener, 0)) {
-        failure::panic("the listener was stopped");
+#[must_use]
+pub fn stop(listener: u64) -> Pair {
+    if remove(objects::field(listener, 0)) {
+        results::unit()
+    } else {
+        failure::raised(STOPPED)
     }
 }
 

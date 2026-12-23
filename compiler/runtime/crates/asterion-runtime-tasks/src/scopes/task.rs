@@ -8,10 +8,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use asterion_runtime_fibers::calls;
-use asterion_runtime_fibers::fibers::{Caught, Results};
+use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::caught;
 
 use super::super::cells::{self, Cell, NewTask};
 use super::super::kept;
@@ -21,15 +20,6 @@ use super::super::waking::{wake_waiter, wake_waiter_alone};
 use super::super::{Clock, Id, Native, World, hand_over, native, registry, with};
 use super::cancel::{cancel_scope, first_failure};
 use super::scope::{Scope, finish_scope};
-
-/// Whether the code that runs now is inside of `catch_panic`.
-pub(crate) fn caught_now() -> Caught {
-    if caught::active() {
-        Caught::Yes
-    } else {
-        Caught::No
-    }
-}
 
 /// The code of a task.
 pub(crate) enum Code {

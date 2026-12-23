@@ -55,31 +55,25 @@ test "hexadecimal digits" {
 }
 
 test "reading hexadecimal digits" {
-  assert((try i32.parse_hex("ff")) == Ok(255) && (try i32.parse_hex("-FF")) == Ok(-255))
-  assert(
-    (try i8.parse_hex("-80")) == Ok(-128) && (try i8.parse_hex("80")) == Err(ParseError.OutOfRange),
-  )
+  assert(i32.parse_hex("ff") == Ok(255) && i32.parse_hex("-FF") == Ok(-255))
+  assert(i8.parse_hex("-80") == Ok(-128) && i8.parse_hex("80") == Err(ParseError.OutOfRange))
 
-  assert((try i16.parse_hex("7fff")) == Ok(32767))
-  assert((try i64.parse_hex("-8000000000000000")) == Ok(i64.smallest()))
-  assert((try i64.parse_hex("8000000000000000")) == Err(ParseError.OutOfRange))
-  assert((try i64.parse_hex("-8000000000000001")) == Err(ParseError.OutOfRange))
+  assert(i16.parse_hex("7fff") == Ok(32767))
+  assert(i64.parse_hex("-8000000000000000") == Ok(i64.smallest()))
+  assert(i64.parse_hex("8000000000000000") == Err(ParseError.OutOfRange))
+  assert(i64.parse_hex("-8000000000000001") == Err(ParseError.OutOfRange))
 
-  assert(
-    (try u8.parse_hex("0ff")) == Ok(255) && (try u8.parse_hex("100")) == Err(ParseError.OutOfRange),
-  )
+  assert(u8.parse_hex("0ff") == Ok(255) && u8.parse_hex("100") == Err(ParseError.OutOfRange))
 
-  assert((try u16.parse_hex("10000")) == Err(ParseError.OutOfRange))
-  assert(
-    (try u32.parse_hex("-0")) == Ok(0) && (try u32.parse_hex("-1")) == Err(ParseError.OutOfRange),
-  )
+  assert(u16.parse_hex("10000") == Err(ParseError.OutOfRange))
+  assert(u32.parse_hex("-0") == Ok(0) && u32.parse_hex("-1") == Err(ParseError.OutOfRange))
 
-  assert((try u64.parse_hex("ffffffffffffffff")) == Ok(u64.largest()))
-  assert((try u64.parse_hex("10000000000000000")) == Err(ParseError.OutOfRange))
-  assert((try usize.parse_hex("1fffffffffffff")) == Ok(usize.largest()))
-  assert((try usize.parse_hex("20000000000000")) == Err(ParseError.OutOfRange))
+  assert(u64.parse_hex("ffffffffffffffff") == Ok(u64.largest()))
+  assert(u64.parse_hex("10000000000000000") == Err(ParseError.OutOfRange))
+  assert(usize.parse_hex("1fffffffffffff") == Ok(usize.largest()))
+  assert(usize.parse_hex("20000000000000") == Err(ParseError.OutOfRange))
 
   for text in ["", "-", "0xff", "g", " f", "f f", "--1", "+1"] {
-    assert((try i32.parse_hex(text)) == Err(ParseError.NotANumber))
+    assert(i32.parse_hex(text) == Err(ParseError.NotANumber))
   }
 }

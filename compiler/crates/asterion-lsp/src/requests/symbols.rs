@@ -12,7 +12,7 @@ use asterion_span::TextRange;
 use serde_json::{Value, json};
 
 use crate::answers;
-use crate::host::Host;
+use crate::host::{Host, Role};
 use crate::reply;
 use crate::text::{self, Encoding, Range};
 use crate::workspace::{Around, Workspace};
@@ -77,6 +77,10 @@ fn files(workspace: &Workspace, around: &mut Around<'_, impl Host>) -> BTreeMap<
         let Ok(loaded) = around.host.packages(&path) else {
             continue;
         };
+        // The names of the library that a program uses are not those of the workspace.
+        if loaded.role == Role::LibraryCopy {
+            continue;
+        }
         let packages = loaded.packages.into_iter();
         let sources = packages.flat_map(|package| package.sources);
         for source in sources {

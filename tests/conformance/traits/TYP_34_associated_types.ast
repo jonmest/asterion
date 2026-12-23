@@ -59,14 +59,14 @@ fn refuse[C: Container](items: C) -> Unit does Fail[C.Item] {
 }
 
 fn refuse_inside[C: Container](items: C) -> Option[C.Item] {
-  match try refuse(items) {
+  match refuse(items) {
     Ok(_) => None
     Err(item) => Some(item)
   }
 }
 
 test "a function can fail with a chosen type" {
-  assert((try refuse(Some("tea"))) == Err("tea"))
-  assert((try refuse(Numbers { all: [4] })) == Err(4))
+  assert(refuse(Some("tea")) == Err("tea"))
+  assert(refuse(Numbers { all: [4] }) == Err(4))
   assert(refuse_inside(Some(2)) == Some(2))
 }

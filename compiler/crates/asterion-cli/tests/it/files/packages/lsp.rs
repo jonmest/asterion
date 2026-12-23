@@ -37,9 +37,16 @@ impl Drop for Server {
 }
 
 impl Server {
+    /// Starts it with the folder that the tests share for copies of the standard library, which is
+    /// never that of the user.
     pub(crate) fn start() -> Self {
+        Self::start_with(&Path::new(env!("CARGO_TARGET_TMPDIR")).join("lsp_cache"))
+    }
+
+    pub(crate) fn start_with(cache: &Path) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
             .arg("lsp")
+            .env("ASTERION_CACHE", cache)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

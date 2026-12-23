@@ -107,13 +107,12 @@ fn a_name_that_a_module_does_not_have_is_named() {
              `Files.create_folder` here",
         ),
         (
-            "import std/path with basename\n",
-            "`std/path` does not declare `basename`: `basename` is called `name` here",
+            "import std/paths with basename\n",
+            "`std/paths` does not declare `basename`: `basename` is called `name` here",
         ),
         (
-            "import std/path\n\nfn f() -> String { path.last(\"a/b\") }",
-            "`path` does not declare `last`: it has `extension`, `join`, `name`, `normalize`, \
-             `parent`, `relative`",
+            "import std/packed\n\nfn f() -> String { packed.last(\"a/b\") }",
+            "`packed` does not declare `last`: it has `bytes`, `text`",
         ),
         // Only the standard library can use its function `object`.
         (
@@ -200,10 +199,10 @@ fn a_function_that_is_not_called_with_a_dot_is_shown_without_one() {
              `Date` are called with a dot: write `is_shown(day)`",
         ),
         (
-            "import std/path\n\nfn f() -> String { \"a/b\".normalize() }\n\n\
-             fn g() -> String { path.name(\"a/b\") }",
+            "import std/paths\n\nfn f() -> String { \"a/b\".normalize() }\n\n\
+             fn g() -> String { paths.name(\"a/b\") }",
             "there is no function `normalize` for the type `String`: only functions of the module of \
-             `String` are called with a dot: write `path.normalize(value)`",
+             `String` are called with a dot: write `paths.normalize(value)`",
         ),
     ]);
 }
@@ -214,9 +213,9 @@ fn a_variable_that_hides_a_module_is_named() {
     let note = "give the parameter another name, so that";
     compare(&[
         (
-            "import std/path\n\nfn f(path: String) -> String { path.name(path) }",
+            "import std/paths\n\nfn f(paths: String) -> String { paths.name(paths) }",
             &format!(
-                "`path` is a parameter here, and not the module `std/path`: {note} `path.name(...)` \
+                "`paths` is a parameter here, and not the module `std/paths`: {note} `paths.name(...)` \
                  is the function of the module"
             ),
         ),

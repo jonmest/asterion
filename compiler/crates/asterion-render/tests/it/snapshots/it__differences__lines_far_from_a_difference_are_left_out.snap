@@ -17,4 +17,4 @@ error[TYP-15]: the tenth parameter of `f` should be `i32`, but is `i64`
   =   +   i64,
   =       ^^^
   =     ) -> Unit
-  = see: asterion explain TYP-15
+  = see: asterion doc TYP-15

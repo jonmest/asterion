@@ -278,10 +278,11 @@ impl Names<'_> {
         }
         let mut names = self.own.names().iter();
         names.any(|name| {
-            matches!(
-                self.own.find(*name),
-                Some(Definition::Module(file)) if file == item.id.file
-            )
+            let Some(Definition::Module(file)) = self.own.find(*name) else {
+                return false;
+            };
+            let given = self.program.given(file, item.id.name);
+            given.is_some_and(|given| given.item.id == of && given.is_for(from, modules))
         })
     }
 

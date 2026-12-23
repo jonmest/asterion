@@ -2,18 +2,18 @@
 
 use std::iter;
 
-use asterion_check::Implementations;
+use asterion_check::Checked;
 use asterion_core::Program;
-use asterion_diag::Diagnostics;
+use asterion_diag::{Diagnostics, Location};
 use asterion_resolve::{EffectNames, ModuleScope};
-use asterion_span::{Symbol, SymbolTable, UnorderedSet};
+use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedSet};
 
 use crate::compilation;
 use crate::files::File;
 use crate::project::checking::{self, CheckedCode, Known};
 use crate::project::declarations::Resolution;
 use crate::project::reuse;
-use crate::project::{Project, Resolved};
+use crate::project::{LookedAt, Project, Resolved};
 
 /// The standard library after every step that does not depend on the program that uses it.
 pub(crate) struct Prepared {
@@ -23,7 +23,7 @@ pub(crate) struct Prepared {
     /// The names that each file declares and imports.
     pub(crate) scopes: Vec<ModuleScope>,
     pub(crate) resolution: Resolution,
-    pub(crate) checked: CheckedCode,
+    checked: CheckedCode,
     /// Its Core, before the steps that look at the whole program.
     pub(crate) program: Program,
     pub(crate) found: Found,
@@ -38,6 +38,34 @@ pub(crate) struct Found {
     pub(crate) resolve: Vec<Diagnostics>,
     pub(crate) check: Vec<Diagnostics>,
     pub(crate) lower: Vec<Diagnostics>,
+}
+
+impl Found {
+    /// The same without what is about these files.
+    pub(crate) fn without(&self, files: &UnorderedSet<FileId>) -> Self {
+        Self {
+            scopes: without(&self.scopes, files),
+            resolve: without(&self.resolve, files),
+            check: without(&self.check, files),
+            lower: without(&self.lower, files),
+        }
+    }
+}
+
+/// The problems that are not in one of the files.
+pub(crate) fn without(found: &[Diagnostics], files: &UnorderedSet<FileId>) -> Vec<Diagnostics> {
+    let some = found.iter().filter(|found| !found.is_empty());
+    let mut kept: Vec<Diagnostics> = some.cloned().collect();
+    for found in &mut kept {
+        found.retain(|report| {
+            let file = match report.location() {
+                Location::Text(span) => span.file,
+                Location::Node(anchor) => anchor.item.file,
+            };
+            !files.contains(&file)
+        });
+    }
+    kept
 }
 
 /// What the steps make of the files of the standard library.
@@ -62,6 +90,7 @@ impl Prepared {
             packed: &compilation::no_files,
             left_out: Vec::new(),
             has_coverage: false,
+            looked_at: LookedAt::Program,
         };
         let steps = project.prepare();
         Self {
@@ -76,12 +105,25 @@ impl Prepared {
         }
     }
 
-    /// Its declarations, in the order of the files.
-    pub(crate) fn declarations(&self) -> Vec<Resolved<'_>> {
+    /// Its declarations, in the order of the files, without those of the files `left_out`.
+    pub(crate) fn declarations(&self, left_out: &UnorderedSet<FileId>) -> Vec<Resolved<'_>> {
         let files = iter::once(&self.prelude).chain(&self.modules);
         let prelude = self.scopes.first();
-        self.resolution
-            .views(files, &self.scopes, prelude, self.prelude.id)
+        let mut all = self
+            .resolution
+            .views(files, &self.scopes, prelude, self.prelude.id);
+        all.retain(|declaration| !left_out.contains(&declaration.item.file));
+        all
+    }
+
+    /// What the checker found out about a declaration, unless it is in one of the files `left_out`.
+    pub(crate) fn checked(
+        &self,
+        item: ItemId,
+        left_out: &UnorderedSet<FileId>,
+    ) -> Option<&Checked> {
+        let is_left_out = left_out.contains(&item.file);
+        self.checked.get(&item).filter(|_| !is_left_out)
     }
 }
 
@@ -101,18 +143,20 @@ impl Project<'_> {
         let declarations = resolution.views(files, &scopes, scopes.first(), self.prelude.id);
         let signatures = checking::signatures(&declarations);
         let find = |item| signatures.get(&item).copied();
-        let all = declarations.iter();
-        let all = all.map(|declaration| (declaration.item, declaration.signature));
         let known = Known {
             program,
             signatures: &find,
-            implementations: &Implementations::new(all),
+            implementations: &checking::implementations(&declarations),
         };
         let checked = checking::check_code(known, &declarations, &mut found.check);
         let mut core = Program::default();
-        found.lower = self
-            .lower(known, &declarations, &|item| checked.get(&item), &mut core)
-            .found;
+        // A library that is being changed can have errors.
+        let steps = [&found.scopes, &found.resolve, &found.check];
+        if !steps.iter().any(|found| checking::has_errors(found)) {
+            found.lower = self
+                .lower(known, &declarations, &|item| checked.get(&item), &mut core)
+                .found;
+        }
         let trait_functions = reuse::trait_functions(&declarations);
         Steps {
             scopes,

@@ -1,0 +1,21 @@
+/// Shapes, and what can be done with them.
+
+import modules/shapes/shape as kinds
+
+/// Shapes
+pub import modules/shapes/shape with Shape, Named, square, circle, sides
+
+/// What can be done with them
+pub import modules/shapes/area with area, scaled
+pub import modules/shapes/draw with Draw, drawn, on_paper
+
+/// Time, whose functions have the same names as others here.
+pub import modules/shapes/span with Span
+pub(pkg) import modules/shapes/shape with corner
+
+pub let most: i32 = 100
+
+/// It is written here, and uses what is passed on, and what is not.
+pub fn both(shape: Shape) -> i32 {
+  shape.area() + kinds.hidden(shape)
+}

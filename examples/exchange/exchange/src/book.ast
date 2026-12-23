@@ -311,7 +311,7 @@ fn price_ok(text: String) -> Price {
 }
 
 fn trader_ok(text: String) -> Trader {
-  match try trader(text) {
+  match trader(text) {
     Ok(trader) => trader
     Err(_) => panic("the test trader `${text}` is not valid")
   }

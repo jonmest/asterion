@@ -11,7 +11,7 @@ use crate::code::tree::{Body, Expr, ExprId, Local, LocalId, Located, Mutability,
 use crate::derive;
 use crate::lowering::Lowering;
 use crate::modules::names::Names;
-use crate::source_map::{Declaration, Parent};
+use crate::source_map::{Author, Declaration, Parent};
 
 /// Resolves the code of a declaration, if it has any. `syntax_error` is the proof that the parser
 /// reported errors in this file, if it did.
@@ -54,6 +54,7 @@ pub fn body(
         | ast::Item::Extern(_) => return (None, Diagnostics::default()),
     };
     lowering.warn_about_unused(&parameters);
+    let is_whole = syntax_error.is_none() || asterion_syntax::is_whole(declaration.syntax.syntax());
     let body = Body {
         expressions: lowering.expressions,
         patterns: lowering.patterns,
@@ -61,8 +62,15 @@ pub fn body(
         locals: lowering.locals,
         parameters,
         value,
+        is_whole,
+        author: Author::Person,
     };
-    (Some(body), lowering.base.diagnostics)
+    let diagnostics = if is_whole {
+        lowering.base.diagnostics
+    } else {
+        Diagnostics::default()
+    };
+    (Some(body), diagnostics)
 }
 
 /// Whether a function needs code here, or has some.

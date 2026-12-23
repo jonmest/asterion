@@ -3,13 +3,17 @@
 use std::error::Error;
 use std::ffi::OsString;
 use std::fmt::{self, Display, Formatter};
-use std::fs::{OpenOptions, Permissions};
+use std::fs::{DirEntry, OpenOptions, Permissions};
 use std::io::Write;
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, UNIX_EPOCH};
 use std::{env, fs, io, process};
+
+use rustix::fs::{FlockOperation, flock};
+use rustix::io::Errno;
 
 pub(crate) fn read(path: &Path) -> io::Result<Vec<u8>> {
     fs::read(path)
@@ -411,6 +415,14 @@ pub(crate) struct Stamp {
     size: u64,
 }
 
+impl Stamp {
+    /// Whether the last change was at least `time` ago.
+    pub(crate) fn is_older_than(self, time: Duration) -> bool {
+        let now = UNIX_EPOCH.elapsed();
+        now.is_ok_and(|now| self.changed + time <= now)
+    }
+}
+
 /// The stamp of the file at `path`.
 pub(crate) fn stamp(path: &Path) -> io::Result<Stamp> {
     let metadata = fs::metadata(path)?;
@@ -419,6 +431,26 @@ pub(crate) fn stamp(path: &Path) -> io::Result<Stamp> {
         changed: changed.unwrap_or_default(),
         size: metadata.len(),
     })
+}
+
+/// What is directly in `folder`, also links.
+pub(crate) fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
+    fs::read_dir(folder)?.collect()
+}
+
+/// Locks the file at `path`, which is made if it is not there, until the result is dropped or the
+/// program ends. `None` if another program has a lock that does not allow it. A link is an error.
+pub(crate) fn lock(path: &Path, operation: FlockOperation) -> io::Result<Option<OwnedFd>> {
+    if is_link(path)? {
+        return Err(io::Error::other(StrayError::Link(path.to_owned())));
+    }
+    let file = OpenOptions::new().append(true).create(true).open(path)?;
+    let file = OwnedFd::from(file);
+    match flock(&file, operation) {
+        Ok(()) => Ok(Some(file)),
+        Err(Errno::WOULDBLOCK) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// Writes an executable that is needed only for a short time, into the folder of the system for

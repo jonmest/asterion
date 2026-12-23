@@ -56,8 +56,8 @@ const SHOW: &str = r#"import std/console with Console
 import std/http with Http
 
 fn show(url: String) -> Unit does Console, Http {
-  match try http.get(url) {
-    Ok(response) => Console.print_line("${response.status} ${(try response.text()).unwrap_or("")}")
+  match http.get(url) {
+    Ok(response) => Console.print_line("${response.status} ${response.text().unwrap_or("")}")
     Err(error) => Console.print_line(error.display())
   }
 }

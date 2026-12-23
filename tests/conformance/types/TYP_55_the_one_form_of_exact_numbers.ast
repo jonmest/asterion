@@ -2,7 +2,7 @@ import std/decimal with Decimal
 import std/number with ParseError
 
 fn exact(text: String) -> Decimal {
-  match try Decimal.parse(text) {
+  match Decimal.parse(text) {
     Ok(decimal) => decimal
     Err(_) => panic("${text} is not a number")
   }
@@ -32,7 +32,7 @@ test "text with a number of decimal places" {
 }
 
 fn is_number(text: String) -> Bool {
-  (try Decimal.parse(text)) != Err(ParseError.NotANumber)
+  Decimal.parse(text) != Err(ParseError.NotANumber)
 }
 
 test "everything else is not a number" {

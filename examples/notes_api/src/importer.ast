@@ -28,7 +28,7 @@ pub fn error_response(status: u16, message: String) -> Response {
 }
 
 fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
-  let response = match try Http.get(url) {
+  let response = match Http.get(url) {
     Ok(response) => response
     Err(error) => return Err("the other server could not be reached: ${error.display()}")
   }
@@ -37,12 +37,12 @@ fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
     return Err("the other server answered ${response.status}")
   }
 
-  let text = match try response.text() {
+  let text = match response.text() {
     Ok(text) => text
     Err(error) => return Err("the answer could not be read: ${error.display()}")
   }
 
-  let decoded: Result[Array[NoteInput], DecodeError] = try json.decode_text(text)
+  let decoded: Result[Array[NoteInput], DecodeError] = json.decode_text(text)
   match decoded {
     Ok(items) => Ok(items)
     Err(error) => Err("the other server sent bad JSON: ${error.display()}")

@@ -75,6 +75,7 @@ fn check(repository: &Repository, out: &mut impl Write) -> Result<ExitCode> {
         examples::check(repository)?,
         layers::check(repository)?,
         layout::check(repository)?,
+        licenses::check(repository)?,
         sizes::check(repository)?,
         exceptions::check(repository)?,
         ratchet::check(repository)?,

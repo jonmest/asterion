@@ -15,13 +15,13 @@ import std/env with Env, EnvError
 
 fn main() -> Unit does Console, Env, Fail[EnvError] {
   for argument in Env.args() { Console.print_line(argument) }
-  Console.print_line(Env.var("ASTERION_TEST_NAME"))
-  let missing = match try Env.var("ASTERION_TEST_MISSING") {
+  Console.print_line(Env.var("ASTERION_TEST_NAME")?)
+  let missing = match Env.var("ASTERION_TEST_MISSING") {
     Ok(_) => "is set"
     Err(error) => error.display()
   }
   Console.print_line(missing)
-  Console.print_line(Env.var("ASTERION_TEST_MISSING"))
+  Console.print_line(Env.var("ASTERION_TEST_MISSING")?)
 }
 "#;
 
@@ -383,7 +383,7 @@ const REFUSED_AND_UNKNOWN: &str = r#"import std/console with Console
 import std/http with Http, HttpProblem
 
 fn show(url: String) -> Unit does Console, Http {
-  match try http.get(url) {
+  match http.get(url) {
     Ok(response) => Console.print_line("answered ${response.status}")
     Err(error) => {
       let kind = match error.problem {

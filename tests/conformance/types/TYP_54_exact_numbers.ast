@@ -1,7 +1,7 @@
 import std/decimal with Decimal
 
 fn exact(text: String) -> Decimal {
-  match try Decimal.parse(text) {
+  match Decimal.parse(text) {
     Ok(decimal) => decimal
     Err(_) => panic("${text} is not a number")
   }

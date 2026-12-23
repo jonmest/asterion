@@ -119,6 +119,14 @@ assertScope(sampleTokens, "return", "keyword.control.asterion");
 assertScope(sampleTokens, "|>", "keyword.operator.pipeline.asterion");
 assertScope(sampleTokens, "helper", "entity.name.function.call.asterion");
 
+// An import that passes on names (MOD-33).
+for (const start of ["pub import", "pub(pkg) import"]) {
+  const passedOn = tokenize(`${start} std/yaml/parser with parse`);
+  assertScope(passedOn, "pub", "storage.modifier.visibility.asterion");
+  assertScope(passedOn, "import", "keyword.control.import.asterion");
+  assertScope(passedOn, "std/yaml/parser", "entity.name.namespace.asterion");
+}
+
 // In a tagged template, a backslash that begins no escape is text; elsewhere it is a mistake.
 const escapes = tokenize('let p = regex"\\w+\\.\\n"\nlet s = "\\w"');
 assertScope(escapes, "\\w+\\.", "string.quoted.double.tagged.asterion");
@@ -132,10 +140,11 @@ const words = [
   ["let handle = handle f() {", "variable.other.asterion", "keyword.control.asterion"],
   ["if handle { handle { f() } {", "variable.other.asterion", "keyword.control.asterion"],
   ["resume(a.resume(1))", "keyword.control.asterion", "entity.name.function.call.asterion"],
+  ["  as: u8, id as \"ID\": u8", "variable.other.asterion", "keyword.declaration.asterion"],
   ['test "a" { let test = 1', "keyword.declaration.asterion", "variable.other.asterion"],
 ];
 for (const [line, ...scopes] of words) {
-  const word = line.match(/type|local|handle|resume|test/)[0];
+  const word = line.match(/type|local|handle|resume|test|\bas\b/)[0];
   const found = tokenize(line).lines[0].filter((token) => token.text === word);
   assert.deepEqual(found.map((token) => token.scopes.at(-1)), scopes, line);
 }

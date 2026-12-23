@@ -8,14 +8,14 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 
 use asterion_abi::PANICKED;
-use asterion_runtime_fibers::fibers::Results;
+use asterion_runtime_fibers::fibers::{Caught, Results};
 use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::{caught, failure};
 
 use super::super::cells::{self, Cell, Counts, NewTask, Origin};
 use super::super::lines::With;
-use super::super::scopes::{self, Code, Outcome, State};
+use super::super::scopes::{Code, Outcome, State};
 use super::super::stopping;
 use super::super::{After, Clock, Id, Numbered, World, answer, cancel, lines, registry, with};
 use super::threads::step;
@@ -111,7 +111,7 @@ pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + 
             number: 0,
             code: Code::Rust(root),
             results: Results::Numbers,
-            caught: scopes::caught_now(),
+            caught: caught::now(),
             held: true,
         };
         let root = Cell::new(task, &origin, new);
@@ -131,7 +131,7 @@ pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + 
         Clock::Simulated => run_here(scheduler),
     };
     let ended = with(|world| end(world, scheduler));
-    if ended.status == PANICKED && !caught::active() {
+    if ended.status == PANICKED && caught::now() == Caught::No {
         failure::go_on();
     }
     match stuck {
@@ -174,7 +174,7 @@ fn run_here(scheduler: Id) -> Option<String> {
         if advance(scheduler) {
             continue;
         }
-        if stuck.is_some() || !caught::active() {
+        if stuck.is_some() || caught::now() == Caught::No {
             failure::panic_of_all(&lines::stuck(scheduler, With::Calls));
         }
         let message = lines::stuck(scheduler, With::Nothing);

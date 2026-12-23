@@ -103,7 +103,8 @@ fn programs_say(folder: &str, index: usize, of: usize) {
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("rules-{folder}-{index}"));
     let mut lines = Vec::new();
     for name in &names {
-        let text = fs::read_to_string(root().join(format!("{name}.ast"))).unwrap();
+        let file = parts::file_of(name).unwrap();
+        let text = fs::read_to_string(root().join(file)).unwrap();
         lines.extend(expected(name, &text));
     }
     parts::copy_package(&package, &names);

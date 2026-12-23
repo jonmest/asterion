@@ -24,7 +24,7 @@ pub(crate) enum Scope {
         /// The closure whose code it is, if it is one.
         closure: Option<ExprId>,
     },
-    /// `try` or `handle` catches some, and the others go on.
+    /// `handle` catches some, and the others go on.
     Handler {
         performed: Vec<Performed>,
         handled: Vec<Handled>,
@@ -83,7 +83,7 @@ pub(crate) struct Need {
 /// The effects that code in one place can have.
 #[derive(Debug, Default)]
 pub(crate) struct Allowed {
-    /// Those that `try` and `handle` around it catch.
+    /// Those that `handle` around it catches.
     handled: Vec<Handled>,
     /// Those of the function or closure around it.
     row: Option<TyId>,
@@ -183,22 +183,32 @@ impl Checker<'_, '_> {
 
     /// `perform` for a call that messages show at `node`, and not at all of the expression.
     pub(crate) fn perform_at(&mut self, node: NodeId, id: ExprId, row: TyId, name: Option<Symbol>) {
-        let effects = self.unifier.effects(row);
-        if !effects.known.is_empty() || effects.rest.is_some() {
-            self.found.effects.push(TypeAt { id, ty: row });
-            self.pass_on(Performed {
+        self.perform_all(
+            id,
+            Performed {
                 row,
                 caught: Vec::new(),
                 name,
                 operation: self.called_effect(id),
                 node,
                 call: Some(id),
-            });
+            },
+        );
+    }
+
+    /// Adds the effects of the call `id` to those of the code around it, without those that are
+    /// caught.
+    pub(crate) fn perform_all(&mut self, id: ExprId, performed: Performed) {
+        let effects = self.unifier.effects(performed.row);
+        if !effects.known.is_empty() || effects.rest.is_some() {
+            let ty = performed.row;
+            self.found.effects.push(TypeAt { id, ty });
+            self.pass_on(performed);
         }
     }
 
     /// The effect of the operation that an expression calls, if it calls one.
-    fn called_effect(&self, id: ExprId) -> Option<ItemId> {
+    pub(crate) fn called_effect(&self, id: ExprId) -> Option<ItemId> {
         if let Expr::Call { function, .. } = self.body.expressions[id].content
             && let Expr::Operation { effect, .. } = self.body.expressions[function].content
         {
@@ -272,7 +282,7 @@ impl Checker<'_, '_> {
         Ok(())
     }
 
-    fn include(&mut self, mut need: Need, when: When) {
+    pub(crate) fn include(&mut self, mut need: Need, when: When) {
         let inclusion = Inclusion {
             from: need.performed.row,
             except: &need.performed.caught,
@@ -354,8 +364,12 @@ impl Checker<'_, '_> {
             "{subject} has the effects `{first}` and `{second}`, and it is not clear which one \
              {which} and which one goes on with the other effects"
         );
-        let note = "pass a function that has only one of the two, for example a closure that \
-                    catches the other one with `try` or `handle`";
+        let note = if self.error_of(unclear.target).is_some() {
+            "write the type of what the call gives, which decides it, or pass a function that has \
+             only one of the two"
+        } else {
+            "pass a function that has only one of the two"
+        };
         let place = self.place(performed.node);
         let error = self.report(Report::new(SpecRule::EFF_07, place, message).note(note));
         // What the effects would have decided is not known, which is reported once.

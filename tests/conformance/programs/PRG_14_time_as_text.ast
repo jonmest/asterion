@@ -5,14 +5,14 @@ import std/clock with Duration, Time, TimeError, Weekday
 fn at(millis: i64) -> Time { clock.from_unix_millis(millis) }
 
 fn read(text: String) -> Result[i64, String] {
-  match try Time.parse(text) {
+  match Time.parse(text) {
     Ok(time) => Ok(time.unix_millis())
     Err(error) => Err("${error}")
   }
 }
 
 fn problem(text: String) -> String {
-  match try Time.parse(text) {
+  match Time.parse(text) {
     Ok(_) => "fine"
     Err(error) => "${error.problem.debug()}"
   }

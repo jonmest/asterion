@@ -11,7 +11,7 @@
 ///   request: Request,
 ///   service: fn(Request) -> Response does SessionStore,
 /// ) -> Response does Redis, Fail[redis.RedisError] {
-///   with sessions.keep
+///   with sessions.keep?
 ///   service(request)
 /// }
 /// ```
@@ -47,10 +47,10 @@ fn noted(id: String, record: Kept) -> Array[Command] {
 pub fn keep[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, Fail[RedisError], E {
   handle body() {
     SessionStore.find(id) => {
-      let found: Array[Option[String]] = redis.get_all([about(id), value_of(id)])
+      let found: Array[Option[String]] = redis.get_all([about(id), value_of(id)])?
       resume(match found {
         [Some(record), Some(value)] => {
-          let record: Kept = redis.read(record.to_bytes())
+          let record: Kept = redis.read(record.to_bytes())?
           Some({ record with value: value })
         }
         _ => None
@@ -64,17 +64,17 @@ pub fn keep[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, Fail[
           cmd"set ${about(id)} ${stored({ record with value: "" })} pxat ${at}",
           cmd"set ${value_of(id)} ${record.value} pxat ${at}",
         ].concat(noted(id, record)),
-      )
+      )?
       resume(())
     }
 
     SessionStore.change(id, value) => {
-      let _: Reply = redis.ask(cmd"set ${value_of(id)} ${value} xx keepttl")
+      let _: Reply = redis.ask(cmd"set ${value_of(id)} ${value} xx keepttl")?
       resume(())
     }
 
     SessionStore.renew(id, used, ends) => {
-      let found: Option[Kept] = redis.get(about(id))
+      let found: Option[Kept] = redis.get(about(id))?
       if let Some(old) = found {
         let record = { old with used: used, ends: ends }
         let at = ends.unix_millis()
@@ -83,21 +83,21 @@ pub fn keep[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, Fail[
             cmd"set ${about(id)} ${stored(record)} xx pxat ${at}",
             cmd"pexpireat ${value_of(id)} ${at}",
           ].concat(noted(id, record)),
-        )
+        )?
       }
 
       resume(())
     }
 
     SessionStore.delete(id) => {
-      let _ = redis.remove_all([about(id), value_of(id)])
+      let _ = redis.remove_all([about(id), value_of(id)])?
       resume(())
     }
 
     SessionStore.delete_all(person) => {
-      let ids: Array[String] = redis.ask(cmd"zrange ${all_of(person)} 0 -1")
+      let ids: Array[String] = redis.ask(cmd"zrange ${all_of(person)} 0 -1")?
       let keys = ids.map(fn(id) [about(id), value_of(id)]).flatten()
-      let _ = redis.remove_all(keys.push(all_of(person)))
+      let _ = redis.remove_all(keys.push(all_of(person)))?
       resume(())
     }
   }
@@ -105,7 +105,7 @@ pub fn keep[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, Fail[
 
 /// Runs commands with nothing in between, all of which have to succeed.
 fn done(commands: Array[Command]) -> Unit does Redis, Fail[RedisError] {
-  for reply in redis.transaction(commands) {
+  for reply in redis.transaction(commands)? {
     if let Refused { code, message } = reply {
       Fail.raise(Rejected { code, message })
     }

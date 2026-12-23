@@ -3,7 +3,7 @@
 
 use std::io::{self, Write};
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{self, Command, ExitCode};
 
 use asterion_lsp::debugging;
@@ -55,6 +55,15 @@ pub(crate) fn command(path: Arg) -> Clap {
             ),
         )
         .arg(command_line::passed_arguments())
+}
+
+/// The program that the arguments name. A test can be in any file of a package, and `main` only in one.
+pub(crate) fn path(arguments: &ArgMatches) -> io::Result<PathBuf> {
+    if arguments.contains_id("test") {
+        command_line::package_path(arguments)
+    } else {
+        command_line::program_path(arguments)
+    }
 }
 
 /// Runs `asterion debug`.

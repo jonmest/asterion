@@ -26,7 +26,7 @@ fn main() -> Unit does (Console, Async) {
         let name = shared[n % 4]
         let done = work(n)
         Console.print_line("task ${n} worked on ${name}")
-        let _ = try lines.send("${name} ${done}")
+        let _ = lines.send("${name} ${done}")
         "${n}: ${done}"
       })
     }

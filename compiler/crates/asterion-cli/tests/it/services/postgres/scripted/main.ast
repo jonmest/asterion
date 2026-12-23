@@ -19,33 +19,33 @@ fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
 }
 
 fn orders(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  database.query(sql"select * from orders where customer = ${customer}")
+  database.query(sql"select * from orders where customer = ${customer}")?
 }
 
 fn add(customer: String) -> usize does Database, Fail[DatabaseError] {
-  database.affected_rows(sql"insert into orders (customer) values (${customer})")
+  database.affected_rows(sql"insert into orders (customer) values (${customer})")?
 }
 
 fn work() -> Unit does Database, Console, Fail[DatabaseError] {
-  show(try orders("'; drop table orders; --"))
+  show(orders("'; drop table orders; --"))
   let wrong: Result[Array[Wrong], DatabaseError] =
-    try database.query(sql"select * from orders where customer = ${"Ada"}")
+    database.query(sql"select * from orders where customer = ${"Ada"}")
   show(wrong)
-  show(try add("Ada"))
-  show(try add("twice"))
-  show(try database.transaction { add("Ada") })
+  show(add("Ada"))
+  show(add("twice"))
+  show(database.transaction { add("Ada")? })
   show(
-    try database.transaction {
-      show(try database.transaction { add("twice") })
-      add("Bob")
+    database.transaction {
+      show(database.transaction { add("twice")? })
+      add("Bob")?
     },
   )
-  show(try database.transaction { add("twice") })
-  show(try database.affected_rows(sql"select sleep"))
-  show(try add("Eve"))
+  show(database.transaction { add("twice")? })
+  show(database.affected_rows(sql"select sleep"))
+  show(add("Eve"))
 }
 
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL"))
-  postgres.connect_with({ options with connections: 1, limit: Duration.millis(500) }, work)
+  let options = postgres.options(Env.var("DATABASE_URL")?)
+  postgres.connect_with({ options with connections: 1, limit: Duration.millis(500) }, work)?
 }

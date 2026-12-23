@@ -11,7 +11,7 @@ effect Put[T] {
 
 /// Catches the failure of `f` and gives its `Display` text.
 fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> String does E {
-  match try f() {
+  match f() {
     Ok(value) => value.display()
     Err(error) => "failed: ${error.display()}"
   }
@@ -19,7 +19,7 @@ fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> String does E {
 
 /// Catches the failure of `f`, and leaves out what it puts.
 fn quiet[X: Display, Y, E](f: fn() -> i32 does (Fail[X], Put[Y], E)) -> String does E {
-  let result = handle try f() {
+  let result = handle f() {
     Put.put(_) => resume(())
   }
   match result {

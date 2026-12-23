@@ -40,11 +40,11 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
   let mut second = 0
   events.response(fn(send) {
     while true {
-      send(events.json(second))
+      send(events.json(second))?
       Async.sleep(Duration.seconds(1))
       second += 1
     }
-  })
+  })?
 }
 
 fn main() {
@@ -52,22 +52,22 @@ fn main() {
     route.get("/events", ticks),
     route.files("/files", "examples/web_server/public"),
   ])
-  counting { http.serve("127.0.0.1:8081", routes) }
+  counting { http.serve("127.0.0.1:8081", routes)? }?
 }
 
 fn ask(path: String) -> Response does Counter, Fail[String] {
-  http.answer(small(), http.request(Get, path))
+  http.answer(small(), http.request(Get, path))?
 }
 
 test "the routes answer without a server" {
   with counting
-  assert(ask("/hello?name=Ada%20Lovelace").text() == "hello Ada Lovelace")
-  assert(ask("/hello").text() == "hello world")
-  assert(ask("/missing").status == 404)
+  assert(ask("/hello?name=Ada%20Lovelace")?.text()? == "hello Ada Lovelace")
+  assert(ask("/hello")?.text()? == "hello world")
+  assert(ask("/missing")?.status == 404)
 }
 
 test "the handler keeps the counter between requests" {
-  let first = counting { ask("/count").text() }
-  let next = counting { (ask("/count").text(), ask("/count").text()) }
+  let first = counting { ask("/count")?.text()? }?
+  let next = counting { (ask("/count")?.text()?, ask("/count")?.text()?) }?
   assert(first == "count 1" && next == ("count 1", "count 2"))
 }

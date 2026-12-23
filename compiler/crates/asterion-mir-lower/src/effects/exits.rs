@@ -10,6 +10,7 @@ use asterion_core::{ExprId, Ty};
 use crate::code::function::Lowering;
 use crate::effects::Left;
 use crate::effects::deferred::Stopping;
+use crate::effects::panics::Landing;
 use crate::problem::Lowered;
 use asterion_mir::{Block, Class, LabelId, LocalId, Statement};
 use asterion_mir::{Compared, Comparison, Value};
@@ -17,19 +18,28 @@ use asterion_mir::{Compared, Comparison, Value};
 /// Something around the current code that a way out of it passes.
 #[derive(Debug, Clone)]
 pub(crate) enum Exit {
-    /// A `handle` or `try` in this function, whose code a stop with its token ends.
+    /// A `handle` or a caught failure in this function, whose code a stop with its token ends.
     Handle(Handled),
     /// A loop, which `break` and `continue` leave.
     Loop(LabelId),
     /// A block with deferred code, in the order of the code (EXP-33).
-    Deferred(Vec<ExprId>),
-    /// The start of deferred code, which no handler further out can stop (EXP-36).
-    Barrier,
+    Deferred(Vec<Deferred>),
+    /// The start of deferred code, which no handler further out can stop (EXP-36), with the stop that
+    /// it runs for, if one does.
+    Barrier(Option<Stopping>),
     /// A `handle` whose code ran on a fiber, and left it with one of these signals.
     Leave(Vec<Left>),
 }
 
-/// A `handle` or `try` in the function that is lowered.
+/// Code that a `defer` puts off.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Deferred {
+    pub(crate) code: ExprId,
+    /// In a program that answers requests: where a panic after the `defer` goes.
+    pub(crate) landing: Option<Landing>,
+}
+
+/// A `handle` or a caught failure in the function that is lowered.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Handled {
     /// Its token, the stop signal that ends it.
@@ -52,6 +62,7 @@ pub(crate) fn passed_on(value: LocalId, signal: LocalId) -> Statement {
 impl Lowering<'_, '_> {
     /// After the `Let` of a call that can be stopped: what happens if it was.
     pub(crate) fn check_stop(&mut self) -> Lowered<()> {
+        self.unchecked = None;
         let value = self.local("stopped", Class::Number)?;
         let signal = self.local("signal", Class::Number)?;
         let (then, ()) = self.block(|this| this.unwind(value, signal))?;
@@ -66,6 +77,7 @@ impl Lowering<'_, '_> {
     /// Leaves the code with a stop signal: ends the innermost `handle` of this function whose token
     /// it is, or the function.
     pub(crate) fn unwind(&mut self, value: LocalId, signal: LocalId) -> Lowered<()> {
+        self.leave_if_panicked(Stopping { value, signal })?;
         let exits = self.exits.clone();
         for (position, exit) in exits.iter().enumerate().rev() {
             match exit {
@@ -73,7 +85,9 @@ impl Lowering<'_, '_> {
                 Exit::Deferred(_) => {
                     self.run_deferred(position, Some(Stopping { value, signal }))?;
                 }
-                Exit::Barrier => return self.stopped_deferred_code(),
+                Exit::Barrier(_) => {
+                    return self.leave_barrier(position, Stopping { value, signal });
+                }
                 Exit::Leave(leaving) => self.leave_through(value, signal, leaving)?,
                 Exit::Loop(_) => {}
             }

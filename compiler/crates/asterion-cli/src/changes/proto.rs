@@ -15,7 +15,7 @@ use crate::packages::manifest::{self, ManifestError};
 use crate::{disk, text};
 
 /// The keys of `[proto]`.
-const KEYS: [&str; 2] = ["folders", "files"];
+pub(crate) const KEYS: [&str; 2] = ["folders", "files"];
 
 /// The folder with the `.proto` files of a package that names no other one.
 const FOLDER: &str = "proto";
@@ -63,9 +63,7 @@ pub(crate) fn parse(table: &Table) -> Result<Settings, ManifestError> {
         Some(Value::Table(table)) => table,
         Some(_) => return Err(ManifestError::Value("proto".to_owned())),
     };
-    if let Some(key) = table.keys().find(|key| !KEYS.contains(&key.as_str())) {
-        return Err(ManifestError::UnknownKey(format!("proto.{key}")));
-    }
+    manifest::only_keys(table, "proto")?;
     let list = |key: &str| {
         let wrong = || ManifestError::Value(format!("proto.{key}"));
         let texts = match table.get(key) {
@@ -169,7 +167,8 @@ enum Failed {
     Nothing(String),
     /// A folder or a file of `[proto]` that is not there.
     Missing(String),
-    Manifest(ManifestError),
+    /// The message about a mistake in `asterion.toml`.
+    Manifest(String),
     Proto(asterion_proto::Problem),
     /// A name in the file that `asterion fmt` cannot read, with the module.
     Unreadable(String),
@@ -191,7 +190,7 @@ impl Display for Failed {
                 "there is no `{name}`, which `[proto]` in `{}` names",
                 manifest::FILE
             ),
-            Self::Manifest(error) => write!(f, "{}: {error}", manifest::FILE),
+            Self::Manifest(message) => write!(f, "{message}"),
             Self::Proto(problem) => write!(f, "{problem}"),
             Self::Unreadable(path) => write!(f, "no module can be made for `{path}`"),
             Self::Taken(path) => write!(
@@ -230,7 +229,7 @@ impl Changes {
 fn changes(path: &Path) -> io::Result<Result<Changes, Failed>> {
     let settings = match settings(path)? {
         Ok(settings) => settings,
-        Err(error) => return Ok(Err(Failed::Manifest(error))),
+        Err(error) => return Ok(Err(error)),
     };
     let modules = match made(path, &settings)? {
         Ok(modules) => modules,
@@ -277,14 +276,15 @@ fn changes(path: &Path) -> io::Result<Result<Changes, Failed>> {
     Ok(Ok(changes))
 }
 
-fn settings(path: &Path) -> io::Result<Result<Settings, ManifestError>> {
-    let text = String::from_utf8_lossy(&disk::read(&path.join(manifest::FILE))?).into_owned();
+fn settings(path: &Path) -> io::Result<Result<Settings, Failed>> {
+    let file = path.join(manifest::FILE);
+    let text = String::from_utf8_lossy(&disk::read(&file)?).into_owned();
     // The other commands say what is wrong with the rest of the file.
-    let table: Table = match text.parse() {
-        Ok(table) => table,
-        Err(_) => return Ok(manifest::parse(&text).map(|_| Settings::default())),
+    let settings = match text.parse::<Table>() {
+        Ok(table) => parse(&table),
+        Err(_) => manifest::parse(&text).map(|_| Settings::default()),
     };
-    Ok(parse(&table))
+    Ok(settings.map_err(|error| Failed::Manifest(error.mistake().shown(&file, &text))))
 }
 
 /// The modules for the `.proto` files of the package at `path`.

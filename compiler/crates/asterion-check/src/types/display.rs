@@ -1,7 +1,7 @@
 //! Types as text for messages.
 
 use asterion_resolve::{Generic, Primitive};
-use asterion_span::{FileId, ItemId, Symbol};
+use asterion_span::{ItemId, Symbol};
 
 use crate::context::Context;
 use crate::types::ty::{Function, Ty, TyId, Types};
@@ -196,14 +196,14 @@ impl<T: Lookup> Writer<'_, '_, T> {
         let name = self.symbol(item.name);
         match style {
             Style::Short => name,
-            Style::WithModules => match self.module(item.file) {
+            Style::WithModules => match self.module(item) {
                 Some(module) => format!("{module}.{name}"),
                 None => name,
             },
         }
     }
 
-    fn module(&self, file: FileId) -> Option<String> {
-        self.context.program().modules.path_of(file)
+    fn module(&self, item: ItemId) -> Option<String> {
+        self.context.program().modules.path_to(item)
     }
 }

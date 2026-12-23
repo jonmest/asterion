@@ -179,7 +179,8 @@ impl<'program, 'state> Scan<'program, 'state> {
         groups
     }
 
-    /// The innermost type inside `ty` that does not implement `of`, if any.
+    /// The innermost type inside `ty` that does not implement `of`, if `ty` does not implement it.
+    /// What a type with an implementation has inside does not matter, as for a `Map`.
     fn missing_in(
         &mut self,
         ty: TyId,
@@ -191,8 +192,8 @@ impl<'program, 'state> Scan<'program, 'state> {
             return None;
         }
         seen.push(key);
-        let nested = self.missing_nested(ty, of, seen);
-        let found = nested.or_else(|| self.missing_here(ty, of));
+        let here = self.missing_here(ty, of);
+        let found = here.and_then(|here| self.missing_nested(ty, of, seen).or(Some(here)));
         seen.pop();
         found
     }
@@ -321,7 +322,7 @@ fn trait_named(context: Context<'_>, name: &str) -> Option<ItemId> {
     let program = context.program();
     let file = program.modules.find("std/json")?;
     let symbol = program.symbols.intern(name);
-    let found = (program.trees)(file).named(symbol)?;
+    let found = program.given(file, symbol)?.item;
     matches!(found.kind, ItemKind::Trait).then_some(found.id)
 }
 

@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-22
 
+**Changed by [0069](0069-files.md):** there is no `FileSystem` any more, a program can walk with `for`, find files by a pattern, and a copy has the permissions of the file.
+
 ## Context
 Every program with options took `Env.args()` apart by hand, without `--help` and without the nearest name for a mistyped option. A program could not walk a folder without the danger of a circle of links, make a temporary folder that nobody else can open, or carry a file inside itself.
 

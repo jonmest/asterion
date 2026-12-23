@@ -2,6 +2,7 @@
 
 mod excerpts;
 mod file;
+pub(crate) mod module_path;
 mod packages;
 
 pub(crate) use excerpts::Added;

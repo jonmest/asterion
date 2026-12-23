@@ -101,6 +101,9 @@ pub fn serve(
         }
         server.refresh()?;
         while !server.host.has_input() && server.check_dependent()? {}
+        if server.workspace.is_behind() && !server.host.is_busy() {
+            server.check_library()?;
+        }
     }
 }
 
@@ -287,11 +290,11 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         }
         if found.is_none()
             && let Some(complete) = question.without_member(&text)
-            && let Some(compilation) =
-                self.workspace
-                    .analyze_instead(&at.uri, complete, around!(self))
+            && let Some(compiled) = self
+                .workspace
+                .analyze_instead(&at.uri, complete, around!(self))
         {
-            let analyzed = self.workspace.find(&at.uri, &compilation);
+            let analyzed = self.workspace.find(&at.uri, &compiled);
             found = question.candidates(analyzed.as_slice(), self.library, &text);
         }
         let analyses = self.workspace.analyses(&at.uri);
@@ -449,6 +452,12 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         let was_there = publications.is_some();
         self.publish(publications.unwrap_or_default())?;
         Ok(was_there)
+    }
+
+    /// Checks the files of a standard library that a changed declaration may have broken.
+    fn check_library(&mut self) -> io::Result<()> {
+        let publications = self.workspace.check_library(around!(self));
+        self.publish(publications)
     }
 
     fn publish(&mut self, publications: Vec<Publication>) -> io::Result<()> {

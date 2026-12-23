@@ -39,7 +39,7 @@ test "Never works in data" {
 }
 
 test "a failure is a Never value" {
-  match try fail() {
+  match fail() {
     Ok(_) => panic("expected a failure")
     Err(message) => assert(message == "boom")
   }

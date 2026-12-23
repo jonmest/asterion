@@ -23,7 +23,7 @@ pub fn hello[E]() -> Array[Route[E]] {
 /// The greeting and the files, with headers that make a browser careful.
 pub fn routes() -> Array[Route[(Files, HttpParts)]] {
   hello().push(route.files("/files", "examples/https_server/public"))
-  |> route.around_all(fn(_, next) around.safe_headers(next))
+  |> route.around_all(fn(_, next) around.safe_headers(next)?)
 }
 
 /// The certificate and key paths: the first two arguments, or `cert.pem` and `key.pem`.
@@ -37,11 +37,11 @@ pub fn key_paths(arguments: Array[String]) -> TlsKeys {
 fn main() {
   let settings = http.settings().with_keys(key_paths(Env.args()))
   Console.print_line("the HTTPS server listens at https://127.0.0.1:8443")
-  http.serve_with("127.0.0.1:8443", settings, routes())
+  http.serve_with("127.0.0.1:8443", settings, routes())?
 }
 
 test "the greeting names whoever asks" {
-  assert(http.answer(hello(), http.request(Get, "/hello?name=Ada")).text() == "hello Ada")
+  assert(http.answer(hello(), http.request(Get, "/hello?name=Ada"))?.text()? == "hello Ada")
 }
 
 test "the certificate and key come from the arguments or their defaults" {

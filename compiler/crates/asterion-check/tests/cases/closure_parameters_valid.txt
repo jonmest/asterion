@@ -26,7 +26,7 @@ fn e() -> i32 { let f = fn(x) x(1); f(fn(n: i32) n) }
 fn g() -> i32 { let f = fn(x) x.max(5); f(2).max(3) }
 fn h() -> i32 { let f = fn(x) x.max(5); let g = f; g(1) }
 fn i() -> i32 { let f = fn(x, y: i32) x.max(y); f(1, 2) }
-fn j(r: Result[i32, String]) -> i32 does Fail[String] { let f = fn(x) x?; f(r) }
+fn j(r: Result[i32, String]) -> i32 does Fail[String] { let f = fn(x) x?; f(r)? }
 ----
 type Item = { price: i32 }
 type Holder = { f: fn(Item) -> i32 }

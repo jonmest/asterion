@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use asterion_compile::{Dependency, Library, Origin, Package, Source, Used};
-use asterion_lsp::{Ending, Host, Loaded, Unreadable};
+use asterion_lsp::{Ending, Host, Loaded, Role, Unreadable};
 use serde_json::{Value, json};
 
 use crate::memory;
@@ -44,6 +44,7 @@ impl Host for World {
                 return Ok(Loaded {
                     root: root.clone(),
                     packages: self.packages[index..].to_vec(),
+                    role: Role::Program,
                 });
             }
         }

@@ -159,7 +159,7 @@ ages.get("Ada").map(fn(age) age + 1)   // Some(37)
 ```ml
 fn entry(line: String) -> Option[(String, i32)] {
   let [name, amount] = line.split(",") else { return None }
-  let Ok(number) = try i32.parse(amount) else { return None }
+  let Ok(number) = i32.parse(amount) else { return None }
   Some((name, number))
 }
 
@@ -213,7 +213,7 @@ let tea = """
     "note": "say \"please\""
   }
   """
-json.parse(tea).field("item")   // Some(Text("tea"))
+json.parse(tea)?.field("item")   // Some(Text("tea"))
 ```
 
 A backslash is an ordinary character there, so JSON and patterns stay as they are. `${...}` still puts in a value, and `$${` is the text `${`. It works in front of SQL too:
@@ -228,7 +228,7 @@ fn orders_of(name: String) -> Array[Order] does Database, Fail[DatabaseError] {
     select id, total
     from orders
     where customer = ${name}
-    """)
+    """)?
 }
 ```
 
@@ -241,7 +241,7 @@ count.to_f64() / 2.0   // 3.5
 count.to_i64()   // 7
 let many: i64 = 5000000000
 many.try_to_i32()   // None
-i32.parse("12")   // 12
+i32.parse("12")?   // 12
 7 / 2   // 3
 3.max(4)   // 4
 2.pow(10)   // 1024
@@ -256,7 +256,7 @@ Money is a `Decimal`, which is exact. The compiler checks a number that is writt
 import std/decimal with Decimal
 
 decimal"0.1" + decimal"0.2" == decimal"0.3"   // true
-Decimal.parse("84.50").divided(Decimal.from(4), 2)   // Some(21.13)
+Decimal.parse("84.50")?.divided(Decimal.from(4), 2)   // Some(21.13)
 decimal"1.5".with_places(2)   // "1.50"
 ```
 
@@ -320,7 +320,10 @@ import std/regex
 
 regex"\d{4}".find_all("from 1999 to 2026").map(fn(found) found.text)   // ["1999", "2026"]
 regex"\s+".replace("to   be", fn(_) " ")   // "to be"
+regex"^${"a.b"}$".is_match("axb")          // false
 ```
+
+A text in `${}` stands for itself, so one from outside cannot change the pattern. A pattern in `${}` stays one.
 
 The name before the quotes is a **tag**: a function that gets the text and its values apart from each other. So `sql"..."` can send the values to the database on their own. A dollar sign is `\\$` in a pattern.
 
@@ -346,18 +349,18 @@ fn check(total: i32) -> i32 does Fail[Problem] {
 }
 
 fn sum_of_checked(first: i32, second: i32) -> i32 does Fail[Problem] {
-  check(first) + check(second)
+  check(first)? + check(second)?
 }
 ```
 
-`Fail.raise` ends the function. A failure goes on to whoever called, as in `sum_of_checked`, whose type then has to say it. `Display` is the text of a value for people.
+`Fail.raise` ends the function. `Display` is the text of a value for people.
 
-To look at a failure, write `try`. It gives a `Result`, which is `Ok` or `Err`:
+Whoever calls a function that can fail gets a `Result`, which is `Ok` with the value or `Err` with the problem. There are two things to do with it. `?` after the call takes the value and passes a failure on to whoever called, as in `sum_of_checked`, whose type then has to say it. Or you look at it:
 
 <!-- goes on -->
 ```ml
 fn answer(total: i32) -> String {
-  match try check(total) {
+  match check(total) {
     Ok(total) => "we ship it for ${total}"
     Err(Empty) => "add something first"
     Err(problem) => "sorry: ${problem}"
@@ -368,23 +371,32 @@ answer(20)   // "we ship it for 20"
 answer(500)   // "sorry: the order is above 100"
 ```
 
-`try` takes everything that follows it. Put it into parentheses to go on with the `Result`:
+A `Result` that you do neither with is a mistake, so no failure gets lost. If it does not matter, write `let _ = save(order)`.
+
+These are the short ways to go on with a `Result`, and with an `Option`, which has most of them as well:
+
+| Write | It gives |
+|---|---|
+| `i32.parse(text)?` | the number, or passes the failure on |
+| `i32.parse(text).unwrap_or(0)` | the number, or 0 |
+| `i32.parse(text).ok_or("write a number")?` | the number, or fails with an error of your own |
+| `load(id).map_err(NotLoaded)?` | the value, or fails with an error made from the old one |
+| `i32.parse(text).ok()` | an `Option`, without the error |
+| `names.first().ok_or(Empty)?` | the value in an `Option`, or fails |
+
+A function that takes a function can fail if that one can. So one `map` is enough:
 
 ```ml
-(try i32.parse("many")).unwrap_or(1)   // 1
-(try i32.parse("12")).ok()   // Some(12)
+["1", "2"].map(i32.parse)   // Ok([1, 2])
+["1", "2"].map(fn(text) i32.parse(text).unwrap_or(0) * 10)   // [10, 20]
 ```
 
-These change one form into another:
+A block after a call works in the same way: `database.transaction { ... }?` has a `?` at its end if something in the block has one. For several calls whose problem you want to look at once, there is `attempt`:
 
-| From | To | Write |
-|---|---|---|
-| `Option` | a failure | `value.or_fail(problem)` |
-| `Result` | a failure | `result?`, or `result.or_fail()` |
-| a failure | `Result` | `try f()` |
-| `Result` | `Option` | `result.ok()` |
-| `Option` | `Result` | `value.ok_or(problem)` |
-| either | a value | `unwrap_or(other)`, `match` |
+```ml
+let sum = attempt { i32.parse("4")? + i32.parse("many")? }
+sum.is_err()   // true
+```
 
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
 
@@ -392,7 +404,7 @@ A failure that leaves `main` is written to the error output, and the program end
 import std/env with Env
 
 fn main() {
-  let file = Env.args().first().or_fail("name a file, as in `asterion run report sales.csv`")
+  let file = Env.args().first().ok_or("name a file, as in `asterion run report sales.csv`")?
   print_line("reading ${file}")
 }
 ```
@@ -404,13 +416,13 @@ import std/files with FileError, Files
 -->
 ```ml
 fn first_line(path: String) -> Option[String] does Files, Fail[FileError] {
-  let file = Files.open(path, Read)
+  let file = Files.open(path, Read)?
   defer Files.close(file)
-  Files.read_line(file)
+  Files.read_line(file)?
 }
 ```
 
-A mistake in the program itself, such as `items[9]`, is not a failure but a **panic**: the program ends with exit code 101, and nothing can catch it. The message has the calls that led there:
+A mistake in the program itself, such as `items[9]`, is not a failure but a **panic**: the program ends with exit code 101, and nothing can catch it. (In a [service](8-services.md#running-a-service), only the request ends.) The message has the calls that led there:
 
 ```text
 panic: division by zero
@@ -483,7 +495,7 @@ test "a discount is kept" {
 }
 ```
 
-`with in_memory(orders)` puts the rest of the block under the handler, so the code does not move to the right. It means `in_memory(orders) { the rest }`. A name before `=` is a parameter of that block: `with scope = async.scope` means `async.scope(fn(scope) { the rest })`.
+`with in_memory(orders)` puts the rest of the block under the handler, so the code does not move to the right. It means `in_memory(orders) { the rest }`. It has a `?` only if the function after `with` itself can fail, as in `with postgres.connect(url)?`, and not for what fails below it. A name before `=` is a parameter of that block: `with scope = async.scope` means `async.scope(fn(scope) { the rest })`.
 
 An operation can fail. The clause then resumes with a `Result`. An operation has at most one `Fail`, so use one type with several variants for several problems:
 
@@ -498,10 +510,10 @@ fn open_shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   }
 }
 
-open_shop { try Shop.buy("cake") }   // Err("we have no cake")
+open_shop { Shop.buy("cake") }   // Err("we have no cake")
 ```
 
-If the work of a clause can fail itself, write `resume(try save(order))`. Then the failure goes to the code that called the operation. Without `try`, it goes to where the handler stands and ends all code under it.
+If the work of a clause can fail itself, write `resume(save(order))`, which gives the `Result` to the code that called the operation. With `save(order)?`, the failure goes to where the handler stands and ends all code under it.
 
 `effect App = Store, Shop` gives several effects one name, for functions that need all of them.
 
@@ -533,7 +545,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 
 | Instead of | A test writes |
 |---|---|
-| `Files` and `FileSystem` | `with files.in_memory([("a.txt", "old")])`, and `files.failing(path, problem)` for one path that fails |
+| `Files` | `with files.in_memory([("a.txt", "old")])`, and `files.failing(path, problem)` for one path that fails |
 | `Console` | `console.collected(input: "Ada\n") { greet() }`, which gives the result and what was written |
 | `Clock` | `with clock.at(time)` |
 | `Random` | `with random.seeded(7)` |
@@ -547,22 +559,22 @@ import std/console
 import std/files with FileError, Files
 
 fn add_name(name: String) -> Unit does Files, Console, Fail[FileError] {
-  let names = Files.read_text("names.txt")
-  Files.save_text("names.txt", "${names}${name}\n")
+  let names = Files.read_text("names.txt")?
+  Files.save_text("names.txt", "${names}${name}\n")?
   print_line("added ${name}")
 }
 
 test "a name is added" {
   with files.in_memory([("names.txt", "Ada\n")])
-  let (_, written) = console.collected { add_name("Ben") }
-  assert(Files.read_text("names.txt") == "Ada\nBen\n")
+  let (_, written) = console.collected { add_name("Ben")? }?
+  assert(Files.read_text("names.txt")? == "Ada\nBen\n")
   assert(written.output == "added Ben\n")
 }
 
 test "the old names stay when the disk is full" {
   with files.in_memory([("names.txt", "Ada\n")])
-  let added = try files.failing("names.txt", Other("the disk is full")) {
-    console.collected { add_name("Ben") }
+  let added = files.failing("names.txt", Other("the disk is full")) {
+    console.collected { add_name("Ben")? }?
   }
   assert(added.is_err())
 }
@@ -633,29 +645,72 @@ error: there is no option `--sise`: did you mean `--size`?
 A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
 
 ### Files
+Everything that needs the disk starts with `Files`. `std/paths` changes paths as text.
+
 ```ml
-import std/files with FileSystem, Files
-import std/path
+import std/files with Files
+import std/paths
 
 fn main() {
-  let report = Files.read_text("sales.csv").lines().take(10).join("\n")
-  Files.save_text("report.txt", report)
-  Files.save_text("token.txt", "a secret", private: true)
+  let report = Files.read_text("sales.csv")?.lines().take(10).join("\n")
+  Files.save_text("report.txt", report)?
+  Files.save_text("token.txt", "a secret", private: true)?
 
-  Files.save("large.csv", fn(file) {
-    for number in 0..1000 { Files.write_text(file, "${number}\n") }
-  })
+  {
+    with file = Files.save("large.csv")?
+    for number in 0..1000 { file.write_text("${number}\n")? }
+  }
 
-  Files.move("report.txt", "/mnt/backup/report.txt")
+  let mut count = 0
+  for line in Files.lines("large.csv")? {
+    if line.ends_with("7") { count += 1 }
+  }
+  print_line(count)
 
-  with entry = FileSystem.each(".", leave_out: Some([".git"]))
-  if let Ok(entry) = entry {
-    if path.extension(entry.path) == Some("md") { print_line(entry.path) }
+  Files.copy_folder("photos", "/mnt/backup/photos", leave_out: ["*.tmp"])?
+  Files.move("report.txt", "/mnt/backup/report.txt")?
+
+  for entry in Files.walk(".", leave_out: [".git"])? {
+    if entry.kind == PlainFile { print_line(entry.path) }
+  }
+  for page in Files.find("docs/**/*.md")? {
+    print_line("${paths.stem(page)}: ${Files.info(page)?.size} bytes")
   }
 }
 ```
 
-`save_text` and `save` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read. `move` also works to another disk. `each` visits everything in a folder, and gives an error for a folder that it cannot open instead of ending. What stands under `FileSystem`, `files.with_temporary_folder` too, is only for native programs.
+- **Saving:** `save_text` and `save` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read.
+- **Large files:** `Files.lines` and `Files.parts` give a file a piece at a time, so it does not have to fit into memory. `Files.open(path, ReadWrite)` with `read_at` and `write_at` is for files that a program changes in the middle.
+- **Links** are never followed by `walk`, `copy_folder`, and `remove_all`, so nothing outside of the folder is touched. `walk` fails at a folder that it cannot open, and `walk_results` gives its error and goes on.
+- **Paths from outside**, such as a name in a request: `Files.inside("uploads", name)` is `None` if the path leads out of the folder, with `..`, from the root, or through a link. `paths.join` never leaves its first path for one that starts at the root, but keeps a `..`.
+- **Folders of the user:** `Files.folder(Settings)`, and `Home`, `Data`, `Caches`, `Temporary`, and `Current`.
+- **What went wrong** is in the text of a `FileError`: ``cannot move `report.txt` to `/mnt/backup/report.txt`: the disk is full``.
+
+`Files.watch` waits for changes. Several that come together are one value of the loop, and new folders are watched as well:
+
+<!-- not run -->
+```ml
+import std/files with Files
+
+fn main() {
+  for changes in Files.watch("src", leave_out: ["*.tmp"])? {
+    for change in changes { print_line("${change.kind.debug()} ${change.path}") }
+  }
+}
+```
+
+With a lock, a program runs only once at a time, also if the last one was killed:
+
+```ml
+import std/files with Files
+
+fn main() {
+  let done = Files.locked_now("backup.lock") { print_line("backing up") }?
+  if done == None { print_line("another backup runs") }
+}
+```
+
+`with files.only_reading` around code lets it read and change nothing. [`examples/backup`](../examples/backup) and [`examples/static_site`](../examples/static_site) are whole programs, whose tests need no disk.
 
 `packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` when the program was built, so a program can carry its files inside itself.
 
@@ -668,9 +723,9 @@ import std/json
 type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Debug, Codec)
 
 json.encode_text(Item { name: "tea", count: 2, note: None })   // "{\"name\":\"tea\",\"count\":2,\"note\":null}"
-let item: Item = json.decode_text("{\"name\":\"tea\",\"count\":2}")
+let item: Item = json.decode_text("{\"name\":\"tea\",\"count\":2}")?
 item.count   // 2
-let wrong: Result[Array[Item], json.DecodeError] = try json.decode_text("[{\"name\":\"tea\"}]")
+let wrong: Result[Array[Item], json.DecodeError] = json.decode_text("[{\"name\":\"tea\"}]")
 wrong.map_err(fn(error) "${error}")   // Err("[0]: the field `count` is missing")
 ```
 
@@ -678,12 +733,31 @@ The type says what to read, so write it where nothing else decides it. A field t
 
 `Decode(email)` after `deriving` lets an `opaque` type check what it reads with its function `email`.
 
+A type whose variants hold nothing is a text, and also the name of a field when it is the key of a map. Any other variant is an object with its name in `type`, such as `{"type":"Paid","amount":5}`.
+
+Other programs often have other names. `as` after a name gives the one outside, and after the name of a type it says how all names in it are written there:
+
+```ml
+import std/json
+
+type User as "camelCase" = { user_id: u32, role: Role, homepage as "homepageURL": Option[String] }
+  deriving (Eq, Debug, Codec)
+
+type Role as "snake_case" = Reader | TeamLead | Owner as "boss" deriving (Eq, Debug, Codec)
+
+let lead = User { user_id: 7, role: TeamLead, homepage: None }
+json.encode_text(lead)   // "{\"userId\":7,\"role\":\"team_lead\",\"homepageURL\":null}"
+json.encode_text(Role.Owner)   // "\"boss\""
+```
+
+The five ways are `"camelCase"`, `"PascalCase"`, `"snake_case"`, `"kebab-case"`, and `"UPPER_CASE"`. Settings, options of a command, rows of a database, and CSV use the same names, so `as "type"` is also `--type`. A type has one name for each field: what is read from a table and sent under other names is two types.
+
 JSON without a type of yours is a `Json`:
 
 ```ml
 import std/json
 
-let user = json.parse("{\"user\":{\"name\":\"Ada\",\"age\":36}}")
+let user = json.parse("{\"user\":{\"name\":\"Ada\",\"age\":36}}")?
 user.at(["user", "age"]).and_then(json.as_number)   // Some(36.0)
 ```
 
@@ -712,7 +786,7 @@ fn config() -> Config does Env, Files, Fail[SettingsError] {
     .with_optional_file("shop.toml")
     .with_env("SHOP")
     .with_args(Env.args())
-    .read()
+    .read()?
 }
 ```
 
@@ -733,11 +807,11 @@ import std/clock with Duration, Time
 import std/date
 import std/zone
 
-Duration.parse("1m 30s").to_seconds()   // 90
-let start = Time.parse("2026-12-22T09:00:00Z")
+Duration.parse("1m 30s")?.to_seconds()   // 90
+let start = Time.parse("2026-12-22T09:00:00Z")?
 "${start.plus(Duration.hours(36))}"   // "2026-12-23T21:00:00.000Z"
 "${date"2027-01-31".plus_months(1)}"   // "2027-02-28"
-"${zone.named("Europe/Stockholm").at(start).time}"   // "10:00:00"
+"${zone.named("Europe/Stockholm")?.at(start).time}"   // "10:00:00"
 ```
 
 `Clock.now()` is the present moment. `Clock.elapsed_nanos()` never goes back, so it is for measuring. `Env.zone()` is the time zone of the machine. `std/format` writes and reads dates with a pattern: `pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")`. Keep the name of the zone with a date in the future, because countries change their clocks. A `Duration` is never negative: use `time.minus(duration)` to go back.
@@ -748,14 +822,14 @@ import std/process with ProcessError, Processes
 
 fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
   let git = process.command("git", ["branch", "--show-current"])
-  Processes.output({ git with folder: Some(folder) }).trim()
+  Processes.output({ git with folder: Some(folder) })?.trim()
 }
 ```
 
 No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead. `process.started(command, fn(program) { ... })` talks with a program while it runs, and stops it when the block ends. In a test, `process.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
 
 ### How a Program Ends
-Ctrl-C, `SIGTERM`, and a closed terminal ask a program to stop. `main` then stops where it waits or at the next thing that it writes, and its `defer` expressions run: a temporary folder is removed, and a transaction is taken back. A second Ctrl-C ends it at once. A loop that only calculates has no place to stop, so the program ends after 2 seconds without its `defer` expressions, unless the loop calls `async.check()`.
+Ctrl-C, `SIGTERM`, and a closed terminal ask a program to stop. `main` then stops where it waits or at the next thing that it writes, and its `defer` expressions run: a temporary folder is removed, and a transaction is taken back. A [service](8-services.md#running-a-service) lets its requests come to their end first. A second Ctrl-C ends it at once. A loop that only calculates has no place to stop, so the program ends after 2 seconds without its `defer` expressions, unless the loop calls `async.check()`.
 
 If the output is lost, the program stops in the same way. `report | head` ends silently, and a full disk gives `error: cannot write to the standard output: no space left on device` and exit code 1.
 
@@ -770,12 +844,12 @@ import std/clock with Duration
 import std/http with Http, HttpError
 
 fn sizes(addresses: Array[String]) -> Array[usize] does Async, Http, Fail[HttpError] {
-  async.map(addresses, fn(address) Http.get(address).body.len(), at_once: 8)
+  async.map(addresses, fn(address) Http.get(address)?.body.len(), at_once: 8)?
 }
 
 fn main() {
   let limit = Duration.seconds(5)
-  let found = async.timeout(limit) { sizes(["https://example.com", "https://example.org"]) }
+  let found = async.timeout(limit) { sizes(["https://example.com", "https://example.org"])? }?
   match found {
     Some(sizes) => print_line(sizes.debug())
     None => print_line("that took longer than ${limit}")
@@ -877,7 +951,7 @@ fn total(count: i32) -> i32 does Async {
   let numbers: Channel[i32] = scope.channel(8)
   scope.start {
     defer numbers.close()
-    let _ = try for number in 1..=count { numbers.send(number) }
+    let _ = attempt { for number in 1..=count { numbers.send(number)? } }
   }
   let mut sum = 0
   for number in numbers { sum += number }
@@ -887,7 +961,7 @@ fn total(count: i32) -> i32 does Async {
 async.simulate { total(4) }   // 10
 ```
 
-`send` fails with `Closed` after `close`, which is why there is a `try`. [`examples/account_actor`](../examples/account_actor) is a task that owns a bank account and answers messages. If every task waits and nothing can wake one, the program stops and says what each of them waits for.
+`send` fails with `Closed` after `close`, which is why there is an `attempt` around the loop. [`examples/account_actor`](../examples/account_actor) is a task that owns a bank account and answers messages. If every task waits and nothing can wake one, the program stops and says what each of them waits for.
 
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page is made of. They are in `std/page` and the modules below it, which [a page of their own](6-pages.md) lists.
@@ -1064,7 +1138,7 @@ fn load(query: String) -> Call[Array[String], Never] {
 }
 
 fn save(title: String) -> Call[Unit, String] {
-  remote.exchange(api(), Notes.through, fn() Notes.add(title), fn(result) result)
+  remote.exchange(api(), Notes.through, fn() Notes.add(title)?, fn(result) result)
 }
 
 test "the page's calls are answered by the service's code in this process" {
@@ -1076,15 +1150,15 @@ test "the page's calls are answered by the service's code in this process" {
 }
 ```
 
-A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the answer is one `Result`, and the body of the call needs no `try`. For an operation that cannot fail, as `list`, its type says `Problem[Never]`.
+A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the answer is one `Result`, and the body of the call has a `?` after the operation, as every call has that passes a failure on. For an operation that cannot fail, as `list`, its type says `Problem[Never]`.
 
-Next to `api`, `deriving (Remote)` also writes `Notes.exchange(body, answer)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
+Next to `api`, `deriving (Remote)` also writes `Notes.exchange(ask, answer)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
 
 <!-- from: examples/notes_components/src/app.ast -->
 ```ml
 let add = fn() {
   if let Some(input) = checked(draft) {
-    let added = ask(Notes.exchange) { Notes.add(input) }
+    let added = ask(Notes.exchange) { Notes.add(input)? }
     if let Some(note) = taken(draft, added) {
       draft.send(Cleared)
       focus("Title")
@@ -1241,7 +1315,7 @@ The real code of the order service is an ordinary handler of `Orders`. It uses `
 ```ml
 fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem] {
   if count < 1 { Fail.raise(NoCount) }
-  match try Stock.reserve(item, count) {
+  match Stock.reserve(item, count) {
     Ok(_) => Book.keep(item, count)
     Err(problem) => Fail.raise(refused(problem))
   }
@@ -1249,7 +1323,7 @@ fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem]
 
 pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
   handle body() {
-    Orders.place(item, count) => resume(try place(item, count))
+    Orders.place(item, count) => resume(place(item, count))
     Orders.placed() => resume(Book.all())
   }
 }
@@ -1262,12 +1336,12 @@ Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. 
 fn main() {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
-    http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])
-  }
+    http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
+  }?
 }
 
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
-  let answered = try Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
+  let answered = Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
   match answered {
     Ok(Some(response)) => response
     Ok(None) => http.response(404, "not found")
@@ -1286,9 +1360,9 @@ test "an order takes the items from the stock, and the stock refuses more than i
   let result = shelf.shelf(rows()) {
     with taking.in_memory
     with taking.taking_orders
-    let first = try Orders.place("tea", 2)
-    let second = try Orders.place("tea", 2)
-    let none = try Orders.place("tea", 0)
+    let first = Orders.place("tea", 2)
+    let second = Orders.place("tea", 2)
+    let none = Orders.place("tea", 0)
     (first, second, none, Orders.placed(), Stock.left("tea"))
   }
 
@@ -1474,7 +1548,7 @@ There is a reason for the difference. A closure that is only called can change a
 **A value that must not be kept is `local`.** A library gives one to a block when the value ends with the block, such as the scope of `async.scope`. You can use it there, and pass it to parameters that are `local` too. Returning or storing it is an error. The functions of the library that only read a value, such as `len` and `contains`, take it as `local`. Numbers, `Bool`, and `Char` are copied, so the word says nothing for them.
 
 ## 11. Packages
-A package is a folder with `asterion.toml` and modules in `src/`. Every file is a module, and `src/orders/price.ast` is `orders/price`. `pub` before a declaration lets other modules use it, and `pub(pkg)` only those of the same package:
+A package is a folder with `asterion.toml` and modules in `src/`. Every command finds it from each folder inside of it. Every file is a module, and `src/orders/price.ast` is `orders/price`. `pub` before a declaration lets other modules use it, and `pub(pkg)` only those of the same package:
 
 ```text
 import orders/price                // a module of this package, used as `price.total(...)`
@@ -1485,12 +1559,26 @@ import std/json as j               // under another name
 
 Types, effects, traits, and functions can be imported by name. Variants cannot: write one alone where its type is expected, as in `status == Paid`, or after its type, as in `Status.Paid`. Modules cannot import each other in a circle.
 
+**A module that grows can become a folder**, without a change for those who import it. `lib.ast` is the module of its folder: `src/orders/lib.ast` is `orders`, beside its parts, such as `src/orders/price.ast`. It is an index, which passes on what others need with `pub import`. This is the one of `std/yaml`:
+
+<!-- from: stdlib/src/yaml/lib.ast -->
+```ml
+/// Reading
+pub import std/yaml/parser with parse, parse_all, decode_text
+
+/// Writing
+pub import std/yaml/writer with to_text, encode_text
+```
+
+Others write `yaml.parse(text)`, and `value.f()` finds the functions of a type in whatever file they are. In the parts, the declarations have `pub(pkg)`, so that other packages can import them from the index only. The parts import each other, and never the index. `asterion doc yaml` shows the groups as they are here.
+
 `asterion.toml` names the package and what it uses:
 
 ```toml
 [package]
 name = "cart"
 version = "1.0.0"
+asterion = "0.1"
 
 [dependencies]
 shop_api = { path = "../shop_api" }
@@ -1503,13 +1591,14 @@ fixtures = { path = "../fixtures" }
 foreign = ["json_extra"]
 ```
 
+- **`asterion`** is the version of the language that the package is for: 0.1.0 or a later one before 0.2.0. Another version says so and compiles nothing, so what changed in the language does not look like your mistake. `description` and `license` can stand there as well, for people.
 - **Dependencies** are folders or come from Git. `version = "2.1"` is the newest version with the Git tag `v2.1.0` or a later one before `v3.0.0`, and `commit = "..."` one commit. `asterion.lock` keeps what was chosen, so later builds use the same. `asterion update` moves to newer versions, and `asterion update json_extra@3` to one that may break the program.
 - **`[dev_dependencies]`** are only for tests: files whose names end in `_test`, and those in `tests/` beside `src/`.
 - **`[trust]`** names the packages whose foreign code the program may run. A package with `extern` declarations can do what its types do not show. `asterion audit` lists each package with what it can do.
 - **A workspace** is a folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]`. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of all. `asterion new` in it adds a package to the list.
 - Nothing from a package runs when it is fetched or built.
 
-`asterion new shop` makes a package with a small program and its test. `--library` makes one without `main`, `--page` a page, and `--app` a page with its service. `asterion init` does the same in the current folder.
+`asterion new shop` makes a package with a small program and its test. `--library` makes one without `main`, `--page` a page, and `--app` a page with its service. `asterion new .` does the same in the current folder, and keeps the files that are there.
 
 `asterion publish` makes the Git tag of a version. It runs the tests first, compares the public declarations with those of earlier versions, and refuses a number that is too low for what changed. There is no place yet where all packages are listed.
 

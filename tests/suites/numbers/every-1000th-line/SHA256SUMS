@@ -1,0 +1,13 @@
+# https://github.com/nigeltao/parse-number-fxx-test-data
+# commit 55d79b184b7d8fac2e143e89dc19b766ec4e54b8 of 2022-04-13: awk 'NR % 1000 == 0' of the larger files in data/, which have 264 MB
+c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  LICENSE
+2138f43a1273444a7b2c645a81de724b3556bb496055f1529c22022f21d1230e  exhaustive-float16.txt
+e36af774d2200dcfcce5162e874b7a327116c901d72ef2b1d5400039efb58591  google-double-conversion.txt
+fe6049f95b719d63a284050f5ffd761b7f054fa649b4b4a198156ce4f0776f09  google-wuffs.txt
+3c7f5940669405e7bd72f55661439c7eebb4c70a4a08b38990df5b20c5145add  ibm-fpgen.txt
+eab0e81149592847d52a04d4ca26053fefc4fc709e48475dde588b23eed5ecf4  lemire-fast-double-parser.txt
+2a41576c2bf2472ee110b048c4bb1b00b234523363497343d2d03b7fdec931ec  remyoudompheng-fptest-0.txt
+268cb3d7190807a8719134ac243c1758f9f79eb1780555278676555655e3b529  remyoudompheng-fptest-1.txt
+47be3c26eb7f3e1958811d72d4dc46fedc7e177c97762c3b252f96081cbcbddd  remyoudompheng-fptest-2.txt
+523a82da57689179d3d94aa8439ed430050dc238c4574d6a8567934253ac8682  remyoudompheng-fptest-3.txt
+0372be22bdb688dd0ba7bb168ee2579f06359a9f7c0562456e52d4cd66066111  ulfjack-ryu.txt

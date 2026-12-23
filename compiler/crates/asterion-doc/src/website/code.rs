@@ -5,15 +5,15 @@ use std::fmt::Write;
 use asterion_syntax::{Entry, SyntaxKind, SyntaxToken};
 
 use crate::modules::Module;
-use crate::names;
+use crate::names::{self, Place};
 use crate::search::Found;
 use crate::website::{markup, pages};
 
 /// What is needed to make links.
 pub(super) struct Links<'website> {
     pub(super) modules: &'website [Module],
-    /// The module that the code is in.
-    pub(super) from: &'website Module,
+    /// Where the code is.
+    pub(super) from: Place<'website>,
     /// The way to the folder of the website.
     pub(super) root: &'website str,
 }

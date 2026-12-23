@@ -74,15 +74,15 @@ import std/http with Http, HttpError, HttpParts
 fn main() -> Unit does Async, Console, Files, Http, HttpParts, Fail[HttpError] {
   let request = http.request(Post, "http://ADDRESS/upload").with_header("content-type", "text/plain")
   let response = http.send_stream(request, fn(out) {
-    out.write_text("first part, ")
+    out.write_text("first part, ")?
     let mut tries = 0
-    while tries < 1500 && !(try Files.info("FOLDER/got-1")).is_ok() {
+    while tries < 1500 && !Files.info("FOLDER/got-1").is_ok() {
       Async.sleep(Duration.millis(10))
       tries = tries + 1
     }
-    out.write_text("second part")
-  })
-  Console.print_line("${response.status} ${response.text()}")
+    out.write_text("second part")?
+  })?
+  Console.print_line("${response.status} ${response.text()?}")
 }
 "#;
 

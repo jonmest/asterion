@@ -18,18 +18,18 @@ pub effect Store = OrderStore, Fail[StoreError]
 
 pub fn place(new: NewOrder) -> OrderId does Store, Fail[OrderError] {
   let id = OrderStore.new_id()
-  execute(id, Place(new))
+  execute(id, Place(new))?
   id
 }
 
 pub fn status(id: OrderId) -> OrderStatus does Store, Fail[OrderError] {
-  order.replay(OrderStore.load(id)).or_fail(OrderError.NotFound).status
+  order.replay(OrderStore.load(id)?).ok_or(OrderError.NotFound)?.status
 }
 
 pub fn execute(id: OrderId, command: Command) -> Unit does Store, Fail[OrderError] {
-  let history = OrderStore.load(id)
-  let events = order.decide(order.replay(history), command)
-  OrderStore.append(id, history.len(), events)
+  let history = OrderStore.load(id)?
+  let events = order.decide(order.replay(history), command)?
+  OrderStore.append(id, history.len(), events)?
 }
 
 /// Keeps orders in memory. Useful in tests.
@@ -58,14 +58,14 @@ pub fn in_memory[T, E](body: fn() -> T does (OrderStore, E)) -> T does E {
 }
 
 fn test_id(number: i32) -> OrderId {
-  match try shop_api.order_id("${number}".pad_start(26, '0')) {
+  match shop_api.order_id("${number}".pad_start(26, '0')) {
     Ok(id) => id
     Err(problem) => panic(problem)
   }
 }
 
 fn test_item() -> Item {
-  match (try shop_api.quantity(1), try shop_api.money(Decimal.from(5))) {
+  match (shop_api.quantity(1), shop_api.money(Decimal.from(5))) {
     (Ok(quantity), Ok(price)) => Item { product: "tea", quantity, price }
     _ => panic("the test item is broken")
   }
@@ -73,7 +73,7 @@ fn test_item() -> Item {
 
 test "a new order is open" {
   in_memory(fn() {
-    let id = place(NewOrder { items: [test_item()], note: None })
-    assert(status(id) == Open)
-  })
+    let id = place(NewOrder { items: [test_item()], note: None })?
+    assert(status(id)? == Open)
+  })?
 }

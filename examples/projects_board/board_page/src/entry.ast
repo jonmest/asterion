@@ -43,10 +43,7 @@ pub fn edited(entry: Entry, edit: Edit) -> Entry {
 
 /// The account that the form holds, or the reason beside each field that is wrong.
 pub fn checked(entry: Entry) -> Result[Account, Errors] {
-  match (
-    try board_api.name(entry.name),
-    try board_api.password(entry.password),
-  ) {
+  match (board_api.name(entry.name), board_api.password(entry.password)) {
     (Ok(name), Ok(password)) => Ok(Account { name, password })
     (name, password) => Err(Errors { name: name.err(), password: password.err(), other: None })
   }

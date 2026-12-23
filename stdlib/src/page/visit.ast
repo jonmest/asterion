@@ -552,7 +552,7 @@ pub fn state_in[T: Decode](visit: Visit, part: String) -> Option[T] {
   let mut found: Array[T] = []
   for (place, json) in visit.current.cells.to_array() {
     if place.starts_with("${part}@") {
-      if let Ok(value) = try Decode.decode(json) {
+      if let Ok(value) = Decode.decode(json) {
         found = found.push(value)
       }
     }

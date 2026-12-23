@@ -20,8 +20,13 @@ fn package(types: &str, operations: &str) -> String {
     } else {
         ""
     };
+    let map = if operations.contains("Map[") {
+        "import std/map with Map\n"
+    } else {
+        ""
+    };
     format!(
-        "import std/remote with Api{stream}\n\
+        "{map}import std/remote with Api{stream}\n\
          pub type Problem = | Missing deriving (Eq, Debug, Codec)\n\
          {types}\n\
          pub effect Notes {{\n{operations}\n}} deriving (Remote)\n\
@@ -315,6 +320,27 @@ fn a_field_with_another_name_is_one_removed_and_one_added() {
     assert_eq!(found, [gets("Unreadable"), gets("Unreadable")]);
 }
 
+// [PRG-26], [TYP-67]
+#[test]
+fn only_the_name_for_the_outside_reaches_the_other_program() {
+    let renamed = "pub type Input = { heading as \"title\": String } deriving (Eq, Debug, Codec)";
+    let same = apis(&package(renamed, ADD)).changes_since(&apis(&package(INPUT, ADD)));
+    assert!(same.is_empty(), "{same:?}");
+    let outside = "pub type Input = { title as \"heading\": String } deriving (Eq, Debug, Codec)";
+    assert_eq!(
+        outcomes((INPUT, ADD), (outside, ADD)),
+        [gets("Refused"), gets("Refused")]
+    );
+    let odd = "pub type Input as \"camelCase\" =\n  \
+        | NoTitle | Named { first_name: String, other as \"a \\\"b\\\"\": String }\n  \
+        deriving (Eq, Debug, Codec)";
+    let described = apis(&package(odd, ADD));
+    let text = described.to_string();
+    let shape = "= | named { \"a \\\"b\\\"\": String, firstName: String } | noTitle\n";
+    assert!(text.contains(shape), "{text}");
+    assert_eq!(Apis::read(&text), Ok(described));
+}
+
 // [PRG-26]
 #[test]
 fn a_type_with_another_name_is_the_same_on_the_way() {
@@ -368,6 +394,40 @@ fn a_wider_type_breaks_whoever_reads_the_narrower_one() {
     assert_eq!(
         outcomes(("", text), ("", large)),
         [works(), gets("Unreadable")]
+    );
+}
+
+// [PRG-26], [TYP-26]
+#[test]
+fn a_type_of_names_is_text_and_stays_readable_when_a_variant_holds_something() {
+    let names = "pub type Kind = Plain | Bold deriving (Eq, Ord, Debug, Codec)";
+    let holds = "pub type Kind = Plain | Bold | Other(String) deriving (Eq, Ord, Debug, Codec)";
+    for (send, answer) in [
+        ("fn add(kind: Kind) -> Unit", "fn kind() -> Kind"),
+        (
+            "fn add(counts: Map[Kind, i32]) -> Unit",
+            "fn counts() -> Map[Kind, i32]",
+        ),
+    ] {
+        // Only the new variant is a problem, and not the other form of the old ones.
+        assert_eq!(
+            outcomes((names, send), (holds, send)),
+            [works(), gets("Refused")]
+        );
+        assert_eq!(
+            outcomes((holds, answer), (names, answer)),
+            [works(), gets("Unreadable")]
+        );
+    }
+    let text = "fn add(kind: String) -> Unit";
+    let kind = "fn add(kind: Kind) -> Unit";
+    assert_eq!(
+        outcomes((names, kind), (names, text)),
+        [works(), gets("Refused")]
+    );
+    assert_eq!(
+        outcomes((holds, kind), (holds, text)),
+        [gets("Refused"), gets("Refused")]
     );
 }
 

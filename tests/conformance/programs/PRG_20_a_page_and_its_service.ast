@@ -30,7 +30,7 @@ fn load(query: String) -> Call[Array[String], Never] {
 }
 
 fn save(title: String) -> Call[Unit, String] {
-  remote.exchange(api(), Notes.through, fn() Notes.add(title), fn(result) result)
+  remote.exchange(api(), Notes.through, fn() Notes.add(title)?, fn(result) result)
 }
 
 test "the page's calls are answered by the service's code in this process" {

@@ -1,0 +1,9 @@
+# The cases that fail today, and what comes out. A case that passes has to leave this list.
+# Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
+a quote in a name as browsers write it, form -- at [0][0] gives "a%22b", not "a\"b"
+a quote in a name as browsers write it, form in parts -- at [0][0] gives "a%22b", not "a\"b"
+another disposition, form -- is taken, as [["a",null,null,"x"]]
+another disposition, form in parts -- is taken, as [["a",null,null,"x"]]
+written with "50%" -- is read as [["50%25",null,null,"a\r\nb"],["50%25","50%25","text/plain","x"]]
+written with "a\"b" -- is read as [["a%22b",null,null,"a\r\nb"],["a%22b","a%22b","text/plain","x"]]
+written with "a\r\nX: b" -- is read as [["a%0D%0AX: b",null,null,"a\r\nb"],["a%0D%0AX: b","a%0D%0AX b","text/plain","x"]]

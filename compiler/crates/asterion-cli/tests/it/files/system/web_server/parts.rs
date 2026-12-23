@@ -25,7 +25,7 @@ import std/http/route
 /// Waits until the file `name` is there, for at most 15 seconds.
 fn wait_for_file(name: String) -> Unit does Async, Files {
   let mut tries = 0
-  while tries < 1500 && !(try Files.info("FOLDER/${name}")).is_ok() {
+  while tries < 1500 && !Files.info("FOLDER/${name}").is_ok() {
     Async.sleep(Duration.millis(10))
     tries = tries + 1
   }
@@ -34,19 +34,19 @@ fn wait_for_file(name: String) -> Unit does Async, Files {
 fn count(request: Request) -> Response does HttpParts, Fail[HttpError] {
   let mut total: usize = 0
   http.reading(request, fn(next) {
-    let mut part = next()
+    let mut part = next()?
     while !part.is_empty() {
       total = total + part.len()
-      part = next()
+      part = next()?
     }
-  })
+  })?
   http.response(200, "${total} bytes")
 }
 
 fn megabytes(out: local Writer, count: i32, says: Bool) -> Unit does Console, HttpParts, Fail[HttpError] {
   let part = "x".repeat(65536).to_bytes()
   for megabyte in 0..count {
-    for _ in 0..16 { out.write(part) }
+    for _ in 0..16 { out.write(part)? }
     if says { Console.print_line("wrote ${megabyte + 1}") }
   }
 }
@@ -54,46 +54,46 @@ fn megabytes(out: local Writer, count: i32, says: Bool) -> Unit does Console, Ht
 fn answer(request: Request) -> Response does Async, Console, Files, HttpParts, Fail[HttpError] {
   let binary = [Header { name: "content-type", value: "application/octet-stream" }]
   match request.path() {
-    "/big" => http.response_stream(200, binary, fn(out) megabytes(out, 200, false))
+    "/big" => http.response_stream(200, binary, fn(out) megabytes(out, 200, false)?)?
     "/slow" => http.response_stream(200, binary, fn(out) {
-      megabytes(out, 64, true)
+      megabytes(out, 64, true)?
       Console.print_line("slow done")
-    })
+    })?
     "/forever" => http.response_stream(200, binary, fn(out) {
       defer Console.print_line("forever ended")
       Console.print_line("forever started")
       while true {
-        megabytes(out, 1, false)
+        megabytes(out, 1, false)?
         Async.sleep(Duration.millis(5))
       }
-    })
-    "/upload" => count(request)
+    })?
+    "/upload" => count(request)?
     "/limited" => {
       let size = match request.header("content-length") {
-        Some(text) => (try usize.parse(text)).unwrap_or(0)
+        Some(text) => usize.parse(text).unwrap_or(0)
         None => 0
       }
-      if size > 1000000 { http.response(413, "too large") } else { count(request) }
+      if size > 1000000 { http.response(413, "too large") } else { count(request)? }
     }
     "/events" => {
       let events = [Header { name: "content-type", value: "text/event-stream" }]
       http.response_stream(200, events, fn(out) {
         for number in 1..4 {
-          out.write_text("data: ${number}\n\n")
+          out.write_text("data: ${number}\n\n")?
           wait_for_file("read-${number}")
         }
-      })
+      })?
     }
     _ => http.response(404, "not found")
   }
 }
 
 fn main() -> Unit does Async, Console, Files, Http, HttpParts, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(answer).in_parts()])
+  http.serve(address, [route.all(answer).in_parts()])?
 }
 "#;
 

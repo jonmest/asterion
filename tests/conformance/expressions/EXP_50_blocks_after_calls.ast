@@ -81,7 +81,7 @@ fn parse(text: String) -> i32 does Fail[String] {
   run {
     let value = number(text)?
     value + 1
-  }
+  }?
 }
 
 test "effects of the block reach the caller as the type of the function says" {
@@ -90,8 +90,8 @@ test "effects of the block reach the caller as the type of the function says" {
     1
   }
   assert(value == 1)
-  assert(try parse("1") == Ok(2))
-  assert(try parse("a") == Err("not a number"))
+  assert(parse("1") == Ok(2))
+  assert(parse("a") == Err("not a number"))
 }
 
 test "between `if`, `while`, `for`, `match`, or `handle` and its block, a block never follows a call" {

@@ -99,12 +99,12 @@ test "elements of Page between words of Intent keep their order" {
 }
 
 test "a design passes on what it does not handle, such as Fail" {
-  let failed = try markup.markup {
+  let failed = markup.markup {
     plain.design {
       intent.line("one")
       Fail.raise("stop")
       intent.line("two")
-    }
+    }?
   }
   assert(failed == Err("stop"))
 }

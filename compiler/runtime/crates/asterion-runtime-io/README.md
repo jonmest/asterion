@@ -4,7 +4,7 @@ The effects of the system for the runtime library of the native target (decision
 files, the network, other programs, the reactor that they wait on, and the effects that need no reactor. It uses
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-panics`,
 `asterion-runtime-tasks`, `argon2`, `libc`, `ring`, `tokio`, and `zeroize`, and with the feature `tls`
-`rustls`, `rustls-native-certs`, and `tokio-rustls`.
+`asterion-runtime-mlkem`, `rustls`, `rustls-native-certs`, and `tokio-rustls`.
 
 ## What is in it
 
@@ -20,14 +20,22 @@ files, the network, other programs, the reactor that they wait on, and the effec
   and writes them.
 - **`handles.rs`.** The numbers of files, connections, and the values of `std/http`, and the object
   `Held` in each of these values, which tells the runtime library when its last reference goes.
-- **`files.rs` and `files/`.** The file system (PRG-13): open files (`open.rs`), files that take the
-  place of others (`replacing.rs`), moving (`moving.rs`), who may use a new file (`permissions.rs`), paths, and what went wrong.
+- **`files.rs` and `files/`.** The file system (PRG-13, PRG-53, PRG-110 to PRG-113, decision 0069):
+  open files with their positions, buffers, and locks (`opened/`), files that take the place of others
+  (`replacing.rs`), moving and copying (`moving.rs`, `copying.rs`), what is known about a path
+  (`facts.rs`), links, the folders of a user (`places.rs`), paths as text (`names.rs`), and what went
+  wrong (`problems.rs`). In `tree/`, a folder is open and what is in it is found from there
+  (`folder.rs`), which walks (`walking.rs`) and copies use. A watch compares what is there with its
+  last look (`snapshot.rs`) when the system says that something changed (`inotify.rs`).
 - **`net.rs` and `net/`.** Network connections and listeners (PRG-17), and what went wrong.
-- **`tls.rs`.** The settings of TLS for every connection that a program opens, which the clients of
+- **`tls.rs` and `tls/`.** The settings of TLS for every connection that a program opens, which the clients of
   HTTP and Postgres use too: the certificate of a server is always checked (decision 0051).
 - **`processes.rs` and `processes/`.** Other programs (PRG-60, decision 0047): starting one
   (`start.rs`), its life on a thread of its own and its end (`child.rs`), and its input and outputs
   (`pipes.rs`). `end_processes` stops all of them before the program ends.
+  `provider` is the cryptography of every TLS connection, also of servers. `tls/mixed.rs` adds the
+  key exchange X25519MLKEM768 to it, with X25519 of `ring` and ML-KEM of `asterion-runtime-mlkem`
+  (decision 0067).
 - **`machine.rs` and `machine/`.** The effects that need no reactor: the clock (`clock.rs`),
   arguments, environment variables, and the zone of the machine (`env.rs`), standard input (`input.rs`), and secure random
   bytes (`random.rs`).
@@ -39,6 +47,8 @@ files, the network, other programs, the reactor that they wait on, and the effec
 
 - Asterion values never cross into a future: the caller turns its arguments into Rust values
   before, and the result into Asterion values after, on its own thread.
+- Whoever makes settings of TLS takes `tls::builder` for a client and `tls::provider` for a server,
+  and never the cryptography of `ring` alone.
 - An open file, a listener, and a connection have numbers that no other one gets while the program
   holds a reference to them, so that one that was closed is always noticed.
 - `asterion-runtime-http` uses `reactor`, `race`, `results`, and `addresses` for its servers and
@@ -46,7 +56,9 @@ files, the network, other programs, the reactor that they wait on, and the effec
 
 ## `unsafe`
 
-Reading standard input (`machine/input.rs`), `getrandom` (`machine/random.rs`), and the calls of the
+Calls of the system that Rust does not have: those on an open folder (`files/tree/folder.rs`), watching
+(`files/tree/inotify.rs`, `files/tree/watching.rs`), the room on a disk (`files/places.rs`), and the
+flags of an open file (`files/opened/opening.rs`). Reading standard input (`machine/input.rs`), `getrandom` (`machine/random.rs`), and the calls of the
 system that start, signal, and wait for other programs (`processes/start.rs`, `processes/child.rs`).
 
 ## Tests

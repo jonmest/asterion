@@ -93,13 +93,13 @@ pub fn unpack(
   let _ = compress_add(worker, bytes, true)
   let mut parts: List[Array[u8]] = []
   let mut left = most
-  let mut part = next(worker, format)
+  let mut part = next(worker, format)?
 
   while !part.is_empty() {
     if part.len() > left { Fail.raise(TooLarge { most }) }
     left -= part.len()
     parts = [part, ..parts]
-    part = next(worker, format)
+    part = next(worker, format)?
   }
 
   parts.reverse().to_array().flatten()
@@ -151,22 +151,22 @@ pub fn unpack_parts[T, E](
   let mut left = most
 
   let pass_on = fn() {
-    let mut part = next(worker, format)
+    let mut part = next(worker, format)?
     while !part.is_empty() {
       if part.len() > left { Fail.raise(TooLarge { most }) }
       left -= part.len()
-      out(part)
-      part = next(worker, format)
+      out(part)?
+      part = next(worker, format)?
     }
   }
 
   let result = body(fn(part) {
     let _ = compress_add(worker, part, false)
-    pass_on()
-  })
+    pass_on()?
+  })?
 
   let _ = compress_add(worker, [], true)
-  pass_on()
+  pass_on()?
   result
 }
 

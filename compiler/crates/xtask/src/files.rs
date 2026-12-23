@@ -27,6 +27,14 @@ pub(crate) struct TextFile {
     pub(crate) text: String,
 }
 
+/// A file of any kind.
+pub(crate) struct AnyFile {
+    /// Its path from the folder that was looked at, with `/` on every system.
+    pub(crate) name: String,
+    /// The content.
+    pub(crate) bytes: Vec<u8>,
+}
+
 impl Repository {
     /// Finds the root, three folders above this crate.
     pub(crate) fn find() -> Result<Self> {
@@ -81,6 +89,28 @@ impl Repository {
             }
         }
         Ok(())
+    }
+
+    /// Every file below `folder`, whatever is in it, in no order.
+    pub(crate) fn all_files(&self, folder: &str) -> Result<Vec<AnyFile>> {
+        let mut found = Vec::new();
+        let mut waiting = vec![self.path(folder)];
+        while let Some(next) = waiting.pop() {
+            for entry in fs::read_dir(&next)? {
+                let entry = entry?;
+                let path = entry.path();
+                if entry.file_type()?.is_dir() {
+                    waiting.push(path);
+                    continue;
+                }
+                let name = path.strip_prefix(self.path(folder))?.to_string_lossy();
+                found.push(AnyFile {
+                    name: name.replace('\\', "/"),
+                    bytes: fs::read(&path)?,
+                });
+            }
+        }
+        Ok(found)
     }
 
     /// The path of an absolute path from the repository root, with `/` on every system.

@@ -3,8 +3,8 @@
 
 pub(crate) mod answers;
 pub(crate) mod arrived;
+pub(crate) mod ending;
 pub(crate) mod freeing;
-pub(crate) mod gone;
 #[cfg(feature = "tls")]
 mod idle;
 #[cfg(feature = "tls")]

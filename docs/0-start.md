@@ -37,7 +37,7 @@ type Purchase = { what: String, price: Decimal } deriving (Eq, Debug)
 /// Reads one line.
 fn purchase(line: String) -> Purchase does Fail[String] {
   let Some((what, text)) = line.split_once(",") else { Fail.raise("`${line}` has no comma") }
-  let price = (try Decimal.parse(text.trim())).ok().or_fail("`${line}` has no price")
+  let price = Decimal.parse(text.trim()).ok_or("`${line}` has no price")?
   Purchase { what: what.trim(), price }
 }
 
@@ -48,8 +48,8 @@ fn total(purchases: Array[Purchase]) -> Decimal {
 }
 
 fn main() {
-  let file = Env.args().first().or_fail("name a file, as in `asterion run spending week.txt`")
-  let purchases = Files.read_text(file).lines().map(purchase)
+  let file = Env.args().first().ok_or("name a file, as in `asterion run spending week.txt`")?
+  let purchases = Files.read_text(file)?.lines().map(purchase)?
   print_line("${purchases.len()} purchases, ${total(purchases).with_places(2)} together")
   for (what, group) in purchases.group_by(fn(purchase) purchase.what) {
     print_line("${what}: ${total(group).with_places(2)}")
@@ -57,12 +57,12 @@ fn main() {
 }
 
 test "a line becomes a purchase" {
-  assert(purchase("tea, 4.50") == Purchase { what: "tea", price: decimal"4.5" })
+  assert(purchase("tea, 4.50")? == Purchase { what: "tea", price: decimal"4.5" })
 }
 
 test "a line without a price says what is wrong" {
-  assert((try purchase("tea")) == Err("`tea` has no comma"))
-  assert((try purchase("tea, much")) == Err("`tea, much` has no price"))
+  assert(purchase("tea") == Err("`tea` has no comma"))
+  assert(purchase("tea, much") == Err("`tea, much` has no price"))
 }
 ```
 
@@ -94,7 +94,7 @@ What is new, from the top:
 - A function says what it takes and what it gives. `purchase` gives a `Purchase` and can **fail** with a text: `does Fail[String]`. Nothing fails without saying so.
 - `let` gives a value a name, and `let mut` makes a variable that can change. The last line of a function is its result.
 - `let Some((what, text)) = ... else { ... }` takes a value apart. `split_once` gives `None` if there is no comma, and then the code after `else` runs. There is no `null`.
-- `Decimal.parse` can fail, and `try` looks at how it went. `.ok()` forgets why it failed, and `.or_fail(text)` fails with a text of our own.
+- `Decimal.parse` can fail, so it gives a `Result`: the number, or what is wrong. `.ok_or(text)` puts a text of our own in place of what is wrong, and `?` takes the number out, or ends `purchase` with the failure. `Files.read_text(file)?` does the same. `map(purchase)` can fail because `purchase` can, so it has a `?` too.
 - `main` says nothing about what it does, because nobody calls it. A failure that nobody caught ends the program with its text and exit code 1.
 - A `test` stands beside the code that it checks:
 
@@ -124,7 +124,8 @@ ok main: a line without a price says what is wrong
 | Backquotes or `"""` for text over several lines | `"""`, then the text on lines of its own. The indentation of the last `"""` is taken away |
 | `null`, `nil` | `Option[T]`: `Some(value)` or `None` |
 | `throw`, `raise`, `if err != nil` | `Fail.raise(problem)`, and `does Fail[Problem]` in the type of the function |
-| `try` and `catch`, `except` | `match try f() { Ok(value) => ..., Err(problem) => ... }` |
+| `try` and `catch`, `except` | `match f() { Ok(value) => ..., Err(problem) => ... }`, and `attempt { ... }` for several calls |
+| `return err`, `?` of Rust | `f()?` |
 | `x => x + 1`, `lambda` | `fn(x) x + 1` |
 | `string[]`, `[]string`, `list[str]` | `Array[String]` |
 | `items.push(x)`, `append` | `items = items.push(x)`: nothing changes a value that others may see |
@@ -174,10 +175,10 @@ impl Display for Mistake {
 fn share() -> Decimal does Ask, Fail[Mistake] {
   let total = Ask.text("Total?")
   let people = Ask.text("People?")
-  let amount = (try Decimal.parse(total)).ok().or_fail(NotAnAmount(total))
-  let count = (try i64.parse(people)).unwrap_or(0)
+  let amount = Decimal.parse(total).ok_or(NotAnAmount(total))?
+  let count = i64.parse(people).unwrap_or(0)
   if count < 1 { Fail.raise(NotAGroup(people)) }
-  amount.divided(Decimal.from(count), 2).or_fail(NotAGroup(people))
+  amount.divided(Decimal.from(count), 2).ok_or(NotAGroup(people))?
 }
 
 /// Runs `body` with answers from the terminal.
@@ -191,13 +192,13 @@ fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does Console, E {
 }
 
 fn main() {
-  let each = asking { share() }
+  let each = asking { share()? }?
   print_line("Each one pays ${each}.")
 }
 
 /// Runs `share` with these answers, and gives its result.
 fn answered(total: String, people: String) -> Result[Decimal, Mistake] {
-  handle try share() {
+  handle share() {
     Ask.text(question) => resume(if question == "Total?" { total } else { people })
   }
 }
@@ -286,8 +287,8 @@ pub fn checked(text: String) -> String does Fail[String] {
 }
 
 test "a name is needed" {
-  assert((try checked(" Ada ")) == Ok("Ada"))
-  assert((try checked("  ")) == Err("Write a name first."))
+  assert(checked(" Ada ") == Ok("Ada"))
+  assert(checked("  ") == Err("Write a name first."))
 }
 ```
 
@@ -319,7 +320,7 @@ fn guest_book() -> Unit does View {
 
   let sign = fn() {
     let written = name.now()
-    let signed = ask(Guests.exchange) { Guests.sign(written) }
+    let signed = ask(Guests.exchange) { Guests.sign(written)? }
     match signed {
       Ok(()) => {
         name.set("")
@@ -370,7 +371,7 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   handle body() {
     Guests.all() => resume(names)
     Guests.sign(text) => {
-      let checked = try guests_api.checked(text)
+      let checked = guests_api.checked(text)
       if let Ok(name) = checked { names = names.push(name) }
       resume(checked.map(fn(_) ()))
     }
@@ -378,18 +379,18 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
 }
 
 fn main() {
-  let folder = Env.var("GUESTS_FILES")
+  let folder = Env.var("GUESTS_FILES")?
   with in_memory
-  http.serve(Env.var("GUESTS_ADDRESS"), [
+  http.serve(Env.var("GUESTS_ADDRESS")?, [
     remote.route(guests_api.api(), Guests.serve),
     route.files("/", folder),
-  ])
+  ])?
 }
 
 test "a name that was signed is in the book" {
   let names = in_memory {
-    let _ = try Guests.sign(" Ada ")
-    let _ = try Guests.sign("")
+    let _ = Guests.sign(" Ada ")
+    let _ = Guests.sign("")
     Guests.all()
   }
   assert(names == ["Ada"])
@@ -431,7 +432,7 @@ test "a person signs, and sees the name" {
   }) {
     Guests.all() => resume(names)
     Guests.sign(name) => {
-      let checked = try guests_api.checked(name)
+      let checked = guests_api.checked(name)
       if let Ok(name) = checked { names = names.push(name) }
       resume(checked.map(fn(_) ()))
     }
@@ -463,6 +464,6 @@ The names are gone when the service ends. [Keeping Data](8-services.md#keeping-d
 - [The language](1-language.md) explains everything in the order in which you need it. Read its first six parts next.
 - [Services](8-services.md) has web servers, databases, signing in, and logs.
 - [The tools](7-tools.md) for every day: checking, watching, documentation, a debugger, and trying a few lines.
-- [Mistakes](9-mistakes.md) has a wrong and a right program for the most common messages. `asterion explain EFF-06` shows the one for a rule.
+- [Mistakes](9-mistakes.md) has a wrong and a right program for the most common messages. `asterion doc EFF-06` shows the one for a rule.
 - [`examples/projects_board`](../examples/projects_board) is a page and a service with accounts and a list that stays current on every open page. [`examples/notes_database`](../examples/notes_database) is a small service with SQLite.
 - [`editors/`](../editors) has an extension for VS Code, and syntax colors for other editors. `asterion lsp` is the language server.

@@ -2,6 +2,7 @@
 //! them in its own file.
 
 use std::ffi::OsString;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -11,8 +12,11 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use crate::build;
 use crate::build::target;
 use crate::changes::{commands, proto};
+use crate::packages::search::nearest::Place;
 use crate::test;
-use crate::tools::{check, completions, doc, explain, watch};
+use crate::text;
+use crate::tools::mistyped::Mistyped;
+use crate::tools::{check, completions, doc, watch};
 
 /// What `asterion --version` says after the name (ARC-30). `build.rs` finds the commit and its date.
 static VERSION: LazyLock<String> =
@@ -20,7 +24,7 @@ static VERSION: LazyLock<String> =
 
 /// The names of the folder of a program and of what it gets, for `clap`.
 const PATH: &str = "path";
-const PASSED: &str = "arguments";
+pub(crate) const PASSED: &str = "arguments";
 
 /// The command line: what `asterion` accepts. `--help` lists the commands in this order: starting,
 /// the ones of every day, those for a question, and those for packages that others use.
@@ -39,7 +43,6 @@ pub(crate) fn commands() -> Command {
         .arg_required_else_help(true)
         .arg(color_argument())
         .subcommand(new_command())
-        .subcommand(init_command())
         .subcommand(check::command())
         .subcommand(run_command())
         .subcommand(test::with_arguments(
@@ -52,7 +55,6 @@ pub(crate) fn commands() -> Command {
         .subcommand(build_command())
         .subcommand(fmt_command())
         .subcommand(doc::command())
-        .subcommand(explain::command())
         .subcommand(audit_command())
         .subcommand(commands::update_command())
         .subcommand(commands::publish_command().arg(program_argument()))
@@ -88,8 +90,9 @@ pub(crate) fn passed(arguments: &ArgMatches) -> Vec<String> {
 }
 
 /// What the command line `words` says. What comes after `--` is for the program, also without a
-/// folder before it, which is then the current one.
-pub(crate) fn matches(mut words: Vec<OsString>) -> ArgMatches {
+/// folder before it, which is then the current one. `None` after a name that does not exist was
+/// shown. For everything else that is wrong, `clap` ends the process.
+pub(crate) fn matches(mut words: Vec<OsString>) -> io::Result<Option<ArgMatches>> {
     let end = words.iter().position(|word| word == "--");
     let before = end.and_then(|end| words.get(..end));
     let has_no_folder = before.is_some_and(|before| {
@@ -105,7 +108,14 @@ pub(crate) fn matches(mut words: Vec<OsString>) -> ArgMatches {
     if let Some(end) = end.filter(|_| has_no_folder) {
         words.insert(end, OsString::from("."));
     }
-    command().get_matches_from(words)
+    let error = match command().try_get_matches_from(&words) {
+        Ok(matches) => return Ok(Some(matches)),
+        Err(error) => error,
+    };
+    match Mistyped::of(&error, &words, command()) {
+        Some(mistyped) => writeln!(text::errors(), "error: {mistyped}").map(|()| None),
+        None => error.exit(),
+    }
 }
 
 fn build_command() -> Command {
@@ -182,19 +192,12 @@ fn image_flag() -> Arg {
         .help("Writes a container image of the executable instead, for each machine that `asterion` can build for")
 }
 
-fn init_command() -> Command {
-    Command::new("init")
-        .about("Makes a new program in this folder, named after it, and keeps its files")
-        .arg(library_flag())
-        .arg(page_flag())
-}
-
 fn new_command() -> Command {
     let name = Arg::new("name")
         .required(true)
-        .help("The name of the package and of its folder");
+        .help("The name of the package and of its folder, or `.` for a package in this folder");
     Command::new("new")
-        .about("Makes a new program in a new folder")
+        .about("Makes a new program in a new folder, or in this one")
         .arg(name)
         .arg(library_flag())
         .arg(page_flag())
@@ -253,10 +256,21 @@ fn version(number: &str, built_from: &str) -> String {
     format!("{number} ({built_from})")
 }
 
-/// The folder or file that the arguments name.
-pub(crate) fn program_path(arguments: &ArgMatches) -> &Path {
+/// What the arguments name: a package or a program, and which of its files (PKG-32).
+pub(crate) fn place(arguments: &ArgMatches) -> io::Result<Place> {
     let path = arguments.get_one::<PathBuf>(PATH);
-    path.map_or(Path::new("."), PathBuf::as_path)
+    let path = path.map_or(Path::new("."), PathBuf::as_path);
+    Place::around(path).map_err(io::Error::other)
+}
+
+/// The package or the program that the arguments name, as a folder or a single file.
+pub(crate) fn package_path(arguments: &ArgMatches) -> io::Result<PathBuf> {
+    place(arguments).map(|place| place.path)
+}
+
+/// The same for a command that starts the program.
+pub(crate) fn program_path(arguments: &ArgMatches) -> io::Result<PathBuf> {
+    place(arguments)?.program().map_err(io::Error::other)
 }
 
 #[cfg(test)]

@@ -75,9 +75,13 @@ fn is_needless(element: &SyntaxElement) -> bool {
 }
 
 /// Everything that formatting has to preserve: the structure, the tokens other than separators, and
-/// the comments. The order of the imports, and that of the names in one, is none of it.
+/// the comments. The order of the imports, and that of the names in one, is none of it, unless they
+/// pass on names (MOD-33).
 fn content(root: &SyntaxNode) -> Vec<Vec<(SyntaxKind, String)>> {
-    let is_import = |child: &SyntaxElement| child.kind() == SyntaxKind::Import;
+    let is_import = |child: &SyntaxElement| {
+        let node = child.as_node();
+        node.is_some_and(|node| node.kind() == SyntaxKind::Import && !rules::keeps_order(node))
+    };
     let (imports, others): (Vec<_>, Vec<_>) = root.children_with_tokens().partition(is_import);
     let imports = imports.iter().filter_map(SyntaxElement::as_node);
     let mut parts: Vec<_> = imports.map(import).collect();

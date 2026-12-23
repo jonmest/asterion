@@ -30,19 +30,19 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn count_with(response: Response) -> Result[i32, CallProblem] {
   http.answered(fn(_) response) {
-    try Notes.through(fn(call) remote.send(api(), "", call)) { Notes.count() }
+    Notes.through(fn(call) remote.send(api(), "", call)?) { Notes.count() }
   }
 }
 
 fn add_with(response: Response) -> Result[Result[i32, NoteProblem], CallProblem] {
   http.answered(fn(_) response) {
-    try Notes.through(fn(call) remote.send(api(), "", call)) { try Notes.add("x") }
+    Notes.through(fn(call) remote.send(api(), "", call)?) { Notes.add("x") }
   }
 }
 
 fn amount_with(response: Response) -> Result[Quantity, CallProblem] {
   http.answered(fn(_) response) {
-    try Notes.through(fn(call) remote.send(api(), "", call)) { Notes.amount() }
+    Notes.through(fn(call) remote.send(api(), "", call)?) { Notes.amount() }
   }
 }
 
@@ -60,9 +60,9 @@ fn stream_response(body: String) -> Response {
 fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
   http.answered(fn(_) response) {
     async.simulate(fn() {
-      try Notes.through(fn(call) remote.send(api(), "", call)) {
+      Notes.through(fn(call) remote.send(api(), "", call)?) {
         let changes = Notes.changes()
-        changes.next()
+        changes.next()?
       }
     })
   }

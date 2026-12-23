@@ -150,12 +150,12 @@ test "server, asked, address, request_of, and from read and make the types" {
 test "the request function is an ordinary function called with a Request" {
   let greeting = greet(http.request(Get, "/greet?name=Ada%20Lovelace"))
   assert(greeting.status == 200)
-  assert((try greeting.text()) == Ok("hello Ada Lovelace"))
+  assert(greeting.text() == Ok("hello Ada Lovelace"))
   let missing = greet(http.request(Get, "/elsewhere"))
   assert(missing.status == 404)
-  assert((try missing.text()) == Ok("not found"))
+  assert(missing.text() == Ok("not found"))
   let plain = greet(http.request(Get, "/greet"))
-  assert((try plain.text()) == Ok("hello nobody"))
+  assert(plain.text() == Ok("hello nobody"))
 }
 
 test "serve starts one task per request and stops the server when cancelled" {
@@ -165,7 +165,7 @@ test "serve starts one task per request and stops the server when cancelled" {
   ]
 
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
-    try fake_server(requests, fn() {
+    fake_server(requests, fn() {
       async.timeout(Duration.millis(20), fn() {
         http.serve("127.0.0.1:0", [route.all(fn(request) {
           if request.path() == "/slow" {
@@ -174,8 +174,8 @@ test "serve starts one task per request and stops the server when cancelled" {
           } else {
             http.response(200, "fast")
           }
-        })])
-      })
+        })])?
+      })?
     })
   })
 
@@ -188,7 +188,7 @@ test "serve starts one task per request and stops the server when cancelled" {
       assert(log.answers[0].url == "/fast")
       assert(log.answers[0].from == "10.0.0.2:2")
       assert(log.answers[0].response.status == 200)
-      assert((try log.answers[0].response.text()) == Ok("fast"))
+      assert(log.answers[0].response.text() == Ok("fast"))
     }
   }
 }
@@ -200,10 +200,10 @@ test "a failing request function gives 500 and the next request is still answere
   ]
 
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
-    try fake_server(requests, fn() {
+    fake_server(requests, fn() {
       async.timeout(Duration.millis(50), fn() {
-        http.serve("127.0.0.1:0", [route.all(failing)])
-      })
+        http.serve("127.0.0.1:0", [route.all(failing)])?
+      })?
     })
   })
 
@@ -219,7 +219,7 @@ test "a failing request function gives 500 and the next request is still answere
       assert(log.answers[0].response.headers == [])
       assert(log.answers[1].url == "/ok")
       assert(log.answers[1].response.status == 200)
-      assert((try log.answers[1].response.text()) == Ok("fine"))
+      assert(log.answers[1].response.text() == Ok("fine"))
     }
   }
 }

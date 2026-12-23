@@ -34,7 +34,7 @@ fn read[T](
   request: Request,
   read: fn(Request) -> T does Fail[Refusal],
 ) -> Result[T, (u16, Array[(String, String)])] {
-  (try read(request)).map_err(fn(refusal) {
+  read(request).map_err(fn(refusal) {
     (
       refusal.status,
       refusal.mistakes.map(fn(one) (one.at.join("."), one.problem)),
@@ -43,7 +43,7 @@ fn read[T](
 }
 
 fn search(url: String) -> Result[Search, (u16, Array[(String, String)])] {
-  read(http.request(Get, url), fn(request) request.read_query())
+  read(http.request(Get, url), fn(request) request.read_query()?)
 }
 
 test "a query is read as the types of the fields ask for" {
@@ -87,12 +87,12 @@ test "headers are read by their names with `_`" {
     |> http.with_header("User-Agent", "7")
     |> http.with_header("X-Retries", "3")
   let client: Result[Client, (u16, Array[(String, String)])] =
-    read(request, fn(it) it.read_headers())
+    read(request, fn(it) it.read_headers()?)
   assert(client == Ok(Client { user_agent: "7", x_retries: Some(3) }))
 }
 
 fn order(request: Request) -> Result[Order, (u16, Array[(String, String)])] {
-  read(request, fn(it) it.read_json())
+  read(request, fn(it) it.read_json()?)
 }
 
 fn json(text: String) -> Request {
@@ -132,22 +132,22 @@ test "a form is read like a query" {
   }
 
   let read: Result[Search, (u16, Array[(String, String)])] =
-    read(http.request(Post, "/").with_form(wanted), fn(it) it.read_form())
+    read(http.request(Post, "/").with_form(wanted), fn(it) it.read_form()?)
   assert(read == Ok(wanted))
 }
 
 test "the answer names the mistakes for a program" {
   let routes: Array[Route[()]] = [route.post("/", fn(request) {
-    let order: Order = request.read_json()
+    let order: Order = request.read_json()?
     http.json(201, order.lines.len())
   })]
 
-  let answer = http.answer(routes, json("{\"lines\":[]}"))
+  let answer = http.answer(routes, json("{\"lines\":[]}"))?
   assert(answer.status == 422)
   assert(answer.header("content-type") == Some("application/problem+json"))
 
   assert(
-    answer.text()
+    answer.text()?
       == "{\"title\":\"Unprocessable Content\",\"status\":422,\"detail\":\"the body does not fit\",\"mistakes\":[{\"at\":[\"customer\"],\"problem\":\"the field `customer` is missing\"}]}",
   )
 }

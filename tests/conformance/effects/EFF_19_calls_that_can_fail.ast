@@ -1,0 +1,184 @@
+// The call of a function that can fail gives a `Result`, and `?` passes the failure on.
+
+type Problem = Empty | TooLong(usize) deriving (Eq, Debug)
+
+fn checked(text: String) -> String does Fail[Problem] {
+  if text.is_empty() { Fail.raise(Empty) }
+  if text.byte_len() > 5 { Fail.raise(TooLong(text.byte_len())) }
+  text
+}
+
+fn half(number: i32) -> i32 does Fail[String] {
+  if number % 2 == 1 { Fail.raise("${number} is odd") }
+  number / 2
+}
+
+test "the result of a call is used directly" {
+  assert(half(8) == Ok(4))
+  assert(half(3) == Err("3 is odd"))
+  assert(half(3).unwrap_or(0) == 0)
+  assert(half(8).ok() == Some(4))
+  assert(half(3).ok_or("no") == Err("no"))
+  assert(checked("abcdef").map(fn(text) text.byte_len()) == Err(TooLong(6)))
+}
+
+test "a function passes on what its argument does" {
+  assert([2, 4].map(half) == Ok([1, 2]))
+  assert([2, 3, 5].map(half) == Err("3 is odd"))
+  assert([2, 4].map(fn(number) number / 2) == [1, 2])
+  assert([2, 4].map(fn(number) half(number)?)? == [1, 2])
+  assert([2, 3].map(fn(number) half(number)) == [Ok(1), Err("3 is odd")])
+}
+
+/// The failure of the inner call is one of the argument, and goes on.
+fn quarter(number: i32) -> String does Fail[String] {
+  match half(half(number)?) {
+    Ok(quarter) => "${quarter}"
+    Err(problem) => "half of it: ${problem}"
+  }
+}
+
+test "a failure in an argument is not one of the call" {
+  assert(quarter(8) == Ok("2"))
+  assert(quarter(6) == Ok("half of it: 3 is odd"))
+  assert(quarter(5) == Err("5 is odd"))
+}
+
+/// The same with an argument that is a block, and one before the dot.
+fn first_half[E](
+  numbers: Array[i32],
+  pick: fn(Array[i32]) -> i32 does E,
+) -> i32 does Fail[String], E {
+  half(pick(numbers))?
+}
+
+fn chosen(numbers: Array[i32]) -> Result[i32, String] does Fail[Problem] {
+  let _ = checked("${numbers.len()}".repeat(numbers.len()))?
+  first_half(numbers.map(fn(number) half(number).unwrap_or(number)), fn(all) all[0])
+}
+
+test "a value before the dot has its own failures" {
+  assert(chosen([4, 1]) == Ok(Ok(1)))
+  assert(chosen([2, 1]) == Ok(Err("1 is odd")))
+  assert(chosen([]) == Err(Empty))
+  assert(chosen([4, 1])?? == 1)
+}
+
+/// Fails, and gives a `Result` as well.
+fn kept(number: i32) -> Result[i32, String] does Fail[Problem] {
+  if number == 0 { Fail.raise(Empty) }
+  half(number)
+}
+
+test "each `?` takes one `Result` away" {
+  let whole: Result[Result[i32, String], Problem] = kept(3)
+  assert(whole == Ok(Err("3 is odd")))
+  assert(kept(0) == Err(Empty))
+  assert(kept(4)? == Ok(2))
+  assert(kept(4)?? == 2)
+}
+
+test "a call that never gives a value passes its failure on" {
+  let read = fn(text: String) -> i32 {
+    if text == "" { Fail.raise(Empty) }
+    text.byte_len().try_to_i32().unwrap_or(0)
+  }
+  assert(read("abc") == Ok(3))
+  assert(read("") == Err(Empty))
+}
+
+fn twice[T, E](body: fn() -> T does E) -> (T, T) does E {
+  (body(), body())
+}
+
+test "a failure that only a type parameter hides is not seen inside" {
+  assert(twice { half(4)? } == Ok((2, 2)))
+  assert(twice { half(5)? } == Err("5 is odd"))
+  assert(twice { half(5) } == (Err("5 is odd"), Err("5 is odd")))
+}
+
+test "a closure with a name" {
+  let read = fn(text) half(text)
+  let passed = fn(number: i32) half(number)? + 1
+  assert(read(4) == Ok(2))
+  assert(passed(4) == Ok(3))
+  assert(passed(5) == Err("5 is odd"))
+}
+
+test "a variant with its name alone goes into a failure" {
+  let length = fn(text: String) -> usize does Fail[Problem] {
+    let number = half(3).map_err(fn(problem) TooLong(problem.byte_len()))?
+    text.byte_len() + number.to_i64().try_to_usize().unwrap_or(0)
+  }
+  assert(length("a") == Err(TooLong(8)))
+}
+
+fn numbers(texts: Array[String]) -> Array[i32] does Fail[Problem] {
+  let mut found = []
+  for text in texts {
+    let Ok(number) = i32.parse(text) else { Fail.raise(TooLong(text.byte_len())) }
+    found = found.push(number)
+  }
+  found
+}
+
+test "loops, `let` with `else`, and conditions" {
+  assert(numbers(["1", "2"]) == Ok([1, 2]))
+  assert(numbers(["1", "many"]) == Err(TooLong(4)))
+
+  let mut count = 0
+  while let Ok(half_of_it) = half(12 / (count + 1)) {
+    count += half_of_it
+    if count > 20 { break }
+  }
+
+  assert(count > 0)
+  if let Err(problem) = half(7) {
+    assert(problem == "7 is odd")
+  } else {
+    assert(false)
+  }
+}
+
+effect Shop { fn buy(item: String) -> i32 does Fail[String] }
+
+fn open_shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
+  handle body() {
+    Shop.buy(item) => resume(half(item.byte_len().try_to_i32().unwrap_or(0)))
+  }
+}
+
+test "an operation gives a `Result`, and its clause resumes with one" {
+  let (tea, cake) = open_shop { (Shop.buy("teas"), Shop.buy("cakes")) }
+  assert(tea == Ok(2))
+  assert(cake == Err("5 is odd"))
+  assert(open_shop { Shop.buy("cakes")? } == Err("5 is odd"))
+}
+
+test "a handler for a failure catches what its code passes on" {
+  let caught = handle half(5)? {
+    Fail.raise(problem) => problem.byte_len().try_to_i32().unwrap_or(0)
+  }
+  assert(caught == 8)
+  let shop = handle Shop.buy("cakes") {
+    Shop.buy(_) => resume(Err("closed"))
+    return bought => bought.unwrap_or(-1)
+  }
+  assert(shop == -1)
+}
+
+fn half_of(name: String) -> Result[i32, String] {
+  let answer = match name {
+    "four" => half(4)
+    "five" => half(5)
+    other => panic("there is no ${other}")
+  }
+  let same = if name == "four" { half(4) } else { return answer }
+  assert(same == answer)
+  answer
+}
+
+test "code that never ends fits beside a `Result`" {
+  assert(half_of("four") == Ok(2))
+  assert(half_of("five") == Err("5 is odd"))
+}

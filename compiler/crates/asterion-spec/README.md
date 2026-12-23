@@ -4,7 +4,7 @@
 
 `SpecRule` has one constant for each rule in `design/spec/`, such as `SpecRule::TYP_15`. A
 diagnostic names its rule with a `SpecRule` rather than with text, so code cannot report a rule
-that was never written or was later withdrawn (STD-15). `asterion explain` uses the same
+that was never written or was later withdrawn (STD-15). `asterion doc` uses the same
 constants to print the rule's text.
 
 ## How it works

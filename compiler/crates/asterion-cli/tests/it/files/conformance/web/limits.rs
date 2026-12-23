@@ -6,7 +6,7 @@ use std::net::TcpStream;
 use std::thread;
 use std::time::Duration;
 
-use super::serving::{by_node, serving};
+use super::serving::programs::{by_node, serving};
 
 /// A server that has two connections open at once.
 const TWO: &str = r#"import std/async with Async
@@ -15,11 +15,11 @@ import std/http/route
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let settings = { http.settings() with connections: 2 }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)
+  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, settings, [route.all(fn(request: Request) http.response(200, request.url))])
+  http.serve_with(address, settings, [route.all(fn(request: Request) http.response(200, request.url))])?
 }
 "#;
 
@@ -99,11 +99,11 @@ fn answer(request: Request) -> Response does Async {
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let settings = { http.settings() with tls: Some(Tls { keys, clients: NotAsked }) }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)
+  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, settings, [route.all(answer)])
+  http.serve_with(address, settings, [route.all(answer)])?
 }
 "#;
 

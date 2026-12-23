@@ -5,7 +5,7 @@ use crate::mistake::{Mistake, Named, Place, What};
 use crate::structure;
 use crate::walk;
 use asterion_mir::ends;
-use asterion_mir::ends::Ends;
+use asterion_mir::ends::{Ends, Panics};
 use asterion_mir::{Class, Function, FunctionId, GlobalId, Local, LocalId, Program, StaticId};
 
 /// What has been done to MIR, which says what the check can expect of it.
@@ -22,7 +22,7 @@ pub enum Stage {
 pub fn verify(program: &Program, stage: Stage) -> Vec<Mistake> {
     let mut mistakes = Vec::new();
     let ends = Ends::of(program);
-    let catches = ends::catches(program);
+    let panics = ends::panics(program);
     for (position, code) in program.functions.iter().enumerate() {
         let Ok(id) = u32::try_from(position) else {
             break;
@@ -34,9 +34,9 @@ pub fn verify(program: &Program, stage: Stage) -> Vec<Mistake> {
             code,
             mistakes: Vec::new(),
         };
-        let unchecked = match (stage, catches) {
-            (Stage::Counted, true) => Unchecked::Mistake,
-            (Stage::Lowered, _) | (Stage::Counted, false) => Unchecked::Allowed,
+        let unchecked = match (stage, panics) {
+            (Stage::Counted, Panics::EndCatch | Panics::EndRequest) => Unchecked::Mistake,
+            (Stage::Lowered, _) | (Stage::Counted, Panics::EndProgram) => Unchecked::Allowed,
         };
         structure::check(&mut reporter, unchecked);
         walk::check(&mut reporter, stage);
@@ -46,7 +46,7 @@ pub fn verify(program: &Program, stage: Stage) -> Vec<Mistake> {
 }
 
 /// Whether a value that gives a stop signal must be checked by a `Stopped`: once the counts are
-/// added to a program that calls `catch_panic` (`panics.rs`).
+/// added to a program in which a panic can end less than the program (`panics.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unchecked {
     /// A missing check is a mistake.
