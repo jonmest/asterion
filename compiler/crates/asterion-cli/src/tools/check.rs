@@ -136,6 +136,11 @@ impl Found {
             self.has_other = true;
             return Ok(());
         };
+        if let Some(twice) = library::same_module(&sources) {
+            writeln!(err, "error: {twice}")?;
+            self.has_other = true;
+            return Ok(());
+        }
         let nothing = BTreeSet::new();
         let compilation = Library::of(sources.clone()).analyze(sources, Indexed::These(&nothing));
         let compilation = compilation.unwrap_or_default();

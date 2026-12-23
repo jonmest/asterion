@@ -1,5 +1,6 @@
 //! The standard library when it is itself what somebody works on or reads (PKG-24).
 
+use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -56,4 +57,18 @@ pub(crate) fn sources(folder: &Path, err: &mut impl Write) -> io::Result<Option<
         });
     }
     Ok(Some(sources))
+}
+
+/// Says which two files are the same module, such as `yaml.ast` and `yaml/lib.ast`, if there are
+/// such (MOD-01).
+pub(crate) fn same_module(sources: &[Source]) -> Option<String> {
+    let mut known: BTreeMap<&str, &Source> = BTreeMap::new();
+    let mut sources = sources.iter();
+    sources.find_map(|source| {
+        let first = known.insert(&source.module, source)?;
+        let (first, second, module) = (&first.path, &source.path, &source.module);
+        Some(format!(
+            "`{first}` and `{second}` are both the module `{module}`"
+        ))
+    })
 }
