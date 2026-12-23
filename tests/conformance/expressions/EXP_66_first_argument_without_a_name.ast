@@ -1,5 +1,5 @@
-// The first argument needs no name if it is for the first parameter, which has a default value, and
-// no parameter without one is left for it.
+// The first argument needs no name if it is for the first parameter, which has a default value. It
+// is, if it is one more than the parameters without a default value need.
 
 type Page = { texts: Array[String] }
 
@@ -58,6 +58,9 @@ test "without a block" {
 test "a parameter without a default value comes first" {
   assert(needed(5) == "20 from 5")
   assert(needed(size: 5, from: 6) == "5 from 6")
+  assert(needed(5, 6) == "5 from 6")
+  assert(in_memory([("a.txt", "old")], count) == (1, 0))
+  assert(in_memory([("a.txt", "old")], count, failing: ["b.txt"]) == (1, 1))
 }
 
 test "the value before a dot is the first argument" {

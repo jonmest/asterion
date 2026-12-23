@@ -73,6 +73,14 @@ impl Checker<'_, '_> {
     /// Finds the type of an expression. If it should be `want`, the result is that type, and other
     /// types are reported.
     pub(crate) fn expr(&mut self, id: ExprId, want: Option<Want>) -> TyId {
+        if let Some(want) = want
+            && matches!(want.because, Because::Statement)
+            && !self.passes_on(id)
+        {
+            let ty = self.expr(id, None);
+            self.check_not_ignored(id, ty);
+            return want.ty;
+        }
         let node = self.node(id);
         if let Some(want) = want {
             self.note_hidden(id, want);
@@ -331,7 +339,12 @@ impl Checker<'_, '_> {
             }
             Statement::Defer(value) => self.defer(value),
             Statement::Expression(value) => {
-                let ty = self.expr(value, None);
+                // Each branch of an `if` or a `match` is a statement as well.
+                let want = self.passes_on(value).then(|| Want {
+                    ty: self.unifier.types.primitive(Primitive::Unit),
+                    because: Because::Statement,
+                });
+                let ty = self.expr(value, want);
                 self.check_not_ignored(value, ty);
             }
         }

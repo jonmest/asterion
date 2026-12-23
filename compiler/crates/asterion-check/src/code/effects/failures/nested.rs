@@ -139,7 +139,7 @@ impl Checker<'_, '_> {
     }
 
     /// The call without a `?` at the end of the block that a call gets.
-    fn kept_at_the_end(&self, id: ExprId) -> Option<ExprId> {
+    pub(crate) fn kept_at_the_end(&self, id: ExprId) -> Option<ExprId> {
         let (Expr::Call { arguments, .. } | Expr::MethodCall { arguments, .. }) =
             &self.body.expressions[id].content
         else {

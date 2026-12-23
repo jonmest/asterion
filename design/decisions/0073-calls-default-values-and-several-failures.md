@@ -52,7 +52,7 @@ Every default value that the new signatures of the library need is one word or o
 `response.text()` found `http.text(status, text)`, and said that arguments are missing. A function that takes something else first is not one for the value, so it is passed over, and a trait or an index can have the name (`[EXP-64]`). Comparing also what is in the brackets, as in `Array[String]`, would hide functions for a small mistake, whose message is better if the function is found.
 
 ## 5. A task alone
-`start` and `spawn` differed only in that the compiler let the first one stand alone. A task that gives nothing loses nothing (`[EXP-63]`), so one of them is enough. `start` goes when `std/async` gets its new form.
+`start` and `spawn` differed only in that the compiler let the first one stand alone. A task that gives nothing loses nothing (`[EXP-63]`), so one of them is enough. `start` goes when `std/async` gets its new form. So that `spawn` can take its place everywhere, each branch of an `if` or `match` that stands alone is a statement (`[EXP-45]`): `match event { Saved(note) => tasks.spawn { ... }, Closed => () }`. The message about any other value that is not used names the branch, too, and no longer the whole `match`.
 
 ## 6. A `Result` in a `Result`
 `shown(within(limit) { send(mail) })` printed "it worked" for a mail that was not sent, because the `?` after `send(mail)` was missing. In this repository, a test of `examples/notes_api` had the same mistake: `assert(added.is_ok())` was about the connection, and not about the note.
