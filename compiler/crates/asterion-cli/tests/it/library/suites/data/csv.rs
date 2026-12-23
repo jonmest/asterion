@@ -56,12 +56,16 @@ fn wrong_when_written(answer: &str, right: &Value) -> Option<String> {
     (!is_right).then(|| format!("writes {}, which is {rows:?}", cases::short(&text)))
 }
 
-/// The rows of a CSV text, or nothing if it breaks a rule. The last row may have no line end.
+/// The rows of a CSV text, or nothing if it breaks a rule. The last row may have no line end. An
+/// empty line is no row, so one with an empty field alone needs quotes.
 fn rows(text: &str) -> Option<Vec<Vec<String>>> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut rest = text;
     while !rest.is_empty() {
+        if row.is_empty() && rest.starts_with(['\r', '\n']) {
+            return None;
+        }
         let (field, after) = field(rest)?;
         row.push(field);
         if let Some(next) = after.strip_prefix(',') {

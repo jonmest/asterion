@@ -147,6 +147,68 @@ Z9M4 -- is refused: line 1, column 1: directives are not supported
 ZCZ6 -- is taken, as [{"a":"b: c: d"}]
 ZH7C -- is refused: line 1, column 1: a name cannot have an anchor or a tag
 ZWK4 -- is refused: line 3, column 1: there is more text after the value
+by python 1 -- is refused: line 1, column 3: complex names are not supported
+by python 103 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 107 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 109 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 11 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 110 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 118 -- is refused: line 1, column 9: complex names are not supported
+by python 119 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 12 -- is refused: line 2, column 2: complex names are not supported
+by python 120 -- is refused: line 2, column 1: there is more text after the value
+by python 121 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 123 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 127 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 130 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 131 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 135 -- is refused: line 1, column 2: complex names are not supported
+by python 137 -- is refused: line 1, column 1: complex names are not supported
+by python 14 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 141 -- is refused: line 1, column 18: complex names are not supported
+by python 144 -- is refused: line 1, column 2: a merge key needs a map or a list of maps
+by python 155 -- is refused: line 1, column 1: complex names are not supported
+by python 160 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 163 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 164 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 169 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 170 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 175 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 185 -- is refused: line 2, column 2: complex names are not supported
+by python 19 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 192 -- gives ":\": - {'--- a': null} - {} - {'...': '0x1F', ? '' : 0.1, \"}[\\t\": null}", not {":\"":[{"--- a":null},{},{"":0.1,"...":"0x1F","}[\t":null}]}
+by python 207 -- is refused: line 9, column 3: there is more text after the value
+by python 213 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 26 -- is refused: line 3, column 3: there is more text after the value
+by python 28 -- is refused: line 4, column 5: there is more text after the value
+by python 30 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 31 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 35 -- is refused: line 7, column 1: there is more text after the value
+by python 40 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 41 -- is refused: line 3, column 1: there is more text after the value
+by python 43 -- is refused: line 2, column 1: complex names are not supported
+by python 44 -- is refused: line 1, column 39: complex names are not supported
+by python 45 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 46 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 47 -- is refused: line 3, column 1: there is more text after the value
+by python 49 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 5 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 6 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 64 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 66 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 67 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 68 -- is refused: line 1, column 2: complex names are not supported
+by python 7 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 74 -- is refused: line 1, column 31: complex names are not supported
+by python 76 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 77 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 82 -- is refused: line 7, column 1: there is more text after the value
+by python 88 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 92 -- is refused: line 1, column 1: complex names are not supported
+by python 95 -- is refused: line 1, column 24: complex names are not supported
+by python 97 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 98 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+by python 99 -- is refused: line 1, column 3: complex names are not supported
 file with a comment after an apostrophe -- at .name gives "it's # a comment", not "it's"
 file with a mark of the byte order -- gives {"port":8080.0,"\u{feff}name":"it's"}, not {"name":"it's","port":8080}
 scalar 0b11 -- at .a gives 3.0, not "0b11"

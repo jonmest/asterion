@@ -5,10 +5,25 @@
 use serde_json::{Value, json};
 
 use crate::library::suites::cases::{self, Case, Check, Right};
-use crate::library::suites::values;
+use crate::library::suites::{upstream, values};
+
+/// Values by chance as `PyYAML` writes them, stored by `compare.py store`.
+fn of_python() -> Vec<Case> {
+    let list: Vec<Value> = serde_json::from_str(&upstream::text("yaml/python.json")).unwrap();
+    let cases = list.into_iter().enumerate().map(|(index, case)| {
+        let yaml = case.get("yaml").and_then(Value::as_str).unwrap();
+        let right = Right::Json(case.get("json").unwrap().clone());
+        Case::new(
+            format!("by python {index}"),
+            &[b"read", yaml.as_bytes()],
+            right,
+        )
+    });
+    cases.collect()
+}
 
 pub(super) fn cases() -> Vec<Case> {
-    let mut cases = Vec::new();
+    let mut cases = of_python();
     for (text, right) in read() {
         let name = format!("scalar {}", cases::short(text));
         let yaml = format!("a: {text}\n");
@@ -35,7 +50,8 @@ pub(super) fn cases() -> Vec<Case> {
         let check = |yaml: &str| {
             let value = after_name(yaml);
             let is_marked = value.starts_with(['"', '\'', '|', '>']);
-            let is_raw = value.contains(['\0', '\u{7}', '\u{7f}', '\u{feff}']);
+            let is_raw =
+                value.contains(['\0', '\u{7}', '\u{7f}', '\u{85}', '\u{2028}', '\u{feff}']);
             (!is_marked || is_raw).then(|| format!("writes {}", cases::short(yaml)))
         };
         cases.push(written(&name, &json!(text), Box::new(check)));

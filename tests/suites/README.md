@@ -54,5 +54,8 @@ h2spec 2.6.0 (github.com/summerwind/h2spec, MIT) is a program and not a list of 
 
 To take a new version, copy the same files, write `SHA256SUMS` again with the new address and version in its first lines, and run the tests.
 
+## Comparing with another program
+`compare.py` makes values by chance with a seed, and shows the smallest ones that our library and PyYAML, `tomllib`, or `csv` of Python see differently: `python3 tests/suites/compare.py yaml 2000 1`, after the tests of the suite ran once. `compare.py store` wrote `yaml/python.json`, which the tests read, so that they need no Python.
+
 ## Cases of our own
 Where a suite has gaps, the test in Rust adds cases: scalars of YAML and what has to be in quotes, `null` in TOML, numbers of JSON that are read into a type, and values by chance that `serde_json` reads again. `csv/rules.json` has the rules of RFC 4180, each with its number. `text/times.rs` has moments that RFC 3339 allows and refuses, and compares dates by chance with a calendar of our own. The zones of a page are those of the browser and are not tested here: of the 883 cases, 33 have another answer in Node 26, nearly all before 1970. The examples of RFC 4648 are in `bytes/encodings.rs`. Numbers by chance are printed and compared with what the standard library of Rust prints.
