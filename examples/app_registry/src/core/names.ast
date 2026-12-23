@@ -2,9 +2,17 @@
 
 pub opaque type AppId = String deriving (Eq, Ord, Debug, Display)
 
-/// Who may switch an app on or off, such as `billing` or `security`.
+pub opaque type OrgId = String deriving (Eq, Ord, Debug, Display)
+
+/// What moves a switch: one subscription, or one finding, and not the system that it is from. So
+/// the end of one subscription says nothing about another one.
 pub opaque type Source = String deriving (Eq, Ord, Debug, Display)
 
 pub fn app(id: String) -> AppId { AppId(id) }
 
-pub fn source(name: String) -> Source { Source(name) }
+pub fn org(id: String) -> OrgId { OrgId(id) }
+
+/// `kind` keeps two systems apart that both count from 1.
+pub fn source(kind: String, id: String) -> Source {
+  Source("${kind} ${id}")
+}

@@ -1,0 +1,86 @@
+/// What the topics really send, from the messages to the answer. All of it happens in December.
+
+import std/json with DecodeError
+
+import core/names
+import core/registry with Access, Event
+import sources/billing
+import sources/catalog
+import sources/security
+
+fn created() -> Array[Event] does Fail[DecodeError] {
+  catalog.read("""
+  {
+    "specversion": "1.0", "id": "1", "source": "/apps", "type": "app.created",
+    "time": "2026-12-01T09:00:00Z", "data": { "id": "mail", "name": "Mail" }
+  }
+  """)?
+}
+
+/// What happens to the subscription of Acme, which is for two apps.
+fn subscription(change: String, day: i32) -> Array[Event] does Fail[DecodeError] {
+  billing.read("""
+  {
+    "specversion": "1.0", "id": "2", "source": "/billing",
+    "type": "com.acme.billing.subscription.${change}", "time": "2026-12-0${day}T09:00:00Z",
+    "data": { "id": "7", "customerId": "acme", "productIds": ["mail", "calendar"] }
+  }
+  """)?
+}
+
+fn finding(
+  change: String,
+  number: i32,
+  day: i32,
+  severity: String = "High",
+) -> Array[Event] does Fail[DecodeError] {
+  security.read("""
+  {
+    "specversion": "1.0", "id": "3", "source": "/security", "type": "finding.${change}.v2",
+    "time": "2026-12-0${day}T09:00:00Z",
+    "data": {
+      "number": ${number}, "tenant": "acme", "application": "mail", "severity": "${severity}"
+    }
+  }
+  """)?
+}
+
+/// Whether Acme can use an app after all of this.
+fn access(history: Array[Array[Event]], app: String = "mail") -> Access {
+  history
+    .flat_map(fn(events) events)
+    .fold(registry.new(), registry.apply)
+    .access(names.org("acme"), names.app(app))
+}
+
+test "an app is active once somebody pays for it" {
+  assert(access([created()?]) == NotAsked)
+  assert(access([created()?, subscription("started", 2)?]) == Active)
+}
+
+test "an app that was never created is not active, even if somebody pays for it" {
+  assert(access([created()?, subscription("started", 2)?], app: "calendar") == NoSuchApp)
+}
+
+test "an app is off until its last finding is resolved" {
+  let paid = [created()?, subscription("started", 2)?]
+  let found = paid.concat([finding("opened", 41, 3)?, finding("opened", 42, 3)?])
+  let one_left = found.concat([finding("resolved", 41, 4)?])
+  let none_left = one_left.concat([finding("resolved", 42, 5)?])
+
+  assert(access(one_left) == HeldBy([names.source("finding", "42")]))
+  assert(access(none_left) == Active)
+}
+
+test "a finding of little weight switches nothing off" {
+  let found = finding("opened", 43, 3, severity: "Low")?
+  assert(access([created()?, subscription("started", 2)?, found]) == Active)
+}
+
+test "a finding that is resolved gives nobody an app" {
+  assert(access([created()?, finding("resolved", 41, 4)?]) == NotAsked)
+}
+
+test "messages can arrive in the wrong order" {
+  assert(access([subscription("ended", 3)?, subscription("started", 2)?, created()?]) == NotAsked)
+}

@@ -1,0 +1,34 @@
+/// The topic of the billing system. Whoever pays for a plan is to have its apps.
+
+import std/clock with Time
+import std/json with DecodeError
+
+import core/names
+import core/org with Position, Switched
+import core/registry with Event
+
+type Subscription as "camelCase" = {
+  id: String,
+  customer_id: String,
+  product_ids: Array[String],
+} deriving (Decode)
+
+type BillingEvent =
+  | Started as "com.acme.billing.subscription.started" { time: Time, data: Subscription }
+  | Ended as "com.acme.billing.subscription.ended" { time: Time, data: Subscription }
+  deriving (Decode)
+
+pub fn read(message: local String) -> Array[Event] does Fail[DecodeError] {
+  match json.decode_text(message)? {
+    Started { time, data } => switched(data, time, On)
+    Ended { time, data } => switched(data, time, Neutral)
+  }
+}
+
+/// A plan has several apps, so one message moves several switches.
+fn switched(plan: Subscription, at: Time, to: Position) -> Array[Event] {
+  let org = names.org(plan.customer_id)
+  let by = names.source("subscription", plan.id)
+
+  plan.product_ids.map(fn(id) SwitchMoved(org, Switched { app: names.app(id), by, at, to }))
+}

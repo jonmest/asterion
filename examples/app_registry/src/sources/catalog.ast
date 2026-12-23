@@ -1,0 +1,25 @@
+/// The topic about apps: `apps.lifecycle`.
+
+import std/clock with Time
+import std/json with DecodeError
+
+import core/names
+import core/registry with Event
+
+type Description = { id: String, name: String } deriving (Decode)
+
+type Reference = { id: String } deriving (Decode)
+
+type CatalogEvent =
+  | Created as "app.created" { time: Time, data: Description }
+  | Renamed as "app.renamed" { time: Time, data: Description }
+  | Deleted as "app.deleted" { data: Reference }
+  deriving (Decode)
+
+pub fn read(message: local String) -> Array[Event] does Fail[DecodeError] {
+  match json.decode_text(message)? {
+    Created { time, data } | Renamed { time, data } =>
+      [AppChanged(names.app(data.id), Named { name: data.name, at: time })]
+    Deleted { data } => [AppChanged(names.app(data.id), Retired)]
+  }
+}

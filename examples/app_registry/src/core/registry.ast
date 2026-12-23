@@ -1,0 +1,53 @@
+/// The whole core: events go in, and the answer to one question comes out. It knows no topic, no
+/// database, and no clock.
+
+import core/app with App, AppEvent
+import core/names with AppId, OrgId, Source
+import core/org with Org, Switched
+
+/// All that the core understands. Every source is translated into this.
+pub type Event =
+  | AppChanged(AppId, AppEvent)
+  | SwitchMoved(OrgId, Switched)
+  deriving (Eq, Debug)
+
+/// Whether an organization can use an app, and if not, why.
+pub type Access =
+  | Active
+  | NoSuchApp
+  | NotAsked
+  | HeldBy(Array[Source])
+  deriving (Eq, Debug)
+
+pub opaque type Registry = { apps: Map[AppId, App], orgs: Map[OrgId, Org] } deriving (Eq, Debug)
+
+pub fn new() -> Registry {
+  Registry { apps: Map.new(), orgs: Map.new() }
+}
+
+pub fn apply(registry: Registry, event: Event) -> Registry {
+  match event {
+    AppChanged(id, event) => { registry with
+      apps: registry.apps.update(id, fn(before) before.unwrap_or(app.unknown()).apply(event)),
+    }
+    SwitchMoved(id, event) => { registry with
+      orgs: registry.orgs.update(id, fn(before) before.unwrap_or(org.new()).apply(event)),
+    }
+  }
+}
+
+pub fn access(registry: local Registry, org_id: local OrgId, app_id: local AppId) -> Access {
+  let known = registry.apps.get(app_id).unwrap_or(app.unknown())
+  let switches = registry.orgs.get(org_id).unwrap_or(org.new())
+  let holding = switches.sources(app_id, Off)
+
+  if !known.exists() {
+    NoSuchApp
+  } else if !holding.is_empty() {
+    HeldBy(holding)
+  } else if switches.sources(app_id, On).is_empty() {
+    NotAsked
+  } else {
+    Active
+  }
+}

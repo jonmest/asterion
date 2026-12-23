@@ -1,4 +1,4 @@
-/// An organization, and which apps are switched on for it.
+/// An organization, and what its sources say about each app.
 ///
 /// Every source has a switch of its own for every app. Only where a switch was moved last counts,
 /// so it does not matter in which order events arrive, or how often.
@@ -7,8 +7,18 @@ import std/clock with Time
 
 import core/names with AppId, Source
 
-/// `Off` is the greater one: a source that says both at the same moment means off.
-pub type Position = On | Off deriving (Eq, Ord, Debug)
+/// What a source says about an app. Of two at the same moment, the greater one counts, so in doubt
+/// an app is off.
+pub type Position =
+  /// Nothing, or nothing any more.
+  | Neutral
+
+  /// The organization is to have it.
+  | On
+
+  /// Nobody may use it, whatever others say.
+  | Off
+  deriving (Eq, Ord, Debug)
 
 /// A source has moved its switch.
 pub type Switched = { app: AppId, by: Source, at: Time, to: Position } deriving (Eq, Debug)
@@ -19,13 +29,6 @@ type Switch = { moved: Time, position: Position } deriving (Eq, Ord, Debug)
 /// The switch of each source for each app.
 pub opaque type Org = Map[(AppId, Source), Switch] deriving (Eq, Debug)
 
-/// Whether an organization can use an app, and if not, why.
-pub type Standing =
-  | Active
-  | NeverAsked
-  | HeldBy(Array[Source])
-  deriving (Eq, Debug)
-
 pub fn new() -> Org { Org(Map.new()) }
 
 pub fn apply(org: Org, event: Switched) -> Org {
@@ -35,19 +38,14 @@ pub fn apply(org: Org, event: Switched) -> Org {
   Org(switches.update((event.app, event.by), fn(before) later(moved, before.unwrap_or(moved))))
 }
 
-pub fn standing(org: local Org, app: local AppId) -> Standing {
+/// The sources whose switch for `app` stands at `position`.
+pub fn sources(org: local Org, app: local AppId, position: local Position) -> Array[Source] {
   let Org(switches) = org
-  let asked = switches.to_array().filter(fn(((named, _), _)) named == app)
-  let holding =
-    asked.filter(fn((_, switch)) switch.position == Off).map(fn(((_, source), _)) source)
 
-  if asked.is_empty() {
-    NeverAsked
-  } else if holding.is_empty() {
-    Active
-  } else {
-    HeldBy(holding)
-  }
+  switches
+    .to_array()
+    .filter(fn(((named, _), switch)) named == app && switch.position == position)
+    .map(fn(((_, source), _)) source)
 }
 
 /// Waits for `max` on everything that can be ordered: `STOPPED-BY.md`, 1.

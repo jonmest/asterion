@@ -1,17 +1,23 @@
 import std/clock with Time
-import std/property with Arbitrary, Choices, forall, made, variant
+import std/property with Arbitrary, Choices, forall, variant
 
 import core/names
-import core/org with Org, Switched
+import core/org with Org, Position, Switched
 
 /// Few names and few moments, so that events meet.
 impl Arbitrary for Switched {
   fn arbitrary() -> Switched does Choices {
     let app = names.app("app-${variant(3)}")
-    let by = names.source("source-${variant(3)}")
+    let by = names.source("subscription", "${variant(3)}")
     let at = Time.from_unix_millis(variant(4).to_i64())
 
-    Switched { app, by, at, to: if made() { On } else { Off } }
+    let to = match variant(3) {
+      0 => Position.Neutral
+      1 => On
+      _ => Off
+    }
+
+    Switched { app, by, at, to }
   }
 }
 
@@ -29,15 +35,4 @@ test "an event that comes again changes nothing" {
   forall(fn(events: Array[Switched]) {
     assert(after(events.concat(events)) == after(events))
   })
-}
-
-test "one source that holds an app is enough" {
-  let app = names.app("mail")
-  let at = Time.from_unix_millis(0)
-  let events = [
-    Switched { app, by: names.source("billing"), at, to: On },
-    Switched { app, by: names.source("security"), at, to: Off },
-  ]
-
-  assert(after(events).standing(app) == HeldBy([names.source("security")]))
 }
