@@ -5,7 +5,7 @@
 /// that turns a call back into the operation. This module does the rest: the requests, the answers,
 /// and the problems of the way between the two programs.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/core/stream with Stream
 import std/encoding with Decode, DecodeError, Encode, Value
 import std/encoding/json
@@ -108,6 +108,26 @@ pub type CallProblem =
   /// The answer is not the result that the operation gives.
   | Unreadable(String)
   deriving (Eq, Debug)
+
+/// Another try helps if the service did not take the call. After `Unreachable` and most statuses from 500
+/// on, nobody knows whether it did what was asked.
+impl CanRetry for CallProblem {
+  fn can_retry(self) -> Bool {
+    match self {
+      Refused { status, .. } => [408, 425, 429].contains(status)
+      _ => false
+    }
+  }
+
+  /// Also a login that does not work, and a service that gets the version of the caller next.
+  fn is_temporary(self) -> Bool {
+    match self {
+      Unreachable(_) | Denied(_) | OtherVersion { .. } => true
+      Refused { status, .. } => status >= 500 || self.can_retry()
+      Invalid { .. } | Unreadable(_) => false
+    }
+  }
+}
 
 impl Display for CallProblem {
   fn display(self) -> String {
@@ -877,7 +897,11 @@ fn write_events(
 ) -> Unit does Http, HttpParts, Async, Fail[HttpError] {
   let next_event = fn() values.next()?.map(fn(json) events.json(json))
   // What the feed reads broke off, so this answer breaks off too, and the caller learns it.
-  let broken = fn(problem: CallProblem) HttpError { url: "", problem: NoAnswer(problem.display()) }
+  let broken = fn(problem: CallProblem) HttpError {
+    url: "",
+    problem: NoAnswer(problem.display()),
+    repeatable: false,
+  }
   let sent: Result[Unit, CallProblem] = events.send_from(out, next_event)?
   sent.map_err(broken)?
 }
@@ -1011,7 +1035,11 @@ pub fn send_within[C: Encode + Call](
   match async.timeout(limit, fn() send(api, address, call)) {
     Some(answered) => answered?
     None => {
-      let ran_out = HttpError { url, problem: TimedOut("no answer within ${limit}") }
+      let ran_out = HttpError {
+        url,
+        problem: TimedOut("no answer within ${limit}"),
+        repeatable: false,
+      }
       Fail.raise(Unreachable(ran_out.display()))
     }
   }

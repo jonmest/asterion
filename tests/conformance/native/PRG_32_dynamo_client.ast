@@ -52,7 +52,7 @@ fn against[T](
           answer = text
           resume(Ok(http.stream(1, status, [])))
         }
-        Breaks(problem) => resume(Err(HttpError { url: request.url, problem }))
+        Breaks(problem) => resume(Err(HttpError { url: request.url, problem, repeatable: false }))
         Hangs => {
           Async.sleep(Duration.seconds(60))
           resume(Ok(http.stream(1, 200, [])))

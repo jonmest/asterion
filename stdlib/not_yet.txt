@@ -1,7 +1,5 @@
 # What in the standard library breaks a principle and is not repaired yet, checked by
 # `cargo xtask library`. No line may be added: `cargo xtask library --shorten` takes out what is right by now.
-# Approved by a person: `Shape` and `Value` of `std/encoding` keep their names, and `std/encoding/json` has the
-# last word of `std/proto/json` until that one is a part of the new `proto`.
 std/args.Part: another module has a type of this name
 std/args.parse: a `parse` says why it fails
 std/args.parse_with: a `parse` says why it fails
@@ -11,18 +9,10 @@ std/args: the file has more than 500 lines
 std/array: it begins without an example
 std/array: it is in none of the folders of the library
 std/array: the file has more than 500 lines
-std/async.timeout: `limit` is a new word for a length of time
-std/async.try_send: a `try_` gives an `Option`
-std/async: it begins without an example
 std/aws.Source: another module has a type of this name
 std/aws.with_keys: what runs a block has no `with_` in its name
 std/aws: it begins without an example
 std/aws: it is in none of the folders of the library
-std/cache.Cache.forget: a function has the name of this operation
-std/cache.Cache.forget_all: a function has the name of this operation
-std/cache.in_memory: `ttl` is a new word for a length of time
-std/cache: it begins without an example
-std/cache: it is in none of the folders of the library
 std/char: it begins without an example
 std/char: it is in none of the folders of the library
 std/compress/zip.Entry: another module has a type of this name
@@ -295,9 +285,6 @@ std/oauth/pretend: it is in none of the folders of the library
 std/oauth/pretend: the file has more than 500 lines
 std/oauth/providers: it begins without an example
 std/oauth/providers: it is in none of the folders of the library
-std/oauth/shared.Entry: another module has a type of this name
-std/oauth/shared: it begins without an example
-std/oauth/shared: it is in none of the folders of the library
 std/oauth/sign_in.SignedIn: another module has a type of this name
 std/oauth/sign_in: it is in none of the folders of the library
 std/oauth/sign_in: the file has more than 500 lines
@@ -544,10 +531,6 @@ std/remote.send_within: `limit` is a new word for a length of time
 std/remote: it begins without an example
 std/remote: it is in none of the folders of the library
 std/remote: the file has more than 500 lines
-std/resilience.rate_policy: `span` is a new word for a length of time
-std/resilience: it begins without an example
-std/resilience: it is in none of the folders of the library
-std/resilience: the file has more than 500 lines
 std/result: it begins without an example
 std/result: it is in none of the folders of the library
 std/secret: it begins without an example

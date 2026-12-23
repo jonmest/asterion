@@ -1,7 +1,7 @@
 // Panics that a test catches with `assert_panics` from tasks, from deferred code, from a timeout,
 // and from functions of the runtime library. Each one is caught, and the code goes on.
 
-import std/async with Async, Channel, Publisher
+import std/async with Async, Channel, Lock, Publisher
 import std/testing with assert_panics
 import std/time with Duration
 
@@ -64,11 +64,11 @@ test "a panic in a task inside of a timeout is caught" {
     async.simulate(fn() {
       async.timeout(Duration.millis(100), fn() {
         async.scope(fn(s) {
-          s.start(fn() {
+          s.spawn(fn() {
             Async.sleep(Duration.millis(5))
             panic("in a task")
           })
-          s.start(fn() { Async.sleep(Duration.millis(50)) })
+          s.spawn(fn() { Async.sleep(Duration.millis(50)) })
         })
       })
     })
@@ -80,10 +80,10 @@ test "a panic in a task inside of a timeout is caught" {
 test "a lock that the task already holds is a panic that is caught" {
   let message = assert_panics {
     let _ = async.simulate(fn() {
-      let lock = async.lock()
+      let lock = Lock.new()
       let held = ["a"]
-      async.alone(lock, fn() {
-        async.alone(lock, fn() ())
+      lock.run(fn() {
+        lock.run(fn() ())
       })
       held
     })
@@ -122,24 +122,24 @@ test "tasks that all wait are stopped by a panic that is caught" {
     async.simulate(fn() {
       async.scope(fn(s) {
         let numbers: Channel[i32] = s.channel(1)
-        let lock = async.lock()
+        let lock = Lock.new()
 
-        s.start(fn() {
+        s.spawn(fn() {
           let held = ["waits", "for", "a", "value"]
           defer { let _deferred = "not run" }
           let _ = numbers.receive()
           let _ = held
         })
 
-        s.start(fn() {
-          async.alone(lock, fn() {
+        s.spawn(fn() {
+          lock.run(fn() {
             let _ = numbers.receive()
           })
         })
 
-        s.start(fn() {
+        s.spawn(fn() {
           Async.sleep(Duration.millis(5))
-          async.alone(lock, fn() ())
+          lock.run(fn() ())
         })
       })
     })
@@ -154,11 +154,11 @@ test "the deadlock of a simulation inside of a task is caught there" {
       let outer = s.spawn(fn() {
         assert_panics {
           async.simulate(fn() {
-            let lock = async.lock()
+            let lock = Lock.new()
             async.scope(fn(inner) {
               let numbers: Channel[i32] = inner.channel(1)
-              inner.start(fn() { let _ = numbers.receive() })
-              async.alone(lock, fn() { let _ = numbers.receive() })
+              inner.spawn(fn() { let _ = numbers.receive() })
+              lock.run(fn() { let _ = numbers.receive() })
             })
           })
         }
@@ -185,7 +185,7 @@ test "deferred code that waits on a cancelled task is a panic that is caught" {
             Async.sleep(Duration.millis(100))
             1
           })
-          s.start(fn() {
+          s.spawn(fn() {
             defer { let _ = other.wait() }
             Async.sleep(Duration.millis(100))
           })

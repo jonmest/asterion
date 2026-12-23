@@ -521,7 +521,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`zone`** returns the time zone of the machine, so that a program shows times as the clock of its user does. It is the one that the variable `TZ` names, as in `Europe/Stockholm` or `:Europe/Stockholm`. If the variable is empty, it is UTC, as for the other programs of the system. Without the variable, it is the one that `/etc/localtime` leads to, or that `/etc/timezone` names if `/etc/localtime` is no link, and UTC if there is neither. It fails with the name if that is not a zone of the database, such as `CET-1CEST`, or with the path `/etc/localtime` if nothing says which zone this file has. In a page, it is the zone of the browser, and it fails if the browser does not know it.
   - **In a page,** `now` and `elapsed` are as exact as the browser allows, which is between 5 microseconds and 1 millisecond.
   - `Clock.today(zone)` is the date of today there. Nothing else in `std/time` asks for the present time: a program gets it from `Clock` and passes it on.
-  - **Tests:** `with time.clock_at(moment)` lets the clock stand still at a moment, with UTC as the zone of the machine, or the one of `zone:`. `with async.simulate_at(moment)` is for code that waits: there, the clock goes on with everything that sleeps (`[EFF-24]`).
+  - **Tests:** `with time.clock_at(moment)` lets the clock stand still at a moment, with UTC as the zone of the machine, or the one of `zone:`. `with async.simulate(moment)` is for code that waits: there, the clock goes on with everything that sleeps (`[EFF-24]`).
 - **[PRG-136]** **Lengths of time:** A `Duration` is made with a unit, or read:
 
   | Function | Type |
@@ -657,7 +657,7 @@ Each effect is in the module of the standard library with its name, such as `std
   pub type Response = { status: u16, headers: Array[Header], body: Array[u8] }
   pub opaque type Stream = { number: i32, status: u16, headers: Array[Header] }
 
-  pub type HttpError = { url: String, problem: HttpProblem }
+  pub type HttpError = { url: String, problem: HttpProblem, repeatable: Bool }
   pub type HttpProblem =
     | BadUrl | Refused(String) | NameNotFound(String) | TimedOut(String) | Closed(String)
     | NoAnswer(String) | NotText | InUse | NotAllowed
@@ -1858,7 +1858,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Streams:** `consume` makes the group if it is not there, and calls its function with each entry, one after the other. An entry is done when the function returned for it. One that is not comes again: to the same member when it starts again, or to another one after `again` (a minute). So none is lost, and one can come twice.
   - **Locks:** `alone(name, ends, wait, body)` waits up to `wait`, and fails with `NotFree` after it. The lock ends after `ends` if the program stops without giving it back, and is kept while `body` runs. If it cannot be kept, `body` is cancelled before it ends, and `alone` fails with `Lost`. `body` gets a number that is larger for everybody who has the lock later, so that what it writes to can refuse somebody who is late.
   - **Sessions:** With `sessions.keep` around `session.stored`, every machine of a service knows who is signed in. A session is gone when it ends, and `SessionStore.delete_all` finds those of a person. A change of a value and a note that the session was used do not take each other back.
-  - **In memory**, `keep` handles `Redis` with a server that has the commands behind all of these functions. Values end by `Clock`, so in `async.simulate_at` (`[EFF-24]`) they end with what the code sleeps. It refuses scripts, other than those of the locks.
+  - **In memory**, `keep` handles `Redis` with a server that has the commands behind all of these functions. Values end by `Clock`, so in `async.simulate` (`[EFF-24]`) they end with what the code sleeps. It refuses scripts, other than those of the locks.
   - Clusters are not supported.
 - **[PRG-70]** **SQLite:** `std/sqlite` runs the same SQL on a database in the process of the program, which is one file or only in memory. Code performs `Database` (`[PRG-28]`), and `connect` handles it with the system effect `Sqlite`:
   ```ml
@@ -1916,53 +1916,112 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Zip files:** Each file is packed with deflate, or read if it is not packed, or packed with deflate or zstd. Files with more than 4 GiB and more than 65535 files are possible. A name that leads out of the folder it is unpacked into fails with `BadName` when the zip file is opened and when it is written: an empty name or part, `.` or `..` between slashes, a `/` at the beginning, a drive such as `C:`, a `\`, and a control character. A name that is there twice, a file with a password, a link in `extract`, and a list of more than 16 MiB are failures too. The size and the check of each file are compared with its bytes.
   - Only the native target has both modules, as with `std/crypto` (`[PRG-36]`).
 
-## 10. Resilience, Caches, Formats, and Settings
-- **[PRG-64]** **Resilience:** `std/resilience` has functions that go around a block, so that they can be put together with `with`. They use `Async` and `Clock` when they wait or look at the time, `Random` when they need chance, and they write nothing to a log or a metric unless the program gives them a function in `report`, which may do so. `report` is `None` by default; the program writes its own `log.info` or `metrics.count` there.
+## 10. Trying Again, Caches, Formats, and Settings
+- **[PRG-150]** **What a failure knows about trying again:** `CanRetry` of `std/async` is a trait for the types of failures. `async.retry` asks it (`[PRG-151]`), and so does everything that goes through work by itself, such as a consumer of messages:
   ```ml
-  import std/async with Async
-  import std/time with Clock, Duration
-  import std/resilience
-
-  fn load() -> Array[Order] does Http, Async, Clock, Random, Log, Fail[HttpError] {
-    with resilience.retry(
-      { resilience.retry_policy() with most: 4 },
-      resilience.for_http,
-      report: Some(fn(event: resilience.RetryEvent) { log.warning("${event.debug()}", []) }),
-    )?
-    http.get("https://service.example/orders")?.decode()?
+  trait CanRetry {
+    fn can_retry(self) -> Bool { false }
+    fn is_temporary(self) -> Bool { self.can_retry() }
+    fn retry_after(self) -> Option[Duration] { None }
   }
   ```
-
-  | Function | Type |
-  |---|---|
-  | `retry` | `fn(Retry, fn(X) -> Decision does (Clock, E), Option[fn(RetryEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Random, Fail[X], E)) -> T does (Async, Clock, Random, Fail[X], E)` |
-  | `breaker` | `fn(String, Breaker, fn(X) -> Bool, Option[fn(BreakerEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Shared, Fail[X], E)) -> T does (Async, Clock, Shared, Fail[X], E)` |
-  | `at_most` | `fn(String, usize, Full, Option[fn(LimitEvent) -> Unit does E] = None, fn() -> T does (Async, Shared, E)) -> Result[T, Busy] does (Async, Shared, E)` |
-  | `rate` | `fn(String, Rate, Full, Option[fn(LimitEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Shared, E)) -> Result[T, Busy] does (Async, Clock, Shared, E)` |
-  | `shared` | `fn(fn() -> T does (Shared, E)) -> T does (Async, E)`: it wakes tasks that wait for a place or a trial call |
-  | `retry_policy`, `breaker_policy`, `rate_policy` | `Retry`, `Breaker`, and `fn(usize, Duration) -> Rate`, with the defaults in the text below |
-  | `for_http` | `fn(HttpError) -> Decision does Clock`, for `retry` around a request |
-  | `retry_after` | `fn(Response, Time) -> Option[Duration]`: the `retry-after` header of a response, as whole seconds or an HTTP date |
-
-  - **Retrying:** `retry` runs `body` again when it fails with `Fail[X]` and `decide` gives `Again` or `After(d)`. `Stop` raises the failure at once. `retry_policy()` gives `most` tries together including the first, `first` 100 ms, `largest` 5 s, `grow` 2.0, `chance` 0.2, and `limit` 30 s. The wait after try `n` is `min(largest, first * grow^(n-1))`, and `chance` of it comes from `Random`: it is between `(1 - chance) * wait` and `wait`, so that many programs that lost the same service do not come back at the same moment. A test handles `Random`. `After(d)` waits at least `d`, and as much longer as chance says. The wait does not start when `limit` time since the first try has passed, and `most` is at least 1, `grow` at least 1, and `chance` from 0 to 1; other values are a panic. `GaveUp` and `WillRetry` are reported. `for_http` gives `Again` for a request without an answer (`Refused`, `TimedOut`, `Closed`, `NoAnswer`) and for the status 429, 502, 503, and 504, which is a failure once `decode` read the answer, with `After` if the answer has a `retry-after`, and `Stop` for everything else. The server can have done what a request without an answer asked for, so one that must not be done twice needs something by which the server knows it again.
-  - **A breaker:** `breaker` keeps state for `key` in `Shared`. `breaker_policy()` gives `failures` 5 and `open_for` 30 s. A failure that `counts` accepts counts; when `failures` in a row do, the breaker opens until `open_for` has passed. Calls under an open breaker wait with `Async.sleep` for that time instead of running `body`. After that time exactly one call tries `body`; the others wait until it has answered, then ask again: they run if it succeeded, and an open breaker makes them wait again if it failed. A call that returns a value closes the breaker. A failure that `counts` refuses, another failure, and a call that is cancelled leave the state as it was, and the next call can try. `Opened`, `Closed`, and `Waited` are reported.
-  - **At most and rate:** `at_most` lets at most `limit` calls under `key` run at once, and `rate` lets at most `policy.limit` calls under `key` start in any `policy.span`. A call that cannot run at once either waits when `when_full` is `Wait`, or returns `Err(Busy { wait })` at once when it is `Refuse`; `rate` knows the wait, `at_most` gives `None`. `at_most` serves waiting calls in the order in which they came, wakes them as soon as a place is free instead of asking again after a fixed wait, and lets a cancelled waiter leave the queue. `rate` waits with `Async.sleep` until the next place is free. A successful call returns `Ok` with the value of `body`. A limit of 0 or a span of 0 is a panic. `Waited` and `Refused` are reported. `at_most` and `rate` need `with resilience.shared` around the code that uses them; `retry` does not.
-  - **Time limit:** a limit on one call is `async.timeout` (`[EFF-46]`). All of these work under `async.simulate`: time is taken from `Clock`, which a test handles with a fake clock, and nothing waits for real time. They measure with `Clock.elapsed`, because `now` can be set back. Only the date in a `retry-after` is compared with `now`.
-- **[PRG-65]** **Values in memory:** `std/cache` keeps values of a type by key, each with an end, up to `most` values, and shares one computation between callers that ask for the same key at the same time.
+  - **`can_retry`:** Doing it again is safe and can help. Either nothing was done, as without a connection, or doing it twice does no more than doing it once. If nobody knows whether it was done, as after a connection that was lost while a transaction was kept, it SHALL be `false`.
+  - **`is_temporary`:** The same thing can work later, because it failed for a reason that is not in what was asked: a service is away, a password was changed, a table is not there yet, a disk is full, the program was not set up right. It may have been done already. Everything with a `can_retry` is temporary.
+  - **`retry_after`:** How long the other side asks to be left alone.
+  - An `impl CanRetry for OrderError {}` without a function says that trying again does not help. `String`, `Never`, `Closed`, `NumberError`, and `DecodeError` have one like that.
+- **[PRG-151]** **Trying again:** `async.retry` runs a block, and again if it fails and its failure says that this helps:
   ```ml
-  with cache.in_memory(100, Duration.seconds(60))
-  with cache.get_or_compute("order:${id}", fn() load_order(id))
+  fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](
+    tries: usize = 5,
+    first: Duration = duration"100ms",
+    longest: Duration = duration"5s",
+    repeatable: Bool = false,
+    body: fn() -> T does (Async, Fail[X], Fail[Y], Fail[Z], E),
+  ) -> T does (Async, Fail[X], Fail[Y], Fail[Z], E)
   ```
-  | Function | Type |
-  |---|---|
-  | `in_memory` | `fn(usize, Duration, fn() -> T does (Cache[V], Clock, E)) -> T does (Clock, E)` |
-  | `get_or_compute` | `fn(String, fn() -> V does (Async, E)) -> V does (Async, Clock, Cache[V], E)` |
-  | `forget`, `forget_all` | `fn(String) -> Unit does Cache[V]`, and `fn() -> Unit does Cache[V]` |
-  | `Cache[V]` | the effect with `begin`, `finish`, `fail`, `forget`, and `forget_all`; `Lookup[V]` is `Hit(V)`, `Miss`, or `Waiting` |
+  ```ml
+  let book: Book = async.retry(tries: 3) { shop.get("/books/7")? }?
+  ```
+  - `tries` is how often `body` runs together, and 0 is a panic. The last failure goes on, and so does one for which `can_retry` is `false`, at once.
+  - The pause between two tries begins with `first` and doubles up to `longest`. It is a wait of `Async.sleep_about` (`[EFF-57]`), so up to half of it is left to chance.
+  - If the failure has a `retry_after`, that time passes before the pause. If it is longer than `longest`, the failure goes on at once: nobody is asked earlier than they said, and the program waits no longer than it said.
+  - With `repeatable: true`, the program says that doing `body` twice does no more than doing it once, because the other side knows it again by a key. Then `is_temporary` decides in place of `can_retry`.
+  - `body` can fail in up to three ways (`[EFF-51]`), each with a `CanRetry`.
+  - A task that is cancelled during a pause ends at once. A limit for all tries together is an `async.timeout` around it (`[EFF-46]`), and one for each try an `async.timeout` inside.
+- **[PRG-152]** **Which failures of the library can be tried again:** Everything else is `false`. What a login or a right refuses is temporary, because the work is not wrong.
 
-  - A value is there until `now < expires`, where `expires` is `now + ttl` at the time it was kept. When a new value makes more than `most`, the values whose time has ended go first, and then the one that was used least recently, where a `Hit` is a use. So a full cache still takes new values. A value whose key was removed by `forget` or `forget_all` while it was computed is given to its caller and not kept, because it may be older than the reason for removing it. `most` of 0 is a panic.
-  - `get_or_compute` asks `Cache.begin`. A `Hit` counts as a use and gives the value. A `Miss` leaves one marker in the cache, runs `compute`, and keeps the value with `Cache.finish`; `Cache.fail` clears the marker if `compute` fails or is stopped, and the failure goes on as usual. Another caller for the same key gets `Waiting` and tries again after 5 ms, so many callers share one computation, and a failed computation is tried again by a waiting caller. A `Waiting` caller can ask again until the scope or timeout stops it.
-  - Every function works under `async.simulate`; `Clock` comes from the test or the system.
+  | Failure | `can_retry` | Why | Also `is_temporary` |
+  |---|---|---|---|
+  | `HttpError` | `Refused`, `NameNotFound`, `InUse`, the status 408, 425, 429, and 503 with a `retry-after` | The server did not get the request, or did not take it | 401, 403, and every status from 500 on |
+  | | `TimedOut`, `Closed`, `NoAnswer`, 502, 503, 504, if the request is `repeatable` | Nobody knows whether it was done, but twice is the same as once | the same, if it is not |
+  | `EventError`, `SocketError` | `Broke`, as its `HttpError`; a socket is never `repeatable` | What went through a socket may have been done | `Broke`, as its `HttpError`, and `Cut` |
+  | `DatabaseError` | `NotConnected`, `Conflict` | Nothing was kept | `ConnectionLost`, `TimedOut`: nobody knows; `Rejected`, unless it is about the values |
+  | `RedisError` | `NotConnected`, and what a server says that starts, changes its role, has no copies, or runs a script | No command ran | `ConnectionLost`, `TimedOut`, a login, no memory, no disk |
+  | `LockError` of `std/redis/locks` | `NotFree` | Nothing ran | `Lost` |
+  | `KafkaError` | `NotConnected` | No message was sent | `TimedOut`: a message may have been kept; `NoTopic`, and `Rejected`, unless the message is too large or not valid |
+  | `Status` of `std/grpc` | `Aborted`; `Unavailable` and `ResourceExhausted`, if the status is `repeatable` or has a `RetryInfo`, which is its `retry_after` | No server began the call, or it asks for another try | the same two without that; `Unknown`, `DeadlineExceeded`, `Internal`, `Cancelled`, `Unimplemented`, and a login |
+  | `ObjectError` | `NoAnswer` | An object that is written or removed twice is the same | `NotAllowed` |
+  | `AwsError` | `NoKeys` | Asking changes nothing | `NotSet` |
+  | `DynamoError` | `Throttled`, `Conflict` | Nothing was done | `NoAnswer`, `NoTable`, and a login |
+  | `NetError` | `Refused`, `InUse` | There was no connection yet | all others |
+  | `CallProblem` | `Refused` with 408, 425, or 429 | The service did not take the call | `Unreachable`, `Denied`, `OtherVersion`, and a status from 500 on |
+  | `OAuthError` | `NoAnswer`, as its `HttpError` | | `NoAnswer`, as its `HttpError`; `Refused` with `server_error`, `temporarily_unavailable`, or `invalid_client` |
+  | `ProcessError` | nothing | Only who wrote the program that ran knows | `NotFound`, `NotAllowed`, `NoFolder`, `TookTooLong`, `Other` |
+  | `EnvError`, `SettingsError` | nothing | It stays so until somebody changes it | always |
+  | `FileError` | nothing | A moment later the disk is as full, and a part can be written already | `NoSpace`, `NotAllowed`, `Other` |
+  | `TooMany` of `std/async/rate` | always | Nothing was done, and `retry_after` is known | |
+
+  - `HttpError.repeatable` says whether sending the request again does no more than sending it once: its method is not `Post` or `Patch` (RFC 9110), or it has the header `idempotency-key`. `response.decode()` does not know the request, so its failures are not `repeatable`.
+  - A 503 alone does not say that nothing was done: a proxy also gives it when it loses the server that works on the request.
+  - A server that points to another address may have done what was asked, as with 303 after a `Post`. So if a request that is not `repeatable` was sent on, and the last server refuses the connection, is not found, or answers with 408, 425, 429, or 503, the failure is `NoAnswer`.
+  - `Status.repeatable` is true if no server began the call: there was no connection, the server ended the stream with `REFUSED_STREAM`, or a proxy answered with the status 429. A connection that broke during a call also gives `Unavailable`, and is not `repeatable`. Neither is a message that was larger than this side takes, because the server did its work before that.
+  - The `retry_after` of an `HttpError` is the header `retry-after` of the answer, as whole seconds or as a date. A date counts from the header `date` of the same answer, so it does not matter whether the clocks of the two machines agree. Without that header, or if it cannot be read, it is `None`.
+- **[PRG-153]** **So many in a time:** `Rate` of `std/async/rate` limits how often something may happen for each key, such as the name in a sign-in or the address of a caller:
+  ```ml
+  fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
+  fn take(rate: Rate, key: String) -> Unit does (Async, Clock, Fail[TooMany])
+  fn wait(rate: Rate, key: String) -> Unit does (Async, Clock)
+  ```
+  ```ml
+  let logins = Rate.new(most: 5, each: duration"15m")
+  // ... in the route
+  logins.take(name).map_err(fn(problem) http.refusal(429, "${problem}"))?
+  ```
+  - In every stretch of time as long as `each`, at most `most` are counted for one key, wherever the stretch begins.
+  - `take` counts one, or fails with `TooMany { wait }` and counts nothing. `wait` is how long it takes until the next one may be counted.
+  - `wait` counts one, and first waits until it may. Tasks that wait for the same key get their turn in the order in which they came. One that is cancelled leaves the line and counts nothing.
+  - The time comes from the clock that never goes back (`[PRG-14]`).
+  - **Keys from outside:** A key whose times are all over is forgotten. At most `keys` keys are kept, where a key counts as one more for each KiB of its text. When there are more, one that nobody used for a long time is forgotten, so it begins anew. So whoever sends a new key with each request cannot fill the memory, and has to send `keys` requests to begin anew once.
+  - `most`, `each`, or `keys` of zero is a panic. A `Rate` is a value that tasks share. It counts in this program only: two copies of a service count on their own.
+- **[PRG-154]** **Values in memory:** `Cache` of `std/async/cache` keeps values by key, so that a program does not ask for the same thing again and again:
+  ```ml
+  fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async
+  fn get[K: Ord, V, X, E](cache: Cache[K, V, X], key: K, make: fn() -> V does (Async, Fail[X], E)) -> V does (Async, Clock, Fail[X], E)
+  fn remove[K: Ord, V, X](cache: Cache[K, V, X], key: K) -> Unit does Async
+  fn clear[K, V, X](cache: Cache[K, V, X]) -> Unit does Async
+  ```
+  ```ml
+  let books: Cache[u32, Book, HttpError] = Cache.new(most: 1000, lives: duration"1m")
+  let book = books.get(id) { shop.get("/books/${id}")? }?
+  ```
+  - `X` is what can go wrong when a value is made, and `Never` if nothing can: then `get` gives the value itself (`[EFF-54]`).
+  - A value is there for `lives` after it was made, by the clock that never goes back. With `lives` of zero nothing is kept, and only tasks that ask at the same time share a value.
+  - **Once for all:** If there is no value, the first task that asks runs `make`, and those that ask meanwhile wait and get the same value. If `make` fails with an `X`, they get the same failure, and nothing is kept: whoever asks after that runs `make` again. To keep a failure as well, make it a value, as in `Cache[u32, Result[Book, HttpError], Never]`. If the task is cancelled, or `make` ends in another way, the next one that waits runs its own `make`.
+  - **Full:** When there are more than `most` values, one goes that nobody used for a long time. Values whose time is over go little by little when others are added. `most` of 0 is a panic.
+  - **Old values:** `remove` takes the value of a key away, and `clear` all of them. A value that is made at this moment goes to the tasks that asked for it already, and is not kept, because it can be from before the change. Whoever asks after `remove` gets a value that was made after it.
+  - Asking for a key inside of `make` for the same key would wait forever, and is a panic.
+- **[PRG-155]** **Values that know how long they are good:** `get_if` is `get` for values with an end of their own, such as a token:
+  ```ml
+  fn get_if[K: Ord, V, X, E](
+    cache: Cache[K, V, X],
+    key: K,
+    is_good: fn(V) -> Bool,
+    make: fn(Option[V]) -> V does (Async, Fail[X], E),
+  ) -> V does (Async, Clock, Fail[X], E)
+  ```
+  - A value for which `is_good` says no is made anew. `lives` of the cache counts as well.
+  - A task that waited for the value of another one, for which its own `is_good` says no, asks again. So there is never more than one `make` for a key at the same time, unless the key was removed.
+  - `make` gets the value that was there, if `lives` is not over. It can give it back if whoever makes new ones is away, so that an old answer takes the place of none.
 - **[PRG-67]** **TOML and YAML:** `std/encoding/toml` reads and writes TOML 1.0, and `std/encoding/yaml` YAML 1.2.2 (`[PRG-140]`).
   - **TOML:** All of the format is read. Whole numbers and those with a point are two types, and dates and times are `Moment`s in one form: a `T` before the time and a `Z` or an offset in capital letters. A whole number can be larger than an `i64`, and is a mistake where the type of the program cannot hold it. Writing gives tables `[a.b]` and arrays of tables `[[a.b]]`, with inline tables inside of lists that have other elements too, and fields without a table first, because everything after a header belongs to it. `Decode` reads `Date`, `TimeOfDay`, `LocalDateTime`, and `Time` from a `Moment` and from a text.
   - **YAML:** The reader goes through the text once, by the grammar of the specification: block and flow lists and maps, the five forms of a scalar with their folding, properties, anchors, directives, and several documents, which `parse_all` reads. `parse` and `decode` take one, and a second one is a mistake. The core schema decides what a plain scalar is, so `no`, `on`, and `0b1` are texts. The tags `!!str`, `!!int`, `!!float`, `!!bool`, `!!null`, `!!seq`, `!!map`, `!!set`, `!!omap`, and `!!binary` are read, and another tag is a mistake at its place, because it names a type of another program.
@@ -2138,7 +2197,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - **Two functions for each service:** `orders_at(target, body)` is a handler function (`[PRG-09]`) that sends each operation to a server. `orders_service(code)` is the service for `grpc.serve`, where `code` is the handler function that does the work. It is around each call, and can perform the effect `Caller`, whose operations give the `headers`, the `address`, and the `name` in the certificate of the caller, and send headers before and after the answer. A test needs neither: it runs the code of the caller under the handler of the service, with `grpc.called_with(headers)` for `Caller`.
   - **Streams:** `Stream[T]` is messages one after the other. `next()` waits for the next one and gives `None` at the end, `each`, `all`, and `close` use the rest or end it. `grpc.stream(scope, fn(out) ...)` makes one of what the function sends with `out.send(message)`, as a task of the scope, `stream_of(scope, items)` makes one of an array, and `from_channel(channel)` one of a channel. Who sends waits until the other side has room, and stops with `Cancelled` when the other side wants no more.
-  - **Failures:** An operation fails with a `Status`: a `Code`, such as `NotFound`, a message for people, and details for programs, which are messages such as `BadRequest` of `std/grpc/details`. `status.with_detail(message)` adds one, and `status.detail()` finds one by its type. A call that gets no answer fails in the same way, for example with `Unavailable`, so it ends that call and nothing around it. `is_transient(status)` says whether another try can work.
+  - **Failures:** An operation fails with a `Status`: a `Code`, such as `NotFound`, a message for people, and details for programs, which are messages such as `BadRequest` of `std/grpc/details`. `status.with_detail(message)` adds one, and `status.detail()` finds one by its type. A call that gets no answer fails in the same way, for example with `Unavailable`, so it ends that call and nothing around it. `status.can_retry()` says whether another try is safe and can help (`[PRG-152]`).
   - **Time:** A call whose answer is one message fails with `DeadlineExceeded` after the `limit` of its target, which is 30 seconds. `async.timeout` and `grpc.within(limit)` set another limit for what is inside of them, and the server hears how much time is left. There, the code of the call is under an `async.timeout` of that length, so calls that it makes itself have no more time either.
   - **Cancelling:** When the task of a call is cancelled, or its stream is closed, the server hears it, and the code there is cancelled. When a server stops, its calls end.
   - **Targets:** `grpc.target(url)` is a record to change with `with`: `headers` for every call, `limit`, `keys` for a server that asks for a certificate, `most`, and `compresses`. The URL starts with `https://` for TLS or `http://` without it. Connections are kept and shared by the calls to a server. `grpc.with_headers(headers)` around `orders_at` adds headers to the calls inside.

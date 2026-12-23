@@ -1,0 +1,76 @@
+// `async.map`, `async.both`, and `async.first`.
+
+import std/async with Async
+import std/time with Clock, Duration
+
+fn after[T](millis: i64, value: T) -> T does Async {
+  Async.sleep(Duration.millis(millis))
+  value
+}
+
+fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
+
+test "both give results of different types, and take as long as the longer one" {
+  let (both, took) = async.simulate {
+    let both = async.both(fn() after(30, "tea"), fn() after(20, 3))
+    (both, millis())
+  }
+  assert(both == ("tea", 3) && took == 30)
+}
+
+effect Log { fn write(text: String) -> Unit }
+
+fn logged[T](body: fn() -> T does (Async, Clock, Log)) -> (T, Array[String]) {
+  let mut lines: Array[String] = []
+  let value = handle async.simulate(body) {
+    Log.write(text) => {
+      lines = lines.push(text)
+      resume(())
+    }
+  }
+  (value, lines)
+}
+
+fn failing(millis: i64, problem: String) -> i32 does Async, Fail[String] {
+  Async.sleep(Duration.millis(millis))
+  Fail.raise(problem)
+}
+
+test "a failure of one of both cancels the other one" {
+  let (result, lines) = logged {
+    let slow = fn() {
+      defer Log.write("cleaned up at ${millis()}")
+      after(1000, 1)
+    }
+    let first = async.both(slow, fn() failing(5, "second")?)
+    let second = async.both(fn() failing(5, "first")?, slow)
+    (first, second)
+  }
+
+  assert(result == (Err("second"), Err("first")))
+  assert(lines == ["cleaned up at 5", "cleaned up at 10"])
+}
+
+test "map with a block, a few at a time" {
+  let (lengths, took) = async.simulate {
+    let lengths = lengths(["a", "bb", "ccc", "dddd", "eeeee"])
+    (lengths, millis())
+  }
+  assert(lengths == [1, 2, 3, 4, 5] && took == 30)
+}
+
+fn lengths(words: Array[String]) -> Array[usize] does Async {
+  with word = async.map(words, at_once: 2)
+  after(10, word.char_count())
+}
+
+test "the first one wins, and the others are cancelled" {
+  let (first, lines) = logged {
+    let slow = fn() {
+      defer Log.write("cancelled at ${millis()}")
+      after(50, "slow")
+    }
+    async.first([slow, fn() after(10, "fast"), slow])
+  }
+  assert(first == "fast" && lines == ["cancelled at 10", "cancelled at 10"])
+}

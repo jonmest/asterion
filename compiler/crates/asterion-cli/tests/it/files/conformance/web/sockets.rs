@@ -53,7 +53,7 @@ fn routes() -> Array[Route[(Async, Seen, HttpParts)]] {
 fn told(address: String) -> String does HttpParts, Async, Random {
   let talk = fn(chat: Socket) -> String does (HttpParts, Async, Fail[SocketError]) {
     async.scope(fn(scope) {
-      scope.start { for n in 0..3 { let _ = chat.send_text("${n}") } }
+      scope.spawn { for n in 0..3 { let _ = chat.send_text("${n}") } }
       let mut seen: Array[String] = []
       while seen.len() < 3 {
         if let Some(Text(text)) = chat.next()? { seen = seen.push(text) }
@@ -77,8 +77,8 @@ fn main() -> Unit
   let other = free()?
   with seeing
   async.scope(fn(scope) {
-    scope.start { http.serve_with(other, secure, routes())? }
-    scope.start { http.serve(address, routes())? }
+    scope.spawn { http.serve_with(other, secure, routes())? }
+    scope.spawn { http.serve(address, routes())? }
     Async.sleep(Duration.millis(300))
     let asleep = fn(_) Async.sleep(Duration.millis(500))
     let quiet = socket.connect("ws://${address}/quiet", body: asleep)

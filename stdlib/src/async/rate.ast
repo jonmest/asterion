@@ -1,0 +1,163 @@
+/// So many in a time, for each key: tries to sign in for each name, requests for each caller.
+///
+/// ```ml
+/// import std/async
+/// import std/async/rate with Rate
+/// import std/time with duration
+///
+/// let tries = async.simulate {
+///   let logins = Rate.new(most: 2, each: duration"15m")
+///   ["ada", "ada", "bob", "ada"].map(fn(name) logins.take(name).is_ok())
+/// }
+/// assert(tries == [true, true, true, false])
+/// ```
+
+import std/async/lock with Lock
+import std/async/recent with Recent, since
+import std/async/retry with CanRetry
+import std/async/scope with Async
+import std/core/cell with Cell
+import std/time with Clock, Duration
+
+/// A limit that all who have this value share. It keeps its keys in memory, so each program has its
+/// own.
+/// also: RateLimiter, Throttle, TokenBucket
+pub opaque type Rate = {
+  most: usize,
+  each: Duration,
+  keys: usize,
+  state: Cell[State],
+}
+
+type State = {
+  taken: Recent[String, Times],
+  /// The keys for which tasks wait, and how many do.
+  lines: Map[String, Line],
+}
+
+/// When the last ones were taken, as `Clock.elapsed` counts. The oldest is at `oldest`, and the others follow it in a circle. They
+/// are in rows, because one more makes a new array: so a long row stays, and a limit of a million is
+/// nearly as fast as one of five.
+type Times = { rows: Array[Array[Duration]], count: usize, oldest: usize }
+
+/// How many times are in a row.
+let row: usize = 1024
+
+type Line = { lock: Lock, tasks: usize }
+
+/// Why something may not happen now. `wait` says how long it takes until it may.
+pub type TooMany = { wait: Duration } deriving (Eq, Debug)
+
+impl Display for TooMany {
+  fn display(self) -> String {
+    "too many at once: the next one is free in ${self.wait}"
+  }
+}
+
+/// Nothing was done, and `wait` is known.
+impl CanRetry for TooMany {
+  fn can_retry(self) -> Bool { true }
+  fn retry_after(self) -> Option[Duration] { Some(self.wait) }
+}
+
+/// A limit of `most` for each key in any time as long as `each`. Panics if one of them is zero.
+///
+/// Whoever sends new keys all the time cannot fill the memory: `keys` of them are kept, a long one
+/// counts as one for each KiB, and then one that nobody used for a long time begins anew.
+pub fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async {
+  if most == 0 { panic("a rate needs room for at least one") }
+  if each == Duration.zero() {
+    panic("a rate needs a time longer than none")
+  }
+  if keys == 0 { panic("a rate needs room for at least one key") }
+  let state = State { taken: Recent.new(), lines: Map.new() }
+  Rate { most, each, keys, state: Cell { value: state } }
+}
+
+/// Counts one for `key`, or fails without counting if there were `most` already.
+/// also: allow, hit, consume, check
+pub fn take(rate: Rate, key: String) -> Unit does Async, Clock, Fail[TooMany] {
+  if let Some(wait) = rate.counted_now(key) {
+    Fail.raise(TooMany { wait })
+  }
+}
+
+/// Counts one for `key`, and first waits until it may. Tasks that wait for the same key get their
+/// turn in the order in which they came.
+/// also: throttle, until_ready
+pub fn wait(rate: Rate, key: String) -> Unit does Async, Clock {
+  let lock = Lock.new()
+  let line = rate.state.change(fn(state) joined(state, key, lock))
+  defer rate.state.change(fn(state) (left(state, key), ()))
+
+  with line.run
+  while let Some(wait) = rate.counted_now(key) { Async.sleep(wait) }
+}
+
+/// Counts one if there is room now, and otherwise says how long there is none.
+fn counted_now(rate: Rate, key: String) -> Option[Duration] does Clock {
+  let now = Clock.elapsed()
+  rate.state.change(fn(state) rate.counted(state, key, now))
+}
+
+/// The state after one more, or how long there is no room for it.
+fn counted(rate: Rate, state: State, key: String, now: Duration) -> (State, Option[Duration]) {
+  let before = state.taken.get(key).map(fn(kept) kept.value)
+  let times = before.unwrap_or(Times { rows: [], count: 0, oldest: 0 })
+
+  let after = if times.count < rate.most {
+    { times.put(times.count, now) with count: times.count + 1 }
+  } else {
+    let age = since(times.at(times.oldest), now)
+    if age < rate.each { return (state, rate.each.try_sub(age)) }
+    { times.put(times.oldest, now) with oldest: (times.oldest + 1) % rate.most }
+  }
+
+  // A key whose newest time is over says nothing any more.
+  let is_over = fn(times: Times) since(times.newest(), now) >= rate.each
+  let room = (1 + key.byte_len() / 1024).min(rate.keys)
+  let taken = state.taken.insert(key, after, room).trim(rate.keys, is_over)
+  ({ state with taken }, None)
+}
+
+fn at(times: Times, place: usize) -> Duration {
+  times.rows[place / row][place % row]
+}
+
+fn newest(times: Times) -> Duration {
+  times.at((times.oldest + times.count - 1) % times.count)
+}
+
+/// Puts a time in the place of another one, or after the last one.
+fn put(times: Times, place: usize, time: Duration) -> Times {
+  let before = times.rows.get(place / row).unwrap_or([])
+  let after = if place % row < before.len() {
+    before.set(place % row, time)
+  } else {
+    before.push(time)
+  }
+
+  let rows = if place / row < times.rows.len() {
+    times.rows.set(place / row, after)
+  } else {
+    times.rows.push(after)
+  }
+
+  { times with rows }
+}
+
+/// Puts a task into the line for `key`, which begins with `lock`.
+fn joined(state: State, key: String, lock: Lock) -> (State, Lock) {
+  let line = state.lines.get(key).unwrap_or(Line { lock, tasks: 0 })
+  let line = { line with tasks: line.tasks + 1 }
+  ({ state with lines: state.lines.insert(key, line) }, line.lock)
+}
+
+/// Takes a task out of the line for `key`. The last one takes the line away.
+fn left(state: State, key: String) -> State {
+  let lines = match state.lines.get(key) {
+    Some(line) if line.tasks > 1 => state.lines.insert(key, { line with tasks: line.tasks - 1 })
+    _ => state.lines.remove(key)
+  }
+  { state with lines }
+}

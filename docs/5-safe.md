@@ -53,7 +53,7 @@ A panic of code that the program wrote prints its message, and then the file and
 | `random.text(length, characters)` with empty `characters` | `there are no characters to pick from` + place | `random.checked_text(length, characters) -> Option[String] does Random` |
 | `random.pick(items)` | none: it gives `Option` | no check is needed |
 | `task.wait()` for a task that `task.cancel()` stopped | `waited on a task that was cancelled` | None: the program cancelled the task itself. Send what is needed before through a channel |
-| `async.map(items, change, at_once: 0)` and `async.first([])` | `\`async.map\` needs at least one task at once`, `\`async.first\` needs at least one body` | None: check the number or the array |
+| `async.map(items, at_once: 0, change: change)` and `async.first([])` | `\`async.map\` needs at least one task at once`, `\`async.first\` needs at least one body` | None: check the number or the array |
 | `stream.next()` while another task waits in `next` of the same stream | `two tasks use one stream at the same time` with what to do | None: read it in one task, which can send the values to others through a channel |
 | `stream.chunks(0)`, `bytes.lines(most_bytes: 0)`, and `Files.parts(path, size: 0)` | the message says what is needed at least | None: check the number |
 | Running out of array space, memory, random bytes from the system, or stack | `the array is too large`, `there is no memory left`, `the program ran out of memory`, `cannot get random bytes...`, `the program ran out of stack` | No function can prevent these; bound the input and recursion (`[EXP-48]`). JSON reading has a depth limit of 128 (`[TYP-42]`) |

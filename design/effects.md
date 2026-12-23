@@ -111,14 +111,14 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Sqlite` | Ask a SQLite database in a file, with transactions | The operations of `Postgres`, and `connect`, `connect_with` of `std/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
 | `Kafka` | Send messages, and read them as a member of a group | `open`, `send`, `join`, `next`, `done`, `again`, `problems`, `leave`, `close`, and `connect`, `connect_with` of `std/kafka`, which handle `Messages` | `PRG-31`, `PRG-130` to `PRG-134` | done | Machine code only |
 | `Processes` | Run a program, or start it and talk with it; stop it with all it started | `run`, `start`, `read`, `read_line`, `write`, `end_input`, `wait`, `stop` | `PRG-60` | done | |
-| `Async` | Tasks that belong to a scope | `scope`, `spawn`, `start`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
+| `Async` | Tasks that belong to a scope | `scope`, `spawn`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
 | | Tasks in parallel, and handlers that tasks share | none | `EFF-32`, `EFF-33` | partial | Checked on every target. The turn of a clause needs a lock in machine code, which does not exist yet; on JavaScript it holds by itself. `async.simulate` tries only one order |
 | | Clauses that go on after `resume` around code that runs tasks | none | `EFF-34` (`later/tasks.md`) | open | The owner decides between a bound such as `NoAsync`, a check at the call, and no rule |
 | | Wait | `sleep` | `EFF-41` | done | |
 | | Time limits | `timeout` | `EFF-46` | done | |
-| | One task at a time | `lock`, `alone` | `EFF-47` | done | |
+| | One task at a time | `Lock.new`, `run`, `run_now` | `EFF-47` | done | |
 | | Running it in a test | `simulate` | `EFF-24` | done | |
-| | Channels | `channel`, `send`, `try_send`, `receive`, `close` | `EFF-23` | done | Nothing waits on several channels at once |
+| | Channels | `channel`, `send`, `send_now`, `receive`, `close`, `ask` | `EFF-23`, `EFF-56` | done | Nothing waits on several channels at once |
 | | Publishers, which hand each value to every subscriber, and drop one that is full | `publisher`, `subscribe`, `publish`, `subscribers` | `EFF-48` | done | |
 | | Replies that cannot be forgotten | `reply` | `EFF-42` | deferred | `once` (`later/once.md`). A question can carry a channel for its answer until then, as `examples/account_actor` does |
 | | A panic when every task waits forever, with what each one waits for | none | `EFF-43` | done | |

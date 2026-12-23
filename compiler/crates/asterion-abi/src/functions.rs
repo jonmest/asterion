@@ -39,6 +39,11 @@ macro_rules! with_runtime_functions {
             /// Puts the object `value` into the cell, an object with one field, and gives back the
             /// one that was there, in one step for all tasks (PRG-121).
             fn ast_cell_swap(cell, value) -> Word = CellSwap;
+            /// The object that is in the cell now, while other tasks change it.
+            fn ast_cell_read(cell) -> Word = CellRead;
+            /// Puts the object `after` into the cell if `before` is still there, in one step for all
+            /// tasks, and gives back whether it was.
+            fn ast_cell_replace(cell, before, after) -> Word = CellReplace;
             /// Makes an object and everything that it holds static: they are never freed, and no
             /// longer count as alive. Used for the values outside of functions (PRG-04).
             fn ast_make_static(object) -> Nothing = MakeStatic;
@@ -69,41 +74,43 @@ macro_rules! with_runtime_functions {
             /// `async.scope(body)` with the handlers of the call and the key of `Async`. `objects`
             /// is 1 if the result is an object (EFF-21).
             fn ast_async_scope(body, handlers, key, objects) -> Pair = AsyncScope;
-            /// `async.spawn(scope, task)`: a new task. `objects` is 1 if its result is an object.
+            /// `scope.spawn(task)`: a new task. `objects` is 1 if its result is an object.
             fn ast_async_spawn(scope, task, objects) -> Pair = AsyncSpawn;
-            /// `async.start(scope, task)`: starts a task that nothing waits for.
-            fn ast_async_start(scope, task) -> Pair = AsyncStart;
-            /// `async.wait(task)`.
+            /// `task.wait()`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
-            /// `async.cancel(task)` (EFF-36).
+            /// `task.cancel()` (EFF-36).
             fn ast_async_cancel(task) -> Nothing = AsyncCancel;
-            /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
+            /// `Async.check()` with the handlers of the call and the key of `Async` (EFF-36).
             fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
             /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
             fn ast_async_timeout(millis, body, handlers, key, objects) -> Pair = AsyncTimeout;
             /// `async.simulate(body)` (EFF-24). `system` is the handler of `Async` of the system,
             /// whose clause it uses with a scheduler of its own.
             fn ast_async_simulate(body, handlers, key, system) -> Pair = AsyncSimulate;
-            /// `async.lock()` (EFF-47).
-            fn ast_async_lock() -> Word = AsyncLock;
-            /// `async.alone(lock, body)` with the handlers of the call and the key of `Async`.
-            fn ast_async_alone(lock, body, handlers, key) -> Pair = AsyncAlone;
-            /// `async.channel(scope, capacity)` (EFF-23).
+            /// A number by chance from 0 to a million, for `Async.sleep_about`.
+            fn ast_async_chance(handlers, key) -> Word = AsyncChance;
+            /// `Lock.new(at_once)` (EFF-47).
+            fn ast_async_lock(places) -> Word = AsyncLock;
+            /// `lock.run(body)` with the handlers of the call and the key of `Async`.
+            fn ast_async_locked(lock, body, handlers, key) -> Pair = AsyncLocked;
+            /// `lock.run_now(body)`, which gives back an `Option`.
+            fn ast_async_locked_now(lock, body, handlers, key, objects) -> Pair = AsyncLockedNow;
+            /// `scope.channel(capacity)` (EFF-23).
             fn ast_async_channel(scope, capacity) -> Pair = AsyncChannel;
             /// `async_send(channel, value)`, which gives back whether the value went in. `objects`
             /// is 1 if the value is an object.
             fn ast_async_send(channel, value, objects) -> Pair = AsyncSend;
-            /// `async.receive(channel)`, which gives back an `Option`.
+            /// `channel.receive()`, which gives back an `Option`.
             fn ast_async_receive(channel) -> Pair = AsyncReceive;
-            /// `async.close(channel)`.
+            /// `channel.close()`.
             fn ast_async_close(channel) -> Nothing = AsyncClose;
-            /// `async.try_send(channel, value)`.
+            /// `channel.send_now(value)`.
             fn ast_async_try_send(channel, value, objects) -> Word = AsyncTrySend;
             /// `async.publisher(scope)` (EFF-48).
             fn ast_async_publisher(scope) -> Word = AsyncPublisher;
-            /// `async.subscribe(publisher, capacity)`.
+            /// `publisher.subscribe(capacity)`.
             fn ast_async_subscribe(publisher, capacity) -> Pair = AsyncSubscribe;
-            /// `async.publish(publisher, value)`.
+            /// `publisher.publish(value)`.
             fn ast_async_publish(publisher, value, objects) -> Nothing = AsyncPublish;
             /// `async.subscribers(publisher)`.
             fn ast_async_subscribers(publisher) -> Word = AsyncSubscribers;

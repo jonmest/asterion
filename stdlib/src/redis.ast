@@ -2,7 +2,7 @@
 /// The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in
 /// memory for tests.
 
-import std/async with Async, Channel
+import std/async with Async, CanRetry, Channel
 import std/encoding with Decode, Encode
 import std/http with decode_segment
 import std/net with Connection, Net, NetError
@@ -27,6 +27,38 @@ pub type RedisError =
   /// A value or a reply cannot be read as the type that was asked for.
   | Unreadable(String)
   deriving (Eq, Debug)
+
+/// Another try helps if the commands did not run: without a connection, or on a server that starts,
+/// changes its role, or is busy with a script. After `ConnectionLost` and `TimedOut`, nobody knows.
+impl CanRetry for RedisError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotConnected(_) => true
+
+      Rejected { code, .. } => [
+        "LOADING",
+        "BUSY",
+        "TRYAGAIN",
+        "CLUSTERDOWN",
+        "MASTERDOWN",
+        "READONLY",
+        "NOREPLICAS",
+      ].contains(code)
+
+      ConnectionLost(_) | TimedOut(_) | Unreadable(_) => false
+    }
+  }
+
+  /// Also a login that does not work, and a server without memory or disk.
+  fn is_temporary(self) -> Bool {
+    match self {
+      ConnectionLost(_) | TimedOut(_) => true
+      Rejected { code, .. } =>
+        ["OOM", "MISCONF", "NOAUTH", "WRONGPASS", "NOPERM"].contains(code) || self.can_retry()
+      NotConnected(_) | Unreadable(_) => self.can_retry()
+    }
+  }
+}
 
 impl Display for RedisError {
   fn display(self) -> String {
@@ -554,7 +586,7 @@ pub fn connect_with[T, E](
   let count = options.connections.clamp(1, 10000)
   with scope = async.scope
   let places: Channel[Unit] = scope.channel(count)
-  for _ in 0..count { let _ = places.try_send(()) }
+  for _ in 0..count { let _ = places.send_now(()) }
 
   let pool = Pool { options: { options with connections: count }, target, places }
   with keeping_links
@@ -605,7 +637,7 @@ fn send(
     Fail.raise(TimedOut("all ${options.connections} connections were in use for ${options.wait}"))
   }
 
-  defer { let _ = pool.places.try_send(()) }
+  defer { let _ = pool.places.send_now(()) }
 
   let connection = ready(pool)?
   let mut is_whole = false
@@ -823,7 +855,7 @@ fn begin_to_listen(
     Fail.raise(error)
   }
 
-  let _ = rest.try_send(left)
+  let _ = rest.send_now(left)
   is_ready = true
   Listener { connection, rest: Some(rest) }
 }
@@ -848,7 +880,7 @@ fn hear(
   let heard: Option[Result[Unit, Hearing]] = async.timeout(Duration.seconds(40)) {
     attempt {
       async.scope(fn(scope) {
-        scope.start {
+        scope.spawn {
           Async.sleep(Duration.seconds(30))
           write(connection, [cmd"ping"])?
         }
@@ -860,7 +892,7 @@ fn hear(
 
   match heard {
     Some(Err(Hearing(messages, rest))) => {
-      let _ = kept_bytes.try_send(rest)
+      let _ = kept_bytes.send_now(rest)
       messages
     }
     _ => Fail.raise(ConnectionLost("the server says nothing"))

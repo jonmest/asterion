@@ -212,7 +212,7 @@ impl Writer<'_> {
         )
     }
 
-    /// `Json.Text(value)`, or another variant of `Json`.
+    /// `Value.Text(value)`, or another variant of `Value`.
     fn json(&mut self, json: &Tree, variant: &str, value: ExprId) -> ExprId {
         let constructor = Constructor::Variant {
             of: json.ty,
@@ -222,7 +222,7 @@ impl Writer<'_> {
         self.apply(function, &[value], self.node)
     }
 
-    /// `Json.Object([...])`, or `dynamo.object([...])`
+    /// `Value.Object([...])`, or `dynamo.object([...])`
     fn object(&mut self, entries: Vec<ExprId>, json: &Tree) -> ExprId {
         let entries = self.array(entries);
         match json.object {

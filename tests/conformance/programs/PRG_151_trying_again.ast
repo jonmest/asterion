@@ -1,0 +1,187 @@
+// `async.retry` asks the failure whether it helps, and waits longer each time.
+
+import std/async with Async, CanRetry
+import std/testing with assert_panics
+import std/time with Clock, Duration
+
+type ShopError =
+  /// The shop did not take it.
+  | Away
+  /// The shop did not take it, and wants to be left alone.
+  | Busy(Duration)
+  /// Nobody knows whether the shop did it.
+  | Lost
+  | NoSuchBook
+  deriving (Eq, Debug)
+
+impl CanRetry for ShopError {
+  fn can_retry(self) -> Bool {
+    match self {
+      Away | Busy(_) => true
+      Lost | NoSuchBook => false
+    }
+  }
+
+  fn is_temporary(self) -> Bool { self != NoSuchBook }
+
+  fn retry_after(self) -> Option[Duration] {
+    match self {
+      Busy(wait) => Some(wait)
+      _ => None
+    }
+  }
+}
+
+type NotEnough = { missing: i32 } deriving (Eq, Debug)
+
+impl CanRetry for NotEnough {}
+
+effect Shop {
+  fn sell(book: String) -> i32 does Fail[ShopError]
+}
+
+/// Runs `body` with a shop that gives these answers, one after the other. Gives its result, and the
+/// milliseconds at which the shop was asked.
+fn with_shop[T](
+  answers: Array[Result[i32, ShopError]],
+  body: fn() -> T does (Async, Clock, Shop),
+) -> (T, Array[i64]) {
+  async.simulate {
+    let mut asked: Array[i64] = []
+    handle body() {
+      Shop.sell(_) => {
+        let answer = answers[asked.len()]
+        let now = Clock.elapsed().to_millis()
+        asked = asked.push(now)
+        resume(answer)
+      }
+      return value => (value, asked)
+    }
+  }
+}
+
+fn price(book: String) -> i32 does Shop, Async, Fail[ShopError] {
+  async.retry { Shop.sell(book)? }?
+}
+
+test "again while it helps, with pauses that double" {
+  let away = Err(Away)
+  assert(with_shop([Ok(7)], fn() price("tea")) == (Ok(7), [0]))
+  assert(with_shop([away, away, Ok(7)], fn() price("tea")) == (Ok(7), [0, 100, 300]))
+  let never = with_shop([away, away, away, away, away], fn() price("tea"))
+  assert(never == (Err(Away), [0, 100, 300, 700, 1500]))
+}
+
+test "not again if it does not help, or if nobody knows" {
+  assert(with_shop([Err(NoSuchBook)], fn() price("tea")) == (Err(NoSuchBook), [0]))
+  assert(with_shop([Err(Away), Err(Lost)], fn() price("tea")) == (Err(Lost), [0, 100]))
+}
+
+test "a block that can run twice is tried again if nobody knows, and not if it is wrong" {
+  let pay = fn() async.retry(repeatable: true) { Shop.sell("tea")? }
+  assert(with_shop([Err(Lost), Ok(7)], pay) == (Ok(7), [0, 100]))
+  assert(with_shop([Err(NoSuchBook)], pay) == (Err(NoSuchBook), [0]))
+}
+
+test "the shop is left alone as long as it asks, but no longer than the longest pause" {
+  let busy = fn(seconds: i64) Err(Busy(Duration.seconds(seconds)))
+  assert(with_shop([busy(2), busy(0), Ok(7)], fn() price("tea")) == (Ok(7), [0, 2100, 2300]))
+  assert(with_shop([busy(6), Ok(7)], fn() price("tea")) == (busy(6), [0]))
+  let patient = fn() async.retry(longest: Duration.minutes(1)) { Shop.sell("tea")? }
+  assert(with_shop([busy(6), Ok(7)], patient) == (Ok(7), [0, 6100]))
+}
+
+test "settings" {
+  let away = Err(Away)
+  let quick = fn() {
+    let first = Duration.millis(1)
+    async.retry(tries: 4, first:, longest: Duration.millis(3)) { Shop.sell("tea")? }
+  }
+  assert(with_shop([away, away, away, away], quick) == (Err(Away), [0, 1, 3, 6]))
+
+  let once = fn() async.retry(tries: 1) { Shop.sell("tea")? }
+  assert(with_shop([away], once) == (Err(Away), [0]))
+
+  let long = fn() async.retry(tries: 3, first: Duration.minutes(1)) { Shop.sell("tea")? }
+  assert(with_shop([away, away, away], long) == (Err(Away), [0, 5000, 10000]))
+
+  let none = assert_panics { with_shop([], fn() async.retry(tries: 0) { Shop.sell("tea")? }) }
+  assert(none.contains("at least one try"))
+}
+
+fn buy(money: i32) -> i32 does Shop, Async, Fail[ShopError], Fail[NotEnough] {
+  async.retry {
+    let price = Shop.sell("tea")?
+    if price > money { Fail.raise(NotEnough { missing: price - money }) }
+    money - price
+  }?
+}
+
+test "a block that can fail in two ways, and each failure says what helps" {
+  let bought = fn(money: i32) {
+    let kept: Result[Result[i32, NotEnough], ShopError] = attempt { buy(money)? }
+    kept
+  }
+  let away = Err(Away)
+  assert(with_shop([away, Ok(7)], fn() bought(10)) == (Ok(Ok(3)), [0, 100]))
+  assert(with_shop([away, Ok(7)], fn() bought(5)) == (Ok(Err(NotEnough { missing: 2 })), [0, 100]))
+  assert(with_shop([Err(NoSuchBook)], fn() bought(5)) == (Err(NoSuchBook), [0]))
+}
+
+fn read(text: String) -> i32 does Shop, Async, Fail[ShopError], Fail[NumberError], Fail[String] {
+  async.retry {
+    let number = i32.parse(text)?
+    if number == 0 { Fail.raise("nothing") }
+    number + Shop.sell("tea")?
+  }?
+}
+
+/// The same with -1 for text that is no number.
+fn read_any(text: String) -> i32 does Shop, Async, Fail[ShopError], Fail[String] {
+  let read: Result[i32, NumberError] = attempt { read(text)? }?
+  read.unwrap_or(-1)
+}
+
+test "three ways, and each is found where the program looks for it" {
+  let kept = fn(text: String) {
+    let kept: Result[Result[i32, String], ShopError] = attempt { read_any(text)? }
+    kept
+  }
+  assert(with_shop([Err(Away), Ok(7)], fn() kept("1")) == (Ok(Ok(8)), [0, 100]))
+  assert(with_shop([], fn() kept("x")) == (Ok(Ok(-1)), []))
+  assert(with_shop([], fn() kept("0")) == (Ok(Err("nothing")), []))
+  assert(with_shop([Err(NoSuchBook)], fn() kept("1")) == (Err(NoSuchBook), [0]))
+}
+
+test "a cancelled task ends in the pause at once" {
+  let (ended, asked) = with_shop([Err(Away), Err(Away), Ok(7)]) {
+    let ended = async.timeout(Duration.millis(150)) { price("tea") }
+    (ended, Clock.elapsed().to_millis())
+  }
+  assert(ended == (None, 150) && asked == [0, 100])
+}
+
+effect Log { fn write(text: String) -> Unit }
+
+test "each try cleans up before the next one" {
+  let mut lines: Array[String] = []
+  let result = handle async.simulate(fn() {
+    let mut number = 0
+    async.retry(tries: 2) {
+      number += 1
+      let now = number
+      defer Log.write("closed ${now}")
+      Log.write("opened ${now}")
+      if now == 1 { Fail.raise(Away) }
+      now
+    }
+  }) {
+    Log.write(text) => {
+      lines = lines.push(text)
+      resume(())
+    }
+  }
+
+  assert(result == Ok(2))
+  assert(lines == ["opened 1", "closed 1", "opened 2", "closed 2"])
+}

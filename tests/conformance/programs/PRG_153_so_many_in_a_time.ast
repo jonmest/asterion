@@ -1,0 +1,190 @@
+// `Rate` lets so many through in every stretch of time, for each key.
+
+import std/async with Async
+import std/async/rate with Rate, TooMany
+import std/property with forall
+import std/testing with assert_panics
+import std/time with Clock, Duration, Time
+
+fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
+
+/// Runs `body` where the clock of the system goes back by a day at each look, and the one for
+/// measuring goes on.
+fn set_back[T](body: fn() -> T does (Async, Clock)) -> T {
+  let mut day = 0
+  async.simulate {
+    handle body() {
+      Clock.now() => {
+        day += 1
+        resume(Time.from_unix_millis(1767225600000 - day * 86400000))
+      }
+      Clock.elapsed() => resume(Clock.elapsed())
+      Clock.zone() => resume(Clock.zone())
+    }
+  }
+}
+
+/// What `take` says at these times, for 3 in each second: how long to wait, if it is too many.
+fn waits(times: Array[i64]) -> Array[Option[i64]] {
+  set_back {
+    let rate = Rate.new(most: 3, each: Duration.seconds(1))
+    times.map(fn(time) {
+      Async.sleep(Duration.millis(time - millis()))
+      rate.take("x").err().map(fn(problem) problem.wait.to_millis())
+    })
+  }
+}
+
+test "the oldest one says how long to wait, at every look" {
+  assert(waits([0, 100, 200, 300, 400, 500, 999, 1000, 1001]) == [
+    None,
+    None,
+    None,
+    Some(700),
+    Some(600),
+    Some(500),
+    Some(1),
+    None,
+    Some(99),
+  ])
+}
+
+/// The same with all times in memory.
+fn counted(times: Array[i64], most: usize, each: i64) -> Array[Option[i64]] {
+  let mut taken: Array[i64] = []
+  times.map(fn(time) {
+    let recent = taken.filter(fn(before) time - before < each)
+    if recent.len() < most {
+      taken = taken.push(time)
+      None
+    } else {
+      Some(recent[recent.len() - most] + each - time)
+    }
+  })
+}
+
+test "never more than so many in any stretch of time" {
+  forall(fn(given: (Array[u8], u8, u8)) {
+    let (pauses, most, each) = given
+    let most = 1 + most.to_u64().try_to_usize().unwrap_or(0) % 5
+    let each = 1 + each.to_i64()
+    let mut now: i64 = 0
+
+    let times = pauses.map(fn(pause) {
+      now += pause.to_i64() % 40
+      now
+    })
+
+    let found = async.simulate {
+      let rate = Rate.new(most:, each: Duration.millis(each))
+      times.map(fn(time) {
+        Async.sleep(Duration.millis(time - millis()))
+        rate.take("x").err().map(fn(problem) problem.wait.to_millis())
+      })
+    }
+
+    assert(found == counted(times, most, each))
+  })
+}
+
+test "thousands in a time count as exactly as a few" {
+  let found = async.simulate {
+    let rate = Rate.new(most: 3000, each: Duration.millis(3500))
+    (0..10000).map(fn(_) {
+      let is_taken = rate.take("x").is_ok()
+      Async.sleep(Duration.millis(1))
+      is_taken
+    })
+  }
+  assert(found == (0..10000).map(fn(time) time % 3500 < 3000))
+}
+
+test "each key counts on its own" {
+  let found = async.simulate {
+    let rate = Rate.new(most: 1, each: Duration.seconds(1))
+    ["ada", "bob", "ada", ""].map(fn(name) rate.take(name).is_ok())
+  }
+  assert(found == [true, true, false, true])
+}
+
+test "tasks that wait get their turn in the order in which they came" {
+  let mut turns: Array[String] = []
+  handle async.simulate(fn() {
+    let rate = Rate.new(most: 2, each: Duration.seconds(1))
+    with tasks = async.scope
+
+    for number in 0..5 {
+      tasks.spawn {
+        rate.wait("x")
+        Log.write("${number} at ${millis()}")
+      }
+    }
+
+    Async.sleep(Duration.millis(10))
+
+    let late = async.timeout(Duration.millis(100)) { rate.wait("x") }
+    let other = rate.take("y")
+    Log.write("${late.debug()} ${other.is_ok()}")
+  }) {
+    Log.write(text) => {
+      turns = turns.push(text)
+      resume(())
+    }
+  }
+
+  assert(turns == [
+    "0 at 0",
+    "1 at 0",
+    "None true",
+    "2 at 1000",
+    "3 at 1000",
+    "4 at 2000",
+  ])
+}
+
+effect Log { fn write(text: String) -> Unit }
+
+test "a failure says when, and that trying again helps" {
+  let found = async.simulate {
+    let rate = Rate.new(most: 1, each: Duration.seconds(2))
+    let first = rate.take("x")
+    let second = rate.take("x")
+    let third = async.retry { rate.take("x")? }
+    (first, second, third, millis())
+  }
+  assert(found == (Ok(()), Err(TooMany { wait: Duration.seconds(2) }), Ok(()), 2100))
+  let text = "${TooMany { wait: Duration.seconds(2) }}"
+  assert(text == "too many at once: the next one is free in 2s")
+}
+
+test "keys from outside do not fill the memory" {
+  let found = async.simulate {
+    let rate = Rate.new(most: 1, each: Duration.hours(1), keys: 100)
+    let first = rate.take("ada")
+    let again = rate.take("ada")
+
+    // 50 others leave room for the first one, and 200 do not.
+    for number in 0..50 { let _ = rate.take("a${number}") }
+
+    let still = rate.take("ada")
+    for number in 0..200 { let _ = rate.take("b${number}") }
+
+    let forgotten = rate.take("ada")
+
+    // A long key counts as many, and this one as more than all others together.
+    let long = rate.take("x".repeat(200000))
+    let after = rate.take("ada")
+    [first, again, still, forgotten, long, after].map(fn(taken) taken.is_ok())
+  }
+
+  assert(found == [true, false, false, true, true, true])
+}
+
+test "limits that make no sense are panics" {
+  let made = fn(most: usize, millis: i64, keys: usize) assert_panics {
+    async.simulate { let _ = Rate.new(most:, each: Duration.millis(millis), keys:) }
+  }
+  assert(made(0, 1, 1).contains("room for at least one"))
+  assert(made(1, 0, 1).contains("a time longer than none"))
+  assert(made(1, 1, 0).contains("at least one key"))
+}

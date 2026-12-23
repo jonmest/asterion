@@ -1,6 +1,7 @@
 /// Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
 /// which only the holder of a key can make.
 
+import std/async with CanRetry
 import std/crypto/digest with Hash
 import std/crypto/keys with Kind, PrivateKey, PublicKey
 import std/crypto/signature with Scheme
@@ -312,6 +313,8 @@ pub type TokenError =
   /// It is genuine, but a claim does not have the form that RFC 7519 says.
   | Unreadable
   deriving (Eq, Debug)
+
+impl CanRetry for TokenError {}
 
 impl Display for TokenError {
   fn display(self) -> String {

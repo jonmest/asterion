@@ -28,7 +28,11 @@ test "the request is the call, and each thing that the page hears becomes a mess
   assert(heard(Data("{\"title\":\"tea\"}")) == Heard(Next(Change { title: "tea" })))
   assert(heard(End) == Heard(Ended))
 
-  let down = HttpError { url: "/api/notes/changes", problem: NoAnswer("refused") }
+  let down = HttpError {
+    url: "/api/notes/changes",
+    problem: NoAnswer("refused"),
+    repeatable: false,
+  }
   assert(heard(Broken(down)) == Heard(Lost(Unreachable("`/api/notes/changes`: refused"))))
 
   match heard(Data("{\"name\":1}")) {
@@ -107,7 +111,8 @@ test "follow gives a refusal whole, and a request that fails as broken" {
   handle remote.follow(http.request(Post, "/api/notes/changes"), fn(event) {
     events = events.push(shown(event))
   }) {
-    Http.open(request) => resume(Err(HttpError { url: request.url, problem: NoAnswer("refused") }))
+    Http.open(request) =>
+      resume(Err(HttpError { url: request.url, problem: NoAnswer("refused"), repeatable: false }))
     Http.read(_, _) => panic("nothing was opened")
     Http.close(_) => panic("nothing was opened")
   }

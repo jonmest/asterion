@@ -629,11 +629,19 @@ const $ = (() => {
       return marked;
     },
 
-    // Puts a value into a cell of `std/core/stream` and gives the one that was there.
+    // Puts a value into a cell of `std/core/cell` and gives the one that was there.
     cell_swap: (cell, value) => {
       const before = cell.value;
       cell.value = value;
       return before;
+    },
+    cell_read: (cell) => cell.value,
+    // Nothing else runs between reading a cell and this, but the function for the new value can have
+    // changed the same cell.
+    cell_replace: (cell, before, after) => {
+      if (cell.value !== before) return false;
+      cell.value = after;
+      return true;
     },
 
     // The text of several effects, in which their order does not matter.
@@ -690,7 +698,15 @@ const $ = (() => {
       this.data = data;
     }
   }
+  // Yielded where deferred code ends. `return()` stops a generator, but what runs in its `finally` may
+  // wait, and a generator that is called with `yield*` then goes on as if nothing had stopped it. So
+  // whoever stopped it stops it here once more: the scheduler, if the task is cancelled, and
+  // `closeRunning`, if a clause is closed. For all others it means nothing.
   const CANCEL_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
+  const CLOSE_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
+  // How many clauses are closed right now, and the depth of the deferred code outside of tasks.
+  let closings = 0;
+  const outsideOfTasks = { deferDepth: 0 };
 
   // Wraps the value passed to `resume` inside `handleWaiting`, apart from `Wait` requests.
   class Resume {
@@ -701,7 +717,8 @@ const $ = (() => {
 
   // Runs a generator that handles `Async` inside code without `Async`.
   const drain = (generator) => {
-    const step = generator.next();
+    let step = generator.next();
+    while (step.value === CLOSE_CHECK) step = generator.next();
     if (!step.done) {
       if (step.value instanceof TaskOp) {
         panic("tasks cannot run under a handler for `Async` alone");
@@ -711,19 +728,30 @@ const $ = (() => {
     return step.value;
   };
 
-  // Finishes a stopped generator when its `finally` block itself waits.
-  function* finishClosed(running, first) {
-    let step = first;
-    while (!step.done) {
-      let value;
-      let throwing = false;
-      try {
-        value = yield step.value;
-      } catch (error) {
-        value = error;
-        throwing = true;
+  // Stops a generator, also when its `finally` blocks wait.
+  function* closeRunning(running) {
+    const depth = (currentTask ?? outsideOfTasks).deferDepth;
+    closings += 1;
+    try {
+      let step = running.return();
+      while (!step.done) {
+        if (step.value === CLOSE_CHECK) {
+          const isIts = (currentTask ?? outsideOfTasks).deferDepth === depth;
+          step = isIts ? running.return() : running.next();
+          continue;
+        }
+        let value;
+        let throwing = false;
+        try {
+          value = yield step.value;
+        } catch (error) {
+          value = error;
+          throwing = true;
+        }
+        step = throwing ? running.throw(value) : running.next(value);
       }
-      step = throwing ? running.throw(value) : running.next(value);
+    } finally {
+      closings -= 1;
     }
   }
 
@@ -754,10 +782,7 @@ const $ = (() => {
     } catch (error) {
       rethrow(error);
     } finally {
-      if (!kept && !hasPanicked) {
-        const closed = running.return();
-        if (!closed.done) yield* finishClosed(running, closed);
-      }
+      if (!kept && !hasPanicked) yield* closeRunning(running);
     }
   }
 
@@ -821,9 +846,7 @@ const $ = (() => {
       rethrow(error);
     } finally {
       while (waitingClauses.length > 0 && !hasPanicked) {
-        const clause = waitingClauses.pop();
-        const closed = clause.return();
-        if (!closed.done) yield* finishClosed(clause, closed);
+        yield* closeRunning(waitingClauses.pop());
       }
     }
   }
@@ -831,8 +854,8 @@ const $ = (() => {
   // Like `cleanUp`, when any deferred expression can wait. Keeps `deferDepth` on the current task
   // so cancellation waits for pending `defer` expressions to finish (EFF-36, EXP-36).
   function* cleanUpWaiting(deferred) {
-    const task = currentTask;
-    if (task !== null) task.deferDepth += 1;
+    const task = currentTask ?? outsideOfTasks;
+    task.deferDepth += 1;
     let stop;
     try {
       while (deferred.length > 0 && !hasPanicked) {
@@ -844,11 +867,10 @@ const $ = (() => {
         }
       }
     } finally {
-      if (task !== null) task.deferDepth -= 1;
+      task.deferDepth -= 1;
     }
-    if (task !== null && task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
-      yield CANCEL_CHECK;
-    }
+    if (task.cancelRequested && task.deferDepth === 0) yield CANCEL_CHECK;
+    if (closings > 0) yield CLOSE_CHECK;
     if (stop !== undefined) throw stop;
   }
 
@@ -1998,26 +2020,31 @@ const $ = (() => {
     return cancel;
   };
 
+  // Puts a task that goes on into the line: at its end, or at its start if it has not waited.
+  const enqueue = (scheduler, task, front) => {
+    if (front) pushFront(scheduler.ready, task);
+    else pushBack(scheduler.ready, task);
+  };
+
   const enqueueNext = (scheduler, task, value, front = false) => {
     if (task.state !== "waiting") return;
     task.state = "ready";
     task.nextKind = "next";
     task.nextInput = value;
     task.nextIsPanic = false;
-    if (front) pushFront(scheduler.ready, task);
-    else pushBack(scheduler.ready, task);
+    enqueue(scheduler, task, front);
   };
 
-  const enqueueThrow = (scheduler, task, error, isPanic) => {
+  const enqueueThrow = (scheduler, task, error, isPanic, front = false) => {
     if (task.state !== "waiting") return;
     task.state = "ready";
     task.nextKind = "throw";
     task.nextInput = error;
     task.nextIsPanic = isPanic;
-    pushBack(scheduler.ready, task);
+    enqueue(scheduler, task, front);
   };
 
-  const enqueueReturn = (scheduler, task) => {
+  const enqueueReturn = (scheduler, task, front = false) => {
     if (task.state !== "waiting") return;
     if (!task.started) {
       finishTask(scheduler, task, "cancelled", undefined, false);
@@ -2027,7 +2054,7 @@ const $ = (() => {
     task.nextKind = "return";
     task.nextInput = undefined;
     task.nextIsPanic = false;
-    pushBack(scheduler.ready, task);
+    enqueue(scheduler, task, front);
   };
 
   const cancelTask = (scheduler, task) => {
@@ -2100,35 +2127,37 @@ const $ = (() => {
     const parent = scope.parentTask;
     parent.childScope = null;
     const cancelParent = parent.cancelRequested && !parent.unwinding && parent.deferDepth === 0;
+    const front = !scope.suspended;
     if (scope.hasFailure) {
       if (cancelParent && !scope.failureIsPanic) {
-        enqueueReturn(scheduler, parent);
+        enqueueReturn(scheduler, parent, front);
       } else {
-        enqueueThrow(scheduler, parent, scope.failure, scope.failureIsPanic);
+        enqueueThrow(scheduler, parent, scope.failure, scope.failureIsPanic, front);
       }
     } else if (cancelParent) {
-      enqueueReturn(scheduler, parent);
+      enqueueReturn(scheduler, parent, front);
     } else if (scope.isTimeout) {
       const value = scope.timedOut ? { tag: "None" } : { tag: "Some", _0: scope.bodyResult };
-      enqueueNext(scheduler, parent, value, !scope.suspended);
+      enqueueNext(scheduler, parent, value, front);
     } else {
-      enqueueNext(scheduler, parent, scope.bodyResult, !scope.suspended);
+      enqueueNext(scheduler, parent, scope.bodyResult, front);
     }
   };
 
-  // Gives `lock` to its first waiting task, if nobody holds it. The lock is free again however
-  // the body ended (EFF-47).
-  const releaseLock = (lock) => {
-    lock.holder = null;
+  // Gives the place of `holder` under `lock` to the first task that waits for one. The place is free
+  // again however the body ended (EFF-47).
+  const releaseLock = (lock, holder) => {
+    lock.holders.delete(holder);
     while (lock.waiters.length > 0) {
       const waiter = lock.waiters.shift();
       if (waiter.state !== "waiting") continue;
       waiter.onCancelWait = null;
-      if (waiter.cancelRequested) {
+      // Deferred code goes on, also in a task that is cancelled.
+      if (waiter.cancelRequested && !waiter.unwinding && waiter.deferDepth === 0) {
         enqueueReturn(waiter.scheduler, waiter);
         continue;
       }
-      lock.holder = waiter;
+      lock.holders.add(waiter);
       enqueueNext(waiter.scheduler, waiter, undefined);
       return;
     }
@@ -2290,8 +2319,8 @@ const $ = (() => {
         return null;
       case OP_LOCK: {
         const { lock } = req.data;
-        if (lock.holder === null) {
-          lock.holder = task;
+        if (lock.holders.size < lock.places) {
+          lock.holders.add(task);
           task.state = "ready";
           task.nextInput = undefined;
           return task;
@@ -2469,7 +2498,8 @@ const $ = (() => {
         return null;
       }
       const req = step.value;
-      if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+      const stops = !task.unwinding || req === CANCEL_CHECK;
+      if (task.cancelRequested && stops && task.deferDepth === 0) {
         task.state = "ready";
         task.nextKind = "return";
         continue;
@@ -2626,22 +2656,44 @@ const $ = (() => {
       throw passOn(error);
     }
   }
-  const asyncLock = () => ({ holder: null, waiters: [] });
-  function* asyncAlone(lock, body, handlers, asyncKey) {
+  const asyncChance = (handlers, asyncKey) =>
+    handlers?.[asyncKey]?.[schedulerOf] === REAL ? BigInt(Math.floor(Math.random() * 1000001)) : 1000000n;
+  const asyncLock = (places) => ({ places, holders: new Set(), waiters: [] });
+  // Whether a task has a place already. The body of `async.scope` and `async.timeout` belongs to the
+  // task that called it, and would wait for that one forever.
+  const hasPlace = (lock, task) => {
+    let holder = task;
+    while (holder !== null && !lock.holders.has(holder)) {
+      const { scope } = holder;
+      holder = scope !== null && scope.bodyTask === holder ? scope.parentTask : null;
+    }
+    return holder !== null;
+  };
+  function* asyncLocked(lock, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     if (scheduler === undefined) panic("tasks cannot run under a handler for `Async` alone");
     const task = currentTask;
     if (scheduler !== REAL && (task === null || task.scheduler !== scheduler)) {
       panic("tasks cannot run under a handler for `Async` alone");
     }
-    if (task !== null && lock.holder === task) panic("this task already holds the lock");
+    if (hasPlace(lock, task)) panic("this task already holds the lock");
     try {
-      yield new TaskOp(OP_LOCK, scheduler === REAL ? (task?.scheduler ?? REAL) : scheduler, { lock });
+      // A task that gets a place at once goes on without its scheduler, unless it has to stop here.
+      const stops = task?.cancelRequested && !task.unwinding && task.deferDepth === 0;
+      if (task !== null && !stops && lock.holders.size < lock.places) {
+        lock.holders.add(task);
+      } else {
+        yield new TaskOp(OP_LOCK, scheduler === REAL ? (task?.scheduler ?? REAL) : scheduler, { lock });
+      }
       return yield* call(body, handlers);
     } finally {
       const holder = currentTask;
-      if (holder !== null && lock.holder === holder) releaseLock(lock);
+      if (holder !== null && lock.holders.has(holder)) releaseLock(lock, holder);
     }
+  }
+  function* asyncLockedNow(lock, body, handlers, asyncKey) {
+    if (!hasPlace(lock, currentTask) && lock.holders.size >= lock.places) return { tag: "None" };
+    return { tag: "Some", _0: yield* asyncLocked(lock, body, handlers, asyncKey) };
   }
 
   Object.assign(system, {
@@ -2660,7 +2712,9 @@ const $ = (() => {
     async_check: asyncCheck,
     async_timeout: asyncTimeout,
     async_lock: asyncLock,
-    async_alone: asyncAlone,
+    async_locked: asyncLocked,
+    async_locked_now: asyncLockedNow,
+    async_chance: asyncChance,
 
     // Runs a `main` that waits with `Async`, keeping the program alive via `setTimeout`.
     startWaiting: (main, values) => {
@@ -3662,7 +3716,12 @@ const $ = (() => {
   // read in parts. An open stream has a number, like a file.
   const openStreams = new Map();
   let lastStream = 0;
-  const httpError = (url, problem) => ({ tag: "Err", _0: { url, problem } });
+  const httpError = ({ url, repeatable }, problem) => ({ tag: "Err", _0: { url, problem, repeatable } });
+  // Whether sending a request again does no more than sending it once: its method says so, or it has a
+  // key by which the server knows it again.
+  const isRepeatable = ({ method, headers }) =>
+    !["Post", "Patch"].includes(method.tag) ||
+    headers.some((header) => header.name.toLowerCase() === "idempotency-key");
   const systemMessage = (error) => {
     const cause = error?.cause;
     if (typeof cause?.message === "string" && cause.message !== "") return cause.message;
@@ -3766,15 +3825,22 @@ const $ = (() => {
     const lower = name.toLowerCase();
     return !forEverybody.has(lower) && !leftOut.has(lower);
   };
-  // `fetch` that follows an answer to another address. It gives headers such as `x-api-key` to every
-  // address, so with one of them each step is a request of its own.
-  const fetchOn = async (target, options) => {
-    if (options.redirect !== "follow" || !options.headers.some(isOwn)) {
-      return globalThis.fetch(target, options);
+  // `fetch` that follows an answer to another address, and notes in `about` that it did. It gives headers
+  // such as `x-api-key` to every address, so with one of them each step is a request of its own. So it is
+  // for a request that must not be sent twice, to know at which step it failed. In a browser that would
+  // not work, because a page there does not see where an answer points to.
+  const fetchOn = async (target, options, about) => {
+    const isPage = globalThis.location !== undefined;
+    const isStepwise = options.headers.some(isOwn) || (!about.repeatable && !isPage);
+    if (options.redirect !== "follow" || !isStepwise) {
+      const response = await globalThis.fetch(target, options);
+      about.isElsewhere = response.redirected;
+      return response;
     }
     let url = new globalThis.URL(target);
     let next = { ...options, redirect: "manual" };
     for (let count = 0; count <= 20; count += 1) {
+      about.isElsewhere = count > 0;
       const response = await globalThis.fetch(url.href, next);
       const place = response.headers.get("location");
       if (![301, 302, 303, 307, 308].includes(response.status) || place === null) return response;
@@ -3798,13 +3864,21 @@ const $ = (() => {
     }
     throw new TypeError("redirect count exceeded");
   };
+  // The same as `after_answer` in `redirects.rs`: a server that pointed elsewhere may have done what was
+  // asked, so for a request that must not be sent twice, what comes after never says the opposite.
+  const isAfterAnswer = (about) => about.isElsewhere && !about.repeatable;
+  const elsewhere = (what) => ({
+    tag: "NoAnswer",
+    _0: `no answer came from the address that the server pointed to (${what})`,
+  });
   // Sends a request with `fetch`.
   const openStream = waiting(function* (request) {
     const url = request.url;
+    const about = { url, repeatable: isRepeatable(request), isElsewhere: false };
     const target = httpUrl(url);
-    if (target === null) return httpError(url, { tag: "BadUrl" });
+    if (target === null) return httpError(about, { tag: "BadUrl" });
     if (typeof globalThis.fetch !== "function") {
-      return httpError(url, {
+      return httpError(about, {
         tag: "NoAnswer",
         _0: "no answer came, because there is no fetch on this platform",
       });
@@ -3816,7 +3890,7 @@ const $ = (() => {
     if (!has("accept-encoding")) headers.push(["accept-encoding", "gzip, deflate, br, zstd"]);
     if (!has("user-agent")) headers.push(["user-agent", "asterion"]);
     if (!canSend(headers)) {
-      return httpError(url, {
+      return httpError(about, {
         tag: "NoAnswer",
         _0: "no answer came (the request is not valid)",
       });
@@ -3832,18 +3906,24 @@ const $ = (() => {
     }
     let response;
     try {
-      response = yield new PromiseWait(fetchOn(target, options), () => controller.abort());
+      response = yield new PromiseWait(fetchOn(target, options, about), () => controller.abort());
     } catch (error) {
-      return httpError(url, httpProblem(error));
+      const problem = httpProblem(error);
+      const isUnsent = problem.tag === "Refused" || problem.tag === "NameNotFound";
+      return httpError(about, isUnsent && isAfterAnswer(about) ? elsewhere(problem._0) : problem);
     }
-    return answerStream(response, controller, url);
+    if (isAfterAnswer(about) && [408, 425, 429, 503].includes(response.status)) {
+      controller.abort();
+      return httpError(about, elsewhere(`status ${response.status}`));
+    }
+    return answerStream(response, controller, about);
   });
   // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
-  const answerStream = (response, controller, url) => {
+  const answerStream = (response, controller, about) => {
     // An answer that points to another address, which a browser does not let a page see.
     if (response.type === "opaqueredirect") {
       const message = "no answer came, because it points to another address";
-      return httpError(url, { tag: "NoAnswer", _0: message });
+      return httpError(about, { tag: "NoAnswer", _0: message });
     }
     lastStream = newNumber(lastStream, openStreams);
     const number = lastStream;
@@ -3859,7 +3939,7 @@ const $ = (() => {
       reader: body === null ? null : body.getReader(),
       status: response.status,
       headers,
-      url,
+      about,
       buffered: new Uint8Array(0),
       ended: body === null,
     };
@@ -3882,7 +3962,7 @@ const $ = (() => {
         step = yield new PromiseWait(state.reader.read(), () => state.controller.abort());
       } catch (error) {
         state.ended = true;
-        return httpError(state.url, httpProblem(error));
+        return httpError(state.about, httpProblem(error));
       }
       if (step.done) {
         state.ended = true;

@@ -10,7 +10,6 @@
 //! tasks, which come after the lock of the channel.
 
 use std::collections::VecDeque;
-use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_fibers::fibers::Results;
@@ -294,15 +293,17 @@ impl Channel {
     pub(crate) fn unhook(&self, task: Id) -> Then {
         let mut then = Then::default();
         let mut inner = self.inner();
-        inner.receivers.retain(|receiver| receiver.id != task);
+        // Those who are cancelled together stand at the front, one after the other.
+        let mut receivers = inner.receivers.iter();
+        if let Some(place) = receivers.position(|receiver| receiver.id == task) {
+            inner.receivers.remove(place);
+        }
         let results = inner.results;
-        let senders = mem::take(&mut inner.senders);
-        for sender in senders {
-            if sender.cell.id == task {
-                then.let_go(sender.value, results);
-            } else {
-                inner.senders.push_back(sender);
-            }
+        let mut senders = inner.senders.iter();
+        if let Some(place) = senders.position(|sender| sender.cell.id == task)
+            && let Some(sender) = inner.senders.remove(place)
+        {
+            then.let_go(sender.value, results);
         }
         then
     }

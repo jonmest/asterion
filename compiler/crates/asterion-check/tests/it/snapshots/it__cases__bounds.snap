@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
-assertion_line: 110
 expression: "report(include_str!(\"../cases/bounds.txt\"))"
 ---
 trait Show { fn show(self) -> String }
@@ -81,3 +80,11 @@ pub opaque type Email = String
 import email with Email
 fn f(a: Email, b: Email) -> Bool { a == b }
 => main:2 error[TYP-23] `a == b`: `Email` does not implement `Eq`
+
+trait Known { fn known(self) -> Bool { false } }
+type Point = { x: i32 }
+fn one[T: Known](x: T) -> Bool { x.known() }
+fn two(x: Point) -> Bool { one(x) }
+fn three() -> Bool { one(1) }
+=> main:4 error[TYP-20] `one`: `Point` does not implement `Known` (write `impl Known for Point {}`, which gives it what the trait says, or write the functions that are different for it)
+=> main:5 error[TYP-20] `one`: `i32` does not implement `Known` (`one` needs this for its type parameter `T`)

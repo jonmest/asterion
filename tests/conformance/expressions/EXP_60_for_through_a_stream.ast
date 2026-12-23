@@ -96,7 +96,7 @@ test "`for` through a channel" {
   let sum = async.simulate {
     async.scope(fn(scope) {
       let numbers: Channel[i32] = scope.channel(1)
-      scope.start(fn() {
+      scope.spawn(fn() {
         defer numbers.close()
         for number in 1..=4 { let _ = numbers.send(number) }
       })

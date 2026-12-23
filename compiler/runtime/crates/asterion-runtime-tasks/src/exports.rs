@@ -1,5 +1,6 @@
 //! The functions of `std/async` that compiled code calls.
 
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::time::Duration;
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
@@ -12,14 +13,15 @@ use asterion_runtime_panics::{caught, failure};
 use asterion_runtime_values::{text, values};
 
 use super::channels::{self, Channel, Done, STUCK, Then};
-use super::locks::{self, Acquired};
+use super::locking::{self, Guarded};
+use super::locks::{self, Without};
 use super::publishers;
 use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
 use super::{
     Clock, Native, Running, Target, answer, channel_from, channel_object, closure_target, current,
     current_of, id_of, innermost, is_innermost_task, native, option, registry, results,
-    stop_results, stopping, suspend, target_of, with,
+    stop_results, stopping, suspend, system_target, target_of, with,
 };
 
 const OUTSIDE: &str = "code inside `async.simulate` waited on a task or handler from outside";
@@ -117,7 +119,7 @@ fn fiber_for_body(running: &Running) -> Option<u64> {
     (fibers::is_innermost(fiber) && caught::now() != Caught::Test).then_some(fiber)
 }
 
-/// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is
+/// `scope.spawn(task)`, which gives back a task. `objects` is 1 if its result is
 /// an object.
 #[must_use]
 pub extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) -> Pair {
@@ -133,24 +135,7 @@ pub extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) -> Pair {
     answer(scopes::spawn(&found, task, results(objects)))
 }
 
-/// `async.start(scope, task)`: a task that nothing waits for, so it needs no object, and nothing
-/// keeps it once it ended.
-#[must_use]
-pub extern "C" fn ast_async_start(scope: u64, task: u64) -> Pair {
-    let scope = id_of(scope, Native::Scope);
-    let Some(found) = registry::scope(scope) else {
-        return failure::raised(channels::SCOPE_ENDED);
-    };
-    if let Some(running) = current_of(found.origin.scheduler)
-        && let Some(stop) = running.cell.stop_if_cancelled()
-    {
-        return stop;
-    }
-    scopes::start(&found, task);
-    answer(0)
-}
-
-/// `async.wait(task)`.
+/// `task.wait()`.
 pub extern "C" fn ast_async_wait(task: u64) -> Pair {
     let target = id_of(task, Native::Task);
     let scheduler = registry::task(target).map(|found| found.scheduler);
@@ -168,13 +153,13 @@ pub extern "C" fn ast_async_wait(task: u64) -> Pair {
     }
 }
 
-/// `async.cancel(task)` (EFF-36).
+/// `task.cancel()` (EFF-36).
 pub extern "C" fn ast_async_cancel(task: u64) {
     let task = id_of(task, Native::Task);
     with(|world| scopes::stop_task(world, task));
 }
 
-/// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
+/// `Async.check()` with the handlers of the call and the key of `Async` (EFF-36).
 #[must_use]
 pub extern "C" fn ast_async_check(handlers: u64, key: u64) -> Pair {
     let Some(running) = current(target_of(handlers, key)) else {
@@ -226,41 +211,62 @@ fn simulated_handlers(code: u64, scheduler: u64, key: u64, handlers: u64) -> u64
     values::fields(0, &[key, handler, parent, handlers], 0b1111)
 }
 
-/// `async.lock()` (EFF-47).
+/// A number by chance from 0 to a million, and a million where `Async` is not the one of `main`, so
+/// that two runs of a test do the same (EFF-24).
 #[must_use]
-pub extern "C" fn ast_async_lock() -> u64 {
+pub extern "C" fn ast_async_chance(handlers: u64, key: u64) -> u64 {
+    const PARTS: u64 = 1_000_000;
+    if system_target(handlers, key) == Some(Target::Real) {
+        RandomState::new().build_hasher().finish() % (PARTS + 1)
+    } else {
+        PARTS
+    }
+}
+
+/// `Lock.new(at_once)` (EFF-47).
+#[must_use]
+pub extern "C" fn ast_async_lock(places: u64) -> u64 {
     let lock = registry::next();
-    with(|world| world.locks.insert(lock, locks::Lock::default()));
+    let made = locks::Lock::new(usize::try_from(places).unwrap_or(usize::MAX));
+    with(|world| world.locks.insert(lock, made));
     native(Native::Lock, lock)
 }
 
-/// `async.alone(lock, body)` with the handlers of the call and the key of `Async`.
-pub extern "C" fn ast_async_alone(lock: u64, body: u64, handlers: u64, key: u64) -> Pair {
-    let lock = id_of(lock, Native::Lock);
-    let running = current(target_of(handlers, key));
-    if running.is_none()
-        && let Some(stop) = stopping::stop_main_here()
-    {
-        return stop;
+/// `lock.run(body)` with the handlers of the call and the key of `Async`.
+#[must_use]
+pub extern "C" fn ast_async_locked(lock: u64, body: u64, handlers: u64, key: u64) -> Pair {
+    let guarded = Guarded {
+        body,
+        handlers,
+        key,
+    };
+    match locking::locked(lock, guarded, Without::Waits) {
+        Some(ended) => ended,
+        None => answer(0),
     }
-    let holder = running.as_ref().map_or(0, |running| running.task);
-    match with(|world| locks::acquire(world, lock, running.as_ref(), holder)) {
-        Acquired::Now => {}
-        Acquired::Stopped(stop) => return stop,
-        Acquired::Panics(message) => return failure::raised(message),
-        Acquired::Later => {
-            let reply = running.as_ref().map_or(answer(0), suspend);
-            if reply.status != 0 {
-                return reply;
-            }
-        }
-    }
-    let ended = calls::call(body, handlers, &[]);
-    with(|world| locks::release(world, lock, holder));
-    ended
 }
 
-/// `async.channel(scope, capacity)` (EFF-23).
+/// `lock.run_now(body)`, which gives back an `Option`. `objects` is 1 if the result is an object.
+#[must_use]
+pub extern "C" fn ast_async_locked_now(
+    lock: u64,
+    body: u64,
+    handlers: u64,
+    key: u64,
+    objects: u64,
+) -> Pair {
+    let guarded = Guarded {
+        body,
+        handlers,
+        key,
+    };
+    match locking::locked(lock, guarded, Without::GoesOn) {
+        Some(ended) if ended.status != 0 => ended,
+        ended => answer(option(ended.map(|ended| ended.value), results(objects))),
+    }
+}
+
+/// `scope.channel(capacity)` (EFF-23).
 #[must_use]
 pub extern "C" fn ast_async_channel(scope: u64, capacity: u64) -> Pair {
     if capacity < 1 {
@@ -328,7 +334,7 @@ pub extern "C" fn ast_async_send(channel: u64, value: u64, objects: u64) -> Pair
     }
 }
 
-/// `async.receive(channel)`, which gives back an `Option`.
+/// `channel.receive()`, which gives back an `Option`.
 #[must_use]
 pub extern "C" fn ast_async_receive(channel: u64) -> Pair {
     let channel = channel_from(channel);
@@ -367,13 +373,13 @@ pub extern "C" fn ast_async_receive(channel: u64) -> Pair {
     answer(option(value, channel.results()))
 }
 
-/// `async.close(channel)`.
+/// `channel.close()`.
 pub extern "C" fn ast_async_close(channel: u64) {
     let channel = channel_from(channel);
     with(|world| channels::close(world, &channel));
 }
 
-/// `async.try_send(channel, value)`.
+/// `channel.send_now(value)`.
 #[must_use]
 pub extern "C" fn ast_async_try_send(channel: u64, value: u64, objects: u64) -> u64 {
     let channel = channel_from(channel);
@@ -390,7 +396,7 @@ pub extern "C" fn ast_async_publisher(scope: u64) -> u64 {
     native(Native::Publisher, publisher)
 }
 
-/// `async.subscribe(publisher, capacity)`.
+/// `publisher.subscribe(capacity)`.
 #[must_use]
 pub extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> Pair {
     if capacity < 1 {
@@ -403,7 +409,7 @@ pub extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> Pair {
     }
 }
 
-/// `async.publish(publisher, value)`.
+/// `publisher.publish(value)`.
 pub extern "C" fn ast_async_publish(publisher: u64, value: u64, objects: u64) {
     let publisher = id_of(publisher, Native::Publisher);
     with(|world| publishers::publish(world, publisher, value, results(objects)));

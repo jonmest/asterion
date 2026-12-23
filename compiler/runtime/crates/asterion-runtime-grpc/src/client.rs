@@ -97,7 +97,7 @@ async fn begin(asked: Asked, deadline: Option<Instant>) -> Result<Call, Status> 
                 };
                 return Ok(Call::new(Coming::Asked(answer, asked.most), sender, around));
             }
-            Err(error) if tries > 2 => return Err(Status::of_h2(&error)),
+            Err(error) if tries > 2 => return Err(Status::of_h2(&error).never_begun()),
             Err(_) => {}
         }
     }
@@ -167,7 +167,7 @@ impl Connection {
 
 /// Connects to a server. The connection runs on the threads of the reactor.
 async fn connect(address: &Address) -> Result<Connection, Status> {
-    let unavailable = |text: String| Status::new(status::UNAVAILABLE, text);
+    let unavailable = |text: String| Status::new(status::UNAVAILABLE, text).never_begun();
     let connecting = async {
         let stream = address.connect().await;
         let stream = stream.map_err(|problem| unavailable(problem.to_string()))?;
