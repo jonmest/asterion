@@ -26,6 +26,10 @@ program. The command line supplies the files; targets receive the Core `Program`
 - `analyze(library, packages)` does the same and also fills an `Index` with the type and
   declaration at each place and the hints that the editor shows without writing them, for the
   language server.
+- `Library::of(sources)` is the library in other files than those that the compiler brings, and
+  `Library::analyze(sources, indexed)` an analysis of the library itself, for an editor or `asterion check`.
+  Only the files whose text differs from the library run through the steps again
+  (`library/looked_at.rs`). `Library::compare` says whether that is enough.
 - `library()` returns the paths and text of the embedded standard library modules.
 - `Compilation::declared` says what the name at a place stands for, `Compilation::uses_in` what each
   name in a file stands for, and `Compilation::can_rename` whether a declaration can have another

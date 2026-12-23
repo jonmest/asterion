@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use asterion_compile::{Dependency, Library, Origin, Package, Source, Used};
-use asterion_lsp::{Host, Loaded, Unreadable};
+use asterion_lsp::{Host, Loaded, Role, Unreadable};
 use serde_json::{Value, json};
 
 use crate::memory;
@@ -343,6 +343,7 @@ impl Host for World {
         Ok(Loaded {
             root: root(&self.members[first]),
             packages: packages.collect(),
+            role: Role::Program,
         })
     }
 

@@ -29,7 +29,7 @@ pub use compilation::{
 };
 pub use files::module_path::{is_module_of_folder, module_of_path, root_of};
 pub use files::{Dependency, Excerpt, Origin, Package, Source, Used};
-pub use library::{Library, library, library_path};
+pub use library::{Indexed, Library, LibraryChange, library, library_path};
 pub use project::{
     Audience, Candidate, CandidateKind, Declared, Imported, Index, Inlay, InlayKind, NameKind,
     NewImport, Outline, OutlineKind, Referred, RenameProblem, Spot, Use,
