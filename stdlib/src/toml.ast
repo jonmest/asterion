@@ -1369,7 +1369,8 @@ fn key_text(key: String) -> String {
 }
 
 fn quoted(text: String) -> String {
-  json.to_text(Text(text))
+  // JSON leaves this one as it is, and TOML allows it nowhere.
+  json.to_text(Text(text)).replace("\u{7f}", "\\u007f")
 }
 
 fn is_table_array(json: local Json) -> Bool {
@@ -1382,16 +1383,22 @@ fn is_table_array(json: local Json) -> Bool {
   }
 }
 
+/// The fields that TOML can have. It has no null, so a field without a value is left out, and reading
+/// gives `None` for it.
+fn written_fields(fields: local Array[(String, Json)]) -> Array[(String, Json)] {
+  fields.filter(fn(field) field.1 != Null)
+}
+
 fn inline_text(json: local Json) -> String {
   match json {
-    Null => panic("TOML has no null")
+    Null => panic("TOML has no null, which only a field of a table can be")
     Boolean(value) => if value { "true" } else { "false" }
     Number(value) => number_text(value)
     Text(text) => quoted(text)
     List(items) => "[${items.map(inline_text).join(", ")}]"
 
     Object(fields) => {
-      let parts = fields.map(fn(field) {
+      let parts = written_fields(fields).map(fn(field) {
         let (name, value) = field
         "${key_text(name)} = ${inline_text(value)}"
       })
@@ -1426,7 +1433,9 @@ fn path_text(path: local Array[String]) -> String {
 fn write_table(lines: List[String], path: Array[String], json: local Json) -> List[String] {
   match json {
     Object(fields) => {
+      let fields = written_fields(fields)
       let mut lines = lines
+
       for field in fields {
         let (name, value) = field
         if !is_table(value) && !is_table_array(value) {

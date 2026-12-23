@@ -1,0 +1,40 @@
+//! What a program writes as TOML can always be read again.
+
+import std/json with DecodeError, Json
+import std/toml
+
+type Inner = { note: Option[String], size: i32 } deriving (Eq, Debug, Encode, Decode)
+
+type Config = {
+  name: String,
+  port: Option[i32],
+  inner: Inner,
+  all: Array[Inner],
+} deriving (Eq, Debug, Encode, Decode)
+
+test "a record with a field that is None" {
+  let inner = Inner { note: None, size: 2 }
+  let config = Config {
+    name: "shop",
+    port: None,
+    inner,
+    all: [inner, { inner with note: Some("x") }],
+  }
+  let text = toml.encode_text(config)
+  assert(!text.contains("port") && !text.contains("null"))
+  assert(toml.decode_text(text) == config)
+}
+
+test "every character is read back" {
+  let codes = (0..160).to_array().filter_map(fn(code: u32) Char.from_code(code))
+  let text = String.from_chars(codes)
+  let json: Json = Object([("a", Text(text)), (text, Number(1.0))])
+  assert(toml.parse(toml.to_text(json)) == json)
+}
+
+test "a control character that is not escaped is refused" {
+  for text in ["a = \"\u{7f}\"", "a = \"\u{1}\"", "a = '\u{8}'", "a = 1 # \u{0}"] {
+    let read: Result[Json, DecodeError] = try toml.parse(text)
+    assert(read.is_err())
+  }
+}
