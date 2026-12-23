@@ -11628,13 +11628,14 @@ fn err[T, E](result: local Result[T, E]) -> Option[E]
 /// Also known as `or_fail_with`, `or_raise`, `or_throw`.
 fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E]
 
-/// The value, or stops the program with `message` if it is `Err`.
+/// The value, or stops the program with `message` and the error if it is `Err`. A `Secret` in the error
+/// is shown as `***`.
 ///
 /// Only for a result that can fail because of a bug. For one that input can make fail, `unwrap_or`
 /// gives a default, and `or_fail` gives the error.
 ///
 /// Also known as `unwrap`, `get`.
-fn expect[T, E](result: local Result[T, E], message: local String) -> T
+fn expect[T, E: Debug](result: local Result[T, E], message: local String) -> T
 
 /// This result, or `other` if this one is `Err`.
 fn or[T, E](result: local Result[T, E], other: Result[T, E]) -> Result[T, E]
