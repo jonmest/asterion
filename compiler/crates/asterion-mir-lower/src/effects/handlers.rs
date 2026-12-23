@@ -129,7 +129,9 @@ impl Lowering<'_, '_> {
             .cloned()
             .ok_or(Problem::Broken("a failure without a type"))?;
         let class = self.context.class(&error, &self.scope)?;
-        let token = self.local_value("token", Class::Number, Value::Token(class))?;
+        // The clause stops the code with an `Err`, which is an object whatever the error is.
+        let token = Value::Token(Class::Object);
+        let token = self.local_value("token", Class::Number, token)?;
         let clause = self.context.failure_clause(&self.scope, class)?;
         let mut captured = vec![token];
         captured.extend(self.scope.bits);

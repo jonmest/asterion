@@ -235,3 +235,14 @@ fn first_of[T, E](values: Stream[T, E]) -> Option[T] does E {
   for value in values { return Some(value) }
   None
 }
+
+fn failing_with_numbers(wanted: i32) -> i32 does Fail[i32] {
+  let numbers = Stream.unfold(1, fn(number) Some((number, number + 1)), fn(_) Fail.raise(100))
+  for number in numbers? { if number == wanted { Fail.raise(number) } }
+  0
+}
+
+// The runtime library checks after each test that nothing is left of what was left out.
+test "nothing is left of a failure of closing that is left out" {
+  assert(failing_with_numbers(2) == Err(2))
+}
