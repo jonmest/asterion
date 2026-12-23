@@ -7,6 +7,9 @@ use crate::traits::{Evidence, Implementation, Used};
 use crate::tree::{Arm, Body, Effects, Expr, ExprId, Literal};
 use crate::ty::{Float, Integer, Number, Ty};
 
+/// Each whole number from 0 to this one is a number of every type with fractions.
+const EXACT: i128 = 1 << 24;
+
 /// The type of number that a type is.
 pub(super) fn number(ty: &Ty) -> Option<Number> {
     if let Ty::Integer(integer) = ty {
@@ -95,13 +98,17 @@ impl Copies<'_> {
             return None;
         };
         let own = number(&self.all.get(id)?.target)?;
+        // A program can write the call itself, as in `u8.from_u64(300)`, which panics.
         match (&body.expressions[argument], own) {
             _ if !self.known.literals.contains(&used.function) => None,
             (Expr::Literal(Literal::Integer(value, _)), Number::Integer(own)) => {
-                Some(Literal::Integer(*value, own))
+                let (low, high) = own.range();
+                let fits = (low..=high).contains(value);
+                fits.then_some(Literal::Integer(*value, own))
             }
             (Expr::Literal(Literal::Integer(value, _)), Number::Float(own)) => {
-                Some(Literal::Float(format!("{value}.0"), own))
+                let is_exact = *value <= EXACT;
+                is_exact.then(|| Literal::Float(format!("{value}.0"), own))
             }
             (Expr::Literal(Literal::Float(digits, _)), Number::Float(Float::F64)) => {
                 Some(Literal::Float(digits.clone(), Float::F64))

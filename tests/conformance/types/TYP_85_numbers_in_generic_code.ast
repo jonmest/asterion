@@ -66,3 +66,12 @@ test "the type comes from what the number is used for" {
   let short: u8 = only_literals()
   assert(long == 4 && short == 4)
 }
+
+test "a number that a program gives to the function itself" {
+  assert(u8.from_u64(255) == 255 && f32.from_u64(16777217) == 16777216.0)
+  assert(
+    assert_panics { u8.from_u64(300) }
+      .contains("300 is larger than 255, the largest number of its type"),
+  )
+  assert(assert_panics { i8.from_u64(128) }.contains("128 is larger than 127"))
+}
