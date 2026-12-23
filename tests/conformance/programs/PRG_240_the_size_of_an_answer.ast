@@ -1,0 +1,46 @@
+// A caller of an API reads at most 16 MiB of an answer, so that a service cannot fill its memory.
+
+import std/async
+import std/http with Http
+import std/net/remote with Api, CallProblem
+
+effect Notes {
+  fn text() -> String
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+/// Runs `body` with a service whose answers never end. Gives how many bytes were read of it, and
+/// whether the caller closed the answer.
+fn endless[T, E](body: fn() -> T does (Http, E)) -> (T, usize, Bool) does E {
+  let mut read: usize = 0
+  let mut is_closed = false
+  let part: Array[u8] = Array.repeat(65, 65536)
+  let result = handle body() {
+    Http.open(_) => resume(Ok(http.stream(1, 200, [])))
+    Http.read(_, most) => {
+      read += most.min(part.len())
+      resume(Ok(part.take(most)))
+    }
+    Http.close(_) => {
+      is_closed = true
+      resume(())
+    }
+  }
+  (result, read, is_closed)
+}
+
+test "an answer without an end is given up" {
+  let (result, read, is_closed) = endless {
+    with async.simulate
+    let text: Result[String, CallProblem] = attempt {
+      with Notes.at("http://notes")?
+      Notes.text()
+    }
+    text
+  }
+  let Err(problem) = result else { panic("the answer was read") }
+  assert("${problem}".contains("the answer has more than 16777216 bytes"))
+  assert(is_closed)
+  assert(read <= 16777216 + 65536)
+}

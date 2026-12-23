@@ -166,7 +166,7 @@ fn written(effect: &ast::Effect, id: ItemId, api: ApiFunction) -> Option<(String
     writer.through(&all);
     writer.serve(&operations);
     if api == ApiFunction::Declared {
-        writer.short_forms(&operations);
+        writer.short_forms();
     }
     let origin = Origin {
         effect: id,
@@ -259,12 +259,12 @@ impl Writer {
         self.push("  deriving (Eq, Debug, Codec)\n\n");
     }
 
-    /// The implementation of `remote.Call`, which says which calls give a stream (PRG-24), so that
-    /// `remote.answer` refuses them before the service's code runs, and which operations only read
+    /// The implementation of `calling.Call`, which says which calls give a stream (PRG-24), so that
+    /// `calling.answer` refuses them before the service's code runs, and which operations only read
     /// (PRG-21).
     fn call_trait(&mut self, operations: &[&Operation]) {
         let effect = self.effect.clone();
-        self.push(&format!("impl remote.Call for {effect}Call {{"));
+        self.push(&format!("impl calling.Call for {effect}Call {{"));
         let has_streams = operations
             .iter()
             .any(|operation| operation.answer == Answer::Values);
@@ -320,7 +320,7 @@ impl Writer {
         self.push(&format!(
             "/// Runs `body` with each operation of `{effect}` sent as a call with `send`, written \
              by `deriving (Remote)`.\n{}fn through[{value}, {rest}](\n  send: fn({effect}Call) \
-             -> remote.Answer does (Fail[remote.CallProblem], {rest}),\n  body: fn() -> {value} \
+             -> calling.Answer does (Fail[remote.CallProblem], {rest}),\n  body: fn() -> {value} \
              does ({effect}, {rest}),\n) -> {value} does Fail[remote.CallProblem], {rest} {{\n  \
              handle body() {{\n",
             self.visibility
@@ -335,7 +335,7 @@ impl Writer {
         self.push("  }\n}\n\n");
     }
 
-    /// `Notes.list(argument_1) => resume(remote.value(send(NotesCall.List { query: argument_1 })?)?)`
+    /// `Notes.list(argument_1) => resume(calling.value(send(NotesCall.List { query: argument_1 })?)?)`
     fn clause(&mut self, operation: &Operation) {
         let count = operation.parameters.len();
         let arguments = if operation.is_sent() {
@@ -358,7 +358,7 @@ impl Writer {
             Answer::Values => "feed",
         };
         self.stand_for(operation.result, |writer| {
-            writer.push(&format!("remote.{reads}(send({effect}Call"));
+            writer.push(&format!("calling.{reads}(send({effect}Call"));
             writer.push(".");
             writer.variant(operation, Typed::Arguments);
             writer.push(")?)?");
@@ -370,7 +370,7 @@ impl Writer {
         let effect = self.effect.clone();
         self.push(&format!(
             "/// Performs the operation of `call`, and gives its answer, written by `deriving \
-             (Remote)`.\n{}fn serve(call: {effect}Call) -> remote.Answer does {effect} {{\n  match \
+             (Remote)`.\n{}fn serve(call: {effect}Call) -> calling.Answer does {effect} {{\n  match \
              call {{\n",
             self.visibility
         ));
@@ -384,7 +384,7 @@ impl Writer {
         self.push("  }\n}\n\n");
     }
 
-    /// `NotesCall.Add { input: argument_1 } => remote.reply_failing(fn() Notes.add(argument_1)?)`
+    /// `NotesCall.Add { input: argument_1 } => calling.reply_failing(fn() Notes.add(argument_1)?)`
     fn branch(&mut self, operation: &Operation) {
         let effect = self.effect.clone();
         self.push(&format!("{effect}Call"));
@@ -399,9 +399,9 @@ impl Writer {
         self.push(" => ");
         self.stand_for(operation.result, |writer| {
             let reply = match operation.answer {
-                Answer::Value => format!("remote.reply({call})"),
-                Answer::Outcome => format!("remote.reply_failing(fn() {call}?)"),
-                Answer::Values => format!("remote.reply_feed({call})"),
+                Answer::Value => format!("calling.reply({call})"),
+                Answer::Outcome => format!("calling.reply_failing(fn() {call}?)"),
+                Answer::Values => format!("calling.reply_feed({call})"),
             };
             writer.push(&reply);
         });

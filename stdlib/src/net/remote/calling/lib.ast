@@ -1,0 +1,29 @@
+/// What the code that `deriving (Remote)` writes calls, and what a program needs that sends the calls of
+/// an API itself, such as a page that keeps its requests as values. Programs use `std/net/remote`.
+///
+/// ```ml
+/// import std/http with Response
+/// import std/net/remote with Api
+/// import std/net/remote/calling with Answer
+///
+/// let api = Api { path: "/api/notes", version: "1" }
+/// let answered = Response { status: 200, headers: [], body: "7".to_bytes() }
+/// let answer = calling.read(api, Ok(answered)).ok().unwrap_or(Answer.Value(Null))
+/// assert(calling.value(answer) == Ok(7))
+/// ```
+
+/// The side that calls
+pub import std/net/remote/asking with read, request, send, send_within, waiting_time
+
+/// The side that answers
+pub import std/net/remote/answering with answer, call_of, operation_of, request_id, unavailable
+
+/// Answers
+pub import std/net/remote/answer with Answer, feed, outcome, reply, reply_failing, reply_feed, value
+
+pub import std/net/remote/caller with Call, Sent
+
+/// Pages
+pub import std/net/remote/page with Event, Heard, exchange, follow, listen
+
+pub import std/net/remote/live with Live, Load, changed, is_current, live, loaded

@@ -514,19 +514,19 @@ Data that a component loads from a service when it appears, and that stays curre
 `load` loads once for each request: when the request changes, because the component made it from
 a state that changed, the newer one is loaded and the answer of an older one is dropped. `live`
 also follows a stream of changes, and puts the changes and the loads together in the order in
-which the service made them, with the versions of `std/remote`. A server draws the first page
+which the service made them, with the versions of `std/net/remote`. A server draws the first page
 with what it loaded, and the page starts from the same answers without loading again.
 
 ```ml
 /// A stream of changes that the page listens to: the request that opens it, and how what is heard
 /// on it is read.
-pub type Listen[C] = { request: Request, heard: fn(remote.Event) -> Heard[C] }
+pub type Listen[C] = { request: Request, heard: fn(calling.Event) -> Heard[C] }
 
 /// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
 pub type Listening[C, R] = fn(
   kept fn() -> remote.Feed[C] does R,
   kept fn(Heard[C]) -> Heard[C],
-) -> (Request, fn(remote.Event) -> Heard[C])
+) -> (Request, fn(calling.Event) -> Heard[C])
 
 /// Whether the page hears the changes of a stream (`updates`).
 pub type Updates = parts.Updates
@@ -1238,7 +1238,7 @@ pub type Follow = { stream: Stream, apply: fn(Json, Json) -> Option[Json] }
 /// A stream of changes: the request that opens it, and how what is heard on it is read.
 pub type Stream = {
   request: Request,
-  heard: fn(remote.Event) -> Heard[Versioned[Json]],
+  heard: fn(calling.Event) -> Heard[Versioned[Json]],
 }
 
 /// What the page knows of a load: what it asked last, what came, and the versions of the stream.
@@ -1249,7 +1249,7 @@ pub type Slot = {
   round: i32,
   value: Option[Json],
   problem: Option[CallProblem],
-  versions: remote.Live[Json],
+  versions: calling.Live[Json],
 } deriving (Eq, Debug)
 
 /// Whether the page hears the changes of a stream.
@@ -1343,7 +1343,7 @@ fn first_page[E](
 ) -> FirstPage does E
 
 /// `call`, which a server sends to its own API for the first page, with the headers `cookie` and
-/// `authorization` of `page`, the request for the page: so `Caller` of `std/remote` (PRG-22) sees
+/// `authorization` of `page`, the request for the page: so `Caller` of `std/net/remote` (PRG-22) sees
 /// whoever asked for the page, and the first page shows what that person may see.
 fn sent_by(page: Request, call: Request) -> Request
 ```

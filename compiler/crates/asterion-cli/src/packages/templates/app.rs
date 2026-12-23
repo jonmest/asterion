@@ -18,7 +18,7 @@ assets = ["style.css"]
 /// The package that both the page and the service use.
 const API: &str = r#"/// What the page can ask of the service.
 
-import std/remote with Api
+import std/net/remote with Api
 
 pub effect Tasks {
   /// The titles of all tasks, the first one first.
@@ -94,21 +94,17 @@ const PAGE_TEST: &str = r#"/// The page as a person uses it, with a service that
 
 import PACKAGE_NAME_api with Tasks
 import main
-import std/http with Request, Response
+import std/async
 import std/page/visit
-import std/remote
-
-fn answer(request: Request) -> Response does Tasks {
-  remote.answer(PACKAGE_NAME_api.api(), request, Tasks.serve).unwrap_or(http.response(404, ""))
-}
 
 test "Enter adds a task, and a task without a title says why" {
   let mut titles = ["Buy tea"]
-  handle http.answered(answer, fn() {
+  with async.simulate
+  handle Tasks.answered(fn(call) call()) {
     let page = visit.open(main.app(), "/").type_into("New task", "Drink it").press("Enter")
     assert(page.shows("Buy tea") && page.shows("Drink it"))
     assert(page.click("Add").shows("Write what there is to do."))
-  }) {
+  } {
     Tasks.all() => resume(titles)
     Tasks.add(text) => {
       let checked = PACKAGE_NAME_api.checked(text)
@@ -150,7 +146,6 @@ import PACKAGE_NAME_api with Tasks
 import std/env with Env
 import std/http
 import std/http/route
-import std/remote
 
 /// Runs `body` with the tasks in memory.
 fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {
@@ -169,7 +164,8 @@ fn main() {
   let folder = Env.var("PACKAGE_UPPER_FILES")?
   with in_memory
   http.serve(Env.var("PACKAGE_UPPER_ADDRESS")?, [
-    remote.route(PACKAGE_NAME_api.api(), Tasks.serve),
+    // The tasks are around the whole server, so the route only asks for them.
+    Tasks.route(fn(call) call()),
     route.files("/", folder),
   ])?
 }

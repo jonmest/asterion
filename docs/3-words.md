@@ -162,7 +162,7 @@ Every technical word we use, sorted by where you meet it.
 | **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
 | **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the code in C that adds ML-KEM |
-| **Values over time**, **feed**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Feed[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
+| **Values over time**, **feed**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Feed[T]` of `std/net/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while a component wants the data that follows it, or a channel that a `Publisher` gives each reader |
 | **Flow** | The code of one event of a page, from the click to its last change, as one piece of code that waits for its calls. The code of a button of `std/page/components` runs as one |

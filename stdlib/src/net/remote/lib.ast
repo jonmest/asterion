@@ -1,0 +1,38 @@
+/// An API that is an effect: one program performs it, and another one answers it, over HTTP with JSON.
+/// Both have the package that declares the effect with `deriving (Remote)`.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/http with Http
+/// import std/net/remote with Api, CallProblem, Caller
+///
+/// pub effect Notes {
+///   fn add(text: String) -> u32
+/// } deriving (Remote)
+///
+/// /// Another version when older callers cannot use the effect any more.
+/// pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+///
+/// /// What a service does: `http.serve(address, [Notes.route(serving)])?`.
+/// fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
+///   if Caller.request().cookie("session").is_none() { Caller.sign_in() }
+///   handle body() { Notes.add(_) => resume(1) }
+/// }
+///
+/// /// What another program does.
+/// fn add(text: String) -> u32 does Http, Async, Fail[CallProblem] {
+///   with Notes.at("https://notes.example.com")?
+///   Notes.add(text)
+/// }
+/// ```
+
+/// The API
+pub import std/net/remote/api with Api, CallProblem, Problem, Versioned
+
+/// Values over time
+pub import std/net/remote/feed with Feed
+
+/// The service
+pub import std/net/remote/caller with Caller
+
+pub import std/net/remote/serving with answered, route

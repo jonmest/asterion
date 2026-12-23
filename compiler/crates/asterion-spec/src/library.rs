@@ -114,7 +114,8 @@ pub mod paths {
         RANDOM = "std/random";
         RANGE = "std/core/range";
         REGEX = "std/regex";
-        REMOTE = "std/remote";
+        REMOTE = "std/net/remote";
+        REMOTE_CALLING = "std/net/remote/calling";
         RESULT = "std/result";
         ROUTE = "std/http/route";
         SECRET = "std/secret";
@@ -368,17 +369,22 @@ pub const WRITTEN: &[Written] = &[
     Written {
         module: paths::REMOTE,
         names: &[
-            "Answer",
             "Api",
-            "Call",
             "CallProblem",
             "Caller",
+            "Feed",
+            "Problem",
+            "answered",
+            "route",
+        ],
+    },
+    Written {
+        module: paths::REMOTE_CALLING,
+        names: &[
+            "Answer",
+            "Call",
             "Event",
             "Heard",
-            "Problem",
-            "Feed",
-            "answer",
-            "answer_in_parts",
             "exchange",
             "feed",
             "listen",
@@ -419,6 +425,7 @@ pub fn written(module: &str, name: &str) -> Option<Known> {
 /// for them there.
 pub const NAMED_BY_REMOTE: &[Known] = &[
     derived("remote", paths::REMOTE),
+    derived("calling", paths::REMOTE_CALLING),
     derived("http", paths::HTTP),
     derived("async", paths::ASYNC),
 ];

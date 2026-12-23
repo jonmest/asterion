@@ -7,7 +7,8 @@ import std/clock with Clock
 import std/http with HttpError, Request, Response
 import std/json with Json
 import std/random with Random
-import std/remote with CallProblem, Heard, Versioned
+import std/net/remote with CallProblem, Versioned
+import std/net/remote/calling with Heard
 
 /// The code of an event, with the effects that `Action` of `std/page/components` stands for.
 pub type Run = fn() -> Unit does (Changes, State, Async, Clock, Random)
@@ -135,7 +136,7 @@ pub type Follow = { stream: Stream, apply: fn(Json, Json) -> Option[Json] }
 /// A stream of changes: the request that opens it, and how what is heard on it is read.
 pub type Stream = {
   request: Request,
-  heard: fn(remote.Event) -> Heard[Versioned[Json]],
+  heard: fn(calling.Event) -> Heard[Versioned[Json]],
 }
 
 /// What the page knows of a load: what it asked last, what came, and the versions of the stream.
@@ -146,7 +147,7 @@ pub type Slot = {
   round: i32,
   value: Option[Json],
   problem: Option[CallProblem],
-  versions: remote.Live[Json],
+  versions: calling.Live[Json],
 } deriving (Eq, Debug)
 
 /// Whether the page hears the changes of a stream.

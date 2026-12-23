@@ -196,7 +196,7 @@ pub fn first_page[E](
 }
 
 /// `call`, which a server sends to its own API for the first page, with the headers `cookie` and
-/// `authorization` of `page`, the request for the page: so `Caller` of `std/remote` (PRG-22) sees
+/// `authorization` of `page`, the request for the page: so `Caller` of `std/net/remote` (PRG-22) sees
 /// whoever asked for the page, and the first page shows what that person may see.
 pub fn sent_by(page: Request, call: Request) -> Request {
   let carried = page.headers.filter(fn(header) {

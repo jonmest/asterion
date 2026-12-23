@@ -1,5 +1,5 @@
 /// Web sockets (RFC 6455): a connection on which both sides send messages whenever they want, on a
-/// server and in a client. In a page, `std/remote` gives values over
+/// server and in a client. In a page, `std/net/remote` gives values over
 /// time, which most pages need.
 
 import std/async with Async, CanRetry

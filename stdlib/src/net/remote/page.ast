@@ -1,0 +1,208 @@
+/// The calls of a page that keeps its requests as values, and what it hears on a stream.
+
+import std/core/stream with Stream
+import std/http with Http, HttpError, Request, Response
+import std/http/events
+import std/json with Encode, Json
+import std/net/remote/answer with Answer
+import std/net/remote/api with Api, CallProblem, Problem
+import std/net/remote/asking with opens_stream, read, request, rest
+import std/net/remote/caller with Call, Sent
+import std/net/remote/feed as feeds with Feed
+
+/// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
+/// message.
+pub(pkg) type Event =
+  /// The service answered: with status 200 and `text/event-stream` the stream is open, and
+  /// otherwise this is the whole answer that refused the call.
+  | Answered(Response)
+
+  /// The data of the next event, which is one value in JSON.
+  | Data(String)
+
+  /// The service ended the stream.
+  | End
+
+  /// The request failed, or the connection broke.
+  | Broken(HttpError)
+
+  /// An event could not be read, and nothing more comes: it was longer than a stream may send,
+  /// 1 MiB, or the body ended in the middle of it. The text says which.
+  | Garbled(String)
+  deriving (Eq, Debug)
+
+/// What a page learns about a stream that it listens to.
+pub(pkg) type Heard[T] =
+  /// The service took the call. What happens from now on comes through the stream.
+  | Opened
+  /// The next value.
+  | Next(T)
+  /// The service ended the stream.
+  | Ended
+  /// The stream did not open, or it broke. Nothing more comes.
+  | Lost(CallProblem)
+  deriving (Eq, Debug)
+
+/// The request for the one call that `ask` makes, and the function that makes a message of its
+/// response, for a page that keeps its requests as values. `through` is the handler of
+/// the API that turns an operation into a call. The message gets the result of the operation, or
+/// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
+///
+/// `ask` runs once to find the call, which stops it, and once more with the answer, which gives
+/// its result. One that makes no call is a panic; a second call gets `Unreadable`.
+pub(pkg) fn exchange[C: Encode + Call, T, X, R, Msg](
+  api: Api,
+  through: kept fn(
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn() -> Result[T, X] does R,
+  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
+  ask: kept fn() -> T does (Fail[X], R),
+  message: kept fn(Result[T, Problem[X]]) -> Msg,
+) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
+  let caught = fn() -> Result[T, X] does R { ask() }
+  let found: Result[Result[Result[T, X], CallProblem], Sent[C]] = attempt {
+    through(fn(call) Fail.raise(Sent { call }), caught)?
+  }
+
+  let call = match found {
+    Err(sent) => sent.call
+    Ok(_) => panic("the body of `exchange` makes no call")
+  }
+
+  let answered = fn(response) {
+    match read(api, response) {
+      Err(problem) => message(Err(OnTheWay(problem)))
+
+      Ok(answer) => {
+        let mut calls = 0
+        let replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = attempt {
+          through(
+            fn(_) {
+              calls += 1
+              if calls > 1 {
+                Fail.raise(CallProblem.Unreadable("the body of `exchange` made a second call"))
+              }
+              answer
+            },
+            caught,
+          )?
+        }
+
+        message(flat(replayed))
+      }
+    }
+  }
+
+  (request(api, "", call), answered)
+}
+
+/// The result of the second run of the body of `exchange`, with both kinds of problems in one.
+fn flat[T, X, C](
+  replayed: Result[Result[Result[T, X], CallProblem], Sent[C]],
+) -> Result[T, Problem[X]] {
+  match replayed {
+    Ok(Ok(Ok(value))) => Ok(value)
+    Ok(Ok(Err(reason))) => Err(Failed(reason))
+    Ok(Err(problem)) => Err(OnTheWay(problem))
+    Err(_) => Err(OnTheWay(Unreadable("the body of `exchange` made a second call")))
+  }
+}
+
+/// The request for the stream that `ask` asks for, and the function that makes a message of each
+/// thing that a page hears on it, for a page that keeps what it sends as values.
+/// `through` is the handler of the API that turns an operation into a call. `follow` reads the
+/// stream and gives what it hears to the function.
+///
+/// `ask` runs once to find the call, which stops it, and once more to learn how a value of the
+/// stream is read. One that makes no call is a panic.
+pub(pkg) fn listen[C: Encode + Call, T, R, Msg](
+  api: Api,
+  through: kept fn(
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn() -> Feed[T] does R,
+  ) -> Feed[T] does (Fail[CallProblem], Fail[Sent[C]]),
+  ask: kept fn() -> Feed[T] does R,
+  message: kept fn(Heard[T]) -> Msg,
+) -> (Request, fn(Event) -> Msg) {
+  let found: Result[Result[Feed[T], CallProblem], Sent[C]] = attempt {
+    through(fn(call) Fail.raise(Sent { call }), ask)?
+  }
+
+  let call = match found {
+    Err(sent) => sent.call
+    Ok(_) => panic("the body of `listen` makes no call")
+  }
+
+  let replayed: Result[Result[Feed[T], CallProblem], Sent[C]] = attempt {
+    through(fn(_) Values(Feed.new(Stream.from_items([]))), ask)?
+  }
+
+  let reader = replayed
+    .ok()
+    .and_then(fn(feed) feed.ok())
+    .and_then(fn(feed) feeds.reader(feed))
+
+  let decode = reader.unwrap_or(fn(_: Json) {
+    Err("the body of `listen` does not give the stream of its call")
+  })
+
+  (request(api, "", call), fn(event) message(heard(api, decode, event)))
+}
+
+/// What `event` tells a page that listens to a stream whose values `decode` reads.
+fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> Heard[T] {
+  match event {
+    Answered(response) => if opens_stream(response.status, response.headers) {
+      Opened
+    } else {
+      match read(api, Ok(response)) {
+        Err(problem) => Lost(problem)
+        Ok(_) => Lost(Unreadable("the service gave one value where the operation gives a stream"))
+      }
+    }
+
+    Data(text) => {
+      let parsed = json.parse(text).map_err(fn(error) error.display())
+      match parsed.and_then(decode) {
+        Ok(value) => Next(value)
+        Err(reason) => Lost(Unreadable(reason))
+      }
+    }
+
+    End => Ended
+    Broken(error) => Lost(Unreachable(error.display()))
+    Garbled(reason) => Lost(Unreadable(reason))
+  }
+}
+
+/// Sends `request`, and gives `each` what comes back, until the stream ends or breaks: first the
+/// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
+/// stream is given whole, and nothing comes after it.
+pub(pkg) fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E {
+  let body = match Http.open(request) {
+    Ok(body) => body
+    Err(error) => return each(Broken(error))
+  }
+  defer Http.close(body)
+
+  let status = body.status()
+  let headers = body.headers()
+
+  if !opens_stream(status, headers) {
+    match rest(body) {
+      Ok(bytes) => each(Answered(Response { status, headers, body: bytes }))
+      Err(error) => each(Broken(error))
+    }
+    return ()
+  }
+
+  each(Answered(Response { status, headers, body: [] }))
+  while true {
+    match events.next(body) {
+      Ok(Some(event)) => each(Data(event.data))
+      Ok(None) => return each(End)
+      Err(Broke(error)) => return each(Broken(error))
+      Err(error) => return each(Garbled(error.display()))
+    }
+  }
+}

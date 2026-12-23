@@ -1,0 +1,108 @@
+/// The type `Feed` of `std/net/remote`: values of an operation that goes on.
+
+import std/async with Async
+import std/core/stream with Stream
+import std/http with Http
+import std/json with Decode, Encode, Json
+import std/net/remote/api with CallProblem
+
+/// What an operation gives that has many values over time, as `fn changes() -> Feed[Change]`.
+/// The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values
+/// with `for change in Notes.changes().values()? { .. }`.
+/// also: Subscription, EventSource
+pub(pkg) opaque type Feed[T] =
+  /// The values of a stream of this program.
+  | Own(Stream[T, Async])
+  /// Values in JSON, and how one of them is read.
+  | Read { source: Source, decode: fn(Json) -> Result[T, String] }
+
+/// Where the JSON values of a feed come from.
+pub(pkg) type Source =
+  /// A stream of this program, as for a call that `serve` answers in the same process.
+  | Pulled(Stream[Json, Async])
+  /// The events of the body of a response.
+  | Body(Stream[Json, (Http, Async, Fail[CallProblem])])
+
+impl[T] Debug for Feed[T] {
+  fn debug(local self) -> String { "Feed" }
+}
+
+/// The feed of the values of a stream, for the handler of an operation that gives a `Feed`. When the
+/// caller goes away, the stream is closed: that of a channel closes the channel, so a task that
+/// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
+pub fn new[T](values: Stream[T, Async]) -> Feed[T] { Own(values) }
+
+/// The values as a stream, which waits for each. They come once, so a second loop gets what the first
+/// one left, and nothing after its end. Reading fails with `Unreachable` when the connection breaks,
+/// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
+/// the caller go away.
+pub fn values[T](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])] {
+  match feed {
+    Own(values) => with_effects(values)
+    Read { source, decode } => {
+      let values = match source {
+        Pulled(values) => with_effects(values)
+        Body(values) => values
+      }
+      values.map(fn(json) decode(json).map_err(Unreadable)?)
+    }
+  }
+}
+
+/// A stream of this program with more effects than it uses.
+fn with_effects[T, E](values: Stream[T, Async]) -> Stream[T, (Async, E)] {
+  let next = fn(_) values.next().map(fn(value) (value, ()))
+  Stream.unfold((), next, fn(_) values.close())
+}
+
+/// The feed of the JSON of these values.
+pub(pkg) fn encoded[T: Encode](feed: Feed[T]) -> Feed[Json] {
+  match feed {
+    Own(values) => Own(values.map(fn(value) value.encode()))
+    Read { source, decode } => Read {
+      source,
+      decode: fn(json) decode(json).map(fn(value) value.encode()),
+    }
+  }
+}
+
+/// The feed of the values in this JSON.
+pub(pkg) fn decoded[T: Decode](feed: Feed[Json]) -> Feed[T] {
+  let read = fn(json) T.decode(json).map_err(fn(error) error.display())
+  match feed {
+    Own(values) => Read { source: Pulled(values), decode: read }
+    Read { source, decode } => Read {
+      source,
+      decode: fn(json) decode(json).and_then(read),
+    }
+  }
+}
+
+/// The feed of the values that come in the body of a response.
+pub(pkg) fn of_body(values: Stream[Json, (Http, Async, Fail[CallProblem])]) -> Feed[Json] {
+  Read { source: Body(values), decode: fn(json) Ok(json) }
+}
+
+/// How one value of a feed is read that another service sends.
+pub(pkg) fn reader[T](feed: Feed[T]) -> Option[fn(Json) -> Result[T, String]] {
+  match feed {
+    Read { source: _, decode } => Some(decode)
+    Own(_) => None
+  }
+}
+
+/// The JSON values of a feed of this program, without `Http`. One that cannot be read ends them.
+/// `None` for a feed that another service sends, because `Http` is what this module answers here.
+pub(pkg) fn values_here(feed: Feed[Json]) -> Option[Stream[Json, Async]] {
+  match feed {
+    Own(values) => Some(values)
+    Read { source: Pulled(values), decode } => {
+      let next = fn(_) values
+        .next()
+        .and_then(fn(json) decode(json).ok())
+        .map(fn(json) (json, ()))
+      Some(Stream.unfold((), next, fn(_) values.close()))
+    }
+    Read { source: Body(_), decode: _ } => None
+  }
+}

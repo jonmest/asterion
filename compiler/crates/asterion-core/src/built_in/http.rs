@@ -11,7 +11,7 @@ pub enum HttpOperation {
     /// reads before the rest of the body. It takes them, so a second call gives none (PRG-24).
     Kept,
     /// Gives back bytes that a reader of an answer in parts read and does not use yet, as what came
-    /// after an event of a stream of `std/remote` (PRG-24).
+    /// after an event of a stream of `std/net/remote` (PRG-24).
     Keep,
     /// Writes why a request or a connection failed to the standard error (PRG-17, PRG-18).
     WriteFailure,

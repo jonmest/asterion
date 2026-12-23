@@ -26,7 +26,7 @@ pub(super) fn place(view: View<'_>, file: FileId) -> Result<Place, Unread> {
     literal_place(function).ok_or(Unread::OtherShape)
 }
 
-/// Whether `function` is `fn api() -> Api` with the `Api` of `std/remote`.
+/// Whether `function` is `fn api() -> Api` with the `Api` of `std/net/remote`.
 fn is_api(view: View<'_>, declaration: &Declaration, function: &ast::Fn) -> bool {
     let is_named = function.name().is_some_and(|name| name.text() == API);
     let Some(signature) = (view.signatures)(declaration.id).filter(|_| is_named) else {

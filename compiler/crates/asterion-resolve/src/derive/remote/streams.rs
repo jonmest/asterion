@@ -1,4 +1,4 @@
-//! Operations that give many values over time, as `Feed[T]` of `std/remote` (PRG-24). The
+//! Operations that give many values over time, as `Feed[T]` of `std/net/remote` (PRG-24). The
 //! derived code reads their answer with `remote.feed` and gives it with `remote.reply_feed`.
 
 use asterion_spec::SpecRule;
@@ -21,7 +21,7 @@ pub(crate) enum StreamProblem {
 }
 
 /// What the answer to a call of an operation carries, which decides the functions of
-/// `std/remote` that read and write it.
+/// `std/net/remote` that read and write it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Answer {
     /// One value: `remote.value` and `remote.reply`.

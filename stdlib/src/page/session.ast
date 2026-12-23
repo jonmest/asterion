@@ -13,7 +13,8 @@ import std/page/components
 import std/page/data
 import std/page/parts with Got, Parts, Slot, State, Stream, Updates, Wanted
 import std/page/routes
-import std/remote with CallProblem, Heard, Versioned
+import std/net/remote with CallProblem, Versioned
+import std/net/remote/calling with Heard
 
 /// What the components of a page keep.
 pub type Session = {
@@ -122,7 +123,7 @@ fn empty_slot() -> Slot {
     round: 0,
     value: None,
     problem: None,
-    versions: remote.live(),
+    versions: calling.live(),
   }
 }
 
@@ -293,10 +294,10 @@ fn loaded(session: Session, place: String, slot: Slot, got: Result[Got, CallProb
 
   let fresh = { slot with value: Some(got.value), problem: None }
   match (got.version, watch_of(session, place)) {
-    (Some(version), Some(watch)) => match remote.loaded(slot.versions, version) {
+    (Some(version), Some(watch)) => match calling.loaded(slot.versions, version) {
       (versions, Fresh(after)) => match after_all(got.value, after, watch.apply) {
         Some(value) => { fresh with value: Some(value), versions }
-        None => { fresh with versions: remote.live(), round: slot.round + 1 }
+        None => { fresh with versions: calling.live(), round: slot.round + 1 }
       }
       // A change that the value does not have is shown already.
       (_, Stale) => slot
@@ -313,7 +314,7 @@ fn updates_after(updates: Updates, heard: Heard[Versioned[Json]]) -> Updates {
     Ended => Paused(None)
     Lost(problem) => match problem {
       OtherVersion { caller: _, service: _ } => Stopped(problem)
-      Unreachable(_) | Denied(_) | Invalid { at: _, reason: _ } | Refused {
+      Unreachable(_) | SignedOut | Denied(_) | Invalid { at: _, reason: _ } | Refused {
         status: _,
         message: _,
       } | Unreadable(_) => Paused(Some(problem))
@@ -334,20 +335,20 @@ fn heard_on(session: Session, stream: String, heard: Heard[Versioned[Json]]) -> 
   for watch in session.follows.filter(fn(watch) watch.stream == stream) {
     let slot = slot_of(session, watch.place)
     let next = match heard {
-      Opened => { slot with versions: remote.live(), round: slot.round + 1 }
+      Opened => { slot with versions: calling.live(), round: slot.round + 1 }
 
       Next(change) => {
-        let (versions, now) = remote.changed(slot.versions, change)
+        let (versions, now) = calling.changed(slot.versions, change)
         match slot.value {
           None => { slot with versions }
           Some(value) => match after_all(value, now, watch.apply) {
             Some(value) => { slot with value: Some(value), versions }
-            None => { slot with versions: remote.live(), round: slot.round + 1 }
+            None => { slot with versions: calling.live(), round: slot.round + 1 }
           }
         }
       }
 
-      Ended | Lost(_) => { slot with versions: remote.live() }
+      Ended | Lost(_) => { slot with versions: calling.live() }
     }
 
     slots = slots.insert(watch.place, next)

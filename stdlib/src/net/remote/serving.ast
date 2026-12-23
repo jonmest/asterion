@@ -1,0 +1,155 @@
+/// A service that answers the calls of an API, over HTTP or in the same process.
+
+import std/async with Async
+import std/core/stream with Stream
+import std/http with Header, Http, HttpError, HttpParts, Response, Route, Step, Writer
+import std/http/events
+import std/json with Decode, Json
+import std/net/remote/answer with Answer
+import std/net/remote/answering with finished, longest_body, problem, respond
+import std/net/remote/api with Api, CallProblem
+import std/net/remote/caller with Call, Caller
+import std/net/remote/feed with Feed, values_here
+
+/// The route of a server that answers the calls of `api` with `serve`, the values of a `Feed` as events:
+/// `http.serve(address, [Notes.route(serving), route.files("/", folder)])`. `deriving (Remote)` writes
+/// `Notes.route`, which is this for the API of `Notes`.
+///
+/// A browser says from which site a call comes, and one of another site that changes something is
+/// refused, unless `origins` has it, as `https://app.example.com`. A body of more than `most_bytes` is
+/// refused before it is read.
+pub(pkg) fn route[C: Decode + Call, E](
+  api: Api,
+  serve: kept fn(C) -> Answer does (Caller, E),
+  origins: Array[String] = [],
+  most_bytes: usize = 1048576,
+) -> Route[(Http, HttpParts, Async, E)] {
+  let words = api.path.split("/").skip(1).map(fn(word) Step.Word(word))
+  Route {
+    method: None,
+    path: Steps(words.push(Rest("operation"))),
+    // `respond` says itself that a body is larger than its limit, so that the caller gets the reason.
+    body: Whole { most: 2 * most_bytes },
+    answer: fn(request) match respond(api, request, serve, origins, most_bytes) {
+      Some(Whole(response)) => response
+      Some(Events(feed)) => send_events(api, feed)
+      None => finished(api, request, problem(404, "there is no such call"))
+    },
+  }
+}
+
+/// The headers of a response with the values of a stream.
+fn event_headers(api: Api) -> Array[Header] {
+  events.headers().push(Header { name: "api-version", value: api.version })
+}
+
+/// Sends the values of `stream` as the events of the answer to the request of this task. The
+/// stream is closed however the answer ends, as when the caller goes away.
+fn send_events(api: Api, feed: Feed[Json]) -> Response does Http, HttpParts, Async {
+  let headers = event_headers(api)
+  let sent = http.response_stream(200, headers, fn(out) {
+    let values = feed.values()
+    defer { let _ = values.close() }
+    write_events(out, values)?
+  })
+  sent.unwrap_or(Response { status: 200, headers, body: [] })
+}
+
+fn write_events(
+  out: Writer,
+  values: Stream[Json, (Http, Async, Fail[CallProblem])],
+) -> Unit does Http, HttpParts, Async, Fail[HttpError] {
+  let next_event = fn() values.next()?.map(fn(json) events.json(json))
+  // What the feed reads broke off, so this answer breaks off too, and the caller learns it.
+  let broken = fn(problem: CallProblem) HttpError {
+    url: "",
+    problem: NoAnswer(problem.display()),
+    repeatable: false,
+  }
+  let sent: Result[Unit, CallProblem] = events.send_from(out, next_event)?
+  sent.map_err(broken)?
+}
+
+/// One answer of `answered` that waits to be read: the bytes that are left of it, and the stream
+/// whose events come after them.
+type Open = { number: i32, bytes: Array[u8], values: Option[Stream[Json, Async]] }
+
+/// Runs `body` with `Http` answered by `serve` in this process, as `answer_in_parts` answers the
+/// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a
+/// call of `api` gets 404. Closing the stream of a response that sends values ends that stream on
+/// the side of the service too.
+pub(pkg) fn answered[C: Decode + Call, T, E](
+  api: Api,
+  serve: fn(C) -> Answer does (Caller, E),
+  body: fn() -> T does (Http, E),
+) -> T does Async, E {
+  let mut open: Array[Open] = []
+  let mut count = 0
+
+  handle body() {
+    Http.open(request) => {
+      count += 1
+
+      let (head, values) = match respond(api, request, serve, [], longest_body) {
+        None => (problem(404, "there is no such call"), None)
+        Some(Whole(response)) => (response, None)
+
+        Some(Events(feed)) => match values_here(feed) {
+          None => (
+            problem(501, "the feed of another service is only passed on over HTTP"),
+            None,
+          )
+          values => (
+            Response { status: 200, headers: event_headers(api), body: [] },
+            values,
+          )
+        }
+      }
+
+      open = open.push(Open { number: count, bytes: head.body, values })
+      resume(Ok(http.stream(count, head.status, head.headers)))
+    }
+
+    Http.read(stream, wanted) => {
+      let number = stream.number()
+      let Some(entry) = open.find(fn(entry) entry.number == number) else {
+        panic("the stream was closed")
+      }
+
+      // Other tasks can open and close streams while this one waits for a value.
+      let bytes = match (entry.bytes.is_empty(), entry.values) {
+        (true, Some(values)) => match values.next() {
+          Some(json) => events.json(json).written().to_bytes()
+          None => []
+        }
+        _ => entry.bytes
+      }
+
+      open = open.map(fn(other) {
+        if other.number == number {
+          { other with bytes: bytes.skip(wanted) }
+        } else {
+          other
+        }
+      })
+
+      resume(Ok(bytes.take(wanted)))
+    }
+
+    Http.close(stream) => {
+      let number = stream.number()
+      match open.position(fn(entry) entry.number == number) {
+        None => panic("the stream was closed")
+
+        Some(at) => {
+          match open[at].values {
+            Some(values) => values.close()
+            None => ()
+          }
+          open = open.filter(fn(entry) entry.number != number)
+          resume(())
+        }
+      }
+    }
+  }
+}

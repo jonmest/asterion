@@ -5,7 +5,7 @@ import std/console with StandardError
 import std/debug with DebugParts
 import std/http with Refusal, Request, Response
 import std/json with Json
-import std/remote
+import std/net/remote/calling
 
 /// How much an entry matters. A later one matters more.
 pub type Level =
@@ -169,7 +169,7 @@ pub fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does 
 /// Answers a request with `body`, and writes one entry `request` about it with the fields
 /// `method`, `path`, `status`, and `millis`, the time that `body` took,
 /// with three digits after the point. Its level is `Error` from
-/// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
+/// status 500 on, and `Info` otherwise. If the request has an ID (`calling.request_id`), every entry
 /// of `body` and this one have the field `request_id`.
 ///
 /// If `body` fails, the answer is a 500 with an empty body, as in `http.serve`, and the entry has
@@ -179,7 +179,7 @@ pub fn request[X: Display, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
 ) -> Response does Log, Clock, E {
-  let id = match remote.request_id(request) {
+  let id = match calling.request_id(request) {
     Some(id) => [field("request_id", id)]
     None => []
   }

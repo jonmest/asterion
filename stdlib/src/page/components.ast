@@ -32,7 +32,7 @@ import std/page with Page
 import std/page/intent with Intent, Kind, Ready
 import std/page/parts with Changes, Event, Parts, State
 import std/random with Random
-import std/remote with Problem
+import std/net/remote with Problem
 
 /// What a component can do while it is drawn: say what is on the page, keep state, and load data.
 pub effect View = Intent[Event], Page[Event], Parts, State

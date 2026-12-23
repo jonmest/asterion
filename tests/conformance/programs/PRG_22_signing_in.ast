@@ -1,0 +1,56 @@
+// A service ends a call because nobody is signed in with `Caller.sign_in`, and the caller learns that
+// apart from a call that it may not make. [PRG-22].
+
+import std/async
+import std/http with Response
+import std/net/remote with Api, CallProblem, Caller
+import std/net/remote/calling
+
+effect Notes {
+  fn mine() -> String
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
+  handle body() {
+    Notes.mine() => match Caller.request().cookie("session") {
+      Some("ada") => resume("tea")
+      Some(name) => Caller.deny("${name} has no notes")
+      None => Caller.sign_in()
+    }
+  }
+}
+
+fn answer(cookies: String) -> Response {
+  let request = http.request(Post, "/api/notes/mine").with_text("{}")
+  let request = if cookies == "" { request } else { request.with_header("cookie", cookies) }
+  calling
+    .answer(api(), request, fn(call) serving { Notes.serve(call) })
+    .expect("a call of the API")
+}
+
+fn read(response: Response) -> Result[String, CallProblem] {
+  calling.read(api(), Ok(response)).and_then(fn(answer) calling.value(answer))
+}
+
+test "the caller learns that nobody is signed in" {
+  assert(answer("").status == 401)
+  assert(read(answer("")) == Err(SignedOut))
+  assert("${CallProblem.SignedOut}" == "you are not signed in")
+}
+
+test "a caller that may not make the call learns the reason" {
+  assert(answer("session=bob").status == 403)
+  assert(read(answer("session=bob")) == Err(Denied("bob has no notes")))
+  assert(read(answer("theme=dark; session=ada")) == Ok("tea"))
+}
+
+test "both sides run in one process" {
+  let mine: Result[String, CallProblem] = async.simulate {
+    with Notes.answered(serving)
+    with Notes.at("http://notes")?
+    Notes.mine()
+  }
+  assert(mine == Err(SignedOut))
+}

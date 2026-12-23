@@ -25,7 +25,8 @@ import std/page/render with Shown
 import std/page/routes with Routes
 import std/page/session with Session
 import std/random
-import std/remote with Heard, Versioned
+import std/net/remote with Versioned
+import std/net/remote/calling with Heard
 
 /// A page in a test: the app, the session, and what the page shows.
 pub type Visit = {

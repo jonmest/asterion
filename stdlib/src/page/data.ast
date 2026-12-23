@@ -3,24 +3,25 @@
 /// `load` loads once for each request: when the request changes, because the component made it from
 /// a state that changed, the newer one is loaded and the answer of an older one is dropped. `live`
 /// also follows a stream of changes, and puts the changes and the loads together in the order in
-/// which the service made them, with the versions of `std/remote`. A server draws the first page
+/// which the service made them, with the versions of `std/net/remote`. A server draws the first page
 /// with what it loaded, and the page starts from the same answers without loading again.
 
 import std/http with HttpError, Request, Response
 import std/json with Decode, Encode, Json
 import std/page/components with Call, Exchange
 import std/page/parts with Changes, Follow, Got, Parts, State, Stream, Wanted
-import std/remote with CallProblem, Heard, Problem, Versioned
+import std/net/remote with CallProblem, Problem, Versioned
+import std/net/remote/calling with Heard
 
 /// A stream of changes that the page listens to: the request that opens it, and how what is heard
 /// on it is read.
-pub type Listen[C] = { request: Request, heard: fn(remote.Event) -> Heard[C] }
+pub type Listen[C] = { request: Request, heard: fn(calling.Event) -> Heard[C] }
 
 /// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
 pub type Listening[C, R] = fn(
   kept fn() -> remote.Feed[C] does R,
   kept fn(Heard[C]) -> Heard[C],
-) -> (Request, fn(remote.Event) -> Heard[C])
+) -> (Request, fn(calling.Event) -> Heard[C])
 
 /// The stream of an operation of an API that gives one: `listen(Notes.listen) { Notes.changes() }`.
 pub fn listen[C, R](
@@ -115,7 +116,7 @@ fn on_the_way(problem: Problem[Never]) -> CallProblem {
 /// `changes` with its values as JSON, so that the runner holds the streams of every type alike.
 pub fn stream[C: Encode](changes: Listen[Versioned[C]]) -> Stream {
   let heard = changes.heard
-  let erased = fn(event: remote.Event) -> Heard[Versioned[Json]] {
+  let erased = fn(event: calling.Event) -> Heard[Versioned[Json]] {
     match heard(event) {
       Opened => Opened
       Next(change) => Next(Versioned { version: change.version, value: change.value.encode() })

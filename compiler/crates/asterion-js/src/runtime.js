@@ -3928,7 +3928,7 @@ const $ = (() => {
     openStreams.delete(stream.number);
     stopStream(state);
   };
-  // Bytes that a reader of a stream read and gave back, as `std/remote` gives back what came after
+  // Bytes that a reader of a stream read and gave back, as `std/net/remote` gives back what came after
   // an event (PRG-24), by the value of the stream, which a handler of `Http` may have made too.
   const keptBytes = new WeakMap();
   const httpKept = (stream) => {
