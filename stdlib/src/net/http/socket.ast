@@ -252,7 +252,7 @@ fn used[T, E](
   link: Link[E],
   body: fn(Socket) -> T does (Async, Fail[SocketError], E),
 ) -> T does Async, Fail[SocketError], E {
-  async.scope(fn(tasks) {
+  let ended = async.scope(fn(tasks) {
     let incoming = tasks.channel(1)
     let outgoing = tasks.channel(16)
     let socket = Socket { incoming, outgoing }
@@ -263,8 +263,10 @@ fn used[T, E](
     reading.cancel()
     let _ = outgoing.send(Sent { kind: Close, content: closing_content(link.code.now().code) })
     outgoing.close()
-    ended?
-  })?
+    // A failure in here would stop the task that still has to send why.
+    ended
+  })
+  ended?
 }
 
 /// Sends the frames that wait, until the channel is closed or the other side is gone. One that takes nothing for a long

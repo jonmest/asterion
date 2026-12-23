@@ -245,8 +245,6 @@ fn main() {
     assert_eq!(reply.status, 501);
     let told = String::from_utf8(reply.body).unwrap();
     assert!(told.contains("\"title\":\"Not Implemented\""), "{told}");
-    // A request that is refused before it is read ends its connection.
-    let mut client = Client::connect(server.address);
     let fine = client.get("/ok");
     assert_eq!(fine.status, 200);
     assert_eq!(String::from_utf8(fine.body).unwrap(), "reached");

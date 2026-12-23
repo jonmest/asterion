@@ -19,7 +19,9 @@ fn routes() -> Array[Route[(HttpStream, Async)]] {
     Route.get("/value", fn(_) {
       { http.empty() with headers: [http.Header { name: "location", value: "/a\r\nset-cookie: id=SECRET" }] }
     }),
-    Route.get("/name", fn(_) http.empty(status: 200).with_header("x y", "1")),
+    Route.get("/name", fn(_) {
+      { http.empty(status: 200) with headers: [http.Header { name: "x y", value: "1" }] }
+    }),
     Route.get("/status", fn(_) http.empty(status: 7)),
     Route.get("/begun", fn(_) http.stream_answer("text/plain", fn(out) {
       out.write_text("one")
@@ -95,7 +97,7 @@ fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
     drop(client);
     let errors = server.stop();
     let cannot =
-        |path: &str, why: &str| format!("error: the answer to GET {path} cannot be sent: {why}\n");
+        |path: &str, why: &str| format!("error: GET {path}: the answer cannot be sent: {why}\n");
     let expected = [
         cannot(
             "/value",
@@ -110,12 +112,15 @@ fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
     let expected = expected.concat();
     let rest = errors.strip_prefix(&expected);
     let rest = rest.unwrap_or_else(|| panic!("{errors}"));
-    let lines: Vec<&str> = rest.lines().collect();
-    assert_eq!(lines.len(), 2, "{errors}");
-    assert!(
-        lines[0].contains("the answer could not be sent"),
-        "{errors}"
-    );
-    assert_eq!(lines[1], "error: GET /begun: the disk is full");
+    // The panic says where in the program it is.
+    let lines: Vec<&str> = rest
+        .lines()
+        .filter(|line| !line.starts_with(' '))
+        .collect();
+    let expected = [
+        "panic in the request GET /not-begun: an answer cannot have such a status or such headers",
+        "error: GET /begun: the disk is full",
+    ];
+    assert_eq!(lines, expected, "{errors}");
     assert!(!errors.contains("SECRET"));
 }

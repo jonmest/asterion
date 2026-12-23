@@ -8,9 +8,8 @@ import std/net/http/socket
 fn main() {
   let address = Env.args().first().expect("the address to listen at is missing")
   let echo = Route.get("/", fn(request) {
-    socket.accept(request, most_bytes: 100000, fn(connection) {
-      for message in connection.messages()? { connection.send(message)? }
-    })
+    with connection = socket.accept(request, most_bytes: 100000)?
+    for message in connection.messages()? { connection.send(message)? }
   })
   HttpServer.serve(address, [echo])?
 }

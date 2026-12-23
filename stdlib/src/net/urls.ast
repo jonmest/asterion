@@ -33,7 +33,7 @@ pub opaque type Url = {
 pub type UrlError =
   /// It does not start with a scheme and `://`, as in `https://`.
   | NoScheme
-  /// It names no server.
+  /// It names no server, or a file.
   | NoHost
   /// What it names is no server: a name has a character that no name has, or an address is wrong. A
   /// name with letters outside of English has to be in its form for the network, as `xn--bcher-kva.de`.
@@ -103,7 +103,8 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
     Some((server, path)) => (server, "/${path}")
     None => (rest, "/")
   }
-  let (host, port) = place(server)?
+  if scheme == "file" { Fail.raise(NoHost) }
+  let (host, port) = place(server, is_web)?
   made(Url { scheme, host, port: port.filter(fn(port) usual_port(scheme) != Some(port)), path, query, fragment })?
 }
 
@@ -136,7 +137,8 @@ pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
 /// `http`, `https`, or another scheme, in small letters.
 pub fn scheme(url: local Url) -> String { url.scheme }
 
-/// The name of the server in small letters, or its address, such as `10.0.0.1` or `[::1]`.
+/// The name of the server, or its address, such as `10.0.0.1` or `[::1]`. A name is in small letters, except in a URL
+/// with a scheme that browsers do not know.
 /// also: hostname, domain
 pub fn host(url: local Url) -> String { url.host }
 
@@ -271,7 +273,7 @@ fn without_slashes(text: String) -> String {
 }
 
 /// The host and the port of a server such as `example.com:8080` or `[::1]:80`.
-fn place(server: String) -> (String, Option[u16]) does Fail[UrlError] {
+fn place(server: String, is_web: Bool) -> (String, Option[u16]) does Fail[UrlError] {
   if has_space(server) { Fail.raise(BadCharacter) }
   if server.contains("@") { Fail.raise(HasPassword) }
 
@@ -285,7 +287,8 @@ fn place(server: String) -> (String, Option[u16]) does Fail[UrlError] {
   }
 
   if name.is_empty() { Fail.raise(NoHost) }
-  let host = hosts.host(name).ok_or(BadHost)?
+  let host = if is_web { hosts.host(name) } else { hosts.other_host(name) }
+  let host = host.ok_or(BadHost)?
   if port.is_empty() { return (host, None) }
 
   let is_number = port.to_bytes().all(fn(byte) byte >= 48 && byte <= 57)

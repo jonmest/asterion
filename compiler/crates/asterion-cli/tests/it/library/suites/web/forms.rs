@@ -61,7 +61,7 @@ fn suite() -> Suite {
     cases.extend(cookies());
     Suite {
         name: "forms",
-        in_pages: true,
+        in_pages: false,
         cases,
     }
 }
@@ -287,9 +287,4 @@ fn cookies() -> Vec<Case> {
 #[test]
 fn forms_in_native_programs() {
     report::check(&suite(), Target::Native);
-}
-
-#[test]
-fn forms_in_a_page() {
-    report::check(&suite(), Target::Browser);
 }

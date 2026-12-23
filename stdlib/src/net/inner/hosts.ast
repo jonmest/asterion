@@ -2,7 +2,7 @@
 /// sees the one that a browser goes to: `http://0x7f.1` is `127.0.0.1`.
 
 import std/net/inner/addresses
-import std/net/inner/codes with decoded, digit
+import std/net/inner/codes with decoded, digit, encoded
 
 /// What no name of a server has.
 fn forbidden() -> Array[u8] { " #%/:<>?@[\\]^|".to_bytes() }
@@ -30,9 +30,23 @@ pub(pkg) fn host(text: String) -> Option[String] {
   }
 
   let last = parts.last().unwrap_or("")
-  let is_number = !last.is_empty() && last.to_bytes().all(fn(byte) byte >= 48 && byte <= 57)
-    || last.starts_with("0x") && number(last).is_some()
+  let (digits, base): (String, u8) = match last.strip_prefix("0x") {
+    Some(digits) => (digits, 16)
+    None => (last, 10)
+  }
+  let is_number = !last.is_empty() && digits.to_bytes().all(fn(byte) digit(byte, base).is_some())
   if is_number { old_address(parts) } else { Some(name) }
+}
+
+/// The host of a URL whose scheme browsers do not know, such as `redis://`. It stays as it is written, and letters
+/// outside of English become `%` codes.
+pub(pkg) fn other_host(text: String) -> Option[String] {
+  if text.starts_with("[") { return host(text) }
+
+  let forbidden = forbidden()
+  let is_wrong = fn(byte: u8) byte != 37 && forbidden.contains(byte)
+  if text.is_empty() || text.to_bytes().any(is_wrong) { return None }
+  Some(encoded(text, fn(byte) byte > 32 && byte < 127))
 }
 
 /// The address that one to four numbers stand for, of which the last one fills what is left.

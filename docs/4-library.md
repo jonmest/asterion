@@ -8996,7 +8996,7 @@ fn main() {
 pub type UrlError =
   /// It does not start with a scheme and `://`, as in `https://`.
   | NoScheme
-  /// It names no server.
+  /// It names no server, or a file.
   | NoHost
   /// What it names is no server: a name has a character that no name has, or an address is wrong. A
   /// name with letters outside of English has to be in its form for the network, as `xn--bcher-kva.de`.
@@ -9026,7 +9026,8 @@ fn join(url: local Url, to: String) -> Url does Fail[UrlError]
 /// `http`, `https`, or another scheme, in small letters.
 fn scheme(url: local Url) -> String
 
-/// The name of the server in small letters, or its address, such as `10.0.0.1` or `[::1]`.
+/// The name of the server, or its address, such as `10.0.0.1` or `[::1]`. A name is in small letters, except in a URL
+/// with a scheme that browsers do not know.
 ///
 /// Also known as `hostname`, `domain`.
 fn host(url: local Url) -> String

@@ -75,8 +75,7 @@ pub(crate) struct Arrival {
     pub(crate) queue: mpsc::UnboundedSender<Arrived>,
 }
 
-/// The answer to a request that never reaches the program, after which the connection closes, because nobody knows
-/// what the rest of it means.
+/// The answer to a request that never reaches the program.
 fn refused(refusal: &Refusal) -> Response<Outgoing> {
     let Refusal { status, reason } = refusal;
     let title = status.canonical_reason().unwrap_or_default();
@@ -88,9 +87,15 @@ fn refused(refusal: &Refusal) -> Response<Outgoing> {
     *response.status_mut() = *status;
     let headers = response.headers_mut();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static(shapes::PROBLEM));
-    headers.insert(CONNECTION, HeaderValue::from_static("close"));
+    if *status == StatusCode::BAD_REQUEST || *reason == ONLY_CHUNKED {
+        // Nobody knows what the rest of the connection means.
+        headers.insert(CONNECTION, HeaderValue::from_static("close"));
+    }
     response
 }
+
+/// Why a body in another form than a length or chunks is refused.
+const ONLY_CHUNKED: &str = "only bodies in chunks are known here";
 
 /// Why a request never reaches the program.
 struct Refusal {
@@ -138,7 +143,7 @@ fn wrong<B>(request: &Request<B>) -> Option<Refusal> {
     let is_known = is_chunked && encodings.next().is_none();
     (!is_known).then_some(Refusal {
         status: StatusCode::NOT_IMPLEMENTED,
-        reason: "only bodies in chunks are known here",
+        reason: ONLY_CHUNKED,
     })
 }
 
@@ -178,15 +183,15 @@ pub(crate) async fn arrived(
     peer: Arc<Peer>,
     arrival: Arc<Arrival>,
 ) -> Result<Response<Outgoing>, Broken> {
+    if let Some(refusal) = wrong(&request) {
+        return Ok(refused(&refusal));
+    }
     let Some(method) = shapes::method_tag(request.method().as_str()) else {
         return Ok(refused(&Refusal {
             status: StatusCode::NOT_IMPLEMENTED,
             reason: "there is no such method here",
         }));
     };
-    if let Some(refusal) = wrong(&request) {
-        return Ok(refused(&refusal));
-    }
     let asked = request.method().clone();
     let asks = request.headers().contains_key(UPGRADE) && request.version() == Version::HTTP_11;
     let upgrade = asks.then(|| upgrade::on(&mut request));
