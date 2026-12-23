@@ -3822,7 +3822,7 @@ Patterns for the text of dates and times, which write it and read it.
 A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`.
 The parts are variants of `DatePart`, so the compiler finds one that does not exist.
 
-- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`.
+- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`, `ToRegex`.
 
 ```ml
 /// A piece of a date or a time in a pattern.
@@ -10892,7 +10892,8 @@ fn reply() -> Reply does Incoming, Fail[Broken]
 Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple
 part that means the same there works; another pattern says that only the native target has it.
 
-- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Also known as `Regex`, `RegExp`. Traits: `Eq`, `Debug`.
+- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Also known as `Regex`, `RegExp`. Traits: `Eq`, `Debug`, `ToRegex`.
+- `Part`, an opaque type. What stands in a `${}` of `regex"..."`. Traits: `Eq`, `Debug`.
 
 ```ml
 /// Why a pattern is not a regular expression.
@@ -10912,6 +10913,12 @@ pub type Group = { name: Option[String], capture: Option[Match] } deriving (Eq, 
 /// The whole match and its capture groups.
 pub type Captures = { whole: Match, groups: Array[Group] } deriving (Eq, Debug)
 // Traits: Eq, Debug
+
+/// What can stand in a `${}` of `regex"..."`.
+pub trait ToRegex {
+  /// What `self` is in a pattern.
+  fn to_regex(self) -> Part
+}
 ```
 
 ```ml
@@ -10920,16 +10927,23 @@ pub type Captures = { whole: Match, groups: Array[Group] } deriving (Eq, Debug)
 /// Also known as `new`.
 fn compile(text: String) -> Pattern does Fail[RegexError]
 
+/// Makes the value of a `${}`. Every `regex"..."` calls it.
+fn embed[T: ToRegex](value: T) -> Part
+
 /// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
-/// `\\$` is a dollar sign, because `\$` is only `$`. Values in `${}` are put into the pattern as
-/// written. A pattern that is wrong stops the program.
+/// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
+/// is in it, and a pattern in `${}` stays a pattern. A pattern that is wrong stops the program.
 ///
 /// ```ml
 /// import std/regex
 ///
 /// assert(regex"^[0-9]+$".is_match("42"))
+///
+/// let name = "a.b"
+/// let number = regex"[0-9]+"
+/// assert(regex"^${name}:${number}$".is_match("a.b:42"))
 /// ```
-fn regex(fragments: Array[String], values: Array[String]) -> Pattern
+fn regex(fragments: Array[String], values: Array[Part]) -> Pattern
 
 /// The text of a pattern, for messages and tests.
 fn text(pattern: local Pattern) -> String

@@ -44,23 +44,64 @@ pub fn compile(text: String) -> Pattern does Fail[RegexError] {
   }
 }
 
+/// What stands in a `${}` of `regex"..."`.
+pub opaque type Part =
+  /// A text, with a `\` before each character that means something in a pattern.
+  | Plain(String)
+
+  /// A pattern.
+  | Piece(String)
+
+/// What can stand in a `${}` of `regex"..."`.
+pub trait ToRegex {
+  /// What `self` is in a pattern.
+  fn to_regex(self) -> Part
+}
+
+/// A text stands for itself, so one from outside cannot change what the pattern means.
+impl ToRegex for String {
+  fn to_regex(self) -> Part {
+    Plain(self.chars().map(fn(one) escaped(one)).join(""))
+  }
+}
+
+/// A pattern stays one. It is a group, so that `regex"${word}+"` repeats all of it.
+impl ToRegex for Pattern {
+  fn to_regex(self) -> Part { Piece("(?:${text(self)})") }
+}
+
+fn escaped(character: Char) -> String {
+  if "\\.+*?()|[]{}^$#&-~".contains("${character}") {
+    "\\${character}"
+  } else {
+    "${character}"
+  }
+}
+
+/// Makes the value of a `${}`. Every `regex"..."` calls it.
+pub fn embed[T: ToRegex](value: T) -> Part { value.to_regex() }
+
 /// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
-/// `\\$` is a dollar sign, because `\$` is only `$`. Values in `${}` are put into the pattern as
-/// written. A pattern that is wrong stops the program.
+/// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
+/// is in it, and a pattern in `${}` stays a pattern. A pattern that is wrong stops the program.
 ///
 /// ```ml
 /// import std/regex
 ///
 /// assert(regex"^[0-9]+$".is_match("42"))
+///
+/// let name = "a.b"
+/// let number = regex"[0-9]+"
+/// assert(regex"^${name}:${number}$".is_match("a.b:42"))
 /// ```
-pub fn regex(fragments: Array[String], values: Array[String]) -> Pattern {
+pub fn regex(fragments: Array[String], values: Array[Part]) -> Pattern {
   let mut text = ""
   let mut index = 0
 
   while index < fragments.len() {
     text = "${text}${fragments[index]}"
     match values.get(index) {
-      Some(value) => text = "${text}${value}"
+      Some(Plain(value) | Piece(value)) => text = "${text}${value}"
       None => ()
     }
     index += 1
@@ -78,9 +119,10 @@ pub fn text(pattern: local Pattern) -> String {
   text
 }
 
-/// The part of `text` from character `start` up to `end`.
-fn slice(text: local String, start: usize, end: usize) -> String {
-  text.take(end).skip(start)
+/// The part of a text from character `start` up to `end`. The characters are counted once for a text,
+/// and not again for each part, which would take a time that grows with the square of its length.
+fn slice(text: local Array[Char], start: usize, end: usize) -> String {
+  String.from_chars(text.slice(start, end))
 }
 
 /// A character position from `std/regex`, which is not negative.
@@ -90,6 +132,9 @@ fn position(value: i64) -> usize { value.try_to_usize().unwrap_or(0) }
 fn matches_of(pattern: local Pattern, text: local String) -> Array[Match] {
   let Pattern(expression) = pattern
   let offsets = regex_find_all(expression, text)
+  if offsets.is_empty() { return [] }
+
+  let characters = text.chars()
   let mut matches: Array[Match] = []
   let mut index = 0
 
@@ -99,7 +144,7 @@ fn matches_of(pattern: local Pattern, text: local String) -> Array[Match] {
     if start >= 0 && end >= 0 {
       let from = position(start)
       let to = position(end)
-      matches = matches.push(Match { start: from, end: to, text: slice(text, from, to) })
+      matches = matches.push(Match { start: from, end: to, text: slice(characters, from, to) })
     }
     index += 2
   }
@@ -135,10 +180,11 @@ pub fn captures(pattern: local Pattern, text: String) -> Option[Captures] {
   let whole_end = offsets[1]
   if whole_start < 0 || whole_end < 0 { return None }
 
+  let characters = text.chars()
   let whole = Match {
     start: position(whole_start),
     end: position(whole_end),
-    text: slice(text, position(whole_start), position(whole_end)),
+    text: slice(characters, position(whole_start), position(whole_end)),
   }
 
   let names = regex_group_names(expression)
@@ -160,7 +206,7 @@ pub fn captures(pattern: local Pattern, text: String) -> Option[Captures] {
       Some(Match {
         start: position(start),
         end: position(end),
-        text: slice(text, position(start), position(end)),
+        text: slice(characters, position(start), position(end)),
       })
     }
 
@@ -187,25 +233,37 @@ pub fn named(captures: local Captures, name: local String) -> Option[Match] {
 /// also: replace_all, gsub, sub
 pub fn replace(pattern: local Pattern, text: String, change: fn(Match) -> String) -> String {
   let found = matches_of(pattern, text)
+  if found.is_empty() { return text }
+
+  let characters = text.chars()
   let mut pieces: Array[String] = []
   let mut position = 0
+
   for matched in found {
-    pieces = pieces.push(slice(text, position, matched.start)).push(change(matched))
+    let changed = change(matched)
+    pieces = pieces.push(slice(characters, position, matched.start))
+    pieces = pieces.push(changed)
     position = matched.end
   }
-  pieces = pieces.push(text.skip(position))
+
+  pieces = pieces.push(slice(characters, position, characters.len()))
   pieces.join("")
 }
 
 /// The pieces of text around the matches of a pattern, from the left.
 pub fn split(pattern: local Pattern, text: String) -> Array[String] {
   let found = matches_of(pattern, text)
+  if found.is_empty() { return [text] }
+
+  let characters = text.chars()
   let mut pieces: Array[String] = []
   let mut position = 0
+
   for matched in found {
-    pieces = pieces.push(slice(text, position, matched.start))
+    pieces = pieces.push(slice(characters, position, matched.start))
     position = matched.end
   }
-  pieces = pieces.push(text.skip(position))
+
+  pieces = pieces.push(slice(characters, position, characters.len()))
   pieces
 }
