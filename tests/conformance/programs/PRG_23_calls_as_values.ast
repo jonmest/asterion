@@ -69,8 +69,14 @@ test "the request is the call that the code makes, and the answer becomes the me
   assert(remote.call_of(api(), request) == Some(Count))
   assert(request.url == "/api/notes/count")
   assert(answered(Ok(http.response(200, "4"))) == Counted(Ok(4)))
-  let down = Err(HttpError { url: "/api/notes/count", problem: NoAnswer("refused") })
+
+  let down = Err(HttpError {
+    url: "/api/notes/count",
+    problem: NoAnswer("refused"),
+    repeatable: false,
+  })
   assert(answered(down) == Counted(Err(OnTheWay(Unreachable("`/api/notes/count`: refused")))))
+
   match answered(Ok(http.response(200, "\"four\""))) {
     Counted(Err(OnTheWay(Unreadable(_)))) => ()
     other => panic("expected an unreadable answer, got ${other.debug()}")

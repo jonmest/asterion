@@ -24,7 +24,7 @@ fn routes() -> Array[Route[(HttpParts, Async)]] {
       out.write_text("one")?
       // Until the start of the answer is on its way.
       Async.sleep(Duration.millis(100))
-      Fail.raise(HttpError { url: "the disk", problem: NotText })
+      Fail.raise(HttpError { url: "the disk", problem: NotText, repeatable: false })
     })?),
     route.get("/not-begun", fn(_) {
       http.response_stream(200, [http.Header { name: "x", value: "a\nb" }], fn(out) out.write_text("one")?)?

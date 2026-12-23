@@ -83,7 +83,8 @@ test "following a stream gives an event for the answer, each event, and the end"
 test "a stream that cannot be opened gives one event" {
   let mut heard: Array[String] = []
   handle requests.follow(wanted("/a"), fn(event) { heard = heard.push(event) }) {
-    Http.open(request) => resume(Err(HttpError { url: request.url, problem: NoAnswer("refused") }))
+    Http.open(request) =>
+      resume(Err(HttpError { url: request.url, problem: NoAnswer("refused"), repeatable: false }))
     Http.read(_, _) => panic("nothing was opened")
     Http.close(_) => panic("nothing was opened")
   }

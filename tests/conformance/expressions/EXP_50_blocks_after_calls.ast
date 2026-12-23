@@ -1,6 +1,6 @@
 // A block after a call is a closure without parameters, passed as the last argument.
 
-import std/async with Async
+import std/async with Async, Lock
 import std/clock with Duration
 
 fn twice(count: i32, body: fn() -> i32) -> i32 {
@@ -142,10 +142,10 @@ test "a `{` on the next line starts a statement of its own" {
 
 test "tasks and locks read well with a block" {
   let pages = async.simulate {
-    let lock = async.lock()
+    let lock = Lock.new()
     async.scope(fn(s) {
       let first = s.spawn {
-        lock.alone { "intro" }
+        lock.run { "intro" }
       }
       let second = s.spawn {
         Async.sleep(Duration.millis(5))

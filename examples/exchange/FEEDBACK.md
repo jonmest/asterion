@@ -22,7 +22,7 @@ a codec for collections, and a few small library hooks.
 | 4 | `EXP-07` warns about an array being given away on a call whose parameter is `local`; the only quiet fix was changing the array to a `List` | compiler/ownership | medium-high |
 | 5 | `data.live` needs every read to be `Versioned[T]`; that shape had to be added after the API already existed | library/documentation | medium |
 | 6 | Opaque newtypes need hand-written accessors and cannot carry `Add`/`Mul`/`Sub` or number literals; arithmetic on validated prices is noisy | language/ergonomics | medium |
-| 7 | A handler with state that waits on files needs `async.alone(lock, ...)` around every clause; forgetting the lock is subtle and not diagnosed | design/documentation | medium |
+| 7 | A handler with state that waits on files needs `lock.run(...)` around every clause; forgetting the lock is subtle and not diagnosed | design/documentation | medium |
 | 8 | Fieldless enum variants encode as `{"type":"Buy"}` rather than `"Buy"`, and there is no simple option for either form | JSON design | medium-low |
 | 9 | `std/page/visit` page tests need stub handlers for `Http` and `HttpParts` that the in-process route never calls | library | medium-low |
 | 10 | Tests cannot use `Files`; file persistence is tested only by hand or with a fake `Files` handler | testing | medium-low |
@@ -227,9 +227,9 @@ request is waiting on the file write, another clause could read the old `current
 save. The fix, copied from `examples/notes_api/src/storage.ast`, is:
 
 ```ml
-let saving = async.lock()
+let saving = Lock.new()
 Clearing.hold(...) => {
-  let outcome = async.alone(saving, fn() {
+  let outcome = saving.run(fn() {
     match current.hold(...) {
       Err(problem) => Err(problem)
       Ok(next) => match ledger_file.save(folder, next) {

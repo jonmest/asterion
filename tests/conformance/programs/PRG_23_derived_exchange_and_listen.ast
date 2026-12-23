@@ -27,9 +27,16 @@ test "exchange gives the request and the answer of remote.exchange with the api 
   assert(request == long)
   assert(remote.call_of(api(), request) == Some(Add { title: "tea" }))
   assert(answered(Ok(http.response(200, "3"))) == Added(Ok(3)))
+
   let refused = http.response(422, "{\"reason\":\"taken\"}")
   assert(answered(Ok(refused)) == Added(Err(Failed(NoteProblem { reason: "taken" }))))
-  let down = Err(HttpError { url: "/api/notes/add", problem: NoAnswer("refused") })
+
+  let down = Err(HttpError {
+    url: "/api/notes/add",
+    problem: NoAnswer("refused"),
+    repeatable: false,
+  })
+
   assert(answered(down) == Added(Err(OnTheWay(Unreachable("`/api/notes/add`: refused")))))
 }
 

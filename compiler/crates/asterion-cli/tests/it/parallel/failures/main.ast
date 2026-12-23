@@ -21,7 +21,7 @@ fn main() -> Unit does (Console, Async) {
       let mut n = 0
       while n < 8 {
         let me = n
-        s.start { Fail.raise("task ${me} failed after ${work(me)}") }
+        s.spawn { Fail.raise("task ${me} failed after ${work(me)}") }
         n = n + 1
       }
     })

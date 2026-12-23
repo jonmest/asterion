@@ -186,7 +186,7 @@ fn served[E](
   // The server ends when the body did.
   let _: Result[Unit, Unit] = attempt {
     with scope = async.scope
-    scope.start(fn() grpc.answer_calls(server, settings, services)?)
+    scope.spawn(fn() grpc.answer_calls(server, settings, services)?)
     body(grpc.address(server).split(":").last().unwrap_or(""))?
     Fail.raise(())
   }?

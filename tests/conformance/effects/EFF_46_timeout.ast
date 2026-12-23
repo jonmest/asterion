@@ -51,7 +51,7 @@ test "timeout cancels tasks inside a scope and waits for their defers" {
     async.timeout(Duration.millis(10), fn() {
       async.scope(fn(s) {
         defer Log.write("body-defer")
-        s.start(fn() {
+        s.spawn(fn() {
           defer {
             Async.sleep(Duration.millis(5))
             Log.write("task-defer")

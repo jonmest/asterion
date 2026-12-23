@@ -18,7 +18,7 @@ fn tallied(tasks: i32, rounds: i32) -> (i32, usize) does Async {
     let mut n = 0
     while n < tasks {
       let me = n
-      s.start {
+      s.spawn {
         let mut round = 0
         while round < rounds {
           Tally.add(1)

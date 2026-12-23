@@ -76,12 +76,12 @@ fn forgotten_stream(
   text: String,
 ) -> usize does Async, Http, HttpServer, Fail[HttpError] {
   async.scope(fn(scope) {
-    let client = async.spawn(scope, fn() {
+    let client = scope.spawn(fn() {
       let stream = Http.open(http.request(Get, url))?
       Http.read(stream, 10)?.len()
     })
     HttpServer.answer(HttpServer.next(server)?, http.response(200, text))?
-    async.wait(client)
+    client.wait()
   })?
 }
 
@@ -94,9 +94,9 @@ fn forgotten_request() -> Bool does Async, Http, HttpServer, Fail[HttpError] {
   let server = HttpServer.listen("127.0.0.1:0")?
   let result = async.timeout(Duration.seconds(10), fn() {
     async.scope(fn(scope) {
-      let client = async.spawn(scope, fn() http.get("http://${http.address(server)}/"))
+      let client = scope.spawn(fn() http.get("http://${http.address(server)}/"))
       let url = forgotten_asked(server)?
-      async.wait(client).is_err() && url == "/"
+      client.wait().is_err() && url == "/"
     })?
   })?
   result == Some(true)

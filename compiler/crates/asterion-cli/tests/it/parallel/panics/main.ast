@@ -3,7 +3,7 @@
 // deferred code panics itself, and one that needs the lock that the task that panicked holds. Many
 // tasks panic at once, and only the first panic is written.
 
-import std/async with Async
+import std/async with Async, Lock
 import std/clock with Duration
 
 fn busy(rounds: i64) -> i64 {
@@ -18,41 +18,41 @@ fn busy(rounds: i64) -> i64 {
 
 fn main() -> Unit does (Console, Async) {
   defer Console.print_line("never: main")
-  let lock = async.lock()
+  let lock = Lock.new()
   async.scope(fn(outer) {
     // A task that has not started when the panic comes has no deferred code.
     let started: async.Channel[Unit] = outer.channel(6)
     for n in 0..4 {
-      outer.start {
+      outer.spawn {
         defer Console.print_line("cleaned outside ${n}")
-        let _ = started.try_send(())
+        let _ = started.send_now(())
         while true {
           let _ = busy(20000)
-          async.check()
+          Async.check()
         }
       }
     }
-    outer.start {
+    outer.spawn {
       defer Console.print_line("never: after a defer that panicked")
       defer panic("second")
-      let _ = started.try_send(())
+      let _ = started.send_now(())
       Async.sleep(Duration.seconds(60))
     }
-    outer.start {
+    outer.spawn {
       defer Console.print_line("never: waits for the scope")
       async.scope(fn(inner) {
-        inner.start {
-          defer async.alone(lock) {
+        inner.spawn {
+          defer lock.run {
             Async.sleep(Duration.millis(1))
             Console.print_line("cleaned under the lock")
           }
-          let _ = started.try_send(())
+          let _ = started.send_now(())
           Async.sleep(Duration.seconds(60))
         }
-        async.alone(lock) {
+        lock.run {
           for _ in 0..6 { let _ = started.receive() }
           for _ in 0..8 {
-            inner.start {
+            inner.spawn {
               defer Console.print_line("never: panicked")
               panic("another")
             }

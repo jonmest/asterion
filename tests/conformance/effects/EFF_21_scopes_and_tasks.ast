@@ -32,7 +32,7 @@ test "scope returns body result after all spawned and started tasks end" {
         10
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         Async.sleep(Duration.millis(30))
         Log.write("bg")
       })
@@ -62,7 +62,7 @@ test "results of several spawns and mapping wait" {
       let t1 = spawn_with_scope(s, "one")
       let t2 = spawn_with_scope(s, "two")
       let t3 = spawn_with_scope(s, "three")
-      [t1, t2, t3].map(async.wait)
+      [t1, t2, t3].map(Task.wait)
     })
   })
   assert(values == ["done:one", "done:two", "done:three"])
@@ -94,14 +94,14 @@ test "waiting on a task that already ended works twice" {
 test "a task runs until it waits and tasks take turns" {
   let (_, events) = record(fn() {
     async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         Log.write("1a")
         Log.write("1b")
         Async.sleep(Duration.millis(10))
         Log.write("1c")
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         Log.write("2a")
         Async.sleep(Duration.millis(5))
         Log.write("2b")

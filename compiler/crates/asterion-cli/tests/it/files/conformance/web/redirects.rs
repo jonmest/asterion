@@ -39,12 +39,12 @@ fn main() -> Unit
   does Http, HttpParts, HttpServer, Async, Clock, Random, Console, Fail[HttpError] {
   let address = free()?
   let ended = async.scope(fn(tasks) {
-    async.start(tasks, fn() http.serve(address, routes(address))?)
+    tasks.spawn(fn() http.serve(address, routes(address))?)
     while http.get("http://${address}/").is_err() { Async.sleep(Duration.millis(10)) }
     ask("http://${address}/302")?
     ask("http://${address}/307")?
     // Ends the server.
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
 }

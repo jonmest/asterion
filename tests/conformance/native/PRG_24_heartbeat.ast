@@ -53,7 +53,11 @@ fn fake[T, E](
 
     HttpServer.next(_) => if asked {
       Async.sleep(Duration.seconds(3600))
-      resume(Err(HttpError { url: "127.0.0.1:8083", problem: NoAnswer("no more requests") }))
+      resume(Err(HttpError {
+        url: "127.0.0.1:8083",
+        problem: NoAnswer("no more requests"),
+        repeatable: false,
+      }))
     } else {
       asked = true
       let request = remote.request(api(), "", NotesCall.Changes)
@@ -80,9 +84,14 @@ fn fake[T, E](
     HttpParts.write(_, bytes) => {
       let text = String.from_bytes(bytes).unwrap_or("?")
       log = log.push(text)
+
       match gone {
         Gone if text == ":\n\n" => {
-          resume(Err(HttpError { url: "10.0.0.1:1", problem: Closed("the caller went away") }))
+          resume(Err(HttpError {
+            url: "10.0.0.1:1",
+            problem: Closed("the caller went away"),
+            repeatable: false,
+          }))
         }
         Gone | Stays => resume(Ok(()))
       }
@@ -127,11 +136,11 @@ fn written(
 
       let _ = fake(gone) {
         async.scope(fn(inner) {
-          inner.start {
+          inner.spawn {
             let _ = http.serve("127.0.0.1:8083", [route.all(fn(request) answer(news, request))])
           }
 
-          inner.start { meanwhile(news) }
+          inner.spawn { meanwhile(news) }
 
           let mut now: i64 = 0
           for second in seconds {

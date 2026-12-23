@@ -49,7 +49,7 @@ test "a task stops with the tasks of its own scope" {
     async.scope(fn(s) {
       let outer = s.spawn {
         async.scope(fn(inner) {
-          inner.start { let _ = sleepy("inner", 1000) }
+          inner.spawn { let _ = sleepy("inner", 1000) }
           sleepy("body", 1000)
         })
       }
@@ -85,10 +85,10 @@ test "a task can stop itself" {
           Some(task) => task.cancel()
           None => ()
         }
-        async.check()
+        Async.check()
         Log.write("goes on")
       }
-      let _ = own.try_send(task)
+      let _ = own.send_now(task)
     })
   }
 

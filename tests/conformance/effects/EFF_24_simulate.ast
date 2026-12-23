@@ -9,19 +9,19 @@ fn scenario() -> Array[String] {
   let mut events: Array[String] = []
   handle async.simulate(fn() {
     async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         Log.write("start-1")
         Async.sleep(Duration.millis(10))
         Log.write("wake-1")
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         Log.write("start-2")
         Async.sleep(Duration.millis(10))
         Log.write("wake-2")
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         Log.write("start-3")
         Async.sleep(Duration.millis(5))
         Log.write("wake-3a")
@@ -60,7 +60,7 @@ test "simulate inside simulate has its own independent clock" {
   let mut events: Array[String] = []
   handle async.simulate(fn() {
     async.scope(fn(outer) {
-      outer.start(fn() {
+      outer.spawn(fn() {
         Async.sleep(Duration.millis(10))
         Log.write("outer-10-before")
         let inner_value = async.simulate(fn() {
@@ -72,7 +72,7 @@ test "simulate inside simulate has its own independent clock" {
         Log.write("outer-10-after")
       })
 
-      outer.start(fn() {
+      outer.spawn(fn() {
         Async.sleep(Duration.millis(20))
         Log.write("outer-20")
       })
@@ -186,7 +186,7 @@ test "simulate panics when tasks deadlock" {
   handle async.simulate(fn() {
     async.scope(fn(s) {
       let task = s.spawn(fn() {
-        async.check()
+        Async.check()
         Slot.get().wait()
       })
       Slot.put(task)
@@ -208,7 +208,7 @@ test "simulate panics when tasks deadlock" {
 fn times() -> Array[String] does Async, Clock {
   let first = Clock.now()
   let late = async.scope(fn(s) {
-    s.start { Async.sleep(Duration.seconds(90)) }
+    s.spawn { Async.sleep(Duration.seconds(90)) }
     let task = s.spawn {
       Async.sleep(Duration.millis(1500))
       Clock.now()
@@ -225,12 +225,12 @@ test "the clock of a simulation goes on with what sleeps" {
     "2026-12-24T09:30:01.750Z",
     "2026-12-24T09:31:30.250Z",
   ]
-  assert(async.simulate_at(start, times) == seen)
-  assert(async.simulate_at(start, times) == seen)
+  assert(async.simulate(start, times) == seen)
+  assert(async.simulate(start, times) == seen)
 }
 
 test "a simulation measures what sleeps" {
-  let nanos = async.simulate_at(Time.from_unix_millis(0)) {
+  let nanos = async.simulate(Time.from_unix_millis(0)) {
     let start = Clock.elapsed_nanos()
     Async.sleep(Duration.millis(1500))
     Clock.elapsed_nanos() - start
@@ -238,17 +238,17 @@ test "a simulation measures what sleeps" {
   assert(nanos == 1500000000)
 }
 
-/// Handles `Clock` for a simulation inside of it, which has no time of day itself.
+/// Handles `Clock` for the code around a simulation.
 fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
   clock.at(Time.from_unix_millis(1000), body)
 }
 
-test "a simulation without a time of day leaves the clock to the handler around it" {
+test "a simulation has a clock of its own, which begins with 1970" {
   let seen = stopped_clock(fn() {
     async.simulate(fn() {
       Async.sleep(Duration.seconds(5))
       Clock.now().unix_millis()
     })
   })
-  assert(seen == 1000)
+  assert(seen == 5000)
 }

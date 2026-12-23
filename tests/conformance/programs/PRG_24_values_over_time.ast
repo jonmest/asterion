@@ -168,6 +168,7 @@ fn breaking[T, E](text: String, body: fn() -> T does (Http, E)) -> T does E {
       resume(Err(HttpError {
         url: "/api/notes/changes",
         problem: Closed("the service went away"),
+        repeatable: false,
       }))
     } else {
       let part = left.take(count)

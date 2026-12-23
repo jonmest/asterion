@@ -26,7 +26,7 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
     let server = HttpServer.listen("127.0.0.1:0")?
     let base = "http://${http.address(server)}"
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(fn(request) static.page("public", request)?).in_parts()])?)
+    scope.spawn(fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(fn(request) static.page("public", request)?).in_parts()])?)
     let mut root = http.get("${base}/")
     while root.is_err() {
       Async.sleep(Duration.millis(10))
@@ -53,7 +53,7 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
       Ok(response) => print_line(response.text().unwrap_or("-").trim())
       Err(_) => print_line("-")
     }
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
 }

@@ -113,7 +113,7 @@ fn main() -> Unit does Net, Async, Console, Fail[NetError] {
   async.scope(fn(scope) {
     while true {
       let connection = Net.accept(listener)?
-      async.start(scope, fn() answer(connection))
+      scope.spawn(fn() answer(connection))
     }
   })?
 }

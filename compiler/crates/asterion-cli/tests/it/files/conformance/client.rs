@@ -140,12 +140,12 @@ fn main() -> Unit does HttpServer, Net, Async, Console, Fail[HttpError], Fail[Ne
   HttpServer.stop(server)
   let listener = Net.listen("127.0.0.1:0")?
   async.scope(fn(scope) {
-    async.start(scope, fn() http.serve(address, [route.all(answer)])?)
+    scope.spawn(fn() http.serve(address, [route.all(answer)])?)
     print_line(address)
     print_line(net.address(listener))
     while true {
       let connection = Net.accept(listener)?
-      async.start(scope, fn() raw(connection))
+      scope.spawn(fn() raw(connection))
     }
   })?
 }
@@ -348,7 +348,7 @@ fn main() -> Unit does Http, Console {
 "#;
 
 /// The server of it, whose `/back` points to the first address again.
-const KEYS_SERVER: &str = r#"import std/async with Async
+const KEYS_SERVER: &str = r#"import std/async with Async, Scope
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -370,7 +370,7 @@ fn main() -> Unit does HttpServer, Async, Console, Fail[HttpError] {
   let address = http.address(server)
   HttpServer.stop(server)
   async.scope(fn(scope) {
-    async.start(scope, fn() http.serve(address, [route.all(fn(request) answer(address, request))])?)
+    scope.spawn(fn() http.serve(address, [route.all(fn(request) answer(address, request))])?)
     print_line(address)
   })?
 }

@@ -17,8 +17,7 @@ import storage with Store
 fn live_service[T](
   body: fn(Publisher[Versioned[Change]]) -> T does (Store, Requests, Changes, Async),
 ) -> T {
-  with clock.at(from_unix_millis(1000))
-  with async.simulate
+  with async.simulate(start: from_unix_millis(1000))
   with storage.memory_notes([])
   with routes.counting_requests
   with scope = async.scope
@@ -103,9 +102,9 @@ test "a note added on one page appears on another that listens, and goes when it
       let mut seen = visit.open(app.app(), "/")
       let listening = app.changes()
 
-      scope.start {
+      scope.spawn {
         remote.follow(listening.request, fn(event) {
-          let _ = heard.try_send((listening.heard)(event))
+          let _ = heard.send_now((listening.heard)(event))
         })
       }
 

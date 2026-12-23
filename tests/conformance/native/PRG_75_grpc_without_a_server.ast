@@ -89,8 +89,8 @@ test "a detail is found by its type" {
   let other: Option[BadRequest] = status.detail()
   assert(other == None)
   assert("${status}" == "come back later (UNAVAILABLE)")
-  assert(status.is_transient())
-  assert(!grpc.status(NotFound, "").is_transient())
+  assert(status.can_retry())
+  assert(!grpc.status(NotFound, "").can_retry())
 }
 
 test "code of a service reads the headers of its caller" {

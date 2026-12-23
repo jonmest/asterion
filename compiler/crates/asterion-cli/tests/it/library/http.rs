@@ -14,7 +14,7 @@ fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
   defer HttpServer.stop(server)
   let small = compress.pack(Gzip, "tea".to_bytes())
   with scope = async.scope
-  async.start(scope, fn() {
+  scope.spawn(fn() {
     for _ in 0..2 {
       let headers = [Header { name: "content-encoding", value: "gzip" }]
       HttpServer.answer(HttpServer.next(server)?, Response { status: 200, headers, body: small })?

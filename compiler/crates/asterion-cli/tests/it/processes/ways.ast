@@ -82,14 +82,14 @@ fn talk_from_tasks() -> Unit does Processes, Async, Console, Fail[ProcessError] 
   let cat = Processes.start(process.command("cat", []))?
   defer Processes.stop(cat)
   let count = async.scope(fn(scope) {
-    let reading = async.spawn(scope, fn() {
+    let reading = scope.spawn(fn() {
       let mut count: usize = 0
       while let Some(line) = Processes.read_line(cat, Output)? { count = count + line.byte_len() }
       count
     })
     for _ in 0..100 { cat.write_text("${"x".repeat(9999)}\n")? }
     Processes.end_input(cat)
-    async.wait(reading)
+    reading.wait()
   })?
   print_line("tasks: ${count}")
 }
