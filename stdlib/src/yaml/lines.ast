@@ -52,7 +52,8 @@ pub(pkg) fn begins_value(characters: local Array[Char], at: usize, is_inside: Bo
 
   let first = characters[start]
   let is_mark = start + 1 == end && (first == '-' || first == '?') || first == '&' || first == '!'
-  is_mark && begins_value(characters, start, is_inside)
+  if !is_mark { return false }
+  begins_value(characters, start, is_inside)
 }
 
 pub(pkg) fn strip_comment(text: local String) -> String {
