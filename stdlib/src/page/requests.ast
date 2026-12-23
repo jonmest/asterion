@@ -2,9 +2,9 @@
 /// needs nothing that only a browser has.
 
 import std/async with Async
-import std/clock with Duration
 import std/http with Http, HttpError, Request, Response
 import std/remote with Event
+import std/time with Duration
 
 /// How long the page waits for the answer to a request.
 pub fn waiting_time() -> Duration { Duration.seconds(30) }

@@ -1,11 +1,11 @@
 /// What a program says about its work: entries with a level, a message, and fields.
 
-import std/clock with Clock, Time
 import std/console with StandardError
 import std/debug with DebugParts
 import std/http with Refusal, Request, Response
 import std/json with Json
 import std/remote
+import std/time with Clock, Duration, Time
 
 /// How much an entry matters. A later one matters more.
 pub type Level =
@@ -45,7 +45,7 @@ pub effect Log {
 
 /// How `to_standard_error` writes an entry.
 pub type Shape =
-  /// For a person: `2026-12-18T19:31:52.004Z INFO order placed order=7 customer="Ada B"`.
+  /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
   | Readable
   /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
   | JsonLines
@@ -184,7 +184,7 @@ pub fn request[X: Display, E](
     None => []
   }
 
-  let start = Clock.elapsed_nanos()
+  let start = Clock.elapsed()
   with with_fields(id)
   let mut ending: Option[Ending] = None
   defer write_request(request, start, ending)
@@ -205,10 +205,13 @@ pub fn request[X: Display, E](
 /// How the work for a request ended.
 type Ending = { status: u16, failure: Option[String] }
 
-/// Writes the entry about a request, which was stopped if it has no ending. `start` is in
-/// nanoseconds.
-fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit does Log, Clock {
-  let millis = ((Clock.elapsed_nanos() - start) / 1000).round_to_f64() / 1000.0
+/// Writes the entry about a request, which was stopped if it has no ending.
+fn write_request(
+  request: Request,
+  start: Duration,
+  ending: Option[Ending],
+) -> Unit does Log, Clock {
+  let millis = (Clock.elapsed() - start).to_micros().round_to_f64() / 1000.0
   let asked = [
     field("method", "${request.method}"),
     field("path", http.path(request)),

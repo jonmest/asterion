@@ -1,7 +1,6 @@
 /// JSON values, how they are read from text and written as text, and how values of other types
 /// become JSON and back.
 
-import std/clock with Duration, Time
 import std/debug with DebugParts
 import std/decimal with Decimal
 import std/map with Map
@@ -793,35 +792,6 @@ impl Decode for Decimal {
         Err(_) => expected("a string with a number", json)
       }
       other => expected("a string with a number", other)
-    }
-  }
-
-  fn shape() -> Shape { FormedText }
-}
-
-impl Encode for Time { fn encode(self) -> Json { Text("${self}") } }
-
-impl Decode for Time {
-  fn decode(json: Json) -> Self does Fail[DecodeError] {
-    match json {
-      Text(text) => checked(text, fn(written) Time.parse(written)?)?
-      other => expected("a string with a time", other)
-    }
-  }
-
-  fn shape() -> Shape { FormedText }
-}
-
-/// Text such as `1h 30m`, which `Duration.parse` reads.
-impl Encode for Duration {
-  fn encode(self) -> Json { Text(self.exact_text()) }
-}
-
-impl Decode for Duration {
-  fn decode(json: Json) -> Self does Fail[DecodeError] {
-    match json {
-      Text(text) => checked(text, fn(written) Duration.parse(written)?)?
-      other => expected("a string with a length of time", other)
     }
   }
 

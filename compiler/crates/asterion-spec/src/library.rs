@@ -67,17 +67,13 @@ pub mod paths {
         ASYNC = "std/async";
         BROWSER = "std/page/browser";
         CHAR = "std/char";
-        CLOCK = "std/clock";
         COMPARE = "std/core/compare";
         CONSOLE = "std/console";
         CSV = "std/csv";
         DATABASE = "std/database";
         DATABASE_TYPES = "std/database/types";
-        DATE = "std/date";
-        DATE_TIME = "std/date_time";
         DEBUG = "std/debug";
         DECIMAL = "std/decimal";
-        DURATION = "std/duration";
         DYNAMO = "std/dynamo";
         ENV = "std/env";
         F32 = "std/f32";
@@ -120,7 +116,7 @@ pub mod paths {
         STREAM = "std/core/stream";
         STRING = "std/string";
         TESTING = "std/testing";
-        TIME_OF_DAY = "std/time_of_day";
+        TIME = "std/time";
         U16 = "std/u16";
         U32 = "std/u32";
         U64 = "std/u64";
@@ -142,15 +138,12 @@ pub mod names {
         ASYNC_SIMULATE = ASYNC "simulate";
         BROWSER = BROWSER "Browser";
         CHANNEL = ASYNC "Channel";
-        CLOCK = CLOCK "Clock";
+        CLOCK = TIME "Clock";
         CONSOLE = CONSOLE "Console";
         CONSOLE_COLLECTED = CONSOLE "collected";
-        DATE_PARSE = DATE "parse";
-        DATE_TAG = DATE "date";
-        DECIMAL_PARSE = DECIMAL "parse";
+        DATE_TAG = TIME "date";
         DECIMAL_TAG = DECIMAL "decimal";
-        DURATION_PARSE = DURATION "parse";
-        DURATION_TAG = DURATION "duration";
+        DURATION_TAG = TIME "duration";
         DECODE = JSON "Decode";
         ENCODE = JSON "Encode";
         ENUMERATE = ARRAY "enumerate";
@@ -198,6 +191,7 @@ pub mod names {
         START = ASYNC "start";
         STREAM = STREAM "Stream";
         TASK = ASYNC "Task";
+        TIME_TAG = TIME "time";
         TO_ATTRIBUTE = DYNAMO "ToAttribute";
         TO_PART = DATABASE "ToPart";
         VISIT_OPEN = VISIT "open";
@@ -206,10 +200,9 @@ pub mod names {
 }
 
 /// The modules that all code can use without an import: those of the types and functions that every
-/// module knows (MOD-19), and `Async`, which `main` can need.
+/// module knows (MOD-19).
 pub const ALWAYS: &[&str] = &[
     paths::ARRAY,
-    paths::ASYNC,
     paths::CHAR,
     paths::COMPARE,
     paths::CONSOLE,
@@ -235,6 +228,23 @@ pub const ALWAYS: &[&str] = &[
     paths::U8,
     paths::USIZE,
 ];
+
+/// A module that only says what two others have to do with each other, such as what the JSON of a date
+/// is. No module imports it: a program gets it if it has both of the others, so none of these two brings
+/// the other one along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Between {
+    /// Its path.
+    pub module: &'static str,
+    /// The two others.
+    pub of: [&'static str; 2],
+}
+
+/// All modules of this kind.
+pub const BETWEEN: &[Between] = &[Between {
+    module: "std/time/json",
+    of: [paths::JSON, paths::TIME],
+}];
 
 /// What a name after `deriving` needs from the library, also without an import.
 pub const DERIVED: &[Known] = &[
@@ -396,33 +406,6 @@ pub const NAMED_BY_REMOTE: &[Known] = &[
     derived("remote", paths::REMOTE),
     derived("http", paths::HTTP),
     derived("async", paths::ASYNC),
-];
-
-/// A module with the functions of a type that another module declares, and that programs reach by
-/// calls on a value, without an import (MOD-19).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OwnModule {
-    /// The module that declares the type.
-    pub declared_in: &'static str,
-    /// The module with its functions.
-    pub functions: &'static str,
-}
-
-/// The modules with the functions of a type, for types of modules that code imports. Those of
-/// [`FUNCTIONS_OF`] are always there.
-pub const OWN_MODULES: &[OwnModule] = &[
-    OwnModule {
-        declared_in: paths::CLOCK,
-        functions: paths::DURATION,
-    },
-    OwnModule {
-        declared_in: paths::DATE,
-        functions: paths::DATE_TIME,
-    },
-    OwnModule {
-        declared_in: paths::DATE,
-        functions: paths::TIME_OF_DAY,
-    },
 ];
 
 /// The types that every module knows and whose functions are in another module than the one that

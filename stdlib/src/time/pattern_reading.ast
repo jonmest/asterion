@@ -1,0 +1,124 @@
+/// Reading the text of a date or a time in the form of a `Pattern` of `std/time`.
+
+import std/time/calendar
+import std/time/error with TimeError, TimeProblem
+import std/time/pattern with DatePart, Pattern, Shown
+import std/time/reading
+
+/// A part of a pattern, and the number that the text has for it.
+type Found = { part: DatePart, number: i64 }
+
+/// What a text says in the form of a pattern. The time of day is 0 where the pattern does not have it.
+/// Panics if the pattern has no year, month, or day.
+pub(pkg) fn read(text: String, pattern: local Pattern) -> Shown does Fail[TimeError] {
+  match (attempt { shown(numbers(text.chars(), pattern)?)? }) {
+    Ok(shown) => shown
+    Err(problem) => {
+      Fail.raise(TimeError { text, form: "text such as `${example(pattern)}`", problem })
+    }
+  }
+}
+
+/// The parts of a text and their numbers.
+fn numbers(
+  characters: local Array[Char],
+  pattern: local Pattern,
+) -> Array[Found] does Fail[TimeProblem] {
+  let (fragments, parts) = pattern.content()
+  let mut at = reading.text(characters, 0, fragments[0])?
+  let mut found: Array[Found] = []
+
+  for (index, part) in parts.enumerate() {
+    let (number, end) = number_of(part, characters, at)?
+    found = found.push(Found { part, number })
+    at = reading.text(characters, end, fragments[index + 1])?
+  }
+
+  if at != characters.len() { Fail.raise(NotRead) }
+  found
+}
+
+/// The number of a part at a place, and where the text goes on.
+fn number_of(
+  part: DatePart,
+  characters: local Array[Char],
+  at: usize,
+) -> (i64, usize) does Fail[TimeProblem] {
+  match part {
+    Year | WeekYear => reading.year(characters, at)?
+    Offset => reading.offset(characters, at)?
+
+    _ => match pattern.names(part) {
+      Some((names, first)) => {
+        let (position, end) = reading.name(characters, at, names)?
+        (position + first, end)
+      }
+      None => {
+        let (least, most) = pattern.digits(part)
+        reading.number(characters, at, least, most)?
+      }
+    }
+  }
+}
+
+fn shown(found: Array[Found]) -> Shown does Fail[TimeProblem] {
+  let year = needed(found, [Year])
+  let month = needed(found, [Month, MonthNumber, MonthName, MonthShort])
+  let day = needed(found, [Day, DayNumber])
+  if !calendar.is_date(year, month, day) { Fail.raise(OutOfRange) }
+
+  let minutes = hours(found) * 60 + find(found, [Minute]).unwrap_or(0)
+  let seconds = minutes * 60 + find(found, [Second]).unwrap_or(0)
+
+  let micros = match find(found, [Micros]) {
+    Some(micros) => micros
+    None => find(found, [Millis]).unwrap_or(0) * 1000
+  }
+
+  let (days, of_day) = (calendar.days_of(year, month, day), seconds * 1000000 + micros)
+  if !calendar.is_in_range(days) || of_day >= 86400000000 {
+    Fail.raise(OutOfRange)
+  }
+
+  let shown = Shown { days, micros: Some(of_day), offset: find(found, [Offset]) }
+
+  // What the date and the time are made of has to be in range, and the rest has to fit them, as a
+  // weekday does.
+  let on = calendar.date_of(shown.days)
+  if !found.all(fn(one) pattern.number(one.part, shown, on) == one.number) {
+    Fail.raise(OutOfRange)
+  }
+
+  shown
+}
+
+/// The number that was read for one of `parts`.
+fn find(found: local Array[Found], parts: local Array[DatePart]) -> Option[i64] {
+  for one in found {
+    if parts.contains(one.part) { return Some(one.number) }
+  }
+  None
+}
+
+fn needed(found: local Array[Found], parts: local Array[DatePart]) -> i64 {
+  find(found, parts).expect("a pattern that reads needs a year, a month, and a day")
+}
+
+fn hours(found: local Array[Found]) -> i64 {
+  match (
+    find(found, [Hour, HourNumber]),
+    find(found, [Hour12]),
+    find(found, [AmPm]),
+  ) {
+    (Some(hour), _, _) => hour
+    (None, Some(hour), Some(half)) => hour % 12 + half * 12
+    (None, Some(_), None) => panic("a pattern that reads `Hour12` needs `AmPm` as well")
+    (None, None, _) => 0
+  }
+}
+
+/// A time in the form of a pattern, for messages: the 31st of January 2027 at half past nine.
+fn example(pattern: local Pattern) -> String {
+  let micros = Some(34200000000i64)
+  pattern.text_of(Shown { days: calendar.days_of(2027, 1, 31), micros, offset: Some(3600) })
+}

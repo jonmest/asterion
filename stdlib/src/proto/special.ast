@@ -2,12 +2,12 @@
 /// plain types, and the messages of `google/protobuf` that have a JSON of their own. Programs use
 /// `std/proto/json` instead.
 
-import std/clock with Time
 import std/crypto/encoding
 import std/json with Json
 import std/number with ParseError
 import std/proto with Kind, ProtoError
 import std/proto/wire with Field, Wire
+import std/time with Time
 
 fn failed(problem: String) -> Never does Fail[ProtoError] {
   wire.broken(problem)
@@ -194,7 +194,7 @@ pub fn written(name: String, fields: Array[Field]) -> Option[Json] {
 
   match short {
     "Timestamp" => {
-      let moment = "${Time.from_unix_millis(seconds.saturating_mul(1000))}"
+      let moment = "${Time.from_unix_micros(seconds.saturating_mul(1000000))}"
       let start = moment.split(".").first().unwrap_or(moment)
       Some(Text("${start}${fraction(nanos)}Z"))
     }
@@ -279,7 +279,7 @@ pub fn read(name: String, json: Json) -> Option[Array[Field]] does Fail[ProtoErr
       let Ok(time) = Time.parse(rest) else {
         failed("expected a time such as `2026-12-22T09:30:00Z`")
       }
-      Some(seconds_and_nanos(time.unix_millis() / 1000, nanos))
+      Some(seconds_and_nanos(time.to_unix_seconds(), nanos))
     }
 
     "Duration" => {

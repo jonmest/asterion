@@ -1,11 +1,9 @@
 /// The values of a database, and how a column is read as a type of the program.
 
-import std/clock with Time
-import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
 import std/json with Json
+import std/time with Date, LocalDateTime, Time, TimeOfDay, Zone
 import std/uuid with Uuid
-import std/zone with Zone
 
 /// A value of a database, as it goes there and comes back. What stands here first is its type in
 /// Postgres, and then the one in SQLite, which has only five.
@@ -290,8 +288,7 @@ impl FromColumn for String {
   }
 }
 
-/// From `timestamptz`, or the text of SQLite, also that of `current_timestamp`. A `Time` counts
-/// milliseconds, so smaller parts are left out.
+/// From `timestamptz`, or the text of SQLite, also that of `current_timestamp`.
 impl FromColumn for Time {
   fn from_column(cell: Cell) -> Self does Fail[String] {
     match cell.value {
@@ -324,7 +321,7 @@ impl FromColumn for Date {
   fn from_column(cell: Cell) -> Self does Fail[String] {
     match cell.value {
       Day(date) => date
-      Text(text) if cell.is_loose() => match date.parse(text) {
+      Text(text) if cell.is_loose() => match Date.parse(text) {
         Ok(date) => date
         Err(_) => Fail.raise("`${text}` is not a date")
       }
@@ -333,7 +330,7 @@ impl FromColumn for Date {
   }
 }
 
-/// From `time`, or the text of SQLite. Parts smaller than a millisecond are left out.
+/// From `time`, or the text of SQLite.
 impl FromColumn for TimeOfDay {
   fn from_column(cell: Cell) -> Self does Fail[String] {
     match cell.value {
@@ -347,12 +344,12 @@ impl FromColumn for TimeOfDay {
   }
 }
 
-/// From `timestamp`, or the text of SQLite. Parts smaller than a millisecond are left out.
-impl FromColumn for DateTime {
+/// From `timestamp`, or the text of SQLite.
+impl FromColumn for LocalDateTime {
   fn from_column(cell: Cell) -> Self does Fail[String] {
     match cell.value {
-      Shown { date, time } => DateTime { date, time }
-      Text(text) if cell.is_loose() => match DateTime.parse(text.replace(" ", "T")) {
+      Shown { date, time } => LocalDateTime { date, time }
+      Text(text) if cell.is_loose() => match LocalDateTime.parse(text.replace(" ", "T")) {
         Ok(shown) => shown
         Err(_) => Fail.raise("`${text}` is not a date with a time")
       }
@@ -379,7 +376,7 @@ impl FromColumn for Uuid {
 impl FromColumn for Zone {
   fn from_column(cell: Cell) -> Self does Fail[String] {
     match cell.value {
-      Text(name) => match zone.named(name) {
+      Text(name) => match Zone.parse(name) {
         Ok(zone) => zone
         Err(problem) => Fail.raise("${problem}")
       }

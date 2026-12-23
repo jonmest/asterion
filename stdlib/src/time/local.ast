@@ -1,0 +1,142 @@
+/// The type `LocalDateTime` of `std/time`, and the way between a moment and what the calendars and clocks
+/// of a zone show.
+
+import std/time/calendar with floor_div, floor_rem
+import std/time/date with Date
+import std/time/error with TimeError, TimeProblem
+import std/time/pattern with Pattern, Shown
+import std/time/pattern_reading
+import std/time/reading
+import std/time/time with Time
+import std/time/time_of_day with TimeOfDay
+import std/time/zone with AtChange, Zone
+
+/// What a calendar and a clock on the wall show together, such as the start of a meeting. Which moment it
+/// is depends on the zone: `shown.to_time(zone)`.
+/// also: PlainDateTime, NaiveDateTime, DateTime
+///
+/// ```ml
+/// import std/time with TimeOfDay, Zone, date
+///
+/// let meeting = date"2027-07-01".at(TimeOfDay.new(9, 30)?)
+/// let moment = meeting.to_time(Zone.parse("Europe/Stockholm")?)
+/// assert("${meeting}" == "2027-07-01T09:30:00" && "${moment}" == "2027-07-01T07:30:00.000000Z")
+/// ```
+pub(pkg) type LocalDateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
+
+/// The date with a time of day.
+/// also: at_time, combine
+pub(pkg) fn at(date: Date, time: TimeOfDay) -> LocalDateTime {
+  LocalDateTime { date, time }
+}
+
+/// Reads a date and a time of day such as `2027-01-31T09:30:00`, also without the seconds, as a form in a
+/// page sends it, and with digits after a point.
+pub fn parse(text: String) -> LocalDateTime does Fail[TimeError] {
+  match (attempt { read(text.chars())? }) {
+    Ok(shown) => shown
+    Err(problem) => {
+      let form = "a date and a time such as `2027-01-31T09:30:00`"
+      Fail.raise(TimeError { text, form, problem })
+    }
+  }
+}
+
+fn read(characters: local Array[Char]) -> LocalDateTime does Fail[TimeProblem] {
+  let (days, at) = reading.date(characters, 0)?
+  let (micros, end) = reading.clock_or_minutes(characters, reading.one_of(characters, at, "T")?)?
+  if end != characters.len() { Fail.raise(NotRead) }
+  // The second 60 of the last minute is the first one of the next day.
+  let days = days + micros / 86400000000
+  of_parts(date.checked(days).ok_or(OutOfRange)?, micros % 86400000000)
+}
+
+/// Reads a date and a time of day in the form of a pattern. Panics if the pattern has no year, month, or
+/// day. Parts of the time of day that are not in it are 0, and the offset is read and left out.
+pub fn parse_as(text: String, pattern: local Pattern) -> LocalDateTime does Fail[TimeError] {
+  let read = pattern_reading.read(text, pattern)?
+  of_parts(
+    date.checked(read.days).expect("a day that was read"),
+    read.micros.unwrap_or(0),
+  )
+}
+
+/// The text in the form of a pattern. Panics if the pattern has the offset, which there is none of
+/// without a zone.
+pub fn format(shown: local LocalDateTime, pattern: local Pattern) -> String {
+  let micros = Some(shown.time.to_micros())
+  pattern.text_of(Shown { days: shown.date.to_days(), micros, offset: None })
+}
+
+/// `2027-01-31T09:30:00`, with the time of day as `TimeOfDay` writes it.
+impl Display for LocalDateTime {
+  fn display(self) -> String { "${self.date}T${self.time}" }
+}
+
+/// The same text, as for `Time`.
+impl Debug for LocalDateTime {
+  fn debug(self) -> String { "${self}" }
+}
+
+/// What the calendars and clocks of a zone show at a moment.
+/// also: in_zone, at_zone, to_zone
+///
+/// ```ml
+/// import std/time with Time, Zone
+///
+/// let shown = Time.parse("2027-01-31T23:30:00Z")?.to_local(Zone.parse("Asia/Tokyo")?)
+/// assert("${shown.date}" == "2027-02-01" && shown.time.hour() == 8)
+/// ```
+pub(pkg) fn to_local(time: local Time, zone: local Zone) -> LocalDateTime {
+  let micros = zone.shown_at(time.to_unix_micros())
+  let day = date.checked(floor_div(micros, 86400000000)).expect("a moment has a date")
+  of_parts(day, floor_rem(micros, 86400000000))
+}
+
+/// The moment at which the calendars and clocks of a zone show this. Almost always there is one. If the
+/// clocks show it twice, as in an hour in autumn, or jump over it, as in one in spring, `at_change`
+/// says which moment it is. `to_times` is for a program that wants to ask.
+///
+/// ```ml
+/// import std/time with LocalDateTime, Zone
+///
+/// let stockholm = Zone.parse("Europe/Stockholm")?
+/// let twice = LocalDateTime.parse("2027-10-31T02:30:00")?
+/// assert("${twice.to_time(stockholm)}" == "2027-10-31T00:30:00.000000Z")
+/// assert("${twice.to_time(stockholm, at_change: Later)}" == "2027-10-31T01:30:00.000000Z")
+/// ```
+pub fn to_time(shown: local LocalDateTime, zone: local Zone, at_change: AtChange = Usual) -> Time {
+  Time.from_unix_micros(zone.moment_of(micros_of(shown), at_change))
+}
+
+/// The moments at which the calendars and clocks of a zone show this, the earliest first. Almost always
+/// there is one. There is none in the hour that the clocks jump over in spring, and there are two in the
+/// hour that they show twice in autumn.
+///
+/// ```ml
+/// import std/time with LocalDateTime, Zone
+///
+/// let missing = LocalDateTime.parse("2027-03-28T02:30:00")?
+/// assert(missing.to_times(Zone.parse("Europe/Stockholm")?) == [])
+/// ```
+pub fn to_times(shown: local LocalDateTime, zone: local Zone) -> Array[Time] {
+  let shown = micros_of(shown)
+  zone.moments_of(shown).map(Time.from_unix_micros)
+}
+
+/// The first moment of a date in a zone. That is midnight, or the end of the jump where the clocks jump
+/// over midnight. The day ends at `date.plus_days(1).start_of_day(zone)`, which can be 23 or 25 hours
+/// later.
+/// also: at_start_of_day
+pub(pkg) fn start_of_day(date: local Date, zone: local Zone) -> Time {
+  Time.from_unix_micros(zone.first_moment_from(calendar.nearest_moment(date.to_days(), 0)))
+}
+
+/// What a calendar and a clock show, as microseconds from the start of 1970 on them.
+fn micros_of(shown: local LocalDateTime) -> i64 {
+  calendar.nearest_moment(shown.date.to_days(), shown.time.to_micros())
+}
+
+fn of_parts(date: Date, micros: i64) -> LocalDateTime {
+  date.at(time_of_day.checked(micros).expect("less than a day"))
+}

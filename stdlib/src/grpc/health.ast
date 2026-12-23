@@ -4,9 +4,9 @@
 /// `compiler/crates/asterion-proto/protos/`.
 
 import std/async with Async
-import std/clock with Duration
 import std/grpc
 import std/proto
+import std/time with Duration
 
 /// Asks about a service.
 pub type HealthCheckRequest = {

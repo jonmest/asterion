@@ -177,10 +177,10 @@ const $ = (() => {
     if (stop !== undefined) throw stop;
   };
 
-  // A request from a generator to wait for `millis` milliseconds.
+  // A request from a generator to wait for `micros` microseconds.
   class Wait {
-    constructor(millis, scheduler = undefined) {
-      this.millis = millis;
+    constructor(micros, scheduler = undefined) {
+      this.micros = micros;
       this.scheduler = scheduler;
     }
   }
@@ -544,11 +544,23 @@ const $ = (() => {
   // blocking.
   const system = {};
   const systemWaiting = {};
+  // `Date.now` has whole milliseconds, and `performance.now` has parts of them but does not know when
+  // somebody sets the clock. So the second one counts on from the first, and what it gives is always in
+  // the millisecond that `Date.now` says.
+  let clockStart = performance.timeOrigin;
+  const clockNow = () => {
+    const millis = Date.now();
+    const since = performance.now();
+    const at = clockStart + since;
+    if (at < millis || at >= millis + 1) clockStart = millis + (at < millis ? 0 : 0.999) - since;
+    return BigInt(Math.floor((clockStart + since) * 1000));
+  };
   Object.assign(system, {
-    // An `i64` is a BigInt.
+    // A `Time` and a `Duration` are microseconds, and an `i64` is a BigInt.
     Clock: {
-      now: () => BigInt(Date.now()),
-      elapsed_nanos: () => BigInt(Math.round(performance.now() * 1e6)),
+      now: clockNow,
+      elapsed: () => BigInt(Math.floor(performance.now() * 1000)),
+      zone: () => ok(Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC"),
     },
     Random: { bytes: randomBytes },
     IO: {},
@@ -1595,6 +1607,8 @@ const $ = (() => {
 
   Object.assign(exported, {
     zone_is_known: (name) => zoneFormat(name) !== undefined,
+    // The list of the browser can leave out UTC.
+    zone_names: () => [...new Set([...Intl.supportedValuesOf("timeZone"), "UTC"])].sort(),
     zone_offset: zoneOffset,
   });
 
@@ -1713,7 +1727,7 @@ const $ = (() => {
   // part: tasks needs: core, generators
   // `setTimeout` takes a signed 32-bit number of milliseconds.
   const MAX_WAIT = 2147483647n;
-  const sleepCancelable = (millis, done) => {
+  const sleepCancelable = (micros, done) => {
     const handle = { timer: undefined, cancelled: false };
     const schedule = (left) => {
       if (handle.cancelled) return;
@@ -1725,7 +1739,8 @@ const $ = (() => {
         handle.timer = globalThis.setTimeout(done, Number(left));
       }
     };
-    schedule(millis);
+    // A part of a millisecond counts as a whole one, because nobody wakes up too early.
+    schedule((micros + 999n) / 1000n);
     return () => {
       handle.cancelled = true;
       globalThis.clearTimeout(handle.timer);
@@ -1860,8 +1875,8 @@ const $ = (() => {
     finishers: null,
   });
 
-  const scheduleTimer = (scheduler, millis, fire) => {
-    const delay = millis < 0n ? 0n : millis;
+  const scheduleTimer = (scheduler, micros, fire) => {
+    const delay = micros < 0n ? 0n : micros;
     if (scheduler.isSim) {
       const entry = { due: scheduler.now + delay, seq: scheduler.nextSeq, cancelled: false, fire };
       scheduler.nextSeq += 1;
@@ -2119,7 +2134,7 @@ const $ = (() => {
       if (task.scope !== null) task.scope.suspended = true;
       task.state = "waiting";
       task.waitsFor = "for a timer";
-      task.onCancelWait = scheduleTimer(scheduler, req.millis, () => {
+      task.onCancelWait = scheduleTimer(scheduler, req.micros, () => {
         task.onCancelWait = null;
         enqueueNext(scheduler, task, undefined);
       });
@@ -2265,10 +2280,10 @@ const $ = (() => {
         return bodyTask;
       }
       case OP_TIMEOUT: {
-        const { millis, body, handlers } = req.data;
+        const { micros, body, handlers } = req.data;
         const scope = createScope(scheduler, task, handlers, true);
         // Register the deadline before starting `body` so ties at the same time fire it first.
-        scope.cancelTimer = scheduleTimer(scheduler, millis, () => {
+        scope.cancelTimer = scheduleTimer(scheduler, micros, () => {
           scope.cancelTimer = null;
           if (!scope.closed && !scope.cancelling) {
             scope.timedOut = true;
@@ -2511,10 +2526,10 @@ const $ = (() => {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     return yield new TaskOp(OP_CHECK, scheduler, undefined);
   }
-  function* asyncTimeout(millis, body, handlers, asyncKey) {
+  function* asyncTimeout(micros, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     try {
-      return yield new TaskOp(OP_TIMEOUT, scheduler, { millis, body, handlers });
+      return yield new TaskOp(OP_TIMEOUT, scheduler, { micros, body, handlers });
     } catch (error) {
       throw passOn(error);
     }
@@ -2539,8 +2554,8 @@ const $ = (() => {
 
   Object.assign(system, {
     Async: {
-      sleep: waiting(function* (millis) {
-        yield new Wait(millis, REAL);
+      sleep: waiting(function* (micros) {
+        yield new Wait(micros, REAL);
       }),
       [schedulerOf]: REAL,
     },
@@ -2594,7 +2609,7 @@ const $ = (() => {
           if (next.done) code = exitCodeOf(next.value);
           if (!next.done) {
             if (next.value instanceof Wait) {
-              cancelWait = sleepCancelable(next.value.millis, () => step());
+              cancelWait = sleepCancelable(next.value.micros, () => step());
               return;
             }
             if (next.value instanceof PromiseWait) {
@@ -2668,8 +2683,8 @@ const $ = (() => {
   const startSimulation = (body, handlers, asyncKey) => {
     const scheduler = createScheduler(true);
     const simAsync = {
-      sleep: waiting(function* (millis) {
-        yield new Wait(millis, scheduler);
+      sleep: waiting(function* (micros) {
+        yield new Wait(micros, scheduler);
       }),
       [schedulerOf]: scheduler,
     };

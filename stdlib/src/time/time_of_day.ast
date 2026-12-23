@@ -1,0 +1,125 @@
+/// The type `TimeOfDay` of `std/time`.
+
+import std/time/calendar
+import std/time/duration with Duration
+import std/time/error with TimeError, TimeProblem
+import std/time/reading
+
+/// What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the
+/// time in a calendar. It is no moment and no length of time.
+/// also: LocalTime, PlainTime, WallTime
+///
+/// ```ml
+/// import std/time with TimeOfDay
+///
+/// let opens = TimeOfDay.new(9, 30)?
+/// assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00")
+/// ```
+pub(pkg) opaque type TimeOfDay = i64 deriving (Eq, Ord)
+
+/// The time of day with these numbers.
+pub fn new(hour: i32, minute: i32, second: i32 = 0) -> TimeOfDay does Fail[TimeError] {
+  if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 {
+    let two = fn(number: i32) calendar.two(number.to_i64())
+    let text = "${two(hour)}:${two(minute)}:${two(second)}"
+    Fail.raise(TimeError { text, form: form(), problem: OutOfRange })
+  }
+  TimeOfDay(((hour * 60 + minute) * 60 + second).to_i64() * 1000000)
+}
+
+/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.25`. Digits after the microseconds
+/// are dropped.
+pub fn parse(text: String) -> TimeOfDay does Fail[TimeError] {
+  match (attempt { read(text.chars())? }) {
+    Ok(time) => time
+    Err(problem) => Fail.raise(TimeError { text, form: form(), problem })
+  }
+}
+
+fn read(characters: local Array[Char]) -> TimeOfDay does Fail[TimeProblem] {
+  let (micros, end) = reading.clock_or_minutes(characters, 0)?
+  if end != characters.len() { Fail.raise(NotRead) }
+  checked(micros).ok_or(OutOfRange)?
+}
+
+fn form() -> String { "a time of day such as `09:30:00`" }
+
+/// The start of a day on the clocks, `00:00:00`.
+pub fn midnight() -> TimeOfDay { TimeOfDay(0) }
+
+/// The hour, from 0 to 23.
+pub fn hour(time: local TimeOfDay) -> i32 {
+  small(time.to_micros() / 3600000000)
+}
+
+/// The minute, from 0 to 59.
+pub fn minute(time: local TimeOfDay) -> i32 {
+  small(time.to_micros() / 60000000 % 60)
+}
+
+/// The second, from 0 to 59.
+pub fn second(time: local TimeOfDay) -> i32 {
+  small(time.to_micros() / 1000000 % 60)
+}
+
+/// The microseconds of the second, from 0 to 999999.
+pub fn micros(time: local TimeOfDay) -> i32 {
+  small(time.to_micros() % 1000000)
+}
+
+/// The length of time from midnight, on a day without a change of the clocks.
+pub fn to_duration(time: local TimeOfDay) -> Duration {
+  Duration.micros(time.to_micros())
+}
+
+/// The time of day this long after midnight, or `None` if that is a day or more.
+///
+/// ```ml
+/// import std/time with TimeOfDay, duration
+///
+/// assert("${TimeOfDay.from_duration(duration"570m").expect("less than a day")}" == "09:30:00")
+/// ```
+pub fn from_duration(duration: local Duration) -> Option[TimeOfDay] {
+  checked(duration.to_micros())
+}
+
+/// `09:30:00`, and `09:30:00.250` or `09:30:00.250125` if there is a fraction. The field of a form in a
+/// page takes the first two.
+impl Display for TimeOfDay {
+  fn display(self) -> String {
+    let text = calendar.clock_text(self.to_micros())
+    let micros = self.to_micros() % 1000000
+    if micros == 0 {
+      text
+    } else if micros % 1000 == 0 {
+      "${text}.${"${micros / 1000}".pad_start(3, '0')}"
+    } else {
+      "${text}.${"${micros}".pad_start(6, '0')}"
+    }
+  }
+}
+
+/// The same text, as for `Time`.
+impl Debug for TimeOfDay {
+  fn debug(self) -> String { "${self}" }
+}
+
+/// The microseconds from midnight.
+pub(pkg) fn to_micros(time: local TimeOfDay) -> i64 {
+  let TimeOfDay(micros) = time
+  micros
+}
+
+/// The time of day this many microseconds after midnight, or `None` if the day is over.
+pub(pkg) fn checked(micros: i64) -> Option[TimeOfDay] {
+  if micros >= 0 && micros < 86400000000 {
+    Some(TimeOfDay(micros))
+  } else {
+    None
+  }
+}
+
+/// A part of a time of day, all of which fit.
+fn small(number: i64) -> i32 {
+  number.try_to_i32().expect("a part of a time fits")
+}

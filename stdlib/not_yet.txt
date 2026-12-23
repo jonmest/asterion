@@ -23,11 +23,6 @@ std/cache: it begins without an example
 std/cache: it is in none of the folders of the library
 std/char: it begins without an example
 std/char: it is in none of the folders of the library
-std/clock.Duration: another module has a type of this name
-std/clock: it begins without an example
-std/clock: it has more than one type of failure: DurationError, TimeError
-std/clock: it is in none of the folders of the library
-std/clock: the file has more than 500 lines
 std/compress.Level: another module has a type of this name
 std/compress/zip.Entry: another module has a type of this name
 std/compress/zip: it begins without an example
@@ -91,24 +86,10 @@ std/database/types.Value: another module has a type of this name
 std/database/types: it begins without an example
 std/database: it begins without an example
 std/database: the file has more than 500 lines
-std/date.day: a parameter hides the module
-std/date.month: a parameter hides the module
-std/date.plus_days: a parameter hides the module
-std/date.plus_months: a parameter hides the module
-std/date.plus_years: a parameter hides the module
-std/date.week: a parameter hides the module
-std/date.weekday: a parameter hides the module
-std/date.year: a parameter hides the module
-std/date: it begins without an example
-std/date: it is in none of the folders of the library
-std/date_time: it begins without an example
-std/date_time: it is in none of the folders of the library
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
 std/decimal: it begins without an example
 std/decimal: it is in none of the folders of the library
-std/duration: it begins without an example
-std/duration: it is in none of the folders of the library
 std/dynamo.Action: another module has a type of this name
 std/dynamo.Answer: another module has a type of this name
 std/dynamo.Attribute: another module has a type of this name
@@ -191,9 +172,6 @@ std/files: it is in none of the folders of the library
 std/files: the file has more than 500 lines
 std/foreign: it begins without an example
 std/foreign: it is in none of the folders of the library
-std/format.Pattern: another module has a type of this name
-std/format: it begins without an example
-std/format: it is in none of the folders of the library
 std/grpc.Answered: another module has a type of this name
 std/grpc.Call: another module has a type of this name
 std/grpc.Caller.address: a function has the name of this operation
@@ -633,8 +611,8 @@ std/sqlite: it is in none of the folders of the library
 std/string: it begins without an example
 std/string: it is in none of the folders of the library
 std/testing: it begins without an example
-std/time_of_day: it begins without an example
-std/time_of_day: it is in none of the folders of the library
+std/time/duration.Duration: another module has a type of this name
+std/time/pattern.Pattern: another module has a type of this name
 std/toml: it begins without an example
 std/toml: it is in none of the folders of the library
 std/toml: the file has more than 500 lines
@@ -666,10 +644,3 @@ std/yaml/parser: it is in none of the folders of the library
 std/yaml/plain: it is in none of the folders of the library
 std/yaml/quoted: it is in none of the folders of the library
 std/yaml/writer: it is in none of the folders of the library
-std/zone.at: a parameter hides the module
-std/zone.offset: a parameter hides the module
-std/zone.start_of_day: a parameter hides the module
-std/zone.time: a parameter hides the module
-std/zone.times: a parameter hides the module
-std/zone: it begins without an example
-std/zone: it is in none of the folders of the library

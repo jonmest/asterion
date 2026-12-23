@@ -2,8 +2,8 @@
 /// not keep it.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/redis with Redis, RedisError, script
+import std/time with Clock, Duration
 
 /// Why code did not run under a lock, or not to its end.
 pub type LockError =
@@ -92,20 +92,20 @@ fn taken(
   name: String,
   ends: Duration,
   wait: Duration,
-) -> (i64, Time) does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
-  let start = clock.steady()
-  let mut pause: i64 = 10
+) -> (i64, Duration) does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
+  let start = Clock.elapsed()
+  let mut pause = Duration.millis(10)
 
   while true {
-    let asked_at = clock.steady()
+    let asked_at = Clock.elapsed()
     let got: Option[i64] = script(taking(), [key(name), "{${name}}:number"], [
       "${ends.to_millis().max(1)}",
     ])?
     if let Some(number) = got { return (number, asked_at) }
-    let left = wait.to_millis() - clock.steady().since(start).to_millis()
-    if left <= 0 { Fail.raise(NotFree(name)) }
-    Async.sleep(Duration.millis(pause.min(left)))
-    pause = (pause * 2).min(250)
+    let left = wait.try_sub(Clock.elapsed() - start).unwrap_or(Duration.zero())
+    if left == Duration.zero() { Fail.raise(NotFree(name)) }
+    Async.sleep(pause.min(left))
+    pause = pause.times(2).min(Duration.millis(250))
   }
 
   panic("the loop does not end")
@@ -116,7 +116,7 @@ fn keep(
   name: String,
   number: i64,
   ends: Duration,
-  since: Time,
+  since: Duration,
 ) -> Unit does Redis, Async, Clock, Fail[LockError] {
   let third = Duration.millis((ends.to_millis() / 3).max(1))
   let mut kept_at = since
@@ -124,14 +124,14 @@ fn keep(
   while true {
     Async.sleep(third)
 
-    let now = clock.steady()
-    let left = ends.checked_sub(now.since(kept_at)).unwrap_or(Duration.millis(0))
+    let now = Clock.elapsed()
+    let left = ends.try_sub(now - kept_at).unwrap_or(Duration.zero())
 
     let kept_now: Option[Result[Bool, RedisError]] = async.timeout(left) {
       script(keeping(), [key(name)], ["${number}", "${ends.to_millis().max(1)}"])
     }
 
-    let has_time = clock.steady().since(kept_at).to_millis() + third.to_millis() < ends.to_millis()
+    let has_time = Clock.elapsed() - kept_at + third < ends
     match kept_now {
       Some(Ok(true)) => kept_at = now
       // The next try may reach the server.

@@ -5,8 +5,8 @@
 /// it has to do. A route that answers with it has to be closed to everybody but the people who run
 /// the program.
 
-import std/clock with Duration
 import std/metrics with Metrics
+import std/time with Duration
 
 /// Looking into the program itself. Only a native program can.
 pub effect Inspect {

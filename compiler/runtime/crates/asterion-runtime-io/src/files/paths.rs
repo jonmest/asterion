@@ -231,9 +231,9 @@ fn moment(option: u64) -> Option<SystemTime> {
     if values::tag(option) != 0 {
         return None;
     }
-    let millis = objects::field(option, 0).cast_signed();
-    let length = Duration::from_millis(millis.unsigned_abs());
-    if millis < 0 {
+    let micros = objects::field(option, 0).cast_signed();
+    let length = Duration::from_micros(micros.unsigned_abs());
+    if micros < 0 {
         UNIX_EPOCH.checked_sub(length)
     } else {
         UNIX_EPOCH.checked_add(length)

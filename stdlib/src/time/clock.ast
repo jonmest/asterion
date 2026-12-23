@@ -1,0 +1,73 @@
+/// The effect `Clock` of `std/time`.
+
+import std/time/date with Date
+import std/time/duration with Duration
+import std/time/error with TimeError
+import std/time/time with Time
+import std/time/zone with Zone
+
+/// The clocks of the machine.
+///
+/// ```ml
+/// import std/time with Clock, Duration
+///
+/// /// How long some work takes.
+/// fn measured(work: fn() -> Unit) -> Duration does Clock {
+///   let start = Clock.elapsed()
+///   work()
+///   Clock.elapsed() - start
+/// }
+/// ```
+pub(pkg) effect Clock {
+  /// The moment of the call. Somebody can set the clock of the machine, so a later call can give an
+  /// earlier moment: `Clock.elapsed` measures how long something takes. In a page it is as exact as the
+  /// browser allows.
+  /// also: utc_now
+  fn now() -> Time
+
+  /// The time since the program started, for measuring: it never goes back, and it goes on while the
+  /// machine sleeps.
+  /// also: monotonic, steady, performance, instant
+  fn elapsed() -> Duration
+
+  /// The zone of the machine, or of the browser, to show times as the clock of its user does: the one
+  /// that the variable `TZ` names, or else the one that the system is set to, or UTC if there is none.
+  /// Fails if that is no name of a zone, such as `CET-1CEST`.
+  /// also: local_zone, system_default
+  fn zone() -> Zone does Fail[TimeError]
+}
+
+/// The date of today in a zone. It is not the same day everywhere.
+///
+/// ```ml
+/// import std/time with Clock, Date, Zone
+///
+/// fn due(zone: Zone) -> Date does Clock {
+///   Clock.today(zone).plus_months(1).last_of_month()
+/// }
+/// ```
+pub fn today(zone: local Zone) -> Date does Clock {
+  Clock.now().to_local(zone).date
+}
+
+/// Runs `body` while the clock stands still at `time`, for a test. `async.simulate_at` is for code that
+/// waits: there, the clock goes on with everything that sleeps.
+///
+/// ```ml
+/// import std/time with Clock, Time, Zone
+///
+/// let start = Time.parse("2027-01-31T23:30:00Z")?
+/// let zone = Zone.parse("Asia/Tokyo")?
+/// assert("${time.clock_at(start) { Clock.today(zone) }}" == "2027-02-01")
+/// ```
+pub(pkg) fn clock_at[T, E](
+  time: Time,
+  zone: Option[Zone] = None,
+  body: fn() -> T does (Clock, E),
+) -> T does E {
+  handle body() {
+    Clock.now() => resume(time)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(zone.unwrap_or(Zone.utc())))
+  }
+}

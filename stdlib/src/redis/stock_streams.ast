@@ -1,7 +1,7 @@
 /// What a server of Redis in memory does with the commands for streams, for `std/redis/memory`.
 
-import std/clock with Duration, Time
 import std/redis/wire with Reply
+import std/time with Duration, Time
 
 /// The name of an entry: the milliseconds since 1970 and a number.
 type Id = { millis: i64, number: i64 } deriving (Eq, Ord, Debug)
@@ -79,7 +79,9 @@ pub fn answer(
 
     ("xautoclaim", [_, group, member, again, _, "count", most]) => {
       let found = group_of(log, group)?
-      let limit = Duration.millis(number(again).unwrap_or(0).to_u64().try_to_i64().unwrap_or(0))
+      let limit = Duration.millis(1)
+        .try_times(number(again).unwrap_or(0).to_u64().try_to_i64().unwrap_or(0))
+        .unwrap_or(Duration.zero())
 
       let late = found.pending
         .filter(fn(one) now.since(one.since) >= limit)
@@ -170,7 +172,7 @@ fn number(digits: String) -> Option[usize] {
 }
 
 fn next_id(last: Id, now: Time) -> Id {
-  let millis = now.unix_millis()
+  let millis = now.to_unix_millis()
   if millis > last.millis {
     Id { millis, number: 0 }
   } else {

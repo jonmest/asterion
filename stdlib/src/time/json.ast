@@ -1,0 +1,87 @@
+/// The JSON of the types of `std/time`: their text. No module imports this one. A program gets it if it
+/// has both `std/json` and `std/time`, so neither of the two brings the other along.
+///
+/// ```ml
+/// import std/json
+/// import std/time with Date, date
+///
+/// type Booking = { from: Date, to: Option[Date] } deriving (Codec)
+///
+/// let booking = Booking { from: date"2027-01-31", to: None }
+/// assert(json.encode_text(booking) == "{\"from\":\"2027-01-31\",\"to\":null}")
+/// ```
+
+import std/json with Decode, DecodeError, Encode, Json, Shape
+import std/time with Date, Duration, LocalDateTime, Time, TimeError, TimeOfDay, Zone
+
+/// Text such as `2027-01-31T08:30:00.000000Z`. Reading takes every form of RFC 3339.
+impl Encode for Time { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for Time {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    read(value, "a time", Time.parse)?
+  }
+  fn shape() -> Shape { FormedText }
+}
+
+/// Text such as `1h 30m`. Reading takes the form of ISO 8601 as well.
+impl Encode for Duration { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for Duration {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    read(value, "a length of time", Duration.parse)?
+  }
+  fn shape() -> Shape { FormedText }
+}
+
+/// Text such as `2027-01-31`.
+impl Encode for Date { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for Date {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    read(value, "a date", Date.parse)?
+  }
+  fn shape() -> Shape { FormedText }
+}
+
+/// Text such as `09:30:00`.
+impl Encode for TimeOfDay { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for TimeOfDay {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    read(value, "a time of day", TimeOfDay.parse)?
+  }
+  fn shape() -> Shape { FormedText }
+}
+
+/// Text such as `2027-01-31T09:30:00`.
+impl Encode for LocalDateTime { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for LocalDateTime {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    read(value, "a date and a time", LocalDateTime.parse)?
+  }
+  fn shape() -> Shape { FormedText }
+}
+
+/// The name, such as `Europe/Stockholm`.
+impl Encode for Zone { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for Zone {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    read(value, "a time zone", Zone.parse)?
+  }
+  fn shape() -> Shape { FormedText }
+}
+
+/// What a text in the form of one of these types says.
+fn read[T](
+  value: Json,
+  what: String,
+  parse: fn(String) -> T does Fail[TimeError],
+) -> T does Fail[DecodeError] {
+  match value {
+    Text(text) => json.checked(text, fn(text) parse(text)?)?
+    other => json.expected("a string with ${what}", other)
+  }
+}

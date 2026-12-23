@@ -1,0 +1,220 @@
+/// The type `Pattern` of `std/time`, and writing with one. `std/time/pattern_reading` reads with one.
+
+import std/time/calendar
+
+/// How the text of a date or a time looks, for people and for programs that want a form of their own.
+/// The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does
+/// not exist, and everything between them stays as it is.
+/// also: DateFormat, DateTimeFormatter, strftime
+///
+/// ```ml
+/// import std/time with Time, Zone, pattern
+///
+/// let start = Time.parse("2027-01-31T08:30:00Z")?
+/// let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}"
+/// assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30")
+/// ```
+///
+/// Names are in English. What people of other countries write with numbers is a pattern as well, such as
+/// `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of
+/// months in other languages: a program that needs them has an array of twelve, and takes the one at
+/// `day.month() - 1`.
+pub(pkg) opaque type Pattern = {
+  fragments: Array[String],
+  parts: Array[DatePart],
+} deriving (Eq, Debug)
+
+/// A piece of a date or a time in a pattern.
+pub(pkg) type DatePart =
+  /// Four digits, such as `2027`, or a sign and at least six.
+  | Year
+
+  /// `07`
+  | Month
+
+  /// `7`
+  | MonthNumber
+
+  /// `July`
+  | MonthName
+
+  /// `Jul`
+  | MonthShort
+
+  /// `05`
+  | Day
+
+  /// `5`
+  | DayNumber
+
+  /// `Sunday`
+  | WeekdayName
+
+  /// `Sun`
+  | WeekdayShort
+
+  /// The week of ISO 8601, `27`.
+  | WeekOfYear
+
+  /// The year that the week belongs to, `2027`.
+  | WeekYear
+
+  /// From `00` to `23`.
+  | Hour
+
+  /// From `0` to `23`.
+  | HourNumber
+
+  /// From `1` to `12`, which needs `AmPm` as well.
+  | Hour12
+
+  /// `AM` or `PM`
+  | AmPm
+  | Minute
+  | Second
+
+  /// The three digits after the second.
+  | Millis
+
+  /// The six digits after the second.
+  | Micros
+
+  /// How far the clocks are ahead of UTC, such as `+01:00`, or `Z` if they are not.
+  | Offset
+  deriving (Eq, Debug)
+
+/// Makes a pattern, as in `pattern"${Year}-${Month}-${Day}"`.
+pub(pkg) fn pattern(text: Array[String], parts: Array[DatePart]) -> Pattern {
+  Pattern { fragments: text, parts }
+}
+
+/// RFC 3339 without a fraction and with the offset of the zone, such as `2027-01-31T09:30:00+01:00`.
+/// `Time.parse` reads it.
+pub fn rfc3339() -> Pattern {
+  pattern"${Year}-${Month}-${Day}T${Hour}:${Minute}:${Second}${Offset}"
+}
+
+/// What the parts of a pattern are made of. A date has no time of day, and without a zone there is no
+/// offset.
+pub(pkg) type Shown = { days: i64, micros: Option[i64], offset: Option[i64] }
+
+/// The names of the months in English.
+pub(pkg) let months: Array[String] = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+]
+
+/// The names of the days of the week in English.
+pub(pkg) let weekdays: Array[String] = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+]
+
+/// The first three letters of names.
+pub(pkg) fn short(names: local Array[String]) -> Array[String] {
+  names.map(fn(name) name.take(3))
+}
+
+/// The text of a date and a time in the form of a pattern.
+pub(pkg) fn text_of(pattern: local Pattern, shown: Shown) -> String {
+  let on = calendar.date_of(shown.days)
+  let mut pieces = pattern.fragments.take(1)
+  for (index, part) in pattern.parts.enumerate() {
+    pieces = pieces.push(part_text(part, number(part, shown, on)))
+    pieces = pieces.push(pattern.fragments[index + 1])
+  }
+  pieces.join("")
+}
+
+/// The fixed texts of a pattern, which stand before, between, and after its parts, and the parts.
+pub(pkg) fn content(pattern: local Pattern) -> (Array[String], Array[DatePart]) {
+  (pattern.fragments, pattern.parts)
+}
+
+/// A part as a number: a month from 1, a weekday from 0 for Monday, and the offset in seconds.
+pub(pkg) fn number(part: local DatePart, shown: local Shown, on: local calendar.Day) -> i64 {
+  match part {
+    Year => on.year
+    Month | MonthNumber | MonthName | MonthShort => on.month
+    Day | DayNumber => on.day
+    WeekdayName | WeekdayShort => calendar.weekday_of(shown.days)
+    WeekOfYear => calendar.week_of(shown.days).1
+    WeekYear => calendar.week_of(shown.days).0
+    Offset => shown.offset.expect("the pattern has an offset, and there is none without a zone")
+
+    _ => of_clock(
+      part,
+      shown.micros.expect("the pattern has a time of day, and a date has none"),
+    )
+  }
+}
+
+/// A part of the time of day, from the microseconds since midnight.
+fn of_clock(part: local DatePart, micros: i64) -> i64 {
+  let hour = micros / 3600000000
+  match part {
+    Hour12 => (hour + 11) % 12 + 1
+    AmPm => hour / 12
+    Minute => micros / 60000000 % 60
+    Second => micros / 1000000 % 60
+    Millis => micros / 1000 % 1000
+    Micros => micros % 1000000
+    _ => hour
+  }
+}
+
+/// The names that a part is one of, and the number of the first one. Other parts are numbers.
+pub(pkg) fn names(part: local DatePart) -> Option[(Array[String], i64)] {
+  match part {
+    MonthName => Some((months, 1))
+    MonthShort => Some((short(months), 1))
+    WeekdayName => Some((weekdays, 0))
+    WeekdayShort => Some((short(weekdays), 0))
+    AmPm => Some((["AM", "PM"], 0))
+    _ => None
+  }
+}
+
+/// How many digits a number has: at least, and at most.
+pub(pkg) fn digits(part: local DatePart) -> (usize, usize) {
+  match part {
+    MonthNumber | DayNumber | HourNumber | Hour12 => (1, 2)
+    Millis => (3, 3)
+    Micros => (6, 6)
+    _ => (2, 2)
+  }
+}
+
+fn part_text(part: local DatePart, number: i64) -> String {
+  match part {
+    Year | WeekYear => calendar.year_text(number)
+    Offset => offset_text(number)
+    _ => match names(part) {
+      Some((names, first)) => names[(number - first).try_to_usize().expect("a number of a name")]
+      None => "${number}".pad_start(digits(part).0, '0')
+    }
+  }
+}
+
+/// `Z`, `+01:00`, or `+01:12:12` for a time from before there were zones.
+fn offset_text(seconds: i64) -> String {
+  if seconds == 0 { return "Z" }
+  let (sign, size) = if seconds < 0 { ("-", -seconds) } else { ("+", seconds) }
+  let rest = if size % 60 == 0 { "" } else { ":${calendar.two(size % 60)}" }
+  "${sign}${calendar.two(size / 3600)}:${calendar.two(size / 60 % 60)}${rest}"
+}

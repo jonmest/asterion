@@ -3,12 +3,12 @@
 /// a base address and time limits, and `form`, `events`, `socket`, and `url` what their names say.
 
 import std/async with Async
-import std/clock with Duration
 import std/debug with DebugParts
 import std/html as markup with Html
 import std/http/fields
 import std/http/form with FormError, Limits, Part
 import std/json as values with Decode, DecodeError, Encode, Json
+import std/time with Duration
 
 extern "intrinsic" {
   fn http_call_handler[E](

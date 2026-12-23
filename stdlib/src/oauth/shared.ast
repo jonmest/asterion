@@ -3,7 +3,7 @@
 /// time.
 
 import std/async with Async, Lock
-import std/clock with Clock, Duration, Time
+import std/time with Clock, Duration, Time
 
 /// A value, when it was made, and until when it is good.
 pub type Held[V] = { value: V, made: Time, until: Time } deriving (Eq, Debug)
@@ -89,10 +89,15 @@ pub fn get[V, X, E](
         match make(entry.held) {
           Ok((value, life)) => {
             let made = Clock.now()
-            let held = Held { value, made, until: made.checked_plus(life).unwrap_or(made) }
+            let held = Held {
+              value,
+              made,
+              until: made.try_plus(life).unwrap_or(made),
+            }
             Shelf.place(name, { entry with tries: tries, held: Some(held), problem: None })
             value
           }
+
           Err(problem) => {
             Shelf.place(name, { entry with tries: tries, problem: Some(problem) })
             Fail.raise(problem)

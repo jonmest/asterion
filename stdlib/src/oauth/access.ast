@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/http with Http, HttpError
 /// import std/http/client
 /// import std/oauth with App, OAuth
@@ -17,10 +17,10 @@
 /// ```
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/http with Http, HttpError, Request, Stream
 import std/json
 import std/oauth with Answer, App, OAuth, OAuthError
+import std/time with Clock, Duration, Time
 
 /// What a provider gives for an account.
 pub type Tokens = {

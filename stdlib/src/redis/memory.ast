@@ -2,10 +2,10 @@
 /// a server. It knows the commands of `std/redis` and of the modules below it, and a few more.
 
 import std/async with Async
-import std/clock with Clock, Duration
 import std/redis with Command, Heard, Redis, Topic
 import std/redis/stock with Kept, Stock, answer, fits
 import std/redis/wire with Reply
+import std/time with Clock, Duration
 
 /// Somebody who listens, and what they did not take yet.
 type Ear = { number: i32, topics: Array[Topic], waiting: Array[Heard] }
@@ -77,7 +77,7 @@ fn waiting_for(ears: local Array[Ear], number: i32) -> Array[Heard] {
 fn run(
   before: Map[String, Kept],
   ears: Array[Ear],
-  now: clock.Time,
+  now: time.Time,
   commands: Array[Command],
 ) -> (Map[String, Kept], Array[Ear], Array[Reply]) {
   let mut table = before.filter(fn(_, kept_value) {

@@ -1,12 +1,12 @@
 //! file: lib
 import std/console with Console
-import std/clock with Clock
+import std/time with Clock
 pub fn talk() -> Unit { Console.print_line("hi") }
-pub fn when() -> i64 { Clock.now().unix_millis() }
+pub fn when() -> i64 { Clock.now().to_unix_millis() }
 //! file: main
 import lib
 import std/console with Console
-import std/clock with Clock
+import std/time with Clock
 fn main() -> Unit does Console, Clock { lib.talk(); let _ = lib.when() }
 ----
 //! file: lib
@@ -48,11 +48,11 @@ import std/console with Console
 fn main() -> Unit does Console { lib.cleanup() }
 ----
 //! file: lib
-import std/clock with Clock
-pub let started: i64 = Clock.now().unix_millis()
+import std/time with Clock
+pub let started: i64 = Clock.now().to_unix_millis()
 //! file: main
 import lib
-import std/clock with Clock
+import std/time with Clock
 fn main() -> Unit does Clock { let _ = lib.started }
 ----
 //! file: lib

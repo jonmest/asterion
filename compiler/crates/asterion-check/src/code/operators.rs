@@ -114,11 +114,12 @@ impl Checker<'_, '_> {
             self.expr(right, Some(Want { ty, because }))
         };
         let is_possible = match self.unifier.get(ty) {
-            Ty::Primitive(Primitive::Never) | Ty::Error(_) => true,
+            // Whether a named type is `Date` of the library (TYP-100) is said by the function in the
+            // prelude, whose trait only the library can give to a type.
+            Ty::Primitive(Primitive::Never) | Ty::Error(_) | Ty::Named(..) => true,
             Ty::Primitive(primitive) => primitive.integer_range().is_some(),
             Ty::Variable(_) => self.unifier.kind(ty) != Some(VariableKind::Float),
             Ty::Array(_)
-            | Ty::Named(..)
             | Ty::Param(_)
             | Ty::Associated(_)
             | Ty::Tuple(_)
@@ -128,7 +129,7 @@ impl Checker<'_, '_> {
         };
         if !is_possible {
             let ty = self.writer().text(ty);
-            let message = format!("ranges are only for whole numbers, and not for `{ty}`");
+            let message = format!("ranges are for whole numbers and days, and not for `{ty}`");
             return self.fail(SpecRule::EXP_19, node, message);
         }
         if let Some(never) = never {

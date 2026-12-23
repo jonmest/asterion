@@ -3,7 +3,6 @@
 
 import std/async with Async
 import std/aws with AwsKeys, Source
-import std/clock with Clock, Duration
 import std/crypto/digest with hex, sha256
 import std/env with Env
 import std/http with Http, Method, Request, Response
@@ -13,6 +12,7 @@ import std/objects with
 import std/objects/requests with
   Client, Options, call, element, elements, headers_of, info_of, time_of, version_of
 import std/random with Random
+import std/time with Clock, Duration
 import std/uuid
 
 /// Keys that the server gave this program: the name of the key, and the secret.

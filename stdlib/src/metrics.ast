@@ -1,8 +1,8 @@
 /// Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on
 /// which Prometheus reads them.
 
-import std/clock with Clock
 import std/http with Header, Refusal, Request, Response
+import std/time with Clock
 
 /// A number that only grows, such as the orders since the program started. `counter` makes one.
 pub opaque type Counter = { of: Metric }
@@ -153,9 +153,9 @@ pub fn request[X, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E {
-  let start = Clock.elapsed_nanos()
+  let start = Clock.elapsed()
   let finished = fn(status: u16) {
-    let seconds = (Clock.elapsed_nanos() - start).round_to_f64() / 1000000000.0
+    let seconds = (Clock.elapsed() - start).to_seconds_f64()
     observe(request_seconds(), ["${request.method}", "${status}"], seconds)
   }
 

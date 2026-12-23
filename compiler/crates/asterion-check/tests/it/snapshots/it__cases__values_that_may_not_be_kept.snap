@@ -498,7 +498,7 @@ fn stored_as_it_is(tx: local Tx) -> usize { plain"x = ${tx}" }
 fn fine(tx: Tx) -> usize { plain"x = ${tx}" }
 => main:3 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
 
-import std/clock with Duration
+import std/time with Duration
 type Point = { x: i32, y: i32 }
 type Name = String
 fn text(value: local String) -> String { value }

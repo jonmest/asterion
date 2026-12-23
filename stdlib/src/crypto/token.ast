@@ -1,13 +1,13 @@
 /// Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
 /// which only the holder of a key can make.
 
-import std/clock with Clock, Duration, Time
 import std/crypto with base64_url, from_base64_url
 import std/crypto/digest with Hash
 import std/crypto/keys with Kind, PrivateKey, PublicKey
 import std/crypto/signature with Scheme
 import std/json with Json
 import std/random with Random
+import std/time with Clock, Duration, Time
 
 extern "intrinsic" {
   fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
@@ -269,9 +269,7 @@ fn written(claims: Claims) -> Json {
 
   for (name, value) in times {
     if let Some(time) = value {
-      let millis = time.unix_millis()
-      let seconds = (millis - (millis % 1000 + 1000) % 1000) / 1000
-      fields = fields.push((name, Json.Number(seconds.round_to_f64())))
+      fields = fields.push((name, Json.Number(time.to_unix_seconds().round_to_f64())))
     }
   }
 

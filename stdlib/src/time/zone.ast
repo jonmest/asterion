@@ -1,0 +1,158 @@
+/// The type `Zone` of `std/time`, and when its clocks show what. Moments, and what clocks show, are
+/// microseconds here: those from the start of 1970 in UTC, and those from the start of 1970 on the clocks.
+/// The functions for `Time` and `LocalDateTime` in `std/time/local` are made of them.
+
+import std/time/calendar with floor_div
+import std/time/error with TimeError
+
+extern "intrinsic" {
+  fn zone_is_known(name: local String) -> Bool does ()
+  fn zone_offset(name: local String, seconds: i64) -> i64 does ()
+  fn zone_names() -> Array[String] does ()
+}
+
+/// A time zone of the database of the IANA. A native program brings the database along, so it needs no
+/// files of the system, and a page has that of the browser.
+///
+/// A file or a table that keeps a time in the future keeps the date, the time, and the name of the
+/// zone, because a country can change its clocks until then.
+/// also: TimeZone, Timezone, ZoneId, Tz
+///
+/// ```ml
+/// import std/time with Time, Zone
+///
+/// let stockholm = Zone.parse("Europe/Stockholm")?
+/// let moment = Time.parse("2027-07-01T08:30:00Z")?
+/// assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00")
+/// ```
+pub(pkg) opaque type Zone = String deriving (Eq, Ord)
+
+/// The zone with a name such as `Europe/Stockholm`, written as the database writes it.
+/// also: named, of, get
+pub fn parse(name: String) -> Zone does Fail[TimeError] {
+  if !zone_is_known(name) {
+    let form = "a time zone such as `Europe/Stockholm`"
+    Fail.raise(TimeError { text: name, form, problem: NotRead })
+  }
+  Zone(name)
+}
+
+/// The zone of UTC, whose clocks never change.
+pub fn utc() -> Zone { Zone("UTC") }
+
+/// UTC and the zones of all places, in the order of their names, for a list to choose from. Some places
+/// have an older name as well. A page has the zones that the browser lists.
+/// also: available, supported, list
+pub fn all() -> Array[Zone] {
+  let is_place =
+    fn(name: String) areas.contains(name.split_once("/").map(fn(parts) parts.0).unwrap_or(""))
+  zone_names().filter(fn(name) name == "UTC" || is_place(name)).map(Zone)
+}
+
+/// How the names of places begin. Others are short forms, old ones, and lengths of time.
+let areas: Array[String] = [
+  "Africa",
+  "America",
+  "Antarctica",
+  "Arctic",
+  "Asia",
+  "Atlantic",
+  "Australia",
+  "Europe",
+  "Indian",
+  "Pacific",
+]
+
+/// Which moment is meant where the clocks of a zone change.
+pub(pkg) type AtChange =
+  /// The first of the two moments that show the same, and for a time that the clocks jump over, as much
+  /// later as they jump: 02:30 becomes 03:30. Calendars do it like this.
+  | Usual
+  /// The first of the two moments, and as much earlier: 02:30 becomes 01:30.
+  | Earlier
+  /// The second of the two moments, and as much later.
+  | Later
+  deriving (Eq, Debug)
+
+/// Its name.
+impl Display for Zone {
+  fn display(self) -> String {
+    let Zone(name) = self
+    name
+  }
+}
+
+/// The same text, as for `Time`.
+impl Debug for Zone {
+  fn debug(self) -> String { "${self}" }
+}
+
+/// The seconds that the clocks of a zone are ahead of UTC at a moment.
+pub(pkg) fn offset_at(zone: local Zone, moment: i64) -> i64 {
+  let Zone(name) = zone
+  zone_offset(name, floor_div(moment, 1000000))
+}
+
+/// What the clocks of a zone show at a moment.
+pub(pkg) fn shown_at(zone: local Zone, moment: i64) -> i64 {
+  later(moment, zone.offset_at(moment))
+}
+
+/// The moments at which the clocks of a zone show this, the earliest first.
+pub(pkg) fn moments_of(zone: local Zone, shown: i64) -> Array[i64] {
+  let mut found: Array[i64] = []
+  for near in [before(shown), shown, after(shown)] {
+    let offset = zone.offset_at(near)
+    let moment = later(shown, -offset)
+    if zone.offset_at(moment) == offset && !found.contains(moment) {
+      found = found.push(moment)
+    }
+  }
+  found.sort()
+}
+
+/// The one of these moments that is meant, and a moment also if there is none.
+pub(pkg) fn moment_of(zone: local Zone, shown: i64, at_change: AtChange) -> i64 {
+  let moments = zone.moments_of(shown)
+  let found = if at_change == Later { moments.last() } else { moments.first() }
+  match found {
+    Some(moment) => moment
+    None => {
+      // The offset before the jump gives a later moment, and the one after it an earlier one.
+      let side = if at_change == Earlier { after(shown) } else { before(shown) }
+      later(shown, -zone.offset_at(side))
+    }
+  }
+}
+
+/// The first moment at which the clocks of a zone show this or, if they jump over it, something later.
+pub(pkg) fn first_moment_from(zone: local Zone, shown: i64) -> i64 {
+  if let Some(moment) = zone.moments_of(shown).first() { return moment }
+
+  // The clocks change in a whole second between these two.
+  let old = zone.offset_at(before(shown))
+  let mut last_old = floor_div(before(shown), 1000000)
+  let mut first_new = floor_div(after(shown), 1000000)
+
+  while first_new - last_old > 1 {
+    let middle = last_old + (first_new - last_old) / 2
+    if zone.offset_at(middle * 1000000) == old {
+      last_old = middle
+    } else {
+      first_new = middle
+    }
+  }
+
+  first_new * 1000000
+}
+
+/// A moment before every one at which a zone can show this: no zone is 16 hours from UTC.
+fn before(shown: i64) -> i64 { later(shown, -57600) }
+
+/// A moment after every one at which a zone can show this.
+fn after(shown: i64) -> i64 { later(shown, 57600) }
+
+/// This many seconds later, or the first or the last moment that a `Time` can hold.
+pub(pkg) fn later(moment: i64, seconds: i64) -> i64 {
+  moment.saturating_add(seconds * 1000000)
+}

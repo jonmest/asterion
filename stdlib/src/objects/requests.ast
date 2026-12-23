@@ -4,10 +4,10 @@
 
 import std/async with Async
 import std/aws with AwsKeys, Keys, Source
-import std/clock with Clock, Duration, Time
 import std/http with Http, Request, Response
 import std/objects with About, Info, ObjectError
 import std/random with Random
+import std/time with Clock, Duration, Time
 
 /// How to reach a bucket on a server. `options` of `std/objects/server` makes them.
 pub type Options = {
@@ -239,7 +239,8 @@ pub fn info_of(key: String, response: Response, size: u64) -> Info {
   Info {
     key,
     size,
-    changed: http_time(response.header("last-modified").unwrap_or("")),
+    changed: Time.parse_http_date(response.header("last-modified").unwrap_or(""))
+      .unwrap_or(Time.from_unix_seconds(0)),
     version: version_of(response.header("etag").unwrap_or("")),
     about: About {
       kind: response.header("content-type").unwrap_or("application/octet-stream"),
@@ -250,30 +251,6 @@ pub fn info_of(key: String, response: Response, size: u64) -> Info {
     },
     sha256: own.find(fn(pair) pair.0 == "sha256").map(fn(pair) pair.1),
   }
-}
-
-/// A time in the form of HTTP, such as `Wed, 21 Oct 2026 07:28:00 GMT`.
-fn http_time(text: String) -> Time {
-  let months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ]
-
-  let words = text.split(" ")
-  let word = fn(place: usize) words.get(place).unwrap_or("")
-  let month = months.position(fn(name) name == word(2)).unwrap_or(0) + 1
-  let day = word(1).pad_start(2, '0')
-  time_of("${word(3)}-${"${month}".pad_start(2, '0')}-${day}T${word(4)}Z")
 }
 
 /// A time that the server gave, or the start of 1970 if it cannot be read.

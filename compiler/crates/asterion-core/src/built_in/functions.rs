@@ -25,6 +25,8 @@ pub enum BuiltIn {
     ZoneIsKnown,
     /// The seconds that a time zone is ahead of UTC at a moment, as an `i64` (PRG-58).
     ZoneOffset,
+    /// The names of the time zones that the database lists, as an array of texts (PRG-137).
+    ZoneNames,
     /// The seed of the inputs that tests make up, as a `u64` (MOD-25).
     TestSeed,
     /// Puts a value into a cell of `std/core/stream` and gives the one that was there, in one step:
@@ -196,6 +198,7 @@ impl BuiltIn {
             Self::JsonText,
             Self::ZoneIsKnown,
             Self::ZoneOffset,
+            Self::ZoneNames,
             Self::TestSeed,
             Self::CellSwap,
             Self::CharCode,
@@ -251,6 +254,7 @@ impl BuiltIn {
             Self::JsonText => "json_text".to_owned(),
             Self::ZoneIsKnown => "zone_is_known".to_owned(),
             Self::ZoneOffset => "zone_offset".to_owned(),
+            Self::ZoneNames => "zone_names".to_owned(),
             Self::TestSeed => "test_seed".to_owned(),
             Self::CellSwap => "cell_swap".to_owned(),
             Self::Reached => "reached".to_owned(),

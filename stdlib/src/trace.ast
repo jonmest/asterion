@@ -1,12 +1,12 @@
 /// Traces: which parts the work for a request has, how long each took, and which program did it.
 
 import std/async with Async, Channel
-import std/clock with Clock, Duration, Time
 import std/crypto/encoding
 import std/http with Http, HttpError, Request, Response
 import std/json with Json
 import std/log with Field, Log
 import std/random with Random
+import std/time with Clock, Duration, Time
 
 /// A place in a trace, as the header `traceparent` names it: the ID of the trace with 32 hex
 /// digits, the ID of a span with 16, and whether the trace is kept.
@@ -25,10 +25,15 @@ pub type Span = {
   name: String,
   kind: SpanKind,
   place: Place,
+
   /// The ID of the span that it is a part of.
   parent: Option[String],
   fields: Array[Field],
   start: Time,
+
+  /// What `Clock.elapsed()` was at its start, from which its length is measured.
+  begun: Duration,
+
   /// Whether it was left by a failure or stopped, or its answer has a status from 500 on.
   has_failed: Bool,
 } deriving (Eq, Debug)
@@ -37,8 +42,9 @@ pub type Span = {
 pub effect Trace {
   /// The place in the trace that the code runs in.
   fn current() -> Option[Place]
-  /// Starts a span below `parent`, or a new trace. `None` if nobody keeps it.
-  fn begin(parent: Option[Place]) -> Option[(Place, Time)]
+  /// Starts a span below `parent`, or a new trace, and says when that was on both clocks. `None` if
+  /// nobody keeps it.
+  fn begin(parent: Option[Place]) -> Option[(Place, Time, Duration)]
   /// Gives a span that ended now to the handler.
   fn end(span: Span) -> Unit
 }
@@ -60,8 +66,8 @@ pub fn span[T, E](
   body: fn() -> T does (Trace, E),
 ) -> T does Trace, E {
   let parent = Trace.current()
-  let (place, start) = match Trace.begin(parent) {
-    Some(begun) => begun
+  let (place, start, begun) = match Trace.begin(parent) {
+    Some(all) => all
     None => return body()
   }
 
@@ -73,6 +79,7 @@ pub fn span[T, E](
     parent: parent.map(fn(parent) parent.span),
     fields,
     start,
+    begun,
     has_failed,
   })
 
@@ -93,8 +100,8 @@ pub fn request[E](
     None => None
   }
 
-  let (place, start) = match (Trace.begin(parent), parent) {
-    (Some(begun), _) => begun
+  let (place, start, begun) = match (Trace.begin(parent), parent) {
+    (Some(all), _) => all
     (None, Some(parent)) => return at(parent, body)
     (None, None) => return body()
   }
@@ -113,6 +120,7 @@ pub fn request[E](
     parent: parent.map(fn(parent) parent.span),
     fields,
     start,
+    begun,
     has_failed,
   })
 
@@ -157,12 +165,19 @@ pub fn sent_to[T, E](
 
   handle body() {
     Trace.current() => resume(None)
+
     Trace.begin(parent) => {
       let is_kept = parent.map(fn(parent) parent.is_kept).unwrap_or(true)
-      resume(if is_kept { Some((new_place(parent), Clock.now())) } else { None })
+      resume(if is_kept {
+        Some((new_place(parent), Clock.now(), Clock.elapsed()))
+      } else {
+        None
+      })
     }
+
     Trace.end(span) => {
-      Waiting.add(Ended { span, end: Clock.now() })
+      let took = Clock.elapsed() - span.begun
+      Waiting.add(Ended { span, end: span.start.plus(took) })
       resume(())
     }
   }
@@ -194,7 +209,7 @@ pub fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does
         None => "${last}".pad_start(32, '0')
       }
       let place = Place { trace, span: "${last}".pad_start(16, '0'), is_kept: true }
-      resume(Some((place, Time.from_unix_millis(0))))
+      resume(Some((place, Time.from_unix_seconds(0), Duration.zero())))
     }
 
     Trace.end(span) => {
@@ -396,7 +411,7 @@ fn span_json(ended: Ended) -> Json {
   Object(fields)
 }
 
-fn nanos(time: Time) -> Json { Text("${time.unix_millis()}000000") }
+fn nanos(time: Time) -> Json { Text("${time.to_unix_micros()}000") }
 
 /// A name with a value. A list or an object is its JSON as text.
 fn attribute(name: String, value: Json) -> Json {

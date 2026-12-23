@@ -25,7 +25,6 @@
 /// ```
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/crypto with base64, hex, sha256
 import std/crypto/key_set
 import std/crypto/token with CheckingKey, SigningKey, TokenError
@@ -34,6 +33,7 @@ import std/http/url
 import std/json with Decode, Json
 import std/oauth/shared with Held, Shelf
 import std/random with Random
+import std/time with Clock, Duration, Time
 import std/uuid
 
 /// A service that has the accounts of people or of programs and gives tokens for them.

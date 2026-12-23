@@ -318,7 +318,7 @@ impl Checker<'_, '_> {
             ..
         } = content
         {
-            let message = format!("ranges are only for whole numbers, and not for `{text}`");
+            let message = format!("ranges are for whole numbers and days, and not for `{text}`");
             return Some(Report::new(SpecRule::EXP_19, place, message));
         }
         let mut report = Report::new(rule, place, message);

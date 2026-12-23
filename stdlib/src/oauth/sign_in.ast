@@ -2,7 +2,7 @@
 /// the code flow, PKCE, `state`, and `nonce`, as RFC 9700 asks for.
 ///
 /// ```ml
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/crypto with Key
 /// import std/http with Route
 /// import std/oauth with OAuth
@@ -28,7 +28,6 @@
 /// What has to be known between the two requests is sealed in a cookie, so that a service needs no
 /// store for it.
 
-import std/clock with Clock, Duration, Time
 import std/crypto with Key, base64_url, from_base64_url
 import std/crypto/token
 import std/http with Cookie, Refusal, Request, Response, Route
@@ -39,6 +38,7 @@ import std/oauth with App, OAuth, OAuthError
 import std/oauth/access with Tokens, tokens_of
 import std/oauth/api
 import std/random with Random
+import std/time with Clock, Duration, Time
 
 /// How people sign in at one provider. `at` makes it, to change with `with`.
 pub type SignIn = {
