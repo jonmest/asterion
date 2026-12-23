@@ -27,7 +27,8 @@ turns, and the one way in which work outside of the program waits for a task (de
   `timers.rs`: the timers, in the order in which they are due.
 - **`scopes/`.** Scopes (`scope.rs`), whose tasks are in 8 parts with a lock each and a count;
   starting and ending tasks (`task.rs`); cancelling either (`cancel.rs`);
-  and ending the scopes around a task that a panic left (`panicked.rs`).
+  ending the scopes around a task that a panic left (`panicked.rs`); and the time that is left of an
+  `async.timeout`, or its end before that, for the clients of other servers (`limits.rs`).
 - **`shared/`.** What tasks share: channels, publishers, locks, and the turns of a `handle` whose
   clauses tasks run at the same time.
 - **`waiting/`.** Waking tasks (`waking.rs`), the lines of what tasks wait for and the message when
