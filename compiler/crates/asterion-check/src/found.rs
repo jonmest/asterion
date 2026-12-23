@@ -66,6 +66,8 @@ pub(crate) struct OperationUse {
 /// A call of a function whose effects end in a variable for more.
 pub(crate) struct OpenCall {
     pub(crate) id: ExprId,
+    /// Whether this is not a call but the stream `id` that a loop goes through (EXP-60).
+    pub(crate) is_stream: bool,
     pub(crate) row: TyId,
     pub(crate) name: Option<Symbol>,
     /// The failures that are in the `Result` that it gives.

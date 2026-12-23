@@ -166,6 +166,7 @@ impl Checker<'_, '_> {
         if self.unifier.effects(row).rest.is_some() && mark != Mark::Given {
             self.found.open_calls.push(OpenCall {
                 id,
+                is_stream: true,
                 row,
                 name: None,
                 failures: failures.clone(),
@@ -204,9 +205,35 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// What to write if a `?` follows a stream at another place than after `in`.
-    pub(crate) fn advice_for_stream(&self, ty: TyId) -> Option<&'static str> {
+    /// Reports a loop whose stream turned out to fail with `late` only through code after it.
+    // [EXP-60]
+    pub(super) fn report_late_failure_of_loop(&mut self, items: ExprId, late: TyId) {
+        let error = self.error_of(late).unwrap_or(late);
+        let message = format!(
+            "reading the next value can fail with `{}`, but only code after this loop says so",
+            self.writer().text(error)
+        );
+        let mut report = Report::new(SpecRule::EXP_60, self.place(self.node(items)), message);
+        if let Some(ty) = self.found.type_of(items) {
+            report = report.note(format!(
+                "write the type of the stream where it is made, as in `let values: {} = ...`, and \
+                 `?` after it here",
+                self.writer().text(ty)
+            ));
+        }
+        self.report(report);
+    }
+
+    /// What to write if a `?` follows a stream that can fail at another place than after `in`.
+    pub(crate) fn advice_for_stream(&mut self, ty: TyId) -> Option<&'static str> {
         self.source_of(ty)?;
+        let Ty::Named(_, arguments) = self.unifier.get(ty) else {
+            return None;
+        };
+        let row = *arguments.last()?;
+        if self.failures_of(row).is_empty() {
+            return None;
+        }
         Some(
             "leave out `?`: a stream says what goes wrong when its values are read, so the `?` is \
              written there, as in `for value in stream? { ... }`",

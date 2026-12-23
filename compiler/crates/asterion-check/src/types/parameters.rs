@@ -7,6 +7,7 @@ use asterion_resolve::{
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
 
+use crate::code::calls;
 use crate::context::Context;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::Origin;
@@ -293,6 +294,29 @@ impl Written<'_, '_> {
         let is_row =
             |position| is_row_in(declared.signature, ParamId::new(position), &self.context);
         positions.map(is_row).collect()
+    }
+
+    /// What is wrong with the number of type arguments.
+    pub(super) fn wrong_arguments(&self, item: ItemId, expected: usize, found: usize) -> String {
+        let name = self.context.text(item.name);
+        match (expected, found) {
+            (0, _) => format!("`{name}` has no type parameters"),
+            (1, 0) if self.row_parameters(item).first() == Some(&true) => {
+                format!("`{name}` needs effects as its argument, as in `{name}[()]` for none")
+            }
+            (2, 1) if self.row_parameters(item).last() == Some(&true) => format!(
+                "`{name}` needs effects as its second argument, as in `{name}[i32, ()]` for none"
+            ),
+            (2, 3..) if self.row_parameters(item).last() == Some(&true) => format!(
+                "`{name}` needs all effects as its second argument, as in \
+                 `{name}[i32, (Async, Console)]`"
+            ),
+            (1, 0) => format!("`{name}` needs a type argument, as in `{name}[i32]`"),
+            (_, _) => {
+                let needed = calls::count(expected, "type argument");
+                format!("`{name}` needs {needed}, but gets {found}")
+            }
+        }
     }
 
     /// Reports a row written where a type is expected (EFF-38).

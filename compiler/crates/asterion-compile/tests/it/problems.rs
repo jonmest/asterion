@@ -1308,6 +1308,7 @@ fn the_question_mark_of_a_stream_stands_at_its_loop() {
             "let lines = Files.lines(\"a\")?\n  for _ in lines? {}",
         ),
         ("", "for _ in Stream.from_items([1])? {}"),
+        ("", "for _ in Stream.from_items([1])?? {}"),
         (effects, "for _ in opened() {}"),
         (effects, "for _ in opened()? {}"),
         (effects, "for _ in opened()?? {}"),
@@ -1317,6 +1318,15 @@ fn the_question_mark_of_a_stream_stands_at_its_loop() {
         ),
         ("does Files", "files.lines(\"a\").to_array()"),
         ("does Files", "Files.parts(1)"),
+        (
+            effects,
+            "let ones = Stream.from_items([\"a\"])\n  for _ in ones {}\n  show(ones)?",
+        ),
+        ("", "let ones: Stream[i32] = Stream.from_items([1])"),
+        (
+            "",
+            "let ones: Stream[i32, Files, Async] = Stream.from_items([1])",
+        ),
     ];
     let shown = cases.map(|(effects, code)| {
         let source = format!(
@@ -1327,6 +1337,10 @@ type Problem = | Disk(FileError)
 
 fn opened() -> Stream[String, (Files, Fail[FileError])] does Fail[FileError] {{
   Files.lines(\"a\")
+}}
+
+fn show(names: Stream[String, (Files, Fail[FileError])]) -> Unit does Files, Fail[FileError] {{
+  for _ in names? {{}}
 }}
 
 fn read() -> Unit {effects} {{

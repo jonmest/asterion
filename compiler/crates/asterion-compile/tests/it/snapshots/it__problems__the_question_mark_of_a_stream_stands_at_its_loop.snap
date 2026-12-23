@@ -5,44 +5,49 @@ expression: shown.concat()
 fn read() -> Unit does Files, Fail[FileError] {
   for _ in Files.lines("a") {}
 }
-main.ast:11 error[EXP-60] reading the next value can fail with `FileError`, so this `for` needs a `?`
+main.ast:15 error[EXP-60] reading the next value can fail with `FileError`, so this `for` needs a `?`
   help: write `?` after it to pass the failure on
 fn read() -> Unit does Files {
   for _ in Files.lines("a") {}
 }
-main.ast:11 error[EXP-60] reading the next value can fail with `FileError`, so this `for` needs a `?`
+main.ast:15 error[EXP-60] reading the next value can fail with `FileError`, so this `for` needs a `?`
   help: write `?` after it to pass the failure on, and add `Fail[FileError]` to the effects of `read`
 fn read() -> Unit does Files {
   for _ in Files.lines("a")? {}
 }
-main.ast:11 error[EFF-06] this can fail with `FileError`, but the type of `read` does not say so
+main.ast:15 error[EFF-06] this can fail with `FileError`, but the type of `read` does not say so
   add `Fail[FileError]` to the effects of `read`
 fn read() -> Unit does Files, Fail[Problem] {
   for _ in Files.lines("a") {}
 }
-main.ast:11 error[EXP-60] reading the next value can fail with `FileError`, so this `for` needs a `?`
+main.ast:15 error[EXP-60] reading the next value can fail with `FileError`, so this `for` needs a `?`
   help: write `?` after it to pass the failure on as the error of this function: `.map_err(Disk)?`
 fn read() -> Unit does Files, Fail[FileError] {
   let lines = Files.lines("a")?
   for _ in lines? {}
 }
-main.ast:11 error[EFF-18] `Files.lines` cannot fail, so there is nothing for `?` to pass on
+main.ast:15 error[EFF-18] `Files.lines` cannot fail, so there is nothing for `?` to pass on
   leave out `?`: a stream says what goes wrong when its values are read, so the `?` is written there, as in `for value in stream? { ... }`
 fn read() -> Unit  {
   for _ in Stream.from_items([1])? {}
 }
-main.ast:11 error[EXP-60] the values of this stream come without failures, so there is nothing for `?` to pass on
+main.ast:15 error[EXP-60] the values of this stream come without failures, so there is nothing for `?` to pass on
+  leave out `?`
+fn read() -> Unit  {
+  for _ in Stream.from_items([1])?? {}
+}
+main.ast:15 error[EFF-18] `Stream.from_items` cannot fail, so there is nothing for `?` to pass on
   leave out `?`
 fn read() -> Unit does Files, Fail[FileError] {
   for _ in opened() {}
 }
-main.ast:11 error[EFF-19] `opened` can fail, so this is a `Result`, and the `Stream[String, (Files, Fail[FileError])]` in it is needed
+main.ast:15 error[EFF-19] `opened` can fail, so this is a `Result`, and the `Stream[String, (Files, Fail[FileError])]` in it is needed
   or look at the `Result`, which is `Ok` with the value or `Err` with the `FileError`
   help: write `?` after it to pass the failure on
 fn read() -> Unit does Files, Fail[FileError] {
   for _ in opened()? {}
 }
-main.ast:11 error[EXP-60] reading the next value can fail with `FileError`, so this `for` needs a `?`
+main.ast:15 error[EXP-60] reading the next value can fail with `FileError`, so this `for` needs a `?`
   help: write `?` after it to pass the failure on
 fn read() -> Unit does Files, Fail[FileError] {
   for _ in opened()?? {}
@@ -51,17 +56,35 @@ fn read() -> Unit does Files, Fail[FileError] {
 fn read() -> Unit does Files, Fail[FileError] {
   for _ in Files.lines("a").map(fn(line) i32.parse(line)?)? {}
 }
-main.ast:11 error[EFF-06] `parse` can fail with `ParseError`, but this closure should not
+main.ast:15 error[EFF-06] `parse` can fail with `ParseError`, but this closure should not
   leave out `?`, and look at the `Result` of the call
 fn read() -> Unit does Files {
   files.lines("a").to_array()
 }
-main.ast:11 error[EXP-45] `files.lines(...).to_array` can fail, and nobody looks at its `Result`
+main.ast:15 error[EXP-45] `files.lines(...).to_array` can fail, and nobody looks at its `Result`
   help: write `let _ =` before it and `?` after it to pass the failure on without the value, and add `Fail[FileError]` to the effects of `read`
   help: write `let _ =` before it if a failure does not matter here
 fn read() -> Unit does Files {
   Files.parts(1)
 }
-main.ast:11 error[TYP-15] this should be `Unit`, but is a `Stream`
-main.ast:11 error[TYP-15] `path` of `parts` should be `String`, but is `i32`
+main.ast:15 error[TYP-15] this should be `Unit`, but is a `Stream`
+main.ast:15 error[TYP-15] `path` of `parts` should be `String`, but is `i32`
   a number can be shown as text: write `value.display()` or `"${value}"`
+fn read() -> Unit does Files, Fail[FileError] {
+  let ones = Stream.from_items(["a"])
+  for _ in ones {}
+  show(ones)?
+}
+main.ast:16 error[EXP-60] reading the next value can fail with `FileError`, but only code after this loop says so
+  write the type of the stream where it is made, as in `let values: Stream[String, (Files, Fail[FileError])] = ...`, and `?` after it here
+fn read() -> Unit  {
+  let ones: Stream[i32] = Stream.from_items([1])
+}
+main.ast:15 warning[ARC-21] `ones` is never used; write `_` if that is on purpose
+main.ast:15 error[TYP-14] `Stream` needs effects as its second argument, as in `Stream[i32, ()]` for none
+fn read() -> Unit  {
+  let ones: Stream[i32, Files, Async] = Stream.from_items([1])
+}
+main.ast:15 error[TYP-14] `Stream` needs all effects as its second argument, as in `Stream[i32, (Async, Console)]`
+main.ast:15 error[MOD-24] `Async` is not imported here
+  help: `Async` is in `std/async`: write `import std/async with Async` at the top of the file

@@ -217,6 +217,7 @@ impl Checker<'_, '_> {
         if self.unifier.effects(callable.row).rest.is_some() && expected.way != Way::With {
             self.found.open_calls.push(OpenCall {
                 id: call.id,
+                is_stream: false,
                 row: callable.row,
                 name: callable.name,
                 failures: caught.clone(),
@@ -353,6 +354,10 @@ impl Checker<'_, '_> {
             let Some(late) = late.filter(|late| !self.never_happens(*late)) else {
                 continue;
             };
+            if call.is_stream {
+                self.report_late_failure_of_loop(call.id, late);
+                continue;
+            }
             let can = self.can(late, call.name);
             let message = format!("{can}, but only code after this call says so");
             let place = self.place(self.node(call.id));
