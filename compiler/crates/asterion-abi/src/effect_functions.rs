@@ -13,6 +13,8 @@ macro_rules! with_effect_functions {
             // meanwhile (EFF-36).
             /// `Files.open(path, mode)`.
             fn ast_files_open(path, mode) -> Pair = FilesOpen;
+            /// `Files.replace_file(path, private)`.
+            fn ast_files_replace(path, private) -> Pair = FilesReplace;
             /// `Files.read(file, count)`.
             fn ast_files_read(file, count) -> Pair = FilesRead;
             /// `Files.read_line(file)`.

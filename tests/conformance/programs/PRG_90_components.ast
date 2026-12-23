@@ -30,7 +30,14 @@ fn opened(view: kept fn() -> Unit does View) -> Visit {
 
 /// Runs `body` with a clock and random numbers for a test.
 fn timed[T](body: fn() -> T does (Async, Clock, Random)) -> T {
-  async.simulate_at(Time.from_unix_millis(0)) { random.seeded(1, body) }
+  let mut last: u8 = 0
+  with async.simulate_at(Time.from_unix_millis(0))
+  handle body() {
+    Random.bytes(count) => {
+      last = last.wrapping_add(1)
+      resume(Array.repeat(last, count))
+    }
+  }
 }
 
 /// A component with a state of its own, which a plain function keeps.

@@ -23,7 +23,7 @@ fn run(name: &str, main: &str, prepare: impl FnOnce(&Path)) -> (Outcome, PathBuf
 // [PRG-13]
 #[test]
 fn saving_keeps_permissions_and_links() {
-    let main = "import std/system/files with File, FileError, Files
+    let main = "import std/system/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   Files.write_text(\"run.sh\", \"echo b\")?
@@ -58,7 +58,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [PRG-113], [PRG-53]
 #[test]
 fn a_name_that_is_not_utf8_is_a_path_as_every_other_one() {
-    let main = "import std/system/files with File, FileError, Files\nimport std/system/paths
+    let main = "import std/system/files with FileError, Files\nimport std/system/paths
 import std/json
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
@@ -221,7 +221,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {{
 // [PRG-13]
 #[test]
 fn what_the_system_makes_up_and_pipes_are_read_as_files_are() {
-    let main = "import std/system/files with File, FileError, Files
+    let main = "import std/system/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   print_line(Files.read_text(\"/proc/self/status\")?.contains(\"VmPeak\").debug())
@@ -248,10 +248,10 @@ fn a_command_knows_its_zone_and_writes_its_progress_in_one_place() {
     let main = "import std/core/console with Console\nimport std/system/env with Env
 import std/zone with ZoneError
 
-fn main() -> Unit does Console, Console, Env, Fail[ZoneError] {
+fn main() -> Unit does Console, Env, Fail[ZoneError] {
   Console.write_error(\"\\r40%\")
   Console.write_error(\"\\r80%\")
-  console.print_error(\"\")
+  Console.print_error(\"\")
   print_line(\"${Env.zone()?} ${Console.terminal()}\")
 }
 ";
@@ -275,9 +275,9 @@ fn main() -> Unit does Console, Console, Env, Fail[ZoneError] {
 fn text_without_a_line_end_reaches_the_standard_error_of_javascript() {
     let main = "import std/core/console with Console
 
-fn main() -> Unit does Console, Console {
+fn main() -> Unit does Console {
   Console.write_error(\"40%\")
-  console.print_error(\" done\")
+  Console.print_error(\" done\")
   Console.write_error(\"end\")
   print_line(Console.terminal().debug())
 }

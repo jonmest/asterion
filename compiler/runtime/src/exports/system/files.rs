@@ -7,6 +7,10 @@ pub(crate) extern "C" fn ast_files_open(path: u64, mode: u64) -> Pair {
     files::open(path, mode)
 }
 
+pub(crate) extern "C" fn ast_files_replace(path: u64, private: u64) -> Pair {
+    files::replace(path, private)
+}
+
 pub(crate) extern "C" fn ast_files_read(file: u64, count: u64) -> Pair {
     files::read(file, count)
 }

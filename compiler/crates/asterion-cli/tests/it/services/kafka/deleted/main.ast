@@ -13,8 +13,8 @@ fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaErr
   for number in 0..4 { let _ = kafka.send(kafka.text("orders", "${number}"))? }
   let group = { kafka.group("billing", ["orders"]) with start: Newest }
   let ended: Result[Unit, Stopped] = attempt { kafka.consume(group, fn(received) {
-    console.print_line("${received.place}")
+    Console.print_line("${received.place}")
     if received.place.offset == 3 { Fail.raise(Stopped) }
   })? }?
-  console.print_line(ended.debug())
+  Console.print_line(ended.debug())
 }

@@ -57,8 +57,8 @@ import std/http with Http
 
 fn show(url: String) -> Unit does Console, Http {
   match http.get(url) {
-    Ok(response) => console.print_line("${response.status} ${response.text().unwrap_or("")}")
-    Err(error) => console.print_line(error.display())
+    Ok(response) => Console.print_line("${response.status} ${response.text().unwrap_or("")}")
+    Err(error) => Console.print_line(error.display())
   }
 }
 "#;

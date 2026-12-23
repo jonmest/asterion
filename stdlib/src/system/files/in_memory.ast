@@ -11,8 +11,8 @@ import std/system/paths
 
 /// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
 /// text of each one, and their folders are there too. They behave as files on a disk do, except that
-/// permissions forbid nothing, and that nothing waits: a watch ends when nothing changed since the
-/// last look, and `lock` fails if another open file has the lock. Each change is one second later
+/// permissions forbid nothing, that a file is open until `close`, and that nothing waits: a watch ends
+/// when nothing changed since the last look, and `lock` fails if another open file has the lock. Each change is one second later
 /// than the one before.
 ///
 /// What `body` does with a path of `failing`, or with something below it, fails with the problem that
@@ -49,6 +49,11 @@ fn kept_in_memory[T, E](
   handle body() {
     Files.open_file(path, mode) => {
       let opened = done(state.open(path, mode))
+      resume(opened.map(fn(_) numbered_file(state.last())))
+    }
+
+    Files.replace_file(path, private) => {
+      let opened = done(state.replace(path, private))
       resume(opened.map(fn(_) numbered_file(state.last())))
     }
 

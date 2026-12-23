@@ -294,7 +294,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -337,7 +337,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -382,7 +382,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -416,7 +416,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -459,7 +459,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;

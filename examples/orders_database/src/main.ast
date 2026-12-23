@@ -130,10 +130,10 @@ fn main() {
   with redis.connect(config.redis_url.reveal())?
 
   for name in Database.migrate(tables.migrations())? {
-    console.print_line("applied `${name}`")
+    Console.print_line("applied `${name}`")
   }
 
-  console.print_line("the service is at http://${config.address}")
+  Console.print_line("the service is at http://${config.address}")
   http.serve(config.address, service(settings))?
 }
 

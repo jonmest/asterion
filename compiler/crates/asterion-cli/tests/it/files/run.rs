@@ -50,12 +50,12 @@ fn a_program_writes_to_the_console() {
     let folder = folder::empty("run_console");
     let greeting = "import std/core/console
 
-pub fn greet(name: String) -> Unit does Console { console.print_line(name) }
+pub fn greet(name: String) -> Unit does Console { Console.print_line(name) }
 ";
     let main = "import greeting
 
 fn main() -> Unit does Console {
-  console.print_line(\"%s \\\"hello\\\"\")
+  Console.print_line(\"%s \\\"hello\\\"\")
   greeting.greet(\"Anna\")
 }
 
@@ -201,15 +201,15 @@ fn own_handlers_come_first() {
         "run_own_handler",
         "import std/core/console with Console
 
-fn work() -> Unit does Console { console.print_line(\"a\") }
+fn work() -> Unit does Console { Console.print_line(\"a\") }
 
 fn main() -> Unit does Console {
   handle work() {
-    console.print(_) => resume(())
-    console.print_line(text) => { console.print_line(\"before\"); console.print_line(text); resume(()) }
+    Console.print(_) => resume(())
+    Console.print_line(text) => { Console.print_line(\"before\"); Console.print_line(text); resume(()) }
     Console.terminal() => resume(false)
     Console.read_line() => resume(None)
-    console.read_all() => resume(\"\")
+    Console.read_all() => resume(\"\")
   }
 }
 ",
@@ -231,7 +231,7 @@ fn a_failure_ends_the_program() {
             "import std/core/console
 
 fn main() -> Unit does Console, Fail[{ty}] {{
-  defer console.print_line(\"closed\")
+  defer Console.print_line(\"closed\")
   Fail.raise({value})
 }}
 "
@@ -261,7 +261,7 @@ impl[T: Display] Display for Wrapped[T] {
 }
 
 fn main() -> Unit does Console, Fail[Problem], Fail[Wrapped[Problem]] {
-  defer console.print_line(\"done\")
+  defer Console.print_line(\"done\")
   if CONDITION { Fail.raise(NotFound(3)) }
   Fail.raise(Wrapped { cause: Closed })
 }
@@ -474,7 +474,7 @@ fn main() -> Unit does Clock, Console {
   for i in 0..count { CHANGE }
   let took = Clock.now().unix_millis() - start
   assert(items.len() == count && items[count - 1] == count - 1)
-  console.print_line(\"${took}\")
+  Console.print_line(\"${took}\")
 }
 ";
 
@@ -549,7 +549,7 @@ fn main() -> Unit does Clock, Console {
   }
   let took = Clock.now().unix_millis() - start
   assert(state.items.len() == count && state.items[count - 1] == count - 1 && state.count == count)
-  console.print_line(\"${took}\")
+  Console.print_line(\"${took}\")
 }
 ";
 
@@ -612,7 +612,7 @@ fn main() -> Unit does Clock, Console {
   }
   let took = Clock.now().unix_millis() - start
   assert(stack.len() == 1 && stack[0].children == [count + count / 2])
-  console.print_line(\"${took}\")
+  Console.print_line(\"${took}\")
 }
 ";
 
@@ -671,7 +671,7 @@ fn left_behind(name: &str, arguments: &[&str], stack: Option<&str>) -> Vec<Strin
 #[test]
 fn no_run_or_test_leaves_a_file_for_temporary_files() {
     let ok = "import std/core/console\n\nfn main() -> Unit does Console { \
-              console.print_line(\"hi\") }\ntest \"a\" { assert(true) }\n";
+              Console.print_line(\"hi\") }\ntest \"a\" { assert(true) }\n";
     let panics = "fn main() -> Unit { panic(\"x\") }\ntest \"a\" { assert(false) }\n";
     let fails = "fn main() -> Unit does Fail[String] { Fail.raise(\"x\") }\n";
     let throws = "throw new Error(\"at load\");\nexport const go = () => {};\n";
@@ -781,7 +781,7 @@ fn arguments_that_start_with_a_minus_reach_the_program() {
     let program = "import std/core/console\nimport std/system/env with Env
 
 fn main() -> Unit does Console, Env {
-  for argument in Env.args() { console.print_line(argument) }
+  for argument in Env.args() { Console.print_line(argument) }
 }
 ";
     fs::write(folder.join("src/main.ast"), program).unwrap();
@@ -843,7 +843,7 @@ fn main_chooses_the_exit_code_and_deferred_code_still_runs() {
     let program = "import std/core/console
 
 fn main() -> ExitCode does Console {
-  defer console.print_line(\"closed\")
+  defer Console.print_line(\"closed\")
   print(\"before\")
   exit_code(7)
 }
@@ -869,7 +869,7 @@ fn a_main_that_waits_can_choose_the_exit_code_too() {
 import std/clock with Duration
 
 fn main() -> ExitCode does Async, Console {
-  defer console.print_line(\"closed\")
+  defer Console.print_line(\"closed\")
   print(\"waiting \")
   Async.sleep(Duration.millis(1))
   exit_code(3)

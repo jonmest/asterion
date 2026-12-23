@@ -1,6 +1,6 @@
 // What changes in a folder. In memory, a watch ends when nothing changed since the last look.
 
-import std/system/files with File, Files
+import std/system/files with Files
 
 test "a loop goes through what changed" {
   with files.in_memory([("in/a", "1"), ("in/sub/b", "1")])

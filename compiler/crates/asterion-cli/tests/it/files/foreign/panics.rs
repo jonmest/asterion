@@ -20,7 +20,7 @@ fn check(number: i32) -> Unit {
 
 fn main() -> Unit does Console, IO {
   later(check)
-  console.print_line("main is done")
+  Console.print_line("main is done")
 }
 "#;
 
@@ -52,7 +52,7 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  console.print_line("${swallow(fn() assert(false))}")
+  Console.print_line("${swallow(fn() assert(false))}")
 }
 "#;
 
@@ -82,7 +82,7 @@ extern "js" from "./page.js" {
 fn deep(number: i32) -> i32 { 1 + deep(number) }
 
 fn main() -> Unit does Console {
-  console.print_line("${swallow(fn() { let _ = deep(0) })}")
+  Console.print_line("${swallow(fn() { let _ = deep(0) })}")
 }
 
 test "in a field" {
@@ -147,7 +147,7 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  console.print_line("${twice(1, fn(number) number + 1)}")
+  Console.print_line("${twice(1, fn(number) number + 1)}")
   with_unit(fn(_) ())
 }
 "#;

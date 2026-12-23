@@ -314,8 +314,6 @@ macro_rules! with_runtime_functions {
             fn ast_zone_offset(name, seconds) -> Word = ZoneOffset;
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
-            /// 64 bits from the same source, as a `u64` (PRG-15).
-            fn ast_random_number() -> Word = RandomNumber;
             // Cryptography (PRG-30, PRG-36 to PRG-41). An algorithm is a text such as `sha256`, and
             // keys, messages, and signatures are arrays of `u8`. A function that can refuse its
             // arguments gives back an `Option`, without a reason.

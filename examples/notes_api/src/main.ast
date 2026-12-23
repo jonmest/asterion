@@ -81,14 +81,14 @@ fn log_request(
     None => ""
   }
 
-  console.print_line("${line}${operation}${id}")
+  Console.print_line("${line}${operation}${id}")
   response
 }
 
 fn main() {
   let folder = notes_folder()?
   let page_folder = page_folder()
-  console.print_line("the notes service is at http://${address()}")
+  Console.print_line("the notes service is at http://${address()}")
   with storage.file_notes(folder)?
   with routes.counting_requests
   with scope = async.scope

@@ -27,8 +27,8 @@ fn main() -> Unit does (Console, Async) {
       }
     })
     match outcome {
-      Ok(()) => console.print_line("no failure")
-      Err(text) => if text.starts_with("stopped") { console.print_line("stopped") }
+      Ok(()) => Console.print_line("no failure")
+      Err(text) => if text.starts_with("stopped") { Console.print_line("stopped") }
     }
     round = round + 1
   }

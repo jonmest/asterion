@@ -56,7 +56,7 @@ fn use_invoices_and_reports(world: &World) {
     fs::write(world.folder.join("shop/asterion.toml"), manifest).unwrap();
     let main = "import invoices\nimport reports\nimport std/core/console\n\n\
                 fn main() -> Unit does Console {\n  \
-                console.print_line(\"${invoices.answer()} ${reports.answer()}\")\n}\n";
+                Console.print_line(\"${invoices.answer()} ${reports.answer()}\")\n}\n";
     fs::write(world.folder.join("shop/src/main.ast"), main).unwrap();
 }
 

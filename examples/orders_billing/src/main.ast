@@ -32,10 +32,10 @@ fn read_all() -> Unit does Messages, Bills, Async, Fail[KafkaError] {
 
 fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
-  console.print_line("waiting for orders")
+  Console.print_line("waiting for orders")
   handle read_all()? {
     Bills.add(event) => {
-      console.print_line("${event.customer} pays for ${event.quantity} ${event.item}")
+      Console.print_line("${event.customer} pays for ${event.quantity} ${event.item}")
       resume(())
     }
   }

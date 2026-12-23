@@ -12,7 +12,8 @@ type Opened = {
   path: String,
 
   /// Without `Private`, which is in `access`.
-  mode: FileMode,
+  /// `None` for a new file that takes the place of another one.
+  mode: Option[FileMode],
   access: Access,
 
   /// The number of the file on the disk, also after somebody removed its path.
@@ -67,24 +68,42 @@ pub(pkg) fn disk_of(memory: local Memory) -> Disk { memory.disk }
 fn parts_of(mode: FileMode) -> (FileMode, Access) {
   match mode {
     Private(inner) => (parts_of(inner).0, Private)
-    Read | Write | Append | CreateNew | Replace | ReadWrite => (mode, Usual)
+    Read | Write | Append | CreateNew | ReadWrite => (mode, Usual)
   }
 }
 
 /// Opens a file, whose number is then `last`.
 pub(pkg) fn open(memory: Memory, path: String, mode: FileMode) -> Memory does Fail[FileError] {
   let (mode, access) = parts_of(mode)
-  if mode == CreateNew && !disk.is_free(memory.disk, path) {
+  memory.open_as(path, Some(mode), access)?
+}
+
+/// Opens a new file, whose number is then `last`, and which takes its place with `keep`.
+pub(pkg) fn replace(
+  memory: Memory,
+  path: String,
+  private: Bool,
+) -> Memory does Fail[FileError] {
+  memory.open_as(path, None, if private { Private } else { Usual })?
+}
+
+fn open_as(
+  memory: Memory,
+  path: String,
+  mode: Option[FileMode],
+  access: Access,
+) -> Memory does Fail[FileError] {
+  if mode == Some(CreateNew) && !disk.is_free(memory.disk, path) {
     refuse("open", path, Exists)
   }
 
-  let (disk, file, place) = if mode == Read {
+  let (disk, file, place) = if mode == Some(Read) {
     (memory.disk, memory.disk.file("open", path)?, "")
   } else {
     let (place, old) = memory.disk.for_file("open", path)?
     match old {
-      Some(file) if mode != Replace => {
-        let emptied = if mode == Write {
+      Some(file) if mode != None => {
+        let emptied = if mode == Some(Write) {
           memory.disk.with_bytes(file, [])
         } else {
           memory.disk
@@ -95,7 +114,7 @@ pub(pkg) fn open(memory: Memory, path: String, mode: FileMode) -> Memory does Fa
       _ => {
         let (disk, file) = memory.disk.with_file()
         (
-          if mode == Replace {
+          if mode == None {
             disk
           } else {
             disk.put_file(place, file, access)
@@ -139,7 +158,7 @@ pub(pkg) fn close(memory: Memory, file: i32) -> Memory {
 
 fn to_read(memory: local Memory, file: i32, tried: String) -> Opened does Fail[FileError] {
   let opened = opened(memory, file)
-  if opened.mode != Read && opened.mode != ReadWrite {
+  if opened.mode != Some(Read) && opened.mode != Some(ReadWrite) {
     refuse(tried, opened.path, WrongMode)
   }
   opened
@@ -147,7 +166,7 @@ fn to_read(memory: local Memory, file: i32, tried: String) -> Opened does Fail[F
 
 fn to_write(memory: local Memory, file: i32, tried: String) -> Opened does Fail[FileError] {
   let opened = opened(memory, file)
-  if opened.mode == Read || opened.is_kept {
+  if opened.mode == Some(Read) || opened.is_kept {
     refuse(tried, opened.path, WrongMode)
   }
   opened
@@ -225,7 +244,7 @@ fn resized(bytes: Array[u8], size: usize) -> Array[u8] {
 pub(pkg) fn write(memory: Memory, file: i32, bytes: Array[u8]) -> Memory does Fail[FileError] {
   let opened = to_write(memory, file, "write")?
   let old = memory.disk.bytes(opened.file)
-  let from = if opened.mode == Append { old.len() } else { opened.position }
+  let from = if opened.mode == Some(Append) { old.len() } else { opened.position }
   let disk = memory.disk.with_bytes(opened.file, written(old, from, bytes))
   moved_by({ memory with disk }, file, bytes.len())
 }
@@ -238,7 +257,7 @@ pub(pkg) fn write_at(
   bytes: Array[u8],
 ) -> Memory does Fail[FileError] {
   let opened = to_write(memory, file, "write")?
-  if opened.mode == Append {
+  if opened.mode == Some(Append) {
     refuse("write at a place in", opened.path, WrongMode)
   }
   let new = written(memory.disk.bytes(opened.file), place(position), bytes)
@@ -260,7 +279,7 @@ pub(pkg) fn seek(memory: Memory, file: i32, position: u64) -> Memory {
 /// Where the program is in the file.
 pub(pkg) fn position(memory: local Memory, file: i32) -> u64 {
   let opened = opened(memory, file)
-  let place = if opened.mode == Append {
+  let place = if opened.mode == Some(Append) {
     memory.disk.bytes(opened.file).len()
   } else {
     opened.position
@@ -314,10 +333,10 @@ pub(pkg) fn unlock(memory: Memory, file: i32) -> Memory {
   with_opened(memory, file, { opened(memory, file) with lock: None })
 }
 
-/// Puts a file that was opened with `Replace` at its path.
+/// Puts a file of `replace` at its path.
 pub(pkg) fn keep(memory: Memory, file: i32) -> Memory does Fail[FileError] {
   let opened = opened(memory, file)
-  if opened.mode != Replace || opened.is_kept {
+  if opened.mode != None || opened.is_kept {
     refuse("keep", opened.path, WrongMode)
   }
   let (place, _) = memory.disk.for_file("replace", opened.path)?

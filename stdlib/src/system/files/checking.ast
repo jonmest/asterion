@@ -52,6 +52,12 @@ pub(pkg) fn checked[T, E](
       resume(file)
     }
 
+    Files.replace_file(path, private) => {
+      let file = changes("open", path).and_then(fn(path) Files.replace_file(path, private))
+      if let Ok(file) = file { opened = opened.insert(number_of_file(file), path) }
+      resume(file)
+    }
+
     Files.read_part(file, count) => resume(
       attempt {
         read_of("read", file)?

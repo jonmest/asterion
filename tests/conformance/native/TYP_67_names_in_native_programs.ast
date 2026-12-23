@@ -2,11 +2,10 @@
 // and items of DynamoDB.
 
 import std/system/args with Program
-import std/system/env with Env, EnvError
+import std/system/env
 import std/system/settings with SettingsError
 import std/database with Column, DatabaseError, sql
 import std/dynamo with DynamoError
-import std/zone
 
 type Status as "snake_case" =
   | Open
@@ -49,16 +48,8 @@ fn config(variables: Array[(String, String)], arguments: Array[String]) -> Resul
       "{\"databaseUrl\":\"db\",\"firstStatus\":\"in_progress\"}",
     )
 
-  let read: Result[Config, SettingsError] = handle {
-    // RENAME: std/settings.with_args: without the arguments
-    sources.env("SHOP").args(arguments).read()
-  } {
-    Env.var(name) => {
-      let found = variables.find(fn(variable) variable.0 == name)
-      resume(found.map(fn(variable) variable.1).ok_or(EnvError.Missing(name)))
-    }
-    Env.args() => resume([])
-    Env.zone() => resume(Ok(zone.utc()))
+  let read: Result[Config, SettingsError] = env.in_memory(vars: variables, args: arguments) {
+    sources.env("SHOP").args().read()
   }
 
   read.map_err(fn(error) "${error}")

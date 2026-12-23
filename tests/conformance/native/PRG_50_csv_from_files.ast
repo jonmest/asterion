@@ -2,7 +2,7 @@
 
 import std/csv
 import std/csv/table
-import std/system/files with File, Files
+import std/system/files with Files
 
 test "a file is read in parts, even in the middle of a character" {
   with files.in_memory([])

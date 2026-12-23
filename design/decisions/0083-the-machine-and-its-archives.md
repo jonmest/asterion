@@ -22,13 +22,13 @@ What a program needs of its machine was in thirteen modules at the top of the li
 - **`tar` and `zip` as one module** with a form as a parameter. A tar file has no list, so nobody can ask it for one file by its name.
 - **`Decode` for `args`.** An option is read from one text, and its message has to say what was typed where; a type of a program says how with one line, `args.value(parse)`.
 - **Holes in files of a tar file.** GNU `tar` and `pax` have five forms for them. They are refused, not read as zeros without a word.
-- **A second generator for games** that is faster. The one of the system fills 128 numbers at once, and a roll of a die takes less than a microsecond.
+- **A second generator for games** that is faster. The runtime library asks the system for 128 numbers at once, so a roll of a die takes no longer than with one.
 - **Failing for unknown variables** such as `SHOP_PROT`. Kubernetes gives each service variables of the same form, such as `SHOP_SERVICE_HOST`.
 
 ## Consequences
 - 13 modules at the top are gone. `stdlib/moved.txt` says where each name is now.
 - Two public suites pass whole: those of Go for zip and for tar, and files that Info-ZIP, 7-Zip, `jar`, GNU tar, and Python made.
-- The runtime library passes on `PATH`, folders, and arguments as bytes, and has two new operations for `Console` and one for `Random`.
+- The runtime library passes on `PATH`, folders, and arguments as bytes, and has new operations for `Console`, `Env`, and replacing a file.
 
 ## Reconsider if
 - Somebody needs the holes, or a file of a tar file that is written while it grows.

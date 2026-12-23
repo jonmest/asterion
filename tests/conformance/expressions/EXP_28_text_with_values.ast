@@ -1,4 +1,6 @@
 
+import std/system/console
+
 type Money = { euros: i64, cents: i64 }
 
 impl Display for Money {
@@ -46,21 +48,11 @@ test "characters that mean something in JavaScript" {
 }
 
 fn number(text: String, value: i32) -> i32 does Console {
-  console.print_line(text)
+  Console.print_line(text)
   value
 }
 
 test "values are evaluated from left to right" {
-  let (text, order) = handle ("${number("a", 1)}${number("b", 2)}", "") {
-    console.print(_) => resume(())
-    Console.terminal(_) => resume(None)
-    Console.read_line() => resume(None)
-    console.read_all() => resume("")
-    console.print_line(text) => {
-      let (result, after) = resume(())
-      (result, "${text}${after}")
-    }
-  }
-
-  assert(text == "12" && order == "ab")
+  let (text, written) = console.collected { "${number("a", 1)}${number("b", 2)}" }
+  assert(text == "12" && written.output == "a\nb\n")
 }

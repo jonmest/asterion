@@ -9,8 +9,8 @@ fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaErr
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
   let ended = async.timeout(Duration.seconds(2), fn() {
     kafka.consume(kafka.group("billing", ["orders"]), fn(received) {
-      console.print_line("${received.place}")
+      Console.print_line("${received.place}")
     })?
   })?
-  console.print_line(ended.debug())
+  Console.print_line(ended.debug())
 }

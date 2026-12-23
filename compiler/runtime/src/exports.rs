@@ -82,7 +82,7 @@ pub(crate) use system::{
     ast_files_lock, ast_files_lock_now, ast_files_move, ast_files_next_changes,
     ast_files_next_entry, ast_files_open, ast_files_position, ast_files_read, ast_files_read_at,
     ast_files_read_line, ast_files_read_link, ast_files_real_path, ast_files_remove,
-    ast_files_remove_all, ast_files_seek, ast_files_set_owner, ast_files_set_permissions,
+    ast_files_remove_all, ast_files_replace, ast_files_seek, ast_files_set_owner, ast_files_set_permissions,
     ast_files_set_size, ast_files_space, ast_files_start_walk, ast_files_start_watch,
     ast_files_sync, ast_files_unlock, ast_files_write, ast_files_write_at, ast_inspect_memory,
     ast_inspect_numbers, ast_inspect_processor, ast_inspect_tasks, ast_net_accept, ast_net_close,
@@ -90,7 +90,7 @@ pub(crate) use system::{
     ast_net_write, ast_print, ast_print_bytes, ast_print_error, ast_print_error_line,
     ast_processes_end_input, ast_processes_read, ast_processes_run, ast_processes_signal,
     ast_processes_start, ast_processes_stop, ast_processes_wait, ast_processes_write,
-    ast_random_bytes, ast_random_number, ast_reached, ast_read_bytes, ast_read_line,
+    ast_random_bytes, ast_reached, ast_read_bytes, ast_read_line,
     ast_read_secret, ast_terminal, ast_test_seed, ast_zone_is_known, ast_zone_offset,
 };
 pub(crate) use text::{

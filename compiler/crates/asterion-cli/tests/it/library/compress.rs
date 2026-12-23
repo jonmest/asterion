@@ -30,10 +30,10 @@ fn main() -> Unit does Console, Files, Fail[ZipError], Fail[FileError] {
   }
   let archive = zip.open_file("letters.zip")?
   ZipArchive.extract(archive, "out")?
-  console.print_line(files.read_text("out/one.txt")?)
-  console.print_line("${Files.info("out/far/away/two.txt")?.size}")
+  Console.print_line(files.read_text("out/one.txt")?)
+  Console.print_line("${Files.info("out/far/away/two.txt")?.size}")
   let small: Result[Unit, ZipError] = attempt { ZipArchive.extract(archive, "small", most_bytes: 1000002)? }?
-  console.print_line(small.debug())
+  Console.print_line(small.debug())
 }
 "#;
 
@@ -54,7 +54,7 @@ fn a_zip_file_on_the_disk_is_written_read_and_unpacked() {
 fn only_the_native_target_makes_bytes_smaller() {
     let folder = folder::empty("compress_browser");
     let source = "import std/core/console\nimport std/compress\n\nfn main() -> Unit does Console {\n  \
-                  console.print_line(\"${compress.pack(Gzip, []).len()}\")\n}\n";
+                  Console.print_line(\"${compress.pack(Gzip, []).len()}\")\n}\n";
     folder::write(&folder.join("src/main.ast"), source);
     let output = asterion(&folder, &["run", "--target", "browser", "."]);
     assert!(!output.status.success());

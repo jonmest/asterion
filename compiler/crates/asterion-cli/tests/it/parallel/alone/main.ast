@@ -34,5 +34,5 @@ fn main() -> Unit does Console {
     Count.add(2)
   })
   let second = counted_with(fn() Count.add(3))
-  console.print_line("${first} ${second}")
+  Console.print_line("${first} ${second}")
 }

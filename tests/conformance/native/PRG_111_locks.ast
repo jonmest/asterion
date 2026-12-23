@@ -4,14 +4,12 @@ import std/system/files with Files
 
 test "one writes alone, and several read" {
   with files.in_memory([("data", "")])
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  with one = files.open("data", ReadWrite)?
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  with other = files.open("data", Read)?
-  assert(file.lock_now(one, Shared)? && file.lock_now(other, Shared)?)
-  assert(!file.lock_now(one, Alone)?)
-  file.unlock(other)?
-  assert(file.lock_now(one, Alone)? && !file.lock_now(other, Shared)?)
+  let one = Files.open("data", ReadWrite)?
+  let other = Files.open("data", Read)?
+  assert(one.lock_now(Shared)? && other.lock_now(Shared)?)
+  assert(!one.lock_now(Alone)?)
+  other.unlock()?
+  assert(one.lock_now(Alone)? && !other.lock_now(Shared)?)
 }
 
 test "a block has the lock until it ends" {

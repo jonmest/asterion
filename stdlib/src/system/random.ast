@@ -18,9 +18,15 @@ import std/core/integer with unsigned_abs
 pub effect Random {
   /// Bytes, each of which has every value with the same chance.
   fn bytes(count: usize) -> Array[u8]
+}
 
-  /// 64 random bits. `between` makes a number from them.
-  fn number() -> u64
+/// 64 random bits: a number that has every value of its type with the same chance.
+/// also: next_u64, int63
+pub fn number() -> u64 does Random {
+  let bytes = Random.bytes(8)
+  let mut number: u64 = 0
+  for place in 0..8 { number = number.shift_left(8).bit_or(bytes[7 - place].to_u64()) }
+  number
 }
 
 /// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
@@ -52,7 +58,7 @@ fn between_at[N: Integer](place: local String, low: N, high: N) -> N does Random
 /// also: next_float, random
 pub fn float() -> f64 does Random {
   // 53 of the 64 bits, which is what an `f64` holds exactly.
-  Random.number().shift_right(11).to_f64() / 9007199254740992.0
+  number().shift_right(11).to_f64() / 9007199254740992.0
 }
 
 /// One of the elements, each with the same chance. `None` for an empty array.
@@ -100,11 +106,11 @@ fn place_below(count: usize) -> usize does Random { at_most(count.to_u64() - 1).
 /// A number from 0 to `most`, each with the same chance. The largest numbers, which would make the small
 /// results more likely, are thrown away.
 fn at_most(most: u64) -> u64 does Random {
-  if most == u64.largest() { return Random.number() }
+  if most == u64.largest() { return number() }
   let count = most + 1
   let last = u64.largest() - (u64.largest() % count + 1) % count
-  let mut found = Random.number()
-  while found > last { found = Random.number() }
+  let mut found = number()
+  while found > last { found = number() }
   found % count
 }
 
@@ -115,11 +121,6 @@ fn at_most(most: u64) -> u64 does Random {
 pub fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E {
   let mut state = seed
   handle body() {
-    Random.number() => {
-      state = state.wrapping_add(11400714819323198485)
-      resume(mixed(state))
-    }
-
     Random.bytes(count) => {
       let mut bytes: Array[u8] = []
       while bytes.len() < count {

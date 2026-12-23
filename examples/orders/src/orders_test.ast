@@ -3,10 +3,9 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/system/env with Env
+import std/system/env
 import std/http with Request, Response
 import std/remote with CallProblem
-import std/zone
 
 import main
 import orders_api with Order, OrderProblem, Orders, OrdersCall
@@ -37,20 +36,12 @@ test "an order takes the items from the stock, and the stock refuses more than i
   ))
 }
 
-/// Runs `body` without arguments and environment variables, so that the service uses its defaults.
-fn by_default[T, E](body: fn() -> T does (Env, E)) -> T does E {
-  handle body() {
-    Env.args() => resume([])
-    Env.zone() => resume(Ok(zone.utc()))
-    Env.var(name) => resume(Err(Missing(name)))
-  }
-}
-
 /// The answer of the order service to `request`, with its calls of `Stock` answered by the stock
 /// service as it answers requests, in this process.
 fn both(requests: Array[Request]) -> Array[Response] {
   with async.simulate
-  with by_default
+  // The service uses its defaults.
+  with env.in_memory
   with shelf.shelf(rows())
   with http.answered(stock_main.answer)
   with taking.in_memory
@@ -73,7 +64,8 @@ test "the order service calls the stock service with requests, and tells the cal
 
 test "when the stock service fails, the caller of the order gets 503 and what went wrong" {
   let response = async.simulate {
-    with by_default
+    // The service uses its defaults.
+  with env.in_memory
     with taking.in_memory
     http.answered(fn(_) http.response(502, "down")) { main.answer(place("tea", 1)) }
   }
@@ -90,7 +82,8 @@ test "when the stock service does not answer within 30 seconds, the order gets 5
   }
 
   let response = async.simulate {
-    with by_default
+    // The service uses its defaults.
+  with env.in_memory
     with taking.in_memory
     http.answered(slow) { main.answer(place("tea", 1)) }
   }
@@ -115,7 +108,8 @@ test "the 503 keeps the request-id of the order, and the stock service does not 
   }
 
   let response = async.simulate {
-    with by_default
+    // The service uses its defaults.
+  with env.in_memory
     with taking.in_memory
     http.answered(seen) { main.answer(order) }
   }

@@ -1,4 +1,5 @@
 
+import std/system/console
 import expressions/template_log
 
 type SqlValue =
@@ -75,18 +76,7 @@ test "values of different types are embedded through the type they become" {
 }
 
 test "the embed function of a template value can have an effect" {
-  let mut seen = ""
-  let result = handle logged"a${1}b${2}c" {
-    console.print(_) => resume(())
-    Console.terminal(_) => resume(None)
-    Console.read_line() => resume(None)
-    console.read_all() => resume("")
-    console.print_line(text) => {
-      seen = "${seen}[${text}]"
-      resume(())
-    }
-  }
-
+  let (result, written) = console.collected { logged"a${1}b${2}c" }
   assert(result.0 == ["a", "b", "c"] && result.1 == [1, 2])
-  assert(seen == "[1][2]")
+  assert(written.output == "1\n2\n")
 }

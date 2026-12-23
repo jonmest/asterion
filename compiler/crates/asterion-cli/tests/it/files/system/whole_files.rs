@@ -8,7 +8,7 @@ use crate::files::folder;
 
 /// Saves files, and makes saving fail in three ways. A test adds its imports and its `main`.
 const SAVING: &str = r#"import std/core/console
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 
 fn shown(result: Result[Unit, FileError]) -> String {
   match result {
@@ -21,18 +21,18 @@ fn save() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("data/folder")?
   Files.write_text("data/a.txt", "old text that is longer")?
   Files.write_text("data/a.txt", "new")?
-  console.print_line(files.read_text("data/a.txt")?)
+  Console.print_line(files.read_text("data/a.txt")?)
   files.write_bytes("data/b", [0, 255])?
-  console.print_line(files.read_bytes("data/b")?.debug())
-  console.print_line(shown(Files.write_text("none/a.txt", "x")))
-  console.print_line(shown(Files.write_text("data/folder", "x")))
+  Console.print_line(files.read_bytes("data/b")?.debug())
+  Console.print_line(shown(Files.write_text("none/a.txt", "x")))
+  Console.print_line(shown(Files.write_text("data/folder", "x")))
   let lost = File.write("data/a.txt", fn(file) {
     file.write_text("lost")?
     let _ = Files.info("missing")?
   })
-  console.print_line(shown(lost))
-  console.print_line(files.read_text("data/a.txt")?)
-  console.print_line("${Files.list("data")?.debug()} ${Files.list("data/folder")?.debug()}")
+  Console.print_line(shown(lost))
+  Console.print_line(files.read_text("data/a.txt")?)
+  Console.print_line("${Files.list("data")?.debug()} ${Files.list("data/folder")?.debug()}")
 }
 "#;
 

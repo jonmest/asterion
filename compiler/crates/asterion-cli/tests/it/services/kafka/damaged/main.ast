@@ -9,11 +9,11 @@ import std/kafka with Kafka, KafkaError, Messages
 fn read() -> Unit does Messages, Console, Async {
   let group = kafka.group("billing", ["orders"])
   let ended: Result[Unit, KafkaError] = kafka.consume(group, fn(received) {
-    console.print_line("${received.place}")
+    Console.print_line("${received.place}")
   })
   match ended {
-    Ok(_) => console.print_line("ended")
-    Err(error) => console.print_line("failed: ${error}")
+    Ok(_) => Console.print_line("ended")
+    Err(error) => Console.print_line("failed: ${error}")
   }
 }
 

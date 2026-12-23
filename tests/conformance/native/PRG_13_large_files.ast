@@ -1,6 +1,6 @@
 // Lines and parts of files, one after the other.
 
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 
 test "a loop goes through the lines of a file" {
   with files.in_memory([("log", "one\r\ntwo\n\nlast")])

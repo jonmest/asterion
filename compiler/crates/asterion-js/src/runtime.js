@@ -498,21 +498,19 @@ const $ = (() => {
     return { tag: "Err", _0: { tag, ...Object.fromEntries(fields) } };
   };
 
-  // Bytes from the secure source of the system, which gives at most 65536 at once.
+  // Bytes from the secure source of the system, which gives at most 65536 at once. For a few, it is
+  // asked for many at once.
+  const ahead = [];
   const randomBytes = (count) => {
     const bytes = [];
     while (bytes.length < count) {
-      const part = new Uint8Array(Math.min(count - bytes.length, 65536));
-      bytes.push(...crypto.getRandomValues(part));
+      if (ahead.length === 0) {
+        const size = Math.min(Math.max(count - bytes.length, 1024), 65536);
+        ahead.push(...crypto.getRandomValues(new Uint8Array(size)));
+      }
+      bytes.push(...ahead.splice(-(count - bytes.length)));
     }
     return bytes;
-  };
-
-  // 64 random bits as a BigInt, of which many are asked for at once.
-  const numbers = [];
-  const randomNumber = () => {
-    if (numbers.length === 0) numbers.push(...crypto.getRandomValues(new BigUint64Array(128)));
-    return numbers.pop();
   };
 
   // The standard output and the standard error. The console of a browser has only whole lines, so
@@ -563,7 +561,7 @@ const $ = (() => {
       now: () => BigInt(Date.now()),
       elapsed_nanos: () => BigInt(Math.round(performance.now() * 1e6)),
     },
-    Random: { bytes: randomBytes, number: randomNumber },
+    Random: { bytes: randomBytes },
     IO: {},
   });
 

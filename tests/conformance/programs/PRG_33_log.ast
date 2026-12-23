@@ -1,6 +1,7 @@
 //! Entries of a log: levels, fields, blocks with fields, the lines of the standard error, and
 //! secrets. The tests play the standard error and the clock.
 
+import std/system/console
 import std/async with Async
 import std/clock with Clock, Duration, Time
 import std/http with Response
@@ -16,33 +17,26 @@ fn lines[E](
   is_terminal: Bool,
   body: fn() -> Unit does (Console, Clock, E),
 ) -> Array[String] does E {
-  let mut written: Array[String] = []
   let mut seconds: i64 = 0
   let mut nanos: i64 = 0
 
-  handle body() {
-    console.print_error(line) => {
-      written = written.push(line)
-      resume(())
-    }
+  let columns = if is_terminal { Some(80) } else { None }
+  let (_, written) = console.collected(columns: columns) {
+    handle body() {
+      Clock.now() => {
+        let time = Time.from_unix_millis(1766000000000 + seconds * 1000)
+        seconds = seconds + 1
+        resume(time)
+      }
 
-    Console.write_error(_) => resume(())
-    // RENAME: std/console.StandardError.is_terminal: `Console.terminal(Errors).is_some()`
-    Console.terminal(Errors).is_some() => resume(is_terminal)
-
-    Clock.now() => {
-      let time = Time.from_unix_millis(1766000000000 + seconds * 1000)
-      seconds = seconds + 1
-      resume(time)
-    }
-
-    Clock.elapsed_nanos() => {
-      nanos = nanos + 1500900
-      resume(nanos)
+      Clock.elapsed_nanos() => {
+        nanos = nanos + 1500900
+        resume(nanos)
+      }
     }
   }
 
-  written
+  written.errors.lines()
 }
 
 fn place(order: Order) -> Unit does Log {

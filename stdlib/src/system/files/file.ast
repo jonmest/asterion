@@ -16,7 +16,12 @@ pub(pkg) fn open(path: String, mode: FileMode) -> File does Files, Fail[FileErro
   File(Files.open_file(path, mode)?)
 }
 
-/// Puts a file that was opened with `Replace` at its path, for `files.write`.
+/// Opens a new file for `files.write`, which takes the place of the one at `path` with `keep`.
+pub(pkg) fn replace(path: String, private: Bool) -> File does Files, Fail[FileError] {
+  File(Files.replace_file(path, private)?)
+}
+
+/// Puts a file of `replace` at its path.
 pub(pkg) fn keep(file: local File) -> Unit does Files, Fail[FileError] {
   let File(file) = file
   Files.keep_file(file)?

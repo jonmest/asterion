@@ -206,7 +206,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
                     fn main() -> Unit does Console {\n  \
                     let done = database.answered(fn(_) database.changed(1)) {\n    \
                     database.execute(sql\"delete from orders\")\n  }\n  \
-                    console.print_line(done.debug())\n}\n";
+                    Console.print_line(done.debug())\n}\n";
     assert!(built("postgres_answered", answered).starts_with(&start("asterion-start-plain")));
 }
 
@@ -297,8 +297,8 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
   let inner = Postgres.begin(pool, Some(outer), AsSet)?
   Postgres.finish(outer)
   match Postgres.run(pool, Some(inner), sql"insert into orders (customer) values (${"Ada"})") {
-    Ok(_) => console.print_line("unexpected")
-    Err(error) => console.print_line("${error}")
+    Ok(_) => Console.print_line("unexpected")
+    Err(error) => Console.print_line("${error}")
   }
   Postgres.finish(inner)
   Postgres.close(pool)
@@ -323,8 +323,8 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let pool = Postgres.open(options)?
   match Postgres.run(pool, None, sql"begin") {
-    Ok(_) => console.print_line("unexpected")
-    Err(error) => console.print_line("${error}")
+    Ok(_) => Console.print_line("unexpected")
+    Err(error) => Console.print_line("${error}")
   }
   Postgres.close(pool)
 }
@@ -378,8 +378,8 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let pool = Postgres.open(options)?
   match Postgres.run(pool, None, sql"insert into orders (customer) values (${"rejected"})") {
-    Ok(_) => console.print_line("unexpected")
-    Err(error) => console.print_line("${error}")
+    Ok(_) => Console.print_line("unexpected")
+    Err(error) => Console.print_line("${error}")
   }
   Postgres.close(pool)
 }

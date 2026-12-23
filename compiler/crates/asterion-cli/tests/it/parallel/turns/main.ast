@@ -46,5 +46,5 @@ fn tallied(tasks: i32, rounds: i32) -> (i32, usize) does Async {
 
 fn main() -> Unit does (Console, Async) {
   let (total, notes) = tallied(8, 20000)
-  console.print_line("total ${total}, notes ${notes}")
+  Console.print_line("total ${total}, notes ${notes}")
 }

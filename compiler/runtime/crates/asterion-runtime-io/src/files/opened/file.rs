@@ -19,7 +19,7 @@ pub(super) struct OpenFile {
     pub(super) file: File,
     pub(super) path: String,
     pub(super) mode: Mode,
-    /// The place that a file with the mode `Replace` takes with `keep`, if it can take one.
+    /// The place that a file of `Files.replace_file` takes with `Files.keep_file`, if it can take one.
     pub(super) replacing: Option<Replacing>,
     pub(super) is_kept: bool,
     /// Where the system reads or writes next, or `None` if it knows this itself: when it writes at

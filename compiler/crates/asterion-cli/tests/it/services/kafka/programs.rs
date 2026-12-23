@@ -217,7 +217,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let in_memory = "import std/core/console\n\nfn main() -> Unit does Console {\n  \
                      let (_, sent) = kafka.in_memory([]) {\n    \
                      kafka.send(kafka.text(\"orders\", \"tea\"))\n  }\n  \
-                     console.print_line(\"${sent.len()}\")\n}\n";
+                     Console.print_line(\"${sent.len()}\")\n}\n";
     let in_memory = format!("import std/kafka\n\n{in_memory}");
     assert!(starts_with(
         &built("kafka_in_memory", &in_memory),

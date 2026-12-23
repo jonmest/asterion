@@ -12,7 +12,7 @@ type Wrong = { id: String }
   deriving (Debug, FromRow)
 
 fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
-  console.print_line(match result {
+  Console.print_line(match result {
     Ok(value) => value.debug()
     Err(error) => error.debug()
   })

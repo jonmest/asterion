@@ -68,8 +68,8 @@ fn main() -> Unit does Async, Console, Http, HttpParts, HttpServer, Fail[HttpErr
     let news: Publisher[Change] = scope.publisher()
     scope.start { let _ = http.serve(address, [route.all(fn(request) answer(news, request))]) }
     Async.sleep(Duration.millis(50))
-    console.print_line(read("http://${address}").debug())
-    console.print_line("subscribers left: ${left(news)}")
+    Console.print_line(read("http://${address}").debug())
+    Console.print_line("subscribers left: ${left(news)}")
     Fail.raise(Done)
   })
 }

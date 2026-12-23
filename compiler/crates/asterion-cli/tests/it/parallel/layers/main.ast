@@ -55,9 +55,9 @@ fn run() -> usize does Ask, Async {
 
 fn main() -> Unit does (Console, Async) {
   let (sum, count) = keeping(fn() asking(run))
-  console.print_line("${sum} and ${count}")
+  Console.print_line("${sum} and ${count}")
   let (sum, count) = keeping {
     handle run() { Ask.ask(n) => resume(asked(n)) }
   }
-  console.print_line("${sum} and ${count}")
+  Console.print_line("${sum} and ${count}")
 }

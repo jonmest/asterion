@@ -48,7 +48,7 @@ fn only_a_program_that_sends_requests_or_serves_over_tls_gets_the_start_program_
     assert!(plain.len() < full.len());
     let hello = program(
         "start_program_hello",
-        "import std/core/console\n\nfn main() -> Unit does Console { console.print_line(\"hello\") }\n",
+        "import std/core/console\n\nfn main() -> Unit does Console { Console.print_line(\"hello\") }\n",
     );
     assert!(hello.starts_with(&plain));
     let place = folder::empty("start_program_web_server");
@@ -57,7 +57,7 @@ fn only_a_program_that_sends_requests_or_serves_over_tls_gets_the_start_program_
     assert!(built(&place, "web_server").starts_with(&plain));
     let client = "import std/core/console\nimport std/http with Http, HttpError\n\n\
                   fn main() -> Unit does Http, Console, Fail[HttpError] {\n  \
-                  console.print_line(http.text(http.get(\"https://example.com/\")?)?)\n}\n";
+                  Console.print_line(http.text(http.get(\"https://example.com/\")?)?)\n}\n";
     assert!(program("start_program_client", client).starts_with(&full));
     let parts = "import std/http with Http, HttpError, HttpParts\n\n\
                  fn main() -> Unit does Http, HttpParts, Fail[HttpError] {\n  \

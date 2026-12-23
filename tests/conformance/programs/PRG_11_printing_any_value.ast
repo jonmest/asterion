@@ -1,9 +1,10 @@
 // `print` and `print_line` of the prelude write the `Display` text of any value, with the
-// operations of `Console`, which is in the prelude too. A handler of `Console` catches them.
+// operations of `Console`, which is in the prelude too. `console.collected` handles them for a test.
 
 import std/async with Async
 import std/clock
 import std/core/decimal with Decimal
+import std/system/console
 
 fn report(best: i32) -> Unit does Console {
   print_line(best)
@@ -15,23 +16,8 @@ fn report(best: i32) -> Unit does Console {
 }
 
 fn written[T, E](code: fn() -> T does (Console, E)) -> String does E {
-  let mut text = ""
-  handle code() {
-    console.print(part) => {
-      text = "${text}${part}"
-      resume(())
-    }
-
-    console.print_line(line) => {
-      text = "${text}${line}\n"
-      resume(())
-    }
-
-    Console.terminal(_) => resume(None)
-    Console.read_line() => resume(None)
-    console.read_all() => resume("")
-    return _ => text
-  }
+  let (_, written) = console.collected(body: code)
+  written.output
 }
 
 test "a number, a text, and the debug text of an array" {
@@ -51,7 +37,7 @@ test "a handler catches the functions under async.simulate as well" {
 }
 
 test "the operations and the functions write the same" {
-  let by_operation = written(fn() console.print_line("a"))
+  let by_operation = written(fn() Console.print_line("a"))
   assert(by_operation == written(fn() print_line("a")))
 }
 

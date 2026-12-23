@@ -1,30 +1,29 @@
-/// Writes who may read a file that `keep` has not put at its path yet, and who may read it then.
+/// Writes who may read a file that `files.write` has not put at its path yet, and who may read it then.
 
-import std/system/files with File, FileError, FileMode, Files
+import std/system/files with FileError, Files
 
 fn told(
   what: String,
   path: String,
-  mode: FileMode,
+  private: Bool = false,
 ) -> Unit does Console, Files, Fail[FileError] {
-  let file = files.open(path, mode)?
-  defer file.close()
-  file.write_text("secret")?
-  let unfinished = Files.list(".")?.filter(fn(name) name.starts_with(".asterion-"))
-  let before = unfinished.map(fn(name) Files.info(name)?.permissions == 0o600)?
-  // RENAME: std/files.Files.keep: `files.write(path) { .. }` keeps the file at its end
-  File.write(file)?
+  let mut before: Array[Bool] = []
+  {
+    with file = files.write(path, private:)?
+    file.write_text("secret")?
+    let unfinished = Files.list(".")?.filter(fn(name) name.starts_with(".asterion-"))
+    before = unfinished.map(fn(name) Files.info(name)?.permissions == 0o600)?
+  }
   let after = Files.info(path)?.permissions
   print_line("${what}: ${before.debug()} ${after / 64}${after / 8 % 8}${after % 8}")
 }
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  told("new", "new", Replace)?
-  told("new, private", "key", Private(Replace))?
-  told("in place of a private one", "key", Replace)?
-  told("in place of an open one", "new", Replace)?
-  told("private, in place of an open one", "new", Private(Replace))?
+  told("new", "new")?
+  told("new, private", "key", private: true)?
+  told("in place of a private one", "key")?
+  told("in place of an open one", "new")?
+  told("private, in place of an open one", "new", private: true)?
   Files.write_text("/dev/null", "gone", private: true)?
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  files.open("/dev/null", Private(Write), fn(file) file.write_text("gone")?)?
+  Files.open("/dev/null", Private(Write))?.write_text("gone")?
 }

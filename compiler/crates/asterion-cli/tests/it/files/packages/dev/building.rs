@@ -94,7 +94,7 @@ fn a_change_to_a_dependency_or_to_its_foreign_code_is_built() {
                     [trust]\nforeign = [\"parts\"]\n";
     fs::write(folder.join("asterion.toml"), manifest).unwrap();
     let main = "import std/core/console\nimport std/foreign with IO\nimport parts\n\n\
-                fn main() -> Unit does Console, IO { console.print_line(parts.said()) }\n";
+                fn main() -> Unit does Console, IO { Console.print_line(parts.said()) }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let dev = helpers::start(&folder, &[]);
     let port = dev.port;

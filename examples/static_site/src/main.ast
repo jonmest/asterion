@@ -4,7 +4,7 @@
 
 import std/system/args with Program
 import std/system/env with Env
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 import std/system/paths
 
 /// Makes a web site out of a folder.
@@ -69,25 +69,25 @@ fn build(options: Options) -> usize does Files, Fail[FileError] {
 }
 
 /// Makes the site after each change. A mistake in a file is shown, and does not end it.
-fn follow(options: Options) -> Unit does Console, Console, Files, Fail[FileError] {
+fn follow(options: Options) -> Unit does Console, Files, Fail[FileError] {
   for changes in Files.watch(options.from)? {
     for change in changes {
       print_line("${change.kind.debug()} ${paths.shown(change.path)}")
     }
     match build(options) {
       Ok(count) => print_line("${count} pages")
-      Err(problem) => console.print_error("error: ${problem}")
+      Err(problem) => Console.print_error("error: ${problem}")
     }
   }
 }
 
-fn run(options: Options) -> ExitCode does Console, Console, Files, Fail[FileError] {
+fn run(options: Options) -> ExitCode does Console, Files, Fail[FileError] {
   print_line("${build(options)?} pages")
   if options.watch { follow(options)? }
   exit_code(0)
 }
 
-fn main() -> ExitCode does Console, Console, Env, Files, Fail[FileError] {
+fn main() -> ExitCode does Console, Env, Files, Fail[FileError] {
   args.run(program(), run)?
 }
 

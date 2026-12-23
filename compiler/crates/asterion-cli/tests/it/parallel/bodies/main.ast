@@ -8,47 +8,47 @@ import std/clock with Duration
 
 fn ways(me: i32) -> Unit does (Console, Async) {
   let at_once = async.timeout(Duration.millis(1000), fn() me * 2)
-  if at_once == Some(me * 2) { console.print_line("at once") }
+  if at_once == Some(me * 2) { Console.print_line("at once") }
 
   let waited = async.timeout(Duration.millis(1000), fn() {
     Async.sleep(Duration.millis(1))
     me
   })
-  if waited == Some(me) { console.print_line("after a wait") }
+  if waited == Some(me) { Console.print_line("after a wait") }
 
   let late = async.timeout(Duration.millis(2), fn() {
-    defer console.print_line("late body stopped")
+    defer Console.print_line("late body stopped")
     Async.sleep(Duration.millis(1000))
     me
   })
-  if late == None { console.print_line("late") }
+  if late == None { Console.print_line("late") }
 
   let inner = async.timeout(Duration.millis(1000), fn() {
     async.timeout(Duration.millis(1), fn() { Async.sleep(Duration.millis(1000)) })
   })
-  if inner == Some(None) { console.print_line("inner late") }
+  if inner == Some(None) { Console.print_line("inner late") }
 
   let first = async.scope(fn(s) {
     s.start {
       Async.sleep(Duration.millis(2))
-      console.print_line("task after its body")
+      Console.print_line("task after its body")
     }
     "body first"
   })
-  console.print_line(first)
+  Console.print_line(first)
 
   let failed: Result[i32, String] = async.scope(fn(s) {
     s.start {
       Async.sleep(Duration.millis(1))
       Fail.raise("task ${me} failed")
     }
-    defer console.print_line("waiting body stopped")
+    defer Console.print_line("waiting body stopped")
     Async.sleep(Duration.millis(1000))
     me
   })
   match failed {
-    Ok(_) => console.print_line("no failure")
-    Err(text) => if text.starts_with("task ") { console.print_line("failure went on") }
+    Ok(_) => Console.print_line("no failure")
+    Err(text) => if text.starts_with("task ") { Console.print_line("failure went on") }
   }
 }
 
@@ -67,5 +67,5 @@ fn main() -> Unit does (Console, Async) {
       n = n + 1
     }
   })
-  console.print_line("done")
+  Console.print_line("done")
 }

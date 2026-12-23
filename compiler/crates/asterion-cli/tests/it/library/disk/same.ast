@@ -1,7 +1,7 @@
 /// Does the same with files on the disk and with files in memory, and writes what differs.
 
 import std/system/console with Written
-import std/system/files with File, FileError, FileMode, Files
+import std/system/files with FileError, FileMode, Files
 
 fn tell[T: Debug](result: Result[T, FileError]) -> Unit does Console { print_line(result.debug()) }
 
@@ -32,30 +32,23 @@ fn paths() -> Unit does Console, Files, Fail[FileError] {
 }
 
 fn contents() -> Unit does Console, Files, Fail[FileError] {
-  for mode in [FileMode.Read, Write, Append, CreateNew, Replace] {
-    tell(files.open("no/x", mode).map(fn(_) mode))
-    tell(files.open("m", mode).map(fn(_) mode))
-    // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-    let used = files.open("m/f", mode, fn(file) {
+  for mode in [FileMode.Read, Write, Append, CreateNew] {
+    tell(Files.open("no/x", mode).map(fn(_) mode))
+    tell(Files.open("m", mode).map(fn(_) mode))
+    let used: Result[Unit, FileError] = attempt {
+      let file = Files.open("m/f", mode)?
       tell(file.read(2))
       tell(file.read_line())
       tell(file.write_text("a\r\nbc\n"))
       tell(file.seek(9))
       tell(file.write_text("d"))
       tell(file.read(2))
-      // RENAME: std/files.Files.keep: `files.write(path) { .. }` keeps the file at its end
-      tell(File.write(file))
-      // RENAME: std/files.Files.keep: `files.write(path) { .. }` keeps the file at its end
-      tell(File.write(file))
-      tell(file.write_text("e"))
-    })
+    }
     tell(used)
     tell(Files.read_bytes("m/f"))
   }
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  files.open("m/f", Read, fn(file) {
-    while let Some(line) = file.read_line()? { print_line(line.debug()) }
-  })?
+  let file = Files.open("m/f", Read)?
+  while let Some(line) = file.read_line()? { print_line(line.debug()) }
 }
 
 fn all() -> Unit does Console, Files, Fail[FileError] {

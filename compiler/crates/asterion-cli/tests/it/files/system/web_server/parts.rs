@@ -46,7 +46,7 @@ fn megabytes(out: local Writer, count: i32, says: Bool) -> Unit does Console, Ht
   let part = "x".repeat(65536).to_bytes()
   for megabyte in 0..count {
     for _ in 0..16 { out.write(part)? }
-    if says { console.print_line("wrote ${megabyte + 1}") }
+    if says { Console.print_line("wrote ${megabyte + 1}") }
   }
 }
 
@@ -56,11 +56,11 @@ fn answer(request: Request) -> Response does Async, Console, Files, HttpParts, F
     "/big" => http.response_stream(200, binary, fn(out) megabytes(out, 200, false)?)?
     "/slow" => http.response_stream(200, binary, fn(out) {
       megabytes(out, 64, true)?
-      console.print_line("slow done")
+      Console.print_line("slow done")
     })?
     "/forever" => http.response_stream(200, binary, fn(out) {
-      defer console.print_line("forever ended")
-      console.print_line("forever started")
+      defer Console.print_line("forever ended")
+      Console.print_line("forever started")
       while true {
         megabytes(out, 1, false)?
         Async.sleep(Duration.millis(5))
@@ -91,7 +91,7 @@ fn main() -> Unit does Async, Console, Files, Http, HttpParts, HttpServer, Fail[
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   http.serve(address, [route.all(answer).in_parts()])?
 }
 "#;

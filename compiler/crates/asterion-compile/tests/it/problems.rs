@@ -418,7 +418,7 @@ fn system_effects_are_not_in_the_prelude() {
     }
     // `Console` alone is in the prelude, with `print` and `print_line`.
     let code =
-        "import std/core/console\n\nfn main() -> Unit does Console {\n  console.print_line(\"a\")\n  print_line(1)\n}\n";
+        "import std/core/console\n\nfn main() -> Unit does Console {\n  Console.print_line(\"a\")\n  print_line(1)\n}\n";
     let compilation = program::compile(code);
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
 }

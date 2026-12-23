@@ -2,14 +2,13 @@
 
 import std/core/decimal with Decimal
 import std/date with Date
-import std/system/env with Env, EnvError
+import std/system/env
 import std/system/files with FileError
 import std/system/settings with Settings, SettingsError
 import std/json with Decode, DecodeError, Json
 import std/map with Map
 import std/secret with Secret
 import std/yaml
-import std/zone
 
 type Level = Quiet | VeryLoud deriving (Eq, Debug, Decode)
 
@@ -41,21 +40,6 @@ fn said[T: Decode + Debug](sources: Settings[T]) -> String {
   }
 }
 
-/// Runs `body` with these environment variables.
-fn with_variables[T, E](
-  variables: Array[(String, String)],
-  body: fn() -> T does (Env, E),
-) -> T does E {
-  handle body() {
-    Env.args() => resume([])
-    Env.zone() => resume(Ok(zone.utc()))
-    Env.var(name) => resume(match variables.find(fn(variable) variable.0 == name) {
-      Some((_, text)) => Ok(text)
-      None => Err(EnvError.Missing(name))
-    })
-  }
-}
-
 test "a later source replaces what an earlier one says" {
   let sources = base()
     .text("first.toml", "host = \"from-toml\"\nport = 7000\n")
@@ -68,12 +52,12 @@ test "a later source replaces what an earlier one says" {
 }
 
 test "environment variables and the command line come after a file" {
-  let text = with_variables([("APP_PORT", "9090"), ("APP_PASSWORD", "hunter2")]) {
+  let vars = [("APP_PORT", "9090"), ("APP_PASSWORD", "hunter2")]
+  let text = env.in_memory(vars:, args: ["--host", "from-cli", "--is-open"]) {
     let sources = base()
       .text("extra.yaml", "port: 6000\n")
       .env("APP")
-      // RENAME: std/settings.with_args: without the arguments
-      .args(["--host", "from-cli", "--is-open"])
+      .args()
     let config: Result[Config, SettingsError] = sources.read()
     let config = config.expect("no problem")
     "${config.host} ${config.port} ${config.is_open} ${config.password.reveal()}"
@@ -113,8 +97,8 @@ fn kinds() -> Kinds {
 }
 
 test "each kind of field is read from the environment" {
-  let found: Result[Kinds, SettingsError] = with_variables(
-    [
+  let found: Result[Kinds, SettingsError] = env.in_memory(
+    vars: [
       ("ALL_TEXT", "80"),
       ("ALL_OPTIONAL", "true"),
       ("ALL_EXACT", "9007199254740993"),
@@ -135,24 +119,24 @@ test "each kind of field is read from the environment" {
 }
 
 test "each kind of field is read from the command line" {
-  let found: Result[Kinds, SettingsError] = settings.new()
-    // RENAME: std/settings.with_args: without the arguments
-    .args([
-      "--text=80",
-      "--optional",
-      "true",
-      "--exact=9007199254740993",
-      "--price=12.50",
-      "--day=2026-12-22",
-      "--is_on",
-      "--level=VeryLoud",
-      "--pool-size=3",
-      "--second-size=4",
-      "--second-wait=5",
-      "--tags=[a, b]",
-      "--limits={ada: 1}",
-    ])
-    .read()
+  let args = [
+    "--text=80",
+    "--optional",
+    "true",
+    "--exact=9007199254740993",
+    "--price=12.50",
+    "--day=2026-12-22",
+    "--is_on",
+    "--level=VeryLoud",
+    "--pool-size=3",
+    "--second-size=4",
+    "--second-wait=5",
+    "--tags=[a, b]",
+    "--limits={ada: 1}",
+  ]
+  let found: Result[Kinds, SettingsError] = env.in_memory(args:) {
+    settings.new().args().read()
+  }
 
   assert(found == Ok(kinds()))
 }
@@ -179,7 +163,7 @@ test "each kind of field is read from a file" {
 
 test "the _ after the prefix can be written, and no prefix is one too" {
   let variables = [("APP_SIZE", "3"), ("SIZE", "4")]
-  let read = fn(prefix: String) with_variables(variables) {
+  let read = fn(prefix: String) env.in_memory(vars: variables) {
     let sources: Settings[Pool] = settings.new().env(prefix)
     said(sources)
   }
@@ -190,10 +174,9 @@ test "the _ after the prefix can be written, and no prefix is one too" {
 test "a setting that is missing is told with what to set" {
   let sources: Settings[Pool] = settings.new()
   assert(said(sources) == "settings: `size` is missing")
-  // RENAME: std/settings.with_args: without the arguments
-  assert(said(sources.args([])) == "settings: `size` is missing: give `--size`")
-  // RENAME: std/settings.with_args: without the arguments
-  let both = with_variables([]) { said(sources.env("BOOKING").args([])) }
+  with env.in_memory
+  assert(said(sources.args()) == "settings: `size` is missing: give `--size`")
+  let both = said(sources.env("BOOKING").args())
   assert(both == "settings: `size` is missing: set `BOOKING_SIZE` or give `--size`")
 }
 
@@ -208,7 +191,7 @@ type Rule = { name: String, folder: Option[String] } deriving (Debug, Decode)
 
 test "a missing record is told by what is in it" {
   let sources: Settings[Service] = settings.new().text("base.toml", "rules = []\nkeys = {}")
-  let text = with_variables([]) { said(sources.env("X")) }
+  let text = env.in_memory { said(sources.env("X")) }
   assert(text == "settings: `pool.size` is missing: set `X_POOL_SIZE`")
 }
 
@@ -257,13 +240,8 @@ test "names in a variant" {
 }
 
 test "all problems at once, each with where it came from, and no secret in any" {
-  let text = with_variables(
-    [
-      ("APP_IS_OPEN", "maybe"),
-      ("APP_PASSWORD", "hunter2"),
-      ("APP_PORT", "many"),
-    ],
-  ) {
+  let vars = [("APP_IS_OPEN", "maybe"), ("APP_PASSWORD", "hunter2"), ("APP_PORT", "many")]
+  let text = env.in_memory(vars:, args: ["--prot", "7", "stray", "--ratio=x", "--host"]) {
     said(
       base()
         .text("config.toml", "ratio = \"half\"\nhost = 5\n")
@@ -271,8 +249,7 @@ test "all problems at once, each with where it came from, and no secret in any" 
         .text("notes.txt", "")
         .text("list.json", "[]")
         .env("APP")
-        // RENAME: std/settings.with_args: without the arguments
-        .args(["--prot", "7", "stray", "--ratio=x", "--host"]),
+        .args(),
     )
   }
 
@@ -313,7 +290,7 @@ test "a secret that has the wrong form is not shown" {
 type Hidden = { key: Secret[Array[i32]] } deriving (Debug, Decode)
 
 fn type_of_secret(text: String, expected: String) -> Unit {
-  let sources: Settings[Hidden] = with_variables([("S_KEY", text)]) { settings.new().env("S") }
+  let sources: Settings[Hidden] = env.in_memory(vars: [("S_KEY", text)]) { settings.new().env("S") }
   assert(said(sources) == expected)
 }
 

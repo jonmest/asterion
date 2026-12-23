@@ -4,9 +4,8 @@
 import std/async
 import std/aws with AwsError, AwsKeys, Keys, Source
 import std/clock with Clock, Duration, Time
-import std/system/env with Env, EnvError
+import std/system/env
 import std/http with Http, Method, Request
-import std/zone
 
 fn example_keys() -> Keys {
   aws.keys("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY")
@@ -98,25 +97,8 @@ test "temporary keys" {
   assert(keys.debug() == "Keys(AKIDEXAMPLE)")
 }
 
-/// Runs `body` with these variables of the environment.
-fn with_variables[T, E](
-  variables: Array[(String, String)],
-  body: fn() -> T does (Env, E),
-) -> T does E {
-  handle body() {
-    Env.args() => resume([])
-    Env.zone() => resume(Ok(zone.utc()))
-    Env.var(name) => resume(
-      variables
-        .find(fn(variable) variable.0 == name)
-        .map(fn(variable) variable.1)
-        .ok_or(EnvError.Missing(name)),
-    )
-  }
-}
-
 fn source(variables: Array[(String, String)]) -> Result[Source, AwsError] {
-  with_variables(variables) { aws.source_from_env() }
+  env.in_memory(vars: variables) { aws.source_from_env() }
 }
 
 test "the environment says where the keys come from" {

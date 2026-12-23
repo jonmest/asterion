@@ -338,7 +338,7 @@ fn e() -> Unit does Db { cleanup(fn() { let _ = Db.query("a") }, fn() ()) }
 type Nothing = Unit
 
 fn main() -> Nothing does Console, Fail[String], Fail[i32] {
-  console.print_line("a")
+  Console.print_line("a")
   if true { Fail.raise("b") }
   Fail.raise(3)
 }

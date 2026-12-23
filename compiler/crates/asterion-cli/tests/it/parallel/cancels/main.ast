@@ -34,5 +34,5 @@ fn main() -> Unit does (Console, Async) {
     round()
     r = r + 1
   }
-  console.print_line("done")
+  Console.print_line("done")
 }

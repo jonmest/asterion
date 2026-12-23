@@ -16,7 +16,7 @@ import prices with price
 
 fn main() -> Unit does Console {
   let total = price(3)
-  console.print_line(\"${total}\")
+  Console.print_line(\"${total}\")
 }
 ";
 

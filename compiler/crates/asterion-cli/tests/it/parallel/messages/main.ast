@@ -25,7 +25,7 @@ fn main() -> Unit does (Console, Async) {
       tasks = tasks.push(s.spawn {
         let name = shared[n % 4]
         let done = work(n)
-        console.print_line("task ${n} worked on ${name}")
+        Console.print_line("task ${n} worked on ${name}")
         let _ = lines.send("${name} ${done}")
         "${n}: ${done}"
       })
@@ -42,8 +42,8 @@ fn main() -> Unit does (Console, Async) {
     (results, collector.wait())
   })
   let (each, collected) = results
-  for line in each { console.print_line(line) }
-  console.print_line("collected ${collected}")
+  for line in each { Console.print_line(line) }
+  Console.print_line("collected ${collected}")
   let sums = async.scope(fn(s) {
     let news: Publisher[Array[usize]] = s.publisher()
     let mut readers = []
@@ -64,10 +64,10 @@ fn main() -> Unit does (Console, Async) {
     for reader in readers { sums = sums.push(reader.wait()) }
     sums
   })
-  console.print_line("sums ${sums.debug()}")
+  Console.print_line("sums ${sums.debug()}")
   let late = async.timeout(Duration.millis(20), fn() {
     Async.sleep(Duration.seconds(10))
     1
   })
-  console.print_line("late ${late.debug()}")
+  Console.print_line("late ${late.debug()}")
 }

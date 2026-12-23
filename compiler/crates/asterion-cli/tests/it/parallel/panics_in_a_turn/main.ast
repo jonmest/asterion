@@ -14,7 +14,7 @@ fn main() -> Unit does (Console, Async) {
     let started: async.Channel[Unit] = s.channel(30)
     for n in 0..30 {
       s.start {
-        defer console.print_line("cleaned ${n} ${Counter.add(1) > 0}")
+        defer Console.print_line("cleaned ${n} ${Counter.add(1) > 0}")
         let _ = started.try_send(())
         while true {
           let _ = Counter.add(1)

@@ -21,8 +21,8 @@ pub use links::{create_hard_link, create_link, read_link, real_path};
 pub use moving::move_to;
 pub(crate) use names::{bytes as bytes_of_text, text as text_of_bytes};
 pub use opened::{
-    close, file_info, keep, lock, lock_now, open, position, read, read_at, read_line, seek,
-    set_size, sync, unlock, unused, write, write_at,
+    close, file_info, keep, lock, lock_now, open, position, read, read_at, read_line, replace,
+    seek, set_size, sync, unlock, unused, write, write_at,
 };
 pub use paths::{
     change_dates, create_folder, create_temporary_folder, entries, remove, remove_all, set_owner,

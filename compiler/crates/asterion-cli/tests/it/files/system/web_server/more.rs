@@ -21,7 +21,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String]
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -60,7 +60,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -89,7 +89,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -132,7 +132,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
       _ => "other"
     }
   }
-  console.print_line(twice)
+  Console.print_line(twice)
   HttpServer.stop(first)
 }
 "#;
@@ -159,9 +159,9 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   let result = async.timeout(Duration.millis(100), fn() http.serve(address, [route.all(handler)])?)?
-  console.print_line("${result == None}")
+  Console.print_line("${result == None}")
 }
 "#;
     let place = write_program("system_web_timeout", source);
@@ -205,14 +205,14 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   let answer = async.scope(fn(scope) {
     scope.start(fn() {
       let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, [route.all(handler)])?)?
     })
     get_when_ready("http://${address}/self?x=1", 1000)?
   })?
-  console.print_line(answer)
+  Console.print_line(answer)
 }
 "#;
     let place = write_program("system_web_self", source);
@@ -241,7 +241,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -273,7 +273,7 @@ fn main() -> Unit does Console, HttpServer {
       _ => "other"
     }
   }
-  console.print_line(problem)
+  Console.print_line(problem)
 }
 "#;
     let output = run("system_web_bad_url", source);
@@ -308,10 +308,10 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  console.print_line(address)
+  Console.print_line(address)
   let _ = handle async.timeout(Duration.seconds(60), fn() serve_texts(address, handler)?)? {
     Fail[i32].raise(code) => {
-      console.print_line("caught ${code}")
+      Console.print_line("caught ${code}")
       None
     }
   }

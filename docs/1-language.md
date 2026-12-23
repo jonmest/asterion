@@ -96,7 +96,7 @@ fn has_room(count: usize) -> Bool = names.len() + count <= most
 | `json.parse(text)`, `files.in_memory(...)`, `async.map(...)` | Every other function of a module, after the module |
 | `price(2)` | A function of this file |
 
-`import std/files with Files` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
+`import std/system/files with Files` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
 
 `value |> f(a)` means `f(value, a)`, so steps read from left to right, also for a function that has no dot. `_` puts the value at another place:
 
@@ -578,7 +578,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 
 | Instead of | A test writes |
 |---|---|
-| `Files` | `with files.in_memory([("a.txt", "old")])`, and `files.failing(path, problem)` for one path that fails |
+| `Files` | `with files.in_memory([("a.txt", "old")])`, and `failing: [("b.txt", NoSpace)]` for paths that fail |
 | `Console` | `console.collected(input: "Ada\n") { greet() }`, which gives the result and what was written |
 | `Clock` | `with clock.at(time)` |
 | `Random` | `with random.seeded(7)` |
@@ -589,7 +589,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 
 ```ml
 import std/system/console
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 
 fn add_name(name: String) -> Unit does Files, Console, Fail[FileError] {
   let names = Files.read_text("names.txt")?
@@ -604,11 +604,9 @@ test "a name is added" {
   assert(written.output == "added Ben\n")
 }
 
-test "the old names stay when the disk is full" {
-  with files.in_memory([("names.txt", "Ada\n")])
-  let added = files.in_memory("names.txt", Other("the disk is full")) {
-    console.collected { add_name("Ben")? }?
-  }
+test "a disk that is full is a failure" {
+  with files.in_memory(failing: [("names.txt", NoSpace)])
+  let (added, _) = console.collected { add_name("Ben") }
   assert(added.is_err())
 }
 ```
@@ -634,7 +632,7 @@ A type of your own needs `deriving (Arbitrary)` for `forall`.
 
 ## 6. Programs
 ### Arguments and Options
-`Env.args()` gives the arguments as text. For options, `std/args` reads them into a record. The comment above a field is its help:
+`Env.args()` gives the arguments as text. For options, `std/system/args` reads them into a record. The comment above a field is its help:
 
 ```ml
 import std/system/args with Program
@@ -654,7 +652,7 @@ type Options = {
 fn program() -> Program {
   Program.new("shrink")
     .short("verbose", 'v')
-    .default("size", "800")
+    .default("size", 800)
     .positional("pictures")
 }
 
@@ -674,13 +672,13 @@ error: there is no option `--sise`: did you mean `--size`?
 `shrink --help` shows what can be given
 ```
 
-A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
+A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `.variable("size", "SHRINK_SIZE")` reads an option from the environment if it is not given. With `.completions()`, `shrink --completions bash` (or `zsh`, or `fish`) prints what the shell needs, so that the Tab key completes options, commands, and values. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
 
 ### Files
-Everything that needs the disk starts with `Files`. `std/paths` changes paths as text.
+Everything that needs the disk starts with `Files`. `std/system/paths` changes paths as text.
 
 ```ml
-import std/system/files with File, Files
+import std/system/files with Files
 import std/system/paths
 
 fn main() {
@@ -711,8 +709,8 @@ fn main() {
 }
 ```
 
-- **Saving:** `save_text` and `save` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read.
-- **Large files:** `Files.lines` and `Files.parts` give a file a piece at a time, so it does not have to fit into memory. `Files.open(path, ReadWrite)` with `read_at` and `write_at` is for files that a program changes in the middle.
+- **Writing:** `write_text` and `write` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read.
+- **Large files:** `Files.lines` and `Files.parts` give a file a piece at a time, so it does not have to fit into memory. `Files.open(path, ReadWrite)` gives an open file for a program that changes it in the middle: `file.read_at(position, count)`, `file.write_at(position, bytes)`. It is closed when nothing uses it any more.
 - **Links** are never followed by `walk`, `copy_folder`, and `remove_all`, so nothing outside of the folder is touched. `walk` fails at a folder that it cannot open, and `walk_results` gives its error and goes on.
 - **Paths from outside**, such as a name in a request: `Files.inside("uploads", name)` is `None` if the path leads out of the folder, with `..`, from the root, or through a link. `paths.join` never leaves its first path for one that starts at the root, but keeps a `..`.
 - **Folders of the user:** `Files.folder(Settings)`, and `Home`, `Data`, `Caches`, `Temporary`, and `Current`.
@@ -744,7 +742,33 @@ fn main() {
 
 `with files.only_reading` around code lets it read and change nothing. [`examples/backup`](../examples/backup) and [`examples/static_site`](../examples/static_site) are whole programs, whose tests need no disk.
 
-`packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` when the program was built, so a program can carry its files inside itself.
+`embed.text("schema.sql")` of `std/system/embed` is the content of `src/schema.sql` when the program was built, so a program can carry its files inside itself. `embed.folder("pages")` has all files of a folder.
+
+### Archives
+`std/system/zip` and `std/system/tar` read and write archives with the same names. Files go through them in parts, so an archive can be larger than the memory:
+
+```ml
+import std/compress
+import std/system/files with Files
+import std/system/tar
+import std/system/zip
+
+fn main() {
+  {
+    with file = files.write("photos.zip")?
+    with archive = zip.create(file.writer())?
+    archive.add_folder("photos", "photos")?
+    archive.add("read me.txt", "Photos of 2026".to_bytes())?
+  }
+
+  let archive = zip.open("photos.zip")?
+  for entry in archive.entries() { print_line("${entry.name}: ${entry.size} bytes") }
+
+  tar.extract(compress.unpack_stream(Gzip, Files.parts("library.tar.gz")), "library")?
+}
+```
+
+An archive from a stranger can write nothing outside of its folder, and stops at `most_bytes`, which is 1 GiB if you say nothing.
 
 ### JSON
 `deriving (Codec)` lets a type be written as JSON and read from it:
@@ -824,7 +848,7 @@ user.at(["user", "age"]).and_then(json.as_number)   // Some(36.0)
 `std/toml`, `std/yaml`, and `std/csv` read the other common forms.
 
 ### Settings
-`std/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
+`std/system/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
 
 ```ml
 import std/system/env with Env
@@ -843,9 +867,9 @@ fn config() -> Config does Env, Files, Fail[SettingsError] {
   settings.new()
     .default("host", "localhost")
     .default("port", 8080)
-    .file("shop.toml")
+    .file("shop.toml", optional: true)
     .env("SHOP")
-    .args(Env.args())
+    .args()
     .read()?
 }
 ```
@@ -881,22 +905,40 @@ let start = Time.parse("2026-12-22T09:00:00Z")?
 ### Other Programs
 ```ml
 import std/system/processes with Command, ProcessError, Processes
-import std/system/processes/command with folder
 
 fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
-  let git = Command.new("git", ["branch", "--show-current"])
-  Processes.output({ git with folder: Some(folder) })?.trim()
+  let git = Command.new("git", ["branch", "--show-current"], folder: Some(folder))
+  Processes.output(git)?.trim()
+}
+
+fn authors() -> String does Processes, Fail[ProcessError] {
+  let names = Command.new("git", ["log", "--format=%an"])
+  Processes.output(names.pipe(Command.new("sort", ["-u"])))?
 }
 ```
 
-No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead. `process.started(command, fn(program) { ... })` talks with a program while it runs, and stops it when the block ends. In a test, `process.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
+No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead, with all that the program wrote. `within` and `most_bytes` of a `Command` are its limits. In a test, `processes.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
+
+`processes.started` talks with a program while it runs, and stops it when the block ends:
+
+```ml
+import std/system/processes with Command, ProcessError, Processes
+
+fn follow(path: String) -> Unit does Processes, Console, Fail[ProcessError] {
+  with log = processes.started(Command.new("tail", ["-f", path]))?
+  for line in log.output_stream().lines()? {
+    print_line(line)
+    if line.contains("done") { break }
+  }
+}
+```
 
 ### How a Program Ends
 Ctrl-C, `SIGTERM`, and a closed terminal ask a program to stop. `main` then stops where it waits or at the next thing that it writes, and its `defer` expressions run: a temporary folder is removed, and a transaction is taken back. A [service](8-services.md#running-a-service) lets its requests come to their end first. A second Ctrl-C ends it at once. A loop that only calculates has no place to stop, so the program ends after 2 seconds without its `defer` expressions, unless the loop calls `async.check()`.
 
 If the output is lost, the program stops in the same way. `report | head` ends silently, and a full disk gives `error: cannot write to the standard output: no space left on device` and exit code 1.
 
-To end with your own exit code, `main` gives an `ExitCode`, as above. `Console.is_terminal()` says whether colors make sense, and `StandardError.print("\r${percent} %")` writes a number that goes up in one place.
+To end with your own exit code, `main` gives an `ExitCode`, as above. `Console.styled("done", Green)` has a color only if a person sees it, and not in a file or a pipe. `Console.write_error("\r${percent} %")` writes a number that goes up in one place. `Console.ask("Name?")` asks a person, and `Console.ask_secret("Password?")` does not show what is typed.
 
 ## 7. Waiting and Tasks
 There is no `await`: a call waits for its result. A function that waits has the effect `Async`. To do something for many items at once, use `async.map`. It works on a few at a time and keeps their order:
@@ -1033,7 +1075,7 @@ The type says what reading needs: a `Stream[String, (Files, Fail[FileError])]` r
 
 ```ml
 import std/core/stream with Stream
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 
 /// The names in a list of any size, which has a name in each line.
 fn names(path: String) -> Stream[String, (Files, Fail[FileError])] {
@@ -1436,7 +1478,7 @@ Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. 
 ```ml
 
 fn main() {
-  console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
+  Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
     http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
   }?

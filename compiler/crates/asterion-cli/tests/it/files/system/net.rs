@@ -156,7 +156,7 @@ fn main() -> Unit does Async, Console, Net, Fail[NetError] {
   async.scope(fn(scope) {
     scope.start(fn() net.serve(address, echo)?)
     Async.sleep(Duration.millis(50))
-    console.print_line(address)
+    Console.print_line(address)
   })?
 }
 "#;
@@ -191,7 +191,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
   defer Net.close(connection)
   net.write_text(connection, "hello\n")?
   let line = net.read_line(connection)?
-  console.print_line("${line == Some("world")} ${net.peer(connection) == "__ADDRESS__"}")
+  Console.print_line("${line == Some("world")} ${net.peer(connection) == "__ADDRESS__"}")
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -225,8 +225,8 @@ fn main() -> Unit does Async, Console, Net, Fail[NetError] {
       defer Net.close(connection)
       net.write_text(connection, "hi\n")?
       match net.read_line(connection)? {
-        Some(line) => console.print_line(line)
-        None => console.print_line("none")
+        Some(line) => Console.print_line(line)
+        None => Console.print_line("none")
       }
     })
   })?
@@ -274,7 +274,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
     sent = sent + 1
   }
   let answer = net.read_line(connection)?
-  console.print_line("${answer == Some("counted")}")
+  Console.print_line("${answer == Some("counted")}")
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -314,7 +314,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
   let connect_name = Net.connect("nonsense")
   let listen_port = Net.listen("host:99999")
   let connect_port = Net.connect("host:99999")
-  console.print_line(
+  Console.print_line(
     "${describe(twice)} ${describe(listen_name)} ${describe(connect_name)} ${describe(listen_port)} ${describe(connect_port)}",
   )
   Net.stop(first)
@@ -390,7 +390,7 @@ fn main() -> Unit does Console, Net {
       _ => "other"
     }
   }
-  console.print_line(problem)
+  Console.print_line(problem)
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -426,7 +426,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
       }
     }
   }
-  console.print_line(answer)
+  Console.print_line(answer)
   Net.close(connection)
 }
 "#
@@ -453,7 +453,7 @@ fn main() -> Unit does Async, Clock, Console, Net, Fail[NetError] {
     Some(_) => false
   }
   let elapsed = Clock.now().unix_millis() - start
-  console.print_line("${missed} ${elapsed < 30000}")
+  Console.print_line("${missed} ${elapsed < 30000}")
   Net.stop(listener)
 }
 "#;
@@ -473,7 +473,7 @@ import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
   let listener = Net.listen("127.0.0.1:0")?
-  console.print_line(net.address(listener))
+  Console.print_line(net.address(listener))
 }
 "#;
     let place = write_program("system_net_open_listener", source);

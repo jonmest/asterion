@@ -1,5 +1,6 @@
 //! What a log has for each kind of value: data that can be searched, with `***` for a secret.
 
+import std/system/console
 import std/clock with Clock, Duration, Time
 import std/system/uuid with Uuid
 import std/core/decimal with Decimal
@@ -21,21 +22,11 @@ type Sent =
 
 /// The line for an entry with this field, without its time.
 fn line(shape: Shape, field: Field) -> String {
-  let mut written = ""
-  let body = fn() log.info("a", [field])
-
-  handle log.to_standard_error(Info, shape, body) {
-    console.print_error(text) => {
-      written = text
-      resume(())
-    }
-    Console.write_error(_) => resume(())
-    // RENAME: std/console.StandardError.is_terminal: `Console.terminal(Errors).is_some()`
-    Console.terminal(Errors).is_some() => resume(true)
-    Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => resume(0)
-    return _ => written.skip(25)
+  let (_, written) = console.collected(columns: Some(80)) {
+    with clock.at(Time.from_unix_millis(0))
+    log.to_standard_error(Info, shape, fn() log.info("a", [field]))
   }
+  written.errors.strip_suffix("\n").unwrap_or("no line").skip(25)
 }
 
 /// The JSON of a value in a log.

@@ -95,18 +95,18 @@ fn main() -> Unit does Async, Clock, Console {
   let total = async.scope(fn(s) {
     let a = s.spawn(fn() {
       Async.sleep(Duration.millis(200))
-      console.print_line("a ends")
+      Console.print_line("a ends")
       1
     })
     let b = s.spawn(fn() {
       Async.sleep(Duration.millis(400))
-      console.print_line("b ends")
+      Console.print_line("b ends")
       2
     })
     a.wait() + b.wait()
   })
   let elapsed = Clock.now().unix_millis() - start
-  console.print_line("${total} ${elapsed >= 300}")
+  Console.print_line("${total} ${elapsed >= 300}")
 }
 "#;
     // Both tasks have started before the first one ends: the order shows that they run
@@ -158,16 +158,16 @@ fn main() -> Unit does Async, Clock, Console {
   let result = async.timeout(Duration.millis(25), fn() {
     async.scope(fn(s) {
       s.start(fn() {
-        defer console.print_line("cancelled")
+        defer Console.print_line("cancelled")
         Async.sleep(Duration.seconds(60))
-        console.print_line("late")
+        Console.print_line("late")
       })
       Async.sleep(Duration.seconds(60))
       99
     })
   })
   let elapsed = Clock.now().unix_millis() - start
-  console.print_line("${result == None} ${elapsed < 30000}")
+  Console.print_line("${result == None} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -188,7 +188,7 @@ import std/clock with Duration
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     s.start(fn() {
-      defer console.print_line("cleaned")
+      defer Console.print_line("cleaned")
       Async.sleep(Duration.seconds(5))
     })
     s.start(fn() {
@@ -214,7 +214,7 @@ fn main() -> Unit does Async, Console {
     s.start(fn() {
       defer {
         Async.sleep(Duration.millis(10))
-        console.print_line("waiting-defer")
+        Console.print_line("waiting-defer")
       }
       Async.sleep(Duration.seconds(5))
     })
@@ -242,7 +242,7 @@ fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     let channel = s.channel(1)
     s.start(fn() {
-      defer console.print_line("last")
+      defer Console.print_line("last")
       defer panic("in a defer")
       Async.sleep(Duration.seconds(60))
     })
@@ -250,7 +250,7 @@ fn main() -> Unit does Async, Console {
       defer { let _: Option[i64] = channel.receive() }
       Async.sleep(Duration.seconds(60))
     })
-    defer console.print_line("never")
+    defer Console.print_line("never")
     Async.sleep(Duration.millis(10))
     panic("first")
   })
@@ -276,7 +276,7 @@ fn main() -> Unit does Async, Console {
     s.start(fn() {
       defer {
         Async.sleep(Duration.seconds(1))
-        console.print_line("cleaned")
+        Console.print_line("cleaned")
       }
       Async.sleep(Duration.seconds(60))
     })
@@ -326,10 +326,10 @@ fn failure_in_a_task_exits_1_after_defer() {
 import std/clock with Duration
 
 fn main() -> Unit does Async, Console, Fail[String] {
-  defer console.print_line("main-defer")
+  defer Console.print_line("main-defer")
   async.scope(fn(s) {
     s.start(fn() {
-      defer console.print_line("task-defer")
+      defer Console.print_line("task-defer")
       Async.sleep(Duration.seconds(5))
     })
     s.start(fn() {
@@ -375,7 +375,7 @@ fn main() -> Unit does Async, Clock, Console {
     }
   }
   let elapsed = Clock.now().unix_millis() - start
-  console.print_line("${waiting_sim} ${elapsed < 30000}")
+  Console.print_line("${waiting_sim} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -396,7 +396,7 @@ import std/clock with Clock, Duration
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().unix_millis()
   let result = async.timeout(Duration.millis(20), fn() {
-    defer console.print_line("stopped")
+    defer Console.print_line("stopped")
     let mut i = 0
     while i < 100000000 {
       i = i + 1
@@ -405,7 +405,7 @@ fn main() -> Unit does Async, Clock, Console {
     i
   })
   let elapsed = Clock.now().unix_millis() - start
-  console.print_line("${result == None} ${elapsed < 30000}")
+  Console.print_line("${result == None} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -456,7 +456,7 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
     }}
     last
   }})?
-  console.print_line("${{last}} ${{files.read_text(path)?}}")
+  Console.print_line("${{last}} ${{files.read_text(path)?}}")
 }}
 "#,
         counter.display()
@@ -487,8 +487,8 @@ fn main() -> Unit does Async, Console {
         numbers.send(n)?
       } }
     })
-    while let Some(n) = numbers.receive() { console.print_line("got ${n}") }
-    console.print_line("closed")
+    while let Some(n) = numbers.receive() { Console.print_line("got ${n}") }
+    Console.print_line("closed")
   })
 }
 "#;
@@ -513,7 +513,7 @@ fn main() -> Unit does Async, Console {
       let _ = numbers.send(1)
       let _ = numbers.send(2)
     })
-    console.print_line("waiting")
+    Console.print_line("waiting")
     let _ = numbers.receive()
   })
   async.scope(fn(s) {

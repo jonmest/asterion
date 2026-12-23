@@ -10,7 +10,7 @@ use crate::files::conformance::same;
 /// closing them. The server sees that a forgotten connection ended.
 const FORGETS: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 import std/http with Http, HttpError, HttpServer
 import std/net with Net, NetError
 

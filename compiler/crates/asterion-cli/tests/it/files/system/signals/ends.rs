@@ -65,7 +65,7 @@ fn that_does(name: &str, lines: &str) -> PathBuf {
     let source = format!(
         "import std/async with Async\nimport std/clock with Duration\n\
          n\n\
-         fn main() -> Unit does Async, Console, Console {{\n  \
+         fn main() -> Unit does Async, Console {{\n  \
          defer print_line(\"cleaned up\")\n  print_line(\"start\")\n{lines}\n  \
          print_line(\"end\")\n}}\n"
     );
@@ -136,7 +136,7 @@ const COUNT: &str = "let mut n = 0\n  while true { print_line(n); n = n + 1 }";
 /// A program whose `main` has pending code that writes a file, and then does what the lines say.
 fn endless(name: &str, lines: &str) -> PathBuf {
     let source = format!(
-        "import std/async with Async\nimport std/system/files with File, Files\n\n\
+        "import std/async with Async\nimport std/system/files with Files\n\n\
          fn main() -> Unit does Async, Console, Files {{\n  \
          defer {{ let _ = Files.write_text(\"cleaned\", \"up\") }}\n  {lines}\n}}\n"
     );

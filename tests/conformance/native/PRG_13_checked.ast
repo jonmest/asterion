@@ -1,6 +1,6 @@
 // A function of the program that is asked before each use of a file.
 
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 
 fn shown[T](result: Result[T, FileError]) -> String {
   match result {

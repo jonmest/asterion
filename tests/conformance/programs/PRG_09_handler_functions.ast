@@ -1,3 +1,4 @@
+import std/system/console
 
 type Problem = | Missing deriving (Eq)
 
@@ -12,7 +13,7 @@ fn memory_db[T, E](body: fn() -> T does (Db, E)) -> T does Fail[Problem], E {
 fn logged_db[T, E](body: fn() -> T does (Db, E)) -> T does Console, E {
   handle body() {
     Db.load(id) => {
-      console.print_line("load")
+      Console.print_line("load")
       resume(Ok(id * 2))
     }
   }
@@ -28,27 +29,16 @@ fn body() -> i32 does Db, Fail[Problem] {
 }
 
 test "a handler function connects an effect and may use another" {
-  let mut prints = 0
-  let value = handle {
-    let loaded = memory_db(fn() Db.load(1)?)?
-    let logged = handle logged_db(fn() loaded + Db.load(2)?)? {
-      console.print(_) => resume(())
-      Console.terminal(_) => resume(None)
-      Console.read_line() => resume(None)
-      console.read_all() => resume("")
-      console.print_line(text) => {
-        assert(text == "load")
-        prints = prints + 1
-        resume(())
-      }
+  let (value, written) = console.collected {
+    handle {
+      let loaded = memory_db(fn() Db.load(1)?)?
+      logged_db(fn() loaded + Db.load(2)?)?
+    } {
+      Fail.raise(Missing) => -1
     }
-
-    logged
-  } {
-    Fail.raise(Missing) => -1
   }
 
-  assert(value == 14 && prints == 1)
+  assert(value == 14 && written.output == "load\n")
 }
 
 test "a handler function reports a failure where it was made" {

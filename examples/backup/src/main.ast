@@ -120,7 +120,7 @@ fn shown(step: Step) -> String {
 }
 
 /// Makes the backup, and says what it did. Gives the number of things that could not be copied.
-fn back_up(options: Options) -> usize does Console, Console, Files, Fail[FileError] {
+fn back_up(options: Options) -> usize does Console, Files, Fail[FileError] {
   let { steps, problems } = plan(options)?
   let mut problems = problems
 
@@ -134,13 +134,13 @@ fn back_up(options: Options) -> usize does Console, Console, Files, Fail[FileErr
   }
 
   for problem in problems {
-    console.print_error("error: ${problem}")
+    Console.print_error("error: ${problem}")
   }
 
   problems.len()
 }
 
-fn run(options: Options) -> ExitCode does Console, Console, Files, Fail[FileError] {
+fn run(options: Options) -> ExitCode does Console, Files, Fail[FileError] {
   if options.dry_run {
     return exit_code(if back_up(options)? == 0 { 0 } else { 1 })
   }
@@ -150,13 +150,13 @@ fn run(options: Options) -> ExitCode does Console, Console, Files, Fail[FileErro
     Some(0) => exit_code(0)
     Some(_) => exit_code(1)
     None => {
-      console.print_error("error: another backup to `${options.to}` runs")
+      Console.print_error("error: another backup to `${options.to}` runs")
       exit_code(2)
     }
   }
 }
 
-fn main() -> ExitCode does Console, Console, Env, Files, Fail[FileError] {
+fn main() -> ExitCode does Console, Env, Files, Fail[FileError] {
   args.run(program(), run)?
 }
 
@@ -198,9 +198,9 @@ test "the first time copies everything, and the next time only what changed" {
 }
 
 test "a folder that cannot be read is named, and nothing is removed" {
-  with files.in_memory([("docs/a", "1"), ("docs/closed/b", "2"), ("copy/closed/b", "2")])
-  // RENAME: std/files.failing: `files.in_memory(contents, failing: [(path, problem)])`
-  let done = files.in_memory("docs/closed", NotAllowed) { lines(usual())? }?
+  let there = [("docs/a", "1"), ("docs/closed/b", "2"), ("copy/closed/b", "2")]
+  with files.in_memory(there, failing: [("docs/closed", NotAllowed)])
+  let done = lines(usual())?
   assert(done.contains("+ a") && Files.exists("copy/closed/b")?)
   assert(done.contains("error: cannot list `docs/closed`: there is no permission"))
 }

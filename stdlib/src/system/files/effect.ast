@@ -27,6 +27,10 @@ pub(pkg) effect Files {
   /// would wait for another program.
   fn open_file(path: String, mode: FileMode) -> OpenFile does Fail[FileError]
 
+  /// Opens a new file, which takes the place of the one at the path with `keep_file`. Until then the
+  /// path is as before, and a file that is not kept leaves no trace. `files.write` does both.
+  fn replace_file(path: String, private: Bool) -> OpenFile does Fail[FileError]
+
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
   /// array is empty.
   fn read_part(file: local OpenFile, count: usize) -> Array[u8] does Fail[FileError]
@@ -76,7 +80,7 @@ pub(pkg) effect Files {
   /// also: fstat, len, size
   fn file_info(file: local OpenFile) -> FileInfo does Fail[FileError]
 
-  /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
+  /// Puts a file of `replace_file` at its path, in one step, so that a crash leaves the
   /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
   /// `Private`. A link stays, and the file that it leads to is replaced.
   fn keep_file(file: local OpenFile) -> Unit does Fail[FileError]

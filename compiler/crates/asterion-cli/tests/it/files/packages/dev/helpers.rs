@@ -17,7 +17,7 @@ pub(crate) const DEADLINE: Duration = Duration::from_secs(60);
 pub(crate) fn program(word: &str) -> String {
     format!(
         "import std/core/console\n\n\
-         fn main() -> Unit does Console {{ console.print_line(\"{word}\") }}\n"
+         fn main() -> Unit does Console {{ Console.print_line(\"{word}\") }}\n"
     )
 }
 

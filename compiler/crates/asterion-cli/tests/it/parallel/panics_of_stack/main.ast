@@ -15,12 +15,12 @@ fn main() -> Unit does (Console, Async) {
     let started: async.Channel[Unit] = s.channel(10)
     for n in 0..10 {
       s.start {
-        defer console.print_line("cleaned ${n}")
+        defer Console.print_line("cleaned ${n}")
         let _ = started.try_send(())
         while true { Async.sleep(Duration.millis(1)) }
       }
     }
     for _ in 0..10 { let _ = started.receive() }
-    console.print_line("never ${deeper(1)}")
+    Console.print_line("never ${deeper(1)}")
   })
 }

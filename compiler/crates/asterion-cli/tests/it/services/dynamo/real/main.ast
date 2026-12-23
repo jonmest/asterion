@@ -70,7 +70,7 @@ fn show[T: Debug, E](
     Err(NoTable(_)) => "no table"
     Err(error) => error.debug()
   }
-  console.print_line("${name}: ${shown}")
+  Console.print_line("${name}: ${shown}")
 }
 
 fn start_empty() -> Unit does Dynamo, Fail[DynamoError] {

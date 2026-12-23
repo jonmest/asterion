@@ -19,7 +19,7 @@ fn address() -> String does Env {
 }
 
 fn main() {
-  console.print_line("the stock service is at http://${address()}")
+  Console.print_line("the stock service is at http://${address()}")
   shelf.shelf(shelf.first_rows()) {
     http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
   }?
@@ -42,6 +42,6 @@ fn logged(request: Request, response: Response) -> Response does Console {
     Some(id) => " request ${id}"
     None => ""
   }
-  console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
+  Console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
   response
 }

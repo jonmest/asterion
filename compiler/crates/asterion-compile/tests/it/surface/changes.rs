@@ -521,7 +521,7 @@ fn the_reasons_name_what_changed() {
 fn using_a_system_effect_for_the_first_time_is_listed() {
     let old = "pub fn f() -> i32 { 1 }";
     let new = "import std/core/console\n\npub fn f() -> i32 { 1 }\n\
-               pub fn show() -> Unit does Console { console.print_line(\"a\") }";
+               pub fn show() -> Unit does Console { Console.print_line(\"a\") }";
     let (number, reasons) = changes(old, new);
     assert_eq!(number, Number::Second);
     assert_eq!(
@@ -533,7 +533,7 @@ fn using_a_system_effect_for_the_first_time_is_listed() {
     );
     // A private function shows nothing.
     let hidden = "import std/core/console\n\npub fn f() -> i32 { 1 }\n\
-                  fn show() -> Unit does Console { console.print_line(\"a\") }";
+                  fn show() -> Unit does Console { Console.print_line(\"a\") }";
     assert_eq!(changes(old, hidden), (Number::Third, Vec::new()));
 }
 

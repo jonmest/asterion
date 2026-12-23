@@ -172,7 +172,7 @@ fn main() {
       handle http.serve(address, routes)? {
         Notes.note(text) => {
           notes = [text, ..notes]
-          console.print_error("- ${text}")
+          Console.print_error("- ${text}")
           resume(())
         }
       }
@@ -195,7 +195,7 @@ fn numbers() -> Stream[i32, Console] {
   Stream.unfold(
     1,
     fn(number) Some((number, number + 1)),
-    fn(number) console.print_error("- closed before ${number}"),
+    fn(number) Console.print_error("- closed before ${number}"),
   )
 }
 
@@ -239,7 +239,7 @@ fn main() {
   handle http.serve(address, [
     route.get("/take/:count", fn(request) http.json(200, Stock.take(request.part("count")?))),
     route.get("/deep", fn(_) {
-      defer console.print_error("never written")
+      defer Console.print_error("never written")
       http.json(200, deep(0))
     }),
   ])? {

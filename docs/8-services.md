@@ -202,7 +202,7 @@ fn main() {
 A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `http.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 500:
 
 ```ml
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 import std/http with Request, Response
 import std/http/route
 
@@ -905,7 +905,7 @@ fn greet(address: String) -> Option[Message] does HttpParts, Async, Random, Fail
 }
 ```
 
-`std/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/compress/zip` reads and writes zip files. [`examples/web_server`](../examples/web_server) sends files and events.
+`std/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/system/zip` and `std/system/tar` read and write archives. [`examples/web_server`](../examples/web_server) sends files and events.
 
 ## TLS
 Most services stand behind a proxy that speaks `https` with the browsers. A server can also do it itself, with the PEM files of its certificate and its key. It looks at the files again while it runs, so a new certificate needs no restart:

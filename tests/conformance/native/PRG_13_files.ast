@@ -8,11 +8,9 @@ fn missing(path: String) -> FileError {
 
 fn copy_twice() -> Unit does Files, Fail[FileError] {
   let text = Files.read_text("notes.txt")?
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  files.open("notes.txt", Write, fn(file) {
-    file.write_text(text)?
-    file.write_text(text)?
-  })?
+  let file = Files.open("notes.txt", Write)?
+  file.write_text(text)?
+  file.write_text(text)?
 }
 
 test "text is read and written through a handler of the test" {
@@ -23,14 +21,15 @@ test "text is read and written through a handler of the test" {
 
 test "a file is closed however the code ends" {
   with files.in_memory([("notes.txt", "")])
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  let failed = files.open("notes.txt", Append, fn(file) {
+  let failed: Result[Unit, FileError] = attempt {
+    let file = Files.open("notes.txt", Append)?
+    defer file.close()
     file.write_text("a")?
     // The lock ends when the file is closed.
     file.lock(Alone)?
     let _ = Files.read_text("other.txt")?
     file.write_text("b")?
-  })
+  }
 
   assert(failed == Err(missing("other.txt")))
   assert(Files.read_text("notes.txt")? == "a")
@@ -61,8 +60,7 @@ test "a failure says what was tried, with which path, and why it failed" {
 
 test "one file is read and written at once" {
   with files.in_memory([("data", "0123456789")])
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  with file = files.open("data", ReadWrite)?
+  let file = Files.open("data", ReadWrite)?
 
   assert(file.read(2)? == "01".to_bytes())
   file.write_text("ab")?
@@ -81,27 +79,20 @@ test "one file is read and written at once" {
 
 test "a new file for reading and writing is created, and one that is there stays" {
   with files.in_memory([])
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  files.open("new", ReadWrite, fn(file) file.write_text("a")?)?
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  files.open("new", ReadWrite, fn(file) assert(file.read(9)? == "a".to_bytes()))?
+  Files.open("new", ReadWrite)?.write_text("a")?
+  assert(Files.open("new", ReadWrite)?.read(9)? == "a".to_bytes())
 }
 
 test "what a file was not opened for fails" {
   with files.in_memory([("a", "1")])
   let tried = fn(result: Result[Unit, FileError]) result.err().map(fn(error) error.display())
 
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  files.open("a", Read, fn(file) {
-    let changed = tried(file.set_size(0))
-    assert(changed == Some("cannot set the size of `a`: it was not opened for this"))
-  })?
+  let changed = tried(Files.open("a", Read)?.set_size(0))
+  assert(changed == Some("cannot set the size of `a`: it was not opened for this"))
 
-  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
-  files.open("a", Append, fn(file) {
-    let written = tried(file.write_at(0, [1]))
-    assert(written == Some("cannot write at a place in `a`: it was not opened for this"))
-    assert(file.read_at(0, 1).is_err())
-    assert(file.position()? == 1)
-  })?
+  let file = Files.open("a", Append)?
+  let written = tried(file.write_at(0, [1]))
+  assert(written == Some("cannot write at a place in `a`: it was not opened for this"))
+  assert(file.read_at(0, 1).is_err())
+  assert(file.position()? == 1)
 }

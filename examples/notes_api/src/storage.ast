@@ -5,7 +5,7 @@
 
 import std/async with Async
 import std/clock with Clock
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 import std/json with DecodeError
 
 /// One stored note, with the time it was made in milliseconds since the start of 1970 in UTC.

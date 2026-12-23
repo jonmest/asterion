@@ -114,7 +114,7 @@ fn page(photos: Array[Html]) -> Html {
 effect Service = HttpServer, Async, Clock, Random
 
 fn main() {
-  console.print_line("the album is at http://localhost:8092")
+  Console.print_line("the album is at http://localhost:8092")
   if Env.var("OBJECTS_ADDRESS").is_ok() {
     with server.keep(server.options_from_env()?)
     http.serve("127.0.0.1:8092", routes())?

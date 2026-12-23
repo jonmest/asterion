@@ -66,18 +66,20 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Console` | Write a line | `print_line(text)` | `PRG-11` | done | |
 | | Write without a line end | `print(text)` | `PRG-11` | done | |
 | | Read a line | `read_line()` | `PRG-11` | done | |
-| | Read the whole input | `read_all()` | `PRG-11` | done | |
+| | Read bytes, and the whole input | `read_bytes(count)`, and `input`, `read_all` | `PRG-11` | done | |
 | | Write any value with `Display`, with no import: the functions of the prelude | `print_line(value)`, `print(value)` | `PRG-11`, `MOD-20` | done | |
-| | Whether the output is a terminal | `is_terminal()` | `PRG-11` | done | |
-| | Collect what is written, in a test | `collected` of `std/console` | `PRG-11` | done | Both outputs |
-| | Size of the window, single keys | | | open | |
-| `StandardError` | Write to the standard error with and without a line end, and ask whether it is a terminal | `print(text)`, `print_line(text)`, `is_terminal()` | `PRG-33` | done | |
+| | Whether the input, the output, or the errors lead to a terminal, how wide it is, and whether it has colors | `terminal(part)` | `PRG-11` | done | |
+| | Collect what is written, in a test | `collected` of `std/system/console` | `PRG-11` | done | Both outputs |
+| | Ask a person, also for a password | `read_secret()`, and `ask`, `ask_secret` | `PRG-11` | done | |
+| | Single keys | | | open | |
+| | Write to the standard error, write bytes, and in color where a person sees it | `write_error(text)`, `write_bytes(bytes)`, and `print_error`, `output`, `styled` | `PRG-11` | done | |
 | `Inspect` | What every task does, as text | `tasks()` | `PRG-55` | done | Machine code only |
 | | A profile of the processor time, and one of the objects that live | `processor(time)`, `memory()` | `PRG-56`, `PRG-57` | done | The same |
 | | Memory, tasks, threads, files, connections, and the use of databases | `numbers()`, and `measure` of `std/inspect` | `PRG-57` | done | The same |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
-| | Options and commands as a record, with help | `run`, `parse` of `std/args` | `PRG-52` | done | |
+| | Options and commands as a record, with help | `run`, `parse` of `std/system/args` | `PRG-52` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | the `Result` has a variable that may be missing |
+| | All variables | `vars()` | `PRG-12` | done | |
 | | Time zone of the machine | `zone()` | `PRG-12` | done | |
 | | Current folder | `Files.folder(Current)` | `PRG-53` | done | |
 | | Change variables | | | open | Probably never, because other tasks would see the change |
@@ -86,17 +88,17 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Dates, time zones, and patterns for their text | functions of `std/date`, `std/zone`, and `std/format` | `PRG-58`, `PRG-59` | done | |
 | | Measure how long something takes | | | open | The current time can jump, so this needs its own operation |
 | `Random` | Random bytes | `bytes(count)` | `PRG-15` | done | |
-| | Numbers, text, and one of several values | functions of `std/random` | `PRG-15` | done | |
-| | The same numbers again, from a start value, in a test | `seeded` of `std/random` | `PRG-15` | done | |
-| `Files` | Open, read, write, and close a file, also at a place, and wait for the disk | `open`, `read`, `read_line`, `read_at`, `write`, `write_at`, `seek`, `position`, `set_size`, `sync`, `file_info`, `close` | `PRG-13` | done | Machine code only |
-| | Whole files, and files of any size with `for` | `keep`, `copy_file`, and `read_text`, `read_bytes`, `save`, `save_text`, `save_bytes`, `append_text`, `copy`, `lines`, `parts` of `std/files` | `PRG-13`, `EXP-60` | done | |
+| | Numbers, text, and one of several values | functions of `std/system/random` | `PRG-15` | done | |
+| | The same numbers again, from a start value, in a test | `seeded` of `std/system/random` | `PRG-15` | done | |
+| `Files` | Open, read, write, and close a file, also at a place, and wait for the disk | `open_file`, `read_part`, `next_line`, `read_part_at`, `write_part`, `write_part_at`, `go_to`, `place_in`, `resize`, `sync_file`, `file_info`, `close_file`, and `open` with the functions of `File` | `PRG-13` | done | |
+| | Whole files, and files of any size with `for` | `replace_file`, `keep_file`, `copy_file`, and `read_text`, `read_bytes`, `write`, `write_text`, `write_bytes`, `append_text`, `copy`, `lines`, `parts` of `std/system/files` | `PRG-13`, `EXP-60` | done | |
 | | Who may read a new file: everybody, as with other programs, or only its user | the mode `Private(mode)`, and `private: true` | `PRG-13` | done | |
 | | What is known about a file, and links | `info`, `link_info`, `create_link`, `create_hard_link`, `read_link`, `real_path`, `set_permissions`, `set_owner`, `change_dates`, and `exists`, `is_same`, `set_dates` | `PRG-110` | done | |
 | | Folders | `entries`, `create_folder`, `move`, `remove`, `remove_all`, `copy_tree`, `start_walk`, `next_entry`, `create_temporary_folder`, `folder`, `space`, and `list`, `walk`, `walk_results`, `find`, `copy_folder`, `folder_size`, `inside`, `temporary_folder`, `temporary_file` | `PRG-53` | done | |
-| | Locks | `lock`, `lock_now`, `unlock`, and `locked`, `locked_now` | `PRG-111` | done | |
+| | Locks | `lock_file`, `lock_file_now`, `unlock_file`, and `locked`, `locked_now` | `PRG-111` | done | |
 | | Notice changes to files | `start_watch`, `next_changes`, and `watch` | `PRG-112` | done | |
-| | Files without a disk, one that fails, and a look at each use | `in_memory`, `failing`, `checked`, `only_reading` of `std/files` | `PRG-13` | done | |
-| | A type for paths | | | open | Paths are text, which `std/paths` changes (`PRG-113`) |
+| | Files without a disk, one that fails, and a look at each use | `in_memory`, `checked`, `only_reading` of `std/system/files` | `PRG-13` | done | |
+| | A type for paths | | | open | Paths are text, which `std/system/paths` changes (`PRG-113`) |
 | `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Native programs only |
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |
@@ -110,7 +112,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
 | `Sqlite` | Ask a SQLite database in a file, with transactions | The operations of `Postgres`, and `connect`, `connect_with` of `std/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
 | `Kafka` | Send messages, and read them as a member of a group | `open`, `send`, `join`, `next`, `done`, `again`, `problems`, `leave`, `close`, and `connect`, `connect_with` of `std/kafka`, which handle `Messages` | `PRG-31`, `PRG-130` to `PRG-134` | done | Machine code only |
-| `Processes` | Run a program, or start it and talk with it; stop it with all it started | `run`, `start`, `read`, `read_line`, `write`, `end_input`, `wait`, `stop` | `PRG-60` | done | |
+| `Processes` | Run a program or several with pipes between them, or start it and talk with it; send it a signal; stop it with all it started | `run_to_end`, `start`, `read_part`, `write_part`, `end_input`, `wait_for_end`, `send_signal`, `stop`, and `run`, `output`, `finish`, `started` | `PRG-60`, `PRG-162`, `PRG-163` | done | |
 | `Async` | Tasks that belong to a scope | `scope`, `spawn`, `start`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
 | | Tasks in parallel, and handlers that tasks share | none | `EFF-32`, `EFF-33` | partial | Checked on every target. The turn of a clause needs a lock in machine code, which does not exist yet; on JavaScript it holds by itself. `async.simulate` tries only one order |
 | | Clauses that go on after `resume` around code that runs tasks | none | `EFF-34` (`later/tasks.md`) | open | The owner decides between a bound such as `NoAsync`, a check at the call, and no rule |

@@ -81,7 +81,7 @@ fn main() -> Unit does Async, Console, Files, Http, HttpParts, Fail[HttpError] {
     }
     out.write_text("second part")?
   })?
-  console.print_line("${response.status} ${response.text()?}")
+  Console.print_line("${response.status} ${response.text()?}")
 }
 "#;
 

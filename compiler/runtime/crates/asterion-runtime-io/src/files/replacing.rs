@@ -1,5 +1,5 @@
 //! A file that is written as a whole and then takes the place of another one (PRG-13): the mode
-//! `Replace` of `Files.open`, and `Files.keep`.
+//! `Files.replace_file` and `Files.keep_file`.
 
 use std::fs::{self, File, OpenOptions};
 use std::io;

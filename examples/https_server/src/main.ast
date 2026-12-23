@@ -35,7 +35,7 @@ pub fn key_paths(arguments: Array[String]) -> TlsKeys {
 
 fn main() {
   let settings = http.settings().with_keys(key_paths(Env.args()))
-  console.print_line("the HTTPS server listens at https://127.0.0.1:8443")
+  Console.print_line("the HTTPS server listens at https://127.0.0.1:8443")
   http.serve_with("127.0.0.1:8443", settings, routes())?
 }
 

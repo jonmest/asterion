@@ -30,7 +30,7 @@ fn take(request: Request) -> Response does Messages, Random, Fail[Refusal], Fail
 
 fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
-  console.print_line("the service is at http://127.0.0.1:8085")
+  Console.print_line("the service is at http://127.0.0.1:8085")
   http.serve("127.0.0.1:8085", routes())?
 }
 

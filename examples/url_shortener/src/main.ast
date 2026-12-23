@@ -119,7 +119,7 @@ pub fn routes() -> Array[Route[Links]] {
 }
 
 fn main() {
-  console.print_line("the URL shortener listens at http://127.0.0.1:8083")
+  Console.print_line("the URL shortener listens at http://127.0.0.1:8083")
   in_memory { http.serve("127.0.0.1:8083", routes())? }?
 }
 

@@ -1,14 +1,14 @@
 // Options are a record. `parse` has no effect, so these tests need nothing.
 
 import std/system/args with Arguments, Program, Reader, Stop
-import std/system/env with Env, EnvError
+import std/system/console
+import std/system/env
 import std/testing with assert_panics
 import std/core/decimal with Decimal
-import std/zone
 
 /// Copies files.
 ///
-/// The help has only the first paragraph.
+/// The long help has this too.
 type Options = {
   /// Says what
   /// is copied.
@@ -158,9 +158,7 @@ test "variables come after arguments and before defaults" {
 }
 
 test "the help is made from the comments and the program" {
-  let expected = [
-    "Copies files.",
-    "",
+  let lines = [
     "Usage: copy [options] [<files>...] <folder>",
     "",
     "Arguments:",
@@ -174,12 +172,14 @@ test "the help is made from the comments and the program" {
     "  -w, --without <without>...    What to leave out.",
     "      --ask <always|never-ask>  When to ask. [default: never-ask]",
     "  -h, --help                    Shows this help.",
-    "      --version                 Shows the version.",
+    "  -V, --version                 Shows the version.",
   ]
 
-  assert(read(["--help"]) == Err(Help(expected.join("\n"))))
-  assert(read(["-nx", "-vh"]) == Err(Help(expected.join("\n"))))
-  assert(read(["--version"]) == Err(Version("copy 1.2")))
+  let short = ["Copies files.", ""].concat(lines)
+  let long = ["Copies files.", "", "The long help has this too.", ""].concat(lines)
+  assert(read(["--help"]) == Err(Help(long.join("\n"))))
+  assert(read(["-nx", "-vh"]) == Err(Help(short.join("\n"))))
+  assert(read(["--version"]) == Err(Version("copy 1.2")) && read(["-V"]) == read(["--version"]))
 }
 
 /// A type that is read from one text.
@@ -241,38 +241,11 @@ test "a mistake in the description is a panic whatever the arguments are" {
 
 /// Runs the program with these arguments. Gives its exit code, its output, and its errors.
 fn started(arguments: Array[String]) -> (Bool, String, String) {
-  let mut output = ""
-  let mut errors = ""
-
-  let code = handle args.run(program(), fn(options: Options) {
+  let (code, { output, errors }) = console.collected {
+    with env.in_memory(args: arguments)
+    with options: Options = args.run(program())
     print_line(options.folder)
     exit_code(7)
-  }) {
-    Env.args() => resume(arguments)
-    Env.zone() => resume(Ok(zone.utc()))
-    Env.var(name) => resume(Err(EnvError.Missing(name)))
-
-    console.print(text) => {
-      output = "${output}${text}"
-      resume(())
-    }
-
-    console.print_line(text) => {
-      output = "${output}${text}\n"
-      resume(())
-    }
-
-    Console.terminal(_) => resume(None)
-    Console.read_line() => resume(None)
-    console.read_all() => resume("")
-
-    console.print_error(text) => {
-      errors = "${errors}${text}\n"
-      resume(())
-    }
-
-    Console.write_error(_) => resume(())
-    Console.terminal(_) => resume(None)
   }
 
   let is_expected = code == exit_code(if !errors.is_empty() {

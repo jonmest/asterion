@@ -9,7 +9,7 @@ use crate::program;
 
 const MEMBER: &str = "import std/core/console
 
-fn main() -> Unit does Console { console.print_line(\"here\") }
+fn main() -> Unit does Console { Console.print_line(\"here\") }
 
 test \"of a member\" { assert(true) }
 ";

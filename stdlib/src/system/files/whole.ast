@@ -2,7 +2,7 @@
 
 import std/core/stream with Stream
 import std/system/files/effect with Files
-import std/system/files/file with File, keep, open
+import std/system/files/file with File, keep, open, replace
 import std/system/files/kinds with FileError, FileMode
 
 /// The lines of a file without their line ends, for a file of any size:
@@ -85,15 +85,11 @@ pub(pkg) fn write[T, E](
   private: Bool = false,
   body: fn(File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
-  let file = open(path, mode_for(Replace, private:))?
+  let file = replace(path, private)?
   defer file.close()
   let result = body(file)
   keep(file)?
   result
-}
-
-fn mode_for(mode: FileMode, private: Bool) -> FileMode {
-  if private { Private(mode) } else { mode }
 }
 
 /// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed. With
@@ -104,7 +100,8 @@ pub(pkg) fn append_text(
   text: local String,
   private: Bool = false,
 ) -> Unit does Files, Fail[FileError] {
-  open(path, mode_for(Append, private:))?.write_text(text)?
+  let mode: FileMode = if private { Private(Append) } else { Append }
+  open(path, mode)?.write_text(text)?
 }
 
 /// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file

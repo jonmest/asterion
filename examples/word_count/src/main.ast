@@ -64,9 +64,9 @@ fn format_line(counts: Counts, name: String, options: Options) -> String {
 
 /// Counts the files, and prints one line for each and a total. Without files, it counts the standard
 /// input. Gives the exit code 1 if a file cannot be read.
-fn count(options: Options) -> ExitCode does Console, Console, Files {
+fn count(options: Options) -> ExitCode does Console, Files {
   if options.files.is_empty() {
-    print_line(format_line(count_text(console.read_all()), "", options))
+    print_line(format_line(count_text(Console.read_all()), "", options))
     return exit_code(0)
   }
 
@@ -81,7 +81,7 @@ fn count(options: Options) -> ExitCode does Console, Console, Files {
         print_line(format_line(counts, path, options))
       }
       Err(error) => {
-        console.print_error("word_count: ${error}")
+        Console.print_error("word_count: ${error}")
         code = exit_code(1)
       }
     }
@@ -91,7 +91,7 @@ fn count(options: Options) -> ExitCode does Console, Console, Files {
   code
 }
 
-fn main() -> ExitCode does Console, Console, Env, Files {
+fn main() -> ExitCode does Console, Env, Files {
   args.run(program(), count)
 }
 

@@ -203,14 +203,12 @@ fn open_files() -> Unit does Console, Files, Fail[FileError] {
   file.close()
   tell(Files.locked("data", fn() 1))
 
-  let new = files.open("data", Replace)?
-  for number in 0..1000 { new.write_text("${number} ${"x".repeat(100)}\n")? }
-  tell(new.position())
-  tell(new.write_at(0, [66]))
-  tell(new.info().map(fn(info) info.size))
-  // RENAME: std/files.Files.keep: `files.write(path) { .. }` keeps the file at its end
-  File.write(new)?
-  new.close()
+  files.write("data", fn(new) {
+    for number in 0..1000 { new.write_text("${number} ${"x".repeat(100)}\n")? }
+    tell(new.position())
+    tell(new.write_at(0, [66]))
+    tell(new.info().map(fn(info) info.size))
+  })?
   let mut count = 0
   for line in Files.lines("data")? { count += line.byte_len() }
   print_line("${count}")

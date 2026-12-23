@@ -4,7 +4,6 @@
 
 import std/system/env with Env
 import std/system/processes with Command, Finished, ProcessError, ProcessProblem, Processes
-import std/system/processes/command with folder
 
 /// What the program shows of a repository.
 type Repository = { branch: String, changed: usize, last: String } deriving (Eq, Debug)
@@ -12,8 +11,7 @@ type Repository = { branch: String, changed: usize, last: String } deriving (Eq,
 /// What `git` writes for some arguments in a folder. Without `--no-optional-locks` it could be in
 /// the way of a `git` that somebody else runs there.
 fn git(folder: String, arguments: Array[String]) -> String does Processes, Fail[ProcessError] {
-  let command = Command.new("git", ["--no-optional-locks"].concat(arguments))
-  Processes.output({ command with folder: Some(folder) })?
+  Processes.output(Command.new("git", ["--no-optional-locks"].concat(arguments), folder: Some(folder)))?
 }
 
 /// Asks `git` about the repository of a folder.
@@ -31,7 +29,7 @@ fn line(folder: String, repository: Repository) -> String {
   "${folder}: ${branch}, ${changed} changed, ${last}"
 }
 
-fn main() -> ExitCode does Env, Processes, Console, Console {
+fn main() -> ExitCode does Env, Processes, Console {
   let folders = Env.args()
   let mut failed = false
 
@@ -43,7 +41,7 @@ fn main() -> ExitCode does Env, Processes, Console, Console {
     match read(folder) {
       Ok(repository) => print_line(line(folder, repository))
       Err(error) => {
-        console.print_error("${folder}: ${error}")
+        Console.print_error("${folder}: ${error}")
         failed = true
       }
     }
@@ -54,8 +52,8 @@ fn main() -> ExitCode does Env, Processes, Console, Console {
 
 /// Plays `git` in a repository `shop`.
 fn played(command: Command) -> Result[Finished, ProcessProblem] {
-  assert(command.program == "git" && command.folder == Some("shop"))
-  match command.arguments.skip(1) {
+  assert(command.program() == "git" && command.folder() == Some("shop"))
+  match command.arguments().skip(1) {
     ["branch", ..] => Ok(processes.prints("main\n"))
     ["status", ..] => Ok(processes.prints(" M a.ast\n?? b.ast\n"))
     ["log", ..] => Ok(processes.prints("Add b (2 hours ago)\n"))

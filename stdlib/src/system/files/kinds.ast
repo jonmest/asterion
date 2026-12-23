@@ -17,10 +17,6 @@ pub(pkg) type FileMode =
   /// Creates the file, and fails with `Exists` if it is there.
   | CreateNew
 
-  /// Writes a new file, which takes the place of the one at the path with `Files.keep_file`. Until
-  /// then the path is as before. `files.write` does both.
-  | Replace
-
   /// Reads and writes the file, and creates it if needed. What is in it stays, as a database needs it.
   | ReadWrite
 

@@ -56,7 +56,7 @@ type Options = {
   names: Array[String],
 } deriving (Arguments)
 
-fn main() -> ExitCode does Env, Console, Console {
+fn main() -> ExitCode does Env, Console {
   let program = Program.new(\"greet\")
     .variable(\"times\", \"GREET_TIMES\")
     .default(\"times\", \"1\")
@@ -93,7 +93,7 @@ fn main() -> ExitCode does Env, Console, Console {
 }
 
 /// Works in the folder that it is started in.
-const FOLDERS: &str = "import std/system/files with File, FileError, Files\nimport std/system/paths
+const FOLDERS: &str = "import std/system/files with FileError, Files\nimport std/system/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let all = Files.walk(\"tree\").map(fn(entry) \"${entry.path} ${entry.kind.debug()}\").to_array()?

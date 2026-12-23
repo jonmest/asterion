@@ -38,7 +38,7 @@ fn a_layer_imports_from_a_layer_that_it_uses() {
             (
                 "shop/src/main.ast",
                 "import app\nimport domain\nimport std/core/console\n\n\
-                 fn main() -> Unit does Console { console.print_line(\"${app.answer()} ${domain.base()}\") }\n",
+                 fn main() -> Unit does Console { Console.print_line(\"${app.answer()} ${domain.base()}\") }\n",
             ),
             ("shop/src/domain.ast", "pub fn base() -> i32 { 40 }\n"),
             (

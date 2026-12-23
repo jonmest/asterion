@@ -27,7 +27,7 @@ fn run(executable: &Path, place: &Path, arguments: &[&str]) -> Outcome {
 fn a_task_sees_what_another_one_changes_and_can_be_cancelled() {
     let main = "import std/async with Async
 import std/clock with Duration
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   Files.create_folder(\"in\")?
@@ -168,7 +168,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [PRG-13]
 #[test]
 fn small_pieces_of_a_saved_file_are_written_together() {
-    let main = "import std/system/files with File, FileError, Files
+    let main = "import std/system/files with FileError, Files
 
 fn calls() -> i64 does Files, Fail[FileError] {
   let mut count: i64 = 0

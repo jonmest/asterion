@@ -37,12 +37,12 @@ fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
       while tick < 15 {
         Async.sleep(Duration.millis(20))
         tick = tick + 1
-        console.print_line("tick ${tick}")
+        Console.print_line("tick ${tick}")
       }
     })
     scope.start(fn() {
       let text = files.read_text("book.txt")?
-      console.print_line("read ${text.byte_len()}")
+      Console.print_line("read ${text.byte_len()}")
     })
   })?
 }
@@ -79,20 +79,20 @@ const WAITING_INPUT: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
 
 fn main() -> Unit does Async, Clock, Console {
-  console.print_line("ready")
+  Console.print_line("ready")
   async.scope(fn(scope) {
     scope.start(fn() {
       let mut tick = 0
       while tick < 12 {
         Async.sleep(Duration.millis(20))
         tick = tick + 1
-        console.print_line("tick ${tick}")
+        Console.print_line("tick ${tick}")
       }
     })
     scope.start(fn() {
       match Console.read_line() {
-        Some(line) => console.print_line("line ${line}")
-        None => console.print_line("none")
+        Some(line) => Console.print_line("line ${line}")
+        None => Console.print_line("none")
       }
     })
   })
@@ -164,7 +164,7 @@ import std/clock with Clock, Duration
 
 fn main() -> Unit does Async, Clock, Console {
   let result = async.timeout(Duration.millis(30), fn() Console.read_line())
-  console.print_line("${result == None}")
+  Console.print_line("${result == None}")
 }
 "#;
 
@@ -229,7 +229,7 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   })?
   let one = files.read_text("one.txt")?
   let two = files.read_text("two.txt")?
-  console.print_line("${one == first} ${two == second} ${one.byte_len()} ${two.byte_len()}")
+  Console.print_line("${one == first} ${two == second} ${one.byte_len()} ${two.byte_len()}")
 }
 "#;
 
@@ -294,14 +294,14 @@ fn the_existing_file_program_behaves_the_same_with_both_handlers() {
 const ASKED: &str = r#"import std/core/console
 
 fn main() -> Unit does Console {
-  console.print("Lines: ")
+  Console.print("Lines: ")
   while let Some(line) = Console.read_line() {
     if line == "stop" { break }
-    console.print_line("[${line}]")
+    Console.print_line("[${line}]")
   }
-  console.print("rest: ${console.read_all().byte_len()} ")
-  console.print_line("${Console.read_line() == None} ${console.read_all() == ""}")
-  console.print("end")
+  Console.print("rest: ${Console.read_all().byte_len()} ")
+  Console.print_line("${Console.read_line() == None} ${Console.read_all() == ""}")
+  Console.print("end")
 }
 "#;
 
@@ -348,8 +348,8 @@ import std/clock with Duration
 
 fn main() -> Unit does Async, Console {
   let line = Console.read_line()
-  let rest = console.read_all()
-  console.print_line("${line == None} ${rest == ""}")
+  let rest = Console.read_all()
+  Console.print_line("${line == None} ${rest == ""}")
 }
 "#;
 
@@ -383,12 +383,12 @@ import std/clock with Clock, Duration
 import std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
-  console.print_line("start")
+  Console.print_line("start")
   let result = async.timeout(Duration.millis(30), fn() {
     let _ = Files.read_text("/dev/stdin")?
-    console.print_line("read")
+    Console.print_line("read")
   })?
-  console.print_line("${result == None}")
+  Console.print_line("${result == None}")
 }
 "#;
 
@@ -420,7 +420,7 @@ import std/clock with Duration
 fn main() -> Unit does Async, Console {
   print_line("${async.timeout(Duration.millis(30), fn() Console.read_line()) == None}")
   print_line(Console.read_line().unwrap_or("nothing"))
-  print_line(console.read_all())
+  print_line(Console.read_all())
 }
 "#;
 

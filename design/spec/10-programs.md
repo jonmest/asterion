@@ -48,11 +48,10 @@
 
   | Effect | Purpose |
   |---|---|
-  | `Console` | Standard input and output |
-  | `StandardError` | The output for errors and logs (`[PRG-33]`) |
+  | `Console` | Standard input, standard output, and standard error (`[PRG-11]`) |
   | `Inspect` | Looking into the running program (`[PRG-55]`) |
   | `Clock` | Current time |
-  | `Random` | Secure random numbers |
+  | `Random` | Secure random values |
   | `Env` | Arguments and environment variables |
   | `Files` | Files and folders (`[PRG-13]`, `[PRG-53]`) |
   | `Processes` | Other programs (`[PRG-60]`) |
@@ -196,22 +195,23 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   pub effect Files {
     // An open file. A program uses the functions of `File`.
-    fn open(path: String, mode: FileMode) -> File does Fail[FileError]
-    fn read_part(file: local File, count: usize) -> Array[u8] does Fail[FileError]
-    fn next_line(file: local File) -> Option[String] does Fail[FileError]
-    fn read_part_at(file: local File, position: u64, count: usize) -> Array[u8] does Fail[FileError]
-    fn write_part(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
-    fn write_part_at(file: local File, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
-    fn go_to(file: local File, position: u64) -> Unit does Fail[FileError]
-    fn place_in(file: local File) -> u64 does Fail[FileError]
-    fn resize(file: local File, size: u64) -> Unit does Fail[FileError]
-    fn sync_file(file: local File) -> Unit does Fail[FileError]
-    fn lock_file(file: local File, kind: LockKind) -> Unit does Fail[FileError]
-    fn try_lock_file(file: local File, kind: LockKind) -> Bool does Fail[FileError]
-    fn unlock_file(file: local File) -> Unit does Fail[FileError]
-    fn file_info(file: local File) -> FileInfo does Fail[FileError]
-    fn keep_file(file: local File) -> Unit does Fail[FileError]
-    fn close_file(file: File) -> Unit
+    fn open_file(path: String, mode: FileMode) -> OpenFile does Fail[FileError]
+    fn replace_file(path: String, private: Bool) -> OpenFile does Fail[FileError]
+    fn read_part(file: local OpenFile, count: usize) -> Array[u8] does Fail[FileError]
+    fn next_line(file: local OpenFile) -> Option[String] does Fail[FileError]
+    fn read_part_at(file: local OpenFile, position: u64, count: usize) -> Array[u8] does Fail[FileError]
+    fn write_part(file: local OpenFile, bytes: Array[u8]) -> Unit does Fail[FileError]
+    fn write_part_at(file: local OpenFile, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
+    fn go_to(file: local OpenFile, position: u64) -> Unit does Fail[FileError]
+    fn place_in(file: local OpenFile) -> u64 does Fail[FileError]
+    fn resize(file: local OpenFile, size: u64) -> Unit does Fail[FileError]
+    fn sync_file(file: local OpenFile) -> Unit does Fail[FileError]
+    fn lock_file(file: local OpenFile, kind: LockKind) -> Unit does Fail[FileError]
+    fn lock_file_now(file: local OpenFile, kind: LockKind) -> Bool does Fail[FileError]
+    fn unlock_file(file: local OpenFile) -> Unit does Fail[FileError]
+    fn file_info(file: local OpenFile) -> FileInfo does Fail[FileError]
+    fn keep_file(file: local OpenFile) -> Unit does Fail[FileError]
+    fn close_file(file: OpenFile) -> Unit
 
     // Files, folders, and links by their paths.
     fn info(path: String) -> FileInfo does Fail[FileError]
@@ -241,8 +241,8 @@ Each effect is in the module of the standard library with its name, such as `std
     fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
   }
 
-  pub opaque type File = { number: i32 }
-  pub type FileMode = Read | Write | Append | CreateNew | Replace | ReadWrite | Private(FileMode)
+  pub opaque type File = OpenFile
+  pub type FileMode = Read | Write | Append | CreateNew | ReadWrite | Private(FileMode)
   pub type FileError = { path: String, tried: String, problem: FileProblem }
   pub type FileProblem = NotFound | NoFolder | NotAllowed | WrongMode | IsFolder | NotFolder | Exists | NotEmpty | NotText | NoSpace | Other(String)
   ```
@@ -274,15 +274,15 @@ Each effect is in the module of the standard library with its name, such as `std
   | `close` | `fn() -> Unit`, which cannot fail |
 
   - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in. Links are followed, except where a rule says something else.
-  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `Replace` writes a new file, which takes the place of the one at the path with the operation `keep_file`; `files.write` does both. `ReadWrite` reads and writes the file, creates it if needed, and leaves what is in it. A file that was opened with `Read` cannot be changed, and one that was opened with another mode than `Read` and `ReadWrite` cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`. A named pipe and a socket are not opened: that fails at once instead of waiting for another program. What is below `/dev` and `/proc` is, such as `/dev/stdin`.
+  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `ReadWrite` reads and writes the file, creates it if needed, and leaves what is in it. A file that was opened with `Read` cannot be changed, and one that was opened with another mode than `Read` and `ReadWrite` cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`. A named pipe and a socket are not opened: that fails at once instead of waiting for another program. What is below `/dev` and `/proc` is, such as `/dev/stdin`.
   - **Who may use a new file:** It has the permissions `0o666` without the umask of the process, as the files of every other program. With the umask `0o022`, which is usual, everybody can read it. With the mode `Private(mode)`, and with `private: true` of `write`, `write_text`, `write_bytes`, and `append_text`, only its user can read and write it (`0o600`), from the moment it exists. That is for keys, tokens, and all else that others must not read:
     ```ml
     Files.write_text("service.key", crypto.key_to_text(key), private: true)?
     let log = Files.open("sign-ins.log", Private(Append))?
     ```
-    A file that is there already becomes private too. `Replace` puts a private file in its place. The other modes go on with the same file, and take the permissions from others before they change anything in it. If the program may not do that, `open` fails, and the file is as before. Whoever had this file open before can still read what is written to it, so a secret SHOULD be written with `write_text`. What is neither a file nor a folder keeps its permissions. `Private(Read)` is the same as `Read`.
+    A file that is there already becomes private too. `files.write` puts a private file in its place. Everything else goes on with the same file, and takes the permissions from others before it changes anything in it. If the program may not do that, `open` fails, and the file is as before. Whoever had this file open before can still read what is written to it, so a secret SHOULD be written with `write_text`. What is neither a file nor a folder keeps its permissions. `Private(Read)` is the same as `Read`.
   - **`read`** returns the next bytes, at most `count`, and at least one unless the file has ended. At the end, it returns an empty array. **`read_line`** returns the next line without its line end, and `None` at the end. It fails with `NotText` if the line is not UTF-8. Both go on where the last one stopped.
-  - **`write`** writes all bytes. The system has them when it returns, so that others see them, except with `Replace`: nobody sees that file before it is kept, so up to 64 KiB of small pieces are written together. **`seek`** sets the place of the next `read` or `write`, counted in bytes from the start of the file, and **`position`** gives it. With `Append`, it is the end.
+  - **`write`** writes all bytes. The system has them when it returns, so that others see them, except in `files.write`: nobody sees that file before it is kept, so up to 64 KiB of small pieces are written together. **`seek`** sets the place of the next `read` or `write`, counted in bytes from the start of the file, and **`position`** gives it. With `Append`, it is the end.
   - **`read_at`** and **`write_at`** read and write from a position on, and leave the place of the next `read` and `write`. `write_at` fails with `WrongMode` for `Append`. **`set_size`** cuts the file, or makes it longer with zeros.
   - **`sync`** waits until the content of the file is on the disk, and the name of a file that was created: what was written before it is there after a power failure.
   - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A file that is open when `main` ends is closed (`[PRG-05]`). A file is closed as well when the last reference to it goes, so a program that forgets to close files does not run out of them; a file that was closed before stays closed, and nothing else happens. So most programs need no `close`; one that wants to be sure when it happens writes it after `defer`:
@@ -297,8 +297,8 @@ Each effect is in the module of the standard library with its name, such as `std
       if line.contains("ERROR") { print_line(line) }
     }
     ```
-  - **`keep_file`** puts a file that was opened with `Replace` at its path, in one step: whoever opens the path gets the whole old file or the whole new one, also after a crash of the program. The content is on the disk before that, so after a crash of the whole machine as well it is one of the two, though it can be the old one if the crash comes at once. Until then, and if the file is closed without it, the path is as before, and nothing is left of the new file. After that, or with another mode, it fails with `WrongMode`. If there was a file at the path, the new one gets its permissions, unless it is private, and its owner and group as far as the program may give them. Until it is kept, only its user can read the new file, whatever it becomes. If the system does not say in `/proc/self/status` what the umask is, a new file of `Replace` stays private. A link stays, and the file that it leads to is replaced. What is neither a file nor a folder, such as `/dev/null`, is written directly. Until it is kept, the new file has a name of its own in the same folder, which starts with `.asterion-`. Only a crash of the program can leave it there.
-  - **`files.write(path) { .. }`** opens the file at `path` with `Replace`, passes it to a function that writes it, and keeps it when the function ends. If the function or the writing fails, the old file stays as it was. `Files.write_text(path, text)` and `Files.write_bytes(path, bytes)` do this with one text, written as UTF-8, or with bytes. Several tasks MAY write to the same path at the same time: the last one that is done stays.
+  - **Replacing a file:** The operation `replace_file` opens a new file, and `keep_file` puts it at its path, in one step: whoever opens the path gets the whole old file or the whole new one, also after a crash of the program. The content is on the disk before that, so after a crash of the whole machine as well it is one of the two, though it can be the old one if the crash comes at once. Until then, and if the file is closed without it, the path is as before, and nothing is left of the new file. After that, or for a file of `open_file`, it fails with `WrongMode`. If there was a file at the path, the new one gets its permissions, unless it is private, and its owner and group as far as the program may give them. Until it is kept, only its user can read the new file, whatever it becomes. If the system does not say in `/proc/self/status` what the umask is, the new file stays private. A link stays, and the file that it leads to is replaced. What is neither a file nor a folder, such as `/dev/null`, is written directly. Until it is kept, the new file has a name of its own in the same folder, which starts with `.asterion-`. Only a crash of the program can leave it there.
+  - **`files.write(path) { .. }`** does both around a function that writes the file: it is kept when the function ends. If the function or the writing fails, the old file stays as it was. `Files.write_text(path, text)` and `Files.write_bytes(path, bytes)` do this with one text, written as UTF-8, or with bytes. Several tasks MAY write to the same path at the same time: the last one that is done stays.
     ```ml
     with file = files.write("report.csv")?
     for row in rows { file.write_text("${row.name},${row.count}\n")? }
@@ -317,7 +317,7 @@ Each effect is in the module of the standard library with its name, such as `std
     | `checked[T, E]` | `fn(fn(FileUse) -> Result[Unit, FileProblem] does E, fn() -> T does (Files, E)) -> T does (Files, E)` |
     | `only_reading[T, E]` | `fn(fn() -> T does (Files, E)) -> T does (Files, E)` |
 
-    `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders, or with none if `contents` is left out. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before. What is done with a path of `failing`, or with something below it, fails with the problem beside it.
+    `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders, or with none if `contents` is left out. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, that a file is open until `close`, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before. What is done with a path of `failing`, or with something below it, fails with the problem beside it.
   - `checked(check)` asks `check` before each use of a file or folder, a `FileUse` `{ path, writes }`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
     ```ml
     test "the old notes stay when the disk is full" {
@@ -618,21 +618,21 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   pub effect Random {
     fn bytes(count: usize) -> Array[u8]
-    fn number() -> u64
   }
   ```
 
   | Function of `std/system/random` | Type |
   |---|---|
-  | `Random.between` | `fn(i32, i32) -> i32 does Random` |
+  | `Random.number` | `fn() -> u64 does Random` |
+  | `Random.between[N: Integer]` | `fn(N, N) -> N does Random` |
   | `Random.float` | `fn() -> f64 does Random` |
   | `Random.pick[T]` | `fn(Array[T]) -> Option[T] does Random` |
   | `Random.shuffle[T]` | `fn(Array[T]) -> Array[T] does Random` |
   | `Random.text` | `fn(usize, String) -> String does Random` |
   | `random.seeded[T, E]` | For tests: `fn(u64, fn() -> T does (Random, E)) -> T does E` |
 
-  - `bytes` returns bytes, and `number` 64 bits. Every value has the same chance. A program MAY ask the system for more bits than it needs now, and forgets each one when it gives it out.
-  - `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`.
+  - `bytes` returns bytes, each of which has every value with the same chance. `number` returns 8 of them as a number, of which the first one is the smallest part. Everything else comes from `number`. A program MAY ask the system for more bits than it needs now, and forgets each one when it gives it out.
+  - `between(low, high)` returns a number of any type of whole numbers from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`.
   - `float` returns a number that is at least 0 and less than 1.
   - `pick(items)` returns one of the elements, or `None` for an empty array. `shuffle(items)` returns all of them in another order, each order with the same chance.
   - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty.

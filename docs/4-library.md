@@ -11595,6 +11595,10 @@ pub effect Files {
   /// would wait for another program.
   fn open_file(path: String, mode: FileMode) -> OpenFile does Fail[FileError]
 
+  /// Opens a new file, which takes the place of the one at the path with `keep_file`. Until then the
+  /// path is as before, and a file that is not kept leaves no trace. `files.write` does both.
+  fn replace_file(path: String, private: Bool) -> OpenFile does Fail[FileError]
+
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
   /// array is empty.
   fn read_part(file: local OpenFile, count: usize) -> Array[u8] does Fail[FileError]
@@ -11644,7 +11648,7 @@ pub effect Files {
   /// also: fstat, len, size
   fn file_info(file: local OpenFile) -> FileInfo does Fail[FileError]
 
-  /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
+  /// Puts a file of `replace_file` at its path, in one step, so that a crash leaves the
   /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
   /// `Private`. A link stays, and the file that it leads to is replaced.
   fn keep_file(file: local OpenFile) -> Unit does Fail[FileError]
@@ -11859,10 +11863,6 @@ pub type FileMode =
 
   /// Creates the file, and fails with `Exists` if it is there.
   | CreateNew
-
-  /// Writes a new file, which takes the place of the one at the path with `Files.keep_file`. Until
-  /// then the path is as before. `files.write` does both.
-  | Replace
 
   /// Reads and writes the file, and creates it if needed. What is in it stays, as a database needs it.
   | ReadWrite
@@ -12612,13 +12612,15 @@ fn main() {
 pub effect Random {
   /// Bytes, each of which has every value with the same chance.
   fn bytes(count: usize) -> Array[u8]
-
-  /// 64 random bits. `between` makes a number from them.
-  fn number() -> u64
 }
 ```
 
 ```ml
+/// 64 random bits: a number that has every value of its type with the same chance.
+///
+/// Also known as `next_u64`, `int63`.
+fn number() -> u64 does Random
+
 /// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
 /// larger than `high`.
 ///

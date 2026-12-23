@@ -26,7 +26,11 @@ pub fn bytes(count: u64) -> u64 {
         let Some(part) = buffer.get_mut(..wanted) else {
             failure::panic("cannot fill a part of the random array");
         };
-        fill(part);
+        if part.len() <= SMALL {
+            fill_small(part);
+        } else {
+            fill(part);
+        }
         for (offset, byte) in part.iter().enumerate() {
             let position = done.saturating_add(u64::try_from(offset).unwrap_or(0));
             if let Ok(position) = u32::try_from(position) {
@@ -38,19 +42,31 @@ pub fn bytes(count: u64) -> u64 {
     array
 }
 
+/// Up to how many bytes come from the numbers that are asked for ahead: those of a number, an ID, or
+/// a key.
+const SMALL: usize = 32;
+
 /// How many numbers are asked of the system at once.
 const KEPT: usize = 128;
 
 thread_local! {
-    /// Random numbers that nobody got yet. Each one is forgotten when it is given out, so whoever
-    /// reads the memory of the program later learns nothing about those before.
+    /// Random numbers of 8 bytes that nobody got yet. Each one is forgotten when it is given out, so
+    /// whoever reads the memory of the program later learns nothing about those before.
     static NUMBERS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
 }
 
-/// 64 bits from the secure source of the system. It asks the system for many at once, because a call
-/// for each number would take most of the time.
-#[must_use]
-pub fn number() -> u64 {
+/// Fills a few bytes. The system is asked for many at once, because a call for each number would take
+/// most of the time.
+fn fill_small(bytes: &mut [u8]) {
+    for part in bytes.chunks_mut(8) {
+        for (byte, new) in part.iter_mut().zip(number().to_ne_bytes()) {
+            *byte = new;
+        }
+    }
+}
+
+/// 64 bits from the secure source of the system.
+fn number() -> u64 {
     NUMBERS.with_borrow_mut(|numbers| {
         if let Some(number) = numbers.last_mut().map(mem::take) {
             numbers.pop();

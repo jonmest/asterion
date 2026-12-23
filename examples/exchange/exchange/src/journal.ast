@@ -79,7 +79,7 @@ pub fn file_journal[T, E](
       let path = "${folder}/engine.json"
       match Files.write_text(path, json.encode_text(file)) {
         Ok(_) => ()
-        Err(error) => console.print_line("exchange: cannot save `${path}`: ${error.display()}")
+        Err(error) => Console.print_line("exchange: cannot save `${path}`: ${error.display()}")
       }
       resume(())
     }

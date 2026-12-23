@@ -351,14 +351,14 @@ import std/http with Http, HttpError
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let base = "__BASE__"
   let got = http.get("${base}/get")?
-  console.print_line("${got.status} ${got.is_ok()} ${got.header("content-type") == Some("text/plain")} ${got.header("X-Answer") == Some("answer")} ${got.text()?}")
+  Console.print_line("${got.status} ${got.is_ok()} ${got.header("content-type") == Some("text/plain")} ${got.header("X-Answer") == Some("answer")} ${got.text()?}")
   let sent = http.request(Post, "${base}/post")
     .with_header("X-Client", "asterion")
     .with_text("hello body")
   let posted = http.send(sent)?
   let quick = http.post("${base}/post", "quick body")?
-  console.print_line("${posted.status} ${posted.text()?}")
-  console.print_line("${quick.status} ${quick.text()?}")
+  Console.print_line("${posted.status} ${posted.text()?}")
+  Console.print_line("${quick.status} ${quick.text()?}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -413,7 +413,7 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
     }
     (bytes, sum)
   })?
-  console.print_line("${bytes} ${sum}")
+  Console.print_line("${bytes} ${sum}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -448,7 +448,7 @@ import std/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let response = http.get("__BASE__/redirect")?
-  console.print_line("${response.status} ${response.text()?}")
+  Console.print_line("${response.status} ${response.text()?}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -492,7 +492,7 @@ fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
     let b = scope.spawn(fn() http.get("__BASE__/two")?.body.len())
     a.wait() + b.wait()
   })?
-  console.print_line("${total}")
+  Console.print_line("${total}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -527,7 +527,7 @@ fn main() -> Unit does Async, Clock, Console, Http, Fail[HttpError] {
   let start = Clock.now().unix_millis()
   let result = async.timeout(Duration.seconds(3), fn() http.get("__BASE__/never")?)?
   let elapsed = Clock.now().unix_millis() - start
-  console.print_line("${result == None} ${elapsed < 30000}")
+  Console.print_line("${result == None} ${elapsed < 30000}")
 }
 "#
         .replace("__BASE__", &server.base());
@@ -574,7 +574,7 @@ fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
       first.len() + second.len()
     })?
   })?
-  console.print_line("${result == None}")
+  Console.print_line("${result == None}")
 }
 "#
         .replace("__BASE__", &server.base());
@@ -612,9 +612,9 @@ fn describe(url: String) -> String does Http {
 }
 
 fn main() -> Unit does Console, Http {
-  console.print_line(describe("__REFUSED__"))
-  console.print_line(describe("ftp://x"))
-  console.print_line(describe("not a url"))
+  Console.print_line(describe("__REFUSED__"))
+  Console.print_line(describe("ftp://x"))
+  Console.print_line(describe("not a url"))
 }
 "#
     .replace("__REFUSED__", &format!("http://{address}/none"));
@@ -630,10 +630,10 @@ import std/http with Http, HttpProblem
 
 fn main() -> Unit does Console, Http {
   match http.get("http://127.0.0.1:1/") {
-    Ok(_) => console.print_line("answered")
+    Ok(_) => Console.print_line("answered")
     Err(error) => match error.problem {
-      HttpProblem.NoAnswer(message) => console.print_line("NoAnswer ${!message.is_empty()}")
-      _ => console.print_line("other")
+      HttpProblem.NoAnswer(message) => Console.print_line("NoAnswer ${!message.is_empty()}")
+      _ => Console.print_line("other")
     }
   }
 }
@@ -675,7 +675,7 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
   let stream = Http.open(http.request(Get, "__BASE__/open"))?
   let first = Http.read(stream, 4)?
   Http.close(stream)
-  console.print_line("${stream.status()} ${first == "abcd".to_bytes()}")
+  Console.print_line("${stream.status()} ${first == "abcd".to_bytes()}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -703,7 +703,7 @@ import std/http with Http, HttpError
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let stream = Http.open(http.request(Get, "__BASE__/open"))?
   let first = Http.read(stream, 4)?
-  console.print_line("${stream.status()} ${first == "abcd".to_bytes()}")
+  Console.print_line("${stream.status()} ${first == "abcd".to_bytes()}")
 }
 "#
     .replace("__BASE__", &second.base());
@@ -736,7 +736,7 @@ fn main() -> Unit does Console {
     Ok(response) => response
     Err(_) => panic("the plain handler failed")
   }
-  console.print_line("${response.status} ${response.is_ok()}")
+  Console.print_line("${response.status} ${response.is_ok()}")
 }
 "#;
     let place = write_program("system_http_plain_handler", plain);
@@ -808,7 +808,7 @@ fn a_program_without_http_keeps_its_handlers_table() {
     let source = r#"import std/core/console
 
 fn main() -> Unit does Console {
-  console.print_line("plain")
+  Console.print_line("plain")
 }
 "#;
     let place = write_program("system_http_unused", source);
@@ -864,7 +864,7 @@ extern "js" from "./native.js" {
 }
 
 fn main() -> Unit does Async, Console, Http, IO {
-  console.print("buffered:")
+  Console.print("buffered:")
   later(3000, fn() panic("cb_boom"))
   async.scope(fn(scope) {
     scope.start(fn() {
@@ -902,7 +902,7 @@ import std/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let response = http.get("__BASE__/")?
-  console.print_line("${response.status} ${response.text()?}")
+  Console.print_line("${response.status} ${response.text()?}")
 }
 "#
     .replace("__BASE__", &server.base());

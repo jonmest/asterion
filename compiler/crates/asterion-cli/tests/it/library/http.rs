@@ -22,9 +22,9 @@ fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
     }
   })
   let request = http.request(Get, "http://${http.address(server)}/")
-  console.print_line(http.send(request)?.text()?)
+  Console.print_line(http.send(request)?.text()?)
   let plain = http.send(request.with_header("Accept-Encoding", "identity"))?
-  console.print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
+  Console.print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
 }
 "#;
 

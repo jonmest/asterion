@@ -25,11 +25,11 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console, IO {
-  console.print_line("${number()} ${zero()} ${big()} ${text()} ${flag()} ${half()} ${letter()}")
+  Console.print_line("${number()} ${zero()} ${big()} ${text()} ${flag()} ${half()} ${letter()}")
   let found = point()
   let rows = numbers()
-  console.print_line("${rows.len()} ${rows[1][0]} ${found.x} ${found.inside.all[0]} ${same("kept")}")
-  console.print_line("${not_a_number() == not_a_number()}")
+  Console.print_line("${rows.len()} ${rows[1][0]} ${found.x} ${found.inside.all[0]} ${same("kept")}")
+  Console.print_line("${not_a_number() == not_a_number()}")
   nothing()
 }
 "#;
@@ -159,8 +159,8 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  console.print_line(each(1, fn(sum, event) sum + event.count, fn(sum) "${sum}"))
-  console.print_line("${wrong(fn(number) number)}")
+  Console.print_line(each(1, fn(sum, event) sum + event.count, fn(sum) "${sum}"))
+  Console.print_line("${wrong(fn(number) number)}")
 }
 "#;
 
@@ -200,8 +200,8 @@ fn main() -> Unit does Console {
   change()
   let hidden = secret()
   let nothing = unit()
-  console.print_line("${found.value.len()} ${found.value[0].value > 1.0} ${found.value[2].value == 0.0}")
-  console.print_line("${hidden.__proto__} ${hidden.tag} ${nothing.value == ()}")
+  Console.print_line("${found.value.len()} ${found.value[0].value > 1.0} ${found.value[2].value == 0.0}")
+  Console.print_line("${hidden.__proto__} ${hidden.tag} ${nothing.value == ()}")
 }
 "#;
 
@@ -238,7 +238,7 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  console.print_line("${kind(Email("a@b.c"))} ${kind("a@b.c")} ${kind(Id(1))} ${kind(1)}")
+  Console.print_line("${kind(Email("a@b.c"))} ${kind("a@b.c")} ${kind(Id(1))} ${kind(1)}")
 }
 "#;
     let page = "export const kind = (value) => typeof value + ' ' + String(value);\n";

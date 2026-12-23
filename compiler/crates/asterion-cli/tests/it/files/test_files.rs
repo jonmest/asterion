@@ -16,7 +16,7 @@ fn a_module_in_src_tests_is_an_ordinary_module() {
             (
                 "shop/src/main.ast",
                 "import std/core/console\nimport tests/helper\n\n\
-                 fn main() -> Unit does Console { console.print_line(\"${helper.one()}\") }\n",
+                 fn main() -> Unit does Console { Console.print_line(\"${helper.one()}\") }\n",
             ),
             ("shop/src/tests/helper.ast", "pub fn one() -> i32 { 1 }\n"),
         ],
@@ -92,7 +92,7 @@ const DEV_TOML: &str = "[package]\nname = \"shop\"\ntargets = [\"browser\"]\n\n\
                         [dev_dependencies]\nfake = { path = \"../fake\" }\n";
 
 const DEV_MAIN: &str = "import std/core/console\n\n\
-                        fn main() -> Unit does Console { console.print_line(\"main\") }\n";
+                        fn main() -> Unit does Console { Console.print_line(\"main\") }\n";
 
 const DEV_TEST: &str = "import fake\n\ntest \"uses fake\" { assert(fake.one() == 1) }\n";
 
