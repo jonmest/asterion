@@ -34,7 +34,9 @@ impl Checker<'_, '_> {
         let Some((ok, error)) = self.result_parts(want) else {
             return Some(want);
         };
-        let failures = self.failures_of(callable.row);
+        // The arguments still decide which failure is which type parameter.
+        let mut failures = self.unifier.effects(callable.row).known;
+        failures.retain(|effect| self.error_of(*effect).is_some());
         let is_kept = failures.len() > 1 && self.one_with(error, &failures).is_some();
         if is_kept && !self.gives_itself(callable.result, want) {
             return Some(ok);

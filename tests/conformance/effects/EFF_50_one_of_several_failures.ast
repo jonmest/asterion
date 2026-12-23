@@ -128,3 +128,51 @@ test "resume needs the Result of the operation" {
   assert(signed_up("") == Ok(Err(NotEnough)))
   assert(signed_up("!") == Err(StoreError { text: "!" }))
 }
+
+/// Handles both failures itself, whichever one is `X`, and passes them on.
+fn told[T, X, Y, E](
+  body: fn() -> T does (Fail[X], Fail[Y], E),
+) -> T does Journal, Fail[X], Fail[Y], E {
+  handle body()? {
+    Fail[X].raise(problem) => {
+      Journal.write("failed")
+      Fail.raise(problem)
+    }
+    Fail[Y].raise(problem) => {
+      Journal.write("failed")
+      Fail.raise(problem)
+    }
+  }
+}
+
+fn kept_after_telling(lines: i32) -> Result[i64, OrderError] does Journal, Fail[StoreError] {
+  told { place(lines)? }?
+}
+
+fn told_only(lines: i32) -> i64 does Journal, Fail[OrderError], Fail[StoreError] {
+  told { place(lines)? }?
+}
+
+test "a function that handles its failures gets all of them first" {
+  let mut count = 0
+  handle {
+    assert(kept_after_telling(2) == Ok(Ok(2)))
+    assert(count == 0)
+    assert(kept_after_telling(0) == Ok(Err(NoLines)))
+    assert(count == 1)
+    assert(kept_after_telling(-1) == Err(StoreError { text: "gone" }))
+    assert(count == 2)
+
+    let passed: Result[Result[i64, OrderError], StoreError] = attempt {
+      attempt { told_only(0)? }?
+    }
+
+    assert(passed == Ok(Err(NoLines)))
+    assert(count == 3)
+  } {
+    Journal.write(_) => {
+      count += 1
+      resume(())
+    }
+  }
+}

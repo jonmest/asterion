@@ -21,3 +21,9 @@ fn a() -> i32 { on(two) }
 fn b() -> i32 does Fail[A] { on(three) }
 fn c() -> Unit { let _ = told(two) }
 fn d() -> i32 { other(two) }
+----
+type A = | A1 deriving (Debug)
+type B = | B1 deriving (Debug)
+fn both(n: i32) -> i32 does Fail[A], Fail[B] { if n == 0 { Fail.raise(A1) } else { Fail.raise(B1) } }
+fn undone[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E { body()? }
+fn a(n: i32) -> Unit does Fail[B] { let _: Result[i32, A] = undone { both(n)? }? }

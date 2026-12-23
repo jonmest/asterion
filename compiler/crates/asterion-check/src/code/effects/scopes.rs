@@ -368,8 +368,8 @@ impl Checker<'_, '_> {
             "it can fail in more ways than there is room for: make one failure of two with `map_err`, or \
              handle one of them"
         } else if self.error_of(unclear.target).is_some() {
-            "write the type of what the call gives, which decides it, or pass a function that has \
-             only one of the two"
+            "write the type of what the call gives if this failure is in it, or pass a function that \
+             has only one of the two"
         } else {
             "pass a function that has only one of the two"
         };

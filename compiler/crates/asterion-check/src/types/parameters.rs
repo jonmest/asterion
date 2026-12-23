@@ -191,37 +191,40 @@ fn first_alike(signature: &Signature, parameter: ParamId, context: &Context<'_>)
     alike.next().map(|_| first.1.name)
 }
 
-/// The rows in the types of the parameters of a function that have `Fail` with a type parameter.
-/// `None` if it is used in another way as well.
+/// The rows of a function, and of the types of its parameters, that have `Fail` with a type
+/// parameter. The one of the function itself is `None` in the list. There is no list if the type
+/// parameter is used in another way as well, or belongs to what is around the function.
 fn failing_rows(
     signature: &Signature,
     parameter: ParamId,
     context: &Context<'_>,
-) -> Option<Vec<TypeId>> {
-    if !is_only_in_effects(signature, parameter) {
+) -> Option<Vec<Option<TypeId>>> {
+    let SignatureKind::Function(function) = &signature.kind else {
         return None;
-    }
-    let mut rows = Vec::new();
-    let mut found = 0;
-    for (id, ty) in signature.types.iter() {
+    };
+    let enclosing = signature.enclosing.as_ref();
+    let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
+    let is_it = |ty: TypeId| signature.types[ty].content == TypeRef::Param(parameter);
+    let fails = |row: &Row| {
+        let failures = row.effects.iter();
+        let mut failures = failures.filter(|effect| context.fail() == Some(effect.effect));
+        failures.any(|effect| effect.arguments.iter().any(|error| is_it(*error)))
+    };
+    let of_types = signature.types.iter().filter_map(|(id, ty)| {
         let row = if let TypeRef::Function(function) = &ty.content {
             &function.effects
         } else if let TypeRef::Row(row) = &ty.content {
             row
         } else {
-            continue;
+            return None;
         };
-        let failures = row.effects.iter();
-        let failures = failures.filter(|effect| context.fail() == Some(effect.effect));
-        let mut errors = failures.flat_map(|effect| &effect.arguments);
-        if errors.any(|error| signature.types[*error].content == TypeRef::Param(parameter)) {
-            rows.push(id);
-            found += 1;
-        }
-    }
-    let uses = signature.types.iter();
-    let uses = uses.filter(|(_, ty)| ty.content == TypeRef::Param(parameter));
-    (found > 0 && uses.count() == found).then_some(rows)
+        fails(row).then_some(Some(id))
+    });
+    let mut rows: Vec<_> = of_types.collect();
+    let is_passed = !rows.is_empty() && parameter.position() >= outer;
+    rows.extend(fails(&function.effects).then_some(None));
+    let uses = signature.types.iter().filter(|(id, _)| is_it(*id)).count();
+    (is_passed && uses == rows.len()).then_some(rows)
 }
 
 /// Whether a parameter of a function is a function that can fail with the type parameter, as

@@ -35,3 +35,10 @@ fn d() -> i32 { other(two) }
 => main:8 error[EFF-07] `three`: `on` has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `Y` of `on` and which one goes on with the other effects (it can fail in more ways than there is room for: make one failure of two with `map_err`, or handle one of them)
 => main:9 error[EFF-03] `two`: it is not clear which of the effects of this function is meant
 => main:10 error[EFF-03] `two`: it is not clear which of the effects of this function is meant
+
+type A = | A1 deriving (Debug)
+type B = | B1 deriving (Debug)
+fn both(n: i32) -> i32 does Fail[A], Fail[B] { if n == 0 { Fail.raise(A1) } else { Fail.raise(B1) } }
+fn undone[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E { body()? }
+fn a(n: i32) -> Unit does Fail[B] { let _: Result[i32, A] = undone { both(n)? }? }
+=> main:5 error[EFF-07] `both(n)`: `undone` has the effects `Fail[B]` and `Fail[A]`, and it is not clear which one decides `X` of `undone` and which one goes on with the other effects (write the type of what the call gives if this failure is in it, or pass a function that has only one of the two)

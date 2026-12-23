@@ -45,6 +45,8 @@ pub(crate) struct Expected {
     failure: Option<TyId>,
     /// Whether the functions that are arguments can still bring a failure.
     is_open: bool,
+    /// Whether it is clear that the function gives a `Result` itself.
+    gives_result: bool,
 }
 
 /// Code that waits until it is clear which of its failures is which type parameter.
@@ -62,7 +64,11 @@ impl Expected {
     pub(crate) fn destination(&self) -> Destination {
         match self.way {
             Way::Kept => Destination::Result(self.failure),
-            Way::PassedOn | Way::Stops | Way::With => Destination::Around,
+            Way::PassedOn => self
+                .failure
+                .filter(|_| !self.gives_result)
+                .map_or(Destination::Around, Destination::Either),
+            Way::Stops | Way::With => Destination::Around,
         }
     }
 }
@@ -128,6 +134,7 @@ impl Checker<'_, '_> {
             given,
             failure: failure.map(|(fail, error)| self.failure(fail, error)),
             is_open: !is_closed,
+            gives_result,
         }
     }
 
@@ -220,7 +227,7 @@ impl Checker<'_, '_> {
             (Way::PassedOn, _) => {
                 self.found.passing.insert(call.id);
                 if self.found.marked.contains(&call.id) {
-                    self.give_after_question(call, callable.result, &failures, &mut caught)
+                    self.give_after_question(call, callable, &failures, &mut caught)
                 } else {
                     callable.result
                 }
@@ -249,10 +256,16 @@ impl Checker<'_, '_> {
     fn give_after_question(
         &mut self,
         call: &Call<'_>,
-        given: TyId,
+        callable: &Callable,
         failures: &[TyId],
         caught: &mut Vec<TyId>,
     ) -> TyId {
+        let given = callable.result;
+        // What was reported about the arguments decides the rest.
+        if let Some(error) = self.unifier.effects(callable.row).error {
+            caught.extend(failures);
+            return self.poison(error);
+        }
         if let &[first, _, ..] = failures {
             let several = Several { given, first };
             self.found.several.insert(call.id, several);
