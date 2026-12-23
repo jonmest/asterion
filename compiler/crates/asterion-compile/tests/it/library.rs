@@ -225,8 +225,8 @@ const NAMING: [(&str, &str); 5] = [
         "`Files` is in `std/files`",
     ),
     (
-        "fn text() -> String { path.name(\"a/b\") }",
-        "write `import std/path`",
+        "fn text() -> String { paths.name(\"a/b\") }",
+        "write `import std/paths`",
     ),
     ("import std/filez with Files\n", "std/files"),
     (
@@ -234,7 +234,7 @@ const NAMING: [(&str, &str); 5] = [
         "import std/json with Encode",
     ),
     (
-        "import std / path\n\nfn text() -> String { path.nme(\"a/b\") }",
+        "import std / paths\n\nfn text() -> String { paths.nme(\"a/b\") }",
         "`name`",
     ),
 ];

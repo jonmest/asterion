@@ -2166,6 +2166,8 @@ fn write(rows: Array[Array[String]], options: Options) -> String
 ## `std/csv/table`
 Comma-separated values from a file, which is read in parts.
 
+Works only in native programs.
+
 ```ml
 /// Reads a file in parts and gives its rows.
 fn read(
@@ -3402,7 +3404,7 @@ fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 
 ## `std/files`
 Files and folders. What the disk is needed for is called with the name of the effect, as in
-`Files.read_text("notes.txt")`. `std/path` changes paths as text.
+`Files.read_text("notes.txt")`. `std/paths` changes paths as text.
 
 Works only in native programs.
 
@@ -3414,26 +3416,22 @@ Works only in native programs.
 ```ml
 /// What a file is opened for: `Read`, `Write`, `Append`, `CreateNew`, `Replace`, `ReadWrite`, or
 /// `Private` around one of them.
-pub type Mode = kinds.Mode
+pub type FileMode = kinds.FileMode
 // Traits: Eq, Debug
 
 /// What something in a folder is: `PlainFile`, `Folder`, `Link`, `Pipe`, `Socket`, or `Device`.
-pub type Kind = kinds.Kind
+pub type FileKind = kinds.FileKind
 // Traits: Eq, Debug
 
 /// What is directly in a folder: its `path` and its `kind`.
-pub type Entry = kinds.Entry
+pub type FileEntry = kinds.FileEntry
 // Traits: Eq, Debug
 
 /// What is known about a file or folder: its `kind`, `size`, dates, `permissions`, owner, and `id`.
 ///
 /// Also known as `Stat`, `Metadata`.
-pub type Info = kinds.Info
+pub type FileInfo = kinds.FileInfo
 // Traits: Eq, Debug
-
-/// What tells a file or folder from every other one, whatever its paths are.
-pub type FileId = kinds.FileId
-// Traits: Eq, Ord, Debug
 
 /// Why something could not be done: the `path`, what was `tried`, and the `problem`.
 pub type FileError = kinds.FileError
@@ -3445,7 +3443,7 @@ pub type FileProblem = kinds.FileProblem
 
 /// Something that is different in a watched folder: its `path`, and `Created`, `Changed`, or
 /// `Removed`.
-pub type Change = kinds.Change
+pub type FileChange = kinds.FileChange
 // Traits: Eq, Debug
 
 /// How something in a watched folder is different.
@@ -3453,24 +3451,24 @@ pub type ChangeKind = kinds.ChangeKind
 // Traits: Eq, Debug
 
 /// Who else can have a lock on a file: `Shared` or `Alone`.
-pub type Sharing = kinds.Sharing
+pub type LockKind = kinds.LockKind
 // Traits: Eq, Debug
 
 /// What a copy of a folder does with links: `Kept`, `Followed`, or `LeftOut`.
-pub type Links = kinds.Links
+pub type LinkRule = kinds.LinkRule
 // Traits: Eq, Debug
 
 /// A folder that a system has for its users: `Current`, `Home`, `Settings`, `Data`, `Caches`, or
 /// `Temporary`.
-pub type Known = kinds.Known
+pub type Place = kinds.Place
+// Traits: Eq, Display, Debug
+
+/// The room on a disk, in bytes: `free` and `whole`.
+pub type DiskSpace = kinds.DiskSpace
 // Traits: Eq, Debug
 
-/// The room on a disk, in bytes: `total` and `free`.
-pub type Space = kinds.Space
-// Traits: Eq, Debug
-
-/// What `checked` is asked about: `Reads(path)` or `Changes(path)`.
-pub type Use = kinds.Use
+/// What `checked` is asked about: a `path`, and whether the use `writes`.
+pub type FileUse = kinds.FileUse
 // Traits: Eq, Debug
 
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
@@ -3480,7 +3478,7 @@ pub effect Files {
   /// Opens a file. A new one has the permissions of the files of other programs, so usually
   /// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
   /// would wait for another program.
-  fn open(path: String, mode: Mode) -> File does Fail[FileError]
+  fn open(path: String, mode: FileMode) -> File does Fail[FileError]
 
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
   /// array is empty.
@@ -3519,17 +3517,17 @@ pub effect Files {
   /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
   /// It ends with `unlock`, `close`, and the program, however that ends.
   /// also: flock
-  fn lock(file: local File, sharing: Sharing) -> Unit does Fail[FileError]
+  fn lock(file: local File, kind: LockKind) -> Unit does Fail[FileError]
 
   /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
-  fn try_lock(file: local File, sharing: Sharing) -> Bool does Fail[FileError]
+  fn lock_now(file: local File, kind: LockKind) -> Bool does Fail[FileError]
 
   /// Lets go of the lock of this file.
   fn unlock(file: local File) -> Unit does Fail[FileError]
 
   /// Describes a file that is open, whatever is at its path now.
   /// also: fstat, len, size
-  fn file_info(file: local File) -> Info does Fail[FileError]
+  fn file_info(file: local File) -> FileInfo does Fail[FileError]
 
   /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
   /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
@@ -3541,16 +3539,16 @@ pub effect Files {
 
   /// Describes a file or folder.
   /// also: stat, metadata
-  fn info(path: String) -> Info does Fail[FileError]
+  fn info(path: String) -> FileInfo does Fail[FileError]
 
   /// Describes a link itself, and everything else as `info` does.
   /// also: lstat, symlink_metadata
-  fn link_info(path: String) -> Info does Fail[FileError]
+  fn link_info(path: String) -> FileInfo does Fail[FileError]
 
   /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
   /// the folder before its name.
   /// also: read_dir, readdir, scandir
-  fn entries(path: String) -> Array[Entry] does Fail[FileError]
+  fn entries(path: String) -> Array[FileEntry] does Fail[FileError]
 
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
   /// also: mkdir, create_dir, make_dir
@@ -3585,7 +3583,7 @@ pub effect Files {
   fn copy_tree(
     from: String,
     to: String,
-    links: Links,
+    links: LinkRule,
     leave_out: Array[String],
   ) -> Unit does Fail[FileError]
 
@@ -3607,23 +3605,26 @@ pub effect Files {
   /// also: chown
   fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
 
-  /// Changes when a file or folder was changed and read. `None` keeps a date.
-  /// also: utime, set_times, touch
-  fn set_dates(path: String, changed: Option[Time], read: Option[Time]) -> Unit does Fail[FileError]
+  /// `Files.set_dates` with all of its parameters.
+  fn change_dates(
+    path: String,
+    changed: Option[Time],
+    read: Option[Time],
+  ) -> Unit does Fail[FileError]
 
   /// Makes an empty folder that only the user can open, in the folder of the system for temporary
-  /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
+  /// files, and gives its path. Nothing removes it: `temporary_folder` does.
   /// also: mkdtemp
   fn create_temporary_folder() -> String does Fail[FileError]
 
   /// The path of a folder that every system has for its users, which may not exist yet:
-  /// `path.join(Files.folder(Settings), "my_program")`.
+  /// `paths.join(Files.folder(Settings), "my_program")`.
   /// also: home_dir, current_dir, getcwd, config_dir, cache_dir, temp_dir
-  fn folder(which: Known) -> String does Fail[FileError]
+  fn folder(place: Place) -> String does Fail[FileError]
 
   /// The room on the disk that has the file or folder.
   /// also: disk_usage, statvfs, free_space
-  fn space(path: String) -> Space does Fail[FileError]
+  fn space(path: String) -> DiskSpace does Fail[FileError]
 
   /// `Files.walk` with all of its parameters, which `next_entry` goes on with.
   fn start_walk(
@@ -3633,13 +3634,13 @@ pub effect Files {
   ) -> Walk does Fail[FileError]
 
   /// What a walk finds next, or why a folder could not be read. `None` at the end.
-  fn next_entry(walk: local Walk) -> Option[Result[Entry, FileError]]
+  fn next_entry(walk: local Walk) -> Option[Result[FileEntry, FileError]]
 
   /// `Files.watch` with all of its parameters, which `next_changes` goes on with.
   fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
 
   /// Waits until something changes. `None` when nothing is left to watch.
-  fn next_changes(watch: local Watch) -> Option[Array[Change]] does Fail[FileError]
+  fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
 }
 ```
 
@@ -3661,7 +3662,7 @@ fn to_array[T](stream: Stream[T]) -> Array[T] does Files, Fail[FileError]
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
 fn opened[T, E](
   path: String,
-  mode: Mode,
+  mode: FileMode,
   body: fn(local File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E
 
@@ -3753,6 +3754,16 @@ fn copy(
   keep_dates: Bool = false,
 ) -> Unit does Files, Fail[FileError]
 
+/// Changes when a file or folder was changed and read. `None` keeps a date.
+/// `Files.set_dates(path, changed: Some(Clock.now()))`
+///
+/// Also known as `utime`, `set_times`, `touch`.
+fn set_dates(
+  path: String,
+  changed: Option[Time] = None,
+  read: Option[Time] = None,
+) -> Unit does Files, Fail[FileError]
+
 /// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
 /// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
 /// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
@@ -3761,7 +3772,7 @@ fn copy(
 fn copy_folder(
   from: String,
   to: String,
-  links: Links = Kept,
+  links: LinkRule = Kept,
   leave_out: Array[String] = [],
 ) -> Unit does Files, Fail[FileError]
 
@@ -3769,26 +3780,26 @@ fn copy_folder(
 /// Links are in it and are not followed, so the walk always ends and stays in the folder. Names that
 /// fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all that is in them.
 /// With `depth: Some(1)`, it is only what is directly in the folder. Fails when it comes to a folder
-/// that cannot be read: `try_walk` goes on.
+/// that cannot be read: `walk_results` goes on.
 ///
 /// Also known as `walk_dir`, `list_recursive`, `rglob`.
 fn walk(
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[Entry] does Files, Fail[FileError]
+) -> Stream[FileEntry] does Files, Fail[FileError]
 
 /// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
 /// error, and then what is behind it.
 ///
 /// Also known as `each`, `onerror`.
-fn try_walk(
+fn walk_results(
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[Result[Entry, FileError]] does Files, Fail[FileError]
+) -> Stream[Result[FileEntry, FileError]] does Files, Fail[FileError]
 
-/// The paths of the files that fit a pattern of `path.matches`, in their order:
+/// The paths of the files that fit a pattern of `paths.matches`, in their order:
 /// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that is
 /// in them. A link counts if it leads to a file, and no folder is in the result.
 ///
@@ -3814,7 +3825,7 @@ fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
 fn watch(
   path: String,
   leave_out: Array[String] = [],
-) -> Stream[Array[Change]] does Files, Fail[FileError]
+) -> Stream[Array[FileChange]] does Files, Fail[FileError]
 
 /// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.
 ///
@@ -3822,11 +3833,13 @@ fn watch(
 fn absolute(path: String) -> String does Files, Fail[FileError]
 
 /// `path` in `folder`, for a path that comes from outside, such as a name in a request or an archive.
-/// Fails with `Outside` if it leads out of the folder, with `..`, from the root, or through a link.
-/// Whoever can make links in the folder can still do so after this.
+/// `None` if it leads out of the folder: from the root, with `..`, or through a link.
+///
+/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the text
+/// only.
 ///
 /// Also known as `safe_join`, `secure_join`.
-fn inside(folder: String, path: String) -> String does Files, Fail[FileError]
+fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileError]
 
 /// Runs `body` while no other program that asks can have the lock of the file at `path`, and first
 /// waits for it. The file is created if needed, and stays. The lock ends however `body` or the
@@ -3839,7 +3852,7 @@ fn locked[T, E](
 ) -> T does Files, Fail[FileError], E
 
 /// `locked` that never waits: `None` if somebody else has the lock.
-fn try_locked[T, E](
+fn locked_now[T, E](
   path: String,
   body: fn() -> T does (Files, E),
 ) -> Option[T] does Files, Fail[FileError], E
@@ -3848,7 +3861,7 @@ fn try_locked[T, E](
 /// folder with everything in it however `body` ends.
 ///
 /// Also known as `temp_dir`, `tempdir`, `mkdtemp`.
-fn with_temporary_folder[T, E](
+fn temporary_folder[T, E](
   body: fn(String) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E
 
@@ -3856,7 +3869,7 @@ fn with_temporary_folder[T, E](
 /// however `body` ends.
 ///
 /// Also known as `tempfile`, `mkstemp`.
-fn with_temporary_file[T, E](
+fn temporary_file[T, E](
   body: fn(String) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E
 
@@ -3877,7 +3890,7 @@ fn in_memory[T, E](
 ///
 /// Also known as `spy`, `mock`, `intercept`.
 fn checked[T, E](
-  check: fn(Use) -> Result[Unit, FileProblem] does E,
+  check: fn(FileUse) -> Result[Unit, FileProblem] does E,
   body: fn() -> T does (Files, E),
 ) -> T does Files, E
 
@@ -3959,10 +3972,10 @@ fn bytes(disk: local Disk, number: usize) -> Array[u8]
 fn with_bytes(disk: Disk, number: usize, bytes: Array[u8]) -> Disk
 
 /// Describes a file or folder by its number.
-fn about(disk: local Disk, number: usize) -> Info
+fn about(disk: local Disk, number: usize) -> FileInfo
 
 /// Describes what is at a path.
-fn info(disk: local Disk, path: String, last: Last) -> Info does Fail[FileError]
+fn info(disk: local Disk, path: String, last: Last) -> FileInfo does Fail[FileError]
 
 /// The number of what is at a path, and the change of the disk that it had last.
 fn version(disk: local Disk, path: String) -> Option[(usize, i64)]
@@ -3972,7 +3985,7 @@ fn entries(
   disk: local Disk,
   tried: String,
   folder: String,
-) -> Array[Entry] does Fail[FileError]
+) -> Array[FileEntry] does Fail[FileError]
 
 /// Creates a folder and those above it that are missing.
 fn create_folder(disk: Disk, path: String) -> Disk does Fail[FileError]
@@ -4011,24 +4024,17 @@ fn set_dates(
   changed: Option[Time],
   read: Option[Time],
 ) -> Disk does Fail[FileError]
-
-/// Makes room for a file or a link at a path: what is there goes, unless it is a folder.
-fn free_file(disk: Disk, path: String, tried: String) -> Disk does Fail[FileError]
-
-/// The place of a path whose last name is no link.
-fn place_in(disk: local Disk, path: String) -> String
-
-/// Gives what is at `to` the permissions, the owner, and the dates of what is at `from`.
-fn with_facts_of(disk: Disk, from: String, to: String) -> Disk does Fail[FileError]
 ```
 
 ## `std/files/kinds`
 What `std/files` works with: what is known about files and folders, and what can go wrong. A
 program names these types as those of `std/files`.
 
+Works only in native programs.
+
 ```ml
 /// What a file is opened for.
-pub type Mode =
+pub type FileMode =
   /// Reads a file that exists.
   | Read
 
@@ -4051,12 +4057,12 @@ pub type Mode =
   /// As the mode in it, and only the user can read and write the file from the moment it exists:
   /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
   /// nothing.
-  | Private(Mode)
+  | Private(FileMode)
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// What something in a folder is.
-pub type Kind =
+pub type FileKind =
   /// A file with content.
   | PlainFile
   | Folder
@@ -4076,21 +4082,14 @@ pub type Kind =
 // Traits: Eq, Debug
 
 /// What is directly in a folder.
-pub type Entry = { path: String, kind: Kind } deriving (Eq, Debug)
+pub type FileEntry = { path: String, kind: FileKind } deriving (Eq, Debug)
 // Traits: Eq, Debug
-
-/// What tells a file or folder from every other one, whatever its paths are: two paths with the same
-/// `FileId` lead to the same file. It says nothing after the file was removed.
-///
-/// Also known as `inode`.
-pub type FileId = { disk: u64, number: u64 } deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Debug
 
 /// What is known about a file or folder.
 ///
 /// Also known as `Stat`, `Metadata`.
-pub type Info = {
-  kind: Kind,
+pub type FileInfo = {
+  kind: FileKind,
 
   /// The bytes in the file, and 0 for everything else.
   size: u64,
@@ -4113,7 +4112,11 @@ pub type Info = {
 
   /// How many paths the file has: more than 1 with hard links.
   links: u64,
-  id: FileId,
+
+  /// What tells it from every other file: two paths with the same `id` lead to the same one. It says
+  /// nothing after the file was removed.
+  /// also: inode
+  id: String,
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -4157,13 +4160,10 @@ pub type FileProblem =
   | NotText
 
   /// There is no room on the disk, or none for this user.
-  | DiskFull
+  | NoSpace
 
   /// Another problem, in words.
   | Other(String)
-
-  /// The path leads out of the folder that it has to be in.
-  | Outside
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -4173,11 +4173,11 @@ pub type ChangeKind = Created | Changed | Removed deriving (Eq, Debug)
 
 /// Something that is different in a watched folder. A new name for a file is `Removed` for the old
 /// path and `Created` for the new one.
-pub type Change = { path: String, kind: ChangeKind } deriving (Eq, Debug)
+pub type FileChange = { path: String, kind: ChangeKind } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Who else can have a lock on a file at the same time.
-pub type Sharing =
+pub type LockKind =
   /// Others that share it too, for reading.
   | Shared
 
@@ -4187,7 +4187,7 @@ pub type Sharing =
 // Traits: Eq, Debug
 
 /// What a copy of a folder does with the links in it.
-pub type Links =
+pub type LinkRule =
   /// The copy has the same links.
   | Kept
 
@@ -4198,7 +4198,7 @@ pub type Links =
 // Traits: Eq, Debug
 
 /// A folder that a system has for its users.
-pub type Known =
+pub type Place =
   /// The one that the program was started in.
   | Current
 
@@ -4217,25 +4217,28 @@ pub type Known =
   /// For files that nobody needs for long: `/tmp`.
   | Temporary
   deriving (Eq, Debug)
-// Traits: Eq, Debug
+// Traits: Eq, Display, Debug
 
 /// The room on a disk, in bytes.
-pub type Space = {
-  total: u64,
-
+pub type DiskSpace = {
   /// What this user can still fill.
   free: u64,
+
+  /// The size of the disk.
+  whole: u64,
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// What `checked` is asked about.
-pub type Use = Reads(String) | Changes(String) deriving (Eq, Debug)
+/// What `checked` is asked about: a path, and whether something there is written, made, or removed.
+pub type FileUse = { path: String, writes: Bool } deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
 ## `std/files/memory`
 The state of `files.in_memory`: a disk, and what is open on it. Each function is an operation of
 `Files`.
+
+Works only in native programs.
 
 - `Memory`, an opaque type. A disk in memory and what is open, by numbers.
 
@@ -4256,7 +4259,7 @@ fn on_disk(
 fn disk_of(memory: local Memory) -> Disk
 
 /// Opens a file, whose number is then `last`.
-fn open(memory: Memory, path: String, mode: Mode) -> Memory does Fail[FileError]
+fn open(memory: Memory, path: String, mode: FileMode) -> Memory does Fail[FileError]
 
 /// Ends the use of a file.
 fn close(memory: Memory, file: i32) -> Memory
@@ -4296,16 +4299,16 @@ fn seek(memory: Memory, file: i32, position: u64) -> Memory
 fn position(memory: local Memory, file: i32) -> u64
 
 /// Describes an open file.
-fn file_info(memory: local Memory, file: i32) -> Info
+fn file_info(memory: local Memory, file: i32) -> FileInfo
 
 /// Whether a file is open. Everything is on the disk at once.
 fn sync(memory: local Memory, file: i32) -> Unit
 
 /// Takes a lock, and says whether that worked. The lock that the file had is gone if it did.
-fn try_lock(memory: Memory, file: i32, sharing: Sharing) -> (Memory, Bool)
+fn lock_now(memory: Memory, file: i32, kind: LockKind) -> (Memory, Bool)
 
 /// Takes a lock. Nothing can wait here, so it fails if another open file has one.
-fn lock(memory: Memory, file: i32, sharing: Sharing) -> Memory does Fail[FileError]
+fn lock(memory: Memory, file: i32, kind: LockKind) -> Memory does Fail[FileError]
 
 /// Lets go of a lock.
 fn unlock(memory: Memory, file: i32) -> Memory
@@ -4330,7 +4333,7 @@ fn start_walk(
 ) -> Memory does Fail[FileError]
 
 /// The next entry of a walk, and the memory after that.
-fn next_entry(memory: Memory, walk: i32) -> (Memory, Option[Result[Entry, FileError]])
+fn next_entry(memory: Memory, walk: i32) -> (Memory, Option[Result[FileEntry, FileError]])
 
 /// Begins to watch, with a number that is then `last`.
 fn start_watch(
@@ -4341,21 +4344,23 @@ fn start_watch(
 
 /// What changed since the last look, and the memory after that. `None` if nothing did: nobody else
 /// can change anything here, so the program would wait for ever.
-fn next_changes(memory: Memory, watch: i32) -> (Memory, Option[Array[Change]])
+fn next_changes(memory: Memory, watch: i32) -> (Memory, Option[Array[FileChange]])
 
 /// Makes an empty folder for this program, and gives its path.
 fn create_temporary_folder(memory: Memory) -> (Memory, String) does Fail[FileError]
 
 /// The path of a folder that every system has for its users.
-fn folder(which: Known) -> String
+fn folder(place: Place) -> String
 
 /// The room on the disk: a gibibyte, of which half is free. Fails if there is nothing at the path.
-fn space(memory: local Memory, path: String) -> Space does Fail[FileError]
+fn space(memory: local Memory, path: String) -> DiskSpace does Fail[FileError]
 ```
 
 ## `std/files/trees`
 Folders with everything in them, on the disk of `files.in_memory`: walks, copies, and what
 changed.
+
+Works only in native programs.
 
 - `Walk`, an opaque type. A walk through a folder: what was found and not given yet, each with how deep it is, and the folder that comes next.
 - `Watch`, an opaque type. A folder or a file that is watched, and the state of everything in it at the last look: which file it was, and its version.
@@ -4370,7 +4375,7 @@ fn walk(
 ) -> Walk does Fail[FileError]
 
 /// The next entry of a walk, and the walk after that.
-fn next(disk: local Disk, walk: Walk) -> (Walk, Option[Result[Entry, FileError]])
+fn next(disk: local Disk, walk: Walk) -> (Walk, Option[Result[FileEntry, FileError]])
 
 /// Begins to watch a folder or a file.
 fn watch(
@@ -4380,14 +4385,14 @@ fn watch(
 ) -> Watch does Fail[FileError]
 
 /// What changed since the last look, in the order of the paths, and the watch after that.
-fn changes(disk: local Disk, watch: Watch) -> (Watch, Array[Change])
+fn changes(disk: local Disk, watch: Watch) -> (Watch, Array[FileChange])
 
 /// Copies a folder with everything in it. Folders that are there already get what is missing.
 fn copy(
   disk: Disk,
   from: String,
   to: String,
-  links: Links,
+  links: LinkRule,
   leave_out: Array[String],
 ) -> Disk does Fail[FileError]
 ```
@@ -6453,7 +6458,7 @@ fn all[X: Display, E](
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
 ) -> Route[E]
 
-/// Answers `Get` below `path` with the files in `folder`, as `site.page` does: with their types,
+/// Answers `Get` below `path` with the files in `folder`, as `static.page` does: with their types,
 /// ranges, and an `etag`, and never one from outside of it.
 fn files[E](path: String, folder: String) -> Route[(Files, HttpParts, E)]
 
@@ -6489,28 +6494,6 @@ fn around_all[X: Display, E, F](
 /// What a server answers: the method and the path of each route, as in `GET /orders/:id`, in order. A
 /// test can compare it, so that no address goes away unnoticed. `any` stands for every method.
 fn list[E](routes: Array[Route[E]]) -> Array[String]
-```
-
-## `std/http/site`
-The files of a page or a site, sent by a web server.
-
-```ml
-/// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
-/// `index.html`. Names with another extension get `application/octet-stream`.
-fn media_type(name: String) -> String
-
-/// The path inside a folder that `path` names, without its first `/`, with each segment's `%`
-/// codes read, or `None` if it is outside the folder, has an empty segment, or has one that starts
-/// with a dot. `/` is `index.html`.
-fn file_path(path: String) -> Option[String]
-
-/// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
-/// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
-/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304. A
-/// request with the header `range`, as for a video or a download that goes on, gets that part.
-/// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
-/// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
-fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
 ```
 
 ## `std/http/socket`
@@ -6610,6 +6593,30 @@ fn tried[E](
   given: Array[Message],
   body: fn(Socket) -> Unit does (HttpParts, Async, Fail[SocketError], E),
 ) -> Array[Message] does Async, Fail[SocketError], E
+```
+
+## `std/http/static`
+The files of a page or a site, sent by a web server.
+
+Works only in native programs.
+
+```ml
+/// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
+/// `index.html`. Names with another extension get `application/octet-stream`.
+fn media_type(name: String) -> String
+
+/// The path inside a folder that `path` names, without its first `/`, with each segment's `%`
+/// codes read, or `None` if it is outside the folder, has an empty segment, or has one that starts
+/// with a dot. `/` is `index.html`.
+fn file_path(path: String) -> Option[String]
+
+/// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
+/// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
+/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304. A
+/// request with the header `range`, as for a video or a download that goes on, gets that part.
+/// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
+/// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
+fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
 ```
 
 ## `std/http/url`
@@ -8219,7 +8226,7 @@ which Prometheus reads them.
 - `Gauge`, an opaque type. A number that goes up and down, such as the open connections. `gauge` makes one.
 - `Histogram`, an opaque type. How often values were in each of several ranges, such as the times of requests. `histogram` makes one.
 - `Metric`, an opaque type. What is measured, as its page describes it. Traits: `Eq`.
-- `Change`, an opaque type. A change of a measurement. Traits: `Eq`, `Debug`.
+- `Change`, an opaque type. A change of a measurement.
 
 ```ml
 /// The measurements of a program, wherever its handler keeps them.
@@ -9510,7 +9517,7 @@ makes them itself, and answers those who use them.
 
 Works only in native programs.
 
-- `Links`, an opaque type. Where the links go, and the secret that shows that this program made them. Traits: `Eq`, `Debug`.
+- `Links`, an opaque type. Where the links go, and the secret that shows that this program made them.
 
 ```ml
 /// Links to `address`, such as `http://localhost:8080/files`, where `routes` answers. Who knows
@@ -9783,7 +9790,7 @@ fn text(path: String) -> String
 fn bytes(path: String) -> Array[u8]
 ```
 
-## `std/path`
+## `std/paths`
 Paths of files as text, with `/` between folders. Nothing here looks at the disk.
 
 A name on a disk of Linux can have bytes that are not UTF-8. In a path, each of them is a zero
@@ -9791,7 +9798,8 @@ character and two digits, which no name has, so such a path works as every other
 for people.
 
 ```ml
-/// `path` inside `folder`. If `path` starts at the root or `folder` is empty, it is `path` alone.
+/// `path` below `folder`, also if `path` starts at the root: `/srv/etc` for `/srv` and `/etc`. A
+/// `..` stays, so a path from outside needs `inside`.
 fn join(folder: String, path: String) -> String
 
 /// The path without its last name: `Some("a")` for `a/b`, and `None` for `a` and `/`.
@@ -9855,7 +9863,7 @@ fn inside(folder: String, path: String) -> Option[String]
 /// Whether a path fits a pattern: `*` stands for any characters in one name, `?` for one of them,
 /// `[a-z]` and `[!a-z]` for one that is or is not in a set, `**` for any number of folders, and
 /// `{md,txt}` for one of several texts. Names that start with a dot need a pattern that does so too.
-/// `path.matches("src/a/b.md", "src/**/*.md")`
+/// `paths.matches("src/a/b.md", "src/**/*.md")`
 ///
 /// Also known as `glob`, `fnmatch`.
 fn matches(path: String, pattern: String) -> Bool
@@ -9877,7 +9885,7 @@ fn normalize(path: String) -> String
 fn relative(path: String, folder: String) -> Option[String]
 ```
 
-## `std/path/pattern`
+## `std/paths/pattern`
 Patterns for paths, such as `src/**/*.{md,txt}`. `path.matches` uses them.
 
 ```ml

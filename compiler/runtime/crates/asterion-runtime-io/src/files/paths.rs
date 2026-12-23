@@ -202,9 +202,9 @@ pub fn set_owner(path: u64, user: u64, group: u64) -> Pair {
     with_path("change the owner of", path, work, nothing)
 }
 
-/// `Files.set_dates(path, changed, read)`, where `None` keeps a date.
+/// `Files.change_dates(path, changed, read)`, where `None` keeps a date.
 #[must_use]
-pub fn set_dates(path: u64, changed: u64, read: u64) -> Pair {
+pub fn change_dates(path: u64, changed: u64, read: u64) -> Pair {
     let (changed, read) = (moment(changed), moment(read));
     let work = move |place: &Place| {
         let mut times = FileTimes::new();

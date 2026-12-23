@@ -1,7 +1,7 @@
 //! The parts of the library for web pages (PRG-90) and for files (PRG-13), which are inside the
 //! compiler.
 
-/// `std/files`, `std/path`, and the modules below them.
+/// `std/files`, `std/paths`, and the modules below them.
 pub(super) const FILES: &[(&str, &str)] = &[
     (
         "std/files",
@@ -28,12 +28,12 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/packed.ast"),
     ),
     (
-        "std/path",
-        include_str!("../../../../../stdlib/src/path.ast"),
+        "std/paths",
+        include_str!("../../../../../stdlib/src/paths.ast"),
     ),
     (
-        "std/path/pattern",
-        include_str!("../../../../../stdlib/src/path/pattern.ast"),
+        "std/paths/pattern",
+        include_str!("../../../../../stdlib/src/paths/pattern.ast"),
     ),
 ];
 

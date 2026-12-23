@@ -15,7 +15,7 @@ use super::paths::{self, Place};
 use super::problems::{self, Failed, FileProblem};
 use crate::results;
 
-/// `Files.folder(which)`.
+/// `Files.folder(place)`.
 #[must_use]
 pub fn folder(which: u64) -> Pair {
     let which = values::tag(which);
@@ -75,7 +75,7 @@ struct Space {
 pub fn space(path: u64) -> Pair {
     let work = |place: &Place| space_at(&place.path).map_err(|error| place.failed(&error));
     paths::with_path("look at the disk of", path, work, |space| {
-        results::ok_object(values::fields(0, &[space.total, space.free], 0))
+        results::ok_object(values::fields(0, &[space.free, space.total], 0))
     })
 }
 

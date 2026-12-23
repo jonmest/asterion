@@ -633,11 +633,11 @@ error: there is no option `--sise`: did you mean `--size`?
 A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
 
 ### Files
-Everything that needs the disk starts with `Files`. `std/path` changes paths as text.
+Everything that needs the disk starts with `Files`. `std/paths` changes paths as text.
 
 ```ml
 import std/files with Files
-import std/path
+import std/paths
 
 fn main() {
   let report = Files.read_text("sales.csv").lines().take(10).join("\n")
@@ -662,20 +662,21 @@ fn main() {
     if entry.kind == PlainFile { print_line(entry.path) }
   }
   for page in Files.find("docs/**/*.md") {
-    print_line("${path.stem(page)}: ${Files.info(page).size} bytes")
+    print_line("${paths.stem(page)}: ${Files.info(page).size} bytes")
   }
 }
 ```
 
 - **Saving:** `save_text` and `save` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read.
 - **Large files:** `Files.lines` and `Files.parts` give a file a piece at a time, so it does not have to fit into memory. `Files.open(path, ReadWrite)` with `read_at` and `write_at` is for files that a program changes in the middle.
-- **Links** are never followed by `walk`, `copy_folder`, and `remove_all`, so nothing outside of the folder is touched. `walk` fails at a folder that it cannot open, and `try_walk` gives its error and goes on.
-- **Paths from outside**, such as a name in a request: `Files.inside("uploads", name)` fails if the path leads out of the folder.
+- **Links** are never followed by `walk`, `copy_folder`, and `remove_all`, so nothing outside of the folder is touched. `walk` fails at a folder that it cannot open, and `walk_results` gives its error and goes on.
+- **Paths from outside**, such as a name in a request: `Files.inside("uploads", name)` is `None` if the path leads out of the folder, with `..`, from the root, or through a link. `paths.join` never leaves its first path for one that starts at the root, but keeps a `..`.
 - **Folders of the user:** `Files.folder(Settings)`, and `Home`, `Data`, `Caches`, `Temporary`, and `Current`.
 - **What went wrong** is in the text of a `FileError`: ``cannot move `report.txt` to `/mnt/backup/report.txt`: the disk is full``.
 
 `Files.watch` waits for changes. Several that come together are one value of the loop, and new folders are watched as well:
 
+<!-- not run -->
 ```ml
 import std/files with Files
 
@@ -692,7 +693,7 @@ With a lock, a program runs only once at a time, also if the last one was killed
 import std/files with Files
 
 fn main() {
-  let done = Files.try_locked("backup.lock") { print_line("backing up") }
+  let done = Files.locked_now("backup.lock") { print_line("backing up") }
   if done == None { print_line("another backup runs") }
 }
 ```

@@ -452,8 +452,8 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/debug.ast"),
     ),
     (
-        "std/http/site",
-        include_str!("../../../../../stdlib/src/http/site.ast"),
+        "std/http/static",
+        include_str!("../../../../../stdlib/src/http/static.ast"),
     ),
     (
         "std/csv/table",

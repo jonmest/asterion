@@ -91,12 +91,12 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Files` | Open, read, write, and close a file, also at a place, and wait for the disk | `open`, `read`, `read_line`, `read_at`, `write`, `write_at`, `seek`, `position`, `set_size`, `sync`, `file_info`, `close` | `PRG-13` | done | Machine code only |
 | | Whole files, and files of any size with `for` | `keep`, `copy_file`, and `read_text`, `read_bytes`, `save`, `save_text`, `save_bytes`, `append_text`, `copy`, `lines`, `parts` of `std/files` | `PRG-13`, `EXP-19` | done | |
 | | Who may read a new file: everybody, as with other programs, or only its user | the mode `Private(mode)`, and `private: true` | `PRG-13` | done | |
-| | What is known about a file, and links | `info`, `link_info`, `create_link`, `create_hard_link`, `read_link`, `real_path`, `set_permissions`, `set_owner`, `set_dates`, and `exists`, `is_same` | `PRG-110` | done | |
-| | Folders | `entries`, `create_folder`, `move`, `remove`, `remove_all`, `copy_tree`, `start_walk`, `next_entry`, `create_temporary_folder`, `folder`, `space`, and `list`, `walk`, `try_walk`, `find`, `copy_folder`, `folder_size`, `inside`, `with_temporary_folder`, `with_temporary_file` | `PRG-53` | done | |
-| | Locks | `lock`, `try_lock`, `unlock`, and `locked`, `try_locked` | `PRG-111` | done | |
+| | What is known about a file, and links | `info`, `link_info`, `create_link`, `create_hard_link`, `read_link`, `real_path`, `set_permissions`, `set_owner`, `change_dates`, and `exists`, `is_same`, `set_dates` | `PRG-110` | done | |
+| | Folders | `entries`, `create_folder`, `move`, `remove`, `remove_all`, `copy_tree`, `start_walk`, `next_entry`, `create_temporary_folder`, `folder`, `space`, and `list`, `walk`, `walk_results`, `find`, `copy_folder`, `folder_size`, `inside`, `temporary_folder`, `temporary_file` | `PRG-53` | done | |
+| | Locks | `lock`, `lock_now`, `unlock`, and `locked`, `locked_now` | `PRG-111` | done | |
 | | Notice changes to files | `start_watch`, `next_changes`, and `watch` | `PRG-112` | done | |
 | | Files without a disk, one that fails, and a look at each use | `in_memory`, `failing`, `checked`, `only_reading` of `std/files` | `PRG-13` | done | |
-| | A type for paths | | | open | Paths are text, which `std/path` changes (`PRG-113`) |
+| | A type for paths | | | open | Paths are text, which `std/paths` changes (`PRG-113`) |
 | `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Native programs only |
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |

@@ -1,6 +1,6 @@
 /// The files of a page or a site, sent by a web server.
 
-import std/files with File, Files, Info
+import std/files with File, FileInfo, Files
 import std/http with Header, HttpError, HttpParts, Request, Response, Writer
 
 /// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
@@ -88,9 +88,9 @@ pub fn file_path(path: String) -> Option[String] {
 
 /// The path and info of the file under `folder` that `parts` name, or `None` if a part is a
 /// link, a part before the last is not a folder, or the last is not a file.
-fn page_file(folder: String, parts: Array[String]) -> Option[(String, Info)] does Files {
+fn page_file(folder: String, parts: Array[String]) -> Option[(String, FileInfo)] does Files {
   let mut path = folder
-  let mut found: Option[Info] = None
+  let mut found: Option[FileInfo] = None
   let mut index = 0
 
   while index < parts.len() {

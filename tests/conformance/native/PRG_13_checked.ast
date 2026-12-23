@@ -1,6 +1,6 @@
 // A function of the program that is asked before each use of a file.
 
-import std/files with FileError, Files, Use
+import std/files with FileError, FileUse, Files
 
 fn shown[T](result: Result[T, FileError]) -> String {
   match result {
@@ -16,10 +16,7 @@ fn uses(code: fn() -> Unit does (Files, Fail[FileError])) -> Array[String] {
 
   let result = try files.checked(
     fn(use) {
-      all = all.push(match use {
-        Reads(path) => "reads ${path}"
-        Changes(path) => "changes ${path}"
-      })
+      all = all.push("${if use.writes { "changes" } else { "reads" }} ${use.path}")
       Ok(())
     },
   ) { code() }
@@ -67,8 +64,8 @@ test "a disk that is full while a file is written" {
   let mut left = 2
   let saved = try files.checked(
     fn(use) {
-      if let Changes(_) = use { left -= 1 }
-      if left < 0 { Err(DiskFull) } else { Ok(()) }
+      if use.writes { left -= 1 }
+      if left < 0 { Err(NoSpace) } else { Ok(()) }
     },
   ) { Files.save_text("a", "new") }
   assert(shown(saved) == "cannot keep `a`: the disk is full")

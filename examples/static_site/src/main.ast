@@ -6,7 +6,7 @@ import std/args with Program
 import std/console with StandardError
 import std/env with Env
 import std/files with FileError, Files
-import std/path
+import std/paths
 
 /// Makes a web site out of a folder.
 type Options = {
@@ -56,14 +56,14 @@ fn page(text: String) -> (String, String) {
 
 /// Makes the whole site, and gives the number of its pages.
 fn build(options: Options) -> usize does Files, Fail[FileError] {
-  let layout = Files.read_text(path.join(options.from, "layout.html"))
+  let layout = Files.read_text(paths.join(options.from, "layout.html"))
   Files.copy_folder(options.from, options.to, leave_out: ["*.md", "layout.html"])
 
   let texts = Files.find("${options.from}/**/*.md")
   for file in texts {
     let (title, content) = page(Files.read_text(file))
-    let below = path.relative(file, options.from).unwrap_or(file)
-    let place = path.with_extension(path.join(options.to, below), "html")
+    let below = paths.relative(file, options.from).unwrap_or(file)
+    let place = paths.with_extension(paths.join(options.to, below), "html")
     Files.save_text(place, layout.replace("TITLE", title).replace("CONTENT", content))
   }
   texts.len()
@@ -73,7 +73,7 @@ fn build(options: Options) -> usize does Files, Fail[FileError] {
 fn follow(options: Options) -> Unit does Console, StandardError, Files, Fail[FileError] {
   for changes in Files.watch(options.from) {
     for change in changes {
-      print_line("${change.kind.debug()} ${path.shown(change.path)}")
+      print_line("${change.kind.debug()} ${paths.shown(change.path)}")
     }
     match try build(options) {
       Ok(count) => print_line("${count} pages")

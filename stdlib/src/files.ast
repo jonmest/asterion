@@ -1,5 +1,5 @@
 /// Files and folders. What the disk is needed for is called with the name of the effect, as in
-/// `Files.read_text("notes.txt")`. `std/path` changes paths as text.
+/// `Files.read_text("notes.txt")`. `std/paths` changes paths as text.
 
 import std/clock with Time
 import std/files/disk
@@ -7,8 +7,8 @@ import std/files/kinds
 import std/files/memory
 import std/files/trees
 import std/map with Map
-import std/path as paths
-import std/path/pattern with search
+import std/paths
+import std/paths/pattern with search
 
 /// A file that is open. `Files.close` ends its use.
 pub opaque type File = { number: i32, held: Held }
@@ -31,20 +31,17 @@ pub opaque type Watch = { number: i32, held: Held }
 
 /// What a file is opened for: `Read`, `Write`, `Append`, `CreateNew`, `Replace`, `ReadWrite`, or
 /// `Private` around one of them.
-pub type Mode = kinds.Mode
+pub type FileMode = kinds.FileMode
 
 /// What something in a folder is: `PlainFile`, `Folder`, `Link`, `Pipe`, `Socket`, or `Device`.
-pub type Kind = kinds.Kind
+pub type FileKind = kinds.FileKind
 
 /// What is directly in a folder: its `path` and its `kind`.
-pub type Entry = kinds.Entry
+pub type FileEntry = kinds.FileEntry
 
 /// What is known about a file or folder: its `kind`, `size`, dates, `permissions`, owner, and `id`.
 /// also: Stat, Metadata
-pub type Info = kinds.Info
-
-/// What tells a file or folder from every other one, whatever its paths are.
-pub type FileId = kinds.FileId
+pub type FileInfo = kinds.FileInfo
 
 /// Why something could not be done: the `path`, what was `tried`, and the `problem`.
 pub type FileError = kinds.FileError
@@ -54,26 +51,26 @@ pub type FileProblem = kinds.FileProblem
 
 /// Something that is different in a watched folder: its `path`, and `Created`, `Changed`, or
 /// `Removed`.
-pub type Change = kinds.Change
+pub type FileChange = kinds.FileChange
 
 /// How something in a watched folder is different.
 pub type ChangeKind = kinds.ChangeKind
 
 /// Who else can have a lock on a file: `Shared` or `Alone`.
-pub type Sharing = kinds.Sharing
+pub type LockKind = kinds.LockKind
 
 /// What a copy of a folder does with links: `Kept`, `Followed`, or `LeftOut`.
-pub type Links = kinds.Links
+pub type LinkRule = kinds.LinkRule
 
 /// A folder that a system has for its users: `Current`, `Home`, `Settings`, `Data`, `Caches`, or
 /// `Temporary`.
-pub type Known = kinds.Known
+pub type Place = kinds.Place
 
-/// The room on a disk, in bytes: `total` and `free`.
-pub type Space = kinds.Space
+/// The room on a disk, in bytes: `free` and `whole`.
+pub type DiskSpace = kinds.DiskSpace
 
-/// What `checked` is asked about: `Reads(path)` or `Changes(path)`.
-pub type Use = kinds.Use
+/// What `checked` is asked about: a `path`, and whether the use `writes`.
+pub type FileUse = kinds.FileUse
 
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
 /// starts at the folder that the program was started in. A link is followed, except where an
@@ -82,7 +79,7 @@ pub effect Files {
   /// Opens a file. A new one has the permissions of the files of other programs, so usually
   /// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
   /// would wait for another program.
-  fn open(path: String, mode: Mode) -> File does Fail[FileError]
+  fn open(path: String, mode: FileMode) -> File does Fail[FileError]
 
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
   /// array is empty.
@@ -121,17 +118,17 @@ pub effect Files {
   /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
   /// It ends with `unlock`, `close`, and the program, however that ends.
   /// also: flock
-  fn lock(file: local File, sharing: Sharing) -> Unit does Fail[FileError]
+  fn lock(file: local File, kind: LockKind) -> Unit does Fail[FileError]
 
   /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
-  fn try_lock(file: local File, sharing: Sharing) -> Bool does Fail[FileError]
+  fn lock_now(file: local File, kind: LockKind) -> Bool does Fail[FileError]
 
   /// Lets go of the lock of this file.
   fn unlock(file: local File) -> Unit does Fail[FileError]
 
   /// Describes a file that is open, whatever is at its path now.
   /// also: fstat, len, size
-  fn file_info(file: local File) -> Info does Fail[FileError]
+  fn file_info(file: local File) -> FileInfo does Fail[FileError]
 
   /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
   /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
@@ -143,16 +140,16 @@ pub effect Files {
 
   /// Describes a file or folder.
   /// also: stat, metadata
-  fn info(path: String) -> Info does Fail[FileError]
+  fn info(path: String) -> FileInfo does Fail[FileError]
 
   /// Describes a link itself, and everything else as `info` does.
   /// also: lstat, symlink_metadata
-  fn link_info(path: String) -> Info does Fail[FileError]
+  fn link_info(path: String) -> FileInfo does Fail[FileError]
 
   /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
   /// the folder before its name.
   /// also: read_dir, readdir, scandir
-  fn entries(path: String) -> Array[Entry] does Fail[FileError]
+  fn entries(path: String) -> Array[FileEntry] does Fail[FileError]
 
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
   /// also: mkdir, create_dir, make_dir
@@ -187,7 +184,7 @@ pub effect Files {
   fn copy_tree(
     from: String,
     to: String,
-    links: Links,
+    links: LinkRule,
     leave_out: Array[String],
   ) -> Unit does Fail[FileError]
 
@@ -209,23 +206,26 @@ pub effect Files {
   /// also: chown
   fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
 
-  /// Changes when a file or folder was changed and read. `None` keeps a date.
-  /// also: utime, set_times, touch
-  fn set_dates(path: String, changed: Option[Time], read: Option[Time]) -> Unit does Fail[FileError]
+  /// `Files.set_dates` with all of its parameters.
+  fn change_dates(
+    path: String,
+    changed: Option[Time],
+    read: Option[Time],
+  ) -> Unit does Fail[FileError]
 
   /// Makes an empty folder that only the user can open, in the folder of the system for temporary
-  /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
+  /// files, and gives its path. Nothing removes it: `temporary_folder` does.
   /// also: mkdtemp
   fn create_temporary_folder() -> String does Fail[FileError]
 
   /// The path of a folder that every system has for its users, which may not exist yet:
-  /// `path.join(Files.folder(Settings), "my_program")`.
+  /// `paths.join(Files.folder(Settings), "my_program")`.
   /// also: home_dir, current_dir, getcwd, config_dir, cache_dir, temp_dir
-  fn folder(which: Known) -> String does Fail[FileError]
+  fn folder(place: Place) -> String does Fail[FileError]
 
   /// The room on the disk that has the file or folder.
   /// also: disk_usage, statvfs, free_space
-  fn space(path: String) -> Space does Fail[FileError]
+  fn space(path: String) -> DiskSpace does Fail[FileError]
 
   /// `Files.walk` with all of its parameters, which `next_entry` goes on with.
   fn start_walk(
@@ -235,13 +235,13 @@ pub effect Files {
   ) -> Walk does Fail[FileError]
 
   /// What a walk finds next, or why a folder could not be read. `None` at the end.
-  fn next_entry(walk: local Walk) -> Option[Result[Entry, FileError]]
+  fn next_entry(walk: local Walk) -> Option[Result[FileEntry, FileError]]
 
   /// `Files.watch` with all of its parameters, which `next_changes` goes on with.
   fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
 
   /// Waits until something changes. `None` when nothing is left to watch.
-  fn next_changes(watch: local Watch) -> Option[Array[Change]] does Fail[FileError]
+  fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
 }
 
 /// The file with a number. An own handler of `Files` makes its files with it.
@@ -269,7 +269,7 @@ pub fn to_array[T](stream: Stream[T]) -> Array[T] does Files, Fail[FileError] {
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
 pub fn opened[T, E](
   path: String,
-  mode: Mode,
+  mode: FileMode,
   body: fn(local File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
   let file = Files.open(path, mode)
@@ -387,7 +387,7 @@ pub fn save[T, E](
   result
 }
 
-fn mode_for(mode: Mode, private: Bool) -> Mode {
+fn mode_for(mode: FileMode, private: Bool) -> FileMode {
   if private { Private(mode) } else { mode }
 }
 
@@ -414,6 +414,17 @@ pub fn copy(
   Files.copy_file(from, to, keep_dates)
 }
 
+/// Changes when a file or folder was changed and read. `None` keeps a date.
+/// `Files.set_dates(path, changed: Some(Clock.now()))`
+/// also: utime, set_times, touch
+pub fn set_dates(
+  path: String,
+  changed: Option[Time] = None,
+  read: Option[Time] = None,
+) -> Unit does Files, Fail[FileError] {
+  Files.change_dates(path, changed, read)
+}
+
 /// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
 /// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
 /// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
@@ -421,7 +432,7 @@ pub fn copy(
 pub fn copy_folder(
   from: String,
   to: String,
-  links: Links = Kept,
+  links: LinkRule = Kept,
   leave_out: Array[String] = [],
 ) -> Unit does Files, Fail[FileError] {
   Files.copy_tree(from, to, links, leave_out)
@@ -431,13 +442,13 @@ pub fn copy_folder(
 /// Links are in it and are not followed, so the walk always ends and stays in the folder. Names that
 /// fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all that is in them.
 /// With `depth: Some(1)`, it is only what is directly in the folder. Fails when it comes to a folder
-/// that cannot be read: `try_walk` goes on.
+/// that cannot be read: `walk_results` goes on.
 /// also: walk_dir, list_recursive, rglob
 pub fn walk(
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[Entry] does Files, Fail[FileError] {
+) -> Stream[FileEntry] does Files, Fail[FileError] {
   let walk = Files.start_walk(folder, leave_out, depth)
   Stream(fn() Files.next_entry(walk).map(fn(found) found.or_fail()))
 }
@@ -445,16 +456,16 @@ pub fn walk(
 /// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
 /// error, and then what is behind it.
 /// also: each, onerror
-pub fn try_walk(
+pub fn walk_results(
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[Result[Entry, FileError]] does Files, Fail[FileError] {
+) -> Stream[Result[FileEntry, FileError]] does Files, Fail[FileError] {
   let walk = Files.start_walk(folder, leave_out, depth)
   Stream(fn() Files.next_entry(walk))
 }
 
-/// The paths of the files that fit a pattern of `path.matches`, in their order:
+/// The paths of the files that fit a pattern of `paths.matches`, in their order:
 /// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that is
 /// in them. A link counts if it leads to a file, and no folder is in the result.
 /// also: glob, search
@@ -475,7 +486,7 @@ pub fn find(
   found
 }
 
-fn is_file(entry: Entry) -> Bool does Files {
+fn is_file(entry: FileEntry) -> Bool does Files {
   match entry.kind {
     PlainFile => true
     Link => (try Files.info(entry.path)).map(fn(info) info.kind) == Ok(PlainFile)
@@ -487,7 +498,7 @@ fn is_file(entry: Entry) -> Bool does Files {
 /// also: du, dir_size
 pub fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
   let mut size: u64 = 0
-  let mut seen: Map[FileId, Unit] = Map.new()
+  let mut seen: Map[String, Unit] = Map.new()
 
   for entry in walk(folder) {
     if entry.kind == PlainFile {
@@ -510,7 +521,7 @@ pub fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
 pub fn watch(
   path: String,
   leave_out: Array[String] = [],
-) -> Stream[Array[Change]] does Files, Fail[FileError] {
+) -> Stream[Array[FileChange]] does Files, Fail[FileError] {
   let watch = Files.start_watch(path, leave_out)
   Stream(fn() Files.next_changes(watch))
 }
@@ -518,35 +529,41 @@ pub fn watch(
 /// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.
 /// also: abspath
 pub fn absolute(path: String) -> String does Files, Fail[FileError] {
-  let names = paths.parts(paths.join(Files.folder(Current), path)).skip(1)
-  "/${names.join("/")}"
+  let whole = if paths.is_absolute(path) {
+    path
+  } else {
+    paths.join(Files.folder(Current), path)
+  }
+  "/${paths.parts(whole).skip(1).join("/")}"
 }
 
 /// `path` in `folder`, for a path that comes from outside, such as a name in a request or an archive.
-/// Fails with `Outside` if it leads out of the folder, with `..`, from the root, or through a link.
-/// Whoever can make links in the folder can still do so after this.
+/// `None` if it leads out of the folder: from the root, with `..`, or through a link.
+///
+/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the text
+/// only.
 /// also: safe_join, secure_join
-pub fn inside(folder: String, path: String) -> String does Files, Fail[FileError] {
-  let error = FileError { path, tried: "use", problem: Outside }
-  let place = paths.inside(folder, path).or_fail(error)
+pub fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileError] {
   let root = Files.real_path(folder)
+  let Some(place) = paths.inside(folder, path) else { return None }
   let mut near = place
 
   // What does not exist yet will be where the nearest folder above it is.
   while true {
     match try Files.real_path(near) {
-      Ok(real) => return if paths.is_inside(real, root) { place } else { Fail.raise(error) }
+      Ok(real) => return if paths.is_inside(real, root) { Some(place) } else { None }
 
       Err({ problem: NotFound, .. }) => {
-        if (try Files.link_info(near)).is_ok() { Fail.raise(error) }
-        near = paths.parent(near).or_fail(error)
+        // A link that leads to nothing can lead anywhere.
+        if (try Files.link_info(near)).is_ok() { return None }
+        near = paths.parent(near).unwrap_or(folder)
       }
 
-      Err(other) => Fail.raise(other)
+      Err(error) => Fail.raise(error)
     }
   }
 
-  place
+  None
 }
 
 /// Runs `body` while no other program that asks can have the lock of the file at `path`, and first
@@ -563,18 +580,18 @@ pub fn locked[T, E](
 }
 
 /// `locked` that never waits: `None` if somebody else has the lock.
-pub fn try_locked[T, E](
+pub fn locked_now[T, E](
   path: String,
   body: fn() -> T does (Files, E),
 ) -> Option[T] does Files, Fail[FileError], E {
   with file = opened(path, ReadWrite)
-  if Files.try_lock(file, Alone) { Some(body()) } else { None }
+  if Files.lock_now(file, Alone) { Some(body()) } else { None }
 }
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
 /// folder with everything in it however `body` ends.
 /// also: temp_dir, tempdir, mkdtemp
-pub fn with_temporary_folder[T, E](
+pub fn temporary_folder[T, E](
   body: fn(String) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
   let folder = Files.create_temporary_folder()
@@ -585,10 +602,10 @@ pub fn with_temporary_folder[T, E](
 /// Runs `body` with the path of a new empty file that only the user can open, and removes the file
 /// however `body` ends.
 /// also: tempfile, mkstemp
-pub fn with_temporary_file[T, E](
+pub fn temporary_file[T, E](
   body: fn(String) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
-  with folder = with_temporary_folder
+  with folder = temporary_folder
   let path = paths.join(folder, "file")
   Files.close(Files.open(path, Private(CreateNew)))
   body(path)
@@ -640,10 +657,10 @@ pub fn in_memory[T, E](
     Files.position(file) => resume(Ok(state.position(file.number)))
     Files.set_size(file, size) => resume(done(try state.set_size(file.number, size)))
     Files.sync(file) => resume(Ok(state.sync(file.number)))
-    Files.lock(file, sharing) => resume(done(try state.lock(file.number, sharing)))
+    Files.lock(file, kind) => resume(done(try state.lock(file.number, kind)))
 
-    Files.try_lock(file, sharing) => {
-      let (next, is_taken) = state.try_lock(file.number, sharing)
+    Files.lock_now(file, kind) => {
+      let (next, is_taken) = state.lock_now(file.number, kind)
       state = next
       resume(Ok(is_taken))
     }
@@ -683,7 +700,7 @@ pub fn in_memory[T, E](
       resume(on_disk(fn(disk) disk.set_owner(path, user, group)))
     }
 
-    Files.set_dates(path, changed, read) => {
+    Files.change_dates(path, changed, read) => {
       resume(on_disk(fn(disk) disk.set_dates(path, changed, read)))
     }
 
@@ -694,7 +711,7 @@ pub fn in_memory[T, E](
       }),
     )
 
-    Files.folder(which) => resume(Ok(memory.folder(which)))
+    Files.folder(place) => resume(Ok(memory.folder(place)))
     Files.space(path) => resume(try state.space(path))
 
     Files.start_walk(folder, leave_out, depth) => {
@@ -729,20 +746,20 @@ pub fn in_memory[T, E](
 /// counts as a use of the path that it was opened with.
 /// also: spy, mock, intercept
 pub fn checked[T, E](
-  check: fn(Use) -> Result[Unit, FileProblem] does E,
+  check: fn(FileUse) -> Result[Unit, FileProblem] does E,
   body: fn() -> T does (Files, E),
 ) -> T does Files, E {
   let mut opened: Map[i32, String] = Map.new()
   let mut errors: Map[i32, FileError] = Map.new()
   let mut closed: Map[i32, String] = Map.new()
 
-  let ask = fn(tried: String, path: String, use: Use) {
+  let ask = fn(tried: String, path: String, use: FileUse) {
     check(use).map_err(fn(problem) FileError { path, tried, problem })?
     path
   }
 
-  let reads = fn(tried: String, path: String) ask(tried, path, Reads(path))
-  let changes = fn(tried: String, path: String) ask(tried, path, Changes(path))
+  let reads = fn(tried: String, path: String) ask(tried, path, FileUse { path, writes: false })
+  let changes = fn(tried: String, path: String) ask(tried, path, FileUse { path, writes: true })
 
   // A file that was opened outside is not known here.
   let read_of = fn(tried: String, file: local File) {
@@ -822,8 +839,8 @@ pub fn checked[T, E](
     Files.seek(file, position) => resume(try Files.seek(file, position))
     Files.position(file) => resume(try Files.position(file))
     Files.sync(file) => resume(try Files.sync(file))
-    Files.lock(file, sharing) => resume(try Files.lock(file, sharing))
-    Files.try_lock(file, sharing) => resume(try Files.try_lock(file, sharing))
+    Files.lock(file, kind) => resume(try Files.lock(file, kind))
+    Files.lock_now(file, kind) => resume(try Files.lock_now(file, kind))
     Files.unlock(file) => resume(try Files.unlock(file))
     Files.file_info(file) => resume(try Files.file_info(file))
     Files.close(file) => resume(Files.close(file))
@@ -842,8 +859,8 @@ pub fn checked[T, E](
       resume(try Files.set_permissions(changes("change the permissions of", path), permissions))
     Files.set_owner(path, user, group) =>
       resume(try Files.set_owner(changes("change the owner of", path), user, group))
-    Files.set_dates(path, changed, read) =>
-      resume(try Files.set_dates(changes("change the dates of", path), changed, read))
+    Files.change_dates(path, changed, read) =>
+      resume(try Files.change_dates(changes("change the dates of", path), changed, read))
 
     Files.create_hard_link(path, to) => {
       resume(
@@ -872,7 +889,7 @@ pub fn checked[T, E](
       },
     )
 
-    Files.folder(which) => resume(try Files.folder(which))
+    Files.folder(place) => resume(try Files.folder(place))
 
     Files.start_walk(folder, leave_out, depth) => {
       resume(try Files.start_walk(reads("list", folder), leave_out, depth))
@@ -887,7 +904,7 @@ pub fn checked[T, E](
 
       None => {
         let found = next_outside(walk, closed.get(walk.number))
-        if let Some(Ok(Entry { path, kind: Folder })) = found {
+        if let Some(Ok(FileEntry { path, kind: Folder })) = found {
           if let Err(error) = try reads("list", path) {
             errors = errors.insert(walk.number, error)
             closed = closed.insert(walk.number, path)
@@ -909,8 +926,8 @@ pub fn checked[T, E](
 fn next_outside(
   walk: local Walk,
   closed: Option[String],
-) -> Option[Result[Entry, FileError]] does Files {
-  let is_closed = fn(found: Option[Result[Entry, FileError]]) match (found, closed) {
+) -> Option[Result[FileEntry, FileError]] does Files {
+  let is_closed = fn(found: Option[Result[FileEntry, FileError]]) match (found, closed) {
     (Some(Ok(entry)), Some(folder)) => paths.is_inside(entry.path, folder)
     _ => false
   }
@@ -927,8 +944,8 @@ pub fn failing[T, E](
   problem: FileProblem,
   body: fn() -> T does (Files, E),
 ) -> T does Files, E {
-  let check = fn(use: Use) match use {
-    Reads(used) | Changes(used) => if paths.is_inside(used, path) { Err(problem) } else { Ok(()) }
+  let check = fn(use: FileUse) {
+    if paths.is_inside(use.path, path) { Err(problem) } else { Ok(()) }
   }
   checked(check, body)
 }
@@ -938,9 +955,5 @@ pub fn failing[T, E](
 /// only reads.
 /// also: read_only, readonly
 pub fn only_reading[T, E](body: fn() -> T does (Files, E)) -> T does Files, E {
-  let check: fn(Use) -> Result[Unit, FileProblem] = fn(use) match use {
-    Reads(_) => Ok(())
-    Changes(_) => Err(NotAllowed)
-  }
-  checked(check, body)
+  checked(fn(use) if use.writes { Err(NotAllowed) } else { Ok(()) }, body)
 }

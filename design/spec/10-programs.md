@@ -180,11 +180,11 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Help:** `--help` and `-h` give the first paragraph of the documentation comment of the type or variant, how to write the command, and for each argument, option, and command the first paragraph of its comment, with its default and its variable.
   - **`parse`** needs no effect, so a test calls it with an array of texts. `Stop` is `Help(text)`, `Version(text)`, or `Wrong(text)`, which has the one thing that is wrong, and the nearest name if a name is unknown. `run` reads `Env`, writes the first two to the standard output with the exit code 0, and `Wrong` to the standard error with the exit code 2. Otherwise it runs the function, whose `ExitCode` it gives.
   - **Mistakes in the description** are a bug of the program, so every call panics, whatever the arguments are: a name that no field has, two fields or letters that are the same in one command, or a type that a command line cannot have, such as `Option[Array[T]]`.
-- **[PRG-13]** **`Files`:** The one effect for files and folders is in `std/files`. Everything that needs the disk is called with its name, also the functions that `std/files` has beside its operations, as `Files.read_text(path)` (`[EXP-40]`). `std/path` changes paths as text (`[PRG-113]`).
+- **[PRG-13]** **`Files`:** The one effect for files and folders is in `std/files`. Everything that needs the disk is called with its name, also the functions that `std/files` has beside its operations, as `Files.read_text(path)` (`[EXP-40]`). `std/paths` changes paths as text (`[PRG-113]`).
   ```ml
   pub effect Files {
     // An open file.
-    fn open(path: String, mode: Mode) -> File does Fail[FileError]
+    fn open(path: String, mode: FileMode) -> File does Fail[FileError]
     fn read(file: local File, count: usize) -> Array[u8] does Fail[FileError]
     fn read_line(file: local File) -> Option[String] does Fail[FileError]
     fn read_at(file: local File, position: u64, count: usize) -> Array[u8] does Fail[FileError]
@@ -194,17 +194,17 @@ Each effect is in the module of the standard library with its name, such as `std
     fn position(file: local File) -> u64 does Fail[FileError]
     fn set_size(file: local File, size: u64) -> Unit does Fail[FileError]
     fn sync(file: local File) -> Unit does Fail[FileError]
-    fn lock(file: local File, sharing: Sharing) -> Unit does Fail[FileError]
-    fn try_lock(file: local File, sharing: Sharing) -> Bool does Fail[FileError]
+    fn lock(file: local File, kind: LockKind) -> Unit does Fail[FileError]
+    fn lock_now(file: local File, kind: LockKind) -> Bool does Fail[FileError]
     fn unlock(file: local File) -> Unit does Fail[FileError]
-    fn file_info(file: local File) -> Info does Fail[FileError]
+    fn file_info(file: local File) -> FileInfo does Fail[FileError]
     fn keep(file: local File) -> Unit does Fail[FileError]
     fn close(file: File) -> Unit
 
     // Files, folders, and links by their paths.
-    fn info(path: String) -> Info does Fail[FileError]
-    fn link_info(path: String) -> Info does Fail[FileError]
-    fn entries(path: String) -> Array[Entry] does Fail[FileError]
+    fn info(path: String) -> FileInfo does Fail[FileError]
+    fn link_info(path: String) -> FileInfo does Fail[FileError]
+    fn entries(path: String) -> Array[FileEntry] does Fail[FileError]
     fn create_folder(path: String) -> Unit does Fail[FileError]
     fn create_link(path: String, to: String) -> Unit does Fail[FileError]
     fn create_hard_link(path: String, to: String) -> Unit does Fail[FileError]
@@ -212,28 +212,28 @@ Each effect is in the module of the standard library with its name, such as `std
     fn real_path(path: String) -> String does Fail[FileError]
     fn move(from: String, to: String) -> Unit does Fail[FileError]
     fn copy_file(from: String, to: String, keep_dates: Bool) -> Unit does Fail[FileError]
-    fn copy_tree(from: String, to: String, links: Links, leave_out: Array[String]) -> Unit does Fail[FileError]
+    fn copy_tree(from: String, to: String, links: LinkRule, leave_out: Array[String]) -> Unit does Fail[FileError]
     fn remove(path: String) -> Unit does Fail[FileError]
     fn remove_all(path: String) -> Unit does Fail[FileError]
     fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
     fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
-    fn set_dates(path: String, changed: Option[Time], read: Option[Time]) -> Unit does Fail[FileError]
+    fn change_dates(path: String, changed: Option[Time], read: Option[Time]) -> Unit does Fail[FileError]
 
     // Places, and what goes on for a while.
     fn create_temporary_folder() -> String does Fail[FileError]
-    fn folder(which: Known) -> String does Fail[FileError]
-    fn space(path: String) -> Space does Fail[FileError]
+    fn folder(place: Place) -> String does Fail[FileError]
+    fn space(path: String) -> DiskSpace does Fail[FileError]
     fn start_walk(folder: String, leave_out: Array[String], depth: Option[usize]) -> Walk does Fail[FileError]
-    fn next_entry(walk: local Walk) -> Option[Result[Entry, FileError]]
+    fn next_entry(walk: local Walk) -> Option[Result[FileEntry, FileError]]
     fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
-    fn next_changes(watch: local Watch) -> Option[Array[Change]] does Fail[FileError]
+    fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
   }
 
   pub opaque type File = { number: i32 }
   pub opaque type Stream[T] = fn() -> Option[T] does (Files, Fail[FileError])
-  pub type Mode = Read | Write | Append | CreateNew | Replace | ReadWrite | Private(Mode)
+  pub type FileMode = Read | Write | Append | CreateNew | Replace | ReadWrite | Private(FileMode)
   pub type FileError = { path: String, tried: String, problem: FileProblem }
-  pub type FileProblem = NotFound | NoFolder | NotAllowed | WrongMode | IsFolder | NotFolder | Exists | NotEmpty | NotText | DiskFull | Other(String) | Outside
+  pub type FileProblem = NotFound | NoFolder | NotAllowed | WrongMode | IsFolder | NotFolder | Exists | NotEmpty | NotText | NoSpace | Other(String)
   ```
 
   The functions below also have the effects `Files` and `Fail[FileError]`, and those of `body`:
@@ -245,7 +245,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `save_text`, `save_bytes` | `fn(String, String, private: Bool = false) -> Unit`, and the same with `Array[u8]` |
   | `append_text` | `fn(String, String, private: Bool = false) -> Unit` |
   | `save[T, E]` | `fn(String, private: Bool = false, fn(local File) -> T does (Files, E)) -> T` |
-  | `opened[T, E]` | `fn(String, Mode, fn(local File) -> T does (Files, E)) -> T` |
+  | `opened[T, E]` | `fn(String, FileMode, fn(local File) -> T does (Files, E)) -> T` |
   | `write_text` | `fn(local File, String) -> Unit` |
   | `copy` | `fn(String, String, keep_dates: Bool = false) -> Unit` |
   | `exists`, `is_same` | `fn(String) -> Bool`, `fn(String, String) -> Bool` |
@@ -294,15 +294,15 @@ Each effect is in the module of the standard library with its name, such as `std
     |---|---|
     | `in_memory[T, E]` | `fn(Array[(String, String)], fn() -> T does (Files, E)) -> T does E` |
     | `failing[T, E]` | `fn(String, FileProblem, fn() -> T does (Files, E)) -> T does (Files, E)` |
-    | `checked[T, E]` | `fn(fn(Use) -> Result[Unit, FileProblem] does E, fn() -> T does (Files, E)) -> T does (Files, E)` |
+    | `checked[T, E]` | `fn(fn(FileUse) -> Result[Unit, FileProblem] does E, fn() -> T does (Files, E)) -> T does (Files, E)` |
     | `only_reading[T, E]` | `fn(fn() -> T does (Files, E)) -> T does (Files, E)` |
 
     `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before.
-  - `checked(check)` asks `check` before each use of a file or folder, which is `Reads(path)` or `Changes(path)`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. `failing(path, problem)` is this for one path and everything below it. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
+  - `checked(check)` asks `check` before each use of a file or folder, a `FileUse` `{ path, writes }`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. `failing(path, problem)` is this for one path and everything below it. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
     ```ml
     test "the old notes stay when the disk is full" {
       with files.in_memory([("notes/a.txt", "old")])
-      let saved = try files.failing("notes/a.txt", DiskFull) {
+      let saved = try files.failing("notes/a.txt", NoSpace) {
         Files.save_text("notes/a.txt", "new")
       }
       assert(saved.is_err())
@@ -312,39 +312,38 @@ Each effect is in the module of the standard library with its name, such as `std
 - The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks. A task that waits for a lock or for a change can be cancelled.
 - **[PRG-110]** **What is known, and links:**
   ```ml
-  pub type Info = {
-    kind: Kind, size: u64,
+  pub type FileInfo = {
+    kind: FileKind, size: u64,
     changed: Time, read: Time, created: Option[Time],
     permissions: u32, user: u32, group: u32,
-    links: u64, id: FileId,
+    links: u64, id: String,
   }
-  pub type Kind = PlainFile | Folder | Link | Pipe | Socket | Device
-  pub type FileId = { disk: u64, number: u64 }
+  pub type FileKind = PlainFile | Folder | Link | Pipe | Socket | Device
   ```
   - **`info`** describes what is at a path, **`link_info`** a link itself, and **`file_info`** an open file, whatever is at its path now. `size` is 0 for everything but a file, and `links` is 1 for a folder. `created` is `None` if the disk does not know it. `is_same(a, b)` says whether two paths have the same `id`, which is so for the same file or folder.
-  - **`permissions`** are the last nine bits as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. `set_permissions` refuses more bits. **`set_dates`** changes when something was changed and read, and keeps a date for `None`. **`set_owner`** takes the numbers of a user and a group.
+  - **`permissions`** are the last nine bits as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. `set_permissions` refuses more bits. **`set_dates(path, changed: None, read: None)`** changes when something was changed and read, and keeps a date for `None`. **`set_owner`** takes the numbers of a user and a group.
   - **`create_link(path, to)`** makes a symbolic link at `path`. `to` is written into it as it is, whether something is there or not, and starts at the folder of the link if it does not start at the root. **`read_link`** gives it back. **`create_hard_link(path, to)`** gives the file at `to` a second path. Both fail with `Exists` if something is at `path`. **`real_path`** gives the path from the root, without links and `..`.
 - **[PRG-53]** **Folders:** The functions also have the effects `Files` and `Fail[FileError]`:
   ```ml
-  pub type Entry = { path: String, kind: Kind }
-  pub type Links = Kept | Followed | LeftOut
-  pub type Known = Current | Home | Settings | Data | Caches | Temporary
-  pub type Space = { total: u64, free: u64 }
+  pub type FileEntry = { path: String, kind: FileKind }
+  pub type LinkRule = Kept | Followed | LeftOut
+  pub type Place = Current | Home | Settings | Data | Caches | Temporary
+  pub type DiskSpace = { free: u64, whole: u64 }
   ```
 
   | Function of `std/files` | Type |
   |---|---|
   | `list` | `fn(String) -> Array[String]` |
-  | `walk` | `fn(String, leave_out: Array[String] = [], depth: Option[usize] = None) -> Stream[Entry]` |
-  | `try_walk` | The same with `Stream[Result[Entry, FileError]]` |
+  | `walk` | `fn(String, leave_out: Array[String] = [], depth: Option[usize] = None) -> Stream[FileEntry]` |
+  | `walk_results` | The same with `Stream[Result[FileEntry, FileError]]` |
   | `find` | `fn(String, leave_out: Array[String] = []) -> Array[String]` |
-  | `copy_folder` | `fn(String, String, links: Links = Kept, leave_out: Array[String] = []) -> Unit` |
+  | `copy_folder` | `fn(String, String, links: LinkRule = Kept, leave_out: Array[String] = []) -> Unit` |
   | `folder_size` | `fn(String) -> u64` |
-  | `absolute`, `inside` | `fn(String) -> String`, `fn(String, String) -> String` |
-  | `with_temporary_folder[T, E]`, `with_temporary_file[T, E]` | `fn(fn(String) -> T does (Files, E)) -> T` |
+  | `absolute`, `inside` | `fn(String) -> String`, `fn(String, String) -> Option[String]` |
+  | `temporary_folder[T, E]`, `temporary_file[T, E]` | `fn(fn(String) -> T does (Files, E)) -> T` |
 
   - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`, and `list` only the names. A link is a `Link`, whatever it leads to.
-  - **`walk`** gives everything below a folder, a folder before what is in it, each one as soon as it is found. It never follows a link, also if somebody puts one in the place of a folder meanwhile, so it always ends and stays in the folder. It opens nothing but folders. It fails when it comes to a folder that cannot be read. **`try_walk`** goes on then: it gives the entry of the folder, then its error, and then what comes after it. A folder that is removed meanwhile is empty.
+  - **`walk`** gives everything below a folder, a folder before what is in it, each one as soon as it is found. It never follows a link, also if somebody puts one in the place of a folder meanwhile, so it always ends and stays in the folder. It opens nothing but folders. It fails when it comes to a folder that cannot be read. **`walk_results`** goes on then: it gives the entry of the folder, then its error, and then what comes after it. A folder that is removed meanwhile is empty.
     ```ml
     for entry in Files.walk(".", leave_out: [".git", "*.tmp"]) { print_line(entry.path) }
     ```
@@ -354,16 +353,16 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`remove_all`** removes a file, or a folder with everything in it. It removes a link and not what it leads to, also if one is put in the place of a folder meanwhile, and does nothing if there is nothing at the path. It fails for `/`, which a path can become by mistake.
   - **`folder_size`** adds the sizes of all files below a folder, one with several paths once.
   - **`folder(which)`** gives a folder that every system has, which may not exist yet: the one that the program was started in, that of the user (`HOME`), those for settings, for what programs keep, and for what they can make again (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, or `.config`, `.local/share`, `.cache` in the home folder), and the one for temporary files (`TMPDIR`, or `/tmp`). **`space`** gives the room on the disk that has a path, and what of it this user can still fill.
-  - **`absolute(path)`** is the path from the root on, as text. **`inside(folder, path)`** is `path` in `folder` for a path that comes from outside, such as a name in an archive or a request. It fails with `Outside` if the path starts at the root, or leads out of the folder with `..` or through a link. Somebody who can change the folder at the same time can still do so afterwards.
-  - **`with_temporary_folder`** makes an empty folder that only the user can open, in the folder for temporary files. It passes the path to the function, and removes the folder with everything in it when the function ends, however it ends. **`with_temporary_file`** does the same with an empty file.
+  - **`absolute(path)`** is the path from the root on, as text. **`inside(folder, path)`** is `path` in `folder` for a path that comes from outside, such as a name in an archive or a request. It is `None` if the path starts at the root, or leads out of the folder with `..` or through a link, as `paths.inside` is for the text alone (`[PRG-113]`). Somebody who can change the folder at the same time can still do so afterwards.
+  - **`temporary_folder`** makes an empty folder that only the user can open, in the folder for temporary files. It passes the path to the function, and removes the folder with everything in it when the function ends, however it ends. **`temporary_file`** does the same with an empty file.
 - **[PRG-111]** **Locks on files:** Programs that change a file together agree with a lock on it. `Shared` is for those that read, and any number of them can have it. `Alone` is for one that writes, and nobody else has a lock then. A lock only holds back programs that ask for one.
-  - `lock` waits for it, and `try_lock` gives `false` instead. The lock ends with `unlock`, with `close`, and with the program, also if it is killed. An open file has one lock, and asking again changes its kind. Two open files of one program hold each other back as those of two programs do.
-  - `locked(path) { body }` runs `body` with the lock `Alone` on the file at `path`, which it creates if needed and leaves there. `try_locked` gives `None` if somebody else has it:
+  - `lock` waits for it, and `lock_now` gives `false` instead. The lock ends with `unlock`, with `close`, and with the program, also if it is killed. An open file has one lock, and asking again changes its kind. Two open files of one program hold each other back as those of two programs do.
+  - `locked(path) { body }` runs `body` with the lock `Alone` on the file at `path`, which it creates if needed and leaves there. `locked_now` gives `None` if somebody else has it:
     ```ml
-    let done = Files.try_locked("backup.lock") { back_up() }
+    let done = Files.locked_now("backup.lock") { back_up() }
     if done == None { print_line("another backup runs") }
     ```
-- **[PRG-112]** **Watching:** `watch(path, leave_out: [])` gives a `Stream[Array[Change]]` of what changes in a folder and everything below it, or in a file. A `Change` is `{ path, kind }`, and its `kind` is `Created`, `Changed`, or `Removed`:
+- **[PRG-112]** **Watching:** `watch(path, leave_out: [])` gives a `Stream[Array[FileChange]]` of what changes in a folder and everything below it, or in a file. A `FileChange` is `{ path, kind }`, and its `kind` is `Created`, `Changed`, or `Removed`:
   ```ml
   for changes in Files.watch("src", leave_out: ["*.tmp"]) {
     for change in changes { print_line(change.path) }
@@ -373,11 +372,11 @@ Each effect is in the module of the standard library with its name, such as `std
   - It begins with the call of `watch`. Changes that come less than 50 ms after each other are one value, but no value waits for more than half a second. It has each path once, in their order, with what is different from the value before: what was created and removed in between is not in it.
   - New folders are watched too, and what is in them when they are found is `Created`. A new name is `Removed` for the old path and `Created` for the new one. A file that another one takes the place of is `Changed`. Links are not followed. Folders that the program may not read are not watched, and neither are the files of `save` that are not at their path yet (`.asterion-`).
   - The stream ends after the folder was removed. A file is watched also when it is removed, until its folder is. If the system lost changes because there were too many, everything is looked at again.
-- **[PRG-113]** **Paths and patterns:** `std/path` changes paths as text and looks at no disk. It works on every target.
+- **[PRG-113]** **Paths and patterns:** `std/paths` changes paths as text and looks at no disk. It works on every target.
 
-  | Function of `std/path` | Result |
+  | Function of `std/paths` | Result |
   |---|---|
-  | `join(folder, path)` | `path` inside `folder`, or `path` if it starts at the root or `folder` is empty |
+  | `join(folder, path)` | `path` below `folder`, also if it starts at the root: `/srv/etc` for `/srv` and `/etc` |
   | `parent(path)` | The path without its last name: `Some("a")` for `a/b`, `None` for `a` and `/` |
   | `name(path)` | The last name: `b.txt` for `a/b.txt`, and `""` for `/` |
   | `stem(path)` | The last name without its extension: `b` for `a/b.txt` |
@@ -393,6 +392,10 @@ Each effect is in the module of the standard library with its name, such as `std
   | `matches(path, pattern)` | Whether the path fits the pattern |
   | `shown(path)` | The path for people |
 
+  - **Paths from outside:** `join` keeps a `..`, so a name that somebody else sends goes through `paths.inside`, or through `Files.inside`, which also looks where links lead (`[PRG-53]`). Neither gives a path outside of the folder.
+    ```ml
+    let Some(file) = Files.inside("uploads", request.part("name")) else { return http.response(404, "not found") }
+    ```
   - `normalize`, `relative`, and what uses them only read the text, so they are wrong about a path with a link before `..`.
   - **Patterns:** `*` stands for any characters in one name, `?` for one of them, `[a-z]` and `[!a-z]` for one that is or is not in the set, `**` as a whole name for any number of folders, and `{md,txt}` for one of the texts. A name that starts with a dot fits only a part of a pattern that starts with one, so `**/*` leaves out `.git`. Small and capital letters differ. `[*]` stands for a star. What has no second half, such as `[a`, stands for itself.
   - **Names that are not UTF-8**, which old disks can have, are paths like all others. Each byte that does not fit is written as the character `U+0000` and two digits: `caf\u{0}e9`. No name can have this character, so a path has one text and the text leads back to it, also from a file or from JSON. A path with it that no name gives fails. `shown`, which the `Display` text of a `FileError` uses, writes `caf\xe9`.
@@ -915,8 +918,8 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Around routes:** `around` puts a function around that of each route. It gets the request and `next`, which answers it, so it can do something before and after, refuse, answer itself, or handle an effect of the routes, as one that says who is signed in. A failure of the inner function comes out of `next` as its text. `around_all` is also around the answers that the server gives on its own. `http.adding_headers(headers, body)` adds headers to the answer of `body`, also to one in parts, whose headers are sent before `body` returns; those that the answer has already stay, except that `vary` and `set-cookie` are added to them.
   - `std/http/around` has what is often put around routes, each to be written with `with`: `cors` for pages of other sites, `within` for a time limit (503), `safe_headers` (`x-content-type-options`, `x-frame-options`, `referrer-policy`), and `same_site`, which refuses with 403 a change that a page of another site asks for. `bearer` reads the token of the header `authorization` or refuses with 401. `log.request`, `metrics.request`, and `trace.request` are used in the same way.
   - **Smaller answers:** `around.packed(request)` packs an answer with the form that the header `accept-encoding` of the request prefers, of `br`, `zstd`, and `gzip` in this order when it likes them the same. It packs text (`text/*`, JSON, XML, scripts, and WebAssembly) from 1 KiB to 4 MiB that is not packed yet and does not have `cache-control: no-transform`, and an answer in parts only if its `content-length` is known, as for `route.files`; what comes over time is not held up. The answer has `vary: accept-encoding`, no ranges, and an `etag` that starts with `W/`. How long a packed answer is can tell a page of another site what secret is in it. So an answer to a request with a cookie, or with an `authorization` other than `Bearer`, is packed only if `sec-fetch-site` is `same-origin` or `none`. It keeps the whole answer in memory to pack it (`[PRG-73]`).
-  - `route.files(path, folder)` answers with the files of a folder, as `site.page` does. `route.list` gives the method and the path of each route as text.
-  - **The files of a folder:** `page(folder, request)` of `std/http/site` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.link_info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. A request with the header `range` for one part of the file gets 206 with that part and `content-range`, or 416 if the file does not have it, unless `if-range` names another tag. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
+  - `route.files(path, folder)` answers with the files of a folder, as `static.page` does. `route.list` gives the method and the path of each route as text.
+  - **The files of a folder:** `page(folder, request)` of `std/http/static` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.link_info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. A request with the header `range` for one part of the file gets 206 with that part and `content-range`, or 416 if the file does not have it, unless `if-range` names another tag. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
 - **[PRG-62]** **Forms with files and events:** `http.each_part` reads a form with files (`multipart/form-data`, RFC 7578) in parts, so no file is in memory at once:
   ```ml
   fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Refusal] {

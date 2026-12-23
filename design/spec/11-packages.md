@@ -52,7 +52,7 @@
     | `std/inspect` | `native` |
     | `std/http/around` | `native` |
     | `std/http/route` | `native` |
-    | `std/http/site` | `native` |
+    | `std/http/static` | `native` |
     | `std/http/socket` | `native` |
     | `std/grpc` | `native` |
     | `std/grpc/health` | `native` |

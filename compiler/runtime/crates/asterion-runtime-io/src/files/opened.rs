@@ -7,7 +7,7 @@ mod reading;
 mod writing;
 
 pub use file::{close, file_info, position, seek, unused};
-pub use locks::{lock, try_lock, unlock};
+pub use locks::{lock, lock_now, unlock};
 pub use opening::open;
 pub(crate) use opening::to_read;
 pub use reading::{read, read_at, read_line};

@@ -2,9 +2,9 @@
 /// functions fail where a disk does, with the same words.
 
 import std/clock with Time
-import std/files/kinds with Entry, FileError, FileId, FileProblem, Info, Kind
+import std/files/kinds with FileEntry, FileError, FileInfo, FileKind, FileProblem
 import std/map with Map
-import std/path as paths
+import std/paths
 
 /// The content of something at a path.
 type Body = Bytes(Array[u8]) | Inside | Leads(String) deriving (Eq)
@@ -54,13 +54,18 @@ pub fn with_files(files: Array[(String, String)]) -> Disk {
   }
 
   for (path, text) in files {
-    let place = paths.normalize(paths.join(current, path))
+    let place = paths.normalize(from_root(path))
     disk = with_folders(disk, paths.parent(place).unwrap_or("/"))
     let (next, number) = with_node(disk, Bytes(text.to_bytes()), 0o644)
     disk = put(next, place, number)
   }
 
   disk
+}
+
+/// A path from the root on, as text.
+fn from_root(path: String) -> String {
+  if paths.is_absolute(path) { path } else { paths.join(current, path) }
 }
 
 fn refuse[T](tried: String, path: String, problem: FileProblem) -> T does Fail[FileError] {
@@ -129,7 +134,7 @@ fn is_folder(disk: local Disk, place: local String) -> Bool {
 pub fn find(disk: local Disk, path: String, last: Last) -> String does Fail[FileProblem] {
   if path.is_empty() { Fail.raise(NotFound) }
 
-  let mut left = paths.parts(paths.join(current, path)).skip(1).to_list()
+  let mut left = paths.parts(from_root(path)).skip(1).to_list()
   let mut at = "/"
   let mut links = 0
 
@@ -251,13 +256,13 @@ pub fn with_bytes(disk: Disk, number: usize, bytes: Array[u8]) -> Disk {
 }
 
 /// Describes a file or folder by its number.
-pub fn about(disk: local Disk, number: usize) -> Info {
+pub fn about(disk: local Disk, number: usize) -> FileInfo {
   let node = disk.nodes[number]
   let time = fn(millis: i64) Time.from_unix_millis(millis)
 
   let (kind, size, links) = match node.body {
     Bytes(bytes) => (
-      Kind.PlainFile,
+      FileKind.PlainFile,
       bytes.len(),
       disk.places.values().count(fn(other) other == number),
     )
@@ -265,7 +270,7 @@ pub fn about(disk: local Disk, number: usize) -> Info {
     Leads(_) => (Link, 0, 1)
   }
 
-  Info {
+  FileInfo {
     kind,
     size: size.to_u64(),
     changed: time(node.changed),
@@ -275,12 +280,12 @@ pub fn about(disk: local Disk, number: usize) -> Info {
     user: node.user,
     group: node.group,
     links: links.to_u64(),
-    id: FileId { disk: 1, number: number.to_u64() },
+    id: "1:${number}",
   }
 }
 
 /// Describes what is at a path.
-pub fn info(disk: local Disk, path: String, last: Last) -> Info does Fail[FileError] {
+pub fn info(disk: local Disk, path: String, last: Last) -> FileInfo does Fail[FileError] {
   about(disk, known(disk, "look at", path, last).1)
 }
 
@@ -296,10 +301,10 @@ pub fn entries(
   disk: local Disk,
   tried: String,
   folder: String,
-) -> Array[Entry] does Fail[FileError] {
+) -> Array[FileEntry] does Fail[FileError] {
   let (place, _) = known(disk, tried, folder, Through)
   if !is_folder(disk, place) { refuse(tried, folder, NotFolder) }
-  inside(disk, place).map(fn(place) Entry {
+  inside(disk, place).map(fn(place) FileEntry {
     path: paths.join(folder, paths.name(place)),
     kind: match node_at(disk, place).map(fn(node) node.body) {
       Some(Inside) => Folder
@@ -473,27 +478,4 @@ pub fn set_dates(
       read: millis(read, node.read),
     }
   })
-}
-
-/// Makes room for a file or a link at a path: what is there goes, unless it is a folder.
-pub fn free_file(disk: Disk, path: String, tried: String) -> Disk does Fail[FileError] {
-  if disk.is_free(path) { return disk }
-  if info(disk, path, Itself).kind == Folder {
-    refuse(tried, path, IsFolder)
-  }
-  remove(disk, path)
-}
-
-/// The place of a path whose last name is no link.
-pub fn place_in(disk: local Disk, path: String) -> String {
-  (try find(disk, path, Itself)).unwrap_or(path)
-}
-
-/// Gives what is at `to` the permissions, the owner, and the dates of what is at `from`.
-pub fn with_facts_of(disk: Disk, from: String, to: String) -> Disk does Fail[FileError] {
-  let old = info(disk, from, Through)
-  disk
-    .set_permissions(to, old.permissions)
-    .set_owner(to, old.user, old.group)
-    .set_dates(to, Some(old.changed), Some(old.read))
 }

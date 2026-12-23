@@ -21,25 +21,25 @@ const FIRST_WAIT: Duration = Duration::from_millis(1);
 /// The longest of these times.
 const LONGEST_WAIT: Duration = Duration::from_millis(50);
 
-/// The variants of `Sharing`.
+/// The variants of `LockKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Sharing {
+enum LockKind {
     Shared,
     Alone,
 }
 
-fn sharing_of(sharing: u64) -> Sharing {
-    match values::tag(sharing) {
-        0 => Sharing::Shared,
-        _ => Sharing::Alone,
+fn kind_of(kind: u64) -> LockKind {
+    match values::tag(kind) {
+        0 => LockKind::Shared,
+        _ => LockKind::Alone,
     }
 }
 
 /// Takes a lock, and says whether that worked.
-fn take(file: &OpenFile, sharing: Sharing) -> Result<bool, Failed> {
-    let taken = match sharing {
-        Sharing::Shared => file.file.try_lock_shared(),
-        Sharing::Alone => file.file.try_lock(),
+fn take(file: &OpenFile, kind: LockKind) -> Result<bool, Failed> {
+    let taken = match kind {
+        LockKind::Shared => file.file.try_lock_shared(),
+        LockKind::Alone => file.file.try_lock(),
     };
     match taken {
         Ok(()) => Ok(true),
@@ -48,23 +48,23 @@ fn take(file: &OpenFile, sharing: Sharing) -> Result<bool, Failed> {
     }
 }
 
-/// `Files.try_lock(file, sharing)`.
+/// `Files.lock_now(file, kind)`.
 #[must_use]
-pub fn try_lock(file: u64, sharing: u64) -> Pair {
-    let sharing = sharing_of(sharing);
-    let work = move |file: &mut OpenFile| take(file, sharing);
+pub fn lock_now(file: u64, kind: u64) -> Pair {
+    let kind = kind_of(kind);
+    let work = move |file: &mut OpenFile| take(file, kind);
     with_file(file, work, |taken| results::ok_number(u64::from(taken)))
 }
 
-/// `Files.lock(file, sharing)`. It looks again and again, because a thread that waits in the system
+/// `Files.lock(file, kind)`. It looks again and again, because a thread that waits in the system
 /// could not be stopped with its task.
 #[must_use]
-pub fn lock(file: u64, sharing: u64) -> Pair {
-    let sharing = sharing_of(sharing);
+pub fn lock(file: u64, kind: u64) -> Pair {
+    let kind = kind_of(kind);
     let file = file_of(file);
     let waited = reactor::wait_there(Work::File, async move {
         let mut pause = FIRST_WAIT;
-        while !take_shared(&file, sharing)? {
+        while !take_shared(&file, kind)? {
             time::sleep(pause).await;
             pause = (pause * 2).min(LONGEST_WAIT);
         }
@@ -75,11 +75,8 @@ pub fn lock(file: u64, sharing: u64) -> Pair {
     })
 }
 
-fn take_shared(file: &Mutex<OpenFile>, sharing: Sharing) -> Result<bool, Failed> {
-    take(
-        &file.lock().unwrap_or_else(PoisonError::into_inner),
-        sharing,
-    )
+fn take_shared(file: &Mutex<OpenFile>, kind: LockKind) -> Result<bool, Failed> {
+    take(&file.lock().unwrap_or_else(PoisonError::into_inner), kind)
 }
 
 /// `Files.unlock(file)`.

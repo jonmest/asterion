@@ -2,8 +2,8 @@
 // the patterns for single names once more.
 
 import std/packed
-import std/path
-import std/path/pattern
+import std/paths
+import std/paths/pattern
 
 let cases: String = packed.text("PRG_113_patterns.txt")
 
@@ -12,7 +12,7 @@ test "paths fit the patterns of the list" {
   for line in cases.lines().filter(fn(line) !line.starts_with("#")) {
     match line.split(" ") {
       [answer, place, pattern] => {
-        if path.matches(place, pattern) != (answer == "yes") { panic(line) }
+        if paths.matches(place, pattern) != (answer == "yes") { panic(line) }
         count += 1
       }
       _ => panic(line)
@@ -24,8 +24,8 @@ test "paths fit the patterns of the list" {
 
 test "many stars take no longer than the lengths of the two" {
   let name = "a".repeat(2000)
-  assert(!path.matches(name, "${"a*".repeat(200)}b"))
-  assert(!path.matches("a/".repeat(300), "${"**/a/".repeat(40)}b"))
+  assert(!paths.matches(name, "${"a*".repeat(200)}b"))
+  assert(!paths.matches("a/".repeat(300), "${"**/a/".repeat(40)}b"))
 }
 
 test "a search starts in the last folder that the pattern names" {

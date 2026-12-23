@@ -114,7 +114,7 @@ pub(super) fn object(facts: &Facts) -> u64 {
         Some(time) => values::fields(0, &[time.cast_unsigned()], 0),
         None => text::none(),
     };
-    let id = values::fields(0, &[facts.disk, facts.number], 0);
+    let id = text::new(&format!("{}:{}", facts.disk, facts.number));
     let fields = [
         facts.kind.object(),
         facts.size,

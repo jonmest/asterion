@@ -43,12 +43,12 @@ pub(crate) extern "C" fn ast_files_sync(file: u64) -> Pair {
     files::sync(file)
 }
 
-pub(crate) extern "C" fn ast_files_lock(file: u64, sharing: u64) -> Pair {
-    files::lock(file, sharing)
+pub(crate) extern "C" fn ast_files_lock(file: u64, kind: u64) -> Pair {
+    files::lock(file, kind)
 }
 
-pub(crate) extern "C" fn ast_files_try_lock(file: u64, sharing: u64) -> Pair {
-    files::try_lock(file, sharing)
+pub(crate) extern "C" fn ast_files_lock_now(file: u64, kind: u64) -> Pair {
+    files::lock_now(file, kind)
 }
 
 pub(crate) extern "C" fn ast_files_unlock(file: u64) -> Pair {
@@ -132,8 +132,8 @@ pub(crate) extern "C" fn ast_files_set_owner(path: u64, user: u64, group: u64) -
     files::set_owner(path, user, group)
 }
 
-pub(crate) extern "C" fn ast_files_set_dates(path: u64, changed: u64, read: u64) -> Pair {
-    files::set_dates(path, changed, read)
+pub(crate) extern "C" fn ast_files_change_dates(path: u64, changed: u64, read: u64) -> Pair {
+    files::change_dates(path, changed, read)
 }
 
 pub(crate) extern "C" fn ast_files_create_temporary_folder() -> Pair {

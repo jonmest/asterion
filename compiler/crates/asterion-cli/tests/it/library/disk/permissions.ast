@@ -1,6 +1,6 @@
 /// Makes files in every way, on the disk and then in memory, and writes who may use them.
 
-import std/files with FileError, Files, Mode
+import std/files with FileError, Files, FileMode
 
 fn tell(what: String, path: String) -> Unit does Console, Files, Fail[FileError] {
   let mode = Files.info(path).permissions
@@ -14,7 +14,7 @@ fn old(path: String, permissions: u32) -> Unit does Files, Fail[FileError] {
 }
 
 fn new_files() -> Unit does Console, Files, Fail[FileError] {
-  for mode in [Mode.Write, Append, CreateNew] {
+  for mode in [FileMode.Write, Append, CreateNew] {
     files.opened("d/${mode.debug()}", mode, fn(file) file.write_text("a"))
     tell("new, ${mode.debug()}", "d/${mode.debug()}")
     files.opened("d/p${mode.debug()}", Private(mode), fn(file) file.write_text("a"))
@@ -45,7 +45,7 @@ fn files_there() -> Unit does Console, Files, Fail[FileError] {
   tell("there, private, save_text", "d/run")
   Files.save_text("d/run", "new")
   tell("private there, save_text", "d/run")
-  for mode in [Mode.Read, Write, Append] {
+  for mode in [FileMode.Read, Write, Append] {
     old("d/there", 0o644)
     files.opened("d/there", Private(mode), fn(file) { let _ = try file.write_text("new") })
     tell("there, private, ${mode.debug()}: ${Files.read_text("d/there")}", "d/there")
@@ -75,9 +75,9 @@ fn all() -> Unit does Console, Files, Fail[FileError] {
   new_files()
   files_there()
   copies()
-  with folder = files.with_temporary_folder
+  with folder = files.temporary_folder
   tell("temporary folder", folder)
-  with file = files.with_temporary_file
+  with file = files.temporary_file
   tell("temporary file", file)
 }
 

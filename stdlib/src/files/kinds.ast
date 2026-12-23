@@ -2,10 +2,10 @@
 /// program names these types as those of `std/files`.
 
 import std/clock with Time
-import std/path
+import std/paths
 
 /// What a file is opened for.
-pub type Mode =
+pub type FileMode =
   /// Reads a file that exists.
   | Read
 
@@ -28,11 +28,11 @@ pub type Mode =
   /// As the mode in it, and only the user can read and write the file from the moment it exists:
   /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
   /// nothing.
-  | Private(Mode)
+  | Private(FileMode)
   deriving (Eq, Debug)
 
 /// What something in a folder is.
-pub type Kind =
+pub type FileKind =
   /// A file with content.
   | PlainFile
   | Folder
@@ -51,17 +51,12 @@ pub type Kind =
   deriving (Eq, Debug)
 
 /// What is directly in a folder.
-pub type Entry = { path: String, kind: Kind } deriving (Eq, Debug)
-
-/// What tells a file or folder from every other one, whatever its paths are: two paths with the same
-/// `FileId` lead to the same file. It says nothing after the file was removed.
-/// also: inode
-pub type FileId = { disk: u64, number: u64 } deriving (Eq, Ord, Debug)
+pub type FileEntry = { path: String, kind: FileKind } deriving (Eq, Debug)
 
 /// What is known about a file or folder.
 /// also: Stat, Metadata
-pub type Info = {
-  kind: Kind,
+pub type FileInfo = {
+  kind: FileKind,
 
   /// The bytes in the file, and 0 for everything else.
   size: u64,
@@ -84,7 +79,11 @@ pub type Info = {
 
   /// How many paths the file has: more than 1 with hard links.
   links: u64,
-  id: FileId,
+
+  /// What tells it from every other file: two paths with the same `id` lead to the same one. It says
+  /// nothing after the file was removed.
+  /// also: inode
+  id: String,
 } deriving (Eq, Debug)
 
 /// Why something could not be done with a file or folder: `cannot open "a.txt": it does not exist`.
@@ -126,13 +125,10 @@ pub type FileProblem =
   | NotText
 
   /// There is no room on the disk, or none for this user.
-  | DiskFull
+  | NoSpace
 
   /// Another problem, in words.
   | Other(String)
-
-  /// The path leads out of the folder that it has to be in.
-  | Outside
   deriving (Eq, Debug)
 
 /// The text says what was tried, with which path, and why it failed.
@@ -148,12 +144,11 @@ impl Display for FileError {
       Exists => "it exists already"
       NotEmpty => "it is not empty"
       NotText => "it is not text in UTF-8"
-      DiskFull => "the disk is full"
+      NoSpace => "the disk is full"
       Other(why) => why
-      Outside => "it leads out of the folder"
     }
 
-    "cannot ${self.tried} `${path.shown(self.path)}`: ${why}"
+    "cannot ${self.tried} `${paths.shown(self.path)}`: ${why}"
   }
 }
 
@@ -162,10 +157,10 @@ pub type ChangeKind = Created | Changed | Removed deriving (Eq, Debug)
 
 /// Something that is different in a watched folder. A new name for a file is `Removed` for the old
 /// path and `Created` for the new one.
-pub type Change = { path: String, kind: ChangeKind } deriving (Eq, Debug)
+pub type FileChange = { path: String, kind: ChangeKind } deriving (Eq, Debug)
 
 /// Who else can have a lock on a file at the same time.
-pub type Sharing =
+pub type LockKind =
   /// Others that share it too, for reading.
   | Shared
 
@@ -174,7 +169,7 @@ pub type Sharing =
   deriving (Eq, Debug)
 
 /// What a copy of a folder does with the links in it.
-pub type Links =
+pub type LinkRule =
   /// The copy has the same links.
   | Kept
 
@@ -184,7 +179,7 @@ pub type Links =
   deriving (Eq, Debug)
 
 /// A folder that a system has for its users.
-pub type Known =
+pub type Place =
   /// The one that the program was started in.
   | Current
 
@@ -205,12 +200,13 @@ pub type Known =
   deriving (Eq, Debug)
 
 /// The room on a disk, in bytes.
-pub type Space = {
-  total: u64,
-
+pub type DiskSpace = {
   /// What this user can still fill.
   free: u64,
+
+  /// The size of the disk.
+  whole: u64,
 } deriving (Eq, Debug)
 
-/// What `checked` is asked about.
-pub type Use = Reads(String) | Changes(String) deriving (Eq, Debug)
+/// What `checked` is asked about: a path, and whether something there is written, made, or removed.
+pub type FileUse = { path: String, writes: Bool } deriving (Eq, Debug)

@@ -65,7 +65,7 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation("Files", "set_size", RuntimeFunction::FilesSetSize),
     operation("Files", "sync", RuntimeFunction::FilesSync),
     operation("Files", "lock", RuntimeFunction::FilesLock),
-    operation("Files", "try_lock", RuntimeFunction::FilesTryLock),
+    operation("Files", "lock_now", RuntimeFunction::FilesLockNow),
     operation("Files", "unlock", RuntimeFunction::FilesUnlock),
     operation("Files", "file_info", RuntimeFunction::FilesFileInfo),
     operation("Files", "keep", RuntimeFunction::FilesKeep),
@@ -93,7 +93,7 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
         RuntimeFunction::FilesSetPermissions,
     ),
     operation("Files", "set_owner", RuntimeFunction::FilesSetOwner),
-    operation("Files", "set_dates", RuntimeFunction::FilesSetDates),
+    operation("Files", "change_dates", RuntimeFunction::FilesChangeDates),
     operation(
         "Files",
         "create_temporary_folder",

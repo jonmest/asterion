@@ -32,7 +32,7 @@ test "a file is closed however the code ends" {
 
   assert(failed == Err(missing("other.txt")))
   assert(Files.read_text("notes.txt") == "a")
-  assert(Files.try_locked("notes.txt", fn() 1) == Some(1))
+  assert(Files.locked_now("notes.txt", fn() 1) == Some(1))
 }
 
 test "bytes that are not UTF-8 are not text" {
@@ -53,8 +53,7 @@ test "a failure says what was tried, with which path, and why it failed" {
   assert(error(NotAllowed) == "cannot open `a/b`: there is no permission")
   assert(error(WrongMode) == "cannot open `a/b`: it was not opened for this")
   assert(error(NotText) == "cannot open `a/b`: it is not text in UTF-8")
-  assert(error(DiskFull) == "cannot open `a/b`: the disk is full")
-  assert(error(Outside) == "cannot open `a/b`: it leads out of the folder")
+  assert(error(NoSpace) == "cannot open `a/b`: the disk is full")
   assert(error(Other("no")) == "cannot open `a/b`: no")
 }
 

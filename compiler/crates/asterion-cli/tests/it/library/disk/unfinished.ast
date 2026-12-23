@@ -1,11 +1,11 @@
 /// Writes who may read a file that `keep` has not put at its path yet, and who may read it then.
 
-import std/files with FileError, Files, Mode
+import std/files with FileError, Files, FileMode
 
 fn told(
   what: String,
   path: String,
-  mode: Mode,
+  mode: FileMode,
 ) -> Unit does Console, Files, Fail[FileError] {
   let file = Files.open(path, mode)
   defer Files.close(file)

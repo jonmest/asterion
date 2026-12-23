@@ -2,7 +2,8 @@
 /// `Files`.
 
 import std/files/disk with Access, Disk
-import std/files/kinds with Change, Entry, FileError, FileProblem, Info, Known, Mode, Sharing, Space
+import std/files/kinds with
+  DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, FileProblem, LockKind, Place
 import std/files/trees with Walk, Watch
 import std/map with Map
 
@@ -11,7 +12,7 @@ type Opened = {
   path: String,
 
   /// Without `Private`, which is in `access`.
-  mode: Mode,
+  mode: FileMode,
   access: Access,
 
   /// The number of the file on the disk, also after somebody removed its path.
@@ -21,7 +22,7 @@ type Opened = {
   place: String,
   position: usize,
   is_kept: Bool,
-  lock: Option[Sharing],
+  lock: Option[LockKind],
 }
 
 /// A disk in memory and what is open, by numbers.
@@ -63,7 +64,7 @@ pub fn on_disk(
 pub fn disk_of(memory: local Memory) -> Disk { memory.disk }
 
 /// The mode without `Private`, and who may use the file.
-fn parts_of(mode: Mode) -> (Mode, Access) {
+fn parts_of(mode: FileMode) -> (FileMode, Access) {
   match mode {
     Private(inner) => (parts_of(inner).0, Private)
     Read | Write | Append | CreateNew | Replace | ReadWrite => (mode, Usual)
@@ -71,7 +72,7 @@ fn parts_of(mode: Mode) -> (Mode, Access) {
 }
 
 /// Opens a file, whose number is then `last`.
-pub fn open(memory: Memory, path: String, mode: Mode) -> Memory does Fail[FileError] {
+pub fn open(memory: Memory, path: String, mode: FileMode) -> Memory does Fail[FileError] {
   let (mode, access) = parts_of(mode)
   if mode == CreateNew && !disk.is_free(memory.disk, path) {
     refuse("open", path, Exists)
@@ -268,7 +269,7 @@ pub fn position(memory: local Memory, file: i32) -> u64 {
 }
 
 /// Describes an open file.
-pub fn file_info(memory: local Memory, file: i32) -> Info {
+pub fn file_info(memory: local Memory, file: i32) -> FileInfo {
   memory.disk.about(opened(memory, file).file)
 }
 
@@ -278,7 +279,7 @@ pub fn sync(memory: local Memory, file: i32) -> Unit {
 }
 
 /// Takes a lock, and says whether that worked. The lock that the file had is gone if it did.
-pub fn try_lock(memory: Memory, file: i32, sharing: Sharing) -> (Memory, Bool) {
+pub fn lock_now(memory: Memory, file: i32, kind: LockKind) -> (Memory, Bool) {
   let mine = opened(memory, file)
   let is_taken = memory.open.to_array().any(fn(other) {
     let (number, other) = other
@@ -286,7 +287,7 @@ pub fn try_lock(memory: Memory, file: i32, sharing: Sharing) -> (Memory, Bool) {
       && other.file == mine.file
       && match other.lock {
         Some(Alone) => true
-        Some(Shared) => sharing == Alone
+        Some(Shared) => kind == Alone
         None => false
       }
   })
@@ -294,13 +295,13 @@ pub fn try_lock(memory: Memory, file: i32, sharing: Sharing) -> (Memory, Bool) {
   if is_taken {
     (memory, false)
   } else {
-    (with_opened(memory, file, { mine with lock: Some(sharing) }), true)
+    (with_opened(memory, file, { mine with lock: Some(kind) }), true)
   }
 }
 
 /// Takes a lock. Nothing can wait here, so it fails if another open file has one.
-pub fn lock(memory: Memory, file: i32, sharing: Sharing) -> Memory does Fail[FileError] {
-  let (memory, is_taken) = try_lock(memory, file, sharing)
+pub fn lock(memory: Memory, file: i32, kind: LockKind) -> Memory does Fail[FileError] {
+  let (memory, is_taken) = lock_now(memory, file, kind)
   if !is_taken {
     let why = "another open file has the lock, and files in memory cannot wait for it"
     refuse("lock", opened(memory, file).path, Other(why))
@@ -360,7 +361,7 @@ pub fn start_walk(
 }
 
 /// The next entry of a walk, and the memory after that.
-pub fn next_entry(memory: Memory, walk: i32) -> (Memory, Option[Result[Entry, FileError]]) {
+pub fn next_entry(memory: Memory, walk: i32) -> (Memory, Option[Result[FileEntry, FileError]]) {
   let known = memory.walks.get(walk).unwrap_or_else(fn() panic("the walk is over"))
   let (next, found) = trees.next(memory.disk, known)
   ({ memory with walks: memory.walks.insert(walk, next) }, found)
@@ -379,7 +380,7 @@ pub fn start_watch(
 
 /// What changed since the last look, and the memory after that. `None` if nothing did: nobody else
 /// can change anything here, so the program would wait for ever.
-pub fn next_changes(memory: Memory, watch: i32) -> (Memory, Option[Array[Change]]) {
+pub fn next_changes(memory: Memory, watch: i32) -> (Memory, Option[Array[FileChange]]) {
   let known = memory.watches.get(watch).unwrap_or_else(fn() panic("the watch is over"))
   let (next, changes) = trees.changes(memory.disk, known)
   let memory = { memory with watches: memory.watches.insert(watch, next) }
@@ -395,8 +396,8 @@ pub fn create_temporary_folder(memory: Memory) -> (Memory, String) does Fail[Fil
 }
 
 /// The path of a folder that every system has for its users.
-pub fn folder(which: Known) -> String {
-  match which {
+pub fn folder(place: Place) -> String {
+  match place {
     Current => disk.current
     Home => disk.home
     Settings => "${disk.home}/.config"
@@ -407,9 +408,9 @@ pub fn folder(which: Known) -> String {
 }
 
 /// The room on the disk: a gibibyte, of which half is free. Fails if there is nothing at the path.
-pub fn space(memory: local Memory, path: String) -> Space does Fail[FileError] {
+pub fn space(memory: local Memory, path: String) -> DiskSpace does Fail[FileError] {
   let _ = (try memory.disk.info(path, Through)).map_err(fn(error) { error with
     tried: "look at the disk of",
   })?
-  Space { total: 1073741824, free: 536870912 }
+  DiskSpace { free: 536870912, whole: 1073741824 }
 }

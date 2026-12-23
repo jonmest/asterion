@@ -418,7 +418,7 @@ pub fn extract[E](
     }
 
     // A link that is in the folder already could lead out of it.
-    let path = Files.inside(folder, name)
+    let path = Files.inside(folder, name).or_fail(BadName(name))
     if name.ends_with("/") {
       Files.create_folder(path)
     } else {

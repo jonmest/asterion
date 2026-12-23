@@ -20,11 +20,11 @@ pub use facts::{info, link_info};
 pub use links::{create_hard_link, create_link, read_link, real_path};
 pub use moving::move_to;
 pub use opened::{
-    close, file_info, keep, lock, open, position, read, read_at, read_line, seek, set_size, sync,
-    try_lock, unlock, unused, write, write_at,
+    close, file_info, keep, lock, lock_now, open, position, read, read_at, read_line, seek,
+    set_size, sync, unlock, unused, write, write_at,
 };
 pub use paths::{
-    create_folder, create_temporary_folder, entries, remove, remove_all, set_dates, set_owner,
+    change_dates, create_folder, create_temporary_folder, entries, remove, remove_all, set_owner,
     set_permissions,
 };
 pub use places::{folder, space};

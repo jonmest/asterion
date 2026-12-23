@@ -73,7 +73,7 @@ Created in/last
     assert_eq!(ran.output, expected);
 }
 
-/// Takes the lock and holds it until its input ends, or says what `try_locked` gives, or waits for
+/// Takes the lock and holds it until its input ends, or says what `locked_now` gives, or waits for
 /// the lock for a short time, or for as long as it takes.
 const LOCKING: &str = "import std/async with Async
 import std/clock with Duration
@@ -86,7 +86,7 @@ fn main() -> Unit does Async, Console, Env, Files, Fail[FileError] {
       print_line(\"holds\")
       let _ = Console.read_line()
     }
-    [\"try\"] => print_line(Files.try_locked(\"lock\", fn() 1).debug())
+    [\"try\"] => print_line(Files.locked_now(\"lock\", fn() 1).debug())
     [\"short\"] => {
       let waited = async.timeout(Duration.millis(60)) { Files.locked(\"lock\", fn() 1) }
       print_line(waited.debug())

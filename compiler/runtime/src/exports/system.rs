@@ -5,16 +5,16 @@ mod machine;
 mod others;
 
 pub(crate) use files::{
-    ast_files_close, ast_files_copy_file, ast_files_copy_tree, ast_files_create_folder,
-    ast_files_create_hard_link, ast_files_create_link, ast_files_create_temporary_folder,
-    ast_files_entries, ast_files_file_info, ast_files_folder, ast_files_info, ast_files_keep,
-    ast_files_link_info, ast_files_lock, ast_files_move, ast_files_next_changes,
-    ast_files_next_entry, ast_files_open, ast_files_position, ast_files_read, ast_files_read_at,
-    ast_files_read_line, ast_files_read_link, ast_files_real_path, ast_files_remove,
-    ast_files_remove_all, ast_files_seek, ast_files_set_dates, ast_files_set_owner,
-    ast_files_set_permissions, ast_files_set_size, ast_files_space, ast_files_start_walk,
-    ast_files_start_watch, ast_files_sync, ast_files_try_lock, ast_files_unlock, ast_files_write,
-    ast_files_write_at,
+    ast_files_change_dates, ast_files_close, ast_files_copy_file, ast_files_copy_tree,
+    ast_files_create_folder, ast_files_create_hard_link, ast_files_create_link,
+    ast_files_create_temporary_folder, ast_files_entries, ast_files_file_info, ast_files_folder,
+    ast_files_info, ast_files_keep, ast_files_link_info, ast_files_lock, ast_files_lock_now,
+    ast_files_move, ast_files_next_changes, ast_files_next_entry, ast_files_open,
+    ast_files_position, ast_files_read, ast_files_read_at, ast_files_read_line,
+    ast_files_read_link, ast_files_real_path, ast_files_remove, ast_files_remove_all,
+    ast_files_seek, ast_files_set_owner, ast_files_set_permissions, ast_files_set_size,
+    ast_files_space, ast_files_start_walk, ast_files_start_watch, ast_files_sync, ast_files_unlock,
+    ast_files_write, ast_files_write_at,
 };
 pub(crate) use machine::{
     ast_clock_elapsed_nanos, ast_clock_now, ast_debugger_tasks, ast_env_args, ast_env_var,

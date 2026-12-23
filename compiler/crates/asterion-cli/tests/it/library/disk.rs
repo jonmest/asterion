@@ -60,10 +60,10 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 fn a_name_that_is_not_utf8_is_a_path_as_every_other_one() {
     let main = "import std/files with FileError, Files
 import std/json
-import std/path
+import std/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  for entry in Files.walk(\"lossy\") { print_line(path.shown(entry.path)) }
+  for entry in Files.walk(\"lossy\") { print_line(paths.shown(entry.path)) }
   let [name] = Files.find(\"lossy/*.txt\") else { return }
   print_line(Files.read_text(name))
   print_line((try Files.read_text(\"${name}x\")).map_err(fn(error) error.display()).debug())
@@ -72,7 +72,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   let saved: Result[Array[String], json.DecodeError] = try json.decode_text(Files.read_text(\"list\"))
   print_line((saved == Ok([name])).debug())
   Files.copy_folder(\"lossy\", \"copy\")
-  Files.move(name, path.with_extension(name, \"md\"))
+  Files.move(name, paths.with_extension(name, \"md\"))
   Files.remove_all(\"lossy/in\")
   print_line((try Files.open(\"a\\u{0}2fb\", Read)).is_err().debug())
 }
@@ -106,7 +106,7 @@ fn a_folder_that_is_closed_is_an_error_in_the_middle_of_the_walk() {
     let main = "import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  for found in Files.try_walk(\"sample\", leave_out: [\".git\"]) {
+  for found in Files.walk_results(\"sample\", leave_out: [\".git\"]) {
     match found {
       Ok(entry) => print_line(entry.path)
       Err(error) => print_line(error)

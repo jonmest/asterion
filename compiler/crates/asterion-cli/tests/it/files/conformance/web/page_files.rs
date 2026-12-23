@@ -12,7 +12,7 @@ import std/clock with Duration
 import std/files with Files
 import std/http with Http, HttpError, HttpParts, HttpServer, Response
 import std/http/route
-import std/http/site
+import std/http/static
 
 fn show(result: Result[Response, HttpError]) -> String {
   match result {
@@ -26,7 +26,7 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
     let server = HttpServer.listen("127.0.0.1:0")
     let base = "http://${http.address(server)}"
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(fn(request) site.page("public", request)).in_parts()]))
+    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(fn(request) static.page("public", request)).in_parts()]))
     let mut root = try http.get("${base}/")
     while root.is_err() {
       Async.sleep(Duration.millis(10))
@@ -48,7 +48,7 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
     print_line(show(try http.get("${base}/sub")))
     print_line(show(try http.send(http.request(Post, "${base}/"))))
     print_line(show(try http.send(http.request(Get, "${base}/").with_header("if-none-match", tag))))
-    print_line("${site.file_path("/").debug()} ${site.file_path("/../secret").debug()} ${site.file_path("/%2e%2e/secret").debug()} ${site.file_path("/%2fsecret").debug()} ${site.file_path("/.hidden").debug()} ${site.file_path("/dist/main.js").debug()}")
+    print_line("${static.file_path("/").debug()} ${static.file_path("/../secret").debug()} ${static.file_path("/%2e%2e/secret").debug()} ${static.file_path("/%2fsecret").debug()} ${static.file_path("/.hidden").debug()} ${static.file_path("/dist/main.js").debug()}")
     match root {
       Ok(response) => print_line((try response.text()).unwrap_or("-").trim())
       Err(_) => print_line("-")

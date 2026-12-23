@@ -11,7 +11,7 @@
 
 import std/files as folders with Files
 import std/http with HttpParts, Method, Refusal, Request, Response, Route, Step
-import std/http/site
+import std/http/static
 
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and
 /// another failure an answer with status 500, whose text goes to the people who run the server.
@@ -75,12 +75,12 @@ pub fn all[X: Display, E](
   { on(Get, "/*path", answer) with method: None }
 }
 
-/// Answers `Get` below `path` with the files in `folder`, as `site.page` does: with their types,
+/// Answers `Get` below `path` with the files in `folder`, as `static.page` does: with their types,
 /// ranges, and an `etag`, and never one from outside of it.
 pub fn files[E](path: String, folder: String) -> Route[(Files, HttpParts, E)] {
   get("${path.strip_suffix("/").unwrap_or(path)}/*path", fn(request) {
     let below: Request = { request with url: "/${encoded(request)}" }
-    site.page(folder, below)
+    static.page(folder, below)
   })
 }
 

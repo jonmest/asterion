@@ -1,7 +1,7 @@
 // Files in memory, for tests of programs that use files.
 
-import std/files with Entry, FileError, Files
-import std/path
+import std/files with FileEntry, FileError, Files
+import std/paths
 
 fn shown[T](result: Result[T, FileError]) -> String {
   match result {
@@ -19,7 +19,7 @@ test "a note is saved" {
 
 test "the old notes stay when the disk is full" {
   with files.in_memory([("notes/a.txt", "old")])
-  let saved = try files.failing("notes/a.txt", DiskFull) {
+  let saved = try files.failing("notes/a.txt", NoSpace) {
     Files.save_text("notes/a.txt", "new")
   }
   assert(shown(saved) == "cannot open `notes/a.txt`: the disk is full")
@@ -156,9 +156,9 @@ test "sizes, dates, and permissions" {
 test "a folder is walked, copied into, and removed" {
   with files.in_memory([("tree/b", "b"), ("tree/a/c", "c"), ("other", "o")])
   let entries = [
-    Entry { path: "tree/a", kind: Folder },
-    Entry { path: "tree/a/c", kind: PlainFile },
-    Entry { path: "tree/b", kind: PlainFile },
+    FileEntry { path: "tree/a", kind: Folder },
+    FileEntry { path: "tree/a/c", kind: PlainFile },
+    FileEntry { path: "tree/b", kind: PlainFile },
   ]
 
   assert(Files.walk("tree").to_array() == entries)
@@ -174,7 +174,7 @@ test "one closed folder does not end the walk" {
   with files.failing("b/", NotAllowed)
 
   let mut found: Array[String] = []
-  for entry in Files.try_walk(".") {
+  for entry in Files.walk_results(".") {
     found = found.push(match entry {
       Ok(entry) => entry.path
       Err(error) => "${error}"
@@ -202,12 +202,12 @@ test "names are left out with everything in them" {
 
 test "a folder and a file for a while" {
   with files.in_memory([])
-  let gone = files.with_temporary_folder(fn(folder) {
-    Files.save_text(path.join(folder, "a"), "a")
+  let gone = files.temporary_folder(fn(folder) {
+    Files.save_text(paths.join(folder, "a"), "a")
     folder
   })
   assert(!Files.exists(gone))
-  with file = files.with_temporary_file
+  with file = files.temporary_file
   assert(Files.read_text(file).is_empty())
 }
 

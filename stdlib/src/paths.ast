@@ -4,18 +4,20 @@
 /// character and two digits, which no name has, so such a path works as every other one. `shown` is
 /// for people.
 
-import std/path/pattern with choices, fits_names
+import std/paths/pattern with choices, fits_names
 
-/// `path` inside `folder`. If `path` starts at the root or `folder` is empty, it is `path` alone.
+/// `path` below `folder`, also if `path` starts at the root: `/srv/etc` for `/srv` and `/etc`. A
+/// `..` stays, so a path from outside needs `inside`.
 pub fn join(folder: String, path: String) -> String {
-  if folder.is_empty() || path.starts_with("/") {
-    path
-  } else if path.is_empty() {
+  let below = without_start(path)
+  if folder.is_empty() {
+    below
+  } else if below.is_empty() {
     folder
   } else if folder.ends_with("/") {
-    "${folder}${path}"
+    "${folder}${below}"
   } else {
-    "${folder}/${path}"
+    "${folder}/${below}"
   }
 }
 
@@ -134,7 +136,7 @@ pub fn inside(folder: String, path: String) -> Option[String] {
 /// Whether a path fits a pattern: `*` stands for any characters in one name, `?` for one of them,
 /// `[a-z]` and `[!a-z]` for one that is or is not in a set, `**` for any number of folders, and
 /// `{md,txt}` for one of several texts. Names that start with a dot need a pattern that does so too.
-/// `path.matches("src/a/b.md", "src/**/*.md")`
+/// `paths.matches("src/a/b.md", "src/**/*.md")`
 /// also: glob, fnmatch
 pub fn matches(path: String, pattern: String) -> Bool {
   let names = parts(path)
@@ -199,6 +201,13 @@ fn names_of(path: String) -> Array[String] {
   }
 
   names
+}
+
+/// The path without `/` at its start.
+fn without_start(path: String) -> String {
+  let mut path = path
+  while let Some(shorter) = path.strip_prefix("/") { path = shorter }
+  path
 }
 
 /// The path without `/` at its end, except for the root.

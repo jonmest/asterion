@@ -182,6 +182,6 @@ mod tests {
             assert!(!has_all_after(mistake), "{mistake}");
         }
         // Only an import that is written in an unusual way needs all modules.
-        assert!(has_all_after("import std / path"));
+        assert!(has_all_after("import std / paths"));
     }
 }

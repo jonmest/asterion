@@ -31,10 +31,10 @@ macro_rules! with_effect_functions {
             fn ast_files_set_size(file, size) -> Pair = FilesSetSize;
             /// `Files.sync(file)`.
             fn ast_files_sync(file) -> Pair = FilesSync;
-            /// `Files.lock(file, sharing)`.
-            fn ast_files_lock(file, sharing) -> Pair = FilesLock;
-            /// `Files.try_lock(file, sharing)`.
-            fn ast_files_try_lock(file, sharing) -> Pair = FilesTryLock;
+            /// `Files.lock(file, kind)`.
+            fn ast_files_lock(file, kind) -> Pair = FilesLock;
+            /// `Files.lock_now(file, kind)`.
+            fn ast_files_lock_now(file, kind) -> Pair = FilesLockNow;
             /// `Files.unlock(file)`.
             fn ast_files_unlock(file) -> Pair = FilesUnlock;
             /// `Files.file_info(file)`.
@@ -73,12 +73,12 @@ macro_rules! with_effect_functions {
             fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
             /// `Files.set_owner(path, user, group)`.
             fn ast_files_set_owner(path, user, group) -> Pair = FilesSetOwner;
-            /// `Files.set_dates(path, changed, read)`.
-            fn ast_files_set_dates(path, changed, read) -> Pair = FilesSetDates;
+            /// `Files.change_dates(path, changed, read)`.
+            fn ast_files_change_dates(path, changed, read) -> Pair = FilesChangeDates;
             /// `Files.create_temporary_folder()`.
             fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
-            /// `Files.folder(which)`.
-            fn ast_files_folder(which) -> Pair = FilesFolder;
+            /// `Files.folder(place)`.
+            fn ast_files_folder(place) -> Pair = FilesFolder;
             /// `Files.space(path)`.
             fn ast_files_space(path) -> Pair = FilesSpace;
             /// `Files.start_walk(path, leave_out, depth)`.
