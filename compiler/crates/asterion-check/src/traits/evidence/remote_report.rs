@@ -16,6 +16,11 @@ use crate::types::unify::Unifier;
 const RESULT_ADVICE: &str = "an operation that can fail is written `-> T does Fail[X]`, where `T` \
                              is the result and `X` is the failure; both need `Encode` and `Decode`";
 
+// [PRG-24]
+const STREAM_ADVICE: &str = "an operation that gives values over time has the result `Feed[T]` of \
+                             `std/remote`, because its two sides read them with different effects: \
+                             the service makes one with `Feed.new(stream)`";
+
 /// What to add to the report for one type.
 struct Advice {
     label: Option<(Location, String)>,
@@ -112,6 +117,12 @@ impl Scan<'_, '_> {
             return Advice {
                 label: None,
                 notes: vec![RESULT_ADVICE.to_owned()],
+            };
+        }
+        if self.context.is_stream(item) {
+            return Advice {
+                label: None,
+                notes: vec![STREAM_ADVICE.to_owned()],
             };
         }
         if self.can_edit(item) {

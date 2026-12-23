@@ -1337,6 +1337,11 @@ fn the_question_mark_of_a_stream_stands_at_its_loop() {
             "let ones = Stream.from_items([\"a\"])\n  for _ in ones {}\n  show(ones)?",
         ),
         ("", "let ones: Stream[i32] = Stream.from_items([1])"),
+        (effects, "for _ in opened()?.to_array()? {}"),
+        (
+            "",
+            "let _: Stream[i32, ()] = Stream.from_items(Files.lines(\"a\"))",
+        ),
         (
             "",
             "let ones: Stream[i32, Files, Async] = Stream.from_items([1])",

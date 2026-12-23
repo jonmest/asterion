@@ -82,6 +82,16 @@ fn read() -> Unit  {
 }
 main.ast:15 warning[ARC-21] `ones` is never used; write `_` if that is on purpose
 main.ast:15 error[TYP-14] `Stream` needs effects as its second argument, as in `Stream[i32, ()]` for none
+fn read() -> Unit does Files, Fail[FileError] {
+  for _ in opened()?.to_array()? {}
+}
+main.ast:15 error[TYP-20] `Option[Array[String]]` does not implement `Iter`
+  take out what is in it first, as in `if let Some(items) = found { ... }`
+fn read() -> Unit  {
+  let _: Stream[i32, ()] = Stream.from_items(Files.lines("a"))
+}
+main.ast:15 error[TYP-20] `Stream[String, (Files, Fail[FileError])]` does not implement `Iter`
+  only `for` itself goes through a stream, which can wait and fail: `stream.to_array()` gives its values together
 fn read() -> Unit  {
   let ones: Stream[i32, Files, Async] = Stream.from_items([1])
 }

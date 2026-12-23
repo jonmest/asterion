@@ -225,6 +225,8 @@ impl<'program, 'state> Scan<'program, 'state> {
                 }
                 None
             }
+            // What is inside of a stream is nothing to change.
+            Ty::Named(item, _) if self.context.is_stream(item) => None,
             Ty::Named(item, arguments) => self.missing_named(item, &arguments, of, seen),
             Ty::Error(_)
             | Ty::Primitive(_)
