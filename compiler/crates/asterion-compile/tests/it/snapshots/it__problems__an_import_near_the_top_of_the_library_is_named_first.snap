@@ -1,0 +1,10 @@
+---
+source: crates/asterion-compile/tests/it/problems.rs
+expression: "problems_with_advice(\"fn wait() -> Duration { duration\\\"5s\\\" }\\n\")"
+---
+main.ast:1 error[MOD-24] `Duration` is not imported here
+  help: `Duration` is in `std/time`: write `import std/time with Duration` at the top of the file
+  help: `Duration` is in `std/proto/known`: write `import std/proto/known with Duration` at the top of the file
+main.ast:1 error[MOD-24] there is no function called `duration` here
+  help: `duration` is in `std/time`: write `import std/time with duration` at the top of the file
+  help: `duration` is in `std/proto/known`: write `import std/proto/known with duration` at the top of the file

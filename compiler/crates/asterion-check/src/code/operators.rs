@@ -256,6 +256,16 @@ impl Checker<'_, '_> {
         (is_known && !self.implements(ty, function.of)).then_some(function.of)
     }
 
+    /// What to call instead of an operator that a type does not have, if its functions say so with
+    /// `/// also: add` (MOD-32).
+    fn instead_of_operator(&self, ability: Ability, ty: TyId) -> Option<String> {
+        let Ability::Arithmetic(function) = ability else {
+            return None;
+        };
+        let calls = self.calls_for(ty, function.name);
+        (!calls.is_empty()).then(|| format!("write {}", asterion_resolve::either(&calls)))
+    }
+
     /// The place that `a += b` changes, as it is written, if it is short.
     fn changed_place(&self, id: ExprId) -> Option<String> {
         let Expr::Binary { left, .. } = self.body.expressions[id].content else {
@@ -320,6 +330,7 @@ impl Checker<'_, '_> {
         let mut report = Report::new(rule, self.place(self.node(id)), message);
         if let Some(name) = missing {
             let advice = self.advice_for_wrapped(ty);
+            let advice = advice.or_else(|| self.instead_of_operator(ability, ty));
             report = report.note(
                 advice.unwrap_or_else(|| format!("the type would have to implement `{name}`")),
             );

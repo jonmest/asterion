@@ -83,7 +83,13 @@ impl Checker<'_, '_> {
             [only] => format!("{called}, as in `{}`", self.example_call(ty, only)),
             _ => called,
         });
-        called.or_else(|| foreign::advice(&self.name_of_type(ty), written).map(str::to_owned))
+        // A type of the program can have the name of one of the library.
+        let modules = self.context.program().modules;
+        let is_of_library = self.home(ty).is_none_or(|file| modules.is_in_library(file));
+        called.or_else(|| {
+            let advice = foreign::advice(&self.name_of_type(ty), written);
+            advice.filter(|_| is_of_library).map(str::to_owned)
+        })
     }
 
     /// Adds the names of functions of the type `ty` that are close to `written`.
@@ -182,6 +188,13 @@ impl Checker<'_, '_> {
             names = self.other_names_from_traits(ty, written);
         }
         names
+    }
+
+    /// How the functions of the type `ty` are called that people may call `written`, such as
+    /// `value.plus(duration)`.
+    pub(crate) fn calls_for(&self, ty: TyId, written: &str) -> Vec<String> {
+        let names = self.other_names(ty, written).into_iter();
+        names.map(|name| self.example_call(ty, &name)).collect()
     }
 
     /// The modules with the functions of a type.

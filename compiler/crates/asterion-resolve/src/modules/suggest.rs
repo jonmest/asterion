@@ -165,7 +165,8 @@ pub fn nearest(report: Report, written: &str, names: &[String], listing: Listing
 }
 
 /// Names in a sentence, as `` `a`, `b` or `c` ``.
-pub(crate) fn either(names: &[impl Display]) -> String {
+#[must_use]
+pub fn either(names: &[impl Display]) -> String {
     let mut names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
     let last = names.pop().unwrap_or_default();
     if names.is_empty() {

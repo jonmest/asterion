@@ -1179,6 +1179,31 @@ fn a_time_in_the_program_is_checked_and_reading_one_names_the_tag() {
     ));
 }
 
+// [TYP-23], [MOD-32]
+#[test]
+fn an_operator_that_a_type_of_the_library_has_not_names_the_function() {
+    assert_snapshot!(problems_with_advice(
+        "import std/time with Date, Duration, Time\n\
+         fn end(start: Time, length: Duration) -> Time { start + length }\n\
+         fn took(start: Time, end: Time) -> Duration { end - start }\n\
+         fn half(length: Duration) -> Duration { length / 2 }\n\
+         fn nights(from: Date, to: Date) -> i64 { to - from }\n\
+         fn shown(time: Time) -> i32 { time.hour() }\n"
+    ));
+    let own = problems_with_advice(
+        "type Time = { minutes: i32 }\nfn shown(time: Time) -> i32 { time.hour() }\n",
+    );
+    assert!(!own.contains("to_local"), "{own}");
+}
+
+// [MOD-24]
+#[test]
+fn an_import_near_the_top_of_the_library_is_named_first() {
+    assert_snapshot!(problems_with_advice(
+        "fn wait() -> Duration { duration\"5s\" }\n"
+    ));
+}
+
 // [MOD-08], [EXP-29]
 #[test]
 fn a_tag_with_the_name_of_its_module_is_not_imported_on_its_own() {
