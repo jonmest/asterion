@@ -21075,25 +21075,24 @@ fn condition_of(#0 only: Condition) match #0 {
   IfAbsent{} => Array[(String, String)].of(("if-none-match", "*"))
   IfVersion{_0: #1 version: String} => Array[(String, String)].of(("if-match", join("\"", #1, "\"")))
 }
-fn put(#0 options: Options, #1 key: String, #2 bytes: Array[u8], #3 about: About, #4 only: Condition) does (Fail[ObjectError], AwsKeys, Http, Async, Clock, Random) {
-  let #5 about: About = checked_about(#3)
+fn put(#0 options: Options, #1 key: String, #2 bytes: Array[u8], #3 about: About, #4 only: Condition) does (AwsKeys, Http, Async, Clock, Random, Fail[ObjectError]) {
   check(#0, #1, #4)
-  let #6 written: String = join(impl Display for Uuid.display(new_random()))
-  let #7 own: Array[(String, String)] = Array[(String, String)].of(("x-amz-meta-sha256", hex(sha256(#2))), ("x-amz-meta-written", #6))
-  let #8 headers: Array[(String, String)] = concat[(String, String)](concat[(String, String)](headers_of(#5), #7), condition_of(#4))
-  let #9 request: Request = with_body(request(#0, Method.Put { }, #1, Array[(String, String)].of(), #8), #2)
-  let #10 response: Response = call(#0, #9, most(), Array[u16].of(404u16, 409u16, 412u16))
-  match u16.equal(#10.status, 404u16) {
-    true => perform Fail[ObjectError].raise(missing(#1, #10))
+  let #5 written: String = join(impl Display for Uuid.display(new_random()))
+  let #6 own: Array[(String, String)] = Array[(String, String)].of(("x-amz-meta-sha256", hex(sha256(#2))), ("x-amz-meta-written", #5))
+  let #7 headers: Array[(String, String)] = concat[(String, String)](concat[(String, String)](headers_of(checked_about(#3)), #6), condition_of(#4))
+  let #8 request: Request = with_body(request(#0, Method.Put { }, #1, Array[(String, String)].of(), #7), #2)
+  let #9 response: Response = call(#0, #8, most(), Array[u16].of(404u16, 409u16, 412u16))
+  match u16.equal(#9.status, 404u16) {
+    true => perform Fail[ObjectError].raise(missing(#1, #9))
     false => ()
   }
-  match not(is_ok(#10)) {
+  match not(is_ok(#9)) {
     true => {
       match impl Eq for Condition.eq(#4, Condition.Always { }) {
-        true => perform Fail[ObjectError].raise(refusal(#10))
+        true => perform Fail[ObjectError].raise(refusal(#9))
         false => ()
       }
-      check_written(#0, #1, #4, #6)
+      check_written(#0, #1, #4, #5)
     }
     false => ()
   }
@@ -38306,10 +38305,11 @@ fn begins_value(#0 characters: Array[Char], #1 at: usize, #2 is_inside: Bool) {
     true => true
     false => Char.equal(#6, '!')
   }
-  match #7 {
-    true => begins_value(#0, #5, #2)
-    false => false
+  match not(#7) {
+    true => return false
+    false => ()
   }
+  begins_value(#0, #5, #2)
 }
 fn strip_comment(#0 text: String) {
   let #1 characters: Array[Char] = chars(#0)
