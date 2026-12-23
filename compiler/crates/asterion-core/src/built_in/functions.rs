@@ -20,7 +20,7 @@ pub enum BuiltIn {
     QuoteCharacter,
     /// Writes a line to the standard error, for `echo` (PRG-77).
     WriteNote,
-    /// A value of `Json` of `std/json` as text without spaces, written into one buffer (TYP-26).
+    /// A value of `Value` of `std/encoding` as text without spaces, written into one buffer (TYP-26).
     JsonText,
     /// Whether the database of time zones has a name (PRG-58).
     ZoneIsKnown,
