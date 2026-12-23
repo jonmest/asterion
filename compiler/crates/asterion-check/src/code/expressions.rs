@@ -74,6 +74,9 @@ impl Checker<'_, '_> {
     /// types are reported.
     pub(crate) fn expr(&mut self, id: ExprId, want: Option<Want>) -> TyId {
         let node = self.node(id);
+        if let Some(want) = want {
+            self.note_hidden(id, want);
+        }
         let found = self.infer(id, node, want);
         self.record_expr(id, found);
         if let Some(want) = want

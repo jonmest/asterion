@@ -7,3 +7,6 @@ fn b() -> Bool { let found = within { work(0) }; found.is_ok() }
 fn c() -> Bool { within { work(0) }.is_ok() }
 fn d() -> String { match (within { work(0) }) { Ok(_) => "it worked", Err(error) => error } }
 fn e() -> String { if let Err(error) = (within { work(0) }) { error } else { "it worked" } }
+fn f() -> Bool { let found = within { work(0) }; let same = found; same.is_err() }
+fn g() -> String { let found = within { work(0) }; match found { Ok(_) => "it worked", Err(error) => error } }
+fn h() -> String { let found = within { work(0) }; shown(found) }

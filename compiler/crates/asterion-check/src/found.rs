@@ -133,6 +133,8 @@ pub(crate) struct Found {
     pub(crate) forgotten: UnorderedSet<ExprId>,
     /// The calls that give a `Result` in a `Result` (EFF-52).
     pub(crate) nested: Vec<Nested>,
+    /// The code that goes where a `Result` with any value fits.
+    pub(crate) hidden: UnorderedSet<ExprId>,
     /// The calls whose functions could still get more effects from the code after them.
     pub(crate) open_calls: Vec<OpenCall>,
     /// Functions, and the types that are expected of them.

@@ -433,3 +433,8 @@ fn g() -> Bool does Fail[String] { within { work(0) }?.is_ok() }
 fn h() -> i32 { let _ = within { work(0) }; 1 }
 fn i() -> Bool { let found = within { work(0)? }; found.is_ok() }
 fn j() -> Result[i32, String] { within { work(0) }.unwrap_or(Err("late")) }
+fn k() -> String { let found = within { work(0) }; match found { Ok(Ok(_)) => "it worked", Ok(Err(error)) | Err(error) => error } }
+fn l() -> Bool { let found = within { work(0) }; found.is_ok() && found == Ok(Ok(1)) }
+fn m() -> Bool does Fail[String] { let found = within { work(0) }; found?.is_ok() }
+fn n() -> Bool { let found = within { work(0) }; both(found) }
+fn o() -> Option[Result[i32, String]] { within { work(0) }.ok() }

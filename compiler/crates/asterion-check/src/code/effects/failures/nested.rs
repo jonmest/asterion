@@ -10,45 +10,30 @@ use crate::checker::Checker;
 use crate::types::mismatch::Want;
 use crate::types::ty::TyId;
 
+/// The functions of a `Result` whose answer does not have the value in it.
+const BLIND: [&str; 3] = ["is_ok", "is_err", "err"];
+
 /// A call that can fail, and whose function gives a `Result` itself.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Nested {
     id: ExprId,
     /// What it gives.
     ty: TyId,
-    /// Whether it goes where a `Result` with any value fits.
-    is_hidden: bool,
-}
-
-/// What the place of a call says about the `Result` that it needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Place {
-    /// That there is another `Result` in it, or that something else is needed.
-    Clear,
-    /// That it can have any value, as a parameter of the type `Result[T, X]` says.
-    Any,
-    /// Nothing.
-    Unknown,
 }
 
 impl Checker<'_, '_> {
-    /// What is needed in the place of a call, before the call decides any of it.
-    pub(super) fn place_of_result(&self, want: Option<Want>) -> Place {
-        let Some(want) = want else {
-            return Place::Unknown;
-        };
-        match self.result_parts(want) {
-            Some((ok, _)) if self.is_undecided(ok.ty) => Place::Any,
-            Some(_) | None => Place::Clear,
+    /// Remembers code that goes where a `Result` with any value fits, as `Result[T, X]` for a
+    /// parameter says. This has to be asked before the code decides what the value is.
+    pub(crate) fn note_hidden(&mut self, id: ExprId, want: Want) {
+        let parts = self.result_parts(want);
+        if parts.is_some_and(|(ok, _)| self.is_undecided(ok.ty)) {
+            self.found.hidden.insert(id);
         }
     }
 
     /// Remembers a call that gives the `Result` `ty` with another one in it, for `warn_about_nested`.
-    pub(super) fn note_nested(&mut self, id: ExprId, ty: TyId, place: Place) {
-        if place != Place::Clear {
-            let is_hidden = place == Place::Any;
-            self.found.nested.push(Nested { id, ty, is_hidden });
-        }
+    pub(super) fn note_nested(&mut self, id: ExprId, ty: TyId) {
+        self.found.nested.push(Nested { id, ty });
     }
 
     /// Warns about calls that give a `Result` in a `Result` where nobody sees the inner one: the
@@ -59,43 +44,57 @@ impl Checker<'_, '_> {
             return;
         }
         for nested in mem::take(&mut self.found.nested) {
-            if nested.is_hidden || self.is_unseen(nested.id) {
+            if self.is_unseen(nested.id) {
                 self.report_nested(nested);
             }
         }
     }
 
-    /// Whether the code around a call uses its value without a look at what is in it.
+    /// Whether the code around a value uses it without a look at the value in `Ok`.
     fn is_unseen(&self, id: ExprId) -> bool {
         let mut contents = self.body.expressions.iter().map(|(_, expr)| &expr.content);
-        contents.any(|content| {
-            if let Expr::Block { statements, .. } = content {
-                statements
-                    .iter()
-                    .any(|statement| self.names_it(statement, id))
-            } else if let Expr::MethodCall {
-                receiver,
-                name,
-                arguments,
-            } = content
-            {
-                *receiver == id && arguments.is_empty() && self.text(*name) != "debug"
-            } else if let Expr::Match { value, arms } = content {
-                let mut patterns = arms.iter().map(|arm| arm.pattern);
-                *value == id && patterns.all(|pattern| self.leaves_value_out(pattern))
-            } else if let Expr::IfLet { value, pattern, .. } = content {
-                *value == id && self.leaves_value_out(*pattern)
-            } else {
-                false
-            }
-        })
+        self.found.hidden.contains(&id)
+            || contents.any(|content| match content {
+                Expr::Block { statements, .. } => {
+                    let mut statements = statements.iter();
+                    statements.any(|statement| self.is_unseen_after(statement, id))
+                }
+                Expr::MethodCall { receiver, name, .. } => {
+                    *receiver == id && BLIND.contains(&&*self.text(*name))
+                }
+                Expr::Match { value, arms } => {
+                    let mut patterns = arms.iter().map(|arm| arm.pattern);
+                    *value == id && patterns.all(|pattern| self.leaves_value_out(pattern))
+                }
+                Expr::IfLet { value, pattern, .. } => {
+                    *value == id && self.leaves_value_out(*pattern)
+                }
+                _ => false,
+            })
     }
 
-    /// Whether a statement is `let name = value` without a type.
-    fn names_it(&self, statement: &Statement, id: ExprId) -> bool {
-        matches!(*statement, Statement::Let { pattern, annotation: None, value, .. }
-            if value == id
-                && matches!(self.body.patterns[pattern].content, Pattern::Variable(..)))
+    /// Whether a statement gives the value a name, and nothing that uses this name sees what is in
+    /// it.
+    fn is_unseen_after(&self, statement: &Statement, id: ExprId) -> bool {
+        let Statement::Let {
+            pattern,
+            annotation: None,
+            value,
+            ..
+        } = *statement
+        else {
+            return false;
+        };
+        let Pattern::Variable(name, _) = self.body.patterns[pattern].content else {
+            return false;
+        };
+        if value != id {
+            return false;
+        }
+        let uses = self.body.expressions.iter();
+        let mut uses = uses.filter(|(_, expr)| expr.content == Expr::Local(name));
+        let first = uses.next();
+        first.is_some_and(|(id, _)| self.is_unseen(id)) && uses.all(|(id, _)| self.is_unseen(id))
     }
 
     /// Whether a pattern for a `Result` says nothing about the value in `Ok`.
@@ -113,7 +112,7 @@ impl Checker<'_, '_> {
     }
 
     fn report_nested(&mut self, nested: Nested) {
-        let Nested { id, ty, .. } = nested;
+        let Nested { id, ty } = nested;
         let (called, place) = (self.called_text(id), self.place(self.node(id)));
         let whole = self.writer().text(ty);
         let message = format!(

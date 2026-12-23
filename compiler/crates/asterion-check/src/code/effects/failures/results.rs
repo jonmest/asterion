@@ -9,7 +9,6 @@ use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::calls::{Call, Callable};
-use crate::code::effects::failures::nested::Place;
 use crate::code::effects::operations::Destination;
 use crate::code::effects::scopes::{Need, Performed};
 use crate::found::{OpenCall, Several, TypeAt};
@@ -45,8 +44,6 @@ pub(crate) struct Expected {
     failure: Option<TyId>,
     /// Whether the functions that are arguments can still bring a failure.
     is_open: bool,
-    /// What the place of the call says about the value in the `Result`.
-    place: Place,
 }
 
 impl Expected {
@@ -81,7 +78,6 @@ impl Checker<'_, '_> {
             Way::Kept
         };
         let parts = call.want.and_then(|want| self.result_parts(want));
-        let place = self.place_of_result(call.want);
         let is_open = effects.rest.is_some();
         let fails = self.arguments_fail(call, callable);
         let is_closed = !is_open || fails == Some(false);
@@ -121,7 +117,6 @@ impl Checker<'_, '_> {
             given,
             failure: failure.map(|(fail, error)| self.failure(fail, error)),
             is_open: !is_closed,
-            place,
         }
     }
 
@@ -196,7 +191,7 @@ impl Checker<'_, '_> {
                 };
                 let result = self.keep_failure(call.id, effect, ok);
                 if self.is_result(ok) {
-                    self.note_nested(call.id, result, expected.place);
+                    self.note_nested(call.id, result);
                 }
                 result
             }

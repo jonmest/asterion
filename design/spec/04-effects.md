@@ -138,7 +138,7 @@
   let sent = within(limit) { send(mail)? }      // one `Result`
   assert(sent.is_ok())
   ```
-  The compiler SHALL warn about such a call where the code around it does not show that there are two: as the value of a `let` without a type, before the dot of a call without arguments, for a parameter that takes a `Result` with any value, and in a `match` or `if let` that leaves the value in `Ok` out. A type that is written, a pattern for the inner one, and a comparison with `==` show it.
+  The compiler SHALL warn about such a call where the code shows that nobody looks at the inner one: before `.is_ok()`, `.is_err()`, or `.err()`, for a parameter that takes a `Result` with any value, and in a `match` or `if let` that leaves the value in `Ok` out. If a `let` without a type gives it a name, this holds for the uses of the name, and there is no warning if one of them can see the inner one, as a pattern `Ok(Err(problem))`, a comparison with `==`, and `found?` do.
 - **[EFF-49]** **`attempt`** in the prelude gives one `Result` for several calls:
   ```ml
   fn attempt[T, X, E](body: fn() -> T does (Fail[X], E)) -> Result[T, X] does E
