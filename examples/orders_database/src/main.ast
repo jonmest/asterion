@@ -5,15 +5,13 @@ import std/async with Async
 import std/clock with Clock, Duration, Time
 import std/crypto
 import std/database with Column, Database, DatabaseError, Query, Rows
+import std/database/redis with Redis, RedisError
 import std/http with Http, Refusal, Request, Response, Route
 import std/http/route
 import std/log with Entry, Log
 import std/metrics with Counter, Metrics
 import std/postgres
 import std/random with Random
-import std/redis with Redis, RedisError
-import std/redis/memory
-import std/redis/sessions
 import std/session with Session
 import std/settings
 import std/trace with Trace
@@ -48,7 +46,7 @@ fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
   ]
   |> route.around(fn(request, next) {
     with asking_redis?
-    with sessions.keep?
+    with redis.session_store?
     with session.stored(settings, request)
     next()?
   })
@@ -103,9 +101,8 @@ fn refused(problem: OrderError) -> Refusal {
 /// An order never changes, so Redis has it for a while after somebody looked at it.
 fn find(request: Request) -> Response does App, Fail[Refusal], Fail[DatabaseError] {
   let id: i64 = request.part("id")?
-  let found: Option[Order] = asking_redis {
-    redis.cached("order:${id}", After(Duration.seconds(600)), fn() orders.find(id)?)?
-  }?
+  let found: Option[Order] =
+    redis.cached("order:${id}", After(Duration.seconds(600))) { orders.find(id)? }?
   http.json(200, found.ok_or(http.refusal(404, "there is no order ${id}"))?)
 }
 
@@ -129,6 +126,8 @@ fn main() {
   with traced(config.traces_url)
   with postgres.connect(config.database_url.reveal())?
   with redis.connect(config.redis_url.reveal())?
+  with redis.logged
+  with redis.measured
 
   for name in Database.migrate(tables.migrations())? {
     Console.print_line("applied `${name}`")
@@ -159,7 +158,7 @@ fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
 fn answered(requests: Array[Request]) -> (Array[Response], Array[Entry]) {
   let key = crypto.key_from_bytes(Array.repeat(7, 32)).expect("a key has 32 bytes")
   let run = fn() {
-    with memory.keep
+    with redis.in_memory
     with database.answered(small_database)
     with metrics.in_memory
     with trace.ignored
