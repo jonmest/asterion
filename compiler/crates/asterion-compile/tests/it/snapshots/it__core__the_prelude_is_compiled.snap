@@ -4858,12 +4858,12 @@ fn read_keys(#0 text: String) does Fail[AwsError] {
     _ => perform Fail[AwsError].raise(AwsError.NoKeys { _0: join("the answer with the keys has no `", #3, "`") })
   }
   let #6 ends: String = #5("Expiration")
-  let #10 until: Time = handle parse(#6) with #9 {
-    #9 handler: Fail[TimeError]
-      raise(#7 error: TimeError) => perform Fail[AwsError].raise(fn(#8 error: TimeError) AwsError.NoKeys { _0: join(impl Display for TimeError.display(#8)) }(#7))
+  let #11 until: Time = match try #7 handler: Fail[TimeError] parse(#6) with #7 {
+    Ok{_0: #8 value: Time} => #8
+    Err{_0: #9 error: TimeError} => perform Fail[AwsError].raise(fn(#10 error: TimeError) AwsError.NoKeys { _0: join(impl Display for TimeError.display(#10)) }(#9))
   }
-  let #11 keys: Keys = Keys { id: #5("AccessKeyId"), secret: #5("SecretAccessKey"), session: Option[String].Some { _0: #5("Token") } }
-  Loaded { keys: #11, until: Option[Time].Some { _0: #10 } }
+  let #12 keys: Keys = Keys { id: #5("AccessKeyId"), secret: #5("SecretAccessKey"), session: Option[String].Some { _0: #5("Token") } }
+  Loaded { keys: #12, until: Option[Time].Some { _0: #11 } }
 }
 fn sign(#0 request: Request, #1 keys: Keys, #2 region: String, #3 service: String, #4 time: Time) {
   let #5 body: String = hex(sha256(#0.body))
@@ -14415,9 +14415,9 @@ fn read_pairs[T: Decode](#0 status: u16, #1 message: String, #2 pairs: Array[(St
     true => return refuse(413u16, join("there are more than ", usize.text(most_fields()), " fields"))
     false => ()
   }
-  handle read[T] by {#0}(#2) with #5 {
-    #5 handler: Fail[DecodeError]
-      raise(#3 error: DecodeError) => perform Fail[Refusal].raise(fn(#4 error: DecodeError) unfit(#0, #1, #4)(#3))
+  match try #3 handler: Fail[DecodeError] read[T] by {#0}(#2) with #3 {
+    Ok{_0: #4 value: T} => #4
+    Err{_0: #5 error: DecodeError} => perform Fail[Refusal].raise(fn(#6 error: DecodeError) unfit(#0, #1, #6)(#5))
   }
 }
 fn most_fields() 1000usize
@@ -14433,13 +14433,13 @@ fn read_json[T: Decode](#0 request: Request) does Fail[Refusal] {
   }
   match from_bytes(#0.body) {
     Some{_0: #2 text: String} => {
-      let #6 json: Json = handle parse(#2) with #5 {
-        #5 handler: Fail[DecodeError]
-          raise(#3 error: DecodeError) => perform Fail[Refusal].raise(fn(#4 error: DecodeError) unfit(400u16, "the body is not JSON", #4)(#3))
+      let #7 json: Json = match try #3 handler: Fail[DecodeError] parse(#2) with #3 {
+        Ok{_0: #4 value: Json} => #4
+        Err{_0: #5 error: DecodeError} => perform Fail[Refusal].raise(fn(#6 error: DecodeError) unfit(400u16, "the body is not JSON", #6)(#5))
       }
-      handle decode[T] by {#0}(#6) with #9 {
-        #9 handler: Fail[DecodeError]
-          raise(#7 error: DecodeError) => perform Fail[Refusal].raise(fn(#8 error: DecodeError) unfit(422u16, "the body does not fit", #8)(#7))
+      match try #8 handler: Fail[DecodeError] decode[T] by {#0}(#7) with #8 {
+        Ok{_0: #9 value: T} => #9
+        Err{_0: #10 error: DecodeError} => perform Fail[Refusal].raise(fn(#11 error: DecodeError) unfit(422u16, "the body does not fit", #11)(#10))
       }
     }
     _ => return refuse(400u16, "the body is not text in UTF-8")
@@ -14447,20 +14447,20 @@ fn read_json[T: Decode](#0 request: Request) does Fail[Refusal] {
 }
 fn read_form[T: Decode](#0 request: Request) does Fail[Refusal] {
   let #1 kind: String = media_type[Request] by {impl HasHeaders for Request}(#0)
-  let #6 pairs: Array[(String, String)] = match String.equal(#1, "application/x-www-form-urlencoded") {
+  let #7 pairs: Array[(String, String)] = match String.equal(#1, "application/x-www-form-urlencoded") {
     true => match from_bytes(#0.body) {
       Some{_0: #2 text: String} => decode_query(#2)
       _ => return refuse(400u16, "the body is not text in UTF-8")
     }
     false => {
       let #3 whole: String = unwrap_or[String](header[Request] by {impl HasHeaders for Request}(#0, "content-type"), "")
-      handle texts(#3, #0.body) with #5 {
-        #5 handler: Fail[FormError]
-          raise(#4 error: FormError) => perform Fail[Refusal].raise(form_refusal(#4))
+      match try #4 handler: Fail[FormError] texts(#3, #0.body) with #4 {
+        Ok{_0: #5 value: Array[(String, String)]} => #5
+        Err{_0: #6 error: FormError} => perform Fail[Refusal].raise(form_refusal(#6))
       }
     }
   }
-  read_pairs[T] by {#0}(422u16, "the form does not fit", #6)
+  read_pairs[T] by {#0}(422u16, "the form does not fit", #7)
 }
 fn hex_value(#0 character: Char) {
   let #1 code: u32 = code(#0)
@@ -15768,9 +15768,9 @@ fn next(#0 stream: Stream) does (Http, Fail[EventError]) {
             true => perform Fail[EventError].raise(EventError.Overlong { })
             false => ()
           }
-          let #11 part: Array[u8] = match map_err[Array[u8], HttpError, EventError, ()](perform Http.read(#0, 65536usize), fn(#8 value: HttpError) EventError.Broke { _0: #8 }) {
-            Ok{_0: #9 value: Array[u8]} => #9
-            Err{_0: #10 error: EventError} => perform Fail[EventError].raise(#10)
+          let #11 part: Array[u8] = match perform Http.read(#0, 65536usize) {
+            Ok{_0: #8 value: Array[u8]} => #8
+            Err{_0: #9 error: HttpError} => perform Fail[EventError].raise(fn(#10 value: HttpError) EventError.Broke { _0: #10 }(#9))
           }
           match is_empty[u8](#11) {
             true => {
@@ -16724,9 +16724,9 @@ fn connect_with[T, E](#0 address: String, #1 settings: Settings, #2 headers: Arr
     let #9 record: Request = request(Method.Get { }, #6)
     Request { headers: concat[Header](#8, #2), method: #9.method, url: #9.url, body: #9.body, follows_redirects: #9.follows_redirects, parts: #9.parts }
   }
-  let #14 output: Writer = match map_err[Writer, HttpError, SocketError, ()](perform HttpParts.send(#10), fn(#11 value: HttpError) SocketError.Broke { _0: #11 }) {
-    Ok{_0: #12 value: Writer} => #12
-    Err{_0: #13 error: SocketError} => perform Fail[SocketError].raise(#13)
+  let #14 output: Writer = match perform HttpParts.send(#10) {
+    Ok{_0: #11 value: Writer} => #11
+    Err{_0: #12 error: HttpError} => perform Fail[SocketError].raise(fn(#13 value: HttpError) SocketError.Broke { _0: #13 }(#12))
   }
   defer perform HttpParts.stop(#14)
   let #19 input: Stream = match timeout[Result[Stream, HttpError], HttpParts](#1.quiet, fn() does (HttpParts, Async) perform HttpParts.reply(#14)) {
@@ -16782,9 +16782,9 @@ fn send(#0 socket: Socket, #1 message: Message) does (HttpParts, Fail[SocketErro
 fn send_text(#0 socket: Socket, #1 text: String) does (HttpParts, Fail[SocketError]) send(#0, Message.Text { _0: #1 })
 fn write(#0 socket: Socket, #1 kind: u8, #2 content: Array[u8]) does (HttpParts, Fail[SocketError]) {
   let #3 bytes: Array[u8] = frame(#1, #2, #0.secret)
-  match map_err[Unit, HttpError, SocketError, ()](perform HttpParts.write(#0.output, #3), fn(#4 value: HttpError) SocketError.Broke { _0: #4 }) {
-    Ok{_0: #5 value: Unit} => #5
-    Err{_0: #6 error: SocketError} => perform Fail[SocketError].raise(#6)
+  match perform HttpParts.write(#0.output, #3) {
+    Ok{_0: #4 value: Unit} => #4
+    Err{_0: #5 error: HttpError} => perform Fail[SocketError].raise(fn(#6 value: HttpError) SocketError.Broke { _0: #6 }(#5))
   }
 }
 fn frame(#0 kind: u8, #1 content: Array[u8], #2 secret: Option[Array[u8]]) {
@@ -30263,18 +30263,18 @@ fn told_by(#0 provider: Provider) does (Http, Async, Fail[OAuthError]) {
     }
     false => json_of(#2, #3)
   }
-  let #15 told: Told = handle impl Decode for Told.decode(#11) with #14 {
-    #14 handler: Fail[DecodeError]
-      raise(#12 error: DecodeError) => perform Fail[OAuthError].raise(fn(#13 error: DecodeError) OAuthError.Unreadable { _0: join(impl Display for DecodeError.display(#13)) }(#12))
+  let #16 told: Told = match try #12 handler: Fail[DecodeError] impl Decode for Told.decode(#11) with #12 {
+    Ok{_0: #13 value: Told} => #13
+    Err{_0: #14 error: DecodeError} => perform Fail[OAuthError].raise(fn(#15 error: DecodeError) OAuthError.Unreadable { _0: join(impl Display for DecodeError.display(#15)) }(#14))
   }
   match match not(impl Eq for Source.eq(#0.addresses, Source.ToldWithIssuer { })) {
-    true => String.not_equal(#15.issuer, #0.issuer)
+    true => String.not_equal(#16.issuer, #0.issuer)
     false => false
   } {
-    true => perform Fail[OAuthError].raise(OAuthError.WrongIssuer { _0: #0.issuer, _1: shown(#15.issuer) })
+    true => perform Fail[OAuthError].raise(OAuthError.WrongIssuer { _0: #0.issuer, _1: shown(#16.issuer) })
     false => ()
   }
-  Addresses { issuer: #15.issuer, start: #15.authorization_endpoint, tokens: #15.token_endpoint, keys: #15.jwks_uri, user: #15.userinfo_endpoint, sign_out: #15.end_session_endpoint, revoke: #15.revocation_endpoint, introspect: #15.introspection_endpoint, device: #15.device_authorization_endpoint, names_issuer: impl Eq for Option[T].eq[Bool] by {impl Eq for Bool}(#15.authorization_response_iss_parameter_supported, Option[Bool].Some { _0: true }) }
+  Addresses { issuer: #16.issuer, start: #16.authorization_endpoint, tokens: #16.token_endpoint, keys: #16.jwks_uri, user: #16.userinfo_endpoint, sign_out: #16.end_session_endpoint, revoke: #16.revocation_endpoint, introspect: #16.introspection_endpoint, device: #16.device_authorization_endpoint, names_issuer: impl Eq for Option[T].eq[Bool] by {impl Eq for Bool}(#16.authorization_response_iss_parameter_supported, Option[Bool].Some { _0: true }) }
 }
 fn keys_of(#0 provider: Provider, #1 id: Option[String]) does (Shelf[Fact, OAuthError], Http, Async, Clock, Random, Fail[OAuthError]) {
   let #2 addresses: Addresses = addresses_of(#0)
@@ -35576,9 +35576,9 @@ fn copy_file(#0 file: File, #1 count: u64, #2 out: Writer) does (Files, Fail[Htt
   let mut #6 left: u64 = #1
   loop0 match u64.greater(#6, 0u64) {
     true => {
-      let #10 part: Array[u8] = match map_err[Array[u8], FileError, HttpError, ()](perform Files.read(#0, unwrap_or[usize](try_to_usize(min(#6, 65536u64)), 65536usize)), fn(#7 error: FileError) #5(#7.path, impl Display for FileError.display(#7))) {
-        Ok{_0: #8 value: Array[u8]} => #8
-        Err{_0: #9 error: HttpError} => perform Fail[HttpError].raise(#9)
+      let #10 part: Array[u8] = match perform Files.read(#0, unwrap_or[usize](try_to_usize(min(#6, 65536u64)), 65536usize)) {
+        Ok{_0: #7 value: Array[u8]} => #7
+        Err{_0: #8 error: FileError} => perform Fail[HttpError].raise(fn(#9 error: FileError) #5(#9.path, impl Display for FileError.display(#9))(#8))
       }
       match is_empty[u8](#10) {
         true => perform Fail[HttpError].raise(#5("", "the file got shorter while it was sent"))
@@ -40400,9 +40400,9 @@ fn folder(#0 place: Place) match #0 {
   Temporary{} => "/tmp"
 }
 fn space(#0 memory: Memory, #1 path: String) does Fail[FileError] {
-  handle info(#0.disk, #1, Last.Through { }) with #4 {
-    #4 handler: Fail[FileError]
-      raise(#2 error: FileError) => perform Fail[FileError].raise(fn(#3 error: FileError) FileError { tried: "look at the disk of", path: #3.path, problem: #3.problem }(#2))
+  match try #2 handler: Fail[FileError] info(#0.disk, #1, Last.Through { }) with #2 {
+    Ok{_0: #3 value: FileInfo} => #3
+    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(fn(#5 error: FileError) FileError { tried: "look at the disk of", path: #5.path, problem: #5.problem }(#4))
   }
   DiskSpace { free: 536870912u64, whole: 1073741824u64 }
 }
@@ -40457,9 +40457,9 @@ fn all_in(#0 disk: Disk, #1 folder: String, #2 leave_out: Array[String]) match t
   _ => return Array[FileEntry].of()
 }
 fn watch(#0 disk: Disk, #1 root: String, #2 leave_out: Array[String]) does Fail[FileError] {
-  handle info(#0, #1, Last.Through { }) with #5 {
-    #5 handler: Fail[FileError]
-      raise(#3 error: FileError) => perform Fail[FileError].raise(fn(#4 error: FileError) FileError { tried: "watch", path: #4.path, problem: #4.problem }(#3))
+  match try #3 handler: Fail[FileError] info(#0, #1, Last.Through { }) with #3 {
+    Ok{_0: #4 value: FileInfo} => #4
+    Err{_0: #5 error: FileError} => perform Fail[FileError].raise(fn(#6 error: FileError) FileError { tried: "watch", path: #6.path, problem: #6.problem }(#5))
   }
   Watch { root: #1, leave_out: #2, seen: seen_in(#0, #1, #2) }
 }
@@ -40512,14 +40512,14 @@ fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying) d
   }
   let #7 how: Copying = Copying { above: push[String](#3.above, #5), from: #3.from, links: #3.links, leave_out: #3.leave_out }
   let #8 is_new: Bool = is_free(#0, #2)
-  let #12 made: Disk = handle create_folder(#0, #2) with #11 {
-    #11 handler: Fail[FileError]
-      raise(#9 error: FileError) => perform Fail[FileError].raise(fn(#10 error: FileError) FileError { tried: #4, path: #10.path, problem: #10.problem }(#9))
+  let #13 made: Disk = match try #9 handler: Fail[FileError] create_folder(#0, #2) with #9 {
+    Ok{_0: #10 value: Disk} => #10
+    Err{_0: #11 error: FileError} => perform Fail[FileError].raise(fn(#12 error: FileError) FileError { tried: #4, path: #12.path, problem: #12.problem }(#11))
   }
-  let #15 copied: Disk = fold[FileEntry, Disk, Fail[FileError]](wanted(entries(#0, "copy", #1), #7.leave_out), #12, fn(#13 disk: Disk, #14 entry: FileEntry) does Fail[FileError] copy_entry(#13, #14, join(#2, name(#14.path)), #7))
+  let #16 copied: Disk = fold[FileEntry, Disk, Fail[FileError]](wanted(entries(#0, "copy", #1), #7.leave_out), #13, fn(#14 disk: Disk, #15 entry: FileEntry) does Fail[FileError] copy_entry(#14, #15, join(#2, name(#15.path)), #7))
   match #8 {
-    true => with_facts_of(#15, #1, #2)
-    false => #15
+    true => with_facts_of(#16, #1, #2)
+    false => #16
   }
 }
 fn copy_entry(#0 disk: Disk, #1 entry: FileEntry, #2 to: String, #3 how: Copying) does Fail[FileError] {
