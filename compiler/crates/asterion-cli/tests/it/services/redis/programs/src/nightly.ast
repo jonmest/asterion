@@ -1,0 +1,51 @@
+//! 6. A report that one machine makes, and a store that refuses the work of a machine that lost the lock
+//! without knowing it.
+
+import std/async with Async
+import std/clock with Clock, Duration
+import std/database/redis with Redis, RedisError
+import std/database/redis/hashes
+import std/database/redis/locks with LockError
+
+type Report = { text: String, number: i64 } deriving (Codec)
+
+/// Keeps a report if nobody with a later lock wrote one.
+fn keep(report: Report) -> Bool does Redis, Fail[RedisError] {
+  let before: Option[Report] = hashes.get("reports", "today")?
+  if before.map(fn(before) before.number > report.number) == Some(true) {
+    return false
+  }
+  hashes.set("reports", "today", report)?
+  true
+}
+
+fn make(
+  machine: String,
+) -> i64 does Redis, Async, Clock, Console, Fail[LockError], Fail[RedisError] {
+  with number = locks.alone("nightly", wait: Duration.seconds(5))?
+  Async.sleep(Duration.millis(50))
+  let _was_kept = keep(Report { text: "by ${machine}", number })?
+  number
+}
+
+pub fn run() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
+  let numbers: Result[Array[i64], LockError] =
+    async.map(["one", "two"], at_once: 2, change: fn(machine) make(machine)?)?
+  let numbers = numbers.unwrap_or([])
+  print_line("${numbers.len()} ${numbers.first() != numbers.last()}")
+
+  let late = Report {
+    text: "by one that stood still",
+    number: numbers.min().unwrap_or(0),
+  }
+  print_line("${keep(late)?}")
+
+  // Whoever finds the lock taken goes on with something else.
+  let ended: Result[Unit, LockError] = locks.alone("nightly", fn(_) {
+    let other: Result[Unit, LockError] =
+      locks.alone("nightly", wait: Duration.millis(0), body: fn(_) print_line("never"))?
+    print_line(other.debug())
+  })?
+
+  print_line(ended.debug())
+}

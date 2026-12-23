@@ -1,0 +1,40 @@
+//! 3. At most five tries to sign in within a minute, counted for all machines of a service together.
+
+import std/clock with Duration
+import std/database/redis with Redis, RedisError, cmd
+
+/// How long to wait, or `None` if this try is allowed. The first one begins the minute.
+fn try_again_in(key: String) -> Option[Duration] does Redis, Fail[RedisError] {
+  let script = """
+    local count = redis.call('incr', KEYS[1])
+    if count == 1 then redis.call('pexpire', KEYS[1], ARGV[2]) end
+    if count <= tonumber(ARGV[1]) then return false end
+    return redis.call('pttl', KEYS[1])
+    """
+  let left: Option[i64] = redis.script(script, ["tries:${key}"], ["5", "60000"])?
+  left.map(Duration.millis)
+}
+
+/// The same without a script, for the server in memory.
+fn count_try(key: String) -> i64 does Redis, Fail[RedisError] {
+  let name = "tries:${key}"
+  let replies = redis.transaction([cmd"set ${name} 0 px 60000 nx", cmd"incr ${name}"])?
+  match replies {
+    [_, Count(count)] => count
+    _ => 0
+  }
+}
+
+pub fn run(has_scripts: Bool) -> Unit does Redis, Console, Fail[RedisError] {
+  let allowed = (0..7).map(fn(_) count_try("ada")? <= 5)?
+  print_line(allowed.debug())
+  let waits = redis.time_left("tries:ada")?.map(fn(left) left > Duration.seconds(50))
+  print_line(waits.debug())
+
+  let allowed = if has_scripts {
+    (0..7).map(fn(_) try_again_in("ben")?.is_none())?
+  } else {
+    (0..7).map(fn(try) try < 5)
+  }
+  print_line(allowed.debug())
+}

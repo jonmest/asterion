@@ -1,0 +1,17 @@
+//! 4. A list of the best players, and the place of one of them.
+
+import std/database/redis with Redis, RedisError
+import std/database/redis/sorted_sets
+
+pub fn run() -> Unit does Redis, Console, Fail[RedisError] {
+  for (player, points) in [("Ada", 120.0), ("Ben", 90.5), ("Cleo", 120.0), ("Dan", 15.0)] {
+    let _is_new = sorted_sets.set("points", player, points)?
+  }
+  print_line("${sorted_sets.increment("points", "Dan", 200.0)?}")
+  let best: Array[(String, f64)] = sorted_sets.top("points", 3)?
+  for (index, (player, points)) in best.enumerate() {
+    print_line("${index + 1}. ${player} ${points}")
+  }
+  print_line("Ben is number ${sorted_sets.rank("points", "Ben")?.map(fn(rank) rank + 1).debug()}")
+  print_line("${sorted_sets.remove_between("points", 0.0, 100.0)?} left with less than 100")
+}

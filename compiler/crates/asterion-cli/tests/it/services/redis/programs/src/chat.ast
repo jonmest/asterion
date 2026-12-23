@@ -1,0 +1,54 @@
+//! 7. A chat. Whoever comes in gets what was said before, and then everything new, over the machine that
+//! they happen to be connected to. The topic tells who is there right now.
+
+import std/async with Async
+import std/clock with Clock, Duration
+import std/database/redis with Redis, RedisError
+import std/database/redis/streams
+
+fn say(text: String) -> Unit does Redis, Fail[RedisError] {
+  let _id = streams.add("chat", text, most: Some(1000))?
+}
+
+pub fn run() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
+  say("hello")?
+  say("is somebody there?")?
+
+  async.scope(fn(tasks) {
+    let reader = tasks.spawn {
+      for entry in streams.follow("chat", after: Some("0")).take(4)? {
+        let text: String = streams.decode(entry)?
+        print_line(text)
+      }
+    }
+    Async.sleep(Duration.millis(100))
+    say("I am")?
+    say("good evening")?
+    reader.wait()
+  })?
+
+  async.scope(fn(tasks) {
+    let began = tasks.channel(1)
+    let listener = tasks.spawn {
+      for heard in redis.listen([Named("here:Ada"), Like("away:*")]).take(3)? {
+        match heard {
+          Listening => { let _ = began.send_now(()) }
+          Message { topic, content } => {
+            let text: String = redis.read(content)?
+            print_line("${topic} ${text}")
+          }
+        }
+      }
+    }
+
+    let _ = began.receive()
+    let heard = [
+      redis.publish("here:Ada", "typing")?,
+      redis.publish("here:Ben", "typing")?,
+      redis.publish("away:Ben", "since 5 minutes")?,
+    ]
+
+    listener.wait()
+    print_line(heard.debug())
+  })?
+}

@@ -1,0 +1,27 @@
+//! 1. A cache in front of something slow. A value that a new version of the program cannot read is made
+//! again.
+
+import std/clock with Duration
+import std/database/redis with Redis, RedisError
+
+type Book = { id: i32, title: String, pages: i32 } deriving (Eq, Debug, Codec)
+
+fn book(id: i32) -> Book does Redis, Console {
+  redis.cached("book:${id}", After(Duration.minutes(10))) {
+    print_line("asked the database for ${id}")
+    Book { id, title: "The Tale of Genji", pages: 1300 }
+  }
+}
+
+pub fn run() -> Unit does Redis, Console, Fail[RedisError] {
+  print_line("${book(7) == book(7)}")
+  // What the version before this one kept has no `pages`.
+  redis.set(
+    "book:7",
+    "{\"id\":7,\"title\":\"The Tale of Genji\"}",
+    expires: Unchanged,
+  )?
+  print_line("${book(7).pages} ${book(7).pages}")
+  let left = redis.time_left("book:7")?.map(fn(left) left > Duration.minutes(9))
+  print_line(left.debug())
+}
