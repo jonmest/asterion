@@ -2,6 +2,8 @@
 
 use std::cmp::Reverse;
 
+use asterion_spec::library;
+
 use crate::modules::{Item, Kind, Member, Module};
 
 /// Something that has documentation.
@@ -113,6 +115,17 @@ impl<'modules> Found<'modules> {
         last == own && is_before
     }
 
+    /// Whether it is a trait that only types of numbers have, and `name` is one of them, such as
+    /// `i32`. Such a type has no module of its own (TYP-73).
+    fn is_of_number(&self, name: &str) -> bool {
+        let Self::Item(_, item) = self else {
+            return false;
+        };
+        item.kind == Kind::Trait
+            && library::OF_NUMBERS.contains(&&*item.name)
+            && item.types.iter().any(|ty| ty == name)
+    }
+
     /// How well the words fit, or `None` if one of them is nowhere: first by where they are, and
     /// then by how much of the name they are.
     fn rank(&self, words: &[String]) -> Option<(u8, Reverse<usize>)> {
@@ -160,6 +173,9 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
     let mut named = having(&|found| found.is_called(name));
     if named.is_empty() {
         named = having(&|found| found.is_known_as(name));
+    }
+    if named.is_empty() {
+        named = having(&|found| found.is_of_number(name));
     }
     // A type that has a function of its own does not get that of a trait.
     let is_own = |found: &Found<'_>| !matches!(found, Found::Member(_, item, _) if item.kind == Kind::Trait && !name.starts_with(&item.name));

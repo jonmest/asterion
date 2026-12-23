@@ -103,6 +103,21 @@ fn a_dot_after_a_value_offers_its_fields_and_functions() {
     assert_eq!(item(&answer, "x")["kind"], 5);
 }
 
+// [PKG-24], [TYP-83]
+#[test]
+fn a_dot_offers_functions_beside_traits_but_none_that_are_for_the_module_only() {
+    let answer = complete_at_end("  let items = [1, 2]; items.");
+    let sum = item(&answer, "sum");
+    let detail = "pub fn sum[I: Iter[Item = T], T: Zero](items: local I) -> T";
+    assert_eq!(sum["detail"], detail);
+    let answer = complete_at_end("  point.x.");
+    let labels = labels(&answer);
+    let has = |label: &str| labels.iter().any(|other| other == label);
+    assert!(has("round") && has("to_i32") && has("max"), "{labels:?}");
+    let mut hidden = labels.iter().filter(|label| label.starts_with('_'));
+    assert_eq!(hidden.next(), None);
+}
+
 // [PKG-24], [EXP-39]
 #[test]
 fn a_dot_after_code_that_is_not_checked_is_answered_without_the_dot() {
@@ -280,7 +295,7 @@ fn signature_help_shows_the_parameters_and_marks_the_current_one() {
     let method = signature_at_end("  let a = point.x.pow(");
     assert_eq!(
         method["signatures"][0]["label"],
-        "pub fn pow(value: f64, power: f64) -> f64"
+        "fn pow(self, exponent: Self) -> Self"
     );
     assert_eq!(method["activeParameter"], 1);
     let second = signature_at_end("  let a = point.x.clamp(0.0, ");
