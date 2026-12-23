@@ -32,10 +32,11 @@ impl Parser<'_> {
         }
     }
 
-    /// Whether the current token, which follows a value, is `and` or `or` for one of `operators`.
-    pub(crate) fn at_operator_word(&self, operators: TokenSet) -> bool {
-        self.operator_of_word()
-            .is_some_and(|kind| operators.contains(kind))
+    /// Whether one of `operators` follows a value here, also as the word `and` or `or`.
+    pub(crate) fn at_operator(&self, operators: TokenSet) -> bool {
+        let word = self.operator_of_word();
+        let is_word = word.is_some_and(|kind| operators.contains(kind));
+        (self.at_any(operators) || is_word) && !self.at_new_statement()
     }
 
     /// Reads the operator here, also one that is written as a word or with one more character.
@@ -195,6 +196,25 @@ impl Parser<'_> {
             self.skip_block();
         }
         true
+    }
+
+    /// Whether `&& let` follows in the header of an `if` or a loop, which starts here.
+    pub(crate) fn has_let_after_and(&self) -> bool {
+        const END: TokenSet = TokenSet::new(&[
+            SyntaxKind::EndOfFile,
+            SyntaxKind::LBrace,
+            SyntaxKind::RBrace,
+            SyntaxKind::Semicolon,
+            SyntaxKind::LetKw,
+            SyntaxKind::IfKw,
+            SyntaxKind::WhileKw,
+        ]);
+        let mut ahead = 0;
+        while !END.contains(self.nth(ahead)) {
+            ahead = self.after_brackets(ahead);
+        }
+        let is_and = |ahead| self.nth(ahead) == SyntaxKind::AmpAmp;
+        self.nth(ahead) == SyntaxKind::LetKw && ahead.checked_sub(1).is_some_and(is_and)
     }
 
     /// Whether the fields of a record follow its name in the header of an `if` or a loop, where a

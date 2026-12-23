@@ -18,14 +18,23 @@ pub(crate) enum Braces {
     Forbidden,
 }
 
+/// What belongs to the code around an expression, if it follows the expression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Next {
+    /// Nothing that could also belong to the expression.
+    Unknown,
+    /// The `else` of a `let` whose pattern may not fit (EXP-53).
+    LetElse,
+    /// The `&&` before another condition, after the value of an `if let` (EXP-46).
+    Condition,
+}
+
 /// What the surrounding code means for an expression.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Context {
     pub(crate) line_breaks: LineBreaks,
     pub(crate) braces: Braces,
-    /// Whether an `else` after the expression belongs to a `let` whose pattern may not fit
-    /// (EXP-53).
-    pub(crate) has_let_else: bool,
+    pub(crate) next: Next,
 }
 
 impl Context {
@@ -33,12 +42,12 @@ impl Context {
     pub(crate) const BLOCK: Self = Self {
         line_breaks: LineBreaks::EndStatements,
         braces: Braces::Allowed,
-        has_let_else: false,
+        next: Next::Unknown,
     };
     /// Inside brackets whose contents are separated by commas.
     pub(crate) const BRACKETS: Self = Self {
         line_breaks: LineBreaks::Ignored,
         braces: Braces::Allowed,
-        has_let_else: false,
+        next: Next::Unknown,
     };
 }

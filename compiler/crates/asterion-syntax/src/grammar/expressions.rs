@@ -173,63 +173,33 @@ fn closure(p: &mut Parser<'_>) -> Value {
 }
 
 fn pipeline(p: &mut Parser<'_>) -> Option<Value> {
-    let mut value = binary(p, LEVELS)?;
-    while p.continues_with(SyntaxKind::PipeGt) {
-        let pipe = value.node.precede(p);
-        p.bump();
-        stage(p);
-        value = other(pipe.complete(p, SyntaxKind::PipeExpr));
-        while p.eat_on_line(SyntaxKind::Question) {
-            value = other(value.node.precede(p).complete(p, SyntaxKind::QuestionExpr));
+    let start = p.position();
+    let value = binary(p, LEVELS)?;
+    if !p.continues_with(SyntaxKind::PipeGt) {
+        return Some(value);
+    }
+    let value = calls::stages(p, value);
+    Some(after_stages(p, value, start))
+}
+
+/// Reads `x |> f() == y` as `(x |> f()) == y`, and says so: a pipeline comes after all operators
+/// (GRM-11), so that this one could not belong to anything else.
+fn after_stages(p: &mut Parser<'_>, mut value: Value, start: usize) -> Value {
+    let pipeline = p.part_from(start);
+    while !p.at_next_condition()
+        && let Some(level) = LEVELS.iter().position(|(level, _)| p.at_operator(*level))
+    {
+        let tighter = LEVELS.get(level + 1..).unwrap_or_default();
+        let binary_expr = value.node.precede(p);
+        p.bump_operator();
+        let right = operand(p, tighter);
+        if let Some(right) = right.filter(|_| p.continues_with(SyntaxKind::PipeGt)) {
+            calls::stages(p, right);
         }
+        value = other(binary_expr.complete(p, SyntaxKind::BinaryExpr));
     }
-    Some(value)
-}
-
-/// Reads `Queue.push(_, item)` after `|>`.
-fn stage(p: &mut Parser<'_>) {
-    const NAME: TokenSet = TokenSet::new(&[SyntaxKind::LowerIdent, SyntaxKind::UpperIdent]);
-    let is_name = |p: &Parser<'_>| {
-        p.at_any(NAME) || p.at(SyntaxKind::SelfTypeKw) || p.current().is_keyword_token()
-    };
-    if !is_name(p) {
-        return p.error(
-            SpecRule::GRM_21,
-            "a pipeline continues with the name of a function",
-        );
-    }
-    let stage = p.start();
-    stage_name(p);
-    while p.at(SyntaxKind::Dot) && is_name_at(p, 1) {
-        p.bump();
-        stage_name(p);
-    }
-    if p.continues_with(SyntaxKind::LParen) {
-        atoms::arguments(p, atoms::Placeholders::Allowed);
-    }
-    stage.complete(p, SyntaxKind::Stage);
-    if calls::at_block(p) {
-        calls::misplaced_block(p, Tail::Stage);
-    }
-}
-
-/// Whether the token `ahead` places ahead is a name, including a keyword used as one.
-fn is_name_at(p: &Parser<'_>, ahead: usize) -> bool {
-    let kind = p.nth(ahead);
-    matches!(kind, SyntaxKind::LowerIdent | SyntaxKind::UpperIdent)
-        || kind.is_keyword_token() && kind != SyntaxKind::SelfTypeKw
-}
-
-/// Reads a name in a stage, with a keyword as that name for recovery.
-fn stage_name(p: &mut Parser<'_>) {
-    if p.at(SyntaxKind::SelfTypeKw) {
-        p.bump();
-    } else if p.current().is_keyword_token() {
-        let case = p.recovered_case().unwrap_or(NameCase::Lower);
-        p.keyword_name(case);
-    } else {
-        p.bump();
-    }
+    p.report_operator_after_stages(pipeline);
+    value
 }
 
 /// Reads operators of the given levels.
@@ -240,7 +210,7 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
     let start = p.position();
     let mut left = operand(p, tighter)?;
     let mut count = 0_usize;
-    while (p.at_any(*operators) || p.at_operator_word(*operators)) && !p.at_new_statement() {
+    while p.at_operator(*operators) && !p.at_next_condition() {
         if p.at_step() {
             let error = left.node.precede(p);
             p.skip_step(start);

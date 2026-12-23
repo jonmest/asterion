@@ -33,7 +33,7 @@ let x = a == b == c
 >>> 1:16 GRM-11 `==` cannot follow another one like it
 
 let mut (a, b) = t
->>> 1:9 GRM-21 `let mut` takes a single name
+>>> 1:9 EXP-05 `let mut` takes a single name: write `let (a_value, b_value) = ...`, and after it `let mut a = a_value` and `let mut b = b_value`
 
 let f = a || return b
 >>> 1:14 GRM-12 put parentheses around code that starts with `return`

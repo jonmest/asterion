@@ -22,3 +22,4 @@ pub(crate) use input::Spacing;
 pub(crate) use mistakes::Commas;
 pub(crate) use recover::NO_VALUE;
 pub(crate) use state::{NameCase, Parser, parse};
+pub(crate) use written::{Changing, Conditional, Part};

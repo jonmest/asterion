@@ -11,8 +11,11 @@ use crate::code::tree::{Expr, Local, LocalId, Mutability, PatternId};
 use crate::types;
 
 /// The variables of the pattern that is resolved right now.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Variables {
+    /// Whether all of them can change. Only a single name after `let mut` can, and for other patterns
+    /// the parser has reported the `mut` (EXP-05).
+    mutability: Mutability,
     /// Those that were found so far.
     found: Vec<LocalId>,
     /// In the second and later alternatives of an or-pattern: those of the first one. The
@@ -20,10 +23,35 @@ struct Variables {
     of_first_alternative: Option<Vec<LocalId>>,
 }
 
+impl Variables {
+    fn new(mutability: Mutability) -> Self {
+        Self {
+            mutability,
+            found: Vec::new(),
+            of_first_alternative: None,
+        }
+    }
+
+    /// What a variable is that may have a `mut` of its own.
+    fn mutability(&self, mutable: Option<&SyntaxToken>) -> Mutability {
+        mutable.map_or(self.mutability, |_| Mutability::Mutable)
+    }
+}
+
 impl BodyLowering<'_> {
     /// Resolves a pattern and makes its variables visible.
     pub(crate) fn pattern(&mut self, pattern: Option<&ast::Pattern>, parent: NodeId) -> PatternId {
-        let mut variables = Variables::default();
+        self.pattern_with(pattern, parent, Mutability::Fixed)
+    }
+
+    /// Resolves the pattern of a `let`, which can be `let mut`.
+    pub(crate) fn pattern_with(
+        &mut self,
+        pattern: Option<&ast::Pattern>,
+        parent: NodeId,
+        mutability: Mutability,
+    ) -> PatternId {
+        let mut variables = Variables::new(mutability);
         let id = self.optional_pattern(pattern, parent, &mut variables);
         self.visible.extend(variables.found);
         id
@@ -35,23 +63,12 @@ impl BodyLowering<'_> {
         patterns: impl Iterator<Item = Option<ast::Pattern>>,
         parent: NodeId,
     ) -> Vec<PatternId> {
-        let mut variables = Variables::default();
+        let mut variables = Variables::new(Mutability::Fixed);
         let ids = patterns
             .map(|pattern| self.optional_pattern(pattern.as_ref(), parent, &mut variables))
             .collect();
         self.visible.extend(variables.found);
         ids
-    }
-
-    /// Resolves the name after `let mut`.
-    pub(crate) fn mutable_variable(&mut self, pattern: &ast::Pattern) -> Option<PatternId> {
-        let ast::Pattern::BindPat(bind) = pattern else {
-            return None;
-        };
-        let local = self.declare(&bind.name()?, Mutability::Mutable);
-        self.visible.push(local);
-        let node = self.node(pattern);
-        Some(self.add_pattern(Pattern::Variable(local, None), node))
     }
 
     fn optional_pattern(
@@ -73,7 +90,9 @@ impl BodyLowering<'_> {
             ast::Pattern::WildcardPat(_) => Pattern::Wildcard,
             ast::Pattern::LiteralPat(literal) => self.literal_pattern(literal, node),
             ast::Pattern::BindPat(bind) => {
-                let local = bind.name().map(|name| self.variable(&name, variables));
+                let mutability = variables.mutability(bind.mutable().as_ref());
+                let local = bind.name();
+                let local = local.map(|name| self.variable(&name, mutability, variables));
                 let inner = bind.pattern();
                 let inner = inner.map(|inner| self.one_pattern(&inner, variables));
                 match local {
@@ -124,11 +143,16 @@ impl BodyLowering<'_> {
             return self.add_pattern(Pattern::Wildcard, node);
         };
         let node = self.base.node(name.clone());
-        let local = self.variable(&name, variables);
+        let local = self.variable(&name, variables.mutability, variables);
         self.add_pattern(Pattern::Variable(local, None), node)
     }
 
-    fn variable(&mut self, name: &SyntaxToken, variables: &mut Variables) -> LocalId {
+    fn variable(
+        &mut self,
+        name: &SyntaxToken,
+        mutability: Mutability,
+        variables: &mut Variables,
+    ) -> LocalId {
         let symbol = self.base.symbol(name);
         if let Some(first) = self.called(&variables.found, symbol) {
             let message = format!(
@@ -150,7 +174,7 @@ impl BodyLowering<'_> {
             self.base.error(SpecRule::EXP_13, node, message);
         }
         let local = shared.flatten();
-        let local = local.unwrap_or_else(|| self.declare(name, Mutability::Fixed));
+        let local = local.unwrap_or_else(|| self.declare(name, mutability));
         variables.found.push(local);
         local
     }
@@ -194,7 +218,8 @@ impl BodyLowering<'_> {
             let pattern = if let Some(pattern) = field.pattern() {
                 self.one_pattern(&pattern, variables)
             } else {
-                let local = self.variable(&name, variables);
+                let mutability = variables.mutability(field.mutable().as_ref());
+                let local = self.variable(&name, mutability, variables);
                 self.add_pattern(Pattern::Variable(local, None), node)
             };
             fields.push(FieldPattern {
@@ -235,6 +260,7 @@ impl BodyLowering<'_> {
         let mut first: Option<Vec<LocalId>> = None;
         for alternative in or.alternatives() {
             let mut own = Variables {
+                mutability: variables.mutability,
                 found: Vec::new(),
                 of_first_alternative: first.clone().or_else(|| outer.clone()),
             };

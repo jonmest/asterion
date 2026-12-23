@@ -272,3 +272,135 @@ fn references_are_left_out() {
     let code = "fn f(a: &String) -> Unit { }\n";
     assert_eq!(found_in_file(code), [format!("1:9 {message}")]);
 }
+
+// [GRM-11], [ARC-22]
+#[test]
+fn an_operator_after_a_pipeline_shows_the_parentheses() {
+    for (code, operator, shown) in [
+        ("[1] |> double() == [2]", "==", "([1] |> double()) == [2]"),
+        (
+            "a |> f() |> g()? < b + 1",
+            "<",
+            "(a |> f() |> g()?) < b + 1",
+        ),
+        ("a |> f() && b == c || d", "&&", "(a |> f()) && b == c || d"),
+        ("a |> f() - 1", "-", "(a |> f()) - 1"),
+        ("a |> f() == b |> g()", "==", "(items |> sorted()) == other"),
+        ("a\n  |> f()\n  == b", "==", "(items |> sorted()) == other"),
+    ] {
+        let message = format!("a pipeline before `{operator}` needs parentheses: write `{shown}`");
+        assert_eq!(found(code), [format!("1:1 GRM-11 {message}")], "{code}");
+        let call = format!("assert({code})");
+        assert_eq!(found(&call), [format!("1:8 GRM-11 {message}")], "{call}");
+        assert_eq!(found(shown), [""; 0]);
+    }
+    for code in ["a + b |> f()\n-c", "a == b |> f()", "f(a |> g(), b)"] {
+        assert_eq!(found(code), [""; 0], "{code}");
+    }
+}
+
+// [EXP-46], [EXP-20], [ARC-22]
+#[test]
+fn a_second_condition_after_let_shows_where_it_goes() {
+    let cases = [
+        (
+            "if let Some(n) = a && n > 2 { f(n) }",
+            "1:23 EXP-46",
+            "`if let Some(n) = a { if n > 2 { ... } }`",
+        ),
+        (
+            "if let Some(n) = a && n > 2 { f(n) } else { g() }",
+            "1:23 EXP-46",
+            "`match a { Some(n) if n > 2 => ..., _ => ... }`",
+        ),
+        (
+            "if let Some(n) = a |> f() && let Some(m) = b { f(n, m) }",
+            "1:30 EXP-46",
+            "`if let Some(n) = a |> f() { if let Some(m) = b { ... } }`",
+        ),
+        (
+            "if a == 1 && let Some(n) = b { f(n) } else { g() }",
+            "1:14 EXP-46",
+            "`if a == 1 { if let Some(n) = b { ... } }`, with the `else` after both blocks",
+        ),
+        (
+            "while let Some(n) = f() && n > 2 && a { g(n) }",
+            "1:28 EXP-20",
+            "`while let Some(n) = f() { if !(n > 2) { break } if !a { break } ... }`",
+        ),
+        (
+            "while a && let Some(n) = f() { g(n) }",
+            "1:12 EXP-20",
+            "`while a { let Some(n) = f() else { break }; ... }`",
+        ),
+    ];
+    for (code, place, advice) in cases {
+        let word = code.split(' ').next().unwrap();
+        let message = format!("`{word} let` has one condition, without `&&`: write {advice}");
+        assert_eq!(found(code), [format!("{place} {message}")], "{code}");
+    }
+    for code in [
+        "if a && b { c }",
+        "if let true = a && b { c }",
+        "if let Some(n) = f(a && b) { c }",
+        "if let Some(n) = if a && b { c } else { d } { e }",
+        "while let Some(n) = match a && b { _ => c } { d }",
+    ] {
+        assert_eq!(found(code), [""; 0], "{code}");
+    }
+}
+
+// [EXP-05], [ARC-22]
+#[test]
+fn mut_in_a_pattern_shows_the_lines_to_write() {
+    let one = "`let mut` takes a single name: write";
+    let after = "and after it";
+    let cases = [
+        (
+            "let (mut left, mut at) = pair()",
+            "let (left_value, at_value)",
+            "`let mut left = left_value` and `let mut at = at_value`",
+        ),
+        (
+            "let (mut left, at) = pair()",
+            "let (left_value, at)",
+            "`let mut left = left_value`",
+        ),
+        (
+            "let mut (left, (at, _)) = pair()",
+            "let (left_value, (at_value, _))",
+            "`let mut left = left_value` and `let mut at = at_value`",
+        ),
+        (
+            "let mut Point { x, y: high } = p",
+            "let Point { x: x_value, y: high_value }",
+            "`let mut x = x_value` and `let mut high = high_value`",
+        ),
+        (
+            "let { mut x, .. } = p",
+            "let { x: x_value, .. }",
+            "`let mut x = x_value`",
+        ),
+    ];
+    for (code, first, then) in cases {
+        let errors = found(code);
+        let expected = format!("EXP-05 {one} `{first} = ...`, {after} {then}");
+        assert_eq!(errors.len(), 1, "{code}\n{errors:?}");
+        assert!(errors.concat().ends_with(&expected), "{code}\n{errors:?}");
+        // The lines that an editor puts there are what the message says.
+        let parsed = asterion_syntax::parse_as(Entry::Fragment, code);
+        let fix = parsed.errors()[0].fix.as_ref().unwrap();
+        assert_eq!(found(&fix.text), [""; 0], "{}", fix.text);
+        assert!(fix.text.starts_with(first), "{}", fix.text);
+    }
+    let inside = "EXP-05 a name in a pattern has no `mut`: write `n_value` here, and `let mut n = \
+                  n_value` in the code after it";
+    for (code, place) in [
+        ("match a { Some(mut n) => n, None => 0 }", "1:16"),
+        ("for mut n in a { f(n) }", "1:5"),
+        ("if let Some(mut n) = a { f(n) }", "1:13"),
+        ("f(fn(mut n) n)", "1:6"),
+    ] {
+        assert_eq!(found(code), [format!("{place} {inside}")], "{code}");
+    }
+}

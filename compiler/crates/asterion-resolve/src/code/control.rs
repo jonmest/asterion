@@ -11,7 +11,9 @@ use asterion_syntax::ast::{self, AstNode};
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::expressions;
 use crate::code::pattern_tree::Pattern;
-use crate::code::tree::{Arm, BinaryOperator, Clause, Expr, ExprId, ReturnClause, Statement};
+use crate::code::tree::{
+    Arm, BinaryOperator, Clause, Expr, ExprId, Mutability, ReturnClause, Statement,
+};
 
 /// What an assignment calculates before it (EXP-54). One with `=` does not calculate.
 const ASSIGNING: &[(SyntaxKind, BinaryOperator)] = &[
@@ -134,12 +136,12 @@ impl BodyLowering<'_> {
                     let_else.map(|let_else| self.optional_block(let_else.block().as_ref(), node));
                 let annotation = statement.annotation().map(|ty| self.base.ty(&ty));
                 let pattern = statement.pattern();
-                let mutable = match (statement.mutable(), &pattern) {
-                    (Some(_), Some(pattern)) => self.mutable_variable(pattern),
-                    _ => None,
+                let mutability = match statement.mutable() {
+                    Some(_) => Mutability::Mutable,
+                    None => Mutability::Fixed,
                 };
                 Statement::Let {
-                    pattern: mutable.unwrap_or_else(|| self.pattern(pattern.as_ref(), node)),
+                    pattern: self.pattern_with(pattern.as_ref(), node, mutability),
                     annotation,
                     value,
                     otherwise,

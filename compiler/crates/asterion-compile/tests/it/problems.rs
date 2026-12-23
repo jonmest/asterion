@@ -1146,3 +1146,23 @@ fn operators_for_bits_and_references_cause_no_other_message() {
         assert!(program::compile(&source).program.is_some(), "{source}");
     }
 }
+
+// [EXP-05], [EXP-46], [GRM-11], [ARC-02]
+#[test]
+fn a_form_of_another_language_is_checked_as_what_was_meant() {
+    let pair = "fn pair() -> (i32, i32) { (1, 2) }\n\n";
+    let double = "fn double(a: Array[i32]) -> Array[i32] { a.map(fn(n) n * 2) }\n\n";
+    for code in [
+        "let (mut a, mut b) = pair()\n  a += 1\n  b += a\n  b == 1",
+        "let mut (a, b) = pair()\n  a += 1\n  b += a\n  b == 1",
+        "match Some(1) {\n    Some(mut a) => { a += 1; a == 2 }\n    None => false\n  }",
+        "if let Some(n) = Some(3) && n > 2 { n == 3 } else { false }",
+        "if true && let Some(n) = Some(3) { n == 3 } else { false }",
+        "if let Some(n) = Some(3) && let Some(m) = Some(n) { n == m } else { false }",
+        "[1] |> double() == [2] && pair().0 == 1",
+    ] {
+        let source = format!("{pair}{double}pub fn f() -> Bool {{\n  {code}\n}}\n");
+        let found = problems(&source);
+        assert_eq!(found.lines().count(), 1, "{source}\n{found}");
+    }
+}

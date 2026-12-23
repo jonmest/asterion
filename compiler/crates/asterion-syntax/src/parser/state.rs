@@ -7,9 +7,10 @@ use rowan::GreenNode;
 
 use super::braces::OpenCode;
 use super::build;
-use super::context::{Braces, Context, LineBreaks};
+use super::context::{Braces, Context, LineBreaks, Next};
 use super::events::Event;
 use super::input::{Input, InputToken, Spacing};
+use super::words;
 use crate::kind::TokenSet;
 use crate::lexer::{BIT_OPERATORS, Token};
 use crate::{Entry, SyntaxError, SyntaxFix, SyntaxKind, grammar};
@@ -317,7 +318,7 @@ impl Parser<'_> {
 
     fn report_keyword(&mut self, case: NameCase) {
         let word = self.current_text().to_owned();
-        let suggestion = suggested_name(&word, case);
+        let suggestion = words::suggested_name(&word, case);
         let message = format!(
             "`{word}` is a word of the language and cannot be a name: choose another name, such as \
              `{suggestion}`"
@@ -414,19 +415,36 @@ impl Parser<'_> {
     pub(crate) fn in_header<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
         let context = Context {
             braces: Braces::Forbidden,
+            next: Next::Unknown,
             ..self.context
         };
         self.within(context, parse)
     }
 
+    /// Runs `parse` for a condition in a header that `&&` ends.
+    pub(crate) fn before_next_condition<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
+        let context = Context {
+            braces: Braces::Forbidden,
+            next: Next::Condition,
+            ..self.context
+        };
+        self.within(context, parse)
+    }
+
+    /// Whether another condition follows the one that is read here.
+    pub(crate) fn at_next_condition(&self) -> bool {
+        self.context.next == Next::Condition
+            && self.at_operator(TokenSet::new(&[SyntaxKind::AmpAmp]))
+    }
+
     pub(crate) fn has_let_else(&self) -> bool {
-        self.context.has_let_else
+        self.context.next == Next::LetElse
     }
 
     /// Runs `parse` for the value of a `let` whose pattern may not fit.
     pub(crate) fn before_let_else<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
         let context = Context {
-            has_let_else: true,
+            next: Next::LetElse,
             ..self.context
         };
         self.within(context, parse)
@@ -469,25 +487,4 @@ impl Parser<'_> {
     pub(crate) fn nest_rest(&mut self) {
         self.nesting = MAX_NESTING.min(self.nesting + 1);
     }
-}
-
-/// Another name that is always valid where a name belongs.
-fn suggested_name(word: &str, case: NameCase) -> String {
-    let mut name = String::new();
-    for (index, ch) in word.chars().enumerate() {
-        if index == 0 {
-            let first = match case {
-                NameCase::Upper => ch.to_ascii_uppercase(),
-                NameCase::Lower => ch.to_ascii_lowercase(),
-            };
-            name.push(first);
-        } else {
-            name.push(ch);
-        }
-    }
-    name.push_str(match case {
-        NameCase::Upper => "Value",
-        NameCase::Lower => "_value",
-    });
-    name
 }

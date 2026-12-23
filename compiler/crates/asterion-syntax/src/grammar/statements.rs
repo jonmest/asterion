@@ -5,7 +5,7 @@ use asterion_spec::SpecRule;
 use super::expressions::{self, Shape, Value};
 use super::{SEMICOLON, items, patterns, types};
 use crate::SyntaxKind;
-use crate::parser::{Completed, NO_VALUE, NameCase, Parser, Spacing};
+use crate::parser::{Changing, Completed, NO_VALUE, NameCase, Parser, Part, Spacing};
 
 /// Whether the current token makes an assignment of the expression before it.
 pub(super) fn at_assignment(p: &Parser<'_>) -> bool {
@@ -189,6 +189,8 @@ pub(super) fn continues_update(p: &Parser<'_>) -> bool {
 
 fn let_statement(p: &mut Parser<'_>) {
     let statement = p.start();
+    let start = p.position();
+    let is_foreign = p.foreign_let().is_some();
     match p.foreign_let() {
         Some(word) => p.read_foreign_let(word),
         None => p.bump(),
@@ -196,6 +198,7 @@ fn let_statement(p: &mut Parser<'_>) {
     let mut_is_name =
         p.at(SyntaxKind::MutKw) && matches!(p.nth(1), SyntaxKind::Eq | SyntaxKind::Colon);
     let mut is_name = true;
+    let mut changing = None;
     if p.at(SyntaxKind::MutKw) && !mut_is_name {
         p.bump();
         if p.at(SyntaxKind::LowerIdent) {
@@ -203,15 +206,15 @@ fn let_statement(p: &mut Parser<'_>) {
         } else if at_let_name(p) {
             keyword_bind(p);
         } else {
-            p.error(SpecRule::GRM_21, "`let mut` takes a single name");
-            patterns::pattern(p);
+            is_name = false;
+            changing = Some((let_pattern(p), Changing::All));
         }
     } else if at_let_name(p) {
         keyword_bind(p);
     } else {
         is_name = p.at(SyntaxKind::LowerIdent) && p.nth(1) != SyntaxKind::At
             || p.at(SyntaxKind::Underscore);
-        patterns::pattern(p);
+        changing = Some((let_pattern(p), Changing::Marked));
     }
     if p.continues_with(SyntaxKind::Colon) {
         types::annotation(p);
@@ -227,7 +230,16 @@ fn let_statement(p: &mut Parser<'_>) {
         // What follows runs only if the pattern fits, as in the block of an `if let`.
         p.nest_rest();
     }
+    if let Some((pattern, changing)) = changing.filter(|_| !is_foreign) {
+        p.report_mut_in_let(start, pattern, changing);
+    }
     statement.complete(p, SyntaxKind::LetStmt);
+}
+
+fn let_pattern(p: &mut Parser<'_>) -> Part {
+    let start = p.position();
+    patterns::alternatives(p);
+    p.part_from(start)
 }
 
 /// Reads the block for a value that the pattern of a `let` does not fit (EXP-53). `false` if there
