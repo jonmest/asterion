@@ -193,7 +193,7 @@ impl Parser<'_> {
         if let Some(code) = next.filter(|code| code.start == self.position) {
             self.end = code.end;
             self.errors_before = self.errors.len();
-            self.words_before = self.recovered_words.len();
+            self.words_before = self.recovered_words();
         }
     }
 
@@ -211,7 +211,7 @@ impl Parser<'_> {
         // What is around it may miss a bracket that is in it.
         self.last_error = Some(self.position);
         // Words that were read as names there are no names in the code after it.
-        self.recovered_words.truncate(self.words_before);
+        self.forget_recovered_words(self.words_before);
         let brace = self.input.range(code.brace);
         let end = self.input.range(code.end).start();
         self.guessed.push(TextRange::new(brace.start(), end));

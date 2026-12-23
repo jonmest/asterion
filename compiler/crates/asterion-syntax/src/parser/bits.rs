@@ -195,7 +195,8 @@ impl Parser<'_> {
         let range = self.range_of(part);
         let mut text = self.shown(part)?.to_owned();
         let errors = self.errors.iter().rev();
-        for error in errors.take_while(|error| error.range.start() >= range.start()) {
+        let inside = errors.take_while(|error| error.range.start() >= range.start());
+        for error in inside {
             if error.rule != SpecRule::TYP_48 || error.range.end() > range.end() {
                 continue;
             }

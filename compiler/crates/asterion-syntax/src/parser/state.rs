@@ -132,7 +132,7 @@ pub(crate) struct Parser<'input> {
     /// Whether something other than an import was found (MOD-07).
     has_declarations: bool,
     /// Keywords reported as a name, which later uses may read as that name for recovery.
-    pub(super) recovered_words: Vec<(SyntaxKind, NameCase)>,
+    recovered_words: Vec<(SyntaxKind, NameCase)>,
 }
 
 impl Parser<'_> {
@@ -292,6 +292,16 @@ impl Parser<'_> {
             .iter()
             .find(|(other, _)| *other == kind);
         found.map(|(_, case)| *case)
+    }
+
+    /// How many keywords were reported as names.
+    pub(super) fn recovered_words(&self) -> usize {
+        self.recovered_words.len()
+    }
+
+    /// Forgets the keywords that were reported as names after the first `count`.
+    pub(super) fn forget_recovered_words(&mut self, count: usize) {
+        self.recovered_words.truncate(count);
     }
 
     /// Reports a keyword used where a name belongs, and binds it as that name.

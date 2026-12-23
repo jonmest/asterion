@@ -4,7 +4,7 @@ use asterion_span::{TextRange, TextSize};
 use asterion_spec::SpecRule;
 use rowan::GreenNode;
 
-use crate::lexer::{self, Lexed, slice};
+use crate::lexer::{self, Lexed};
 use crate::{SyntaxError, SyntaxNode, parser};
 
 /// What a text is expected to contain.
@@ -69,14 +69,14 @@ fn follows_from_quote(error: &SyntaxError, unclosed: &[TextSize], text: &str) ->
     let next = unclosed.partition_point(|quote| *quote < start);
     if let Some(quote) = unclosed.get(next) {
         let is_itself = *quote == start && error.rule == SpecRule::LEX_16;
-        let is_on_line = !slice(text, TextRange::new(start, *quote)).contains('\n');
+        let is_on_line = !lexer::slice(text, TextRange::new(start, *quote)).contains('\n');
         if is_itself || is_on_line {
             return !is_itself;
         }
     }
     let last = next.checked_sub(1).and_then(|last| unclosed.get(last));
     last.is_some_and(|quote| {
-        let between = slice(text, TextRange::new(*quote, start));
+        let between = lexer::slice(text, TextRange::new(*quote, start));
         let next_line = between.split_once('\n');
         next_line.is_none_or(|(_, code)| code.trim().is_empty())
     })
