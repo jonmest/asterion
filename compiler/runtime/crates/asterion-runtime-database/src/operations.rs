@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::reactor::{self, Waited, Work};
@@ -16,7 +17,7 @@ use asterion_runtime_panics::failure;
 use crate::problems::Problem;
 use crate::sessions::Isolation;
 use crate::usage::Usage;
-use crate::values::{self, Answer, Statement};
+use crate::values::{self, Added, Answer, Migration, Statement};
 
 /// Work of a database that waits.
 pub type Waiting<T> = Pin<Box<dyn Future<Output = Result<T, Problem>> + Send>>;
@@ -38,6 +39,21 @@ pub trait Database: Send + Sync {
     /// Begins a transaction.
     fn begin(self: Arc<Self>, isolation: Isolation) -> Waiting<Arc<dyn Transaction>>;
 
+    /// Runs a statement whose rows come in parts, all as they are at its start.
+    fn open_rows(self: Arc<Self>, _: Statement) -> Waiting<Arc<dyn Rows>> {
+        unfinished(ROWS)
+    }
+
+    /// Adds rows to a table, all or none.
+    fn copy_rows(self: Arc<Self>, _: Added) -> Waiting<()> {
+        unfinished(COPY)
+    }
+
+    /// Applies the migrations that the database does not have yet. Each can take `within`.
+    fn migrate(self: Arc<Self>, _: Vec<Migration>, _: Duration) -> Waiting<()> {
+        unfinished(MIGRATE)
+    }
+
     /// How a task waits for it.
     fn wait(&self) -> Wait;
 
@@ -56,6 +72,12 @@ pub trait Transaction: Send + Sync {
     /// Begins a transaction inside of it.
     fn begin(self: Arc<Self>, isolation: Isolation) -> Waiting<Arc<dyn Transaction>>;
 
+    /// Runs a statement in it whose rows come in parts. Others can run between the parts.
+    fn open_rows(self: Arc<Self>, statement: Statement) -> Waiting<Arc<dyn Rows>>;
+
+    /// Adds rows to a table in it, all or none.
+    fn copy_rows(self: Arc<Self>, added: Added) -> Waiting<()>;
+
     /// Keeps its changes.
     fn commit(self: Arc<Self>) -> Waiting<()>;
 
@@ -67,6 +89,23 @@ pub trait Transaction: Send + Sync {
 
     /// Notes that the program does not use it any more.
     fn end(&self);
+}
+
+/// The rows of a statement, which come in parts. Dropping it ends the statement.
+pub trait Rows: Send + Sync {
+    /// The next rows, or `None` after the last ones. The first part is there even without a row,
+    /// because it has the columns.
+    fn next(self: Arc<Self>) -> Waiting<Option<Answer>>;
+}
+
+/// What a client of a database may not do yet.
+pub(crate) const ROWS: &str = "reading rows in parts";
+pub(crate) const COPY: &str = "adding many rows at once";
+const MIGRATE: &str = "applying migrations from files";
+
+/// The end of an operation that the client of a database does not have yet.
+fn unfinished<T: Send + 'static>(what: &'static str) -> Waiting<T> {
+    Box::pin(async move { Err(Problem::unfinished(what)) })
 }
 
 /// Things of one kind that are open, by their number.

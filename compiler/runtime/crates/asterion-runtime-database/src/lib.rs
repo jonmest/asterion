@@ -10,11 +10,11 @@ mod usage;
 mod values;
 
 pub use operations::{
-    Database, Transaction, Wait, Waiting, begin, close, commit, finish, keep, open, run, unused,
-    usage,
+    Database, Rows, Transaction, Wait, Waiting, begin, close, commit, finish, keep, open, run,
+    unused, usage,
 };
-pub use problems::{Constraint, Problem};
-pub use sessions::{Isolation, Line, Session};
+pub use problems::{Constraint, Problem, UNSUPPORTED};
+pub use sessions::{Isolation, Line, Reader, Session};
 pub use times::{DAY, Day, hours_text};
 pub use usage::{Usage, Waiters, Waits};
-pub use values::{Answer, Column, Statement, Value, elements, tag};
+pub use values::{Added, Answer, Column, Migration, Statement, Value, elements, tag};

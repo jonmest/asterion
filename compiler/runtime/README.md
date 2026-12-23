@@ -50,7 +50,7 @@ asterion-runtime-grpc               servers and calls of gRPC                   
 asterion-runtime-http               web servers and the client                     hyper, rustls, tokio
 asterion-runtime-inspect            what tasks do, profiles, numbers               flate2, tokio
 asterion-runtime-compress           making bytes smaller and back                  flate2, brotli, ruzstd
-asterion-runtime-postgres           the client of Postgres                         tokio-postgres, rustls, tokio
+asterion-runtime-postgres           the client of Postgres                         postgres-protocol, rustls, tokio
 asterion-runtime-sqlite             SQLite                                         rusqlite (SQLite), tokio
 asterion-runtime-database           what all databases have in common              tokio
 asterion-runtime-kafka              the client of Kafka                            rdkafka (librdkafka), tokio

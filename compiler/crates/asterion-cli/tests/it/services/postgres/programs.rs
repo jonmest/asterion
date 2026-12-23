@@ -1,6 +1,7 @@
 //! Programs that use Postgres (PRG-28), on the native target. A server of the tests speaks the
-//! protocol, so they need no Postgres. One more test runs only when `ASTERION_TEST_POSTGRES` holds
-//! the address of a real one, in which it makes and removes the schema `asterion_test`.
+//! protocol, so they need no Postgres. More tests run only when `ASTERION_TEST_POSTGRES` holds the
+//! address of a real one, in which they make and remove the schema `asterion_test`. The last lines of
+//! `just test` say whether they did. `just check-postgres` starts servers for them.
 //! Needs the start programs next to `asterion`: `just runtime`.
 
 use std::env;
@@ -119,7 +120,10 @@ fn a_connection_that_cannot_be_made_says_why_without_the_password() {
     );
     assert!(refused.contains("refused"), "{refused}");
     let wrong = run("postgres://ada:secret@127.0.0.1:port/shop");
-    assert!(wrong.contains("the address cannot be read"), "{wrong}");
+    assert!(
+        wrong.contains("the port in the address is not a number"),
+        "{wrong}"
+    );
     assert!(!refused.contains("secret") && !wrong.contains("secret"));
 }
 
@@ -228,10 +232,9 @@ fn a_program_that_connects_cannot_become_javascript() {
 // [PRG-28]
 #[test]
 fn a_program_works_with_a_real_server_if_there_is_one() {
-    let Some(url) = env::var_os("ASTERION_TEST_POSTGRES") else {
+    let Some(url) = real_server() else {
         return;
     };
-    let url = url.into_string().unwrap();
     let mark = if url.contains('?') { '&' } else { '?' };
     let url = format!("{url}{mark}options=-csearch_path%3Dasterion_test");
     assert_eq!(
@@ -243,13 +246,27 @@ fn a_program_works_with_a_real_server_if_there_is_one() {
 // [PRG-28]
 #[test]
 fn dates_go_to_a_real_server_and_back_if_there_is_one() {
-    let Some(url) = env::var_os("ASTERION_TEST_POSTGRES") else {
+    let Some(url) = real_server() else {
         return;
     };
     assert_eq!(
-        printed("real/dates.ast", &url.into_string().unwrap()),
+        printed("real/dates.ast", &url),
         include_str!("real/dates.txt")
     );
+}
+
+/// The address of a real server, if there is one. `just test` prints the answer.
+fn real_server() -> Option<String> {
+    let url = env::var_os("ASTERION_TEST_POSTGRES").map(|url| url.into_string().unwrap());
+    let line = if url.is_some() {
+        "the tests with a real Postgres ran"
+    } else {
+        "the tests with a real Postgres were skipped: `ASTERION_TEST_POSTGRES` has no address; \
+         `just check-postgres` starts servers for them"
+    };
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("postgres-tests.txt");
+    folder::write(&file, &format!("{line}\n"));
+    url
 }
 
 /// Runs a program next to this file with `url`, and gives what it printed.
@@ -295,25 +312,27 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
     });
 }
 
-// [PRG-28]
+// [PRG-127]
 #[test]
-fn a_connection_is_closed_when_a_raw_statement_may_be_inside_a_transaction() {
+fn a_transaction_does_not_begin_with_a_statement() {
     Server::during(|server| {
         let body = r#"
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let pool = Postgres.open(options)?
-  let _ = Postgres.run(pool, None, sql"begin")?
-  let _ = Postgres.run(pool, None, sql"insert into orders (customer) values (${"Ada"})")?
+  match Postgres.run(pool, None, sql"begin") {
+    Ok(_) => Console.print_line("unexpected")
+    Err(error) => Console.print_line("${error}")
+  }
   Postgres.close(pool)
 }
 "#;
         let source = format!("{CONNECTING}{body}");
         let printed = ran("postgres_raw_begin", &source, &server.url());
-        assert_eq!(printed, "");
-        let asked = server.asked();
-        let connections = asked.iter().filter(|asked| *asked == "connection").count();
-        assert_eq!(connections, 2, "{asked:?}");
+        let expected = "`begin` is not sent as a statement: `database.transaction` begins a \
+                        transaction, keeps it, and takes it back (0A000)\n";
+        assert_eq!(printed, expected);
+        assert_eq!(server.asked(), ["connection"]);
     });
 }
 

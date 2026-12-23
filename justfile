@@ -28,10 +28,10 @@ lint:
     cargo deny --manifest-path runtime/Cargo.toml check --config deny.toml licenses sources
     cargo machete
 
-# The browser test passes without a browser, and those of Kafka without its start programs, so the
-# last lines say whether they ran.
+# The browser test passes without a browser, those of Kafka without its start programs, and those with a
+# real Postgres without its address, so the last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/debugger-*.txt target/tmp/h2spec.txt
+    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/debugger-*.txt target/tmp/h2spec.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
@@ -41,6 +41,7 @@ test: runtime
     cargo test --workspace --locked --doc --quiet
     @cat target/tmp/browser-test.txt 2>/dev/null || echo "the browser test did not run: it wrote no report"
     @cat target/tmp/kafka-tests.txt 2>/dev/null || echo "the tests of programs with Kafka did not run: they wrote no report"
+    @cat target/tmp/postgres-tests.txt 2>/dev/null || echo "the tests with a real Postgres did not run: they wrote no report"
     @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
     @cat target/tmp/h2spec.txt 2>/dev/null || echo "h2spec did not run: its test wrote no report"
 
@@ -128,6 +129,12 @@ check-kafka: runtime-kafka
     cd runtime && ./with-musl.sh {{arch()}} cargo clippy --package asterion-runtime --package asterion-runtime-kafka --features kafka --all-targets --locked --target {{musl}} --target-dir target/kafka -- -D warnings
     cd runtime && ./with-musl.sh {{arch()}} cargo test --package asterion-runtime-kafka --locked --target {{musl}} --target-dir target/kafka --quiet
     cargo nextest run --package asterion-cli --locked kafka
+
+# What `test` leaves out: the client of Postgres and programs that use it, with real servers. Needs Docker, and
+# loads the images once. It starts containers whose names begin with `asterion-pg-check-`, on ports
+# that are free, and removes them at the end.
+check-postgres: runtime
+    ./runtime/crates/asterion-runtime-postgres/with-servers.sh {{musl}}
 
 # The files of a release, in `target/dist` (decision 0040): an archive for each machine, the
 # extension for VS Code, `install.sh`, and the checksums. Needs `clang` and `npm`.

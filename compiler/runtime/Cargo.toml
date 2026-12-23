@@ -108,7 +108,9 @@ rdkafka = { version = "=0.40.0", default-features = false, features = ["libz-sta
 ring = { version = "=0.17.14", default-features = false, features = ["alloc"] }
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "=0.8.5"
-tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
+postgres-protocol = "=0.6.13"
+fallible-iterator = "=0.2.0"
+socket2 = { version = "=0.6.7", features = ["all"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "cache", "hooks"] }

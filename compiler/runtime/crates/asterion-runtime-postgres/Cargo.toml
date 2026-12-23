@@ -10,10 +10,15 @@ publish.workspace = true
 asterion-runtime-database.workspace = true
 asterion-runtime-io = { workspace = true, features = ["tls"] }
 asterion-runtime-objects.workspace = true
+asterion-runtime-panics.workspace = true
 asterion-runtime-values.workspace = true
+bytes.workspace = true
+fallible-iterator.workspace = true
+postgres-protocol.workspace = true
+ring.workspace = true
 rustls.workspace = true
+socket2.workspace = true
 tokio.workspace = true
-tokio-postgres.workspace = true
 tokio-rustls.workspace = true
 
 [lints]

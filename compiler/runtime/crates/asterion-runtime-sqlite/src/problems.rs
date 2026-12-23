@@ -44,7 +44,6 @@ fn refused(code: &str, message: String) -> Problem {
     Problem::Rejected {
         code: code.to_owned(),
         message,
-        detail: None,
     }
 }
 

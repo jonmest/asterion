@@ -1,7 +1,7 @@
 //! Days and times of day as databases write them.
 
-/// The milliseconds of a day.
-pub const DAY: i64 = 86_400_000;
+/// The microseconds of a day.
+pub const DAY: i64 = 86_400_000_000;
 
 /// A day of the Gregorian calendar, in two parts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,17 +24,24 @@ impl Day {
     }
 }
 
-/// The text of a time of day, given in milliseconds since midnight, such as `09:30:00.250`.
+/// The text of a time of day, given in microseconds since midnight, such as `09:30:00.250`, or
+/// `09:30:00.250125` if there is something smaller than a millisecond. Such texts have the order of
+/// their times.
 #[must_use]
-pub fn hours_text(millis: i64) -> String {
-    let seconds = millis / 1000;
-    format!(
-        "{:02}:{:02}:{:02}.{:03}",
+pub fn hours_text(micros: i64) -> String {
+    let seconds = micros / 1_000_000;
+    let whole = format!(
+        "{:02}:{:02}:{:02}",
         seconds / 3600,
         seconds / 60 % 60,
         seconds % 60,
-        millis % 1000,
-    )
+    );
+    let rest = micros % 1_000_000;
+    if rest % 1000 == 0 {
+        format!("{whole}.{:03}", rest / 1000)
+    } else {
+        format!("{whole}.{rest:06}")
+    }
 }
 
 /// The year, month, and day of the Gregorian calendar, this many days after the start of 1970.

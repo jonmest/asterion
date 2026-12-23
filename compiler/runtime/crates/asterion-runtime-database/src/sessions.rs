@@ -4,6 +4,7 @@
 //! may run, wait for its end: the database would count them to the inner one.
 
 use std::future::Future;
+use std::mem;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -11,9 +12,9 @@ use asterion_runtime_io::reactor;
 use tokio::sync::{Mutex as Lock, OwnedMutexGuard};
 use tokio::time::{self, Duration};
 
-use crate::operations::{Transaction, Wait, Waiting};
+use crate::operations::{COPY, ROWS, Rows, Transaction, Wait, Waiting};
 use crate::problems::Problem;
-use crate::values::{Answer, Statement};
+use crate::values::{Added, Answer, Statement};
 
 /// How a transaction runs beside others: the variants of `Isolation`, in the order of its
 /// declaration.
@@ -29,6 +30,8 @@ pub enum Isolation {
     ReadOnly,
     /// Changes of the tables, one after the other among all programs.
     Migrating,
+    /// For the rows of one statement, which come in parts. The program has no name for it.
+    Reading,
 }
 
 /// A connection that a transaction has for itself, and that goes back when it is dropped. Every
@@ -49,6 +52,33 @@ pub trait Line: Send + Sync + 'static {
     /// Runs a command without an answer in the transaction, such as `savepoint s1`.
     fn command(&self, command: String) -> impl Future<Output = Result<(), Problem>> + Send;
 
+    /// Runs a statement in the transaction, whose rows come in parts and have a number.
+    fn open_rows(
+        &self,
+        _number: u32,
+        _statement: Statement,
+    ) -> impl Future<Output = Result<(), Problem>> + Send {
+        async { Err(Problem::unfinished(ROWS)) }
+    }
+
+    /// The next rows of the statement with this number, or `None` after the last ones.
+    fn next_rows(
+        &self,
+        _number: u32,
+    ) -> impl Future<Output = Result<Option<Answer>, Problem>> + Send {
+        async { Err(Problem::unfinished(ROWS)) }
+    }
+
+    /// Ends the statement with this number, whose other rows nobody wants.
+    fn close_rows(&self, _number: u32) -> impl Future<Output = Result<(), Problem>> + Send {
+        async { Err(Problem::unfinished(ROWS)) }
+    }
+
+    /// Adds rows to a table in the transaction.
+    fn copy_rows(&self, _added: Added) -> impl Future<Output = Result<(), Problem>> + Send {
+        async { Err(Problem::unfinished(COPY)) }
+    }
+
     /// Keeps the changes and ends the transaction.
     fn commit(&self) -> impl Future<Output = Result<(), Problem>> + Send;
 
@@ -68,6 +98,10 @@ struct State {
     failed: Option<String>,
     /// The savepoint to go back to before the next statement.
     undo: Option<u32>,
+    /// The statements with rows in parts that nobody reads any more, by their numbers.
+    unread: Vec<u32>,
+    /// How many statements had rows in parts.
+    readers: u32,
 }
 
 /// A transaction that has begun. Dropping it takes its changes back, unless it was committed.
@@ -119,14 +153,22 @@ impl<L: Line> Course<L> {
         result
     }
 
-    /// Goes back to the savepoint that was noted, and fails if a statement failed since.
-    async fn go_back(&self) -> Result<(), Problem> {
+    /// Goes back to the savepoint that was noted, and ends the statements whose rows nobody reads.
+    async fn settle(&self) -> Result<(), Problem> {
         let undo = self.state().undo;
         if let Some(savepoint) = undo {
             let command =
                 format!("rollback to savepoint s{savepoint}; release savepoint s{savepoint}");
             self.line.command(command).await?;
-            *self.state() = State::default();
+            let mut state = self.state();
+            state.failed = None;
+            state.undo = None;
+        }
+        let unread = mem::take(&mut self.state().unread);
+        if self.state().failed.is_none() {
+            for number in unread {
+                self.step(self.line.close_rows(number)).await?;
+            }
         }
         Ok(())
     }
@@ -138,7 +180,6 @@ impl<L: Line> Course<L> {
             Some(failed) => Err(Problem::Rejected {
                 code: "25P02".to_owned(),
                 message: format!("{what}, because a statement of the transaction failed: {failed}"),
-                detail: None,
             }),
         }
     }
@@ -213,11 +254,10 @@ impl<L: Line> Session<L> {
                 message: "a transaction inside another one cannot have an isolation level of its \
                           own"
                 .to_owned(),
-                detail: None,
             });
         }
         let turn = self.turn().await?;
-        self.course.go_back().await?;
+        self.course.settle().await?;
         self.course.check_whole("no transaction can begin here")?;
         let depth = self.depth + 1;
         // One that is dropped goes back to the savepoint, so it is there before the command runs.
@@ -236,14 +276,51 @@ impl<L: Line> Session<L> {
 
     async fn run_inside(&self, statement: Statement) -> Result<Answer, Problem> {
         let _turn = self.turn().await?;
-        self.course.go_back().await?;
+        self.course.settle().await?;
         self.course.check_whole("no other statement can run")?;
         self.course.step(self.course.line.run(statement)).await
     }
 
+    async fn open_inside(self: Arc<Self>, statement: Statement) -> Result<Reader<L>, Problem> {
+        let _turn = self.turn().await?;
+        self.course.settle().await?;
+        self.course.check_whole("no other statement can run")?;
+        let number = {
+            let mut state = self.course.state();
+            state.readers = state.readers.wrapping_add(1);
+            state.readers
+        };
+        let opening = self.course.line.open_rows(number, statement);
+        self.course.step(opening).await?;
+        Ok(Reader {
+            session: Arc::clone(&self),
+            number,
+            is_alone: false,
+            has_ended: AtomicBool::new(false),
+        })
+    }
+
+    /// Runs a statement whose rows come in parts, in a transaction only for it.
+    ///
+    /// # Errors
+    /// The database did not begin the transaction, or refused the statement.
+    pub async fn read(line: L, statement: Statement) -> Result<Reader<L>, Problem> {
+        let session = Arc::new(Session::begin(line, Isolation::Reading).await?);
+        let mut reader = session.open_inside(statement).await?;
+        reader.is_alone = true;
+        Ok(reader)
+    }
+
+    async fn copy_inside(&self, added: Added) -> Result<(), Problem> {
+        let _turn = self.turn().await?;
+        self.course.settle().await?;
+        self.course.check_whole("no other statement can run")?;
+        self.course.step(self.course.line.copy_rows(added)).await
+    }
+
     async fn keep_changes(&self) -> Result<(), Problem> {
         let _turn = self.turn().await?;
-        self.course.go_back().await?;
+        self.course.settle().await?;
         // Postgres would take the changes back without saying so.
         self.course.check_whole("the changes were taken back")?;
         if self.depth == 0 {
@@ -268,6 +345,17 @@ impl<L: Line> Transaction for Session<L> {
             let session: Arc<dyn Transaction> = Arc::new(session);
             Ok(session)
         })
+    }
+
+    fn open_rows(self: Arc<Self>, statement: Statement) -> Waiting<Arc<dyn Rows>> {
+        Box::pin(async move {
+            let reader: Arc<dyn Rows> = Arc::new(self.open_inside(statement).await?);
+            Ok(reader)
+        })
+    }
+
+    fn copy_rows(self: Arc<Self>, added: Added) -> Waiting<()> {
+        Box::pin(async move { self.copy_inside(added).await })
     }
 
     fn commit(self: Arc<Self>) -> Waiting<()> {
@@ -310,10 +398,57 @@ impl<L: Line> Drop for Session<L> {
     }
 }
 
+/// The rows of a statement in a transaction.
+pub struct Reader<L: Line> {
+    session: Arc<Session<L>>,
+    number: u32,
+    /// The transaction is only for this statement.
+    is_alone: bool,
+    /// The last rows were read.
+    has_ended: AtomicBool,
+}
+
+impl<L: Line> Reader<L> {
+    async fn part(&self) -> Result<Option<Answer>, Problem> {
+        if self.has_ended.load(Ordering::Acquire) {
+            return Ok(None);
+        }
+        let session = &self.session;
+        let part = {
+            let _turn = session.turn().await?;
+            session.course.settle().await?;
+            session.course.check_whole("no other rows can be read")?;
+            let next = session.course.line.next_rows(self.number);
+            session.course.step(next).await?
+        };
+        if part.is_none() {
+            self.has_ended.store(true, Ordering::Release);
+            if self.is_alone {
+                session.keep_changes().await?;
+            }
+        }
+        Ok(part)
+    }
+}
+
+impl<L: Line> Rows for Reader<L> {
+    fn next(self: Arc<Self>) -> Waiting<Option<Answer>> {
+        Box::pin(async move { self.part().await })
+    }
+}
+
+impl<L: Line> Drop for Reader<L> {
+    fn drop(&mut self) {
+        // A transaction only for it ends with it.
+        if !self.is_alone && !self.has_ended.load(Ordering::Acquire) {
+            self.session.course.state().unread.push(self.number);
+        }
+    }
+}
+
 fn ended(message: &str) -> Problem {
     Problem::Rejected {
         code: "25P01".to_owned(),
         message: message.to_owned(),
-        detail: None,
     }
 }
