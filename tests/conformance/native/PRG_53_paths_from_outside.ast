@@ -1,0 +1,39 @@
+// A path that somebody else sends never leads out of the folder that it is for.
+
+import std/compress/zip with ZipError
+import std/files with Files
+
+test "a path in the folder is given back, whether something is there or not" {
+  with files.in_memory([("up/a/b", "1"), ("secret", "2")])
+  assert(Files.inside("up", "a/b") == Some("up/a/b"))
+  assert(Files.inside("up", "a/../new/file") == Some("up/new/file"))
+  assert(Files.inside("/work/up", ".") == Some("/work/up"))
+}
+
+test "the root and two dots lead nowhere" {
+  with files.in_memory([("up/a/b", "1"), ("secret", "2")])
+  for sent in ["../secret", "a/../../secret", "/etc/passwd", "..", "a/b/../../.."] {
+    assert(Files.inside("up", sent) == None)
+  }
+}
+
+test "a link leads nowhere outside" {
+  with files.in_memory([("up/a/b", "1"), ("secret/key", "2")])
+  Files.create_link("up/out", to: "../secret")
+  Files.create_link("up/lost", to: "../new")
+  Files.create_link("up/round", to: "round")
+  Files.create_link("up/here", to: "a")
+  assert(Files.inside("up", "out") == None && Files.inside("up", "out/key") == None)
+  assert(Files.inside("up", "out/new") == None && Files.inside("up", "lost") == None)
+  assert((try Files.inside("up", "round")).is_err())
+  assert(Files.inside("up", "here/b") == Some("up/here/b"))
+}
+
+test "an archive is not unpacked through a link" {
+  with files.in_memory([("up/a", "1"), ("secret/key", "2")])
+  Files.create_link("up/out", to: "../secret")
+  let archive = zip.open(zip.pack([("out/key", "3".to_bytes())]))
+  let unpacked: Result[Unit, ZipError] = try zip.extract(archive, "up")
+  assert(unpacked == Err(BadName("out/key")))
+  assert(Files.read_text("secret/key") == "2")
+}

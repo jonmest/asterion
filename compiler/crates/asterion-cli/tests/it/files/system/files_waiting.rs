@@ -279,19 +279,19 @@ fn the_existing_file_program_behaves_the_same_with_both_handlers() {
     );
     assert_eq!(
         String::from_utf8(sync.stderr.clone()).unwrap(),
-        "panic: the file was closed\n  src/main.ast:96 in main\n"
+        "panic: the file was closed\n  src/main.ast:92 in main\n"
     );
     // The other program has one more import.
     assert_eq!(
         String::from_utf8(waited.stderr.clone()).unwrap(),
-        "panic: the file was closed\n  src/main.ast:97 in main\n"
+        "panic: the file was closed\n  src/main.ast:93 in main\n"
     );
     assert_eq!(sync.status.code(), waited.status.code());
     assert_eq!(waited.status.code(), Some(101));
     assert!(
         String::from_utf8(waited.stdout)
             .unwrap()
-            .contains("`src/main.ast` exists already")
+            .contains("cannot open `src/main.ast`: it exists already")
     );
 }
 
@@ -391,9 +391,8 @@ import std/files with FileError, Files
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
   Console.print_line("start")
   let result = async.timeout(Duration.millis(30), fn() {
-    let file = Files.open("pipe", Read)
-    Console.print_line("opened")
-    Files.close(file)
+    let _ = Files.read_text("/dev/stdin")
+    Console.print_line("read")
   })
   Console.print_line("${result == None}")
 }
@@ -403,13 +402,18 @@ fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
 #[test]
 fn a_task_that_waits_for_a_file_is_cancelled_at_once() {
     let folder = write_program("system_files_waiting_cancel", CANCEL_FILE);
-    let made = Command::new("mkfifo")
-        .arg(folder.join("pipe"))
-        .status()
+    let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .arg("run")
+        .current_dir(&folder)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
-    assert!(made.success());
     // Nobody ever writes into the pipe, so only a cancelled task can end the program.
-    let ran = run_in(&folder);
+    let input = child.stdin.take().unwrap();
+    let ran = child.wait_with_output().unwrap();
+    drop(input);
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
     assert_eq!(String::from_utf8(ran.stdout).unwrap(), "start\ntrue\n");
     assert_eq!(ran.status.code(), Some(0));

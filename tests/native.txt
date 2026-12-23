@@ -264,7 +264,6 @@ programs/PRG_67_toml_cases.ast
 programs/PRG_65_cache.ast
 programs/PRG_64_resilience.ast
 programs/PRG_42_exit_codes.ast
-programs/PRG_53_paths.ast
 programs/PRG_58_dates.ast
 programs/PRG_58_zones.ast
 programs/PRG_59_patterns.ast
@@ -393,6 +392,9 @@ programs/PRG_91_forms_and_keys.ast
 programs/PRG_92_address_and_storage.ast
 programs/PRG_93_finding_and_waiting.ast
 programs/PRG_101_html.ast
+programs/PRG_113_joining_paths.ast
+programs/PRG_113_paths.ast
+programs/PRG_113_patterns.ast
 types/TYP_23_order_of_booleans.ast
 types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast

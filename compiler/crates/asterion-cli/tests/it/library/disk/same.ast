@@ -1,7 +1,7 @@
 /// Does the same with files on the disk and with files in memory, and writes what differs.
 
 import std/console with Written
-import std/files with FileError, Files, Mode
+import std/files with FileError, Files, FileMode
 
 fn tell[T: Debug](result: Result[T, FileError]) -> Unit does Console { print_line(result.debug()) }
 
@@ -32,7 +32,7 @@ fn paths() -> Unit does Console, Files, Fail[FileError] {
 }
 
 fn contents() -> Unit does Console, Files, Fail[FileError] {
-  for mode in [Mode.Read, Write, Append, CreateNew, Replace] {
+  for mode in [FileMode.Read, Write, Append, CreateNew, Replace] {
     tell((try Files.open("no/x", mode)).map(fn(_) mode))
     tell((try Files.open("m", mode)).map(fn(_) mode))
     let used = try files.opened("m/f", mode, fn(file) {

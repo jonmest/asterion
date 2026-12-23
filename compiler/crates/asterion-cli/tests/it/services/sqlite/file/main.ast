@@ -4,7 +4,7 @@ import std/async with Async
 import std/clock with Clock, Duration
 import std/database with Database, DatabaseError, Migration, sql
 import std/env with Env
-import std/files with FileError, FileSystem, Files
+import std/files with FileError, Files
 import std/sqlite with Sqlite
 
 fn migrations() -> Array[Migration] {
@@ -122,7 +122,7 @@ fn work(path: String) -> Unit does Sqlite, Database, Async, Clock, Console, Fail
 }
 
 fn main() -> Unit
-  does Sqlite, Files, FileSystem, Env, Async, Clock, Console, Fail[DatabaseError], Fail[FileError] {
+  does Sqlite, Files, Env, Async, Clock, Console, Fail[DatabaseError], Fail[FileError] {
   let folder = Env.args()[0]
   let path = "${folder}/things.db"
   let options = { sqlite.options(path) with limit: Duration.millis(500) }

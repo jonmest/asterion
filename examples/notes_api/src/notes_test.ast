@@ -4,7 +4,7 @@
 
 import std/async with Async, Publisher
 import std/clock with Clock, Duration, from_unix_millis
-import std/files with FileError, Files
+import std/files with Files
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/json with DecodeError
 import std/page/answers
@@ -423,42 +423,14 @@ test "two calls and two imports at the same time do not lose a note" {
   assert(notes.filter(fn(note) note.title == "Concurrent remote").len() == 2)
 }
 
-fn waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E) {
-  let mut next_file = 0
-  handle body() {
-    Files.open(_path, _mode) => {
-      Async.sleep(Duration.millis(1))
-      next_file += 1
-      resume(Ok(files.file(next_file)))
-    }
-
-    Files.read(_file, _count) => resume(Ok([]))
-    Files.read_line(_file) => resume(Ok(None))
-
-    Files.write(_file, _bytes) => {
-      Async.sleep(Duration.millis(50))
-      resume(Ok(()))
-    }
-
-    Files.seek(_file, _position) => resume(Ok(()))
-    Files.keep(_) => resume(Ok(()))
-
-    Files.close(file) => {
-      let _ = file.number()
-      resume(())
-    }
-
-    Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
-    Files.list(_path) => resume(Ok([]))
-    Files.create_folder(_path) => resume(Ok(()))
-
-    Files.move(_from, _to) => {
-      Async.sleep(Duration.millis(1))
-      resume(Ok(()))
-    }
-
-    Files.remove(_path) => resume(Ok(()))
-  }
+/// Files in memory whose changes take as long as on a slow disk.
+fn waiting_files[T, E](body: fn() -> T does (Files, Async, E)) -> T does (Async, E) {
+  with files.in_memory([])
+  with files.checked(fn(use) {
+    if use.writes { Async.sleep(Duration.millis(10)) }
+    Ok(())
+  })
+  body()
 }
 
 test "cancelling a save frees the lock for the next one" {

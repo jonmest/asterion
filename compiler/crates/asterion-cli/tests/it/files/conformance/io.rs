@@ -18,7 +18,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   print_line(Files.read_line(file).debug())
   print_line(Files.list("data").debug())
   let info = Files.info("data/a.txt")
-  print_line("${info.size} ${info.is_folder} ${files.number(file)}")
+  print_line("${info.size} ${info.kind == Folder} ${files.number(file)}")
   print_line((try Files.open("data/missing", Read)).map(fn(f) files.number(f)).debug())
   print_line((try Files.open("data", Read)).map(fn(f) files.number(f)).debug())
   print_line((try Files.open("data/a.txt", CreateNew)).map(fn(f) files.number(f)).debug())
@@ -106,7 +106,9 @@ fn main() -> Unit does StandardError, Clock, Async {
 #[test]
 fn files_are_opened_read_written_and_removed() {
     let printed = same::printed_natively("native_files", FILES);
-    assert!(printed.ends_with("Err(FileError { path: \"data/b.txt\", problem: WrongMode })\nhi\n"));
+    assert!(printed.ends_with(
+        "Err(FileError { path: \"data/b.txt\", tried: \"read\", problem: WrongMode })\nhi\n"
+    ));
 }
 
 // [PRG-17]

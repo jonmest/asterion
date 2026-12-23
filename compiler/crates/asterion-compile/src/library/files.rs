@@ -1,6 +1,6 @@
 //! The files of the standard library, which are inside the compiler.
 
-use super::pages::PAGES;
+use super::pages::{FILES, PAGES};
 
 const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
@@ -9,14 +9,6 @@ const LIBRARY: &[(&str, &str)] = &[
     (
         "std/args",
         include_str!("../../../../../stdlib/src/args.ast"),
-    ),
-    (
-        "std/packed",
-        include_str!("../../../../../stdlib/src/packed.ast"),
-    ),
-    (
-        "std/path",
-        include_str!("../../../../../stdlib/src/path.ast"),
     ),
     (
         "std/option",
@@ -163,14 +155,6 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/dynamo.ast"),
     ),
     ("std/env", include_str!("../../../../../stdlib/src/env.ast")),
-    (
-        "std/files",
-        include_str!("../../../../../stdlib/src/files.ast"),
-    ),
-    (
-        "std/files/disk",
-        include_str!("../../../../../stdlib/src/files/disk.ast"),
-    ),
     (
         "std/foreign",
         include_str!("../../../../../stdlib/src/foreign.ast"),
@@ -380,10 +364,6 @@ const LIBRARY: &[(&str, &str)] = &[
     ("std/f32", include_str!("../../../../../stdlib/src/f32.ast")),
     ("std/f64", include_str!("../../../../../stdlib/src/f64.ast")),
     (
-        "std/csv_files",
-        include_str!("../../../../../stdlib/src/csv_files.ast"),
-    ),
-    (
         "std/crypto/encoding",
         include_str!("../../../../../stdlib/src/crypto/encoding.ast"),
     ),
@@ -475,6 +455,14 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/debug",
         include_str!("../../../../../stdlib/src/debug.ast"),
     ),
+    (
+        "std/http/static",
+        include_str!("../../../../../stdlib/src/http/static.ast"),
+    ),
+    (
+        "std/csv/table",
+        include_str!("../../../../../stdlib/src/csv/table.ast"),
+    ),
 ];
 
 /// The standard library that the compiler brings: the path and the text of each module, in a
@@ -483,5 +471,6 @@ pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
     [("prelude", PRELUDE)]
         .into_iter()
         .chain(LIBRARY.iter().copied())
+        .chain(FILES.iter().copied())
         .chain(PAGES.iter().copied())
 }

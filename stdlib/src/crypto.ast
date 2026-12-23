@@ -65,7 +65,7 @@ pub fn new_key() -> Key does Random {
 }
 
 /// The key as text, to keep in a file or a variable of the environment. Only the user can read a file
-/// of `files.save_text(path, text, private: true)`.
+/// of `Files.save_text(path, text, private: true)`.
 pub fn key_to_text(key: local Key) -> String {
   let Key(bytes) = key
   base64_url(bytes)

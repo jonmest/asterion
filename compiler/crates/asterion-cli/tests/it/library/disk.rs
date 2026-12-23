@@ -23,9 +23,9 @@ fn run(name: &str, main: &str, prepare: impl FnOnce(&Path)) -> (Outcome, PathBuf
 // [PRG-13]
 #[test]
 fn saving_keeps_permissions_and_links() {
-    let main = "import std/files with FileError, FileSystem, Files
+    let main = "import std/files with FileError, Files
 
-fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {
+fn main() -> Unit does Console, Files, Fail[FileError] {
   Files.save_text(\"run.sh\", \"echo b\")
   Files.save_text(\"link\", \"through a link\")
   Files.save_text(\"into/link\", \"new\")
@@ -55,42 +55,62 @@ fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {
     assert!(place.join("link").is_symlink() && place.join("into/link").is_symlink());
 }
 
-// [PRG-53]
+// [PRG-113], [PRG-53]
 #[test]
-fn a_folder_with_a_name_that_is_not_utf8_says_so_and_can_be_removed() {
-    let main = "import std/files with FileError, FileSystem, Files
+fn a_name_that_is_not_utf8_is_a_path_as_every_other_one() {
+    let main = "import std/files with FileError, Files
+import std/json
+import std/paths
 
-fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {
-  if let Err(error) = try Files.list(\"lossy\") { print_line(error) }
-  if let Err(error) = try FileSystem.entries(\"lossy\") { print_line(error) }
-  FileSystem.remove_all(\"lossy\")
-  FileSystem.remove_all(\"link\")
-  print_line(Files.list(\".\").join(\" \"))
+fn main() -> Unit does Console, Files, Fail[FileError] {
+  for entry in Files.walk(\"lossy\") { print_line(paths.shown(entry.path)) }
+  let [name] = Files.find(\"lossy/*.txt\") else { return }
+  print_line(Files.read_text(name))
+  print_line((try Files.read_text(\"${name}x\")).map_err(fn(error) error.display()).debug())
+  // The path survives a file with a list of paths.
+  Files.save_text(\"list\", json.encode_text([name]))
+  let saved: Result[Array[String], json.DecodeError] = try json.decode_text(Files.read_text(\"list\"))
+  print_line((saved == Ok([name])).debug())
+  Files.copy_folder(\"lossy\", \"copy\")
+  Files.move(name, paths.with_extension(name, \"md\"))
+  Files.remove_all(\"lossy/in\")
+  print_line((try Files.open(\"a\\u{0}2fb\", Read)).is_err().debug())
 }
 ";
-    let (ran, _) = run("lossy_names", main, |place| {
+    let (ran, place) = run("lossy_names", main, |place| {
         folder::create(&place.join("lossy/in"));
-        folder::create(&place.join("kept"));
-        folder::link("kept", &place.join("link"));
         let name = OsStr::from_bytes(b"bad\xff.txt");
         folder::write(&place.join("lossy/in").join(name), "a");
-        folder::write(&place.join("lossy").join(name), "a");
+        folder::write(&place.join("lossy").join(name), "content");
     });
-    let says = "`lossy`: a name in it is not UTF-8: `bad\u{fffd}.txt`\n";
     assert_eq!(ran.errors, "");
-    assert_eq!(ran.output, format!("{says}{says}kept\n"));
+    let missing = "cannot open `lossy/bad\\\\xff.txtx`: it does not exist";
+    let expected = format!(
+        "lossy/bad\\xff.txt\nlossy/in\nlossy/in/bad\\xff.txt\ncontent\nErr(\"{missing}\")\ntrue\ntrue\n"
+    );
+    assert_eq!(ran.output, expected);
+    let name = |bytes| OsStr::from_bytes(bytes).to_owned();
+    assert_eq!(
+        folder::read(&place.join("copy").join(name(b"bad\xff.txt"))),
+        b"content"
+    );
+    assert_eq!(
+        folder::read(&place.join("lossy").join(name(b"bad\xff.md"))),
+        b"content"
+    );
 }
 
 // [PRG-53]
 #[test]
 fn a_folder_that_is_closed_is_an_error_in_the_middle_of_the_walk() {
-    let main = "import std/files with FileError, FileSystem, Files
+    let main = "import std/files with FileError, Files
 
-fn main() -> Unit does Console, Files, FileSystem {
-  with found = FileSystem.each(\"sample\", leave_out: Some([\".git\"]))
-  match found {
-    Ok(entry) => print_line(entry.path)
-    Err(error) => print_line(error)
+fn main() -> Unit does Console, Files, Fail[FileError] {
+  for found in Files.walk_results(\"sample\", leave_out: [\".git\"]) {
+    match found {
+      Ok(entry) => print_line(entry.path)
+      Err(error) => print_line(error)
+    }
   }
 }
 ";
@@ -107,7 +127,7 @@ fn main() -> Unit does Console, Files, FileSystem {
     let inside = if is_root {
         "sample/closed/1"
     } else {
-        "there is no permission to use `sample/closed`"
+        "cannot list `sample/closed`: there is no permission"
     };
     let expected = format!("sample/a\nsample/a/1\nsample/closed\n{inside}\nsample/z\nsample/z/1\n");
     assert_eq!(ran.output, expected);
@@ -120,19 +140,20 @@ fn a_folder_moves_to_another_disk_with_its_dates_and_permissions() {
     // not, this is a move on one disk, with the same result.
     let other = Path::new("/dev/shm").join(format!("asterion-move-{}", process::id()));
     let main = format!(
-        "import std/files with FileError, FileSystem, Files
+        "import std/files with FileError, Files
 
-fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {{
+fn main() -> Unit does Console, Files, Fail[FileError] {{
   let old = Files.info(\"album/a.sh\")
-  FileSystem.set_permissions(\"album/a.sh\", 0o755)
+  Files.set_permissions(\"album/a.sh\", 0o755)
   Files.move(\"album\", \"{other}\")
-  print_line((Files.info(\"{other}/a.sh\") == old).debug())
-  print_line((FileSystem.permissions(\"{other}/a.sh\") == 0o755).debug())
+  let new = Files.info(\"{other}/a.sh\")
+  print_line((new.changed == old.changed && new.size == old.size).debug())
+  print_line((Files.info(\"{other}/a.sh\").permissions == 0o755).debug())
   print_line(Files.exists(\"album\").debug())
   if let Err(error) = try Files.move(\"{other}\", \"none/album\") {{ print_line(error) }}
   Files.move(\"{other}/a.sh\", \"b.sh\")
   print_line(Files.read_text(\"b.sh\"))
-  FileSystem.remove_all(\"{other}\")
+  Files.remove_all(\"{other}\")
 }}
 ",
         other = other.display()
@@ -142,7 +163,10 @@ fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {{
         folder::write(&place.join("album/a.sh"), "echo a");
     });
     assert_eq!(ran.errors, "");
-    let expected = "true\ntrue\nfalse\n`none/album` does not exist\necho a\n";
+    let expected = format!(
+        "true\ntrue\nfalse\ncannot move `{other}` to `none/album`: the folder for it does not exist\necho a\n",
+        other = other.display()
+    );
     assert_eq!(ran.output, expected);
 }
 
@@ -217,12 +241,19 @@ fn main() -> Unit does Console, StandardError {
     assert_eq!(ran.output, "false\n");
 }
 
-// [PRG-13], [PRG-53]
+// [PRG-13], [PRG-53], [PRG-110], [PRG-111], [PRG-112]
 #[test]
 fn files_in_memory_do_what_files_on_a_disk_do() {
-    let (ran, _) = run("same_files", include_str!("disk/same.ast"), |_| {});
-    assert_eq!(ran.errors, "");
-    assert_eq!(ran.output, "91 91\n");
+    for (name, main, lines) in [
+        ("same_files", include_str!("disk/same.ast"), 91),
+        ("same_folders", include_str!("disk/same_folders.ast"), 211),
+    ] {
+        let folder = commands::package(name, main);
+        let executable = commands::built(&folder, name);
+        let ran = run_with_umask(&executable, &folder.join("place"), "022");
+        assert_eq!(ran.errors, "", "{name}");
+        assert_eq!(ran.output, format!("{lines} {lines}\n"), "{name}");
+    }
 }
 
 /// Runs a program in an empty folder with this umask.
@@ -234,11 +265,16 @@ fn run_with_umask(executable: &Path, place: &Path, umask: &str) -> Outcome {
     commands::outcome(&command.current_dir(place).output().unwrap())
 }
 
-/// What `disk/permissions.ast` writes where new files and folders have these permissions.
-fn made(file: &str, folder: &str) -> String {
-    include_str!("disk/permissions.txt")
-        .replace("FILE", file)
-        .replace("FOLDER", folder)
+/// What `disk/permissions.ast` writes with this umask.
+fn made(umask: u32) -> String {
+    let left = |permissions: u32| format!("{:03o}", permissions & !umask);
+    let mut made = include_str!("disk/permissions.txt")
+        .replace("FILE", &left(0o666))
+        .replace("FOLDER", &left(0o777));
+    for permissions in [0o644, 0o755, 0o640] {
+        made = made.replace(&format!("COPY{permissions:o}"), &left(permissions));
+    }
+    made
 }
 
 // [PRG-13], [PRG-53]
@@ -247,16 +283,11 @@ fn new_files_have_the_usual_permissions_and_private_ones_are_for_their_user() {
     let main = include_str!("disk/permissions.ast");
     let folder = commands::package("new_files", main);
     let executable = commands::built(&folder, "new_files");
-    let in_memory = made("644", "755");
-    for (umask, file, folder_mode) in [
-        ("022", "644", "755"),
-        ("027", "640", "750"),
-        ("077", "600", "700"),
-        ("000", "666", "777"),
-    ] {
+    let in_memory = made(0o022);
+    for umask in ["022", "027", "077", "000"] {
         let ran = run_with_umask(&executable, &folder.join(umask), umask);
         assert_eq!(ran.errors, "", "{umask}");
-        let on_disk = made(file, folder_mode);
+        let on_disk = made(u32::from_str_radix(umask, 8).unwrap());
         let expected = format!("{on_disk}in memory\n{in_memory}");
         assert_eq!(ran.output, expected, "{umask}");
     }

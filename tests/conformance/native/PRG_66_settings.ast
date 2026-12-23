@@ -318,7 +318,10 @@ test "a file is read by the end of its name, and a missing one can be allowed" {
   }
   assert(text.contains("from-file"))
   let missing = files.in_memory([]) { said(base().with_file("config.toml")) }
-  assert(missing == "config.toml: ${FileError { path: "config.toml", problem: NotFound }}")
+  assert(
+    missing
+      == "config.toml: ${FileError { path: "config.toml", tried: "open", problem: NotFound }}",
+  )
 }
 
 test "a source that cannot be read does not make the others look incomplete" {

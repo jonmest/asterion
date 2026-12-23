@@ -1,0 +1,201 @@
+//! Files that other programs and other tasks use at the same time: watches, locks, and pipes.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+use crate::commands::{self, Outcome};
+use crate::files::folder;
+
+/// A built program and an empty folder in which it runs.
+fn built(name: &str, main: &str) -> (PathBuf, PathBuf) {
+    let folder = commands::package(name, main);
+    let executable = commands::built(&folder, name);
+    let place = folder.join("place");
+    folder::create(&place);
+    (executable, place)
+}
+
+fn run(executable: &Path, place: &Path, arguments: &[&str]) -> Outcome {
+    let mut command = Command::new(executable);
+    let output = command.args(arguments).current_dir(place).output();
+    commands::outcome(&output.unwrap())
+}
+
+// [PRG-112], [EXP-19]
+#[test]
+fn a_task_sees_what_another_one_changes_and_can_be_cancelled() {
+    let main = "import std/async with Async
+import std/clock with Duration
+import std/files with FileError, Files
+
+fn main() -> Unit does Async, Console, Files, Fail[FileError] {
+  Files.create_folder(\"in\")
+  let nothing = async.timeout(Duration.millis(60)) {
+    for changes in Files.watch(\"in\") { print_line(changes.debug()) }
+  }
+  print_line((nothing == None).debug())
+
+  let changes = Files.watch(\"in\")
+  with scope = async.scope
+  scope.start {
+    for changes in changes {
+      for change in changes { print_line(\"${change.kind.debug()} ${change.path}\") }
+      if changes.any(fn(change) change.path == \"in/last\") { break }
+      print_line(\"--\")
+    }
+  }
+  scope.start {
+    Files.create_folder(\"in/a/b\")
+    Files.save_text(\"in/a/b/1\", \"1\")
+    Async.sleep(Duration.millis(200))
+    // The folder is watched since it was found.
+    for number in 0..5 { Files.save_text(\"in/a/b/2\", \"${number}\") }
+    Files.remove(\"in/a/b/1\")
+    Async.sleep(Duration.millis(200))
+    Files.save_text(\"in/last\", \"\")
+  }
+}
+";
+    let (executable, place) = built("watching", main);
+    let ran = run(&executable, &place, &[]);
+    assert_eq!(ran.errors, "");
+    let expected = "true
+Created in/a
+Created in/a/b
+Created in/a/b/1
+--
+Removed in/a/b/1
+Created in/a/b/2
+--
+Created in/last
+";
+    assert_eq!(ran.output, expected);
+}
+
+/// Takes the lock and holds it until its input ends, or says what `locked_now` gives, or waits for
+/// the lock for a short time, or for as long as it takes.
+const LOCKING: &str = "import std/async with Async
+import std/clock with Duration
+import std/env with Env
+import std/files with FileError, Files
+
+fn main() -> Unit does Async, Console, Env, Files, Fail[FileError] {
+  match Env.args() {
+    [\"hold\"] => Files.locked(\"lock\") {
+      print_line(\"holds\")
+      let _ = Console.read_line()
+    }
+    [\"try\"] => print_line(Files.locked_now(\"lock\", fn() 1).debug())
+    [\"short\"] => {
+      let waited = async.timeout(Duration.millis(60)) { Files.locked(\"lock\", fn() 1) }
+      print_line(waited.debug())
+    }
+    _ => print_line(Files.locked(\"lock\", fn() \"got it\"))
+  }
+}
+";
+
+fn holding(executable: &Path, place: &Path) -> Child {
+    let mut child = Command::new(executable)
+        .arg("hold")
+        .current_dir(place)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    output.read_line(&mut line).unwrap();
+    assert_eq!(line, "holds\n");
+    child
+}
+
+// [PRG-111]
+#[test]
+fn a_lock_holds_back_other_programs_until_its_program_ends_in_any_way() {
+    let (executable, place) = built("locking", LOCKING);
+    let mut first = holding(&executable, &place);
+    assert_eq!(run(&executable, &place, &["try"]).output, "None\n");
+    assert_eq!(run(&executable, &place, &["short"]).output, "None\n");
+    // The program is ended without a chance to let go of anything.
+    first.kill().unwrap();
+    first.wait().unwrap();
+    assert_eq!(run(&executable, &place, &["try"]).output, "Some(1)\n");
+
+    let mut second = holding(&executable, &place);
+    let waiting = Command::new(&executable)
+        .arg("wait")
+        .current_dir(&place)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    second.stdin.take().unwrap().write_all(b"\n").unwrap();
+    assert!(second.wait().unwrap().success());
+    let output = waiting.wait_with_output().unwrap();
+    assert_eq!(commands::outcome(&output).output, "got it\n");
+}
+
+// [PRG-13], [PRG-53]
+#[test]
+fn a_named_pipe_is_told_apart_and_holds_nobody_up() {
+    let main = "import std/files with FileError, Files
+
+fn main() -> Unit does Console, Files, Fail[FileError] {
+  for entry in Files.walk(\"in\") { print_line(\"${entry.path} ${entry.kind.debug()}\") }
+  if let Err(error) = try Files.read_text(\"in/pipe\") { print_line(error) }
+  if let Err(error) = try Files.append_text(\"in/pipe\", \"x\") { print_line(error) }
+  if let Err(error) = try Files.copy(\"in/pipe\", \"x\") { print_line(error) }
+  print_line(Files.find(\"in/*\").debug())
+  Files.copy_folder(\"in\", \"out\")
+  print_line(Files.list(\"out\").debug())
+}
+";
+    let (executable, place) = built("pipe_in_folder", main);
+    folder::create(&place.join("in"));
+    folder::write(&place.join("in/a"), "a");
+    let made = Command::new("mkfifo").arg(place.join("in/pipe")).status();
+    assert!(made.unwrap().success());
+    let ran = run(&executable, &place, &[]);
+    assert_eq!(ran.errors, "");
+    let why = "`in/pipe`: it is a named pipe, which waits for another program";
+    let expected = format!(
+        "in/a PlainFile\nin/pipe Pipe\ncannot open {why}\ncannot open {why}\ncannot copy {why}\n\
+         [\"in/a\"]\n[\"a\"]\n"
+    );
+    assert_eq!(ran.output, expected);
+}
+
+// [PRG-13]
+#[test]
+fn small_pieces_of_a_saved_file_are_written_together() {
+    let main = "import std/files with FileError, Files
+
+fn calls() -> i64 does Files, Fail[FileError] {
+  let mut count: i64 = 0
+  for line in Files.lines(\"/proc/self/io\") {
+    if let Some(number) = line.strip_prefix(\"syscw: \") {
+      count = (try i64.parse(number)).unwrap_or(0)
+    }
+  }
+  count
+}
+
+fn main() -> Unit does Console, Files, Fail[FileError] {
+  let before = calls()
+  {
+    with file = Files.save(\"numbers\")
+    for number in 0..20000 { file.write_text(\"${number}\\n\") }
+  }
+  let after = calls()
+  print_line((after - before < 20).debug())
+  let mut sum = 0
+  for line in Files.lines(\"numbers\") { sum += (try i32.parse(line)).unwrap_or(0) }
+  print_line(sum)
+}
+";
+    let (executable, place) = built("small_pieces", main);
+    let ran = run(&executable, &place, &[]);
+    assert_eq!(ran.errors, "");
+    assert_eq!(ran.output, "true\n199990000\n");
+}

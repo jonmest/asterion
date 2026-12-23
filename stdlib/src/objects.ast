@@ -318,7 +318,7 @@ pub fn put_file(
   about: About,
   only: Condition = Always,
 ) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError] {
-  with file = files.opened(path, Read)
+  with file = Files.opened(path, Read)
   with write = put_parts(key, about, only:)
   let mut bytes = Files.read(file, 1048576)
   while !bytes.is_empty() {
@@ -386,7 +386,7 @@ pub fn get_file(
   key: String,
   path: String,
 ) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError] {
-  files.save(path, fn(file) get_parts(key, fn(bytes) Files.write(file, bytes)))
+  Files.save(path, fn(file) get_parts(key, fn(bytes) Files.write(file, bytes)))
 }
 
 /// The bytes of an object as text. Fails with `Invalid` if they are not UTF-8.

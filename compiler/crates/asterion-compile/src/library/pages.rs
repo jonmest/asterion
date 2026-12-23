@@ -1,4 +1,41 @@
-//! The files of the library for web pages (PRG-90), which are inside the compiler.
+//! The parts of the library for web pages (PRG-90) and for files (PRG-13), which are inside the
+//! compiler.
+
+/// `std/files`, `std/paths`, and the modules below them.
+pub(super) const FILES: &[(&str, &str)] = &[
+    (
+        "std/files",
+        include_str!("../../../../../stdlib/src/files.ast"),
+    ),
+    (
+        "std/files/disk",
+        include_str!("../../../../../stdlib/src/files/disk.ast"),
+    ),
+    (
+        "std/files/kinds",
+        include_str!("../../../../../stdlib/src/files/kinds.ast"),
+    ),
+    (
+        "std/files/memory",
+        include_str!("../../../../../stdlib/src/files/memory.ast"),
+    ),
+    (
+        "std/files/trees",
+        include_str!("../../../../../stdlib/src/files/trees.ast"),
+    ),
+    (
+        "std/packed",
+        include_str!("../../../../../stdlib/src/packed.ast"),
+    ),
+    (
+        "std/paths",
+        include_str!("../../../../../stdlib/src/paths.ast"),
+    ),
+    (
+        "std/paths/pattern",
+        include_str!("../../../../../stdlib/src/paths/pattern.ast"),
+    ),
+];
 
 /// `std/page` and the modules below it.
 pub(super) const PAGES: &[(&str, &str)] = &[

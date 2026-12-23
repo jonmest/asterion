@@ -533,7 +533,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 
 | Instead of | A test writes |
 |---|---|
-| `Files` and `FileSystem` | `with files.in_memory([("a.txt", "old")])`, and `files.failing(path, problem)` for one path that fails |
+| `Files` | `with files.in_memory([("a.txt", "old")])`, and `files.failing(path, problem)` for one path that fails |
 | `Console` | `console.collected(input: "Ada\n") { greet() }`, which gives the result and what was written |
 | `Clock` | `with clock.at(time)` |
 | `Random` | `with random.seeded(7)` |
@@ -633,29 +633,72 @@ error: there is no option `--sise`: did you mean `--size`?
 A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
 
 ### Files
+Everything that needs the disk starts with `Files`. `std/paths` changes paths as text.
+
 ```ml
-import std/files with FileSystem, Files
-import std/path
+import std/files with Files
+import std/paths
 
 fn main() {
   let report = Files.read_text("sales.csv").lines().take(10).join("\n")
   Files.save_text("report.txt", report)
   Files.save_text("token.txt", "a secret", private: true)
 
-  Files.save("large.csv", fn(file) {
-    for number in 0..1000 { Files.write_text(file, "${number}\n") }
-  })
+  {
+    with file = Files.save("large.csv")
+    for number in 0..1000 { file.write_text("${number}\n") }
+  }
 
+  let mut count = 0
+  for line in Files.lines("large.csv") {
+    if line.ends_with("7") { count += 1 }
+  }
+  print_line(count)
+
+  Files.copy_folder("photos", "/mnt/backup/photos", leave_out: ["*.tmp"])
   Files.move("report.txt", "/mnt/backup/report.txt")
 
-  with entry = FileSystem.each(".", leave_out: Some([".git"]))
-  if let Ok(entry) = entry {
-    if path.extension(entry.path) == Some("md") { print_line(entry.path) }
+  for entry in Files.walk(".", leave_out: [".git"]) {
+    if entry.kind == PlainFile { print_line(entry.path) }
+  }
+  for page in Files.find("docs/**/*.md") {
+    print_line("${paths.stem(page)}: ${Files.info(page).size} bytes")
   }
 }
 ```
 
-`save_text` and `save` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read. `move` also works to another disk. `each` visits everything in a folder, and gives an error for a folder that it cannot open instead of ending. What stands under `FileSystem`, `files.with_temporary_folder` too, is only for native programs.
+- **Saving:** `save_text` and `save` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read.
+- **Large files:** `Files.lines` and `Files.parts` give a file a piece at a time, so it does not have to fit into memory. `Files.open(path, ReadWrite)` with `read_at` and `write_at` is for files that a program changes in the middle.
+- **Links** are never followed by `walk`, `copy_folder`, and `remove_all`, so nothing outside of the folder is touched. `walk` fails at a folder that it cannot open, and `walk_results` gives its error and goes on.
+- **Paths from outside**, such as a name in a request: `Files.inside("uploads", name)` is `None` if the path leads out of the folder, with `..`, from the root, or through a link. `paths.join` never leaves its first path for one that starts at the root, but keeps a `..`.
+- **Folders of the user:** `Files.folder(Settings)`, and `Home`, `Data`, `Caches`, `Temporary`, and `Current`.
+- **What went wrong** is in the text of a `FileError`: ``cannot move `report.txt` to `/mnt/backup/report.txt`: the disk is full``.
+
+`Files.watch` waits for changes. Several that come together are one value of the loop, and new folders are watched as well:
+
+<!-- not run -->
+```ml
+import std/files with Files
+
+fn main() {
+  for changes in Files.watch("src", leave_out: ["*.tmp"]) {
+    for change in changes { print_line("${change.kind.debug()} ${change.path}") }
+  }
+}
+```
+
+With a lock, a program runs only once at a time, also if the last one was killed:
+
+```ml
+import std/files with Files
+
+fn main() {
+  let done = Files.locked_now("backup.lock") { print_line("backing up") }
+  if done == None { print_line("another backup runs") }
+}
+```
+
+`with files.only_reading` around code lets it read and change nothing. [`examples/backup`](../examples/backup) and [`examples/static_site`](../examples/static_site) are whole programs, whose tests need no disk.
 
 `packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` when the program was built, so a program can carry its files inside itself.
 
