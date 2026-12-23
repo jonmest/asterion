@@ -234,7 +234,7 @@ fn main() {
 }
 
 test "a failed save is a failure of the one who saves" {
-  with files.in_memory([])
+  with files.in_memory
   with files.failing("notes.txt", Other("the disk is full"))
   with in_file("notes.txt")
   assert(Notes.add("tea").is_err())

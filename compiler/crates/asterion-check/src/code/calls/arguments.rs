@@ -29,7 +29,8 @@ enum Turn {
 impl Checker<'_, '_> {
     /// Finds the parameter for each argument (EXP-08). The first `taken` parameters already have
     /// one. A block after the call is for the last parameter (EXP-50), and the other arguments
-    /// without a name are for the parameters without a default value, in their order. Returns
+    /// without a name are for the parameters without a default value, in their order. If there is none
+    /// for the first argument, it is for the first parameter (EXP-66). Returns
     /// `None` after an error, and what is wrong with their number if that is still to be reported.
     pub(super) fn positions(
         &mut self,
@@ -37,12 +38,7 @@ impl Checker<'_, '_> {
         arguments: &[Argument],
         taken: usize,
     ) -> Result<Matched, Option<WrongNumber>> {
-        let label = arguments.iter().find(|argument| argument.label.is_some());
-        if let Some(label) = label
-            && callable.names.is_none()
-        {
-            let message = "only functions that are declared with `fn` have names for arguments";
-            self.fail(SpecRule::EXP_08, label.node, message);
+        if self.has_unknown_names(callable, arguments) {
             return Err(None);
         }
         let expected = callable.parameters.len();
@@ -67,6 +63,8 @@ impl Checker<'_, '_> {
                 && Some(*position) != last
                 && !by_label.contains(position)
         });
+        // The first argument is for the first parameter if none without a default value is left.
+        let is_first_free = taken == 0 && last != Some(0) && callable.default_of(0).is_some();
         let mut positions = Vec::new();
         let mut is_complete = true;
         for (index, argument) in arguments.iter().enumerate() {
@@ -75,7 +73,8 @@ impl Checker<'_, '_> {
                 Some(label) => self.labeled(callable, label, argument.node),
                 None if is_block => last,
                 None => {
-                    let Some(position) = open.next() else {
+                    let first = is_first_free && index == 0;
+                    let Some(position) = open.next().or(first.then_some(0)) else {
                         return Err(Some(WrongNumber {
                             message: self.wrong_number(callable, arguments.len(), taken),
                             problem: Problem::Extra(index),
@@ -98,6 +97,17 @@ impl Checker<'_, '_> {
             return Err(None);
         }
         self.leave_out(callable, positions, taken)
+    }
+
+    /// Reports names of arguments for a function whose parameters have none.
+    fn has_unknown_names(&mut self, callable: &Callable, arguments: &[Argument]) -> bool {
+        let label = arguments.iter().find(|argument| argument.label.is_some());
+        let Some(label) = label.filter(|_| callable.names.is_none()) else {
+            return false;
+        };
+        let message = "only functions that are declared with `fn` have names for arguments";
+        self.fail(SpecRule::EXP_08, label.node, message);
+        true
     }
 
     /// The parameters that `positions` leaves out get their default values; one without a default

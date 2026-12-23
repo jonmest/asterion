@@ -28948,6 +28948,7 @@ fn parse(#0 text: String) does Fail[DateError] {
   }
   in_utc(read(#3, #0, "a date and a time such as `2026-12-22T09:30:00`"))
 }
+fn duration(#0 text: Array[String], #1 _values: Array[Never]) expect[Duration, DurationError] by {impl Debug for DurationError}(try #2 handler: Fail[DurationError] parse(join(#0, "")) with #2, "the text is a length of time")
 fn parse(#0 text: String) does Fail[DurationError] match try #1 handler: Fail[Unit] sum_of_units(#0) with #1 {
   Ok{_0: #2 millis: i64} => millis(#2)
   Err{_0: ()} => perform Fail[DurationError].raise(DurationError { text: #0 })

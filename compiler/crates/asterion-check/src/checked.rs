@@ -218,4 +218,6 @@ pub struct Defaulted {
     pub value: DefaultValue,
     /// Its type at this call.
     pub ty: TyId,
+    /// For a text with a tag, the type of the values that the function of the tag takes.
+    pub values: Option<TyId>,
 }

@@ -425,7 +425,7 @@ test "two calls and two imports at the same time do not lose a note" {
 
 /// Files in memory whose changes take as long as on a slow disk.
 fn waiting_files[T, E](body: fn() -> T does (Files, Async, E)) -> T does (Async, E) {
-  with files.in_memory([])
+  with files.in_memory
   with files.checked(fn(use) {
     if use.writes { Async.sleep(Duration.millis(10)) }
     Ok(())

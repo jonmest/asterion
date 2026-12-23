@@ -3,7 +3,7 @@
 use std::mem;
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{Expr, ExprId, LocalId, PatternId, SignatureKind};
+use asterion_resolve::{DefaultValue, Expr, ExprId, LocalId, PatternId, SignatureKind};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
@@ -129,7 +129,7 @@ pub(crate) struct Found {
     pub(crate) kept: UnorderedSet<ExprId>,
     /// The calls with a `?` that can fail in several ways (EFF-50).
     pub(crate) several: UnorderedMap<ExprId, Several>,
-    /// Those with a `Result`, and other `Result`s, about which it was reported that the value in the `Result` is needed.
+    /// The calls and other `Result`s of which it was reported that the value in the `Result` is needed.
     pub(crate) forgotten: UnorderedSet<ExprId>,
     /// The calls that give a `Result` in a `Result` (EFF-52).
     pub(crate) nested: Vec<Nested>,
@@ -283,6 +283,19 @@ impl Checker<'_, '_> {
             let node = self.node(call);
             for default in &mut defaulted {
                 default.ty = self.finish_type(default.ty, &mut checked.types, done, node);
+                let values = default.values;
+                default.values =
+                    values.map(|values| self.finish_type(values, &mut checked.types, done, node));
+                if let DefaultValue::Constant(item) = default.value {
+                    checked.constants.push(ConstantUse { item, node });
+                } else if let DefaultValue::Tagged { tag, .. } = default.value {
+                    checked.uses.push(Use {
+                        item: tag,
+                        arguments: Box::default(),
+                        evidence: Box::default(),
+                        node,
+                    });
+                }
             }
             checked.defaults.insert(call, defaulted);
         }

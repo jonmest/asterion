@@ -2,6 +2,18 @@
 
 import std/clock with Duration, DurationError
 
+/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`. The
+/// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
+///
+/// ```ml
+/// import std/duration
+///
+/// assert(duration"1h 30m" == duration"90m")
+/// ```
+pub fn duration(text: Array[String], _values: Array[Never]) -> Duration {
+  parse(text.join("")).expect("the text is a length of time")
+}
+
 /// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
 /// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
 /// space between them. Only seconds can have up to three digits after a point.

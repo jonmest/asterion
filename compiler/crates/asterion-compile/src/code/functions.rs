@@ -10,7 +10,7 @@ use asterion_diag::ErrorReported;
 use asterion_resolve::{
     Argument, Closure, DefaultValue, ExprId, Foreign, ItemKind, Pattern, PatternId,
 };
-use asterion_span::{Anchor, ItemId, NodeId};
+use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 
 use crate::code::effects::handlers::Operation;
 use crate::code::expressions;
@@ -253,6 +253,8 @@ impl Lowering<'_, '_> {
                     fields: Box::default(),
                 }
             }
+            DefaultValue::Constant(item) => Expr::Value(item),
+            DefaultValue::Tagged { tag, text } => self.tagged(default, tag, text, node)?,
             DefaultValue::Caller => {
                 let anchor = Anchor {
                     item: self.code.item,
@@ -265,6 +267,38 @@ impl Lowering<'_, '_> {
             }
         };
         Ok(self.expressions.alloc(value))
+    }
+
+    /// `duration"5s"` as a default value: the call of the function of the tag, without values.
+    // [EXP-65]
+    fn tagged(
+        &mut self,
+        default: Defaulted,
+        tag: ItemId,
+        text: Symbol,
+        node: NodeId,
+    ) -> Result<Expr, ErrorReported> {
+        let values = self.ty(default.values, node)?;
+        let text = Expr::Literal(Literal::String(self.code.project.text(text)));
+        let texts = Expr::Array {
+            ty: asterion_core::Ty::Array(Box::new(asterion_core::Ty::String)),
+            elements: [self.expressions.alloc(text)].into(),
+        };
+        let values = Expr::Array {
+            ty: values,
+            elements: Box::default(),
+        };
+        let used = Used {
+            function: tag,
+            types: Box::default(),
+            evidence: Box::default(),
+            member: None,
+        };
+        Ok(Expr::Call {
+            used,
+            arguments: [texts, values].map(|it| self.expressions.alloc(it)).into(),
+            effects: Effects::none(),
+        })
     }
 
     fn default_type(

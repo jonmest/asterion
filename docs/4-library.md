@@ -2756,6 +2756,16 @@ fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Optio
 Reading a length of time from text. The type and its other functions are in `std/clock`.
 
 ```ml
+/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`. The
+/// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
+///
+/// ```ml
+/// import std/duration
+///
+/// assert(duration"1h 30m" == duration"90m")
+/// ```
+fn duration(text: Array[String], _values: Array[Never]) -> Duration
+
 /// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
 /// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
 /// space between them. Only seconds can have up to three digits after a point.
@@ -3906,7 +3916,7 @@ fn temporary_file[T, E](
 /// last look, and `lock` fails if another open file has the lock. Each change is one second later
 /// than the one before.
 fn in_memory[T, E](
-  contents: Array[(String, String)],
+  contents: Array[(String, String)] = [],
   body: fn() -> T does (Files, E),
 ) -> T does E
 

@@ -291,11 +291,14 @@ impl Writer<'_, '_> {
     }
 
     fn default(&self, value: DefaultValue) -> String {
+        let name = |name| self.view.project.text(name);
         let text = match value {
             DefaultValue::Literal(literal) => self.literal(literal),
             DefaultValue::Negative(literal) => format!("-{}", self.literal(literal)),
-            DefaultValue::Variant(name) => self.view.project.text(name),
+            DefaultValue::Variant(variant) => name(variant),
             DefaultValue::Empty => "[]".to_owned(),
+            DefaultValue::Constant(item) => name(item.name),
+            DefaultValue::Tagged { tag, text } => format!("{}{:?}", name(tag.name), name(text)),
             DefaultValue::Caller => "caller".to_owned(),
         };
         format!(" = {text}")

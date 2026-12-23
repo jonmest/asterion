@@ -692,6 +692,11 @@ fn default_values_are_part_of_a_function() {
                 with_one,
                 "pub fn f(a: i32, b: i32 = 1, run: fn() -> i32, c: i32 = 0) -> i32 { a + b + c }",
             ),
+            // A new default first: an argument without a name would go to it.
+            (
+                "pub fn f(a: i32 = 1, run: fn() -> i32) -> i32 { a + run() }",
+                "pub fn f(b: i32 = 0, a: i32 = 1, run: fn() -> i32) -> i32 { a + b + run() }",
+            ),
             // The first default: the function could be used as a value before.
             (
                 "pub fn f(a: i32) -> i32 { a }",

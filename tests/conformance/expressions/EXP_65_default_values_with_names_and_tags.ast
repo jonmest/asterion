@@ -1,0 +1,52 @@
+import std/clock with Duration
+import std/date with Date
+import std/duration
+
+// A default value is one word or one text: also the name of a top-level `let`, and a text with a tag.
+
+type Limits = { most: usize, wait: Duration }
+
+let usual: Limits = Limits { most: 10, wait: Duration.seconds(2) }
+
+let fruits: Array[String] = ["apple", "pear"]
+
+fn load(name: String, wait: Duration = duration"1m 30s", limits: Limits = usual) -> String {
+  "${name} ${wait} ${limits.most}"
+}
+
+fn since(first: Date = date"2027-01-31", names: Array[String] = fruits) -> String {
+  "${first} ${names.join(" ")}"
+}
+
+/// Between two `"`, a tag gets a `\` as it is.
+fn raw(text: Array[String], _values: Array[Never]) -> String {
+  text.join("|")
+}
+
+fn pattern(text: String = raw"\w+\.txt") -> String { text }
+
+type Counter = { start: i32 }
+
+fn waited(counter: Counter, wait: Duration = duration"5s") -> i64 {
+  counter.start.to_i64() * wait.to_seconds()
+}
+
+test "a call that leaves them out gets the same value each time" {
+  assert(load("a") == "a 1m 30s 10")
+  assert(load("a", wait: duration"5s", limits: { usual with most: 1 }) == "a 5s 1")
+  assert(since() == "2027-01-31 apple pear")
+  assert(since() == since())
+  assert(pattern() == "\\w+\\.txt")
+  assert(Counter { start: 2 }.waited() == 10)
+}
+
+/// A default value that needs another one.
+fn twice(limits: Limits = doubled) -> usize { limits.most }
+
+let doubled: Limits = { usual with most: most_of() * 2 }
+
+fn most_of(limits: Limits = usual) -> usize { limits.most }
+
+test "top-level values come before those that need them, also through a default value" {
+  assert(twice() == 20)
+}

@@ -1,13 +1,16 @@
-//! Default values of parameters (EXP-08).
+//! Default values of parameters (EXP-08, EXP-65).
 
-use asterion_span::{NodeId, Symbol};
+use asterion_diag::{ErrorReported, Report};
+use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
-use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::literals;
 use crate::code::tree::Literal;
 use crate::lowering::Lowering;
+use crate::modules::module_scope;
+use crate::modules::names::Definition;
 use crate::source_map::Parent;
 
 /// The default value of a parameter, and where it is written.
@@ -17,9 +20,11 @@ pub struct ParameterDefault {
     pub value: DefaultValue,
     /// Its place.
     pub node: NodeId,
+    /// The place of the name in it, if it has one.
+    pub name: Option<NodeId>,
 }
 
-/// What a default value can be (EXP-08).
+/// What a default value can be (EXP-08, EXP-65).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DefaultValue {
     /// A number, text, character, or `Bool`.
@@ -30,8 +35,24 @@ pub enum DefaultValue {
     Variant(Symbol),
     /// `[]`: an array or a list without elements.
     Empty,
+    /// The name of a top-level `let`.
+    Constant(ItemId),
+    /// `duration"5s"`: a text without values, and the function that its tag names.
+    Tagged {
+        /// The function.
+        tag: ItemId,
+        /// The text.
+        text: Symbol,
+    },
     /// `caller`: the place of the call, as text.
     Caller,
+}
+
+/// A value behind a name, or a text with a tag.
+struct Named {
+    value: DefaultValue,
+    /// The name or the tag.
+    name: SyntaxToken,
 }
 
 /// The word for the place of the call.
@@ -56,13 +77,31 @@ impl Lowering<'_> {
             self.error(SpecRule::EXP_08, node, message);
             return None;
         }
-        let Some(found) = self.default_of(value) else {
-            let message = "a default value is a literal such as `0` or `\"\"`, a variant without fields \
-                           such as `None`, `[]`, or `caller`";
-            self.error(SpecRule::EXP_08, node, message);
-            return None;
-        };
-        Some(ParameterDefault { value: found, node })
+        if let Some(found) = self.default_of(value) {
+            let name = matches!(found, DefaultValue::Variant(_)).then_some(node);
+            return Some(ParameterDefault {
+                value: found,
+                node,
+                name,
+            });
+        }
+        match self.named_default(value) {
+            Ok(Some(Named { value, name })) => {
+                let name = Some(self.node(name));
+                return Some(ParameterDefault { value, node, name });
+            }
+            Ok(None) => {}
+            // The name was reported.
+            Err(_) => return None,
+        }
+        let message = "a default value is a literal such as `0`, a text with a tag such as \
+                       `date\"2027-01-31\"`, a variant without fields such as `None`, `[]`, `caller`, or \
+                       the name of a top-level `let`";
+        let report = Report::new(SpecRule::EXP_65, self.place(node), message);
+        let advice = "give any other value a name of its own, as in `let usual: Limits = ...`, and write \
+                      that name here";
+        self.diagnostics.error(report.note(advice));
+        None
     }
 
     fn default_of(&mut self, value: &ast::Expr) -> Option<DefaultValue> {
@@ -103,6 +142,72 @@ impl Lowering<'_> {
         is_caller.then_some(DefaultValue::Caller)
     }
 
+    /// The value behind a name, or a text with a tag.
+    // [EXP-65]
+    fn named_default(&mut self, value: &ast::Expr) -> Result<Option<Named>, ErrorReported> {
+        if let ast::Expr::TemplateExpr(template) = value {
+            let (Some(name), Some(text)) = (template.tag(), template.text()) else {
+                return Ok(None);
+            };
+            let Some(text) = literals::plain_text_for_tag(&text) else {
+                return Ok(None);
+            };
+            // `regex"..."` after `import std/regex` is `regex.regex"..."`.
+            let is_module = matches!(self.find(&name), Some(Definition::Module(_)));
+            let module = is_module.then_some(&name);
+            let Definition::Function(tag) = self.definition(module, &name)? else {
+                return Ok(None);
+            };
+            let text = self.names.program.symbols.intern(&text);
+            let value = DefaultValue::Tagged { tag, text };
+            return Ok(Some(Named { value, name }));
+        }
+        let (module, name) = if let ast::Expr::NameExpr(name) = value {
+            (None, only_token(name.syntax()))
+        } else if let ast::Expr::FieldExpr(field) = value
+            && let Some(ast::Expr::NameExpr(module)) = field.value()
+        {
+            let mut parts = asterion_syntax::child_tokens(field.syntax())
+                .filter(|token| !token.kind().is_trivia());
+            (only_token(module.syntax()), parts.nth(1))
+        } else {
+            return Ok(None);
+        };
+        let is_name = |token: &SyntaxToken| token.kind() == SyntaxKind::LowerIdent;
+        let Some(name) = name.filter(is_name) else {
+            return Ok(None);
+        };
+        if let Some(module) = &module
+            && !matches!(self.find(module), Some(Definition::Module(_)))
+        {
+            return Ok(None);
+        }
+        let Definition::Const(item) = self.definition(module.as_ref(), &name)? else {
+            return Ok(None);
+        };
+        if let Some(declared) = self.names.program.item(item) {
+            self.check_audience(declared, &name);
+        }
+        let value = DefaultValue::Constant(item);
+        Ok(Some(Named { value, name }))
+    }
+
+    /// What `name` or `module.name` stands for.
+    fn definition(
+        &mut self,
+        module: Option<&SyntaxToken>,
+        name: &SyntaxToken,
+    ) -> Result<Definition, ErrorReported> {
+        if let Some(module) = module {
+            return self.item_of(module, name).map(module_scope::definition);
+        }
+        match self.find(name) {
+            Some(Definition::Error(error)) => Err(error),
+            Some(found) => Ok(found),
+            None => Err(self.unknown(name, "name", &[])),
+        }
+    }
+
     /// Reports a default value in an operation of an effect, which has none (EXP-08).
     pub(crate) fn refuse_defaults(&mut self, function: &ast::Fn) {
         let params = function.params();
@@ -118,7 +223,7 @@ impl Lowering<'_> {
 }
 
 /// The one token of a node without trivia, such as the name in a `NameExpr`.
-fn only_token(node: &asterion_syntax::SyntaxNode) -> Option<asterion_syntax::SyntaxToken> {
+fn only_token(node: &asterion_syntax::SyntaxNode) -> Option<SyntaxToken> {
     let mut tokens = asterion_syntax::child_tokens(node).filter(|token| !token.kind().is_trivia());
     let first = tokens.next()?;
     tokens.next().is_none().then_some(first)

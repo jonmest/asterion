@@ -307,7 +307,7 @@ impl Checker<'_, '_> {
         self.poison(error)
     }
 
-    fn constant(&mut self, item: ItemId, node: NodeId) -> TyId {
+    pub(crate) fn constant(&mut self, item: ItemId, node: NodeId) -> TyId {
         if let Some(signature) = (self.context.signatures)(item)
             && let SignatureKind::Const(ty) = signature.kind
         {
