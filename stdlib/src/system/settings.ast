@@ -29,7 +29,7 @@
 /// not fit, and a name that no field has.
 
 import std/system/args/inner/words with dashed, listed, nearest
-import std/system/env with Env
+import std/system/env as environment with Env
 import std/system/files with FileError, Files
 import std/json with Decode, DecodeError, Encode, Json, Shape
 import std/toml
@@ -247,14 +247,14 @@ fn fields_in(shape: Shape, at: Array[String]) -> Array[Setting] {
 /// outside is `databaseUrl`.
 fn variable(prefix: local String, at: Array[String]) -> String {
   let between = if prefix.is_empty() || prefix.ends_with("_") { "" } else { "_" }
-  "${prefix}${between}${words(at).replace("-", "_").to_upper()}"
+  "${prefix}${between}${dashes(at).replace("-", "_").to_upper()}"
 }
 
 /// The option of the command line for a setting.
-fn flag(at: Array[String]) -> String { "--${words(at)}" }
+fn flag(at: Array[String]) -> String { "--${dashes(at)}" }
 
 /// The words in the names of a setting, with a `-` between them.
-fn words(at: Array[String]) -> String {
+fn dashes(at: Array[String]) -> String {
   at.map(dashed).join("-")
 }
 

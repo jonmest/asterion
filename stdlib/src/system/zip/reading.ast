@@ -6,7 +6,7 @@ import std/map with Map
 import std/system/files with FileError, Files
 import std/system/zip/entry with ZipEntry, ZipError
 import std/system/zip/inner/list with Place, read_list
-import std/system/zip/inner/number with number
+import std/system/zip/inner/numbers with number
 import std/system/zip/inner/unpacking with place_for, write_file
 
 /// A zip file that is read. `E` is what reading its bytes needs.
@@ -83,8 +83,8 @@ pub fn read_stream[E](
   let next = fn(reading) {
     let reading = match reading {
       Waiting => {
-        let place = archive.by_name.get(name).ok_or(Missing(name))?
-        if place.entry.size > most_bytes.to_u64() { Fail.raise(TooLarge { most_bytes }) }
+        let place = archive.by_name.get(name).ok_or(ZipError.Missing(name))?
+        if place.entry.size > most_bytes.to_u64() { Fail.raise(ZipError.TooLarge { most_bytes }) }
         Reading { place, bytes: bytes_of(archive, place, most_bytes)?, size: 0, crc: 0 }
       }
       Begun(reading) => reading
@@ -94,7 +94,7 @@ pub fn read_stream[E](
 
   Stream.unfold(Progress.Waiting, next, fn(reading) match reading {
     Waiting => ()
-    Begun(reading) => close_packed(reading.bytes)
+    Begun(reading) => close_packed(reading.bytes)?
   })
 }
 
@@ -115,12 +115,12 @@ fn next_part[E](
   let found: Result[Option[Array[u8]], CompressError] = bytes.next()?
 
   match found {
-    Err(error) => Fail.raise(Damaged { name, reason: "${error}" })
+    Err(error) => Fail.raise(ZipError.Damaged { name, reason: "${error}" })
 
     Ok(Some(part)) => {
       let size = reading.size + part.len().to_u64()
       if size > place.entry.size {
-        Fail.raise(Damaged { name, reason: "it has more bytes than the list says" })
+        Fail.raise(ZipError.Damaged { name, reason: "it has more bytes than the list says" })
       }
       let crc = compress.crc32(part, before: reading.crc)
       Some((part, { reading with size, crc }))
@@ -128,10 +128,10 @@ fn next_part[E](
 
     Ok(None) => {
       if reading.size != place.entry.size {
-        Fail.raise(Damaged { name, reason: "it has fewer bytes than the list says" })
+        Fail.raise(ZipError.Damaged { name, reason: "it has fewer bytes than the list says" })
       }
       if reading.crc != place.crc {
-        Fail.raise(Damaged { name, reason: "its bytes were changed" })
+        Fail.raise(ZipError.Damaged { name, reason: "its bytes were changed" })
       }
       None
     }
@@ -151,19 +151,24 @@ fn bytes_of[E](
   most_bytes: usize,
 ) -> Packed[E] does Fail[ZipError], E {
   let name = place.entry.name
-  if place.is_hidden { Fail.raise(Unsupported { name, reason: "it has a password" }) }
+  if place.is_hidden { Fail.raise(ZipError.Unsupported { name, reason: "it has a password" }) }
 
   let packed = packed_parts(archive, place, start_of(archive, place)?)
   match place.method {
-    0 => packed
+    0 => as_they_are(packed)
     8 => compress.unpack_stream(Deflate, packed, most_bytes:)
     93 => compress.unpack_stream(Zstd, packed, most_bytes:)
     method => {
       let known = [(1, "Shrink"), (6, "Implode"), (9, "Deflate64"), (12, "bzip2"), (14, "LZMA"), (95, "xz"), (98, "PPMd"), (99, "AES")]
       let form = known.find(fn(one) one.0 == method).map(fn(one) one.1).unwrap_or("${method}")
-      Fail.raise(Unsupported { name, reason: "the form ${form} is not known" })
+      Fail.raise(ZipError.Unsupported { name, reason: "the form ${form} is not known" })
     }
   }
+}
+
+/// The bytes of a file that is not packed.
+fn as_they_are[E](bytes: Stream[Array[u8], (Fail[ZipError], E)]) -> Packed[E] {
+  Stream.unfold((), fn(_) bytes.next()?.map(fn(part) (part, ())), fn(_) bytes.close()?)
 }
 
 /// Where the bytes of a file begin: after a head, whose name has to be that of the list. Otherwise two
@@ -171,13 +176,13 @@ fn bytes_of[E](
 fn start_of[E](archive: ZipArchive[E], place: Place) -> u64 does Fail[ZipError], E {
   let name = place.entry.name
   let size = 30 + place.written.len()
-  let lost = Damaged { name, reason: "it is not where the list says" }
+  let lost = ZipError.Damaged { name, reason: "it is not where the list says" }
   if place.start > archive.size || archive.size - place.start < size.to_u64() { Fail.raise(lost) }
 
   let head = (archive.read_at)(place.start, size)
   if number(head, 0, 4) != 67324752 { Fail.raise(lost) }
   if number(head, 26, 2) != place.written.len().to_u64() || head.skip(30) != place.written {
-    Fail.raise(Damaged { name, reason: "it has another name than in the list" })
+    Fail.raise(ZipError.Damaged { name, reason: "it has another name than in the list" })
   }
 
   let start = place.start + size.to_u64() + number(head, 28, 2)
@@ -186,14 +191,18 @@ fn start_of[E](archive: ZipArchive[E], place: Place) -> u64 does Fail[ZipError],
 }
 
 /// The bytes of a file as they are in the zip file.
-fn packed_parts[E](archive: ZipArchive[E], place: Place, start: u64) -> Packed[E] {
+fn packed_parts[E](
+  archive: ZipArchive[E],
+  place: Place,
+  start: u64,
+) -> Stream[Array[u8], (Fail[ZipError], E)] {
   let end = start + place.entry.packed_size
   let next = fn(at: u64) {
     if at == end { return None }
     let count = (end - at).min(65536)
     let part = (archive.read_at)(at, count.try_to_usize().unwrap_or(0))
     if part.len().to_u64() != count {
-      Fail.raise(Damaged { name: place.entry.name, reason: "its bytes are not there any more" })
+      Fail.raise(ZipError.Damaged { name: place.entry.name, reason: "its bytes are not there any more" })
     }
     Some((part, at + count))
   }
@@ -214,15 +223,15 @@ pub fn extract[E](
   let mut left = most_bytes.to_u64()
   for place in archive.places {
     let { name, size, .. } = place.entry
-    if place.is_link { Fail.raise(Unsupported { name, reason: "it is a link" }) }
-    if size > left { Fail.raise(TooLarge { most_bytes }) }
+    if place.is_link { Fail.raise(ZipError.Unsupported { name, reason: "it is a link" }) }
+    if size > left { Fail.raise(ZipError.TooLarge { most_bytes }) }
     left -= size
   }
 
   Files.create_folder(folder)?
   for entry in archive.entries() {
     let { name, changed, .. } = entry
-    let path = place_for(folder, name)?.ok_or(BadName(name))?
+    let path = place_for(folder, name)?.ok_or(ZipError.BadName(name))?
     if entry.is_folder {
       Files.create_folder(path)?
     } else {

@@ -1,8 +1,10 @@
 //! Zip files: those of this module, and those that `zipfile` of Python made.
 
 import std/clock with Time
-import std/compress/zip with Archive, Entry, ZipError
+import std/core/stream with Stream, Writer
 import std/crypto
+import std/system/files with Files
+import std/system/zip with ZipArchive, ZipEntry, ZipError
 
 /// The bytes that hexadecimal digits stand for.
 fn bytes(lines: Array[String]) -> Array[u8] {
@@ -33,8 +35,8 @@ fn large() -> Array[u8] {
   ])
 }
 
-fn names(archive: local Archive[()]) -> Array[String] {
-  zip.entries(archive).map(fn(entry) entry.name)
+fn names(archive: ZipArchive[()]) -> Array[String] {
+  archive.entries().map(fn(entry) entry.name)
 }
 
 /// The text of what went wrong.
@@ -48,14 +50,28 @@ fn problem[T, E](body: fn() -> T does (Fail[ZipError], E)) -> String does E {
 test "zip files of another program" {
   let archive = zip.open(usual())?
   let changed = Some(Time.parse("2024-05-06T07:08:10Z")?)
-  assert(zip.entries(archive) == [
-    Entry { name: "docs/ä.txt", size: 80, packed: 9, changed },
-    Entry { name: "s.txt", size: 5, packed: 5, changed },
+  assert(archive.entries() == [
+    ZipEntry {
+      name: "docs/ä.txt",
+      is_folder: false,
+      is_executable: false,
+      size: 80,
+      packed_size: 9,
+      changed,
+    },
+    ZipEntry {
+      name: "s.txt",
+      is_folder: false,
+      is_executable: false,
+      size: 5,
+      packed_size: 5,
+      changed,
+    },
   ])
-  assert(zip.read(archive, "docs/ä.txt")? == "tea ".repeat(20).to_bytes())
-  assert(zip.read(archive, "s.txt")? == "hello".to_bytes())
+  assert(archive.read("docs/ä.txt")? == "tea ".repeat(20).to_bytes())
+  assert(archive.read("s.txt")? == "hello".to_bytes())
   let archive = zip.open(large())?
-  assert(zip.read(archive, "s.txt")? == "hello".to_bytes())
+  assert(archive.read("s.txt")? == "hello".to_bytes())
 }
 
 test "what is written can be read" {
@@ -69,33 +85,37 @@ test "what is written can be read" {
   assert(packed.len() < 2000)
 
   let archive = zip.open(packed)?
-  assert(names(archive) == ["a ä.txt", "b/two.txt", "c/"])
+  assert(names(archive) == ["b/two.txt", "a ä.txt", "c/"])
 
   for (name, content) in files {
-    assert(zip.read(archive, name)? == content)
+    assert(archive.read(name)? == content)
   }
 
   assert(names(zip.open(zip.pack([])?)?) == [])
 }
 
 test "in parts, with a time" {
-  let mut parts: List[Array[u8]] = []
-  let changed = Some(Time.parse("2026-12-22T10:29:18Z")?)
-
-  let count = {
-    with add = zip.pack_parts(fn(part) { parts = [part, ..parts] }, changed:)?
+  let changed = Some(Time.parse("2026-12-22T10:29:19Z")?)
+  let packed = Writer.in_memory(fn(out) {
+    with archive = zip.create(out)?
     for number in 1..=3 {
-      add("${number}.txt", fn(write) {
-        for _ in 0..number { write("line\n".to_bytes())? }
-      })?
+      let lines = Stream.from_items(0..number).map(fn(_) "line\n".to_bytes())
+      archive.add_stream("${number}.txt", lines, changed:, is_executable: number == 2)?
     }
-    3
-  }
-  assert(count == 3)
+  })
 
-  let archive = zip.open(parts.reverse().to_array().flatten())?
-  assert(zip.entries(archive).all(fn(entry) entry.changed == changed))
-  assert(zip.read(archive, "3.txt")? == "line\nline\nline\n".to_bytes())
+  let archive = zip.open(packed?)?
+  // Also the odd second, which the date of DOS cannot have.
+  assert(archive.entries().all(fn(entry) entry.changed == changed))
+  assert(archive.entries().map(fn(entry) entry.is_executable) == [false, true, false])
+  assert(archive.read("3.txt")? == "line\nline\nline\n".to_bytes())
+}
+
+test "what does not get smaller is not packed" {
+  let small = "ab".to_bytes()
+  let archive = zip.open(zip.pack([("a", small), ("b", "a".repeat(100).to_bytes())])?)?
+  assert(archive.entries()[0].packed_size == 2 && archive.entries()[1].packed_size < 100)
+  assert(archive.read("a")? == small)
 }
 
 test "a zip file somewhere else is read piece by piece" {
@@ -104,14 +124,14 @@ test "a zip file somewhere else is read piece by piece" {
     ("b.bin", "0123456789".repeat(100000).to_bytes()),
   ])?
 
-  let mut asked: usize = 0
-  let archive = zip.open_parts(whole.len().to_u64(), fn(from, count) {
+  let archive = zip.open_with(whole.len().to_u64(), fn(from, count) {
+    assert(count <= 65557)
     let start = from.try_to_usize().unwrap_or(0)
     whole.slice(start, start + count)
   })?
 
-  zip.read_parts(archive, "b.bin", fn(part) { asked = asked + part.len() })?
-  assert(asked == 1000000)
+  let size = archive.read_stream("b.bin").fold(0, fn(size, part) size + part.len())?
+  assert(size == 1000000)
 }
 
 test "names that lead out of the folder" {
@@ -166,14 +186,14 @@ test "broken zip files" {
 
   // Another letter in `hello`, which is not packed.
   let changed = zip.open(usual().set(105, 0))?
-  assert(problem(fn() zip.read(changed, "s.txt")?) == "`s.txt` is broken: its bytes were changed")
+  assert(problem(fn() changed.read("s.txt")?) == "`s.txt` is broken: its bytes were changed")
 
   // Every byte that is another one gives a failure or the same content, and never a panic.
   for position in 0..whole.len() {
     let other = whole.set(position, 255 - whole[position])
     let _ = problem(fn() {
       let archive = zip.open(other)?
-      for name in names(archive) { let _ = zip.read(archive, name)? }
+      for name in names(archive) { let _ = archive.read(name)? }
     })
   }
 }
@@ -181,9 +201,55 @@ test "broken zip files" {
 test "limits" {
   let archive = zip.open(zip.pack([("a", "0".repeat(1000).to_bytes())])?)?
   assert(
-    problem(fn() zip.read(archive, "a", most: 999)?)
+    problem(fn() archive.read("a", most_bytes: 999)?)
       == "there are more bytes than the limit of 999 bytes",
   )
-  assert(problem(fn() zip.read(archive, "a", most: 1000)?) == "nothing")
-  assert(problem(fn() zip.read(archive, "b")?) == "there is no `b` in the zip file")
+  assert(problem(fn() archive.read("a", most_bytes: 1000)?) == "nothing")
+  assert(problem(fn() archive.read("b")?) == "there is no `b` in the zip file")
+}
+
+test "a folder on the disk and back" {
+  with files.in_memory([("album/a.txt", "one"), ("album/deep/run.sh", "echo"), ("album/x.tmp", "")])
+  Files.set_permissions("album/deep/run.sh", 0o755)?
+  Files.create_folder("album/empty")?
+  let changed = Files.info("album/a.txt")?.changed
+  {
+    with file = files.write("album.zip")?
+    with archive = zip.create(file.writer())?
+    archive.add_folder("", "album", leave_out: ["*.tmp"])?
+  }
+
+  let archive = zip.open_file("album.zip")?
+  let names = archive.entries().map(fn(entry) entry.name)
+  assert(names == ["a.txt", "deep/", "deep/run.sh", "empty/"])
+  archive.extract("again")?
+  assert(Files.read_text("again/a.txt") == Ok("one"))
+  assert(Files.info("again/a.txt")?.changed == changed)
+  assert(Files.info("again/deep/run.sh")?.permissions == 0o755)
+  assert(Files.list("again/empty") == Ok([]))
+}
+
+test "a link leads nowhere" {
+  with files.in_memory([("album/a.txt", "one"), ("secret/key", "x7f")])
+  Files.create_link("album/link", to: "../secret/key")?
+  let added: Result[Array[u8], ZipError] = Writer.in_memory(fn(out) {
+    with archive = zip.create(out)?
+    archive.add_folder("", "album")?
+  })?
+  assert(problem(fn() added?) == "`link` cannot be used: it is a link")
+
+  // One that is there already, and that a file would be written through.
+  Files.create_folder("out")?
+  Files.create_link("out/a", to: "../secret")?
+  let archive = zip.open(zip.pack([("a/key", "changed".to_bytes())])?)?
+  let written: Result[Unit, ZipError] = archive.extract("out")?
+  assert(problem(fn() written?) == "a file in a zip file cannot have the name \"a/key\"")
+  assert(Files.read_text("secret/key") == Ok("x7f"))
+}
+
+test "a limit holds for all files together, before one is written" {
+  with files.in_memory
+  let archive = zip.open(zip.pack([("a", "0".repeat(60).to_bytes()), ("b", "0".repeat(60).to_bytes())])?)?
+  let written: Result[Unit, ZipError] = archive.extract("out", most_bytes: 100)?
+  assert(written == Err(TooLarge { most_bytes: 100 }) && Files.exists("out") == Ok(false))
 }

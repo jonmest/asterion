@@ -26,5 +26,5 @@
 /// ```
 
 pub import std/system/args/program with Program, Stop
-pub import std/system/args/reader with Arguments, value
+pub import std/system/args/reader with Arguments, Reader, value
 pub import std/system/args/running with ToExitCode, parse, run

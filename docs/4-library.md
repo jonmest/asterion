@@ -8921,24 +8921,6 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
-## `std/packed`
-Files that are read when a program is built, and that the program then carries inside itself.
-Their paths start at the folder of the modules of the package, `src`, and are literals.
-
-```ml
-/// The content of a file as text, as in `packed.text("schema.sql")`. A file that is missing or not
-/// UTF-8 is an error when the program is built.
-///
-/// The compiler puts the content of the file in the place of its path.
-fn text(path: String) -> String
-
-/// The content of a file as bytes, as in `packed.bytes("logo.png")`. A file that is missing is an
-/// error when the program is built. Each call makes the array again, so a top-level `let` keeps it.
-///
-/// The compiler puts text in the place of the path: one character for each byte, with its number.
-fn bytes(path: String) -> Array[u8]
-```
-
 ## `std/postgres`
 Postgres: how a program connects to it. Everything else is in `std/database`.
 
@@ -11560,6 +11542,8 @@ fn main() -> ExitCode does Env, Console {
 }
 ```
 
+Works only in native programs.
+
 ### Functions of `Program`
 
 ```ml
@@ -11685,6 +11669,48 @@ fn collected[T, E](
 ) -> (T, Written) does E
 ```
 
+## `std/system/embed`
+Files that are read when a program is built, and that the program then carries inside itself. A
+path starts at the folder of the modules of the package, `src`, and is written out, so that the
+code says which files the program has.
+
+```ml no_run
+import std/system/embed
+
+let schema: String = embed.text("schema.sql")
+
+fn page(name: String) -> Option[Array[u8]] {
+  embed.folder("pages").find(fn(file) file.0 == name).map(fn(file) file.1)
+}
+```
+
+```ml
+/// The content of a file as text, as in `embed.text("schema.sql")`. A file that is missing or not
+/// UTF-8 is an error when the program is built.
+///
+/// The compiler puts the content of the file in the place of its path.
+///
+/// Also known as `include_str`, `read`.
+fn text(path: String) -> String
+
+/// The content of a file as bytes, as in `embed.bytes("logo.png")`. A file that is missing is an
+/// error when the program is built. Each call makes the array again, so a top-level `let` keeps it.
+///
+/// The compiler puts text in the place of the path: one character for each byte, with its number.
+///
+/// Also known as `include_bytes`.
+fn bytes(path: String) -> Array[u8]
+
+/// All files in a folder and below it, each with its path from there and its bytes, in the order of the
+/// paths. Files and folders whose name begins with a dot are left out. Each call makes the array again.
+///
+/// The compiler puts the text of `bytes` in the place of the path. It has for each file its path, a
+/// zero, the number of its bytes, a zero, and the bytes.
+///
+/// Also known as `include_dir`, `embed_dir`, `static_files`.
+fn folder(path: String) -> Array[(String, Array[u8])]
+```
+
 ## `std/system/env`
 What a program is started with: its arguments and the variables of its environment.
 `std/system/args` reads options, and `std/system/settings` the settings of a service.
@@ -11702,6 +11728,8 @@ test "the first argument is the name" {
   assert(greeting() == "Hello, Ada!")
 }
 ```
+
+Works only in native programs.
 
 ```ml
 /// Why a variable of the environment could not be read.
@@ -11765,6 +11793,8 @@ test "the words of all texts are counted" {
   assert(count_words("notes") == Ok(5))
 }
 ```
+
+Works only in native programs.
 
 ### Functions of `File`
 
@@ -12593,6 +12623,8 @@ fn main() -> Unit does Processes, Fail[ProcessError] {
 }
 ```
 
+Works only in native programs.
+
 ### Functions of `Input`
 
 ```ml
@@ -12945,6 +12977,8 @@ test "variables come after a file" {
 place and never with the value, which may be secret: a setting that is missing, a value that does
 not fit, and a name that no field has.
 
+Works only in native programs.
+
 - `Settings[T]`, an opaque type. The sources so far, for a record of type `T`. Also known as `Config`, `Sources`. Traits: `Eq`, `Debug`.
 
 ```ml
@@ -13029,6 +13063,8 @@ test "a folder is there again" {
   assert(Files.exists("again/backup/b.tmp") == Ok(false))
 }
 ```
+
+Works only in native programs.
 
 ### Functions of `TarWriter`
 
@@ -13268,6 +13304,8 @@ test "a note is there again" {
   assert(Files.read_text("unpacked/notes/today.txt") == Ok("Buy milk"))
 }
 ```
+
+Works only in native programs.
 
 ### Functions of `ZipArchive`
 

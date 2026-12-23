@@ -56,7 +56,7 @@ pub(pkg) fn exactly[E](
     match some(blocks, (count - bytes.len()).to_u64()) {
       Some(part) => bytes = bytes.concat(part)
       None if bytes.is_empty() => return None
-      None => Fail.raise(NotTar("it ends in the middle"))
+      None => Fail.raise(TarError.NotTar("it ends in the middle"))
     }
   }
   Some(bytes)
@@ -76,7 +76,7 @@ pub(pkg) fn leave[E](blocks: Blocks[E]) -> Unit does Fail[TarError], E {
   blocks.state.put({ position with left: 0, filling: 0, file: position.file + 1 })
   let mut left = position.left + position.filling
   while left > 0 {
-    let part = some(blocks, left).ok_or(NotTar("it ends in the middle"))?
+    let part = some(blocks, left).ok_or(TarError.NotTar("it ends in the middle"))?
     left -= part.len().to_u64()
   }
 }
@@ -93,7 +93,7 @@ pub(pkg) fn of_file[E](
   }
   if position.left == 0 { return None }
 
-  let part = some(blocks, position.left).ok_or(NotTar("it ends in the middle"))?
+  let part = some(blocks, position.left).ok_or(TarError.NotTar("it ends in the middle"))?
   let after = blocks.state.take()
   blocks.state.put({ after with left: after.left - part.len().to_u64() })
   Some(part)

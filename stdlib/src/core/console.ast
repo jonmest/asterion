@@ -14,12 +14,12 @@
 /// ```
 
 import std/core/stream with Stream, Writer
-import std/core/stream/text_lines with text as text_of
+import std/core/stream/text_lines
 
 /// The standard output, the standard error, and the standard input. In a test, `console.collected` of
 /// `std/system/console` has what was written.
 /// also: stdout, stderr, stdin, Terminal
-pub(pkg) effect Console {
+pub effect Console {
   /// Writes text to the standard output, without a line end.
   fn write(text: String) -> Unit
 
@@ -48,10 +48,10 @@ pub(pkg) effect Console {
 }
 
 /// A part of `Console`.
-pub(pkg) type ConsolePart = Input | Output | Errors deriving (Eq, Debug)
+pub type ConsolePart = Input | Output | Errors deriving (Eq, Debug)
 
 /// What is known about a terminal.
-pub(pkg) type Terminal = {
+pub type Terminal = {
   /// How many characters fit into a line.
   columns: usize,
 
@@ -61,16 +61,16 @@ pub(pkg) type Terminal = {
 
 /// How a text looks in a terminal.
 /// also: Color, ansi, chalk
-pub(pkg) type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan
+pub type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan
   deriving (Eq, Debug)
 
 /// Writes the text of a value for people, its `Display`, to the standard output.
-pub(pkg) fn print[T: Display](value: local T) -> Unit does Console { Console.write(value.display()) }
+pub fn print[T: Display](value: local T) -> Unit does Console { Console.write(value.display()) }
 
 /// Writes the text of a value for people, its `Display`, and a line end after it. For a value with only
 /// `Debug`, such as an array, write `print_line(items.debug())`.
 /// also: println, printf, puts, writeln
-pub(pkg) fn print_line[T: Display](value: local T) -> Unit does Console {
+pub fn print_line[T: Display](value: local T) -> Unit does Console {
   Console.write("${value.display()}\n")
 }
 
@@ -89,7 +89,7 @@ pub fn read_all() -> String does Console {
     if part.is_empty() { break }
     bytes = bytes.concat(part)
   }
-  text_of(bytes)
+  text_lines.text(bytes)
 }
 
 /// The bytes of the standard input, one part after the other: `Console.input().lines()`.

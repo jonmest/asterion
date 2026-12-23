@@ -2,7 +2,7 @@
 
 import std/map with Map
 import std/system/args/inner/completion with script, shells
-import std/system/args/inner/help with help
+import std/system/args/inner/help_text with help
 import std/system/args/inner/level with Argument, Level, below, quoted
 import std/system/args/inner/words with listed, nearest
 import std/system/args/program with Program, Stop, content
@@ -74,7 +74,7 @@ fn with_named(program: Program, found: Found, argument: String) -> Found does Fa
     None if name == "help" => Fail.raise(Help(help(program, found.level, true)))
     None if name == "version" && has_version => show_version(program)
     None if name == "completions" && content(program).completes => {
-      show_completions(program, found, written)?
+      show_completions(program, found, written)
     }
 
     None => {
@@ -136,7 +136,7 @@ fn with_command(program: Program, found: Found, word: String) -> Found does Fail
     }
 
     // `greet help add` is `greet add --help`.
-    None if word == "help" => with_command_for_help(program, found)?
+    None if word == "help" => with_command_for_help(program, found)
 
     None => {
       let words = commands.map(fn(command) command.word)

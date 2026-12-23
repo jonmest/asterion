@@ -4,16 +4,18 @@ import std/clock with Duration, Time
 import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
 import std/map with Map
-import std/system/args/reader with Arguments, Kind, Reader, Shape, as_field, refuse, single, value, word_of
+import std/system/args/reader with
+  Arguments, Kind, Reader, Shape, as_field, read_from, reader_of, refuse, shape_of, single, value,
+  word_of
 import std/system/uuid with Uuid
 import std/zone with Zone
 
 /// `true` if the option is there.
 impl Arguments for Bool {
   fn reader() -> Reader[Self] {
-    Reader {
-      shape: Single(Kind { is_flag: true, count: AtMostOnce, choices: [] }),
-      read: fn(given) match given.here {
+    reader_of(
+      Single(Kind { is_flag: true, count: AtMostOnce, choices: [] }),
+      fn(given) match given.here {
         Words([word, ..]) => match word.text {
           "true" | "1" => true
           "false" | "0" => false
@@ -21,13 +23,13 @@ impl Arguments for Bool {
         }
         Words([]) | Below => false
       },
-    }
+    )
   }
 }
 
 impl Arguments for String {
   fn reader() -> Reader[Self] {
-    Reader { shape: Single(single()), read: fn(given) word_of(given).text }
+    reader_of(Single(single()), fn(given) word_of(given).text)
   }
 }
 
@@ -77,21 +79,21 @@ impl Arguments for Char {
 impl[T: Arguments] Arguments for Option[T] {
   fn reader() -> Reader[Self] {
     let inside: Reader[T] = T.reader()
-    let shape = match inside.shape {
+    let shape = match shape_of(inside) {
       Single(kind) if kind.count == Once => Single({ kind with count: AtMostOnce })
       Commands(about, variants, true) => Commands(about, variants, false)
       Impossible(why) => Impossible(why)
       _ => Impossible("an `Option` holds what is given once")
     }
 
-    Reader {
+    reader_of(
       shape,
-      read: fn(given) match given.here {
+      fn(given) match given.here {
         Words([]) => None
         Below if given.commands.is_empty() => None
-        _ => Some((inside.read)(given)?)
+        _ => Some(inside.read_from(given)?)
       },
-    }
+    )
   }
 }
 
@@ -99,18 +101,18 @@ impl[T: Arguments] Arguments for Option[T] {
 impl[T: Arguments] Arguments for Array[T] {
   fn reader() -> Reader[Self] {
     let inside: Reader[T] = T.reader()
-    let shape = match as_field(inside.shape) {
+    let shape = match as_field(shape_of(inside)) {
       Single(kind) if kind.count == Once => Single({ kind with count: AnyNumber })
       Impossible(why) => Impossible(why)
       _ => Impossible("an `Array` holds what is read from one text")
     }
 
-    Reader {
+    reader_of(
       shape,
-      read: fn(given) match given.here {
-        Words(words) => words.map(fn(word) (inside.read)({ given with here: Words([word]) })?)?
+      fn(given) match given.here {
+        Words(words) => words.map(fn(word) inside.read_from({ given with here: Words([word]) })?)?
         Below => []
       },
-    }
+    )
   }
 }

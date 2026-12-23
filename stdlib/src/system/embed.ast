@@ -1,0 +1,65 @@
+/// Files that are read when a program is built, and that the program then carries inside itself. A
+/// path starts at the folder of the modules of the package, `src`, and is written out, so that the
+/// code says which files the program has.
+///
+/// ```ml no_run
+/// import std/system/embed
+///
+/// let schema: String = embed.text("schema.sql")
+///
+/// fn page(name: String) -> Option[Array[u8]] {
+///   embed.folder("pages").find(fn(file) file.0 == name).map(fn(file) file.1)
+/// }
+/// ```
+
+/// The content of a file as text, as in `embed.text("schema.sql")`. A file that is missing or not
+/// UTF-8 is an error when the program is built.
+///
+/// The compiler puts the content of the file in the place of its path.
+/// also: include_str, read
+pub fn text(path: String) -> String { path }
+
+/// The content of a file as bytes, as in `embed.bytes("logo.png")`. A file that is missing is an
+/// error when the program is built. Each call makes the array again, so a top-level `let` keeps it.
+///
+/// The compiler puts text in the place of the path: one character for each byte, with its number.
+/// also: include_bytes
+pub fn bytes(path: String) -> Array[u8] { numbers_of(path) }
+
+/// The number of each character.
+fn numbers_of(text: String) -> Array[u8] {
+  text.chars().map(fn(character) character.code().try_to_u8().unwrap_or(0))
+}
+
+/// All files in a folder and below it, each with its path from there and its bytes, in the order of the
+/// paths. Files and folders whose name begins with a dot are left out. Each call makes the array again.
+///
+/// The compiler puts the text of `bytes` in the place of the path. It has for each file its path, a
+/// zero, the number of its bytes, a zero, and the bytes.
+/// also: include_dir, embed_dir, static_files
+pub fn folder(path: String) -> Array[(String, Array[u8])] {
+  let all = numbers_of(path)
+  let mut files: Array[(String, Array[u8])] = []
+  let mut at: usize = 0
+
+  while at < all.len() {
+    let name_end = zero_after(all, at)
+    let size_end = zero_after(all, name_end + 1)
+    let size = text_of(all, name_end + 1, size_end)
+    let end = size_end + 1 + usize.parse(size).unwrap_or(0)
+    files = files.push((text_of(all, at, name_end), all.slice(size_end + 1, end)))
+    at = end
+  }
+
+  files
+}
+
+fn zero_after(bytes: local Array[u8], from: usize) -> usize {
+  let mut at = from
+  while bytes[at] != 0 { at += 1 }
+  at
+}
+
+fn text_of(bytes: local Array[u8], from: usize, to: usize) -> String {
+  String.from_bytes(bytes.slice(from, to)).unwrap_or("")
+}

@@ -1,7 +1,6 @@
 /// What a program and each of its commands take, from the types and from what the program says.
 
-import std/map with Map
-import std/system/args/program with Program, What, content
+import std/system/args/program with Program, content
 import std/system/args/reader with Described, Kind, Shape, Variant
 
 /// Something that can be given, with what the program says about it.

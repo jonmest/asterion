@@ -416,16 +416,16 @@ Each effect is in the module of the standard library with its name, such as `std
   - `normalize`, `relative`, and what uses them only read the text, so they are wrong about a path with a link before `..`.
   - **Patterns:** `*` stands for any characters in one name, `?` for one of them, `[a-z]` and `[!a-z]` for one that is or is not in the set, `**` as a whole name for any number of folders, and `{md,txt}` for one of the texts. A name that starts with a dot fits only a part of a pattern that starts with one, so `**/*` leaves out `.git`. Small and capital letters differ. `[*]` stands for a star. What has no second half, such as `[a`, stands for itself.
   - **Names that are not UTF-8**, which old disks can have, are paths like all others. Each byte that does not fit is written as the character `U+0000` and two digits: `r\u{0}e9`. No name can have this character, so a path has one text and the text leads back to it, also from a file or from JSON. A path with it that no name gives fails. `shown`, which the `Display` text of a `FileError` uses, writes `r\xe9`.
-- **[PRG-54]** **Files inside the program:** `packed.text(path)` and `packed.bytes(path)` of `std/packed` are the content of a file at the time when the program is built, as a `String` or an `Array[u8]`. The program carries it and needs no file when it runs:
+- **[PRG-54]** **Files inside the program:** `embed.text(path)` and `embed.bytes(path)` of `std/system/embed` are the content of a file at the time when the program is built, as a `String` or an `Array[u8]`, and `embed.folder(path)` all files of a folder and below it, as an array of their paths from there and their bytes. The program carries them and needs no file when it runs:
   ```ml
-  import std/packed
+  import std/system/embed
 
-  let schema: String = packed.text("schema.sql")
+  let schema: String = embed.text("schema.sql")
   ```
   - The path starts at the folder of the modules of the package, `src`, whichever module names it. It is a text literal without `${ }`, so that the code says which files the program has. Anything else, and naming the functions without calling them, is a compile-time error.
   - It is a compile-time error if there is no file at the path, if the path or a link leads out of the folder, or if a file for `text` is not UTF-8.
   - A changed file is a changed program: `asterion dev` builds again (`[CMD-08]`, `[PKG-22]`), and `build.json` has another `input` (`[PKG-19]`).
-  - A top-level `let` reads the bytes once. In a function, every call of `packed.bytes` makes the array again.
+  - A top-level `let` reads the bytes once. In a function, every call of `embed.bytes` or `embed.folder` makes the array again. The files of a folder are in the order of their paths, without those whose name, or that of a folder, begins with a dot.
 - **[PRG-60]** **Other programs:** `std/system/processes` has the system effect `Processes`, which runs other programs. Only the native target has it:
   ```ml
   import std/system/processes with Command, ProcessError, Processes

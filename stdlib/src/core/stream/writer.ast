@@ -12,6 +12,27 @@ pub fn new[E](write: kept fn(Array[u8]) -> Unit does E) -> Writer[E] {
   Writer(write)
 }
 
+/// All bytes that `body` writes, for what fits into the memory:
+/// `let page = Writer.in_memory(fn(out) out.write_text("<p>Hello</p>"))`
+/// also: buffer, BytesIO, to_bytes
+pub fn in_memory[E](body: fn(Writer[E]) -> Unit does E) -> Array[u8] does E {
+  let cell: Cell[Array[u8]] = Cell { value: [] }
+  body(Writer(fn(bytes) {
+    // Nobody else has the bytes meanwhile, so the ones before are not copied.
+    let before = cell_swap(cell, [])
+    let _ = cell_swap(cell, before.concat(bytes))
+  }))
+  cell_swap(cell, [])
+}
+
+/// A place whose value changes.
+type Cell[T] = { value: T }
+
+extern "intrinsic" {
+  /// Puts a value into a cell and gives the one that was there, in one step for all tasks.
+  fn cell_swap[T](cell: Cell[T], value: T) -> T does ()
+}
+
 /// Writes the next bytes.
 pub fn write[E](out: Writer[E], bytes: Array[u8]) -> Unit does E {
   let Writer(write) = out

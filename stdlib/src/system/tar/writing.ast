@@ -29,12 +29,9 @@ pub(pkg) fn create[T, E](
 
 /// A tar file with these files, each with its name, for what fits into the memory.
 pub(pkg) fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[TarError] {
-  let mut packed: Array[u8] = []
-  {
-    with archive = create(Writer.new(fn(part) { packed = packed.concat(part) }))?
-    for (name, bytes) in files { archive.add(name, bytes)? }
-  }
-  packed
+  with out = Writer.in_memory
+  with archive = create(out)?
+  for (name, bytes) in files { archive.add(name, bytes)? }
 }
 
 /// Adds a file. A name that ends with `/` is a folder, which needs one only if nothing is in it.
@@ -48,10 +45,10 @@ pub fn add[E](
 ) -> Unit does Fail[TarError], E {
   let is_folder = name.ends_with("/")
   if is_folder && !bytes.is_empty() {
-    Fail.raise(Unsupported { name, reason: "a folder has no bytes" })
+    Fail.raise(TarError.Unsupported { name, reason: "a folder has no bytes" })
   }
   let permissions = if is_folder || is_executable { 0o755 } else { 0o644 }
-  let kind = if is_folder { Folder } else { TarKind.PlainFile }
+  let kind = if is_folder { TarKind.Folder } else { TarKind.PlainFile }
   write_head(archive, name, kind, bytes.len().to_u64(), permissions, changed)?
   write_bytes(archive, bytes)
   fill(archive, bytes.len().to_u64())
@@ -122,13 +119,13 @@ pub fn add_folder[E](
         let changed = Files.link_info(entry.path)?.changed
         write_head(archive, name, TarKind.Link(to), 0, 0o777, Some(changed))?
       }
-      Pipe | Socket | Device => Fail.raise(Unsupported { name, reason: "it is no file" })
+      Pipe | Socket | Device => Fail.raise(TarError.Unsupported { name, reason: "it is no file" })
     }
   }
 }
 
 fn other_size(name: String, size: u64) -> TarError {
-  Damaged { name, reason: "it did not have ${size} bytes, which stands before it" }
+  TarError.Damaged { name, reason: "it did not have ${size} bytes, which stands before it" }
 }
 
 fn write_bytes[E](archive: TarWriter[E], bytes: Array[u8]) -> Unit does E {
@@ -152,7 +149,7 @@ fn write_head[E](
   permissions: u32,
   changed: Option[Time],
 ) -> Unit does Fail[TarError], E {
-  if !is_inside(name.replace("\u{0}", "x")) { Fail.raise(BadName(name)) }
+  if !is_inside(name.replace("\u{0}", "x")) { Fail.raise(TarError.BadName(name)) }
 
   let written = match kind {
     Folder if !name.ends_with("/") => bytes_of(name).push(47)

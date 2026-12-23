@@ -58,7 +58,7 @@ fn next_entry[E](
   blocks.leave()?
 
   while true {
-    let bytes = blocks.exactly(block)?.ok_or(NotTar("its end is missing"))?
+    let bytes = blocks.exactly(block)?.ok_or(TarError.NotTar("its end is missing"))?
     let Some(head) = read_head(bytes)? else {
       blocks.to_the_end()
       return None
@@ -77,7 +77,7 @@ fn next_entry[E](
         let found = fn(key: String) said.get(key).or(for_all.get(key)).filter(fn(value) !value.is_empty())
         return Some((entry_of(head, kind, found)?, for_all))
       }
-      Unknown => Fail.raise(Unsupported {
+      Unknown => Fail.raise(TarError.Unsupported {
         name: name_of(head.name),
         reason: "its kind `${name_of([head.kind])}` is not known",
       })
@@ -116,7 +116,7 @@ fn kind_of(kind: u8) -> Kind {
 /// The bytes of a head that says something about the next file.
 fn records_of[E](blocks: Blocks[E], head: Head) -> Array[u8] does Fail[TarError], E {
   if head.size > most_of_records {
-    Fail.raise(NotTar("a head for longer names has more than ${most_of_records} bytes"))
+    Fail.raise(TarError.NotTar("a head for longer names has more than ${most_of_records} bytes"))
   }
   let _ = blocks.begin(head.size)
   let size = head.size.try_to_usize().unwrap_or(0)
@@ -149,7 +149,7 @@ fn entry_of(
 
   // The bytes of such a file are only those that are not zero, in several forms.
   if ["GNU.sparse.major", "GNU.sparse.map", "GNU.sparse.size", "GNU.sparse.numblocks"].any(fn(key) found(key).is_some()) {
-    Fail.raise(Unsupported { name, reason: "it is a file with holes" })
+    Fail.raise(TarError.Unsupported { name, reason: "it is a file with holes" })
   }
 
   let kind = match kind {
@@ -161,11 +161,11 @@ fn entry_of(
 
   let text = fn(key: String) found(key).and_then(String.from_bytes)
   let size = match text("size") {
-    Some(size) => u64.parse(size).ok().ok_or(NotTar("the size of `${name}` is no number"))?
+    Some(size) => u64.parse(size).ok().ok_or(TarError.NotTar("the size of `${name}` is no number"))?
     None => head.size
   }
   let changed = match text("mtime") {
-    Some(time) => millis_of(time).ok_or(NotTar("the date of `${name}` is no number"))?
+    Some(time) => millis_of(time).ok_or(TarError.NotTar("the date of `${name}` is no number"))?
     None => head.seconds.min(253402300799) * 1000
   }
 
@@ -182,9 +182,8 @@ fn entry_of(
 fn millis_of(text: String) -> Option[i64] {
   let (whole, part) = text.split_once(".").unwrap_or((text, ""))
   let is_number = part.chars().all(fn(digit) digit.is_digit())
-  let seconds = i64.parse(whole).ok().filter(fn(seconds) {
-    is_number && seconds.max(-62135596800) == seconds && seconds.min(253402300799) == seconds
-  })?
+  let Ok(seconds) = i64.parse(whole) else { return None }
+  if !is_number || seconds < -62135596800 || seconds > 253402300799 { return None }
   let millis = i64.parse(part.take(3).pad_end(3, '0')).ok().unwrap_or(0)
   Some(seconds * 1000 + (if whole.starts_with("-") { 0 - millis } else { millis }))
 }
@@ -192,7 +191,7 @@ fn millis_of(text: String) -> Option[i64] {
 /// A name without `.` and without `/` at its end: `tar` writes `./a/` for the folder `a`.
 fn clean(written: Array[u8]) -> String does Fail[TarError] {
   let name = name_of(written)
-  if written.contains(0) || written.is_empty() { Fail.raise(BadName(name)) }
+  if written.contains(0) || written.is_empty() { Fail.raise(TarError.BadName(name)) }
   let parts = paths.parts(name)
   if paths.is_absolute(name) {
     "/${parts.skip(1).join("/")}"
@@ -224,12 +223,12 @@ pub(pkg) fn extract[E](
   for (entry, content) in read(bytes)? {
     let name = entry.name
     if name != "." {
-      if !is_inside(shown(name)) { Fail.raise(BadName(name)) }
-      let path = place_for(folder, name)?.ok_or(BadName(name))?
+      if !is_inside(shown(name)) { Fail.raise(TarError.BadName(name)) }
+      let path = place_for(folder, name)?.ok_or(TarError.BadName(name))?
 
       match entry.kind {
         PlainFile => {
-          if entry.size > left { Fail.raise(TooLarge { most_bytes }) }
+          if entry.size > left { Fail.raise(TarError.TooLarge { most_bytes }) }
           left -= entry.size
           let permissions = entry.permissions.bit_and(0o755)
           write_file(path, permissions, Some(entry.changed), content)?
@@ -240,28 +239,28 @@ pub(pkg) fn extract[E](
         }
         Link(to) => {
           if !stays_inside(name, to) {
-            Fail.raise(Unsupported { name, reason: "it is a link out of the folder" })
+            Fail.raise(TarError.Unsupported { name, reason: "it is a link out of the folder" })
           }
           links = links.push((name, to))
         }
         HardLink(to) => {
-          if !is_inside(shown(to)) { Fail.raise(BadName(to)) }
-          let from = Files.inside(folder, to)?.ok_or(BadName(to))?
+          if !is_inside(shown(to)) { Fail.raise(TarError.BadName(to)) }
+          let from = Files.inside(folder, to)?.ok_or(TarError.BadName(to))?
           if Files.link_info(from).map(fn(info) info.kind) != Ok(PlainFile) {
-            Fail.raise(Damaged { name, reason: "it is a second name of `${to}`, which is not there" })
+            Fail.raise(TarError.Damaged { name, reason: "it is a second name of `${to}`, which is not there" })
           }
           if from != path {
             make_room(path)?
             Files.create_hard_link(path, from)?
           }
         }
-        Special => Fail.raise(Unsupported { name, reason: "it is a device or a pipe" })
+        Special => Fail.raise(TarError.Unsupported { name, reason: "it is a device or a pipe" })
       }
     }
   }
 
   for (name, to) in links {
-    let path = place_for(folder, name)?.ok_or(BadName(name))?
+    let path = place_for(folder, name)?.ok_or(TarError.BadName(name))?
     make_room(path)?
     Files.create_link(path, to)?
   }

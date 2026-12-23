@@ -10,8 +10,8 @@ use std::ffi::{OsStr, c_void};
 use std::mem;
 use std::process;
 use std::ptr;
-use std::sync::{Mutex, OnceLock, PoisonError};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
 use asterion_runtime_fibers::fibers::{self, Caught};

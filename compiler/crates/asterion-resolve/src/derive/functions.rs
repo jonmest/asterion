@@ -149,7 +149,10 @@ impl Lowering<'_> {
     /// `Reader[Options]` of `std/args`.
     fn reader(&mut self, place: Place) -> TypeId {
         let Place { target, node, of } = place;
-        let reader = match (signature::in_library(&self.names, ARGS_READER, "Reader"), of) {
+        let reader = match (
+            signature::in_library(&self.names, ARGS_READER, "Reader"),
+            of,
+        ) {
             (Some(item), _) => TypeRef::Named(item, Box::new([target])),
             (None, Err(error)) => TypeRef::Error(error),
             (None, Ok(_)) => TypeRef::Error(self.missing(node)),

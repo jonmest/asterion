@@ -2,7 +2,8 @@
 /// files. Functions of `std/system/files`.
 
 import std/clock with Time
-import std/system/files/file with Files
+import std/system/files/effect with Files
+import std/system/files/file with open
 import std/system/files/kinds with FileError
 import std/system/paths
 
@@ -81,9 +82,9 @@ pub(pkg) fn locked[T, E](
   path: String,
   body: fn() -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
-  let file = Files.open(path, ReadWrite)?
-  defer Files.close_file(file)
-  Files.lock_file(file, Alone)?
+  let file = open(path, ReadWrite)?
+  defer file.close()
+  file.lock(Alone)?
   body()
 }
 
@@ -92,9 +93,9 @@ pub(pkg) fn locked_now[T, E](
   path: String,
   body: fn() -> T does (Files, E),
 ) -> Option[T] does Files, Fail[FileError], E {
-  let file = Files.open(path, ReadWrite)?
-  defer Files.close_file(file)
-  if Files.try_lock_file(file, Alone)? { Some(body()) } else { None }
+  let file = open(path, ReadWrite)?
+  defer file.close()
+  if file.lock_now(Alone)? { Some(body()) } else { None }
 }
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
@@ -116,6 +117,6 @@ pub(pkg) fn temporary_file[T, E](
 ) -> T does Files, Fail[FileError], E {
   with folder = temporary_folder?
   let path = paths.join(folder, "file")
-  Files.close_file(Files.open(path, Private(CreateNew))?)
+  open(path, Private(CreateNew))?.close()
   body(path)
 }

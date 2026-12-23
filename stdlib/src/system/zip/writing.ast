@@ -7,7 +7,7 @@ import std/map with Map
 import std/system/files with FileError, Files
 import std/system/paths
 import std/system/zip/entry with ZipError
-import std/system/zip/inner/number with fits, numbers
+import std/system/zip/inner/numbers with as_bytes, fits
 import std/system/zip/inner/state with State
 import std/system/zip/inner/unpacking with is_inside
 
@@ -50,12 +50,9 @@ pub(pkg) fn create[T, E](
 
 /// A zip file with these files, each with its name, for what fits into the memory.
 pub(pkg) fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError] {
-  let mut packed: Array[u8] = []
-  {
-    with archive = create(Writer.new(fn(part) { packed = packed.concat(part) }))?
-    for (name, bytes) in files { archive.add(name, bytes)? }
-  }
-  packed
+  with out = Writer.in_memory
+  with archive = create(out)?
+  for (name, bytes) in files { archive.add(name, bytes)? }
 }
 
 /// Adds a file. A name that ends with `/` is a folder, which needs one only if nothing is in it.
@@ -126,8 +123,8 @@ pub fn add_folder[E](
     match entry.kind {
       PlainFile => add_file(archive, name, entry.path)?
       Folder => add(archive, "${name}/", [], changed: Some(Files.info(entry.path)?.changed))?
-      Link => Fail.raise(Unsupported { name, reason: "it is a link" })
-      Pipe | Socket | Device => Fail.raise(Unsupported { name, reason: "it is no file" })
+      Link => Fail.raise(ZipError.Unsupported { name, reason: "it is a link" })
+      Pipe | Socket | Device => Fail.raise(ZipError.Unsupported { name, reason: "it is no file" })
     }
   }
 }
@@ -162,10 +159,10 @@ fn end_stream[E](archive: ZipWriter[E], packing: Packing) -> Unit does E {
   let packed_size = written(archive) - begin
   let width: usize = if fits(size) && fits(packed_size) { 4 } else { 8 }
   let after = [
-    numbers(134695760, 4),
-    numbers(crc.to_u64(), 4),
-    numbers(packed_size, width),
-    numbers(size, width),
+    as_bytes(134695760, 4),
+    as_bytes(crc.to_u64(), 4),
+    as_bytes(packed_size, width),
+    as_bytes(size, width),
   ]
   give(archive, after.flatten())
   finish(archive, head, Sizes { size, packed_size, crc, method: 8 }, true)
@@ -178,12 +175,12 @@ fn begin[E](
   changed: Option[Time],
   is_executable: Bool,
 ) -> Head does Fail[ZipError] {
-  if !is_inside(name) { Fail.raise(BadName(name)) }
+  if !is_inside(name) { Fail.raise(ZipError.BadName(name)) }
   let state = archive.state.take()
   let place = name.strip_suffix("/").unwrap_or(name)
   let is_new = !state.names.contains(place)
   archive.state.put({ state with names: state.names.insert(place, ()) })
-  if !is_new { Fail.raise(Repeated(name)) }
+  if !is_new { Fail.raise(ZipError.Repeated(name)) }
 
   let mode: u64 = if name.ends_with("/") {
     0o040755
@@ -214,16 +211,16 @@ fn written[E](archive: ZipWriter[E]) -> u64 {
 fn local_head(head: Head, sizes: Sizes, is_later: Bool) -> Array[u8] {
   let { size, packed_size, crc, method } = sizes
   [
-    numbers(67324752, 4),
-    numbers(20, 2),
-    numbers(if is_later { 2056 } else { 2048 }, 2),
-    numbers(method, 2),
+    as_bytes(67324752, 4),
+    as_bytes(20, 2),
+    as_bytes(if is_later { 2056 } else { 2048 }, 2),
+    as_bytes(method, 2),
     head.time,
-    numbers(crc.to_u64(), 4),
-    numbers(packed_size, 4),
-    numbers(size, 4),
-    numbers(head.name.len().to_u64(), 2),
-    numbers(head.extra.len().to_u64(), 2),
+    as_bytes(crc.to_u64(), 4),
+    as_bytes(packed_size, 4),
+    as_bytes(size, 4),
+    as_bytes(head.name.len().to_u64(), 2),
+    as_bytes(head.extra.len().to_u64(), 2),
     head.name,
     head.extra,
   ].flatten()
@@ -236,33 +233,32 @@ fn finish[E](archive: ZipWriter[E], head: Head, sizes: Sizes, is_later: Bool) ->
   // What does not fit into four bytes comes in a part of its own.
   let is_large = !fits(size) || !fits(packed_size) || !fits(head.start)
   let large = [
-    numbers(1, 2),
-    numbers(24, 2),
-    numbers(size, 8),
-    numbers(packed_size, 8),
-    numbers(head.start, 8),
+    as_bytes(1, 2),
+    as_bytes(24, 2),
+    as_bytes(size, 8),
+    as_bytes(packed_size, 8),
+    as_bytes(head.start, 8),
   ]
   let extra = if is_large { large.flatten().concat(head.extra) } else { head.extra }
-  let shown = fn(value: u64) numbers(if is_large { 4294967295 } else { value }, 4)
+  let shown = fn(value: u64) as_bytes(if is_large { 4294967295 } else { value }, 4)
   let version: u64 = if is_large { 45 } else { 20 }
 
   // Whoever unpacks it reads in the first number that the permissions are those of Unix.
   let is_folder = head.mode / 4096 == 4
   let line = [
-    numbers(33639248, 4),
-    numbers(768 + version, 2),
-    numbers(version, 2),
-    numbers(if is_later { 2056 } else { 2048 }, 2),
-    numbers(method, 2),
+    as_bytes(33639248, 4),
+    as_bytes(768 + version, 2),
+    as_bytes(version, 2),
+    as_bytes(if is_later { 2056 } else { 2048 }, 2),
+    as_bytes(method, 2),
     head.time,
-    numbers(crc.to_u64(), 4),
+    as_bytes(crc.to_u64(), 4),
     shown(packed_size),
     shown(size),
-    numbers(head.name.len().to_u64(), 2),
-    numbers(extra.len().to_u64(), 2),
-    numbers(0, 6),
-    numbers(0, 2),
-    numbers(head.mode * 65536 + (if is_folder { 16 } else { 0 }), 4),
+    as_bytes(head.name.len().to_u64(), 2),
+    as_bytes(extra.len().to_u64(), 2),
+    as_bytes(0, 6),
+    as_bytes(head.mode * 65536 + (if is_folder { 16 } else { 0 }), 4),
     shown(head.start),
     head.name,
     extra,
@@ -277,35 +273,35 @@ fn end_of(count: u64, size: u64, start: u64) -> Array[u8] {
   let is_large = count >= 65535 || !fits(size) || !fits(start)
   let large = if is_large {
     [
-      numbers(101075792, 4),
-      numbers(44, 8),
-      numbers(45, 2),
-      numbers(45, 2),
-      numbers(0, 8),
-      numbers(count, 8),
-      numbers(count, 8),
-      numbers(size, 8),
-      numbers(start, 8),
-      numbers(117853008, 4),
-      numbers(0, 4),
-      numbers(start + size, 8),
-      numbers(1, 4),
+      as_bytes(101075792, 4),
+      as_bytes(44, 8),
+      as_bytes(45, 2),
+      as_bytes(45, 2),
+      as_bytes(0, 8),
+      as_bytes(count, 8),
+      as_bytes(count, 8),
+      as_bytes(size, 8),
+      as_bytes(start, 8),
+      as_bytes(117853008, 4),
+      as_bytes(0, 4),
+      as_bytes(start + size, 8),
+      as_bytes(1, 4),
     ]
   } else {
     []
   }
 
-  let count = numbers(if is_large { 65535 } else { count }, 2)
-  let shown = fn(value: u64) numbers(if is_large { 4294967295 } else { value }, 4)
+  let count = as_bytes(if is_large { 65535 } else { count }, 2)
+  let shown = fn(value: u64) as_bytes(if is_large { 4294967295 } else { value }, 4)
 
   let usual = [
-    numbers(101010256, 4),
-    numbers(0, 4),
+    as_bytes(101010256, 4),
+    as_bytes(0, 4),
     count,
     count,
     shown(size),
     shown(start),
-    numbers(0, 2),
+    as_bytes(0, 2),
   ]
 
   large.concat(usual).flatten()
@@ -313,13 +309,13 @@ fn end_of(count: u64, size: u64, start: u64) -> Array[u8] {
 
 /// A time in the form of DOS, in UTC, or its first one.
 fn dos_time(changed: Option[Time]) -> Array[u8] {
-  let first = numbers(33 * 65536, 4)
+  let first = as_bytes(33 * 65536, 4)
   let Some(time) = changed else { return first }
   if time.year() < 1980 || time.year() > 2107 { return first }
-  let part = fn(value: i32) value.to_u64()
+  let part = fn(value: i32) value.to_i64().try_to_u64().unwrap_or(0)
   let clock = part(time.hour()) * 2048 + part(time.minute()) * 32 + part(time.second()) / 2
   let date = (part(time.year()) - 1980) * 512 + part(time.month()) * 32 + part(time.day())
-  numbers(date * 65536 + clock, 4)
+  as_bytes(date * 65536 + clock, 4)
 }
 
 /// The date in seconds since 1970, for programs that know this part: that of DOS is even, and has no
@@ -329,7 +325,7 @@ fn exact_time(changed: Option[Time]) -> Array[u8] {
   match seconds.filter(fn(seconds) seconds <= 2147483647) {
     Some(seconds) => {
       let seconds = seconds.try_to_u64().unwrap_or(0)
-      [numbers(21589, 2), numbers(5, 2), [1], numbers(seconds, 4)].flatten()
+      [as_bytes(21589, 2), as_bytes(5, 2), [1], as_bytes(seconds, 4)].flatten()
     }
     None => []
   }

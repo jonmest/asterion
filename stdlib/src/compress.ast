@@ -80,7 +80,7 @@ pub(pkg) fn packer(format: Format, level: Level = Usual) -> Held {
 
 /// The bytes in a smaller form.
 pub fn pack(format: Format, bytes: local Array[u8], level: Level = Usual) -> Array[u8] {
-  let worker = packer(format, level)
+  let worker = packer(format, level:)
   let _ = compress_add(worker, bytes, true)
   compress_take(worker).unwrap_or([])
 }
@@ -125,7 +125,7 @@ pub fn pack_parts[T, E](
   level: Level = Usual,
   body: fn(fn(Array[u8]) -> Unit does E) -> T does E,
 ) -> T does E {
-  let worker = packer(format, level)
+  let worker = packer(format, level:)
   let pass_on = fn() {
     let made = compress_take(worker).unwrap_or([])
     if !made.is_empty() { out(made) }
@@ -197,7 +197,7 @@ pub fn writer[T, E](
   level: Level = Usual,
   body: fn(Writer[E]) -> T does E,
 ) -> T does E {
-  let worker = packer(format, level)
+  let worker = packer(format, level:)
   let result = body(Writer.new(fn(part) {
     let made = packed(worker, part)
     if !made.is_empty() { out.write(made) }

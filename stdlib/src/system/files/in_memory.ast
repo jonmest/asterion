@@ -1,8 +1,8 @@
 /// Files without a disk, for tests: `files.in_memory`.
 
-import std/system/files/checked with checked
-import std/system/files/file with
-  Files, file, number, number_of_walk, number_of_watch, numbered_walk, numbered_watch
+import std/system/files/checking with checked
+import std/system/files/effect with
+  Files, number_of_file, number_of_walk, number_of_watch, numbered_file, numbered_walk, numbered_watch
 import std/system/files/inner/disk
 import std/system/files/inner/memory
 import std/system/files/inner/trees
@@ -47,47 +47,47 @@ fn kept_in_memory[T, E](
   }
 
   handle body() {
-    Files.open(path, mode) => {
+    Files.open_file(path, mode) => {
       let opened = done(state.open(path, mode))
-      resume(opened.map(fn(_) file(state.last())))
+      resume(opened.map(fn(_) numbered_file(state.last())))
     }
 
-    Files.read_part(file, count) => resume(state.read(number(file), count).map(fn(found) {
+    Files.read_part(file, count) => resume(state.read(number_of_file(file), count).map(fn(found) {
       state = found.0
       found.1
     }))
 
     Files.next_line(file) => {
-      let (next, line) = state.read_line(number(file))
+      let (next, line) = state.read_line(number_of_file(file))
       state = next
       resume(line)
     }
 
-    Files.read_part_at(file, position, count) => resume(state.read_at(number(file), position, count))
-    Files.write_part(file, bytes) => resume(done(state.write(number(file), bytes)))
+    Files.read_part_at(file, position, count) => resume(state.read_at(number_of_file(file), position, count))
+    Files.write_part(file, bytes) => resume(done(state.write(number_of_file(file), bytes)))
 
     Files.write_part_at(file, position, bytes) => {
-      resume(done(state.write_at(number(file), position, bytes)))
+      resume(done(state.write_at(number_of_file(file), position, bytes)))
     }
 
-    Files.go_to(file, position) => resume(done(Ok(state.seek(number(file), position))))
-    Files.place_in(file) => resume(Ok(state.position(number(file))))
-    Files.resize(file, size) => resume(done(state.set_size(number(file), size)))
-    Files.sync_file(file) => resume(Ok(state.sync(number(file))))
-    Files.lock_file(file, kind) => resume(done(state.lock(number(file), kind)))
+    Files.go_to(file, position) => resume(done(Ok(state.seek(number_of_file(file), position))))
+    Files.place_in(file) => resume(Ok(state.position(number_of_file(file))))
+    Files.resize(file, size) => resume(done(state.set_size(number_of_file(file), size)))
+    Files.sync_file(file) => resume(Ok(state.sync(number_of_file(file))))
+    Files.lock_file(file, kind) => resume(done(state.lock(number_of_file(file), kind)))
 
-    Files.try_lock_file(file, kind) => {
-      let (next, is_taken) = state.lock_now(number(file), kind)
+    Files.lock_file_now(file, kind) => {
+      let (next, is_taken) = state.lock_now(number_of_file(file), kind)
       state = next
       resume(Ok(is_taken))
     }
 
-    Files.unlock_file(file) => resume(done(Ok(state.unlock(number(file)))))
-    Files.file_info(file) => resume(Ok(state.file_info(number(file))))
-    Files.keep_file(file) => resume(done(state.keep(number(file))))
+    Files.unlock_file(file) => resume(done(Ok(state.unlock(number_of_file(file)))))
+    Files.file_info(file) => resume(Ok(state.file_info(number_of_file(file))))
+    Files.keep_file(file) => resume(done(state.keep(number_of_file(file))))
 
     Files.close_file(file) => {
-      state = state.close(number(file))
+      state = state.close(number_of_file(file))
       resume(())
     }
 

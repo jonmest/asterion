@@ -15,7 +15,7 @@ pub(pkg) fn length(bytes: local Array[u8], at: usize) -> usize {
 }
 
 /// `value` as `count` bytes.
-pub(pkg) fn numbers(value: u64, count: usize) -> Array[u8] {
+pub(pkg) fn as_bytes(value: u64, count: usize) -> Array[u8] {
   let mut rest = value
   let mut bytes: Array[u8] = []
   for _ in 0..count {

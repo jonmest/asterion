@@ -31,7 +31,7 @@ pub(pkg) fn read_head(bytes: Array[u8]) -> Option[Head] does Fail[TarError] {
   })
   let said = number(bytes, 148, 8)?.try_to_i64()
   if said != Some(counted.0) && said != Some(counted.1) {
-    Fail.raise(NotTar("the check of a file in it is wrong"))
+    Fail.raise(TarError.NotTar("the check of a file in it is wrong"))
   }
 
   let first = text(bytes, 0, 100)
@@ -59,7 +59,7 @@ fn text(bytes: Array[u8], at: usize, count: usize) -> Array[u8] {
 fn number(bytes: Array[u8], at: usize, count: usize) -> u64 does Fail[TarError] {
   let field = bytes.slice(at, at + count)
   let first = field[0]
-  let wrong = NotTar("a number in it is broken")
+  let wrong = TarError.NotTar("a number in it is broken")
 
   if first >= 128 {
     if first == 255 { return 0 }
@@ -82,7 +82,7 @@ fn number(bytes: Array[u8], at: usize, count: usize) -> u64 does Fail[TarError] 
 /// The records of a head of the kind `x` or `g`: `21 path=a longer name\n`, whose number is the length of
 /// the whole record.
 pub(pkg) fn read_records(bytes: Array[u8]) -> Array[(String, Array[u8])] does Fail[TarError] {
-  let wrong = NotTar("a head for longer names is broken")
+  let wrong = TarError.NotTar("a head for longer names is broken")
   let mut records: Array[(String, Array[u8])] = []
   let mut at: usize = 0
 

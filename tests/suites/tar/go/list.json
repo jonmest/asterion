@@ -1,0 +1,467 @@
+{
+ "testdata/file-and-dir.tar": [
+  {
+   "name": "small.txt",
+   "kind": "PlainFile",
+   "permissions": 0,
+   "changed": 0,
+   "size": 5,
+   "text": "Kilts"
+  },
+  {
+   "name": "dir",
+   "kind": "Folder",
+   "permissions": 0,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/gnu-incremental.tar": "holes",
+ "testdata/gnu-long-nul.tar": [
+  {
+   "name": "0123456789",
+   "kind": "PlainFile",
+   "permissions": 420,
+   "changed": 1486082191000,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/gnu-multi-hdrs.tar": [
+  {
+   "name": "GNU2/GNU2/long-path-name",
+   "kind": "Link GNU4/GNU4/long-linkpath-name",
+   "permissions": 0,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/gnu-nil-sparse-data.tar": "holes",
+ "testdata/gnu-nil-sparse-hole.tar": "holes",
+ "testdata/gnu-not-utf8.tar": [
+  {
+   "name": "hi\ufffd\ufffd\ufffd\ufffdbye",
+   "kind": "PlainFile",
+   "permissions": 420,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/gnu-sparse-big.tar": "holes",
+ "testdata/gnu-utf8.tar": [
+  {
+   "name": "☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹☺☻☹",
+   "kind": "PlainFile",
+   "permissions": 420,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/gnu.tar": [
+  {
+   "name": "small.txt",
+   "kind": "PlainFile",
+   "permissions": 416,
+   "changed": 1244428340000,
+   "size": 5,
+   "text": "Kilts"
+  },
+  {
+   "name": "small2.txt",
+   "kind": "PlainFile",
+   "permissions": 416,
+   "changed": 1244436044000,
+   "size": 11,
+   "text": "Google.com\n"
+  }
+ ],
+ "testdata/hardlink.tar": [
+  {
+   "name": "file.txt",
+   "kind": "PlainFile",
+   "permissions": 420,
+   "changed": 1425484303000,
+   "size": 15,
+   "text": "Slartibartfast\n"
+  },
+  {
+   "name": "hard.txt",
+   "kind": "HardLink file.txt",
+   "permissions": 420,
+   "changed": 1425484303000,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/hdr-only.tar": [
+  {
+   "name": "dir",
+   "kind": "Folder",
+   "permissions": 488,
+   "changed": 1442273732000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "fifo",
+   "kind": "Special",
+   "permissions": 416,
+   "changed": 1442273806000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "file",
+   "kind": "PlainFile",
+   "permissions": 416,
+   "changed": 1442273747000,
+   "size": 46,
+   "text": "The quick brown fox jumped over the lazy dog!\n"
+  },
+  {
+   "name": "hardlink",
+   "kind": "HardLink file",
+   "permissions": 416,
+   "changed": 1442273747000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "null",
+   "kind": "Special",
+   "permissions": 438,
+   "changed": 1442264573000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "sda",
+   "kind": "Special",
+   "permissions": 432,
+   "changed": 1442264573000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "symlink",
+   "kind": "Link file",
+   "permissions": 511,
+   "changed": 1442273756000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "badlink",
+   "kind": "Link missing",
+   "permissions": 511,
+   "changed": 1442274044000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "dir",
+   "kind": "Folder",
+   "permissions": 488,
+   "changed": 1442273732000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "fifo",
+   "kind": "Special",
+   "permissions": 416,
+   "changed": 1442273806000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "file",
+   "kind": "PlainFile",
+   "permissions": 416,
+   "changed": 1442273747000,
+   "size": 46,
+   "text": "The quick brown fox jumped over the lazy dog!\n"
+  },
+  {
+   "name": "hardlink",
+   "kind": "HardLink file",
+   "permissions": 416,
+   "changed": 1442273747000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "null",
+   "kind": "Special",
+   "permissions": 438,
+   "changed": 1442264573000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "sda",
+   "kind": "Special",
+   "permissions": 432,
+   "changed": 1442264573000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "symlink",
+   "kind": "Link file",
+   "permissions": 511,
+   "changed": 1442273756000,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "badlink",
+   "kind": "Link missing",
+   "permissions": 511,
+   "changed": 1442274044000,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/invalid-go17.tar": [
+  {
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/foo",
+   "kind": "PlainFile",
+   "permissions": 0,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/issue10968.tar": null,
+ "testdata/issue11169.tar": null,
+ "testdata/issue12435.tar": null,
+ "testdata/neg-size.tar": null,
+ "testdata/nil-uid.tar": [
+  {
+   "name": "P1050238.JPG.log",
+   "kind": "PlainFile",
+   "permissions": 436,
+   "changed": 1365454838000,
+   "size": 14,
+   "text": "44,44,POWERON\u0000"
+  }
+ ],
+ "testdata/pax-bad-hdr-file.tar": null,
+ "testdata/pax-bad-mtime-file.tar": null,
+ "testdata/pax-global-records.tar": [
+  {
+   "name": "file1",
+   "kind": "PlainFile",
+   "permissions": 0,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "file2",
+   "kind": "PlainFile",
+   "permissions": 0,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "file3",
+   "kind": "PlainFile",
+   "permissions": 0,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  },
+  {
+   "name": "file4",
+   "kind": "PlainFile",
+   "permissions": 0,
+   "changed": 1400000000000,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/pax-multi-hdrs.tar": [
+  {
+   "name": "bar",
+   "kind": "Link PAX4/PAX4/long-linkpath-name",
+   "permissions": 0,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/pax-nil-sparse-data.tar": "holes",
+ "testdata/pax-nil-sparse-hole.tar": "holes",
+ "testdata/pax-nul-path.tar": null,
+ "testdata/pax-nul-xattrs.tar": null,
+ "testdata/pax-path-hdr.tar": [],
+ "testdata/pax-pos-size-file.tar": [
+  {
+   "name": "foo",
+   "kind": "PlainFile",
+   "permissions": 416,
+   "changed": 1442282516000,
+   "size": 999,
+   "text": "iRFmWghs3CK9/2HSvRja4TzX8HsRwzbVYl+h0HRkH9uPho2BGmrG5a0vpHsPn2W7Pn33Ux/+rkLSA3GUOX/WiPmP+h73T1r0DZIDJXtOgYWIUhsqUE0zUz1LEaO/y2H+WAe/ZlWt90N2KHka0bkXajoEAdOUrN42PKl/3mu7jiCW45hTNBDp3ArJD8QHN7l3JFMfnusPuir9+K8Oh6bEfN2bHhXjZ41ZkweCHZWUKT8NsdHeObQnXAyvkU5q1OhefE0+uvksVba2ZNyhThAAGZgiqEtTOJJLm8zgcI5avXHMVwlR6mt1jepOct4jQNlAdpkmslKW3BuiwLswGAsw7ttr/pRa/oCT4HUoBWcY3w96+TGR6uXtvbDOM9WhPXGo+1bwhAsA/RXPA1ZX+oS6t4rl/ZvkMZZN4VO5OvKph8tthdG3ocpXUw11zv6mQ7n6kyObLDCMFOtkdnhQBU/BGEK6mw4oTRa1Hd91+bUUqQh6hl3JeDk/t2KDWOEehOxgOqfVG72UuMeo2IayNK/pUXrcUXuywq9KT+bWQxdJsXzwkkyT8Ovz4oiIzHAa14e/Ib8Xxz+BHwpN3TtOXsHziuqLGMzqv867CganwsFxNEGRaTQ6C2bRK+OxetaxhQqe1G/UWwfi5a9PuJC3wfITSa0IhBot9hGAG35VVb4LsRE=\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+  }
+ ],
+ "testdata/pax-records.tar": [
+  {
+   "name": "file",
+   "kind": "PlainFile",
+   "permissions": 0,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/pax-sparse-big.tar": "holes",
+ "testdata/pax.tar": [
+  {
+   "name": "a/123456789101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899100",
+   "kind": "PlainFile",
+   "permissions": 436,
+   "changed": 1350244992023,
+   "size": 7,
+   "text": "shaner\n"
+  },
+  {
+   "name": "a/b",
+   "kind": "Link 123456789101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899100",
+   "permissions": 511,
+   "changed": 1350266320910,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/sparse-formats.tar": "holes",
+ "testdata/star.tar": [
+  {
+   "name": "small.txt",
+   "kind": "PlainFile",
+   "permissions": 416,
+   "changed": 1244592783000,
+   "size": 5,
+   "text": "Kilts"
+  },
+  {
+   "name": "small2.txt",
+   "kind": "PlainFile",
+   "permissions": 416,
+   "changed": 1244592783000,
+   "size": 11,
+   "text": "Google.com\n"
+  }
+ ],
+ "testdata/trailing-slash.tar": [
+  {
+   "name": "123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789/123456789",
+   "kind": "Folder",
+   "permissions": 0,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/ustar-file-devs.tar": [
+  {
+   "name": "file",
+   "kind": "PlainFile",
+   "permissions": 420,
+   "changed": 0,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/ustar-file-reg.tar": [
+  {
+   "name": "foo",
+   "kind": "PlainFile",
+   "permissions": 416,
+   "changed": 1442282516000,
+   "size": 684,
+   "text": "iRFmWghs3CK9/2HSvRja4TzX8HsRwzbVYl+h0HRkH9uPho2BGmrG5a0vpHsPn2W7Pn33Ux/+rkLSA3GUOX/WiPmP+h73T1r0DZIDJXtOgYWIUhsqUE0zUz1LEaO/y2H+WAe/ZlWt90N2KHka0bkXajoEAdOUrN42PKl/3mu7jiCW45hTNBDp3ArJD8QHN7l3JFMfnusPuir9+K8Oh6bEfN2bHhXjZ41ZkweCHZWUKT8NsdHeObQnXAyvkU5q1OhefE0+uvksVba2ZNyhThAAGZgiqEtTOJJLm8zgcI5avXHMVwlR6mt1jepOct4jQNlAdpkmslKW3BuiwLswGAsw7ttr/pRa/oCT4HUoBWcY3w96+TGR6uXtvbDOM9WhPXGo+1bwhAsA/RXPA1ZX+oS6t4rl/ZvkMZZN4VO5OvKph8tthdG3ocpXUw11zv6mQ7n6kyObLDCMFOtkdnhQBU/BGEK6mw4oTRa1Hd91+bUUqQh6hl3JeDk/t2KDWOEehOxgOqfVG72UuMeo2IayNK/pUXrcUXuywq9KT+bWQxdJsXzwkkyT8Ovz4oiIzHAa14e/Ib8Xxz+BHwpN3TtOXsHziuqLGMzqv867CganwsFxNEGRaTQ6C2bRK+OxetaxhQqe1G/UWwfi5a9PuJC3wfITSa0IhBot9hGAG35VVb4LsRE="
+  }
+ ],
+ "testdata/ustar.tar": [
+  {
+   "name": "longname/longname/longname/longname/longname/longname/longname/longname/longname/longname/longname/longname/longname/longname/longname/file.txt",
+   "kind": "PlainFile",
+   "permissions": 420,
+   "changed": 1360135598000,
+   "size": 6,
+   "text": "hello\n"
+  }
+ ],
+ "testdata/v7.tar": [
+  {
+   "name": "small.txt",
+   "kind": "PlainFile",
+   "permissions": 292,
+   "changed": 1244593104000,
+   "size": 5,
+   "text": "Kilts"
+  },
+  {
+   "name": "small2.txt",
+   "kind": "PlainFile",
+   "permissions": 292,
+   "changed": 1244593104000,
+   "size": 11,
+   "text": "Google.com\n"
+  }
+ ],
+ "testdata/writer-big-long.tar": null,
+ "testdata/writer-big.tar": null,
+ "testdata/writer.tar": [
+  {
+   "name": "small.txt",
+   "kind": "PlainFile",
+   "permissions": 416,
+   "changed": 1246508266000,
+   "size": 5,
+   "text": "Kilts"
+  },
+  {
+   "name": "small2.txt",
+   "kind": "PlainFile",
+   "permissions": 416,
+   "changed": 1245217492000,
+   "size": 11,
+   "text": "Google.com\n"
+  },
+  {
+   "name": "link.txt",
+   "kind": "Link small.txt",
+   "permissions": 511,
+   "changed": 1314603082000,
+   "size": 0,
+   "text": ""
+  }
+ ],
+ "testdata/xattrs.tar": [
+  {
+   "name": "small.txt",
+   "kind": "PlainFile",
+   "permissions": 420,
+   "changed": 1386065770448,
+   "size": 5,
+   "text": "Kilts"
+  },
+  {
+   "name": "small2.txt",
+   "kind": "PlainFile",
+   "permissions": 420,
+   "changed": 1386065770449,
+   "size": 11,
+   "text": "Google.com\n"
+  }
+ ]
+}

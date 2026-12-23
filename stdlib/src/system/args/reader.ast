@@ -13,7 +13,20 @@ pub(pkg) trait Arguments {
 }
 
 /// How a value is read. `args.value` makes one from a function that reads text.
-pub(pkg) type Reader[T] = { shape: Shape, read: fn(Given) -> T does Fail[String] }
+pub(pkg) opaque type Reader[T] = { shape: Shape, read: fn(Given) -> T does Fail[String] }
+
+/// A reader with a shape and a function, for the other files of `std/system/args`.
+pub(pkg) fn reader_of[T](shape: Shape, read: kept fn(Given) -> T does Fail[String]) -> Reader[T] {
+  Reader { shape, read }
+}
+
+/// What there is to give for the type of a reader.
+pub(pkg) fn shape_of[T](reader: Reader[T]) -> Shape { reader.shape }
+
+/// Reads a value.
+pub(pkg) fn read_from[T](reader: Reader[T], given: Given) -> T does Fail[String] {
+  (reader.read)(given)?
+}
 
 /// What there is to give for a type.
 pub(pkg) type Shape =

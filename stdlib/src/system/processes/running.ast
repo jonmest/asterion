@@ -3,7 +3,7 @@
 import std/core/stream with Stream, Writer
 import std/system/processes/command with Command, programs
 import std/system/processes/problem with
-  Exit, Finished, ProcessError, ProcessProblem, exit_of_all, failed_one, failure
+  Exit, Finished, ProcessError, exit_of_all, failed_one, failure
 
 /// Other programs. A test answers for them with `processes.answered`.
 /// also: subprocess, exec, shell

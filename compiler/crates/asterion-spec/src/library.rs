@@ -80,6 +80,7 @@ pub mod paths {
         DECIMAL = "std/decimal";
         DURATION = "std/duration";
         DYNAMO = "std/dynamo";
+        EMBED = "std/system/embed";
         ENV = "std/system/env";
         F32 = "std/f32";
         F64 = "std/f64";
@@ -102,7 +103,6 @@ pub mod paths {
         NET = "std/net";
         NUMBER = "std/number";
         OPTION = "std/option";
-        PACKED = "std/packed";
         POSTGRES = "std/postgres";
         PROCESSES = "std/system/processes";
         PROTO = "std/proto";
@@ -122,7 +122,7 @@ pub mod paths {
         SYSTEM_CONSOLE = "std/system/console";
         TESTING = "std/testing";
         TESTING_ARBITRARY = "std/testing/arbitrary";
-        TESTING_DIFFERENCES = "std/testing/differences";
+        TESTING_COMPARED = "std/testing/compared";
         TIME_OF_DAY = "std/time_of_day";
         U16 = "std/u16";
         U32 = "std/u32";
@@ -155,6 +155,9 @@ pub mod names {
         DURATION_PARSE = DURATION "parse";
         DURATION_TAG = DURATION "duration";
         DECODE = JSON "Decode";
+        EMBED_BYTES = EMBED "bytes";
+        EMBED_FOLDER = EMBED "folder";
+        EMBED_TEXT = EMBED "text";
         ENCODE = JSON "Encode";
         ENUMERATE = ARRAY "enumerate";
         ENV = ENV "Env";
@@ -181,8 +184,6 @@ pub mod names {
         MAP_ERR = RESULT "map_err";
         NET = NET "Net";
         OPTION_OK_OR = OPTION "ok_or";
-        PACKED_BYTES = PACKED "bytes";
-        PACKED_TEXT = PACKED "text";
         POSTGRES = POSTGRES "Postgres";
         PROCESSES = PROCESSES "Processes";
         PROCESS_ANSWERED = PROCESSES "answered";
@@ -230,7 +231,7 @@ pub const ALWAYS: &[&str] = &[
     paths::RESULT,
     paths::SET,
     paths::STRING,
-    paths::TESTING_DIFFERENCES,
+    paths::TESTING_COMPARED,
     paths::U16,
     paths::U32,
     paths::U64,

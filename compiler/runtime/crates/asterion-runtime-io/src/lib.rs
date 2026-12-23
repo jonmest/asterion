@@ -23,6 +23,5 @@ pub use net::{
 pub use processes::{
     end_all as end_processes, end_all_now as end_processes_now, end_input as process_end_input,
     read as process_read, run as process_run, signal as process_signal, start as process_start,
-    stop as process_stop, unused as process_unused, wait as process_wait,
-    write as process_write,
+    stop as process_stop, unused as process_unused, wait as process_wait, write as process_write,
 };

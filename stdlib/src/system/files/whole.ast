@@ -1,7 +1,8 @@
 /// Whole files: reading, replacing, and copying them. Functions of `std/system/files`.
 
 import std/core/stream with Stream
-import std/system/files/file with File, Files
+import std/system/files/effect with Files
+import std/system/files/file with File, keep, open
 import std/system/files/kinds with FileError, FileMode
 
 /// The lines of a file without their line ends, for a file of any size:
@@ -9,9 +10,9 @@ import std/system/files/kinds with FileError, FileMode
 /// also: read_lines, readlines
 pub(pkg) fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
   Stream.new(
-    fn() Files.open(path, Read)?,
-    fn(file) Files.next_line(file)?,
-    fn(file) Files.close_file(file),
+    fn() open(path, Read)?,
+    fn(file) file.read_line()?,
+    fn(file) file.close(),
   )
 }
 
@@ -21,10 +22,10 @@ pub(pkg) fn parts(path: String, size: usize = 65536) -> Stream[Array[u8], (Files
   if size == 0 { panic("a part of a file has at least one byte") }
 
   let next = fn(file) {
-    let part = Files.read_part(file, size)?
+    let part = file.read(size)?
     if part.is_empty() { None } else { Some(part) }
   }
-  Stream.new(fn() Files.open(path, Read)?, next, fn(file) Files.close_file(file))
+  Stream.new(fn() open(path, Read)?, next, fn(file) file.close())
 }
 
 /// The whole content of a file.
@@ -71,7 +72,7 @@ pub(pkg) fn write_bytes(
   private: Bool = false,
 ) -> Unit does Files, Fail[FileError] {
   with file = write(path, private:)?
-  Files.write_part(file, bytes)?
+  file.write(bytes)?
 }
 
 /// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
@@ -82,12 +83,12 @@ pub(pkg) fn write_bytes(
 pub(pkg) fn write[T, E](
   path: String,
   private: Bool = false,
-  body: fn(local File) -> T does (Files, E),
+  body: fn(File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
-  let file = Files.open(path, mode_for(Replace, private:))?
-  defer Files.close_file(file)
+  let file = open(path, mode_for(Replace, private:))?
+  defer file.close()
   let result = body(file)
-  Files.keep_file(file)?
+  keep(file)?
   result
 }
 
@@ -103,7 +104,7 @@ pub(pkg) fn append_text(
   text: local String,
   private: Bool = false,
 ) -> Unit does Files, Fail[FileError] {
-  Files.write_part(Files.open(path, mode_for(Append, private:))?, text.to_bytes())?
+  open(path, mode_for(Append, private:))?.write_text(text)?
 }
 
 /// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file

@@ -36,10 +36,8 @@
 
     | Part | Works in |
     |---|---|
-    | `std/args` | `native` |
     | `std/aws` | `native` |
     | `std/compress` | `native` |
-    | `std/compress/zip` | `native` |
     | `std/crypto` | `native` |
     | `std/crypto/aead` | `native` |
     | `std/crypto/agreement` | `native` |
@@ -50,33 +48,21 @@
     | `std/crypto/signature` | `native` |
     | `std/crypto/token` | `native` |
     | `std/csv/table` | `native` |
+    | `std/database` | `native` |
+    | `std/database/types` | `native` |
     | `std/dynamo` | `native` |
-    | `std/env` | `native` |
-    | `std/files` | `native` |
-    | `std/files/disk` | `native` |
-    | `std/files/kinds` | `native` |
-    | `std/files/memory` | `native` |
-    | `std/files/trees` | `native` |
-    | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
-    | `std/inspect` | `native` |
-    | `std/http/around` | `native` |
-    | `std/http/route` | `native` |
-    | `std/http/static` | `native` |
-    | `std/http/socket` | `native` |
+    | `std/foreign` | `browser` |
     | `std/grpc` | `native` |
     | `std/grpc/health` | `native` |
     | `std/grpc/link` | `native` |
     | `std/grpc/reflection` | `native` |
+    | `std/http/around` | `native` |
+    | `std/http/route` | `native` |
+    | `std/http/socket` | `native` |
+    | `std/http/static` | `native` |
+    | `std/inspect` | `native` |
     | `std/kafka` | `native` |
     | `std/net` | `native` |
-    | `std/objects` | `native` |
-    | `std/objects/folder` | `native` |
-    | `std/objects/links` | `native` |
-    | `std/objects/memory` | `native` |
-    | `std/objects/requests` | `native` |
-    | `std/objects/server` | `native` |
-    | `std/database` | `native` |
-    | `std/database/types` | `native` |
     | `std/oauth` | `native` |
     | `std/oauth/access` | `native` |
     | `std/oauth/api` | `native` |
@@ -84,10 +70,15 @@
     | `std/oauth/providers` | `native` |
     | `std/oauth/shared` | `native` |
     | `std/oauth/sign_in` | `native` |
+    | `std/objects` | `native` |
+    | `std/objects/folder` | `native` |
+    | `std/objects/links` | `native` |
+    | `std/objects/memory` | `native` |
+    | `std/objects/requests` | `native` |
+    | `std/objects/server` | `native` |
     | `std/page/browser` | `browser` |
     | `std/page/screen` | `browser` |
     | `std/postgres` | `native` |
-    | `std/process` | `native` |
     | `std/redis` | `native` |
     | `std/redis/hashes` | `native` |
     | `std/redis/lists` | `native` |
@@ -102,9 +93,50 @@
     | `std/redis/values` | `native` |
     | `std/redis/wire` | `native` |
     | `std/session` | `native` |
-    | `std/settings` | `native` |
     | `std/sqlite` | `native` |
-    | `std/foreign` | `browser` |
+    | `std/system/args` | `native` |
+    | `std/system/args/inner/completion` | `native` |
+    | `std/system/args/inner/found` | `native` |
+    | `std/system/args/inner/help` | `native` |
+    | `std/system/args/inner/level` | `native` |
+    | `std/system/args/inner/words` | `native` |
+    | `std/system/args/program` | `native` |
+    | `std/system/args/reader` | `native` |
+    | `std/system/args/running` | `native` |
+    | `std/system/args/values` | `native` |
+    | `std/system/env` | `native` |
+    | `std/system/files` | `native` |
+    | `std/system/files/checked` | `native` |
+    | `std/system/files/file` | `native` |
+    | `std/system/files/folders` | `native` |
+    | `std/system/files/in_memory` | `native` |
+    | `std/system/files/inner/disk` | `native` |
+    | `std/system/files/inner/memory` | `native` |
+    | `std/system/files/inner/trees` | `native` |
+    | `std/system/files/kinds` | `native` |
+    | `std/system/files/places` | `native` |
+    | `std/system/files/whole` | `native` |
+    | `std/system/processes` | `native` |
+    | `std/system/processes/answered` | `native` |
+    | `std/system/processes/command` | `native` |
+    | `std/system/processes/problem` | `native` |
+    | `std/system/processes/running` | `native` |
+    | `std/system/settings` | `native` |
+    | `std/system/tar` | `native` |
+    | `std/system/tar/entry` | `native` |
+    | `std/system/tar/inner/blocks` | `native` |
+    | `std/system/tar/inner/head` | `native` |
+    | `std/system/tar/reading` | `native` |
+    | `std/system/tar/writing` | `native` |
+    | `std/system/zip` | `native` |
+    | `std/system/zip/entry` | `native` |
+    | `std/system/zip/inner/list` | `native` |
+    | `std/system/zip/inner/number` | `native` |
+    | `std/system/zip/inner/state` | `native` |
+    | `std/system/zip/inner/unpacking` | `native` |
+    | `std/system/zip/reading` | `native` |
+    | `std/system/zip/writing` | `native` |
+    | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 
     What `deriving (Remote)` writes for a service may use `HttpParts` in a package for both, because a page does not call it.

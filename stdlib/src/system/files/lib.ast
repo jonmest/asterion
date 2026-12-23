@@ -20,8 +20,9 @@
 /// }
 /// ```
 
-pub import std/system/files/checked with checked, only_reading
-pub import std/system/files/file with File, Files
+pub import std/system/files/checking with checked, only_reading
+pub import std/system/files/effect with Files, OpenFile, Walk, Watch
+pub import std/system/files/file with File, open
 pub import std/system/files/folders with
   copy_folder, find, folder_size, list, walk, walk_results, watch
 pub import std/system/files/in_memory with in_memory

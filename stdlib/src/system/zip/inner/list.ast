@@ -3,7 +3,7 @@
 import std/clock with Time
 import std/map with Map
 import std/system/zip/entry with ZipEntry, ZipError
-import std/system/zip/inner/number with length, number
+import std/system/zip/inner/numbers with length, number
 import std/system/zip/inner/unpacking with is_inside
 
 /// Where the bytes of a file are, and how they are kept.
@@ -31,27 +31,33 @@ pub(pkg) fn read_list[E](
   read_at: fn(u64, usize) -> Array[u8] does E,
 ) -> Array[Place] does Fail[ZipError], E {
   let end = end_of(size, read_at)?
-  if end.size > most_of_list() { Fail.raise(NotZip("it has too many files")) }
+  if end.size > most_of_list() { Fail.raise(ZipError.NotZip("it has too many files")) }
 
   // Bytes before the zip file, such as a program that unpacks it, move everything. So the place of the
   // list is counted from its end, and what the end says about it from the start is how far.
   let counted = end.at.checked_sub(end.size)
   let is_there = fn(at: u64) number(read_at(at, 4), 0, 4) == 33639248
+  let lost = ZipError.NotZip("its list is not where its end says")
 
-  let (list, moved) = match counted {
-    Some(at) if end.size == 0 || is_there(at) => (at, at.checked_sub(end.list))
-    _ if end.list < end.at && end.at - end.list <= most_of_list() && is_there(end.list) => {
-      (end.list, Some(0))
-    }
-    _ => Fail.raise(NotZip("its list is not where its end says"))
+  let is_counted = match counted {
+    Some(at) => end.size == 0 || is_there(at)
+    None => false
   }
-  let moved = moved.ok_or(NotZip("its list is not where its end says"))?
+  let is_near = end.list < end.at && end.at - end.list <= most_of_list()
+  let (list, moved) = if is_counted {
+    let list = counted.unwrap_or(0)
+    (list, list.checked_sub(end.list).ok_or(lost)?)
+  } else if is_near && is_there(end.list) {
+    (end.list, 0)
+  } else {
+    Fail.raise(lost)
+  }
 
   let bytes = read_at(list, (end.at - list).try_to_usize().unwrap_or(0))
   let places = places_in(bytes)?
   let found = places.len().to_u64()
   if found != end.count && (end.is_large || found % 65536 != end.count) {
-    Fail.raise(NotZip("its end says ${end.count} files, and its list has ${found}"))
+    Fail.raise(ZipError.NotZip("its end says ${end.count} files, and its list has ${found}"))
   }
 
   let places = places.map(fn(place) { place with start: place.start + moved })
@@ -76,7 +82,7 @@ fn end_of[E](
     }
   }
 
-  let end = found.ok_or(NotZip("its end is missing"))?
+  let end = found.ok_or(ZipError.NotZip("its end is missing"))?
   let at = size - tail + end.to_u64()
   let usual = End {
     list: number(last, end + 16, 4),
@@ -94,7 +100,7 @@ fn end_of[E](
   let said = number(last, end - 12, 8)
   let near = at.checked_sub(76).unwrap_or(0)
   for place in [near, said] {
-    let large = if place < at { read_at(place, 56.min((at - place).try_to_usize().unwrap_or(0))) } else { [] }
+    let large = if place < at { read_at(place, (at - place).try_to_usize().unwrap_or(0).min(56)) } else { [] }
     if large.len() == 56 && number(large, 0, 4) == 101075792 {
       return End {
         list: number(large, 48, 8),
@@ -105,7 +111,7 @@ fn end_of[E](
       }
     }
   }
-  Fail.raise(NotZip("its end is broken"))
+  Fail.raise(ZipError.NotZip("its end is broken"))
 }
 
 /// Two files in the same bytes are how a few bytes become many: each one alone is within a limit.
@@ -116,10 +122,10 @@ fn refuse_overlaps(places: Array[Place], list: u64) -> Unit does Fail[ZipError] 
     let end = place.start
       .checked_add(30 + place.written.len().to_u64())
       .and_then(fn(end) end.checked_add(place.entry.packed_size))
-      .ok_or(Damaged { name, reason: "it is not where the list says" })?
+      .ok_or(ZipError.Damaged { name, reason: "it is not where the list says" })?
     let next = ordered.get(position + 1).map(fn(next) next.start).unwrap_or(list)
     if end > next {
-      Fail.raise(Damaged { name, reason: "its bytes are not its own" })
+      Fail.raise(ZipError.Damaged { name, reason: "its bytes are not its own" })
     }
   }
 }
@@ -130,24 +136,25 @@ fn places_in(list: local Array[u8]) -> Array[Place] does Fail[ZipError] {
   let mut names: Map[String, Unit] = Map.new()
   let mut at: usize = 0
 
-  // A signature of the whole list can come after the files.
-  while at < list.len() && number(list, at, 4) != 84233040 {
+  // A signature of the whole list can come after the files, and an end with larger numbers.
+  let is_after = fn(at: usize) [84233040, 101075792].contains(number(list, at, 4))
+  while at < list.len() && !is_after(at) {
     if number(list, at, 4) != 33639248 {
-      Fail.raise(NotZip("its list is broken"))
+      Fail.raise(ZipError.NotZip("its list is broken"))
     }
 
     let name_end = at + 46 + length(list, at + 28)
     let extra_end = name_end + length(list, at + 30)
     let next = extra_end + length(list, at + 32)
-    if next > list.len() { Fail.raise(NotZip("its list is not whole")) }
+    if next > list.len() { Fail.raise(ZipError.NotZip("its list is not whole")) }
 
     let written = list.slice(at + 46, name_end)
     let name = name_of(written)
-    if !is_inside(name) { Fail.raise(BadName(name)) }
+    if !is_inside(name) { Fail.raise(ZipError.BadName(name)) }
 
     // `a` and `a/` are one place on a disk.
     let place = name.strip_suffix("/").unwrap_or(name)
-    if names.contains(place) { Fail.raise(Repeated(name)) }
+    if names.contains(place) { Fail.raise(ZipError.Repeated(name)) }
     names = names.insert(place, ())
     places = places.push(place_of(list, at, written, name, list.slice(name_end, extra_end)))
     at = next

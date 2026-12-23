@@ -10,49 +10,61 @@ pub(pkg) let shells: Array[String] = ["bash", "zsh", "fish"]
 
 /// What a shell reads when it starts, so that it asks the program.
 pub(pkg) fn script(name: String, shell: String) -> Option[String] {
-  let function = name.replace("-", "_")
-  match shell {
-    "bash" => Some("_${function}() {
-  local IFS=$'\\n' found
-  found=$(ASTERION_COMPLETE=bash \"$1\" \"\${COMP_WORDS[@]:1:COMP_CWORD}\" 2> /dev/null) || return
+  let function = "_${name.replace("-", "_")}"
+  let text = match shell {
+    "bash" => for_bash
+    "zsh" => for_zsh
+    "fish" => for_fish
+    _ => return None
+  }
+  Some(text.trim().replace("FUNCTION", function).replace("PROGRAM", name))
+}
+
+let for_bash: String = """
+FUNCTION() {
+  local IFS=$'\n' found word=$${COMP_WORDS[COMP_CWORD]#=}
+  found=$(ASTERION_COMPLETE=bash "$1" "$${COMP_WORDS[@]:1:COMP_CWORD}" 2> /dev/null) || return
   if [[ $found == files ]]; then
     compopt -o default
     COMPREPLY=()
   else
-    COMPREPLY=($(compgen -W \"$found\" -- \"\${COMP_WORDS[COMP_CWORD]#=}\"))
-    [[ \${COMPREPLY[0]} == *= ]] && compopt -o nospace
+    COMPREPLY=($(compgen -W "$found" -- "$word"))
   fi
 }
-complete -F _${function} ${name}")
-    "zsh" => Some("#compdef ${name}
-_${function}() {
+complete -F FUNCTION PROGRAM
+"""
+
+let for_zsh: String = """
+#compdef PROGRAM
+FUNCTION() {
   local found
-  found=$(ASTERION_COMPLETE=zsh \"$words[1]\" \"\${(@)words[2,CURRENT]}\" 2> /dev/null) || return
+  found=$(ASTERION_COMPLETE=zsh "$words[1]" "$${(@)words[2,CURRENT]}" 2> /dev/null) || return
   if [[ $found == files ]]; then
     _files
   else
-    local -a all=(\"\${(@f)found}\")
-    _describe '${name}' all
+    local -a all=("$${(@f)found}")
+    _describe 'PROGRAM' all
   fi
 }
-if [[ $funcstack[1] == _${function} ]]; then
-  _${function} \"$@\"
+if [[ $funcstack[1] == FUNCTION ]]; then
+  FUNCTION "$@"
 else
-  compdef _${function} ${name}
-fi")
-    "fish" => Some("function _${function}
+  compdef FUNCTION PROGRAM
+fi
+"""
+
+let for_fish: String = """
+function FUNCTION
   set -l words (commandline -opc) (commandline -ct)
   set -l found (ASTERION_COMPLETE=fish $words[1] $words[2..-1] 2> /dev/null)
-  if test \"$found\" = files
+  if test "$found" = files
     __fish_complete_path (commandline -ct)
   else
-    string join \\n -- $found
+    string join \n -- $found
   end
 end
-complete -c ${name} -f -a '(_${function})'")
-    _ => None
-  }
-}
+complete -c PROGRAM -f -a '(FUNCTION)'
+"""
 
 /// What can come next, one on a line, for the words after the name of the program, of which the last
 /// one is not finished. `files` stands for the names of files.

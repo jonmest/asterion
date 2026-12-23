@@ -36,8 +36,7 @@ pub(pkg) fn write_file[E](
   changed: Option[Time],
   bytes: Stream[Array[u8], E],
 ) -> Unit does Files, Fail[FileError], E {
-  with file = files.write(path)?
-  for part in bytes { file.write(part)? }
+  files.write(path, fn(file) { for part in bytes { file.write(part)? } })?
   Files.set_permissions(path, permissions)?
   Files.set_dates(path, changed:)?
 }
