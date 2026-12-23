@@ -1,6 +1,5 @@
 # The cases that fail today, and what comes out. A case that passes has to leave this list.
 # Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
-own/a field that is null written -- crashes: panic: TOML has no null
 own/a list with null written -- crashes: panic: TOML has no null
 valid/array/array written -- gives {"type":"string","value":"1987-07-05T17:45:00Z"}, not the datetime 1987-07-05T17:45:00Z
 valid/comment/everywhere written -- gives {"type":"string","value":"1979-05-27"}, not the date-local 1979-05-27
@@ -22,7 +21,6 @@ valid/inline-table/spaces written -- gives {"type":"integer","value":"9"}, not t
 valid/integer/float64-max written -- gives {"type":"float","value":"9007199254740991"}, not the integer 9007199254740991
 valid/integer/long -- gives "9223372036854775807", not the integer 9223372036854775807
 valid/integer/long written -- gives {"type":"float","value":"9223372036854776000"}, not the integer 9223372036854775807
-valid/key/quoted-unicode written -- writes "\u0000" = "null"\n"\u0008 \u000c A \u{7f} \u{80} ÿ ퟿  ￿ 𐀀 􏿿" = "escaped key"\n"\\u0000" .., which is wrong: invalid basic string, expected non-double-quote visible characters, `\`
 valid/spec-1.0.0/float-0 written -- gives {"type":"integer","value":"1"}, not the float 1
 valid/spec-1.0.0/local-date-0 written -- gives {"type":"string","value":"1979-05-27"}, not the date-local 1979-05-27
 valid/spec-1.0.0/local-date-time-0 written -- gives {"type":"string","value":"1979-05-27T07:32:00"}, not the datetime-local 1979-05-27T07:32:00
@@ -32,5 +30,3 @@ valid/spec-1.0.0/offset-date-time-1 written -- gives {"type":"string","value":"1
 valid/spec-1.0.0/table-7 written -- gives {"type":"string","value":"1999-08-04"}, not the date-local 1999-08-04
 valid/spec-example-1 written -- gives {"type":"string","value":"1979-05-27T07:32:00-08:00"}, not the datetime 1979-05-27T07:32:00-08:00
 valid/spec-example-1-compact written -- gives {"type":"string","value":"1979-05-27T07:32:00-08:00"}, not the datetime 1979-05-27T07:32:00-08:00
-valid/string/escapes written -- writes backslash = "|\\."\nbackspace = "|\u0008."\ncarriage = "|\r."\ndelete = "|\u{7f}."\nformfe.., which is wrong: invalid basic string, expected non-double-quote visible characters, `\`
-valid/string/quoted-unicode written -- writes basic_string = "~ \u{80} ÿ ퟿  ￿ 𐀀 􏿿"\nescaped_string = "\u0000 \u0008 \u000c A \u{7f} \u{.., which is wrong: invalid basic string, expected non-double-quote visible characters, `\`

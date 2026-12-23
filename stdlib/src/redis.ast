@@ -614,7 +614,7 @@ fn send(
 
   defer {
     if is_whole {
-      Links.give(Link { connection, used: Clock.now() })
+      Links.give(Link { connection, used: clock.steady() })
     } else {
       Net.close(connection)
     }
@@ -631,7 +631,7 @@ fn send(
 /// on the way, so it is asked first.
 fn ready(pool: local Pool) -> Connection does Net, Async, Clock, Links, Fail[RedisError] {
   while let Some(link) = Links.next() {
-    if Clock.now().since(link.used).to_millis() < 1000 {
+    if clock.steady().since(link.used).to_millis() < 1000 {
       return link.connection
     }
     let answered = async.timeout(Duration.seconds(1)) {

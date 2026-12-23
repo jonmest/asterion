@@ -95,10 +95,10 @@ type Search = { text: String, page: Option[i32], tags: Array[String] } deriving 
 test "a URL is put together with everything escaped" {
   let shop: Url = url.parse("https://Shop.Example:8443/api/")
   let search = shop
-    .below(["books", "a/b c", ".."])
+    .below(["books", "a/b c", "..x"])
     .with_query(Search { text: "tea & cake", page: None, tags: ["x", "y=z"] })
   let text =
-    "https://shop.example:8443/api/books/a%2Fb%20c/%2E%2E?text=tea%20%26%20cake&tags=x&tags=y%3Dz"
+    "https://shop.example:8443/api/books/a%2Fb%20c/..x?text=tea%20%26%20cake&tags=x&tags=y%3Dz"
   assert("${search}" == text)
   assert(url.path(["books", "../x"]) == "/books/..%2Fx")
 }

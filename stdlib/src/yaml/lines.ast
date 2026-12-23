@@ -27,9 +27,39 @@ pub(pkg) fn has_content(lines: local Array[String]) -> Bool {
   found
 }
 
+fn is_blank(character: Char) -> Bool {
+  character == ' ' || character == '\t' || character == '\n'
+}
+
+/// Whether a quote or a bracket at `at` begins a value. Inside of a word or after one, as in `it's`,
+/// it is a character like every other. `is_inside` says whether the place is in brackets.
+pub(pkg) fn begins_value(characters: local Array[Char], at: usize, is_inside: Bool) -> Bool {
+  let mut end = at
+  while end > 0 && is_blank(characters[end - 1]) { end -= 1 }
+  if end == 0 { return true }
+
+  let last = characters[end - 1]
+  if is_inside && (last == '[' || last == '{' || last == ',' || last == ':') {
+    return true
+  }
+
+  if end == at { return false }
+  if last == ':' { return true }
+
+  // The word before it: the `-` of a list, or an anchor or a tag of the value.
+  let mut start = end - 1
+  while start > 0 && !is_blank(characters[start - 1]) { start -= 1 }
+
+  let first = characters[start]
+  let is_mark = start + 1 == end && (first == '-' || first == '?') || first == '&' || first == '!'
+  if !is_mark { return false }
+  begins_value(characters, start, is_inside)
+}
+
 pub(pkg) fn strip_comment(text: local String) -> String {
   let characters = text.chars()
   let mut position = 0
+  let mut depth = 0
   let mut quote: Option[Char] = None
   let mut is_escaped = false
 
@@ -52,7 +82,15 @@ pub(pkg) fn strip_comment(text: local String) -> String {
 
       None => {
         if character == '"' || character == '\'' {
-          quote = Some(character)
+          if begins_value(characters, position, depth > 0) {
+            quote = Some(character)
+          }
+        } else if character == '[' || character == '{' {
+          if depth > 0 || begins_value(characters, position, false) {
+            depth += 1
+          }
+        } else if character == ']' || character == '}' {
+          if depth > 0 { depth -= 1 }
         } else if character == '#'
           && (position == 0 ||
             characters[position - 1] == ' ' ||
@@ -140,9 +178,13 @@ pub(pkg) fn split_entry(text: local String) -> Option[(String, String, usize)] {
 
       None => {
         if character == '"' || character == '\'' {
-          quote = Some(character)
+          if begins_value(characters, position, depth > 0) {
+            quote = Some(character)
+          }
         } else if character == '[' || character == '{' {
-          depth += 1
+          if depth > 0 || begins_value(characters, position, false) {
+            depth += 1
+          }
         } else if character == ']' || character == '}' {
           if depth > 0 { depth -= 1 }
         } else if character == ':' && depth == 0 {

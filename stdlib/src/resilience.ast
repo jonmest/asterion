@@ -77,7 +77,7 @@ pub fn retry[T, X, E](
 ) -> T does (Async, Clock, Random, Fail[X], E) {
   check_retry(settings)
 
-  let start = Clock.now()
+  let start = clock.steady()
   let mut attempt: usize = 1
 
   while true {
@@ -102,7 +102,7 @@ pub fn retry[T, X, E](
 
         let wait = wait_for(settings, attempt, asked)
         let left =
-          settings.limit.checked_sub(Clock.now().since(start)).unwrap_or(Duration.millis(0))
+          settings.limit.checked_sub(clock.steady().since(start)).unwrap_or(Duration.millis(0))
 
         if left == Duration.millis(0) || wait > left {
           say(report, GaveUp { tries: attempt })
@@ -239,7 +239,8 @@ pub type BreakerEvent =
   | Closed
   deriving (Eq, Debug)
 
-/// How the shared state of `breaker`, `at_most`, and `rate` decides.
+/// How the shared state of `breaker`, `at_most`, and `rate` decides. Its times are of a clock that never
+/// goes back, `Clock.elapsed_nanos`, and not times of day.
 pub effect Shared {
   /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
   /// trial call to answer.
@@ -533,11 +534,8 @@ pub fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E) {
           None => []
         }
 
-        let mut recent: List[Time] = []
-        for time in prior {
-          let end = plus_or_far(time, span)
-          if end > now { recent = [time, ..recent] }
-        }
+        // The newest comes first, so the last one is that whose place is free next.
+        let recent = prior.filter(fn(time) plus_or_far(time, span) > now)
 
         if recent.len() < limit {
           rates = rates.insert(key, [now, ..recent])
@@ -577,7 +575,7 @@ pub fn breaker[T, X, E](
     panic("a breaker needs at least one failure")
   }
 
-  let mut now = Clock.now()
+  let mut now = clock.steady()
   while true {
     match Shared.breaker_ask(key, now, settings.failures, settings.open_for) {
       Until(at) => {
@@ -590,22 +588,25 @@ pub fn breaker[T, X, E](
       ProbeWait => match Shared.breaker_wait(key) {
         Some(channel) => {
           let _ = async.receive(channel)
-          let at = Clock.now()
+          let at = clock.steady()
           if at > now { now = at }
         }
         None => {
-          let at = Clock.now()
+          let at = clock.steady()
           if at > now { now = at }
         }
       }
 
       Allow => {
-        let at = Clock.now()
-        if at > now { now = at }
+        // A call that is cancelled, or that fails in another way, says so as well. Without that, nobody
+        // could be the trial call after it, and every later call would wait for ever.
+        let mut has_ended = false
+        defer if !has_ended { let _ = Shared.breaker_end(key, now, Ignored) }
 
         match try body() {
           Ok(value) => {
-            let ended = Clock.now()
+            has_ended = true
+            let ended = clock.steady()
             match Shared.breaker_end(key, ended, Succeeded) {
               Closed => say(report, Closed)
               Opened(_) | Nothing => ()
@@ -614,7 +615,9 @@ pub fn breaker[T, X, E](
           }
 
           Err(problem) => {
-            let ended = Clock.now()
+            has_ended = true
+
+            let ended = clock.steady()
             if counts(problem) {
               match Shared.breaker_end(key, ended, Failed) {
                 Opened(wait) => say(report, Opened { wait })
@@ -623,6 +626,7 @@ pub fn breaker[T, X, E](
             } else {
               let _ = Shared.breaker_end(key, ended, Ignored)
             }
+
             Fail.raise(problem)
           }
         }
@@ -711,7 +715,7 @@ pub fn rate[T, E](
     panic("a rate needs a span longer than none")
   }
 
-  let mut now = Clock.now()
+  let mut now = clock.steady()
   while true {
     match Shared.rate_ask(key, policy.limit, policy.span, now) {
       Take => return Ok(body())
@@ -728,8 +732,8 @@ pub fn rate[T, E](
             say(report, Waited { wait: Some(wait) })
             Async.sleep(wait)
             now = at
-            let clock = Clock.now()
-            if clock > now { now = clock }
+            let woken = clock.steady()
+            if woken > now { now = woken }
           }
         }
       }

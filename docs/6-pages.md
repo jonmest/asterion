@@ -93,7 +93,9 @@ fn textarea[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Pag
 /// Puts text into the element that is open.
 fn text[Event](content: String) -> Unit does Page[Event]
 
-/// Any attribute with a value, such as `attribute("lang", "en")`.
+/// Any attribute with a value, such as `attribute("lang", "en")`. An address that is code, such as
+/// `javascript:alert(1)` in `href`, becomes `about:invalid`. An attribute whose value is code, such as
+/// `onclick`, is a panic: `on_click` and the functions beside it are for that.
 fn attribute[Event](name: String, value: String) -> Unit does Page[Event]
 
 /// Gives the element that is open the class `name`.
@@ -417,12 +419,14 @@ fn focus(label: String) -> Unit does Changes
 fn start(run: kept fn() -> Unit does Action) -> Unit does Changes
 
 /// A button that runs `run` when it is pressed. While that code runs, as while it waits for a
-/// service, a second press does nothing, and the button keeps the focus. With `disabled`, it cannot
-/// be pressed.
+/// service, a second press does nothing, and the button keeps the focus. That is so for the button
+/// that is written at this place (`at`, which the compiler fills in), also if its label changes
+/// meanwhile, as from `Save` to `Saving...`. With `disabled`, it cannot be pressed.
 fn button(
   label: String,
   kind: Kind = Main,
   disabled: Bool = false,
+  at: String = caller,
   run: kept fn() -> Unit does Action,
 ) -> Unit does View
 
@@ -500,7 +504,7 @@ fn on_key(key: String, run: kept fn() -> Unit does Action) -> Unit does View
 fn on_leave(run: kept fn() -> Unit does Action) -> Unit does View
 
 /// A link to `address` of the page. The page goes there without loading again, and the browser's
-/// back button comes back.
+/// back button comes back. An address that is code, such as `javascript:alert(1)`, leads nowhere.
 fn link(label: String, address: String) -> Unit does View
 ```
 
@@ -527,12 +531,12 @@ pub type Listening[C, R] = fn(
 /// Whether the page hears the changes of a stream (`updates`).
 pub type Updates = parts.Updates
 
-/// Data that a component loads, read with `now`.
-pub type Data[T] = { place: String }
+/// Data that a component loads, read with `now`. `asked` is the key of the request (`key_of`).
+pub type Data[T] = { place: String, asked: String }
 
 /// What the page has of the data.
 pub type Load[T] =
-  /// Nothing came yet.
+  /// Nothing came yet for the request of this draw.
   | Loading
   | Loaded(T)
   /// The data could not be loaded, for this reason. `reload` asks again.
@@ -577,7 +581,9 @@ fn live[T: Encode + Decode, C: Encode + Decode, R](
 /// `changes` with its values as JSON, so that the runner holds the streams of every type alike.
 fn stream[C: Encode](changes: Listen[Versioned[C]]) -> Stream
 
-/// What the page has of the data now.
+/// What the page has of the data now. The answer to an earlier request is not shown as that to this
+/// one: when the request changes, as with the number of the note in it, this is `Loading` until its
+/// answer is there. A `reload` of the same request keeps what is there.
 fn now[T: Decode](data: Data[T]) -> Load[T] does State
 
 /// Loads the data again, from the code of an event, as after the service was down.
@@ -826,6 +832,11 @@ pub type Attribute[Event] =
 ```
 
 ```ml
+/// `attribute` as a page can have it. An address that is code, such as `javascript:alert(1)`, becomes
+/// `about:invalid`, because it can come from somebody else, as the address of a person's own page. An
+/// attribute whose value is code, such as `onclick`, is a panic, and so is a name that is none.
+fn checked[Event](attribute: Attribute[Event]) -> Attribute[Event]
+
 /// Whether HTML text has the attribute. The others are for the script of the page alone.
 fn is_written[Event](attribute: Attribute[Event]) -> Bool
 
@@ -1164,6 +1175,11 @@ pub effect Parts {
   /// The part that is drawn, as its path from the page, such as `/` or `/3`.
   fn here() -> String
 
+  /// The key of the code of the button `label` that is written at `at`, which is the label in the part
+  /// that is drawn. While code that was started here runs, it is the key of that code, also if the
+  /// label is another one now, as after `Save` became `Saving...`.
+  fn key(at: String, label: String) -> String
+
   /// Asks for a load. The runner starts it when the request or the round of the place changed.
   fn want(wanted: Wanted) -> Unit
 
@@ -1484,6 +1500,9 @@ pub type Session = {
   /// The keys of the events whose code runs.
   running: Array[String],
 
+  /// The key of each button of the last draw, by where it is written.
+  keys: Map[String, String],
+
   /// How the loads of the last draw apply the changes of their streams.
   follows: Array[Watch],
 
@@ -1545,6 +1564,8 @@ pub type Drawing = {
   places: Array[String],
   /// The first values of the states with a name of their own that the draw read, by place.
   named: Map[String, Json],
+  /// The keys of the buttons, by where they are written.
+  keys: Map[String, String],
 }
 
 /// A load that is to be done: what the components want, with the request and round it answers.

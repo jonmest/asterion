@@ -13,6 +13,8 @@ pub(crate) struct Gone {
     task: AtomicU64,
     /// The answer was sent whole, or the client went away already.
     over: AtomicBool,
+    /// The client went away before its answer was whole.
+    has_left: AtomicBool,
 }
 
 impl Gone {
@@ -31,7 +33,13 @@ impl Gone {
         if self.over.swap(true, Ordering::SeqCst) {
             return;
         }
+        self.has_left.store(true, Ordering::SeqCst);
         self.stop();
+    }
+
+    /// Whether the client went away before its answer was whole, so that writing it fails.
+    pub(crate) fn has_left(&self) -> bool {
+        self.has_left.load(Ordering::SeqCst)
     }
 
     /// Whether a task answers the request now.

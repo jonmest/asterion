@@ -30,7 +30,7 @@ pub fn escaped_value(content: String) -> String {
 }
 
 fn written[Event](attribute: Attribute[Event]) -> String {
-  match attribute {
+  match html.checked(attribute) {
     Property { name, value } => " ${name}=\"${escaped_value(value)}\""
     Flag { name, is_on } => if is_on { " ${name}" } else { "" }
     _ => ""

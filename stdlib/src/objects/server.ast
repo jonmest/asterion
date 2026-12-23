@@ -67,11 +67,7 @@ pub fn keep[T, E](
     Objects.link(purpose, lasting) => resume(try link(options, purpose, lasting))
     Objects.begin(key, about) => resume(try begin(options, key, about))
 
-    Objects.add(upload, number, bytes) => {
-      let request =
-        request(options, Put, upload.key, part_query(upload, number), []).with_body(bytes)
-      resume(try add(options, upload, number, request, bytes.len()))
-    }
+    Objects.add(upload, number, bytes) => resume(try add_bytes(options, upload, number, bytes))
 
     Objects.parts(upload) => resume(try parts(options, upload))
     Objects.finish(upload, parts, only) => resume(try finish(options, upload, parts, only))
@@ -82,16 +78,17 @@ pub fn keep[T, E](
 /// The most bytes that an answer without an object has.
 fn most() -> usize { 8388608 }
 
-/// A request for a key, or for the bucket if it is empty, with a query and headers.
+/// A request for a key with a query and headers. Every request but that for a list is made here, so
+/// none is for the bucket itself.
 fn request(
   options: Options,
   method: Method,
   key: String,
   query: Array[(String, String)],
   headers: Array[(String, String)],
-) -> Request {
-  let request = http.request(method, requests.url(options, options.address, key, query))
-  with_headers(request, headers)
+) -> Request does Fail[ObjectError] {
+  let url = requests.url(options, options.address, objects.checked(key), query)
+  with_headers(http.request(method, url), headers)
 }
 
 fn with_headers(request: Request, headers: Array[(String, String)]) -> Request {
@@ -122,7 +119,7 @@ fn put(
     ("x-amz-meta-written", written),
   ]
 
-  let headers = headers_of(about).concat(own).concat(condition_of(only))
+  let headers = headers_of(objects.checked_about(about)).concat(own).concat(condition_of(only))
   let request = request(options, Put, key, [], headers).with_body(bytes)
   let response = call(options, request, most(), [404, 409, 412])
   if response.status == 404 { Fail.raise(missing(key, response)) }
@@ -247,7 +244,8 @@ fn list(options: Options, search: Search) -> Page does Client, Fail[ObjectError]
   .concat(if search.by_folder { [("delimiter", "/")] } else { [] })
   .concat(search.start.map(fn(start) [("continuation-token", start)]).unwrap_or([]))
 
-  let xml = text_of(call(options, request(options, Get, "", query, []), most(), []))
+  let bucket = http.request(Get, requests.url(options, options.address, "", query))
+  let xml = text_of(call(options, bucket, most(), []))
   let is_encoded = element(xml, "EncodingType") == Some("url")
 
   let key_of = fn(text: String) {
@@ -283,7 +281,10 @@ fn copy(
   to: String,
   about: Option[About],
 ) -> Unit does Client, Fail[ObjectError] {
+  let to = objects.checked(to)
+  let about = about.map(objects.checked_about)
   let found = info(options, from)
+
   let path = from
     .split("/")
     .map(fn(segment) http.encode_segment(segment))
@@ -342,7 +343,7 @@ fn copy_parts(
 
 fn begin(options: Options, key: String, about: About) -> Upload does Client, Fail[ObjectError] {
   let written = "${uuid.new_random()}"
-  let headers = headers_of(about).push(("x-amz-meta-written", written))
+  let headers = headers_of(objects.checked_about(about)).push(("x-amz-meta-written", written))
   let request = request(options, Post, key, [("uploads", "")], headers)
   let xml = text_of(call(options, request, most(), []))
   match element(xml, "UploadId") {
@@ -362,6 +363,16 @@ fn part_query(upload: Upload, number: usize) -> Array[(String, String)] {
 
 fn unknown(upload: Upload) -> ObjectError {
   Invalid("the object `${upload.key}` is not being written in parts any more")
+}
+
+fn add_bytes(
+  options: Options,
+  upload: Upload,
+  number: usize,
+  bytes: Array[u8],
+) -> Part does Client, Fail[ObjectError] {
+  let request = request(options, Put, upload.key, part_query(upload, number), []).with_body(bytes)
+  add(options, upload, number, request, bytes.len())
 }
 
 fn add(
@@ -453,7 +464,7 @@ fn link(
   purpose: Purpose,
   lasting: Duration,
 ) -> Link does Client, Fail[ObjectError] {
-  let (method, key, query, headers, size) = match purpose {
+  let (method, key, query, headers, size) = match objects.checked_purpose(purpose) {
     Download { key, save_as } => {
       let query = match save_as {
         Some(name) => [("response-content-disposition", objects.save_as(name))]

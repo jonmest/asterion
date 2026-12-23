@@ -20,6 +20,12 @@ pub effect Clock {
   fn elapsed_nanos() -> i64
 }
 
+/// The moment on the clock that never goes back, for lengths of time and for the end of something in
+/// this program. Only two of these can be compared, and never one with `Clock.now()`.
+pub(pkg) fn steady() -> Time does Clock {
+  from_unix_millis(Clock.elapsed_nanos() / 1000000)
+}
+
 /// A day of the week. The week starts with Monday, as in ISO 8601.
 pub type Weekday =
   | Monday

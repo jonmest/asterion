@@ -133,7 +133,7 @@ pub fn routes[X: Display, E](
   body: kept fn(Request, Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], Fail[X], E),
 ) -> Array[Route[(OAuth, Clock, Random, E)]] {
   let back = match try url.parse(plan.back) {
-    Ok(back) => url.path(back.path)
+    Ok(back) => url.path_text(back)
     Err(error) => panic("the address `${plan.back}` to come back to is wrong: ${error}")
   }
 

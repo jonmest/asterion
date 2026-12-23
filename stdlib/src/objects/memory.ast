@@ -39,13 +39,17 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
   }
 
   handle body() {
-    Objects.put(key, bytes, about, only) => resume(match refused(stored, key, only) {
+    Objects.put(key, bytes, about, only) => resume(match wrong(key, about).or(refused(
+      stored,
+      key,
+      only,
+    )) {
       Some(error) => Err(error)
       None => Ok(store(key, bytes, about, true))
     })
 
     Objects.read(key, from, count, version) => resume(match stored.get(key) {
-      None => Err(NotFound(key))
+      None => Err(missing(key))
       Some(found) if version.is_some() && version != Some(found.info.version) => Err(Changed(key))
       Some(found) => {
         let start = from.try_to_usize().unwrap_or(found.bytes.len())
@@ -53,11 +57,11 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
       }
     })
 
-    Objects.info(key) => resume(stored.get(key).map(fn(found) found.info).ok_or(NotFound(key)))
+    Objects.info(key) => resume(stored.get(key).map(fn(found) found.info).ok_or(missing(key)))
 
     Objects.delete(key) => {
       stored = stored.remove(key)
-      resume(Ok(()))
+      resume((try objects.checked(key)).map(fn(_) ()))
     }
 
     Objects.list(search) => {
@@ -69,21 +73,28 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
     }
 
     Objects.copy(from, to, about) => resume(match stored.get(from) {
-      None => Err(NotFound(from))
+      None => Err(missing(from))
       Some(found) => {
-        let has_digest = found.info.sha256.is_some()
-        Ok(store(to, found.bytes, about.unwrap_or(found.info.about), has_digest))
+        let about = about.unwrap_or(found.info.about)
+        match wrong(to, about) {
+          Some(error) => Err(error)
+          None => Ok(store(to, found.bytes, about, found.info.sha256.is_some()))
+        }
       }
     })
 
-    Objects.link(purpose, lasting) => resume(Ok(link(purpose, lasting)))
+    Objects.link(purpose, lasting) =>
+      resume((try objects.checked_purpose(purpose)).map(fn(purpose) link(purpose, lasting)))
 
-    Objects.begin(key, about) => {
-      let upload = Upload { key, id: "${count}" }
-      count += 1
-      begun = begun.insert(upload.id, Begun { upload, about, parts: Map.new() })
-      resume(Ok(upload))
-    }
+    Objects.begin(key, about) => resume(match wrong(key, about) {
+      Some(error) => Err(error)
+      None => {
+        let upload = Upload { key, id: "${count}" }
+        count += 1
+        begun = begun.insert(upload.id, Begun { upload, about, parts: Map.new() })
+        Ok(upload)
+      }
+    })
 
     Objects.add(upload, number, bytes) => resume(match begun.get(upload.id) {
       None => Err(unknown(upload))
@@ -124,13 +135,23 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
 
     Objects.cancel(upload) => {
       begun = begun.remove(upload.id)
-      resume(Ok(()))
+      resume((try objects.checked(upload.key)).map(fn(_) ()))
     }
   }
 }
 
 fn unknown(upload: Upload) -> ObjectError {
   Invalid("the object `${upload.key}` is not being written in parts any more")
+}
+
+/// Why no object can have this key, or be what `about` says.
+fn wrong(key: String, about: About) -> Option[ObjectError] {
+  (try objects.checked(key)).err().or((try objects.checked_about(about)).err())
+}
+
+/// Why there is no object with this key.
+fn missing(key: String) -> ObjectError {
+  (try objects.checked(key)).err().unwrap_or(NotFound(key))
 }
 
 /// Why an object cannot be written, if its condition does not hold.

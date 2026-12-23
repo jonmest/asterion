@@ -99,6 +99,7 @@ fn number_text(value: f64) -> String {
   } else if !value.is_finite() {
     if value > 0.0 { ".inf" } else { "-.inf" }
   } else {
-    "${value}"
+    // JSON writes a whole number without a `.0`, which no reader of a port or a count takes.
+    json.to_text(Number(value))
   }
 }

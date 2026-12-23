@@ -4,6 +4,7 @@
 
 import std/async with Async
 import std/clock with Duration
+import std/debug with DebugParts
 import std/html as markup with Html
 import std/http/fields
 import std/http/form with FormError, Limits, Part
@@ -19,6 +20,7 @@ extern "intrinsic" {
   // The bytes that are kept for a request: here, the headers that `adding_headers` waits to add.
   fn http_kept(asked: local Asked) -> Array[u8] does ()
   fn http_keep(asked: local Asked, bytes: Array[u8]) -> Unit does ()
+  fn http_write_failure(text: local String) -> Unit does ()
 }
 
 /// An answer whose body is read in parts. `Http.close` ends its use.
@@ -121,8 +123,42 @@ impl Display for Method {
   }
 }
 
-/// One name and value sent with a request or an answer.
-pub type Header = { name: String, value: String } deriving (Eq, Debug)
+/// One name and value sent with a request or an answer. `Debug` shows `***` in place of a value that
+/// can be a key, such as that of `authorization`, `cookie`, or `x-api-key`, because it ends up in logs
+/// and in failed tests.
+pub type Header = { name: String, value: String } deriving (Eq)
+
+impl Debug for Header {
+  fn debug(self) -> String {
+    let value = if carries_secret(self.name) { "***" } else { self.value.debug() }
+    "Header { name: ${self.name.debug()}, value: ${value} }"
+  }
+
+  fn debug_parts(self) -> DebugParts {
+    let value = if carries_secret(self.name) { "***" } else { self.value }
+    Object([("name", Text(self.name)), ("value", Text(value))])
+  }
+}
+
+/// Whether the value of a header with this name can be a secret: a name that is known for it, or one
+/// with a word such as `token` or `key` in it.
+fn carries_secret(name: String) -> Bool {
+  let name = name.to_lower()
+  let parts = [
+    "authorization",
+    "cookie",
+    "credential",
+    "password",
+    "secret",
+    "session",
+    "signature",
+    "token",
+    "apikey",
+  ]
+
+  parts.any(fn(part) name.contains(part)) ||
+    name.split("-").any(fn(word) word == "key" || word == "auth")
+}
 
 /// A request to send to a web server, or one that came to a server. `request(method, url)` makes one.
 pub type Request = {
@@ -806,7 +842,17 @@ pub type Cookie = {
 
   /// Whether scripts of the page cannot read it.
   is_http_only: Bool,
-} deriving (Eq, Debug)
+} deriving (Eq)
+
+/// The value is `***`, because it is what the browser is known by.
+impl Debug for Cookie {
+  fn debug(self) -> String {
+    let start = "Cookie { name: ${self.name.debug()}, value: ***, path: ${self.path.debug()}"
+    let sent = "domain: ${self.domain.debug()}, lives: ${self.lives.debug()}"
+    let rules = "same_site: ${self.same_site.debug()}, is_secure: ${self.is_secure}"
+    "${start}, ${sent}, ${rules}, is_http_only: ${self.is_http_only} }"
+  }
+}
 
 /// Whether a browser sends a cookie with requests that come from pages of other sites.
 pub type SameSite =
@@ -1539,12 +1585,30 @@ fn serve_on[E](
       let asked = HttpServer.next(server)
       async.start(scope, fn() {
         let answered = http_call_handler(asked, fn(request) try served(asked, routes, request))
-        if let Some(response) = answered {
-          let _ = try HttpServer.answer(asked, response)
-        }
+        if let Some(response) = answered { send_answer(asked, response) }
       })
     }
   })
+}
+
+/// Sends an answer. If its status or a header of it cannot be sent, that is written as other failures
+/// of a request are, and the client gets a 500.
+fn send_answer(asked: Asked, response: Response) -> Unit does HttpServer {
+  if (try HttpServer.answer(asked, response)).is_ok() { return () }
+  let Request { method, .. } = asked.request
+  let path = path(asked.request)
+  http_write_failure("the answer to ${method} ${path} cannot be sent: ${wrong_with(response)}")
+  let _ = try HttpServer.answer(asked, empty(500))
+}
+
+/// Why an answer cannot be sent, without the value of a header, which can be a secret.
+fn wrong_with(response: Response) -> String {
+  let is_wrong = fn(header: Header) !is_token(header.name) ||
+    header.value.chars().any(fn(one) one != '\t' && one.code() < 32 || one.code() == 127)
+  match response.headers.find(is_wrong) {
+    Some(header) => "no header can have the name or the value of ${header.name.debug()}"
+    None => "there is no status ${response.status}"
+  }
 }
 
 /// The answer of a server to the request of `asked`, whose body is read first if the route wants it.

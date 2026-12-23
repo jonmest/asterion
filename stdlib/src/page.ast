@@ -116,7 +116,9 @@ pub fn text[Event](content: String) -> Unit does Page[Event] {
   Page.text(content)
 }
 
-/// Any attribute with a value, such as `attribute("lang", "en")`.
+/// Any attribute with a value, such as `attribute("lang", "en")`. An address that is code, such as
+/// `javascript:alert(1)` in `href`, becomes `about:invalid`. An attribute whose value is code, such as
+/// `onclick`, is a panic: `on_click` and the functions beside it are for that.
 pub fn attribute[Event](name: String, value: String) -> Unit does Page[Event] {
   Page.attribute(Property { name, value })
 }

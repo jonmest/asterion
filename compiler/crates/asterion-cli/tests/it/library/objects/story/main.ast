@@ -148,6 +148,12 @@ fn refusals() -> Unit does Objects, Console {
   for key in ["", "/a", "a//b", "a/../b", "a\u{7}", "é".repeat(513)] {
     show("a bad key", fn() objects.find(key).is_none())
   }
+
+  // The operations refuse them as well, and touch nothing.
+  show("removed without a name", fn() Objects.delete(""))
+  show("written above", fn() Objects.put("../a", [], about("text/plain"), Always))
+  show("known without a name", fn() Objects.info(""))
+  show("begun without a name", fn() Objects.begin("", about("text/plain")))
   let with_metadata = fn(name: String, value: String) {
     show("metadata", fn() {
       objects.put("story/bad", [], { about("text/plain") with metadata: [(name, value)] })

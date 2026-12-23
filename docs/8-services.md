@@ -52,7 +52,7 @@ fn rename(id: u32, title: String) -> Book does Http, Async, Fail[HttpError] {
 }
 ```
 
-`url.path(["books", title])` of `std/http/url` puts a text from outside into an address. `resilience.retry` of `std/resilience` tries again, with `resilience.for_http` to decide when.
+`url.path(["books", title])` of `std/http/url` puts a text from outside into an address, and fails with `BadUrl` for one that would lead elsewhere: an empty one, `.`, and `..`. `resilience.retry` of `std/resilience` tries again, with `resilience.for_http` to decide when.
 
 ## Answering Requests
 A web server is an array of **routes**. Each says which requests a function answers. `http.serve` runs that function in a task of its own, so a slow request does not hold up the others:
@@ -918,4 +918,4 @@ fn main() {
 Whoever records an encrypted connection today may have a quantum computer later. So servers and clients agree on their keys in a way that holds against one (`X25519MLKEM768`), if the other side can do it too, as browsers can. There is nothing to set.
 
 ## Connections Without HTTP
-`std/net` carries bytes from one program to another. `net.serve` calls a function with each connection in a task of its own, `Net.read_line` and `Net.write_text` read and write lines, and `Net.close` ends a connection. `Net.connect_tls` opens an encrypted one. [`examples/echo_server`](../examples/echo_server) sends back every line that it gets.
+`std/net` carries bytes from one program to another. `net.serve` calls a function with each connection in a task of its own, and goes on when one fails, `Net.read_line` and `Net.write_text` read and write lines, and `Net.close` ends a connection. `Net.connect_tls` opens an encrypted one. [`examples/echo_server`](../examples/echo_server) sends back every line that it gets.

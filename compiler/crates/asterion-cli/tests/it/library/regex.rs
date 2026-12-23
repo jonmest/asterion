@@ -61,7 +61,7 @@ test "a backslash in a template" {
   assert(regex"\\$\d+".is_match("for $25") && !regex"\\$\d+".is_match("for 25"))
   assert(regex"5\$".is_match("25") && !regex"5\$".is_match("5$"))
   assert(regex"a\tb\n\"\u{e9}\S\\\\".is_match("a\tb\n\"é!\\"))
-  let digits = "\\d+"
+  let digits = regex"\d+"
   assert(regex"^\s${digits}\s$$".is_match(" 12 "))
 }
 "#;
@@ -74,6 +74,63 @@ fn patterns_find_capture_replace_and_split_with_character_offsets() {
     let results = String::from_utf8_lossy(&output.stdout).into_owned();
     assert_eq!(output.status.code(), Some(0), "{errors}\n{results}");
     assert!(results.contains("4 of 4 tests passed"), "{results}");
+}
+
+const VALUES: &str = r#"
+import std/regex with Pattern
+
+test "a text from outside stands for itself" {
+  let exactly = fn(name: String) regex"^${name}$"
+  for name in [
+    ".*",
+    "a|b",
+    "(",
+    "[a-z",
+    "\\",
+    "^",
+    "$",
+    "a.b",
+    "{2}",
+    "a#b",
+    "x y",
+    "é😀",
+    "",
+  ] {
+    assert(exactly(name).is_match(name))
+    assert(!exactly(name).is_match("something else"))
+  }
+
+  assert(!exactly("a.b").is_match("a-b"))
+}
+
+test "a text in a class adds its characters" {
+  let quotes = "]^-\\&&~~"
+  let one = regex"^[${quotes}]$"
+  for character in ["]", "^", "-", "\\", "&", "~"] {
+    assert(one.is_match(character))
+  }
+  assert(!one.is_match("a"))
+}
+
+test "a pattern in a pattern stays one, and is one piece of it" {
+  let word: Pattern = regex"cat|dog"
+  let words = regex"^${word}(?: ${word})*$"
+  assert(words.is_match("cat dog cat"))
+  assert(!words.is_match("cat bird"))
+  assert(regex"^${regex"ab"}{2}$".is_match("abab"))
+  let loud = regex"(?i)cat"
+  assert(regex"^${loud} dog$".is_match("CAT dog") && !regex"^${loud} dog$".is_match("CAT DOG"))
+}
+"#;
+
+// [PRG-51], [EXP-29]
+#[test]
+fn a_text_in_a_pattern_stands_for_itself_and_a_pattern_stays_one() {
+    let output = run("regex_values", "native", VALUES);
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    let results = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{errors}\n{results}");
+    assert!(results.contains("3 of 3 tests passed"), "{results}");
 }
 
 // [PRG-51]

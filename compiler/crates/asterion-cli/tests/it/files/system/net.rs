@@ -332,6 +332,52 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
 
 // [PRG-17]
 #[test]
+fn a_connection_that_fails_is_written_and_the_server_goes_on() {
+    let source = r#"import std/async with Async
+import std/clock with Duration
+import std/net with Connection, Net, NetError
+
+fn echo(connection: Connection) -> Unit does Net, Async, Fail[NetError] {
+  let line = net.read_line(connection)
+  net.write_text(connection, "${line.unwrap_or("nothing")}\n")
+}
+
+fn main() -> Unit does Async, Console, Net, Fail[NetError] {
+  let probe = Net.listen("127.0.0.1:0")
+  let address = net.address(probe)
+  Net.stop(probe)
+  async.scope(fn(scope) {
+    scope.start(fn() net.serve(address, echo))
+    for bytes in ["one\n".to_bytes(), [255, 10], "two\n".to_bytes()] {
+      let connection = connected(address)
+      Net.write(connection, bytes)
+      print_line(net.read_line(connection).unwrap_or("closed"))
+      Net.close(connection)
+    }
+    Fail.raise(NetError { address, problem: Closed })
+  })
+}
+
+fn connected(address: String) -> Connection does Net, Async {
+  while true {
+    if let Ok(connection) = try Net.connect(address) { return connection }
+    Async.sleep(Duration.millis(5))
+  }
+  panic("the loop does not end")
+}
+"#;
+    let output = run("system_net_failed_connection", source);
+    let printed = String::from_utf8(output.stdout).unwrap();
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(printed, "one\nclosed\ntwo\n", "{errors}");
+    let first = errors.lines().next().unwrap();
+    assert!(first.starts_with("error: a connection failed: `127.0.0.1:"));
+    assert!(first.ends_with("the line is not text in UTF-8"), "{errors}");
+    assert_eq!(errors.lines().count(), 2, "{errors}");
+}
+
+// [PRG-17]
+#[test]
 fn a_refused_connection_fails_with_refused() {
     let address = unused_address();
     let source = r#"import std/console with Console

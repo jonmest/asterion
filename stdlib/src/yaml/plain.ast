@@ -1,14 +1,17 @@
 /// Text without quotes, and which of it is a number, `true`, `false`, or `null`.
 
-import std/json with Json
-import std/yaml/lines with indent_of, marker_text, strip_comment
+import std/json with DecodeError, Json
+import std/yaml/cursor with fail
+import std/yaml/lines with indent_of, is_mapping_text, marker_text, strip_comment
 
+/// The text from `start` on with the lines below it that belong to it. A line that is `name: value`
+/// does not: its indent is wrong, and as a part of the text the setting would be lost.
 pub(pkg) fn gather_plain(
   lines: local Array[String],
   start: local String,
   from: usize,
   min_indent: usize,
-) -> (String, usize) {
+) -> (String, usize) does Fail[DecodeError] {
   let mut text = "${start}"
   let mut at = from
   let mut blanks = 0
@@ -27,6 +30,12 @@ pub(pkg) fn gather_plain(
       let (indent, _) = indent_of(lines, at)
       if indent < min_indent || marker_text(line) != "" {
         moving = false
+      } else if is_mapping_text(clean) {
+        fail(
+          at + 1,
+          indent + 1,
+          "a setting cannot be a part of the text above it: is its indent right?",
+        )
       } else {
         let mut added = 0
         while added < blanks + 1 {

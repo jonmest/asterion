@@ -1,5 +1,7 @@
 /// Text in single or double quotes, which can go over several lines.
 
+import std/json with DecodeError
+import std/yaml/cursor with fail
 import std/yaml/lines with indent_of, marker_text
 
 pub(pkg) fn gather_quoted(
@@ -65,9 +67,9 @@ fn quote_is_closed(text: local String) -> Bool {
 
 pub(pkg) fn parse_quoted(
   text: local String,
-  _line: usize,
-  _column: usize,
-) -> Option[(String, usize)] {
+  line: usize,
+  column: usize,
+) -> Option[(String, usize)] does Fail[DecodeError] {
   let characters = text.chars()
   if characters.len() == 0 { return None }
 
@@ -145,22 +147,10 @@ pub(pkg) fn parse_quoted(
             'L' => Char.from_code(8232)
             'P' => Char.from_code(8233)
 
-            'x' => {
-              let (code, end) = hex_escape(characters, position + 1, 2)
+            'x' | 'u' | 'U' => {
+              let (piece, end) = code_escape(characters, position)
               position = end - 1
-              Char.from_code(code)
-            }
-
-            'u' => {
-              let (code, end) = hex_escape(characters, position + 1, 4)
-              position = end - 1
-              Char.from_code(code)
-            }
-
-            'U' => {
-              let (code, end) = hex_escape(characters, position + 1, 8)
-              position = end - 1
-              Char.from_code(code)
+              piece
             }
 
             _ => None
@@ -168,7 +158,7 @@ pub(pkg) fn parse_quoted(
 
           match piece {
             Some(piece) => characters_out = [piece, ..characters_out]
-            None => return None
+            None => fail(line, column + next, "this is not an escape in YAML")
           }
 
           position += 1
@@ -231,35 +221,53 @@ fn append_fold(characters: List[Char], breaks: usize) -> List[Char] {
   }
 }
 
-fn hex_escape(characters: local Array[Char], at: usize, count: usize) -> (u32, usize) {
-  let mut value: u32 = 0
-  let mut position = 0
-
-  while position < count {
-    let digit = match characters.get(at + position) {
-      Some(character) => {
-        let code = character.code()
-        if character.is_digit() {
-          Some(code - 48)
-        } else if code >= 97 && code <= 102 {
-          Some(code - 87)
-        } else if code >= 65 && code <= 70 {
-          Some(code - 55)
-        } else {
-          None
-        }
-      }
-
-      None => None
-    }
-
-    match digit {
-      Some(digit) => value = value * 16 + digit
-      None => value = 0
-    }
-
-    position += 1
+/// The character of the escape whose letter `x`, `u`, or `U` is at `at`, and where the text goes on.
+/// JSON writes a character that needs more than four digits as two `\u`.
+fn code_escape(characters: local Array[Char], at: usize) -> (Option[Char], usize) {
+  let count: usize = match characters[at] {
+    'x' => 2
+    'u' => 4
+    _ => 8
   }
 
-  (value, at + count)
+  let end = at + 1 + count
+  let Some(code) = hex_code(characters, at + 1, count) else { return (None, end) }
+  let is_first_half = code >= 0xd800 && code < 0xdc00
+
+  if !is_first_half || characters.get(end) != Some('\\') || characters.get(end + 1) != Some('u') {
+    return (Char.from_code(code), end)
+  }
+
+  match hex_code(characters, end + 2, 4) {
+    Some(second) if second >= 0xdc00 && second < 0xe000 => {
+      (
+        Char.from_code(0x10000 + (code - 0xd800) * 1024 + (second - 0xdc00)),
+        end + 6,
+      )
+    }
+    _ => (None, end)
+  }
+}
+
+/// The number of `count` digits of base 16, or `None` if one of them is none.
+fn hex_code(characters: local Array[Char], at: usize, count: usize) -> Option[u32] {
+  let mut value: u32 = 0
+  for position in at..at + count {
+    let Some(character) = characters.get(position) else { return None }
+    let code = character.code()
+
+    let digit = if code >= 48 && code <= 57 {
+      code - 48
+    } else if code >= 97 && code <= 102 {
+      code - 87
+    } else if code >= 65 && code <= 70 {
+      code - 55
+    } else {
+      return None
+    }
+
+    value = value * 16 + digit
+  }
+
+  Some(value)
 }

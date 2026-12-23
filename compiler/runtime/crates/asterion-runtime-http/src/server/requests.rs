@@ -32,10 +32,11 @@ const FAILED: u64 = 500;
 /// `asked` and `handlers`, while the task keeps its request (`tasks::keep`), with a mark for
 /// whether `response_stream` answered it, so that the response of the function is not sent. The
 /// request is shared only if the function starts tasks. Gives back `Some(response)`, `None`
-/// if the function answered in parts, or the stop signal of the function, after which the request
+/// if the function answered in parts and that answer has begun, or the stop signal of the function, after which the request
 /// waits no more. A failure of the
 /// function, which the closure gives as `Err` with its text, is an answer with the status 500, and
-/// its text goes to the standard error output, except in tests. A panic is such an answer as well,
+/// its text goes to the standard error output, except in tests. So does the text of one after an
+/// answer in parts has begun, unless it failed because the client went away. A panic is such an answer as well,
 /// and was written where it happened (PRG-100).
 #[must_use]
 pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
@@ -55,8 +56,10 @@ pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
     if let Some(watch) = &watch {
         watch.answered_by(0);
     }
-    let answered = tasks::keep(before).is_some_and(|after| after.flag);
     let number = objects::field(asked, 0);
+    // An answer in parts whose headers could not be sent did not begin.
+    let answered =
+        tasks::keep(before).is_some_and(|after| after.flag) && !answers::is_waiting(number);
     streams::end_body(number);
     finishing::ended(number);
     objects::release(asked);
@@ -68,6 +71,9 @@ pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
             ended
         }
         Ended::Other(ended) if answered => {
+            if !watch.is_some_and(|watch| watch.has_left()) {
+                note_failure(ended.value);
+            }
             objects::release(ended.value);
             answer_of(text::none())
         }
@@ -165,12 +171,25 @@ fn response(result: u64) -> u64 {
         objects::release(result);
         return text::some_object(inside);
     }
-    if !failure::in_tests() {
-        let line = format!("error: {}", text::string(inside));
-        console::print_error_line(line.as_bytes());
-    }
+    note_failure(result);
     objects::release(result);
     text::some_object(failed())
+}
+
+/// Writes the text of the failure of a request function, if its result is one.
+fn note_failure(result: u64) {
+    if tag(result) != 0 {
+        write_failure(objects::field(result, 0));
+    }
+}
+
+/// `http_write_failure(text)`: writes why a request or a connection failed to the standard error, as for
+/// the failure of a request function. A test has nobody who reads it.
+pub fn write_failure(text: u64) {
+    if !failure::in_tests() {
+        let line = format!("error: {}", text::string(text));
+        console::print_error_line(line.as_bytes());
+    }
 }
 
 /// The variant of an object.

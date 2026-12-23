@@ -37,7 +37,7 @@ A panic of code that the program wrote prints its message, and then the file and
 | `text.pad_start(count, fill)` or `text.pad_end(count, fill)` when the result is too long for the target | `the text is too long` | `text.checked_pad_start(count, fill) -> Option[String]`, `text.checked_pad_end(count, fill) -> Option[String]` |
 | `text.join(separator, parts)` when the result is too long for the target | `the text is too long` | No checked join; it needs parts whose total is too large for the target |
 | Interpolating `"${...}"` until the text is too long | `the text is too long` | No function; it is an operator |
-| `option.expect(message)` or `result.expect(message)` | `message` + place | For `Option`: `unwrap_or`, `unwrap_or_else`, `ok_or`, `or_fail`, or `match`. For `Result`: `unwrap_or`, `unwrap_or_else`, `or_fail`, `ok`, or `match` |
+| `option.expect(message)` or `result.expect(message)` | `message`, for a `Result` with the error after it + place | For `Option`: `unwrap_or`, `unwrap_or_else`, `ok_or`, `or_fail`, or `match`. For `Result`: `unwrap_or`, `unwrap_or_else`, `or_fail`, `ok`, or `match` |
 | `assert(condition)` or `assert(a == b)` that does not hold | `an assertion does not hold` + place (and the two values for `==`) | None: an assertion checks a bug, not input |
 | `panic(message)` | `message` + place | None: a panic is for a bug |
 | `random.between(low, high)` when `low > high` | `there is no number from 5 to 1` + place | `random.checked_between(low, high) -> Option[i32] does Random` |

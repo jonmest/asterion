@@ -851,8 +851,8 @@ fn sign_url(
 ```
 
 ## `std/cache`
-Values in memory by key: each has an end, a limit on how many are kept, the least used go
-first, and many callers that ask for one key at the same time share one computation.
+Values in memory by key: each has an end, a limit on how many are kept, those that nobody used for
+the longest time go first, and many callers that ask for one key at the same time share one computation.
 
 ```ml
 /// The answer of a cache to an ask.
@@ -871,7 +871,7 @@ pub effect Cache[V] {
   fn finish(key: String, value: V, now: Time) -> Unit
   /// Says that the computation of `key` did not finish, so another caller may try.
   fn fail(key: String) -> Unit
-  /// Removes `key` from the cache.
+  /// Removes `key` from the cache, also if its value is still being computed.
   fn forget(key: String) -> Unit
   /// Removes all values from the cache.
   fn forget_all() -> Unit
@@ -895,7 +895,8 @@ fn forget_all[V]() -> Unit does Cache[V]
 
 /// Gives the value under `key`. If it is not there, or its time has ended, `compute` makes it:
 /// one computation for all callers that ask for the same key at the same time. If `compute` fails
-/// or is stopped, nothing is kept and a waiting caller tries again.
+/// or is stopped, nothing is kept and a waiting caller tries again. A value that was being computed
+/// when `forget` removed its key is given to its caller, and not kept.
 fn get_or_compute[V, E](
   key: String,
   compute: fn() -> V does (Async, E),
@@ -2110,7 +2111,8 @@ pub type Options = {
 // Traits: Eq, Debug
 
 /// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
-/// its name; for a mistake in the text, it is the position in the line counted from one.
+/// its name; for a field without a column, its number; and for a mistake in the text, the position in
+/// the line. Both are counted from one.
 pub type CsvError = { line: usize, column: String, problem: String } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
@@ -4426,7 +4428,7 @@ Patterns for the text of dates and times, which write it and read it.
 A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`.
 The parts are variants of `DatePart`, so the compiler finds one that does not exist.
 
-- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`.
+- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`, `ToRegex`.
 
 ```ml
 /// A piece of a date or a time in a pattern.
@@ -5451,8 +5453,10 @@ pub type Method =
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
-/// One name and value sent with a request or an answer.
-pub type Header = { name: String, value: String } deriving (Eq, Debug)
+/// One name and value sent with a request or an answer. `Debug` shows `***` in place of a value that
+/// can be a key, such as that of `authorization`, `cookie`, or `x-api-key`, because it ends up in logs
+/// and in failed tests.
+pub type Header = { name: String, value: String } deriving (Eq)
 // Traits: Eq, Debug
 
 /// A request to send to a web server, or one that came to a server. `request(method, url)` makes one.
@@ -5652,7 +5656,7 @@ pub type Cookie = {
 
   /// Whether scripts of the page cannot read it.
   is_http_only: Bool,
-} deriving (Eq, Debug)
+} deriving (Eq)
 // Traits: Eq, Debug
 
 /// Whether a browser sends a cookie with requests that come from pages of other sites.
@@ -6236,7 +6240,8 @@ fn with_header(client: Client, name: String, value: String) -> Client
 fn with_bearer(client: Client, token: String) -> Client
 
 /// The request as the client sends it: with the address in front of its path, and the headers. A URL
-/// of another server fails with `BadUrl`, so that nobody else gets the headers.
+/// of another server fails with `BadUrl`, so that nobody else gets the headers, and so does a path
+/// with a step `.` or `..`, which a text from outside can have.
 fn prepared(client: Client, request: Request) -> Request does Fail[HttpError]
 
 /// Sends a request, whose URL is a path below the address of the client, and gives its answer,
@@ -6755,8 +6760,12 @@ pub type UrlError =
 
 ```ml
 /// The path with these steps, each escaped, so that no text can lead somewhere else:
-/// `url.path(["files", "a/b c"])` is `/files/a%2Fb%20c`.
-fn path(steps: Array[String]) -> String
+/// `url.path(["files", "a/b c"])` is `/files/a%2Fb%20c`. Fails with `BadUrl` if a step is empty, `.`,
+/// or `..`: those lead to another folder, and nothing that can be written in their place does not.
+fn path(steps: Array[String]) -> String does Fail[HttpError]
+
+/// The path of a URL as it is written in one, with `%` codes: `/a/b%20c/` for `["a", "b c", ""]`.
+fn path_text(url: local Url) -> String
 
 /// Reads a URL. Steps of dots in its path are followed, as a browser does.
 fn parse(text: String) -> Url does Fail[UrlError]
@@ -6765,8 +6774,8 @@ fn parse(text: String) -> Url does Fail[UrlError]
 /// path next to that of the page, or only `?` and a query or `#` and a fragment.
 fn join(url: Url, to: String) -> Url does Fail[UrlError]
 
-/// The URL with more steps at the end of its path, each escaped.
-fn below(url: Url, steps: Array[String]) -> Url
+/// The URL with more steps at the end of its path, each escaped. Fails as `path` does.
+fn below(url: Url, steps: Array[String]) -> Url does Fail[HttpError]
 
 /// The URL with the fields of the record `value` as its query, in place of the one it has. `None` is
 /// left out, and an array is its name several times.
@@ -8459,10 +8468,12 @@ fn address(listener: local Listener) -> String
 fn peer(connection: local Connection) -> String
 
 /// Listens at `address`, and runs `handler` in a task for each connection, each in a scope of
-/// its own. A failure in a task that `handler` does not handle ends `serve`.
+/// its own. If a connection fails and `handler` does not handle it, only this connection ends, and
+/// the reason goes to the standard error, except when the other side went away. A failure of another
+/// type ends `serve`, because nothing here knows what it means.
 fn serve[E](
   address: String,
-  handler: kept fn(Connection) -> Unit does (Net, Async, E),
+  handler: kept fn(Connection) -> Unit does (Net, Async, Fail[NetError], E),
 ) -> Unit does Net, Async, Fail[NetError], E
 
 /// Connects to `address`, runs `body` with the connection, and closes it however `body` ends.
@@ -9420,7 +9431,8 @@ pub type ObjectError =
 // Traits: Eq, Display, Debug
 
 /// A storage of objects. Its operations wait, so other tasks can run meanwhile. Programs use the
-/// functions of this module, which perform them.
+/// functions of this module, which perform them. The operations refuse the same keys and metadata
+/// with `Invalid`.
 pub effect Objects {
   fn put(
     key: String,
@@ -9467,6 +9479,18 @@ fn about(kind: String) -> About
 
 /// The `disposition` with which a browser saves an object as a file with this name.
 fn save_as(name: String) -> String
+
+/// The key, if it can be used with every storage: 1 to 1024 bytes without control characters, and no
+/// `/` at the beginning, two of them together, or `.` or `..` between them. Each handler of `Objects`
+/// asks this for each key, because the operations can be performed without the functions here, and
+/// the address of an empty key is that of the whole bucket.
+fn checked(key: String) -> String does Fail[ObjectError]
+
+/// The same for what is said about an object: the names of the metadata, and how much of it there is.
+fn checked_about(about: About) -> About does Fail[ObjectError]
+
+/// The same for what a link is for.
+fn checked_purpose(purpose: Purpose) -> Purpose does Fail[ObjectError]
 
 /// Writes an object, in place of the one that is there.
 fn put(
@@ -11596,7 +11620,8 @@ fn reply() -> Reply does Incoming, Fail[Broken]
 Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple
 part that means the same there works; another pattern says that only the native target has it.
 
-- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Also known as `Regex`, `RegExp`. Traits: `Eq`, `Debug`.
+- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Also known as `Regex`, `RegExp`. Traits: `Eq`, `Debug`, `ToRegex`.
+- `Part`, an opaque type. What stands in a `${}` of `regex"..."`. Traits: `Eq`, `Debug`.
 
 ```ml
 /// Why a pattern is not a regular expression.
@@ -11616,6 +11641,12 @@ pub type Group = { name: Option[String], capture: Option[Match] } deriving (Eq, 
 /// The whole match and its capture groups.
 pub type Captures = { whole: Match, groups: Array[Group] } deriving (Eq, Debug)
 // Traits: Eq, Debug
+
+/// What can stand in a `${}` of `regex"..."`.
+pub trait ToRegex {
+  /// What `self` is in a pattern.
+  fn to_regex(self) -> Part
+}
 ```
 
 ```ml
@@ -11624,16 +11655,23 @@ pub type Captures = { whole: Match, groups: Array[Group] } deriving (Eq, Debug)
 /// Also known as `new`.
 fn compile(text: String) -> Pattern does Fail[RegexError]
 
+/// Makes the value of a `${}`. Every `regex"..."` calls it.
+fn embed[T: ToRegex](value: T) -> Part
+
 /// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
-/// `\\$` is a dollar sign, because `\$` is only `$`. Values in `${}` are put into the pattern as
-/// written. A pattern that is wrong stops the program.
+/// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
+/// is in it, and a pattern in `${}` stays a pattern. A pattern that is wrong stops the program.
 ///
 /// ```ml
 /// import std/regex
 ///
 /// assert(regex"^[0-9]+$".is_match("42"))
+///
+/// let name = "a.b"
+/// let number = regex"[0-9]+"
+/// assert(regex"^${name}:${number}$".is_match("a.b:42"))
 /// ```
-fn regex(fragments: Array[String], values: Array[String]) -> Pattern
+fn regex(fragments: Array[String], values: Array[Part]) -> Pattern
 
 /// The text of a pattern, for messages and tests.
 fn text(pattern: local Pattern) -> String
@@ -12099,7 +12137,8 @@ pub type BreakerEvent =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// How the shared state of `breaker`, `at_most`, and `rate` decides.
+/// How the shared state of `breaker`, `at_most`, and `rate` decides. Its times are of a clock that never
+/// goes back, `Clock.elapsed_nanos`, and not times of day.
 pub effect Shared {
   /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
   /// trial call to answer.
@@ -12313,13 +12352,14 @@ fn err[T, E](result: local Result[T, E]) -> Option[E]
 /// Also known as `or_fail_with`, `or_raise`, `or_throw`.
 fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E]
 
-/// The value, or stops the program with `message` if it is `Err`.
+/// The value, or stops the program with `message` and the error if it is `Err`. A `Secret` in the error
+/// is shown as `***`.
 ///
 /// Only for a result that can fail because of a bug. For one that input can make fail, `unwrap_or`
 /// gives a default, and `or_fail` gives the error.
 ///
 /// Also known as `unwrap`, `get`.
-fn expect[T, E](result: local Result[T, E], message: local String) -> T
+fn expect[T, E: Debug](result: local Result[T, E], message: local String) -> T
 
 /// This result, or `other` if this one is `Err`.
 fn or[T, E](result: local Result[T, E], other: Result[T, E]) -> Result[T, E]
@@ -12585,8 +12625,9 @@ fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 /// Whether the two sets have no elements in common.
 fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 
-/// Changes each element, keeping the first of any results that are equal by `Ord`.
-fn map[T, B: Ord, E](set: local Set[T], change: fn(T) -> B does E) -> Set[B] does E
+/// What `change` gives for each element, in order. It is an array, so that equal results are all there,
+/// as in the sum of `items.map(fn(item) item.price)`. `Set.from_array` makes a set of them.
+fn map[T, B, E](set: local Set[T], change: fn(T) -> B does E) -> Array[B] does E
 
 /// Keeps the elements for which `condition` is true, in order.
 fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E

@@ -3,7 +3,7 @@
 import std/json with DecodeError, Json
 import std/yaml/anchors with alias_name, anchor_name, resolve_alias
 import std/yaml/block_text with parse_block_scalar
-import std/yaml/cursor with Cursor, check_budget, fail, skip_blank
+import std/yaml/cursor with Cursor, check_budget, deeper, fail, skip_blank
 import std/yaml/flow with gather_flow, parse_flow
 import std/yaml/lines with
   has_mapping_colon, indent_column, indent_of, is_mapping_text, line_starts_sequence, marker_text,
@@ -132,6 +132,7 @@ fn parse_sequence(
   final_newline: Bool,
   indent: usize,
 ) -> Json does Cursor, Fail[DecodeError] {
+  with deeper(Cursor.at() + 1)
   let mut items: Array[Json] = []
   let mut more = true
 
@@ -269,6 +270,7 @@ fn parse_mapping_entry(
   line: usize,
   column: usize,
 ) -> Json does Cursor, Fail[DecodeError] {
+  with deeper(line)
   match split_entry(text) {
     Some((raw_key, rest, _)) => {
       let key = if raw_key.trim() == "<<" {
@@ -417,7 +419,9 @@ fn parse_anchor(
   continuation_indent: usize,
   line: usize,
 ) -> Json does Cursor, Fail[DecodeError] {
+  with deeper(line)
   let (name, rest) = anchor_name(trimmed, line)
+
   let value = if rest.is_empty() {
     parse_nested_value(lines, final_newline, base_indent, line)
   } else {

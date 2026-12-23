@@ -320,7 +320,10 @@ import std/regex
 
 regex"\d{4}".find_all("from 1999 to 2026").map(fn(found) found.text)   // ["1999", "2026"]
 regex"\s+".replace("to   be", fn(_) " ")   // "to be"
+regex"^${"a.b"}$".is_match("axb")          // false
 ```
+
+A text in `${}` stands for itself, so one from outside cannot change the pattern. A pattern in `${}` stays one.
 
 The name before the quotes is a **tag**: a function that gets the text and its values apart from each other. So `sql"..."` can send the values to the database on their own. A dollar sign is `\\$` in a pattern.
 

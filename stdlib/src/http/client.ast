@@ -19,6 +19,7 @@
 import std/async with Async
 import std/clock with Duration
 import std/http with Header, Http, HttpError, Request, Response, Stream
+import std/http/url
 import std/json with Decode, Encode
 
 /// A server and how to ask it. `at` makes one, to change with `with` and the functions below.
@@ -59,10 +60,11 @@ pub fn with_bearer(client: Client, token: String) -> Client {
 }
 
 /// The request as the client sends it: with the address in front of its path, and the headers. A URL
-/// of another server fails with `BadUrl`, so that nobody else gets the headers.
+/// of another server fails with `BadUrl`, so that nobody else gets the headers, and so does a path
+/// with a step `.` or `..`, which a text from outside can have.
 pub fn prepared(client: Client, request: Request) -> Request does Fail[HttpError] {
   let start = "${client.address}/"
-  let url = if request.url.starts_with("/") {
+  let address = if request.url.starts_with("/") {
     "${client.address}${request.url}"
   } else if request.url.starts_with("?") || request.url.is_empty() {
     "${client.address}${request.url}"
@@ -72,9 +74,13 @@ pub fn prepared(client: Client, request: Request) -> Request does Fail[HttpError
     return Fail.raise(HttpError { url: request.url, problem: BadUrl })
   }
 
+  if url.leads_up(address.strip_prefix(client.address).unwrap_or(address)) {
+    Fail.raise(HttpError { url: address, problem: BadUrl })
+  }
+
   let more = client.headers.filter(fn(header) http.header(request, header.name) == None)
   { request with
-    url: url,
+    url: address,
     headers: request.headers.concat(more),
     follows_redirects: client.follows_redirects && request.follows_redirects,
   }

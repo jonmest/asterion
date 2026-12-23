@@ -128,12 +128,12 @@ fn returned(started: Response, chosen: (String, String)) -> Request does Http {
   }
 
   let place = (try url.parse(to)).expect("the address to come back to is wrong")
-  let path = "${url.path(place.path)}?${http.encode_query(place.query)}"
+  let path = "${url.path_text(place)}?${http.encode_query(place.query)}"
 
   let request = if answer.status == 303 {
     http.request(Get, path)
   } else {
-    http.request(Post, url.path(place.path))
+    http.request(Post, url.path_text(place))
     |> http.with_body(answer.body)
     |> http.with_header("content-type", "application/x-www-form-urlencoded")
     |> http.with_header("origin", origin_of(link))

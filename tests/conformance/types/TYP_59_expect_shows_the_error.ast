@@ -1,0 +1,19 @@
+//! `expect` of a `Result` says which error it was, and never what is inside of a `Secret`.
+
+import std/secret with Secret
+import std/testing with assert_panics
+
+type Problem = | Broken { code: i32, key: Secret[String] } deriving (Debug)
+
+test "the panic has the message and the error" {
+  let read = assert_panics { let _ = (try i32.parse("x1")).expect("the port is wrong") }
+  assert(read.starts_with("the port is wrong: NotANumber"))
+  let failed: Result[i32, Problem] = Err(Broken { code: 7, key: secret.new("abc123") })
+  let shown = assert_panics { let _ = failed.expect("no answer") }
+  assert(shown.starts_with("no answer: Broken { code: 7, key: *** }"))
+}
+
+test "a value is given as before" {
+  let fine: Result[i32, Problem] = Ok(5)
+  assert(fine.expect("no answer") == 5)
+}

@@ -3,6 +3,7 @@
 import std/json with DecodeError, Json
 import std/yaml/anchors with alias_name, anchor_name, resolve_alias
 import std/yaml/cursor with Cursor, check_budget, deepest, fail
+import std/yaml/lines with begins_value
 import std/yaml/maps with Folding, add_pair
 import std/yaml/plain with fold_scalar_text, plain_scalar
 import std/yaml/quoted with parse_quoted
@@ -46,10 +47,10 @@ fn flow_is_complete(text: local String) -> Bool {
       } else if character == '"' {
         quote_code = 0
       }
-    } else if character == '"' {
-      quote_code = 34
-    } else if character == '\'' {
-      quote_code = 39
+    } else if character == '"' || character == '\'' {
+      if begins_value(characters, position, true) {
+        quote_code = character.code()
+      }
     } else if character == '[' || character == '{' {
       depth += 1
     } else if character == ']' || character == '}' {
