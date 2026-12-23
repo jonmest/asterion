@@ -158,6 +158,7 @@ impl Lowering<'_> {
             let Definition::Function(tag) = self.definition(module, &name)? else {
                 return Ok(None);
             };
+            self.check_shown(tag, &name);
             let text = self.names.program.symbols.intern(&text);
             let value = DefaultValue::Tagged { tag, text };
             return Ok(Some(Named { value, name }));
@@ -185,11 +186,16 @@ impl Lowering<'_> {
         let Definition::Const(item) = self.definition(module.as_ref(), &name)? else {
             return Ok(None);
         };
-        if let Some(declared) = self.names.program.item(item) {
-            self.check_audience(declared, &name);
-        }
+        self.check_shown(item, &name);
         let value = DefaultValue::Constant(item);
         Ok(Some(Named { value, name }))
+    }
+
+    /// Reports a name in a default value that not all who see the function can look up.
+    fn check_shown(&mut self, item: ItemId, name: &SyntaxToken) {
+        if let Some(declared) = self.names.program.item(item) {
+            self.check_audience(declared, name);
+        }
     }
 
     /// What `name` or `module.name` stands for.
@@ -204,6 +210,14 @@ impl Lowering<'_> {
         match self.find(name) {
             Some(Definition::Error(error)) => Err(error),
             Some(found) => Ok(found),
+            None if is_parameter(name) => {
+                let message = format!(
+                    "`{}` is a parameter, and a default value cannot use another one",
+                    name.text()
+                );
+                let node = self.node(name.clone());
+                Err(self.error(SpecRule::EXP_65, node, message))
+            }
             None => Err(self.unknown(name, "name", &[])),
         }
     }
@@ -220,6 +234,14 @@ impl Lowering<'_> {
             self.error(SpecRule::EXP_08, node, message);
         }
     }
+}
+
+/// Whether the function around a default value has a parameter with this name.
+fn is_parameter(name: &SyntaxToken) -> bool {
+    let mut around = name.parent_ancestors();
+    let list = around.find_map(ast::ParamList::cast);
+    let mut parameters = list.iter().flat_map(ast::ParamList::params);
+    parameters.any(|one| one.name().is_some_and(|own| own.text() == name.text()))
 }
 
 /// The one token of a node without trivia, such as the name in a `NameExpr`.

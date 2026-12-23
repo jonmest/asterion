@@ -29,9 +29,9 @@ enum Turn {
 impl Checker<'_, '_> {
     /// Finds the parameter for each argument (EXP-08). The first `taken` parameters already have
     /// one. A block after the call is for the last parameter (EXP-50), and the other arguments
-    /// without a name are for the parameters without a default value, in their order. If there is none
-    /// for the first argument, it is for the first parameter (EXP-66). Returns
-    /// `None` after an error, and what is wrong with their number if that is still to be reported.
+    /// without a name are for the parameters without a default value, in their order. If there is one
+    /// argument more than those, the first one is for the first parameter (EXP-66). Returns `None`
+    /// after an error, and what is wrong with their number if that is still to be reported.
     pub(super) fn positions(
         &mut self,
         callable: &Callable,
@@ -58,13 +58,19 @@ impl Checker<'_, '_> {
             .take(unnamed.unwrap_or(0))
             .filter_map(|argument| names.iter().position(|name| Some(*name) == argument.label))
             .collect();
-        let mut open = (taken..expected).filter(|position| {
-            callable.default_of(*position).is_none()
-                && Some(*position) != last
-                && !by_label.contains(position)
-        });
-        // The first argument is for the first parameter if none without a default value is left.
-        let is_first_free = taken == 0 && last != Some(0) && callable.default_of(0).is_some();
+        let open: Vec<usize> = (taken..expected)
+            .filter(|position| {
+                callable.default_of(*position).is_none()
+                    && Some(*position) != last
+                    && !by_label.contains(position)
+            })
+            .collect();
+        let without_name = arguments.iter().filter(|one| one.label.is_none()).count();
+        let is_for_first = taken == 0
+            && callable.default_of(0).is_some()
+            && !by_label.contains(&0)
+            && without_name > open.len() + usize::from(last.is_some());
+        let mut open = is_for_first.then_some(0).into_iter().chain(open);
         let mut positions = Vec::new();
         let mut is_complete = true;
         for (index, argument) in arguments.iter().enumerate() {
@@ -73,8 +79,7 @@ impl Checker<'_, '_> {
                 Some(label) => self.labeled(callable, label, argument.node),
                 None if is_block => last,
                 None => {
-                    let first = is_first_free && index == 0;
-                    let Some(position) = open.next().or(first.then_some(0)) else {
+                    let Some(position) = open.next() else {
                         return Err(Some(WrongNumber {
                             message: self.wrong_number(callable, arguments.len(), taken),
                             problem: Problem::Extra(index),

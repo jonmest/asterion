@@ -61,9 +61,9 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   | The name of a top-level `let`, alone or after its module | `limits: Limits = usual` |
   | `caller` (`[EXP-08]`) | `at: String = caller` |
 
-  - Any other value gets a name first: `let usual: Limits = Limits { most: 100, wait: 5 }`. That `let` SHALL be visible to everyone who can see the function (`[MOD-12]`), so that they can look it up.
+  - Any other value gets a name first: `let usual: Limits = Limits { most: 100, wait: 5 }`. That `let`, or the function of a tag, SHALL be visible to everyone who can see the function (`[MOD-12]`), so that they can look it up. Another parameter is no default value.
   - The function of a tag SHALL have no effects and no type parameters, and take two arrays, the first of `String`. If the compiler checks the texts of a tag, as for `date"..."` (`[PRG-58]`), it checks this one too. So a default value has no effects, and is the same value at every call.
-- **[EXP-66]** **A first argument without a name:** If the first argument of a call has no name, and no parameter without a default value is left for it, it goes to the first parameter. This is for functions whose first parameter is what they are about, but which can also do without:
+- **[EXP-66]** **A first argument without a name:** If a call has one argument without a name more than there are parameters without a default value for them, the first one goes to the first parameter. This is for functions whose first parameter is what they are about, but which can also do without:
   ```ml
   fn in_memory[T, E](files: Array[(String, String)] = [], failing: Array[String] = [], body: fn() -> T does (Files, E)) -> T does E
   ```
@@ -71,8 +71,10 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   in_memory { main() }
   in_memory([("a.txt", "old")]) { main() }
   in_memory([("a.txt", "old")], failing: ["b.txt"]) { main() }
+  in_memory([("a.txt", "old")], main)
   ```
   - No other parameter with a default value can be given without its name, so a reader never counts them. In `value.name(arguments)` (`[EXP-39]`), the value is the first argument, so none of the others is.
+  - If a parameter without a default value misses its argument because of this, as in `in_memory([("a.txt", "old")])` alone, the message SHALL say which one.
 - **[EXP-09]** Shorthand punning is permitted when the variable name matches the parameter label (`transfer(from:, to:, amount:)`).
 - **[EXP-10]** The pipeline operator `lhs |> f(args...)` desugars to passing `lhs` as the first unlabeled argument of `f` (`f(lhs, args...)`).
 - **[EXP-11]** A placeholder `_` MAY be used in a pipeline stage to position `lhs` in a non-first or labeled argument slot (`x |> clamp(_, min: 0, max: 10)`).
