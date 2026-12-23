@@ -64,7 +64,7 @@ A cache whose values cannot fail is a `Cache[String, Html, Never]`, and `get` ga
 ## Costs
 - A `Result` that is declared, `let ended: Result[Unit, String] = async.scope(fn(s) { s.spawn { ... } })`, is an error if the last task gives something other than `Unit`: `start` gave nothing, and `spawn` gives a `Task`. The message says so, and `()` at the end helps.
 - Each type of failure that takes part in `async.retry` has one more line.
-- `std/json` and other modules import `std/async` for the trait. Every program reads `std/async` already, because `main` can need it.
+- Modules whose failures can be tried again import `std/async` for the trait. JSON does not: that a `DecodeError` cannot is said in `std/encoding/retry`, which a program gets if it has both folders, so a program without tasks does not read `std/async`.
 
 ## Reconsider if
 - Programs often need a limit for all tries together that gives the last failure, and not `None`.
