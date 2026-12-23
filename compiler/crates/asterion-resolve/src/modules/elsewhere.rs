@@ -376,17 +376,37 @@ impl<'program> Missing<'program> {
         for (path, ty) in TYPES {
             types.extend(has(path).map(|()| (*ty).to_owned()));
         }
+        let numbers = Primitive::ALL.iter().filter(|one| one.is_number());
+        let is_of_numbers = numbers.filter(|one| has(&one.module()).is_some()).count() > 1;
         for primitive in Primitive::ALL {
-            types.extend(has(&primitive.module()).map(|()| primitive.name().to_owned()));
+            if !is_of_numbers || !primitive.is_number() {
+                types.extend(has(&primitive.module()).map(|()| primitive.name().to_owned()));
+            }
         }
-        Some(match &types[..] {
+        let on = match &types[..] {
+            [] if is_of_numbers => "a number".to_owned(),
             [] => return None,
-            [ty] => format!(
-                "`{name}` belongs to `{ty}`: write `value.{name}(...)`, or `{ty}.{name}(...)` with \
-                 the value inside of the parentheses"
-            ),
-            [_, ..] => format!("`{name}` is called on a value: write `value.{name}(...)`"),
-        })
+            [ty] if !is_of_numbers => {
+                return Some(format!(
+                    "`{name}` belongs to `{ty}`: write `value.{name}(...)`, or `{ty}.{name}(...)` \
+                     with the value inside of the parentheses"
+                ));
+            }
+            [others @ .., last] => {
+                let before: Vec<_> = others.iter().map(|ty| format!("`{ty}`, ")).collect();
+                let before = before.concat();
+                let or = if others.is_empty() { "" } else { "or " };
+                let numbers = if is_of_numbers {
+                    ", or on a number"
+                } else {
+                    ""
+                };
+                format!("a value of {before}{or}`{last}`{numbers}")
+            }
+        };
+        Some(format!(
+            "`{name}` is called on {on}: write `value.{name}(...)`"
+        ))
     }
 
     fn hint(&self, found: &Found) -> Hint {

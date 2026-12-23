@@ -38,7 +38,7 @@ uses.ast:2 error[MOD-24] `Route` is not imported here
 uses.ast:3 error[MOD-24] there is no function called `sleep` here
   help: `sleep` is an operation of the effect `Async` in `std/async`: write `import std/async with Async` at the top of the file, and then `Async.sleep`
 uses.ast:4 error[MOD-24] there is no function called `sum` here
-  `sum` is called on a value: write `value.sum(...)`
+  `sum` is called on a value of `Array`, or `List`: write `value.sum(...)`
 uses.ast:4 error[MOD-24] there is no name called `filled` here
 uses.ast:5 error[MOD-24] `http` does not declare `Json`
   help: `Json` is in `std/json`: write `import std/json with Json` at the top of the file
