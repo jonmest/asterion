@@ -531,12 +531,12 @@ pub type Listening[C, R] = fn(
 /// Whether the page hears the changes of a stream (`updates`).
 pub type Updates = parts.Updates
 
-/// Data that a component loads, read with `now`.
-pub type Data[T] = { place: String }
+/// Data that a component loads, read with `now`. `asked` is the key of the request (`key_of`).
+pub type Data[T] = { place: String, asked: String }
 
 /// What the page has of the data.
 pub type Load[T] =
-  /// Nothing came yet.
+  /// Nothing came yet for the request of this draw.
   | Loading
   | Loaded(T)
   /// The data could not be loaded, for this reason. `reload` asks again.
@@ -581,7 +581,9 @@ fn live[T: Encode + Decode, C: Encode + Decode, R](
 /// `changes` with its values as JSON, so that the runner holds the streams of every type alike.
 fn stream[C: Encode](changes: Listen[Versioned[C]]) -> Stream
 
-/// What the page has of the data now.
+/// What the page has of the data now. The answer to an earlier request is not shown as that to this
+/// one: when the request changes, as with the number of the note in it, this is `Loading` until its
+/// answer is there. A `reload` of the same request keeps what is there.
 fn now[T: Decode](data: Data[T]) -> Load[T] does State
 
 /// Loads the data again, from the code of an event, as after the service was down.
