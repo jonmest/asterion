@@ -139,7 +139,9 @@ fn opened(number: i32, close: fn() -> Unit does Log) -> i32 does Log, Fail[Strin
 
 test "the new error is made when the call has ended, with its deferred code" {
   let changed = with_log {
-    attempt { opened(3, fn() Log.write("closed")).map_err(fn(why) Broken(logged(why)))? }
+    attempt {
+      opened(3, fn() Log.write("closed")).map_err(fn(why) Broken(logged(why)))?
+    }
   }
   assert(changed == (Err(Broken("3 is odd")), ["closed", "3 is odd"]))
 
@@ -147,5 +149,18 @@ test "the new error is made when the call has ended, with its deferred code" {
   let replaced = with_log {
     attempt { opened(3, fn() { place = 2 }).ok_or(At { place, why: "no" })? }
   }
+
   assert(replaced == (Err(At { place: 2, why: "no" }), []))
+}
+
+fn no_result(number: i32) -> i32 does Fail[Problem] {
+  half(number).ok_or(Empty)?
+}
+
+// panics: it failed with Empty
+// |   effects/EFF_18_another_error.ast:18 in EFF_18_another_error.half
+// |   effects/EFF_18_another_error.ast:156 in EFF_18_another_error.no_result
+// |   effects/EFF_18_another_error.ast:165 in test "the calls that led to the first failure"
+test "the calls that led to the first failure" {
+  let _ = no_result(3)?
 }
