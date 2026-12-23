@@ -891,6 +891,26 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
     ));
 }
 
+// [MOD-31], [EXP-40]
+#[test]
+fn a_function_that_is_missing_is_named_as_it_is_called() {
+    let advice = |code: &str| problems_with_advice(code);
+    let made = advice("fn f() -> Unit { let _ = parse(\"1\"); let _ = from_array([1]) }\n");
+    assert!(made.contains("write `i32.parse(...)`"), "{made}");
+    let maps = "write `Map.from_array(...)` or `Set.from_array(...)`";
+    assert!(made.contains(maps), "{made}");
+    let of_value = advice("fn f() -> i32 { max(1, 2) }\n");
+    let on =
+        "`max` is called on a value of `Array` or `List`, or on a number: write `value.max(...)`";
+    assert!(of_value.contains(on), "{of_value}");
+    // One of the package itself comes first.
+    let own = advice(
+        "//! file: main\nfn f() -> i32 { max(1, 2) }\n\
+         //! file: sizes\npub fn max(a: i32, b: i32) -> i32 { a + b }\n",
+    );
+    assert!(own.contains("write `import sizes with max`"), "{own}");
+}
+
 // [MOD-31]
 #[test]
 fn what_follows_from_a_failed_import_is_not_reported() {

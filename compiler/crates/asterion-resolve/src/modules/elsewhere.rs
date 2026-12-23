@@ -171,10 +171,19 @@ impl<'program> Missing<'program> {
         if let Some(known) = self.known_everywhere() {
             return Some(Advice::Changes(vec![known]));
         }
-        if let Some(of) = self.function_of_a_type() {
+        // A function of the package itself is meant before one of the library.
+        let modules = self.program.modules;
+        let mut found = self.found();
+        let is_near = |found: &Found| {
+            let file = modules.find_from(self.from, &found.path);
+            file.is_some_and(|file| modules.package_of(file) == modules.package_of(self.from))
+        };
+        if found.iter().any(is_near) {
+            found.retain(is_near);
+        } else if let Some(of) = self.function_of_a_type() {
             return Some(Advice::Note(of));
         }
-        self.imports_of(self.found())
+        self.imports_of(found)
     }
 
     /// The same for a function that code looks for in the module `file`. An operation of an effect
