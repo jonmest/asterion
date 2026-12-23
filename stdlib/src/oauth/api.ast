@@ -3,16 +3,16 @@
 ///
 /// ```ml
 /// import std/clock with Clock
-/// import std/http with Route
+/// import std/net/http with Route
 /// import std/http/route
 /// import std/oauth with OAuth
 /// import std/oauth/api with Bearer
 /// import std/oauth/providers
 ///
 /// fn orders() -> Array[Route[Bearer]] {
-///   let all = route.get("/orders", fn(_) {
+///   let all = Route.get("/orders", fn(_) {
 ///     api.needs("orders:read")?
-///     http.response(200, "none")
+///     http.text("none")
 ///   })
 ///   [all]
 /// }
@@ -32,8 +32,7 @@
 
 import std/clock with Clock, Duration
 import std/crypto/token with Claims, Rules
-import std/http with Refusal, Request, Response
-import std/http/around
+import std/net/http with Refusal, Request, Response
 import std/json with Json
 import std/oauth with App, OAuth, OAuthError, Provider
 
@@ -103,7 +102,7 @@ pub fn needs(scope: String) -> Unit does Bearer, Fail[Refusal] {
     let challenge = "Bearer error=\"insufficient_scope\", scope=\"${scope}\""
     Fail.raise(
       http.refusal(403, "the token is not good for `${scope}`")
-      |> http.with_header("www-authenticate", challenge),
+.with_header("www-authenticate", challenge),
     )
   }
 }
@@ -111,7 +110,7 @@ pub fn needs(scope: String) -> Unit does Bearer, Fail[Refusal] {
 /// The access that the token in the header `authorization` gives. A token in the address of a request
 /// is not taken, because addresses are written down in many places.
 pub fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fail[Refusal] {
-  if http.header_values(request, "authorization").len() > 1 {
+  if request.header_values("authorization").len() > 1 {
     refuse(
       400,
       "invalid_request",
@@ -119,7 +118,7 @@ pub fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fa
     )
   }
 
-  let token = around.bearer(request)?
+  let token = request.bearer_token()?
   let wrong = fn(words: String) refuse(401, "invalid_token", words)
   if token.byte_len() > 16384 { return wrong("the token is too long") }
 
@@ -137,7 +136,7 @@ pub fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fa
 
 fn refuse(status: u16, code: String, words: String) -> Never does Fail[Refusal] {
   let challenge = "Bearer error=\"${code}\", error_description=\"${words}\""
-  Fail.raise(http.refusal(status, words) |> http.with_header("www-authenticate", challenge))
+  Fail.raise(http.refusal(status, words).with_header("www-authenticate", challenge))
 }
 
 fn with_keys(guard: Guard, text: String) -> Access does OAuth, Clock, Fail[OAuthError] {

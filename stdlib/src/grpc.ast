@@ -6,7 +6,7 @@ import std/clock with Duration
 import std/grpc/link as open with Link
 import std/grpc/status as statuses
 import std/grpc/stream as streams
-import std/http with Header, Tls, TlsKeys
+import std/net/http with ClientCertificates, Header, Tls
 import std/proto with File, Message
 
 /// Why a call failed, as all programs with gRPC say it.
@@ -72,7 +72,7 @@ pub effect Grpc {
 /// How a call begins.
 pub type Outgoing = {
   url: String,
-  keys: Option[TlsKeys],
+  keys: Option[Tls],
   /// The service and the method, such as `/shop.v1.Orders/Place`.
   method: String,
   headers: Array[Header],
@@ -107,7 +107,7 @@ pub type Target = {
   limit: Option[Duration],
 
   /// The certificate that the client presents to a server that asks for one.
-  keys: Option[TlsKeys],
+  keys: Option[Tls],
 
   /// The most bytes of a message that is taken.
   most: usize,
@@ -302,8 +302,11 @@ pub type Settings = {
   /// The most bytes of a message that is taken.
   most: usize,
   /// What a server needs to speak TLS.
-  tls: Option[Tls],
+  tls: Option[ServerTls],
 } deriving (Eq, Debug)
+
+/// How a server speaks TLS: its keys, and whether it asks its clients for certificates.
+pub type ServerTls = { keys: Tls, clients: ClientCertificates } deriving (Eq, Debug)
 
 /// The usual settings: 10000 connections, 10000 calls, messages of at most 4 MiB, and no TLS.
 pub fn settings() -> Settings {

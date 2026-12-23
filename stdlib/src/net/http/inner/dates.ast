@@ -1,0 +1,34 @@
+/// The dates of HTTP (RFC 9110, 5.6.7).
+
+import std/clock with Time
+import std/format
+import std/zone
+
+/// Reads `Sun, 06 Nov 1994 08:49:37 GMT`, and the two forms of old programs,
+/// `Sunday, 06-Nov-94 08:49:37 GMT` and `Sun Nov  6 08:49:37 1994`.
+pub(pkg) fn date_of(text: String) -> Option[Time] {
+  match text.trim().split(" ").filter(fn(word) !word.is_empty()) {
+    [_, day, month, year, time, "GMT"] => moment(day, month, year, time)
+    [_, date, time, "GMT"] => match date.split("-") {
+      [day, month, year] if year.byte_len() == 2 => moment(day, month, whole_year(year), time)
+      _ => None
+    }
+    [_, month, day, time, year] => moment(day, month, year, time)
+    _ => None
+  }
+}
+
+fn moment(day: String, month: String, year: String, time: String) -> Option[Time] {
+  let months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
+  let Some(number) = months.position(fn(name) name == month) else { return None }
+  let month = "${number + 1}".pad_start(2, '0')
+  Time.parse("${year}-${month}-${day.pad_start(2, '0')}T${time}Z").ok()
+}
+
+/// Two digits are a year from 1970 to 2069.
+fn whole_year(year: String) -> String {
+  if year >= "70" { "19${year}" } else { "20${year}" }
+}
+
+/// The time as `Sun, 06 Nov 1994 08:49:37 GMT`.
+pub(pkg) fn date_text(time: Time) -> String { format.http().format(time, zone.utc()) }

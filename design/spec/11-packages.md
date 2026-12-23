@@ -57,18 +57,18 @@
     | `std/files/kinds` | `native` |
     | `std/files/memory` | `native` |
     | `std/files/trees` | `native` |
-    | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
     | `std/inspect` | `native` |
-    | `std/http/around` | `native` |
-    | `std/http/route` | `native` |
-    | `std/http/static` | `native` |
-    | `std/http/socket` | `native` |
     | `std/grpc` | `native` |
     | `std/grpc/health` | `native` |
     | `std/grpc/link` | `native` |
     | `std/grpc/reflection` | `native` |
     | `std/kafka` | `native` |
-    | `std/net` | `native` |
+    | `HttpServer` and `HttpStream` of `std/net/http` | `native` |
+    | `std/net/http/around` | `native` |
+    | `std/net/http/socket` | `native` |
+    | `std/net/http/static` | `native` |
+    | `std/net/http/upload` | `native` |
+    | `std/net/tcp` | `native` |
     | `std/objects` | `native` |
     | `std/objects/folder` | `native` |
     | `std/objects/links` | `native` |

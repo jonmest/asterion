@@ -1,0 +1,124 @@
+/// Events over time (`text/event-stream`): one long answer whose parts a page gets as they happen, with `EventSource`,
+/// or another service with `listen`.
+///
+/// ```ml
+/// import std/async with Async, Publisher
+/// import std/net/http with HttpStream, Route
+/// import std/net/http/events
+/// import std/net/http/events with Event
+///
+/// fn routes(news: Publisher[String]) -> Array[Route[(HttpStream, Async)]] {
+///   [Route.get("/news", fn(_) events.answer(news.subscribe(8).stream().map(Event.text)))]
+/// }
+/// ```
+
+import std/async with Async, Channel
+import std/clock with Duration
+import std/core/stream with Stream, Writer
+import std/duration as lengths with duration
+import std/json as values with Encode
+import std/net/http with Client, Download, Header, Http, HttpError, HttpStream, Request, Response
+import std/net/http/inner/event_reading with Reader, next_event, reader
+
+/// One event. `Event.text` and `Event.json` make one, to change with `with`.
+pub type Event = {
+  /// What happened, for a page that listens to several kinds.
+  name: Option[String],
+  /// Its number, which a browser sends as `last-event-id` when it connects again.
+  id: Option[String],
+  data: String,
+} deriving (Eq, Debug)
+
+/// An event with a text, which can have several lines.
+pub fn text(data: String) -> Event { Event { name: None, id: None, data } }
+
+/// An event with a value in JSON.
+pub fn json[T: Encode](value: T) -> Event { text(value.encode().to_text()) }
+
+/// Why events cannot be read.
+pub type EventError =
+  /// There is no answer, or the connection broke.
+  | NoAnswer(HttpError)
+  /// An event is longer than 1 MiB.
+  | TooLong
+  /// The stream ended in the middle of a line, so the server did not end it there.
+  | Cut
+  deriving (Eq, Debug)
+
+impl Display for EventError {
+  fn display(self) -> String {
+    match self {
+      NoAnswer(error) => "${error}"
+      TooLong => "an event of the stream is longer than 1 MiB"
+      Cut => "the stream ended in the middle of an event"
+    }
+  }
+}
+
+/// The event as it is sent.
+pub(pkg) fn written(event: Event) -> String {
+  let field = fn(name: String, value: Option[String]) match value {
+    Some(value) => "${name}: ${value.replace("\r", " ").replace("\n", " ")}\n"
+    None => ""
+  }
+  let lines = event.data.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+  let data = lines.map(fn(line) "data: ${line}\n").join("")
+  "${field("event", event.name)}${field("id", event.id)}${data}\n"
+}
+
+/// How long nothing is sent before a comment is, so that a proxy on the way does not take the connection for a dead one,
+/// and the server learns when the other side is gone.
+let heartbeat: Duration = duration"15s"
+
+/// Answers the request of this route with the events of `stream`, such as those of a channel or a publisher, until it
+/// ends. While nothing happens, a comment is sent every 15 seconds. If the other side goes away, the stream is closed.
+/// `headers` are more of them for the answer.
+/// also: sse, event_stream
+pub fn answer[E](
+  stream: Stream[Event, (Async, E)],
+  headers: Array[Header] = [],
+) -> Response does HttpStream, Async, E {
+  let headers = headers.push(Header { name: "cache-control", value: "no-cache" })
+  with out = http.stream_answer("text/event-stream", headers:)
+  with tasks = async.scope
+  let sent: Channel[Unit] = tasks.channel(1)
+  tasks.spawn { keep_alive(out, sent) }
+  // The head goes out at once, so that the page knows that it is connected.
+  out.write_text(":\n\n")
+  for event in stream {
+    out.write_text(written(event))
+    let _ = sent.send_now(())
+  }
+  sent.close()
+}
+
+/// Writes a comment to `out` each time that nothing came through `sent` for a while, until that is closed.
+fn keep_alive(out: Writer[HttpStream], sent: Channel[Unit]) -> Unit does HttpStream, Async {
+  while true {
+    match async.timeout(heartbeat, fn() sent.receive()) {
+      None => out.write_text(":\n\n")
+      Some(Some(_)) => ()
+      Some(None) => return ()
+    }
+  }
+}
+
+/// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for.
+/// also: subscribe, EventSource
+pub fn listen(client: Client, path: String) -> Stream[Event, (Http, Fail[EventError])] {
+  let open = fn() {
+    let request = Request.new(Get, path).with_header("accept", "text/event-stream")
+    let answer: Download = client.open(request).map_err(NoAnswer)?
+    reader(answer.body)
+  }
+  let next = fn(reader: Reader) {
+    let read = next_event(reader).map_err(NoAnswer)?
+    match read {
+      One(name, id, data) => Some(Event { name, id, data })
+      AtTheEnd => None
+      TooLong => Fail.raise(EventError.TooLong)
+      Cut => Fail.raise(EventError.Cut)
+    }
+  }
+  Stream.new(open, next, fn(reader) reader.close().map_err(NoAnswer)?)
+}

@@ -1,0 +1,96 @@
+/// The answers of a service.
+
+import std/html as markup with Html
+import std/json as values with Encode
+import std/net/http/headers with Header
+import std/net/http/response with Response
+import std/net/inner/codes with encoded
+
+/// An answer with `value` in JSON: `http.json(order, status: 201)`.
+pub(pkg) fn json[T: Encode](value: T, status: u16 = 200) -> Response {
+  bytes(values.encode_text(value).to_bytes(), "application/json", status:)
+}
+
+/// An answer with a text. Use `refuse` to say why a request is refused.
+pub(pkg) fn text(text: String, status: u16 = 200) -> Response {
+  bytes(text.to_bytes(), "text/plain; charset=utf-8", status:)
+}
+
+/// An answer with a page, which `html"..."` of `std/html` makes: no value in it can change the page. A page
+/// that is text already, such as a file, is `html.trusted(text)`.
+///
+/// ```ml
+/// import std/html
+/// import std/net/http with Response
+///
+/// fn hello(who: String) -> Response { http.html(html"<p>Hello ${who}</p>") }
+/// ```
+pub(pkg) fn html(page: Html, status: u16 = 200) -> Response {
+  bytes("${page}".to_bytes(), "text/html; charset=utf-8", status:)
+}
+
+/// An answer with these bytes. `kind` is their `content-type`, such as `image/png`.
+/// also: blob, file
+pub(pkg) fn bytes(content: Array[u8], kind: String, status: u16 = 200) -> Response {
+  Response { status, headers: [], body: content, url: "" }.with_header("content-type", kind)
+}
+
+/// An answer without a body, for something that is done.
+/// also: no_content
+pub(pkg) fn empty(status: u16 = 204) -> Response {
+  Response { status, headers: [], body: [], url: "" }
+}
+
+/// An answer that sends the browser to another address. 303 is right after a form, 302 and 307 for an address
+/// that is elsewhere for now, and 308 for one that moved for good. What an address cannot have, such as a
+/// line end, becomes `%` codes.
+pub(pkg) fn redirect(location: String, status: u16 = 303) -> Response {
+  let location = encoded(location, fn(byte) byte > 32 && byte < 127)
+  empty(status:).with_header("location", location)
+}
+
+/// The kinds of files by their extensions.
+let kinds: Array[(String, String)] = [
+  ("html", "text/html; charset=utf-8"),
+  ("htm", "text/html; charset=utf-8"),
+  ("css", "text/css; charset=utf-8"),
+  ("js", "text/javascript; charset=utf-8"),
+  ("mjs", "text/javascript; charset=utf-8"),
+  ("json", "application/json"),
+  ("map", "application/json"),
+  ("webmanifest", "application/manifest+json"),
+  ("txt", "text/plain; charset=utf-8"),
+  ("md", "text/markdown; charset=utf-8"),
+  ("csv", "text/csv; charset=utf-8"),
+  ("svg", "image/svg+xml"),
+  ("png", "image/png"),
+  ("jpg", "image/jpeg"),
+  ("jpeg", "image/jpeg"),
+  ("gif", "image/gif"),
+  ("webp", "image/webp"),
+  ("avif", "image/avif"),
+  ("ico", "image/x-icon"),
+  ("wasm", "application/wasm"),
+  ("xml", "application/xml"),
+  ("pdf", "application/pdf"),
+  ("zip", "application/zip"),
+  ("gz", "application/gzip"),
+  ("woff", "font/woff"),
+  ("woff2", "font/woff2"),
+  ("ttf", "font/ttf"),
+  ("mp4", "video/mp4"),
+  ("webm", "video/webm"),
+  ("mp3", "audio/mpeg"),
+]
+
+/// The `content-type` of a file by the extension of its name, and `application/octet-stream` for one that is not
+/// known.
+/// also: mime_type, content_type
+pub(pkg) fn media_type(path: String) -> String {
+  let name = path.split("/").last().unwrap_or("").to_lower()
+  let end = name.split(".").last().unwrap_or("")
+  kinds
+    .find(fn(kind) name.contains(".") && kind.0 == end)
+    .map(fn(kind) kind.1)
+    .unwrap_or("application/octet-stream")
+}

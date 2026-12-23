@@ -19,8 +19,9 @@ import std/crypto with base64_url, from_base64
 import std/crypto/key_set
 import std/crypto/keys with PrivateKey
 import std/crypto/token with SigningKey
-import std/http with Http, HttpParts, Request, Response
-import std/http/url
+import std/net/http with Http, Request, Response
+import std/net/http/sending with exchange, only_here
+import std/net/urls with Url
 import std/json with Json
 import std/oauth with Addresses, App, OAuth
 import std/oauth/sign_in with Person
@@ -78,7 +79,7 @@ effect Desk {
 /// it.
 pub fn connect[T, E](
   there: Pretend,
-  body: fn() -> T does (OAuth, Http, HttpParts, E),
+  body: fn() -> T does (OAuth, Http, E),
 ) -> T does Async, Clock, Random, E {
   let mut grants: Map[String, Grant] = Map.new()
   let answer = fn(request: Request) handle answer_to(there, request) {
@@ -117,44 +118,45 @@ pub fn decline(started: Response) -> Request does Http {
 }
 
 fn returned(started: Response, chosen: (String, String)) -> Request does Http {
-  let link = http.header(started, "location").expect("the answer sends nobody to a provider")
-  let request = http.request(Get, "${link}&${http.encode_query([chosen])}")
-  let answer = http.send(request.without_redirects()).expect("the provider is not reached")
-  let to = http.header(answer, "location").or(http.header(answer, "x-pretend-form"))
+  let link = started.header("location").expect("the answer sends nobody to a provider")
+  let request = Request.new(Get, "${link}&${urls.encode_query([chosen])}")
+  let answer = exchange(request, only_here(Duration.seconds(30), 1048576))
+    .expect("the provider is not reached")
+  let to = answer.header("location").or(answer.header("x-pretend-form"))
 
   let Some(to) = to else {
     let words = String.from_bytes(answer.body).unwrap_or("")
     return panic("the provider sends nobody back: ${answer.status} ${words}")
   }
 
-  let place = url.parse(to).expect("the address to come back to is wrong")
-  let path = "${url.path_text(place)}?${http.encode_query(place.query)}"
+  let place = Url.parse(to).expect("the address to come back to is wrong")
+  let path = "${place.path_text()}?${urls.encode_query(place.query())}"
 
   let request = if answer.status == 303 {
-    http.request(Get, path)
+    Request.new(Get, path)
   } else {
-    http.request(Post, url.path_text(place))
-    |> http.with_body(answer.body)
-    |> http.with_header("content-type", "application/x-www-form-urlencoded")
-    |> http.with_header("origin", origin_of(link))
+    Request.new(Post, place.path_text())
+.with_body(answer.body, "application/octet-stream")
+.with_header("content-type", "application/x-www-form-urlencoded")
+.with_header("origin", origin_of(link))
   }
 
   with_cookies_of(request, started)
 }
 
 fn origin_of(link: String) -> String {
-  let place = url.parse(link).expect("the address of the provider is wrong")
-  "${place.scheme}://${place.host}"
+  let place = Url.parse(link).expect("the address of the provider is wrong")
+  "${place.scheme()}://${place.host()}"
 }
 
 /// The request with the cookies that `answer` sets, beside those that it has, as a browser sends it
 /// next.
 pub fn with_cookies_of(request: Request, answer: Response) -> Request {
-  let new = http.header_values(answer, "set-cookie").filter_map(fn(line) {
+  let new = answer.header_values("set-cookie").filter_map(fn(line) {
     line.split(";")[0].split_once("=")
   })
 
-  let old = http.header(request, "cookie")
+  let old = request.header("cookie")
     .unwrap_or("")
     .split(";")
     .filter_map(fn(pair) {
@@ -163,7 +165,7 @@ pub fn with_cookies_of(request: Request, answer: Response) -> Request {
 
   let stay = old.filter(fn(pair) !new.any(fn(other) other.0 == pair.0))
   let all = stay.concat(new).filter(fn(pair) !pair.1.is_empty())
-  request |> http.with_header("cookie", all.map(fn(pair) "${pair.0}=${pair.1}").join("; "))
+  request.with_header("cookie", all.map(fn(pair) "${pair.0}=${pair.1}").join("; "))
 }
 
 /// A token of `there` for an API, as `api.checked` takes it: for `subject`, for the API with the name
@@ -224,19 +226,19 @@ effect Work = Desk, Clock, Random
 fn answer_to(there: Pretend, request: Request) -> Response does Work {
   let address = request.url.split("?")[0]
   let place = addresses(there)
-  let body = http.decode_query(String.from_bytes(request.body).unwrap_or(""))
+  let body = urls.decode_query(String.from_bytes(request.body).unwrap_or(""))
   let is_at = fn(one: Option[String]) one == Some(address)
 
   if address.ends_with("/.well-known/openid-configuration") {
-    http.json(200, told(place))
+    http.json(told(place))
   } else if is_at(place.start) {
     start(
       there,
-      http.decode_query(request.url.split_once("?").unwrap_or(("", "")).1),
+      urls.decode_query(request.url.split_once("?").unwrap_or(("", "")).1),
     )
   } else if is_at(place.keys) {
     let public = keys.public_key(private_key())
-    http.json(200, key_set.write([("pretend", public)]))
+    http.json(key_set.write([("pretend", public)]))
   } else if is_at(place.user) || address == "${place.user.unwrap_or("")}/emails" {
     user(there, request, is_list: !is_at(place.user))
   } else if !proves(there, request, body) {
@@ -249,9 +251,9 @@ fn answer_to(there: Pretend, request: Request) -> Response does Work {
     introspect(there, value(body, "token"))
   } else if is_at(place.revoke) {
     Desk.drop(value(body, "token"))
-    http.empty(200)
+    http.empty(status: 200)
   } else {
-    http.empty(404)
+    http.empty(status: 404)
   }
 }
 
@@ -282,7 +284,7 @@ fn value(pairs: Array[(String, String)], name: String) -> String {
 }
 
 fn problem(status: u16, code: String) -> Response {
-  http.json(status, Json.Object([("error", Json.Text(code))]))
+  http.json(Json.Object([("error", Json.Text(code))]), status: status)
 }
 
 fn new_ticket() -> String does Random { base64_url(Random.bytes(18)) }
@@ -294,7 +296,7 @@ fn start(there: Pretend, asked: Array[(String, String)]) -> Response does Work {
 
   // Nobody is sent to an address that is not in the list, also not with a failure.
   if get("client_id") != there.app.id || !there.back.contains(back) {
-    return http.response(400, "this app or this address to come back to is not known")
+    return http.text("this app or this address to come back to is not known", status: 400)
   }
 
   let is_right = get("response_type") == "code"
@@ -324,13 +326,13 @@ fn start(there: Pretend, asked: Array[(String, String)]) -> Response does Work {
   }
 
   let issuer = there.app.provider.issuer
-  let query = http.encode_query(said.concat([("state", get("state")), ("iss", issuer)]))
+  let query = urls.encode_query(said.concat([("state", get("state")), ("iss", issuer)]))
 
   if get("response_mode") == "form_post" {
     let form = "application/x-www-form-urlencoded"
-    http.bytes(200, form, query.to_bytes()) |> http.with_header("x-pretend-form", back)
+    http.bytes(query.to_bytes(), form).with_header("x-pretend-form", back)
   } else {
-    http.redirect(303, "${back}?${query}")
+    http.redirect("${back}?${query}")
   }
 }
 
@@ -341,13 +343,13 @@ fn proves(there: Pretend, request: Request, body: Array[(String, String)]) -> Bo
     Nothing => value(body, "client_id") == app.id
 
     Secret(secret) => {
-      let basic = http.header(request, "authorization").and_then(fn(text) {
+      let basic = request.header("authorization").and_then(fn(text) {
         from_base64(text.strip_prefix("Basic ").unwrap_or("")).and_then(fn(bytes) {
           String.from_bytes(bytes)
         })
       })
       let given = match basic.and_then(fn(text) text.split_once(":")) {
-        Some((id, secret)) => (http.decode_segment(id), http.decode_segment(secret))
+        Some((id, secret)) => (urls.decode(id), urls.decode(secret))
         None => (value(body, "client_id"), value(body, "client_secret"))
       }
       given == (app.id, secret)
@@ -452,7 +454,7 @@ fn given(there: Pretend, grant: Grant, is_person: Bool) -> Response does Work {
     said = said.push(("id_token", Json.Text(id_token(there, grant))))
   }
 
-  http.json(200, Json.Object(said))
+  http.json(Json.Object(said))
 }
 
 fn id_token(there: Pretend, grant: Grant) -> String does Clock, Random {
@@ -489,7 +491,7 @@ fn claims_of(person: Person) -> Array[(String, Json)] {
 
 /// Who has a token. `is_list` asks for the addresses for e-mail, as GitHub has them.
 fn user(there: Pretend, request: Request, is_list: Bool) -> Response does Work {
-  let sent = http.header(request, "authorization").unwrap_or("")
+  let sent = request.header("authorization").unwrap_or("")
   let grant = Desk.find(sent.strip_prefix("Bearer ").unwrap_or(""))
   let grant = grant.filter(fn(grant) grant.use == ForAccess)
   let found = grant.and_then(fn(grant) there.people.find(fn(one) one.subject == grant.subject))
@@ -498,10 +500,7 @@ fn user(there: Pretend, request: Request, is_list: Bool) -> Response does Work {
 
   if is_list {
     let email = ("email", Json.Text(person.email.unwrap_or("")))
-    return http.json(
-      200,
-      [Json.Object([email, ("primary", Json.Boolean(true)), ("verified", checked)])],
-    )
+    return http.json([Json.Object([email, ("primary", Json.Boolean(true)), ("verified", checked)])])
   }
 
   let id = match (there.app.provider.person, f64.parse(person.subject)) {
@@ -509,7 +508,7 @@ fn user(there: Pretend, request: Request, is_list: Bool) -> Response does Work {
     _ => ("sub", Json.Text(person.subject))
   }
 
-  http.json(200, Json.Object([id].concat(claims_of(person))))
+  http.json(Json.Object([id].concat(claims_of(person))))
 }
 
 /// The first person agrees after one question for the tokens.
@@ -529,32 +528,26 @@ fn device(there: Pretend, body: Array[(String, String)]) -> Response does Work {
   Desk.keep(code, grant)
 
   let issuer = there.app.provider.issuer
-  http.json(
-    200,
-    Json.Object([
+  http.json(Json.Object([
       ("device_code", Json.Text(code)),
       ("user_code", Json.Text("TEST-CODE")),
       ("verification_uri", Json.Text("${issuer}/device")),
       ("expires_in", Json.Number(600.0)),
       ("interval", Json.Number(5.0)),
-    ]),
-  )
+    ]))
 }
 
 fn introspect(there: Pretend, text: String) -> Response does Work {
   let Some(grant) = Desk.find(text).filter(fn(grant) grant.use == ForAccess) else {
-    return http.json(200, Json.Object([("active", Json.Boolean(false))]))
+    return http.json(Json.Object([("active", Json.Boolean(false))]))
   }
 
   let audience = if grant.audience.is_empty() { there.app.id } else { grant.audience }
-  http.json(
-    200,
-    Json.Object([
+  http.json(Json.Object([
       ("active", Json.Boolean(true)),
       ("sub", Json.Text(grant.subject)),
       ("aud", Json.Text(audience)),
       ("client_id", Json.Text(there.app.id)),
       ("scope", Json.Text(grant.scopes)),
-    ]),
-  )
+    ]))
 }

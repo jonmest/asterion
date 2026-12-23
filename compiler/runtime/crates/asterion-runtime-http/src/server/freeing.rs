@@ -1,11 +1,11 @@
-//! What happens to the values of `std/http` that the program did not close.
+//! What happens to the values of `std/net/http` that the program did not close.
 
 use asterion_runtime_io::handles::Handle;
 
 use super::{answers, servers};
 use crate::{streams, writers};
 
-/// Closes what has `number`, if it is open, when the last reference to its value of `std/http` went:
+/// Closes what has `number`, if it is open, when the last reference to its value of `std/net/http` went:
 /// a server stops, a request gets no answer, and a body is closed or broken off. Files and
 /// connections are not of this crate.
 pub fn unused(handle: Handle, number: u64) {

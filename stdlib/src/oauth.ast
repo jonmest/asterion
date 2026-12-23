@@ -8,7 +8,7 @@
 ///
 /// ```ml
 /// import std/crypto
-/// import std/http
+/// import std/net/http
 /// import std/oauth
 /// import std/oauth/providers
 /// import std/oauth/sign_in
@@ -17,8 +17,8 @@
 ///   let app = oauth.app(providers.google(), "id", "secret")
 ///   let google = sign_in.at(app, "https://shop.example.com/sign-in/back", crypto.new_key())
 ///   with oauth.connect
-///   http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
-///     Ok(found) => http.redirect(303, found.to)
+///   HttpServer.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
+///     Ok(found) => http.redirect(found.to)
 ///     Err(problem) => Fail.raise(sign_in.refusal(problem))
 ///   }))?
 /// }
@@ -30,8 +30,9 @@ import std/clock with Clock, Duration, Time
 import std/crypto with base64, hex, sha256
 import std/crypto/key_set
 import std/crypto/token with CheckingKey, SigningKey, TokenError
-import std/http with Header, Http, HttpError, Request, Response
-import std/http/url
+import std/net/http with Header, Http, HttpError, Request, Response
+import std/net/http/sending with exchange, only_here
+import std/net/urls with Url
 import std/json with Decode, Json
 import std/random with Random
 import std/uuid
@@ -305,8 +306,8 @@ pub fn connect[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clo
     OAuth.read(address, token) => resume(
       attempt {
         let request =
-          http.request(Get, address)
-          |> http.with_header("authorization", "Bearer ${token}")
+          Request.new(Get, address)
+.with_header("authorization", "Bearer ${token}")
         json_of(address, asked(request)?)?
       },
     )
@@ -337,20 +338,16 @@ effect Asking = Http, Async, Clock, Random
 /// The answer to one request, which goes to no other address and is not waited for without end.
 fn asked(request: Request) -> Response does Http, Async, Fail[OAuthError] {
   check_address(request.url)?
-  let limit = Duration.seconds(10)
   // GitHub answers in JSON only if it is asked for, and wants to know the name of a program.
-  let request =
-    request.without_redirects()
-    |> http.with_header("accept", "application/json")
-    |> http.with_header("user-agent", "asterion")
-  let late = http.failed(request, TimedOut("no answer within ${limit}"))
-  let answered = async.timeout(limit, fn() http.send_at_most(request, 1048576))
-  answered.unwrap_or(Err(late)).map_err(NoAnswer)?
+  let request = request
+    .with_header("accept", "application/json")
+    .with_header("user-agent", "asterion")
+  exchange(request, only_here(Duration.seconds(10), 1048576)).map_err(NoAnswer)?
 }
 
 /// The JSON of an answer. A failure of OAuth in it, which can come with any status, is one here.
 fn json_of(url: String, response: Response) -> Json does Fail[OAuthError] {
-  let read = http.text(response).ok().and_then(fn(text) json.parse(text).ok())
+  let read = response.read_text().ok().and_then(fn(text) json.parse(text).ok())
   let text = fn(name: String) match read.and_then(fn(value) json.field(value, name)) {
     Some(Text(text)) => Some(text)
     _ => None
@@ -361,8 +358,8 @@ fn json_of(url: String, response: Response) -> Json does Fail[OAuthError] {
     Fail.raise(Refused(code, shown(text("error_description").unwrap_or(""))))
   }
 
-  if !response.is_ok() {
-    Fail.raise(NoAnswer(HttpError { url, problem: Unexpected(response), repeatable: false }))
+  if response.status >= 300 {
+    Fail.raise(NoAnswer(HttpError { url, problem: Status(response), repeatable: false }))
   }
 
   read.ok_or(Unreadable("the answer is not JSON"))?
@@ -381,9 +378,9 @@ pub fn shown(text: String) -> String {
 /// Fails unless what goes to `address` is hidden on its way: it starts with `https://`, or stays on
 /// this machine.
 pub fn check_address(address: String) -> Unit does Fail[OAuthError] {
-  let is_safe = match url.parse(address) {
-    Ok(url) => url.scheme == "https" ||
-      url.scheme == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(url.host)
+  let is_safe = match Url.parse(address) {
+    Ok(url) => url.scheme() == "https" ||
+      url.scheme() == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(url.host())
     Err(_) => false
   }
   if !is_safe { Fail.raise(NotSecure(shown(address))) }
@@ -425,14 +422,13 @@ type Told = {
 fn told_by(provider: Provider) -> Addresses does Http, Async, Fail[OAuthError] {
   let issuer = provider.issuer.strip_suffix("/").unwrap_or(provider.issuer)
   let address = "${issuer}/.well-known/openid-configuration"
-  let first = asked(http.request(Get, address))?
+  let first = asked(Request.new(Get, address))?
 
   let said = if first.status == 404 {
-    let place = url.parse(issuer).ok_or(OAuthError.NotSecure(issuer))?
-    let steps = [".well-known", "oauth-authorization-server"].concat(place.path)
-    let steps = steps.filter(fn(step) !step.is_empty())
-    let address = "${{ place with path: steps }}"
-    json_of(address, asked(http.request(Get, address))?)?
+    let place = Url.parse(issuer).ok_or(OAuthError.NotSecure(issuer))?
+    let path = place.path_text().strip_suffix("/").unwrap_or(place.path_text())
+    let address = "${place.origin()}/.well-known/oauth-authorization-server${path}"
+    json_of(address, asked(Request.new(Get, address))?)?
   } else {
     json_of(address, first)?
   }
@@ -479,7 +475,7 @@ fn keys_of(
 
   let found = facts.get_if("keys at ${address}", is_right, fn(before) {
     match (
-      attempt { json_of(address, asked(http.request(Get, address))?)? },
+      attempt { json_of(address, asked(Request.new(Get, address))?)? },
       before,
     ) {
       (Ok(set), _) => {
@@ -511,7 +507,7 @@ fn sent(
   if keep == Not { return send_now(app, address, form)? }
 
   // The name is a digest, because the form can have a token in it.
-  let question = "${app.id} ${address} ${http.encode_query(form)}"
+  let question = "${app.id} ${address} ${urls.encode_query(form)}"
   let name = "answer ${hex(sha256(question.to_bytes()))}"
 
   let now = Clock.now()
@@ -556,16 +552,16 @@ fn send_now(
 ) -> Answer does Http, Async, Clock, Random, Fail[OAuthError] {
   let (headers, more) = proof_of(app, address)
   let request =
-    http.request(Post, address)
-    |> http.with_header("content-type", "application/x-www-form-urlencoded")
-    |> http.with_text(http.encode_query(form.concat(more)))
+    Request.new(Post, address)
+.with_header("content-type", "application/x-www-form-urlencoded")
+.with_body(urls.encode_query(form.concat(more)).to_bytes(), "text/plain; charset=utf-8")
 
   let request = { request with headers: request.headers.concat(headers) }
   let at = Clock.now()
   let response = asked(request)?
 
   // Ending a token is answered without a body.
-  let is_empty = response.is_ok() && response.body.is_empty()
+  let is_empty = response.status < 300 && response.body.is_empty()
   Answer {
     json: if is_empty { Json.Null } else { json_of(address, response)? },
     at,
@@ -584,7 +580,7 @@ fn proof_of(
     Secret(secret) => match app.provider.secret_in {
       InForm => ([], [id, ("client_secret", secret)])
       InHeader => {
-        let both = "${http.encode_segment(app.id)}:${http.encode_segment(secret)}"
+        let both = "${urls.encode(app.id)}:${urls.encode(secret)}"
         (
           [Header { name: "authorization", value: "Basic ${base64(both.to_bytes())}" }],
           [],

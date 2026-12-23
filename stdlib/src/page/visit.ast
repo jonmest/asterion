@@ -12,7 +12,8 @@
 
 import std/async
 import std/clock with Clock, Time
-import std/http with Http, HttpError, Request, Response
+import std/net/http with Http, HttpError, Request, Response
+import std/net/http/sending with url_of
 import std/json with Decode, Encode, Json
 import std/page/components
 import std/page/data with Listen
@@ -53,9 +54,13 @@ pub type Focus = { row: Option[String], label: String } deriving (Eq, Debug)
 /// Runs `body` with `Http` for a page that calls no service: every request is a panic that names it.
 pub fn without_calls[T, E](body: fn() -> T does (Http, E)) -> T does E {
   handle body() {
-    Http.open(request) => panic("the page asked for `${request.url}`")
-    Http.read(_, _) => panic("the page opened nothing")
-    Http.close(_) => panic("the page opened nothing")
+    Http.ask(call) => panic("the page asked for `${call.url_of()}`")
+    Http.begin_call(call) => panic("the page asked for `${call.url_of()}`")
+    Http.upload(_, _) => panic("the page opened nothing")
+    Http.reply(_) => panic("the page opened nothing")
+    Http.drop_call(_) => panic("the page opened nothing")
+    Http.download(_, _) => panic("the page opened nothing")
+    Http.drop_answer(_) => panic("the page opened nothing")
   }
 }
 

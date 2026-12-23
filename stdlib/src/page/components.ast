@@ -26,7 +26,7 @@
 import std/async with Async
 import std/clock with Clock
 import std/html
-import std/http with HttpError, Request, Response
+import std/net/http with HttpError, Request, Response
 import std/json with Decode, Encode, Json
 import std/page with Page
 import std/page/intent with Intent, Kind, Ready

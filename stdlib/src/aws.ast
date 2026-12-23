@@ -4,7 +4,9 @@ import std/async with Async, CanRetry, Lock
 import std/clock with Clock, Duration, Time
 import std/crypto/digest with hex, hmac_sha256, sha256
 import std/env with Env
-import std/http with Http, Request
+import std/net/http with Http, Request
+import std/net/http/sending with exchange, only_here
+import std/net/urls
 import std/json with Json
 
 /// Keys that requests are signed with. The secret one is in no text that this module makes.
@@ -262,7 +264,7 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
     Given(keys) => Loaded { keys, until: None }
 
     Container { url, token } => {
-      let request = http.request(Get, url)
+      let request = Request.new(Get, url)
       read_keys(asked(match token {
         Some(token) => request.with_header("authorization", token)
         None => request
@@ -270,11 +272,11 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
     }
 
     Machine(address) => {
-      let first = http.request(Put, "${address}/latest/api/token")
+      let first = Request.new(Put, "${address}/latest/api/token")
       let token = asked(first.with_header("x-aws-ec2-metadata-token-ttl-seconds", "21600"))?
       let folder = "${address}/latest/meta-data/iam/security-credentials/"
       let get = fn(url: String) {
-        asked(http.request(Get, url).with_header("x-aws-ec2-metadata-token", token))?
+        asked(Request.new(Get, url).with_header("x-aws-ec2-metadata-token", token))?
       }
       let role = get(folder)?.trim()
       read_keys(get("${folder}${role}")?)?
@@ -290,14 +292,13 @@ fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
 
   for count in 0..3 {
     if count > 0 { Async.sleep(Duration.millis(200)) }
-    match async.timeout(Duration.seconds(2), fn() http.send(request.without_redirects())) {
-      Some(Ok(response)) if response.is_ok() => match response.text() {
+    match exchange(request, only_here(Duration.seconds(2), 1048576)) {
+      Ok(response) if response.status < 300 => match response.read_text() {
         Ok(text) => return text
         Err(error) => { problem = "${error}" }
       }
-      Some(Ok(response)) => { problem = "`${url}` answered with the status ${response.status}" }
-      Some(Err(error)) => { problem = "${error}" }
-      None => { problem = "`${url}` did not answer" }
+      Ok(response) => { problem = "`${url}` answered with the status ${response.status}" }
+      Err(error) => { problem = "${error}" }
     }
   }
 
@@ -327,9 +328,7 @@ fn read_keys(text: String) -> Loaded does Fail[AwsError] {
 /// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb` or
 /// `s3`, and with the header `x-amz-date`. The signature covers every header that the request has, so
 /// it is the last step before sending. For `s3`, the request also gets the digest of its body in the
-/// header `x-amz-content-sha256`, with which the server checks the body. AWS never points to another
-/// address, so an answer that does is not followed: whoever is there would get the body and the
-/// session token.
+/// header `x-amz-content-sha256`, with which the server checks the body.
 pub fn sign(
   request: Request,
   keys: local Keys,
@@ -338,7 +337,7 @@ pub fn sign(
   time: Time,
 ) -> Request {
   let body = hex(sha256(request.body))
-  let dated = request.without_redirects().with_header("x-amz-date", moment(time))
+  let dated = request.with_header("x-amz-date", moment(time))
 
   let dated = match keys.session {
     Some(session) => dated.with_header("x-amz-security-token", session)
@@ -377,15 +376,13 @@ pub fn sign_url(
     None => []
   }
 
-  let query = http.encode_query(
-    [
+  let query = urls.encode_query([
       ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
       ("X-Amz-Credential", "${keys.id}/${place}"),
       ("X-Amz-Date", moment(time)),
       ("X-Amz-Expires", "${length.to_millis() / 1000}"),
       ("X-Amz-SignedHeaders", names_of(signed_headers(request))),
-    ].concat(session),
-  )
+    ].concat(session))
 
   let mark = if request.url.contains("?") { "&" } else { "?" }
   let url = "${request.url}${mark}${query}"
@@ -473,7 +470,7 @@ fn path_and_query(url: String, service: local String) -> (String, String) {
   } else {
     path
       .split("/")
-      .map(fn(segment) http.encode_segment(segment))
+      .map(fn(segment) urls.encode(segment))
       .join("/")
   }
 

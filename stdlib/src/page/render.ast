@@ -1,7 +1,7 @@
 /// What an app of components shows, without a browser: its elements, its HTML, and its first page,
 /// which a server writes with `first_page`. `std/page/screen` runs the same app in the browser.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/page with Page
 import std/page/answers with Answered
 import std/page/flow with Flow, Story
@@ -205,7 +205,7 @@ pub fn sent_by(page: Request, call: Request) -> Request {
   })
   let mut sent = call
   for header in carried {
-    sent = http.with_header(sent, header.name, header.value)
+    sent = sent.with_header(header.name, header.value)
   }
   sent
 }

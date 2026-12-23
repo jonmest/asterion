@@ -8,9 +8,16 @@
 import std/async with Async, CanRetry
 import std/clock with Duration
 import std/core/stream with Stream
-import std/http with
-  HasHeaders, Header, Http, HttpError, HttpParts, Request, Response, Route, Step, Writer
-import std/http/events
+import std/net/http with
+  Header, Http, HttpError, HttpOpen, HttpStream, Request, Response, Route
+import std/net/http/events
+import std/net/http/headers as header_values with kind_of
+import std/net/http/inner/event_reading with Reader, next_event, reader
+import std/net/http/inner/origins with is_from_another_site
+import std/net/http/open with made
+import std/net/http/route as routes with at
+import std/net/http/sending with Ways, body_of, prepared_call, request_of, usual_ways, whole
+import std/net/urls
 import std/json with Decode, DecodeError, Encode, Json
 
 /// Where a service answers the calls of an API, and the version of the API. Both programs use the
@@ -174,9 +181,9 @@ pub effect Caller {
 
 /// The value of the cookie `name` that the browser of the caller sent, such as one that says who is
 /// signed in.
-pub fn cookie(name: local String) -> Option[String] does Caller {
+pub fn cookie(name: String) -> Option[String] does Caller {
   let value = Caller.header("cookie").unwrap_or("")
-  http.request(Get, "").with_header("cookie", value).cookie(name)
+  Request.new(Get, "").with_header("cookie", value).cookie(name)
 }
 
 /// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
@@ -263,20 +270,21 @@ fn with_effects[T, E](values: Stream[T, Async]) -> Stream[T, (Async, E)] {
 }
 
 /// The JSON values in the events of a response, which ends when the service has ended it.
-fn events_of(body: http.Stream) -> Stream[Json, (Http, Async, Fail[CallProblem])] {
-  Stream.unfold(
-    body,
-    fn(body) match events.next(body) {
-      Ok(Some(event)) => {
-        let value = json.parse(event.data).map_err(fn(error) Unreadable(error.display()))?
-        Some((value, body))
+fn events_of(incoming: HttpOpen) -> Stream[Json, (Http, Async, Fail[CallProblem])] {
+  let lost = fn(error: HttpError) Unreachable(error.display())
+  let next = fn(events: Reader) {
+    let found = next_event(events).map_err(lost)?
+    match found {
+      One(_, _, data) => {
+        let value = json.parse(data).map_err(fn(error) Unreadable(error.display()))?
+        Some((value, events))
       }
-      Ok(None) => None
-      Err(Broke(error)) => Fail.raise(Unreachable(error.display()))
-      Err(error) => Fail.raise(Unreadable(error.display()))
-    },
-    fn(body) Http.close(body),
-  )
+      AtTheEnd => None
+      TooLong => Fail.raise(Unreadable("an event is longer than 1 MiB"))
+      Cut => Fail.raise(Unreadable("the stream ended in the middle of an event"))
+    }
+  }
+  Stream.unfold(reader(body_of(incoming)), next, fn(events) events.close().map_err(lost)?)
 }
 
 /// The answer with the values of `feed`, for an operation that gives a `Feed`.
@@ -442,26 +450,21 @@ pub fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request 
   let read = if arguments.is_empty() {
     url
   } else {
-    "${url}?${http.encode_query(arguments.map(fn(argument) (argument.0, argument.1.to_text())))}"
+    "${url}?${urls.encode_query(arguments.map(fn(argument) (argument.0, argument.1.to_text())))}"
   }
 
   let request = if C.reads(operation) && read.byte_len() <= longest_url() {
-    http.request(Get, read)
+    Request.new(Get, read)
   } else {
-    http.request(Post, url)
-      .with_text(Json.Object(arguments).to_text())
-      .with_header("content-type", "application/json")
+    Request.new(Post, url)
+      .with_body(Json.Object(arguments).to_text().to_bytes(), "application/json")
   }
 
   request.with_header("api-version", api.version)
 }
 
 fn json_response(status: u16, json: Json) -> Response {
-  http.with_header(
-    http.response(status, json.to_text()),
-    "content-type",
-    "application/json",
-  )
+  http.bytes(json.to_text().to_bytes(), "application/json", status:)
 }
 
 fn problem(status: u16, text: String) -> Response {
@@ -493,7 +496,7 @@ fn unreadable_arguments(error: DecodeError) -> Response {
 
 /// Whether a browser sent `request`, so that its content type is checked.
 fn from_browser(request: Request) -> Bool {
-  http.header(request, "sec-fetch-site").is_some() || http.header(request, "origin").is_some()
+  request.header("sec-fetch-site").is_some() || request.header("origin").is_some()
 }
 
 /// The call of `operation` that `request` asks for, or the response that refuses it. The version
@@ -516,10 +519,10 @@ fn call_or_refusal[C: Decode + Call](
   operation: String,
   limit: usize,
 ) -> C does Fail[Response] {
-  match http.header(request, "api-version") {
+  match request.header("api-version") {
     Some(version) if version != api.version => {
       let text = "the caller has version ${version} of the API and the service ${api.version}"
-      Fail.raise(http.with_header(problem(409, text), "api-version", api.version))
+      Fail.raise(problem(409, text).with_header("api-version", api.version))
     }
     _ => ()
   }
@@ -530,13 +533,13 @@ fn call_or_refusal[C: Decode + Call](
   if snake(pascal(operation)) != operation { Fail.raise(missing()) }
 
   let reads = C.reads(operation)
-  if !reads && http.is_from_another_site(request, origins) {
+  if !reads && is_from_another_site(request, origins) {
     Fail.raise(problem(403, "a call that changes something cannot come from another site"))
   }
 
   if !request.body.is_empty()
     && from_browser(request)
-    && http.media_type(request) != "application/json" {
+    && kind_of(request.headers) != "application/json" {
     Fail.raise(problem(415, "a call with a body is sent with content-type application/json"))
   }
 
@@ -578,7 +581,7 @@ fn call_or_refusal[C: Decode + Call](
 
 /// The answer 405 for a method that the operation is not sent with.
 fn wrong_method(methods: String, allow: String) -> Response {
-  http.with_header(problem(405, "a call is sent with ${methods}"), "allow", allow)
+  problem(405, "a call is sent with ${methods}").with_header("allow", allow)
 }
 
 /// The arguments in the body of a call with `POST`: a JSON object, or nothing for none. A body
@@ -601,7 +604,7 @@ fn query_arguments(request: Request) -> Array[(String, Json)] does Fail[Response
   let Some((_, query)) = request.url.split_once("?") else { return [] }
   let mut arguments: Array[(String, Json)] = []
 
-  for (name, value) in http.decode_query(query) {
+  for (name, value) in urls.decode_query(query) {
     match json.parse(value) {
       Ok(json) => arguments = arguments.push((name, json))
       Err(_) => {
@@ -688,7 +691,7 @@ fn served[C, E](
 
 /// `response` with the header `api-version`, which every answer of a service has.
 fn versioned(api: Api, response: Response) -> Response {
-  http.with_header(response, "api-version", api.version)
+  response.with_header("api-version", api.version)
 }
 
 /// The answer to `request` with the header `api-version`, the `request-id` of the request if it
@@ -697,11 +700,11 @@ fn versioned(api: Api, response: Response) -> Response {
 fn finished(api: Api, request: Request, response: Response) -> Response {
   let response = versioned(api, response)
   let response = match request_id(request) {
-    Some(id) => http.with_header(response, "request-id", id)
+    Some(id) => response.with_header("request-id", id)
     None => response
   }
   if request.method == Get {
-    http.with_header(response, "cache-control", "no-store")
+    response.with_header("cache-control", "no-store")
   } else {
     response
   }
@@ -710,31 +713,24 @@ fn finished(api: Api, request: Request, response: Response) -> Response {
 /// The value of the header `name` of `request`: the first one, except that all `cookie` headers
 /// are read as one, joined with `; `.
 fn header_of(request: Request, name: String) -> Option[String] {
-  if name.to_lower() != "cookie" { return http.header(request, name) }
-  let values = http.header_values(request, "cookie")
+  if name.to_lower() != "cookie" { return request.header(name) }
+  let values = request.header_values("cookie")
   if values.is_empty() { None } else { Some(values.join("; ")) }
 }
 
-/// The header `request-id` of a request or a response, which a page sends with each call so that a
+/// The header `request-id` of a request, which a page sends with each call so that a
 /// problem that a person reports can be found in the log of the service. `None` without one, or
 /// for one that has more than 64 characters or others than letters of English, digits, `-`, and
 /// `_`, so that it can be written into a log as it is.
-pub fn request_id[T: HasHeaders](message: T) -> Option[String] {
-  let Some(id) = http.header(message, "request-id") else { return None }
-  let is_plain = fn(character: Char) {
-    character.is_ascii_letter() || character.is_digit() || character == '-' || character == '_'
-  }
-  if id.is_empty() || id.chars().len() > 64 || !id.chars().all(is_plain) {
-    return None
-  }
-  Some(id)
+pub fn request_id(request: Request) -> Option[String] {
+  header_values.request_id(request.headers)
 }
 
 /// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
 /// service has such an operation, so that the log of a service names each call without reading
 /// paths. Its status says whether the service took the call.
 pub fn operation_of(api: Api, request: Request) -> Option[String] {
-  match http.path(request).strip_prefix("${api.path}/") {
+  match request.path().strip_prefix("${api.path}/") {
     Some(operation) if !operation.is_empty() && !operation.contains("/") => Some(operation)
     _ => None
   }
@@ -743,7 +739,7 @@ pub fn operation_of(api: Api, request: Request) -> Option[String] {
 /// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with
 /// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
 /// the service can answer the request in another way. A stream cannot be written without
-/// `HttpParts`, so a call of an operation that gives one gets 501 before `serve` runs, and
+/// `HttpStream`, so a call of an operation that gives one gets 501 before `serve` runs, and
 /// `answer_in_parts` answers it. A body larger than 1 MiB is refused with status 413 before it is
 /// decoded.
 pub fn answer[C: Decode + Call, E](
@@ -756,7 +752,7 @@ pub fn answer[C: Decode + Call, E](
 
 /// The route of a server that answers the calls of `api` with `serve`, as `answer` does. The files of
 /// the page are another one:
-/// `http.serve(address, [remote.route(notes_api.api(), Notes.serve), route.files("/", folder)])`.
+/// `HttpServer.serve(address, [remote.route(notes_api.api(), Notes.serve), static.files("/", folder)])`.
 pub fn route[C: Decode + Call, E](
   api: Api,
   serve: kept fn(C) -> Answer does (Caller, E),
@@ -768,21 +764,16 @@ pub fn route[C: Decode + Call, E](
 pub fn route_in_parts[C: Decode + Call, E](
   api: Api,
   serve: kept fn(C) -> Answer does (Caller, E),
-) -> Route[(Http, HttpParts, Async, E)] {
+) -> Route[(Http, HttpStream, Async, E)] {
   calls(api, fn(request) answer_in_parts(api, request, serve))
 }
 
 fn calls[E](api: Api, answer: kept fn(Request) -> Option[Response] does E) -> Route[E] {
-  let words = api.path.split("/").skip(1).map(fn(word) Step.Word(word))
-  Route {
-    method: None,
-    path: Steps(words.push(Rest("operation"))),
-    // `answer` says itself that a body is larger than its limit, so that the caller gets the reason.
-    body: Whole { most: 2 * longest_body() },
-    answer: fn(request) {
-      answer(request).unwrap_or(finished(api, request, problem(404, "there is no such call")))
-    },
-  }
+  let route = at("${api.path}/*operation", fn(request) {
+    answer(request).unwrap_or(finished(api, request, problem(404, "there is no such call")))
+  })
+  // `answer` says itself that a body is larger than its limit, so that the caller gets the reason.
+  route.at_most(2 * longest_body())
 }
 
 /// `answer`, with `limit` bytes as the largest body that it takes. A larger body is answered with
@@ -843,7 +834,7 @@ pub fn answer_in_parts[C: Decode + Call, E](
   api: Api,
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
-) -> Option[Response] does Http, HttpParts, Async, E {
+) -> Option[Response] does Http, HttpStream, Async, E {
   answer_in_parts_from(api, [], request, serve)
 }
 
@@ -853,7 +844,7 @@ pub fn answer_in_parts_from[C: Decode + Call, E](
   origins: Array[String],
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
-) -> Option[Response] does Http, HttpParts, Async, E {
+) -> Option[Response] does Http, HttpStream, Async, E {
   match respond(api, origins, request, serve) {
     None => None
     Some(Whole(response)) => Some(response)
@@ -861,39 +852,16 @@ pub fn answer_in_parts_from[C: Decode + Call, E](
   }
 }
 
-/// The headers of a response with the values of a stream.
-fn event_headers(api: Api) -> Array[Header] {
-  events.headers().push(Header { name: "api-version", value: api.version })
-}
+/// The header with the version, which every answer has.
+fn version_header(api: Api) -> Header { Header { name: "api-version", value: api.version } }
 
-/// The event with one value.
-fn event_text(json: Json) -> String { events.json(json).written() }
-
-/// Sends the values of `stream` as the events of the answer to the request of this task. The
-/// stream is closed however the answer ends, as when the caller goes away.
-fn send_events(api: Api, feed: Feed[Json]) -> Response does Http, HttpParts, Async {
-  let headers = event_headers(api)
-  let sent = http.response_stream(200, headers, fn(out) {
-    let values = feed.values()
-    defer { let _ = values.close() }
-    write_events(out, values)?
-  })
-  sent.unwrap_or(Response { status: 200, headers, body: [] })
-}
-
-fn write_events(
-  out: Writer,
-  values: Stream[Json, (Http, Async, Fail[CallProblem])],
-) -> Unit does Http, HttpParts, Async, Fail[HttpError] {
-  let next_event = fn() values.next()?.map(fn(json) events.json(json))
-  // What the feed reads broke off, so this answer breaks off too, and the caller learns it.
-  let broken = fn(problem: CallProblem) HttpError {
-    url: "",
-    problem: NoAnswer(problem.display()),
-    repeatable: false,
-  }
-  let sent: Result[Unit, CallProblem] = events.send_from(out, next_event)?
-  sent.map_err(broken)?
+/// Sends the values of `feed` as the events of the answer to the request of this task. The stream is closed however
+/// the answer ends, as when the caller goes away. If what the feed reads breaks off, so does the answer, and the caller
+/// learns it.
+fn send_events(api: Api, feed: Feed[Json]) -> Response does Http, HttpStream, Async {
+  let values = feed.values().map(events.json)
+  let sent: Result[Response, CallProblem] = events.answer(values, headers: [version_header(api)])
+  sent.unwrap_or(http.empty(status: 500))
 }
 
 /// The text of the field `problem` of a refusal, or one that names the status.
@@ -951,8 +919,8 @@ pub fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, C
     (422, Ok(json)) => Ok(Refusal(json))
     (200, Err(reason)) | (422, Err(reason)) => Err(Unreadable(reason))
 
-    (409, _) if http.header(response, "api-version").is_some() => {
-      let service = http.header(response, "api-version").unwrap_or("")
+    (409, _) if response.header("api-version").is_some() => {
+      let service = response.header("api-version").unwrap_or("")
       Err(OtherVersion { caller: api.version, service })
     }
 
@@ -968,21 +936,8 @@ pub fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, C
 }
 
 /// Whether a response is the start of a stream: status 200 and `text/event-stream`.
-fn opens_stream(status: u16, headers: Array[Header]) -> Bool {
-  let response = Response { status, headers, body: [] }
-  let kind = http.header(response, "content-type").unwrap_or("")
-  status == 200 && kind.split(";").first().unwrap_or("").trim().to_lower() == "text/event-stream"
-}
-
-/// The rest of the body of `body`.
-fn rest(body: local http.Stream) -> Array[u8] does Http, Fail[HttpError] {
-  let mut parts: List[Array[u8]] = []
-  let mut part = Http.read(body, 65536)?
-  while part.len() > 0 {
-    parts = [part, ..parts]
-    part = Http.read(body, 65536)?
-  }
-  parts.reverse().to_array().flatten()
+fn opens_stream(incoming: local HttpOpen) -> Bool {
+  incoming.status() == 200 && kind_of(incoming.headers()) == "text/event-stream"
 }
 
 /// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
@@ -992,20 +947,24 @@ pub fn send[C: Encode + Call](
   address: String,
   call: C,
 ) -> Answer does Http, Fail[CallProblem] {
-  let body = match Http.open(request(api, address, call)) {
-    Ok(body) => body
-    Err(error) => return Fail.raise(Unreachable(error.display()))
-  }
+  sent(api, address, waiting_time(), call)?
+}
 
-  if opens_stream(body.status(), body.headers()) {
-    return Values(Read { source: Body(events_of(body)), decode: fn(json) Ok(json) })
+fn sent[C: Encode + Call](
+  api: Api,
+  address: String,
+  within: Duration,
+  call: C,
+) -> Answer does Http, Fail[CallProblem] {
+  let ways: Ways = { usual_ways() with within }
+  let request = request(api, address, call)
+  let incoming = Http.ask(prepared_call(request, ways, !call.gives_stream()))
+    .map_err(fn(error) Unreachable(error.display()))?
+  if opens_stream(incoming) {
+    return Values(Read { source: Body(events_of(incoming)), decode: fn(json) Ok(json) })
   }
-
-  let whole = rest(body)
-  let response =
-    whole.map(fn(bytes) Response { status: body.status(), headers: body.headers(), body: bytes })
-  Http.close(body)
-  read(api, response)?
+  defer Http.drop_answer(incoming)
+  read(api, whole(request, incoming, ways.most_bytes))?
 }
 
 /// How long a call that `at` sends waits for its answer, unless `send_within` is given another
@@ -1021,18 +980,7 @@ pub fn send_within[C: Encode + Call](
   limit: Duration,
   call: C,
 ) -> Answer does Http, Async, Fail[CallProblem] {
-  let url = request(api, address, call).url
-  match async.timeout(limit, fn() send(api, address, call)) {
-    Some(answered) => answered?
-    None => {
-      let ran_out = HttpError {
-        url,
-        problem: TimedOut("no answer within ${limit}"),
-        repeatable: false,
-      }
-      Fail.raise(Unreachable(ran_out.display()))
-    }
-  }
+  sent(api, address, limit, call)?
 }
 
 /// The request for the one call that `ask` makes, and the function that makes a message of its
@@ -1142,7 +1090,7 @@ pub fn listen[C: Encode + Call, T, R, Msg](
 /// What `event` tells a page that listens to a stream whose values `decode` reads.
 fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> Heard[T] {
   match event {
-    Answered(response) => if opens_stream(response.status, response.headers) {
+    Answered(response) => if response.status == 200 && kind_of(response.headers) == "text/event-stream" {
       Opened
     } else {
       match read(api, Ok(response)) {
@@ -1169,30 +1117,31 @@ fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> He
 /// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
 /// stream is given whole, and nothing comes after it.
 pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E {
-  let body = match Http.open(request) {
-    Ok(body) => body
+  let ways: Ways = { usual_ways() with within: Duration.millis(0) }
+  let incoming = match Http.ask(prepared_call(request, ways, false)) {
+    Ok(incoming) => incoming
     Err(error) => return each(Broken(error))
   }
-  defer Http.close(body)
 
-  let status = body.status()
-  let headers = body.headers()
-
-  if !opens_stream(status, headers) {
-    match rest(body) {
-      Ok(bytes) => each(Answered(Response { status, headers, body: bytes }))
+  if !opens_stream(incoming) {
+    defer Http.drop_answer(incoming)
+    return match whole(request, incoming, ways.most_bytes) {
+      Ok(response) => each(Answered(response))
       Err(error) => each(Broken(error))
     }
-    return ()
   }
 
-  each(Answered(Response { status, headers, body: [] }))
+  let (status, headers) = (incoming.status(), incoming.headers())
+  each(Answered(Response { status, headers, body: [], url: request.url }))
+  let events = reader(body_of(incoming))
+  defer { let _ = events.close() }
   while true {
-    match events.next(body) {
-      Ok(Some(event)) => each(Data(event.data))
-      Ok(None) => return each(End)
-      Err(Broke(error)) => return each(Broken(error))
-      Err(error) => return each(Garbled(error.display()))
+    match next_event(events) {
+      Ok(One(_, _, data)) => each(Data(data))
+      Ok(AtTheEnd) => return each(End)
+      Ok(TooLong) => return each(Garbled("an event of the stream is longer than 1 MiB"))
+      Ok(Cut) => return each(Garbled("the stream ended in the middle of an event"))
+      Err(error) => return each(Broken(error))
     }
   }
 }
@@ -1230,10 +1179,11 @@ pub fn api_service[C: Decode + Call, T, E](
   let mut count = 0
 
   handle body() {
-    Http.open(request) => {
+    Http.ask(call) => {
       count += 1
+      let request = request_of(call)
 
-      let (head, events) = match respond(api, [], request, serve) {
+      let (head, values) = match respond(api, [], request, serve) {
         None => (problem(404, "there is no such call"), None)
         Some(Whole(response)) => (response, None)
 
@@ -1242,18 +1192,23 @@ pub fn api_service[C: Decode + Call, T, E](
             problem(501, "the feed of another service is only passed on over HTTP"),
             None,
           )
-          events => (
-            Response { status: 200, headers: event_headers(api), body: [] },
-            events,
+          values => (
+            http.bytes([], "text/event-stream").with_header("api-version", api.version),
+            values,
           )
         }
       }
 
-      open = open.push(Open { number: count, bytes: head.body, events })
-      resume(Ok(http.stream(count, head.status, head.headers)))
+      open = open.push(Open { number: count, bytes: head.body, events: values })
+      resume(Ok(made(count, head.status, head.headers)))
     }
 
-    Http.read(stream, wanted) => {
+    Http.begin_call(_) => panic("a call is never sent in parts")
+    Http.upload(_, _) => panic("a call is never sent in parts")
+    Http.reply(_) => panic("a call is never sent in parts")
+    Http.drop_call(_) => panic("a call is never sent in parts")
+
+    Http.download(stream, wanted) => {
       let number = stream.number()
       let Some(entry) = open.find(fn(entry) entry.number == number) else {
         panic("the stream was closed")
@@ -1261,8 +1216,8 @@ pub fn api_service[C: Decode + Call, T, E](
 
       // Other tasks can open and close streams while this one waits for a value.
       let bytes = match (entry.bytes.is_empty(), entry.events) {
-        (true, Some(events)) => match events.next() {
-          Some(json) => event_text(json).to_bytes()
+        (true, Some(values)) => match values.next() {
+          Some(json) => events.json(json).written().to_bytes()
           None => []
         }
         _ => entry.bytes
@@ -1279,7 +1234,7 @@ pub fn api_service[C: Decode + Call, T, E](
       resume(Ok(bytes.take(wanted)))
     }
 
-    Http.close(stream) => {
+    Http.drop_answer(stream) => {
       let number = stream.number()
       match open.position(fn(entry) entry.number == number) {
         None => panic("the stream was closed")

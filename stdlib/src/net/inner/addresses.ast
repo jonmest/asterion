@@ -1,0 +1,140 @@
+/// The addresses of machines: IPv4 and IPv6, and ranges of them.
+
+import std/net/inner/codes with digit
+
+/// The eight groups of an IPv6 address. An IPv4 address has the groups of `::ffff:a.b.c.d`, which is
+/// the same machine.
+pub(pkg) type Address = { groups: Array[u16] } deriving (Eq)
+
+/// The addresses whose first `bits` bits are those of `start`.
+pub(pkg) type Range = { start: Address, bits: usize }
+
+/// Reads `10.0.0.1` or `2001:db8::1`, and nothing that some programs read in another way than others,
+/// such as `010.0.0.1`.
+pub(pkg) fn address(text: String) -> Option[Address] {
+  if text.contains(":") {
+    return groups(text).map(fn(groups) Address { groups })
+  }
+  four_numbers(text).map(fn(pair) Address { groups: [0, 0, 0, 0, 0, 65535, pair.0, pair.1] })
+}
+
+/// Reads an address, or a range such as `10.0.0.0/8`.
+pub(pkg) fn range(text: String) -> Option[Range] {
+  let (start, bits) = text.split_once("/").unwrap_or((text, ""))
+  let Some(address) = address(start) else { return None }
+  let is_long = start.contains(":")
+  if bits.is_empty() && !text.contains("/") {
+    return Some(Range { start: address, bits: 128 })
+  }
+
+  let Ok(bits) = usize.parse(bits) else { return None }
+  let most: usize = if is_long { 128 } else { 32 }
+  if bits > most { return None }
+  Some(Range { start: address, bits: 128 - most + bits })
+}
+
+pub(pkg) fn has(range: Range, address: Address) -> Bool {
+  let mut left = range.bits
+  for (own, other) in range.start.groups.zip(address.groups) {
+    if left == 0 { return true }
+    let taken = left.min(16)
+    let shift = 16 - taken
+    if own.shift_right(shift) != other.shift_right(shift) { return false }
+    left -= taken
+  }
+  true
+}
+
+/// The address of `10.0.0.1:80` or `[::1]:80`, the form of the other side of a connection.
+pub(pkg) fn without_port(text: String) -> String {
+  if let Some((address, _)) = text.strip_prefix("[").and_then(fn(text) text.split_once("]")) {
+    return address
+  }
+  match text.split_once(":") {
+    Some((address, rest)) if !rest.contains(":") => address
+    _ => text
+  }
+}
+
+/// The two groups that `a.b.c.d` has, four decimal numbers without a zero in front.
+fn four_numbers(text: String) -> Option[(u16, u16)] {
+  let mut numbers: Array[u16] = []
+  for part in text.split(".") {
+    let is_number = part.byte_len() <= 3
+      && !part.is_empty()
+      && part.to_bytes().all(fn(byte) byte >= 48 && byte <= 57)
+    if !is_number || part.byte_len() > 1 && part.starts_with("0") { return None }
+    let Ok(number) = u16.parse(part) else { return None }
+    if number > 255 { return None }
+    numbers = numbers.push(number)
+  }
+
+  match numbers {
+    [a, b, c, d] => Some((a * 256 + b, c * 256 + d))
+    _ => None
+  }
+}
+
+/// The eight groups of an IPv6 address.
+pub(pkg) fn groups(text: String) -> Option[Array[u16]] {
+  match text.split("::") {
+    [whole] => some_groups(whole, true).filter(fn(all) all.len() == 8)
+    [start, end] => {
+      let before = if start.is_empty() { Some([]) } else { some_groups(start, false) }
+      let after = if end.is_empty() { Some([]) } else { some_groups(end, true) }
+      let Some((before, after)) = before.zip(after) else { return None }
+      let count = before.len() + after.len()
+      if count > 7 { return None }
+      Some(before.concat(Array.repeat(0, 8 - count)).concat(after))
+    }
+    _ => None
+  }
+}
+
+/// The groups between the colons of `text`. The last ones of an address can be written as IPv4.
+fn some_groups(text: String, is_end: Bool) -> Option[Array[u16]] {
+  let parts = text.split(":")
+  let mut groups: Array[u16] = []
+
+  for (at, part) in parts.enumerate() {
+    if is_end && at + 1 == parts.len() && part.contains(".") {
+      return four_numbers(part).map(fn(two) groups.push(two.0).push(two.1))
+    }
+
+    if part.is_empty() || part.byte_len() > 4 { return None }
+    let mut value: u16 = 0
+    for byte in part.to_bytes() {
+      let Some(digit) = digit(byte, 16) else { return None }
+      value = value * 16 + digit.to_u16()
+    }
+    groups = groups.push(value)
+  }
+
+  Some(groups)
+}
+
+/// The shortest form of an IPv6 address: the longest row of zeros is `::` (RFC 5952).
+pub(pkg) fn shown(groups: Array[u16]) -> String {
+  let mut best: (usize, usize) = (0, 1)
+  let mut from: usize = 0
+  for (at, group) in groups.enumerate() {
+    if group != 0 { from = at + 1 }
+    if at + 1 - from > best.1 { best = (from, at + 1 - from) }
+  }
+
+  let words = groups.map(hex)
+  let (start, count) = best
+  if count < 2 { return words.join(":") }
+  "${words.take(start).join(":")}::${words.skip(start + count).join(":")}"
+}
+
+fn hex(number: u16) -> String {
+  let digits = "0123456789abcdef".chars()
+  let mut text = ""
+  let mut left = number
+  while left > 0 || text.is_empty() {
+    text = "${digits[(left % 16).to_usize()]}${text}"
+    left /= 16
+  }
+  text
+}

@@ -3,7 +3,8 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with Http, HttpError, Request, Response
+import std/net/http with Http, HttpError, Request, Response
+import std/net/http/sending with failed
 import std/remote with Event
 
 /// How long the page waits for the answer to a request.
@@ -12,18 +13,18 @@ pub fn waiting_time() -> Duration { Duration.seconds(30) }
 /// The response to `request`, or `TimedOut` if no whole answer came within `waiting_time()`, with a
 /// text that says how long the page waited, and names the `request-id` if the request has one.
 pub fn answered(request: Request) -> Result[Response, HttpError] does Http, Async {
-  match async.timeout(waiting_time(), fn() http.send(request)) {
+  match async.timeout(waiting_time(), fn() Http.send(request)) {
     Some(result) => result
 
     None => {
       // Without the `Display` of `Duration`, which would bring the functions for texts of the
       // runtime into every page.
       let waited = "no answer within ${waiting_time().to_millis() / 1000}s"
-      let text = match http.header(request, "request-id") {
+      let text = match request.header("request-id") {
         Some(id) => "${waited}, request ${id}"
         None => waited
       }
-      Err(http.failed(request, TimedOut(text)))
+      Err(failed(request, Other(text)))
     }
   }
 }

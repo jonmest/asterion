@@ -4,7 +4,7 @@ import std/async with CanRetry
 import std/clock with Duration
 import std/crypto/encoding
 import std/grpc/details with RetryInfo
-import std/http with Header
+import std/net/http with Header
 import std/proto with Message, ProtoError
 import std/proto/known with Any
 

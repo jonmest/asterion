@@ -105,54 +105,50 @@ macro_rules! with_effect_functions {
             fn ast_processes_wait(process) -> Pair = ProcessesWait;
             /// `Processes.stop(process)`.
             fn ast_processes_stop(process) -> Pair = ProcessesStop;
-            /// `Net.listen(address)`.
+            /// `Tcp.listen(address)`.
             fn ast_net_listen(address) -> Pair = NetListen;
-            /// `Net.accept(listener)`.
+            /// `Tcp.accept_next(listener)`.
             fn ast_net_accept(listener) -> Pair = NetAccept;
-            /// `Net.connect(address)`.
-            fn ast_net_connect(address) -> Pair = NetConnect;
-            /// `Net.connect_tls(address)`.
-            fn ast_net_connect_tls(address) -> Pair = NetConnectTls;
-            /// `Net.read(connection, count)`.
+            /// `Tcp.open_plain(address, millis)`.
+            fn ast_net_connect(address, millis) -> Pair = NetConnect;
+            /// `Tcp.open_tls(address, millis)`.
+            fn ast_net_connect_tls(address, millis) -> Pair = NetConnectTls;
+            /// `Tcp.read_some(open, count)`.
             fn ast_net_read(connection, count) -> Pair = NetRead;
-            /// `Net.write(connection, bytes)`.
+            /// `Tcp.write_all(open, bytes)`.
             fn ast_net_write(connection, bytes) -> Pair = NetWrite;
-            /// `Net.close(connection)`.
+            /// `Tcp.close_open(open)`.
             fn ast_net_close(connection) -> Pair = NetClose;
-            /// `Net.stop(listener)`.
+            /// `Tcp.stop(listener)`.
             fn ast_net_stop(listener) -> Pair = NetStop;
             // The web (PRG-18, PRG-19): servers, answers and bodies in parts, and the client.
-            /// `HttpServer.listen(address)`.
-            fn ast_http_listen(address) -> Pair = HttpListen;
-            /// `HttpServer.next(server)`.
+            /// `HttpServer.listen_at(address, settings)`.
+            fn ast_http_listen(address, settings) -> Pair = HttpListen;
+            /// `HttpServer.next_request(server)`.
             fn ast_http_next(server) -> Pair = HttpNext;
-            /// `HttpServer.answer(asked, response)`.
-            fn ast_http_answer(asked, response) -> Pair = HttpAnswer;
-            /// `HttpServer.stop(server)`.
+            /// `HttpServer.send_answer(arrival, response)`.
+            fn ast_http_answer(arrival, response) -> Pair = HttpAnswer;
+            /// `HttpServer.stop_server(server)`.
             fn ast_http_stop(server) -> Pair = HttpStop;
-            /// `HttpParts.answer(asked, status, headers)`.
-            fn ast_http_parts_answer(asked, status, headers) -> Pair = HttpPartsAnswer;
-            /// `HttpParts.send(request)`.
-            fn ast_http_parts_send(request) -> Pair = HttpPartsSend;
-            /// `HttpParts.write(writer, bytes)`.
-            fn ast_http_parts_write(writer, bytes) -> Pair = HttpPartsWrite;
-            /// `HttpParts.end(writer)`.
-            fn ast_http_parts_end(writer) -> Pair = HttpPartsEnd;
-            /// `HttpParts.reply(writer)`.
-            fn ast_http_parts_reply(writer) -> Pair = HttpPartsReply;
-            /// `HttpParts.stop(writer)`.
-            fn ast_http_parts_stop(writer) -> Pair = HttpPartsStop;
-            /// `Http.open(request)`.
-            fn ast_http_open(request) -> Pair = HttpOpen;
-            /// `Http.read(stream, count)`, `HttpParts.read(stream, count)`, or
-            /// `HttpServer.read(asked, count)`: a stream and an `Asked` both start with their number.
-            fn ast_http_read(stream, count) -> Pair = HttpRead;
-            /// `Http.close(stream)`.
-            fn ast_http_close(stream) -> Pair = HttpClose;
-            /// `HttpsClient.open(request, keys)`.
-            fn ast_https_open(request, keys) -> Pair = HttpsOpen;
-            /// `HttpSetup.listen(address, settings)`.
-            fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
+            /// `HttpStream.begin(arrival, status, headers)`.
+            fn ast_http_begin(arrival, status, headers) -> Pair = HttpBegin;
+            /// `HttpStream.send_part(out, bytes)` and `Http.upload(upload, bytes)`.
+            fn ast_http_write(out, bytes) -> Pair = HttpWrite;
+            /// `HttpStream.finish(out)`.
+            fn ast_http_finish(out) -> Pair = HttpFinish;
+            /// `HttpStream.leave(out)` and `Http.drop_call(upload)`.
+            fn ast_http_leave(out) -> Pair = HttpLeave;
+            /// `Http.ask(call)`.
+            fn ast_http_ask(call) -> Pair = HttpAsk;
+            /// `Http.begin_call(call)`.
+            fn ast_http_begin_call(call) -> Pair = HttpBeginCall;
+            /// `Http.reply(upload)`.
+            fn ast_http_reply(upload) -> Pair = HttpReply;
+            /// `Http.download(incoming, count)`, `HttpStream.next_part(arrival, count)`, or
+            /// `HttpServer.read_request(arrival, count)`: all of them start with their number.
+            fn ast_http_read(incoming, count) -> Pair = HttpRead;
+            /// `Http.drop_answer(incoming)`.
+            fn ast_http_close(incoming) -> Pair = HttpClose;
             // The clients of databases (PRG-28, PRG-70).
             /// `Postgres.open(options)` (PRG-28).
             fn ast_postgres_open(options) -> Pair = PostgresOpen;

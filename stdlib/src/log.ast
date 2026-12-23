@@ -3,9 +3,7 @@
 import std/clock with Clock, Time
 import std/console with StandardError
 import std/debug with DebugParts
-import std/http with Refusal, Request, Response
 import std/json with Json
-import std/remote
 
 /// How much an entry matters. A later one matters more.
 pub type Level =
@@ -164,72 +162,6 @@ pub fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does 
     }
   }
   (result, entries)
-}
-
-/// Answers a request with `body`, and writes one entry `request` about it with the fields
-/// `method`, `path`, `status`, and `millis`, the time that `body` took,
-/// with three digits after the point. Its level is `Error` from
-/// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
-/// of `body` and this one have the field `request_id`.
-///
-/// If `body` fails, the answer is a 500 with an empty body, as in `http.serve`, and the entry has
-/// the text of the failure in the field `failure`. If `body` is stopped, as when the caller went
-/// away, the entry is `request stopped`, without a status.
-pub fn request[X: Display, E](
-  request: Request,
-  body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
-) -> Response does Log, Clock, E {
-  let id = match remote.request_id(request) {
-    Some(id) => [field("request_id", id)]
-    None => []
-  }
-
-  let start = Clock.elapsed_nanos()
-  with with_fields(id)
-  let mut ending: Option[Ending] = None
-  defer write_request(request, start, ending)
-
-  let answered: Result[Response, X] = http.or_refused(body)
-  match answered {
-    Ok(response) => {
-      ending = Some(Ending { status: response.status, failure: None })
-      response
-    }
-    Err(problem) => {
-      ending = Some(Ending { status: 500, failure: Some("${problem}") })
-      Response { status: 500, headers: [], body: [] }
-    }
-  }
-}
-
-/// How the work for a request ended.
-type Ending = { status: u16, failure: Option[String] }
-
-/// Writes the entry about a request, which was stopped if it has no ending. `start` is in
-/// nanoseconds.
-fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit does Log, Clock {
-  let millis = ((Clock.elapsed_nanos() - start) / 1000).round_to_f64() / 1000.0
-  let asked = [
-    field("method", "${request.method}"),
-    field("path", http.path(request)),
-  ]
-
-  match ending {
-    None => info("request stopped", asked.push(field("millis", millis)))
-
-    Some({ status, failure }) => {
-      let fields = asked.concat([field("status", status), field("millis", millis)])
-      let fields = match failure {
-        Some(text) => fields.push(field("failure", text))
-        None => fields
-      }
-      if status >= 500 {
-        error("request", fields)
-      } else {
-        info("request", fields)
-      }
-    }
-  }
 }
 
 /// The fields without those whose name comes again later.

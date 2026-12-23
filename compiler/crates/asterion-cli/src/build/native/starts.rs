@@ -2,9 +2,8 @@
 //! one has everything that talks to other machines and that not every program needs: TLS, HTTP/2,
 //! the client of Postgres, `SQLite`, gRPC, compression, and regular expressions. It is about three times
 //! the size of the plain one, so a program gets it only if code that it can reach performs
-//! `Http.open`, `HttpsClient.open`, or `HttpParts.send`, which can send requests to `https` URLs,
-//! `Net.connect_tls`, an operation of `HttpSetup`, whose settings may have keys, or
-//! an operation of `Postgres`, `Sqlite`, or `Grpc`, or calls a function that makes bytes smaller or back, one
+//! `Http.ask` or `Http.begin_call`, which can send requests to `https` URLs, `Tcp.open_tls`,
+//! `HttpServer.listen_at`, whose settings may have keys, or an operation of `Postgres`, `Sqlite`, or `Grpc`, or calls a function that makes bytes smaller or back, one
 //! of `std/regex`, or one for a database in memory. The third one is the full one with the client of
 //! Kafka, for a program that can perform an operation of `Kafka`.
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
@@ -16,12 +15,11 @@ use asterion_core::{Body, BuiltIn, Expr, Ty};
 use asterion_spec::library::{Known, names};
 
 /// The operations that need TLS, with their effects.
-const WITH_TLS: [(Known, &str); 5] = [
-    (names::HTTP, "open"),
-    (names::HTTP_PARTS, "send"),
-    (names::HTTP_SETUP, "listen"),
-    (names::HTTPS_CLIENT, "open"),
-    (names::NET, "connect_tls"),
+const WITH_TLS: [(Known, &str); 4] = [
+    (names::HTTP, "ask"),
+    (names::HTTP, "begin_call"),
+    (names::HTTP_SERVER, "listen_at"),
+    (names::TCP, "open_tls"),
 ];
 
 /// The effects whose operations need the client of another server, and the start program that has the

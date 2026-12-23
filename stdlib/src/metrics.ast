@@ -1,8 +1,6 @@
 /// Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on
 /// which Prometheus reads them.
 
-import std/clock with Clock
-import std/http with Header, Refusal, Request, Response
 
 /// A number that only grows, such as the orders since the program started. `counter` makes one.
 pub opaque type Counter = { of: Metric }
@@ -102,17 +100,6 @@ pub fn observe(histogram: Histogram, labels: Array[String], number: f64) -> Unit
   changed(histogram.of, labels, Observed(number))
 }
 
-/// All measurements so far as the answer to a request of Prometheus. A measurement is there from
-/// its first change on.
-pub fn page() -> Response does Metrics {
-  let kind = "text/plain; version=0.0.4; charset=utf-8"
-  Response {
-    status: 200,
-    headers: [Header { name: "content-type", value: kind }],
-    body: Metrics.text().to_bytes(),
-  }
-}
-
 /// Runs `body`, and keeps its measurements in memory as long as it runs. Panics if two metrics
 /// that are not the same have one name.
 pub fn in_memory[T, E](body: fn() -> T does (Metrics, E)) -> T does E {
@@ -143,46 +130,6 @@ pub fn in_memory[T, E](body: fn() -> T does (Metrics, E)) -> T does E {
       resume(written.join(""))
     }
   }
-}
-
-/// Answers a request with `body`, and measures it: the histogram `http_request_duration_seconds`
-/// with the labels `method` and `status`, whose `_count` is the number of requests, and the gauge
-/// `http_requests_running`. A failure of `body` counts as status 500 and goes on. A request that is
-/// stopped, as when the caller went away, is not in the histogram.
-pub fn request[X, E](
-  request: Request,
-  body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
-) -> Response does Metrics, Clock, Fail[X], E {
-  let start = Clock.elapsed_nanos()
-  let finished = fn(status: u16) {
-    let seconds = (Clock.elapsed_nanos() - start).round_to_f64() / 1000000000.0
-    observe(request_seconds(), ["${request.method}", "${status}"], seconds)
-  }
-
-  move_by(requests_running(), [], 1.0)
-  defer move_by(requests_running(), [], -1.0)
-
-  let answered: Result[Response, X] = http.or_refused(body)
-  match answered {
-    Ok(response) => {
-      finished(response.status)
-      response
-    }
-    Err(problem) => {
-      finished(500)
-      Fail.raise(problem)
-    }
-  }
-}
-
-fn request_seconds() -> Histogram {
-  let ends = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]
-  let help = "The time from a whole request to its answer."
-  histogram("http_request_duration_seconds", help, ["method", "status"], ends)
-}
-
-fn requests_running() -> Gauge {
-  gauge("http_requests_running", "The requests that are being answered.", [])
 }
 
 /// A metric with all its numbers, by the values of the labels.

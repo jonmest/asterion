@@ -4,9 +4,8 @@
 import std/clock with Clock, Duration, Time
 import std/crypto
 import std/crypto/digest with hmac_sha256, is_same
-import std/http with Header, Request, Response, Route
-import std/http/route
-import std/http/url
+import std/net/http with Header, Request, Response, Route
+import std/net/urls with Url
 import std/json
 import std/objects with Link, ObjectError, Objects, Purpose
 
@@ -47,12 +46,12 @@ fn seal(links: Links, text: String) -> String {
 
 /// The routes for the address of the links. An object that somebody writes has at most `most` bytes.
 pub fn routes[E](links: Links, most: usize = 16777216) -> Array[Route[(Objects, Clock, E)]] {
-  let path = match url.parse(links.address) {
-    Ok(address) => url.path_text(address)
+  let path = match Url.parse(links.address) {
+    Ok(address) => address.path_text()
     Err(_) => links.address
   }
   let answering = fn(request) answer(links, request)
-  [route.get(path, answering), route.put(path, answering).at_most(most)]
+  [Route.get(path, answering), Route.put(path, answering).at_most(most)]
 }
 
 /// Answers a request that somebody sent to a link: gives the object, or writes it. A link that this
@@ -63,21 +62,18 @@ pub fn answer(links: Links, request: Request) -> Response does Objects, Clock {
   match done(request, purpose) {
     Ok(response) => response
 
-    Err(error) => http.response(
-      match error {
+    Err(error) => http.text("${error}", status: match error {
         NotFound(_) => 404
         Changed(_) => 412
         TooLarge { .. } => 413
         Invalid(_) => 400
         _ => 502
-      },
-      "${error}",
-    )
+      })
   }
 }
 
 fn refused() -> Response {
-  http.response(403, "this link is not valid, or its time is over")
+  http.text("this link is not valid, or its time is over", status: 403)
 }
 
 /// Gives the object that a link is for, or writes it.
@@ -106,7 +102,7 @@ fn done(request: Request, purpose: Purpose) -> Response does Objects, Fail[Objec
         _ => None
       })
 
-      Response { status: 200, headers, body: object.bytes }
+      Response { status: 200, headers, body: object.bytes, url: "" }
     }
 
     UploadWhole { key, about, only, size } => {
@@ -114,13 +110,13 @@ fn done(request: Request, purpose: Purpose) -> Response does Objects, Fail[Objec
         return refused()
       }
       Objects.put(key, request.body, about, only)?
-      http.response(200, "")
+      http.text("")
     }
 
     UploadPart { upload, number, size } => {
       if !fits(request, size) { return refused() }
       let part = Objects.add(upload, number, request.body)?
-      http.response(200, "").with_header("etag", "\"${part.version}\"")
+      http.text("").with_header("etag", "\"${part.version}\"")
     }
   }
 }

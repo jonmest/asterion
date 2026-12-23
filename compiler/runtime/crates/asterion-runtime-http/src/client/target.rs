@@ -1,34 +1,13 @@
 //! Where a request goes: the scheme, host, and port of a URL, and the path that the request asks
-//! for (PRG-16). A URL is read as a browser reads it: the host is in lower case, non-ASCII
-//! characters are written in their ASCII form, the path is %-encoded and without dots, and the
-//! fragment is left out.
+//! for (PRG-16). `std/net/urls` read the URL of the program before and wrote it in its one form. The addresses that
+//! answers point to come here as they are, and one that two programs could read in two ways is refused.
 
+use std::net::{Ipv4Addr, Ipv6Addr};
+use std::sync::Arc;
+
+use super::proxies::Proxy;
 use super::tls::Identity;
 use crate::problems::HttpProblem;
-
-/// The ports that `fetch` refuses to send requests to, from the standard of `fetch`.
-const BAD_PORTS: [u16; 82] = [
-    1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102,
-    103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465,
-    512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993,
-    995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668,
-    6669, 6679, 6697, 10080,
-];
-
-/// The letters and digits of a punycode number (RFC 3492).
-const PUNYCODE_BASE: u32 = 36;
-/// The smallest threshold of a punycode number.
-const PUNYCODE_MIN: u32 = 1;
-/// The largest threshold of a punycode number.
-const PUNYCODE_MAX: u32 = 26;
-/// The skew of a punycode bias.
-const PUNYCODE_SKEW: u32 = 38;
-/// The damping of a punycode bias.
-const PUNYCODE_DAMP: u32 = 700;
-/// The first bias of punycode.
-const PUNYCODE_INITIAL_BIAS: u32 = 72;
-/// The first code point that punycode encodes.
-const PUNYCODE_INITIAL_N: u32 = 128;
 
 /// Whether the connection is encrypted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -39,458 +18,222 @@ pub(super) enum Scheme {
     Tls,
 }
 
+impl Scheme {
+    /// Its port if a URL names none.
+    fn port(self) -> u16 {
+        match self {
+            Scheme::Plain => 80,
+            Scheme::Tls => 443,
+        }
+    }
+}
+
 /// Where a request goes.
 pub(super) struct Target {
     pub(super) scheme: Scheme,
+    /// The name or the address of the server, without brackets.
     pub(super) host: String,
     pub(super) port: u16,
     /// The host and port, as the header `Host` gives them.
     pub(super) authority: String,
     /// The path and the query.
     pub(super) path: String,
-    /// The certificate that the client presents, if the server asks for one.
+    /// The certificate that the client presents, and the roots that it trusts, if they are not the usual ones.
     pub(super) identity: Option<Identity>,
+    /// The proxy that the connection goes through.
+    pub(super) proxy: Option<Arc<Proxy>>,
     /// Whether the connection goes on in another protocol, which only HTTP/1.1 has.
     pub(super) goes_on: bool,
 }
 
-/// A host as it is written in a URL: a name, or an IPv6 address between brackets.
-enum Host {
-    /// A name, which may have characters outside ASCII.
-    Name(String),
-    /// An IPv6 address, without its brackets.
-    Ip(String),
-}
-
-impl Host {
-    /// The ASCII form of the host, if it is valid.
-    fn ascii(self) -> Option<String> {
-        match self {
-            Host::Name(name) => ascii_name(&name),
-            Host::Ip(ip) => Some(ip),
-        }
-    }
-}
-
-/// Which part of a URL is being written with `%` codes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Part {
-    /// The path of a request.
-    Path,
-    /// The query of a request.
-    Query,
-}
-
-/// Whether `label` is the first part of a punycode number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    /// The first part.
-    First,
-    /// Every other part.
-    Rest,
-}
-
-/// The target of a URL with `http` or `https`. A URL that cannot be read is `BadUrl`, as one
-/// without a scheme is outside of a browser.
+/// The target of a URL with `http` or `https`.
 pub(super) fn target(url: &str) -> Result<Target, HttpProblem> {
-    let Some((scheme_text, rest)) = url.split_once("://") else {
-        return Err(HttpProblem::BadUrl);
-    };
-    let (scheme, default_port) = if scheme_text.eq_ignore_ascii_case("http") {
-        (Scheme::Plain, 80)
-    } else if scheme_text.eq_ignore_ascii_case("https") {
-        (Scheme::Tls, 443)
+    let (scheme, rest) = url.split_once("://").ok_or(HttpProblem::BadUrl)?;
+    let scheme = if scheme.eq_ignore_ascii_case("http") {
+        Scheme::Plain
+    } else if scheme.eq_ignore_ascii_case("https") {
+        Scheme::Tls
     } else {
         return Err(HttpProblem::BadUrl);
     };
     let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
     let end = rest.find(['/', '?']).unwrap_or(rest.len());
-    let authority = rest.get(..end).ok_or(HttpProblem::BadUrl)?;
-    let remainder = rest.get(end..).ok_or(HttpProblem::BadUrl)?;
-    let (host, port) = parse_authority(authority, default_port, url)?;
-    if BAD_PORTS.contains(&port) {
-        return Err(HttpProblem::NoAnswer(
-            "no answer came (bad port)".to_owned(),
-        ));
-    }
-    let host = host.ascii().ok_or(HttpProblem::BadUrl)?;
-    if host.is_empty() {
-        return Err(HttpProblem::BadUrl);
-    }
+    let (authority, path) = rest.split_at_checked(end).ok_or(HttpProblem::BadUrl)?;
+    let place = place(authority, scheme.port()).ok_or(HttpProblem::BadUrl)?;
     Ok(Target {
         scheme,
-        host: host.clone(),
-        port,
-        authority: authority_text(&host, port, default_port),
-        path: request_path(remainder),
+        authority: place.text(scheme.port()),
+        host: place.host,
+        port: place.port,
+        path: request_path(path),
         identity: None,
+        proxy: None,
         goes_on: false,
     })
 }
 
-/// Reads the host and port of an authority, and refuses a URL with credentials.
-fn parse_authority(
-    authority: &str,
-    default_port: u16,
-    url: &str,
-) -> Result<(Host, u16), HttpProblem> {
-    if authority.contains('@') {
-        let message = format!(
-            "no answer came (Request cannot be constructed from a URL that includes credentials: {url})"
-        );
-        return Err(HttpProblem::NoAnswer(message));
-    }
-    if let Some(rest) = authority.strip_prefix('[') {
-        let (host, after) = rest.split_once(']').ok_or(HttpProblem::BadUrl)?;
-        let port = if after.is_empty() {
-            default_port
+/// A server: its name or its address, without brackets, and its port.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Place {
+    pub(super) host: String,
+    pub(super) port: u16,
+}
+
+impl Place {
+    /// The host and the port as the header `host` gives them: the port only if it is not `usual`.
+    pub(super) fn text(&self, usual: u16) -> String {
+        let shown = if self.host.contains(':') {
+            format!("[{}]", self.host)
         } else {
-            let text = after.strip_prefix(':').ok_or(HttpProblem::BadUrl)?;
-            parse_port(text, default_port)?
+            self.host.clone()
         };
-        return Ok((Host::Ip(host.to_lowercase()), port));
+        if self.port == usual {
+            shown
+        } else {
+            format!("{shown}:{}", self.port)
+        }
     }
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, text)) => (host, parse_port(text, default_port)?),
-        None => (authority, default_port),
-    };
-    if host.is_empty() {
-        return Err(HttpProblem::BadUrl);
-    }
-    Ok((Host::Name(host.to_owned()), port))
 }
 
-/// Reads the port of an authority, or the default port if it is empty.
-fn parse_port(text: &str, default_port: u16) -> Result<u16, HttpProblem> {
-    if text.is_empty() {
-        return Ok(default_port);
-    }
-    text.parse::<u16>().map_err(|_| HttpProblem::BadUrl)
+/// Reads `example.com:8080` or `[::1]`. `None` for a user, a password, and anything else that is no server.
+pub(super) fn place(text: &str, usual: u16) -> Option<Place> {
+    let (host, port) = if let Some(rest) = text.strip_prefix('[') {
+        let (host, after) = rest.split_once(']')?;
+        let host: Ipv6Addr = host.parse().ok()?;
+        let port = after.strip_prefix(':');
+        if port.is_none() && !after.is_empty() {
+            return None;
+        }
+        (host.to_string(), port)
+    } else {
+        let (host, port) = text
+            .split_once(':')
+            .map_or((text, None), |(host, port)| (host, Some(port)));
+        (name(host)?, port)
+    };
+    let port = match port.filter(|port| !port.is_empty()) {
+        Some(port) if port.bytes().all(|byte| byte.is_ascii_digit()) => port.parse().ok()?,
+        Some(_) => return None,
+        None => usual,
+    };
+    Some(Place { host, port })
 }
 
-/// The host and port as the header `host` gives them: the host in lower case, and the port only
-/// when it is not the default port of the scheme.
-fn authority_text(host: &str, port: u16, default_port: u16) -> String {
-    let shown = if host.contains(':') {
-        format!("[{host}]")
-    } else {
-        host.to_owned()
-    };
-    if port == default_port {
-        shown
-    } else {
-        format!("{shown}:{port}")
+/// A name in small letters, or an IPv4 address in its usual form. Other forms, such as `0x7f.1`, are the address of
+/// this machine for some programs and a name for others.
+fn name(text: &str) -> Option<String> {
+    let is_right = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=`{}\"".contains(&byte);
+    if text.is_empty() || !text.bytes().all(is_right) {
+        return None;
     }
+    let name = text.to_ascii_lowercase();
+    let last = name.trim_end_matches('.').rsplit('.').next().unwrap_or_default();
+    let is_number = last.bytes().all(|byte| byte.is_ascii_digit()) || last.starts_with("0x");
+    if is_number {
+        return name.parse::<Ipv4Addr>().ok().map(|address| address.to_string());
+    }
+    Some(name)
 }
 
 /// The path and query of a URL, written as a request asks for them.
-fn request_path(remainder: &str) -> String {
-    let (path, query) = if let Some(query) = remainder.strip_prefix('?') {
-        ("/", Some(query))
-    } else if let Some((path, query)) = remainder.split_once('?') {
-        (path, Some(query))
-    } else if remainder.is_empty() {
-        ("/", None)
-    } else {
-        (remainder, None)
-    };
-    let path = encode_part(path, Part::Path);
-    let path = without_dots(&path);
+fn request_path(rest: &str) -> String {
+    let (path, query) = rest
+        .split_once('?')
+        .map_or((rest, None), |(path, query)| (path, Some(query)));
+    let path = without_dots(&encoded(path));
     match query {
-        Some(query) => format!("{path}?{}", encode_part(query, Part::Query)),
+        Some(query) => format!("{path}?{}", encoded(query)),
         None => path,
     }
 }
 
-/// `text` with bytes that cannot stand in `part` written as `%` codes.
-fn encode_part(text: &str, part: Part) -> String {
+/// `text` with bytes that cannot stand in a request written as `%` codes.
+fn encoded(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for &byte in text.as_bytes() {
-        if needs_code(byte, part) {
-            out.push('%');
-            out.push(hex_digit(byte >> 4));
-            out.push(hex_digit(byte & 0x0f));
-        } else {
+    for byte in text.bytes() {
+        if byte > b' ' && byte < 0x7f && !b"\"<>`{}".contains(&byte) {
             out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
         }
     }
     out
 }
 
-/// Whether `byte` is written as a `%` code in `part`.
-fn needs_code(byte: u8, part: Part) -> bool {
-    if byte == b' ' || !(0x20..0x7f).contains(&byte) {
-        return true;
-    }
-    if b"\"<>`{}".contains(&byte) {
-        return true;
-    }
-    part == Part::Query && byte == b'\''
-}
-
-/// One of the two digits of a `%` code.
-fn hex_digit(value: u8) -> char {
-    let digits = b"0123456789ABCDEF";
-    let digit = digits.get(usize::from(value)).copied().unwrap_or(b'0');
-    char::from(digit)
-}
-
 /// A path without its segments `.` and `..`.
-fn without_dots(path: &str) -> String {
-    let parts: Vec<&str> = path.split('/').skip(1).collect();
-    let count = parts.len();
+pub(super) fn without_dots(path: &str) -> String {
     let mut segments: Vec<&str> = Vec::new();
-    for (index, segment) in parts.into_iter().enumerate() {
-        let last = index + 1 == count;
-        match segment {
-            "." if last => segments.push(""),
+    let mut parts = path.split('/').skip(1).peekable();
+    while let Some(segment) = parts.next() {
+        let is_last = parts.peek().is_none();
+        match segment.to_ascii_lowercase().replace("%2e", ".").as_str() {
+            "." if is_last => segments.push(""),
             "." => {}
             ".." => {
                 segments.pop();
-                if last {
+                if is_last {
                     segments.push("");
                 }
             }
-            other => segments.push(other),
+            _ => segments.push(segment),
         }
     }
     format!("/{}", segments.join("/"))
 }
 
-/// The ASCII form of a host name: lower case, with full-width characters as ASCII, and each label
-/// that is not ASCII written with punycode as IDNA says.
-fn ascii_name(name: &str) -> Option<String> {
-    let mut normalized = String::new();
-    for character in name.chars() {
-        let character = width_character(character)?;
-        normalized.extend(character.to_lowercase());
-    }
-    let mut labels: Vec<String> = Vec::new();
-    for label in normalized.split('.') {
-        if label.is_ascii() {
-            if label.chars().any(|character| !is_ascii_host(character)) {
-                return None;
-            }
-            labels.push(label.to_owned());
-        } else {
-            if label.chars().any(|character| !is_host_character(character)) {
-                return None;
-            }
-            let characters: Vec<char> = label.chars().collect();
-            let encoded = punycode(&characters)?;
-            labels.push(format!("xn--{encoded}"));
-        }
-    }
-    Some(labels.join("."))
-}
-
-/// A character as IDNA maps its compatibility form: full-width ASCII letters and digits become
-/// ASCII, and the full-width full stop and the ideographic space become a full stop.
-fn width_character(character: char) -> Option<char> {
-    let code = u32::from(character);
-    if (0xff01..=0xff5e).contains(&code) {
-        let mapped = code - 0xfee0;
-        let mapped = u8::try_from(mapped).ok()?;
-        return Some(char::from(mapped));
-    }
-    if character == '\u{3000}' || character == '\u{ff0e}' {
-        return Some('.');
-    }
-    Some(character)
-}
-
-/// Whether `character` may be in an ASCII label of a host.
-fn is_ascii_host(character: char) -> bool {
-    character.is_ascii_alphanumeric() || character == '-' || character == '_'
-}
-
-/// Whether `character` may be in a label of a host that has other characters too.
-fn is_host_character(character: char) -> bool {
-    if character.is_control() || character == ' ' {
-        return false;
-    }
-    !matches!(
-        character,
-        '/' | ':'
-            | '@'
-            | '?'
-            | '#'
-            | '%'
-            | '['
-            | ']'
-            | '\\'
-            | '<'
-            | '>'
-            | '"'
-            | '{'
-            | '}'
-            | '|'
-            | '^'
-            | '`'
-    )
-}
-
-/// The punycode form of the characters of one label that are not all ASCII (RFC 3492).
-fn punycode(characters: &[char]) -> Option<String> {
-    let mut output: Vec<char> = characters.iter().copied().filter(char::is_ascii).collect();
-    let basic = output.len();
-    if basic > 0 {
-        output.push('-');
-    }
-    let mut handled = basic;
-    let mut delta: u32 = 0;
-    let mut bias = PUNYCODE_INITIAL_BIAS;
-    let mut point = PUNYCODE_INITIAL_N;
-    while handled < characters.len() {
-        let next = characters
-            .iter()
-            .map(|character| u32::from(*character))
-            .filter(|code| *code >= point)
-            .min()?;
-        let count = u32::try_from(handled + 1).ok()?;
-        delta = delta.checked_add((next - point).checked_mul(count)?)?;
-        point = next;
-        for character in characters {
-            let code = u32::from(*character);
-            if code < point {
-                delta = delta.checked_add(1)?;
-            } else if code == point {
-                encode_digits(delta, &mut output, bias);
-                let phase = if handled == basic {
-                    Phase::First
-                } else {
-                    Phase::Rest
-                };
-                bias = adapt(delta, count, phase);
-                delta = 0;
-                handled += 1;
-            }
-        }
-        delta = delta.checked_add(1)?;
-        point = point.checked_add(1)?;
-    }
-    Some(output.into_iter().collect())
-}
-
-/// Writes `value` as punycode digits with `bias`.
-fn encode_digits(mut value: u32, output: &mut Vec<char>, bias: u32) {
-    let mut threshold = PUNYCODE_BASE;
-    loop {
-        let floor = if threshold <= bias {
-            PUNYCODE_MIN
-        } else if threshold >= bias + PUNYCODE_MAX {
-            PUNYCODE_MAX
-        } else {
-            threshold - bias
-        };
-        if value < floor {
-            break;
-        }
-        let base = PUNYCODE_BASE - floor;
-        let digit = floor + (value - floor) % base;
-        push_digit(output, digit);
-        value = (value - floor) / base;
-        threshold += PUNYCODE_BASE;
-    }
-    push_digit(output, value);
-}
-
-/// Writes one punycode digit.
-fn push_digit(output: &mut Vec<char>, digit: u32) {
-    let value = if digit < 26 {
-        b'a' + u8::try_from(digit).unwrap_or(0)
-    } else {
-        b'0' + u8::try_from(digit - 26).unwrap_or(0)
-    };
-    output.push(char::from(value));
-}
-
-/// The adapted bias of punycode after `delta` with `points` code points.
-fn adapt(mut delta: u32, points: u32, phase: Phase) -> u32 {
-    delta = match phase {
-        Phase::First => delta / PUNYCODE_DAMP,
-        Phase::Rest => delta / 2,
-    };
-    delta += delta / points;
-    let mut bias = 0u32;
-    while delta > ((PUNYCODE_BASE - PUNYCODE_MIN) * PUNYCODE_MAX) / 2 {
-        delta /= PUNYCODE_BASE - PUNYCODE_MIN;
-        bias += PUNYCODE_BASE;
-    }
-    bias + (PUNYCODE_BASE - PUNYCODE_MIN + 1) * delta / (delta + PUNYCODE_SKEW)
-}
-
 #[cfg(test)]
 mod tests {
     use super::{Scheme, target};
-    use crate::problems::HttpProblem;
 
+    /// The scheme, the host, the port, the header `host`, and the path for a URL.
+    fn read(url: &str) -> Option<(Scheme, String, u16, String, String)> {
+        let found = target(url).ok()?;
+        let host = (found.scheme, found.host, found.port);
+        Some((host.0, host.1, host.2, found.authority, found.path))
+    }
+
+    fn right(host: &str, port: u16, authority: &str, path: &str) -> Option<(String, u16, String, String)> {
+        Some((host.to_owned(), port, authority.to_owned(), path.to_owned()))
+    }
+
+    // [PRG-16]
     #[test]
     fn urls_give_their_target() {
-        let found = target("http://[::1]:8080/a?b=1").ok();
-        let found = found.map(|found| (found.host, found.port, found.authority, found.path));
-        let expected = (
-            "::1".to_owned(),
-            8080,
-            "[::1]:8080".to_owned(),
-            "/a?b=1".to_owned(),
+        let without_scheme = |url: &str| read(url).map(|found| (found.1, found.2, found.3, found.4));
+        assert_eq!(
+            without_scheme("http://[::1]:8080/a?b=1"),
+            right("::1", 8080, "[::1]:8080", "/a?b=1")
         );
-        assert_eq!(found, Some(expected));
-        assert!(matches!(target("/notes"), Err(HttpProblem::BadUrl)));
-        assert!(matches!(target("ftp://a/"), Err(HttpProblem::BadUrl)));
+        assert_eq!(
+            without_scheme("https://Example.COM:443"),
+            right("example.com", 443, "example.com", "/")
+        );
+        assert_eq!(
+            without_scheme("http://127.0.0.1:80/../x/%2e/\u{e9}?q=\u{e9}#x"),
+            right("127.0.0.1", 80, "127.0.0.1", "/x/%C3%A9?q=%C3%A9")
+        );
+        assert_eq!(read("https://a").map(|found| found.0), Some(Scheme::Tls));
     }
 
+    // [PRG-181]
     #[test]
-    fn https_urls_are_encrypted_on_port_443_unless_they_say_another() {
-        let found = target("https://example.com/a").ok();
-        let found = found.map(|found| (found.scheme, found.port, found.authority));
-        assert_eq!(found, Some((Scheme::Tls, 443, "example.com".to_owned())));
-        let other = target("https://example.com:8443").ok();
-        assert_eq!(other.map(|found| found.port), Some(8443));
-        let plain = target("http://example.com").ok();
-        assert_eq!(plain.map(|found| found.scheme), Some(Scheme::Plain));
-    }
-
-    // [PRG-16]
-    #[test]
-    fn the_host_header_is_lower_case_and_omits_the_default_port() {
-        let plain = target("http://Example.COM:80/a").ok();
-        assert_eq!(
-            plain.map(|found| found.authority),
-            Some("example.com".to_owned())
-        );
-        let secure = target("https://Example.COM:443/a").ok();
-        assert_eq!(
-            secure.map(|found| found.authority),
-            Some("example.com".to_owned())
-        );
-        let other = target("https://Example.COM:8443/a").ok();
-        assert_eq!(
-            other.map(|found| found.authority),
-            Some("example.com:8443".to_owned())
-        );
-        let ipv6 = target("http://[::1]:80/a").ok();
-        assert_eq!(ipv6.map(|found| found.authority), Some("[::1]".to_owned()));
-    }
-
-    // [PRG-16]
-    #[test]
-    fn urls_are_read_as_a_browser_reads_them() {
-        let found = target("http://127.0.0.1:80/x\u{e9}?q=\u{e9}#x").ok();
-        assert_eq!(
-            found.map(|found| found.path),
-            Some("/x%C3%A9?q=%C3%A9".to_owned())
-        );
-        let dots = target("http://127.0.0.1/../x/./y").ok();
-        assert_eq!(dots.map(|found| found.path), Some("/x/y".to_owned()));
-        let host = target("http://ｌｏｃａｌｈｏｓｔ:80/a").ok();
-        assert_eq!(host.map(|found| found.host), Some("localhost".to_owned()));
-        let name = target("http://bücher.example/a").ok();
-        assert_eq!(
-            name.map(|found| found.host),
-            Some("xn--bcher-kva.example".to_owned())
-        );
-        let credentials = target("http://user:pass@127.0.0.1/a");
-        assert!(matches!(credentials, Err(HttpProblem::NoAnswer(_))));
+    fn what_programs_read_in_two_ways_is_no_target() {
+        let wrong = [
+            "/notes",
+            "ftp://a/",
+            "http://user:secret@a/",
+            "http://0x7f.1/",
+            "http://2130706433/",
+            "http://010.0.0.1/",
+            "http://a\\b/",
+            "http://b\u{fc}cher.de/",
+            "http://a:1:2/",
+            "http://a:+80/",
+            "http://[::1]x/",
+            "http://",
+        ];
+        for url in wrong {
+            assert!(target(url).is_err(), "{url}");
+        }
     }
 }

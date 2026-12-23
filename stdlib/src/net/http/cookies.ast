@@ -1,0 +1,79 @@
+/// Cookies: what a browser keeps for a server and sends with each request.
+
+import std/clock with Duration
+import std/net/http/headers with Header, all, is_name
+import std/net/urls
+
+/// Whether a browser sends a cookie with requests that come from pages of other sites.
+pub(pkg) type SameSite =
+  /// Only from pages of the same site.
+  | Strict
+  /// Also when a person follows a link from another site, but not when a page of it sends a form.
+  | Lax
+  /// From every site. Such a cookie is always sent only over `https`.
+  | Anywhere
+  deriving (Eq, Debug)
+
+/// A cookie that an answer sets.
+pub(pkg) opaque type Cookie = {
+  name: String,
+  value: String,
+  path: String,
+  domain: Option[String],
+  lives: Option[Duration],
+  same_site: SameSite,
+  https_only: Bool,
+  hidden_from_scripts: Bool,
+} deriving (Eq)
+
+/// The value is `***`, because it is what the browser is known by.
+impl Debug for Cookie {
+  fn debug(self) -> String { "Cookie { name: ${self.name.debug()}, value: *** }" }
+}
+
+/// A cookie for every path of this host until the browser is closed, that only `https` carries, that
+/// scripts cannot read, and that pages of other sites cannot send with a form. `domain` also gives it to
+/// the subdomains of that host, and `lives` is how long the browser keeps it. The value can have every
+/// character. Panics if the name, the path, or the domain has one that it cannot have.
+pub fn new(
+  name: String,
+  value: String,
+  path: String = "/",
+  domain: Option[String] = None,
+  lives: Option[Duration] = None,
+  same_site: SameSite = Lax,
+  https_only: Bool = true,
+  hidden_from_scripts: Bool = true,
+) -> Cookie {
+  if !is_name(name) { panic("no cookie can have the name ${name.debug()}") }
+  let is_wrong = fn(text: String) text.to_bytes().any(fn(byte) byte == 59 || byte < 32 || byte > 126)
+  if is_wrong(path) || domain.map(is_wrong).unwrap_or(false) {
+    panic("the path or the domain of the cookie `${name}` has a character that it cannot have")
+  }
+  Cookie { name, value, path, domain, lives, same_site, https_only, hidden_from_scripts }
+}
+
+/// The value of the header `set-cookie`.
+pub(pkg) fn text_of(cookie: Cookie) -> String {
+  let mut parts = ["${cookie.name}=${urls.encode(cookie.value)}", "Path=${cookie.path}"]
+  if let Some(domain) = cookie.domain { parts = parts.push("Domain=${domain}") }
+  if let Some(lives) = cookie.lives { parts = parts.push("Max-Age=${lives.to_millis() / 1000}") }
+
+  parts = parts.push(match cookie.same_site {
+    Strict => "SameSite=Strict"
+    Lax => "SameSite=Lax"
+    Anywhere => "SameSite=None"
+  })
+  if cookie.https_only || cookie.same_site == Anywhere { parts = parts.push("Secure") }
+  if cookie.hidden_from_scripts { parts = parts.push("HttpOnly") }
+  parts.join("; ")
+}
+
+/// The value of the cookie `name` that a browser sent.
+pub(pkg) fn sent(headers: Array[Header], name: String) -> Option[String] {
+  let start = "${name}="
+  all(headers, "cookie")
+    .flat_map(fn(cookies) cookies.split(";"))
+    .find_map(fn(pair) pair.trim().strip_prefix(start))
+    .map(urls.decode)
+}

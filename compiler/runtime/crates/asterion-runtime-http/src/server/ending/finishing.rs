@@ -20,9 +20,6 @@ use super::super::servers;
 use super::gone::Gone;
 use crate::shapes::Header;
 
-/// How long the requests that run may take to end.
-const LIMIT: Duration = Duration::from_secs(10);
-
 /// How long nothing is said about a wait for them.
 const QUIET: Duration = Duration::from_millis(500);
 
@@ -38,13 +35,19 @@ fn endless() -> MutexGuard<'static, BTreeMap<u64, Arc<Gone>>> {
 
 /// What the connections of a server have to know of its end, and how many are open.
 pub(crate) struct Finishing {
+    /// How long a connection may be open without a request.
+    idle: Duration,
+    /// How long the requests that run may take to end.
+    limit: Duration,
     asked: Stopper,
     open: watch::Sender<usize>,
 }
 
 impl Finishing {
-    pub(crate) fn new() -> Finishing {
+    pub(crate) fn new(idle: Duration, limit: Duration) -> Finishing {
         let finishing = Finishing {
+            idle,
+            limit,
             asked: Stopper::new(),
             open: watch::Sender::new(0),
         };
@@ -52,6 +55,11 @@ impl Finishing {
             finishing.asked.stop();
         }
         finishing
+    }
+
+    /// How long a connection may be open without a request.
+    pub(crate) fn idle(&self) -> Duration {
+        self.idle
     }
 
     /// Ends when the server takes no more requests.
@@ -102,7 +110,7 @@ pub(crate) fn ended(number: u64) {
 }
 
 /// Has all servers take no more connections, and waits until the requests that run have ended, for at
-/// most `LIMIT`. What still runs then is cancelled with `main`. Gives back at once if no server
+/// most as long as the most patient server says. What still runs then is cancelled with `main`. Gives back at once if no server
 /// listens. Called on a thread that runs no tasks.
 pub fn finish() {
     let finishing = servers::finishing();
@@ -117,7 +125,9 @@ pub fn finish() {
     for request in stopped {
         request.stop();
     }
-    if closed_within(&finishing, QUIET) {
+    let limits = finishing.iter().map(|server| server.limit);
+    let limit = limits.max().unwrap_or_default();
+    if closed_within(&finishing, limit.min(QUIET)) || limit <= QUIET {
         return;
     }
     let open: usize = finishing.iter().map(|server| *server.open.borrow()).sum();
@@ -128,10 +138,10 @@ pub fn finish() {
     };
     let line = format!(
         "stopping: the requests of {connections} still run, and have {} seconds to end",
-        LIMIT.as_secs()
+        limit.as_secs()
     );
     console::print_error_line(line.as_bytes());
-    closed_within(&finishing, LIMIT.saturating_sub(QUIET));
+    closed_within(&finishing, limit.saturating_sub(QUIET));
 }
 
 /// Waits until no connection of the servers is open, for at most `limit`, and says whether that is so.

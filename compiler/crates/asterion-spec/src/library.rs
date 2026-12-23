@@ -9,7 +9,7 @@
 /// A declaration of the standard library that the compiler knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Known {
-    /// The module that others import it from, such as `std/http`.
+    /// The module that others import it from, such as `std/net/http`.
     pub module: &'static str,
     /// Its name.
     pub name: &'static str,
@@ -89,7 +89,12 @@ pub mod paths {
         GRPC_DETAILS = "std/grpc/details";
         GRPC_HEALTH = "std/grpc/health";
         GRPC_REFLECTION = "std/grpc/reflection";
-        HTTP = "std/http";
+        HTTP = "std/net/http";
+        HTTP_REQUEST = "std/net/http/request";
+        HTTP_RESPONSE = "std/net/http/response";
+        HTTP_ROUTE = "std/net/http/route";
+        HTTP_SENDING = "std/net/http/sending";
+        HTTP_CLIENT = "std/net/http/client";
         I16 = "std/i16";
         I32 = "std/i32";
         I64 = "std/i64";
@@ -99,7 +104,6 @@ pub mod paths {
         KAFKA = "std/kafka";
         LIST = "std/list";
         MAP = "std/map";
-        NET = "std/net";
         NUMBER = "std/number";
         OPTION = "std/option";
         PACKED = "std/packed";
@@ -114,18 +118,19 @@ pub mod paths {
         REGEX = "std/regex";
         REMOTE = "std/remote";
         RESULT = "std/result";
-        ROUTE = "std/http/route";
         SECRET = "std/secret";
         SET = "std/set";
         SQLITE = "std/sqlite";
         STREAM = "std/core/stream";
         STRING = "std/string";
         TESTING = "std/testing";
+        TCP = "std/net/tcp";
         TIME_OF_DAY = "std/time_of_day";
         U16 = "std/u16";
         U32 = "std/u32";
         U64 = "std/u64";
         U8 = "std/u8";
+        URLS = "std/net/urls";
         USIZE = "std/usize";
         VISIT = "std/page/visit";
     }
@@ -167,17 +172,14 @@ pub mod names {
         FROM_ROW = DATABASE "FromRow";
         GRPC = GRPC "Grpc";
         HTTP = HTTP "Http";
-        HTTPS_CLIENT = HTTP "HttpsClient";
         HTTP_ANSWERED = HTTP "answered";
-        HTTP_PARTS = HTTP "HttpParts";
         HTTP_SERVER = HTTP "HttpServer";
-        HTTP_SETUP = HTTP "HttpSetup";
+        HTTP_STREAM = HTTP "HttpStream";
         INSPECT = INSPECT "Inspect";
         IO = FOREIGN "IO";
         KAFKA = KAFKA "Kafka";
         MAP = MAP "Map";
         MAP_ERR = RESULT "map_err";
-        NET = NET "Net";
         OPTION_OK_OR = OPTION "ok_or";
         PACKED_BYTES = PACKED "bytes";
         PACKED_TEXT = PACKED "text";
@@ -198,6 +200,7 @@ pub mod names {
         STANDARD_ERROR = CONSOLE "StandardError";
         STREAM = STREAM "Stream";
         TASK = ASYNC "Task";
+        TCP = TCP "Tcp";
         TO_ATTRIBUTE = DYNAMO "ToAttribute";
         TO_PART = DATABASE "ToPart";
         VISIT_OPEN = VISIT "open";
@@ -315,7 +318,7 @@ pub const WRITTEN: &[Written] = &[
     },
     Written {
         module: paths::HTTP,
-        names: &["Http", "HttpError", "HttpParts", "Request", "Response"],
+        names: &["Http", "HttpError", "HttpStream", "Request", "Response"],
     },
     Written {
         module: paths::JSON,

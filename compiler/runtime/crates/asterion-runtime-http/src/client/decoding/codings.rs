@@ -32,7 +32,7 @@ fn encodings_in(texts: &[&str]) -> Result<Vec<Encoding>, HttpProblem> {
         .filter(|token| !token.is_empty())
         .collect();
     if named.len() > MOST {
-        return Err(HttpProblem::NoAnswer(format!(
+        return Err(HttpProblem::Other(format!(
             "no answer came (too many content-encodings in response: {}, maximum allowed is {MOST})",
             named.len()
         )));

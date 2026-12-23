@@ -3,7 +3,7 @@
 
 import std/async with Async, Channel, Scope
 import std/clock with Clock
-import std/http with Http, HttpError, Request, Response
+import std/net/http with Http, HttpError, Request, Response
 import std/page/html with Html
 import std/page/parts with Event
 import std/page/requests with Wanted, answered, compare, follow
@@ -55,7 +55,7 @@ pub(pkg) fn exchanged(request: Request) -> Result[Response, HttpError] does Http
 
 /// `request` with 16 random hex digits as its ID.
 fn identified(request: Request) -> Request does Random {
-  http.add_header(request, "request-id", random.text(16, "0123456789abcdef"))
+  request.add_header("request-id", random.text(16, "0123456789abcdef"))
 }
 
 /// A stream that is open, and the channel that stops its task.

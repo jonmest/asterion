@@ -6,7 +6,7 @@
 /// which the service made them, with the versions of `std/remote`. A server draws the first page
 /// with what it loaded, and the page starts from the same answers without loading again.
 
-import std/http with HttpError, Request, Response
+import std/net/http with HttpError, Request, Response
 import std/json with Decode, Encode, Json
 import std/page/components with Call, Exchange
 import std/page/parts with Changes, Follow, Got, Parts, State, Stream, Wanted

@@ -1,7 +1,9 @@
-//! The requests of the client, whose answers are read in parts (PRG-16, PRG-19). Each request has
-//! a connection of its own: over TLS for `https`, with HTTP/2 if the server chose it during the
+//! The requests of the client, whose answers are read in parts (PRG-16, PRG-19). A request has
+//! a connection for itself, which later ones use again: over TLS for `https`, with HTTP/2 if the server chose it during the
 //! handshake, and with HTTP/1.1 otherwise.
 
+use std::mem;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_io::handles::{self, Handle};
@@ -17,13 +19,15 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::connections::{self, Connection, Leaving, Unanswered};
 use super::decoding::{self, AnswerBody};
+use super::limit::Limit;
 use super::pool::{self, Origin};
+use super::proxies;
 use super::redirects::{self, Asked, Sent};
 use super::target::{Scheme, Target, target};
-use super::tls;
+use super::tls::{self, Identity};
 use crate::io::upgraded::{self, Carried};
 use crate::problems::{About, HttpProblem};
-use crate::shapes::{self, Header, TlsKeys};
+use crate::shapes::{self, Call, Header, Trust};
 use crate::streams;
 use crate::writers::{self, Client};
 
@@ -58,9 +62,10 @@ async fn exchange(mut asked: Asked, about: About) -> Result<Response<Incoming>, 
             None => return Ok(response),
         }
     }
-    Err(HttpProblem::NoAnswer(
-        "no answer came (redirect count exceeded)".into(),
-    ))
+    Err(HttpProblem::Other(format!(
+        "it pointed to another address more than {} times",
+        redirects::MOST
+    )))
 }
 
 /// Sends a request on a kept connection to its origin if there is one, else on a new one. A
@@ -69,7 +74,8 @@ async fn exchange(mut asked: Asked, about: About) -> Result<Response<Incoming>, 
 async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem> {
     let origin = Origin::of(&asked.target);
     let mut request = asked.request()?;
-    if let Some(mut kept) = pool::take(&origin) {
+    if let Some(mut kept) = pool::take_soon(&origin, asked.can_repeat()).await {
+        asked.is_sent.store(true, Ordering::SeqCst);
         match kept.send(request).await {
             Ok(response) => return Ok(carried(origin, kept, response)),
             Err(Unanswered {
@@ -77,7 +83,7 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
                 ..
             }) => request = unsent,
             Err(Unanswered { problem, .. }) => {
-                if !(asked.can_repeat() && matches!(problem, HttpProblem::Closed(_))) {
+                if !(asked.can_repeat() && matches!(problem, HttpProblem::ConnectionLost(_))) {
                     return Err(problem);
                 }
                 request = asked.request()?;
@@ -85,6 +91,7 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
         }
     }
     let mut connection = connections::open(&asked.target).await?;
+    asked.is_sent.store(true, Ordering::SeqCst);
     let answered = connection.send(request).await;
     let response = answered.map_err(|unanswered| unanswered.problem)?;
     Ok(carried(origin, connection, response))
@@ -135,19 +142,28 @@ fn drain(response: Response<Incoming>) {
     }));
 }
 
-/// The target of a URL, with the settings of TLS read before the request waits, if it needs them:
-/// reading the root certificates the first time takes a few milliseconds of files.
-///
-/// With `keys`, the client presents a certificate, if the server asks for one.
-fn prepared(url: &str, keys: Option<&TlsKeys>) -> Result<Target, HttpProblem> {
-    let mut target = target(url)?;
-    match target.scheme {
-        Scheme::Plain => Ok(target),
-        Scheme::Tls => {
-            target.identity = keys.map(tls::identity).transpose()?;
-            tls::config(target.identity.as_ref()).map(|_| target)
-        }
+/// Where a call goes, with the settings of TLS read before the request waits, if it needs them: reading the
+/// root certificates the first time takes a few milliseconds of files.
+fn prepared(call: &Call) -> Result<Target, HttpProblem> {
+    let mut target = target(&call.url)?;
+    if target.scheme == Scheme::Tls {
+        target.identity = tls::identity(&call.trust)?;
+        tls::config(target.identity.as_ref()).map(|_| ())?;
     }
+    target.proxy = proxies::of(&target, call.proxy.as_deref())?;
+    Ok(target)
+}
+
+/// The settings of TLS for another server than that of the call, which does not get to see the certificate.
+fn elsewhere(call: &Call) -> Result<Option<Identity>, HttpProblem> {
+    let trust = Trust {
+        keys: None,
+        roots: call.trust.roots.clone(),
+    };
+    if call.trust == Trust::default() {
+        return Ok(None);
+    }
+    tls::identity(&trust)
 }
 
 /// The method of hyper for the name of a `Method`.
@@ -155,64 +171,67 @@ fn method(name: &str) -> Method {
     Method::from_bytes(name.as_bytes()).unwrap_or(Method::GET)
 }
 
-/// `Http.open(request)`: sends a request, and waits for the status and headers of the answer.
-#[must_use]
-pub fn open(request: u64) -> Pair {
-    open_with(request, None)
+/// Gives back a failure without waiting.
+fn fails(problem: &HttpProblem, about: &About) -> Pair {
+    results::answer(Waited::Done(()), |()| problem.failure(about))
 }
 
-/// `HttpsClient.open(request, keys)`: the same, and presents the certificate in the files `keys`.
+/// `Http.ask(call)`: sends a request, and waits for the status and headers of the answer.
 #[must_use]
-pub fn open_tls(request: u64, keys: u64) -> Pair {
-    open_with(request, Some(&shapes::tls_keys(keys)))
-}
-
-/// Sends a request, and waits for the status and headers of the answer.
-fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
-    let request = shapes::request_of(request);
-    let about = About::request(&request);
-    let target = match prepared(&about.url, keys) {
-        Ok(target) => target,
-        Err(problem) => return results::answer(Waited::Done(()), |()| problem.failure(&about)),
+pub fn ask(call: u64) -> Pair {
+    let mut call = shapes::call(call);
+    let mut about = About::call(&call);
+    let prepared = prepared(&call).and_then(|target| Ok((target, elsewhere(&call)?)));
+    let (target, elsewhere) = match prepared {
+        Ok(prepared) => prepared,
+        Err(problem) => return fails(&problem, &about),
     };
-    let without = matches!(request.method, "GET" | "HEAD") || request.body.is_empty();
-    let body = if without {
-        None
-    } else {
-        Some(Bytes::from(request.body))
-    };
+    let body = mem::take(&mut call.body);
+    let without = matches!(call.method, "GET" | "HEAD") || body.is_empty();
+    let is_sent = Arc::new(AtomicBool::new(false));
     let asked = Asked {
-        url: about.url.clone(),
+        url: call.url,
         target,
-        method: method(request.method),
-        headers: request.headers,
-        body: Sent::Whole(body),
-        follows: request.follows_redirects,
+        method: method(call.method),
+        headers: call.headers,
+        body: Sent::Whole((!without).then(|| Bytes::from(body))),
+        follows: call.follows_redirects,
+        elsewhere,
+        proxy: call.proxy,
+        is_sent: Arc::clone(&is_sent),
     };
-    let waited = reactor::wait(Work::Answer, exchange(asked, about.clone()));
+    let limit = Limit::new(call.within, call.is_whole);
+    let of_exchange = about.clone();
+    let waited = reactor::wait(Work::Answer, async move {
+        limit.of(exchange(asked, of_exchange)).await
+    });
     results::answer(waited, |answered| match answered {
-        Ok(response) => stream_of(response, about),
-        Err(problem) => problem.failure(&about),
+        Ok(response) => stream_of(response, about, limit),
+        Err(problem) => {
+            // Without a connection in time, the server got nothing.
+            about.repeatable |= !is_sent.load(Ordering::SeqCst);
+            problem.failure(&about)
+        }
     })
 }
 
-/// `HttpParts.send(request)`: sends the head of a request, whose body a writer writes.
+/// `Http.begin_call(call)`: sends the head of a request, whose body a writer writes.
 #[must_use]
-pub fn send(request: u64) -> Pair {
-    let request = shapes::request_of(request);
-    let about = About::request(&request);
-    let mut named = request.headers.iter();
+pub fn begin(call: u64) -> Pair {
+    let call = shapes::call(call);
+    let about = About::call(&call);
+    let mut named = call.headers.iter();
     let goes_on = named.any(|header| header.name.eq_ignore_ascii_case(UPGRADE.as_str()));
-    let checked = prepared(&about.url, None).and_then(|target| match request.method {
-        "GET" | "HEAD" if !goes_on => Err(HttpProblem::NoAnswer(format!(
-            "no answer came, because a {} request has no body",
-            request.method
+    let checked = match call.method {
+        "GET" | "HEAD" if !goes_on => Err(HttpProblem::Other(format!(
+            "a {} request has no body",
+            call.method
         ))),
-        _ => Ok(target),
-    });
-    let mut target = match checked {
+        _ => prepared(&call).and_then(|target| Ok((target, elsewhere(&call)?))),
+    };
+    let (mut target, elsewhere) = match checked {
         Ok(target) => target,
-        Err(problem) => return results::answer(Waited::Done(()), |()| problem.failure(&about)),
+        Err(problem) => return fails(&problem, &about),
     };
     target.goes_on = goes_on;
     let of_request = about.clone();
@@ -227,12 +246,15 @@ pub fn send(request: u64) -> Pair {
     let failed = Arc::clone(&failure);
     let (answer, reply) = oneshot::channel();
     let asked = Asked {
-        url: of_request.url.clone(),
+        url: call.url,
         target,
-        method: method(request.method),
-        headers: request.headers,
+        method: method(call.method),
+        headers: call.headers,
         body,
-        follows: request.follows_redirects,
+        follows: call.follows_redirects,
+        elsewhere,
+        proxy: call.proxy,
+        is_sent: Arc::default(),
     };
     let sending = reactor::tokio().spawn(async move {
         let answered = match parts {
@@ -248,11 +270,12 @@ pub fn send(request: u64) -> Pair {
         failure,
         reply: Some(reply),
         abort: sending.abort_handle(),
+        limit: Limit::new(call.within, call.is_whole),
         goes_on,
     };
-    let number = writers::keep_client(writer, client);
+    let number = writers::keep_client(writer, client, call.within);
     results::answer(Waited::Done(()), |()| {
-        results::ok_object(shapes::writer(number))
+        results::ok_object(shapes::outgoing(number))
     })
 }
 
@@ -276,9 +299,9 @@ fn fetched_headers(response: &Response<Incoming>) -> Vec<Header> {
     joined
 }
 
-/// Keeps the answer as an open stream, and gives back its `Stream`, or a failure if the client does
+/// Keeps the answer as an open stream, and gives it back, or a failure if the client does
 /// not decode so many encodings.
-pub(crate) fn stream_of(response: Response<Incoming>, about: About) -> u64 {
+pub(crate) fn stream_of(response: Response<Incoming>, about: About, limit: Limit) -> u64 {
     let encodings = if response.extensions().get::<AsItCame>().is_some() {
         Vec::new()
     } else {
@@ -293,10 +316,10 @@ pub(crate) fn stream_of(response: Response<Incoming>, about: About) -> u64 {
     let carried = response.extensions().get::<Carried>();
     if let Some(came) = carried.and_then(Carried::take) {
         streams::keep_client_connection(number, about, came);
-        return results::ok_object(shapes::stream(number, status, &headers));
+        return results::ok_object(shapes::incoming(number, status, &headers));
     }
     let leaving = response.extensions().get().cloned();
     let body = AnswerBody::new(response.into_body(), encodings);
-    streams::keep_answer(number, about, body, leaving);
-    results::ok_object(shapes::stream(number, status, &headers))
+    streams::keep_answer(number, about, body, (leaving, limit));
+    results::ok_object(shapes::incoming(number, status, &headers))
 }

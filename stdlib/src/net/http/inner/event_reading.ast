@@ -1,0 +1,99 @@
+/// Reads the events of an answer.
+
+import std/core/cell with Cell
+import std/core/stream with Stream
+import std/net/http with Http, HttpError
+
+/// An answer with events, and what came of it and was not read yet.
+pub(pkg) opaque type Reader = {
+  body: Stream[Array[u8], (Http, Fail[HttpError])],
+  unread: Cell[Unread],
+}
+
+type Unread = { bytes: Array[u8] }
+
+/// What comes next in a stream of events.
+pub(pkg) type Found =
+  /// Its name, its ID, and its data.
+  | One(Option[String], Option[String], String)
+  | AtTheEnd
+  | TooLong
+  | Cut
+
+pub(pkg) fn reader(body: Stream[Array[u8], (Http, Fail[HttpError])]) -> Reader {
+  Reader { body, unread: Cell { value: Unread { bytes: [] } } }
+}
+
+pub(pkg) fn close(reader: Reader) -> Unit does Http, Fail[HttpError] { reader.body.close()? }
+
+/// How many bytes the data of one event may have: 1 MiB. So a server that never ends a line or an event cannot fill the
+/// memory.
+let longest: usize = 1048576
+
+/// Waits for the next event. Comments and fields that nobody knows are left out, and a line may end with `\r\n`. At the
+/// end, a last event without its empty line is still read.
+pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
+  let mut bytes = reader.unread.swap(Unread { bytes: [] }).bytes
+  // The line that is read starts at `start`, and has no line end before `scanned`.
+  let mut start = 0
+  let mut scanned = 0
+  let mut name: Option[String] = None
+  let mut id: Option[String] = None
+  let mut data: Array[String] = []
+  let mut size = 0
+
+  while true {
+    let end = line_end(bytes, scanned)
+    if end == bytes.len() {
+      if size + (end - start) > longest { return TooLong }
+      match reader.body.next()? {
+        Some(part) => {
+          bytes = bytes.skip(start).concat(part)
+          scanned = end - start
+          start = 0
+        }
+        None if end > start => return Cut
+        None if data.is_empty() => return AtTheEnd
+        None => return One(name, id, data.join("\n"))
+      }
+      continue
+    }
+
+    let line = String.from_bytes(bytes.slice(start, end)).unwrap_or("")
+    let line = line.strip_suffix("\r").unwrap_or(line)
+    start = end + 1
+    scanned = start
+
+    if line.is_empty() {
+      if !data.is_empty() {
+        let _ = reader.unread.swap(Unread { bytes: bytes.skip(start) })
+        return One(name, id, data.join("\n"))
+      }
+      name = None
+      id = None
+      continue
+    }
+
+    let (field, value) = line.split_once(":").unwrap_or((line, ""))
+    let value = value.strip_prefix(" ").unwrap_or(value)
+    match field {
+      "data" => {
+        size += value.byte_len() + 1
+        if size > longest { return TooLong }
+        data = data.push(value)
+      }
+      "event" => name = Some(value)
+      "id" => id = Some(value)
+      _ => ()
+    }
+  }
+
+  AtTheEnd
+}
+
+/// The position of the first line end in `bytes` from `from`, or the length of `bytes`.
+fn line_end(bytes: local Array[u8], from: usize) -> usize {
+  let mut at = from
+  while at < bytes.len() && bytes[at] != 10 { at += 1 }
+  at
+}

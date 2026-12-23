@@ -208,7 +208,7 @@ mod tests {
     /// The refusal of a server that requires a certificate.
     fn required() -> HttpProblem {
         let message = "no answer came (the server asks for a certificate of the client)";
-        HttpProblem::NoAnswer(message.to_owned())
+        HttpProblem::Other(message.to_owned())
     }
 
     // [PRG-16]

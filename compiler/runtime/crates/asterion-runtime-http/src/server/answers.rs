@@ -110,9 +110,9 @@ pub(crate) fn forget(number: u64) {
 /// The message of the panic for a second answer to a request.
 const ANSWERED: &str = "the request was already answered";
 
-/// Takes the request of an `Asked` out of those that wait, if it was not answered.
-fn take(asked: u64) -> Option<Waiting> {
-    let number = objects::field(asked, 0);
+/// Takes the request of an `Arrival` out of those that wait, if it was not answered.
+fn take(arrival: u64) -> Option<Waiting> {
+    let number = objects::field(arrival, 0);
     part(number).remove(&number)
 }
 
@@ -140,31 +140,31 @@ fn whole_response(response: u64) -> Option<Response<Outgoing>> {
     Some(made)
 }
 
-/// The same for the request of an `Asked`, which goes on to wait for an answer.
-fn unsent(asked: u64, waiting: Waiting) -> Pair {
+/// The same for the request of an `Arrival`, which goes on to wait for an answer.
+fn unsent(arrival: u64, waiting: Waiting) -> Pair {
     let from = Arc::clone(&waiting.peer.from);
-    waits(objects::field(asked, 0), waiting);
+    waits(objects::field(arrival, 0), waiting);
     unsendable(&from)
 }
 
 /// The failure of an answer whose status or headers cannot be sent.
 fn unsendable(from: &str) -> Pair {
-    let problem = HttpProblem::NoAnswer("the answer could not be sent".to_owned());
+    let problem = HttpProblem::Other("the answer could not be sent".to_owned());
     Pair {
         value: problem.failure_at(from),
         status: 0,
     }
 }
 
-/// `HttpServer.answer(asked, response)`. A client that went away gets nothing, and that is no
+/// `HttpServer.send_answer(arrival, response)`. A client that went away gets nothing, and that is no
 /// failure. After an answer that cannot be sent, the request still waits for one that can.
 #[must_use]
-pub fn answer(asked: u64, response: u64) -> Pair {
-    let Some(waiting) = take(asked) else {
+pub fn answer(arrival: u64, response: u64) -> Pair {
+    let Some(waiting) = take(arrival) else {
         return failure::raised(ANSWERED);
     };
     let Some(made) = whole_response(response) else {
-        return unsent(asked, waiting);
+        return unsent(arrival, waiting);
     };
     waiting.send(made);
     Pair {
@@ -173,16 +173,16 @@ pub fn answer(asked: u64, response: u64) -> Pair {
     }
 }
 
-/// `HttpParts.answer(asked, status, headers)`: sends the status and headers, and gives back the
+/// `HttpStream.begin(arrival, status, headers)`: sends the status and headers, and gives back the
 /// writer of the body. After the status 101, the writer and the body of the request are those of
 /// the connection itself.
 #[must_use]
-pub fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
-    let Some(mut waiting) = take(asked) else {
+pub fn begin(arrival: u64, status: u64, headers: u64) -> Pair {
+    let Some(mut waiting) = take(arrival) else {
         return failure::raised(ANSWERED);
     };
     if status == GOES_ON {
-        let number = objects::field(asked, 0);
+        let number = objects::field(arrival, 0);
         finishing::begins(number, &waiting.gone);
         return match waiting.upgrade.take() {
             Some(upgrade) => go_on(number, waiting, upgrade, headers),
@@ -191,16 +191,16 @@ pub fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
     }
     let headers = shapes::header_list(headers);
     if finishing::is_endless(status, &headers) {
-        finishing::begins(objects::field(asked, 0), &waiting.gone);
+        finishing::begins(objects::field(arrival, 0), &waiting.gone);
     }
     let (body, writer) = writers::for_server(&waiting.peer.from, Arc::clone(&waiting.gone));
     let Some(made) = response(status, &headers, body) else {
         writers::forget(writer);
-        return unsent(asked, waiting);
+        return unsent(arrival, waiting);
     };
     waiting.send(made);
     Pair {
-        value: results::ok_object(shapes::writer(writer)),
+        value: results::ok_object(shapes::outgoing(writer)),
         status: 0,
     }
 }
@@ -218,7 +218,7 @@ fn go_on(number: u64, waiting: Waiting, upgrade: OnUpgrade, headers: u64) -> Pai
     waiting.peer.running.set(reactor::tokio().spawn(work));
     waiting.send(made);
     Pair {
-        value: results::ok_object(shapes::writer(writer)),
+        value: results::ok_object(shapes::outgoing(writer)),
         status: 0,
     }
 }

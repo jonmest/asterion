@@ -1,0 +1,79 @@
+/// What a route knows of the request that it answers besides what the client sent, and the effect that
+/// reads its body and sends its answer in parts.
+
+import std/core/cell with Cell
+import std/net/http/headers with Header
+import std/net/http/open with HttpOpen
+import std/net/http/response with HttpError
+
+/// A request that came to a server and waits for its answer.
+pub(pkg) opaque type Arrival = {
+  number: i32,
+  /// Where it came from: the address of the client.
+  address: String,
+  /// The name in the certificate that the client presented.
+  certificate: Option[String],
+  /// How many bytes its body may have, if the route says so and reads it itself.
+  most_bytes: Option[usize],
+  /// What goes around the route adds these headers, also to an answer in parts.
+  added: Cell[Added],
+  held: Held,
+}
+
+/// Headers that wait for the answer.
+pub(pkg) type Added = { headers: Array[Header] }
+
+/// The runtime library puts a value of its own here, and ends the request when the last reference goes.
+type Held = { number: i32 }
+
+/// Two requests are the same if they came at the same time.
+impl Eq for Arrival {
+  fn eq(self, other: Arrival) -> Bool { self.number == other.number }
+}
+
+impl Debug for Arrival {
+  fn debug(self) -> String { "Arrival { address: ${self.address.debug()} }" }
+}
+
+pub(pkg) fn address(arrival: Arrival) -> String { arrival.address }
+
+pub(pkg) fn certificate(arrival: Arrival) -> Option[String] { arrival.certificate }
+
+pub(pkg) fn most_bytes(arrival: Arrival) -> Option[usize] { arrival.most_bytes }
+
+pub(pkg) fn with_most_bytes(arrival: Arrival, most_bytes: Option[usize]) -> Arrival {
+  { arrival with most_bytes }
+}
+
+pub(pkg) fn from_address(arrival: Arrival, address: String) -> Arrival {
+  { arrival with address }
+}
+
+pub(pkg) fn added_headers(arrival: Arrival) -> Array[Header] { arrival.added.now().headers }
+
+/// Puts `headers` among those that wait, and gives those that waited before.
+pub(pkg) fn add_headers(arrival: Arrival, headers: Array[Header]) -> Array[Header] {
+  arrival.added.change(fn(before) {
+    (Added { headers: headers.concat(before.headers) }, before.headers)
+  })
+}
+
+pub(pkg) fn set_headers(arrival: Arrival, headers: Array[Header]) -> Unit {
+  let _ = arrival.added.swap(Added { headers })
+}
+
+/// The body of the request that a route answers, and its answer, in parts. Its operations may change: a
+/// route calls `request.body_stream()` and `http.stream_answer`.
+pub(pkg) effect HttpStream {
+  /// The next bytes of the body of a request, at most `count`, and none at its end. After an answer with
+  /// the status 101, they come from the connection itself.
+  fn next_part(arrival: local Arrival, count: usize) -> Array[u8] does Fail[HttpError]
+  /// Sends the status and the headers of the answer. Each request is answered once.
+  fn begin(arrival: Arrival, status: u16, headers: Array[Header]) -> HttpOpen does Fail[HttpError]
+  /// Sends the next bytes, and returns when the connection can take more.
+  fn send_part(out: local HttpOpen, bytes: Array[u8]) -> Unit does Fail[HttpError]
+  /// Ends the body, so that the client sees it whole.
+  fn finish(out: local HttpOpen) -> Unit does Fail[HttpError]
+  /// Ends the use of `out`. A body that was not finished is broken off.
+  fn leave(out: HttpOpen) -> Unit
+}

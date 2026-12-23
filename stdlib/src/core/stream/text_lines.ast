@@ -59,7 +59,7 @@ fn piece(line: Array[u8], most: usize, after: Rest) -> (String, Rest) {
 }
 
 /// How many of the `most` bytes from `at` on come before a line end.
-fn until_end(part: Array[u8], at: usize, most: usize) -> usize {
+pub(pkg) fn until_end(part: Array[u8], at: usize, most: usize) -> usize {
   let mut length: usize = 0
   while length < most && part[at + length] != 10 { length += 1 }
   length

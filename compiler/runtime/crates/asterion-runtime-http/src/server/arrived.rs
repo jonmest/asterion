@@ -1,5 +1,6 @@
-//! A request that arrives at a server: the server gives it to the program as soon as its head has
-//! come, keeps its body to be read in parts, and waits for the answer of the program.
+//! A request that arrives at a server: the server refuses one that two programs could read in two ways, gives any
+//! other one to the program as soon as its head has come, keeps its body to be read in parts, and waits for the
+//! answer of the program.
 
 use std::mem;
 use std::sync::Arc;
@@ -7,7 +8,7 @@ use std::time::Duration;
 
 use asterion_runtime_objects::objects;
 use hyper::body::Incoming;
-use hyper::header::{HOST, UPGRADE};
+use hyper::header::{CONNECTION, CONTENT_TYPE, HOST, HeaderValue, TRANSFER_ENCODING, UPGRADE};
 use hyper::upgrade::{self, OnUpgrade};
 use hyper::{Method, Request, Response, StatusCode, Version};
 use tokio::sync::{mpsc, oneshot};
@@ -47,21 +48,24 @@ pub(crate) struct Arrived {
     pub(crate) gone: Arc<Gone>,
 }
 
-/// The `Request` of a request that arrived, which this holds until the program gets it.
-pub(crate) struct Held(u64);
+/// The headers of a request that arrived, which this holds until the program gets them.
+pub(crate) struct Held {
+    pub(crate) method: u16,
+    headers: u64,
+}
 
 impl Held {
-    /// Takes the `Request`.
+    /// Takes the headers.
     pub(crate) fn take(mut self) -> u64 {
-        mem::take(&mut self.0)
+        mem::take(&mut self.headers)
     }
 }
 
 impl Drop for Held {
     /// A request that the program did not get, as when its server stopped, lets go of its value.
     fn drop(&mut self) {
-        if self.0 != 0 {
-            objects::release(self.0);
+        if self.headers != 0 {
+            objects::release(self.headers);
         }
     }
 }
@@ -71,29 +75,95 @@ pub(crate) struct Arrival {
     pub(crate) queue: mpsc::UnboundedSender<Arrived>,
 }
 
-/// An answer without a body.
-fn empty(status: StatusCode) -> Response<Outgoing> {
-    let mut response = Response::new(Outgoing::Whole(None));
-    *response.status_mut() = status;
+/// The answer to a request that never reaches the program, after which the connection closes, because nobody knows
+/// what the rest of it means.
+fn refused(refusal: &Refusal) -> Response<Outgoing> {
+    let Refusal { status, reason } = refusal;
+    let title = status.canonical_reason().unwrap_or_default();
+    let body = format!(
+        "{{\"title\":\"{title}\",\"status\":{},\"detail\":\"{reason}\"}}",
+        status.as_u16()
+    );
+    let mut response = Response::new(Outgoing::whole(body.into_bytes()));
+    *response.status_mut() = *status;
+    let headers = response.headers_mut();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static(shapes::PROBLEM));
+    headers.insert(CONNECTION, HeaderValue::from_static("close"));
     response
 }
 
-/// The URL and the headers of a request as the program sees them, the headers as an array of
-/// `Header`. A request of HTTP/2 has its host and path in the URL instead of in a header and the
-/// request line, so the program gets them as over HTTP/1.1: the path with the query, and the
-/// header `host` first.
-fn url_and_headers<B>(request: &Request<B>) -> (String, u64) {
-    let map = request.headers();
-    let uri = request.uri();
-    if request.version() != Version::HTTP_2 {
-        return (uri.to_string(), shapes::headers_of_map(map, None));
+/// Why a request never reaches the program.
+struct Refusal {
+    status: StatusCode,
+    reason: &'static str,
+}
+
+const fn bad(reason: &'static str) -> Refusal {
+    Refusal {
+        status: StatusCode::BAD_REQUEST,
+        reason,
     }
-    let host = uri
-        .authority()
-        .filter(|_| !map.contains_key(HOST))
-        .map(|authority| ("host", authority.as_str()));
-    let path = uri.path_and_query().map_or("/", |path| path.as_str());
-    (path.to_owned(), shapes::headers_of_map(map, host))
+}
+
+/// What is wrong with the head of a request of HTTP/1 that hyper takes. Another program on the way could read the
+/// same bytes as another request, or for another server.
+fn wrong<B>(request: &Request<B>) -> Option<Refusal> {
+    if request.version() == Version::HTTP_2 {
+        return None;
+    }
+    let uri = request.uri();
+    let is_path = uri.path().starts_with('/');
+    let is_star = uri.path() == "*" && request.method() == Method::OPTIONS;
+    let is_address = uri.authority().is_some() && uri.scheme().is_none();
+    if is_address || !is_path && !is_star {
+        return Some(bad("the path does not begin with a slash"));
+    }
+
+    let headers = request.headers();
+    let mut hosts = headers.get_all(HOST).iter();
+    match (hosts.next(), hosts.next()) {
+        (None, _) if request.version() == Version::HTTP_11 => {
+            return Some(bad("the header host is missing"));
+        }
+        (Some(_), Some(_)) => return Some(bad("the header host is there twice")),
+        (Some(host), None) if !is_host(host.as_bytes()) => {
+            return Some(bad("the header host does not name a server"));
+        }
+        _ => {}
+    }
+
+    let mut encodings = headers.get_all(TRANSFER_ENCODING).iter();
+    let first = encodings.next()?;
+    let is_chunked = first.as_bytes().trim_ascii().eq_ignore_ascii_case(b"chunked");
+    let is_known = is_chunked && encodings.next().is_none();
+    (!is_known).then_some(Refusal {
+        status: StatusCode::NOT_IMPLEMENTED,
+        reason: "only bodies in chunks are known here",
+    })
+}
+
+/// Whether the header `host` can be the name or the address of a server, with or without a port. It is empty for an
+/// address without a server.
+fn is_host(host: &[u8]) -> bool {
+    host.iter().all(|byte| {
+        byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:[]%".contains(byte) || *byte >= 128
+    })
+}
+
+/// The URL and the headers of a request as the program sees them, the headers as an array of
+/// `Header`: the path with the query, and one header `host`. A request of HTTP/2 has its host and path in the URL,
+/// and one of HTTP/1.1 to a proxy as well, whose header `host` then does not count (RFC 9112, 3.2.2).
+fn url_and_headers<B>(request: &mut Request<B>) -> (String, u64) {
+    let authority = request.uri().authority().cloned();
+    let path = request.uri().path_and_query();
+    let path = path.map_or("/", |path| path.as_str()).to_owned();
+    let map = request.headers_mut();
+    let host = authority.filter(|_| {
+        map.remove(HOST);
+        true
+    });
+    let host = host.as_ref().map(|authority| ("host", authority.as_str()));
+    (path, shapes::headers_of_map(map, host))
 }
 
 /// Whether an answer with `status` to a request with the method `asked` can have a body.
@@ -109,16 +179,22 @@ pub(crate) async fn arrived(
     arrival: Arc<Arrival>,
 ) -> Result<Response<Outgoing>, Broken> {
     let Some(method) = shapes::method_tag(request.method().as_str()) else {
-        return Ok(empty(StatusCode::NOT_IMPLEMENTED));
+        return Ok(refused(&Refusal {
+            status: StatusCode::NOT_IMPLEMENTED,
+            reason: "there is no such method here",
+        }));
     };
+    if let Some(refusal) = wrong(&request) {
+        return Ok(refused(&refusal));
+    }
     let asked = request.method().clone();
     let asks = request.headers().contains_key(UPGRADE) && request.version() == Version::HTTP_11;
     let upgrade = asks.then(|| upgrade::on(&mut request));
-    let (url, headers) = url_and_headers(&request);
+    let (url, headers) = url_and_headers(&mut request);
     let (answer, answered) = oneshot::channel();
     let gone = Gone::new();
     let arrived = Arrived {
-        request: Held(shapes::arrived_request(method, &url, headers)),
+        request: Held { method, headers },
         in_parts: InParts {
             body: request.into_body(),
             url,
@@ -141,4 +217,43 @@ pub(crate) async fn arrived(
         Ok(_) | Err(_) => watch.sent(),
     }
     response.map_err(|_| Broken)
+}
+
+#[cfg(test)]
+mod tests {
+    use hyper::{Request, StatusCode};
+
+    use super::wrong;
+
+    /// The status for a request with this first line and these headers.
+    fn refused(method: &str, uri: &str, headers: &[(&str, &str)]) -> Option<StatusCode> {
+        let mut request = Request::builder().method(method).uri(uri);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        wrong(&request.body(()).ok()?).map(|refusal| refusal.status)
+    }
+
+    // [PRG-184]
+    #[test]
+    fn a_request_that_two_programs_could_read_in_two_ways_is_refused() {
+        let bad = Some(StatusCode::BAD_REQUEST);
+        assert_eq!(refused("GET", "/", &[("host", "a.test:80")]), None);
+        assert_eq!(refused("GET", "http://a/x", &[("host", "b")]), None);
+        assert_eq!(refused("OPTIONS", "*", &[("host", "a")]), None);
+        assert_eq!(refused("GET", "*", &[("host", "a")]), bad);
+        assert_eq!(refused("GET", "a", &[("host", "a")]), bad);
+        assert_eq!(refused("GET", "/", &[]), bad);
+        assert_eq!(refused("GET", "/", &[("host", "a"), ("host", "a")]), bad);
+        assert_eq!(refused("GET", "/", &[("host", "a@b")]), bad);
+        assert_eq!(refused("GET", "/", &[("host", "a/b")]), bad);
+        let encoded = |values: &[&str]| {
+            let mut headers = vec![("host", "a")];
+            headers.extend(values.iter().map(|value| ("transfer-encoding", *value)));
+            refused("POST", "/", &headers)
+        };
+        assert_eq!(encoded(&["Chunked"]), None);
+        assert_eq!(encoded(&["gzip, chunked"]), Some(StatusCode::NOT_IMPLEMENTED));
+        assert_eq!(encoded(&["chunked", "chunked"]), Some(StatusCode::NOT_IMPLEMENTED));
+    }
 }

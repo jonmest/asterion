@@ -137,7 +137,7 @@ fn acceptor(tls: &Tls, files: &Files) -> Result<TlsAcceptor, HttpProblem> {
     let provider = tls::provider();
     let builder = ServerConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()
-        .map_err(|error| HttpProblem::NoAnswer(error.to_string()))?;
+        .map_err(|error| HttpProblem::Other(error.to_string()))?;
     let builder = match tls.clients.roots() {
         None => builder.with_no_client_auth(),
         Some(path) => {
@@ -150,7 +150,7 @@ fn acceptor(tls: &Tls, files: &Files) -> Result<TlsAcceptor, HttpProblem> {
             };
             let checking = checking.build();
             builder.with_client_cert_verifier(
-                checking.map_err(|error| HttpProblem::NoAnswer(error.to_string()))?,
+                checking.map_err(|error| HttpProblem::Other(error.to_string()))?,
             )
         }
     };

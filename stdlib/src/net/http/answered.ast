@@ -1,0 +1,116 @@
+/// Other services in a test.
+
+import std/core/cell with Cell
+import std/net/http/arrival with HttpStream
+import std/net/http/open with HttpOpen, made
+import std/net/http/request with Request
+import std/net/http/response with HttpError, Response
+import std/net/http/sending with Http, HttpCall, failed, request_of, with_whole_body
+
+/// A request whose body comes in parts, or an answer that waits to be read.
+type Open = { number: i32, call: Option[HttpCall], body: List[Array[u8]] }
+
+/// Runs `body` with every request that it sends answered by `answer`, whatever its address, without a
+/// network: a client in a test against the routes of a service, as in
+/// `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the
+/// request fails with it, as if the network did. Any other failure is an answer with status 500. An answer
+/// that points elsewhere is not followed.
+/// also: mock, stub, fake, intercept
+///
+/// ```ml
+/// import std/net/http with Http
+///
+/// fn title(id: i32) -> String does Http {
+///   Http.get("https://shop.example.com/books/${id}")
+///     .and_then(fn(answer) answer.read_text())
+///     .unwrap_or("nothing")
+/// }
+///
+/// let found = {
+///   with http.answered(fn(request) http.text("asked for ${request.path()}"))
+///   title(7)
+/// }
+/// assert(found == "asked for /books/7")
+/// ```
+pub(pkg) fn answered[T, X, E](
+  answer: fn(Request) -> Response does (Fail[HttpError], Fail[X], HttpStream, E),
+  body: fn() -> T does (Http, E),
+) -> T does E {
+  let mut open: Array[Open] = []
+  let mut count: i32 = 0
+
+  let keep = fn(call: Option[HttpCall], bytes: Array[u8]) {
+    count += 1
+    open = open.push(Open { number: count, call, body: [bytes] })
+    count
+  }
+
+  let find = fn(number: i32) match open.find(fn(entry) entry.number == number) {
+    Some(entry) => entry
+    None => panic("this was closed")
+  }
+
+  let change = fn(number: i32, body: List[Array[u8]]) {
+    open = open.map(fn(entry) if entry.number == number { { entry with body } } else { entry })
+  }
+
+  let forget = fn(number: i32) {
+    let _ = find(number)
+    open = open.filter(fn(entry) entry.number != number)
+  }
+
+  let ask = fn(call: HttpCall) -> Result[HttpOpen, HttpError] {
+    let request = request_of(call)
+    let given: Result[Result[Response, HttpError], X] = attempt {
+      let response: Result[Response, HttpError] = without_server(fn() answer(request)?)?
+      response
+    }
+    match given {
+      Ok(Ok(response)) => Ok(made(keep(None, response.body), response.status, response.headers))
+      Ok(Err(error)) => Err(failed(request, error.problem))
+      Err(_) => Ok(made(keep(None, []), 500, []))
+    }
+  }
+
+  handle body() {
+    Http.ask(call) => resume(ask(call))
+    Http.begin_call(call) => resume(Ok(made(keep(Some(call), []), 0, [])))
+
+    Http.upload(upload, bytes) => {
+      let number = upload.number()
+      change(number, [bytes, ..find(number).body])
+      resume(Ok(()))
+    }
+
+    Http.reply(upload) => {
+      let Open { call, body, .. } = find(upload.number())
+      resume(match call {
+        Some(call) => ask(call.with_whole_body(body.reverse().to_array().flatten()))
+        None => panic("this is an answer")
+      })
+    }
+
+    Http.drop_call(upload) => resume(forget(upload.number()))
+
+    Http.download(incoming, wanted) => {
+      let number = incoming.number()
+      let bytes = find(number).body.to_array().flatten()
+      change(number, [bytes.skip(wanted)])
+      resume(Ok(bytes.take(wanted)))
+    }
+
+    Http.drop_answer(incoming) => resume(forget(incoming.number()))
+  }
+}
+
+/// Runs `body` where no server is. `stream_answer` gives the whole answer there, and needs no operation.
+fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does E {
+  let no = HttpError { url: "", problem: NotAllowed, repeatable: false }
+  handle body() {
+    HttpStream.next_part(_, _) => resume(Err(no))
+    HttpStream.begin(_, _, _) => resume(Err(no))
+    HttpStream.send_part(_, _) => resume(Err(no))
+    HttpStream.finish(_) => resume(Err(no))
+    HttpStream.leave(_) => resume(())
+  }
+}

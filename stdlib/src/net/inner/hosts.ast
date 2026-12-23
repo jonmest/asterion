@@ -1,0 +1,73 @@
+/// The server that a URL names, read as the URL Standard says, so that a program that compares names
+/// sees the one that a browser goes to: `http://0x7f.1` is `127.0.0.1`.
+
+import std/net/inner/addresses
+import std/net/inner/codes with decoded, digit
+
+/// What no name of a server has.
+fn forbidden() -> Array[u8] { " #%/:<>?@[\\]^|".to_bytes() }
+
+/// The name in small letters, or the address in its one form. `None` if it is neither. A name with
+/// letters outside of English is not taken: which ones are the same is in tables that are larger than
+/// most programs, so it has to come as it is looked up, such as `xn--bcher-kva.de` for `bücher.de`.
+pub(pkg) fn host(text: String) -> Option[String] {
+  if let Some(rest) = text.strip_prefix("[") {
+    let groups = rest.strip_suffix("]").and_then(addresses.groups)
+    return groups.map(fn(groups) "[${addresses.shown(groups)}]")
+  }
+
+  let name = decoded(text, 43)
+  let forbidden = forbidden()
+  let is_right = fn(byte: u8) byte > 32 && byte < 127 && !forbidden.contains(byte)
+  if name.is_empty() || !name.to_bytes().all(is_right) { return None }
+
+  let name = name.to_lower()
+  let parts = name.split(".")
+  let parts = if parts.len() > 1 && parts.last() == Some("") {
+    parts.take(parts.len() - 1)
+  } else {
+    parts
+  }
+
+  let last = parts.last().unwrap_or("")
+  let is_number = !last.is_empty() && last.to_bytes().all(fn(byte) byte >= 48 && byte <= 57)
+    || last.starts_with("0x") && number(last).is_some()
+  if is_number { old_address(parts) } else { Some(name) }
+}
+
+/// The address that one to four numbers stand for, of which the last one fills what is left.
+fn old_address(parts: Array[String]) -> Option[String] {
+  if parts.len() > 4 { return None }
+
+  let mut address: u64 = 0
+  for (at, part) in parts.enumerate() {
+    let Some(value) = number(part) else { return None }
+    let is_last = at + 1 == parts.len()
+    let room = if is_last { 4 - at } else { 1 }
+    let mut most: u64 = 1
+    for _ in 0..room { most *= 256 }
+    if value >= most { return None }
+    address = address * most + value
+  }
+
+  let byte = fn(count: usize) address.shift_right(count) % 256
+  Some("${byte(24)}.${byte(16)}.${byte(8)}.${byte(0)}")
+}
+
+/// A number with 10 digits, 8 after a `0`, or 16 after `0x`, up to 2^32.
+fn number(text: String) -> Option[u64] {
+  let (digits, base): (String, u8) = match (text.strip_prefix("0x"), text.strip_prefix("0")) {
+    (Some(rest), _) => (rest, 16)
+    (None, Some(rest)) => (rest, 8)
+    (None, None) => (text, 10)
+  }
+
+  if text.is_empty() { return None }
+  let mut value: u64 = 0
+  for byte in digits.to_bytes() {
+    let Some(digit) = digit(byte, base) else { return None }
+    value = value * base.to_u64() + digit.to_u64()
+    if value > 4294967296 { return None }
+  }
+  Some(value)
+}

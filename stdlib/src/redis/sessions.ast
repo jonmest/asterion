@@ -2,7 +2,7 @@
 /// in. A session is gone by itself when it ends.
 ///
 /// ```ml
-/// import std/http with Request, Response
+/// import std/net/http with Request, Response
 /// import std/redis with Redis
 /// import std/redis/sessions
 /// import std/session with SessionStore

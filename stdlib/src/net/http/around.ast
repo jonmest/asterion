@@ -1,0 +1,216 @@
+/// What goes around routes, one `with` for each, in the order in which a request meets them:
+///
+/// ```ml
+/// import std/async with Async
+/// import std/clock with Clock
+/// import std/duration
+/// import std/log with Log
+/// import std/net/http with HttpStream, Route
+/// import std/net/http/around
+/// import std/net/http/observed
+///
+/// effect App = Async, Clock, Log, HttpStream
+///
+/// fn service() -> Array[Route[App]] {
+///   let orders = [Route.get("/orders", fn(_) http.text("none"))]
+///   orders |> Route.around_all(fn(request, next) {
+///     with observed.logged(request)
+///     with around.secure_headers
+///     with around.compressed(request)
+///     with around.timeout(duration"20s")
+///     next()?
+///   })
+/// }
+/// ```
+
+import std/async with Async
+import std/async/rate with Rate, TooMany
+import std/clock with Clock, Duration
+import std/crypto
+import std/crypto/digest
+import std/duration as lengths with duration
+import std/net/http with Header, HttpStream, Method, Refusal, Request, Response
+import std/net/http/inner/conditions with is_known, of_no_body
+import std/net/http/inner/packing
+import std/net/http/inner/origins with is_from_another_site
+import std/net/http/refusals with answer_of
+import std/net/http/streaming with adding_headers
+
+/// Lets the pages of other sites read the answers, and answers the question that browsers ask before a request
+/// (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
+/// belongs into `Route.around_all`, because the question comes with `Options`.
+///
+/// `origins` are the addresses of the sites, such as `https://shop.example.com`, or `*` for every one, which works only
+/// without `cookies`. Without `methods`, all of them may be sent, and without `headers`, `content-type` and
+/// `authorization`. `shown` are headers of the answers that the pages may read besides the usual ones, `cookies` says
+/// whether browsers send those of the person, and `lives` how long they remember all this.
+pub fn cors[E](
+  request: Request,
+  origins: Array[String],
+  methods: Array[Method] = [],
+  headers: Array[String] = [],
+  shown: Array[String] = [],
+  cookies: Bool = false,
+  lives: Duration = duration"10m",
+  body: fn() -> Response does E,
+) -> Response does E {
+  let is_every = origins.contains("*")
+  if cookies && is_every {
+    panic("a server that takes cookies has to name the sites that may ask it, instead of `*`")
+  }
+
+  let origin = request.header("origin").unwrap_or("")
+  // Caches must not give the answer for one site to another one.
+  let vary = Header { name: "vary", value: "origin" }
+  if origin.is_empty() || !is_every && !origins.contains(origin) {
+    return adding_headers([vary], body)
+  }
+
+  let allow = fn(name: String, value: String) Header { name: "access-control-${name}", value }
+  let mut always = [vary, allow("allow-origin", if is_every { "*" } else { origin })]
+  if cookies { always = always.push(allow("allow-credentials", "true")) }
+
+  if request.method == Options && request.header("access-control-request-method").is_some() {
+    let every: Array[Method] = [Get, Head, Post, Put, Patch, Delete]
+    let methods = if methods.is_empty() { every } else { methods }
+    let headers = if headers.is_empty() { ["content-type", "authorization"] } else { headers }
+    let answer = http.empty()
+    return { answer with
+      headers: always.concat([
+        allow("allow-methods", methods.map(fn(method) "${method}").join(", ")),
+        allow("allow-headers", headers.join(", ")),
+        allow("max-age", "${lives.to_millis() / 1000}"),
+      ]),
+    }
+  }
+
+  if !shown.is_empty() { always = always.push(allow("expose-headers", shown.join(", "))) }
+  adding_headers(always, body)
+}
+
+/// Refuses a request that changes something and that a page of another site sent, with status 403, so that no other
+/// page can use the cookies of a person. `origins` are sites that may. It is for a server that knows people by a
+/// cookie.
+/// also: csrf
+pub fn same_site[E](
+  request: Request,
+  origins: Array[String] = [],
+  body: fn() -> Response does (Fail[Refusal], E),
+) -> Response does Fail[Refusal], E {
+  let only_reads = [Method.Get, Method.Head, Method.Options].contains(request.method)
+  if !only_reads && is_from_another_site(request, origins) {
+    http.refuse(403, "a page of another site cannot change anything here")
+  }
+  body()?
+}
+
+/// Answers with status 503 if `body` takes longer than `within`, and cancels it. An answer in parts that has begun is
+/// broken off.
+pub fn timeout[E](
+  within: Duration,
+  body: fn() -> Response does (Async, E),
+) -> Response does Async, E {
+  let late = answer_of(http.refusal(503, "this took longer than ${within}"))
+  async.timeout(within, body).unwrap_or(late)
+}
+
+/// Adds headers that make a browser more careful with a page, unless the answer has them: it takes the type of a file
+/// as it is sent, shows the page in no frame of another site, and tells other sites no address of this one.
+/// also: helmet, security_headers
+pub fn secure_headers[E](body: fn() -> Response does E) -> Response does E {
+  with adding_headers([
+    Header { name: "x-content-type-options", value: "nosniff" },
+    Header { name: "x-frame-options", value: "SAMEORIGIN" },
+    Header { name: "referrer-policy", value: "strict-origin-when-cross-origin" },
+  ])
+  body()
+}
+
+/// Makes the answer smaller in the best form that the client takes: brotli, zstd, or gzip. It is for text, such as HTML,
+/// JSON, and scripts, from 1 KiB on, and also for files of `std/net/http/static` of at most 4 MiB. What a program sends
+/// over time goes out as it comes.
+///
+/// Whoever sees how long an answer is could guess a secret in it, if a page of another site can choose a text that
+/// stands in the same answer. So an answer to a request with a cookie or a password is only made smaller if a browser
+/// says that a page of this site asked for it.
+/// also: gzip, compression
+pub fn compressed[E](
+  request: Request,
+  body: fn() -> Response does (HttpStream, E),
+) -> Response does HttpStream, E {
+  packing.packed(request, body)
+}
+
+/// Lets browsers and caches keep the answer to a `Get` for `lives` without asking again. After that, they ask whether it
+/// is still the same, and a 304 without a body says so. With a length of zero they ask each time. What a person sees
+/// who sent a cookie or a token is only kept by the browser of this person. Only an answer that comes whole, has
+/// status 200, and says nothing else in `cache-control` is kept.
+/// also: etag, cache_control
+pub fn cached[E](
+  request: Request,
+  lives: Duration,
+  body: fn() -> Response does E,
+) -> Response does E {
+  let response = body()
+  let is_read = request.method == Get || request.method == Head
+  let is_whole = !response.body.is_empty() && response.header("cache-control") == None
+  if !is_read || !is_whole || response.status != 200 { return response }
+
+  let is_personal =
+    request.header("cookie") != None ||
+      request.header("authorization") != None ||
+      response.header("set-cookie") != None
+  let whose = if is_personal { "private" } else { "public" }
+  let seconds = lives.to_millis() / 1000
+  let rule = if seconds == 0 { "${whose}, no-cache" } else { "${whose}, max-age=${seconds}" }
+  let tag = response.header("etag").unwrap_or_else(fn() {
+    let short = digest.sha256(response.body).take(16)
+    "\"${crypto.base64(short).replace("=", "")}\""
+  })
+
+  let response = response.with_header("cache-control", rule).with_header("etag", tag)
+  if !is_known(request, tag, None) { return response }
+  { response with status: 304, headers: of_no_body(response.headers), body: [] }
+}
+
+/// Refuses more requests for `key` than `rate` allows, with status 429 and the header `retry-after`. The key says who
+/// asks, such as `request.client_address().unwrap_or("")`, or the name of an account that somebody tries to use.
+/// also: throttle
+pub fn rate_limit[E](
+  key: String,
+  rate: Rate,
+  body: fn() -> Response does (Fail[Refusal], E),
+) -> Response does Async, Clock, Fail[Refusal], E {
+  if let Err(TooMany { wait }) = rate.take(key) {
+    let seconds = (wait.to_millis() + 999) / 1000
+    let refusal = http.refusal(429, "too many requests: the next one is free in ${seconds} s")
+    Fail.raise(refusal.with_header("retry-after", "${seconds}"))
+  }
+  body()?
+}
+
+/// Asks for a name and a password, which browsers do with a window of their own. `check` says whether they are right; for
+/// passwords that are kept it is `passwords.matches`, and for one of the settings `crypto.is_same`. It is for tools
+/// inside of a company, and needs `https`.
+pub fn basic_auth[E](
+  request: Request,
+  check: fn(String, String) -> Bool does E,
+  body: fn() -> Response does (Fail[Refusal], E),
+) -> Response does Fail[Refusal], E {
+  let given = request.header("authorization").and_then(fn(text) text.split_once(" "))
+  let both = given
+    .filter(fn(parts) parts.0.to_lower() == "basic")
+    .and_then(fn(parts) crypto.from_base64(parts.1.trim()))
+    .and_then(String.from_bytes)
+    .and_then(fn(text) text.split_once(":"))
+
+  let is_right = match both {
+    Some((name, password)) => check(name, password)
+    None => false
+  }
+  if !is_right {
+    let refusal = http.refusal(401, "a name and a password are needed")
+    Fail.raise(refusal.with_header("www-authenticate", "Basic realm=\"sign in\", charset=\"UTF-8\""))
+  }
+  body()?
+}

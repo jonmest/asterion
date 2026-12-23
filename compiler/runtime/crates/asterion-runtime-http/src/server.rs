@@ -3,6 +3,7 @@
 
 pub(crate) mod answers;
 pub(crate) mod arrived;
+mod busy;
 pub(crate) mod ending;
 pub(crate) mod freeing;
 #[cfg(feature = "tls")]
@@ -12,6 +13,7 @@ pub(crate) mod keys;
 #[cfg(feature = "tls")]
 mod names;
 mod open_files;
+mod patience;
 pub(crate) mod requests;
 #[cfg(feature = "tls")]
 pub(crate) mod secure;

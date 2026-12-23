@@ -4,20 +4,20 @@
 /// ```ml
 /// import std/clock with Clock
 /// import std/crypto with Key
-/// import std/http with Request, Response, Route
+/// import std/net/http with Request, Response, Route
 /// import std/http/route
 /// import std/random with Random
 /// import std/session with Session
 ///
 /// fn me(_request: Request) -> Response does Session[String] {
 ///   match Session.current() {
-///     Some(found) => http.response(200, "you are ${found.value}")
-///     None => http.redirect(303, "/sign-in")
+///     Some(found) => http.text("you are ${found.value}")
+///     None => http.redirect("/sign-in")
 ///   }
 /// }
 ///
 /// fn service(key: Key) -> Array[Route[(Clock, Random)]] {
-///   [route.get("/me", me)] |> route.around_all(fn(request, next) {
+///   [Route.get("/me", me)] |> route.around_all(fn(request, next) {
 ///     with session.sealed(session.settings(key), request)?
 ///     next()?
 ///   })
@@ -26,7 +26,8 @@
 
 import std/clock with Clock, Duration, Time
 import std/crypto with Key, base64_url, from_base64_url
-import std/http with Cookie, Header, Refusal, Request, Response, SameSite
+import std/net/http/streaming with adding_headers
+import std/net/http with Cookie, Header, Refusal, Request, Response, SameSite
 import std/json with Decode, Encode
 import std/random with Random
 
@@ -113,7 +114,7 @@ pub effect Session[T] {
 /// `around.same_site` does the same with what browsers say of where a request comes from, and needs
 /// no field. This one also works where a proxy takes those headers away.
 pub fn check_form[T](request: Request) -> Unit does Session[T], Fail[Refusal] {
-  let sent = match http.header(request, "x-form-token") {
+  let sent = match request.header("x-form-token") {
     Some(text) => Some(text)
     None => {
       let form: FormToken = request.read_form()?
@@ -259,11 +260,13 @@ fn cookie_name(settings: Settings) -> String {
 }
 
 fn cookie(settings: Settings, name: String, value: String, lives: Option[Duration]) -> Cookie {
-  { http.new_cookie(name, value) with
-    lives: lives,
+  Cookie.new(
+    name,
+    value,
+    lives:,
     same_site: settings.same_site,
-    is_secure: settings.is_secure,
-  }
+    https_only: settings.is_secure,
+  )
 }
 
 /// When a session that is used now ends.
@@ -372,7 +375,7 @@ fn run[T: Encode + Decode, E](
   }
 
   // The renewal is known before the answer, so that one in parts has it, too.
-  let response = http.adding_headers(headers_of(renewal), answer)
+  let response = adding_headers(headers_of(renewal), answer)
   let is_other = set != renewal
   let others = headers_of(renewal)
 
@@ -388,14 +391,14 @@ fn run[T: Encode + Decode, E](
   if more.is_empty() {
     response
   } else {
-    http.adding_headers(more, fn() response)
+    adding_headers(more, fn() response)
   }
 }
 
 /// The headers that set a cookie. No cache that others use may keep an answer with one.
 fn headers_of(cookie: Option[Cookie]) -> Array[Header] {
   match cookie {
-    Some(cookie) => http.empty(200)
+    Some(cookie) => http.empty(status: 200)
       .with_cookie(cookie).headers
       .push(Header { name: "cache-control", value: "private" })
     None => []

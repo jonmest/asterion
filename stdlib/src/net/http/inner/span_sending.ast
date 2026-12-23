@@ -1,0 +1,183 @@
+/// Sends the spans of a program to a collector, as OTLP over HTTP with JSON.
+
+import std/async with Async, Channel
+import std/clock with Clock, Duration, Time
+import std/duration as lengths with duration
+import std/json with Json
+import std/log with Log
+import std/net/http with Client, Http
+import std/random with Random
+import std/trace with Span, Trace, new_place
+
+/// How often spans are sent.
+let pause: Duration = duration"1s"
+
+/// How many spans wait to be sent at most. More are dropped.
+let most_waiting: usize = 10000
+
+/// `observed.traces_sent`.
+pub(pkg) fn sent_to[T, E](
+  url: String,
+  service: String,
+  part: f64,
+  body: fn() -> T does (Trace, Async, E),
+) -> T does Http, Async, Clock, Random, Log, E {
+  with waiting_spans
+  with tasks = async.scope
+
+  let is_over: Channel[Unit] = tasks.channel(1)
+  tasks.spawn { send_often(url, service, is_over) }
+  defer is_over.close()
+
+  handle body() {
+    Trace.current() => resume(None)
+    Trace.begin(parent) => {
+      let is_kept = match parent {
+        Some(parent) => parent.is_kept
+        None => part >= 1.0 || random.float() < part
+      }
+      resume(if is_kept { Some((new_place(parent), Clock.now())) } else { None })
+    }
+    Trace.end(span) => {
+      Waiting.add(Ended { span, end: Clock.now() })
+      resume(())
+    }
+  }
+}
+
+/// A span with its end.
+type Ended = { span: Span, end: Time }
+
+/// The spans that wait to be sent.
+effect Waiting {
+  fn add(ended: Ended) -> Unit
+  /// All of them, which then wait no more.
+  fn take() -> Taken
+}
+
+/// The spans that waited, in the order in which they ended, and how many more had no room.
+type Taken = { spans: Array[Ended], left_out: usize }
+
+fn waiting_spans[T, E](body: fn() -> T does (Waiting, E)) -> T does E {
+  // The last one first.
+  let mut waiting: List[Ended] = []
+  let mut count = 0_usize
+  let mut left_out = 0_usize
+
+  handle body() {
+    Waiting.add(ended) => {
+      if count < most_waiting {
+        waiting = [ended, ..waiting]
+        count += 1
+      } else {
+        left_out += 1
+      }
+      resume(())
+    }
+
+    Waiting.take() => {
+      let taken = Taken { spans: waiting.reverse().to_array(), left_out }
+      waiting = []
+      count = 0
+      left_out = 0
+      resume(taken)
+    }
+  }
+}
+
+/// Sends the spans that wait once a second, until `is_over` is closed, and then the last ones.
+fn send_often(
+  url: String,
+  service: String,
+  is_over: Channel[Unit],
+) -> Unit does Waiting, Http, Async, Log {
+  let mut is_broken = false
+  defer { let _ = send(url, service, is_broken) }
+  while async.timeout(pause, fn() is_over.receive()) == None {
+    is_broken = send(url, service, is_broken)
+  }
+}
+
+/// Sends the spans that wait, and gives whether that does not work now. The log hears of it when it
+/// changes.
+fn send(url: String, service: String, was_broken: Bool) -> Bool does Waiting, Http, Async, Log {
+  let { spans, left_out } = Waiting.take()
+  if left_out > 0 {
+    log.warning("too many spans ended at once, and some are lost", [
+      log.field("lost", left_out),
+      log.field("most", most_waiting),
+    ])
+  }
+
+  if spans.is_empty() { return was_broken }
+
+  let collector = Client.new(url, within: duration"5s")
+  let problem = match collector.post("", spans_json(service, spans)) {
+    Ok(_) => None
+    Err(error) => Some("${error}")
+  }
+
+  match problem {
+    Some(problem) if !was_broken => {
+      log.warning("traces cannot be sent and are lost", [log.field("problem", problem)])
+    }
+    None if was_broken => log.info("traces are sent again", [])
+    _ => ()
+  }
+
+  problem.is_some()
+}
+
+/// The body of a request with spans, as OTLP has it in JSON.
+fn spans_json(service: String, spans: Array[Ended]) -> Json {
+  let named = attribute("service.name", Text(service))
+  let resource = Json.Object([("attributes", List([named]))])
+  let scope = Json.Object([("name", Text("asterion"))])
+  let of_scope = Json.Object([("scope", scope), ("spans", List(spans.map(span_json)))])
+  let of_resource = Json.Object([("resource", resource), ("scopeSpans", List([of_scope]))])
+  Object([("resourceSpans", List([of_resource]))])
+}
+
+fn span_json(ended: Ended) -> Json {
+  let span = ended.span
+  let kind = match span.kind {
+    Internal => 1.0
+    Server => 2.0
+  }
+
+  let attributes = span.fields.map(fn(field) attribute(field.name(), field.value()))
+  let mut fields = [
+    ("traceId", Text(span.place.trace)),
+    ("spanId", Text(span.place.span)),
+    ("name", Text(span.name)),
+    ("kind", Number(kind)),
+    ("startTimeUnixNano", nanos(span.start)),
+    ("endTimeUnixNano", nanos(ended.end)),
+    ("attributes", List(attributes)),
+  ]
+
+  if let Some(parent) = span.parent {
+    fields = fields.push(("parentSpanId", Text(parent)))
+  }
+
+  if span.has_failed {
+    fields = fields.push(("status", Object([("code", Number(2.0))])))
+  }
+
+  Object(fields)
+}
+
+fn nanos(time: Time) -> Json { Text("${time.unix_millis()}000000") }
+
+/// A name with a value. A list or an object is its JSON as text.
+fn attribute(name: String, value: Json) -> Json {
+  let typed = match value {
+    Text(_) => ("stringValue", value)
+    Boolean(_) => ("boolValue", value)
+    Number(number) if number == number.trunc() && number.abs() < 1000000000000000.0 =>
+      ("intValue", Text(value.to_text()))
+    Number(_) => ("doubleValue", value)
+    Null | List(_) | Object(_) => ("stringValue", Text(value.to_text()))
+  }
+  Object([("key", Text(name)), ("value", Object([typed]))])
+}

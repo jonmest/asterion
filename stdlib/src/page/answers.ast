@@ -5,7 +5,7 @@
 /// draw the same components from the same start, so the page asks for the same requests in the same
 /// order, and each recorded answer is used once, for the first request that is the same.
 
-import std/http with Header, Method, Request, Response
+import std/net/http with Header, Method, Request, Response
 import std/json
 
 /// One header, as JSON can carry it.
@@ -76,7 +76,12 @@ pub fn take(answers: Array[Answered], request: Request) -> (Option[Response], Ar
       let found = answers[position]
       let headers =
         found.answer_headers.map(fn(field) Header { name: field.name, value: field.value })
-      let response = Response { status: found.status, headers, body: found.answer.to_bytes() }
+      let response = Response {
+        status: found.status,
+        headers,
+        body: found.answer.to_bytes(),
+        url: "",
+      }
       let rest = answers.take(position).concat(answers.skip(position + 1))
       (Some(response), rest)
     }
@@ -99,18 +104,18 @@ pub fn read(text: String) -> Array[Answered] {
 }
 
 fn get(url: String) -> Request {
-  http.request(Get, url).with_header("api-version", "2")
+  Request.new(Get, url).with_header("api-version", "2")
 }
 
-fn ok(text: String) -> Response { http.response(200, text) }
+fn ok(text: String) -> Response { http.text(text) }
 
 test "an answer is used once, for the request with the same method, URL, headers, and body" {
   let tea = recorded(get("/api/list?q=tea"), ok("[1]")).expect("text")
   let again = recorded(get("/api/list?q=tea"), ok("[2]")).expect("text")
   let answers = [tea, again]
   assert(take(answers, get("/api/list?q=cake")).0 == None)
-  assert(take(answers, http.request(Get, "/api/list?q=tea")).0 == None)
-  assert(take(answers, http.request(Post, "/api/list?q=tea")).0 == None)
+  assert(take(answers, Request.new(Get, "/api/list?q=tea")).0 == None)
+  assert(take(answers, Request.new(Post, "/api/list?q=tea")).0 == None)
 
   let (first, rest) = take(answers, get("/api/list?q=tea"))
   assert(first.map(fn(response) response.body) == Some("[1]".to_bytes()))
@@ -141,6 +146,6 @@ test "the script element cannot be ended or changed by what the answers hold" {
 }
 
 test "a body that is not text in UTF-8 is not recorded" {
-  let bytes = Response { status: 200, headers: [], body: [255, 254] }
+  let bytes = Response { status: 200, headers: [], body: [255, 254], url: "" }
   assert(recorded(get("/api/list"), bytes) == None)
 }

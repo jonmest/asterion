@@ -1,0 +1,59 @@
+/// Services, and clients of services.
+///
+/// ```ml
+/// import std/net/http with HttpServer, Refusal, Request, Response, Route
+///
+/// type Note = { id: i64, text: String } deriving (Eq, Debug, Codec)
+///
+/// fn find(request: Request) -> Response does Fail[Refusal] {
+///   let id: i64 = request.param("id")?
+///   if id != 7 { http.refuse(404, "there is no note ${id}") }
+///   http.json(Note { id, text: "tea" })
+/// }
+///
+/// fn routes[E]() -> Array[Route[E]] { [Route.get("/notes/:id", find)] }
+///
+/// fn main() { HttpServer.serve("127.0.0.1:8080", routes())? }
+///
+/// test "a note is found" {
+///   let answer = http.answer(routes(), Request.new(Get, "/notes/7"))?
+///   let note: Note = answer.read_json()?
+///   assert(note.text == "tea")
+/// }
+/// ```
+///
+/// A client is `Client.new("https://shop.example.com/api")`, and `Http.get(url)?` asks one address. What goes around
+/// routes is in `std/net/http/around` and `std/net/http/observed`; files, forms with files, events, and web
+/// sockets are in `static`, `upload`, `events`, and `socket` below this module.
+
+/// Requests and answers
+pub import std/net/http/headers with Header, Method
+
+pub import std/net/http/request with Request
+
+pub import std/net/http/response with HttpError, HttpProblem, Response
+
+pub import std/net/http/cookies with Cookie, SameSite
+
+/// The answers of a service
+pub import std/net/http/answers with bytes, empty, html, json, media_type, redirect, text
+
+pub import std/net/http/refusals with Refusal, refusal, refuse
+
+pub import std/net/http/arrival with Arrival, HttpStream
+
+pub import std/net/http/open with HttpOpen
+
+pub import std/net/http/streaming with stream_answer
+
+/// Servers
+pub import std/net/http/route with Route, RouteError
+
+pub import std/net/http/serving with ClientCertificates, HttpServer, HttpSettings, answer, served
+
+/// Clients
+pub import std/net/http/sending with Http, HttpCall, Tls
+
+pub import std/net/http/client with Client, Download
+
+pub import std/net/http/answered with answered

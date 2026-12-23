@@ -1,7 +1,8 @@
-//! The values of `std/http` that the runtime library reads and makes: methods, headers, requests,
-//! responses, servers, streams, and writers.
+//! The values of `std/net/http` that the runtime library reads and makes: methods, headers, requests,
+//! answers, and what an operation holds open.
 
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use asterion_abi::{Kind, SHAPE, Shape};
 use asterion_runtime_io::handles::{self, Handle};
@@ -15,6 +16,9 @@ use crate::server::arrived::Peer;
 /// The names of the variants of `Method`, in the order of its declaration.
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 
+/// The kind of an answer that says why there is no other one (RFC 9457).
+pub(super) const PROBLEM: &str = "application/problem+json";
+
 /// A header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Header {
@@ -22,19 +26,38 @@ pub(super) struct Header {
     pub(super) value: String,
 }
 
-/// A request as Rust values.
-pub(super) struct Request {
+/// An `HttpCall` as Rust values.
+pub(super) struct Call {
     pub(super) method: &'static str,
     pub(super) url: String,
     pub(super) headers: Vec<Header>,
     pub(super) body: Vec<u8>,
+    /// How long the answer may take.
+    pub(super) within: Option<Duration>,
+    /// Whether that is until its end, and not until its start and between two parts.
+    pub(super) is_whole: bool,
     pub(super) follows_redirects: bool,
+    /// The certificate that the client presents, and the roots that it trusts.
+    pub(super) trust: Trust,
+    pub(super) proxy: Option<String>,
 }
 
-/// The settings of a server.
+/// What a client wants of TLS that is not the usual: the files of its certificate, and that of the roots that the
+/// certificate of the server has to lead to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Trust {
+    pub(super) keys: Option<TlsKeys>,
+    pub(super) roots: Option<String>,
+}
+
+/// The `HttpSettings` of a server.
 pub(super) struct Settings {
     /// How many connections it has open at once.
-    pub(super) connections: usize,
+    pub(super) most: usize,
+    /// How long a connection may be open without a request.
+    pub(super) idle: Duration,
+    /// How long the requests that run may take to end when the server does.
+    pub(super) ends_within: Duration,
     pub(super) tls: Option<Tls>,
 }
 
@@ -79,16 +102,25 @@ impl Clients {
     }
 }
 
-/// A `Settings` as Rust values.
+/// An `HttpSettings` as Rust values.
 pub(super) fn settings(settings: u64) -> Settings {
-    let tls = objects::field(settings, 1);
+    let clients = clients(objects::field(settings, 4));
+    let keys = some(objects::field(settings, 3)).map(tls_keys);
     Settings {
-        connections: usize::try_from(objects::field(settings, 0)).unwrap_or(usize::MAX),
-        tls: (tag(tls) == 0).then(|| self::tls(objects::field(tls, 0))),
+        most: usize::try_from(objects::field(settings, 0)).unwrap_or(usize::MAX),
+        idle: Duration::from_millis(objects::field(settings, 1)),
+        ends_within: Duration::from_millis(objects::field(settings, 2)),
+        tls: keys.map(|keys| Tls { keys, clients }),
     }
 }
 
-/// A `Tls` as Rust values.
+/// What an `Option` of an object has in it.
+fn some(option: u64) -> Option<u64> {
+    (tag(option) == 0).then(|| objects::field(option, 0))
+}
+
+/// The keys of a server of gRPC, with what it asks of its clients, as Rust values.
+#[cfg(feature = "tls")]
 pub(super) fn tls(tls: u64) -> Tls {
     Tls {
         keys: tls_keys(objects::field(tls, 0)),
@@ -96,7 +128,7 @@ pub(super) fn tls(tls: u64) -> Tls {
     }
 }
 
-/// A `Clients` as Rust values.
+/// A `ClientCertificates` as Rust values.
 fn clients(clients: u64) -> Clients {
     let roots = || text::string(objects::field(clients, 0));
     match tag(clients) {
@@ -106,7 +138,7 @@ fn clients(clients: u64) -> Clients {
     }
 }
 
-/// A `TlsKeys` as Rust values.
+/// A `Tls` as Rust values.
 pub(super) fn tls_keys(keys: u64) -> TlsKeys {
     TlsKeys {
         certificate: text::string(objects::field(keys, 0)),
@@ -212,10 +244,12 @@ struct Shared {
     methods: [u64; METHODS.len()],
     /// The empty body.
     empty: u64,
-    /// No parts of the path, which the program finds itself.
-    parts: u64,
+    /// No parts of the path, which the program finds itself, and no headers.
+    nothing: u64,
     /// `None`, for a client without a name.
     none: u64,
+    /// An empty text.
+    no_text: u64,
     /// The text of each of `COMMON_NAMES`.
     names: [u64; COMMON_NAMES.len()],
 }
@@ -235,8 +269,9 @@ fn shared() -> &'static Shared {
         Shared {
             methods,
             empty: made(bytes::array(&[])),
-            parts: made(objects::new_array(0, Kind::Objects)),
+            nothing: made(objects::new_array(0, Kind::Objects)),
             none: made(text::none()),
+            no_text: made(text::new("")),
             names: COMMON_NAMES.map(|name| made(text::new(name))),
         }
     })
@@ -272,50 +307,72 @@ pub(super) fn headers_of_map(map: &HeaderMap, first: Option<(&str, &str)>) -> u6
     values::object_array(&made)
 }
 
-/// A `Request` of a server, which takes `headers`. Its method and its empty body, which the program
-/// reads, are shared by all requests.
-pub(super) fn arrived_request(method: u16, url: &str, headers: u64) -> u64 {
+/// What a request that arrived has besides its body.
+pub(super) struct Came<'arrived> {
+    pub(super) method: u16,
+    pub(super) url: &'arrived str,
+    /// An array of `Header`, which the request takes.
+    pub(super) headers: u64,
+}
+
+/// The `Request` of a request that arrived. Its method and its empty body, which the program reads, are shared by
+/// all requests. The `Arrival` in it has the number of the request, and ends its use with the last reference to it.
+pub(super) fn arrived_request(number: u64, came: &Came<'_>, peer: &Peer) -> u64 {
     let shared = shared();
-    let method = match shared.methods.get(usize::from(method)) {
+    let method = match shared.methods.get(usize::from(came.method)) {
         Some(method) => *method,
-        None => values::fields(method, &[], 0),
+        None => values::fields(came.method, &[], 0),
     };
-    let made = [
+    let certificate = match &peer.client {
+        Some(name) => text::some_object(text::new(name)),
+        None => shared.none,
+    };
+    let added = values::fields(0, &[shared.nothing], 0b1);
+    let arrival = [
+        number,
+        text::new(&peer.from),
+        certificate,
+        shared.none,
+        values::fields(0, &[added], 0b1),
+        handles::held(Handle::Asked, number),
+    ];
+    let request = [
         method,
-        text::new(url),
-        headers,
+        text::new(came.url),
+        came.headers,
         shared.empty,
-        u64::from(true),
-        shared.parts,
+        shared.nothing,
+        text::some_object(values::fields(0, &arrival, 0b11_1110)),
     ];
-    values::fields(0, &made, 0b10_1111)
+    values::fields(0, &request, 0b11_1111)
 }
 
-/// A `Request` of Rust values, as a client sends it.
-#[cfg(test)]
-pub(super) fn request(method: u16, url: &str, headers: &[Header], body: &[u8]) -> u64 {
-    let method = values::fields(method, &[], 0);
-    let made = [
-        method,
-        text::new(url),
-        self::headers(headers),
-        bytes::array(body),
-        u64::from(true),
-        objects::new_array(0, Kind::Objects),
-    ];
-    values::fields(0, &made, 0b10_1111)
+/// The number of a `Request` that arrived, or 0 for one that a program made.
+pub(super) fn number_of(request: u64) -> u64 {
+    some(objects::field(request, ARRIVAL)).map_or(0, |arrival| objects::field(arrival, 0))
 }
 
-/// A `Request` as Rust values.
-pub(super) fn request_of(request: u64) -> Request {
-    let method = objects::field(request, 0);
-    let position = usize::from(tag(method));
-    Request {
-        method: METHODS.get(position).copied().unwrap_or("GET"),
-        url: text::string(objects::field(request, 1)),
-        headers: header_list(objects::field(request, 2)),
-        body: bytes::to_vec(objects::field(request, 3)),
-        follows_redirects: objects::field(request, 4) != 0,
+/// The fields of `Request` with its method, its URL, and what the server knows of it.
+pub(super) const METHOD: u32 = 0;
+pub(super) const URL: u32 = 1;
+const ARRIVAL: u32 = 5;
+
+/// An `HttpCall` as Rust values.
+pub(super) fn call(call: u64) -> Call {
+    let within = objects::field(call, 4);
+    Call {
+        method: method(objects::field(call, 0)),
+        url: text::string(objects::field(call, 1)),
+        headers: header_list(objects::field(call, 2)),
+        body: bytes::to_vec(objects::field(call, 3)),
+        within: (within != 0).then(|| Duration::from_millis(within)),
+        is_whole: objects::field(call, 5) != 0,
+        follows_redirects: objects::field(call, 6) != 0,
+        trust: Trust {
+            keys: some(objects::field(call, 7)).map(tls_keys),
+            roots: some(objects::field(call, 8)).map(text::string),
+        },
+        proxy: some(objects::field(call, 9)).map(text::string),
     }
 }
 
@@ -331,64 +388,68 @@ pub(super) fn into_map_of(array: u64, map: &mut HeaderMap) -> Option<()> {
     Some(())
 }
 
-/// A `Server`.
-pub(super) fn server(number: u64, address: &str) -> u64 {
-    let held = handles::held(Handle::Server, number);
-    values::fields(0, &[number, text::new(address), held], 0b110)
+/// An `HttpOpen` with this number, and the headers and the address that it takes.
+fn open(handle: Handle, number: u64, status: u16, headers: u64, address: u64) -> u64 {
+    let held = handles::held(handle, number);
+    let made = [number, u64::from(status), headers, address, held];
+    values::fields(0, &made, 0b1_1100)
 }
 
-/// An `Asked`.
-pub(super) fn asked(number: u64, request: u64, peer: &Peer) -> u64 {
-    let client = match &peer.client {
-        Some(name) => text::some_object(text::new(name)),
-        None => shared().none,
-    };
-    let held = handles::held(Handle::Asked, number);
-    values::fields(
+/// An `HttpOpen` of a server.
+pub(super) fn server(number: u64, address: &str) -> u64 {
+    open(
+        Handle::Server,
+        number,
         0,
-        &[number, request, text::new(&peer.from), client, held],
-        0b11110,
+        shared().nothing,
+        text::new(address),
     )
 }
 
-/// A `Stream`.
-pub(super) fn stream(number: u64, status: u16, list: &[Header]) -> u64 {
-    let held = handles::held(Handle::Stream, number);
-    let made = [number, u64::from(status), headers(list), held];
-    values::fields(0, &made, 0b1100)
+/// An `HttpOpen` of an answer that is read.
+pub(super) fn incoming(number: u64, status: u16, list: &[Header]) -> u64 {
+    open(
+        Handle::Stream,
+        number,
+        status,
+        headers(list),
+        shared().no_text,
+    )
 }
 
-/// A `Writer`.
-pub(super) fn writer(number: u64) -> u64 {
-    let held = handles::held(Handle::Writer, number);
-    values::fields(0, &[number, held], 0b10)
+/// An `HttpOpen` of a body that is written.
+pub(super) fn outgoing(number: u64) -> u64 {
+    let shared = shared();
+    open(Handle::Writer, number, 0, shared.nothing, shared.no_text)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use asterion_runtime_objects::objects;
 
     use hyper::header::{HeaderMap, HeaderValue};
 
     use super::{
-        Header, arrived_request, header_list, headers, headers_of_map, into_map_of, method_tag,
-        request, request_of,
+        Came, Header, arrived_request, header_list, headers, headers_of_map, into_map_of, method,
+        method_tag, number_of,
     };
+    use crate::io::upgraded::Running;
+    use crate::server::arrived::Peer;
 
-    #[test]
-    fn requests_go_into_values_and_come_back() {
-        let headers = [Header {
-            name: "a".to_owned(),
-            value: "1".to_owned(),
-        }];
-        let made = request(4, "/x", &headers, &[7]);
-        let read = request_of(made);
-        assert_eq!(read.method, "PATCH");
-        assert_eq!((read.url.as_str(), read.body), ("/x", vec![7]));
-        assert!(read.follows_redirects);
-        assert_eq!(header_list(objects::field(made, 2)), headers.to_vec());
-        assert_eq!(method_tag("TRACE"), None);
-        objects::release(made);
+    fn arrived(number: u64, url: &str, headers: u64) -> u64 {
+        let peer = Peer {
+            from: Arc::from("127.0.0.1:4"),
+            client: None,
+            running: Running::default(),
+        };
+        let came = Came {
+            method: 4,
+            url,
+            headers,
+        };
+        arrived_request(number, &came, &peer)
     }
 
     // [PRG-18]
@@ -397,22 +458,18 @@ mod tests {
         let mut map = HeaderMap::new();
         map.append("accept", HeaderValue::from_static("*/*"));
         map.append("x-mine", HeaderValue::from_static("1"));
-        let read = |made: u64| {
-            let headers = header_list(objects::field(made, 2));
-            let shared = objects::field(objects::field(objects::field(made, 2), 1), 0);
-            (request_of(made), headers, shared)
-        };
-        let first = arrived_request(0, "/a", headers_of_map(&map, Some(("host", "h"))));
-        let second = arrived_request(0, "/b", headers_of_map(&map, None));
-        let (request, headers, accept) = read(first);
-        assert_eq!((request.method, request.url.as_str()), ("GET", "/a"));
-        assert!(request.body.is_empty());
-        let names: Vec<&str> = headers.iter().map(|header| header.name.as_str()).collect();
+        let first = arrived(7, "/a", headers_of_map(&map, Some(("host", "h"))));
+        let second = arrived(8, "/b", headers_of_map(&map, None));
+        assert_eq!((number_of(first), number_of(second)), (7, 8));
+        assert_eq!(method(objects::field(first, 0)), "PATCH");
+        assert_eq!(method_tag("TRACE"), None);
+        let found = header_list(objects::field(first, 2));
+        let names: Vec<&str> = found.iter().map(|header| header.name.as_str()).collect();
         assert_eq!(names, ["host", "accept", "x-mine"]);
-        let (request, headers, _) = read(second);
-        assert_eq!((request.follows_redirects, headers.len()), (true, 2));
-        let accept_of_second = objects::field(objects::field(objects::field(second, 2), 0), 0);
-        assert_eq!(accept, accept_of_second);
+        let accept = |request: u64, place: u32| {
+            objects::field(objects::field(objects::field(request, 2), place), 0)
+        };
+        assert_eq!(accept(first, 1), accept(second, 0));
         assert_eq!(objects::field(first, 0), objects::field(second, 0));
         objects::release(first);
         objects::release(second);

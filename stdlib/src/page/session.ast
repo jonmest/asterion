@@ -6,7 +6,8 @@
 /// applies with pure functions and writes into the log of the session. So a test lists the
 /// changes of a session, and the same changes on the same draws give the same session.
 
-import std/http
+import std/net/http
+import std/net/urls
 import std/json with Json
 import std/map with Map
 import std/page/components
@@ -208,7 +209,7 @@ fn with_value(session: Session, place: String, value: Json) -> Session {
         Some(value) => others.push((name, text_of(value)))
         None => others
       }
-      let query = if all.is_empty() { "" } else { "?${http.encode_query(all)}" }
+      let query = if all.is_empty() { "" } else { "?${urls.encode_query(all)}" }
       { session with address: "${routes.path_of(session.address)}${query}" }
     }
 
@@ -247,7 +248,7 @@ pub fn name_in_storage(place: String) -> Option[String] {
 
 fn query_of(address: String) -> Array[(String, String)] {
   match address.split_once("?") {
-    Some((_, query)) => http.decode_query(query)
+    Some((_, query)) => urls.decode_query(query)
     None => []
   }
 }

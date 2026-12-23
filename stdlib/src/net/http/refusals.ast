@@ -1,0 +1,115 @@
+/// A request that gets another answer than the one that was hoped for.
+
+import std/async with CanRetry
+import std/json with DecodeError, Json
+import std/net/http/headers with Header, added, replaced
+import std/net/http/response with Response
+
+/// Why a request is refused. A route that fails with it answers with it, as JSON of the kind
+/// `application/problem+json` (RFC 9457).
+/// also: ProblemDetails, HttpException, ErrorResponse
+pub(pkg) type Refusal = {
+  status: u16,
+  /// What is wrong, for the person who sent the request.
+  message: String,
+  /// What is wrong with each value of the request.
+  mistakes: Array[DecodeError],
+  headers: Array[Header],
+} deriving (Eq, Debug)
+
+/// The answer is no, and it stays so.
+impl CanRetry for Refusal {}
+
+impl Display for Refusal {
+  fn display(self) -> String {
+    let what = if self.mistakes.is_empty() {
+      self.message
+    } else {
+      "${self.message}: ${self.mistakes.map(fn(mistake) "${mistake}").join("; ")}"
+    }
+    "${self.status} ${what}"
+  }
+}
+
+/// A refusal, as in `orders.find(id).ok_or(http.refusal(404, "there is no such order"))?`.
+pub(pkg) fn refusal(status: u16, message: String) -> Refusal {
+  Refusal { status, message, mistakes: [], headers: [] }
+}
+
+/// Ends the function of a route with this answer.
+/// also: abort, error, throw
+pub(pkg) fn refuse(status: u16, message: String) -> Never does Fail[Refusal] {
+  Fail.raise(refusal(status, message))
+}
+
+/// The refusal with a header, in place of one with the same name. Panics on what no header can have.
+pub fn with_header(refusal: Refusal, name: String, value: String) -> Refusal {
+  { refusal with headers: replaced(refusal.headers, name, value) }
+}
+
+/// The refusal with one more header.
+pub fn add_header(refusal: Refusal, name: String, value: String) -> Refusal {
+  { refusal with headers: added(refusal.headers, name, value) }
+}
+
+/// The refusal of values that do not fit.
+pub(pkg) fn unfit(status: u16, message: String, error: DecodeError) -> Refusal {
+  { refusal(status, message) with mistakes: json.mistakes(error) }
+}
+
+/// The answer that a refusal is: `{"title", "status", "detail", "mistakes"}`, where each mistake has its
+/// place as `at` and what is wrong as `problem`.
+pub(pkg) fn answer_of(refusal: Refusal) -> Response {
+  let mistakes = refusal.mistakes.map(fn(mistake) Json.Object([
+    ("at", Json.List(mistake.at.map(fn(step) Json.Text(step)))),
+    ("problem", Json.Text(mistake.problem)),
+  ]))
+
+  let mut told = [
+    ("title", Json.Text(title(refusal.status))),
+    ("status", Json.Number(refusal.status.to_f64())),
+    ("detail", Json.Text(refusal.message)),
+  ]
+  if !mistakes.is_empty() { told = told.push(("mistakes", Json.List(mistakes))) }
+
+  let kind = Header { name: "content-type", value: "application/problem+json" }
+  Response {
+    status: refusal.status,
+    headers: [kind].concat(refusal.headers),
+    body: Json.Object(told).to_text().to_bytes(),
+    url: "",
+  }
+}
+
+/// Runs `body`, and turns a refusal into its answer.
+pub(pkg) fn or_refused[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E {
+  let answered: Result[Response, Refusal] = body()
+  answered.unwrap_or_else(answer_of)
+}
+
+/// The words that HTTP has for a status, such as `Not Found` for 404.
+fn title(status: u16) -> String {
+  match status {
+    400 => "Bad Request"
+    401 => "Unauthorized"
+    403 => "Forbidden"
+    404 => "Not Found"
+    405 => "Method Not Allowed"
+    409 => "Conflict"
+    410 => "Gone"
+    413 => "Content Too Large"
+    415 => "Unsupported Media Type"
+    416 => "Range Not Satisfiable"
+    422 => "Unprocessable Content"
+    426 => "Upgrade Required"
+    429 => "Too Many Requests"
+    500 => "Internal Server Error"
+    501 => "Not Implemented"
+    502 => "Bad Gateway"
+    503 => "Service Unavailable"
+    504 => "Gateway Timeout"
+    _ if status >= 500 => "Server Error"
+    _ if status >= 400 => "Refused"
+    _ => "Answered"
+  }
+}

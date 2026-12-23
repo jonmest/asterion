@@ -1,0 +1,32 @@
+/// Which site a request comes from, as a browser says it.
+
+import std/net/http/request with Request
+import std/net/urls with Url
+
+/// Whether a page of another site sent `request`, as a browser says with the headers `origin` and `sec-fetch-site`.
+/// `origins` are sites that count as this one, such as `https://shop.example.com`. A program that is no browser says
+/// nothing, and is not from another site.
+pub(pkg) fn is_from_another_site(request: Request, origins: Array[String]) -> Bool {
+  if let Some(origin) = request.header("origin") {
+    let origin = origin.trim().to_lower()
+    if origins.any(fn(allowed) allowed.trim().to_lower() == origin) { return false }
+    if !is_own(origin, request.header("host").unwrap_or("")) { return true }
+  }
+
+  match request.header("sec-fetch-site") {
+    Some(site) => !["same-origin", "none"].contains(site.trim().to_lower())
+    None => false
+  }
+}
+
+/// Whether an origin is that of the server that a browser asked as `host`. The server may not know whether the
+/// browser came with `https`, because a proxy can take that away, so the scheme is that of the origin.
+fn is_own(origin: String, host: String) -> Bool {
+  let Some((scheme, _)) = origin.split_once("://") else { return false }
+  let own: Option[Url] = Url.parse("${scheme}://${host}").ok()
+  let from: Option[Url] = Url.parse(origin).ok()
+  match (own, from) {
+    (Some(own), Some(from)) => own.origin() == from.origin()
+    _ => false
+  }
+}

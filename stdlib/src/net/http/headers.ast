@@ -1,0 +1,151 @@
+/// Methods and headers, and what `Request`, `Response`, and `Refusal` have in common.
+
+import std/debug with DebugParts
+
+/// What a request wants to do with what is at its address.
+/// also: Verb
+pub(pkg) type Method =
+  | Get
+  | Head
+  | Post
+  | Put
+  | Patch
+  | Delete
+  | Options
+  deriving (Eq, Debug)
+
+/// The name that HTTP uses, such as `GET`.
+impl Display for Method {
+  fn display(self) -> String {
+    match self {
+      Get => "GET"
+      Head => "HEAD"
+      Post => "POST"
+      Put => "PUT"
+      Patch => "PATCH"
+      Delete => "DELETE"
+      Options => "OPTIONS"
+    }
+  }
+}
+
+/// One name and value sent with a request or an answer. `Debug` shows `***` in place of a value that can
+/// be a key, such as that of `authorization`, `cookie`, or `x-api-key`, because it ends up in logs and in
+/// failed tests.
+pub(pkg) type Header = { name: String, value: String } deriving (Eq)
+
+impl Debug for Header {
+  fn debug(self) -> String {
+    let value = if can_be_secret(self.name) { "***" } else { self.value.debug() }
+    "Header { name: ${self.name.debug()}, value: ${value} }"
+  }
+
+  fn debug_parts(self) -> DebugParts {
+    let value = if can_be_secret(self.name) { "***" } else { self.value }
+    Object([("name", Text(self.name)), ("value", Text(value))])
+  }
+}
+
+/// Whether the value of a header with this name can be a secret: a name that is known for it, or one with
+/// a word such as `token` or `key` in it.
+fn can_be_secret(name: String) -> Bool {
+  let name = name.to_lower()
+  let parts = [
+    "authorization",
+    "cookie",
+    "credential",
+    "password",
+    "secret",
+    "session",
+    "signature",
+    "token",
+    "apikey",
+  ]
+  parts.any(fn(part) name.contains(part))
+    || name.split("-").any(fn(word) word == "key" || word == "auth")
+}
+
+/// The value of the first header with `name`, without regard to case.
+pub(pkg) fn found(headers: Array[Header], name: String) -> Option[String] {
+  let wanted = name.to_lower()
+  headers.find(fn(header) header.name.to_lower() == wanted).map(fn(header) header.value)
+}
+
+/// The values of all headers with `name`, in order.
+pub(pkg) fn all(headers: Array[Header], name: String) -> Array[String] {
+  let wanted = name.to_lower()
+  headers.filter(fn(header) header.name.to_lower() == wanted).map(fn(header) header.value)
+}
+
+/// The words of a header that has a list, such as `connection`, in small letters.
+pub(pkg) fn words(headers: Array[Header], name: String) -> Array[String] {
+  all(headers, name).flat_map(fn(value) value.split(",")).map(fn(word) word.trim().to_lower())
+}
+
+/// The headers with one `name`, in the place of the first one with this name, or at the end.
+pub(pkg) fn replaced(headers: Array[Header], name: String, value: String) -> Array[Header] {
+  let new = checked(name, value)
+  let wanted = name.to_lower()
+  let is_other = fn(header: Header) header.name.to_lower() != wanted
+  match headers.position(fn(header) !is_other(header)) {
+    None => headers.push(new)
+    Some(at) => headers.take(at).push(new).concat(headers.skip(at).filter(is_other))
+  }
+}
+
+pub(pkg) fn added(headers: Array[Header], name: String, value: String) -> Array[Header] {
+  headers.push(checked(name, value))
+}
+
+/// The header, if one can be like that. What is wrong is a mistake of the program, or a text from
+/// outside that wants to add a header of its own, so it panics.
+fn checked(name: String, value: String) -> Header {
+  if !is_name(name) { panic("no header can have the name ${name.debug()}") }
+  if !is_value(value) {
+    panic("the header `${name}` cannot have a value with a line end or another control character")
+  }
+  Header { name, value }
+}
+
+/// Whether `text` can be the name of a header or a cookie: letters of English, digits, and a few signs.
+pub(pkg) fn is_name(text: String) -> Bool {
+  let signs = "!#$%&'*+-.^_`|~".to_bytes()
+  !text.is_empty()
+    && text.to_bytes().all(fn(byte) {
+      byte >= 48 && byte <= 57 ||
+        byte >= 65 && byte <= 90 ||
+        byte >= 97 && byte <= 122 ||
+        signs.contains(byte)
+    })
+}
+
+pub(pkg) fn is_value(text: String) -> Bool {
+  text.to_bytes().all(fn(byte) byte >= 32 && byte != 127 || byte == 9)
+}
+
+/// The kind of a body without what follows it, such as `application/json`, in small letters.
+pub(pkg) fn kind_of(headers: Array[Header]) -> String {
+  let value = found(headers, "content-type").unwrap_or("")
+  value.split(";").first().unwrap_or("").trim().to_lower()
+}
+
+/// `headers` with each of `more` that is not there, and with every `vary` and `set-cookie`.
+pub(pkg) fn with_missing(headers: Array[Header], more: Array[Header]) -> Array[Header] {
+  if more.is_empty() { return headers }
+  let there = headers.map(fn(header) header.name.to_lower())
+  let missing = more.filter(fn(header) {
+    let name = header.name.to_lower()
+    !there.contains(name)
+      || (name == "vary" || name == "set-cookie") && !headers.contains(header)
+  })
+  headers.concat(missing)
+}
+
+/// The value of the header `request-id`, which a page sends with each call so that a problem that a person reports can
+/// be found in the log. `None` for one that has more than 64 characters or others than letters of English, digits, `-`,
+/// and `_`, so that it can be written into a log as it is.
+pub(pkg) fn request_id(headers: Array[Header]) -> Option[String] {
+  let is_plain = fn(one: Char) one.is_ascii_letter() || one.is_digit() || one == '-' || one == '_'
+  found(headers, "request-id")
+    .filter(fn(id) !id.is_empty() && id.byte_len() <= 64 && id.chars().all(is_plain))
+}
