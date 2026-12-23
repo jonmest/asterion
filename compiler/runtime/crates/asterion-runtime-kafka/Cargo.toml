@@ -11,6 +11,7 @@ asterion-abi.workspace = true
 asterion-runtime-io.workspace = true
 asterion-runtime-objects.workspace = true
 asterion-runtime-panics.workspace = true
+asterion-runtime-tasks.workspace = true
 asterion-runtime-values.workspace = true
 rdkafka.workspace = true
 tokio.workspace = true

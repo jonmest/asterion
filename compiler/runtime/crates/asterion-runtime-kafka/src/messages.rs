@@ -1,5 +1,7 @@
 //! The messages of `std/kafka`, as Rust values and as objects of the program.
 
+use std::sync::Arc;
+
 use asterion_abi::{SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::{arrays, bytes, text, values};
@@ -37,7 +39,7 @@ pub(crate) struct Header {
 /// The place of a message: a topic, one of its partitions, and the number of the message there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Place {
-    pub(crate) topic: String,
+    pub(crate) topic: Arc<str>,
     pub(crate) partition: i32,
     pub(crate) offset: i64,
 }
@@ -68,19 +70,30 @@ fn bytes_object(found: Option<&[u8]>) -> u64 {
     }
 }
 
+/// The headers in an `Array[Header]`.
+fn headers(array: u64) -> Vec<Header> {
+    let headers = elements(array).into_iter().map(|header| Header {
+        name: text::string(objects::field(header, 0)),
+        value: bytes::to_vec(objects::field(header, 1)),
+    });
+    headers.collect()
+}
+
 /// The message in a `Message` of the program.
 pub(crate) fn record(message: u64) -> Record {
-    let headers = elements(objects::field(message, 3)).into_iter();
     Record {
         topic: text::string(objects::field(message, 0)),
         key: some_bytes(objects::field(message, 1)),
         value: some_bytes(objects::field(message, 2)),
-        headers: headers
-            .map(|header| Header {
-                name: text::string(objects::field(header, 0)),
-                value: bytes::to_vec(objects::field(header, 1)),
-            })
-            .collect(),
+        headers: headers(objects::field(message, 3)),
+    }
+}
+
+impl Record {
+    /// How many bytes its key and its value have.
+    pub(crate) fn size(&self) -> usize {
+        let length = |bytes: &Option<Vec<u8>>| bytes.as_ref().map_or(0, Vec::len);
+        length(&self.key) + length(&self.value)
     }
 }
 
@@ -101,7 +114,7 @@ impl Place {
     pub(crate) fn from_object(place: u64) -> Place {
         let partition = objects::field(place, 1).cast_signed();
         Place {
-            topic: text::string(objects::field(place, 0)),
+            topic: text::string(objects::field(place, 0)).into(),
             partition: i32::try_from(partition).unwrap_or(-1),
             offset: objects::field(place, 2).cast_signed(),
         }
@@ -110,7 +123,7 @@ impl Place {
     /// Where a message that we sent is kept. The server may no longer know the offset of one that was sent again.
     pub(crate) fn of(message: &BorrowedMessage<'_>) -> Place {
         Place {
-            topic: message.topic().to_owned(),
+            topic: message.topic().into(),
             partition: message.partition(),
             offset: message.offset().max(-1),
         }
@@ -118,7 +131,7 @@ impl Place {
 
     pub(crate) fn partition(&self) -> Partition {
         Partition {
-            topic: self.topic.clone(),
+            topic: Arc::clone(&self.topic),
             number: self.partition,
         }
     }
@@ -140,7 +153,7 @@ impl Received {
     pub(crate) fn of(partition: &Partition, message: &BorrowedMessage<'_>) -> Option<Received> {
         Some(Received {
             place: Place {
-                topic: partition.topic.clone(),
+                topic: Arc::clone(&partition.topic),
                 partition: partition.number,
                 offset: message.offset(),
             },
@@ -149,6 +162,17 @@ impl Received {
             value: message.payload().map(<[u8]>::to_vec),
             headers: native::headers(message)?,
         })
+    }
+
+    /// The message in a `Received` of the program, which gives it back.
+    pub(crate) fn from_object(received: u64) -> Received {
+        Received {
+            place: Place::from_object(objects::field(received, 0)),
+            time: objects::field(received, 1).cast_signed(),
+            key: some_bytes(objects::field(received, 2)),
+            value: some_bytes(objects::field(received, 3)),
+            headers: headers(objects::field(received, 4)),
+        }
     }
 
     /// A new `Received` of the program.
@@ -196,7 +220,7 @@ mod tests {
         assert_eq!((native.key, native.value), ("kind", Some(&[7][..])));
 
         let place = Place {
-            topic: "orders".to_owned(),
+            topic: "orders".into(),
             partition: 3,
             offset: 9,
         };
@@ -207,7 +231,9 @@ mod tests {
             value: sent.value,
             headers: sent.headers,
         };
-        let came = came.object();
+        let given = came.object();
+        assert_eq!(Received::from_object(given), came);
+        let came = given;
         assert_eq!(Place::from_object(objects::field(came, 0)), place);
         assert_eq!(objects::field(came, 1), 5);
         let bytes_in = |position| super::some_bytes(objects::field(came, position));

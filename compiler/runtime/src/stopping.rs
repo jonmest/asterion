@@ -2,7 +2,7 @@
 //! `SIGTERM`, or `SIGHUP`, or text for the standard output is lost. `main` is stopped as a task that
 //! is cancelled (`tasks::ask`), so its pending `defer` expressions run, and then the program ends by
 //! the same signal, or with exit code 1. Before that, its web servers finish the requests that run
-//! (PRG-18). A second signal ends the program at once, and so does code that goes on calculating. There is no time limit for the `defer` expressions. And `SIGQUIT`
+//! (PRG-18), and its members of groups of Kafka the messages that are in work (PRG-131). A second signal ends the program at once, and so does code that goes on calculating. There is no time limit for the `defer` expressions. And `SIGQUIT`
 //! (PRG-55): a person asks what every task does, which is written to the standard error, and the
 //! program goes on.
 //!
@@ -20,6 +20,8 @@ use asterion_runtime_io as io;
 use asterion_runtime_panics::{console, failure};
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Request;
+
+use crate::exports;
 
 /// What happens on Ctrl-C.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,11 +124,17 @@ fn wait_for_signals(interrupts: Interrupts) {
     }
 }
 
-/// Has the servers finish the requests that run, and then stops the program. The thread that waits
-/// for signals goes on meanwhile.
+/// Has the servers finish the requests that run, and the members of groups of Kafka their messages at
+/// the same time, and then stops the program. The thread that waits for signals goes on meanwhile.
 fn finish_and_ask(request: Request) {
     let finishing = move || {
+        let messages = thread::Builder::new()
+            .name("asterion-finish-kafka".to_owned())
+            .spawn(exports::finish_kafka);
         http::finish();
+        if let Ok(messages) = messages {
+            drop(messages.join());
+        }
         ask(request);
     };
     let started = thread::Builder::new()

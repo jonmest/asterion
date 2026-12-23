@@ -159,6 +159,8 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation("Kafka", "join", RuntimeFunction::KafkaJoin),
     operation("Kafka", "next", RuntimeFunction::KafkaNext),
     operation("Kafka", "done", RuntimeFunction::KafkaDone),
+    operation("Kafka", "again", RuntimeFunction::KafkaAgain),
+    operation("Kafka", "problems", RuntimeFunction::KafkaProblems),
     operation("Kafka", "leave", RuntimeFunction::KafkaLeave),
     operation("Kafka", "close", RuntimeFunction::KafkaClose),
 ];

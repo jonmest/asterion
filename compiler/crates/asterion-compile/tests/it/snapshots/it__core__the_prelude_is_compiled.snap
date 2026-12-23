@@ -24817,10 +24817,9 @@ fn consume[E](#0 group: Group, #1 each: fn(Received) -> Unit does (E, Async)) do
           Ok{_0: #9 value: Option[Received]} => #9
           Err{_0: #10 error: KafkaError} => perform Fail[KafkaError].raise(#10)
         } {
-          Some{_0: #11 received: Received} => {
-            let #12 place: Place = #11.place
-            #1(#11)
-            perform Messages.done(#4, #12)
+          Some{_0: #11 received: Received} => match timeout[Unit, E](no_limit(), fn() does (E, Async) #1(#11)) {
+            Some{_0: _} => perform Messages.done(#4, #11.place)
+            None{} => perform Messages.again(#4, #11, millis(0i64))
           }
           _ => break loop1
         })
@@ -24829,6 +24828,7 @@ fn consume[E](#0 group: Group, #1 each: fn(Received) -> Unit does (E, Async)) do
     }
   })
 }
+fn no_limit() days(10000i64)
 fn options(#0 servers: String) Options { servers: #0, login: Login.Nobody { }, limit: seconds(30i64) }
 fn connect[T, E](#0 servers: String, #1 body: fn() -> T does (Messages, E)) does (E, Kafka, Fail[KafkaError]) connect_with[T, E](options(#0), #1)
 fn connect_with[T, E](#0 options: Options, #1 body: fn() -> T does (E, Messages)) does (Kafka, Fail[KafkaError], E) {
@@ -24843,70 +24843,100 @@ fn connect_with[T, E](#0 options: Options, #1 body: fn() -> T does (E, Messages)
       join(#7 group: Group) => resume(perform Kafka.join(#4, #7))
       next(#8 member: Member) => resume(perform Kafka.next(#8))
       done(#9 member: Member, #10 place: Place) => resume(perform Kafka.done(#9, #10))
-      leave(#11 member: Member) => resume(perform Kafka.leave(#11))
+      again(#11 member: Member, #12 received: Received, #13 wait: Duration) => resume(perform Kafka.again(#11, #12, #13))
+      leave(#14 member: Member) => resume(perform Kafka.leave(#14))
   }
 }
+fn largest() 1048588usize
 fn in_memory[T, E](#0 given: Array[Message], #1 body: fn() -> T does (E, Messages)) does E {
   let mut #2 log: Array[Stored] = add_all(Array[Stored].of(), #0)
   let mut #3 members: Array[Group] = Array[Group].of()
   let mut #4 busy: Array[(i64, String, String)] = Array[(i64, String, String)].of()
-  handle #1() with #8 {
-    #8 handler: Messages
-      send(#5 messages: Array[Message]) => {
-        let #6 before: usize = len[Stored](#2)
-        #2 = add_all(#2, #5)
-        resume(Result[Array[Place], KafkaError].Ok { _0: map[Stored, Place, ()](skip[Stored](#2, #6), fn(#7 one: Stored) #7.place) })
+  handle #1() with #10 {
+    #10 handler: Messages
+      send(#5 messages: Array[Message]) => match find[Message, ()](#5, fn(#6 message: Message) usize.greater(size(#6), largest())) {
+        Some{_0: #7 message: Message} => resume(Result[Array[Place], KafkaError].Err { _0: too_large(#7) })
+        None{} => {
+          let #8 before: usize = len[Stored](#2)
+          #2 = add_all(#2, #5)
+          resume(Result[Array[Place], KafkaError].Ok { _0: map[Stored, Place, ()](skip[Stored](#2, #8), fn(#9 one: Stored) #9.place) })
+        }
       }
-      join(#9 group: Group) => {
-        let #11 is_known: Bool = any[Group, ()](#3, fn(#10 member: Group) String.equal(#10.name, #9.name))
-        match match impl Eq for Start.eq(#9.start, Start.Newest { }) {
-          true => not(#11)
-          false => false
-        } {
+      join(#11 group: Group) => {
+        let #14 known: Array[String] = flat_map[Group, String, ()](filter[Group, ()](#3, fn(#12 member: Group) String.equal(#12.name, #11.name)), fn(#13 one: Group) #13.topics)
+        match impl Eq for Start.eq(#11.start, Start.Newest { }) {
           true => {
-            #2 = map[Stored, Stored, ()](#2, fn(#12 one: Stored) Stored { done: push[String](#12.done, #9.name), message: #12.message, place: #12.place })
+            #2 = map[Stored, Stored, ()](#2, fn(#15 one: Stored) {
+              let #16 topic: String = #15.place.topic
+              match match contains[String] by {impl Eq for String}(#11.topics, #16) {
+                true => not(contains[String] by {impl Eq for String}(#14, #16))
+                false => false
+              } {
+                true => Stored { done: push[String](#15.done, #11.name), message: #15.message, place: #15.place, tries: #15.tries }
+                false => #15
+              }
+            })
             ()
           }
           false => ()
         }
-        #3 = array_push_owned(#3, #9)
+        #3 = array_push_owned(#3, #11)
         resume(Result[Member, KafkaError].Ok { _0: Member { number: i64.subtract(to_i64(len[Group](#3)), 1i64) } })
       }
-      next(#13 member: Member) => {
-        let #14 group: Group = group_of(#3, #13)
-        let #17 found: Option[Stored] = find[Stored, ()](#2, fn(#15 one: Stored) match match contains[String] by {impl Eq for String}(#14.topics, #15.place.topic) {
-          true => not(contains[String] by {impl Eq for String}(#15.done, #14.name))
+      next(#17 member: Member) => {
+        let #18 group: Group = group_of(#3, #17)
+        let #21 found: Option[Stored] = find[Stored, ()](#2, fn(#19 one: Stored) match match contains[String] by {impl Eq for String}(#18.topics, #19.place.topic) {
+          true => not(contains[String] by {impl Eq for String}(#19.done, #18.name))
           false => false
         } {
-          true => not(any[(i64, String, String), ()](#4, fn(#16 other: (i64, String, String)) match String.equal(#16.1, #14.name) {
-            true => String.equal(#16.2, #15.place.topic)
+          true => not(any[(i64, String, String), ()](#4, fn(#20 other: (i64, String, String)) match String.equal(#20.1, #18.name) {
+            true => String.equal(#20.2, #19.place.topic)
             false => false
           }))
           false => false
         })
-        resume(Result[Option[Received], KafkaError].Ok { _0: match #17 {
+        resume(Result[Option[Received], KafkaError].Ok { _0: match #21 {
           None{} => Option[Received].None { }
-          Some{_0: #18 one: Stored} => {
-            #4 = array_push_owned(#4, (#13.number, #14.name, #18.place.topic))
-            Option[Received].Some { _0: arrived(#18) }
+          Some{_0: #22 one: Stored} => {
+            #4 = array_push_owned(#4, (#17.number, #18.name, #22.place.topic))
+            Option[Received].Some { _0: arrived(#22) }
           }
         } })
       }
-      done(#19 member: Member, #20 place: Place) => {
-        let #21 name: String = group_of(#3, #19).name
-        #4 = filter[(i64, String, String), ()](#4, fn(#22 one: (i64, String, String)) not(impl Eq for (A,B,C).eq[i64, String, String] by {impl Eq for i64, impl Eq for String, impl Eq for String}(#22, (#19.number, #21, #20.topic))))
-        #2 = map[Stored, Stored, ()](#2, fn(#23 one: Stored) match impl Eq for Place.eq(#23.place, #20) {
-          true => Stored { done: push[String](#23.done, #21), message: #23.message, place: #23.place }
-          false => #23
+      done(#23 member: Member, #24 place: Place) => {
+        let #25 name: String = group_of(#3, #23).name
+        #4 = filter[(i64, String, String), ()](#4, fn(#26 one: (i64, String, String)) not(impl Eq for (A,B,C).eq[i64, String, String] by {impl Eq for i64, impl Eq for String, impl Eq for String}(#26, (#23.number, #25, #24.topic))))
+        #2 = map[Stored, Stored, ()](#2, fn(#27 one: Stored) match impl Eq for Place.eq(#27.place, #24) {
+          true => Stored { done: push[String](#27.done, #25), message: #27.message, place: #27.place, tries: #27.tries }
+          false => #27
         })
         resume(())
       }
-      leave(#24 member: Member) => {
-        #4 = filter[(i64, String, String), ()](#4, fn(#25 one: (i64, String, String)) i64.not_equal(#25.0, #24.number))
+      again(#28 member: Member, #29 received: Received, #30 value: Duration) => {
+        let #31 place: Place = #29.place
+        let #32 name: String = group_of(#3, #28).name
+        #4 = filter[(i64, String, String), ()](#4, fn(#33 one: (i64, String, String)) not(impl Eq for (A,B,C).eq[i64, String, String] by {impl Eq for i64, impl Eq for String, impl Eq for String}(#33, (#28.number, #32, #31.topic))))
+        #2 = map[Stored, Stored, ()](#2, fn(#34 one: Stored) match impl Eq for Place.eq(#34.place, #31) {
+          true => Stored { tries: i32.add(#34.tries, 1i32), message: #34.message, place: #34.place, done: #34.done }
+          false => #34
+        })
+        match any[Stored, ()](#2, fn(#35 one: Stored) i32.greater(#35.tries, 1000i32)) {
+          true => panic(join("the message ", impl Display for Place.display(#31), " came again a thousand times, and no function was done with it"))
+          false => ()
+        }
         resume(())
       }
-    return #26 value: T => (#26, map[Stored, Message, ()](#2, fn(#27 one: Stored) #27.message))
+      leave(#36 member: Member) => {
+        #4 = filter[(i64, String, String), ()](#4, fn(#37 one: (i64, String, String)) i64.not_equal(#37.0, #36.number))
+        resume(())
+      }
+    return #38 value: T => (#38, map[Stored, Message, ()](#2, fn(#39 one: Stored) #39.message))
   }
+}
+fn size(#0 message: Message) usize.add(unwrap_or[usize](map[Array[u8], usize, ()](#0.key, fn(#1 key: Array[u8]) len[u8](#1)), 0usize), unwrap_or[usize](map[Array[u8], usize, ()](#0.value, fn(#2 value: Array[u8]) len[u8](#2)), 0usize))
+fn too_large(#0 message: Message) {
+  let #1 text: String = join("a message of ", usize.text(size(#0)), " bytes is too large for the topic `", #0.topic, "`")
+  KafkaError.Rejected { code: "MSG_SIZE_TOO_LARGE", message: join(#1, ": its setting `max.message.bytes` is smaller") }
 }
 fn group_of(#0 members: Array[Group], #1 member: Member) match try_to_usize(#1.number) {
   Some{_0: #2 position: usize} => array_element(#0, #2)
@@ -24923,7 +24953,8 @@ fn add_all(#0 log: Array[Stored], #1 messages: Array[Message]) {
         {
           let #7 topic: String = #6.topic
           let #9 offset: i64 = to_i64(len[Stored](filter[Stored, ()](#2, fn(#8 one: Stored) String.equal(#8.place.topic, #7))))
-          #2 = array_push_owned(#2, Stored { message: #6, place: Place { topic: #7, partition: 0i32, offset: #9 }, done: Array[String].of() })
+          let #10 place: Place = Place { topic: #7, partition: 0i32, offset: #9 }
+          #2 = array_push_owned(#2, Stored { message: #6, place: #10, done: Array[String].of(), tries: 0i32 })
           ()
         }
       }

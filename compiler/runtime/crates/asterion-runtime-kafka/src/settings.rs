@@ -3,9 +3,11 @@
 use std::env;
 use std::time::Duration;
 
+use asterion_runtime_io::machine::name;
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::text;
 use rdkafka::ClientConfig;
+use rdkafka::config::RDKafkaLogLevel;
 
 use crate::messages;
 use crate::problems::Problem;
@@ -22,10 +24,33 @@ const CONNECT: Duration = Duration::from_secs(10);
 const REQUEST: Duration = Duration::from_secs(30);
 const FIND_TOPIC: Duration = Duration::from_secs(5);
 
-/// How many bytes of messages may wait for a member, in units of 1024 bytes, and up to how many
-/// messages of a partition are asked for before the program wants them.
-const WAITING_KBYTES: &str = "16384";
-const WAITING_MESSAGES: &str = "1000";
+/// How many bytes messages can have that are sent together, as in the clients in Java. A topic refuses a
+/// whole batch that is larger than its `max.message.bytes`, so with larger ones, many small messages
+/// could be too large for a topic that takes each of them.
+pub(crate) const BATCH: usize = 16_384;
+
+/// The size of the largest message that is sent at all. What a topic takes is a setting of its own, and
+/// its server says so, but it closes the connection without a word for more than this.
+const LARGEST: &str = "100000000";
+
+/// How many bytes of messages wait for a member at most, in all of its partitions together, before it
+/// asks for no more. Each partition has a part of it, so that all of them have some, but at least so much
+/// that the next batch is there in time.
+pub(crate) const READ_AHEAD: usize = 64 << 20;
+const MOST_FOR_PARTITION: usize = 1 << 20;
+const LEAST_FOR_PARTITION: usize = 32 << 10;
+
+/// What `librdkafka` needs to remember a message that waits, as in our change to it, and how many can
+/// wait in a partition: more make reading no faster.
+pub(crate) const PER_MESSAGE: usize = 256;
+const MOST_MESSAGES: usize = 20_000;
+
+/// How often the client asks which partitions there are, so that new ones are read soon.
+const LOOK_FOR_PARTITIONS: Duration = Duration::from_secs(30);
+
+/// How often `librdkafka` counts what it does. The counts show servers that are away, how much is left
+/// to read, and a kind of damage that nothing else shows (`stalls.rs`).
+pub(crate) const COUNT: Duration = Duration::from_secs(5);
 
 /// How long the servers wait for a word of a member before they give its partitions to others, and
 /// how many words it says in that time. A program that crashed says none. The answer to a word is
@@ -71,7 +96,7 @@ impl Login {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Settings {
     /// The servers, with commas between them.
-    servers: String,
+    pub(crate) servers: String,
     pub(crate) is_encrypted: bool,
     login: Login,
     pub(crate) limit: Duration,
@@ -117,10 +142,17 @@ impl Settings {
         let mut config = ClientConfig::new();
         config
             .set("bootstrap.servers", &self.servers)
-            .set("client.id", "asterion")
+            .set("client.id", name::of_program_and_machine())
             .set("socket.keepalive.enable", "true")
             .set("enable.metrics.push", "false")
-            .set("allow.auto.create.topics", "false");
+            .set("allow.auto.create.topics", "false")
+            .set("topic.metadata.refresh.interval.ms", millis(LOOK_FOR_PARTITIONS))
+            // `librdkafka` waits for up to 10 seconds, so a message for which no more than 30 are left
+            // could be late although the server is back.
+            .set("reconnect.backoff.max.ms", "1000")
+            .set("statistics.interval.ms", millis(COUNT))
+            // From here on, the log says why a connection ended.
+            .set_log_level(RDKafkaLogLevel::Info);
         let login = self.login.parts();
         let protocol = match (&login, self.is_encrypted) {
             (None, false) => "plaintext",
@@ -142,46 +174,44 @@ impl Settings {
         }
         // `librdkafka` always checks the certificate of the server and its name.
         if self.is_encrypted {
-            config.set("ssl.ca.location", root_certificates());
+            let roots = root_certificates();
+            config.set("ssl.ca.location", roots.as_deref().unwrap_or("probe"));
         }
         config
     }
 
-    /// `config` with the time limits of the program.
-    fn limited(&self) -> ClientConfig {
+    /// The client that sends messages, and that asks the servers about topics. All replicas keep a
+    /// message before it counts as sent, and one that is sent again after a lost answer is not kept
+    /// twice.
+    pub(crate) fn producer(&self) -> ClientConfig {
         let mut config = self.config();
         let request = REQUEST.min(self.limit / 2);
         let connect = CONNECT.min(request);
-        config
-            .set("socket.timeout.ms", millis(request))
-            .set("socket.connection.setup.timeout.ms", millis(connect));
-        config
-    }
-
-    /// The client that asks a server once whether it is there.
-    pub(crate) fn asker(&self) -> ClientConfig {
-        self.limited()
-    }
-
-    /// The client that sends messages. All replicas keep a message before it counts as sent, and
-    /// one that is sent again after a lost answer is not kept twice.
-    pub(crate) fn producer(&self) -> ClientConfig {
-        let mut config = self.limited();
         let find_topic = FIND_TOPIC.min(self.limit / 2);
         config
+            .set("socket.timeout.ms", millis(request))
+            .set("socket.connection.setup.timeout.ms", millis(connect))
             .set("acks", "all")
             .set("enable.idempotence", "true")
             .set("linger.ms", "0")
+            .set("batch.size", BATCH.to_string())
+            .set("message.max.bytes", LARGEST)
+            .set("compression.type", "lz4")
             .set("delivery.timeout.ms", millis(self.limit))
             .set("topic.metadata.propagation.max.ms", millis(find_topic))
             // The one of the clients in Java, so that a key has the same partition for all.
-            .set("partitioner", "murmur2_random");
+            .set("partitioner", "murmur2_random")
+            // It is also asked where partitions end. The end behind a transaction that is still open
+            // is the one that nothing lies beyond (`starts.rs`).
+            .set("isolation.level", "read_uncommitted");
         config
     }
 
-    /// The client of a member of a group. It tells the servers nothing on its own about what is done.
-    pub(crate) fn member(&self, group: &Group) -> ClientConfig {
+    /// The client of a member of a group whose topics have so many partitions. It tells the servers
+    /// nothing on its own about what is done.
+    pub(crate) fn member(&self, group: &Group, partitions: usize) -> ClientConfig {
         let mut config = self.config();
+        let share = Share::of(partitions);
         config
             .set("group.id", &group.name)
             .set("session.timeout.ms", millis(group.silence))
@@ -196,13 +226,43 @@ impl Settings {
             .set("isolation.level", "read_committed")
             // The checksum of every batch, which `librdkafka` leaves out otherwise.
             .set("check.crcs", "true")
-            // What is counted shows a kind of damage that nothing else does (`stalls.rs`).
-            .set("statistics.interval.ms", "5000")
             // Only the partitions that go to another member stop meanwhile.
             .set("partition.assignment.strategy", "cooperative-sticky")
-            .set("queued.min.messages", WAITING_MESSAGES)
-            .set("queued.max.messages.kbytes", WAITING_KBYTES);
+            .set("queued.min.messages", share.messages.to_string())
+            .set("queued.max.messages.kbytes", (share.bytes >> 10).to_string())
+            .set("max.partition.fetch.bytes", share.bytes.to_string())
+            // Our change to `librdkafka` keeps a consumer to it (`patches/`).
+            .set("queue.buffering.max.kbytes", (READ_AHEAD >> 10).to_string())
+            // How long a partition of which enough waits is not looked at.
+            .set("fetch.queue.backoff.ms", "10");
         config
+    }
+
+    /// Where the root certificates come from that the servers are checked against, for a person.
+    /// `None` without TLS.
+    pub(crate) fn roots(&self) -> Option<String> {
+        self.is_encrypted.then(|| match root_certificates() {
+            Some(path) => format!("`{path}`"),
+            None => "the usual places of this machine".to_owned(),
+        })
+    }
+}
+
+/// What waits of one partition before the program wants it. `librdkafka` asks for more while less than
+/// this waits, and gets as much again at most, or one batch if that is larger.
+struct Share {
+    bytes: usize,
+    messages: usize,
+}
+
+impl Share {
+    /// The share of a partition when a member has so many of them.
+    fn of(partitions: usize) -> Share {
+        let most = READ_AHEAD / 2 / partitions.max(1);
+        Share {
+            bytes: most.clamp(LEAST_FOR_PARTITION, MOST_FOR_PARTITION),
+            messages: (most / PER_MESSAGE).clamp(1, MOST_MESSAGES),
+        }
     }
 }
 
@@ -211,13 +271,22 @@ fn millis(time: Duration) -> String {
 }
 
 /// Where the root certificates are: the file that `SSL_CERT_FILE` names or the folder of
-/// `SSL_CERT_DIR` if either is set, or else `probe`, with which `librdkafka` looks in the usual
-/// places. OpenSSL is built into this program, so it knows none of the system.
-fn root_certificates() -> String {
+/// `SSL_CERT_DIR` if either is set, or else nothing, and `librdkafka` looks in the usual places
+/// (`probe`). OpenSSL is built into this program, so it knows none of the system.
+fn root_certificates() -> Option<String> {
     let named = ["SSL_CERT_FILE", "SSL_CERT_DIR"].into_iter();
     let mut named = named.filter_map(|name| env::var(name).ok());
-    let named = named.find(|path| !path.is_empty());
-    named.unwrap_or_else(|| "probe".to_owned())
+    named.find(|path| !path.is_empty())
+}
+
+/// Where a group begins that the servers do not know, in the order of the variants of `Start`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Start {
+    Oldest,
+    Newest,
+    /// With the first message of each partition that has this time, in milliseconds since the start of
+    /// 1970, or a later one.
+    Since(i64),
 }
 
 /// Which messages a member reads.
@@ -225,8 +294,7 @@ fn root_certificates() -> String {
 pub(crate) struct Group {
     pub(crate) name: String,
     pub(crate) topics: Vec<String>,
-    /// Whether a group that is new starts with the messages that are there already.
-    pub(crate) from_oldest: bool,
+    pub(crate) start: Start,
     /// After what time without a word of it this member counts as gone.
     pub(crate) silence: Duration,
 }
@@ -235,10 +303,15 @@ impl Group {
     /// The group in a `Group` of the program.
     pub(crate) fn from_object(group: u64) -> Group {
         let topics = messages::elements(objects::field(group, 1));
+        let start = objects::field(group, 2);
         Group {
             name: text::string(objects::field(group, 0)),
             topics: topics.into_iter().map(text::string).collect(),
-            from_oldest: messages::tag(objects::field(group, 2)) == 0,
+            start: match messages::tag(start) {
+                0 => Start::Oldest,
+                1 => Start::Newest,
+                _ => Start::Since(objects::field(start, 0).cast_signed()),
+            },
             silence: SILENCE,
         }
     }
@@ -248,7 +321,10 @@ impl Group {
 mod tests {
     use std::time::Duration;
 
-    use super::{Group, Login, SHORTEST, SILENCE, Settings};
+    use super::{
+        Group, LEAST_FOR_PARTITION, Login, MOST_FOR_PARTITION, READ_AHEAD, SHORTEST, SILENCE,
+        Settings, Share, Start,
+    };
     use crate::problems::Problem;
 
     fn settings(servers: &str) -> Result<Settings, Problem> {
@@ -282,7 +358,7 @@ mod tests {
         let group = Group {
             name: "billing".to_owned(),
             topics: Vec::new(),
-            from_oldest: true,
+            start: Start::Oldest,
             silence: SILENCE,
         };
         for login in [
@@ -293,12 +369,29 @@ mod tests {
         ] {
             for servers in ["a:9092", "plaintext://a:9092"] {
                 let made = Settings::new(servers, login.clone(), Duration::from_secs(30))?;
-                for config in [made.asker(), made.producer(), made.member(&group)] {
+                for config in [
+                    made.producer(),
+                    made.member(&group, 3),
+                    made.member(&group, 9999),
+                ] {
                     let checked = config.create_native_config();
                     assert!(checked.is_ok(), "{servers} {login:?}");
                 }
             }
         }
         Ok(())
+    }
+
+    // [PRG-31]
+    #[test]
+    fn what_is_read_ahead_has_a_limit_for_all_partitions_together() {
+        for partitions in [1, 8, 32, 200, 1000] {
+            let share = Share::of(partitions);
+            // As much again can be on the way.
+            assert!(share.bytes * 2 * partitions <= READ_AHEAD, "{partitions}");
+        }
+        assert_eq!(Share::of(0).bytes, MOST_FOR_PARTITION);
+        // With very many partitions, each still has room for a small batch.
+        assert_eq!(Share::of(100_000).bytes, LEAST_FOR_PARTITION);
     }
 }

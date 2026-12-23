@@ -7853,6 +7853,10 @@ pub effect Messages {
   /// Says that a message is done. It does not wait.
   fn done(member: Member, place: Place) -> Unit
 
+  /// Ends the work on a message that is not done. It comes again after `wait`, before every other one
+  /// of its partition. It does not wait.
+  fn again(member: Member, received: Received, wait: Duration) -> Unit
+
   /// Ends the membership, and waits until Kafka knows which messages are done.
   fn leave(member: Member) -> Unit
 }
@@ -7896,6 +7900,13 @@ pub effect Kafka {
 
   /// Like `Messages.done`.
   fn done(member: Member, place: Place) -> Unit
+
+  /// Like `Messages.again`.
+  fn again(member: Member, received: Received, wait: Duration) -> Unit
+
+  /// What is wrong with the connections and the members of the program now, in words. Empty: all is
+  /// well.
+  fn problems(client: local Client) -> Array[String]
 
   /// Like `Messages.leave`.
   fn leave(member: Member) -> Unit
@@ -7978,8 +7989,9 @@ fn connect_with[T, E](
 ) -> T does Kafka, Fail[KafkaError], E
 
 /// Runs `body` with topics that are only in memory, for tests, and gives its result and all
-/// messages: those of `given`, and then those that `body` sent. Each topic has one partition.
-/// `consume` ends when its group is done with every message.
+/// messages: those of `given`, and then those that `body` sent. Each topic has one partition, and takes
+/// messages of up to 1 MB, as topics do that do not say otherwise. `consume` ends when its group is done
+/// with every message.
 fn in_memory[T, E](
   given: Array[Message],
   body: fn() -> T does (Messages, E),

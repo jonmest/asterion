@@ -187,6 +187,7 @@ dependencies = [
  "asterion-runtime-io",
  "asterion-runtime-objects",
  "asterion-runtime-panics",
+ "asterion-runtime-tasks",
  "asterion-runtime-values",
  "rdkafka",
  "tokio",

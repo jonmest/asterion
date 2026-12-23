@@ -208,6 +208,10 @@ macro_rules! with_effect_functions {
             fn ast_kafka_next(member) -> Pair = KafkaNext;
             /// `Kafka.done(member, place)`.
             fn ast_kafka_done(member, place) -> Pair = KafkaDone;
+            /// `Kafka.again(member, received, wait)`, with milliseconds.
+            fn ast_kafka_again(member, received, wait) -> Pair = KafkaAgain;
+            /// `Kafka.problems(client)`.
+            fn ast_kafka_problems(client) -> Pair = KafkaProblems;
             /// `Kafka.leave(member)`.
             fn ast_kafka_leave(member) -> Pair = KafkaLeave;
             /// `Kafka.close(client)`.
