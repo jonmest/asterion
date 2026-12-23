@@ -1,7 +1,7 @@
 import std/async with Async
 import std/clock with Clock, Duration
 import std/system/env with Env
-import std/system/processes with Command, ProcessError, Processes
+import std/system/processes with Command, Destination, Input, ProcessError, Processes
 
 fn sh(
   script: String,
@@ -34,7 +34,7 @@ fn run_programs() -> Unit does Processes, Console {
   tried("added") { Processes.output(added)? }
 
   tried("input") { Processes.output(Command.new("cat", [], input: Bytes("hello".to_bytes())))? }
-  let much = Bytes("hello".repeat(100000).to_bytes())
+  let much = Input.Bytes("hello".repeat(100000).to_bytes())
   tried("input that nobody reads") { Processes.output(Command.new("true", [], input: much))? }
 
   tried("both outputs") {

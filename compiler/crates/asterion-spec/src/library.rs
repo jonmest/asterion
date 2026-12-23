@@ -85,6 +85,8 @@ pub mod paths {
         F32 = "std/f32";
         F64 = "std/f64";
         FILES = "std/system/files";
+        FILES_FILE = "std/system/files/file";
+        FILES_WHOLE = "std/system/files/whole";
         FOREIGN = "std/foreign";
         GRPC = "std/grpc";
         GRPC_DETAILS = "std/grpc/details";

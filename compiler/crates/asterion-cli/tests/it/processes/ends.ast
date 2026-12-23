@@ -1,7 +1,7 @@
 import std/async with Async
 import std/clock with Duration
-import std/env with Env
-import std/process with Process, ProcessError, Processes
+import std/system/env with Env
+import std/system/processes with Command, Process, ProcessError, Processes
 
 type Problem = { text: String }
 
@@ -11,8 +11,8 @@ impl Display for Problem {
 
 /// Starts a program that starts another one, and prints the numbers of both.
 fn started() -> Process does Processes, Console, Fail[ProcessError] {
-  let shell = Processes.start(process.command("/bin/sh", ["-c", "sleep 300 & echo $$ $!; wait"]))?
-  print_line(Processes.read_line(shell, Output)?.unwrap_or("nothing"))
+  let shell = Processes.start(Command.new("/bin/sh", ["-c", "sleep 300 & echo $$ $!; wait"]))?
+  print_line(shell.output_stream().lines().next()?.unwrap_or("nothing"))
   shell
 }
 
@@ -22,18 +22,20 @@ fn main() -> Unit does Env, Processes, Console, Async, Fail[ProcessError], Fail[
     ["kept"] => { let _shell = started()? }
     ["failed"] => {
       let shell = started()?
-      let _ = Processes.start(process.command("sleep", ["300"]))?
-      let text = "it failed with ${shell.number()}"
+      let _ = Processes.start(Command.new("sleep", ["300"]))?
+      shell.end_input()
+      let text = "it failed"
       Fail.raise(Problem { text })
     }
     ["panicked"] => {
       let shell = started()?
-      panic("it panicked with ${shell.number()}")
+      shell.end_input()
+      panic("it panicked")
     }
     ["alone"] => {
       // The program ends by itself and leaves the other one running.
-      let command = process.command("/bin/sh", ["-c", "sleep 300 & echo $$ $!"])
-      print(process.output(command)?)
+      let command = Command.new("/bin/sh", ["-c", "sleep 300 & echo $$ $!"])
+      print(Processes.output(command)?)
     }
     _ => {
       let shell = started()?

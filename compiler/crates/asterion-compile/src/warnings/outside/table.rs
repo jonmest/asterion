@@ -97,7 +97,8 @@ const NUMBERS: &[&str] = &[
 const COMPARE: &[&str] = &[paths::COMPARE];
 const ENV: &[&str] = &[paths::ENV];
 const CONSOLE: &[&str] = &[paths::CONSOLE];
-const FILES: &[&str] = &[paths::FILES];
+const FILES: &[&str] = &[paths::FILES, paths::FILES_WHOLE];
+const OPEN_FILE: &[&str] = &[paths::FILES_FILE];
 const NET: &[&str] = &[paths::NET];
 const HTTP: &[&str] = &[paths::HTTP];
 const ROUTE: &[&str] = &[paths::ROUTE];
@@ -114,9 +115,11 @@ const ROWS: &[Row] = &[
     row(ENV, "Env.args", Does::Gives(Source::Argument)),
     row(ENV, "Env.var", Does::Gives(Source::Variable)),
     row(CONSOLE, "Console.read_line", Does::Gives(Source::Input)),
-    row(CONSOLE, "Console.read_all", Does::Gives(Source::Input)),
-    row(FILES, "Files.read", Does::Gives(Source::File)),
-    row(FILES, "Files.read_line", Does::Gives(Source::File)),
+    row(CONSOLE, "Console.read_bytes", Does::Gives(Source::Input)),
+    row(CONSOLE, "read_all", Does::Gives(Source::Input)),
+    row(CONSOLE, "ask", Does::Gives(Source::Input)),
+    row(OPEN_FILE, "read", Does::Gives(Source::File)),
+    row(OPEN_FILE, "read_line", Does::Gives(Source::File)),
     row(FILES, "read_bytes", Does::Gives(Source::File)),
     row(FILES, "read_text", Does::Gives(Source::File)),
     row(NET, "Net.read", Does::Gives(Source::Network)),

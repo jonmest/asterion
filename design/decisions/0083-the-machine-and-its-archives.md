@@ -1,0 +1,35 @@
+# 0083 - The Machine: Files, Programs, Options, and Archives under `std/system`
+
+**Date:** 2026-12-23
+
+## Context
+What a program needs of its machine was in thirteen modules at the top of the library, each with words of its own: `succeed`, `opened`, `save`, `pack_parts`, `with_optional_file`, `new_random`. A zip file was read by a function that got another function for each part, and there was nothing for tar files, for `a | b`, for a program that asks for a password, or for completion in a shell.
+
+## Choice
+- **One folder, `std/system`:** `files`, `paths`, `zip`, `tar`, `processes`, `args`, `settings`, `env`, `random`, `uuid`, `embed`, and `console`, which only tests need. `Console` itself is in the prelude. `forall` and `Arbitrary` are in `std/testing`.
+- **What is done with something open stands behind its dot:** `file.read(4096)`, `process.wait()`, `archive.add(name, bytes)`. Parts are a `Stream`, and what is written in parts goes to a `Writer`. So a query can go to a file in a zip file in the answer of a service, and only a part of it is in memory.
+- **`Files` has operations of its own names**, such as `read_part`, that no program calls. An operation would win over a function of the same name, and skip what that checks. Their file is an `OpenFile`, and a program has a `File` around it. `Files.write_text(path, text)` therefore replaces a whole file, and `file.write_text(text)` writes to an open one.
+- **One effect for what a program writes:** `Console` has the standard error too, and bytes. `StandardError` was a second one that every service named beside it.
+- **Random values are secure, and there is no other generator.** `random.seeded` can only be called by the code of a test, as `assert_panics`: a key that is made in it compiles without a word and is no secret. A simulation that needs a seed handles `Random` with a few lines of its own.
+- **Pipes are made by the system.** `a.pipe(b)` starts both, and the bytes do not come through the program. All of them count for a failure, as `pipefail` does in a shell; a program that was ended because the next one read enough did not fail.
+- **`wait` keeps what nobody reads,** up to the limit of the command. A program that waits for a reader who waits for the program is the best-known mistake with `subprocess` of Python, and now it cannot happen.
+- **An archive is refused if two programs could see two things in it:** two files with one name or in the same bytes, another name before a file than in the list, two lists, another number of files than the end says. Most tools take these and guess.
+- **Links in a tar file** are made after all files, and may lead only to something in the folder, with `..` only at their start. So a link that leads through another link cannot leave the folder, which looking at the text of a path would miss.
+- **The shell asks the program** what can come next, with the variable `ASTERION_COMPLETE`. A file with all options for each shell would be wrong after each update.
+- **Bytes that are no UTF-8** in arguments and variables are written as in the paths of `Files`. So the name of a file stays that of the file, also for a program that gets it. Before, they became `U+FFFD`, and the name was that of no file.
+
+## What we did not choose
+- **`tar` and `zip` as one module** with a form as a parameter. A tar file has no list, so nobody can ask it for one file by its name.
+- **`Decode` for `args`.** An option is read from one text, and its message has to say what was typed where; a type of a program says how with one line, `args.value(parse)`.
+- **Holes in files of a tar file.** GNU `tar` and `pax` have five forms for them. They are refused, not read as zeros without a word.
+- **A second generator for games** that is faster. The one of the system fills 128 numbers at once, and a roll of a die takes less than a microsecond.
+- **Failing for unknown variables** such as `SHOP_PROT`. Kubernetes gives each service variables of the same form, such as `SHOP_SERVICE_HOST`.
+
+## Consequences
+- 13 modules at the top are gone. `stdlib/moved.txt` says where each name is now.
+- Two public suites pass whole: those of Go for zip and for tar, and files that Info-ZIP, 7-Zip, `jar`, GNU tar, and Python made.
+- The runtime library passes on `PATH`, folders, and arguments as bytes, and has two new operations for `Console` and one for `Random`.
+
+## Reconsider if
+- Somebody needs the holes, or a file of a tar file that is written while it grows.
+- Programs for Windows are built: it has no process groups, no `SIGHUP`, and other names for files.

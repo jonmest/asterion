@@ -19,9 +19,9 @@ const REPLACE: &str =
 const CLAMP: &str =
     "stops the program when low is above high; `checked_clamp` gives `None` instead";
 const BETWEEN: &str =
-    "stops the program when low is above high; `checked_between` gives `None` instead";
+    "stops the program when low is above high";
 const TEXT: &str =
-    "stops the program when there are no characters; `checked_text` gives `None` instead";
+    "stops the program when there are no characters";
 
 /// A function of the standard library that can stop the program, and its hint.
 pub(crate) struct Function {
@@ -93,9 +93,9 @@ pub(crate) const FUNCTIONS: &[Function] = &[
         "between",
         None,
         BETWEEN,
-        Some("checked_between"),
+        None,
     ),
-    Function::new(paths::RANDOM, "text", None, TEXT, Some("checked_text")),
+    Function::new(paths::RANDOM, "text", None, TEXT, None),
     Function::new(
         paths::COMPARE,
         "Ord.clamp",
