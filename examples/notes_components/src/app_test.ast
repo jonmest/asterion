@@ -2,7 +2,7 @@
 /// runs its code until it waits for an answer that the test did not give, so a test sees the page
 /// between a press and the answer, and the call that it waits for.
 
-import std/http with HttpError, Response
+import std/net/http with HttpError, Response
 import std/page/visit with Visit
 import std/remote with CallProblem, Problem
 

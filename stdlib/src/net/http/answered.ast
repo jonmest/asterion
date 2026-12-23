@@ -1,6 +1,5 @@
 /// Other services in a test.
 
-import std/core/cell with Cell
 import std/net/http/arrival with HttpStream
 import std/net/http/open with HttpOpen, made
 import std/net/http/request with Request

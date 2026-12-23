@@ -7,12 +7,11 @@ use super::serving::programs::{by_node, serving};
 /// away. The program first uses the first one itself.
 const ECHO: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/http with HttpError, HttpParts, HttpServer, HttpSetup, Route, TlsKeys
-import std/http/route
-import std/http/socket with Socket, SocketError
+import std/net/http with HttpError, HttpServer, HttpStream, Route
+import std/net/http/socket with Socket, SocketError
 import std/random with Random
 
-fn echo(chat: Socket) -> Unit does HttpParts, Async, Fail[SocketError] {
+fn echo(chat: Socket) -> Unit does HttpStream, Async, Fail[SocketError] {
   while let Some(message) = chat.next()? { chat.send(message)? }
 }
 
@@ -33,13 +32,13 @@ fn seeing[T, E](body: fn() -> T does (Seen, E)) -> T does E {
   }
 }
 
-fn routes() -> Array[Route[(Async, Seen, HttpParts)]] {
+fn routes() -> Array[Route[(Async, Seen, HttpStream)]] {
   [
-    route.get("/echo", fn(request) socket.accept(request, socket.settings(), echo)?),
-    route.get("/small", fn(request) {
+    Route.get("/echo", fn(request) socket.accept(request, socket.settings(), echo)?),
+    Route.get("/small", fn(request) {
       socket.accept(request, { socket.settings() with most: 5 }, echo)?
     }),
-    route.get("/quiet", fn(request) {
+    Route.get("/quiet", fn(request) {
       let settings = { socket.settings() with quiet: Duration.millis(100) }
       socket.accept(request, settings, fn(chat) {
         let ended = echo(chat)
@@ -50,8 +49,8 @@ fn routes() -> Array[Route[(Async, Seen, HttpParts)]] {
   ]
 }
 
-fn told(address: String) -> String does HttpParts, Async, Random {
-  let talk = fn(chat: Socket) -> String does (HttpParts, Async, Fail[SocketError]) {
+fn told(address: String) -> String does HttpStream, Async, Random {
+  let talk = fn(chat: Socket) -> String does (HttpStream, Async, Fail[SocketError]) {
     async.scope(fn(scope) {
       scope.spawn { for n in 0..3 { let _ = chat.send_text("${n}") } }
       let mut seen: Array[String] = []
@@ -70,7 +69,7 @@ fn told(address: String) -> String does HttpParts, Async, Random {
 }
 
 fn main() -> Unit
-  does Async, Console, HttpParts, HttpServer, HttpSetup, Random, Fail[HttpError] {
+  does Async, Console, HttpStream, HttpServer, HttpSetup, Random, Fail[HttpError] {
   let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let secure = { http.settings().with_keys(keys) with connections: 3 }
   let address = free()?
@@ -78,7 +77,7 @@ fn main() -> Unit
   with seeing
   async.scope(fn(scope) {
     scope.spawn { http.serve_with(other, secure, routes())? }
-    scope.spawn { http.serve(address, routes())? }
+    scope.spawn { HttpServer.serve(address, routes())? }
     Async.sleep(Duration.millis(300))
     let asleep = fn(_) Async.sleep(Duration.millis(500))
     let quiet = socket.connect("ws://${address}/quiet", body: asleep)

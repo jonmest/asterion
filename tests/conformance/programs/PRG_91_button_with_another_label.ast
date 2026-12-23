@@ -1,6 +1,6 @@
 //! A button does its work once at a time, also when its label changes while it is at it.
 
-import std/http with HttpError, Response
+import std/net/http with HttpError, Request, Response
 import std/page/components with Call, View, button, state
 import std/page/intent
 import std/page/routes with Routes, route
@@ -19,7 +19,7 @@ fn text_from(url: String) -> Call[String, Never] {
       Err(problem) => Err(OnTheWay(Unreachable(problem.url)))
     }
   }
-  Call { request: http.request(Get, url), read }
+  Call { request: Request.new(Get, url), read }
 }
 
 /// Two buttons with their own work, one of which says that it is at it.
@@ -55,7 +55,7 @@ test "a button whose label changes while its code runs does not send twice" {
   // The other buttons are not busy, and the first is free again after the answer.
   assert(first.visit.halfway("Other b", []).visit.shows("saved 100 times"))
 
-  let done = page.halfway("Save", [Ok(http.empty(204))])
+  let done = page.halfway("Save", [Ok(http.empty())])
   assert(done.visit.shows("saved 1 times"))
   assert(done.visit.halfway("Save", []).waiting.is_some())
 }

@@ -69,10 +69,10 @@ const SENDER: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
 import std/files with Files
-import std/http with Http, HttpError, HttpParts
+import std/net/http with Http, HttpError, HttpStream, Request
 
-fn main() -> Unit does Async, Console, Files, Http, HttpParts, Fail[HttpError] {
-  let request = http.request(Post, "http://ADDRESS/upload").with_header("content-type", "text/plain")
+fn main() -> Unit does Async, Console, Files, Http, HttpStream, Fail[HttpError] {
+  let request = Request.new(Post, "http://ADDRESS/upload").with_header("content-type", "text/plain")
   let response = http.send_stream(request, fn(out) {
     out.write_text("first part, ")?
     let mut tries = 0
@@ -82,7 +82,7 @@ fn main() -> Unit does Async, Console, Files, Http, HttpParts, Fail[HttpError] {
     }
     out.write_text("second part")?
   })?
-  Console.print_line("${response.status} ${response.text()?}")
+  Console.print_line("${response.status} ${response.read_text()?}")
 }
 "#;
 

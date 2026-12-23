@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/http with Header, Http, HttpError, HttpProblem, Request
+import std/net/http with Header, Http, HttpError, HttpProblem, Request
 import std/objects with ObjectError, Objects, Upload, about
 import std/objects/requests with Options
 import std/objects/server

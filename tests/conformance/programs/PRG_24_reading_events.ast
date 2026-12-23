@@ -2,7 +2,7 @@
 // parts on the way, and refuses an event that is longer than 1 MiB.
 
 import std/async with Async
-import std/http with Http
+import std/net/http with Http
 import std/remote with Api, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)

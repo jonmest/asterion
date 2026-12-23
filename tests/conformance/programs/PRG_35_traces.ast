@@ -3,8 +3,9 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/http with Http, HttpError, Request, Response
 import std/log with Entry, Log
+import std/net/http with Http, HttpError, Request, Response
+import std/net/http/observed
 import std/random with Random
 import std/trace with Span, Trace
 
@@ -75,14 +76,14 @@ let caller: String = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 
 /// A service that asks another one for each request.
 fn service(request: Request) -> Response does Trace, Http {
-  with trace.request(request)
-  with trace.passed_on
-  let answer = http.get("http://stock/left")
-  http.response(if answer.is_ok() { 200 } else { 503 }, "")
+  with observed.traced(request)
+  with observed.calls_traced
+  let answer = Http.get("http://stock/left")
+  http.text("", status: if answer.is_ok() { 200 } else { 503 })
 }
 
 fn asking(header: String) -> Request {
-  http.request(Get, "/orders/7?key=abc").with_header("traceparent", header)
+  Request.new(Get, "/orders/7?key=abc").with_header("traceparent", header)
 }
 
 test "the trace of the caller goes on through a service to the next one" {
@@ -95,7 +96,7 @@ test "the trace of the caller goes on through a service to the next one" {
   assert(span.parent == Some("00f067aa0ba902b7"))
   assert(span.fields.last() == Some(log.field("http.response.status_code", 200)))
   let passed = "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000001-01"
-  assert(http.header(asked[0], "traceparent") == Some(passed))
+  assert(asked[0].header("traceparent") == Some(passed))
 }
 
 test "a header that has another form starts a new trace" {
@@ -114,11 +115,11 @@ test "a header that has another form starts a new trace" {
 
 test "a program that keeps no spans still passes the trace of its caller on" {
   let (_, asked) = trace.ignored { against(fn(_) Ok(200), fn() service(asking(caller))) }
-  assert(http.header(asked[0], "traceparent") == Some(caller))
+  assert(asked[0].header("traceparent") == Some(caller))
   let (_, asked) = trace.ignored {
-    against(fn(_) Ok(200), fn() service(http.request(Get, "/")))
+    against(fn(_) Ok(200), fn() service(Request.new(Get, "/")))
   }
-  assert(http.header(asked[0], "traceparent") == None)
+  assert(asked[0].header("traceparent") == None)
 }
 
 /// Runs `body` with a clock that goes a millisecond on at each look, and with random bytes that
@@ -149,7 +150,7 @@ fn sent(
   body: fn() -> Unit does (Trace, Async, Http, Clock, Random, Log),
 ) -> (Array[String], Array[Entry]) {
   let (((), asked), entries) = simulated {
-    log.collected { against(answer) { trace.sent_to(url(), "orders", body) } }
+    log.collected { against(answer) { observed.traces_sent(url(), "orders", body) } }
   }
   assert(asked.all(fn(request) request.method == Post && request.url == url()))
   (
@@ -195,7 +196,7 @@ test "spans go together once a second, and none is sent for a trace that the cal
     Async.sleep(Duration.millis(1500))
     trace.span("three", []) { () }
     let ignored = asking("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00")
-    let _ = trace.request(ignored) { http.response(200, "") }
+    let _ = observed.traced(ignored) { http.text("") }
   }
 
   let names = texts.map(

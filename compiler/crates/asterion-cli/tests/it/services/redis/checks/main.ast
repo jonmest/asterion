@@ -4,7 +4,6 @@
 import std/async with Async
 import std/clock with Clock, Duration, Time
 import std/env with Env
-import std/net with Net
 import std/redis with Heard, Redis, RedisError, Topic, cmd
 import std/redis/hashes
 import std/redis/lists

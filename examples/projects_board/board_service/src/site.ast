@@ -2,10 +2,9 @@
 /// the one of the page while `asterion dev` runs.
 
 import std/files with Files
-import std/http with HttpError, HttpParts, Request, Response
-import std/http/static as folders
+import std/net/http with HttpError, HttpStream, Request, Response
 
 /// The file of the page in `folder` that `request` asks for.
-pub fn answer(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError] {
+pub fn answer(folder: String, request: Request) -> Response does Files, HttpStream, Fail[HttpError] {
   folders.page(folder, request)?
 }

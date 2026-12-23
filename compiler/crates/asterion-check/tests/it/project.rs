@@ -362,7 +362,7 @@ impl Project {
             let (file, range) = self.position(report.location());
             let source = &self.sources[file];
             let start = source.line_column(range.start());
-            let code = source.text().get(Range::<usize>::from(range));
+            let code = source.read_text().get(Range::<usize>::from(range));
             let mut text = format!(
                 "{}[{}] `{}`: {}",
                 diagnostic.severity(),

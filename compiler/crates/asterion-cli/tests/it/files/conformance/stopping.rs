@@ -16,12 +16,11 @@ use super::same;
 
 /// A web server that says where it listens, with a `defer` outside of the scope of `serve`.
 const SERVER: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response {
   let _ = request
-  http.response(200, "ok")
+  http.text("ok")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -30,21 +29,20 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   HttpServer.stop(probe)
   defer print_line("closed")
   print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
 
 /// A web server whose request function waits, and says when it ends and whether it finished.
 const WAITING: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response does Async, Console {
   defer print_line("ended ${request.url}")
   Async.sleep(Duration.millis(300))
   print_line("finished ${request.url}")
-  http.response(200, "ok")
+  http.text("ok")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -52,19 +50,18 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
 
 /// A web server whose request function waits, and prints nothing.
 const QUIET: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response does Async {
   Async.sleep(Duration.millis(300))
-  http.response(200, request.url)
+  http.text(request.url)
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -72,7 +69,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
 

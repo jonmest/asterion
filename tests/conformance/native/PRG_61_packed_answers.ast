@@ -2,27 +2,23 @@
 // what is small, no text, packed already, or could tell a secret.
 
 import std/compress
-import std/http with Header, HttpParts, Method, Response, Route
-import std/http/around
-import std/http/route
+import std/net/http with Header, HttpStream, Method, Request, Response, Route
+import std/net/http/around
 
 fn long() -> String { "a line of text\n".repeat(200) }
 
-fn answers() -> Array[Route[HttpParts]] {
-  let routes: Array[Route[HttpParts]] = [
-    route.get("/text", fn(_) http.response(200, long()).with_header("etag", "\"1\"")),
-    route.get("/json", fn(_) http.json(200, [long()])),
-    route.get("/short", fn(_) http.response(200, "short")),
-    route.get("/photo", fn(_) http.bytes(200, "image/png", long().to_bytes())),
-    route.get("/packed", fn(_) {
-      http.response(200, long()).with_header("content-encoding", "br")
+fn answers() -> Array[Route[HttpStream]] {
+  let routes: Array[Route[HttpStream]] = [
+    Route.get("/text", fn(_) http.text(long()).with_header("etag", "\"1\"")),
+    Route.get("/json", fn(_) http.json([long()])),
+    Route.get("/short", fn(_) http.text("short")),
+    Route.get("/photo", fn(_) http.bytes(long().to_bytes(), "image/png")),
+    Route.get("/packed", fn(_) {
+      http.text(long()).with_header("content-encoding", "br")
     }),
-    route.get(
-      "/kept",
-      fn(_) http.response(200, long()).with_header("cache-control", "no-transform"),
-    ),
-    route.get("/same", fn(_) http.empty(304).with_header("etag", "\"1\"")),
-    route.get("/parts", fn(_) {
+    Route.get("/kept", fn(_) http.text(long()).with_header("cache-control", "no-transform")),
+    Route.get("/same", fn(_) http.empty(status: 304).with_header("etag", "\"1\"")),
+    Route.get("/parts", fn(_) {
       let headers = [Header { name: "content-type", value: "text/csv" }]
       http.response_stream(
         200,
@@ -36,12 +32,12 @@ fn answers() -> Array[Route[HttpParts]] {
 
   routes
   |> route.around_all(fn(request, next) {
-    with around.packed(request)
+    with around.compressed(request)
     next()?
   })
 }
 
-fn ask(path: String, headers: Array[(String, String)]) -> Response does HttpParts {
+fn ask(path: String, headers: Array[(String, String)]) -> Response does HttpStream {
   asked(Get, path, headers)
 }
 
@@ -49,16 +45,16 @@ fn asked(
   method: Method,
   path: String,
   headers: Array[(String, String)],
-) -> Response does HttpParts {
-  let mut request = http.request(method, path)
+) -> Response does HttpStream {
+  let mut request = Request.new(method, path)
   for (name, value) in headers {
     request = request.with_header(name, value)
   }
-  http.answer(answers(), request).unwrap_or(http.empty(500))
+  http.answer(answers(), request).unwrap_or(http.empty(status: 500))
 }
 
 /// The form of the answer at `path` for this `accept-encoding`.
-fn form(path: String, takes: String) -> Option[String] does HttpParts {
+fn form(path: String, takes: String) -> Option[String] does HttpStream {
   let response = ask(path, [("accept-encoding", takes)])
   assert(response.header("vary") == Some("accept-encoding"))
   response.header("content-encoding")

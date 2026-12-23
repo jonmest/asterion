@@ -106,7 +106,7 @@
     | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 
-    What `deriving (Remote)` writes for a service may use `HttpParts` in a package for both, because a page does not call it.
+    What `deriving (Remote)` writes for a service may use `HttpStream` in a package for both, because a page does not call it.
   - `browser_modules` names modules that only the browser has, in a package for both, each with everything below it. So a library can have a part that shows its components in a page, and a service can write the same components as HTML. They are checked and compiled only for `browser`, and only modules like them can import them. If `main` is one of them, the package is a page whose other modules a service can use.
   - A module can import a module of a dependency only if that one has every target that the first one has. If the dependency is only for the browser and the imported module uses nothing of the browser, the message SHALL show the lines `targets` and `browser_modules` for the dependency.
   - `asterion run` and `asterion build` use the target `native` if `main` has it, and `browser` otherwise. `asterion test` uses `native` if the package has it, and `browser` otherwise. The tests of a library for both therefore run as machine code, while each command checks the library for both. `--target browser` runs them as JavaScript, too. Tests in `browser_modules` run only there.

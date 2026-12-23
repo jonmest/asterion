@@ -2,7 +2,7 @@
 /// browser, no network, no fake answers. The page checks its fields with the shared functions,
 /// sends calls through the API, and reloads its live values from the answer.
 
-import std/http with Http
+import std/net/http with Http
 import std/page/visit
 
 import exchange_web/app

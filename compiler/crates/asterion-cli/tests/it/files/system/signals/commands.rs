@@ -15,12 +15,11 @@ use crate::files::packages::helpers;
 
 const SERVER: &str = r#"import std/async with Async
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response {
   let _ = request
-  http.response(200, "ok")
+  http.text("ok")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -29,7 +28,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   HttpServer.stop(probe)
   defer Console.print_line("closed")
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
 

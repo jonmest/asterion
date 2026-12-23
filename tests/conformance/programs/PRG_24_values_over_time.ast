@@ -3,7 +3,7 @@
 
 import std/async with Async, Channel, Publisher
 import std/core/stream with Stream
-import std/http with Http, HttpError, Response
+import std/net/http with Http, HttpError, Response
 import std/remote with Answer, Api, CallProblem, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
@@ -100,10 +100,7 @@ test "over HTTP, the answer opens a stream of events, one line of JSON for each 
       remote.api_service(api(), serve) {
         let request = remote.request(api(), "", NotesCall.Changes)
         let head = Http.open(request)?
-        let kind = http.header(
-          Response { status: 0, headers: head.headers(), body: [] },
-          "content-type",
-        )
+        let kind = (Response { status: 0, headers: head.headers(), body: [] }).header("content-type")
         news.publish(Change { title: "tea" })
         let first = String.from_bytes(Http.read(head, 4096)?).unwrap_or("")
         Http.close(head)

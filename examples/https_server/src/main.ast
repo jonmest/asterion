@@ -9,21 +9,21 @@
 import std/console with Console
 import std/env with Env
 import std/files with Files
-import std/http with HttpParts, Route, TlsKeys
-import std/http/around
-import std/http/route
+import std/net/http with HttpStream, Request, Route
+import std/net/http/around
+import std/net/http/static
 
 /// The greeting.
 pub fn hello[E]() -> Array[Route[E]] {
-  [route.get("/hello", fn(request) {
-    http.response(200, "hello ${request.query("name").unwrap_or("world")}")
+  [Route.get("/hello", fn(request) {
+    http.text("hello ${request.query("name").unwrap_or("world")}")
   })]
 }
 
 /// The greeting and the files, with headers that make a browser careful.
-pub fn routes() -> Array[Route[(Files, HttpParts)]] {
-  hello().push(route.files("/files", "examples/https_server/public"))
-  |> route.around_all(fn(_, next) around.safe_headers(next)?)
+pub fn routes() -> Array[Route[(Files, HttpStream)]] {
+  hello().push(static.files("/files", "examples/https_server/public"))
+  |> route.around_all(fn(_, next) around.secure_headers(next)?)
 }
 
 /// The certificate and key paths: the first two arguments, or `cert.pem` and `key.pem`.
@@ -41,7 +41,7 @@ fn main() {
 }
 
 test "the greeting names whoever asks" {
-  assert(http.answer(hello(), http.request(Get, "/hello?name=Ada"))?.text()? == "hello Ada")
+  assert(http.answer(hello(), Request.new(Get, "/hello?name=Ada"))?.read_text()? == "hello Ada")
 }
 
 test "the certificate and key come from the arguments or their defaults" {

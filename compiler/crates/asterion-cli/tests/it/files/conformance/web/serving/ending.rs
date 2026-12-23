@@ -12,10 +12,9 @@ use crate::files::conformance::tls;
 /// A server whose requests wait for as many milliseconds as the last part of their path says.
 const SERVER: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/http with HttpServer
-import std/http/events
-import std/http/route
-import std/http/socket
+import std/net/http with HttpServer, Route
+import std/net/http/events
+import std/net/http/socket
 
 fn main() {
   let probe = HttpServer.listen("127.0.0.1:0")?
@@ -23,12 +22,12 @@ fn main() {
   HttpServer.stop(probe)
   defer print_line("main is over")
   let routes = [
-    route.get("/slow/:millis", fn(request) {
+    Route.get("/slow/:millis", fn(request) {
       defer print_line("a slow one is over")
-      Async.sleep(Duration.millis(request.part("millis")?))
-      http.response(200, "whole")
+      Async.sleep(Duration.millis(request.param("millis")?))
+      http.text("whole")
     }),
-    route.get("/events", fn(_) {
+    Route.get("/events", fn(_) {
       defer print_line("the events are over")
       events.response(fn(send) {
         while true {
@@ -37,7 +36,7 @@ fn main() {
         }
       })?
     }),
-    route.get("/chat", fn(request) {
+    Route.get("/chat", fn(request) {
       defer print_line("the chat is over")
       socket.accept(request, socket.settings(), fn(chat) {
         while let Some(message) = chat.next()? { chat.send(message)? }
@@ -86,7 +85,7 @@ const SOCKET: &str = "upgrade: websocket\r\nconnection: upgrade\r\nsec-websocket
 // [PRG-18], [PRG-05], [PRG-62], [PRG-63]
 #[test]
 fn a_server_that_is_asked_to_stop_answers_the_requests_that_run() {
-    let server = started("native_ending", "http.serve(address, routes)?");
+    let server = started("native_ending", "HttpServer.serve(address, routes)?");
     let address = format!("127.0.0.1:{}", server.port);
     let mut chat = asked(&server, "/chat", SOCKET);
     let mut events = asked(&server, "/events", "");
@@ -154,7 +153,7 @@ fn a_server_over_tls_that_is_asked_to_stop_answers_the_requests_that_run() {
 // [PRG-05]
 #[test]
 fn a_second_request_to_stop_waits_for_nothing() {
-    let server = started("native_ending_twice", "http.serve(address, routes)?");
+    let server = started("native_ending_twice", "HttpServer.serve(address, routes)?");
     let slow = asked(&server, "/slow/60000", "");
     thread::sleep(Duration::from_millis(200));
     server.ask_to_stop();

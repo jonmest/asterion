@@ -1,14 +1,15 @@
 // Headers of requests and answers, queries and path segments with `%` codes, and the text of
 // failures.
 
-import std/http with Header, HttpError, Request, Response
+import std/net/http with Header, HttpError, Request, Response
+import std/net/urls
 
 fn names(headers: Array[Header]) -> Array[String] {
   headers.map(fn(entry) "${entry.name}=${entry.value}")
 }
 
 test "with_header replaces and add_header adds, on a request as on a response" {
-  let request = http.request(Get, "https://example.test/")
+  let request = Request.new(Get, "https://example.test/")
     .with_header("Accept", "text/plain")
     .add_header("accept", "text/html")
     .with_header("X-One", "1")
@@ -17,7 +18,7 @@ test "with_header replaces and add_header adds, on a request as on a response" {
   let replaced = request.with_header("ACCEPT", "application/json")
   assert(names(replaced.headers) == ["ACCEPT=application/json", "X-One=1"])
 
-  let response = http.response(200, "hi")
+  let response = http.text("hi")
     .add_header("Set-Cookie", "a=1")
     .add_header("set-cookie", "b=2")
 
@@ -32,60 +33,60 @@ test "with_header replaces and add_header adds, on a request as on a response" {
 }
 
 test "header and header_values read a request and a response without regard to case" {
-  let request: Request = http.request(Get, "/a")
+  let request: Request = Request.new(Get, "/a")
     .add_header("Accept", "text/plain")
     .add_header("ACCEPT", "text/html")
 
-  assert(http.header(request, "accept") == Some("text/plain"))
+  assert(request.header("accept") == Some("text/plain"))
   assert(request.header("Accept") == Some("text/plain"))
-  assert(http.header_values(request, "accept") == ["text/plain", "text/html"])
+  assert(request.header_values("accept") == ["text/plain", "text/html"])
   assert(request.header("missing") == None)
   assert(request.header_values("missing") == [])
 
-  let response: Response = http.response(200, "").add_header("Vary", "a").add_header("vary", "b")
+  let response: Response = http.text("").add_header("Vary", "a").add_header("vary", "b")
   assert(response.header("VARY") == Some("a"))
   assert(response.header_values("Vary") == ["a", "b"])
 }
 
 test "encode_query writes pairs with % codes in UTF-8" {
-  assert(http.encode_query([("q", "tea & cake")]) == "q=tea%20%26%20cake")
-  assert(http.encode_query([("a", "1"), ("b", "x=y+z")]) == "a=1&b=x%3Dy%2Bz")
-  assert(http.encode_query([("100%", "smörgås")]) == "100%25=sm%C3%B6rg%C3%A5s")
-  assert(http.encode_query([("keep", "a-b_c.d~e")]) == "keep=a-b_c.d~e")
-  assert(http.encode_query([]) == "")
-  assert(http.encode_query([("empty", "")]) == "empty=")
+  assert(urls.encode_query([("q", "tea & cake")]) == "q=tea%20%26%20cake")
+  assert(urls.encode_query([("a", "1"), ("b", "x=y+z")]) == "a=1&b=x%3Dy%2Bz")
+  assert(urls.encode_query([("100%", "smörgås")]) == "100%25=sm%C3%B6rg%C3%A5s")
+  assert(urls.encode_query([("keep", "a-b_c.d~e")]) == "keep=a-b_c.d~e")
+  assert(urls.encode_query([]) == "")
+  assert(urls.encode_query([("empty", "")]) == "empty=")
 }
 
 test "a written query reads back as it was" {
   let values = ["tea & cake", "x=y+z", "100%", "smörgås", "a/b?c#d", "😀", " "]
   for value in values {
-    let request = http.request(Get, "/s?${http.encode_query([("v", value), ("w", "2")])}")
-    assert(http.query(request, "v") == Some(value))
-    assert(http.query(request, "w") == Some("2"))
+    let request = Request.new(Get, "/s?${urls.encode_query([("v", value), ("w", "2")])}")
+    assert(request.query("v") == Some(value))
+    assert(request.query("w") == Some("2"))
   }
 }
 
 test "encode_segment and decode_segment write and read one segment of a path" {
-  assert(http.encode_segment("a/b c") == "a%2Fb%20c")
-  assert(http.encode_segment("smörgås+1") == "sm%C3%B6rg%C3%A5s%2B1")
-  assert(http.decode_segment("a%2Fb%20c") == "a/b c")
-  assert(http.decode_segment("a+b") == "a+b")
-  assert(http.decode_segment("sm%c3%b6rg%C3%A5s") == "smörgås")
-  assert(http.decode_segment("%zz%2") == "%zz%2")
-  assert(http.decode_segment("100%") == "100%")
-  assert(http.decode_segment("%ff%20") == "%ff%20")
+  assert(urls.encode("a/b c") == "a%2Fb%20c")
+  assert(urls.encode("smörgås+1") == "sm%C3%B6rg%C3%A5s%2B1")
+  assert(urls.decode("a%2Fb%20c") == "a/b c")
+  assert(urls.decode("a+b") == "a+b")
+  assert(urls.decode("sm%c3%b6rg%C3%A5s") == "smörgås")
+  assert(urls.decode("%zz%2") == "%zz%2")
+  assert(urls.decode("100%") == "100%")
+  assert(urls.decode("%ff%20") == "%ff%20")
   let segment = "a/b?c d%"
-  assert(http.decode_segment(http.encode_segment(segment)) == segment)
+  assert(urls.decode(urls.encode(segment)) == segment)
 }
 
 test "path keeps % codes, and query reads them with + as a space" {
-  let request = http.request(Get, "/files/a%2Fb/c%20d?name=a%2Fb+c&bad=%zz&bytes=%ff")
-  assert(http.path(request) == "/files/a%2Fb/c%20d")
-  let segments = http.path(request).split("/").map(fn(part) http.decode_segment(part))
+  let request = Request.new(Get, "/files/a%2Fb/c%20d?name=a%2Fb+c&bad=%zz&bytes=%ff")
+  assert(request.path() == "/files/a%2Fb/c%20d")
+  let segments = request.path().split("/").map(fn(part) urls.decode(part))
   assert(segments == ["", "files", "a/b", "c d"])
-  assert(http.query(request, "name") == Some("a/b c"))
-  assert(http.query(request, "bad") == Some("%zz"))
-  assert(http.query(request, "bytes") == Some("%ff"))
+  assert(request.query("name") == Some("a/b c"))
+  assert(request.query("bad") == Some("%zz"))
+  assert(request.query("bytes") == Some("%ff"))
 }
 
 test "the text of a failure starts with words of the language and keeps the system's" {

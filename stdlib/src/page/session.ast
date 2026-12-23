@@ -6,7 +6,6 @@
 /// applies with pure functions and writes into the log of the session. So a test lists the
 /// changes of a session, and the same changes on the same draws give the same session.
 
-import std/net/http
 import std/net/urls
 import std/json with Json
 import std/map with Map

@@ -280,15 +280,14 @@ impl Client {
 
 const SIMPLE_SERVER: &str = r#"import std/async with Async
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response {
-  let name = match http.query(request, "name") {
+  let name = match request.query("name") {
     Some(name) => name
     None => "none"
   }
-  http.response(200, "path=${http.path(request)} name=${name}")
+  http.text("path=${request.path()} name=${name}")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -296,7 +295,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
 
@@ -328,8 +327,7 @@ fn a_post_of_one_megabyte_is_echoed_back_and_compared() {
         .collect();
     let source = r#"import std/async with Async
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response {
   Response { status: 200, headers: [], body: request.body }
@@ -340,7 +338,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_post", source);
@@ -363,8 +361,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 fn headers_go_both_ways() {
     let source = r#"import std/async with Async
 import std/console with Console
-import std/http with Header, HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with Header, HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response {
   let mut seen = "missing"
@@ -386,7 +383,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_headers", source);
@@ -407,13 +404,12 @@ fn twenty_slow_requests_run_at_once_and_end_together() {
     let source = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response does Async {
   let _ = request
   Async.sleep(Duration.millis(1500))
-  http.response(200, "slow")
+  http.text("slow")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -421,7 +417,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_parallel", source);
@@ -453,11 +449,10 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 fn two_requests_share_one_connection_that_stays_open() {
     let source = r#"import std/async with Async
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response {
-  http.response(200, "one:${http.path(request)}")
+  http.text("one:${request.path()}")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -465,7 +460,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_keep_alive", source);

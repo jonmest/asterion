@@ -4,7 +4,7 @@ import std/async with Async
 import std/aws
 import std/clock with Clock, Duration, Time
 import std/dynamo with Attribute, Dynamo, DynamoError, Options, expr, key
-import std/http with Http, HttpError, HttpProblem
+import std/net/http with Http, HttpError, HttpProblem
 import std/random with Random
 
 /// What the server does with a request.

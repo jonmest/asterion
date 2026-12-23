@@ -2,8 +2,9 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/http with Response
 import std/metrics with Counter, Gauge, Histogram, Metrics
+import std/net/http with Request, Response
+import std/net/http/observed
 import std/testing with assert_panics
 
 let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item", "paid"])
@@ -13,7 +14,7 @@ let sizes: Histogram =
   metrics.histogram("order_size", "Items of an order.", ["item"], [1.0, 2.5, 10.0])
 
 fn page() -> String does Metrics {
-  match metrics.page().text() {
+  match http.text(Metrics.text()).read_text() {
     Ok(text) => text
     Err(problem) => panic("${problem}")
   }
@@ -65,7 +66,7 @@ test "a range of a histogram has everything up to its end" {
 test "the page says that it is in the format of Prometheus, and is empty before the first change" {
   let page = metrics.in_memory(metrics.page)
   assert(page.status == 200 && page.body == [])
-  assert(http.header(page, "content-type") == Some("text/plain; version=0.0.4; charset=utf-8"))
+  assert(page.header("content-type") == Some("text/plain; version=0.0.4; charset=utf-8"))
 }
 
 test "tasks measure together" {
@@ -95,7 +96,7 @@ fn timed[T, E](body: fn() -> T does (Clock, E)) -> T does E {
 
 test "requests are measured by method and status, and those that run are counted" {
   let answered = fn(body: fn() -> Response does (Metrics, Fail[String])) {
-    metrics.request(http.request(Get, "/orders"), body)
+    observed.measured(Request.new(Get, "/orders"), body)
   }
 
   let mut during = ""
@@ -103,7 +104,7 @@ test "requests are measured by method and status, and those that run are counted
     with metrics.in_memory
     let first = answered {
       during = page()
-      http.response(200, "")
+      http.text("")
     }
     assert(first.is_ok())
     assert((answered { Fail.raise("no disk") }) == Err("no disk"))
@@ -125,9 +126,9 @@ test "a request that is stopped runs no more and is not measured" {
     with timed
     with metrics.in_memory
     let answered: Option[Result[Response, String]] = async.timeout(Duration.seconds(1)) {
-      metrics.request(http.request(Get, "/slow")) {
+      observed.measured(Request.new(Get, "/slow")) {
         Async.sleep(Duration.seconds(9))
-        http.response(200, "")
+        http.text("")
       }
     }
     assert(answered == None)

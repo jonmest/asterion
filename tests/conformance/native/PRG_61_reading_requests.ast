@@ -1,8 +1,7 @@
 // The query, the headers, a form, and JSON are read into records with `deriving (Decode)`, and what
 // does not fit is refused with every mistake.
 
-import std/http with Refusal, Request, Route
-import std/http/route
+import std/net/http with Refusal, Request, Route
 
 type Kind = Tea | Coffee deriving (Eq, Debug, Codec)
 
@@ -43,7 +42,7 @@ fn read[T](
 }
 
 fn search(url: String) -> Result[Search, (u16, Array[(String, String)])] {
-  read(http.request(Get, url), fn(request) request.read_query()?)
+  read(Request.new(Get, url), fn(request) request.read_query()?)
 }
 
 test "a query is read as the types of the fields ask for" {
@@ -83,9 +82,9 @@ test "every mistake in a query is told, with the text that is wrong" {
 
 test "headers are read by their names with `_`" {
   let request =
-    http.request(Get, "/")
-    |> http.with_header("User-Agent", "7")
-    |> http.with_header("X-Retries", "3")
+    Request.new(Get, "/")
+.with_header("User-Agent", "7")
+.with_header("X-Retries", "3")
   let client: Result[Client, (u16, Array[(String, String)])] =
     read(request, fn(it) it.read_headers()?)
   assert(client == Ok(Client { user_agent: "7", x_retries: Some(3) }))
@@ -96,13 +95,13 @@ fn order(request: Request) -> Result[Order, (u16, Array[(String, String)])] {
 }
 
 fn json(text: String) -> Request {
-  http.request(Post, "/").with_text(text)
-  |> http.with_header("content-type", "application/json; charset=utf-8")
+  Request.new(Post, "/").with_body(text.to_bytes(), "text/plain; charset=utf-8")
+.with_header("content-type", "application/json; charset=utf-8")
 }
 
 test "a body in JSON is read into a record, with every mistake at its place" {
   let wanted = Order { customer: Email("a@b"), lines: [Line { item: "tea", count: 2 }] }
-  assert(order(http.request(Post, "/").with_json(wanted)) == Ok(wanted))
+  assert(order(Request.new(Post, "/").with_json(wanted)) == Ok(wanted))
 
   let wrong = "{\"customer\":\"ada\",\"lines\":[{\"item\":1,\"count\":1},{\"item\":\"a\"},{\"item\":\"b\",\"count\":1.5}]}"
   assert(order(json(wrong)) == Err((
@@ -118,7 +117,7 @@ test "a body in JSON is read into a record, with every mistake at its place" {
 
 test "a body that is no JSON is 400, and one of another kind 415" {
   assert(order(json("{")).map_err(fn(told) told.0) == Err(400))
-  assert(order(http.request(Post, "/").with_text("{}")).map_err(fn(told) told.0) == Err(415))
+  assert(order(Request.new(Post, "/").with_body(("{}").to_bytes(), "text/plain; charset=utf-8")).map_err(fn(told) told.0) == Err(415))
 }
 
 test "a form is read like a query" {
@@ -132,14 +131,14 @@ test "a form is read like a query" {
   }
 
   let read: Result[Search, (u16, Array[(String, String)])] =
-    read(http.request(Post, "/").with_form(wanted), fn(it) it.read_form()?)
+    read(Request.new(Post, "/").with_form(wanted), fn(it) it.read_form()?)
   assert(read == Ok(wanted))
 }
 
 test "the answer names the mistakes for a program" {
-  let routes: Array[Route[()]] = [route.post("/", fn(request) {
+  let routes: Array[Route[()]] = [Route.post("/", fn(request) {
     let order: Order = request.read_json()?
-    http.json(201, order.lines.len())
+    http.json(order.lines.len(), status: 201)
   })]
 
   let answer = http.answer(routes, json("{\"lines\":[]}"))?
@@ -147,7 +146,7 @@ test "the answer names the mistakes for a program" {
   assert(answer.header("content-type") == Some("application/problem+json"))
 
   assert(
-    answer.text()?
+    answer.read_text()?
       == "{\"title\":\"Unprocessable Content\",\"status\":422,\"detail\":\"the body does not fit\",\"mistakes\":[{\"at\":[\"customer\"],\"problem\":\"the field `customer` is missing\"}]}",
   )
 }

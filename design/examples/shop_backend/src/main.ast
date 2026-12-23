@@ -2,10 +2,8 @@ import std/async with Async
 import std/console with Console
 import std/env with Env, EnvError
 import std/foreign with IO
-import std/http with ServerError
-import std/http/route
 import std/log
-import std/net with Net
+import std/net/http with HttpServer, Route
 import std/random with Random
 
 import adapters/api
@@ -33,7 +31,7 @@ fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
     postgres.connect(config.database, fn() {
       store.postgres_orders(fn() {
         Async.scope(fn(s) {
-          s.spawn(fn() http.serve(config.port, [route.all([api.route()])])?)
+          s.spawn(fn() HttpServer.serve(config.port, [Route.all([api.route()])])?)
           s.spawn(fn() kafka.consumer(config.brokers, "payments", payments.consume)?)
         })?
       })?

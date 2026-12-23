@@ -923,7 +923,7 @@ fn what_follows_from_a_failed_import_is_not_reported() {
          impl Encode for B {{ fn encode(self) -> Json {{ Json.Null }} }}\n\
          fn a[T: Encode](b: B, c: T) -> Json {{ let _ = c.encode(); b.encode() }}\n\
          fn c(json: Json) -> i32 {{ match json {{ Json.Null => 1, Object(_) => 2, _ => 3 }} }}\n\
-         fn d() -> Json does Encode {{ parse(\"1\").text() }}\n\
+         fn d() -> Json does Encode {{ parse(\"1\").read_text() }}\n\
          fn e() -> Unit {{ match Gzip.pack(1) {{ Gzip => (), other => other.to_text() }} }}\n\
          fn f() -> clok.Time {{ handle clok.now() {{ clok.Clock.now() => resume(1) }} }}\n"
     );

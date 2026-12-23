@@ -4,9 +4,10 @@
 import std/async with Async
 import std/clock with Clock, Duration, Time
 import std/console with StandardError
-import std/http with Response
 import std/json
 import std/log with Entry, Log, Shape
+import std/net/http with Request, Response
+import std/net/http/observed
 import std/secret with Secret
 
 type Order = { item: String, count: i32 } deriving (Debug)
@@ -156,10 +157,10 @@ test "a secret is read from JSON, shows nothing, and gives its value where it is
 
 /// The answer and the entries of a service that does `body` for a request with an ID.
 fn asked(body: fn() -> Response does (Log, Fail[String])) -> (Response, Array[Entry]) {
-  let asking = http.request(Get, "/orders/7?key=abc").with_header("request-id", "f00d-1")
+  let asking = Request.new(Get, "/orders/7?key=abc").with_header("request-id", "f00d-1")
   let mut result: Option[(Response, Array[Entry])] = None
   let _ = lines(false) {
-    result = Some(log.collected(fn() log.request(asking, body)))
+    result = Some(log.collected(fn() observed.logged(asking, body)))
   }
   result.expect("the body ran")
 }
@@ -167,7 +168,7 @@ fn asked(body: fn() -> Response does (Log, Fail[String])) -> (Response, Array[En
 test "a request has one entry with what was asked and answered, and its ID is in all entries" {
   let (response, entries) = asked {
     log.info("looking", [])
-    http.response(404, "no")
+    http.text("no", status: 404)
   }
   assert(response.status == 404)
 
@@ -204,9 +205,9 @@ test "a request that is stopped has an entry too" {
     lines(false) {
       let (_, written) = log.collected {
         with async.timeout(Duration.seconds(1))
-        with log.request(http.request(Get, "/slow"))
+        with observed.logged(Request.new(Get, "/slow"))
         Async.sleep(Duration.seconds(9))
-        http.response(200, "done")
+        http.text("done")
       }
       entries = written
     }

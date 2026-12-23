@@ -1,5 +1,4 @@
 import std/csv with CsvError
-import std/http/fields
 import std/json with Decode, DecodeError
 import std/map with Map
 

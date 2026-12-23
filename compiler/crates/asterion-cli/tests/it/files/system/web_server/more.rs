@@ -10,12 +10,11 @@ use crate::files::system::deadline::DEADLINE;
 fn a_failing_function_gives_500_writes_an_error_and_the_server_answers_again() {
     let source = r#"import std/async with Async
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response does Fail[String] {
   if request.path() == "/fail" { Fail.raise("boom") }
-  http.response(200, "ok")
+  http.text("ok")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String] {
@@ -23,7 +22,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String]
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_failure", source);
@@ -44,8 +43,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String]
 fn main_does_not_name_the_failure_of_the_request_function() {
     let source = r#"import std/async with Async
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 type Missing = { id: i32 }
 
@@ -55,7 +53,7 @@ impl Display for Missing {
 
 fn handler(request: Request) -> Response does Fail[Missing] {
   if request.path() == "/fail" { Fail.raise(Missing { id: 7 }) }
-  http.response(200, "ok")
+  http.text("ok")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -63,7 +61,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_failure_inside", source);
@@ -80,12 +78,11 @@ fn a_body_over_two_megabytes_gives_413_without_reaching_the_program() {
     const LIMIT: usize = 2 * 1024 * 1024;
     let source = r#"import std/async with Async
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response {
   let _ = request
-  http.response(200, "seen")
+  http.text("seen")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -93,7 +90,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_too_large", source);
@@ -124,7 +121,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 fn listening_twice_fails_with_in_use() {
     let source = r#"import std/async with Async
 import std/console with Console
-import std/http with HttpError, HttpProblem, HttpServer
+import std/net/http with HttpError, HttpProblem, HttpServer
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let first = HttpServer.listen("127.0.0.1:0")?
@@ -152,12 +149,11 @@ fn a_timeout_around_serve_ends_the_program_and_frees_the_port() {
     let source = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response {
   let _ = request
-  http.response(200, "ok")
+  http.text("ok")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -165,7 +161,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  let result = async.timeout(Duration.millis(100), fn() http.serve(address, [route.all(handler)])?)?
+  let result = async.timeout(Duration.millis(100), fn() HttpServer.serve(address, [Route.all(handler)])?)?
   Console.print_line("${result == None}")
 }
 "#;
@@ -188,16 +184,15 @@ fn a_server_and_a_client_of_it_itself_run_in_two_tasks() {
     let source = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
-import std/http with Http, HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with Http, HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response {
-  http.response(200, "self ${http.path(request)} ${http.query(request, "x") == Some("1")}")
+  http.text("self ${request.path()} ${request.query("x") == Some("1")}")
 }
 
 fn get_when_ready(url: String, tries: i32) -> String does Async, Http, Fail[HttpError] {
-  match http.get(url) {
-    Ok(response) => response.text()?
+  match Http.get(url) {
+    Ok(response) => response.read_text()?
     Err(error) => if tries == 0 {
       Fail.raise(error)
     } else {
@@ -214,7 +209,7 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   Console.print_line(address)
   let answer = async.scope(fn(scope) {
     scope.spawn(fn() {
-      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, [route.all(handler)])?)?
+      let _ = async.timeout(Duration.seconds(3), fn() HttpServer.serve(address, [Route.all(handler)])?)?
     })
     get_when_ready("http://${address}/self?x=1", 1000)?
   })?
@@ -236,12 +231,11 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
 fn an_unknown_method_gives_501_without_reaching_the_program() {
     let source = r#"import std/async with Async
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response {
   if request.path() == "/unknown" { panic("the unknown method reached the program") }
-  http.response(200, "reached")
+  http.text("reached")
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -249,7 +243,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_unknown_method", source);
@@ -269,7 +263,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 #[test]
 fn listen_fails_with_bad_url_for_an_address_that_cannot_be_read() {
     let source = r#"import std/console with Console
-import std/http with HttpProblem, HttpServer
+import std/net/http with HttpProblem, HttpServer
 
 fn main() -> Unit does Console, HttpServer {
   let result = HttpServer.listen("not an address")
@@ -295,13 +289,12 @@ fn a_failure_that_serve_does_not_handle_ends_it_and_reaches_its_handler() {
     let source = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn handler(request: Request) -> Response does Fail[String], Fail[i32] {
   if request.path() == "/fail" { Fail.raise(7) }
   if request.path() == "/other" { Fail.raise("boom") }
-  http.response(200, "ok")
+  http.text("ok")
 }
 
 /// `serve` handles `Fail[String]` of the function, and the others go on.
@@ -309,7 +302,7 @@ fn serve_texts[E](
   address: String,
   answer: kept fn(Request) -> Response does (Async, Fail[String], E),
 ) -> Unit does Async, HttpServer, Fail[HttpError], E {
-  http.serve(address, [route.all(answer)])?
+  HttpServer.serve(address, [Route.all(answer)])?
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {

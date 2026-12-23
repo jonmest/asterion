@@ -172,7 +172,7 @@ Every technical word we use, sorted by where you meet it.
 | **App** | A workspace whose `asterion.toml` has `[app]`: a page and the service that it talks to, which `asterion dev` and `asterion build` put together |
 | **Session** | Everything that the components of a page keep, as one value, with the *log* of the changes that made it. Each change is a value that a pure function applies |
 | **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `std/page/data`, loaded again when its request changes. Live data also follows a stream of changes |
-| **Route** (of a server) | Which requests a function answers, as a value: `route.get("/orders/:id", find)`. An array of routes is a server |
+| **Route** (of a server) | Which requests a function answers, as a value: `Route.get("/orders/:id", find)`. An array of routes is a server |
 | **Around** (of routes) | What a server does for several routes in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
 | **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function of a route |
 | **Multipart** | How a browser sends a form with files: each field is a part with a few headers and its content |

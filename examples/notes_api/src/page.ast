@@ -4,7 +4,7 @@
 /// The page and the API then come from the same address, so the browser needs no setup for
 /// requests to another origin.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 
 /// The file in `folder` for the path of a request, and its content type. `None` for a path that
 /// is not part of the page, which the API answers.
@@ -21,7 +21,7 @@ fn file_for(folder: String, path: String) -> Option[(String, String)] {
 }
 
 fn missing(message: String) -> Response {
-  http.response(404, message)
+  http.text(message, status: 404)
 }
 
 /// The empty element of `index.html` that the page is shown in.
@@ -38,7 +38,7 @@ pub fn answer[E](
   read: fn(String) -> Option[String] does E,
   first_page: fn() -> String does E,
 ) -> Option[Response] does E {
-  let path = http.path(request)
+  let path = request.path()
   let is_read = match request.method {
     Get => true
     Head => true
@@ -59,12 +59,12 @@ pub fn answer[E](
 
   match read(file) {
     Some(text) => {
-      let typed = fn(response) http.with_header(response, "content-type", content_type)
+      let typed = fn(response) response.with_header("content-type", content_type)
       if !text.contains(empty_main()) {
-        return Some(typed(http.response(200, text)))
+        return Some(typed(http.text(text)))
       }
-      let filled = http.response(200, text.replace(empty_main(), first_page()))
-      Some(http.with_header(typed(filled), "cache-control", "no-store"))
+      let filled = http.text(text.replace(empty_main(), first_page()))
+      Some(typed(filled).with_header("cache-control", "no-store"))
     }
 
     None => {
@@ -79,7 +79,7 @@ fn from_table(table: Array[(String, String)]) -> fn(String) -> Option[String] {
   fn(path) table.find(fn(entry) entry.0 == path).map(fn(entry) entry.1)
 }
 
-fn get(path: String) -> Request { http.request(Get, path) }
+fn get(path: String) -> Request { Request.new(Get, path) }
 
 fn written() -> String { "<main id=\"app\"><p>the list</p></main>" }
 
@@ -92,7 +92,7 @@ fn answer_without_page(
 }
 
 fn text_of(response: Response) -> String {
-  match response.text() {
+  match response.read_text() {
     Ok(text) => text
     Err(_) => panic("not text")
   }
@@ -137,7 +137,7 @@ test "the API and other methods are not part of the page" {
   let read = from_table([("web/index.html", "page")])
   assert(answer_without_page(Some("web"), get("/notes"), read) == None)
   assert(answer_without_page(Some("web"), get("/dist/../notes.json"), read) == None)
-  assert(answer_without_page(Some("web"), http.request(Post, "/"), read) == None)
+  assert(answer_without_page(Some("web"), Request.new(Post, "/"), read) == None)
 }
 
 test "a page that was not built gives 404 with a plain message" {

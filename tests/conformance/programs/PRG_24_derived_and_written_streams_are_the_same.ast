@@ -3,7 +3,7 @@
 // same, and so are the values that the caller reads through each of them.
 
 import std/async with Async, Channel
-import std/http with Http
+import std/net/http with Http
 import std/remote with Answer, Api, CallProblem, Feed
 
 effect Notes {

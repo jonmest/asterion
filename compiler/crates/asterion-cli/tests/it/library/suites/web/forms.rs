@@ -23,11 +23,9 @@ fn body(parts: &[(&str, &str)]) -> String {
 fn suite() -> Suite {
     let mut cases = Vec::new();
     let mut add = |name: &str, kind: &str, body: &str, right: Option<Value>| {
-        for operation in ["form", "form in parts"] {
-            let fields = [operation.as_bytes(), kind.as_bytes(), body.as_bytes()];
-            let right = right.clone().map_or(Right::Refused, Right::Json);
-            cases.push(Case::new(format!("{name}, {operation}"), &fields, right));
-        }
+        let fields: [&[u8]; 3] = [b"form", kind.as_bytes(), body.as_bytes()];
+        let right = right.map_or(Right::Refused, Right::Json);
+        cases.push(Case::new(name.to_owned(), &fields, right));
     };
     for (name, body, right) in right_bodies() {
         add(name, KIND, &body, Some(right));

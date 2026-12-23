@@ -10,12 +10,12 @@ import std/env with EnvError
 import std/files with FileError, FileProblem
 import std/grpc/details with RetryInfo
 import std/grpc/status with Code
-import std/http with Header, HttpError, HttpProblem, Response
-import std/http/events with EventError
-import std/http/socket with SocketError
 import std/json with DecodeError
 import std/kafka with KafkaError
-import std/net with NetError, NetProblem
+import std/net/http with Header, HttpError, HttpProblem, Response
+import std/net/http/events with EventError
+import std/net/http/socket with SocketError
+import std/net/tcp with TcpError, TcpProblem
 import std/oauth with OAuthError
 import std/objects with ObjectError
 import std/process with ProcessError, ProcessProblem
@@ -158,8 +158,8 @@ test "storage" {
 }
 
 test "connections, calls, and logins" {
-  let problems: Array[NetProblem] = [Refused, InUse, Closed, Other("no"), BadAddress]
-  let connections = problems.map(fn(problem) NetError { address: "localhost:80", problem })
+  let problems: Array[TcpProblem] = [Refused, InUse, Closed, Other("no"), BadAddress]
+  let connections = problems.map(fn(problem) TcpError { address: "localhost:80", problem })
   assert(says(connections) == ["again", "again", "later", "later", "later"])
 
   let calls: Array[CallProblem] = [

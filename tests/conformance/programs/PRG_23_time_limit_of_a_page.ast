@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with Http, HttpError, Request, Response
+import std/net/http with Http, HttpError, Request, Response
 import std/page/requests
 
 fn shown(result: Result[Response, HttpError]) -> String {
@@ -31,7 +31,7 @@ fn sent(request: Request, delay: Duration) -> String does Async {
 
 // [PRG-23]
 test "a request without an answer within 30 seconds gives TimedOut" {
-  let request = http.request(Get, "/api/notes/stats")
+  let request = Request.new(Get, "/api/notes/stats")
   assert(
     async.simulate { sent(request, Duration.seconds(31)) }
       == "`/api/notes/stats`: the time to wait for an answer ran out (no answer within 30s)",
@@ -41,7 +41,7 @@ test "a request without an answer within 30 seconds gives TimedOut" {
 
 // [PRG-23]
 test "the text of TimedOut names the request-id, which a page in a browser gives each request" {
-  let request = http.request(Get, "/api/notes/stats").with_header("request-id", "3fa9c0d2")
+  let request = Request.new(Get, "/api/notes/stats").with_header("request-id", "3fa9c0d2")
   assert(
     async.simulate { sent(request, Duration.seconds(31)) }
       == "`/api/notes/stats`: the time to wait for an answer ran out (no answer within 30s, request 3fa9c0d2)",

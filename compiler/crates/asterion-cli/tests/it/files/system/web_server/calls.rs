@@ -44,7 +44,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
 fn answer(request: Request) -> Response does Notes {
   match remote.answer(api(), request, serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 "#;
@@ -64,7 +64,7 @@ fn through[T, E](
 
 const CALLER: &str = r#"import std/async with Async
 import std/console with Console
-import std/http with Http, HttpError, HttpServer, Request, Response
+import std/net/http with Http, HttpError, HttpServer
 import std/remote with Answer, Api, CallProblem
 
 fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does Notes {
@@ -87,7 +87,7 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
         for _ in 0..4 {
           let asked = HttpServer.next(server)?
           let body = HttpServer.read(asked, 65536)?
-          HttpServer.answer(asked, answer(http.request_of(asked).with_body(body)))?
+          HttpServer.answer(asked, answer(http.request_of(asked).with_body(body, "application/octet-stream")))?
         }
         HttpServer.stop(server)
       }
@@ -101,8 +101,7 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
 
 const SERVICE: &str = r#"import std/async with Async
 import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Route
 import std/remote with Answer, Api
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -110,7 +109,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  in_memory { http.serve(address, [route.all(answer)])? }?
+  in_memory { HttpServer.serve(address, [Route.all(answer)])? }?
 }
 "#;
 

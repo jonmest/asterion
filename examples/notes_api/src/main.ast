@@ -20,8 +20,7 @@ import std/clock with Clock
 import std/console with Console
 import std/env with Env
 import std/files with Files
-import std/http with Http, HttpParts, Request, Response
-import std/http/route
+import std/net/http with Http, HttpServer, HttpStream, Request, Response, Route
 import std/remote with Versioned
 
 import components_page
@@ -56,7 +55,7 @@ fn read_file(path: String) -> Option[String] does Files {
 fn log_request(
   folder: Option[String],
   request: Request,
-) -> Response does Requests, Store, Changes, Http, HttpParts, Async, Clock, Console, Files {
+) -> Response does Requests, Store, Changes, Http, HttpStream, Async, Clock, Console, Files {
   let started = Clock.now().unix_millis()
   let served =
     components_page.answer(folder, request, read_file, fn() components_page.for_request(request))
@@ -68,7 +67,7 @@ fn log_request(
 
   let elapsed = Clock.now().unix_millis() - started
   let line =
-    "${routes.method_name(request.method)} ${http.path(request)} ${response.status} ${elapsed}ms"
+    "${routes.method_name(request.method)} ${request.path()} ${response.status} ${elapsed}ms"
 
   // A call names its operation, and the request-id that the page sent, by which a problem that a
   // person reports is found here.
@@ -95,5 +94,5 @@ fn main() {
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
-  http.serve(address(), [route.all(fn(request) log_request(page_folder, request))])?
+  HttpServer.serve(address(), [Route.all(fn(request) log_request(page_folder, request))])?
 }

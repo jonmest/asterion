@@ -5,7 +5,7 @@
 // The operation `stats` has a variant `Stats`, and the module has a record `Stats` as well. The
 // code that `deriving (Remote)` writes names the variant with its type, so the two do not clash.
 
-import std/http with Header, Request, Response
+import std/net/http with Header, Request, Response
 import std/remote with Answer, Api, CallProblem
 
 type NoteProblem =
@@ -104,7 +104,7 @@ fn shown(request: Request, response: Response) -> String {
 }
 
 fn answered(response: Option[Response]) -> Response {
-  response.unwrap_or(http.response(404, "not found"))
+  response.unwrap_or(http.text("not found", status: 404))
 }
 
 /// The requests of `work` through the handwritten declarations, each with the answer of the service.

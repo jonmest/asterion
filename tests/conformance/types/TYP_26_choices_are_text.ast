@@ -1,4 +1,3 @@
-import std/http/fields
 import std/json with Decode, DecodeError
 
 type Status = Open | InProgress | Closed deriving (Eq, Ord, Debug, Codec)

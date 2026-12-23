@@ -346,19 +346,19 @@ fn get_and_post_send_headers_and_a_body_both_ways() {
         }
     });
     let source = r#"import std/console with Console
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError, Request
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let base = "__BASE__"
-  let got = http.get("${base}/get")?
-  Console.print_line("${got.status} ${got.is_ok()} ${got.header("content-type") == Some("text/plain")} ${got.header("X-Answer") == Some("answer")} ${got.text()?}")
-  let sent = http.request(Post, "${base}/post")
+  let got = Http.get("${base}/get")?
+  Console.print_line("${got.status} ${got.is_ok()} ${got.header("content-type") == Some("text/plain")} ${got.header("X-Answer") == Some("answer")} ${got.read_text()?}")
+  let sent = Request.new(Post, "${base}/post")
     .with_header("X-Client", "asterion")
-    .with_text("hello body")
-  let posted = http.send(sent)?
-  let quick = http.post("${base}/post", "quick body")?
-  Console.print_line("${posted.status} ${posted.text()?}")
-  Console.print_line("${quick.status} ${quick.text()?}")
+    .with_body(("hello body").to_bytes(), "text/plain; charset=utf-8")
+  let posted = Http.send(sent)?
+  let quick = Http.send(Request.new(Post, "${base}/post").with_body(("quick body").to_bytes(), "text/plain; charset=utf-8"))?
+  Console.print_line("${posted.status} ${posted.read_text()?}")
+  Console.print_line("${quick.status} ${quick.read_text()?}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -394,10 +394,10 @@ fn a_large_body_is_read_in_parts_of_64_kb() {
     let server_body = body.clone();
     let server = Server::start(move |_| response(200, server_body.clone()));
     let source = r#"import std/console with Console
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError, Request
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
-  let (bytes, sum) = http.opened(http.request(Get, "__BASE__/large"), fn(stream) {
+  let (bytes, sum) = http.opened(Request.new(Get, "__BASE__/large"), fn(stream) {
     let mut bytes: usize = 0
     let mut sum: usize = 0
     let mut part = Http.read(stream, 65536)?
@@ -444,11 +444,11 @@ fn redirects_are_followed() {
         }
     });
     let source = r#"import std/console with Console
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
-  let response = http.get("__BASE__/redirect")?
-  Console.print_line("${response.status} ${response.text()?}")
+  let response = Http.get("__BASE__/redirect")?
+  Console.print_line("${response.status} ${response.read_text()?}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -485,12 +485,12 @@ fn two_tasks_with_two_requests_run_concurrently() {
     });
     let source = r#"import std/async with Async
 import std/console with Console
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError
 
 fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
   let total = async.scope(fn(scope) {
-    let a = scope.spawn(fn() http.get("__BASE__/one")?.body.len())
-    let b = scope.spawn(fn() http.get("__BASE__/two")?.body.len())
+    let a = scope.spawn(fn() Http.get("__BASE__/one")?.body.len())
+    let b = scope.spawn(fn() Http.get("__BASE__/two")?.body.len())
     a.wait() + b.wait()
   })?
   Console.print_line("${total}")
@@ -523,11 +523,11 @@ fn timeout_cancels_a_request_and_closes_its_connection() {
         let source = r#"import std/async with Async
 import std/clock with Clock, Duration
 import std/console with Console
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError
 
 fn main() -> Unit does Async, Clock, Console, Http, Fail[HttpError] {
   let start = Clock.now().unix_millis()
-  let result = async.timeout(Duration.seconds(3), fn() http.get("__BASE__/never")?)?
+  let result = async.timeout(Duration.seconds(3), fn() Http.get("__BASE__/never")?)?
   let elapsed = Clock.now().unix_millis() - start
   Console.print_line("${result == None} ${elapsed < 30000}")
 }
@@ -567,11 +567,11 @@ fn timeout_cancels_a_slow_read_and_runs_the_deferred_close() {
         let source = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError, Request
 
 fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
   let result = async.timeout(Duration.seconds(3), fn() {
-    http.opened(http.request(Get, "__BASE__/open"), fn(stream) {
+    http.opened(Request.new(Get, "__BASE__/open"), fn(stream) {
       let first = Http.read(stream, 4)?
       let second = Http.read(stream, 65536)?
       first.len() + second.len()
@@ -601,10 +601,10 @@ fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
 fn refused_connections_bad_urls_and_missing_fetch_fail_as_the_rule_says() {
     let address = unused_address();
     let source = r#"import std/console with Console
-import std/http with Http, HttpProblem
+import std/net/http with Http, HttpProblem
 
 fn describe(url: String) -> String does Http {
-  match http.get(url) {
+  match Http.get(url) {
     Ok(_) => "answered"
     Err(error) => match error.problem {
       HttpProblem.BadUrl => "BadUrl ${error.url == url}"
@@ -629,10 +629,10 @@ fn main() -> Unit does Console, Http {
     );
 
     let no_fetch = r#"import std/console with Console
-import std/http with Http, HttpProblem
+import std/net/http with Http, HttpProblem
 
 fn main() -> Unit does Console, Http {
-  match http.get("http://127.0.0.1:1/") {
+  match Http.get("http://127.0.0.1:1/") {
     Ok(_) => Console.print_line("answered")
     Err(error) => match error.problem {
       HttpProblem.NoAnswer(message) => Console.print_line("NoAnswer ${!message.is_empty()}")
@@ -672,10 +672,10 @@ fn close_stops_the_transfer_and_an_open_stream_does_not_hold_the_program() {
         closed: Arc::clone(&server_closed),
     });
     let closed_source = r#"import std/console with Console
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError, Request
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
-  let stream = Http.open(http.request(Get, "__BASE__/open"))?
+  let stream = Http.open(Request.new(Get, "__BASE__/open"))?
   let first = Http.read(stream, 4)?
   Http.close(stream)
   Console.print_line("${stream.status()} ${first == "abcd".to_bytes()}")
@@ -701,10 +701,10 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
         closed: Arc::clone(&server_open_closed),
     });
     let open_source = r#"import std/console with Console
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError, Request
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
-  let stream = Http.open(http.request(Get, "__BASE__/open"))?
+  let stream = Http.open(Request.new(Get, "__BASE__/open"))?
   let first = Http.read(stream, 4)?
   Console.print_line("${stream.status()} ${first == "abcd".to_bytes()}")
 }
@@ -722,7 +722,7 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
 #[test]
 fn http_stays_ordinary_under_its_own_plain_handler() {
     let plain = r#"import std/console with Console
-import std/http with Header, Http, HttpError
+import std/net/http with Header, Http, HttpError
 
 fn answer[T, E](body: fn() -> T does (Http, E)) -> T does E {
   handle body() {
@@ -732,7 +732,7 @@ fn answer[T, E](body: fn() -> T does (Http, E)) -> T does E {
   }
 }
 
-fn ask(url: String) -> http.Response does Http, Fail[HttpError] { http.get(url)? }
+fn ask(url: String) -> http.Response does Http, Fail[HttpError] { Http.get(url)? }
 
 fn main() -> Unit does Console {
   let response = match answer(fn() ask("http://example.test/")) {
@@ -772,13 +772,13 @@ fn main() -> Unit does Console {
 #[test]
 fn http_waits_under_the_handler_that_main_gets() {
     let waiting = r#"import std/console with Console
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError
 
 fn fetch_title(url: String) -> String does Http, Fail[HttpError] {
-  response_text(http.get(url)?)?
+  response_text(Http.get(url)?)?
 }
 
-fn response_text(response: http.Response) -> String does Fail[HttpError] { response.text()? }
+fn response_text(response: http.Response) -> String does Fail[HttpError] { response.read_text()? }
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let _ = fetch_title("http://127.0.0.1:1/")?
@@ -862,7 +862,7 @@ fn a_late_panic_aborts_a_waiting_request() {
     let source = r#"import std/async with Async
 import std/console with Console
 import std/foreign with IO
-import std/http with Http
+import std/net/http with Http
 
 extern "js" from "./native.js" {
   fn later(ms: i32, f: kept fn() -> Unit) -> Unit does IO
@@ -873,7 +873,7 @@ fn main() -> Unit does Async, Console, Http, IO {
   later(3000, fn() panic("cb_boom"))
   async.scope(fn(scope) {
     scope.spawn(fn() {
-      let _ = http.get("__BASE__/never")
+      let _ = Http.get("__BASE__/never")
     })
   })
 }
@@ -903,11 +903,11 @@ fn main() -> Unit does Async, Console, Http, IO {
 fn http_works_without_process_in_a_browser() {
     let server = Server::start(|_| response(200, "hello"));
     let source = r#"import std/console with Console
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
-  let response = http.get("__BASE__/")?
-  Console.print_line("${response.status} ${response.text()?}")
+  let response = Http.get("__BASE__/")?
+  Console.print_line("${response.status} ${response.read_text()?}")
 }
 "#
     .replace("__BASE__", &server.base());

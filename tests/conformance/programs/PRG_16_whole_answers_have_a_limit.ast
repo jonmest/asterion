@@ -1,6 +1,6 @@
 // An answer that is read whole has a limit, which a program can choose. One read in parts has none.
 
-import std/http with Http, HttpError, HttpProblem
+import std/net/http with Http, HttpError, HttpProblem, Request
 
 // Answers each request with `count` parts of the text `part`, and counts the streams that were
 // closed in `closed`.
@@ -49,7 +49,7 @@ fn too_long(most: usize) -> Option[HttpProblem] {
 }
 
 test "send_at_most takes a body of so many bytes and no longer one" {
-  let asked = http.request(Get, "https://a.test/")
+  let asked = Request.new(Get, "https://a.test/")
   let (exact, _) = answering("abc", 4, fn() http.send_at_most(asked, 12))
   assert(exact.map(fn(response) response.body.len()) == Ok(12))
   let (longer, closed) = answering("abc", 4, fn() http.send_at_most(asked, 11))
@@ -61,6 +61,6 @@ test "send_at_most takes a body of so many bytes and no longer one" {
 
 test "send and get take at most 100 MiB" {
   let part = "0123456789abcdef".repeat(65536)
-  let (longer, _) = answering(part, 101, fn() http.get("https://a.test/"))
+  let (longer, _) = answering(part, 101, fn() Http.get("https://a.test/"))
   assert(problem_of(longer) == too_long(104857600))
 }

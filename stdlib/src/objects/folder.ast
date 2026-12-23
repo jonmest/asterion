@@ -6,7 +6,6 @@ import std/async with Async, Lock
 import std/clock with Clock, Time
 import std/crypto/digest with hex, sha256
 import std/files with FileError, Files
-import std/net/http
 import std/net/urls
 import std/json
 import std/objects with About, Condition, Info, Item, Object, ObjectError, Objects, Part, Upload

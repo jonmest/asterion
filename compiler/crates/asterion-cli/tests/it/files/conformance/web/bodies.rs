@@ -51,11 +51,11 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 "#;
 
 /// Asks for each path of `PATHS`, and prints what came.
-const CLIENT: &str = r#"import std/http with Http, HttpError
+const CLIENT: &str = r#"import std/net/http with Http
 
 fn shown(path: String) -> String does Http {
-  match http.get("http://127.0.0.1:PORT${path}") {
-    Ok(response) => "read ${http.text(response).unwrap_or("?")}"
+  match Http.get("http://127.0.0.1:PORT${path}") {
+    Ok(response) => "read ${response.read_text().unwrap_or("?")}"
     Err(error) => match error.problem {
       NoAnswer(_) => "NoAnswer"
       problem => problem.debug()

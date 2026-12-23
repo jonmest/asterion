@@ -8921,7 +8921,6 @@ fn address(listener: local Listener) -> String
 URLs: read, put together, and written with everything escaped that has to be.
 
 ```ml
-import std/net/urls
 import std/net/urls with Url
 
 fn main() {

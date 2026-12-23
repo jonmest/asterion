@@ -19,29 +19,28 @@ const SERVICE: &str = r#"import shared
 import std/async with Async
 import std/clock with Duration
 import std/env with Env, EnvError
-import std/http with HttpError, HttpParts, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, HttpStream, Request, Response, Route
 
 fn endless(count: i64) -> i64 { 1 + endless(count + 1) }
 
 fn answer(files: String, request: Request) -> Response
-  does Async, HttpParts, Fail[HttpError] {
-  match http.path(request) {
-    "/api/word" => http.response(200, "${shared.word()}, ${files}")
-    "/about" => http.response(200, "<p>about</p></body>").with_header("content-type", "text/html")
+  does Async, HttpStream, Fail[HttpError] {
+  match request.path() {
+    "/api/word" => http.text("${shared.word()}, ${files}")
+    "/about" => http.text("<p>about</p></body>").with_header("content-type", "text/html")
     "/api/stream" => http.response_stream(200, [], fn(out) {
       out.write_text("one\n")?
       Async.sleep(Duration.seconds(600))
     })?
     // A request that runs out of stack ends the service.
-    "/api/end" => http.response(200, "${endless(0)}")
-    _ => http.response(404, "nothing here")
+    "/api/end" => http.text("${endless(0)}")
+    _ => http.text("nothing here", status: 404)
   }
 }
 
-fn main() -> Unit does Env, Async, HttpParts, HttpServer, Fail[EnvError], Fail[HttpError] {
+fn main() -> Unit does Env, Async, HttpStream, HttpServer, Fail[EnvError], Fail[HttpError] {
   let files = Env.var("APP_FILES")?
-  http.serve(Env.var("APP_ADDRESS")?, [route.all(fn(request) answer(files, request)?)])?
+  HttpServer.serve(Env.var("APP_ADDRESS")?, [Route.all(fn(request) answer(files, request)?)])?
 }
 "#;
 

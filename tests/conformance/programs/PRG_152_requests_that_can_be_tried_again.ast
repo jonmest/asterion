@@ -2,7 +2,7 @@
 
 import std/async with CanRetry
 import std/clock with Duration
-import std/http with Header, HttpError, HttpProblem, Response
+import std/net/http with Header, HttpError, HttpProblem, Response
 
 /// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
 /// `"no"`.

@@ -2,7 +2,7 @@
 // as JSON in the query. The service takes it with `POST` as well, and refuses `GET` for any
 // other operation: [PRG-21].
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Api
 
 type Filter = { words: Array[String], newest: Option[i32] } deriving (Eq, Debug, Codec)
@@ -36,7 +36,7 @@ fn route(request: Request) -> (Response, Array[String]) {
 
   match response {
     Some(response) => (response, reached)
-    None => (http.response(404, "not found"), reached)
+    None => (http.text("not found", status: 404), reached)
   }
 }
 
@@ -57,8 +57,8 @@ test "a read is a GET with each argument as JSON in the query, and a write a POS
       == "http://127.0.0.1:9/api/notes/find?filter=%7B%22words%22%3A%5B%22tea%20%26%20cake%22%5D%2C%22newest%22%3Anull%7D&limit=5",
   )
 
-  assert(request.body.is_empty() && http.header(request, "content-type") == None)
-  assert(http.header(request, "api-version") == Some("1"))
+  assert(request.body.is_empty() && request.header("content-type") == None)
+  assert(request.header("api-version") == Some("1"))
   assert(remote.request(api(), "", NotesCall.Count).url == "/api/notes/count")
 
   let add = remote.request(api(), "", NotesCall.Add { title: "tea" })
@@ -69,32 +69,32 @@ test "a read is a GET with each argument as JSON in the query, and a write a POS
 test "the service answers a read with GET, without a copy on the way, and with POST" {
   let (response, reached) = route(remote.request(api(), "", find(["tea"])))
   assert(response.status == 200 && text(response) == "[\"tea\",\"5\"]")
-  assert(http.header(response, "cache-control") == Some("no-store"))
+  assert(response.header("cache-control") == Some("no-store"))
   assert(reached == ["find"])
-  let posted = http.request(Post, "/api/notes/count").with_text("{}")
+  let posted = Request.new(Post, "/api/notes/count").with_body(("{}").to_bytes(), "text/plain; charset=utf-8")
   let (response, _) = route(posted)
   assert(response.status == 200 && text(response) == "2")
-  assert(http.header(response, "cache-control") == None)
+  assert(response.header("cache-control") == None)
 }
 
 test "a GET of an operation that does not only read is 405, and reaches no handler" {
-  let (response, reached) = route(http.request(Get, "/api/notes/add?title=%22tea%22"))
+  let (response, reached) = route(Request.new(Get, "/api/notes/add?title=%22tea%22"))
   assert(response.status == 405)
   assert(text(response) == "{\"problem\":\"a call is sent with POST\"}")
-  assert(http.header(response, "allow") == Some("POST"))
+  assert(response.header("allow") == Some("POST"))
   assert(reached.is_empty())
 
-  let (response, _) = route(http.request(Put, "/api/notes/count"))
+  let (response, _) = route(Request.new(Put, "/api/notes/count"))
   assert(response.status == 405)
   assert(text(response) == "{\"problem\":\"a call is sent with GET or POST\"}")
-  assert(http.header(response, "allow") == Some("GET, POST"))
+  assert(response.header("allow") == Some("GET, POST"))
 
-  let (response, _) = route(http.request(Get, "/api/notes/nope"))
+  let (response, _) = route(Request.new(Get, "/api/notes/nope"))
   assert(response.status == 404)
 }
 
 test "the version is checked before the method, so an older caller gets 409" {
-  let request = http.request(Get, "/api/notes/add").with_header("api-version", "0")
+  let request = Request.new(Get, "/api/notes/add").with_header("api-version", "0")
   let (response, reached) = route(request)
   assert(response.status == 409 && reached.is_empty())
 }
@@ -109,15 +109,12 @@ test "a read whose URL would be longer than 8,000 bytes is sent with POST" {
 }
 
 test "a value in the query is JSON, with + for a space, and one that is not is 400" {
-  let request = http.request(
-    Get,
-    "/api/notes/find?limit=1&filter=%7B%22words%22:[%22green+tea%22]%7D",
-  )
+  let request = Request.new(Get, "/api/notes/find?limit=1&filter=%7B%22words%22:[%22green+tea%22]%7D")
 
   let (response, _) = route(request)
   assert(text(response) == "[\"green tea\",\"1\"]")
 
-  let (response, reached) = route(http.request(Get, "/api/notes/find?limit=one"))
+  let (response, reached) = route(Request.new(Get, "/api/notes/find?limit=one"))
   assert(response.status == 400 && reached.is_empty())
 
   assert(
@@ -127,21 +124,21 @@ test "a value in the query is JSON, with + for a space, and one that is not is 4
 }
 
 test "an answer has the request-id of the request, if it is plain enough for a log" {
-  let request = http.request(Get, "/api/notes/count")
+  let request = Request.new(Get, "/api/notes/count")
   let (response, _) = route(request.with_header("request-id", "3fa9c0d2e1b4a7f6"))
-  assert(http.header(response, "request-id") == Some("3fa9c0d2e1b4a7f6"))
+  assert(response.header("request-id") == Some("3fa9c0d2e1b4a7f6"))
   assert(remote.request_id(request.with_header("Request-ID", "a-b_c")) == Some("a-b_c"))
   for id in ["", "a b", "a\"b", "x".repeat(65)] {
     let (response, _) = route(request.with_header("request-id", id))
-    assert(http.header(response, "request-id") == None)
+    assert(response.header("request-id") == None)
   }
 }
 
 test "the log of a service names the operation of a call" {
-  assert(remote.operation_of(api(), http.request(Get, "/api/notes/count")) == Some("count"))
+  assert(remote.operation_of(api(), Request.new(Get, "/api/notes/count")) == Some("count"))
   assert(
-    remote.operation_of(api(), http.request(Post, "http://a.test/api/notes/nope")) == Some("nope"),
+    remote.operation_of(api(), Request.new(Post, "http://a.test/api/notes/nope")) == Some("nope"),
   )
-  assert(remote.operation_of(api(), http.request(Get, "/api/notes/count/more")) == None)
-  assert(remote.operation_of(api(), http.request(Get, "/index.html")) == None)
+  assert(remote.operation_of(api(), Request.new(Get, "/api/notes/count/more")) == None)
+  assert(remote.operation_of(api(), Request.new(Get, "/index.html")) == None)
 }

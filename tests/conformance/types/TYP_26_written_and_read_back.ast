@@ -4,9 +4,9 @@
 import std/clock with Duration, Time
 import std/date as dates with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
-import std/http/url with Url
 import std/json with Decode, DecodeError, Encode, Json
 import std/map with Map
+import std/net/urls with Url
 import std/property with forall
 import std/set with Set
 import std/uuid with Uuid

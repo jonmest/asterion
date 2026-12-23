@@ -1,7 +1,7 @@
 // The method, the operation name, the version, and the path of a call are checked before the code
 // of the service runs: [PRG-21].
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Api
 
 effect Shop {
@@ -13,7 +13,7 @@ fn api() -> Api { Api { path: "/api/borders", version: "1" } }
 fn route(request: Request) -> Response does Shop {
   match remote.answer(api(), request, Shop.serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
@@ -33,15 +33,15 @@ fn text(response: Response) -> String {
 }
 
 test "a method other than POST is answered 405 and reaches no handler" {
-  let (response, reached) = call(http.request(Get, "/api/borders/small"))
+  let (response, reached) = call(Request.new(Get, "/api/borders/small"))
   assert(response.status == 405)
   assert(text(response) == "{\"problem\":\"a call is sent with POST\"}")
-  assert(http.header(response, "allow") == Some("POST"))
+  assert(response.header("allow") == Some("POST"))
   assert(reached.is_empty())
 }
 
 test "an unknown operation is answered 404 and reaches no handler" {
-  let request = http.request(Post, "/api/borders/nope").with_text("{}")
+  let request = Request.new(Post, "/api/borders/nope").with_body(("{}").to_bytes(), "text/plain; charset=utf-8")
   let (response, reached) = call(request)
   assert(response.status == 404)
   assert(text(response) == "{\"problem\":\"there is no operation `nope`\"}")
@@ -50,19 +50,19 @@ test "an unknown operation is answered 404 and reaches no handler" {
 
 test "another version is answered 409 and reaches no handler" {
   let request =
-    http.request(Post, "/api/borders/small").with_text("{\"n\":1}").with_header("api-version", "0")
+    Request.new(Post, "/api/borders/small").with_body(("{\"n\":1}").to_bytes(), "text/plain; charset=utf-8").with_header("api-version", "0")
   let (response, reached) = call(request)
   assert(response.status == 409)
   assert(
     text(response) == "{\"problem\":\"the caller has version 0 of the API and the service 1\"}",
   )
-  assert(http.header(response, "api-version") == Some("1"))
+  assert(response.header("api-version") == Some("1"))
   assert(reached.is_empty())
 }
 
 test "a trailing slash or an extra segment is not a call and reaches no handler" {
   for path in ["/api/borders/small/", "/api/borders/small/more"] {
-    let request = http.request(Post, path).with_text("{\"n\":1}")
+    let request = Request.new(Post, path).with_body(("{\"n\":1}").to_bytes(), "text/plain; charset=utf-8")
     let (response, reached) = call(request)
     assert(response.status == 404)
     assert(text(response) == "not found")

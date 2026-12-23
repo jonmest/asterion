@@ -5,7 +5,7 @@ import std/core/stream with Stream, Writer
 import std/crypto/encoding
 import std/duration as lengths with duration
 import std/json with Encode
-import std/net/http/headers with Header, Method, found, replaced
+import std/net/http/headers with Header, found, replaced
 import std/net/http/request with Request
 import std/net/http/response with HttpError, Response
 import std/net/http/sending with

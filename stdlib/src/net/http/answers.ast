@@ -2,7 +2,6 @@
 
 import std/html as markup with Html
 import std/json as values with Encode
-import std/net/http/headers with Header
 import std/net/http/response with Response
 import std/net/inner/codes with encoded
 

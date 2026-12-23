@@ -12,8 +12,7 @@ const SOON: Duration = Duration::from_secs(4);
 
 /// A server that answers with the path of the request and its body.
 const ECHO: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, HttpSetup, Request
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Route
 import std/string
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
@@ -22,8 +21,8 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, settings, [route.all(fn(request: Request) {
-    http.response(200, "${string.from_bytes(request.body).unwrap_or("?")}${request.url}")
+  http.serve_with(address, settings, [Route.all(fn(request: Request) {
+    http.text("${string.from_bytes(request.body).unwrap_or("?")}${request.url}")
   })])?
 }
 "#;
@@ -119,11 +118,10 @@ fn a_connection_without_a_whole_head_is_closed() {
 /// answers with the size of the body. It prints when its function for `/parts` ends.
 const SIZES: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/http with HttpError, HttpParts, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
-import std/http/route
+import std/net/http with HttpError, HttpServer, HttpStream, Request, Response, Route, Tls
 
-fn size(request: Request) -> Response does Async, Console, HttpParts, Fail[HttpError] {
-  if !PARTS { return http.response(200, "${request.body.len()}") }
+fn size(request: Request) -> Response does Async, Console, HttpStream, Fail[HttpError] {
+  if !PARTS { return http.text("${request.body.len()}") }
   if request.url == "/pause" { Async.sleep(Duration.millis(11000)) }
   defer print_line("${request.url} ended")
   let mut total: usize = 0
@@ -134,10 +132,10 @@ fn size(request: Request) -> Response does Async, Console, HttpParts, Fail[HttpE
       part = next()?
     }
   })?
-  http.response(200, "${total}")
+  http.text("${total}")
 }
 
-fn main() -> Unit does Async, Console, HttpParts, HttpServer, HttpSetup, Fail[HttpError] {
+fn main() -> Unit does Async, Console, HttpStream, HttpServer, HttpSetup, Fail[HttpError] {
   let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let tls = Some(Tls { keys, clients: NotAsked })
   let settings = { http.settings() with connections: 5, tls }
@@ -145,7 +143,7 @@ fn main() -> Unit does Async, Console, HttpParts, HttpServer, HttpSetup, Fail[Ht
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, settings, [if PARTS { route.all(size).in_parts() } else { route.all(size) }])?
+  http.serve_with(address, settings, [if PARTS { Route.all(size).streamed() } else { Route.all(size) }])?
 }
 "#;
 

@@ -15,11 +15,10 @@ use super::tls::{certificates, run_natively};
 /// Keys that cannot be used, then a server in parts that answers the client of the same program.
 const OWN: &str = r#"import std/async with Async, Scope
 import std/clock with Duration
-import std/http with Header, Http, HttpError, HttpParts, HttpServer, HttpSetup, Request, Response, TlsKeys
-import std/http/route
+import std/net/http with Header, Http, HttpError, HttpServer, HttpStream, Request, Response, Route
 
-fn answer(request: Request) -> Response does Http, HttpParts, Fail[HttpError] {
-  if http.path(request) == "/events" {
+fn answer(request: Request) -> Response does Http, HttpStream, Fail[HttpError] {
+  if request.path() == "/events" {
     let headers = [Header { name: "content-type", value: "text/event-stream" }]
     return http.response_stream(200, headers, fn(out) {
       out.write_text("data: 1\n\n")?
@@ -34,13 +33,13 @@ fn answer(request: Request) -> Response does Http, HttpParts, Fail[HttpError] {
       part = next()?
     }
   })?
-  let host = http.header(request, "host").unwrap_or("-").split(":").first().unwrap_or("-")
-  http.response(200, "${request.method.debug()} ${request.url} ${total} bytes, host ${host}")
+  let host = request.header("host").unwrap_or("-").split(":").first().unwrap_or("-")
+  http.text("${request.method.debug()} ${request.url} ${total} bytes, host ${host}")
 }
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
-    Ok(response) => "${response.status} ${http.text(response).unwrap_or("?")}"
+    Ok(response) => "${response.status} ${response.read_text().unwrap_or("?")}"
     Err(error) => error.display()
   }
 }
@@ -55,7 +54,7 @@ fn tried(keys: TlsKeys) -> String does HttpServer, HttpSetup {
   }
 }
 
-fn main() -> Unit does Http, HttpParts, HttpServer, HttpSetup, Async, Console, Fail[HttpError] {
+fn main() -> Unit does Http, HttpStream, HttpServer, HttpSetup, Async, Console, Fail[HttpError] {
   let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   print_line(tried({ keys with key: "CERTS/none.pem" }).replace("CERTS", "."))
   print_line(tried({ keys with certificate: "CERTS/none.pem" }).replace("CERTS", "."))
@@ -66,13 +65,13 @@ fn main() -> Unit does Http, HttpParts, HttpServer, HttpSetup, Async, Console, F
   HttpServer.stop(probe)
   let base = "https://localhost:${port}"
   let ended = async.scope(fn(scope) {
-    scope.spawn(fn() http.serve_with("127.0.0.1:${port}", http.settings().with_keys(keys), [route.all(answer).in_parts()])?)
-    while http.get("${base}/ready").is_err() {
+    scope.spawn(fn() http.serve_with("127.0.0.1:${port}", http.settings().with_keys(keys), [Route.all(answer).streamed()])?)
+    while Http.get("${base}/ready").is_err() {
       Async.sleep(Duration.millis(10))
     }
-    print_line(shown(http.get("${base}/hello?x=1")))
-    print_line(shown(http.send(http.request(Post, "${base}/upload").with_text("hello"))))
-    print_line(shown(http.get("${base}/events")))
+    print_line(shown(Http.get("${base}/hello?x=1")))
+    print_line(shown(Http.send(Request.new(Post, "${base}/upload").with_body(("hello").to_bytes(), "text/plain; charset=utf-8"))))
+    print_line(shown(Http.get("${base}/events")))
     Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
@@ -100,29 +99,28 @@ fn a_server_over_tls_reads_its_keys_and_answers_its_own_client() {
 
 /// A server over TLS that says where it listens, with a `defer` outside of `serve_tls`.
 const SERVER: &str = r#"import std/async with Async
-import std/http with Header, HttpError, HttpParts, HttpServer, HttpSetup, Request, Response, TlsKeys
-import std/http/route
+import std/net/http with Header, HttpError, HttpServer, HttpStream, Request, Response, Route
 
-fn answer(request: Request) -> Response does HttpParts, Fail[HttpError] {
-  if http.path(request) == "/events" {
+fn answer(request: Request) -> Response does HttpStream, Fail[HttpError] {
+  if request.path() == "/events" {
     let headers = [Header { name: "content-type", value: "text/event-stream" }]
     return http.response_stream(200, headers, fn(out) {
       out.write_text("data: 1\n\n")?
       out.write_text("data: 2\n\n")?
     })?
   }
-  let host = http.header(request, "host").unwrap_or("-").split(":").first().unwrap_or("-")
-  http.response(200, "${request.method.debug()} ${request.url} ${request.body.len()} bytes, host ${host}")
+  let host = request.header("host").unwrap_or("-").split(":").first().unwrap_or("-")
+  http.text("${request.method.debug()} ${request.url} ${request.body.len()} bytes, host ${host}")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, HttpParts, Fail[HttpError] {
+fn main() -> Unit does Async, Console, HttpServer, HttpSetup, HttpStream, Fail[HttpError] {
   let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))?
   let address = http.address(probe)
   HttpServer.stop(probe)
   defer print_line("closed")
   print_line(address)
-  http.serve_with(address, http.settings().with_keys(keys), [route.all(answer)])?
+  http.serve_with(address, http.settings().with_keys(keys), [Route.all(answer)])?
 }
 "#;
 

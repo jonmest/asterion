@@ -4,10 +4,10 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/net with Net, NetError
+import std/net/tcp with TcpError
 
 /// Sends each line of `connection` back, and closes it when the other side has ended.
-pub fn echo(connection: net.Connection) -> Unit does Net, Fail[NetError] {
+pub fn echo(connection: net.Connection) -> Unit does Net, Fail[TcpError] {
   defer Net.close(connection)
   while let Some(line) = Net.read_line(connection)? {
     Net.write_text(connection, "${line}\n")?
@@ -61,7 +61,7 @@ fn fake_net[T, E](
           if current.stopped { panic("the listener was stopped") }
           if current.pending.len() == 0 {
             Async.sleep(Duration.millis(1000))
-            resume(Err(NetError { address: current.address, problem: Closed }))
+            resume(Err(TcpError { address: current.address, problem: Closed }))
           } else {
             let id = current.pending[0]
             listener = Some({ current with pending: current.pending.skip(1) })
@@ -73,8 +73,8 @@ fn fake_net[T, E](
       }
     }
 
-    Net.connect(address) => resume(Err(NetError { address, problem: Refused }))
-    Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
+    Net.connect(address) => resume(Err(TcpError { address, problem: Refused }))
+    Net.connect_tls(address) => resume(Err(TcpError { address, problem: Refused }))
 
     Net.read(connection, count) => {
       let pos = connection_at(connections, net.number(connection))
@@ -138,7 +138,7 @@ test "the server echoes each line of every connection" {
     closed: false,
   }
 
-  let outcome: Result[(Option[Unit], Log), NetError] = async.simulate {
+  let outcome: Result[(Option[Unit], Log), TcpError] = async.simulate {
     with fake_net([first, second], [1, 2])
     with async.timeout(Duration.millis(50))
     net.serve("127.0.0.1:0", echo)?

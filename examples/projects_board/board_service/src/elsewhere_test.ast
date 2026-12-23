@@ -3,9 +3,8 @@
 import std/async
 import std/clock with Clock, from_unix_millis
 import std/crypto
-import std/http with Http, Request, Response
-import std/http/route
 import std/log
+import std/net/http with Http, Request, Response, Route
 import std/oauth with OAuth
 import std/oauth/pretend
 import std/oauth/providers
@@ -24,11 +23,8 @@ fn plan() -> SignIn {
 
 /// The answer of the service: its sign-in, and `/me`, which says who is signed in.
 fn answer(request: Request) -> Response does OAuth, Store, Clock, Random {
-  let me = route.get("/me", fn(_) {
-    http.response(
-      200,
-      Session.current().map(fn(found) found.person).unwrap_or("nobody"),
-    )
+  let me = Route.get("/me", fn(_) {
+    http.text(Session.current().map(fn(found) found.person).unwrap_or("nobody"))
   })
 
   let (answered, _): (Result[Response, String], Array[log.Entry]) = log.collected {
@@ -46,8 +42,8 @@ fn answer(request: Request) -> Response does OAuth, Store, Clock, Random {
 fn visit(
   choose: fn(Response) -> Request does Http,
 ) -> (Option[String], String) does Http, OAuth, Store, Clock, Random {
-  let back = answer(choose(answer(http.request(Get, "/sign-in"))))
-  let me = http.request(Get, "/me") |> pretend.with_cookies_of(back)
+  let back = answer(choose(answer(Request.new(Get, "/sign-in"))))
+  let me = Request.new(Get, "/me") |> pretend.with_cookies_of(back)
   (
     back.header("location"),
     String.from_bytes(answer(me).body).unwrap_or(""),

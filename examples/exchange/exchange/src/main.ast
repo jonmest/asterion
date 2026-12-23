@@ -24,8 +24,7 @@ import std/clock with Clock
 import std/console with Console
 import std/env with Env
 import std/files with Files
-import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
-import std/http/route
+import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Response, Route
 import std/remote with Versioned
 
 import clearing_api with Clearing
@@ -51,12 +50,12 @@ fn clearing_url() -> String does Env {
 
 /// Answers one call of `Clearing`, and 404 for any other path.
 pub fn clearing_answer(request: Request) -> Response does Clearing {
-  Clearing.receive(request, fn(call) call()).unwrap_or(http.response(404, "not found"))
+  Clearing.receive(request, fn(call) call()).unwrap_or(http.text("not found", status: 404))
 }
 
 /// Answers one call of `Exchange`, and 404 for any other path.
-pub fn exchange_answer(request: Request) -> Response does Exchange, Http, HttpParts, Async {
-  Exchange.receive(request, fn(call) call()).unwrap_or(http.response(404, "not found"))
+pub fn exchange_answer(request: Request) -> Response does Exchange, Http, HttpStream, Async {
+  Exchange.receive(request, fn(call) call()).unwrap_or(http.text("not found", status: 404))
 }
 
 fn logged(request: Request, response: Response, which: String) -> Response does Console {
@@ -76,15 +75,12 @@ fn logged(request: Request, response: Response, which: String) -> Response does 
     None => ""
   }
 
-  Console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
+  Console.print_line("${request.method} ${request.path()} ${response.status}${operation}${id}")
   response
 }
 
 fn clearing_http() -> Unit does Env, Console, Clearing, Http, HttpServer, Async, Fail[HttpError] {
-  http.serve(
-    clearing_address(),
-    [route.all(fn(request) logged(request, clearing_answer(request), "clearing"))],
-  )?
+  HttpServer.serve(clearing_address(), [Route.all(fn(request) logged(request, clearing_answer(request), "clearing"))])?
 }
 
 /// Runs the clearing service. With a folder argument, the ledger is saved there after every
@@ -103,18 +99,15 @@ fn run_clearing() -> Unit
 }
 
 fn exchange_http() -> Unit
-  does Env, Console, Exchange, Http, HttpParts, HttpServer, Async, Fail[HttpError]
+  does Env, Console, Exchange, Http, HttpStream, HttpServer, Async, Fail[HttpError]
 {
-  http.serve(
-    exchange_address(),
-    [route.all(fn(request) logged(request, exchange_answer(request), "exchange"))],
-  )?
+  HttpServer.serve(exchange_address(), [Route.all(fn(request) logged(request, exchange_answer(request), "exchange"))])?
 }
 
 /// Runs the exchange service. With a folder argument, the engine's state is saved there and
 /// loaded on start.
 fn run_exchange() -> Unit
-  does Env, Console, Clock, Files, Http, HttpParts, HttpServer, Async, Fail[HttpError], Fail[String]
+  does Env, Console, Clock, Files, Http, HttpStream, HttpServer, Async, Fail[HttpError], Fail[String]
 {
   let url = clearing_url()
   Console.print_line("the exchange is at http://${exchange_address()}, clearing at ${url}")

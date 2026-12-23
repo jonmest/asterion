@@ -74,8 +74,8 @@ fn a_type_brings_its_import() {
 fn a_name_joins_the_import_that_is_there() {
     let text = "\
 import std/async with Async
-import std/http with Http, Response
 import std/list
+import std/net/http with Http, Response
 
 pub fn ask(request: Req^) -> Response does Http, Async { Http.send(request)? }
 

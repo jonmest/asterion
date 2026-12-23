@@ -8,7 +8,7 @@ import std/grpc with Caller, Grpc, Settings, Status, Target
 import std/grpc/details with RetryInfo
 import std/grpc/health with Health, HealthCheckRequest
 import std/grpc/reflection
-import std/http with Header, Tls, TlsKeys
+import std/net/http with Header, Tls
 import std/proto
 import std/proto/known
 

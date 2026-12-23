@@ -3,7 +3,7 @@
 
 import std/async with Async, Channel
 import std/clock with Clock, Duration, Time
-import std/http with HttpError, Request, Response
+import std/net/http with HttpError, Request, Response
 import std/page/flow with Flow, Input
 import std/random with Random
 
@@ -11,7 +11,7 @@ import std/random with Random
 fn counting() -> Unit does Flow[i32] {
   defer flow.change(fn(count) count + 100)
   flow.change(fn(count) count + 1)
-  let _ = Flow.send(http.request(Get, "/slow"))
+  let _ = Flow.send(Request.new(Get, "/slow"))
   flow.change(fn(count) count + 10)
 }
 
@@ -20,10 +20,10 @@ fn timed[T, E](body: fn() -> T does (Async, Clock, Random, E)) -> T does E {
   async.simulate(Time.from_unix_millis(0)) { random.seeded(1, body) }
 }
 
-fn ok() -> Result[Response, HttpError] { Ok(http.response(200, "")) }
+fn ok() -> Result[Response, HttpError] { Ok(http.text("")) }
 
 test "finished runs a flow to its end, defer included" {
-  let done = http.answered(fn(_) http.response(200, "")) {
+  let done = http.answered(fn(_) http.text("")) {
     timed { flow.finished(1000, counting) }
   }
   assert(done.state == 1111)

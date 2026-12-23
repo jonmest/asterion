@@ -9,9 +9,8 @@ import std/async with Async
 import std/clock with Clock, Duration
 import std/env with Env
 import std/html with Html
-import std/http with HttpServer, Refusal, Response, Route
-import std/http/route
 import std/json
+import std/net/http with HttpServer, Refusal, Request, Response, Route
 import std/objects with ObjectError, Objects, about
 import std/objects/folder
 import std/objects/links
@@ -52,7 +51,7 @@ fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail
   )?
 
   let headers = link.headers.map(fn(header) (header.name, header.value))
-  http.json(200, Place { url: link.url, headers })
+  http.json(Place { url: link.url, headers })
 }
 
 /// The page, with a link for each photo that lasts an hour.
@@ -63,14 +62,14 @@ fn album() -> Response does Objects, Fail[ObjectError] {
     let url = Objects.download_link(photo.key, Duration.seconds(3600))?
     html"<img src=\"${url}\" alt=\"\" width=\"240\">"
   })?
-  http.html(200, page(photos))
+  http.html(page(photos))
 }
 
 /// What the service answers, except the links that it made itself.
 pub fn routes[E]() -> Array[Route[(Objects, Random, E)]] {
   [
-    route.get("/", fn(_) album()?),
-    route.post("/photos", fn(request) place(request.read_json()?)?),
+    Route.get("/", fn(_) album()?),
+    Route.post("/photos", fn(request) place(request.read_json()?)?),
   ]
 }
 
@@ -87,7 +86,7 @@ fn page(photos: Array[Html]) -> Html {
   <script type="module">
     const status = document.querySelector("[role=status]");
     const checked = async (response) => {
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new Error(await response.read_text());
       return response;
     };
     document.querySelector("input").addEventListener("change", async (event) => {
@@ -117,12 +116,12 @@ fn main() {
   Console.print_line("the album is at http://localhost:8092")
   if Env.var("OBJECTS_ADDRESS").is_ok() {
     with server.keep(server.options_from_env()?)
-    http.serve("127.0.0.1:8092", routes())?
+    HttpServer.serve("127.0.0.1:8092", routes())?
   } else {
     // A folder has no server, so the service answers its links itself.
     let own = links.at("http://localhost:8092/files", Random.bytes(32))
     with folder.keep("photos", links: Some(own))
-    http.serve("127.0.0.1:8092", routes().concat(links.routes(own, most: 10485760)))?
+    HttpServer.serve("127.0.0.1:8092", routes().concat(links.routes(own, most: 10485760)))?
   }
 }
 
@@ -135,7 +134,7 @@ fn in_test[T, E](body: fn() -> T does (Objects, Random, E)) -> T does E {
 fn ask(kind: String, size: u64) -> Response does Objects, Random, Fail[String] {
   http.answer(
     routes(),
-    http.request(Post, "/photos").with_json(Photo { kind, size }),
+    Request.new(Post, "/photos").with_json(Photo { kind, size }),
   )?
 }
 
@@ -155,6 +154,6 @@ test "what is no photo gets no link" {
 test "the page shows the photos" {
   with in_test
   objects.put("photos/a", [], about("image/png"))?
-  let page = http.answer(routes(), http.request(Get, "/"))?.text()?
+  let page = http.answer(routes(), Request.new(Get, "/"))?.read_text()?
   assert(page.contains("<img src=\"https://objects.example/photos/a?lasting=3600\""))
 }

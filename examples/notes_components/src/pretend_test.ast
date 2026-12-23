@@ -1,8 +1,8 @@
 /// What the tests share: a pretend notes service in this process, a service that is down, and
 /// ways to read the page and the calls that it makes.
 
-import std/http with Http, HttpError, Request, Response
 import std/json
+import std/net/http with Http, HttpError, Request, Response
 import std/page/html with Html
 import std/page/parts with Event
 import std/page/visit with Visit
@@ -64,7 +64,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
 pub fn route(request: Request) -> Response does Notes {
   match remote.answer(notes_shared.api(), request, Notes.serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
@@ -127,7 +127,7 @@ pub fn call_of(request: Option[Request]) -> NotesCall {
 }
 
 pub fn json_answer(status: u16, body: String) -> Result[Response, HttpError] {
-  Ok(http.response(status, body))
+  Ok(http.text(body, status: status))
 }
 
 /// The answer of a service that refused the call for `problem`.

@@ -2,10 +2,10 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with Http, HttpError, HttpParts, Request, Response, Stream
-import std/http/events with Event, EventError
+import std/net/http with Http, HttpError, HttpStream, Request, Response
+import std/net/http/events with Event, EventError
 
-fn news(_request: Request) -> Response does HttpParts, Fail[HttpError] {
+fn news(_request: Request) -> Response does HttpStream, Fail[HttpError] {
   events.response(fn(send) {
     send(events.text("one\ntwo"))?
     send({ events.json([1, 2]) with name: Some("numbers"), id: Some("7") })?
@@ -13,7 +13,7 @@ fn news(_request: Request) -> Response does HttpParts, Fail[HttpError] {
 }
 
 test "each event has its name, its number, and its lines" {
-  let answer = http.without_server { news(http.request(Get, "/")) }
+  let answer = http.without_server { news(Request.new(Get, "/")) }
   let text = answer.map(fn(answer) String.from_bytes(answer.body).unwrap_or(""))
   assert(text == Ok("data: one\ndata: two\n\nevent: numbers\nid: 7\ndata: [1,2]\n\n"))
 }
@@ -28,7 +28,7 @@ fn all(stream: local Stream) -> Array[Event] does Http, Fail[EventError] {
 
 test "a client reads what the server sent" {
   let seen = http.answered(news) {
-    http.opened(http.request(Get, "/"), fn(stream) all(stream).unwrap_or([]))
+    http.opened(Request.new(Get, "/"), fn(stream) all(stream).unwrap_or([]))
   }
   let numbers = Event { name: Some("numbers"), id: Some("7"), data: "[1,2]" }
   assert(seen == Ok([events.text("one\ntwo"), numbers]))
@@ -36,8 +36,8 @@ test "a client reads what the server sent" {
 
 test "comments, unknown fields, and an event without its end" {
   let body = ":hello\n\nretry: 5\ndata:a\r\n\r\nid\ndata\ndata: b\n\n:\n\ndata: last\n"
-  let seen = http.answered(fn(_) http.response(200, body)) {
-    http.opened(http.request(Get, "/"), fn(stream) all(stream))
+  let seen = http.answered(fn(_) http.text(body)) {
+    http.opened(Request.new(Get, "/"), fn(stream) all(stream))
   }
   let second = { events.text("\nb") with id: Some("") }
   assert(seen == Ok(Ok([events.text("a"), second, events.text("last")])))

@@ -3,8 +3,8 @@
 
 import std/clock with Duration
 import std/env with Env
-import std/http with HttpServer, HttpSetup, TlsKeys
 import std/kafka with Kafka, KafkaError
+import std/net/http with HttpServer
 
 fn connected(servers: String) -> Unit does Kafka, Fail[KafkaError] {
   kafka.connect_with({ kafka.options(servers) with limit: Duration.seconds(5) }) { () }?

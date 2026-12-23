@@ -62,6 +62,7 @@ pub(pkg) fn form[E](
     Fail.raise(refusal(415, "a form was expected, and ${found}"))
   }
 
+  if kind.byte_len() > 1000 { Fail.raise(broken("the header `content-type` is too long")) }
   let boundary = value_in(kind, "boundary").unwrap_or("")
   if boundary.is_empty() || boundary.byte_len() > 70 {
     Fail.raise(broken("the header `content-type` names no boundary"))
@@ -229,8 +230,9 @@ fn value_in(header: String, name: String) -> Option[String] {
   while true {
     match characters {
       [] => break
-      ['\\', next, ..rest] if is_quoted && (next == '"' || next == '\\') => {
-        value = "${value}${next}"
+      // Browsers write a `\` as it is, so it only stands for something else before a quote.
+      ['\\', '"', ..rest] if is_quoted => {
+        value = "${value}\""
         characters = rest
       }
       ['"', ..rest] if is_value => {

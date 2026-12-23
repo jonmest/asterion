@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/net with Net, NetError, NetProblem
+import std/net/tcp with TcpError, TcpProblem
 
 type FakeConnection = {
   id: i32,
@@ -99,7 +99,7 @@ fn fake_network[T, E](
 
       if entry.pending.len() == 0 {
         Async.sleep(Duration.millis(1000))
-        resume(Err(NetError { address, problem: Closed }))
+        resume(Err(TcpError { address, problem: Closed }))
       } else {
         let connection_id = entry.pending[0]
         listeners = listeners.set(pos, { entry with pending: entry.pending.skip(1) })
@@ -112,7 +112,7 @@ fn fake_network[T, E](
 
     Net.connect(address) => {
       match connections.position(fn(entry) entry.peer == address && !entry.claimed) {
-        None => resume(Err(NetError { address, problem: Refused }))
+        None => resume(Err(TcpError { address, problem: Refused }))
         Some(pos) => {
           let entry = connections[pos]
           connections = connections.set(pos, { entry with claimed: true })
@@ -121,7 +121,7 @@ fn fake_network[T, E](
       }
     }
 
-    Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
+    Net.connect_tls(address) => resume(Err(TcpError { address, problem: Refused }))
 
     Net.read(connection, count) => {
       let id = net.number(connection)
@@ -178,7 +178,7 @@ fn fake_network[T, E](
   (result, NetworkLog { connections, listeners, closed, stopped })
 }
 
-fn unwrap_net[T](result: Result[T, NetError]) -> T {
+fn unwrap_net[T](result: Result[T, TcpError]) -> T {
   match result {
     Ok(value) => value
     Err(error) => panic(error.display())
@@ -225,9 +225,9 @@ test "connected closes however the code ends" {
       let normal = net.connected("fake:1", fn(connection) {
         net.write_text(connection, "before end")?
       })
-      let failed: Result[Unit, NetError] = net.connected("fake:1", fn(connection) {
+      let failed: Result[Unit, TcpError] = net.connected("fake:1", fn(connection) {
         net.write_text(connection, "before fail")?
-        Fail.raise(NetError { address: "fake:1", problem: Other("stop early") })
+        Fail.raise(TcpError { address: "fake:1", problem: Other("stop early") })
       })
       (normal, failed)
     })
@@ -235,7 +235,7 @@ test "connected closes however the code ends" {
 
   let (normal, failed) = values
   assert(normal == Ok(()))
-  assert(failed == Err(NetError { address: "fake:1", problem: Other("stop early") }))
+  assert(failed == Err(TcpError { address: "fake:1", problem: Other("stop early") }))
   assert(log.closed == [1, 2])
   assert(log.connections.all(fn(entry) entry.closed))
 }
@@ -246,7 +246,7 @@ test "serve starts a task per connection and goes on after the failure of one" {
 
   let (outcome, log) = async.simulate(fn() {
     fake_network([first, second], [1, 2], fn() {
-      let result: Result[Unit, NetError] = net.serve("127.0.0.1:0", fn(connection) {
+      let result: Result[Unit, TcpError] = net.serve("127.0.0.1:0", fn(connection) {
         defer Net.close(connection)
 
         let id = net.number(connection)
@@ -254,7 +254,7 @@ test "serve starts a task per connection and goes on after the failure of one" {
 
         if id == 2 {
           Async.sleep(Duration.millis(5))
-          Fail.raise(NetError {
+          Fail.raise(TcpError {
             address: connection.peer(),
             problem: Other("connection failed"),
           })
@@ -269,7 +269,7 @@ test "serve starts a task per connection and goes on after the failure of one" {
   })
 
   // The network ends after the second connection, and not because that one failed.
-  assert(outcome == Err(NetError { address: "127.0.0.1:4001", problem: Closed }))
+  assert(outcome == Err(TcpError { address: "127.0.0.1:4001", problem: Closed }))
 
   assert(log.stopped == [1] && log.listeners[0].stopped)
   assert(log.closed.len() == 2)
@@ -306,14 +306,14 @@ test "address and peer read listeners and connections" {
   assert(log.closed == [1, 2] && log.stopped == [1])
 }
 
-test "NetError shows its address and problem" {
-  let shown = fn(problem) NetError { address: "127.0.0.1:80", problem }.display()
+test "TcpError shows its address and problem" {
+  let shown = fn(problem) TcpError { address: "127.0.0.1:80", problem }.display()
   assert(shown(BadAddress) == "`127.0.0.1:80` is not a valid address")
   assert(shown(InUse) == "`127.0.0.1:80` is already in use")
   assert(shown(Refused) == "`127.0.0.1:80` refused the connection")
   assert(shown(NotAllowed) == "`127.0.0.1:80` cannot be used here")
   assert(shown(Closed) == "`127.0.0.1:80` is closed")
   assert(shown(Other("full")) == "`127.0.0.1:80`: full")
-  assert(NetProblem.BadAddress != NetProblem.InUse)
-  assert(NetProblem.Other("a").debug() == "Other(\"a\")")
+  assert(TcpProblem.BadAddress != TcpProblem.InUse)
+  assert(TcpProblem.Other("a").debug() == "Other(\"a\")")
 }

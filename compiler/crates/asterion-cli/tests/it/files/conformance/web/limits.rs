@@ -10,8 +10,7 @@ use super::serving::programs::{by_node, serving};
 
 /// A server that has two connections open at once.
 const TWO: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, HttpSetup, Request
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Route
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let settings = { http.settings() with connections: 2 }
@@ -19,7 +18,7 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, settings, [route.all(fn(request: Request) http.response(200, request.url))])?
+  http.serve_with(address, settings, [Route.all(fn(request: Request) http.text(request.url))])?
 }
 "#;
 
@@ -88,12 +87,11 @@ fn a_connection_over_the_limit_waits_until_another_one_closes() {
 /// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.
 const SLOW: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/http with HttpError, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route, Tls
 
 fn answer(request: Request) -> Response does Async {
-  if http.path(request) == "/slow" { Async.sleep(Duration.millis(5500)) }
-  http.response(200, request.url)
+  if request.path() == "/slow" { Async.sleep(Duration.millis(5500)) }
+  http.text(request.url)
 }
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
@@ -103,7 +101,7 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, settings, [route.all(answer)])?
+  http.serve_with(address, settings, [Route.all(answer)])?
 }
 "#;
 

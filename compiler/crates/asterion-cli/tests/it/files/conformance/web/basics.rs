@@ -7,11 +7,10 @@ use crate::files::conformance::same;
 /// The scope ends with a failure, which cancels the server.
 const WEB: &str = r#"import std/async with Async, Scope
 import std/clock with Duration
-import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response
-import std/http/route
+import std/net/http with Header, Http, HttpError, HttpServer, HttpStream, Request, Response, Route
 
-fn answer(request: Request) -> Response does Async, Http, HttpParts, Fail[HttpError] {
-  let path = http.path(request)
+fn answer(request: Request) -> Response does Async, Http, HttpStream, Fail[HttpError] {
+  let path = request.path()
   if path == "/upload" {
     let mut total = 0
     http.reading(request, fn(next) {
@@ -21,7 +20,7 @@ fn answer(request: Request) -> Response does Async, Http, HttpParts, Fail[HttpEr
         part = next()?
       }
     })?
-    http.response(200, "read ${total} bytes in parts")
+    http.text("read ${total} bytes in parts")
   } else if path == "/parts" {
     http.response_stream(201, [Header { name: "content-type", value: "text/plain" }], fn(out) {
       http.write_text(out, "one ")?
@@ -30,44 +29,44 @@ fn answer(request: Request) -> Response does Async, Http, HttpParts, Fail[HttpEr
   } else if path == "/fail" {
     Fail.raise(HttpError { url: path, problem: BadUrl, repeatable: false })
   } else {
-    let agent = http.header(request, "x-test").unwrap_or("none")
-    http.response(404, "no ${path} for ${agent} with ${request.body.len()} bytes")
+    let agent = request.header("x-test").unwrap_or("none")
+    http.text("no ${path} for ${agent} with ${request.body.len()} bytes", status: 404)
   }
 }
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
     Ok(response) => {
-      let kind = http.header(response, "content-type").unwrap_or("-")
-      "${response.status} ${kind} ${http.text(response).unwrap_or("?")}"
+      let kind = response.header("content-type").unwrap_or("-")
+      "${response.status} ${kind} ${response.read_text().unwrap_or("?")}"
     }
     Err(error) => error.problem.debug()
   }
 }
 
-fn main() -> Unit does Http, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
+fn main() -> Unit does Http, HttpStream, HttpServer, Async, Console, Fail[HttpError] {
   let ended = async.scope(fn(scope) {
     let server = HttpServer.listen("127.0.0.1:0")?
     let base = "http://${http.address(server)}"
     HttpServer.stop(server)
-    scope.spawn(fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(answer).in_parts()])?)
-    let mut first = http.get("${base}/missing")
+    scope.spawn(fn() HttpServer.serve(base.strip_prefix("http://").unwrap_or(""), [Route.all(answer).streamed()])?)
+    let mut first = Http.get("${base}/missing")
     while first.is_err() {
       Async.sleep(Duration.millis(10))
-      first = http.get("${base}/missing")
+      first = Http.get("${base}/missing")
     }
     print_line(shown(first))
-    let asked = http.request(Post, "${base}/x").with_text("hello").with_header("x-test", "yes")
-    print_line(shown(http.send(asked)))
-    print_line(shown(http.send_stream(http.request(Put, "${base}/upload"), fn(out) {
+    let asked = Request.new(Post, "${base}/x").with_body(("hello").to_bytes(), "text/plain; charset=utf-8").with_header("x-test", "yes")
+    print_line(shown(Http.send(asked)))
+    print_line(shown(http.send_stream(Request.new(Put, "${base}/upload"), fn(out) {
       http.write_text(out, "abcde")?
       http.write_text(out, "fgh")?
     })))
-    print_line(shown(http.get("${base}/parts")))
-    print_line(shown(http.get("${base}/fail")))
-    print_line(shown(http.get("http://127.0.0.1:1/")))
-    print_line(shown(http.get("/relative")))
-    print_line(shown(http.send_stream(http.request(Get, "${base}/x"), fn(_) ())))
+    print_line(shown(Http.get("${base}/parts")))
+    print_line(shown(Http.get("${base}/fail")))
+    print_line(shown(Http.get("http://127.0.0.1:1/")))
+    print_line(shown(Http.get("/relative")))
+    print_line(shown(http.send_stream(Request.new(Get, "${base}/x"), fn(_) ())))
     Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
@@ -96,17 +95,16 @@ fn a_web_server_answers_the_client_of_its_own_program() {
 /// its `defer` runs and it does not go on. The scope ends with a failure, which cancels the server.
 const LEFT: &str = r#"import std/async with Async, Scope
 import std/clock with Duration
-import std/http with Http, HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with Http, HttpError, HttpServer, Request, Response, Route
 
 fn slow(request: Request) -> Response does Async, Console {
-  if http.path(request) == "/ready" {
-    return http.response(200, "ready")
+  if request.path() == "/ready" {
+    return http.text("ready")
   }
-  defer print_line("the function of ${http.path(request)} ended")
+  defer print_line("the function of ${request.path()} ended")
   Async.sleep(Duration.millis(2000))
   print_line("the function went on")
-  http.response(200, "late")
+  http.text("late")
 }
 
 fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
@@ -114,11 +112,11 @@ fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
     let server = HttpServer.listen("127.0.0.1:0")?
     let address = http.address(server)
     HttpServer.stop(server)
-    scope.spawn(fn() http.serve(address, [route.all(slow)])?)
-    while http.get("http://${address}/ready").is_err() {
+    scope.spawn(fn() HttpServer.serve(address, [Route.all(slow)])?)
+    while Http.get("http://${address}/ready").is_err() {
       Async.sleep(Duration.millis(10))
     }
-    let answer = async.timeout(Duration.millis(300), fn() http.get("http://${address}/left"))
+    let answer = async.timeout(Duration.millis(300), fn() Http.get("http://${address}/left"))
     print_line("the client left: ${answer.is_none()}")
     Async.sleep(Duration.millis(300))
     print_line("the scope ends")

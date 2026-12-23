@@ -7,7 +7,7 @@ use crate::files::folder;
 /// A server whose answers are packed, and two requests, of which the second wants them as they are.
 const AS_IT_CAME: &str = r#"import std/async with Async
 import std/compress
-import std/http with Header, Http, HttpError, HttpServer, Response
+import std/net/http with Header, Http, HttpError, HttpServer, Request, Response
 
 fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
   let server = HttpServer.listen("127.0.0.1:0")?
@@ -20,9 +20,9 @@ fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
       HttpServer.answer(HttpServer.next(server)?, Response { status: 200, headers, body: small })?
     }
   })
-  let request = http.request(Get, "http://${http.address(server)}/")
-  Console.print_line(http.send(request)?.text()?)
-  let plain = http.send(request.with_header("Accept-Encoding", "identity"))?
+  let request = Request.new(Get, "http://${http.address(server)}/")
+  Console.print_line(Http.send(request)?.read_text()?)
+  let plain = Http.send(request.with_header("Accept-Encoding", "identity"))?
   Console.print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
 }
 "#;

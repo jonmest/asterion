@@ -3,8 +3,8 @@
 //! comes a usual request on the same connection: if its answer is not there, or another one is, the
 //! server has read something else than what was sent.
 
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::io::{ErrorKind, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -34,28 +34,25 @@ pub(super) struct Server {
 
 impl Server {
     pub(super) fn start(program: &Path, arguments: &[&Path]) -> Self {
+        // A port that nobody uses now, which the program then listens at.
+        let free = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = free.local_addr().unwrap().to_string();
+        drop(free);
         let mut command = Command::new(program);
-        let mut child = command
+        let child = command
+            .arg(&address)
             .args(arguments)
-            .stdout(Stdio::piped())
+            .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let mut address = String::new();
-        let mut output = BufReader::new(child.stdout.take().unwrap());
-        output.read_line(&mut address).unwrap();
-        let server = Self {
-            child,
-            address: address.trim_end().to_owned(),
-        };
-        // It prints its address shortly before it listens.
         for _ in 0..100 {
-            if TcpStream::connect(&server.address).is_ok() {
+            if TcpStream::connect(&address).is_ok() {
                 break;
             }
             thread::sleep(Duration::from_millis(20));
         }
-        server
+        Self { child, address }
     }
 }
 

@@ -2,9 +2,7 @@
 //! refused with `BadUrl`, by `std/http/url` and by a client.
 
 import std/async with Async
-import std/http with Http, HttpError
-import std/http/client
-import std/http/url
+import std/net/http with Client, Http, HttpError
 
 fn is_bad[T](result: Result[T, HttpError]) -> Bool {
   result.map(fn(_) ()).map_err(fn(error) error.problem) == Err(BadUrl)
@@ -16,14 +14,14 @@ fn asked(body: fn() -> Unit does (Http, Async)) -> Array[String] {
   with async.simulate
   let answer = fn(request: http.Request) {
     urls = urls.push(request.url)
-    http.empty(204)
+    http.empty()
   }
   http.answered(answer) { http.without_server(body) }
   urls
 }
 
 test "a name of dots deletes nothing else" {
-  let shop = client.at("https://shop.example/api")
+  let shop = Client.new("https://shop.example/api")
   let urls = asked {
     for name in ["..", ".", ""] {
       let deleted: Result[Unit, HttpError] = attempt { shop.delete(url.path(["users", name])?)? }
@@ -54,7 +52,7 @@ test "a step that is none is refused, and every other text is escaped" {
 }
 
 test "a client refuses a path that leads up, however it is written" {
-  let shop = client.at("https://shop.example/api")
+  let shop = Client.new("https://shop.example/api")
   let urls = asked {
     for path in [
       "/users/..",

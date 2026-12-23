@@ -19,8 +19,7 @@ const SERVER: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
 import std/files with Files
-import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response, Writer
-import std/http/route
+import std/net/http with Header, Http, HttpError, HttpServer, HttpStream, Request, Response, Route
 
 /// Waits until the file `name` is there, for at most 15 seconds.
 fn wait_for_file(name: String) -> Unit does Async, Files {
@@ -31,7 +30,7 @@ fn wait_for_file(name: String) -> Unit does Async, Files {
   }
 }
 
-fn count(request: Request) -> Response does HttpParts, Fail[HttpError] {
+fn count(request: Request) -> Response does HttpStream, Fail[HttpError] {
   let mut total: usize = 0
   http.reading(request, fn(next) {
     let mut part = next()?
@@ -40,10 +39,10 @@ fn count(request: Request) -> Response does HttpParts, Fail[HttpError] {
       part = next()?
     }
   })?
-  http.response(200, "${total} bytes")
+  http.text("${total} bytes")
 }
 
-fn megabytes(out: local Writer, count: i32, says: Bool) -> Unit does Console, HttpParts, Fail[HttpError] {
+fn megabytes(out: local Writer, count: i32, says: Bool) -> Unit does Console, HttpStream, Fail[HttpError] {
   let part = "x".repeat(65536).to_bytes()
   for megabyte in 0..count {
     for _ in 0..16 { out.write(part)? }
@@ -51,7 +50,7 @@ fn megabytes(out: local Writer, count: i32, says: Bool) -> Unit does Console, Ht
   }
 }
 
-fn answer(request: Request) -> Response does Async, Console, Files, HttpParts, Fail[HttpError] {
+fn answer(request: Request) -> Response does Async, Console, Files, HttpStream, Fail[HttpError] {
   let binary = [Header { name: "content-type", value: "application/octet-stream" }]
   match request.path() {
     "/big" => http.response_stream(200, binary, fn(out) megabytes(out, 200, false)?)?
@@ -73,7 +72,7 @@ fn answer(request: Request) -> Response does Async, Console, Files, HttpParts, F
         Some(text) => usize.parse(text).unwrap_or(0)
         None => 0
       }
-      if size > 1000000 { http.response(413, "too large") } else { count(request)? }
+      if size > 1000000 { http.text("too large", status: 413) } else { count(request)? }
     }
     "/events" => {
       let events = [Header { name: "content-type", value: "text/event-stream" }]
@@ -84,16 +83,16 @@ fn answer(request: Request) -> Response does Async, Console, Files, HttpParts, F
         }
       })?
     }
-    _ => http.response(404, "not found")
+    _ => http.text("not found", status: 404)
   }
 }
 
-fn main() -> Unit does Async, Console, Files, Http, HttpParts, HttpServer, Fail[HttpError] {
+fn main() -> Unit does Async, Console, Files, Http, HttpStream, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(answer).in_parts()])?
+  HttpServer.serve(address, [Route.all(answer).streamed()])?
 }
 "#;
 

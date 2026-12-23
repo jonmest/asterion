@@ -2,7 +2,7 @@
 // makes a message of what the page hears. `follow` reads the stream and gives what it hears.
 
 import std/async with Channel
-import std/http with Header, Http, HttpError, Response
+import std/net/http with Header, Http, HttpError, Request, Response
 import std/remote with Api, Event, Feed, Heard
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
@@ -43,11 +43,11 @@ test "the request is the call, and each thing that the page hears becomes a mess
 
 test "an answer that does not open the stream is lost with its problem" {
   let (_, heard) = remote.listen(api(), Notes.through, fn() Notes.changes(""), Heard)
-  let older = http.response(409, "{}").with_header("api-version", "2")
+  let older = http.text("{}", status: 409).with_header("api-version", "2")
   assert(heard(Answered(older)) == Heard(Lost(OtherVersion { caller: "1", service: "2" })))
-  let denied = http.response(403, "{\"problem\":\"sign in first\"}")
+  let denied = http.text("{\"problem\":\"sign in first\"}", status: 403)
   assert(heard(Answered(denied)) == Heard(Lost(Denied("sign in first"))))
-  match heard(Answered(http.response(200, "[]"))) {
+  match heard(Answered(http.text("[]"))) {
     Heard(Lost(Unreadable(_))) => ()
     other => panic("expected an unreadable answer, got ${other.debug()}")
   }
@@ -108,7 +108,7 @@ test "follow gives a refusal whole, and a request that fails as broken" {
   assert(heard == ["answered 409"])
 
   let mut events: Array[String] = []
-  handle remote.follow(http.request(Post, "/api/notes/changes"), fn(event) {
+  handle remote.follow(Request.new(Post, "/api/notes/changes"), fn(event) {
     events = events.push(shown(event))
   }) {
     Http.open(request) =>

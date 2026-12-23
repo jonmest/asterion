@@ -393,7 +393,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   - **Paths from outside:** `join` keeps a `..`, so a name that somebody else sends goes through `paths.inside`, or through `Files.inside`, which also looks where links lead (`[PRG-53]`). Neither gives a path outside of the folder.
     ```ml
-    let Some(file) = Files.inside("uploads", request.part("name")?)? else { return http.response(404, "not found") }
+    let Some(file) = Files.inside("uploads", request.param("name")?)? else { return http.text("not found", status: 404) }
     ```
   - `normalize`, `relative`, and what uses them only read the text, so they are wrong about a path with a link before `..`.
   - **Patterns:** `*` stands for any characters in one name, `?` for one of them, `[a-z]` and `[!a-z]` for one that is or is not in the set, `**` as a whole name for any number of folders, and `{md,txt}` for one of the texts. A name that starts with a dot fits only a part of a pattern that starts with one, so `**/*` leaves out `.git`. Small and capital letters differ. `[*]` stands for a star. What has no second half, such as `[a`, stands for itself.
@@ -683,8 +683,8 @@ Each effect is in the module of the standard library with its name, such as `std
 
   ```ml
   fn title(id: i32) -> String does Http, Fail[HttpError] {
-    let response = http.get("https://example.com/books/${id}")?
-    if response.is_ok() { response.text()? } else { "no title" }
+    let response = Http.get("https://example.com/books/${id}")?
+    if response.is_ok() { response.read_text()? } else { "no title" }
   }
   ```
   - `open` sends the request and waits for the status and the headers of the answer. The body of the answer is then read in parts: `read` gives the next bytes, at most `count`, and at least one unless the body has ended; at the end, the array is empty. `close` ends the use of the stream, and stops the transfer if the body has not ended. Using a stream afterwards, or closing it twice, is a panic. On the native target, a stream is closed as well when the last reference to it goes, as files are (`[PRG-13]`). On JavaScript, a forgotten stream stays open until its task or the program ends. The numbers of streams, and of the values of `[PRG-18]` and `[PRG-19]`, are as those of files; on JavaScript, a number is in use until its stream is closed.
@@ -706,7 +706,7 @@ Each effect is in the module of the standard library with its name, such as `std
       fn open(request: Request, keys: TlsKeys) -> Stream does Fail[HttpError]
     }
     ```
-    The stream is used with the operations of `Http`. `with_certificate(keys, body)` runs `body` so that each of its requests is sent this way, as in `http.with_certificate(keys, fn() http.get(url))`. A request of `HttpParts.send` presents none.
+    The stream is used with the operations of `Http`. `with_certificate(keys, body)` runs `body` so that each of its requests is sent this way, as in `http.with_certificate(keys, fn() Http.get(url))`. A request of `HttpStream.send` presents none.
     - `keys` is that of `[PRG-18]`, and `open` fails with the messages there if the files cannot be used. They are read for each request, so new files are used at once. An answer that points to another scheme, host, or port is followed without the certificate.
     - If the server says that it needs a certificate, the request fails with ``NoAnswer("no answer came (the server asks for a certificate of the client)")``, and if it says that it does not accept the one presented, with ``NoAnswer("no answer came (the server did not accept the certificate of the client)")``. A server MAY close the connection without a reason, which is `Closed`.
   - **Keys that a quantum computer cannot find:** The native target agrees on the keys of every encrypted connection with X25519MLKEM768 (RFC 10024) if the other side knows it and speaks TLS 1.3, as a client and as a server. So whoever records the connection cannot read it later with a quantum computer. Nothing turns this off. A client offers it first and sends a key for X25519 beside it, so that a server without it can answer at once; X25519, P-256, and P-384 are for those that do not know it. A part of a key exchange that is broken ends the connection. In a browser, the browser decides.
@@ -719,12 +719,12 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-17]** **`Net`:**
   ```ml
   pub effect Net {
-    fn listen(address: String) -> Listener does Fail[NetError]
-    fn accept(listener: local Listener) -> Connection does Fail[NetError]
-    fn connect(address: String) -> Connection does Fail[NetError]
-    fn connect_tls(address: String) -> Connection does Fail[NetError]
-    fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]
-    fn write(connection: local Connection, bytes: Array[u8]) -> Unit does Fail[NetError]
+    fn listen(address: String) -> Listener does Fail[TcpError]
+    fn accept(listener: local Listener) -> Connection does Fail[TcpError]
+    fn connect(address: String) -> Connection does Fail[TcpError]
+    fn connect_tls(address: String) -> Connection does Fail[TcpError]
+    fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[TcpError]
+    fn write(connection: local Connection, bytes: Array[u8]) -> Unit does Fail[TcpError]
     fn close(connection: Connection) -> Unit
     fn stop(listener: Listener) -> Unit
   }
@@ -732,16 +732,16 @@ Each effect is in the module of the standard library with its name, such as `std
   pub opaque type Listener = { number: i32, address: String }
   pub opaque type Connection = { number: i32, peer: String }
 
-  pub type NetError = { address: String, problem: NetProblem }
-  pub type NetProblem = BadAddress | InUse | Refused | NotAllowed | Closed | Other(String)
+  pub type TcpError = { address: String, problem: TcpProblem }
+  pub type TcpProblem = BadAddress | InUse | Refused | NotAllowed | Closed | Other(String)
   ```
 
   | Function | Type |
   |---|---|
-  | `serve[E]` | `fn(String, kept fn(Connection) -> Unit does (Net, Async, Fail[NetError], E)) -> Unit does (Net, Async, Fail[NetError], E)` |
-  | `connected[T, E]` | `fn(String, fn(local Connection) -> T does (Net, E)) -> T does (Net, Fail[NetError], E)` |
-  | `read_line` | `fn(local Connection) -> Option[String] does (Net, Fail[NetError])` |
-  | `write_text` | `fn(local Connection, String) -> Unit does (Net, Fail[NetError])` |
+  | `serve[E]` | `fn(String, kept fn(Connection) -> Unit does (Net, Async, Fail[TcpError], E)) -> Unit does (Net, Async, Fail[TcpError], E)` |
+  | `connected[T, E]` | `fn(String, fn(local Connection) -> T does (Net, E)) -> T does (Net, Fail[TcpError], E)` |
+  | `read_line` | `fn(local Connection) -> Option[String] does (Net, Fail[TcpError])` |
+  | `write_text` | `fn(local Connection, String) -> Unit does (Net, Fail[TcpError])` |
   | `address` | `fn(local Listener) -> String` |
   | `peer` | `fn(local Connection) -> String` |
   | `listener`, `connection`, `number` | For an own handler of `Net`: make a listener from a number and an address, make a connection from a number and the address of the other side, and read the number of a connection |
@@ -757,7 +757,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `connect_tls` opens an encrypted connection to a server. Its certificate has to be for the host in the address and lead to a root certificate of the system, or of the file that `SSL_CERT_FILE` names, and nothing turns this check off. Otherwise it fails with `Other` and the reason. The keys are agreed on as `[PRG-16]` says. Reading and writing are the same as without TLS.
   - An address is a host and a port with `:` between them, as in `127.0.0.1:8080`, `localhost:80`, or `[::1]:80`. Port 0 in `listen` lets the system choose, and `address(listener)` says which port it chose.
   - `listen` starts to take connections (TCP). `accept` waits for the next one. `connect` opens a connection to another program. `read` gives the next bytes, at most `count`, and at least one unless the other side has ended its sending; then the array is empty. `write` returns when the system has taken all bytes. `close` ends a connection, and `stop` a listener; using either afterwards, or ending it twice, is a panic.
-  - `serve` listens, and starts a task for each connection in a scope of its own (`[EFF-21]`), so that a slow connection does not hold up the others. If the function fails with a `NetError`, only its connection ends, and the server goes on: nobody outside may end a server with a connection that breaks. The reason is written to the standard error output, as `error: a connection failed: <reason>`, unless the other side of this connection went away. A failure of another type ends `serve` as `[EFF-35]` says. `serve` ends only by such a failure, by one of `listen` or `accept`, or by being cancelled, and then stops the listener and cancels the tasks.
+  - `serve` listens, and starts a task for each connection in a scope of its own (`[EFF-21]`), so that a slow connection does not hold up the others. If the function fails with a `TcpError`, only its connection ends, and the server goes on: nobody outside may end a server with a connection that breaks. The reason is written to the standard error output, as `error: a connection failed: <reason>`, unless the other side of this connection went away. A failure of another type ends `serve` as `[EFF-35]` says. `serve` ends only by such a failure, by one of `listen` or `accept`, or by being cancelled, and then stops the listener and cancels the tasks.
   - `read_line` gives the next line without its line end, as `Files.read_line` does, and `None` when the other side has ended.
   - `listen` fails with `InUse` if the port is taken and `NotAllowed` if the program may not use it; `connect` fails with `Refused` if nobody listens; `read` and `write` fail with `Closed` if the connection was lost. `BadAddress` says the address cannot be read or its name was not found.
   - The operations wait (`[EFF-20]`): other tasks run meanwhile, and cancelling a task ends its wait. Connections and listeners that are open when `main` ends are closed (`[PRG-05]`), and also when the last reference to them goes, as files are (`[PRG-13]`). Their numbers are as those of files.
@@ -794,7 +794,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   ```ml
   fn main() {
-    http.serve("127.0.0.1:8080", [route.get("/hello", fn(request) http.response(200, "hello"))])?
+    HttpServer.serve("127.0.0.1:8080", [Route.get("/hello", fn(request) http.text("hello"))])?
   }
   ```
   - These operations are operations of the effect `HttpServer` in `std/http`; `Http` of `[PRG-16]` is the client. The address is written as for `Net` (`[PRG-17]`), and port 0 lets the system choose; `address(server)` says which.
@@ -846,7 +846,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - This is for the requests of `http.serve` and `http.serve_with`. A panic in a call of gRPC (`[PRG-75]`) ends the program, and so does one in a program with a loop of its own around `HttpServer.next`. In a test, it ends the test.
 - **[PRG-19]** **Bodies in parts:** A web server can read the body of a request in parts and send the body of its answer in parts, and the client can send the body of a request in parts. So a large file, a long answer, or events over time are never in memory at once:
   ```ml
-  pub effect HttpParts {
+  pub effect HttpStream {
     fn read(stream: local Stream, count: usize) -> Array[u8] does Fail[HttpError]
     fn answer(asked: Asked, status: u16, headers: Array[Header]) -> Writer does Fail[HttpError]
     fn send(request: Request) -> Writer does Fail[HttpError]
@@ -861,15 +861,15 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type |
   |---|---|
-  | `reading[T, E]` | `fn(Request, fn(fn() -> Array[u8] does (HttpParts, Fail[HttpError])) -> T does (HttpParts, Fail[HttpError], E)) -> T does (HttpParts, Fail[HttpError], E)` |
-  | `response_stream[E]` | `fn(u16, Array[Header], fn(Writer) -> Unit does (HttpParts, Fail[HttpError], E)) -> Response does (HttpParts, Fail[HttpError], E)` |
-  | `send_stream[E]` | `fn(Request, fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E)) -> Response does (Http, HttpParts, Fail[HttpError], E)` |
-  | `write` | `fn(local Writer, Array[u8]) -> Unit does (HttpParts, Fail[HttpError])` |
-  | `write_text` | `fn(local Writer, String) -> Unit does (HttpParts, Fail[HttpError])` |
-  | `writer`, `writer_number` | For an own handler of `HttpParts`: make a writer from a number, and read the number of a writer |
+  | `reading[T, E]` | `fn(Request, fn(fn() -> Array[u8] does (HttpStream, Fail[HttpError])) -> T does (HttpStream, Fail[HttpError], E)) -> T does (HttpStream, Fail[HttpError], E)` |
+  | `response_stream[E]` | `fn(u16, Array[Header], fn(Writer) -> Unit does (HttpStream, Fail[HttpError], E)) -> Response does (HttpStream, Fail[HttpError], E)` |
+  | `send_stream[E]` | `fn(Request, fn(local Writer) -> Unit does (HttpStream, Fail[HttpError], E)) -> Response does (Http, HttpStream, Fail[HttpError], E)` |
+  | `write` | `fn(local Writer, Array[u8]) -> Unit does (HttpStream, Fail[HttpError])` |
+  | `write_text` | `fn(local Writer, String) -> Unit does (HttpStream, Fail[HttpError])` |
+  | `writer`, `writer_number` | For an own handler of `HttpStream`: make a writer from a number, and read the number of a writer |
 
   ```ml
-  fn count(request: Request) -> Response does HttpParts, Fail[HttpError] {
+  fn count(request: Request) -> Response does HttpStream, Fail[HttpError] {
     http.reading(request, fn(next) {
       let mut total: usize = 0
       let mut part = next()?
@@ -877,40 +877,40 @@ Each effect is in the module of the standard library with its name, such as `std
         total += part.len()
         part = next()?
       }
-      http.response(200, "${total} bytes")
+      http.text("${total} bytes")
     })?
   }
 
   fn main() {
-    http.serve("127.0.0.1:8080", [route.post("/upload", count).in_parts()])?
+    HttpServer.serve("127.0.0.1:8080", [Route.post("/upload", count).streamed()])?
   }
   ```
-  - `HttpParts` is an effect of its own, so a handler of `Http` or `HttpServer` needs no clauses for it (`[EFF-39]`). Its operations wait (`[EFF-20]`), and the whole bodies of `[PRG-16]` and `[PRG-18]` stay as they are.
-  - `reading(request, body)` gives `body` a function that waits for the next bytes of the body of the request, and gives none at its end. It performs `HttpParts.read`, whose stream has the number of the `Asked`. Reading slowly makes the client wait. It is for a route with `in_parts` (`[PRG-61]`), whose body has no limit but that of the program. A body that was read already comes in one part, as in a test.
+  - `HttpStream` is an effect of its own, so a handler of `Http` or `HttpServer` needs no clauses for it (`[EFF-39]`). Its operations wait (`[EFF-20]`), and the whole bodies of `[PRG-16]` and `[PRG-18]` stay as they are.
+  - `reading(request, body)` gives `body` a function that waits for the next bytes of the body of the request, and gives none at its end. It performs `HttpStream.read`, whose stream has the number of the `Asked`. Reading slowly makes the client wait. It is for a route with `in_parts` (`[PRG-61]`), whose body has no limit but that of the program. A body that was read already comes in one part, as in a test.
   - To refuse a body that is too large, the function answers before it has read all of it. The rest is then not read, and the connection is closed after the answer. While the program does not read, the client may pause for as long as it wants.
   - `response_stream(status, headers, body)` sends the status and the headers at once with `answer`, calls `body` with a `Writer` in the same task, and ends the answer with `end` when `body` returns. It gives a response with the status, the headers, and an empty body, which `serve` does not send again. Without a `content-length` header, the body is sent in chunks, as HTTP/1.1 does, so it can be as long as the function wants, as for events that a server sends over time (`text/event-stream`).
-  - `reading` and `response_stream` work on the request whose function runs in this task: the task that `serve` started for it, or a task started inside the function. `response_stream` panics if the request is answered already, and writes no body for a request with `Head`. Where there is no server, as in a test, it gives the whole answer, and breaks a body of more than 16 MiB off as if the client went away. `without_server(body)` handles `HttpParts` there.
+  - `reading` and `response_stream` work on the request whose function runs in this task: the task that `serve` started for it, or a task started inside the function. `response_stream` panics if the request is answered already, and writes no body for a request with `Head`. Where there is no server, as in a test, it gives the whole answer, and breaks a body of more than 16 MiB off as if the client went away. `without_server(body)` handles `HttpStream` there.
   - `write(out, bytes)` takes all of the bytes, and returns when the platform can take more. So a client that reads slowly makes `body` wait, and does not fill the memory. When its wait is cancelled, as by `async.timeout`, the bytes are taken all the same, and the writer can be used again. `write_text` writes the text as UTF-8. `end` ends the body, so the other side sees it whole. `stop` ends the use of a writer: if the body was not ended, it is broken off, so the other side sees that it is not whole. Using a writer after `stop`, writing after `end`, or stopping it twice is a panic. A writer is stopped as well when the last reference to it goes.
   - If `body` fails or panics, or its task is cancelled, the writer is stopped before the body is ended. A failure is written to the standard error output as `serve` writes one, and no status 500 is sent, because the status went out already.
   - If the client goes away before the answer is whole, `write` and `end` fail with `Closed`, and the task of the request is cancelled (`[EFF-21]`), so its `defer` expressions run. This holds for every request of `serve`. When `serve` ends, it cancels the tasks of its requests, also those that send a body in parts, and closes their connections.
   - `send_stream(request, body)` sends the head of the request with `send`, calls `body` with a writer for the body of the request, waits for the answer with `reply`, and reads the answer whole as `http.send` does. The `body` field of `request` is not sent. `reply` ends the body if it was not ended, and waits for the status and the headers of the answer. Without a `content-length` header, the body is sent in chunks. Because the connection is made while the body is written, a failure of `[PRG-16]`, such as `Refused`, can come from `send`, `write`, or `reply`. A `Get` or `Head` request has no body, and `send` fails with `NoAnswer` for one.
-  - Only native programs have `HttpParts` (`[PKG-03]`), and so `send` too: in a browser, `fetch` can send a body in parts only over HTTP/2, and not in every browser, and it does not say beforehand whether it can.
-  - `writer` and `writer_number` let an own handler of `HttpParts` make and read its writers, as a test does.
+  - Only native programs have `HttpStream` (`[PKG-03]`), and so `send` too: in a browser, `fetch` can send a body in parts only over HTTP/2, and not in every browser, and it does not say beforehand whether it can.
+  - `writer` and `writer_number` let an own handler of `HttpStream` make and read its writers, as a test does.
 
 - **[PRG-61]** **Routes:** `std/http/route` makes the routes of a server. A `Route[E]` says which requests a function answers, and `E` are the effects of the function. An array of them is a server, for `http.serve` and for a test:
   ```ml
   fn routes() -> Array[Route[Orders]] {
-    [route.get("/orders/:id", find), route.post("/orders", place)]
+    [Route.get("/orders/:id", find), Route.post("/orders", place)]
   }
 
   fn find(request: Request) -> Response does Orders, Fail[Refusal] {
-    let id: i64 = request.part("id")?
-    http.json(200, Orders.find(id).ok_or(http.refusal(404, "there is no order ${id}"))?)
+    let id: i64 = request.param("id")?
+    http.json(Orders.find(id).ok_or(http.refusal(404, "there is no order ${id}"))?)
   }
 
   fn place(request: Request) -> Response does Orders, Fail[Refusal] {
     let order: NewOrder = request.read_json()?
-    http.json(201, Orders.place(order))
+    http.json(Orders.place(order), status: 201)
   }
   ```
 
@@ -918,7 +918,7 @@ Each effect is in the module of the standard library with its name, such as `std
   |---|---|
   | `route.get`, `post`, `put`, `patch`, `delete[X: Display, Y: Display, Z: Display, E]` | `fn(String, kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) -> Route[E]` |
   | `route.on`, `route.all[X: Display, Y: Display, Z: Display, E]` | The same with a `Method` before the path, and without a path |
-  | `route.files[E]` | `fn(String, String) -> Route[(Files, HttpParts, E)]` |
+  | `route.files[E]` | `fn(String, String) -> Route[(Files, HttpStream, E)]` |
   | `route.group[E]` | `fn(String, Array[Route[E]]) -> Array[Route[E]]` |
   | `route.around`, `around_all[X: Display, Y: Display, Z: Display, E, F]` | `fn(Array[Route[E]], kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) -> Array[Route[F]]` |
   | `route.list[E]` | `fn(Array[Route[E]]) -> Array[String]` |
@@ -936,14 +936,14 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Bodies:** The body is read before the function runs, at most 2 MiB (2,097,152 bytes); a larger one gets 413 without reaching the function. `at_most` sets another limit for a route. With `in_parts`, the function reads the body itself (`[PRG-19]`). The rest of a body that is refused is read and left out, up to 16 MiB, so that a client that first sends all of it sees the answer. A request with the header `expect` is answered at once.
   - **Around routes:** `around` puts a function around that of each route. It gets the request and `next`, which answers it, so it can do something before and after, refuse, answer itself, or handle an effect of the routes, as one that says who is signed in. A failure of the inner function comes out of `next` as its text. `around_all` is also around the answers that the server gives on its own. `http.adding_headers(headers, body)` adds headers to the answer of `body`, also to one in parts, whose headers are sent before `body` returns; those that the answer has already stay, except that `vary` and `set-cookie` are added to them.
   - `std/http/around` has what is often put around routes, each to be written with `with`: `cors` for pages of other sites, `within` for a time limit (503), `safe_headers` (`x-content-type-options`, `x-frame-options`, `referrer-policy`), and `same_site`, which refuses with 403 a change that a page of another site asks for. `bearer` reads the token of the header `authorization` or refuses with 401. `log.request`, `metrics.request`, and `trace.request` are used in the same way.
-  - **Smaller answers:** `around.packed(request)` packs an answer with the form that the header `accept-encoding` of the request prefers, of `br`, `zstd`, and `gzip` in this order when it likes them the same. It packs text (`text/*`, JSON, XML, scripts, and WebAssembly) from 1 KiB to 4 MiB that is not packed yet and does not have `cache-control: no-transform`, and an answer in parts only if its `content-length` is known, as for `route.files`; what comes over time is not held up. The answer has `vary: accept-encoding`, no ranges, and an `etag` that starts with `W/`. How long a packed answer is can tell a page of another site what secret is in it. So an answer to a request with a cookie, or with an `authorization` other than `Bearer`, is packed only if `sec-fetch-site` is `same-origin` or `none`. It keeps the whole answer in memory to pack it (`[PRG-73]`).
-  - `route.files(path, folder)` answers with the files of a folder, as `static.page` does. `route.list` gives the method and the path of each route as text.
-  - **The files of a folder:** `page(folder, request)` of `std/http/static` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.link_info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. A request with the header `range` for one part of the file gets 206 with that part and `content-range`, or 416 if the file does not have it, unless `if-range` names another tag. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
+  - **Smaller answers:** `around.compressed(request)` packs an answer with the form that the header `accept-encoding` of the request prefers, of `br`, `zstd`, and `gzip` in this order when it likes them the same. It packs text (`text/*`, JSON, XML, scripts, and WebAssembly) from 1 KiB to 4 MiB that is not packed yet and does not have `cache-control: no-transform`, and an answer in parts only if its `content-length` is known, as for `route.files`; what comes over time is not held up. The answer has `vary: accept-encoding`, no ranges, and an `etag` that starts with `W/`. How long a packed answer is can tell a page of another site what secret is in it. So an answer to a request with a cookie, or with an `authorization` other than `Bearer`, is packed only if `sec-fetch-site` is `same-origin` or `none`. It keeps the whole answer in memory to pack it (`[PRG-73]`).
+  - `static.files(path, folder)` answers with the files of a folder, as `static.page` does. `route.list` gives the method and the path of each route as text.
+  - **The files of a folder:** `page(folder, request)` of `std/http/static` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.link_info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. A request with the header `range` for one part of the file gets 206 with that part and `content-range`, or 416 if the file does not have it, unless `if-range` names another tag. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpStream`, so the whole file is never in memory.
 - **[PRG-101]** **HTML that a service writes:** `std/html` has the type `Html` and the tag `html"..."` that makes it (`[EXP-29]`). What stands in a `${}` never changes what is around it, as with `sql"..."` (`[PRG-28]`):
   ```ml
   fn hello(who: String, notes: Array[String]) -> Response {
     let items = notes.map(fn(note) html"<li>${note}</li>")
-    http.html(200, html"<p class=\"greeting\">Hello ${who}</p><ul>${items}</ul>")
+    http.html(html"<p class=\"greeting\">Hello ${who}</p><ul>${items}</ul>")
   }
   ```
   - In a value, `&`, `<`, `>`, `"`, and `'` are written as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&#39;`. An `Html` stays as it is. A value can be text, a `Char`, a `Bool`, a number, a `Decimal`, a time, a date, a duration, a `Uuid`, and each type with `ToHtml`; `None` is nothing, and an array is its elements one after the other.
@@ -952,11 +952,11 @@ Each effect is in the module of the standard library with its name, such as `std
   - `html.trusted(text)` is text that is HTML already, and `"${page}"` is the text of an `Html`.
 - **[PRG-62]** **Forms with files and events:** `http.each_part` reads a form with files (`multipart/form-data`, RFC 7578) in parts, so no file is in memory at once:
   ```ml
-  fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Refusal] {
+  fn upload(request: Request) -> Response does HttpStream, Fail[HttpError], Fail[Refusal] {
     http.each_part(request, form.limits(), fn(part, next) {
       if let Some(name) = part.file { keep(name, next)? }
     })?
-    http.empty(204)
+    http.empty()
   }
   ```
   - `each` gets a `Part` with the `name` of the field, the name of the `file` if it is one, and the `kind` that the sender gave it, and a function that gives the next bytes of its content and none at its end. What it does not read is left out.
@@ -966,7 +966,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Events over time:** `std/http/events` answers with `text/event-stream`. An `Event` has `data`, and it may have a `name` and an `id`. `events.response(body)` gives `body` a function that sends one, and `events.response_from(next)` sends what `next` waits for until it gives `None`, with a comment after every 15 seconds without an event, so that a proxy does not close the connection. The function goes on waiting meanwhile, however long it takes. `events.next(stream)` reads the next event of an answer. The data of an event has at most 1 MiB there.
 - **[PRG-63]** **A client for one server, and web sockets:** `std/http/client` keeps the address of a server and what every request needs, with JSON in and out:
   ```ml
-  let shop = client.at("https://shop.example.com/api").with_bearer(token)
+  let shop = Client.new("https://shop.example.com/api").with_bearer(token)
   let book: Book = shop.get("/books/7")
   let made: Book = shop.post("/books", NewBook { title: "Dune" })
   ```
@@ -975,7 +975,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Without a network:** `http.answered(answer, body)` runs `body` with each of its requests answered by the function `answer`, as in `http.answered(fn(request) http.answer(routes(), request)) { ... }`. A failure of `answer` is an answer with status 500.
   - **Web sockets** (RFC 6455) are in `std/http/socket`. `socket.accept(request, settings, body)` answers a route for `Get` and runs `body` with a `Socket`, and `socket.connect(url, headers, body)` connects to a `ws://` or `wss://` URL, and `connect_with(url, settings, headers, body)` does it with other settings. The headers can be left out, and `body` is the last argument as in all functions of the library, so `with chat = socket.connect(url)` works (`[EXP-51]`). `next` waits for a `Message`, which is a `Text` or `Bytes`, and gives `None` when the other side closed the socket; `send` sends one. Tasks can share a socket, but only one may wait for messages. The socket is closed when `body` returns, and with the server. The other side then hears the code 1000, or 1001 if `body` was stopped, as when the program ends.
   - `socket.settings()` takes messages of at most 1 MiB. After 30 seconds without anything from the other side, `next` asks it whether it is still there, and fails with `Broke` after 30 more. A page of another site is refused with 403 unless `origins` names its site, because the browser sends the cookies of the person. A request that asks for no web socket gets 426. `socket.tried(given, body)` runs `body` in a test with a socket that gives messages, and gives back what it sent.
-  - A web socket counts as an open connection of the server (`[PRG-18]`). `HttpParts.answer` with status 101, and `HttpParts.send` with the header `upgrade`, are what it is made of: the writer and the stream are then those of the connection itself. `http.go_on` does this for another protocol.
+  - A web socket counts as an open connection of the server (`[PRG-18]`). `HttpStream.answer` with status 101, and `HttpStream.send` with the header `upgrade`, are what it is made of: the writer and the stream are then those of the connection itself. `http.go_on` does this for another protocol.
 
 ## 6. Calls Between Programs
 - **[PRG-20]** **An API is an effect:** When two programs talk to each other, as a page and its service do, a package that both depend on declares what one can ask of the other as an effect. The caller performs it, and the service handles it with its real code. `std/remote` carries each operation from one to the other over HTTP with JSON. Next to the effect, the package declares five things, which turn the operations into data and back. `deriving (Remote)` after the effect writes four of them, and a person writes the fifth, `api`:
@@ -1054,7 +1054,7 @@ Each effect is in the module of the standard library with its name, such as `std
     }
     ```
     - `Notes.at(address) { body }` runs `body` with each operation sent to the service at `address` over HTTP, and waits at most `remote.waiting_time()`, 30 seconds, for each answer. A program that wants another limit writes the long form with `remote.send_within`.
-    - `Notes.receive(request, code)` answers a request whose path is one of `api()`, with the operation done under `code`, the handler of the service, and gives `None` for another request, as `remote.answer` does. The handler is passed as a value: `Notes.receive(request, serving)`. A handler that is around the whole server, because it keeps what the service knows, is given as `fn(call) call()`. For an API with an operation that gives a stream, `receive` calls `remote.answer_in_parts` instead, and its row has `Http`, `HttpParts`, and `Async` before `E`.
+    - `Notes.receive(request, code)` answers a request whose path is one of `api()`, with the operation done under `code`, the handler of the service, and gives `None` for another request, as `remote.answer` does. The handler is passed as a value: `Notes.receive(request, serving)`. A handler that is around the whole server, because it keeps what the service knows, is given as `fn(call) call()`. For an API with an operation that gives a stream, `receive` calls `remote.answer_in_parts` instead, and its row has `Http`, `HttpStream`, and `Async` before `E`.
     - `exchange` and `listen` are for a page (`[PRG-23]`, `[PRG-24]`). `listen` is written also for an API without a stream, so that all four are there whenever `api` is.
     - Without such a function, the four are not written, and a use of one, as `Notes.at`, is an error that says to declare `api` in the module of the effect. The long form stays the same program, for an API whose `api` is elsewhere, and for a call that needs something that the short forms do not say.
     - **A service that calls another service** puts `at` around the code of one request, inside the function that `http.serve` calls, and not around `http.serve`: a problem on the way then ends that one request, and the service goes on. Around `http.serve`, it would end the server. `remote.unavailable(api, request, problem)` answers such a request with status 503 and `{"problem": "<text>"}`, which `read` gives to the caller as `Refused { status: 503, message }`, and with the headers `api-version` and `request-id` that every other answer of `api` to `request` has (`[PRG-21]`):
@@ -1063,7 +1063,7 @@ Each effect is in the module of the standard library with its name, such as `std
         let answered = Stock.at(stock_url()) { Orders.receive(request, taking_orders) }
         match answered {
           Ok(Some(response)) => response
-          Ok(None) => http.response(404, "not found")
+          Ok(None) => http.text("not found", status: 404)
           Err(problem) => remote.unavailable(orders_api.api(), request, problem)
         }
       }
@@ -1196,7 +1196,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `values[T]` | `fn(Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])]` |
   | `reply_feed[T: Encode]` | `fn(Feed[T]) -> Answer` |
   | `feed[T: Decode]` | `fn(Answer) -> Feed[T] does Fail[CallProblem]` |
-  | `answer_in_parts[C: Decode, E]` | `fn(Api, Request, fn(C) -> Answer does (Caller, E)) -> Option[Response] does (Http, HttpParts, Async, E)` |
+  | `answer_in_parts[C: Decode, E]` | `fn(Api, Request, fn(C) -> Answer does (Caller, E)) -> Option[Response] does (Http, HttpStream, Async, E)` |
   | `follow[E]` | `fn(Request, fn(Event) -> Unit does E) -> Unit does (Http, E)` |
   | `api_service[C: Decode, T, E]` | `fn(Api, fn(C) -> Answer does (Caller, E), fn() -> T does (Http, E)) -> T does (Async, E)` |
   | `live[C]` | `fn() -> Live[C]` |
@@ -1218,7 +1218,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - The handler of the operation gives a feed of a stream (`[PRG-120]`), often of a channel that is the subscription to a `Publisher` (`[EFF-48]`): the values that tasks put into the channel, in their order, until it is closed and empty. When the caller goes away, the service closes the stream. That closes the channel, so a task that sends into it gets `Closed`, and a subscription ends.
   - On the way, the call is a request as in `[PRG-21]`. If the service takes it, the answer has status 200, the headers `content-type: text/event-stream`, `cache-control: no-cache`, and `api-version`, and a body that goes on as long as the stream: each value is an event, a line `data: ` with its JSON and an empty line. So `curl -N` and the tools of a browser show the values as they come, and a proxy knows not to wait for the end of the body. Where no value came for 15 seconds, the service sends a comment, a line `:` and an empty line, so that a proxy does not close the connection as idle, and so that writing it shows that a caller went away without closing the connection. The end of the body ends the stream. The caller reads what has arrived of the body, however it is cut into parts on the way; a line may end with `\r\n`, and a last event whose lines end is a value also without its empty line. A body that ends in the middle of a line cannot be read, since the service did not end the stream between events. An event whose data has more than 1 MiB (1,048,576 bytes) cannot be read, so that a service that never ends a line cannot fill the memory of its caller. A call that the service does not take, as with a wrong version or `deny` (`[PRG-22]`), is answered as in `[PRG-21]`, with a whole body.
-  - `remote.answer_in_parts` answers the calls of such an API: a stream in parts, and every other call as `answer` does. `answer` cannot send a body in parts, because it has no `HttpParts`, and answers the call of an operation that gives a stream with status 501, which `read` gives as `Refused`. It finds such a call with `Call`, before `serve` runs, so the code of the service does not run for it, and nothing subscribes.
+  - `remote.answer_in_parts` answers the calls of such an API: a stream in parts, and every other call as `answer` does. `answer` cannot send a body in parts, because it has no `HttpStream`, and answers the call of an operation that gives a stream with status 501, which `read` gives as `Refused`. It finds such a call with `Call`, before `serve` runs, so the code of the service does not run for it, and nothing subscribes.
   - `remote.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `feed.values()` gives them as a stream, which ends once the service has ended it. They come once, so a second stream of the feed gets what the first one left. Reading a value raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the feed, is longer than 1 MiB, or is cut by the end of the body. When the loop ends before that, the service sees the caller go away (`[EXP-61]`). Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. The operation gives a `Feed` and not a `Stream`, because the effects of reading differ: the service waits for a channel, and the caller asks `Http` and can fail. A feed is a connection or a channel, not a value, so neither `Feed` nor `Answer` implements `Eq`.
   - An operation that gives a stream does not declare `Fail`. What goes wrong before the first value is a `CallProblem`, and what goes wrong later ends the stream.
   - What cannot be derived, in addition to `[PRG-20]`: a `Feed` in the type of a parameter, a `Feed` inside another type, and an operation that gives a stream and declares `Fail`. `T` implements `Encode` and `Decode`, as the result of every operation does.
@@ -1582,9 +1582,9 @@ Each effect is in the module of the standard library with its name, such as `std
   let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
 
   fn answer(request: Request) -> Response does Metrics {
-    if request.path() == "/metrics" { return metrics.page() }
+    if request.path() == "/metrics" { return http.text(Metrics.text()) }
     metrics.count(orders, ["tea"])
-    http.response(201, "placed")
+    http.text("placed", status: 201)
   }
   ```
 
@@ -1607,8 +1607,8 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   fn left(item: String) -> Response does Trace, Http, Fail[HttpError] {
     with trace.span("ask the stock", [log.field("item", item)])
-    with trace.passed_on
-    http.get("http://127.0.0.1:8090/left?item=${http.encode_segment(item)}")?
+    with observed.calls_traced
+    Http.get("http://127.0.0.1:8090/left?item=${urls.encode(item)}")?
   }
   ```
 
@@ -1644,13 +1644,13 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   fn answer(request: Request) -> Response does Inspect {
     match (request.path(), is_operator(request)) {
-      ("/inspect/tasks", true) => http.response(200, Inspect.tasks())
+      ("/inspect/tasks", true) => http.text(Inspect.tasks())
       ("/inspect/processor", true) => match Inspect.processor(Duration.seconds(10)) {
         Ok(profile) => file(profile)
-        Err(error) => http.response(503, "${error}")
+        Err(error) => http.text("${error}", status: 503)
       }
       ("/inspect/memory", true) => file(Inspect.memory())
-      _ => http.response(404, "")
+      _ => http.text("", status: 404)
     }
   }
   ```
@@ -1660,7 +1660,7 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-57]** **What fills the memory:** `Inspect.memory()` gives the objects that live, as a profile in the same format: how many there are and their bytes, by their types, as in `new Order`, and by the calls that made them.
   - It is made from samples, about one for each 512 KiB that the program takes for objects, so the numbers are estimates. An object that an earlier one was changed into in place keeps the place and the type of that one. The memory of the runtime library itself, such as that of connections, is not in it.
   - Only a program that can call `processor` or `memory` contains the names that these need, and only its objects are sampled.
-  - `Inspect.numbers()` gives a record `Numbers`: the memory of the whole program, its tasks, its threads and those that run a task, its open files and connections, and for each database of `std/postgres`, and each file of `std/sqlite`, its open, used, and possible connections and the tasks that wait for one. `inspect.measure()` puts these numbers into `Metrics` (`[PRG-34]`), as gauges whose names start with `asterion_`, right before `metrics.page()`.
+  - `Inspect.numbers()` gives a record `Numbers`: the memory of the whole program, its tasks, its threads and those that run a task, its open files and connections, and for each database of `std/postgres`, and each file of `std/sqlite`, its open, used, and possible connections and the tasks that wait for one. `inspect.measure()` puts these numbers into `Metrics` (`[PRG-34]`), as gauges whose names start with `asterion_`, right before `http.text(Metrics.text())`.
 - **[PRG-76]** **A debugger:** `asterion debug [<path>] [<arguments>...]` builds a native program and starts the debugger that is installed, gdb or else lldb, with the program and its arguments. The person goes on with the commands of the debugger:
   ```text
   $ asterion debug
@@ -1767,7 +1767,7 @@ Each effect is in the module of the standard library with its name, such as `std
   fn main() {
     with server.keep(server.options_from_env()?)?
     keep_letter("tea.txt", "Dear Ada")?
-    print_line(objects.get("letters/tea.txt")?.text()?)
+    print_line(objects.get("letters/tea.txt")?.read_text()?)
     print_line(objects.download_link("letters/tea.txt", Duration.seconds(600))?)
   }
   ```
@@ -1871,7 +1871,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **In memory**, there is one connection. A statement outside of an open transaction waits for its end, and fails with `Conflict` where no task can end it meanwhile, as in a simulation. It needs no effect of the system, so tests can use it.
 - **[PRG-73]** **Smaller bytes:** `std/compress` makes bytes smaller and back, in the forms `Gzip` (RFC 1952), `Zlib` (RFC 1950), `Deflate` (RFC 1951), `Zstd` (RFC 8878), and `Brotli` (RFC 7932), and `std/compress/zip` reads and writes zip files:
   ```ml
-  fn album(photos: Array[Photo], out: local Writer) -> Unit does HttpParts, Fail[HttpError], Fail[ZipError] {
+  fn album(photos: Array[Photo], out: local Writer) -> Unit does HttpStream, Fail[HttpError], Fail[ZipError] {
     with add = zip.pack_parts(fn(part) http.write(out, part)?)?
     for photo in photos { add(photo.name, fn(write) write(photo.bytes)?)? }
   }
@@ -1944,7 +1944,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `ObjectError` | `NoAnswer` | An object that is written or removed twice is the same | `NotAllowed` |
   | `AwsError` | `NoKeys` | Asking changes nothing | `NotSet` |
   | `DynamoError` | `Throttled`, `Conflict` | Nothing was done | `NoAnswer`, `NoTable`, and a login |
-  | `NetError` | `Refused`, `InUse` | There was no connection yet | all others |
+  | `TcpError` | `Refused`, `InUse` | There was no connection yet | all others |
   | `CallProblem` | `Refused` with 408, 425, or 429 | The service did not take the call | `Unreachable`, `Denied`, `OtherVersion`, and a status from 500 on |
   | `OAuthError` | `NoAnswer`, as its `HttpError` | | `NoAnswer`, as its `HttpError`; `Refused` with `server_error`, `temporarily_unavailable`, or `invalid_client` |
   | `ProcessError` | nothing | Only who wrote the program that ran knows | `NotFound`, `NotAllowed`, `NoFolder`, `TookTooLong`, `Other` |
@@ -2057,7 +2057,7 @@ Each effect is in the module of the standard library with its name, such as `std
     sign_in.routes(google, "/in", fn(_, found) match found {
       Ok(found) => {
         Session.start(found.person.key(), ())
-        http.redirect(303, found.to)
+        http.redirect(found.to)
       }
       Err(problem) => Fail.raise(sign_in.refusal(problem))
     })
@@ -2082,7 +2082,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `access.service`, `token`, `to[T, E]` | `fn(App, String, Array[String]) -> Service`, `fn(Service) -> Tokens`, and `fn(Service, fn() -> T does (Http, E)) -> T does (Http, OAuth, Clock, E)` |
   | `access.renewed`, `revoke` | `fn(App, Tokens) -> Tokens`, and `fn(App, Tokens) -> Unit` |
   | `access.on_device[E]` | `fn(App, Array[String], fn(DeviceCode) -> Unit does E) -> Tokens` |
-  | `pretend.provider`, `connect[T, E]` | `fn(App, String, Array[Person]) -> Pretend`, and `fn(Pretend, fn() -> T does (OAuth, Http, HttpParts, E)) -> T` |
+  | `pretend.provider`, `connect[T, E]` | `fn(App, String, Array[Person]) -> Pretend`, and `fn(Pretend, fn() -> T does (OAuth, Http, HttpStream, E)) -> T` |
 
   - **What is kept:** `OAuth` is an application effect with the four things that reach a provider: its addresses, its keys, a form, and a question with a token. `connect` keeps addresses for a day, keys for an hour, and tokens until a fifth of their life before their end, or a minute if that is less. If a token names a key that is not there, the keys are asked for again, at most once a minute. If a provider is away, the addresses and keys that are there go on. Tasks that ask the same at the same time share one request, and also its failure. At most 10,000 answers are kept.
   - **Limits:** A request to a provider takes at most 10 seconds, its answer has at most 1 MiB, and it goes to no other address than the one that was asked. Every address starts with `https://`, or with `http://` on this machine. The issuer that a provider tells of itself is the one that was asked, letter by letter; only for Microsoft it is the one that it tells, where `{tenantid}` stands for the claim `tid`.
@@ -2099,13 +2099,13 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   fn me(_request: Request) -> Response does Session[Unit] {
     match Session.current() {
-      Some(found) => http.response(200, "you are ${found.person}")
-      None => http.redirect(303, "/in")
+      Some(found) => http.text("you are ${found.person}")
+      None => http.redirect("/in")
     }
   }
 
   fn service(key: Key) -> Array[Route[(Clock, Random)]] {
-    [route.get("/me", me)] |> route.around(fn(request, next) {
+    [Route.get("/me", me)] |> route.around(fn(request, next) {
       with session.sealed(session.settings(key), request)
       next()
     })

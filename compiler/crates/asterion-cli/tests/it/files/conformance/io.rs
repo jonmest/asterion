@@ -38,9 +38,9 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 /// wait for a connection that a time limit cancels.
 const NET: &str = r#"import std/async with Async, Scope, Task
 import std/clock with Duration
-import std/net with Net, NetError
+import std/net/tcp with TcpError
 
-fn echo_lines(listener: net.Listener) -> Unit does Net, Fail[NetError] {
+fn echo_lines(listener: net.Listener) -> Unit does Net, Fail[TcpError] {
   let connection = Net.accept(listener)?
   defer Net.close(connection)
   while let Some(line) = net.read_line(connection)? {
@@ -48,14 +48,14 @@ fn echo_lines(listener: net.Listener) -> Unit does Net, Fail[NetError] {
   }
 }
 
-fn problem[T](result: Result[T, NetError]) -> String {
+fn problem[T](result: Result[T, TcpError]) -> String {
   match result {
     Ok(_) => "ok"
     Err(error) => error.problem.debug()
   }
 }
 
-fn main() -> Unit does Net, Async, Console, Fail[NetError] {
+fn main() -> Unit does Net, Async, Console, Fail[TcpError] {
   async.scope(fn(scope) {
     let listener = Net.listen("127.0.0.1:0")?
     defer Net.stop(listener)

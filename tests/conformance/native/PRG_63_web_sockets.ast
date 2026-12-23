@@ -1,10 +1,10 @@
 // The function of a web socket runs without a server, and a request that asks for none is refused.
 
 import std/async with Async
-import std/http with HttpParts, Refusal, Request, Response
-import std/http/socket with Message, Socket, SocketError
+import std/net/http with HttpStream, Refusal, Request, Response
+import std/net/http/socket with Socket, SocketError
 
-fn echo(chat: Socket) -> Unit does HttpParts, Async, Fail[SocketError] {
+fn echo(chat: Socket) -> Unit does HttpStream, Async, Fail[SocketError] {
   while let Some(message) = chat.next()? {
     match message {
       Text(text) => chat.send_text(text.to_upper())?
@@ -36,7 +36,7 @@ test "a message that is too large ends the socket" {
   assert(sent == Err(SocketError.TooLarge { most: 1048576 }))
 }
 
-fn asking(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
+fn asking(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
   socket.accept(request, socket.settings(), echo)?
 }
 
@@ -50,7 +50,7 @@ fn status(request: Request) -> Option[u16] {
 }
 
 test "a request that is not for a socket, or comes from another site, is refused" {
-  let plain = http.request(Get, "/")
+  let plain = Request.new(Get, "/")
   assert(status(plain) == Some(426))
 
   let asks = [
@@ -59,9 +59,9 @@ test "a request that is not for a socket, or comes from another site, is refused
     ("sec-websocket-version", "13"),
     ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ=="),
     ("host", "shop.example"),
-  ].fold(plain, fn(request, header) http.with_header(request, header.0, header.1))
-  assert(status(asks |> http.with_header("origin", "https://evil.example")) == Some(403))
+  ].fold(plain, fn(request, header) request.with_header(header.0, header.1))
+  assert(status(asks.with_header("origin", "https://evil.example")) == Some(403))
 
   // Without a server, there is no connection to go on with.
-  assert(status(asks |> http.with_header("origin", "https://shop.example")) == Some(501))
+  assert(status(asks.with_header("origin", "https://shop.example")) == Some(501))
 }

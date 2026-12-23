@@ -11,8 +11,8 @@ use crate::files::conformance::same;
 const FORGETS: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/files with File, FileError, Files
-import std/http with Http, HttpError, HttpServer
-import std/net with Net, NetError
+import std/net/http with Http, HttpError, HttpServer, Request
+import std/net/tcp with TcpError
 
 fn forgotten_files() -> usize does Files, Fail[FileError] {
   files.save_text("a.txt", "one\ntwo\n")?
@@ -27,11 +27,11 @@ fn forgotten_files() -> usize does Files, Fail[FileError] {
 
 fn kept_file() -> File does Files, Fail[FileError] { Files.open("a.txt", Read)? }
 
-fn say_hello(address: String) -> Unit does Net, Fail[NetError] {
+fn say_hello(address: String) -> Unit does Net, Fail[TcpError] {
   net.write_text(Net.connect(address)?, "hello")?
 }
 
-fn forgotten_connections() -> usize does Net, Fail[NetError] {
+fn forgotten_connections() -> usize does Net, Fail[TcpError] {
   let listener = Net.listen("127.0.0.1:0")?
   let mut ended: usize = 0
   for _ in 0..200 {
@@ -44,12 +44,12 @@ fn forgotten_connections() -> usize does Net, Fail[NetError] {
   ended
 }
 
-fn forgotten_listener() -> String does Net, Fail[NetError] {
+fn forgotten_listener() -> String does Net, Fail[TcpError] {
   net.address(Net.listen("127.0.0.1:0")?)
 }
 
 /// Forgets each listener, whose address is free then.
-fn forgotten_listeners() -> usize does Net, Fail[NetError] {
+fn forgotten_listeners() -> usize does Net, Fail[TcpError] {
   let address = forgotten_listener()?
   let mut listened: usize = 0
   for _ in 0..100 {
@@ -77,10 +77,10 @@ fn forgotten_stream(
 ) -> usize does Async, Http, HttpServer, Fail[HttpError] {
   async.scope(fn(scope) {
     let client = scope.spawn(fn() {
-      let stream = Http.open(http.request(Get, url))?
+      let stream = Http.open(Request.new(Get, url))?
       Http.read(stream, 10)?.len()
     })
-    HttpServer.answer(HttpServer.next(server)?, http.response(200, text))?
+    HttpServer.answer(HttpServer.next(server)?, http.text(text))?
     client.wait()
   })?
 }
@@ -94,7 +94,7 @@ fn forgotten_request() -> Bool does Async, Http, HttpServer, Fail[HttpError] {
   let server = HttpServer.listen("127.0.0.1:0")?
   let result = async.timeout(Duration.seconds(10), fn() {
     async.scope(fn(scope) {
-      let client = scope.spawn(fn() http.get("http://${http.address(server)}/"))
+      let client = scope.spawn(fn() Http.get("http://${http.address(server)}/"))
       let url = forgotten_asked(server)?
       client.wait().is_err() && url == "/"
     })?
@@ -102,7 +102,7 @@ fn forgotten_request() -> Bool does Async, Http, HttpServer, Fail[HttpError] {
   result == Some(true)
 }
 
-fn main() -> Unit does Async, Console, Files, Http, HttpServer, Net, Fail[FileError], Fail[NetError], Fail[HttpError] {
+fn main() -> Unit does Async, Console, Files, Http, HttpServer, Net, Fail[FileError], Fail[TcpError], Fail[HttpError] {
   print_line("files ${forgotten_files()?}")
   let file = kept_file()?
   print_line("kept ${Files.read_line(file)?.unwrap_or("?")}")

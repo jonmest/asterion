@@ -4,7 +4,7 @@
 import std/async with Async
 import std/clock with Duration
 import std/decimal with Decimal
-import std/http with Http, Request, Response
+import std/net/http with Http, Request, Response
 import std/remote
 
 import shop_api with Money, NewOrder, OrderApi, OrderError, OrderId, money, no_money, order_id
@@ -79,7 +79,7 @@ pub fn open_slowly[T, E](body: fn() -> T does (Http, E)) -> T does Async, E {
 }
 
 fn answer(request: Request) -> Response does OrderApi {
-  remote.answer(shop_api.api(), request, OrderApi.serve).unwrap_or(http.response(404, "not found"))
+  remote.answer(shop_api.api(), request, OrderApi.serve).unwrap_or(http.text("not found", status: 404))
 }
 
 test "money is shown with two decimals" {
@@ -91,8 +91,8 @@ test "money is shown with two decimals" {
 
 /// What the shop answers to the call with the JSON `order`.
 fn answered(order: String) -> (u16, String) {
-  let request = http.request(Post, "/api/shop/place")
-    .with_text("{\"order\":${order}}")
+  let request = Request.new(Post, "/api/shop/place")
+    .with_body(("{\"order\":${order}}").to_bytes(), "text/plain; charset=utf-8")
     .with_header("api-version", "1")
   let response = open { Http.send(request) }.expect("an answer")
   (response.status, String.from_bytes(response.body).unwrap_or(""))

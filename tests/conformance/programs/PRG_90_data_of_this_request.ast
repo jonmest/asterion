@@ -1,6 +1,6 @@
 //! The answer to an earlier request is not shown as that to the one that a page wants now.
 
-import std/http with Http, HttpError, Response
+import std/net/http with Http, HttpError, Request, Response
 import std/page/components with Call, View, button, state
 import std/page/data with Data, load_call
 import std/page/intent
@@ -19,7 +19,7 @@ fn text_from(url: String) -> Call[String, Never] {
       Err(problem) => Err(OnTheWay(Unreachable(problem.url)))
     }
   }
-  Call { request: http.request(Get, url), read }
+  Call { request: Request.new(Get, url), read }
 }
 
 /// The note that is chosen, loaded from its own address.
@@ -37,7 +37,7 @@ fn note() -> Unit does View {
 }
 
 fn notes[T](body: fn() -> T does Http) -> T {
-  http.answered(fn(request) http.response(200, "text of ${request.url}"), body)
+  http.answered(fn(request) http.text("text of ${request.url}"), body)
 }
 
 test "the answer to an earlier request is not shown as that to this one" {

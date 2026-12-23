@@ -1,6 +1,6 @@
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/net with Net, NetError
+import std/net/tcp with TcpError
 import std/redis with Command, Heard, Redis, RedisError, cmd
 import std/redis/lists
 import std/redis/locks with LockError
@@ -120,7 +120,7 @@ fn scripted[T](
           waiting = waiting.push((number, parts.map(fn(part) part.to_bytes())))
           resume(Ok(net.connection(number, address)))
         }
-        None => resume(Err(NetError { address, problem: Refused }))
+        None => resume(Err(TcpError { address, problem: Refused }))
       }
     }
 
@@ -142,9 +142,9 @@ fn scripted[T](
       resume(())
     }
 
-    Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
-    Net.listen(address) => resume(Err(NetError { address, problem: NotAllowed }))
-    Net.accept(_) => resume(Err(NetError { address: "", problem: NotAllowed }))
+    Net.connect_tls(address) => resume(Err(TcpError { address, problem: Refused }))
+    Net.listen(address) => resume(Err(TcpError { address, problem: NotAllowed }))
+    Net.accept(_) => resume(Err(TcpError { address: "", problem: NotAllowed }))
     Net.stop(_) => resume(())
   }
 

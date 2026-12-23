@@ -2,7 +2,7 @@
 /// does their loads in its own process, and writes the HTML and the answers that it used. The page
 /// starts from the same answers, without a call, and draws the same page.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/page/answers
 import std/page/render
 import std/page/session

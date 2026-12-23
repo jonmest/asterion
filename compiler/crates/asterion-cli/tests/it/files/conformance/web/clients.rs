@@ -9,12 +9,11 @@ use super::serving::programs::{by_node, serving};
 
 /// A server that asks for certificates as `CLIENTS` says, and answers with the name of the client.
 const SERVER: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route, Tls
 
 fn answer(request: Request) -> Response {
-  if let Some(url) = http.query(request, "to") { return http.redirect(302, url) }
-  http.response(200, http.client_name(request).debug())
+  if let Some(url) = request.query("to") { return http.redirect(url, status: 302) }
+  http.text(request.certificate_name().debug())
 }
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
@@ -30,7 +29,7 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
       let address = http.address(server)
       HttpServer.stop(server)
       print_line(address)
-      http.serve_with(address, settings, [route.all(answer)])?
+      http.serve_with(address, settings, [Route.all(answer)])?
     } else {
       print_line(error.display())
     }
@@ -41,11 +40,12 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
 /// Requests to a server where a certificate is optional and to one where it is required.
 const CLIENT: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/http with Http, HttpError, HttpsClient, Response, TlsKeys
+import std/net/http with Http, HttpError, Request, Response
+import std/net/urls
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
-    Ok(response) => http.text(response).unwrap_or("?")
+    Ok(response) => response.read_text().unwrap_or("?")
     Err(error) => match error.problem {
       NoAnswer(message) => message
       problem => problem.debug()
@@ -73,23 +73,23 @@ fn main() -> Unit does Async, Console, Http, HttpsClient {
   let nameless = { keys with certificate: "CERTS/client_without_name.pem" }
   let stranger = { keys with certificate: "CERTS/client_stranger.pem" }
   let missing = { keys with certificate: "none.pem" }
-  while http.get("${optional}/").is_err() { Async.sleep(Duration.millis(10)) }
-  while http.with_certificate(keys, fn() http.get("${required}/")?).is_err() {
+  while Http.get("${optional}/").is_err() { Async.sleep(Duration.millis(10)) }
+  while http.with_certificate(keys, fn() Http.get("${required}/")?).is_err() {
     Async.sleep(Duration.millis(10))
   }
-  print_line(shown(http.get("${optional}/")))
-  print_line(shown(http.with_certificate(keys, fn() http.get("${optional}/")?)))
-  print_line(shown(http.with_certificate(nameless, fn() http.get("${optional}/")?)))
-  print_line(shown(http.get("${optional}/")))
-  print_line(refused(http.with_certificate(stranger, fn() http.get("${optional}/")?)).debug())
-  print_line(shown(http.with_certificate(missing, fn() http.get("${optional}/")?)))
-  print_line(shown(http.get("${required}/")))
-  print_line(shown(http.with_certificate(keys, fn() http.post("${required}/", "hello")?)))
-  print_line(refused(http.with_certificate(stranger, fn() http.get("${required}/")?)).debug())
+  print_line(shown(Http.get("${optional}/")))
+  print_line(shown(http.with_certificate(keys, fn() Http.get("${optional}/")?)))
+  print_line(shown(http.with_certificate(nameless, fn() Http.get("${optional}/")?)))
+  print_line(shown(Http.get("${optional}/")))
+  print_line(refused(http.with_certificate(stranger, fn() Http.get("${optional}/")?)).debug())
+  print_line(shown(http.with_certificate(missing, fn() Http.get("${optional}/")?)))
+  print_line(shown(Http.get("${required}/")))
+  print_line(shown(http.with_certificate(keys, fn() Http.send(Request.new(Post, "${required}/").with_body(("hello").to_bytes(), "text/plain; charset=utf-8"))?)))
+  print_line(refused(http.with_certificate(stranger, fn() Http.get("${required}/")?)).debug())
   let to_itself = "${optional}/?to=/"
-  print_line(shown(http.with_certificate(keys, fn() http.get(to_itself)?)))
-  let to_another = "${optional}/?to=${http.encode_segment(required)}"
-  print_line(http.with_certificate(keys, fn() http.get(to_another)?).is_err().debug())
+  print_line(shown(http.with_certificate(keys, fn() Http.get(to_itself)?)))
+  let to_another = "${optional}/?to=${urls.encode(required)}"
+  print_line(http.with_certificate(keys, fn() Http.get(to_another)?).is_err().debug())
 }
 "#;
 
@@ -128,8 +128,7 @@ fn a_server_knows_its_clients_by_their_certificates() {
 /// Own handlers give a request function the name of a client, and see the certificate of one.
 const HANDLED: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/http with Http, HttpError, HttpsClient, HttpServer, Request, TlsKeys
-import std/http/route
+import std/net/http with Http, HttpError, HttpServer, Request, Route
 
 fn main() -> Unit does Console { print_line("only tests") }
 
@@ -138,19 +137,19 @@ test "an own handler gives the name of a client" {
   let result: Result[Option[Unit], HttpError] = async.simulate(fn() {
     let mut given = false
     attempt { handle async.timeout(Duration.millis(20), fn() {
-      http.serve("a:1", [route.all(fn(request: Request) http.response(200, http.client_name(request).debug()))])?
+      HttpServer.serve("a:1", [Route.all(fn(request: Request) http.text(request.certificate_name().debug()))])?
     })? {
       HttpServer.listen(address) => resume(Ok(http.server(1, address)))
       HttpServer.next(_) => {
         if given { Async.sleep(Duration.seconds(1)) }
         given = true
-        let asked = http.asked(1, http.request(Get, "/"), "b:2").with_client("Ada")
+        let asked = http.asked(1, Request.new(Get, "/"), "b:2").with_client("Ada")
         assert(http.client(asked) == Some("Ada"))
         resume(Ok(asked))
       }
       HttpServer.read(_, _) => resume(Ok([]))
     HttpServer.answer(_, response) => {
-        answers = answers.push(http.text(response).unwrap_or("?"))
+        answers = answers.push(response.read_text().unwrap_or("?"))
         resume(Ok(()))
       }
       HttpServer.stop(_) => resume(())
@@ -162,7 +161,7 @@ test "an own handler gives the name of a client" {
 
 test "with_certificate sends each request with the certificate" {
   let keys = TlsKeys { certificate: "a.pem", key: "b.pem" }
-  let result = attempt { handle http.with_certificate(keys, fn() http.get("https://a.test/")?)? {
+  let result = attempt { handle http.with_certificate(keys, fn() Http.get("https://a.test/")?)? {
     HttpsClient.open(request, given) => {
       assert(given == keys && request.url == "https://a.test/")
       resume(Ok(http.stream(1, 204, [])))

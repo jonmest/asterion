@@ -1,17 +1,17 @@
 /// Servers: listening, and answering each request with the route for it.
 
-import std/async with Async, Scope
+import std/async with Async
 import std/clock with Duration
 import std/duration as lengths with duration
 import std/net/http/arrival with Arrival, from_address, with_most_bytes
 import std/net/http/headers with Header, is_name, is_value
 import std/net/http/inner/forwarded with Proxies, no_proxies, person_at, proxies_of
 import std/net/http/open with HttpOpen
-import std/net/http/refusals with Refusal, answer_of, refusal
+import std/net/http/refusals with answer_of, refusal
 import std/net/http/request with Request
-import std/net/http/response with HttpError, HttpProblem, Response
+import std/net/http/response with HttpError, Response
 import std/net/http/route with
-  Route, RouteError, answered_by, chosen, for_the_rest, limit, list, reads_itself
+  Route, RouteError, answered_by, chosen, limit, list, reads_itself
 import std/net/http/sending with Tls
 
 extern "intrinsic" {

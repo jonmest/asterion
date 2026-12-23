@@ -2,7 +2,7 @@
 // writes next to `fn api() -> Api`, are `remote.exchange` and `remote.listen` with the `api` of the
 // module and `Notes.through`, so that a page names only the operation and the message.
 
-import std/http with Header, HttpError, Response
+import std/net/http with Header, HttpError, Response
 import std/remote with Api, Feed, Heard, Problem
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
@@ -26,9 +26,9 @@ test "exchange gives the request and the answer of remote.exchange with the api 
   let (long, _) = remote.exchange(api(), Notes.through, fn() Notes.add("tea")?, Added)
   assert(request == long)
   assert(remote.call_of(api(), request) == Some(Add { title: "tea" }))
-  assert(answered(Ok(http.response(200, "3"))) == Added(Ok(3)))
+  assert(answered(Ok(http.text("3"))) == Added(Ok(3)))
 
-  let refused = http.response(422, "{\"reason\":\"taken\"}")
+  let refused = http.text("{\"reason\":\"taken\"}", status: 422)
   assert(answered(Ok(refused)) == Added(Err(Failed(NoteProblem { reason: "taken" }))))
 
   let down = Err(HttpError {

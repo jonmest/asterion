@@ -1,8 +1,7 @@
 // A form with files is read in parts, with limits for each part, all of them, and their number, and
 // the client writes one.
 
-import std/http with HttpError, HttpParts, Refusal, Request
-import std/http/form with Limits
+import std/net/http with HttpError, HttpStream, Refusal, Request
 
 /// The parts of the form in `request`: the name of the field, that of the file, the kind, and how
 /// many bytes it has.
@@ -10,7 +9,7 @@ fn parts(
   request: Request,
   limits: Limits,
 ) -> Array[(String, Option[String], Option[String], usize)]
-  does HttpParts, Fail[HttpError], Fail[Refusal]
+  does HttpStream, Fail[HttpError], Fail[Refusal]
 {
   let mut seen: Array[(String, Option[String], Option[String], usize)] = []
   http.each_part(request, limits, fn(part, next) {
@@ -43,7 +42,7 @@ fn read(
 }
 
 fn upload() -> Request {
-  http.request(Post, "/photos")
+  Request.new(Post, "/photos")
     .with_form_parts([
       form.text("title", "tea & cake"),
       form.file(
@@ -100,8 +99,8 @@ test "a form with more than the limits is refused with 413" {
 
 /// A request with this body and a boundary `x`.
 fn raw(body: String) -> Request {
-  http.request(Post, "/").with_text(body.replace("\n", "\r\n"))
-  |> http.with_header("content-type", "multipart/form-data; boundary=\"x\"")
+  Request.new(Post, "/").with_body(body.replace("\n", "\r\n").to_bytes(), "text/plain; charset=utf-8")
+.with_header("content-type", "multipart/form-data; boundary=\"x\"")
 }
 
 test "a name of a file never has a folder, and says nothing to a terminal" {
@@ -116,7 +115,7 @@ test "a name of a file never has a folder, and says nothing to a terminal" {
 
 test "a form that is broken or none is refused, and never stops the program" {
   let status = fn(request: Request) read(request, form.limits()).map_err(fn(told) told.0)
-  assert(status(http.request(Post, "/").with_text("a=1")) == Err(415))
+  assert(status(Request.new(Post, "/").with_body(("a=1").to_bytes(), "text/plain; charset=utf-8")) == Err(415))
   let head = "--x\nContent-Disposition: form-data; name=a\n\n"
   assert(status(raw("${head}abc")) == Err(400) && status(raw("--x\n\nabc\n--x--")) == Err(400))
   assert(status(raw("")) == Err(400) && status(raw("--x\nA: b\n\nabc\n--x--")) == Err(400))

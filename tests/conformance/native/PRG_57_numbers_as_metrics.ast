@@ -2,9 +2,9 @@
 //! `std/metrics`.
 
 import std/clock with Duration
-import std/http with Response
 import std/inspect with DatabaseNumbers, Inspect, InspectError, Numbers
 import std/metrics
+import std/net/http with Response
 
 let some: Numbers = Numbers {
   memory: 4096,
@@ -42,7 +42,7 @@ fn fixed[T, E](body: fn() -> T does (Inspect, E)) -> T does E {
 }
 
 fn text(response: Response) -> String {
-  match response.text() {
+  match response.read_text() {
     Ok(text) => text
     Err(problem) => panic("${problem}")
   }
@@ -52,7 +52,7 @@ test "measure puts every number on the page of the metrics" {
   let page = metrics.in_memory {
     fixed {
       inspect.measure()
-      text(metrics.page())
+      text(http.text(Metrics.text()))
     }
   }
 

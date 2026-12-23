@@ -2,36 +2,34 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with Http, HttpError, Route
-import std/http/client with Client
-import std/http/route
-import std/http/url with Url
+import std/net/http with Client, Http, HttpError, Request, Route
+import std/net/urls with Url
 
 type Book = { id: i64, title: String } deriving (Eq, Debug, Codec)
 type NewBook = { title: String } deriving (Eq, Debug, Codec)
 
 fn books() -> Array[Route[Async]] {
   [
-    route.get("/api/books/:id", fn(request) {
-      let id: i64 = request.part("id")?
+    Route.get("/api/books/:id", fn(request) {
+      let id: i64 = request.param("id")?
       if id != 7 { return http.refuse(404, "there is no book ${id}") }
-      http.json(200, Book { id, title: request.header("authorization").unwrap_or("") })
+      http.json(Book { id, title: request.header("authorization").unwrap_or("") })
     }),
-    route.post("/api/books", fn(request) {
+    Route.post("/api/books", fn(request) {
       let new: NewBook = request.read_json()?
-      http.json(201, Book { id: 8, title: new.title })
+      http.json(Book { id: 8, title: new.title }, status: 201)
     }),
-    route.delete("/api/books/:id", fn(_) http.empty(204)),
-    route.get("/api/text", fn(_) http.response(200, "no JSON")),
-    route.get("/api/slow", fn(_) {
+    Route.delete("/api/books/:id", fn(_) http.empty()),
+    Route.get("/api/text", fn(_) http.text("no JSON")),
+    Route.get("/api/slow", fn(_) {
       Async.sleep(Duration.seconds(60))
-      http.empty(204)
+      http.empty()
     }),
   ]
 }
 
 fn shop() -> Client {
-  client.at("https://shop.example/api/").with_bearer("abc")
+  Client.new("https://shop.example/api/").with_bearer("abc")
 }
 
 /// Runs `body` against the books.
@@ -47,7 +45,7 @@ test "JSON goes in and out in one line" {
   let made: Result[Book, HttpError] = asking { shop().post("/books", NewBook { title: "Dune" }) }
   assert(made == Ok(Book { id: 8, title: "Dune" }))
   assert(asking { shop().delete("/books/7") } == Ok(()))
-  let nothing: Result[Unit, HttpError] = asking { shop().ask(http.request(Delete, "/books/7")) }
+  let nothing: Result[Unit, HttpError] = asking { shop().ask(Request.new(Delete, "/books/7")) }
   assert(nothing == Ok(()))
 }
 
@@ -56,7 +54,7 @@ test "a failure has the status and the body, and says so" {
   match missing {
     Err({ url, problem: Unexpected(answer), .. }) => {
       assert(url == "https://shop.example/api/books/9" && answer.status == 404)
-      assert(answer.text()?.contains("there is no book 9"))
+      assert(answer.read_text()?.contains("there is no book 9"))
     }
     _ => panic(missing.debug())
   }

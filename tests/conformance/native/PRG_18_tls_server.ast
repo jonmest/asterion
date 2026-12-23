@@ -3,8 +3,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with HttpError, HttpServer, HttpSetup, Request, Response, Settings, Tls, TlsKeys
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route, Tls
 
 type Listened = { address: String, settings: Settings } deriving (Eq)
 
@@ -47,7 +46,7 @@ fn fake_tls[T, E](
     HttpServer.read(_, _) => resume(Ok([]))
 
     HttpServer.answer(asked, response) => {
-      let text = http.text(response).unwrap_or("?")
+      let text = response.read_text().unwrap_or("?")
       answers = answers.push("${http.request_of(asked).url} ${response.status} ${text}")
       resume(Ok(()))
     }
@@ -63,7 +62,7 @@ fn fake_tls[T, E](
 }
 
 fn hello(request: Request) -> Response {
-  http.response(200, "hello at ${request.url}")
+  http.text("hello at ${request.url}")
 }
 
 test "serve_with listens with the keys and answers with the operations of HttpServer" {
@@ -71,9 +70,9 @@ test "serve_with listens with the keys and answers with the operations of HttpSe
   let settings = http.settings().with_keys(keys)
 
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
-    fake_tls(http.request(Get, "/a"), fn() {
+    fake_tls(Request.new(Get, "/a"), fn() {
       async.timeout(Duration.millis(20)) {
-        http.serve_with("127.0.0.1:0", settings, [route.all(hello)])?
+        http.serve_with("127.0.0.1:0", settings, [Route.all(hello)])?
       }?
     })
   })

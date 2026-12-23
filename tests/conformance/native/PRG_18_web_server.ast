@@ -2,19 +2,18 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 /// The request function that a test can call without a server.
 fn greet(request: Request) -> Response {
-  if http.path(request) == "/greet" {
-    let name = match http.query(request, "name") {
+  if request.path() == "/greet" {
+    let name = match request.query("name") {
       Some(name) => name
       None => "nobody"
     }
-    http.response(200, "hello ${name}")
+    http.text("hello ${name}")
   } else {
-    http.response(404, "not found")
+    http.text("not found", status: 404)
   }
 }
 
@@ -91,60 +90,57 @@ fn fake_server[T, E](
 
 fn failing(request: Request) -> Response does Fail[String] {
   if request.path() == "/fail" { Fail.raise("the request failed") }
-  http.response(200, "fine")
+  http.text("fine")
 }
 
 test "path and query read the url, with %20, +, names twice, and no ?" {
-  let request = http.request(
-    Get,
-    "/books/a%20b?name=first&name=second&spaced=one%20two+three&plus=a%2Bb&flag",
-  )
+  let request = Request.new(Get, "/books/a%20b?name=first&name=second&spaced=one%20two+three&plus=a%2Bb&flag")
 
-  assert(http.path(request) == "/books/a%20b")
-  assert(http.path(http.request(Get, "/plain")) == "/plain")
-  assert(http.query(request, "name") == Some("first"))
-  assert(http.query(request, "spaced") == Some("one two three"))
-  assert(http.query(request, "plus") == Some("a+b"))
-  assert(http.query(request, "flag") == Some(""))
-  assert(http.query(request, "missing") == None)
-  assert(http.query(http.request(Get, "/no-query"), "name") == None)
-  assert(http.query(http.request(Get, "/x?name="), "name") == Some(""))
-  assert(http.query(http.request(Get, "/x?bad=%zz"), "bad") == Some("%zz"))
-  assert(http.query(http.request(Get, "/x?bad=100%"), "bad") == Some("100%"))
-  assert(http.query(http.request(Get, "/x?bad=%ff"), "bad") == Some("%ff"))
+  assert(request.path() == "/books/a%20b")
+  assert(Request.new(Get, "/plain").path() == "/plain")
+  assert(request.query("name") == Some("first"))
+  assert(request.query("spaced") == Some("one two three"))
+  assert(request.query("plus") == Some("a+b"))
+  assert(request.query("flag") == Some(""))
+  assert(request.query("missing") == None)
+  assert(Request.new(Get, "/no-query").query("name") == None)
+  assert(Request.new(Get, "/x?name=").query("name") == Some(""))
+  assert(Request.new(Get, "/x?bad=%zz").query("bad") == Some("%zz"))
+  assert(Request.new(Get, "/x?bad=100%").query("bad") == Some("100%"))
+  assert(Request.new(Get, "/x?bad=%ff").query("bad") == Some("%ff"))
 }
 
 test "response makes text with a content type, and with_header replaces one by name" {
-  let made = http.response(201, "hello")
+  let made = http.text("hello", status: 201)
   assert(made.status == 201)
   assert(made.body == "hello".to_bytes())
-  assert(http.header(made, "CONTENT-TYPE") == Some("text/plain; charset=utf-8"))
+  assert(made.header("CONTENT-TYPE") == Some("text/plain; charset=utf-8"))
 
   let replaced = made
     .with_header("Content-Type", "text/html; charset=utf-8")
     .with_header("X-One", "1")
 
   assert(replaced.headers.len() == 2)
-  assert(http.header(replaced, "content-type") == Some("text/html; charset=utf-8"))
-  assert(http.header(replaced, "x-one") == Some("1"))
+  assert(replaced.header("content-type") == Some("text/html; charset=utf-8"))
+  assert(replaced.header("x-one") == Some("1"))
 
   let again = replaced.with_header("x-one", "2")
   assert(again.headers.len() == 2)
-  assert(http.header(again, "X-One") == Some("2"))
+  assert(again.header("X-One") == Some("2"))
 
-  let built = http.request(Get, "/a").with_header("X-One", "1")
+  let built = Request.new(Get, "/a").with_header("X-One", "1")
   assert(built.headers.len() == 1 && built.headers[0].name == "X-One")
 
-  let explicit = http.with_header(made, "Content-Type", "text/csv")
-  assert(http.header(explicit, "CONTENT-TYPE") == Some("text/csv"))
+  let explicit = made.with_header("Content-Type", "text/csv")
+  assert(explicit.header("CONTENT-TYPE") == Some("text/csv"))
 
-  let explicit_request = http.with_header(http.request(Get, "/a"), "X-One", "1")
+  let explicit_request = Request.new(Get, "/a").with_header("X-One", "1")
   assert(explicit_request.headers.len() == 1 && explicit_request.headers[0].value == "1")
 }
 
 test "server, asked, address, request_of, and from read and make the types" {
   let server = http.server(7, "127.0.0.1:9000")
-  let request = http.request(Get, "/a?x=1")
+  let request = Request.new(Get, "/a?x=1")
   let asked = http.asked(3, request, "10.0.0.2:5000")
   assert(http.address(server) == "127.0.0.1:9000")
   assert(http.request_of(asked) == request)
@@ -152,31 +148,31 @@ test "server, asked, address, request_of, and from read and make the types" {
 }
 
 test "the request function is an ordinary function called with a Request" {
-  let greeting = greet(http.request(Get, "/greet?name=Ada%20Lovelace"))
+  let greeting = greet(Request.new(Get, "/greet?name=Ada%20Lovelace"))
   assert(greeting.status == 200)
-  assert(greeting.text() == Ok("hello Ada Lovelace"))
-  let missing = greet(http.request(Get, "/elsewhere"))
+  assert(greeting.read_text() == Ok("hello Ada Lovelace"))
+  let missing = greet(Request.new(Get, "/elsewhere"))
   assert(missing.status == 404)
-  assert(missing.text() == Ok("not found"))
-  let plain = greet(http.request(Get, "/greet"))
-  assert(plain.text() == Ok("hello nobody"))
+  assert(missing.read_text() == Ok("not found"))
+  let plain = greet(Request.new(Get, "/greet"))
+  assert(plain.read_text() == Ok("hello nobody"))
 }
 
 test "serve starts one task per request and stops the server when cancelled" {
   let requests = [
-    (http.request(Get, "/slow"), "10.0.0.1:1"),
-    (http.request(Get, "/fast"), "10.0.0.2:2"),
+    (Request.new(Get, "/slow"), "10.0.0.1:1"),
+    (Request.new(Get, "/fast"), "10.0.0.2:2"),
   ]
 
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
     fake_server(requests, fn() {
       async.timeout(Duration.millis(20), fn() {
-        http.serve("127.0.0.1:0", [route.all(fn(request) {
+        HttpServer.serve("127.0.0.1:0", [Route.all(fn(request) {
           if request.path() == "/slow" {
             Async.sleep(Duration.millis(100))
-            http.response(200, "slow")
+            http.text("slow")
           } else {
-            http.response(200, "fast")
+            http.text("fast")
           }
         })])?
       })?
@@ -192,21 +188,21 @@ test "serve starts one task per request and stops the server when cancelled" {
       assert(log.answers[0].url == "/fast")
       assert(log.answers[0].from == "10.0.0.2:2")
       assert(log.answers[0].response.status == 200)
-      assert(log.answers[0].response.text() == Ok("fast"))
+      assert(log.answers[0].response.read_text() == Ok("fast"))
     }
   }
 }
 
 test "a failing request function gives 500 and the next request is still answered" {
   let requests = [
-    (http.request(Get, "/fail"), "10.0.0.1:1"),
-    (http.request(Get, "/ok"), "10.0.0.2:2"),
+    (Request.new(Get, "/fail"), "10.0.0.1:1"),
+    (Request.new(Get, "/ok"), "10.0.0.2:2"),
   ]
 
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
     fake_server(requests, fn() {
       async.timeout(Duration.millis(50), fn() {
-        http.serve("127.0.0.1:0", [route.all(failing)])?
+        HttpServer.serve("127.0.0.1:0", [Route.all(failing)])?
       })?
     })
   })
@@ -223,7 +219,7 @@ test "a failing request function gives 500 and the next request is still answere
       assert(log.answers[0].response.headers == [])
       assert(log.answers[1].url == "/ok")
       assert(log.answers[1].response.status == 200)
-      assert(log.answers[1].response.text() == Ok("fine"))
+      assert(log.answers[1].response.read_text() == Ok("fine"))
     }
   }
 }

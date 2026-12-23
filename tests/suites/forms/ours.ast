@@ -1,8 +1,8 @@
 //! What the library has for forms with files and for cookies, for the harness of the suites.
 
-import std/http
-import std/http/form with FormError
 import std/json with Json
+import std/net/http with Cookie, HttpStream, Refusal, Request
+import std/net/http/upload
 
 import cases
 import values
@@ -11,30 +11,27 @@ fn main() {
   cases.answer_all(fn(fields) {
     let text = cases.text(fields, 1)
     match cases.text(fields, 0) {
-      "form" => parts(text, fields[2], fields[2].len().max(1))
-        .map(values.written)
-        .map_err(fn(problem) "${problem}")
-
-      "form in parts" => parts(text, fields[2], 5)
-        .map(values.written)
-        .map_err(fn(problem) "${problem}")
+      "form" => {
+        let request = Request.new(Post, "/").with_body(fields[2], text)
+        written(request)
+      }
 
       "form written" => {
-        let (kind, body) = form.whole([
-          form.text(text, "a\r\nb"),
-          form.file(text, text, "text/plain", "x".to_bytes()),
+        let request = Request.new(Post, "/").with_files([
+          upload.text(text, "a\r\nb"),
+          upload.file(text, text, "text/plain", "x".to_bytes()),
         ])
-        parts(kind, body, body.len()).map(values.written).map_err(fn(problem) "${problem}")
+        written(request)
       }
 
       "cookie" => {
-        let request = http.request(Get, "/") |> http.with_header("cookie", text)
-        http.cookie(request, "a").ok_or("None")
+        let request = Request.new(Get, "/").with_header("cookie", text)
+        request.cookie("a").ok_or("None")
       }
 
       "cookie written" => {
-        let response = http.empty(200).with_cookie(http.new_cookie("a", text))
-        http.header(response, "set-cookie").ok_or("None")
+        let response = http.empty().with_cookie(Cookie.new("a", text))
+        response.header("set-cookie").ok_or("None")
       }
 
       other => panic("there is no ${other}")
@@ -43,36 +40,29 @@ fn main() {
 }
 
 /// Each part as its name, the name of its file, its kind, and its content.
-fn parts(kind: String, body: Array[u8], size: usize) -> Json does Fail[FormError] {
-  let mut left = body
-  let mut found: Array[Json] = []
+fn written(request: Request) -> Result[String, String] {
+  let parts = without_a_server(fn() found_in(request))
+  parts.map(fn(parts) values.written(List(parts))).map_err(fn(refusal) refusal.message)
+}
+
+fn found_in(request: Request) -> Array[Json] does HttpStream, Fail[Refusal] {
   let or_null = fn(text: Option[String]) text.map(Json.Text).unwrap_or(Null)
+  let mut found: Array[Json] = []
+  for ({ name, file, kind }, content) in upload.parts(request)? {
+    let bytes = content.to_bytes(most_bytes: 1048576)?.unwrap_or([])
+    let text = String.from_bytes(bytes).unwrap_or("bytes")
+    found = found.push(List([Text(name), or_null(file), or_null(kind), Text(text)]))
+  }
+  found
+}
 
-  form.read(
-    kind,
-    form.limits(),
-    fn(part, content) {
-      let mut bytes: Array[u8] = []
-      let mut some = content()?
-
-      while !some.is_empty() {
-        bytes = bytes.concat(some)
-        some = content()?
-      }
-
-      found = found.push(List([
-        Text(part.name),
-        or_null(part.file),
-        or_null(part.kind),
-        Text(String.from_bytes(bytes).unwrap_or("bytes")),
-      ]))
-    },
-    fn() {
-      let given = left.take(size)
-      left = left.skip(size)
-      given
-    },
-  )?
-
-  List(found)
+/// The body of these requests is there already, so nothing of a server is used.
+fn without_a_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does E {
+  handle body() {
+    HttpStream.next_part(_, _) => panic("the body is there already")
+    HttpStream.begin(_, _, _) => panic("nothing is answered")
+    HttpStream.send_part(_, _) => panic("nothing is answered")
+    HttpStream.finish(_) => panic("nothing is answered")
+    HttpStream.leave(_) => panic("nothing is answered")
+  }
 }

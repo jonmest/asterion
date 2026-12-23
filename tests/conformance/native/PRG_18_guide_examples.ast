@@ -3,8 +3,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with Http, HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with Http, HttpError, HttpServer, Request, Response, Route
 
 effect Visits {
   fn next() -> i32
@@ -12,16 +11,16 @@ effect Visits {
 
 fn answer(request: Request) -> Response does Visits {
   match request.path() {
-    "/hello" => http.response(200, "hello ${request.query("name").unwrap_or("world")}")
-    "/count" => http.response(200, "visit ${Visits.next()}")
-    _ => http.response(404, "not found")
+    "/hello" => http.text("hello ${request.query("name").unwrap_or("world")}")
+    "/count" => http.text("visit ${Visits.next()}")
+    _ => http.text("not found", status: 404)
   }
 }
 
 fn title(url: String) -> String does Http, Fail[HttpError] {
-  let response = http.get(url)?
+  let response = Http.get(url)?
   if response.is_ok() {
-    response.text()?
+    response.read_text()?
   } else {
     "no title (${response.status})"
   }
@@ -54,7 +53,7 @@ fn replaying[T, E](
         Some(url) => {
           index = index + 1
           number = number + 1
-          resume(Ok(http.asked(number, http.request(Get, url), "10.0.0.1:1")))
+          resume(Ok(http.asked(number, Request.new(Get, url), "10.0.0.1:1")))
         }
 
         None => {
@@ -71,7 +70,7 @@ fn replaying[T, E](
     HttpServer.read(_, _) => resume(Ok([]))
 
     HttpServer.answer(_, response) => {
-      let text = response.text().unwrap_or("not text")
+      let text = response.read_text().unwrap_or("not text")
       answers = answers.push(text)
       resume(Ok(()))
     }
@@ -85,13 +84,13 @@ fn replaying[T, E](
 test "the request function is called with a request, without a server" {
   let (named, plain, missing) = counting_visits(fn() {
     (
-      answer(http.request(Get, "/hello?name=Ada")),
-      answer(http.request(Get, "/hello")),
-      answer(http.request(Get, "/nothing")),
+      answer(Request.new(Get, "/hello?name=Ada")),
+      answer(Request.new(Get, "/hello")),
+      answer(Request.new(Get, "/nothing")),
     )
   })
-  assert(named.status == 200 && named.text() == Ok("hello Ada"))
-  assert(plain.text() == Ok("hello world"))
+  assert(named.status == 200 && named.read_text() == Ok("hello Ada"))
+  assert(plain.read_text() == Ok("hello world"))
   assert(missing.status == 404)
 }
 
@@ -102,7 +101,7 @@ test "a handler around serve keeps its state between requests" {
       counting_visits(
         fn() async.timeout(
           Duration.millis(50),
-          fn() http.serve("127.0.0.1:0", [route.all(answer)])?,
+          fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?,
         )?,
       )?
     })

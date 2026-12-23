@@ -380,10 +380,10 @@ fn main() -> Unit does Console {
 }
 
 const REFUSED_AND_UNKNOWN: &str = r#"import std/console with Console
-import std/http with Http, HttpProblem
+import std/net/http with Http, HttpProblem
 
 fn show(url: String) -> Unit does Console, Http {
-  match http.get(url) {
+  match Http.get(url) {
     Ok(response) => Console.print_line("answered ${response.status}")
     Err(error) => {
       let kind = match error.problem {

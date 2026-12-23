@@ -1,22 +1,16 @@
-//! What the library has for web sockets, for the harness of the suites: a server that sends back each
-//! message of at most 100000 bytes. It prints its address.
+//! What the library has for web sockets, for the harness of the suites: a server at the address of the first
+//! argument that sends back each message of at most 100000 bytes.
 
-import std/http with HttpServer
-import std/http/route
-import std/http/socket
+import std/env with Env
+import std/net/http with HttpServer, Route
+import std/net/http/socket
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
-  print_line(address)
-
-  let settings = { socket.settings() with most: 100000 }
-  http.serve(address, [route.get("/", fn(request) {
-    socket.accept(request, settings, fn(connection) {
-      while let Some(message) = connection.next()? {
-        connection.send(message)?
-      }
-    })?
-  })])?
+  let address = Env.args().first().expect("the address to listen at is missing")
+  let echo = Route.get("/", fn(request) {
+    socket.accept(request, most_bytes: 100000, fn(connection) {
+      for message in connection.messages()? { connection.send(message)? }
+    })
+  })
+  HttpServer.serve(address, [echo])?
 }

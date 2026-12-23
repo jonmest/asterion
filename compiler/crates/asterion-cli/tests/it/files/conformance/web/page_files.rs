@@ -10,47 +10,46 @@ use crate::files::conformance::same;
 const PAGE: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/files with Files
-import std/http with Http, HttpError, HttpParts, HttpServer, Response
-import std/http/route
-import std/http/static
+import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Response, Route
+import std/net/http/static
 
 fn show(result: Result[Response, HttpError]) -> String {
   match result {
-    Ok(response) => "${response.status} ${http.header(response, "content-type").unwrap_or("-")} ${if response.status == 304 { "-" } else { http.header(response, "content-length").unwrap_or("-") }} ${response.body.len()} ${http.header(response, "etag").is_some()}"
+    Ok(response) => "${response.status} ${response.header("content-type").unwrap_or("-")} ${if response.status == 304 { "-" } else { response.header("content-length").unwrap_or("-") }} ${response.body.len()} ${response.header("etag").is_some()}"
     Err(error) => error.problem.debug()
   }
 }
 
-fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
+fn main() -> Unit does Http, Files, HttpStream, HttpServer, Async, Console, Fail[HttpError] {
   let ended = async.scope(fn(scope) {
     let server = HttpServer.listen("127.0.0.1:0")?
     let base = "http://${http.address(server)}"
     HttpServer.stop(server)
-    scope.spawn(fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(fn(request) static.page("public", request)?).in_parts()])?)
-    let mut root = http.get("${base}/")
+    scope.spawn(fn() HttpServer.serve(base.strip_prefix("http://").unwrap_or(""), [Route.all(fn(request) static.page("public", request)?).streamed()])?)
+    let mut root = Http.get("${base}/")
     while root.is_err() {
       Async.sleep(Duration.millis(10))
-      root = http.get("${base}/")
+      root = Http.get("${base}/")
     }
     let tag = match root {
-      Ok(response) => http.header(response, "etag").unwrap_or("")
+      Ok(response) => response.header("etag").unwrap_or("")
       Err(_) => ""
     }
     print_line(show(root))
-    print_line(show(http.send(http.request(Head, "${base}/"))))
-    print_line(show(http.get("${base}/dist/main.js")))
-    print_line(show(http.get("${base}/data.json?x=1")))
-    print_line(show(http.get("${base}/big.txt")))
-    print_line(show(http.get("${base}/missing")))
-    print_line(show(http.get("${base}/.hidden")))
-    print_line(show(http.get("${base}/link.txt")))
-    print_line(show(http.get("${base}/dirlink/inside.txt")))
-    print_line(show(http.get("${base}/sub")))
-    print_line(show(http.send(http.request(Post, "${base}/"))))
-    print_line(show(http.send(http.request(Get, "${base}/").with_header("if-none-match", tag))))
+    print_line(show(Http.send(Request.new(Head, "${base}/"))))
+    print_line(show(Http.get("${base}/dist/main.js")))
+    print_line(show(Http.get("${base}/data.json?x=1")))
+    print_line(show(Http.get("${base}/big.txt")))
+    print_line(show(Http.get("${base}/missing")))
+    print_line(show(Http.get("${base}/.hidden")))
+    print_line(show(Http.get("${base}/link.txt")))
+    print_line(show(Http.get("${base}/dirlink/inside.txt")))
+    print_line(show(Http.get("${base}/sub")))
+    print_line(show(Http.send(Request.new(Post, "${base}/"))))
+    print_line(show(Http.send(Request.new(Get, "${base}/").with_header("if-none-match", tag))))
     print_line("${static.file_path("/").debug()} ${static.file_path("/../secret").debug()} ${static.file_path("/%2e%2e/secret").debug()} ${static.file_path("/%2fsecret").debug()} ${static.file_path("/.hidden").debug()} ${static.file_path("/dist/main.js").debug()}")
     match root {
-      Ok(response) => print_line(response.text().unwrap_or("-").trim())
+      Ok(response) => print_line(response.read_text().unwrap_or("-").trim())
       Err(_) => print_line("-")
     }
     Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })

@@ -1,7 +1,7 @@
 /// Tests of the first page that a server writes: its loads are done in the server, and the page
 /// starts from the same session with the answers that the server wrote into it.
 
-import std/http with HttpError, Request, Response
+import std/net/http with HttpError, Request, Response
 import std/page
 import std/page/answers
 import std/page/components with Call, View, keyed
@@ -21,7 +21,7 @@ fn read(result: Result[Response, HttpError]) -> Result[String, remote.Problem[Ne
 /// Loads `/api/count?n=1`, then each next number, until the service says `stop`.
 fn counts(n: i32) -> Unit does View {
   keyed("${n}") {
-    let count = load_call(Call { request: http.request(Get, "/api/count?n=${n}"), read })
+    let count = load_call(Call { request: Request.new(Get, "/api/count?n=${n}"), read })
     if let Loaded(text) = count.now() {
       page.li { page.text(text) }
       if text != "stop" { counts(n + 1) }
@@ -36,8 +36,8 @@ fn app() -> Routes {
 /// A service that counts up to `last` and then says `stop`, and refuses every other request.
 fn counting(last: i32) -> fn(Request) -> Option[Response] {
   fn(request) {
-    let n = http.query(request, "n").and_then(fn(text) i32.parse(text).ok())
-    n.map(fn(n) http.response(200, if n > last { "stop" } else { "<${n}>" }))
+    let n = request.query("n").and_then(fn(text) i32.parse(text).ok())
+    n.map(fn(n) http.text(if n > last { "stop" } else { "<${n}>" }))
   }
 }
 
@@ -84,7 +84,7 @@ test "the first page has the view at the end, and the answers that the page need
 
 /// A page whose load is not a `GET`, so that the service may change something for it.
 fn saving() -> Unit does View {
-  let saved = load_call(Call { request: http.request(Post, "/api/save"), read })
+  let saved = load_call(Call { request: Request.new(Post, "/api/save"), read })
   page.p {
     page.text(if let Loaded(_) = saved.now() { "saved" } else { "not saved" })
   }
@@ -93,22 +93,22 @@ fn saving() -> Unit does View {
 // [PRG-21]
 test "a first page sends no call that changes something" {
   let app = routes.routes([route("/", saving)])
-  let first = render.first_page(app, "/", fn(_) Some(http.response(200, "")))
+  let first = render.first_page(app, "/", fn(_) Some(http.text("")))
   assert(first.content == "<p>not saved</p>" && first.answers == "")
 }
 
 // [PRG-22]
 test "a call of the first page carries the cookie and the authorization of the page's request" {
   let page_request =
-    http.request(Get, "/")
-    |> http.with_header("Cookie", "who=ada")
-    |> http.with_header("accept", "text/html")
-    |> http.with_header("authorization", "Bearer 7")
+    Request.new(Get, "/")
+.with_header("Cookie", "who=ada")
+.with_header("accept", "text/html")
+.with_header("authorization", "Bearer 7")
 
-  let call = http.request(Get, "/api/count?n=1").with_header("api-version", "1")
+  let call = Request.new(Get, "/api/count?n=1").with_header("api-version", "1")
   let sent = render.sent_by(page_request, call)
-  assert(http.header(sent, "cookie") == Some("who=ada"))
-  assert(http.header(sent, "authorization") == Some("Bearer 7"))
-  assert(http.header(sent, "accept") == None)
-  assert(http.header(sent, "api-version") == Some("1"))
+  assert(sent.header("cookie") == Some("who=ada"))
+  assert(sent.header("authorization") == Some("Bearer 7"))
+  assert(sent.header("accept") == None)
+  assert(sent.header("api-version") == Some("1"))
 }

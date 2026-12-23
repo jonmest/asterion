@@ -5,7 +5,7 @@ import std/async
 import std/aws with AwsError, AwsKeys, Keys, Source
 import std/clock with Clock, Duration, Time
 import std/env with Env, EnvError
-import std/http with Http, Method, Request
+import std/net/http with Http, Method, Request
 import std/zone
 
 fn example_keys() -> Keys {
@@ -25,7 +25,7 @@ fn signature(request: Request, keys: Keys) -> String {
 }
 
 fn example(method: Method, path: String) -> Request {
-  http.request(method, "https://example.amazonaws.com${path}")
+  Request.new(method, "https://example.amazonaws.com${path}")
 }
 
 test "requests without a body" {
@@ -79,7 +79,7 @@ test "a request with a body" {
       "x-amz-content-sha256",
       "9095672bbd1f56dfc5b65f3e153adc8731a4a654192329106275f4c7b24d0b6e",
     )
-    .with_text("Param1=value1")
+    .with_body(("Param1=value1").to_bytes(), "text/plain; charset=utf-8")
 
   assert(
     signature(request, example_keys())
@@ -257,7 +257,7 @@ fn s3_signature(request: Request) -> String {
 
 test "requests for S3, whose path is signed as it is" {
   let request = fn(method: Method, rest: String) {
-    http.request(method, "https://examplebucket.s3.amazonaws.com/${rest}")
+    Request.new(method, "https://examplebucket.s3.amazonaws.com/${rest}")
   }
 
   let get = request(Get, "test.txt").with_header("range", "bytes=0-9")
@@ -266,7 +266,7 @@ test "requests for S3, whose path is signed as it is" {
   let put = request(Put, "test%24file.text")
     .with_header("date", "Fri, 24 May 2013 00:00:00 GMT")
     .with_header("x-amz-storage-class", "REDUCED_REDUNDANCY")
-    .with_text("Welcome to Amazon S3.")
+    .with_body(("Welcome to Amazon S3.").to_bytes(), "text/plain; charset=utf-8")
   assert(s3_signature(put) == "98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd")
 
   assert(
@@ -283,7 +283,7 @@ test "requests for S3, whose path is signed as it is" {
 test "a URL that somebody without keys can use" {
   let keys = aws.keys("AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
   let time = Time.from_unix_millis(1369353600000)
-  let request = http.request(Get, "https://examplebucket.s3.amazonaws.com/test.txt")
+  let request = Request.new(Get, "https://examplebucket.s3.amazonaws.com/test.txt")
   let url = aws.sign_url(request, keys, "us-east-1", "s3", time, Duration.seconds(86400))
 
   assert(

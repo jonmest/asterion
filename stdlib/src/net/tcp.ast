@@ -105,7 +105,7 @@ pub effect Tcp {
 
 /// Listens at `address`, such as `0.0.0.0:7000`, and runs `handler` for each connection in a task of its
 /// own, at most `most` at once. A connection that fails ends only itself: the reason goes to the standard
-/// error, unless the other side went away.
+/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server.
 pub fn serve[X: Display, E](
   address: String,
   most: usize = 10000,

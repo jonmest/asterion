@@ -6,7 +6,7 @@
 /// HTML, and the script of the page starts from them instead of sending the calls again.
 
 import std/async with Async
-import std/http with Http, HttpParts, Request, Response
+import std/net/http with Http, HttpStream, Request, Response
 import std/page/render
 import std/page/routes as pages
 
@@ -24,7 +24,7 @@ pub fn answer[E](
   read: fn(String) -> Option[String] does E,
   first_page: fn() -> String does E,
 ) -> Option[Response] does E {
-  let path = http.path(request)
+  let path = request.path()
   let is_page = path != "/" && pages.has(app.app(), path)
   let asked = if is_page { { request with url: "/" } } else { request }
   page.answer(folder, asked, read, first_page)
@@ -37,7 +37,7 @@ pub fn answer[E](
 fn answered(
   page: Request,
   call: Request,
-) -> Option[Response] does Store, Requests, Changes, Http, HttpParts, Async {
+) -> Option[Response] does Store, Requests, Changes, Http, HttpStream, Async {
   let _ = Requests.next()
   Notes.receive(render.sent_by(page, call), routes.serving)
 }
@@ -46,7 +46,7 @@ fn answered(
 /// of its loads after it.
 pub fn for_request(
   request: Request,
-) -> String does Store, Requests, Changes, Http, HttpParts, Async {
+) -> String does Store, Requests, Changes, Http, HttpStream, Async {
   let page = render.first_page(app.app(), request.url, fn(call) answered(request, call))
   "<main id=\"app\">${page.content}</main>${page.answers}"
 }
@@ -65,11 +65,11 @@ test "each address of the app is the page with its first page, and other paths a
 
   let folder = Some("web")
   for path in ["/", "/notes/3"] {
-    let found = answer(folder, http.request(Get, path), read, written).expect("the page")
+    let found = answer(folder, Request.new(Get, path), read, written).expect("the page")
     assert(found.status == 200 && found.header("cache-control") == Some("no-store"))
   }
 
-  assert(answer(folder, http.request(Get, "/dist/main.js"), read, written).is_some())
-  assert(answer(folder, http.request(Get, "/notes/three"), read, written) == None)
-  assert(answer(folder, http.request(Get, "/api/notes/stats"), read, written) == None)
+  assert(answer(folder, Request.new(Get, "/dist/main.js"), read, written).is_some())
+  assert(answer(folder, Request.new(Get, "/notes/three"), read, written) == None)
+  assert(answer(folder, Request.new(Get, "/api/notes/stats"), read, written) == None)
 }

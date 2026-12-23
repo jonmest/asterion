@@ -10,41 +10,40 @@ use crate::files::system::deadline::DEADLINE;
 
 const SOURCE: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/http with HttpError, HttpParts, HttpServer, Response, Route
-import std/http/route
+import std/net/http with HttpError, HttpServer, HttpStream, Response, Route
 
-fn to(place: String) -> Response { http.redirect(303, place) }
+fn to(place: String) -> Response { http.redirect(place) }
 
-fn routes() -> Array[Route[(HttpParts, Async)]] {
+fn routes() -> Array[Route[(HttpStream, Async)]] {
   [
-    route.get("/away", fn(_) to("/a\r\nset-cookie: id=SECRET")),
-    route.get("/name", fn(_) http.empty(200).with_header("x y", "1")),
-    route.get("/status", fn(_) http.empty(7)),
-    route.get("/begun", fn(_) http.response_stream(200, [], fn(out) {
+    Route.get("/away", fn(_) to("/a\r\nset-cookie: id=SECRET")),
+    Route.get("/name", fn(_) http.empty(status: 200).with_header("x y", "1")),
+    Route.get("/status", fn(_) http.empty(status: 7)),
+    Route.get("/begun", fn(_) http.response_stream(200, [], fn(out) {
       out.write_text("one")?
       // Until the start of the answer is on its way.
       Async.sleep(Duration.millis(100))
       Fail.raise(HttpError { url: "the disk", problem: NotText, repeatable: false })
     })?),
-    route.get("/not-begun", fn(_) {
+    Route.get("/not-begun", fn(_) {
       http.response_stream(200, [http.Header { name: "x", value: "a\nb" }], fn(out) out.write_text("one")?)?
     }),
-    route.get("/left", fn(_) http.response_stream(200, [], fn(out) {
+    Route.get("/left", fn(_) http.response_stream(200, [], fn(out) {
       while true {
         out.write_text("one")?
         Async.sleep(Duration.millis(5))
       }
     })?),
-    route.get("/fine", fn(_) http.response(200, "fine")),
+    Route.get("/fine", fn(_) http.text("fine")),
   ]
 }
 
-fn main() -> Unit does Async, Console, HttpServer, HttpParts, Fail[HttpError] {
+fn main() -> Unit does Async, Console, HttpServer, HttpStream, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve(address, routes())?
+  HttpServer.serve(address, routes())?
 }
 "#;
 

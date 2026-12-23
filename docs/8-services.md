@@ -17,19 +17,19 @@ A page with a service behind it is in [Start](0-start.md), and part 8 of [the la
 `Http.get` sends a request and gives the response:
 
 ```ml
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError
 
 fn title(url: String) -> String does Http, Fail[HttpError] {
   let response = Http.get(url)?
   if response.is_ok() {
-    response.text()?
+    response.read_text()?
   } else {
     "no title (${response.status})"
   }
 }
 
 test "a missing book has no title" {
-  let found = http.answered(fn(_) http.empty(404)) { title("https://example.com/books/2") }
+  let found = http.answered(fn(_) http.empty(status: 404)) { title("https://example.com/books/2") }
   assert(found == Ok("no title (404)"))
 }
 ```
@@ -40,14 +40,13 @@ A **client** is for asking one server many times. It keeps the address, the head
 
 ```ml
 import std/async with Async
-import std/http with Http, HttpError
-import std/http/client
+import std/net/http with Client, Http, HttpError
 
 type Book = { id: u32, title: String } deriving (Codec)
 type NewBook = { title: String } deriving (Codec)
 
 fn rename(id: u32, title: String) -> Book does Http, Async, Fail[HttpError] {
-  let shop = client.at("https://shop.example.com/api").with_bearer("the token")
+  let shop = Client.new("https://shop.example.com/api").with_bearer("the token")
   shop.put("/books/${id}", NewBook { title })?
 }
 ```
@@ -65,7 +64,7 @@ type Book = { id: u32, title: String } deriving (Codec)
 -->
 ```ml
 fn book(id: u32) -> Book does Http, Async, Fail[HttpError] {
-  let shop = client.at("https://shop.example.com/api")
+  let shop = Client.new("https://shop.example.com/api")
   async.retry(tries: 3) { shop.get("/books/${id}")? }?
 }
 ```
@@ -100,9 +99,9 @@ import std/http with Refusal, Request, Response
 import std/async/rate with Rate
 
 fn sign_in(request: Request, logins: Rate) -> Response does Async, Clock, Fail[Refusal] {
-  let name: String = request.part("name")?
+  let name: String = request.param("name")?
   logins.take(name).map_err(fn(problem) http.refusal(429, "${problem}"))?
-  http.empty(204)
+  http.empty()
 }
 ```
 
@@ -127,7 +126,7 @@ fn book(books: Cache[u32, Book, HttpError], shop: Client, id: u32) -> Book does 
 
 fn main() {
   let books: Cache[u32, Book, HttpError] = Cache.new(most: 1000, lives: Duration.minutes(1))
-  let shop = client.at("https://shop.example.com/api")
+  let shop = Client.new("https://shop.example.com/api")
   match book(books, shop, 7) {
     Ok(book) => print_line(book.title)
     Err(error) => print_line("${error}")
@@ -141,8 +140,7 @@ The type of the cache names what can go wrong. A failure is not kept, so the nex
 A web server is an array of **routes**. Each says which requests a function answers. `http.serve` runs that function in a task of its own, so a slow request does not hold up the others:
 
 ```ml
-import std/http with Refusal, Request, Response, Route
-import std/http/route
+import std/net/http with Refusal, Request, Response, Route
 
 type Order = { id: u32, item: String } deriving (Eq, Debug, Codec)
 type NewOrder = { item: String, count: i32 } deriving (Codec)
@@ -153,24 +151,21 @@ effect Orders {
 }
 
 fn find(request: Request) -> Response does Orders, Fail[Refusal] {
-  let id: u32 = request.part("id")?
-  http.json(
-    200,
-    Orders.find(id).ok_or(http.refusal(404, "there is no order ${id}"))?,
-  )
+  let id: u32 = request.param("id")?
+  http.json(Orders.find(id).ok_or(http.refusal(404, "there is no order ${id}"))?)
 }
 
 fn place(request: Request) -> Response does Orders, Fail[Refusal] {
   let order: NewOrder = request.read_json()?
-  http.json(201, Orders.place(order))
+  http.json(Orders.place(order), status: 201)
 }
 
 fn routes() -> Array[Route[Orders]] {
-  [route.get("/orders/:id", find), route.post("/orders", place)]
+  [Route.get("/orders/:id", find), Route.post("/orders", place)]
 }
 ```
 
-`:id` is a part of the path, and `request.part("id")` reads it as the type that the program asks for. `read_json`, `read_query`, `read_form`, and `read_headers` read a record. What does not fit is answered with status 422 and every mistake:
+`:id` is a part of the path, and `request.param("id")` reads it as the type that the program asks for. `read_json`, `read_query`, `read_form`, and `read_headers` read a record. What does not fit is answered with status 422 and every mistake:
 
 ```json
 {"title":"Unprocessable Content","status":422,"detail":"the body does not fit","mistakes":[
@@ -186,12 +181,12 @@ A test asks the routes without a server:
 ```ml
 test "an order is found, or there is none" {
   let ask = fn(path) {
-    handle http.answer(routes(), http.request(Get, path))? {
+    handle http.answer(routes(), Request.new(Get, path))? {
       Orders.find(id) => resume(if id == 7 { Some(Order { id, item: "tea" }) } else { None })
       Orders.place(new) => resume(Order { id: 8, item: new.item })
     }
   }
-  assert(ask("/orders/7")?.text()? == "{\"id\":7,\"item\":\"tea\"}")
+  assert(ask("/orders/7")?.read_text()? == "{\"id\":7,\"item\":\"tea\"}")
   assert(ask("/orders/8")?.status == 404 && ask("/orders/x")?.status == 404)
 }
 ```
@@ -201,7 +196,7 @@ A service can write HTML itself, such as a page for signing in. `html"..."` make
 
 ```ml
 import std/html with Html
-import std/http with Request, Response
+import std/net/http with Request, Response
 
 fn frame(title: String, content: Html) -> Html {
   html"""
@@ -215,12 +210,12 @@ fn frame(title: String, content: Html) -> Html {
 fn hello(request: Request) -> Response {
   let who = request.query("who").unwrap_or("you")
   let fruits = ["pears", "plums"].map(fn(name) html"<li>${name}</li>")
-  http.html(200, frame("Hello ${who}", html"<ul>${fruits}</ul>"))
+  http.html(frame("Hello ${who}", html"<ul>${fruits}</ul>"))
 }
 
 test "a name is only text" {
-  let page = hello(http.request(Get, "/?who=<script>"))
-  assert(page.text()?.contains("<h1>Hello &lt;script&gt;</h1>"))
+  let page = hello(Request.new(Get, "/?who=<script>"))
+  assert(page.read_text()?.contains("<h1>Hello &lt;script&gt;</h1>"))
 }
 ```
 
@@ -232,47 +227,45 @@ A value is always text, whatever is in it, and an `Html` stays as it is, so a pa
 `route.around` puts a function around routes. `next()` is the answer of the route inside. The function can also handle an effect of the routes, which is how they learn who asks:
 
 ```ml
-import std/http with Route
-import std/http/around
-import std/http/route
+import std/net/http with Route
+import std/net/http/around
 
 effect Caller { fn name() -> String }
 
 fn mine() -> Array[Route[Caller]] {
-  [route.get("/me", fn(_) http.response(200, "you are ${Caller.name()}"))]
+  [Route.get("/me", fn(_) http.text("you are ${Caller.name()}"))]
 }
 
 fn service() -> Array[Route[()]] {
   let signed_in = mine() |> route.around(fn(request, next) {
-    let name = request.cookie("session").ok_or(around.signed_out())?
+    let name = request.cookie("session").ok_or(http.refusal(401, "sign in first").with_header("www-authenticate", "Bearer"))?
     handle next()? { Caller.name() => resume(name) }
   })
   signed_in |> route.around_all(fn(request, next) {
-    with around.safe_headers
+    with around.secure_headers
     with around.cors(request, around.for_pages_of(["https://shop.example.com"]))
     next()?
   })
 }
 ```
 
-`route.around_all` is also around 404 and 405. `around.within` is a time limit, and `around.packed(request)` sends text in fewer bytes. `route.group("/api", routes)` puts a path in front, and `route.files("/", folder)` answers with files.
+`route.around_all` is also around 404 and 405. `around.within` is a time limit, and `around.compressed(request)` sends text in fewer bytes. `Route.group("/api", routes)` puts a path in front, and `static.files("/", folder)` answers with files.
 
 ## Keeping Data
 What a server remembers between requests comes from an effect whose handler is around `serve`, so all requests share it. The answers here are `visit 1`, `visit 2`, and so on:
 
 ```ml
-import std/http with Route
-import std/http/route
+import std/net/http with HttpServer, Route
 
 effect Visits { fn next() -> i32 }
 
 fn routes() -> Array[Route[Visits]] {
-  [route.get("/", fn(_) http.response(200, "visit ${Visits.next()}"))]
+  [Route.get("/", fn(_) http.text("visit ${Visits.next()}"))]
 }
 
 fn main() {
   let mut visits = 0
-  handle http.serve("127.0.0.1:8080", routes())? {
+  handle HttpServer.serve("127.0.0.1:8080", routes())? {
     Visits.next() => {
       visits += 1
       resume(visits)
@@ -286,8 +279,7 @@ A clause can fail, for example because the disk is full. Without more, the failu
 
 ```ml
 import std/files with FileError, Files
-import std/http with Request, Response
-import std/http/route
+import std/net/http with HttpServer, Request, Response, Route
 
 effect Notes {
   fn add(note: String) -> Unit does Fail[FileError]
@@ -308,12 +300,12 @@ fn in_file[T, E](path: String, body: fn() -> T does (Notes, E)) -> T does Files,
 
 fn add(request: Request) -> Response does Notes, Fail[FileError] {
   Notes.add(request.query("note").unwrap_or("nothing"))?
-  http.empty(204)
+  http.empty()
 }
 
 fn main() {
   with in_file("notes.txt")
-  http.serve("127.0.0.1:8080", [route.post("/notes", add)])?
+  HttpServer.serve("127.0.0.1:8080", [Route.post("/notes", add)])?
 }
 
 test "a failed save is a failure of the one who saves" {
@@ -536,7 +528,7 @@ fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectEr
 fn main() {
   with server.keep(server.options_from_env()?)
   keep_letter("tea.txt", "Dear Ada")?
-  print_line(Objects.get("letters/tea.txt")?.text()?)
+  print_line(Objects.get("letters/tea.txt")?.read_text()?)
   print_line(Objects.download_link("letters/tea.txt", Duration.minutes(10))?)
 }
 ```
@@ -611,25 +603,24 @@ A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key 
 ```ml
 import std/clock with Clock
 import std/crypto with Key
-import std/http with Request, Response, Route
-import std/http/route
+import std/net/http with Request, Response, Route
 import std/random with Random
 import std/session with Session
 
 fn me(_request: Request) -> Response does Session[Unit] {
   match Session.current() {
-    Some(found) => http.response(200, "you are ${found.person}")
-    None => http.redirect(303, "/in")
+    Some(found) => http.text("you are ${found.person}")
+    None => http.redirect("/in")
   }
 }
 
 fn leave(_request: Request) -> Response does Session[Unit] {
   Session.stop()
-  http.redirect(303, "/")
+  http.redirect("/")
 }
 
 fn service(key: Key) -> Array[Route[(Clock, Random)]] {
-  [route.get("/me", me), route.post("/leave", leave)]
+  [Route.get("/me", me), Route.post("/leave", leave)]
   |> route.around(fn(request, next) {
     with session.sealed(session.settings(key), request)?
     next()?
@@ -639,14 +630,14 @@ fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 
 `Session.start(person, value)` signs somebody in, after a password was right. `sealed` keeps everything in a cookie that only the service can read, with [the key of the service](#passwords-and-keys), which `openssl rand -base64 32` makes. `session.stored` keeps sessions in a store, so that one ends at once when it is deleted there: `with sessions.keep` of `std/redis/sessions` is one in Redis, and for your own database you handle `SessionStore`.
 
-The route of a form begins with `Session.check_form(request)`, and the page has `Session.form_token()` in a hidden field `form_token`. So no other site can send the form for the person. `with around.same_site(request, [])` does it without a field, where no proxy changes the headers.
+The route of a form begins with `Session.check_form(request)`, and the page has `Session.form_token()` in a hidden field `form_token`. So no other site can send the form for the person. `with around.same_site(request)` does it without a field, where no proxy changes the headers.
 
 `std/oauth` signs people in with an account at Google, Microsoft, GitHub, Apple, a Keycloak of your own, or another provider of OpenID Connect:
 
 ```ml
 import std/clock with Clock
 import std/crypto with Key
-import std/http with Route
+import std/net/http with Route
 import std/oauth with OAuth
 import std/oauth/providers
 import std/oauth/sign_in
@@ -663,9 +654,9 @@ fn routes(
   sign_in.routes(google, "/in", fn(_, found) match found {
     Ok(found) => {
       Session.start(found.person.key(), ())
-      http.redirect(303, found.to)
+      http.redirect(found.to)
     }
-    Err(Cancelled) => http.redirect(303, "/")
+    Err(Cancelled) => http.redirect("/")
     Err(problem) => Fail.raise(sign_in.refusal(problem))
   })
 }
@@ -678,15 +669,14 @@ An API for other programs puts `api.checked` around its routes. A route says wha
 
 ```ml
 import std/clock with Clock
-import std/http with Refusal, Request, Response, Route
-import std/http/route
+import std/net/http with Refusal, Request, Response, Route
 import std/oauth with OAuth
 import std/oauth/api with Bearer
 import std/oauth/providers
 
 fn place(_request: Request) -> Response does Bearer, Fail[Refusal] {
   api.needs("orders:write")?
-  http.response(201, "for ${Bearer.access().subject.unwrap_or("nobody")}")
+  http.text("for ${Bearer.access().subject.unwrap_or("nobody")}", status: 201)
 }
 
 fn orders() -> Array[Route[(OAuth, Clock)]] {
@@ -694,7 +684,7 @@ fn orders() -> Array[Route[(OAuth, Clock)]] {
     providers.openid("https://id.example.com"),
     "https://orders.example.com",
   )
-  [route.post("/orders", place)]
+  [Route.post("/orders", place)]
   |> route.around(fn(request, next) {
     with api.checked(guard, request)?
     next()?
@@ -748,15 +738,15 @@ In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund ite
 fn _answered(request: Request) -> Response does Metrics { answer(request) }
 -->
 ```ml
-import std/http with Request, Response
 import std/metrics with Counter, Metrics
+import std/net/http with Request, Response
 
 let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
 
 fn answer(request: Request) -> Response does Metrics {
   if request.path() == "/metrics" { return Metrics.page() }
   Metrics.count(orders, ["tea"])
-  http.response(201, "placed")
+  http.text("placed", status: 201)
 }
 ```
 
@@ -769,9 +759,9 @@ Each of the three has a function for the code of one request. This writes a line
 let orders =
   orders_routes(settings)
   |> route.around_all(fn(request, next) {
-    with log.request(request)
-    with metrics.request(request)?
-    with trace.request(request)
+    with observed.logged(request)
+    with observed.measured(request)?
+    with observed.traced(request)
     next()?
   })
 ```
@@ -782,14 +772,14 @@ If the request has a `request-id`, all entries of its code have it too.
 
 ```ml
 import std/clock with Duration
-import std/http with Request, Response
 import std/inspect with Inspect, InspectError
+import std/net/http with Request, Response
 
 fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
   match request.path() {
     "/inspect/processor" => file(Inspect.processor(Duration.seconds(10))?)
     "/inspect/memory" => file(Inspect.memory())
-    _ => http.response(200, Inspect.tasks())
+    _ => http.text(Inspect.tasks())
   }
 }
 
@@ -912,15 +902,15 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
 `proto.encode` and `proto.decode` are for messages alone, and `std/proto/json` has the JSON that other languages expect.
 
 ## Large Bodies, Events, and Web Sockets
-A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpParts`. `std/http/events` sends **events**, which a page reads with `EventSource`. This sends one each second until the client goes away, which stops the function:
+A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpStream`. `std/http/events` sends **events**, which a page reads with `EventSource`. This sends one each second until the client goes away, which stops the function:
 
 ```ml
 import std/async with Async
 import std/clock with Duration
-import std/http with HttpError, HttpParts, Request, Response
-import std/http/events
+import std/net/http with HttpError, HttpStream, Request, Response
+import std/net/http/events
 
-fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
+fn ticks(_request: Request) -> Response does Async, HttpStream, Fail[HttpError] {
   let mut second = 0
   events.response(fn(send) {
     while true {
@@ -932,14 +922,12 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
 }
 ```
 
-`http.response_stream` writes any body in parts. A body of a request has at most 2 MiB, unless the route says `.at_most(bytes)`. With `.in_parts()`, the function reads it itself, for example a form with files:
+`http.response_stream` writes any body in parts. A body of a request has at most 2 MiB, unless the route says `.at_most(bytes)`. With `.streamed()`, the function reads it itself, for example a form with files:
 
 ```ml
-import std/http with HttpError, HttpParts, Refusal, Request, Response, Route
-import std/http/form
-import std/http/route
+import std/net/http with HttpError, HttpStream, Refusal, Request, Response, Route
 
-fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Refusal] {
+fn upload(request: Request) -> Response does HttpStream, Fail[HttpError], Fail[Refusal] {
   let mut sizes: Array[String] = []
   http.each_part(request, form.limits(), fn(part, next) {
     let mut size = 0
@@ -951,11 +939,11 @@ fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Re
     sizes = sizes.push("${part.file.unwrap_or(part.name)}: ${size}")
   })?
 
-  http.json(200, sizes)
+  http.json(sizes)
 }
 
-fn photos() -> Route[HttpParts] {
-  route.post("/photos", upload).in_parts()
+fn photos() -> Route[HttpStream] {
+  Route.post("/photos", upload).streamed()
 }
 ```
 
@@ -963,10 +951,10 @@ On a **web socket**, both sides send messages whenever they want. `socket.accept
 
 ```ml
 import std/async with Async
-import std/http with HttpParts, Refusal, Request, Response
-import std/http/socket
+import std/net/http with HttpStream, Refusal, Request, Response
+import std/net/http/socket
 
-fn repeat(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
+fn repeat(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
   socket.accept(request, socket.settings(), fn(chat) {
     while let Some(message) = chat.next()? { chat.send(message)? }
   })?
@@ -977,11 +965,11 @@ The client is a `with`, and the socket is closed at the end of the block:
 
 ```ml
 import std/async with Async
-import std/http with HttpParts
-import std/http/socket with Message, SocketError
+import std/net/http with HttpStream
+import std/net/http/socket with SocketError
 import std/random with Random
 
-fn greet(address: String) -> Option[Message] does HttpParts, Async, Random, Fail[SocketError] {
+fn greet(address: String) -> Option[Message] does HttpStream, Async, Random, Fail[SocketError] {
   with chat = socket.connect(address)?
   chat.send(Text("hello"))?
   chat.next()?
@@ -994,17 +982,16 @@ fn greet(address: String) -> Option[Message] does HttpParts, Async, Random, Fail
 Most services stand behind a proxy that speaks `https` with the browsers. A server can also do it itself, with the PEM files of its certificate and its key. It looks at the files again while it runs, so a new certificate needs no restart:
 
 ```ml
-import std/http with TlsKeys
-import std/http/route
+import std/net/http with Route
 
 fn main() {
   let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
-  let hello = route.get("/", fn(_) http.response(200, "hello over TLS"))
+  let hello = Route.get("/", fn(_) http.text("hello over TLS"))
   http.serve_with("0.0.0.0:8443", http.settings().with_keys(keys), [hello])?
 }
 ```
 
-`http.settings()` has more to change: `connections`, how many are open at once, which is 10000, and `clients`, which asks callers for certificates. `http.client_name(request)` is then the name of the program that calls, and `http.with_certificate(keys, ...)` sends one. [`examples/https_server`](../examples/https_server) makes certificates for a try.
+`http.settings()` has more to change: `connections`, how many are open at once, which is 10000, and `clients`, which asks callers for certificates. `request.certificate_name()` is then the name of the program that calls, and `http.with_certificate(keys, ...)` sends one. [`examples/https_server`](../examples/https_server) makes certificates for a try.
 
 Whoever records an encrypted connection today may have a quantum computer later. So servers and clients agree on their keys in a way that holds against one (`X25519MLKEM768`), if the other side can do it too, as browsers can. There is nothing to set.
 

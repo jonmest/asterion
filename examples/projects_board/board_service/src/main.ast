@@ -18,10 +18,10 @@ import std/console with Console
 import std/crypto
 import std/env with Env
 import std/files with Files
-import std/http with Http, HttpParts, Request, Response, TlsKeys
-import std/http/route
 import std/json
 import std/log with Log
+import std/net/http with Http, HttpStream, Request, Response, Route
+import std/net/http/observed
 import std/oauth with OAuth
 import std/random with Random
 import std/remote with Versioned
@@ -58,7 +58,7 @@ fn save(path: String, stored: Stored) -> Unit does Files, Fail[String] {
 
 /// What a route of the board can do.
 effect App =
-  Store, Log, Clock, Random, Files, Http, HttpParts, Async, OAuth, Session[Unit], Provider
+  Store, Log, Clock, Random, Files, Http, HttpStream, Async, OAuth, Session[Unit], Provider
 
 fn main() {
   with log.to_standard_error(Info, ByTerminal)
@@ -87,13 +87,13 @@ fn main() {
   let sessions = { session.settings(key) with is_secure: is_open || scheme == "https" }
   Console.print_line("the board is at ${scheme}://${address}")
 
-  let board = [route.all(fn(request) answer(folder, request)?)].concat(elsewhere.routes(plan))
+  let board = [Route.all(fn(request) answer(folder, request)?)].concat(elsewhere.routes(plan))
   http.serve_with(
     address,
     settings,
     board
     |> route.around_all(fn(request, next) {
-      with log.request(request)
+      with observed.logged(request)
       with store.sessions?
       with session.stored(sessions, request)
       next()?

@@ -2,7 +2,7 @@
 // for a 500, never a wrong value and never a panic: [PRG-21], [PRG-24].
 
 import std/async
-import std/http with Header, Response
+import std/net/http with Header, Response
 import std/remote with Api, CallProblem, Feed
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
@@ -69,33 +69,33 @@ fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
 
 test "a 200 or 422 answer that does not fit the operation is Unreadable" {
   assert(
-    count_with(http.response(200, "not json"))
+    count_with(http.text("not json"))
       == Err(Unreadable("character 1: this is not a value. Did you mean `null`?")),
   )
 
   assert(
-    count_with(http.response(200, "\"text\""))
+    count_with(http.text("\"text\""))
       == Err(Unreadable("expected a whole number, found a string")),
   )
 
-  assert(amount_with(http.response(200, "0")) == Err(Unreadable("the quantity must be 1 to 99")))
+  assert(amount_with(http.text("0")) == Err(Unreadable("the quantity must be 1 to 99")))
   assert(
-    add_with(http.response(422, "{\"wrong\":1}"))
+    add_with(http.text("{\"wrong\":1}", status: 422))
       == Err(Unreadable("the field `reason` is missing")),
   )
 
   assert(
-    count_with(http.response(200, ""))
+    count_with(http.text(""))
       == Err(Unreadable("character 1: the text ends where a value has to be")),
   )
 }
 
 test "a 500 answer is Refused, and a 200 with an HTML body is Unreadable" {
   assert(
-    count_with(http.response(500, "<html>broken</html>"))
+    count_with(http.text("<html>broken</html>", status: 500))
       == Err(Refused { status: 500, message: "the service answered 500" }),
   )
-  let html = http.response(200, "<html>5</html>").with_header("content-type", "text/html")
+  let html = http.text("<html>5</html>").with_header("content-type", "text/html")
   assert(count_with(html) == Err(Unreadable("character 1: this is not a value")))
 }
 

@@ -7,8 +7,7 @@
 
 import std/char with from_code
 import std/console with Console
-import std/http with Method, Refusal, Request, Response, Route
-import std/http/route
+import std/net/http with HttpServer, Method, Refusal, Request, Response, Route
 
 /// A URL that a link may lead to, checked when the JSON is read.
 pub opaque type Target = String deriving (Eq, Debug, Encode, Decode(target))
@@ -93,17 +92,17 @@ pub fn in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
 
 fn shorten(request: Request) -> Response does Links, Fail[Refusal] {
   let new: NewLink = request.read_json()?
-  http.json(201, Made { code: Links.create(new.url).code })
+  http.json(Made { code: Links.create(new.url).code }, status: 201)
 }
 
 fn stats(request: Request) -> Response does Links, Fail[Refusal] {
-  let link = Links.stats(request.part("code")?).ok_or(unknown())?
-  http.json(200, Stats { code: link.code, hits: link.hits })
+  let link = Links.stats(request.param("code")?).ok_or(unknown())?
+  http.json(Stats { code: link.code, hits: link.hits })
 }
 
 fn follow(request: Request) -> Response does Links, Fail[Refusal] {
-  let Target(url) = Links.visit(request.part("code")?).ok_or(unknown())?
-  http.redirect(302, url)
+  let Target(url) = Links.visit(request.param("code")?).ok_or(unknown())?
+  http.redirect(url, status: 302)
 }
 
 fn unknown() -> Refusal {
@@ -113,24 +112,24 @@ fn unknown() -> Refusal {
 /// What the service answers.
 pub fn routes() -> Array[Route[Links]] {
   [
-    route.post("/links", shorten),
-    route.get("/links/:code/stats", stats),
-    route.get("/:code", follow),
+    Route.post("/links", shorten),
+    Route.get("/links/:code/stats", stats),
+    Route.get("/:code", follow),
   ]
 }
 
 fn main() {
   Console.print_line("the URL shortener listens at http://127.0.0.1:8083")
-  in_memory { http.serve("127.0.0.1:8083", routes())? }?
+  in_memory { HttpServer.serve("127.0.0.1:8083", routes())? }?
 }
 
 fn ask(method: Method, path: String) -> Response does Links, Fail[String] {
-  http.answer(routes(), http.request(method, path))?
+  http.answer(routes(), Request.new(method, path))?
 }
 
 fn post(url: String) -> Response does Links, Fail[String] {
   let body = Map.from_array([("url", url)])
-  http.answer(routes(), http.request(Post, "/links").with_json(body))?
+  http.answer(routes(), Request.new(Post, "/links").with_json(body))?
 }
 
 test "a short code is made from the number in base 36" {
@@ -153,20 +152,20 @@ test "a link can be shortened, followed, and counted" {
   with in_memory
   let made = post("https://example.com/books/1")?
   assert(made.status == 201)
-  assert(made.text()? == "{\"code\":\"1\"}")
+  assert(made.read_text()? == "{\"code\":\"1\"}")
   let first = ask(Get, "/1")?
   assert(first.status == 302)
   assert(first.header("location") == Some("https://example.com/books/1"))
   assert(ask(Get, "/1")?.status == 302)
-  assert(ask(Get, "/links/1/stats")?.text()? == "{\"code\":\"1\",\"hits\":2}")
-  assert(post("http://example.com/")?.text()? == "{\"code\":\"2\"}")
+  assert(ask(Get, "/links/1/stats")?.read_text()? == "{\"code\":\"1\",\"hits\":2}")
+  assert(post("http://example.com/")?.read_text()? == "{\"code\":\"2\"}")
 }
 
 test "bad input, unknown codes, and wrong methods are refused" {
   with in_memory
   assert(post("ftp://example.com")?.status == 422)
 
-  let broken = http.request(Post, "/links").with_text("{\"url\":")
+  let broken = Request.new(Post, "/links").with_body(("{\"url\":").to_bytes(), "text/plain; charset=utf-8")
   assert(http.answer(routes(), broken)?.status == 415)
 
   let wrong = ask(Get, "/links/1")?

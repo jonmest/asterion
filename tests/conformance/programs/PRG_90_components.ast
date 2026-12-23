@@ -4,8 +4,8 @@
 
 import std/async with Async
 import std/clock with Clock, Time
-import std/http with Http, HttpError, Response
 import std/json with Json
+import std/net/http with Http, HttpError, Request, Response
 import std/page
 import std/page/components with Call, View, button, keyed, state
 import std/page/data with Data, load_call
@@ -121,7 +121,7 @@ test "a function with state that is drawn twice in one part is an error that say
 
 /// A call of `/x` that gives nothing.
 fn nothing() -> Call[Unit, Never] {
-  Call { request: http.request(Get, "/x"), read: fn(_) Ok(()) }
+  Call { request: Request.new(Get, "/x"), read: fn(_) Ok(()) }
 }
 
 /// A view whose button calls a service and then writes what another state is at that moment.
@@ -136,7 +136,7 @@ fn asking() -> Unit does View {
 }
 
 fn answered() -> Result[Response, HttpError] {
-  Ok(http.response(200, ""))
+  Ok(http.text(""))
 }
 
 test "the code of an event reads the state at that moment, also after a wait" {
@@ -192,7 +192,7 @@ fn searching() -> Unit does View {
   }
 
   let items: Data[String] =
-    load_call(Call { request: http.request(Get, "/items?q=${query.now()}"), read })
+    load_call(Call { request: Request.new(Get, "/items?q=${query.now()}"), read })
   intent.line("items ${match items.now() {
     Loaded(text) => text
     Loading => "loading"
@@ -207,7 +207,7 @@ fn searching() -> Unit does View {
 
 fn items[T, E](body: fn() -> T does (Http, E)) -> T does E {
   http.answered(
-    fn(request) http.response(200, "for ${http.query(request, "q").unwrap_or("?")}"),
+    fn(request) http.text("for ${request.query("q").unwrap_or("?")}"),
     body,
   )
 }

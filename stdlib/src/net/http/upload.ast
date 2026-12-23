@@ -21,7 +21,6 @@
 /// }
 /// ```
 
-import std/core/cell with Cell
 import std/core/stream with Stream
 import std/files as disk with FileError, Files
 import std/json with Decode, DecodeError

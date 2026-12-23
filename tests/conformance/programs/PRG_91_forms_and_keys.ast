@@ -1,7 +1,7 @@
 /// Tests of forms, keys, and the focus: what a person does without a mouse, and fields that are not
 /// for text.
 
-import std/http
+import std/net/http with Request
 import std/page
 import std/page/components with
   Cell, View, button, checkbox, choice, field, focus, form, keyed, long_field, on_click, on_key,
@@ -80,7 +80,7 @@ test "a form that is sent again while its code runs does nothing" {
     let send = fn() {
       count.change(fn(old) old + 1)
       let _ = components.wait_for(components.Call {
-        request: http.request(Get, "/x"),
+        request: Request.new(Get, "/x"),
         read: fn(_) {
           let nothing: Result[Unit, remote.Problem[Never]] = Ok(())
           nothing

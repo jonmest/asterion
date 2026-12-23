@@ -1,11 +1,10 @@
 // A stream without values for 15 seconds gets a comment, so that a proxy does not close it as idle,
 // and so that writing it finds a caller that went away. A test answers `HttpServer` and
-// `HttpParts` itself, under `async.simulate`, whose clock jumps from one timer to the next.
+// `HttpStream` itself, under `async.simulate`, whose clock jumps from one timer to the next.
 
 import std/async with Async, Publisher
 import std/clock with Duration
-import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
-import std/http/route
+import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Response, Route
 import std/remote with Api, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
@@ -24,11 +23,11 @@ fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T 
   }
 }
 
-fn answer(news: Publisher[Change], request: Request) -> Response does Http, HttpParts, Async {
+fn answer(news: Publisher[Change], request: Request) -> Response does Http, HttpStream, Async {
   let serve = fn(call) serving(news) { Notes.serve(call) }
   match remote.answer_in_parts(api(), request, serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
@@ -42,7 +41,7 @@ effect Seen {
 /// caller went away without closing the connection.
 fn fake[T, E](
   gone: Caller,
-  body: fn() -> T does (Seen, HttpServer, HttpParts, Http, E),
+  body: fn() -> T does (Seen, HttpServer, HttpStream, Http, E),
 ) -> T does Async, E {
   let mut asked = false
   let mut log: Array[String] = []
@@ -72,16 +71,16 @@ fn fake[T, E](
     }
 
     HttpServer.stop(_) => resume(())
-    HttpParts.read(_, _) => panic("the service does not read bodies in parts")
+    HttpStream.read(_, _) => panic("the service does not read bodies in parts")
 
-    HttpParts.answer(_, status, _) => {
+    HttpStream.answer(_, status, _) => {
       log = log.push("open ${status}")
       resume(Ok(http.writer(1)))
     }
 
-    HttpParts.send(_) => panic("the service sends no request")
+    HttpStream.send(_) => panic("the service sends no request")
 
-    HttpParts.write(_, bytes) => {
+    HttpStream.write(_, bytes) => {
       let text = String.from_bytes(bytes).unwrap_or("?")
       log = log.push(text)
 
@@ -97,14 +96,14 @@ fn fake[T, E](
       }
     }
 
-    HttpParts.end(_) => {
+    HttpStream.end(_) => {
       log = log.push("end")
       resume(Ok(()))
     }
 
-    HttpParts.reply(_) => panic("the service sends no request")
+    HttpStream.reply(_) => panic("the service sends no request")
 
-    HttpParts.stop(_) => {
+    HttpStream.stop(_) => {
       log = log.push("stop")
       resume(())
     }
@@ -137,7 +136,7 @@ fn written(
       let _ = fake(gone) {
         async.scope(fn(inner) {
           inner.spawn {
-            let _ = http.serve("127.0.0.1:8083", [route.all(fn(request) answer(news, request))])
+            let _ = HttpServer.serve("127.0.0.1:8083", [Route.all(fn(request) answer(news, request))])
           }
 
           inner.spawn { meanwhile(news) }

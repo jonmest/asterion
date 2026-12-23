@@ -892,7 +892,7 @@ There is no `await`: a call waits for its result. A function that waits has the 
 ```ml
 import std/async with Async
 import std/clock with Duration
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError
 
 fn sizes(addresses: Array[String]) -> Array[usize] does Async, Http, Fail[HttpError] {
   async.map(addresses, at_once: 8, change: fn(address) Http.get(address)?.body.len())?
@@ -1195,7 +1195,7 @@ A page and its service talk through an effect. A package that both depend on dec
 
 <!-- file: tests/conformance/programs/PRG_20_a_page_and_its_service.ast -->
 ```ml
-import std/http with HttpError, Request, Response
+import std/net/http with HttpError, Request, Response
 import std/remote with Api, Problem
 
 /// What the page can ask of the service, in the package that both use.
@@ -1216,7 +1216,7 @@ fn stored[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T doe
 
 /// The service answers each call with it.
 fn route(request: Request) -> Response does Notes {
-  remote.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "not found"))
+  remote.answer(api(), request, Notes.serve).unwrap_or(http.text("not found", status: 404))
 }
 
 /// The page: the request for a call, and what reads its answer.
@@ -1335,14 +1335,14 @@ A page that loads its data with its script shows nothing until the script has ru
 fn answered(
   page: Request,
   call: Request,
-) -> Option[Response] does Store, Requests, Changes, Http, HttpParts, Async {
+) -> Option[Response] does Store, Requests, Changes, Http, HttpStream, Async {
   let _ = Requests.next()
   Notes.receive(render.sent_by(page, call), routes.serving)
 }
 
 pub fn for_request(
   request: Request,
-) -> String does Store, Requests, Changes, Http, HttpParts, Async {
+) -> String does Store, Requests, Changes, Http, HttpStream, Async {
   let page = render.first_page(app.app(), request.url, fn(call) answered(request, call))
   "<main id=\"app\">${page.content}</main>${page.answers}"
 }
@@ -1425,7 +1425,7 @@ Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. 
 fn main() {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
-    http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
+    HttpServer.serve(address(), [Route.all(fn(request) logged(request, answer(request)))])?
   }?
 }
 
@@ -1433,7 +1433,7 @@ pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
   let answered = Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
   match answered {
     Ok(Some(response)) => response
-    Ok(None) => http.response(404, "not found")
+    Ok(None) => http.text("not found", status: 404)
     Err(problem) => remote.unavailable(orders_api.api(), request, problem)
   }
 }

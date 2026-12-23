@@ -1,8 +1,7 @@
 // The function of a route can fail with a `Refusal`, which is its answer, and in three other ways,
 // whose text goes to the people who run the server.
 
-import std/http with Refusal, Request, Response, Route
-import std/http/route
+import std/net/http with Refusal, Request, Response, Route
 
 type StorageError = Full | Gone deriving (Debug)
 
@@ -17,23 +16,23 @@ effect Rows { fn add(key: String) -> Unit does Fail[i32] }
 fn keep(
   request: Request,
 ) -> Response does (Rows, Fail[Refusal], Fail[StorageError], Fail[i32], Fail[String]) {
-  let key: String = request.part("key")?
+  let key: String = request.param("key")?
   if key == "none" { http.refuse(422, "there is no picture") }
   if key == "large" { Fail.raise(StorageError.Full) }
   if key == "odd" { Fail.raise("an odd key") }
   Rows.add(key)?
-  http.empty(201)
+  http.empty(status: 201)
 }
 
 fn routes() -> Array[Route[Rows]] {
   [
-    route.put("/photos/:key", keep),
-    route.get("/photos", fn(_) http.response(200, "none")),
+    Route.put("/photos/:key", keep),
+    Route.get("/photos", fn(_) http.text("none")),
   ]
 }
 
 fn asked(key: String) -> Result[u16, String] {
-  let answer = handle http.answer(routes(), http.request(Put, "/photos/${key}")) {
+  let answer = handle http.answer(routes(), Request.new(Put, "/photos/${key}")) {
     Rows.add(key) => resume(if key == "twice" { Err(23505) } else { Ok(()) })
   }
   answer.map(fn(response) response.status)

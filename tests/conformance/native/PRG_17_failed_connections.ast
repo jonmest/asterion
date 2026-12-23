@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/net with Connection, Net, NetError
+import std/net/tcp with Connection, TcpError
 
 /// Runs `body` with a network whose other side opens three connections, one every 10 ms. Gives which
 /// of them were closed.
@@ -24,8 +24,8 @@ fn network(body: fn() -> Unit does (Net, Async)) -> Array[i32] {
       Net.read(_, _) => resume(Ok([]))
 
       Net.write(connection, _) => resume(match connection.number() {
-        1 => Err(NetError { address: connection.peer(), problem: Closed })
-        2 => Err(NetError { address: connection.peer(), problem: Other("broken") })
+        1 => Err(TcpError { address: connection.peer(), problem: Closed })
+        2 => Err(TcpError { address: connection.peer(), problem: Other("broken") })
         _ => Ok(())
       })
 
@@ -36,15 +36,15 @@ fn network(body: fn() -> Unit does (Net, Async)) -> Array[i32] {
       }
 
       Net.stop(_) => resume(())
-      Net.connect(address) => resume(Err(NetError { address, problem: Refused }))
-      Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
+      Net.connect(address) => resume(Err(TcpError { address, problem: Refused }))
+      Net.connect_tls(address) => resume(Err(TcpError { address, problem: Refused }))
     }
   }
 
   closed
 }
 
-fn greet(connection: Connection) -> Unit does Net, Async, Fail[NetError] {
+fn greet(connection: Connection) -> Unit does Net, Async, Fail[TcpError] {
   defer Net.close(connection)
   connection.write_text("hello\n")?
   Async.sleep(Duration.millis(50))
@@ -53,7 +53,7 @@ fn greet(connection: Connection) -> Unit does Net, Async, Fail[NetError] {
 
 test "a connection that fails does not end the server" {
   let closed = network {
-    let ended: Result[Unit, NetError] = net.serve("127.0.0.1:0", greet)
+    let ended: Result[Unit, TcpError] = net.serve("127.0.0.1:0", greet)
     panic("the server ended: ${ended.debug()}")
   }
   assert(closed == [1, 2, 3])
@@ -72,7 +72,7 @@ test "a failure that is not of the network ends the server" {
   assert(ended == Err("the disk is full") && closed == [1])
 }
 
-fn no_network[E](body: fn() -> Unit does (Fail[NetError], E)) -> Unit does E {
-  let ended: Result[Unit, NetError] = body()
+fn no_network[E](body: fn() -> Unit does (Fail[TcpError], E)) -> Unit does E {
+  let ended: Result[Unit, TcpError] = body()
   if let Err(error) = ended { panic("${error}") }
 }

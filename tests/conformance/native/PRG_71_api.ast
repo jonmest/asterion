@@ -3,10 +3,8 @@
 import std/async with Async
 import std/clock with Clock, Duration, Time
 import std/crypto/token
-import std/http with Request, Response, Route
-import std/http/route
-import std/http/url
 import std/json with Json
+import std/net/http with Request, Response, Route
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/access
 import std/oauth/api with Bearer, Guard
@@ -60,13 +58,13 @@ fn world[T](body: fn() -> T does World) -> T {
 
 fn orders() -> Array[Route[Bearer]] {
   [
-    route.get("/orders", fn(_) {
+    Route.get("/orders", fn(_) {
       let access = Bearer.access()
-      http.response(200, "${access.subject.unwrap_or("")} ${access.scopes.join(",")}")
+      http.text("${access.subject.unwrap_or("")} ${access.scopes.join(",")}")
     }),
-    route.post("/orders", fn(_) {
+    Route.post("/orders", fn(_) {
       api.needs("orders:write")?
-      http.empty(201)
+      http.empty(status: 201)
     }),
   ]
 }
@@ -84,7 +82,7 @@ fn ask(guard: Guard, request: Request) -> Response does OAuth, Clock {
 fn asked_with(guard: Guard, token: String) -> Response does OAuth, Clock {
   ask(
     guard,
-    http.request(Get, "/orders") |> http.with_header("authorization", "Bearer ${token}"),
+    Request.new(Get, "/orders").with_header("authorization", "Bearer ${token}"),
   )
 }
 
@@ -105,21 +103,21 @@ test "a request with a good token gets to the route, and others are told what is
     let answer = asked_with(guard, good)
     assert(answer.status == 200 && String.from_bytes(answer.body) == Some("7 orders:read"))
 
-    let nothing = http.request(Get, "/orders")
+    let nothing = Request.new(Get, "/orders")
     assert(why(ask(guard, nothing)) == "401 Bearer")
 
     // Not in the address, where many would see it.
-    assert(why(ask(guard, http.request(Get, "/orders?access_token=${good}"))) == "401 Bearer")
+    assert(why(ask(guard, Request.new(Get, "/orders?access_token=${good}"))) == "401 Bearer")
 
-    let signed = nothing |> http.with_header("authorization", "Bearer ${good}")
-    let twice = signed |> http.add_header("authorization", "Bearer ${good}")
+    let signed = nothing.with_header("authorization", "Bearer ${good}")
+    let twice = signed.add_header("authorization", "Bearer ${good}")
     assert(ask(guard, twice).status == 400)
 
     let post = ask(guard, { signed with method: Post })
     assert(why(post) == "403 Bearer error=\"insufficient_scope\", scope=\"orders:write\"")
 
     let writer = pretend.token_for(there(), "7", name(), ["orders:read", "orders:write"])
-    let post = { signed with method: Post } |> http.with_header("authorization", "bearer ${writer}")
+    let post = { signed with method: Post }.with_header("authorization", "bearer ${writer}")
     assert(ask(guard, post).status == 201)
   }
 }

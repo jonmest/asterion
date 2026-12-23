@@ -1,10 +1,9 @@
-// A test answers `HttpServer`, `HttpParts`, and `Http` itself, and writes down what the program
+// A test answers `HttpServer`, `HttpStream`, and `Http` itself, and writes down what the program
 // sends: answers, the parts of bodies, and when a body ends or a writer stops.
 
 import std/async with Async
 import std/clock with Duration
-import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response
-import std/http/route
+import std/net/http with Header, Http, HttpError, HttpServer, HttpStream, Request, Response, Route
 
 /// A request that comes to the fake server, with the parts of its body.
 type Incoming = { request: Request, parts: Array[String] }
@@ -26,7 +25,7 @@ fn part_of(incoming: Array[Incoming], number: i32, index: usize) -> String {
 /// a client whose request in parts has the writer 100 and whose answer is the stream 200.
 fn fake_parts[T, E](
   incoming: Array[Incoming],
-  body: fn() -> T does (HttpServer, HttpParts, Http, E),
+  body: fn() -> T does (HttpServer, HttpStream, Http, E),
 ) -> (T, Array[String]) does Async, E {
   let mut log: Array[String] = []
   let mut given: usize = 0
@@ -66,19 +65,19 @@ fn fake_parts[T, E](
       resume(())
     }
 
-    HttpParts.answer(asked, status, headers) => {
+    HttpStream.answer(asked, status, headers) => {
       let url = http.request_of(asked).url
       log = log.push("parts ${url} ${status} ${headers.len()}")
       let position = incoming.position(fn(entry) entry.request.url == url).unwrap_or(0)
       resume(Ok(http.writer((position + 1).try_to_i32().unwrap_or(0))))
     }
 
-    HttpParts.send(request) => {
+    HttpStream.send(request) => {
       log = log.push("send ${request.method} ${request.url}")
       resume(Ok(http.writer(100)))
     }
 
-    HttpParts.write(writer, bytes) => {
+    HttpStream.write(writer, bytes) => {
       let text = String.from_bytes(bytes).unwrap_or("?")
       log = log.push("write ${writer.writer_number()} ${text}")
       if text == "slow" { Async.sleep(Duration.millis(100)) }
@@ -94,17 +93,17 @@ fn fake_parts[T, E](
       }
     }
 
-    HttpParts.end(writer) => {
+    HttpStream.end(writer) => {
       log = log.push("end ${writer.writer_number()}")
       resume(Ok(()))
     }
 
-    HttpParts.reply(writer) => {
+    HttpStream.reply(writer) => {
       log = log.push("reply ${writer.writer_number()}")
       resume(Ok(http.stream(200, 201, [Header { name: "x-kind", value: "reply" }])))
     }
 
-    HttpParts.stop(writer) => {
+    HttpStream.stop(writer) => {
       log = log.push("stop ${writer.writer_number()}")
       resume(())
     }
@@ -119,7 +118,7 @@ fn fake_parts[T, E](
 
     HttpServer.read(_, _) => resume(Ok([]))
 
-    HttpParts.read(stream, _) => {
+    HttpStream.read(stream, _) => {
       let number = stream.number()
       let index = reads.filter(fn(read) read == number).len()
       reads = reads.push(number)
@@ -141,7 +140,7 @@ fn at(log: Array[String], entry: String) -> usize {
 }
 
 /// Reads the body of `request` in parts and counts its bytes.
-fn count_body(request: Request) -> Response does HttpParts, Fail[HttpError] {
+fn count_body(request: Request) -> Response does HttpStream, Fail[HttpError] {
   http.reading(request, fn(next) {
     let mut total: usize = 0
     let mut parts = 0
@@ -151,11 +150,11 @@ fn count_body(request: Request) -> Response does HttpParts, Fail[HttpError] {
       parts = parts + 1
       part = next()?
     }
-    http.response(200, "${total} bytes in ${parts} parts")
+    http.text("${total} bytes in ${parts} parts")
   })?
 }
 
-fn answer(request: Request) -> Response does HttpParts, Async, Fail[HttpError] {
+fn answer(request: Request) -> Response does HttpStream, Async, Fail[HttpError] {
   match request.path() {
     "/upload" => count_body(request)?
 
@@ -179,7 +178,7 @@ fn answer(request: Request) -> Response does HttpParts, Async, Fail[HttpError] {
       out.write_text(if waited == None { "gave up" } else { "waited" })?
     })?
 
-    _ => http.response(404, "not found")
+    _ => http.text("not found", status: 404)
   }
 }
 
@@ -189,7 +188,7 @@ fn serve_for_a_while(incoming: Array[Incoming]) -> Array[String] {
     fake_parts(incoming, fn() {
       async.timeout(
         Duration.millis(500),
-        fn() http.serve("127.0.0.1:0", [route.all(answer).in_parts()]),
+        fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer).streamed()]),
       )
     })
   })
@@ -198,7 +197,7 @@ fn serve_for_a_while(incoming: Array[Incoming]) -> Array[String] {
 }
 
 fn post(url: String, parts: Array[String]) -> Incoming {
-  Incoming { request: http.request(Post, url), parts }
+  Incoming { request: Request.new(Post, url), parts }
 }
 
 test "a request function reads its body in parts, and serve sends its answer" {
@@ -242,7 +241,7 @@ test "a write under a time limit that runs out leaves the writer usable" {
 test "send_stream sends the head and the parts, and reads the whole reply" {
   let outcome = async.simulate(fn() {
     fake_parts([], fn() {
-      http.send_stream(http.request(Put, "https://example.test/files/a"), fn(out) {
+      http.send_stream(Request.new(Put, "https://example.test/files/a"), fn(out) {
         out.write_text("a")?
         out.write([98])?
       })
@@ -274,7 +273,7 @@ test "writer and writer_number make and read a writer" {
 }
 
 test "without a server, a body that is there comes in one part, and an answer in parts is whole" {
-  let request = http.request(Post, "/upload").with_text("abcdef")
+  let request = Request.new(Post, "/upload").with_body(("abcdef").to_bytes(), "text/plain; charset=utf-8")
   let (counted, sent) = http.without_server {
     let sent = http.response_stream(201, [], fn(out) {
       out.write_text("a")?
@@ -283,5 +282,5 @@ test "without a server, a body that is there comes in one part, and an answer in
     (count_body(request), sent)
   }
   assert(counted.map(fn(response) response.body) == Ok("6 bytes in 1 parts".to_bytes()))
-  assert(sent == Ok({ http.empty(201) with body: "ab".to_bytes() }))
+  assert(sent == Ok({ http.empty(status: 201) with body: "ab".to_bytes() }))
 }
