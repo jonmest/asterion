@@ -1,5 +1,5 @@
-// `break` and `continue` leave a `try` in a loop, also in a function with effects, before the
-// `try` has a result.
+// `break` and `continue` leave a `handle` in a loop, also in a function with effects, before the
+// `handle` has a result.
 
 effect Tick { fn tick(n: i32) -> Unit }
 
@@ -10,21 +10,20 @@ fn summed() -> i32 does Tick {
   while i < 5 {
     i = i + 1
 
-    let _: Result[Unit, String] = handle {
+    handle {
       Tick.tick(i)
       if i == 2 { continue }
       if i == 4 { break }
       if i == 99 { Fail.raise("no") }
       sum = sum + i
     } {
-      return value => Ok(value)
-      Fail.raise(error) => Err(error)
+      Fail.raise(_) => ()
     }
   }
 
   sum
 }
 
-test "the loop goes on and ends inside of try" {
+test "the loop goes on and ends inside of handle" {
   assert(handle summed() { Tick.tick(_) => resume(()) } == 4)
 }

@@ -300,10 +300,7 @@ fn read_keys(text: String) -> Loaded does Fail[AwsError] {
   }
 
   let ends = field("Expiration")?
-  let until = match Time.parse(ends) {
-    Ok(time) => time
-    Err(error) => Fail.raise(NoKeys("${error}"))
-  }
+  let until = Time.parse(ends).map_err(fn(error) NoKeys("${error}"))?
 
   let keys = Keys {
     id: field("AccessKeyId")?,

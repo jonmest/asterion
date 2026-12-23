@@ -83,7 +83,7 @@ test "a condition of an inner loop can leave the outer one" {
   assert(rounds == 3)
 }
 
-test "they run deferred code and leave `try`" {
+test "they run deferred code and leave `handle`" {
   let mut log = ""
   let mut round = 0
 
@@ -91,7 +91,7 @@ test "they run deferred code and leave `try`" {
     round = round + 1
     defer { log = "${log}${round}" }
 
-    let result = handle {
+    let result: Result[Never, String] = handle {
       if round == 1 { continue }
       if round == 2 { Fail.raise("failed") }
       break

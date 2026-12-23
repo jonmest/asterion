@@ -23,7 +23,7 @@ fn both(first: i32, second: i32) -> i32 does Fail[Problem] {
   check(first)? + check(second)?
 }
 
-test "a failure passes through functions without try" {
+test "a failure passes through functions with `?`" {
   match both(1, 101) {
     Err(TooLarge) => ()
     _ => panic("expected a failure")
@@ -41,7 +41,7 @@ test "the code after a failure does not run" {
   }
 }
 
-test "the innermost try catches" {
+test "the innermost call keeps the failure" {
   let outer: Result[i32, i32] = attempt {
     let inner: Result[i32, i32] = attempt { Fail.raise(1) }
     match inner {

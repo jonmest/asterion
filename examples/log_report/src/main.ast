@@ -4,7 +4,7 @@
 ///
 /// Run it with `asterion run examples/log_report -- --help`.
 
-import std/args with Program, Stop
+import std/args with Program
 import std/console with StandardError
 import std/env with Env
 import std/files with FileError, Files
@@ -185,8 +185,7 @@ fn main() -> ExitCode does Console, StandardError, Env, Files, Fail[FileError] {
 
 test "the options have a default and names for people" {
   let read = fn(arguments: Array[String]) {
-    let read: Result[Options, Stop] = args.parse(program(), arguments)
-    read
+    args.parse(program(), arguments)
   }
   let usual = Options { top: 10, save: None, sample: false, logs: ["a.log"] }
   assert(read(["a.log"]) == Ok(usual))

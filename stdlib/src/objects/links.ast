@@ -58,52 +58,9 @@ pub fn routes[E](links: Links, most: usize = 16777216) -> Array[Route[(Objects, 
 /// Answers a request that somebody sent to a link: gives the object, or writes it. A link that this
 /// program did not make, or whose time is over, gets the status 403. The whole object is in memory.
 pub fn answer(links: Links, request: Request) -> Response does Objects, Clock {
-  let refused = http.response(403, "this link is not valid, or its time is over")
-  let Some(purpose) = purpose_of(links, request) else { return refused }
+  let Some(purpose) = purpose_of(links, request) else { return refused() }
 
-  let done: Result[Response, ObjectError] = attempt {
-    match purpose {
-      Download { key, save_as } => {
-        if request.method != Get && request.method != Head { return refused }
-
-        let object = objects.get(key)?
-        let about = match save_as {
-          Some(name) => { object.info.about with disposition: Some(objects.save_as(name)) }
-          None => object.info.about
-        }
-
-        let headers = [
-          ("content-type", Some(about.kind)),
-          ("etag", Some("\"${object.info.version}\"")),
-          ("cache-control", about.cache),
-          ("content-disposition", about.disposition),
-          ("content-encoding", about.encoding),
-          ("x-content-type-options", Some("nosniff")),
-        ].filter_map(fn(header) match header {
-          (name, Some(value)) => Some(Header { name, value })
-          _ => None
-        })
-
-        Response { status: 200, headers, body: object.bytes }
-      }
-
-      UploadWhole { key, about, only, size } => {
-        if !fits(request, size) || request.header("content-type") != Some(about.kind) {
-          return refused
-        }
-        Objects.put(key, request.body, about, only)?
-        http.response(200, "")
-      }
-
-      UploadPart { upload, number, size } => {
-        if !fits(request, size) { return refused }
-        let part = Objects.add(upload, number, request.body)?
-        http.response(200, "").with_header("etag", "\"${part.version}\"")
-      }
-    }
-  }
-
-  match done {
+  match done(request, purpose) {
     Ok(response) => response
 
     Err(error) => http.response(
@@ -116,6 +73,55 @@ pub fn answer(links: Links, request: Request) -> Response does Objects, Clock {
       },
       "${error}",
     )
+  }
+}
+
+fn refused() -> Response {
+  http.response(403, "this link is not valid, or its time is over")
+}
+
+/// Gives the object that a link is for, or writes it.
+fn done(request: Request, purpose: Purpose) -> Response does Objects, Fail[ObjectError] {
+  match purpose {
+    Download { key, save_as } => {
+      if request.method != Get && request.method != Head {
+        return refused()
+      }
+
+      let object = objects.get(key)?
+      let about = match save_as {
+        Some(name) => { object.info.about with disposition: Some(objects.save_as(name)) }
+        None => object.info.about
+      }
+
+      let headers = [
+        ("content-type", Some(about.kind)),
+        ("etag", Some("\"${object.info.version}\"")),
+        ("cache-control", about.cache),
+        ("content-disposition", about.disposition),
+        ("content-encoding", about.encoding),
+        ("x-content-type-options", Some("nosniff")),
+      ].filter_map(fn(header) match header {
+        (name, Some(value)) => Some(Header { name, value })
+        _ => None
+      })
+
+      Response { status: 200, headers, body: object.bytes }
+    }
+
+    UploadWhole { key, about, only, size } => {
+      if !fits(request, size) || request.header("content-type") != Some(about.kind) {
+        return refused()
+      }
+      Objects.put(key, request.body, about, only)?
+      http.response(200, "")
+    }
+
+    UploadPart { upload, number, size } => {
+      if !fits(request, size) { return refused() }
+      let part = Objects.add(upload, number, request.body)?
+      http.response(200, "").with_header("etag", "\"${part.version}\"")
+    }
   }
 }
 

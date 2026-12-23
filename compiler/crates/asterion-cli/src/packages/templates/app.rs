@@ -59,7 +59,7 @@ fn tasks_page() -> Unit does View {
   let problem = state("")
   let add = fn() {
     let written = title.now()
-    let added = ask(Tasks.exchange) { Tasks.add(written) }
+    let added = ask(Tasks.exchange) { Tasks.add(written)? }
     match added {
       Ok(()) => {
         title.set("")

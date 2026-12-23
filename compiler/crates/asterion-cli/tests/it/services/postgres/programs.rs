@@ -273,10 +273,10 @@ fn an_inner_transaction_ends_when_the_outer_one_was_finished_first() {
     Server::during(|server| {
         let body = r#"
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL"))
-  let pool = Postgres.open(options)
-  let outer = Postgres.begin(pool, None, AsSet)
-  let inner = Postgres.begin(pool, Some(outer), AsSet)
+  let options = postgres.options(Env.var("DATABASE_URL")?)
+  let pool = Postgres.open(options)?
+  let outer = Postgres.begin(pool, None, AsSet)?
+  let inner = Postgres.begin(pool, Some(outer), AsSet)?
   Postgres.finish(outer)
   match Postgres.run(pool, Some(inner), sql"insert into orders (customer) values (${"Ada"})") {
     Ok(_) => Console.print_line("unexpected")
@@ -301,10 +301,10 @@ fn a_connection_is_closed_when_a_raw_statement_may_be_inside_a_transaction() {
     Server::during(|server| {
         let body = r#"
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL"))
-  let pool = Postgres.open(options)
-  let _ = Postgres.run(pool, None, sql"begin")
-  let _ = Postgres.run(pool, None, sql"insert into orders (customer) values (${"Ada"})")
+  let options = postgres.options(Env.var("DATABASE_URL")?)
+  let pool = Postgres.open(options)?
+  let _ = Postgres.run(pool, None, sql"begin")?
+  let _ = Postgres.run(pool, None, sql"insert into orders (customer) values (${"Ada"})")?
   Postgres.close(pool)
 }
 "#;
@@ -325,15 +325,15 @@ fn a_forgotten_transaction_is_taken_back_when_its_last_value_goes() {
 import std/clock with Duration
 
 fn lose(pool: Pool) -> Unit does Postgres, Fail[DatabaseError] {
-  let outer = Postgres.begin(pool, None, AsSet)
+  let outer = Postgres.begin(pool, None, AsSet)?
   Postgres.finish(outer)
-  let forgotten = Postgres.begin(pool, None, AsSet)
+  let forgotten = Postgres.begin(pool, None, AsSet)?
   let _ = forgotten
 }
 
 fn main() -> Unit does Postgres, Async, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL"))
-  let pool = Postgres.open(options)
+  let options = postgres.options(Env.var("DATABASE_URL")?)
+  let pool = Postgres.open(options)?
   let _ = lose(pool)
   Async.sleep(Duration.millis(100))
   Postgres.close(pool)
@@ -353,8 +353,8 @@ fn a_rejected_statement_does_not_show_its_detail_in_the_text() {
     Server::during(|server| {
         let body = r#"
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL"))
-  let pool = Postgres.open(options)
+  let options = postgres.options(Env.var("DATABASE_URL")?)
+  let pool = Postgres.open(options)?
   match Postgres.run(pool, None, sql"insert into orders (customer) values (${"rejected"})") {
     Ok(_) => Console.print_line("unexpected")
     Err(error) => Console.print_line("${error}")

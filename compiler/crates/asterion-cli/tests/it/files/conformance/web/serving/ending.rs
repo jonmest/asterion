@@ -86,7 +86,7 @@ const SOCKET: &str = "upgrade: websocket\r\nconnection: upgrade\r\nsec-websocket
 // [PRG-18], [PRG-05], [PRG-62], [PRG-63]
 #[test]
 fn a_server_that_is_asked_to_stop_answers_the_requests_that_run() {
-    let server = started("native_ending", "http.serve(address, routes)");
+    let server = started("native_ending", "http.serve(address, routes)?");
     let address = format!("127.0.0.1:{}", server.port);
     let mut chat = asked(&server, "/chat", SOCKET);
     let mut events = asked(&server, "/events", "");
@@ -120,7 +120,7 @@ fn a_server_that_is_asked_to_stop_answers_the_requests_that_run() {
 fn a_server_over_tls_that_is_asked_to_stop_answers_the_requests_that_run() {
     let serve =
         "let keys = http.TlsKeys { certificate: \"CERTS/localhost.pem\", key: \"CERTS/key.pem\" }
-  http.serve_with(address, http.settings().with_keys(keys), routes)";
+  http.serve_with(address, http.settings().with_keys(keys), routes)?";
     let server = started("native_ending_tls", serve);
     let url = format!("https://localhost:{}/slow/800", server.port);
     let clients: Vec<_> = ["--http2", "--http1.1"]
@@ -154,7 +154,7 @@ fn a_server_over_tls_that_is_asked_to_stop_answers_the_requests_that_run() {
 // [PRG-05]
 #[test]
 fn a_second_request_to_stop_waits_for_nothing() {
-    let server = started("native_ending_twice", "http.serve(address, routes)");
+    let server = started("native_ending_twice", "http.serve(address, routes)?");
     let slow = asked(&server, "/slow/60000", "");
     thread::sleep(Duration::from_millis(200));
     server.ask_to_stop();

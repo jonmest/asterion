@@ -36,19 +36,13 @@ fn inside_of_an_expression(x: i32) -> i32 {
 
 fn next(x: i32) -> i32 { x + 1 }
 
-fn out_of_a_try(x: i32) -> i32 {
-  let result = handle {
+fn out_of_a_failing_handle(x: i32) -> i32 {
+  handle {
     if x == 0 { return -1 }
     if x == 1 { Fail.raise("one") }
     x
   } {
-    return value => Ok(value)
-    Fail.raise(error) => Err(error)
-  }
-
-  match result {
-    Ok(x) => x
-    Err(_) => 0
+    Fail.raise(_) => 0
   }
 }
 
@@ -70,20 +64,20 @@ fn out_of_a_handle(x: i32) -> i32 {
 
 test "it ends the function from anywhere inside of it" {
   assert(inside_of_an_expression(1) == 100 && inside_of_an_expression(0) == 2)
-  assert(out_of_a_try(0) == -1 && out_of_a_try(1) == 0 && out_of_a_try(2) == 2)
+  assert(
+    out_of_a_failing_handle(0) == -1
+      && out_of_a_failing_handle(1) == 0
+      && out_of_a_failing_handle(2) == 2,
+  )
   assert(out_of_a_handle(2) == 6)
 }
 
 test "it ends only the closure that contains it" {
   let sign = fn(x: i32) {
     if x < 0 { return "minus" }
-    let text = "${handle { if x == 0 { return "zero" }; if x > 5 { Fail.raise("plus") }; x } {
-return value => Ok(value)
-Fail.raise(error) => Err(error)
-} == Err("plus")}"
-    text
+    "${handle { if x == 0 { return "zero" }; if x > 5 { Fail.raise(x) }; x > 0 } { Fail.raise(_) => true }}"
   }
-  assert(sign(-1) == "minus" && sign(0) == "zero" && sign(1) == "false" && sign(6) == "true")
+  assert(sign(-1) == "minus" && sign(0) == "zero" && sign(1) == "true" && sign(6) == "true")
 }
 
 fn cleaned(x: i32) -> List[i32] {

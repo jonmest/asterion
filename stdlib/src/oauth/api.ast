@@ -121,7 +121,7 @@ pub fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fa
 
   let token = around.bearer(request)?
   let wrong = fn(words: String) refuse(401, "invalid_token", words)
-  if token.byte_len() > 16384 { return wrong("the token is too long")? }
+  if token.byte_len() > 16384 { return wrong("the token is too long") }
 
   let found = match guard.way {
     WithKeys => with_keys(guard, token)
@@ -130,7 +130,7 @@ pub fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fa
 
   match found {
     Ok(access) => access
-    Err(BadToken(error)) => wrong("${error}")?
+    Err(BadToken(error)) => wrong("${error}")
     Err(_) => http.refuse(503, "tokens cannot be checked at the moment")
   }
 }

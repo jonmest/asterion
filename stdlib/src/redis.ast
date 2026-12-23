@@ -139,10 +139,7 @@ impl ToParts for Command { fn to_parts(self) -> Array[Array[u8]] { self.parts() 
 
 /// Reads what is in Redis, and says in a failure that it cannot be read.
 fn readable[T](read: fn() -> T does Fail[String]) -> T does Fail[RedisError] {
-  match read() {
-    Ok(value) => value
-    Err(problem) => Fail.raise(Unreadable(problem))
-  }
+  read().map_err(Unreadable)?
 }
 
 /// Reads the bytes of a value that `set` stored, or another program: text as it is, a number as its

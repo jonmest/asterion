@@ -3,13 +3,12 @@
 import std/async
 import std/clock with Clock, Time
 import std/console
-import std/grpc with Status
 import std/grpc/details with BadRequest
 import std/proto
 
 import carrier
 import main
-import parcels with Parcel, Parcels, Receipt
+import parcels with Parcel, Parcels
 
 /// Runs `body` with the carrier of the service, at one moment, and gives the lines that it writes.
 fn with_carrier[T](body: fn() -> T does (Parcels, async.Async, Console)) -> (T, Array[String]) {
@@ -41,8 +40,7 @@ test "a parcel is sent and followed" {
 
 test "a caller hears which field is wrong" {
   let (sent, _) = with_carrier {
-    let sent: Result[Receipt, Status] = Parcels.send({ Parcel.empty() with to: "Lund" })
-    sent
+    Parcels.send({ Parcel.empty() with to: "Lund" })
   }
   let Err(status) = sent else { panic("a parcel without a weight was sent") }
   assert(status.code == InvalidArgument)

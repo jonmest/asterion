@@ -66,7 +66,7 @@ fn fail_after_wait(should_fail: Bool) -> i32 does Async, Fail[String] {
   7
 }
 
-test "try and Fail across a wait" {
+test "a failure across a wait" {
   let (bad, bad_seen) = collect(fn() fail_after_wait(true))
   assert(bad == Err("stopped"))
   assert(bad_seen == [4])
@@ -287,7 +287,7 @@ fn switch_row[E](step: i32, work: fn() -> Unit does E) -> i32 does E {
   }
 }
 
-test "jumps across try/handle, waiting return clauses, and switching row at tail call" {
+test "jumps across `handle`, waiting return clauses, and switching row at tail call" {
   let (jumped, seen) = collect(fn() jump_across_try_and_handle())
   assert(jumped == 10)
   assert(seen == [1, 2, 3, 50])

@@ -123,10 +123,7 @@ fn run_exchange() -> Unit
   let initial = match folder {
     Some(folder) => {
       Console.print_line("  its state is saved in ${folder}/engine.json")
-      match journal.load(folder) {
-        Ok(file) => file
-        Err(reason) => Fail.raise(reason)
-      }
+      journal.load(folder)?
     }
     None => None
   }

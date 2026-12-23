@@ -104,7 +104,7 @@ test "two tasks failing at the same simulated time keep the first failure" {
   assert(events == ["first-defer", "second-defer"])
 }
 
-test "try around spawn does not catch a failure raised by the task" {
+test "attempt around start does not catch a failure raised by the task" {
   let (result, events) = record(fn() {
     let outer: Result[Unit, String] = async.scope(fn(s) {
       let inner: Result[Unit, String] = attempt {
@@ -115,14 +115,14 @@ test "try around spawn does not catch a failure raised by the task" {
         Fail.raise("from-body")
       }
       assert(inner == Err("from-body"))
-      Log.write("after-inner-try")
+      Log.write("after-inner-attempt")
     })
 
     outer
   })
 
   assert(result == Err("from-task"))
-  assert(events == ["after-inner-try"])
+  assert(events == ["after-inner-attempt"])
 }
 
 test "two tasks failing without waiting keep the first and skip the second" {
@@ -146,7 +146,7 @@ test "two tasks failing without waiting keep the first and skip the second" {
   assert(events == ["first-defer"])
 }
 
-test "try inside a task keeps its failure from the other tasks" {
+test "a Result inside a task keeps its failure from the other tasks" {
   let (pair, events) = record(fn() {
     async.scope(fn(s) {
       let a = s.spawn(fn() {

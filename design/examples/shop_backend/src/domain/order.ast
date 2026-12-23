@@ -43,5 +43,5 @@ pub fn replay(events: Array[Event]) -> Option[Order] {
 
 test "a paid order cannot be cancelled" {
   let order = Order { items: [], status: Paid, paid: shop_api.no_money }
-  assert(try decide(Some(order), Cancel) == Err(AlreadyPaid))
+  assert(decide(Some(order), Cancel) == Err(AlreadyPaid))
 }

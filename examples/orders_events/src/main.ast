@@ -37,10 +37,8 @@ fn main() {
 /// Answers a request with topics that are only in memory, and gives the messages as well.
 fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[String] {
   let (answered, messages) = kafka.in_memory([], fn() {
-    attempt {
-      handle http.answer(routes(), http.request(Post, "/orders").with_json(order))? {
-        Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
-      }
+    handle http.answer(routes(), http.request(Post, "/orders").with_json(order)) {
+      Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
     }
   })
   (answered?, messages)

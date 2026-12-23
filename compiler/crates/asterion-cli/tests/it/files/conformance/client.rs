@@ -16,13 +16,13 @@ fn raw(connection: Connection) -> Unit does Net, Async {
 }
 
 fn answer_all(connection: local Connection) -> Unit does Net, Fail[NetError] {
-  while let Some(line) = net.read_line(connection) {
-    let mut header = net.read_line(connection)
+  while let Some(line) = net.read_line(connection)? {
+    let mut header = net.read_line(connection)?
     while header.is_some() && header != Some("") {
-      header = net.read_line(connection)
+      header = net.read_line(connection)?
     }
     let peer = connection.peer()
-    net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: ${peer.to_bytes().len()}\r\n\r\n${peer}")
+    net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: ${peer.to_bytes().len()}\r\n\r\n${peer}")?
     if line.starts_with("GET /close") {
       return
     }
@@ -125,7 +125,7 @@ const PARTS: &str = r#"
 fn main() -> Unit does Http, HttpParts, Console {
   let base = "http://ADDRESS"
   let parts = fn(status) shown(http.send_stream(http.request(Post, to("${base}/r${status}", "/end")), fn(out) {
-    http.write_text(out, "abc")
+    http.write_text(out, "abc")?
   }))
   print_line("in parts, 307: ${parts("307")}")
   print_line("in parts, 303: ${parts("303")}")
@@ -135,19 +135,19 @@ fn main() -> Unit does Http, HttpParts, Console {
 /// The servers print where they listen, and then go on until the test ends.
 const SERVE: &str = r#"
 fn main() -> Unit does HttpServer, Net, Async, Console, Fail[HttpError], Fail[NetError] {
-  let server = HttpServer.listen("127.0.0.1:0")
+  let server = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(server)
   HttpServer.stop(server)
-  let listener = Net.listen("127.0.0.1:0")
+  let listener = Net.listen("127.0.0.1:0")?
   async.scope(fn(scope) {
-    async.start(scope, fn() http.serve(address, [route.all(answer)]))
+    async.start(scope, fn() http.serve(address, [route.all(answer)])?)
     print_line(address)
     print_line(net.address(listener))
     while true {
-      let connection = Net.accept(listener)
+      let connection = Net.accept(listener)?
       async.start(scope, fn() raw(connection))
     }
-  })
+  })?
 }
 "#;
 

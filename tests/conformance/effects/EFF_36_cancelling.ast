@@ -235,9 +235,9 @@ test "a handler stopping a defer of a cancelled task panics" {
 }
 
 // panics: a handler stopped the code of a `defer`
-// |   effects/EFF_36_cancelling.ast:242 in a function in test "a handler stopping a defer during sibling failure panics even inside try"
-// |   effects/EFF_36_cancelling.ast:241 in test "a handler stopping a defer during sibling failure panics even inside try"
-test "a handler stopping a defer during sibling failure panics even inside try" {
+// |   effects/EFF_36_cancelling.ast:242 in a function in test "a handler stopping a defer during sibling failure panics even inside attempt"
+// |   effects/EFF_36_cancelling.ast:241 in test "a handler stopping a defer during sibling failure panics even inside attempt"
+test "a handler stopping a defer during sibling failure panics even inside attempt" {
   let _ = handle async.simulate(fn() {
     let _: Result[Unit, String] = async.scope(fn(s) {
       s.start(fn() {

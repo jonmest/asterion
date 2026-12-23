@@ -85,19 +85,15 @@ fn do_hold(
   price: Price,
   quantity: Quantity,
 ) -> Result[Unit, ClearingProblem] does Clearing {
-  let outcome: Result[Unit, ClearingProblem] =
-    Clearing.hold(order, trader, side, symbol, price, quantity)
-  outcome
+  Clearing.hold(order, trader, side, symbol, price, quantity)
 }
 
 fn do_release(order: i32) -> Result[Unit, ClearingProblem] does Clearing {
-  let outcome: Result[Unit, ClearingProblem] = Clearing.release(order)
-  outcome
+  Clearing.release(order)
 }
 
 fn do_account(trader: Trader) -> Result[AccountView, ClearingProblem] does Clearing {
-  let outcome: Result[AccountView, ClearingProblem] = Clearing.account(trader)
-  outcome
+  Clearing.account(trader)
 }
 
 /// Tries to settle one trade. A failure leaves the trade unsettled for a later message.
@@ -496,10 +492,7 @@ fn serve(
       }
 
       ReadAccount { trader, reply } => {
-        let account = match do_account(trader) {
-          Ok(account) => account
-          Err(_) => empty_account(trader)
-        }
+        let account = do_account(trader).unwrap_or(empty_account(trader))
         answer_on(reply, Versioned { version, value: account })
       }
     }

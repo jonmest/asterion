@@ -51,10 +51,7 @@ fn pairs[T: Decode](parts: Array[Array[u8]]) -> Array[(T, f64)] does Fail[RedisE
   let mut index: usize = 0
 
   while index + 1 < parts.len() {
-    let score = match f64.from_reply(Data(parts[index + 1])) {
-      Ok(score) => score
-      Err(problem) => Fail.raise(Unreadable(problem))
-    }
+    let score = f64.from_reply(Data(parts[index + 1])).map_err(Unreadable)?
     found = found.push((read(parts[index])?, score))
     index += 2
   }

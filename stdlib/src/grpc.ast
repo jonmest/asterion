@@ -208,12 +208,13 @@ pub fn sending[T, E](body: fn(local Scope[E], Over) -> T does (Async, E)) -> T d
 /// Sends the messages of a stream on a call. What makes the messages fail breaks the call off.
 fn send_all[Q: Message](link: Link, requests: Stream[Q], is_small: Bool) -> Unit does Async {
   defer requests.close()
-  let ended: Result[Unit, Status] = attempt {
-    while let Some(request) = requests.next()? {
-      if !open.sent(link, request, is_small) { return () }
+  while true {
+    match requests.next() {
+      Ok(Some(request)) => if !open.sent(link, request, is_small) { return () }
+      Ok(None) => return open.done(link)
+      Err(_) => return open.stop(link)
     }
   }
-  if ended.is_ok() { open.done(link) } else { open.stop(link) }
 }
 
 /// Sends them in a task of the scope, until all are sent or the calls are over.

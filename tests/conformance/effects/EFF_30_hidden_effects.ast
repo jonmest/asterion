@@ -1,4 +1,4 @@
-// Which `try` catches a failure, if a type parameter hides another failure of the same kind.
+// Which call gives a failure as its `Result`, if a type parameter hides another failure of the same kind.
 
 fn in_block[E](hidden: fn() -> i32 does E) -> i32 does E {
   let result: Result[i32, i32] = attempt {

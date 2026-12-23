@@ -74,7 +74,7 @@ fn assert_no_new_files(folder: &Path) {
 // [PRG-13]
 #[test]
 fn saving_leaves_the_whole_old_file_or_the_whole_new_one_when_files_block() {
-    let main = "\nfn main() -> Unit does Console, Files, Fail[FileError] { save() }\n";
+    let main = "\nfn main() -> Unit does Console, Files, Fail[FileError] { save()? }\n";
     let folder = run_saving("system_whole_files_blocking", "", main);
     assert_no_new_files(&folder);
 }
@@ -83,7 +83,7 @@ fn saving_leaves_the_whole_old_file_or_the_whole_new_one_when_files_block() {
 #[test]
 fn saving_leaves_the_whole_old_file_or_the_whole_new_one_when_files_wait() {
     let imports = "import std/async with Async\n";
-    let main = "\nfn main() -> Unit does Async, Console, Files, Fail[FileError] { save() }\n";
+    let main = "\nfn main() -> Unit does Async, Console, Files, Fail[FileError] { save()? }\n";
     let folder = run_saving("system_whole_files_waiting", imports, main);
     assert_no_new_files(&folder);
 }

@@ -166,7 +166,7 @@ test "result ok and err make options" {
   assert(bad.ok() == None && bad.err() == Some("no"))
 }
 
-test "result or_fail gives the value of `Ok` and fails with the error of `Err`" {
+test "`?` gives the value of `Ok` and fails with the error of `Err`" {
   assert(value_or_failure(Ok(7))? == 7)
   let failed: Result[i32, String] = value_or_failure(Err("bad"))
   assert(failed == Err("bad"))
@@ -215,7 +215,7 @@ fn needed(option: Option[i32]) -> i32 does Fail[String] {
   option.ok_or("missing")? + 1
 }
 
-test "option or_fail gives the value of `Some` and fails with the error for `None`" {
+test "ok_or and `?` give the value of `Some` and fail with the error for `None`" {
   let found: Result[i32, String] = needed(Some(1))
   let missing: Result[i32, String] = needed(None)
   assert(found == Ok(2) && missing == Err("missing"))

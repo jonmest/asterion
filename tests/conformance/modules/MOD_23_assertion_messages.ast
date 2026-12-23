@@ -110,7 +110,7 @@ fn parse(text: String) -> i32 does Fail[String] {
 test "a side can fail" { assert(parse("x")? == 1) }
 
 // panics: an assertion does not hold
-// |   modules/MOD_23_assertion_messages.ast:118: assert(try parse("x") == Ok(1))
+// |   modules/MOD_23_assertion_messages.ast:118: assert(parse("x") == Ok(1))
 // |     left:  Err("not a number: x")
 // |     right: Ok(1)
 // |   modules/MOD_23_assertion_messages.ast:118 in test "a failure that is caught is a value"

@@ -214,8 +214,9 @@ fn waiting_changes() -> usize { 64 }
 /// Runs `body` with `start` as what is stored, and `save` called with each new value before it
 /// counts. Changes are made one at a time.
 ///
-/// `try` in the clause of `change` gives a failed save to the code that asked for the change. Without
-/// it, the failure would go to where this handler stands, around the server, and end the service.
+/// The clause of `change` resumes with the `Result` of the save, so the code that asked for the
+/// change gets its failure. With a `?`, the failure would go to where this handler stands, around the
+/// server, and end the service.
 pub fn holding[T, E](
   start: Stored,
   save: fn(Stored) -> Unit does (Fail[String], E),
@@ -270,11 +271,11 @@ pub fn holding[T, E](
 /// What the file at `path` holds, or nothing if there is no file yet.
 pub fn read(path: String) -> Stored does Files, Fail[FileError] {
   match Files.read_text(path) {
-    Ok(text) => match json.decode_text(text) {
-      Ok(stored) => stored
-      Err(error) =>
-        Fail.raise(FileError { path, tried: "read", problem: Other("not a board: ${error}") })
-    }
+    Ok(text) => json.decode_text(text).map_err(fn(error) FileError {
+      path,
+      tried: "read",
+      problem: Other("not a board: ${error}"),
+    })?
     Err({ problem: NotFound, .. }) => nothing()
     Err(error) => Fail.raise(error)
   }

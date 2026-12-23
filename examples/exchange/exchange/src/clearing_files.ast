@@ -24,10 +24,7 @@ pub fn persistent[T, E](
   fail_settles: i32,
   body: fn() -> T does (Clearing, E),
 ) -> T does (Files, Async, Fail[String], E) {
-  let loaded = match ledger_file.load(folder) {
-    Ok(found) => found
-    Err(reason) => Fail.raise(reason)
-  }
+  let loaded = ledger_file.load(folder)?
 
   let mut current = loaded
   let mut failing = fail_settles

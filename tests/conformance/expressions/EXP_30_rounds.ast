@@ -21,7 +21,7 @@ fn deferring(count: i64, name: String) -> i64 does Log {
   deferring(count - 1, name)
 }
 
-// The `try` still catches the failure of the call in it.
+// The handler still catches the failure of the call in it.
 fn failing(count: i64, text: String) -> String does Fail[String] {
   if count == 0 { Fail.raise(text) }
 
@@ -91,7 +91,7 @@ test "deferred code runs after the call" {
   assert(logged(fn() deferring(5, "x")) == (0, "x!!0;x!!1;x!!2;x!!3;"))
 }
 
-test "a call in the code of a `try`" {
+test "a call in code whose failure is caught" {
   let failed: Result[String, String] = failing(3, "")
   assert(failed == Ok("none"))
   let failed: Result[String, String] = failing(2, "")

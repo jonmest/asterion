@@ -451,7 +451,7 @@ fn find_or_fail(id: i32) -> String does Db, Fail[String] {
   row
 }
 
-test "try and Fail work inside and outside a waiting handler" {
+test "failures are caught inside and outside a waiting handler" {
   let (result, seen) = collect(fn() {
     let inside_err: Result[String, String] = waiting_db(fn() find_or_fail(-1))
     let inside_ok: Result[String, String] = waiting_db(fn() find_or_fail(2))

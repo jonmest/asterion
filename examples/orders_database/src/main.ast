@@ -81,10 +81,10 @@ type Placed = { id: i64 } deriving (Codec)
 fn place(request: Request) -> Response does App, Session[Unit], Fail[Refusal], Fail[DatabaseError] {
   let customer = Session.current().ok_or(http.refusal(401, "sign in first"))?.person
   let order: NewOrder = request.read_json()?
-  let placed: Result[i64, OrderError] = trace.span(
-    "place the order",
-    [log.field("lines", order.lines.len())],
-  ) { attempt { orders.place(customer, order)? }? }?
+  let placed: Result[i64, OrderError] = attempt {
+    with trace.span("place the order", [log.field("lines", order.lines.len())])
+    orders.place(customer, order)?
+  }?
   let id = placed.map_err(refused)?
   Log.info("order placed", [log.field("order", id), log.field("customer", customer)])
   Metrics.count(orders_placed, [])

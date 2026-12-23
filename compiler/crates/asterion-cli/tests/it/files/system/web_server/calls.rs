@@ -56,8 +56,8 @@ fn through[T, E](
   body: fn() -> T does (Notes, E),
 ) -> T does Fail[CallProblem], E {
   handle body() {
-    Notes.add(title) => resume(remote.outcome(send(Add { title })))
-    Notes.count() => resume(remote.value(send(Count)))
+    Notes.add(title) => resume(remote.outcome(send(Add { title })?)?)
+    Notes.count() => resume(remote.value(send(Count)?)?)
   }
 }
 ";
@@ -94,7 +94,7 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
       Console.print_line(calls(api(), address))
       Console.print_line(calls(Api { path: "/api/notes", version: "0" }, address))
     })?
-  }
+  }?
   Console.print_line(calls(api(), address))
 }
 "#;
@@ -110,7 +110,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  in_memory { http.serve(address, [route.all(answer)])? }
+  in_memory { http.serve(address, [route.all(answer)])? }?
 }
 "#;
 

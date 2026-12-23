@@ -40,7 +40,7 @@ fn parse_from_result(raw: Result[String, EmailError]) -> Email does Fail[EmailEr
   parse_email(raw?)?
 }
 
-test "a function that can fail declares Fail and works with try and handle" {
+test "a function that can fail declares Fail, and its call gives a Result or is handled" {
   let ok: Result[Email, EmailError] = parse_email("a@b.test")
   let empty: Result[Email, EmailError] = parse_email("")
   let missing: Result[Email, EmailError] = parse_email("abc")
@@ -52,7 +52,7 @@ test "a function that can fail declares Fail and works with try and handle" {
   assert(fallback == Email { address: "none@b.test" })
 }
 
-test "try catches only the matching Fail and passes other Fail errors through" {
+test "one of two failures is caught, and the other goes on" {
   let outer: Result[Result[Email, EmailError], i32] = attempt {
     let inner: Result[Email, EmailError] = attempt { parse_with_limit("long@b.test", 4)? }?
     inner

@@ -70,14 +70,12 @@ pub fn offline[T, E](body: fn() -> T does (Exchange, Clock, Async, E)) -> T does
 
 /// Submits `input` and gives the answer, without letting the failure leave the scenario.
 pub fn submit(input: OrderInput) -> Result[OrderView, OrderProblem] does Exchange {
-  let outcome: Result[OrderView, OrderProblem] = Exchange.submit(input)
-  outcome
+  Exchange.submit(input)
 }
 
 /// Cancels `id` and gives the answer.
 pub fn cancel(id: i32) -> Result[OrderView, CancelProblem] does Exchange {
-  let outcome: Result[OrderView, CancelProblem] = Exchange.cancel(id)
-  outcome
+  Exchange.cancel(id)
 }
 
 test "the simulation runs a resting order and a fill with the same code as the services" {

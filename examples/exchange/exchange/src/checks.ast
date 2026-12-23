@@ -32,10 +32,7 @@ pub fn gather() -> Snapshot does Exchange, Clearing {
     books = books.push(Exchange.book(symbol).value)
   }
 
-  let accounts: Array[AccountView] = match Clearing.ledger() {
-    Ok(accounts) => accounts
-    Err(_) => []
-  }
+  let accounts: Array[AccountView] = Clearing.ledger().unwrap_or([])
 
   Snapshot {
     books,

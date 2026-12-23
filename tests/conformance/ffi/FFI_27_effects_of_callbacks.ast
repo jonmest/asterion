@@ -40,7 +40,7 @@ fn refuse(number: i32) -> Unit does Log, Fail[String] {
   Fail.raise("refused ${number}")
 }
 
-test "a failure passes through JavaScript to the `try` around the call" {
+test "a failure passes through JavaScript to the call of the JavaScript function" {
   let mut written = ""
   let found = handle call_failing(refuse) {
     Log.write(text) => {

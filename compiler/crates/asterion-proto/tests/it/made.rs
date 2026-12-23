@@ -114,7 +114,7 @@ fn services_become_effects() {
     assert!(code.contains("pub fn tea_service[E]("));
     assert!(code.contains("grpc.ask(target, \"/a.TeaService/MakeTea\", request)"));
     assert!(code.contains(
-        "\"Pour\" => call.answer_many_with_many(fn(requests) TeaService.pour(requests))"
+        "\"Pour\" => call.answer_many_with_many(fn(requests) TeaService.pour(requests)?)"
     ));
 }
 

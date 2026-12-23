@@ -19,7 +19,7 @@ fn tried[T: Decode](number: i32) -> Result[T, String] {
   T.decode(number)
 }
 
-test "a failure of a function that evidence gives reaches `try`" {
+test "a failure of a function that evidence gives is in the `Result` of its call" {
   let outside: Result[u8, String] = decoded(256)
   assert(outside == Err("too big"))
   let inside: Result[u8, String] = tried(256)

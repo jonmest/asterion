@@ -47,7 +47,7 @@ fn which[A, T: Check](list: List[A], value: T) -> i32 {
   }
 }
 
-test "each failure reaches its own `try`" {
+test "each failure is in the `Result` of its own call" {
   let empty: List[Bool] = []
   let full: List[Bool] = [true]
   assert(which(empty, 5) == 1)

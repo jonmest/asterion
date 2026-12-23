@@ -11,7 +11,7 @@ The order service of `examples/orders` refuses an order of no items. Its handler
 ```text
 handle body() {
   Orders.place(_, count) if count < 1 => Fail.raise(NoCount)
-  Orders.place(item, count) => resume(try place(item, count))
+  Orders.place(item, count) => resume(place(item, count))
   Orders.placed() => resume(Book.all())
 }
 ```

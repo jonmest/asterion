@@ -1,6 +1,6 @@
 // The message of a call gets one `Result`: the value, or a `Problem` that is either a problem on
-// the way or the failure that the operation declares. The body needs no `try`. For an operation
-// that cannot fail, the failure is `Never`, which the type of the message says.
+// the way or the failure that the operation declares. The body has a `?` after the operation. For an
+// operation that cannot fail, the failure is `Never`, which the type of the message says.
 
 import std/http with HttpError, Response
 import std/remote with Api, CallProblem, Problem

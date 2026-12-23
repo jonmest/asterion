@@ -28,24 +28,24 @@ effect StartupFailures =
   Fail[EnvError], Fail[BadPort], Fail[DbError], Fail[KafkaError], Fail[ServerError]
 
 fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
-  let config = load_config()
+  let config = load_config()?
   log.to_console(fn() {
     postgres.connect(config.database, fn() {
       store.postgres_orders(fn() {
         Async.scope(fn(s) {
-          s.start(fn() http.serve(config.port, [route.all([api.route()])]))
-          s.start(fn() kafka.consumer(config.brokers, "payments", payments.consume))
-        })
-      })
-    })
-  })
+          s.start(fn() http.serve(config.port, [route.all([api.route()])])?)
+          s.start(fn() kafka.consumer(config.brokers, "payments", payments.consume)?)
+        })?
+      })?
+    })?
+  })?
 }
 
 fn load_config() -> Config does Env, Fail[EnvError], Fail[BadPort] {
-  let port = Env.var("PORT")
+  let port = Env.var("PORT")?
   Config {
-    port: (try u16.parse(port)).map_err(fn(_) BadPort(port))?,
-    database: Secret.new(Env.var("DATABASE_URL")),
-    brokers: Env.var("KAFKA_BROKERS"),
+    port: u16.parse(port).ok_or(BadPort(port))?,
+    database: Secret.new(Env.var("DATABASE_URL")?),
+    brokers: Env.var("KAFKA_BROKERS")?,
   }
 }
