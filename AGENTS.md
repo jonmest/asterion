@@ -15,6 +15,7 @@ Asterion is a strict ML-family language. Start with `docs/`. `design/` says what
 | `just dist` | Makes the files of a release in `compiler/target/dist` |
 | `cargo xtask codegen` | In `compiler/`, after changing `design/spec/` or `stdlib/src/` |
 | `cargo xtask ratchet` | In `compiler/`, after improving a number in `ratchet.toml` |
+| `cargo xtask library` | In `compiler/`, lists what in the standard library breaks a principle of decision 0074. `--shorten` takes out of `stdlib/not_yet.txt` what is right by now |
 | `cargo xtask spec-coverage` | In `compiler/`, lists the rules without a test |
 | `cargo xtask random-programs --seed <n> --count <k> --out <folder>` | Writes random test programs into a folder |
 

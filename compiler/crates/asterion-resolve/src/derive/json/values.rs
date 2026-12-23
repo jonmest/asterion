@@ -2,13 +2,14 @@
 //! `FromAttribute`, which use the same functions of `std/dynamo` in place of `std/json` (PRG-32).
 
 use asterion_span::{ItemId, NodeId};
+use asterion_spec::library::paths::DYNAMO;
 
 use crate::code::pattern_tree::{Pattern, Sign};
 use crate::code::tree::{
     Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue, Literal, LocalId,
 };
 use crate::derive::code::{Definition, Parts, RecordField, Writer};
-use crate::derive::signature::{self, DYNAMO, Derivable};
+use crate::derive::signature::{self, Derivable};
 use crate::modules::names::{Constructor, Names};
 use crate::signature::Takes;
 

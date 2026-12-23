@@ -6,6 +6,7 @@ use asterion_resolve::{
     TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::{FileId, ItemId, TextRange, TextSize};
+use asterion_spec::library::paths;
 
 use crate::project::completion::{Asked, Owner};
 use crate::project::editor::candidate::{Candidate, CandidateKind, Found};
@@ -224,27 +225,27 @@ fn functions(asked: &Asked<'_>, owner: Owner, form: Form) -> Vec<Candidate> {
     found.all
 }
 
-/// The modules with the functions of a type: its own one, the one that declares it, or that of a
+/// The modules with the functions of a type: its own ones, the one that declares it, or that of a
 /// built-in type, and then the indexes that pass the type on (EXP-39).
 fn homes(asked: &Asked<'_>, owner: Owner) -> Vec<FileId> {
     let modules = &asked.kept.modules;
-    let mut homes: Vec<_> = own_module(asked, owner).into_iter().collect();
+    let mut homes = Vec::new();
     match owner {
-        Owner::Named(item) => homes.extend(modules.homes(item)),
-        Owner::Primitive(primitive) => homes.extend(modules.find(&primitive.module())),
-        Owner::Array => homes.extend(modules.find("std/array")),
+        Owner::Named(item) => {
+            // [MOD-41]
+            homes.extend(modules.of_library_type(item.file, &asked.text_of(item.name)));
+            for home in modules.homes(item) {
+                if !homes.contains(&home) {
+                    homes.push(home);
+                }
+            }
+        }
+        Owner::Primitive(primitive) => {
+            homes.extend(primitive.module().and_then(|path| modules.find(path)));
+        }
+        Owner::Array => homes.extend(modules.find(paths::ARRAY)),
     }
     homes
-}
-
-/// The module of its own that a type of the standard library has, such as `std/option` for
-/// `Option`, which the prelude declares.
-fn own_module(asked: &Asked<'_>, owner: Owner) -> Option<FileId> {
-    let Owner::Named(item) = owner else {
-        return None;
-    };
-    let modules = &asked.kept.modules;
-    modules.of_library_type(item.file, &asked.text_of(item.name))
 }
 
 /// Whether a function takes a value of the type as its first argument, or a value of any type.

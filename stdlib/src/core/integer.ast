@@ -1,0 +1,176 @@
+/// What the types for whole numbers have in common. Most of it is written once, for all of them.
+
+/// Types for whole numbers.
+/// also: Num, Int, BinaryInteger
+///
+/// ```ml
+/// fn sum[N: Integer](numbers: Array[N]) -> Option[N] {
+///   let mut sum = N.zero()
+///   for number in numbers {
+///     match sum.checked_add(number) {
+///       Some(more) => sum = more
+///       None => return None
+///     }
+///   }
+///   Some(sum)
+/// }
+///
+/// assert(sum([1, 2, 3]) == Some(6))
+/// assert(sum([4294967295u32, 1]) == None)
+/// ```
+pub(pkg) trait Integer: Ord + Add + Sub + Mul + Div + Rem {
+  fn zero() -> Self
+  fn one() -> Self
+
+  /// The smallest value of the type, such as -2147483648 for `i32` and 0 for `u32`.
+  /// also: MIN, MIN_VALUE, min_value
+  fn smallest() -> Self
+
+  /// The largest value of the type, such as 2147483647 for `i32`.
+  /// also: MAX, MAX_VALUE, max_value
+  fn largest() -> Self
+
+  /// The sum without the bits that do not fit the type.
+  fn wrapping_add(self, other: Self) -> Self
+
+  /// The difference without the bits that do not fit the type.
+  fn wrapping_sub(self, other: Self) -> Self
+
+  /// The product without the bits that do not fit the type.
+  fn wrapping_mul(self, other: Self) -> Self
+
+  fn bit_and(self, other: Self) -> Self
+  fn bit_or(self, other: Self) -> Self
+  fn bit_xor(self, other: Self) -> Self
+  fn bit_not(self) -> Self
+
+  /// The sum, or `None` if it does not fit.
+  fn checked_add(self, other: Self) -> Option[Self] {
+    let fits = if other < Self.zero() {
+      self >= Self.smallest() - other
+    } else {
+      self <= Self.largest() - other
+    }
+    if fits { Some(self + other) } else { None }
+  }
+
+  /// The difference, or `None` if it does not fit.
+  fn checked_sub(self, other: Self) -> Option[Self] {
+    let fits = if other < Self.zero() {
+      self <= Self.largest() + other
+    } else {
+      self >= Self.smallest() + other
+    }
+    if fits { Some(self - other) } else { None }
+  }
+
+  /// The product, or `None` if it does not fit.
+  fn checked_mul(self, other: Self) -> Option[Self] {
+    let zero = Self.zero()
+    if self == zero || other == zero { return Some(zero) }
+
+    // The product is below 0 if only one of the two is.
+    let fits = if (self < zero) == (other < zero) {
+      if self > zero {
+        self <= Self.largest() / other
+      } else {
+        self >= Self.largest() / other
+      }
+    } else if self > zero {
+      other >= Self.smallest() / self
+    } else {
+      self >= Self.smallest() / other
+    }
+
+    if fits { Some(self * other) } else { None }
+  }
+
+  /// The quotient, or `None` if `other` is zero, or if the result does not fit.
+  fn checked_div(self, other: Self) -> Option[Self] {
+    let zero = Self.zero()
+    // Only the smallest number of a type with a sign has no other half: -128 of `i8` divided by -1.
+    let is_minus_one = other < zero && other + Self.one() == zero
+    if other == zero || (is_minus_one && self == Self.smallest()) {
+      None
+    } else {
+      Some(self / other)
+    }
+  }
+
+  /// The remainder, or `None` if `other` is zero.
+  fn checked_rem(self, other: Self) -> Option[Self] {
+    if other == Self.zero() { None } else { Some(self % other) }
+  }
+
+  /// The sum, or the end of the type that it is beyond.
+  fn saturating_add(self, other: Self) -> Self {
+    match self.checked_add(other) {
+      Some(sum) => sum
+      None => if other < Self.zero() { Self.smallest() } else { Self.largest() }
+    }
+  }
+
+  /// The difference, or the end of the type that it is beyond.
+  fn saturating_sub(self, other: Self) -> Self {
+    match self.checked_sub(other) {
+      Some(difference) => difference
+      None => if other < Self.zero() { Self.largest() } else { Self.smallest() }
+    }
+  }
+
+  /// The product, or the end of the type that it is beyond.
+  fn saturating_mul(self, other: Self) -> Self {
+    match self.checked_mul(other) {
+      Some(product) => product
+      None => if (self < Self.zero()) == (other < Self.zero()) {
+        Self.largest()
+      } else {
+        Self.smallest()
+      }
+    }
+  }
+
+  /// The number raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow`
+  /// gives `None` instead.
+  ///
+  /// ```ml
+  /// assert(2.pow(10) == 1024)
+  /// ```
+  fn pow(self, exponent: u32) -> Self {
+    let mut result = Self.one()
+    let mut base = self
+    let mut remaining = exponent
+    while remaining > 0 {
+      if remaining % 2 == 1 { result = result * base }
+      remaining /= 2
+      if remaining > 0 { base = base * base }
+    }
+    result
+  }
+
+  /// The number raised to `exponent`, or `None` if a result does not fit.
+  fn checked_pow(self, exponent: u32) -> Option[Self] {
+    let mut result = Self.one()
+    let mut base = self
+    let mut remaining = exponent
+
+    while remaining > 0 {
+      if remaining % 2 == 1 {
+        match result.checked_mul(base) {
+          Some(product) => result = product
+          None => return None
+        }
+      }
+
+      remaining /= 2
+      if remaining > 0 {
+        match base.checked_mul(base) {
+          Some(square) => base = square
+          None => return None
+        }
+      }
+    }
+
+    Some(result)
+  }
+}

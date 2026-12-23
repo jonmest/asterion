@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use asterion_spec::library::paths;
+
 use crate::files::Files;
 use crate::make::Module;
 use crate::read::tree::File;
@@ -161,10 +163,10 @@ impl Writer<'_> {
                 }
             })
             .collect();
-        imports.insert("import std/proto".to_owned());
+        imports.insert(format!("import {}", paths::PROTO));
         if own.iter().any(|file| !file.services.is_empty()) {
-            imports.insert("import std/async with Async".to_owned());
-            imports.insert("import std/grpc".to_owned());
+            imports.insert(format!("import {} with Async", paths::ASYNC));
+            imports.insert(format!("import {}", paths::GRPC));
         }
         for import in imports {
             self.line(&import);

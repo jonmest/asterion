@@ -25,6 +25,7 @@ asterion-mir-counts = { path = "crates/asterion-mir-counts" }
 asterion-mir-lower = { path = "crates/asterion-mir-lower" }
 asterion-mir-verify = { path = "crates/asterion-mir-verify" }
 asterion-proto = { path = "crates/asterion-proto" }
+asterion-rename = { path = "crates/asterion-rename" }
 asterion-render = { path = "crates/asterion-render" }
 asterion-resolve = { path = "crates/asterion-resolve" }
 asterion-span = { path = "crates/asterion-span" }

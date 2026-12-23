@@ -4,10 +4,11 @@ use asterion_diag::Report;
 use asterion_resolve::{Argument, Expr, ExprId, Item, ItemKind, Primitive};
 use asterion_span::{FileId, ItemId, Symbol};
 use asterion_spec::SpecRule;
+use asterion_spec::library::paths;
 
 use crate::checked::Evidence;
 use crate::checker::Checker;
-use crate::code::calls::Call;
+use crate::code::calls::{Call, Callable};
 use crate::traits::calls::Form;
 use crate::traits::search::Search;
 use crate::types::mismatch::{Because, Want};
@@ -55,7 +56,11 @@ impl<'program> Checker<'program, '_> {
             Err(error) => Err(error),
         };
         let callable = match callable {
-            Ok(callable) => callable,
+            // Messages call it as the code does: `map`, and not `Iter.map`.
+            Ok(callable) => Callable {
+                name: callable.name.map(|_| name),
+                ..callable
+            },
             Err(error) => {
                 self.check_alone(arguments);
                 return error;
@@ -265,9 +270,12 @@ impl<'program> Checker<'program, '_> {
         let Ty::Named(owner, _) = *self.unifier.get(ty) else {
             return None;
         };
-        let found = self.usable_function(self.own_module(ty)?, name)?;
-        let is_about = (self.context.signatures)(found)?.names(owner);
-        is_about.then_some(found)
+        let is_about = |found: &ItemId| {
+            let signature = (self.context.signatures)(*found);
+            signature.is_some_and(|signature| signature.names(owner))
+        };
+        let mut own = self.own_modules(ty).into_iter();
+        own.find_map(|module| self.usable_function(module, name).filter(is_about))
     }
 
     /// The function that turns a number of one type into another, when both are known types.
@@ -343,8 +351,8 @@ impl<'program> Checker<'program, '_> {
     pub(crate) fn home(&self, ty: TyId) -> Option<FileId> {
         match *self.unifier.get(ty) {
             Ty::Named(owner, _) => Some(owner.file),
-            Ty::Primitive(primitive) => self.context.program().modules.find(&primitive.module()),
-            Ty::Array(_) => self.context.program().modules.find("std/array"),
+            Ty::Primitive(primitive) => self.context.program().modules.find(primitive.module()?),
+            Ty::Array(_) => self.context.program().modules.find(paths::ARRAY),
             Ty::Param(_)
             | Ty::Associated(_)
             | Ty::Tuple(_)
@@ -376,15 +384,16 @@ impl<'program> Checker<'program, '_> {
         functions.map(|given| given.item.id).collect()
     }
 
-    /// The module of its own that a type of the standard library has for its functions, such as
-    /// `std/option`. `Option` and `Result` are declared in the prelude, where two types cannot
-    /// both have a function `map` (MOD-19).
-    pub(super) fn own_module(&self, ty: TyId) -> Option<FileId> {
+    /// The modules of its own that a type of the standard library has for its functions, such as
+    /// `std/option`. One module cannot have two functions `map`, for `Option` and for `Result`
+    /// (MOD-41).
+    pub(super) fn own_modules(&self, ty: TyId) -> Vec<FileId> {
         let Ty::Named(owner, _) = *self.unifier.get(ty) else {
-            return None;
+            return Vec::new();
         };
         let modules = self.context.program().modules;
-        modules.of_library_type(owner.file, &self.text(owner.name))
+        let name = self.text(owner.name);
+        modules.of_library_type(owner.file, &name).collect()
     }
 
     pub(crate) fn function_of_module(

@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use asterion_compile::{Compilation, Indexed, Library, LibraryChange, Origin, Source};
 use asterion_diag::Location;
+use asterion_spec::library::{self, Known};
 
 use crate::program;
 
@@ -398,4 +399,21 @@ fn a_library_without_a_prelude_gives_nothing() {
     let library = Library::of(sources("std/paths", "").split_off(1));
     let rest = sources("std/paths", "").split_off(1);
     assert!(library.analyze(rest, Indexed::All).is_none());
+}
+
+// [WS-16]
+#[test]
+fn everything_that_the_compiler_knows_of_the_library_is_there() {
+    let whole = Library::new();
+    for module in library::all_modules() {
+        assert!(whole.has_module(module), "there is no module `{module}`");
+    }
+    let mut known = library::all_names().to_vec();
+    for written in library::WRITTEN {
+        let module = written.module;
+        known.extend(written.names.iter().map(|name| Known { module, name }));
+    }
+    for Known { module, name } in known {
+        assert!(whole.has(module, name), "`{module}` has no `{name}`");
+    }
 }

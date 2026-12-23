@@ -1,0 +1,192 @@
+/// What a loop can go through: `Iter`, for arrays and lists, and with what it gives all of them, such as
+/// `map` and `find`. Ranges, maps, and sets have it as well.
+
+import std/list with List
+
+extern "intrinsic" {
+  fn array_from_list[T](items: local List[T]) -> Array[T] does ()
+  fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
+}
+
+/// Types that `for` can go through. Only `start` and `next` have to be written for a type. All other
+/// functions need nothing else, and each goes through the elements in their order.
+pub(pkg) trait Iter {
+  type Item
+  type State
+
+  /// Where a loop begins. The state cannot be the value itself, which is `local`, but what is in
+  /// it, as the rest of a list.
+  fn start(local self) -> Self.State
+
+  /// The next element and the state after it, or `None` at the end.
+  fn next(local self, state: Self.State) -> Option[(Self.Item, Self.State)]
+
+  /// An array of the elements.
+  ///
+  /// ```ml
+  /// assert((0..3).to_array() == [0, 1, 2])
+  /// ```
+  fn to_array(local self) -> Array[Self.Item] {
+    // Nobody else has `result` before it is returned, so it can grow in place.
+    let mut result: Array[Self.Item] = array_from_list([])
+    for item in self { result = array_grow(result, item) }
+    result
+  }
+
+  /// An array of what `change` gives for each element.
+  /// also: select, collect
+  ///
+  /// ```ml
+  /// assert([1, 2, 3].map(fn(number) number * 2) == [2, 4, 6])
+  /// ```
+  fn map[B, E](local self, change: fn(Self.Item) -> B does E) -> Array[B] does E {
+    let mut result: Array[B] = array_from_list([])
+    for item in self { result = array_grow(result, change(item)) }
+    result
+  }
+
+  /// An array of the elements for which `condition` is true.
+  /// also: where, retain
+  ///
+  /// ```ml
+  /// assert([1, 2, 3, 4].filter(fn(number) number % 2 == 0) == [2, 4])
+  /// ```
+  fn filter[E](local self, condition: fn(Self.Item) -> Bool does E) -> Array[Self.Item] does E {
+    let mut result: Array[Self.Item] = array_from_list([])
+    for item in self {
+      if condition(item) {
+        result = array_grow(result, item)
+      }
+    }
+    result
+  }
+
+  /// An array of the values that `change` gives as `Some`.
+  /// also: compact_map, map_not_null
+  ///
+  /// ```ml
+  /// assert(["1", "x", "3"].filter_map(fn(text) i32.parse(text).ok()) == [1, 3])
+  /// ```
+  fn filter_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Array[B] does E {
+    let mut result: Array[B] = array_from_list([])
+    for item in self {
+      if let Some(value) = change(item) {
+        result = array_grow(result, value)
+      }
+    }
+    result
+  }
+
+  /// Changes each element into an array, and joins the results in order.
+  /// also: concat_map
+  ///
+  /// ```ml
+  /// assert(["a b", "c"].flat_map(fn(line) line.split(" ")) == ["a", "b", "c"])
+  /// ```
+  fn flat_map[B, E](local self, change: fn(Self.Item) -> Array[B] does E) -> Array[B] does E {
+    let mut result: Array[B] = array_from_list([])
+    for item in self {
+      for value in change(item) { result = array_grow(result, value) }
+    }
+    result
+  }
+
+  /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+  /// also: reduce, foldl, inject, aggregate
+  ///
+  /// ```ml
+  /// assert([1, 2, 3].fold(10, fn(sum, number) sum + number) == 16)
+  /// ```
+  fn fold[R, E](local self, start: R, combine: fn(R, Self.Item) -> R does E) -> R does E {
+    let mut result = start
+    for item in self { result = combine(result, item) }
+    result
+  }
+
+  /// The first element for which `condition` is true, or `None` if none fits.
+  ///
+  /// ```ml
+  /// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
+  /// ```
+  fn find[E](local self, condition: fn(Self.Item) -> Bool does E) -> Option[Self.Item] does E {
+    for item in self {
+      if condition(item) { return Some(item) }
+    }
+    None
+  }
+
+  /// The first value that `change` gives as `Some`, or `None`.
+  ///
+  /// ```ml
+  /// assert(["x", "3"].find_map(fn(text) i32.parse(text).ok()) == Some(3))
+  /// ```
+  fn find_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Option[B] does E {
+    for item in self {
+      if let Some(value) = change(item) { return Some(value) }
+    }
+    None
+  }
+
+  /// Whether `condition` is true for at least one element.
+  /// also: some, exists
+  ///
+  /// ```ml
+  /// fn is_prime(number: i32) -> Bool {
+  ///   number > 1 && !(2..number).any(fn(divisor) number % divisor == 0)
+  /// }
+  /// ```
+  fn any[E](local self, condition: fn(Self.Item) -> Bool does E) -> Bool does E {
+    for item in self {
+      if condition(item) { return true }
+    }
+    false
+  }
+
+  /// Whether `condition` is true for every element.
+  /// also: every
+  fn all[E](local self, condition: fn(Self.Item) -> Bool does E) -> Bool does E {
+    for item in self {
+      if !condition(item) { return false }
+    }
+    true
+  }
+
+  /// How many elements make `condition` true.
+  fn count[E](local self, condition: fn(Self.Item) -> Bool does E) -> usize does E {
+    let mut total: usize = 0
+    for item in self {
+      if condition(item) { total += 1 }
+    }
+    total
+  }
+}
+
+/// The state is the rest of the list.
+impl[T] Iter for List[T] {
+  type Item = T
+  type State = List[T]
+
+  fn start(self) -> List[T] {
+    match self {
+      [] => []
+      [first, ..rest] => [first, ..rest]
+    }
+  }
+
+  fn next(self, state: List[T]) -> Option[(T, List[T])] {
+    match state {
+      [] => None
+      [first, ..rest] => Some((first, rest))
+    }
+  }
+}
+
+/// The state is the position of the next element.
+impl[T] Iter for Array[T] {
+  type Item = T
+  type State = usize
+  fn start(self) -> usize { 0 }
+  fn next(self, state: usize) -> Option[(T, usize)] {
+    if state < self.len() { Some((self[state], state + 1)) } else { None }
+  }
+}

@@ -34,6 +34,12 @@ does not parse, check, or generate code.
 - **Reachability and pruning (`used.rs`).** `Reach` finds what starts from `main` or from tests.
   `Program::for_main` and `Program::for_tests` keep only what is reachable, so a target does not
   compile the whole standard library.
+- **Functions of traits for each type (`copies.rs`).** `with_functions_for_types` copies a function
+  with a body in a trait for each implementation that a call knows, so that it costs what code for
+  this type costs (TYP-70). It runs before the two steps below, which look at the copies.
+- **Known declarations (`whole/known.rs`).** `Program::known` has the declarations of the library that
+  targets treat in a special way, such as the loops over an `Array` or a `Range`. Whoever makes Core
+  fills it; no target looks for a name.
 - **In-place array analysis (`in_place.rs`).** Finds variables and array changes where a target
   may safely change an array in place instead of copying it, and records the reasons when it
   cannot (EXP-07).

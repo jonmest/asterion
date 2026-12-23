@@ -1,0 +1,43 @@
+/// Each passes on `Iter` of a collection of the library, whose loops both targets write themselves.
+opaque type Prices = Array[i32] deriving (Iter)
+
+opaque type Basket = Prices deriving (Iter)
+
+opaque type Days = Range[i32] deriving (Iter)
+
+opaque type Queue = List[String] deriving (Iter)
+
+opaque type Stock = Map[String, i32] deriving (Iter)
+
+opaque type Seats = Set[i32] deriving (Iter)
+
+fn total[I: Iter[Item = i32]](items: local I) -> i32 {
+  let mut total = 0
+  for item in items { total += item }
+  total
+}
+
+test "a loop goes through what is inside" {
+  let mut seen: Array[i32] = []
+  for price in Prices([3, 1]) { seen = seen.push(price) }
+  for price in Basket(Prices([4])) { seen = seen.push(price) }
+  for day in Days(5..7) { seen = seen.push(day) }
+  for seat in Seats(Set.from_array([9, 8])) { seen = seen.push(seat) }
+  assert(seen == [3, 1, 4, 5, 6, 8, 9])
+
+  let mut names = ""
+  for name in Queue(["a", "b"]) { names = "${names}${name}" }
+
+  for (name, count) in Stock(Map.from_array([("c", 1)])) {
+    names = "${names}${name}${count}"
+  }
+
+  assert(names == "abc1")
+}
+
+test "what `Iter` gives goes through it as well" {
+  assert(Prices([3, 1]).fold(0, fn(sum, price) sum + price) == 4)
+  assert(Basket(Prices([3, 1])).map(fn(price) price * 2) == [6, 2])
+  assert(Days(1..=3).find(fn(day) day > 1) == Some(2))
+  assert(total(Basket(Prices([3, 1]))) == 4 && total(Days(1..=3)) == 6)
+}

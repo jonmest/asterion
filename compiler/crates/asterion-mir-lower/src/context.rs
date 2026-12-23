@@ -8,7 +8,6 @@ use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
 
 use crate::code::names::Naming;
-use crate::control::{self, Iterations};
 use crate::effects::Texts;
 use crate::evidence::found::declared;
 use crate::evidence::objects::{Entry, Made};
@@ -59,8 +58,6 @@ pub(crate) struct Context<'core> {
     variants: UnorderedMap<u16, StaticId>,
     /// The handler of `Async` of the system, once it is made.
     pub(crate) async_handler: Option<StaticId>,
-    /// The implementations of `Iter` in the prelude that loops know.
-    pub(crate) iterations: Iterations,
     /// The places of calls, for the calls that a panic lists.
     pub(crate) sites: Sites,
     /// Whether the program can make a profile, which names the types of new objects.
@@ -95,7 +92,6 @@ impl<'core> Context<'core> {
             statics: Vec::new(),
             variants: UnorderedMap::default(),
             async_handler: None,
-            iterations: control::find_iterations(core, standard),
             sites: Sites::default(),
             is_profiled: is_profiled(core, standard),
             panics: panics(core),

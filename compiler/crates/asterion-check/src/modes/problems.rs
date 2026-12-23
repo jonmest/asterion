@@ -2,12 +2,13 @@
 
 use asterion_diag::{Location, Report};
 use asterion_resolve::{ClosureForm, Expr, ExprId, LocalId, SignatureKind, TypeRef};
-use asterion_span::UnorderedSet;
+use asterion_span::{UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
+use asterion_spec::library::names;
 
 use crate::checker::Checker;
 use crate::modes::values;
-use crate::modes::values::{Limit, Problem, Reason, Use};
+use crate::modes::values::{Elements, Limit, Problem, Reason, Use};
 use crate::types::modes;
 use crate::types::ty::Ty;
 
@@ -19,8 +20,8 @@ impl Checker<'_, '_> {
             return;
         }
         let copied = self.copied_locals();
-        let built_in_loops = self.built_in_loops();
-        let problems = values::problems(self.body, &self.found.passed, &copied, &built_in_loops);
+        let loops = self.loops();
+        let problems = values::problems(self.body, &self.found.passed, &copied, &loops);
         for problem in problems {
             let report = self.kept(problem);
             self.report(report);
@@ -41,9 +42,9 @@ impl Checker<'_, '_> {
         copied
     }
 
-    /// The expressions of `for` whose items have a built-in collection type.
-    fn built_in_loops(&self) -> UnorderedSet<ExprId> {
-        let mut loops = UnorderedSet::default();
+    /// The items of each `for` that asks `Iter`, and what their elements are if they are `local`.
+    fn loops(&self) -> UnorderedMap<ExprId, Elements> {
+        let mut loops = UnorderedMap::default();
         for (_, expression) in self.body.expressions.iter() {
             let Expr::For { items, .. } = &expression.content else {
                 continue;
@@ -52,7 +53,9 @@ impl Checker<'_, '_> {
                 continue;
             };
             if self.is_built_in_iterable(self.unifier.get(ty)) {
-                loops.insert(*items);
+                loops.insert(*items, Elements::Local);
+            } else if self.source_of(ty).is_none() {
+                loops.insert(*items, Elements::Ordinary);
             }
         }
         loops
@@ -65,8 +68,8 @@ impl Checker<'_, '_> {
             Ty::Named(item, _) => {
                 let list = self.context.list().map(|list| list.item);
                 let range = self.context.prelude_type("Range");
-                let map = self.context.module_type("std/map", "Map");
-                let set = self.context.module_type("std/set", "Set");
+                let map = self.context.module_type(names::MAP);
+                let set = self.context.module_type(names::SET);
                 [list, range, map, set]
                     .into_iter()
                     .flatten()

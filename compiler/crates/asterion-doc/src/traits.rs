@@ -3,13 +3,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_syntax::SyntaxNode;
-use asterion_syntax::ast::{AstNode, DerivingClause, Impl, Trait, TypeDecl};
+use asterion_syntax::ast::{AstNode, DerivingClause, Impl, Import, ImportList, Trait, TypeDecl};
+
+use crate::modules;
 
 /// The public traits of each type, by the name of the type. Two types that share a name in different
 /// modules get the traits of both.
 #[derive(Default)]
 pub(crate) struct Traits {
-    /// The names of the public traits, in the order the modules declare them.
+    /// The names of the public traits, in the order the modules declare them or pass them on.
     order: Vec<String>,
     /// The traits that a type implements, derived or written anywhere in the library.
     of_type: BTreeMap<String, BTreeSet<String>>,
@@ -41,13 +43,36 @@ impl Traits {
         self.order.iter().filter(is_found).cloned().collect()
     }
 
+    /// The types that implement a trait.
+    pub(crate) fn types_with(&self, name: &str) -> Vec<String> {
+        let with_it = self.of_type.iter();
+        let with_it = with_it.filter(|(_, traits)| traits.contains(name));
+        with_it.map(|(of, _)| of.clone()).collect()
+    }
+
     fn add_trait(&mut self, node: &SyntaxNode) {
+        // One that an index passes on has the place that the index gives it.
+        if let Some(import) = Import::cast(node.clone()) {
+            let names = import.names().filter(|_| import.visibility().is_some());
+            let names = names.iter().flat_map(ImportList::names);
+            let names = names.filter_map(|name| modules::name(name.syntax()));
+            for name in names {
+                self.add_to_order(name);
+            }
+            return;
+        }
         let Some(declared) = Trait::cast(node.clone()) else {
             return;
         };
         let is_public = declared.visibility().is_some();
         if let (true, Some(name)) = (is_public, declared.name()) {
-            self.order.push(name.text().to_owned());
+            self.add_to_order(name.text().to_owned());
+        }
+    }
+
+    fn add_to_order(&mut self, name: String) {
+        if !self.order.contains(&name) {
+            self.order.push(name);
         }
     }
 
@@ -95,7 +120,8 @@ fn derived_names(deriving: &DerivingClause) -> Vec<String> {
 fn head(node: &SyntaxNode) -> Option<String> {
     let written = text(node);
     let name = written.split('[').next().unwrap_or_default().trim();
-    let is_name = name.starts_with(|first: char| first.is_ascii_uppercase());
+    // A type of numbers, such as `i32`, has a small letter.
+    let is_name = name.starts_with(|first: char| first.is_ascii_alphabetic());
     is_name.then(|| name.to_owned())
 }
 
@@ -122,5 +148,6 @@ mod tests {
         assert_eq!(traits.of("Kind"), expected);
         assert_eq!(traits.of("Box"), ["Eq"]);
         assert!(traits.of("Other").is_empty());
+        assert_eq!(traits.types_with("Eq"), ["Box", "Kind"]);
     }
 }

@@ -13,8 +13,8 @@ use crate::{disk, text};
 const PRELUDE: &str = "prelude";
 
 /// Files that the folder of every standard library has, and that of a program does not: the
-/// prelude, and the modules of types that are built into the language.
-const FILES: [&str; 4] = ["prelude.ast", "array.ast", "i32.ast", "string.ast"];
+/// prelude, and what it passes on.
+const FILES: [&str; 3] = ["prelude.ast", "core/compare.ast", "core/iter.ast"];
 
 /// The folder of the standard library that `path` is a file or folder of. `None` if it belongs to
 /// a package or a program.

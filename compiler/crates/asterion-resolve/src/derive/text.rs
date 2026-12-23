@@ -1,11 +1,12 @@
 //! The code of derived `Debug`.
 
 use asterion_span::NodeId;
+use asterion_spec::library::paths::DEBUG;
 
 use crate::code::tree::{Expr, ExprId, LocalId, TextPart};
 use crate::derive::code::{Definition, Parts, Writer};
 use crate::derive::json::Tree;
-use crate::derive::signature::{self, DEBUG, DerivedFunction};
+use crate::derive::signature::{self, DerivedFunction};
 use crate::modules::names::Names;
 
 /// A value inside of another, with its name if it has one.

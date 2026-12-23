@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use asterion_span::{ItemId, TextRange, TextSize};
+use asterion_spec::library;
 use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
@@ -17,17 +18,12 @@ use crate::derive::remote::short::ApiFunction;
 use crate::derive::remote::streams::Answer;
 use crate::source_map::{self, Declaration, Ids, Parent};
 
-/// The modules of the library that the written code names, with the names that stand for them.
-const MODULES: [(&str, &str); 3] = [
-    ("remote", "std/remote"),
-    ("http", "std/http"),
-    ("async", "std/async"),
-];
-
 /// The module of the library that `name` stands for in the written code.
 pub(crate) fn library_module(name: &str) -> Option<&'static str> {
-    let found = MODULES.iter().find(|(written, _)| *written == name);
-    found.map(|(_, module)| *module)
+    let mut modules = library::NAMED_BY_REMOTE.iter();
+    modules
+        .find(|known| known.name == name)
+        .map(|known| known.module)
 }
 
 /// Where the code that `deriving (Remote)` wrote comes from.

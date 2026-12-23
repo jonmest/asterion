@@ -4,10 +4,9 @@
 
 use std::cell::RefCell;
 
-use asterion_core::{Body, Expr, ExprId, Float, Function, Literal, Number, VariableId};
+use asterion_core::{Body, Expr, ExprId, Float, Function, Known, Literal, Number, VariableId};
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
-use crate::code::iterations::Iterations;
 use crate::code::loops;
 use crate::code::loops::{Around, Frame, FrameState, Written};
 use crate::code::matches;
@@ -70,8 +69,8 @@ pub(crate) struct Shared {
     pub(crate) traits: UnorderedMap<ItemId, String>,
     pub(crate) signatures: Signatures,
     pub(crate) waiting: WaitingPlan,
-    /// The prelude implementations of `Iter` that loops know (EXP-19).
-    pub(crate) iterations: Iterations,
+    /// The declarations of the library that loops know (EXP-19).
+    pub(crate) known: Known,
     /// The places of calls, whose marks are in the code while it is written.
     pub(crate) marks: Marks,
 }

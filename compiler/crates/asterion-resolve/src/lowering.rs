@@ -293,7 +293,9 @@ impl<'program> Lowering<'program> {
         if let Some(called) = other_names::called_in(file, written, &program, from) {
             return called.on(report);
         }
-        if let Some(advice) = missing.operation_of(file) {
+        let known = missing.operation_of(file);
+        let known = known.or_else(|| missing.function_of_a_part(file));
+        if let Some(advice) = known.or_else(|| missing.function_of_a_trait(file)) {
             return advice.on(report);
         }
         let mut names = other_names::names_of(file, &program, from);

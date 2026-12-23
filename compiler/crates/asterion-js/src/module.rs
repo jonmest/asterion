@@ -3,7 +3,6 @@
 use asterion_core::{Body, Failure, Function, Program, Test, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::code::iterations;
 use crate::code::statements::{Code, Shared};
 use crate::effects::calls::HANDLERS;
 use crate::effects::handlers::{PAUSE, STOP};
@@ -114,7 +113,7 @@ fn shared(program: &Program) -> Shared {
         traits: traits::names(program),
         signatures: Signatures::new(program),
         waiting: WaitingPlan::new(program),
-        iterations: iterations::find_iterations(program),
+        known: program.known.clone(),
         marks: Marks::default(),
     }
 }

@@ -7,6 +7,7 @@ use asterion_diag::Report;
 use asterion_resolve::ExprId;
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
+use asterion_spec::library::{Known, names};
 
 use crate::checker::Checker;
 use crate::code::effects::scopes::Performed;
@@ -16,8 +17,7 @@ use crate::types::ty::{Ty, TyId};
 
 /// A type of the library whose next value is found with effects, which `next` of `Iter` cannot have.
 pub(crate) struct Source {
-    module: &'static str,
-    name: &'static str,
+    ty: Known,
     /// The function of its module that gives the next value, or `None` at the end. Nobody else has
     /// to see it.
     next: &'static str,
@@ -27,14 +27,12 @@ pub(crate) struct Source {
 
 const SOURCES: &[Source] = &[
     Source {
-        module: "std/core/stream",
-        name: "Stream",
+        ty: names::STREAM,
         next: "read",
         close: "end",
     },
     Source {
-        module: "std/async",
-        name: "Channel",
+        ty: names::CHANNEL,
         next: "receive",
         close: "close",
     },
@@ -113,7 +111,7 @@ impl Checker<'_, '_> {
         };
         SOURCES
             .iter()
-            .find(|source| self.context.module_type(source.module, source.name) == Some(owner))
+            .find(|source| self.context.module_type(source.ty) == Some(owner))
     }
 
     /// The type of the values that the loop `id` asks a source for until there are no more.

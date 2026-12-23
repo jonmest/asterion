@@ -6,10 +6,9 @@ use asterion_resolve::{
     Signature, SignatureKind, Trait, TypeDefinition, TypeShape,
 };
 use asterion_span::{ItemId, NodeId, Symbol};
+use asterion_spec::library::{Known, names};
 
-use crate::program::system_effects::{
-    ASYNC, BROWSER, CONSOLE, FOR_TESTS, HTTP, IO, SYSTEM_EFFECTS, SystemEffect,
-};
+use crate::program::system_effects::{FOR_TESTS, ForTests, SYSTEM_EFFECTS};
 use crate::traits::implementations::Implementations;
 
 /// The rest of the program, as seen by the declaration that is checked.
@@ -96,6 +95,31 @@ impl<'program> Context<'program> {
             .find_in_prelude(self.program().symbols.intern(name))
     }
 
+    /// The type, trait, or function of the prelude with this name, which may be private.
+    #[must_use]
+    pub fn item_in_prelude(&self, name: &str) -> Option<ItemId> {
+        match self.in_prelude(name)? {
+            Definition::Function(item)
+            | Definition::Const(item)
+            | Definition::Type(item)
+            | Definition::Trait(item)
+            | Definition::Effect(item) => Some(item),
+            Definition::Module(_)
+            | Definition::Primitive(_)
+            | Definition::Array
+            | Definition::Error(_) => None,
+        }
+    }
+
+    /// A declaration of a module of the library, if the program was compiled with it.
+    #[must_use]
+    pub fn item_of(&self, known: Known) -> Option<ItemId> {
+        let program = self.program();
+        let file = program.modules.find(known.module)?;
+        let name = program.symbols.find(known.name)?;
+        Some(program.given(file, name)?.item.id)
+    }
+
     /// Whether the name of a trait means something else in this module.
     pub(crate) fn is_hidden(&self, of: ItemId) -> bool {
         let found = self.names.find(of.name);
@@ -136,17 +160,13 @@ impl<'program> Context<'program> {
         Some(item)
     }
 
-    /// The function that an operator for ranges calls. Only the prelude can use its name.
+    /// The function that an operator for ranges calls. Only its module can use its name.
     pub(crate) fn range(&self, operator: BinaryOperator) -> Option<ItemId> {
-        let name = if operator == BinaryOperator::RangeInclusive {
-            "range_with_end"
+        self.item_of(if operator == BinaryOperator::RangeInclusive {
+            names::RANGE_WITH_END
         } else {
-            "range"
-        };
-        if let Definition::Function(item) = self.in_prelude(name)? {
-            return Some(item);
-        }
-        None
+            names::RANGE_WITHOUT_END
+        })
     }
 
     /// The effect of functions that can fail (EFF-17).
@@ -161,48 +181,46 @@ impl<'program> Context<'program> {
     /// Whether the system handles an effect, so that `main` can have it (PRG-06).
     #[must_use]
     pub fn is_system_effect(&self, item: ItemId) -> bool {
-        SYSTEM_EFFECTS.iter().any(|effect| self.is(item, effect))
+        SYSTEM_EFFECTS.iter().any(|effect| self.is(item, *effect))
     }
 
     /// Whether this is `IO`, which marks calls to foreign code (PRG-08).
     pub(crate) fn is_io(&self, item: ItemId) -> bool {
-        self.is(item, &IO)
+        self.is(item, names::IO)
     }
 
     /// The standard effect `Async` from `std/async`, if loaded (EFF-20).
     #[must_use]
     pub fn async_effect(&self) -> Option<ItemId> {
-        self.effect_item(&ASYNC)
+        self.effect_item(names::ASYNC)
     }
 
     /// The standard effect `Console` from `std/console`, if loaded (PRG-11).
     #[must_use]
     pub fn console_effect(&self) -> Option<ItemId> {
-        self.effect_item(&CONSOLE)
+        self.effect_item(names::CONSOLE)
     }
 
     /// The standard effect `Http` from `std/http`, if loaded (PRG-16).
     #[must_use]
     pub fn http_effect(&self) -> Option<ItemId> {
-        self.effect_item(&HTTP)
+        self.effect_item(names::HTTP)
     }
 
     /// The standard effect `Browser` from `std/page/browser`, if loaded (PRG-90).
     #[must_use]
     pub fn browser_effect(&self) -> Option<ItemId> {
-        self.effect_item(&BROWSER)
+        self.effect_item(names::BROWSER)
     }
 
     /// What to write in a test for an effect that the library can handle there.
-    pub(crate) fn for_tests(&self, item: ItemId) -> Option<&'static str> {
-        let known = FOR_TESTS
-            .iter()
-            .find(|(module, name, _)| self.is(item, &SystemEffect { module, name }));
-        known.map(|(_, _, advice)| *advice)
+    pub(crate) fn for_tests(&self, item: ItemId) -> Option<String> {
+        let known = FOR_TESTS.iter().find(|known| self.is(item, known.effect));
+        known.map(ForTests::advice)
     }
 
     /// The declaration of a standard effect, if its module is loaded.
-    fn effect_item(&self, effect: &SystemEffect) -> Option<ItemId> {
+    fn effect_item(&self, effect: Known) -> Option<ItemId> {
         let program = self.program();
         let file = program.modules.find(effect.module)?;
         let given = program.given(file, program.symbols.intern(effect.name))?;
@@ -212,26 +230,18 @@ impl<'program> Context<'program> {
 
     /// Whether `item` is `spawn` or `start` from `std/async` (EFF-31).
     pub(crate) fn is_task_starter(&self, item: ItemId) -> bool {
-        let Program {
-            symbols, modules, ..
-        } = self.program();
-        modules.find(ASYNC.module) == Some(modules.place_of(item))
-            && (symbols.intern("spawn") == item.name || symbols.intern("start") == item.name)
+        self.is(item, names::SPAWN) || self.is(item, names::START)
     }
 
     /// Whether `item` is the type `Task` from `std/async` (EFF-21).
     pub(crate) fn is_task(&self, item: ItemId) -> bool {
-        let name = "Task";
-        let module = ASYNC.module;
-        self.is(item, &SystemEffect { module, name })
+        self.is(item, names::TASK)
     }
 
-    fn is(&self, item: ItemId, effect: &SystemEffect) -> bool {
-        let Program {
-            symbols, modules, ..
-        } = self.program();
-        modules.find(effect.module) == Some(modules.place_of(item))
-            && symbols.intern(effect.name) == item.name
+    /// Whether `item` is this declaration of the library.
+    #[must_use]
+    pub fn is(&self, item: ItemId, known: Known) -> bool {
+        self.program().is(item, known)
     }
 
     /// Whether a type parameter stands only for effects that cannot fail (EFF-45).
@@ -255,16 +265,16 @@ impl<'program> Context<'program> {
     }
 
     /// A type declared in a module of the library, such as `Map` of `std/map`.
-    pub(crate) fn module_type(&self, module: &str, name: &str) -> Option<ItemId> {
+    pub(crate) fn module_type(&self, known: Known) -> Option<ItemId> {
         let program = self.program();
-        let file = program.modules.find(module)?;
-        let name = program.symbols.intern(name);
+        let file = program.modules.find(known.module)?;
+        let name = program.symbols.intern(known.name);
         let found = program.given(file, name)?.item;
         matches!(found.kind, ItemKind::Type(..)).then_some(found.id)
     }
 
     pub(crate) fn is_stream(&self, item: ItemId) -> bool {
-        self.module_type("std/core/stream", "Stream") == Some(item)
+        self.module_type(names::STREAM) == Some(item)
     }
 
     /// The declaration of a trait.
@@ -299,13 +309,6 @@ impl<'program> Context<'program> {
             return Some(item);
         }
         None
-    }
-
-    /// Whether `item` is the function `name` of a module of the standard library.
-    #[must_use]
-    pub fn is_library_function(&self, item: ItemId, module: &str, name: &str) -> bool {
-        let modules = self.program().modules;
-        modules.find(module) == Some(modules.place_of(item)) && self.text(item.name) == name
     }
 
     /// `Option`, which is `null` or a value in foreign code (FFI-23).

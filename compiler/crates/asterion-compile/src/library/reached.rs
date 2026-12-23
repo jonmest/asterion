@@ -2,81 +2,29 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use asterion_spec::library;
+
 use super::{files, indexes};
 
-/// The modules that code can use without an import: those of the types and functions that every
-/// module has.
-const ALWAYS: [&str; 27] = [
-    "prelude",
-    "std/array",
-    "std/char",
-    "std/console",
-    "std/debug",
-    "std/f32",
-    "std/f64",
-    "std/i16",
-    "std/i32",
-    "std/i64",
-    "std/i8",
-    "std/list",
-    "std/map",
-    "std/number",
-    "std/option",
-    "std/ordering",
-    "std/range",
-    "std/result",
-    "std/set",
-    "std/string",
-    "std/testing",
-    "std/u16",
-    "std/u32",
-    "std/u64",
-    "std/u8",
-    "std/usize",
-    "std/async",
-];
-
-/// The modules that `deriving` uses for a trait, also without an import.
-const DERIVED: &[(&str, &str)] = &[
-    ("Arbitrary", "std/property"),
-    ("Arguments", "std/args"),
-    ("Codec", "std/json"),
-    ("Decode", "std/json"),
-    ("Encode", "std/json"),
-    ("FromAttribute", "std/dynamo"),
-    ("FromColumn", "std/database/types"),
-    ("FromCsv", "std/csv"),
-    ("FromField", "std/csv"),
-    ("FromRow", "std/database"),
-    ("Remote", "std/async"),
-    ("Remote", "std/http"),
-    ("Remote", "std/remote"),
-    ("ToAttribute", "std/dynamo"),
-    ("ToPart", "std/database"),
-];
-
-/// The modules of their own that types of another module have (MOD-19), which code that has such a
-/// type can use without an import.
-const OF_TYPES: &[(&str, &str)] = &[
-    ("std/clock", "std/duration"),
-    ("std/date", "std/date_time"),
-    ("std/date", "std/time_of_day"),
-];
+/// The module whose names every other one knows.
+const PRELUDE: &str = "prelude";
 
 /// The modules that files with these texts can reach. It looks at the lines that begin with
 /// `import`, so it can name a module too many, for example from a comment. With a module too few, a
-/// right program would have an error, so [`DERIVED`] has every name that needs one. A module whose
+/// right program would have an error, so [`library::DERIVED`] has every name that needs one. A module whose
 /// names an index passes on brings that index along, which has the other functions of its types.
 pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSet<&'static str> {
     let all: BTreeMap<&str, (&'static str, &str)> = files::library()
         .map(|(module, text)| (module, (module, text)))
         .collect();
     let indexes = indexes::of_modules(all.values().copied());
-    let mut left: Vec<&str> = ALWAYS.to_vec();
+    let mut left: Vec<&str> = vec![PRELUDE];
+    left.extend(library::ALWAYS);
     for text in texts {
         left.extend(imports(text));
-        let derived = DERIVED.iter().filter(|(name, _)| text.contains(name));
-        left.extend(derived.map(|(_, module)| *module));
+        let derived = library::DERIVED.iter();
+        let derived = derived.filter(|known| text.contains(known.name));
+        left.extend(derived.map(|known| known.module));
     }
     let mut reached = BTreeSet::new();
     while let Some(module) = left.pop() {
@@ -84,8 +32,9 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
             && reached.insert(*module)
         {
             left.extend(imports(text));
-            let of_types = OF_TYPES.iter().filter(|(home, _)| home == module);
-            left.extend(of_types.map(|(_, own)| *own));
+            let of_types = library::OWN_MODULES.iter();
+            let of_types = of_types.filter(|known| known.declared_in == *module);
+            left.extend(of_types.map(|known| known.functions));
             left.extend(indexes.get(*module).into_iter().flatten());
         }
     }

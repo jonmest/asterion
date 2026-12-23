@@ -274,7 +274,7 @@ external = []
 
 # The lowering of Core to MIR (decision 0030).
 [crates.asterion-mir-lower]
-internal = ["asterion-abi", "asterion-core", "asterion-mir", "asterion-span"]
+internal = ["asterion-abi", "asterion-core", "asterion-mir", "asterion-span", "asterion-spec"]
 external = []
 
 # The reference counts of MIR, with the ways out of a panic (decision 0030).
@@ -303,7 +303,7 @@ external = ["serde_json"]
 
 # Asterion code from `.proto` files (decision 0054).
 [crates.asterion-proto]
-internal = []
+internal = ["asterion-spec"]
 external = []
 
 [crates.asterion-lsp]
@@ -312,6 +312,7 @@ internal = [
   "asterion-span",
   "asterion-compile",
   "asterion-fmt",
+  "asterion-spec",
 ]
 external = ["serde_json"]
 
@@ -336,6 +337,25 @@ internal = [
 ]
 external = ["clap", "clap_complete", "rustix", "sha2", "signal-hook", "toml"]
 
+# The tool that writes programs anew after names of the library changed. It is not part of `asterion`.
+[crates.asterion-rename]
+internal = [
+  "asterion-compile",
+  "asterion-diag",
+  "asterion-doc",
+  "asterion-span",
+  "asterion-spec",
+  "asterion-syntax",
+]
+external = ["toml"]
+
 [crates.xtask]
-internal = ["asterion-doc", "asterion-fmt", "asterion-proto", "asterion-syntax"]
+internal = [
+  "asterion-doc",
+  "asterion-fmt",
+  "asterion-proto",
+  "asterion-rename",
+  "asterion-spec",
+  "asterion-syntax",
+]
 external = ["serde_json", "sha2", "toml"]

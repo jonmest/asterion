@@ -34,8 +34,18 @@ impl Signature {
     /// Whether a type stands anywhere in the signature.
     #[must_use]
     pub fn names(&self, item: ItemId) -> bool {
-        let mut types = self.types.iter();
-        types.any(|(_, ty)| matches!(ty.content, TypeRef::Named(named, _) if named == item))
+        self.named().any(|named| named == item)
+    }
+
+    /// The types that stand anywhere in the signature.
+    pub fn named(&self) -> impl Iterator<Item = ItemId> {
+        self.types.iter().filter_map(|(_, ty)| {
+            if let TypeRef::Named(named, _) = ty.content {
+                Some(named)
+            } else {
+                None
+            }
+        })
     }
 }
 

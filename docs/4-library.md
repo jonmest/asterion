@@ -8,10 +8,287 @@ This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit 
 What every module can use without importing it. It also has the effect `Console` and the
 functions `print` and `print_line` of `std/console`.
 
-- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
-- `Range[T]`, an opaque type. Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, the numbers go down. Also known as `Interval`. Traits: `Iter`.
+### Functions of `Ordering`
 
 ```ml
+/// This order, or `next` if the two values are equal. So a comparison goes by one thing first, and
+/// then by another.
+///
+/// ```ml
+/// let people = [("Bo", 30), ("Al", 30), ("Cy", 25)]
+/// let sorted = people.sort_by(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+/// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
+/// ```
+fn then(order: Ordering, next: Ordering) -> Ordering
+```
+
+### Functions of `Range`
+
+```ml
+/// The same numbers from the last one to the first.
+///
+/// ```ml
+/// assert((0..3).reverse().to_array() == [2, 1, 0])
+/// ```
+///
+/// Also known as `rev`, `reversed`, `backwards`.
+fn reverse[T](range: Range[T]) -> Range[T]
+
+/// The first number, and every `count`th one after it. Panics if `count` is 0.
+///
+/// ```ml
+/// assert((0..10).step_by(4).to_array() == [0, 4, 8])
+/// assert((0..10).reverse().step_by(4).to_array() == [9, 5, 1])
+/// ```
+///
+/// Also known as `step`, `by`, `every`.
+fn step_by[T: Step](range: Range[T], count: usize) -> Range[T]
+
+/// Whether `number` is one of the numbers.
+///
+/// ```ml
+/// assert((1..=6).contains(6))
+/// assert(!(0..10).step_by(2).contains(3))
+/// ```
+fn contains[T: Step](range: local Range[T], number: T) -> Bool
+```
+
+### More
+
+- `Range[T]`, an opaque type. Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, the numbers go down. Also known as `Interval`. Traits: `Iter`.
+- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
+
+```ml
+/// Types whose values can be equal. `==` and `!=` call it.
+///
+/// Also known as `Equatable`, `PartialEq`.
+pub trait Eq {
+  fn eq(local self, other: local Self) -> Bool
+}
+
+/// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it. Only `compare` has to be
+/// written for a type, and `deriving (Ord)` does that.
+///
+/// Also known as `Comparable`, `PartialOrd`.
+pub trait Ord: Eq {
+  fn compare(local self, other: local Self) -> Ordering
+
+  /// The larger one of the two, or `other` if they are equal.
+  ///
+  /// ```ml
+  /// assert(3.max(4) == 4)
+  /// ```
+  fn max(self, other: Self) -> Self
+
+  /// The smaller one of the two, or `other` if they are equal.
+  fn min(self, other: Self) -> Self
+
+  /// The value itself if it is between `low` and `high`, and otherwise the one that it is beyond.
+  /// Panics if `low` is larger than `high`; `checked_clamp` gives `None` instead.
+  /// also: limit, coerce_in
+  ///
+  /// ```ml
+  /// assert(12.clamp(0, 10) == 10)
+  /// ```
+  fn clamp(self, low: Self, high: Self) -> Self
+
+  /// `clamp`, or `None` if `low` is larger than `high`.
+  fn checked_clamp(self, low: Self, high: Self) -> Option[Self]
+}
+
+/// How two values compare.
+pub type Ordering =
+  | Less
+  | Equal
+  | Greater
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Debug
+
+/// Types for whole numbers.
+///
+/// ```ml
+/// fn sum[N: Integer](numbers: Array[N]) -> Option[N] {
+///   let mut sum = N.zero()
+///   for number in numbers {
+///     match sum.checked_add(number) {
+///       Some(more) => sum = more
+///       None => return None
+///     }
+///   }
+///   Some(sum)
+/// }
+///
+/// assert(sum([1, 2, 3]) == Some(6))
+/// assert(sum([4294967295u32, 1]) == None)
+/// ```
+///
+/// Also known as `Num`, `Int`, `BinaryInteger`.
+pub trait Integer: Ord + Add + Sub + Mul + Div + Rem {
+  fn zero() -> Self
+  fn one() -> Self
+
+  /// The smallest value of the type, such as -2147483648 for `i32` and 0 for `u32`.
+  /// also: MIN, MIN_VALUE, min_value
+  fn smallest() -> Self
+
+  /// The largest value of the type, such as 2147483647 for `i32`.
+  /// also: MAX, MAX_VALUE, max_value
+  fn largest() -> Self
+
+  /// The sum without the bits that do not fit the type.
+  fn wrapping_add(self, other: Self) -> Self
+
+  /// The difference without the bits that do not fit the type.
+  fn wrapping_sub(self, other: Self) -> Self
+
+  /// The product without the bits that do not fit the type.
+  fn wrapping_mul(self, other: Self) -> Self
+
+  fn bit_and(self, other: Self) -> Self
+  fn bit_or(self, other: Self) -> Self
+  fn bit_xor(self, other: Self) -> Self
+  fn bit_not(self) -> Self
+
+  /// The sum, or `None` if it does not fit.
+  fn checked_add(self, other: Self) -> Option[Self]
+
+  /// The difference, or `None` if it does not fit.
+  fn checked_sub(self, other: Self) -> Option[Self]
+
+  /// The product, or `None` if it does not fit.
+  fn checked_mul(self, other: Self) -> Option[Self]
+
+  /// The quotient, or `None` if `other` is zero, or if the result does not fit.
+  fn checked_div(self, other: Self) -> Option[Self]
+
+  /// The remainder, or `None` if `other` is zero.
+  fn checked_rem(self, other: Self) -> Option[Self]
+
+  /// The sum, or the end of the type that it is beyond.
+  fn saturating_add(self, other: Self) -> Self
+
+  /// The difference, or the end of the type that it is beyond.
+  fn saturating_sub(self, other: Self) -> Self
+
+  /// The product, or the end of the type that it is beyond.
+  fn saturating_mul(self, other: Self) -> Self
+
+  /// The number raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow`
+  /// gives `None` instead.
+  ///
+  /// ```ml
+  /// assert(2.pow(10) == 1024)
+  /// ```
+  fn pow(self, exponent: u32) -> Self
+
+  /// The number raised to `exponent`, or `None` if a result does not fit.
+  fn checked_pow(self, exponent: u32) -> Option[Self]
+}
+
+/// Types that `for` can go through. Only `start` and `next` have to be written for a type. All other
+/// functions need nothing else, and each goes through the elements in their order.
+pub trait Iter {
+  type Item
+  type State
+
+  /// Where a loop begins. The state cannot be the value itself, which is `local`, but what is in
+  /// it, as the rest of a list.
+  fn start(local self) -> Self.State
+
+  /// The next element and the state after it, or `None` at the end.
+  fn next(local self, state: Self.State) -> Option[(Self.Item, Self.State)]
+
+  /// An array of the elements.
+  ///
+  /// ```ml
+  /// assert((0..3).to_array() == [0, 1, 2])
+  /// ```
+  fn to_array(local self) -> Array[Self.Item]
+
+  /// An array of what `change` gives for each element.
+  /// also: select, collect
+  ///
+  /// ```ml
+  /// assert([1, 2, 3].map(fn(number) number * 2) == [2, 4, 6])
+  /// ```
+  fn map[B, E](local self, change: fn(Self.Item) -> B does E) -> Array[B] does E
+
+  /// An array of the elements for which `condition` is true.
+  /// also: where, retain
+  ///
+  /// ```ml
+  /// assert([1, 2, 3, 4].filter(fn(number) number % 2 == 0) == [2, 4])
+  /// ```
+  fn filter[E](local self, condition: fn(Self.Item) -> Bool does E) -> Array[Self.Item] does E
+
+  /// An array of the values that `change` gives as `Some`.
+  /// also: compact_map, map_not_null
+  ///
+  /// ```ml
+  /// assert(["1", "x", "3"].filter_map(fn(text) i32.parse(text).ok()) == [1, 3])
+  /// ```
+  fn filter_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Array[B] does E
+
+  /// Changes each element into an array, and joins the results in order.
+  /// also: concat_map
+  ///
+  /// ```ml
+  /// assert(["a b", "c"].flat_map(fn(line) line.split(" ")) == ["a", "b", "c"])
+  /// ```
+  fn flat_map[B, E](local self, change: fn(Self.Item) -> Array[B] does E) -> Array[B] does E
+
+  /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+  /// also: reduce, foldl, inject, aggregate
+  ///
+  /// ```ml
+  /// assert([1, 2, 3].fold(10, fn(sum, number) sum + number) == 16)
+  /// ```
+  fn fold[R, E](local self, start: R, combine: fn(R, Self.Item) -> R does E) -> R does E
+
+  /// The first element for which `condition` is true, or `None` if none fits.
+  ///
+  /// ```ml
+  /// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
+  /// ```
+  fn find[E](local self, condition: fn(Self.Item) -> Bool does E) -> Option[Self.Item] does E
+
+  /// The first value that `change` gives as `Some`, or `None`.
+  ///
+  /// ```ml
+  /// assert(["x", "3"].find_map(fn(text) i32.parse(text).ok()) == Some(3))
+  /// ```
+  fn find_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Option[B] does E
+
+  /// Whether `condition` is true for at least one element.
+  /// also: some, exists
+  ///
+  /// ```ml
+  /// fn is_prime(number: i32) -> Bool {
+  ///   number > 1 && !(2..number).any(fn(divisor) number % divisor == 0)
+  /// }
+  /// ```
+  fn any[E](local self, condition: fn(Self.Item) -> Bool does E) -> Bool does E
+
+  /// Whether `condition` is true for every element.
+  /// also: every
+  fn all[E](local self, condition: fn(Self.Item) -> Bool does E) -> Bool does E
+
+  /// How many elements make `condition` true.
+  fn count[E](local self, condition: fn(Self.Item) -> Bool does E) -> usize does E
+}
+
+/// Whole numbers, which ranges can count.
+pub trait Step: Ord {
+  /// The number after this one.
+  fn number_after(self) -> Self
+  /// The number before this one.
+  fn number_before(self) -> Self
+  /// How many numbers of the type are smaller.
+  fn place_of_number(self) -> u64
+  /// The number that this many numbers of the type are smaller than.
+  fn number_at(place: u64) -> Self
+}
+
 /// A value that may be missing.
 ///
 /// Also known as `Optional`, `Maybe`, `Nullable`.
@@ -21,7 +298,7 @@ pub type Option[T] =
   /// also: Nothing, Null, Nil
   | None
   deriving (Eq)
-// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, ToHtml, Encode, Decode, Arbitrary, FromReply
+// Traits: Eq, Ord, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, ToHtml, Encode, Decode, Arbitrary, FromReply
 
 /// The result of something that can fail.
 ///
@@ -33,28 +310,6 @@ pub type Result[T, E] =
   | Err(E)
   deriving (Eq, Debug)
 // Traits: Eq, Debug, Arbitrary
-
-/// How two values compare.
-pub type Ordering =
-  | Less
-  | Equal
-  | Greater
-  deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Debug
-
-/// Types whose values can be equal. `==` and `!=` call it.
-///
-/// Also known as `Equatable`, `PartialEq`.
-pub trait Eq {
-  fn eq(local self, other: local Self) -> Bool
-}
-
-/// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it.
-///
-/// Also known as `Comparable`, `PartialOrd`.
-pub trait Ord: Eq {
-  fn compare(local self, other: local Self) -> Ordering
-}
 
 /// Types whose values can be added. `+` calls it.
 pub trait Add {
@@ -99,17 +354,7 @@ pub trait Debug {
   fn debug(local self) -> String
 
   /// The same value as data, for the JSON of a log (`std/log`).
-  fn debug_parts(local self) -> debug.DebugParts { Text(self.debug()) }
-}
-
-/// Types that `for` can go through.
-pub trait Iter {
-  type Item
-  type State
-  /// Where a loop begins.
-  fn start(self) -> Self.State
-  /// The next element and the state after it, or `None` at the end.
-  fn next(self, state: Self.State) -> Option[(Self.Item, Self.State)]
+  fn debug_parts(local self) -> debug.DebugParts
 }
 
 /// Functions with this effect can fail. A call of one gives a `Result`, and `?` after the call passes
@@ -121,18 +366,6 @@ pub effect Fail[E] {
 
 /// In `[E: NoFail]`, the effects that `E` stands for cannot fail.
 pub trait NoFail {}
-
-/// Whole numbers, which ranges can count.
-pub trait Step: Ord {
-  /// The number after this one.
-  fn number_after(self) -> Self
-  /// The number before this one.
-  fn number_before(self) -> Self
-  /// How many numbers of the type are smaller.
-  fn place_of_number(self) -> u64
-  /// The number that this many numbers of the type are smaller than.
-  fn number_at(place: u64) -> Self
-}
 
 /// Whole numbers whose values can be added with a check for overflow.
 pub trait CheckedAdd {
@@ -259,6 +492,11 @@ fn parse_with[T: Arguments](
 ## `std/array`
 Arrays, whose elements can be read by their position.
 
+Traits give `Array` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+
 ```ml
 /// The number of elements.
 ///
@@ -290,13 +528,6 @@ fn first[T](items: local Array[T]) -> Option[T]
 /// Also known as `back`, `peek`.
 fn last[T](items: local Array[T]) -> Option[T]
 
-/// The first element for which `condition` is true, or `None` if none fits.
-///
-/// ```ml
-/// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
-/// ```
-fn find[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Option[T] does E
-
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
 /// if none fits.
 ///
@@ -310,19 +541,6 @@ fn position[T, E](
   condition: fn(T) -> Bool does E,
 ) -> Option[usize] does E
 
-/// Whether `condition` is true for at least one element.
-///
-/// Also known as `some`, `exists`.
-fn any[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// Whether `condition` is true for every element.
-///
-/// Also known as `every`.
-fn all[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// How many elements make `condition` true.
-fn count[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> usize does E
-
 /// Whether `item` is one of the elements.
 ///
 /// Also known as `includes`, `has`.
@@ -335,43 +553,6 @@ fn min[T: Ord](items: local Array[T]) -> Option[T]
 /// The largest element, or `None` if the array is empty. If several are equal, it gives the first
 /// one.
 fn max[T: Ord](items: local Array[T]) -> Option[T]
-
-/// Changes each element.
-///
-/// ```ml
-/// assert([1, 2, 3].map(fn(number) number * 2) == [2, 4, 6])
-/// ```
-fn map[A, B, E](items: local Array[A], change: fn(A) -> B does E) -> Array[B] does E
-
-/// Keeps the elements for which `condition` is true.
-///
-/// ```ml
-/// assert([1, 2, 3, 4].filter(fn(number) number % 2 == 0) == [2, 4])
-/// ```
-///
-/// Also known as `where`, `retain`.
-fn filter[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
-
-/// Changes each element into an array, and joins the results in order.
-///
-/// ```ml
-/// assert(["a b", "c"].flat_map(fn(line) line.split(" ")) == ["a", "b", "c"])
-/// ```
-///
-/// Also known as `concat_map`.
-fn flat_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Array[B] does E,
-) -> Array[B] does E
-
-/// Combines all elements into one value. It begins with `start`, and adds one element at a time.
-///
-/// ```ml
-/// assert([1, 2, 3].fold(10, fn(sum, number) sum + number) == 16)
-/// ```
-///
-/// Also known as `reduce`, `foldl`, `inject`, `aggregate`.
-fn fold[T, R, E](items: local Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E
 
 /// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
 /// elements differ.
@@ -548,26 +729,6 @@ fn checked_slice[T](items: local Array[T], from: usize, to: usize) -> Option[Arr
 
 /// A list with the same elements.
 fn to_list[T](items: local Array[T]) -> List[T]
-
-/// The first value that `change` gives as `Some`, or `None` if it never does.
-///
-/// Also known as `map_first`.
-fn find_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Option[B] does E,
-) -> Option[B] does E
-
-/// Changes each element into an `Option`, and keeps the values of the `Some` ones.
-///
-/// ```ml
-/// assert(["1", "x", "3"].filter_map(fn(text) i32.parse(text).ok()) == [1, 3])
-/// ```
-///
-/// Also known as `compact_map`, `map_not_null`.
-fn filter_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Option[B] does E,
-) -> Array[B] does E
 
 /// An array with the elements of each inner array, in order.
 ///
@@ -921,6 +1082,10 @@ fn get_or_compute[V, E](
 
 ## `std/char`
 Functions for `Char`.
+
+Traits give `Char` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// The number of the character in Unicode: `'a'.code()` is 97.
@@ -1410,12 +1575,7 @@ fn main() {
 }
 ```
 
-- `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
-- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
-
-## `std/core/stream/stream`
-The type `Stream` of `std/core/stream`. Its functions are called with the type or a value before the
-dot, as `Stream.new(..)` and `stream.map(..)`, without another import.
+### Functions of `Stream`
 
 ```ml
 /// A stream of something that it opens outside of the program, such as a file. `open` runs before the
@@ -1519,9 +1679,7 @@ fn to_bytes[E](
 fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E]
 ```
 
-## `std/core/stream/writer`
-The type `Writer` of `std/core/stream`, whose functions are called with the type or a value before
-the dot, as `out.write(bytes)`, without another import.
+### Functions of `Writer`
 
 ```ml
 /// A writer that gives each part to `write`.
@@ -1533,6 +1691,11 @@ fn write[E](out: Writer[E], bytes: Array[u8]) -> Unit does E
 /// Writes a text as UTF-8.
 fn write_text[E](out: Writer[E], text: String) -> Unit does E
 ```
+
+### More
+
+- `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
+- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
 
 ## `std/crypto`
 Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and
@@ -2377,9 +2540,7 @@ pub trait ToPart {
   fn to_part(self) -> Part
 
   /// The part that an array of the type stands for: one value, which is an array of the database.
-  fn array_to_part(items: Array[Self]) -> Part {
-    Single(Items(items.map(fn(item) item.to_part().single())))
-  }
+  fn array_to_part(items: Array[Self]) -> Part
 }
 
 /// The name of a column of an answer, and the name of its type in the database, as in `Cell`.
@@ -2671,15 +2832,7 @@ pub trait FromColumn {
   fn from_column(cell: Cell) -> Self does Fail[String]
 
   /// Reads an array of values of this type: an array of Postgres, or text of SQLite with JSON.
-  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
-    let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
-    match cell.value {
-      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind })?)?
-      Text(text) if cell.is_loose() =>
-        elements(text)?.map(fn(value) Self.from_column(Cell { value, kind: "ANY" })?)?
-      _ => unfit(cell, "an array")
-    }
-  }
+  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String]
 }
 ```
 
@@ -2950,14 +3103,10 @@ pub trait ToAttribute {
   fn to_attribute(self) -> Attribute
 
   /// The attribute that an array of the type becomes.
-  fn array_to_attribute(items: Array[Self]) -> Attribute {
-    List(items.map(fn(item) item.to_attribute()))
-  }
+  fn array_to_attribute(items: Array[Self]) -> Attribute
 
   /// What `self` stands for in a `${}` of `expr`: a value.
-  fn to_expression(self) -> Expression {
-    Expression { fragments: [Value(self.to_attribute())] }
-  }
+  fn to_expression(self) -> Expression
 }
 
 /// Types whose values can be read from attributes. `deriving (FromAttribute)` writes it for a
@@ -2968,17 +3117,10 @@ pub trait FromAttribute {
   fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError]
 
   /// Reads an array of values of this type.
-  fn array_from_attribute(attribute: Attribute) -> Array[Self] does Fail[DecodeError] {
-    match attribute {
-      List(items) => items.enumerate().map(fn(numbered) {
-        inside_element(numbered.0, fn() Self.from_attribute(numbered.1)?)?
-      })?
-      _ => unfit("a list", attribute)
-    }
-  }
+  fn array_from_attribute(attribute: Attribute) -> Array[Self] does Fail[DecodeError]
 
   /// The value of an attribute that is not there, if the type has one, as `Option` does.
-  fn missing() -> Option[Self] { None }
+  fn missing() -> Option[Self]
 }
 
 /// A change of one item, or only a condition on it. `put`, `update`, `delete`, and `check` make
@@ -3343,6 +3485,10 @@ pub effect Env {
 ## `std/f32`
 Functions for `f32`.
 
+Traits give `f32` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+
 ```ml
 /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
 /// spaces. The result is the nearest number of the type.
@@ -3436,25 +3582,14 @@ fn try_to_u32(value: f32) -> Option[u32]
 fn try_to_u64(value: f32) -> Option[u64]
 
 fn try_to_usize(value: f32) -> Option[usize]
-
-/// The larger of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
-/// other number.
-fn max(value: f32, other: f32) -> f32
-
-/// The smaller of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
-/// other number.
-fn min(value: f32, other: f32) -> f32
-
-/// `value` limited to `low` to `high`, in the order of `[TYP-47]`. Panics if `low` is larger
-/// than `high`; `checked_clamp` gives `None` instead.
-fn clamp(value: f32, low: f32, high: f32) -> f32
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: f32, low: f32, high: f32) -> Option[f32]
 ```
 
 ## `std/f64`
 Functions for `f64`.
+
+Traits give `f64` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
@@ -3565,21 +3700,6 @@ fn try_to_u32(value: f64) -> Option[u32]
 fn try_to_u64(value: f64) -> Option[u64]
 
 fn try_to_usize(value: f64) -> Option[usize]
-
-/// The larger of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
-/// other number.
-fn max(value: f64, other: f64) -> f64
-
-/// The smaller of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
-/// other number.
-fn min(value: f64, other: f64) -> f64
-
-/// `value` limited to `low` to `high`, in the order of `[TYP-47]`. Panics if `low` is larger
-/// than `high`; `checked_clamp` gives `None` instead.
-fn clamp(value: f64, low: f64, high: f64) -> f64
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 ```
 
 ## `std/files`
@@ -6948,6 +7068,10 @@ fn with_query[T: Encode](url: Url, value: T) -> Url
 ## `std/i16`
 Functions for `i16`.
 
+Traits give `i16` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 ///
@@ -7047,19 +7171,6 @@ fn checked_shift_left(value: i16, count: usize) -> Option[i16]
 /// `shift_right`, or `None` if `count` is 16 or more, the width of `i16`.
 fn checked_shift_right(value: i16, count: usize) -> Option[i16]
 
-/// The larger of `value` and `other`.
-fn max(value: i16, other: i16) -> i16
-
-/// The smaller of `value` and `other`.
-fn min(value: i16, other: i16) -> i16
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: i16, low: i16, high: i16) -> i16
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: i16, low: i16, high: i16) -> Option[i16]
-
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
 fn abs(value: i16) -> i16
@@ -7081,21 +7192,16 @@ fn checked_pow(value: i16, exponent: u32) -> Option[i16]
 ## `std/i32`
 Functions for `i32`.
 
+Traits give `i32` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Integer`: `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `saturating_add`, `saturating_sub`, `saturating_mul`, `pow`, `checked_pow`
+
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 ///
 /// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> i32 does Fail[ParseError]
-
-/// The smallest value of the type, -2147483648.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> i32
-
-/// The largest value of the type, 2147483647.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> i32
 
 /// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
 ///
@@ -7132,43 +7238,11 @@ fn try_to_u64(value: i32) -> Option[u64]
 
 fn try_to_usize(value: i32) -> Option[usize]
 
-fn checked_add(value: i32, other: i32) -> Option[i32]
-
-fn checked_sub(value: i32, other: i32) -> Option[i32]
-
-fn checked_mul(value: i32, other: i32) -> Option[i32]
-
 fn checked_neg(value: i32) -> Option[i32]
-
-/// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: i32, other: i32) -> Option[i32]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: i32, other: i32) -> Option[i32]
-
-fn saturating_add(value: i32, other: i32) -> i32
-
-fn saturating_sub(value: i32, other: i32) -> i32
-
-fn saturating_mul(value: i32, other: i32) -> i32
 
 fn saturating_neg(value: i32) -> i32
 
-fn wrapping_add(value: i32, other: i32) -> i32
-
-fn wrapping_sub(value: i32, other: i32) -> i32
-
-fn wrapping_mul(value: i32, other: i32) -> i32
-
 fn wrapping_neg(value: i32) -> i32
-
-fn bit_and(value: i32, other: i32) -> i32
-
-fn bit_or(value: i32, other: i32) -> i32
-
-fn bit_xor(value: i32, other: i32) -> i32
-
-fn bit_not(value: i32) -> i32
 
 /// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
 /// `count` is 32 or more, the width of `i32`; `checked_shift_left` gives `None` instead.
@@ -7184,19 +7258,6 @@ fn checked_shift_left(value: i32, count: usize) -> Option[i32]
 /// `shift_right`, or `None` if `count` is 32 or more, the width of `i32`.
 fn checked_shift_right(value: i32, count: usize) -> Option[i32]
 
-/// The larger of `value` and `other`.
-fn max(value: i32, other: i32) -> i32
-
-/// The smaller of `value` and `other`.
-fn min(value: i32, other: i32) -> i32
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: i32, low: i32, high: i32) -> i32
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: i32, low: i32, high: i32) -> Option[i32]
-
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
 fn abs(value: i32) -> i32
@@ -7206,17 +7267,14 @@ fn checked_abs(value: i32) -> Option[i32]
 
 /// `-1` for a negative value, `1` for a positive value, and `0` for zero.
 fn signum(value: i32) -> i32
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: i32, exponent: u32) -> i32
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: i32, exponent: u32) -> Option[i32]
 ```
 
 ## `std/i64`
 Functions for `i64`.
+
+Traits give `i64` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
@@ -7317,19 +7375,6 @@ fn checked_shift_left(value: i64, count: usize) -> Option[i64]
 /// `shift_right`, or `None` if `count` is 64 or more, the width of `i64`.
 fn checked_shift_right(value: i64, count: usize) -> Option[i64]
 
-/// The larger of `value` and `other`.
-fn max(value: i64, other: i64) -> i64
-
-/// The smaller of `value` and `other`.
-fn min(value: i64, other: i64) -> i64
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: i64, low: i64, high: i64) -> i64
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: i64, low: i64, high: i64) -> Option[i64]
-
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
 fn abs(value: i64) -> i64
@@ -7350,6 +7395,10 @@ fn checked_pow(value: i64, exponent: u32) -> Option[i64]
 
 ## `std/i8`
 Functions for `i8`.
+
+Traits give `i8` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
@@ -7449,19 +7498,6 @@ fn checked_shift_left(value: i8, count: usize) -> Option[i8]
 
 /// `shift_right`, or `None` if `count` is 8 or more, the width of `i8`.
 fn checked_shift_right(value: i8, count: usize) -> Option[i8]
-
-/// The larger of `value` and `other`.
-fn max(value: i8, other: i8) -> i8
-
-/// The smaller of `value` and `other`.
-fn min(value: i8, other: i8) -> i8
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: i8, low: i8, high: i8) -> i8
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: i8, low: i8, high: i8) -> Option[i8]
 
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
@@ -7621,11 +7657,11 @@ pub trait Encode {
 
   /// Whether the type is `String`, an opaque type around it, or a sum type whose variants all hold
   /// nothing, so that a value can be the name of a field. A `Map` with such keys becomes an object.
-  fn is_text() -> Bool { false }
+  fn is_text() -> Bool
 
   /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
   /// `null` for `None` alone, so it writes `Some(x)` as `{"some": x}`.
-  fn can_be_null() -> Bool { false }
+  fn can_be_null() -> Bool
 }
 
 /// Types whose values can be read from JSON (TYP-26).
@@ -7638,7 +7674,7 @@ pub trait Decode {
 
   /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
   /// `std/settings` cannot find the fields of the type or tell a text from a number.
-  fn shape() -> Shape { AnyValue }
+  fn shape() -> Shape
 }
 
 /// What the values of a type are read from. The parts are in a function, because a type can have a
@@ -7989,7 +8025,12 @@ fn in_memory[T, E](
 ## `std/list`
 Linked lists.
 
-- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Debug`, `Iter`, `Encode`, `Decode`, `Arbitrary`.
+Traits give `List` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+
+- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// The number of elements.
@@ -8312,7 +8353,11 @@ Maps, which keep values by their keys.
 The entries are kept in a balanced tree, so finding, adding, and removing a key take
 logarithmic time. Going through a map visits its entries in the order of the keys.
 
-- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+Traits give `Map` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+
+- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// An empty map.
@@ -9939,6 +9984,10 @@ fn keep[T, E](
 ## `std/option`
 Functions of `Option`. `value.is_some()` finds them without an import.
 
+Traits give `Option` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+
 ```ml
 /// Whether the value is `Some`.
 ///
@@ -10017,21 +10066,6 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 
 /// A pair of both values if both are `Some`, and `None` otherwise.
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
-```
-
-## `std/ordering`
-Functions for `Ordering`, which says how two values compare.
-
-```ml
-/// This order, or `next` if the two values are equal. So a comparison goes by one thing first, and
-/// then by another.
-///
-/// ```ml
-/// let people = [("Bo", 30), ("Al", 30), ("Cy", 25)]
-/// let sorted = people.sort_by(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
-/// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
-/// ```
-fn then(order: Ordering, next: Ordering) -> Ordering
 ```
 
 ## `std/packed`
@@ -11031,68 +11065,6 @@ fn checked_text(length: usize, characters: local String) -> Option[String] does 
 fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
 ```
 
-## `std/range`
-Functions for ranges, such as `0..10`. A loop over a range makes no array, also not when the range
-goes backwards or leaves numbers out.
-
-```ml
-/// The same numbers from the last one to the first.
-///
-/// ```ml
-/// assert((0..3).reverse().to_array() == [2, 1, 0])
-/// ```
-///
-/// Also known as `rev`, `reversed`, `backwards`.
-fn reverse[T](range: Range[T]) -> Range[T]
-
-/// The first number, and every `count`th one after it. Panics if `count` is 0.
-///
-/// ```ml
-/// assert((0..10).step_by(4).to_array() == [0, 4, 8])
-/// assert((0..10).reverse().step_by(4).to_array() == [9, 5, 1])
-/// ```
-///
-/// Also known as `step`, `by`, `every`.
-fn step_by[T: Step](range: Range[T], count: usize) -> Range[T]
-
-/// Whether `number` is one of the numbers.
-///
-/// ```ml
-/// assert((1..=6).contains(6))
-/// assert(!(0..10).step_by(2).contains(3))
-/// ```
-fn contains[T: Step](range: Range[T], number: T) -> Bool
-
-/// An array of what `change` gives for each number.
-///
-/// ```ml
-/// assert((1..=3).map(fn(number) number * number) == [1, 4, 9])
-/// ```
-fn map[T: Step, R, E](range: Range[T], change: fn(T) -> R does E) -> Array[R] does E
-
-/// An array of the numbers for which `condition` is true.
-fn filter[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Array[T] does E
-
-/// Whether `condition` is true for at least one number.
-///
-/// ```ml
-/// fn is_prime(number: i32) -> Bool {
-///   number > 1 && !(2..number).any(fn(divisor) number % divisor == 0)
-/// }
-/// ```
-fn any[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// Whether `condition` is true for every number.
-fn all[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// An array of the numbers.
-///
-/// ```ml
-/// assert((0..3).to_array() == [0, 1, 2])
-/// ```
-fn to_array[T: Step](range: Range[T]) -> Array[T]
-```
-
 ## `std/redis`
 Redis and Valkey as an effect: values that every program can reach, with an end if they need one.
 The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in
@@ -11130,9 +11102,7 @@ pub trait ToParts {
   fn to_parts(self) -> Array[Array[u8]]
 
   /// The parts that an array of the type stands for.
-  fn array_to_parts(items: Array[Self]) -> Array[Array[u8]] {
-    items.flat_map(fn(item) item.to_parts())
-  }
+  fn array_to_parts(items: Array[Self]) -> Array[Array[u8]]
 }
 
 /// What to listen to.
@@ -11706,12 +11676,7 @@ pub trait FromReply {
   fn from_reply(reply: Reply) -> Self does Fail[String]
 
   /// Reads an array of the type.
-  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String] {
-    match reply {
-      Several(items) => items.map(fn(item) Self.from_reply(item)?)?
-      _ => unfit(reply, "an array")
-    }
-  }
+  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String]
 }
 ```
 
@@ -11973,10 +11938,10 @@ pub effect Caller {
 /// and which operations only read.
 pub trait Call {
   /// Whether the operation of the call gives a `Feed` (PRG-24).
-  fn gives_stream(local self) -> Bool { false }
+  fn gives_stream(local self) -> Bool
   /// Whether the operation with this name on the way only reads, so that it is sent with `GET`
   /// (PRG-21).
-  fn reads(operation: String) -> Bool { false }
+  fn reads(operation: String) -> Bool
 }
 
 /// A call that `exchange` found in the body that it was given.
@@ -12432,6 +12397,9 @@ fn rate[T, E](
 ## `std/result`
 Functions of `Result`. `value.is_ok()` finds them without an import.
 
+Traits give `Result` more functions, which need no import either:
+- `Debug`: `debug_parts`
+
 ```ml
 /// Whether the value is `Ok`.
 ///
@@ -12709,7 +12677,11 @@ Sets, which keep values without repeats.
 A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are
 visited in order.
 
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+Traits give `Set` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+
+- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// An empty set.
@@ -12951,6 +12923,10 @@ fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E
 
 ## `std/string`
 Functions for text. `text.byte_len()` finds them without an import.
+
+Traits give `String` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
@@ -13317,6 +13293,10 @@ fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
 ## `std/u16`
 Functions for `u16`.
 
+Traits give `u16` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 ///
@@ -13410,19 +13390,6 @@ fn checked_shift_left(value: u16, count: usize) -> Option[u16]
 /// `shift_right`, or `None` if `count` is 16 or more, the width of `u16`.
 fn checked_shift_right(value: u16, count: usize) -> Option[u16]
 
-/// The larger of `value` and `other`.
-fn max(value: u16, other: u16) -> u16
-
-/// The smaller of `value` and `other`.
-fn min(value: u16, other: u16) -> u16
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: u16, low: u16, high: u16) -> u16
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: u16, low: u16, high: u16) -> Option[u16]
-
 /// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
 /// `None` instead.
 fn pow(value: u16, exponent: u32) -> u16
@@ -13434,21 +13401,16 @@ fn checked_pow(value: u16, exponent: u32) -> Option[u16]
 ## `std/u32`
 Functions for `u32`.
 
+Traits give `u32` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Integer`: `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `saturating_add`, `saturating_sub`, `saturating_mul`, `pow`, `checked_pow`
+
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 ///
 /// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> u32 does Fail[ParseError]
-
-/// The smallest value of the type, 0.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> u32
-
-/// The largest value of the type, 4294967295.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> u32
 
 /// The number in hexadecimal digits, with small letters: 255 is `ff`.
 ///
@@ -13481,38 +13443,6 @@ fn try_to_u8(value: u32) -> Option[u8]
 
 fn try_to_u16(value: u32) -> Option[u16]
 
-fn checked_add(value: u32, other: u32) -> Option[u32]
-
-fn checked_sub(value: u32, other: u32) -> Option[u32]
-
-fn checked_mul(value: u32, other: u32) -> Option[u32]
-
-/// `None` if `other` is zero.
-fn checked_div(value: u32, other: u32) -> Option[u32]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: u32, other: u32) -> Option[u32]
-
-fn saturating_add(value: u32, other: u32) -> u32
-
-fn saturating_sub(value: u32, other: u32) -> u32
-
-fn saturating_mul(value: u32, other: u32) -> u32
-
-fn wrapping_add(value: u32, other: u32) -> u32
-
-fn wrapping_sub(value: u32, other: u32) -> u32
-
-fn wrapping_mul(value: u32, other: u32) -> u32
-
-fn bit_and(value: u32, other: u32) -> u32
-
-fn bit_or(value: u32, other: u32) -> u32
-
-fn bit_xor(value: u32, other: u32) -> u32
-
-fn bit_not(value: u32) -> u32
-
 /// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
 /// `count` is 32 or more, the width of `u32`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: u32, count: usize) -> u32
@@ -13526,30 +13456,14 @@ fn checked_shift_left(value: u32, count: usize) -> Option[u32]
 
 /// `shift_right`, or `None` if `count` is 32 or more, the width of `u32`.
 fn checked_shift_right(value: u32, count: usize) -> Option[u32]
-
-/// The larger of `value` and `other`.
-fn max(value: u32, other: u32) -> u32
-
-/// The smaller of `value` and `other`.
-fn min(value: u32, other: u32) -> u32
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: u32, low: u32, high: u32) -> u32
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: u32, low: u32, high: u32) -> Option[u32]
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: u32, exponent: u32) -> u32
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: u32, exponent: u32) -> Option[u32]
 ```
 
 ## `std/u64`
 Functions for `u64`.
+
+Traits give `u64` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
@@ -13644,19 +13558,6 @@ fn checked_shift_left(value: u64, count: usize) -> Option[u64]
 /// `shift_right`, or `None` if `count` is 64 or more, the width of `u64`.
 fn checked_shift_right(value: u64, count: usize) -> Option[u64]
 
-/// The larger of `value` and `other`.
-fn max(value: u64, other: u64) -> u64
-
-/// The smaller of `value` and `other`.
-fn min(value: u64, other: u64) -> u64
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: u64, low: u64, high: u64) -> u64
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: u64, low: u64, high: u64) -> Option[u64]
-
 /// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
 /// `None` instead.
 fn pow(value: u64, exponent: u32) -> u64
@@ -13667,6 +13568,10 @@ fn checked_pow(value: u64, exponent: u32) -> Option[u64]
 
 ## `std/u8`
 Functions for `u8`.
+
+Traits give `u8` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
@@ -13761,19 +13666,6 @@ fn checked_shift_left(value: u8, count: usize) -> Option[u8]
 /// `shift_right`, or `None` if `count` is 8 or more, the width of `u8`.
 fn checked_shift_right(value: u8, count: usize) -> Option[u8]
 
-/// The larger of `value` and `other`.
-fn max(value: u8, other: u8) -> u8
-
-/// The smaller of `value` and `other`.
-fn min(value: u8, other: u8) -> u8
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: u8, low: u8, high: u8) -> u8
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: u8, low: u8, high: u8) -> Option[u8]
-
 /// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
 /// `None` instead.
 fn pow(value: u8, exponent: u32) -> u8
@@ -13784,6 +13676,10 @@ fn checked_pow(value: u8, exponent: u32) -> Option[u8]
 
 ## `std/usize`
 Functions for `usize`.
+
+Traits give `usize` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
@@ -13877,19 +13773,6 @@ fn checked_shift_left(value: usize, count: usize) -> Option[usize]
 
 /// `shift_right`, or `None` if `count` is 53 or more, the width of `usize`.
 fn checked_shift_right(value: usize, count: usize) -> Option[usize]
-
-/// The larger of `value` and `other`.
-fn max(value: usize, other: usize) -> usize
-
-/// The smaller of `value` and `other`.
-fn min(value: usize, other: usize) -> usize
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: usize, low: usize, high: usize) -> usize
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: usize, low: usize, high: usize) -> Option[usize]
 
 /// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
 /// `None` instead.

@@ -1,0 +1,12 @@
+# Where the names of earlier versions of the library are now. Messages about an import that names
+# something of an earlier version use it (MOD-42), and `cargo xtask rename` changes programs by such
+# lines and then adds them here.
+#
+#   std/clock.Clock -> std/time.Clock             it is there now
+#   std/clock.{Clock Time} -> std/time.*          several names that stay as they are
+#   std/zip.Entry -> std/system/zip.ZipEntry      it has another name as well
+#   std/csv.feed !> std/csv.decode_stream  # why  not the same: a person has to look at it
+#   std/clock.checked_seconds -> -  # why         it is gone
+#   std/page/named.* -> -  # why                  all of the module is gone
+std/ordering.{then} -> std/core.*
+std/range.{reverse step_by contains map filter any all to_array} -> std/core.*

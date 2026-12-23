@@ -1,0 +1,453 @@
+/// How values compare: `Eq`, `Ord`, and `Ordering`, for numbers, texts, arrays, lists, options, and
+/// tuples.
+
+import std/list with List
+
+/// How two values compare.
+pub(pkg) type Ordering =
+  | Less
+  | Equal
+  | Greater
+  deriving (Eq, Ord, Debug)
+
+/// This order, or `next` if the two values are equal. So a comparison goes by one thing first, and
+/// then by another.
+///
+/// ```ml
+/// let people = [("Bo", 30), ("Al", 30), ("Cy", 25)]
+/// let sorted = people.sort_by(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+/// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
+/// ```
+pub fn then(order: Ordering, next: Ordering) -> Ordering {
+  if order == Ordering.Equal { next } else { order }
+}
+
+/// Types whose values can be equal. `==` and `!=` call it.
+/// also: Equatable, PartialEq
+pub(pkg) trait Eq {
+  fn eq(local self, other: local Self) -> Bool
+}
+
+/// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it. Only `compare` has to be
+/// written for a type, and `deriving (Ord)` does that.
+/// also: Comparable, PartialOrd
+pub(pkg) trait Ord: Eq {
+  fn compare(local self, other: local Self) -> Ordering
+
+  /// The larger one of the two, or `other` if they are equal.
+  ///
+  /// ```ml
+  /// assert(3.max(4) == 4)
+  /// ```
+  fn max(self, other: Self) -> Self {
+    if self > other { self } else { other }
+  }
+
+  /// The smaller one of the two, or `other` if they are equal.
+  fn min(self, other: Self) -> Self {
+    if self < other { self } else { other }
+  }
+
+  /// The value itself if it is between `low` and `high`, and otherwise the one that it is beyond.
+  /// Panics if `low` is larger than `high`; `checked_clamp` gives `None` instead.
+  /// also: limit, coerce_in
+  ///
+  /// ```ml
+  /// assert(12.clamp(0, 10) == 10)
+  /// ```
+  fn clamp(self, low: Self, high: Self) -> Self {
+    if low > high {
+      panic("the low end of `clamp` is larger than the high one")
+    }
+    if self < low {
+      low
+    } else if self > high {
+      high
+    } else {
+      self
+    }
+  }
+
+  /// `clamp`, or `None` if `low` is larger than `high`.
+  fn checked_clamp(self, low: Self, high: Self) -> Option[Self] {
+    if low > high { None } else { Some(self.clamp(low, high)) }
+  }
+}
+
+/// `Ord.clamp`, for a caller that says where the call is (MODE-26), if the ends can be shown. The
+/// compiler calls it.
+fn _clamp_at[T: Ord + Debug](place: local String, value: T, low: T, high: T) -> T {
+  if low > high {
+    panic_at(
+      place,
+      "clamp low ${low.debug()} is larger than high ${high.debug()}",
+    )
+  }
+  value.clamp(low, high)
+}
+
+impl Eq for i8 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for i16 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for i32 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for i64 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for u8 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for u16 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for u32 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for u64 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for usize { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for f32 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for f64 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for Bool { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for Char { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for String { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for Unit { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for Never { fn eq(self, other: Self) -> Bool { match self {} } }
+
+/// `false` comes before `true`.
+impl Ord for Bool {
+  fn compare(self, other: Self) -> Ordering {
+    if self == other {
+      Ordering.Equal
+    } else if other {
+      Ordering.Less
+    } else {
+      Ordering.Greater
+    }
+  }
+}
+
+impl Ord for i8 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for i16 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for i32 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for i64 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for u8 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for u16 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for u32 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for u64 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for usize {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for f32 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for f64 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for Char {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for String {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+/// `None` comes before every value.
+impl[T: Ord] Ord for Option[T] {
+  fn compare(self, other: Self) -> Ordering {
+    match (self, other) {
+      (None, None) => Ordering.Equal
+      (None, _) => Ordering.Less
+      (_, None) => Ordering.Greater
+      (Some(value), Some(other_value)) => Ord.compare(value, other_value)
+    }
+  }
+}
+
+impl[T: Eq] Eq for List[T] {
+  fn eq(self, other: Self) -> Bool {
+    match (self, other) {
+      ([], []) => true
+      ([first, ..rest], [other_first, ..other_rest]) => first == other_first && rest == other_rest
+      _ => false
+    }
+  }
+}
+
+/// The first elements that differ decide. A list comes before all longer ones that start with it.
+impl[T: Ord] Ord for List[T] {
+  fn compare(self, other: Self) -> Ordering {
+    match (self, other) {
+      ([], []) => Ordering.Equal
+      ([], _) => Ordering.Less
+      (_, []) => Ordering.Greater
+      ([first, ..rest], [other_first, ..other_rest]) => match Ord.compare(first, other_first) {
+        Equal => Ord.compare(rest, other_rest)
+        result => result
+      }
+    }
+  }
+}
+
+impl[T: Eq] Eq for Array[T] {
+  fn eq(self, other: Self) -> Bool {
+    if self.len() != other.len() { return false }
+    let mut position = 0
+    while position < self.len() {
+      if self[position] != other[position] { return false }
+      position += 1
+    }
+    true
+  }
+}
+
+/// The same order as that of lists.
+impl[T: Ord] Ord for Array[T] {
+  fn compare(self, other: Self) -> Ordering {
+    let mut position = 0
+    while position < self.len() && position < other.len() {
+      match Ord.compare(self[position], other[position]) {
+        Equal => position += 1
+        result => return result
+      }
+    }
+    Ord.compare(self.len(), other.len())
+  }
+}
+
+impl[A: Eq, B: Eq] Eq for (A, B) {
+  fn eq(self, other: Self) -> Bool {
+    self.0 == other.0 && self.1 == other.1
+  }
+}
+
+impl[A: Ord, B: Ord] Ord for (A, B) {
+  fn compare(self, other: Self) -> Ordering {
+    match Ord.compare(self.0, other.0) {
+      Equal => Ord.compare(self.1, other.1)
+      result => result
+    }
+  }
+}
+
+impl[A: Eq, B: Eq, C: Eq] Eq for (A, B, C) {
+  fn eq(self, other: Self) -> Bool {
+    self.0 == other.0 && self.1 == other.1 && self.2 == other.2
+  }
+}
+
+impl[A: Ord, B: Ord, C: Ord] Ord for (A, B, C) {
+  fn compare(self, other: Self) -> Ordering {
+    match Ord.compare(self.0, other.0) {
+      Equal => match Ord.compare(self.1, other.1) {
+        Equal => Ord.compare(self.2, other.2)
+        result => result
+      }
+      result => result
+    }
+  }
+}
+
+impl[A: Eq, B: Eq, C: Eq, D: Eq] Eq for (A, B, C, D) {
+  fn eq(self, other: Self) -> Bool {
+    self.0 == other.0 && self.1 == other.1 && self.2 == other.2 && self.3 == other.3
+  }
+}
+
+impl[A: Ord, B: Ord, C: Ord, D: Ord] Ord for (A, B, C, D) {
+  fn compare(self, other: Self) -> Ordering {
+    match Ord.compare(self.0, other.0) {
+      Equal => match Ord.compare(self.1, other.1) {
+        Equal => match Ord.compare(self.2, other.2) {
+          Equal => Ord.compare(self.3, other.3)
+          result => result
+        }
+        result => result
+      }
+      result => result
+    }
+  }
+}
+
+impl[A: Eq, B: Eq, C: Eq, D: Eq, E: Eq] Eq for (A, B, C, D, E) {
+  fn eq(self, other: Self) -> Bool {
+    self.0 == other.0
+      && self.1 == other.1
+      && self.2 == other.2
+      && self.3 == other.3
+      && self.4 == other.4
+  }
+}
+
+impl[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord] Ord for (A, B, C, D, E) {
+  fn compare(self, other: Self) -> Ordering {
+    match Ord.compare(self.0, other.0) {
+      Equal => match Ord.compare(self.1, other.1) {
+        Equal => match Ord.compare(self.2, other.2) {
+          Equal => match Ord.compare(self.3, other.3) {
+            Equal => Ord.compare(self.4, other.4)
+            result => result
+          }
+          result => result
+        }
+        result => result
+      }
+
+      result => result
+    }
+  }
+}
+
+impl[A: Eq, B: Eq, C: Eq, D: Eq, E: Eq, F: Eq] Eq for (A, B, C, D, E, F) {
+  fn eq(self, other: Self) -> Bool {
+    self.0 == other.0
+      && self.1 == other.1
+      && self.2 == other.2
+      && self.3 == other.3
+      && self.4 == other.4
+      && self.5 == other.5
+  }
+}
+
+impl[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord] Ord for (A, B, C, D, E, F) {
+  fn compare(self, other: Self) -> Ordering {
+    match Ord.compare(self.0, other.0) {
+      Equal => match Ord.compare(self.1, other.1) {
+        Equal => match Ord.compare(self.2, other.2) {
+          Equal => match Ord.compare(self.3, other.3) {
+            Equal => match Ord.compare(self.4, other.4) {
+              Equal => Ord.compare(self.5, other.5)
+              result => result
+            }
+            result => result
+          }
+          result => result
+        }
+
+        result => result
+      }
+
+      result => result
+    }
+  }
+}

@@ -6,6 +6,7 @@ use asterion_core::{Clause, Expr, ExprId as CoreId, Handler as CoreHandler, Patt
 use asterion_diag::ErrorReported;
 use asterion_resolve::{Constructor, Expr as Code, ExprId, LocalId, Mutability};
 use asterion_span::NodeId;
+use asterion_spec::library::names;
 
 use crate::code::effects::failures::Kept;
 use crate::code::effects::handlers::Handler;
@@ -90,15 +91,11 @@ impl Lowering<'_, '_> {
         }
         let argument = argument.value;
         let function = self.code.checked.functions.get(&call)?.item;
-        let is_from = |module, name| {
-            self.code
-                .context
-                .is_library_function(function, module, name)
-        };
-        let replaces = is_from("std/result", "ok_or") || is_from("std/option", "ok_or");
+        let is = |known| self.code.context.is(function, known);
+        let replaces = is(names::RESULT_OK_OR) || is(names::OPTION_OK_OR);
         let change = if replaces && self.can_wait(argument) {
             Change::Replaced(argument)
-        } else if is_from("std/result", "map_err") && self.is_function(argument) {
+        } else if is(names::MAP_ERR) && self.is_function(argument) {
             Change::Changed(argument)
         } else {
             return None;

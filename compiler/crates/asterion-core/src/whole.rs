@@ -1,0 +1,10 @@
+//! What needs the whole program: what it uses, the order of its values, and what targets know of the
+//! standard library.
+
+mod known;
+mod used;
+mod values;
+
+pub use known::{Collection, Known, Walk, Walked};
+pub(crate) use used::Search;
+pub use used::{Entry, Reach, ReachedFrom};

@@ -2,8 +2,6 @@
 //!
 //! Everything is evaluated in the order in which it is listed (EXP-03). Code has no places (ARC-03).
 
-use std::fmt::{self, Display, Formatter};
-
 use asterion_span::{Arena, ArenaIndex, ItemId};
 
 use crate::built_in::{Arithmetic, BuiltIn, Comparison};
@@ -13,6 +11,7 @@ use crate::in_place::Holds;
 use crate::pattern::Pattern;
 use crate::traits::{Evidence, Implementation, Need, Trait, Used};
 use crate::ty::{Declared, Fixed, Float, Integer, Number, Ty};
+use crate::whole::Known;
 
 /// An expression in a [`Body`].
 pub type ExprId = ArenaIndex<Expr>;
@@ -45,6 +44,8 @@ pub struct Program {
     pub waiting_effects: Vec<ItemId>,
     /// What the declarations say about types, for targets that lay out values in memory.
     pub declared: Declared,
+    /// What targets know of the standard library.
+    pub known: Known,
     /// Where the code notes that it was reached, if it was compiled for that (CMD-03).
     pub points: Vec<Point>,
 }
@@ -377,16 +378,6 @@ pub enum Stopped {
     /// It goes on: closing a stream after a loop, in a block that has nothing else (EXP-61). As all
     /// deferred code, it is not cancelled (EFF-36).
     GoesOn,
-}
-
-impl Display for Stopped {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Panic => "",
-            Self::Ends => " (which a handler can stop)",
-            Self::GoesOn => " (which can fail)",
-        })
-    }
 }
 
 /// The effects of a call, and who handles them.

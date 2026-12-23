@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
+use asterion_check::Context;
 use asterion_core::Program;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
@@ -12,6 +13,7 @@ use asterion_resolve::{
 };
 use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable, UnorderedSet};
 
+use crate::code::scans::known;
 use crate::code::text::packed::ReadPacked;
 use crate::compilation::Unfinished;
 use crate::files::{Dependency, File, Origin, Used};
@@ -25,7 +27,7 @@ use crate::project::reuse::{self, Reuse};
 use crate::project::{Prepared, Resolved};
 use crate::surface::{self, Apis, Surface, View};
 use crate::trust::{self, Audit, Audited};
-use crate::warnings::{copies, outside, unreached, unused};
+use crate::warnings::{copies, outside, parts, unreached, unused};
 use crate::{clashes, start};
 
 /// The files of a program after parsing.
@@ -206,16 +208,12 @@ impl Project<'_> {
 
     /// The steps after checking each declaration.
     fn finish(&self, whole: &Whole<'_>, found: &mut Vec<Diagnostics>) -> Option<Compiled> {
-        let Whole { known, .. } = *whole;
-        checking::check_together(known, whole.declarations, whole.checked, found);
+        let (known, own, checked) = (whole.known, whole.own, whole.checked);
+        checking::check_together(known, whole.declarations, checked, found);
         if !checking::has_errors(found) {
-            found.push(outside::warnings(
-                self,
-                known.program,
-                whole.own,
-                whole.checked,
-            ));
-            found.push(unreached::warnings(self, whole.own, whole.checked));
+            found.push(outside::warnings(self, known.program, own, checked));
+            found.push(unreached::warnings(self, own, checked));
+            found.push(parts::warnings(self, whole.modules, own));
         }
         let context = known.context(whole.declarations.last()?);
         let main = start::check(&context, whole.checked, found);
@@ -236,7 +234,7 @@ impl Project<'_> {
             .as_ref()
             .map(|main| trust::of_main(self, &context, whole.checked, main.function()));
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
-        let mut program = self.lower_all(whole, found);
+        let mut program = self.lower_all(whole, &context, found);
         program.main = main;
         program.async_effect = context.async_effect();
         program.waiting_effects = start::waiting_effects(&program, &context);
@@ -266,6 +264,7 @@ impl Project<'_> {
             return None;
         }
         found.push(unreached::warnings(self, whole.declarations, whole.checked));
+        found.push(parts::warnings(self, whole.modules, whole.declarations));
         let core = &mut Program::default();
         let lowered = self.lower(whole.known, whole.own, whole.checked, core);
         found.extend(lowered.found);
@@ -326,7 +325,12 @@ impl Project<'_> {
     }
 
     /// Turns all declarations into Core, and runs the steps that look at all of it.
-    fn lower_all(&self, whole: &Whole<'_>, found: &mut Vec<Diagnostics>) -> Program {
+    fn lower_all(
+        &self,
+        whole: &Whole<'_>,
+        context: &Context<'_>,
+        found: &mut Vec<Diagnostics>,
+    ) -> Program {
         let mut program = Program::default();
         let lowered = match whole.reuse {
             Reuse::Checked => {
@@ -339,7 +343,9 @@ impl Project<'_> {
             }
         };
         found.extend(lowered.found);
-        let changed = program.with_ordered_values().arrays_changed_in_place();
+        program.known = known::find(&program, context);
+        let program = program.with_functions_for_types().with_ordered_values();
+        let changed = program.arrays_changed_in_place();
         let is_test_file = |file| whole.known.program.modules.is_test_file(file);
         found.push(copies::warnings(
             self,

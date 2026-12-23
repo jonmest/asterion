@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_span::{FileId, UnorderedMap};
+use asterion_spec::library::paths;
 
 use crate::modules::layers::Layer;
 use crate::modules::passed_on::PassedOn;
@@ -102,6 +103,18 @@ impl Modules {
     /// Whether a file is a module of the standard library that the program does not reach.
     pub(crate) fn is_left_out(&self, file: FileId) -> bool {
         self.left_out.values().any(|other| *other == file)
+    }
+
+    /// The modules of the standard library that the program does not reach.
+    pub(crate) fn left_out(&self) -> impl Iterator<Item = FileId> {
+        self.left_out.values().copied()
+    }
+
+    /// The path of a module of the standard library that the program does not reach.
+    pub(crate) fn path_of_left_out(&self, file: FileId) -> Option<&str> {
+        let mut left_out = self.left_out.iter();
+        let (path, _) = left_out.find(|(_, other)| **other == file)?;
+        Some(path)
     }
 
     /// Adds the module `path` to a package. Returns the file it had before.
@@ -288,21 +301,26 @@ impl Modules {
         files.map(|((_, path), file)| (path.clone(), *file))
     }
 
-    /// The module of its own that a type of the standard library can have for its functions:
-    /// `std/option` for `Option`, and `std/time_of_day` for `TimeOfDay` (MOD-19).
-    #[must_use]
-    pub fn of_library_type(&self, declared_in: FileId, name: &str) -> Option<FileId> {
-        if !self.is_in_library(declared_in) {
-            return None;
-        }
-        let mut path = "std/".to_owned();
+    /// The modules of its own that a type of the standard library can have for its functions, the one
+    /// that counts first, such as `std/time_of_day` for `TimeOfDay`: in the folder of its module, in the
+    /// folder that this module is, in `std/core`, or in `std` (MOD-41).
+    pub fn of_library_type(&self, declared_in: FileId, name: &str) -> impl Iterator<Item = FileId> {
+        let mut module = String::new();
         for (index, character) in name.char_indices() {
             if character.is_uppercase() && index > 0 {
-                path.push('_');
+                module.push('_');
             }
-            path.extend(character.to_lowercase());
+            module.extend(character.to_lowercase());
         }
-        self.find(&path)
+        let mut folders = Vec::new();
+        if self.is_in_library(declared_in) {
+            // The prelude has no path.
+            let own = self.module_path(declared_in);
+            let around = own.and_then(|own| Some(own.rsplit_once('/')?.0));
+            folders.extend([around, own, Some(paths::CORE), Some(paths::LIBRARY)]);
+        }
+        let folders = folders.into_iter().flatten().map(str::to_owned);
+        folders.filter_map(move |folder| self.find(&format!("{folder}/{module}")))
     }
 
     /// All modules with the path that messages show, sorted by package and path.

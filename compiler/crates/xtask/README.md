@@ -21,6 +21,13 @@ patterns, the repository checks, and the specification checker.
 - **`codegen`** writes files derived from other sources: specification rule constants in
   `asterion-spec`, `SyntaxKind` and typed AST wrappers in `asterion-syntax`, and
   `docs/4-library.md` from `stdlib/src/`.
+- **`library`** compares the standard library with the principles that its code shows: folders in
+  their order, one name for one thing, settings as parameters, one failure for each subject, an
+  example at the top (decision 0074). What breaks one today is in `stdlib/not_yet.txt`, which only
+  gets shorter: `--shorten` takes out what is right by now. `check` runs it as well.
+- **`rename`** writes programs anew after names of the library changed, with `asterion-rename`. It
+  needs the compiler, so it is only there with a feature: `cargo run -p xtask --features rename --
+  rename`. Without it, a wrong generated file could keep `codegen` from being built.
 - **`spec-coverage`** lists specification rules that have no test. A test is recognized by its
   file name under `tests/conformance/` or by a `// [RULE-ID]` comment above a Rust test.
 - **`exceptions`** lists every suppressed lint and its reason.
@@ -37,6 +44,8 @@ patterns, the repository checks, and the specification checker.
 | `src/files.rs` | Repository root, paths, and file reading/writing |
 | `src/codegen.rs`, `src/codegen/` | Generation for spec rules, syntax kinds/AST, modules of the library from `.proto` files, and library docs |
 | `src/spec.rs`, `src/coverage.rs` | Reading specification rules and matching them to tests |
+| `src/library/` | The checks of the standard library |
+| `src/rename/` | The files for `asterion-rename` |
 | `src/layers.rs`, `src/layout.rs`, `src/sizes.rs` | Crate dependency, file layout, and size checks |
 | `src/examples.rs` | Checking Asterion code blocks in documentation |
 | `src/exceptions.rs`, `src/ratchet.rs` | Lint exceptions and ratcheted counts |

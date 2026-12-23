@@ -2,7 +2,8 @@
 
 use asterion_compile::PackageTarget::{Browser, Native};
 use asterion_compile::{
-    Compilation, Dependency, Origin, Package, PackageTarget, PackageTargets, Source, Used, library,
+    Compilation, Dependency, Library, Origin, Package, PackageTarget, PackageTargets, Source, Used,
+    library,
 };
 use asterion_spec::OnlyOn;
 
@@ -211,12 +212,14 @@ fn a_module_of_the_library_that_needs_a_target_is_in_the_table() {
         row.map(|row| row.target)
     };
     let modules: Vec<_> = library().collect();
+    let whole = Library::new();
     for row in OnlyOn::ALL {
-        let found = modules.iter().find(|(module, _)| *module == row.module);
-        let (_, text) = found.unwrap_or_else(|| panic!("there is no module `{}`", row.module));
-        if let Some(effect) = row.effect {
-            assert!(text.contains(&format!("pub effect {effect} ")), "{row:?}");
-        }
+        assert!(whole.has_module(row.module), "{row:?}");
+        assert!(
+            row.effect
+                .is_none_or(|effect| whole.has(row.module, effect)),
+            "{row:?}"
+        );
     }
     for (module, text) in &modules {
         let imports = text.lines().filter_map(|line| line.strip_prefix("import "));

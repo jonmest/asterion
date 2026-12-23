@@ -44,8 +44,24 @@
   ```
   - An index can pass on what another index passes on with `pub(pkg) import`. The last one is the place of the name.
   - **The same thing everywhere:** What is passed on is the same declaration, wherever it is imported from. Messages, the editor, the documentation (`[CMD-06]`), and the comparison of versions (`[PKG-14]`) name its module as others import it: `yaml.parse`, and never `yaml/parser.parse`. The place of a line in a file, as in a panic (`[MODE-26]`), is still that of its file.
-  - Another package can import a module only if it has a declaration that is `pub`, or an index that passes one on with `pub import`. For `import yaml/parser`, the message SHALL show the import of the index that has its names.
+  - Another package can import a module only if it has a declaration that is `pub`, or passes one on with `pub import`, and if it is not a part of an index (`[MOD-40]`). For `import yaml/parser`, the message SHALL show the import of the index that has its names.
   - Inside of the package, a module can import both `yaml` and `yaml/parser`. Messages and the editor offer the index, except to a module that the index itself imports, which would be a circle (`[MOD-05]`).
+
+- **[MOD-40]** **The parts of an index:** A module is a part of an index if the index passes on one of its declarations with `pub import`, directly or through another index, and it has no `pub import` itself. Another package SHALL NOT import a part, also if it has declarations that are `pub`. They are functions of the types that the index passes on, and are found by them (`[EXP-39]`, `[EXP-40]`):
+  ```ml
+  // src/calendar/day.ast, a part of `calendar`, which has `pub import calendar/day with Day`
+  pub(pkg) opaque type Day = i32
+
+  pub fn parse(text: String) -> Option[Day] { usize.parse(text).ok().map(new) }
+
+  pub fn next(day: Day) -> Day { Day(day.number() + 1) }
+  ```
+  Another package writes `import calendar with Day`, and then `Day.parse(text)` and `day.next()`. So two types of one index can both have a function `parse`, and nobody has to know which file has it.
+  - For `import calendar/day with Day`, the message SHALL show `import calendar with Day`. A name in the import that the index does not pass on is left out there, and the message says how it is called.
+  - If code calls such a function as one of the index, as in `calendar.next(day)`, the message SHALL say that it is called on a value or on the type.
+  - A declaration of a part that is `pub`, but that no other package can reach, because it is no function of a type or effect of this part that the index passes on, SHALL have a warning.
+  - A module in the folder of an index that is no part of it, as `net/route` next to `net/lib`, is imported by its own path.
+  - The documentation (`[CMD-06]`) shows these functions on the page of the index, with their type.
 
 ## 4. Visibility
 - **[MOD-10]** All top-level declarations (`fn`, `type`, `trait`, `effect`, `let`) are module-private by default.
@@ -63,6 +79,7 @@
   - If it is a record or sum type, its fields and variants can be used as usual.
 - **[MOD-16]** At runtime, an opaque type wrapping a single underlying type SHALL have zero representation overhead (erased to the underlying layout).
 - **[MOD-17]** An opaque type MAY selectively forward trait implementations from its underlying type via `deriving (Trait1, Trait2)`, provided the underlying type implements those traits. A trait with a function that gives out a `Self` value SHALL NOT be forwarded, because it could create values that skip the module's checks. Such a function returns one, alone or inside another type (e.g., `Add`), fails with one, or calls a function that it was given with one.
+  A function with a body in the trait (`[TYP-36]`) that gives out a `Self` value, such as `max` of `Ord`, does not count, and it is not forwarded: the opaque type gets the function of the trait, also if the underlying type has another one. Such a body does not know which type `Self` is. So the only values of it that it can give out are those that it got, or that functions of the required traits give, which the opaque type has to implement by itself.
 - **[MOD-21]** **Decoding opaque types:** An opaque type derives `Decode` by naming a validating function from its own module. The function returns `Name`, and its only effect is `Fail[X]`, where `X` implements `Display`. Its one parameter is the wrapped type, or the opaque type itself if that is a record or sum type. If it fails, decoding fails with the `Display` text of that error as the problem, at the place of the value, and with `by_check` (`[TYP-56]`). So the error MAY be a text or data that the program words itself. With `Codec(parse)`, the function belongs to `Decode`. All of this holds for `FromAttribute` (`[PRG-32]`) as well, and for `FromColumn` (`[PRG-28]`) of an opaque type around another. Its `shape` is that of the wrapped type, so what an opaque type writes it also reads, as the key of a `Map` too (`[TYP-26]`). Plain `Decode` or `Codec` on an opaque type is a compile-time error, and so is a function after `Decode` on any other type. `Encode` needs no function: an opaque type around another passes it on (`[MOD-17]`), and for a record or sum type it is written as for other types.
   ```ml
   pub opaque type Email = String deriving (Eq, Encode, Decode(parse))
@@ -75,13 +92,19 @@
 
 ## 6. Prelude
 - **[MOD-19]** A small prelude is imported into every module. It contains exactly:
-  - **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.
+  - **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, `Range`, and `ExitCode`, with the variants of `Option` and `Result`.
   - **Effects:** `Fail`, and `Console` (`[MOD-20]`).
-  - **Traits:** `Eq`, `Ord`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
+  - **Traits:** `Eq`, `Ord`, `Debug`, `Display`, `Iter` (`[TYP-72]`), `Integer` (`[TYP-73]`), `Step` (`[TYP-66]`), `CheckedAdd`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
   - **Bound for effects:** `NoFail` (`[EFF-45]`).
-  - **Functions:** `panic`, `assert`, `echo` and `todo` (`[PRG-77]`), and `print` and `print_line` of `std/console` (`[PRG-11]`).
+  - **Functions:** `panic`, `assert`, `attempt`, `exit_code`, `exit_number`, `echo` and `todo` (`[PRG-77]`), and `print` and `print_line` of `std/console` (`[PRG-11]`).
 
-  The standard library has a module for each type and its functions, such as `std/list`, `std/range`, and `std/ordering`. A type that is declared elsewhere has it under its name in small letters, with `_` between words, such as `std/duration` and `std/time_of_day`. So `items.map(f)` works without an import (`[EXP-39]`). Types that are built into the language have one as well, such as `std/i32`, `std/string`, and `std/array`.
+  The prelude declares little itself: it is an index (`[MOD-33]`) that nobody imports, and passes on names of modules of the library. An import of one of its parts is an error that says that no import is needed.
+- **[MOD-41]** **Modules of types:** The functions of a type of the standard library are in the module that declares it, or in a module of their own, whose name is that of the type in small letters, with `_` between words, such as `std/time_of_day` for `TimeOfDay`. It is in the folder of the module that declares the type, in the folder that this module itself is, in `std/core`, or directly in `std`; the first one of these that has a function for the type decides. So `items.map(f)` works without an import (`[EXP-39]`). Types that are built into the language have such a module as well, such as `std/i32`, `std/string`, and `std/array`.
+- **[MOD-42]** **Modules that moved:** If an import names a module of the standard library that is not there, and there is one with the same last word in another folder, the message SHALL name it and show the whole import, without the names that this module does not have, and say which these are. The same holds for the paths and names that the library had in earlier versions: the message SHALL say where each of them is now, or why it is gone. If the names of one import are in several modules now, it shows an import for each.
+  ```text
+  error[MOD-08]: there is no module `std/net/http`
+    the module is `std/http`: write `import std/http with Request`
+  ```
 - **[MOD-20]** The one system effect in the prelude is `Console` (`[PRG-11]`), because nearly every program writes text. It is still not an ambient global: a function that uses it, also through `print_line`, names it in its effects (`[EFF-06]`), so its signature says what it can do to the outside world, and so do the lists of `[PKG-12]`. `main` can leave that to its code (`[PRG-78]`). No other I/O, clock, randomness, or environment effect SHALL be in the prelude or be an ambient global: code that reads files or the clock says so with an import at the top.
 
 ## 7. Tests

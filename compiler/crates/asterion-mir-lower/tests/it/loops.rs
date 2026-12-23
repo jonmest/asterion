@@ -5,9 +5,10 @@
 use std::slice;
 
 use asterion_core::{
-    Arithmetic, Arm, Body, Declared, Definition, Effects, Expr, ExprId, Field, FieldPattern,
-    FieldType, Function, FunctionType, Holds, Integer, Literal, LoopId, Number, Pattern, Places,
-    Program, Step, Ty, TypeDeclaration, Used, Variable, VariableId, VariantType,
+    Arithmetic, Arm, Body, Collection, Declared, Definition, Effects, Expr, ExprId, Field,
+    FieldPattern, FieldType, Function, FunctionType, Holds, Integer, Known, Literal, LoopId,
+    Number, Pattern, Places, Program, Step, Ty, TypeDeclaration, Used, Variable, VariableId,
+    VariantType, Walk,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 
@@ -456,6 +457,16 @@ impl Source {
             Source::Countdown => countdown_from_three(code, ty),
         }
     }
+
+    /// The collection of the library that it is, if it is one.
+    fn collection(self) -> Option<Collection> {
+        match self {
+            Source::Range | Source::RangeDown => Some(Collection::Range),
+            Source::Array => Some(Collection::Array),
+            Source::List => Some(Collection::List),
+            Source::Countdown => None,
+        }
+    }
 }
 
 /// A program whose `main` goes through the items of a source.
@@ -496,8 +507,17 @@ fn program(source: Source) -> Program {
         parameters: Box::default(),
         result: Ty::Unit,
     });
+    let walk = source.collection().map(|through| Walk {
+        through,
+        start,
+        next,
+    });
     Program {
         functions,
+        known: Known {
+            walks: walk.into_iter().collect(),
+            ..Known::default()
+        },
         declared: Declared {
             functions: signatures,
             types: declared_types(&names),

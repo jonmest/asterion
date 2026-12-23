@@ -1,184 +1,111 @@
-//! The effects of the system, and the modules that declare them.
+//! The effects that the system handles, and what handles them in a test.
 
-/// The effects that the system handles, and the modules that declare them (PRG-06).
-pub(crate) const SYSTEM_EFFECTS: &[SystemEffect] = &[
-    FILES,
-    PROCESSES,
-    NET,
-    HTTP,
-    HTTP_SERVER,
-    HTTP_SETUP,
-    HTTPS_CLIENT,
-    HTTP_PARTS,
-    POSTGRES,
-    GRPC,
-    SQLITE,
-    KAFKA,
-    BROWSER,
-    SystemEffect {
-        module: "std/random",
-        name: "Random",
-    },
-    SystemEffect {
-        module: "std/clock",
-        name: "Clock",
-    },
-    CONSOLE,
-    STANDARD_ERROR,
-    SystemEffect {
-        module: "std/inspect",
-        name: "Inspect",
-    },
-    SystemEffect {
-        module: "std/env",
-        name: "Env",
-    },
-    ASYNC,
-    IO,
+use asterion_spec::library::{Known, names};
+
+/// The effects that the system handles (PRG-06).
+pub(crate) const SYSTEM_EFFECTS: &[Known] = &[
+    // Files and folders (PRG-13, PRG-53).
+    names::FILES,
+    // Other programs (PRG-60).
+    names::PROCESSES,
+    // Network connections (PRG-17).
+    names::NET,
+    // Requests to web servers, also with a certificate (PRG-16).
+    names::HTTP,
+    names::HTTPS_CLIENT,
+    // Web servers that answer requests (PRG-18), and what comes and goes in parts.
+    names::HTTP_SERVER,
+    names::HTTP_SETUP,
+    names::HTTP_PARTS,
+    names::POSTGRES,
+    names::GRPC,
+    names::SQLITE,
+    names::KAFKA,
+    names::BROWSER,
+    names::RANDOM,
+    names::CLOCK,
+    // Standard input and output (PRG-11), and the output for errors and logs (PRG-33).
+    names::CONSOLE,
+    names::STANDARD_ERROR,
+    names::INSPECT,
+    names::ENV,
+    // Waiting without using the processor (EFF-20).
+    names::ASYNC,
+    // Calls to foreign code (PRG-08).
+    names::IO,
 ];
 
-/// Files and folders (PRG-13, PRG-53).
-const FILES: SystemEffect = SystemEffect {
-    module: "std/files",
-    name: "Files",
-};
-
-/// Other programs (PRG-60).
-const PROCESSES: SystemEffect = SystemEffect {
-    module: "std/process",
-    name: "Processes",
-};
-
-/// Standard input and output (PRG-11).
-pub(crate) const CONSOLE: SystemEffect = SystemEffect {
-    module: "std/console",
-    name: "Console",
-};
-
-/// The output for errors and logs (PRG-33).
-const STANDARD_ERROR: SystemEffect = SystemEffect {
-    module: "std/console",
-    name: "StandardError",
-};
-
-/// Waiting without using the processor (EFF-20).
-pub(crate) const ASYNC: SystemEffect = SystemEffect {
-    module: "std/async",
-    name: "Async",
-};
-
-/// Network connections (PRG-17).
-const NET: SystemEffect = SystemEffect {
-    module: "std/net",
-    name: "Net",
-};
-
-/// Requests to web servers (PRG-16).
-pub(crate) const HTTP: SystemEffect = SystemEffect {
-    module: "std/http",
-    name: "Http",
-};
-
-/// Web servers that answer requests (PRG-18).
-const HTTP_SERVER: SystemEffect = SystemEffect {
-    module: "std/http",
-    name: "HttpServer",
-};
-
-/// Requests that present a certificate (PRG-16).
-const HTTPS_CLIENT: SystemEffect = SystemEffect {
-    module: "std/http",
-    name: "HttpsClient",
-};
-
-/// Web servers with settings (PRG-18).
-const HTTP_SETUP: SystemEffect = SystemEffect {
-    module: "std/http",
-    name: "HttpSetup",
-};
-
-/// The client of Postgres (PRG-28).
-const POSTGRES: SystemEffect = SystemEffect {
-    module: "std/postgres",
-    name: "Postgres",
-};
-
-/// Servers and calls of gRPC (PRG-75).
-const GRPC: SystemEffect = SystemEffect {
-    module: "std/grpc",
-    name: "Grpc",
-};
-
-/// `SQLite` in the process of the program (PRG-70).
-const SQLITE: SystemEffect = SystemEffect {
-    module: "std/sqlite",
-    name: "Sqlite",
-};
-
-/// The client of Kafka (PRG-31).
-const KAFKA: SystemEffect = SystemEffect {
-    module: "std/kafka",
-    name: "Kafka",
-};
-
-/// The window of a browser with a page in it (PRG-90).
-pub(crate) const BROWSER: SystemEffect = SystemEffect {
-    module: "std/page/browser",
-    name: "Browser",
-};
-
-/// Bodies in parts, for web servers and requests (PRG-19).
-const HTTP_PARTS: SystemEffect = SystemEffect {
-    module: "std/http",
-    name: "HttpParts",
-};
-
-/// Marks calls to foreign code (PRG-08).
-pub(crate) const IO: SystemEffect = SystemEffect {
-    module: "std/foreign",
-    name: "IO",
-};
-
-/// An effect that the system handles.
-pub(crate) struct SystemEffect {
-    pub(crate) module: &'static str,
-    pub(crate) name: &'static str,
+/// What handles an effect of the system in a test (MOD-23).
+pub(crate) struct ForTests {
+    pub(crate) effect: Known,
+    /// The function of the library that handles it.
+    handler: Known,
+    /// The advice for whoever forgot it, before and after the name of the function.
+    around: [&'static str; 2],
 }
 
-/// What handles an effect of the system in a test: the module of the library that declares both, the
-/// effect, and what to write (MOD-23).
-pub(crate) const FOR_TESTS: &[(&str, &str, &str)] = &[
-    ("std/files", "Files", FILES_IN_MEMORY),
-    ("std/console", "Console", COLLECTED),
-    ("std/console", "StandardError", COLLECTED),
-    (
-        "std/random",
-        "Random",
-        "write `with random.seeded(7)` before it, which gives the same values every time",
+impl ForTests {
+    const fn new(effect: Known, handler: Known, around: [&'static str; 2]) -> Self {
+        Self {
+            effect,
+            handler,
+            around,
+        }
+    }
+
+    /// The advice for whoever forgot it.
+    pub(crate) fn advice(&self) -> String {
+        let [before, after] = self.around;
+        format!("{before}{}{after}", self.handler.in_code())
+    }
+}
+
+/// The effects that the library can handle in a test.
+pub(crate) const FOR_TESTS: &[ForTests] = &[
+    ForTests::new(
+        names::FILES,
+        names::FILES_IN_MEMORY,
+        [
+            "write `with ",
+            "([])` before it, which has files without a disk",
+        ],
     ),
-    (
-        "std/async",
-        "Async",
-        "write `with async.simulate` before it, in which waiting takes no time",
+    ForTests::new(names::CONSOLE, names::CONSOLE_COLLECTED, COLLECTED),
+    ForTests::new(names::STANDARD_ERROR, names::CONSOLE_COLLECTED, COLLECTED),
+    ForTests::new(
+        names::RANDOM,
+        names::RANDOM_SEEDED,
+        [
+            "write `with ",
+            "(7)` before it, which gives the same values every time",
+        ],
     ),
-    (
-        "std/process",
-        "Processes",
-        "`process.answered` handles it with a function that plays the other program",
+    ForTests::new(
+        names::ASYNC,
+        names::ASYNC_SIMULATE,
+        [
+            "write `with ",
+            "` before it, in which waiting takes no time",
+        ],
     ),
-    (
-        "std/http",
-        "Http",
-        "`http.answered` handles it with a function that plays the server",
+    ForTests::new(
+        names::PROCESSES,
+        names::PROCESS_ANSWERED,
+        [
+            "`",
+            "` handles it with a function that plays the other program",
+        ],
     ),
-    (
-        "std/page/browser",
-        "Browser",
-        "`visit.open` of `std/page/visit` uses a page without a browser",
+    ForTests::new(
+        names::HTTP,
+        names::HTTP_ANSWERED,
+        ["`", "` handles it with a function that plays the server"],
+    ),
+    ForTests::new(
+        names::BROWSER,
+        names::VISIT_OPEN,
+        ["`", "` uses a page without a browser"],
     ),
 ];
 
-const FILES_IN_MEMORY: &str =
-    "write `with files.in_memory([])` before it, which has files without a disk";
-
-const COLLECTED: &str = "`console.collected { ... }` around it gives what was written";
+const COLLECTED: [&str; 2] = ["`", " { ... }` around it gives what was written"];

@@ -2,7 +2,8 @@
 
 use asterion_diag::{Diagnostics, ErrorReported};
 use asterion_span::{ItemId, NodeId};
-use asterion_spec::SpecRule;
+use asterion_spec::library::Known;
+use asterion_spec::{SpecRule, library};
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::derive::form;
@@ -29,17 +30,25 @@ pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
     }
 }
 
-/// A public declaration of a module of the library, even if the module does not import it.
+/// What the code that `deriving` writes names in a module of the library, even if the module of the
+/// type does not import it.
 pub(crate) fn in_library(names: &Names<'_>, module: &str, name: &str) -> Option<ItemId> {
-    let file = names.program.modules.find(module)?;
-    let name = names.program.symbols.intern(name);
+    declared_in(names, library::written(module, name)?)
+}
+
+fn declared_in(names: &Names<'_>, known: Known) -> Option<ItemId> {
+    let file = names.program.modules.find(known.module)?;
+    let name = names.program.symbols.intern(known.name);
     Some(names.program.given(file, name)?.item.id)
 }
 
 /// The trait that `deriving` means.
 pub(crate) fn home(names: &Names<'_>, of: Derivable) -> Option<ItemId> {
     match of.module() {
-        Some(module) => in_library(names, module, of.name()),
+        Some(module) => {
+            let name = of.name();
+            declared_in(names, Known { module, name })
+        }
         None => in_prelude(names, of.name()),
     }
 }

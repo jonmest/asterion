@@ -277,10 +277,10 @@ fn signature_help_shows_the_parameters_and_marks_the_current_one() {
     );
     assert_eq!(named["activeParameter"], 0);
     // The value before the dot is the first argument.
-    let method = signature_at_end("  let a = point.x.max(");
+    let method = signature_at_end("  let a = point.x.pow(");
     assert_eq!(
         method["signatures"][0]["label"],
-        "pub fn max(value: f64, other: f64) -> f64"
+        "pub fn pow(value: f64, power: f64) -> f64"
     );
     assert_eq!(method["activeParameter"], 1);
     let second = signature_at_end("  let a = point.x.clamp(0.0, ");

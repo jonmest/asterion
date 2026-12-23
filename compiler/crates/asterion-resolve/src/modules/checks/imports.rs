@@ -5,9 +5,12 @@ use asterion_span::{FileId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::modules::elsewhere::{self, Advice, Missing, Place, Role};
-use crate::modules::item_tree::Import;
+use crate::modules::item_tree::{Import, ImportedName};
 use crate::modules::names::Program;
 use crate::modules::suggest;
+
+/// How the paths of the standard library begin.
+const LIBRARY: &str = "std/";
 
 /// Says which module an import of the file `from` most likely means, if there is none with its
 /// path: the one that has all of its names, or one that is called alike.
@@ -50,7 +53,28 @@ pub(crate) fn right_module(
             }],
         }]));
     }
-    // The names are in several modules, or some of them are nowhere.
+    let same_word = with_same_word(program, from, import, place);
+    let with_some = same_word
+        .iter()
+        .filter(|(with, _)| *with == With::SomeNames);
+    let with_some: Vec<_> = with_some.map(|(_, hint)| hint.clone()).collect();
+    if !with_some.is_empty() {
+        return Some(Advice::Changes(with_some));
+    }
+    let mut hints = for_each_name(program, from, import, place);
+    if hints.is_empty() {
+        hints.extend(same_word.into_iter().map(|(_, hint)| hint));
+    }
+    (!hints.is_empty()).then_some(Advice::Changes(hints))
+}
+
+/// The imports of the names, which are in several modules, and some of them nowhere.
+fn for_each_name(
+    program: Program<'_>,
+    from: FileId,
+    import: &Import,
+    place: Location,
+) -> Vec<Hint> {
     let mut hints = Vec::new();
     for imported in &import.names {
         let at = match place {
@@ -68,7 +92,58 @@ pub(crate) fn right_module(
             hints.extend(more);
         }
     }
-    (!hints.is_empty()).then_some(Advice::Changes(hints))
+    hints
+}
+
+/// What a module has of an import that it does not have all names of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum With {
+    SomeNames,
+    None,
+}
+
+/// The modules of the library with the last word of the import, which do not have all of its names
+/// (MOD-42).
+fn with_same_word(
+    program: Program<'_>,
+    from: FileId,
+    import: &Import,
+    place: Location,
+) -> Vec<(With, Hint)> {
+    let in_library = |path: &str| path.starts_with(LIBRARY);
+    let last = |path: &str| path.rsplit('/').next().map(str::to_owned);
+    let mut modules = elsewhere::usable_modules(program, from);
+    modules.retain(|(path, _)| {
+        in_library(path) && in_library(&import.path) && last(path) == last(&import.path)
+    });
+    let hints = modules.iter().map(|(path, file)| {
+        let is_there = |name: &ImportedName| {
+            let meant = Missing::used(program, from, name.name).meant_in(*file);
+            meant.is_some_and(|meant| meant.role == Role::Declared)
+        };
+        let (names, others): (Vec<_>, Vec<_>) = import.names.iter().copied().partition(is_there);
+        let others = others.iter().map(|name| program.text(name.name));
+        let others = suggest::either(&others.collect::<Vec<_>>());
+        let with = if names.is_empty() {
+            With::None
+        } else {
+            With::SomeNames
+        };
+        let line = Import {
+            names,
+            ..import.clone()
+        };
+        let line = line.written(path, program.symbols);
+        let hint = Hint {
+            message: format!("the module is `{path}`, which has no {others}: write `{line}`"),
+            edits: vec![Edit::Replace {
+                location: place,
+                replacement: line,
+            }],
+        };
+        (with, hint)
+    });
+    hints.collect()
 }
 
 /// The modules that the file `from` can import and that declare all of `names`.

@@ -13,23 +13,24 @@
 use asterion_codegen_native::Machine;
 use asterion_compile::{Library, Program};
 use asterion_core::{Body, BuiltIn, Expr, Ty};
+use asterion_spec::library::{Known, names};
 
 /// The operations that need TLS, with their effects.
-const WITH_TLS: [(&str, &str); 5] = [
-    ("Http", "open"),
-    ("HttpParts", "send"),
-    ("HttpSetup", "listen"),
-    ("HttpsClient", "open"),
-    ("Net", "connect_tls"),
+const WITH_TLS: [(Known, &str); 5] = [
+    (names::HTTP, "open"),
+    (names::HTTP_PARTS, "send"),
+    (names::HTTP_SETUP, "listen"),
+    (names::HTTPS_CLIENT, "open"),
+    (names::NET, "connect_tls"),
 ];
 
-/// The effects whose operations need the client of another server: the module, the name, and the
-/// start program that has the client.
-const CLIENTS: [(&str, &str, Start); 4] = [
-    ("std/postgres", "Postgres", Start::Full),
-    ("std/sqlite", "Sqlite", Start::Full),
-    ("std/grpc", "Grpc", Start::Full),
-    ("std/kafka", "Kafka", Start::Kafka),
+/// The effects whose operations need the client of another server, and the start program that has the
+/// client.
+const CLIENTS: [(Known, Start); 4] = [
+    (names::POSTGRES, Start::Full),
+    (names::SQLITE, Start::Full),
+    (names::GRPC, Start::Full),
+    (names::KAFKA, Start::Kafka),
 ];
 
 /// A start program. Each has what the ones before it have.
@@ -157,10 +158,12 @@ fn needed_by(body: &Body, library: &Library) -> Start {
     };
     let needed = performed(body, library).map(|(module, effect, operation)| {
         let mut clients = CLIENTS.into_iter();
-        let client = clients.find(|client| (client.0, client.1) == (module, effect));
+        let is_it = |known: Known| (known.module, known.name) == (module, effect);
+        let client = clients.find(|(known, _)| is_it(*known));
+        let mut with_tls = WITH_TLS.into_iter();
         match client {
-            Some((_, _, start)) => start,
-            None if WITH_TLS.contains(&(effect, operation)) => Start::Full,
+            Some((_, start)) => start,
+            None if with_tls.any(|(known, name)| is_it(known) && name == operation) => Start::Full,
             None => Start::Plain,
         }
     });

@@ -6,6 +6,7 @@ use asterion_resolve::{
     TypeDefinition,
 };
 use asterion_span::ItemId;
+use asterion_spec::library::names;
 
 use crate::checked::Use;
 use crate::checker::Checker;
@@ -30,15 +31,15 @@ impl Checker<'_, '_> {
     /// What to write in place of what needs the trait `of`, which the type `item` of the library does
     /// not have on purpose.
     pub(crate) fn instead_of(&self, item: ItemId, of: ItemId) -> Option<String> {
-        let is = |module, name| self.context.module_type(module, name) == Some(item);
-        let advice = if is("std/secret", "Secret") {
+        let is = |known| self.context.module_type(known) == Some(item);
+        let advice = if is(names::SECRET) {
             HOW_TO_WRITE_A_SECRET
         } else if self.context.prelude_trait("Iter") != Some(of) {
             return None;
         } else if self.context.is_stream(item) {
             "only `for` itself goes through a stream, which can wait and fail: `stream.to_array()` \
              gives its values together"
-        } else if is("std/remote", "Feed") {
+        } else if is(names::FEED) {
             "go through its values: `for value in feed.values()? { ... }`"
         } else if self.context.option() == Some(item) {
             "take out what is in it first, as in `if let Some(items) = found { ... }`"

@@ -245,35 +245,6 @@ pub fn checked_shift_right(value: i64, count: usize) -> Option[i64] {
   if count >= 64 { None } else { Some(shift_right(value, count)) }
 }
 
-/// The larger of `value` and `other`.
-pub fn max(value: i64, other: i64) -> i64 {
-  if value > other { value } else { other }
-}
-
-/// The smaller of `value` and `other`.
-pub fn min(value: i64, other: i64) -> i64 {
-  if value < other { value } else { other }
-}
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-pub fn clamp(value: i64, low: i64, high: i64) -> i64 {
-  clamp_at("", value, low, high)
-}
-
-/// `clamp`, for a caller that says where the call is (MODE-26).
-fn clamp_at(place: local String, value: i64, low: i64, high: i64) -> i64 {
-  if low > high {
-    panic_at(place, "clamp low ${low} is larger than high ${high}")
-  }
-  if value < low { low } else if value > high { high } else { value }
-}
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-pub fn checked_clamp(value: i64, low: i64, high: i64) -> Option[i64] {
-  if low > high { None } else { Some(clamp(value, low, high)) }
-}
-
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
 pub fn abs(value: i64) -> i64 {

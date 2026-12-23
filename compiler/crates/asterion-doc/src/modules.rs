@@ -69,8 +69,13 @@ pub struct Item {
     pub traits: Vec<String>,
     /// The operations of an effect, or the functions of a trait.
     pub members: Vec<Member>,
+    /// The types that implement a trait.
+    pub(crate) types: Vec<String>,
     /// Where it comes from, if the module only passes it on.
     pub(crate) passed_on: Option<PassedOn>,
+    /// The type that it is called on or with, if it is a function in a part of an index, which others
+    /// cannot import (MOD-40).
+    pub(crate) of: Option<String>,
 }
 
 /// What is known of a declaration that an index passes on.
@@ -95,6 +100,8 @@ pub struct Member {
     pub other_names: Vec<String>,
     /// Its signature.
     pub code: String,
+    /// Whether a type gets it from the trait and does not have to write it (TYP-70).
+    pub(crate) is_given: bool,
 }
 
 impl Module {
@@ -170,6 +177,13 @@ impl Module {
 }
 
 impl Item {
+    /// The type that code writes before a function which nobody can import, as `Date` in
+    /// `Date.parse(text)` (MOD-40).
+    #[must_use]
+    pub fn is_written_with(&self) -> Option<&str> {
+        self.of.as_deref()
+    }
+
     /// The comment that starts its group in an index, if it is in one.
     fn heading(&self) -> Option<&str> {
         let passed_on = self.passed_on.as_ref()?;
@@ -220,13 +234,14 @@ pub(crate) fn item(node: &SyntaxNode, text: &str, traits: Vec<String>) -> Option
         other_names: asterion_syntax::other_names(node),
         code: match kind {
             Kind::Function | Kind::Value => without_pub.to_owned(),
-            Kind::Type | Kind::Opaque | Kind::Effect | Kind::Trait => {
-                format!("pub {without_pub}")
-            }
+            Kind::Type | Kind::Opaque | Kind::Effect => format!("pub {without_pub}"),
+            Kind::Trait => without_bodies(node, &format!("pub {without_pub}"), text),
         },
         traits,
         members: members(node, text),
+        types: Vec::new(),
         passed_on: None,
+        of: None,
     })
 }
 
@@ -261,10 +276,7 @@ fn members(node: &SyntaxNode, text: &str) -> Vec<Member> {
     if !matches!(kind(node), Some(Kind::Effect | Kind::Trait)) {
         return Vec::new();
     }
-    let lists = node.children();
-    let lists = lists.filter(|child| child.kind() == SyntaxKind::MemberList);
-    let functions = lists.flat_map(|list| list.children().filter_map(Fn::cast));
-    let members = functions.filter_map(|function| {
+    let members = functions(node).filter_map(|function| {
         let node = function.syntax();
         let code = shown(node, text)?;
         Some(Member {
@@ -272,9 +284,39 @@ fn members(node: &SyntaxNode, text: &str) -> Vec<Member> {
             comment: comment(node),
             other_names: asterion_syntax::other_names(node),
             code: without_indent(code, column(text, code)),
+            is_given: has_body(node),
         })
     });
     members.collect()
+}
+
+/// The operations of an effect, or the functions of a trait, as they are in its code.
+fn functions(node: &SyntaxNode) -> impl Iterator<Item = Fn> {
+    let lists = node.children();
+    let lists = lists.filter(|child| child.kind() == SyntaxKind::MemberList);
+    lists.flat_map(|list| list.children().filter_map(Fn::cast))
+}
+
+fn has_body(function: &SyntaxNode) -> bool {
+    let mut parts = function.children();
+    parts.any(|part| part.kind() == SyntaxKind::Block)
+}
+
+/// The code of a trait without the bodies of its functions, which `text` has.
+fn without_bodies(node: &SyntaxNode, code: &str, text: &str) -> String {
+    let mut code = code.to_owned();
+    let with_body = functions(node).filter(|function| has_body(function.syntax()));
+    for function in with_body {
+        let range = function.syntax().text_range();
+        let whole = text.get(range.start().into()..range.end().into());
+        let signature = shown(function.syntax(), text);
+        if let (Some(whole), Some(signature)) = (whole, signature)
+            && let Some((before, _)) = whole.split_once(signature)
+        {
+            code = code.replacen(whole, &format!("{before}{signature}"), 1);
+        }
+    }
+    code
 }
 
 /// The column in which `code` starts, which is a part of `text`.

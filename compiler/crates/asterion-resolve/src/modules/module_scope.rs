@@ -4,10 +4,10 @@ use asterion_diag::{Diagnostics, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Span, Symbol, TextRange, UnorderedMap};
 use asterion_spec::SpecRule;
 
-use crate::modules::checks::{imports, indexes};
+use crate::modules::checks::{imports, indexes, moved};
 use crate::modules::elsewhere::{self, Missing};
 use crate::modules::item_tree::{Foreign, Import, Item, ItemKind, ItemTree, Visibility};
-use crate::modules::layers::LayerDenial;
+use crate::modules::layers;
 use crate::modules::names::{Definition, Program};
 use crate::modules::packages::OnlyForTests;
 use crate::modules::passed_on::Given;
@@ -86,7 +86,7 @@ impl<'program> Builder<'program> {
                 file: self.file,
                 range,
             });
-            self.diagnostics.error(layer_denial(denial, place));
+            self.diagnostics.error(layers::report(denial, place));
         }
     }
 
@@ -100,7 +100,7 @@ impl<'program> Builder<'program> {
                 self.diagnostics.error(denial.report(place).once());
             }
             if let Some(denial) = modules.forbidden_foreign(self.file) {
-                self.diagnostics.error(layer_denial(denial, place));
+                self.diagnostics.error(layers::report(denial, place));
             }
         }
         let name = item.id.name;
@@ -213,7 +213,7 @@ impl<'program> Builder<'program> {
             return Err(Box::new(for_tests(why, path, place)));
         }
         if let Some(denial) = modules.forbidden_import(self.file, path) {
-            return Err(Box::new(layer_denial(denial, place)));
+            return Err(Box::new(layers::report(denial, place)));
         }
         if let Some(denial) = targets::import_without_target(*program, self.file, path, file) {
             return Err(Box::new(denial.report(place)));
@@ -264,6 +264,10 @@ impl<'program> Builder<'program> {
                     if let Some(report) = problem.filter(|_| import.passes_on()) {
                         self.diagnostics.error(report);
                     }
+                    // What the prelude passes on is as known as what it declares (MOD-19).
+                    if self.program.modules.prelude() == Some(self.file) {
+                        self.add_variants(given.item);
+                    }
                     definition(given.item)
                 }
                 Err(report) => Definition::Error(self.diagnostics.error(*report)),
@@ -305,13 +309,23 @@ impl<'program> Builder<'program> {
                 None => format!("add `{first}` to the dependencies in `asterion.toml`"),
             });
         }
+        let moved = moved::advice(self.program, import, place);
+        if !moved.is_empty() {
+            return moved
+                .into_iter()
+                .fold(report, |report, moved| moved.on(report));
+        }
+        let paths = elsewhere::importable_paths(self.program, self.file);
+        let inside = format!("{path}/");
+        if let Some(first) = paths.iter().find(|other| other.starts_with(&inside)) {
+            return report.note(format!(
+                "`{path}` is a folder with modules, such as `{first}`"
+            ));
+        }
         if let Some(advice) = imports::right_module(self.program, self.file, import, place) {
             return advice.on(report);
         }
-        let report = {
-            let paths = elsewhere::importable_paths(self.program, self.file);
-            suggest::did_you_mean(report, path, paths.into_iter())
-        };
+        let report = suggest::did_you_mean(report, path, paths.into_iter());
         if modules.starts_an_import(self.file, first) {
             return report;
         }
@@ -395,7 +409,9 @@ impl<'program> Builder<'program> {
         if let Some(called) = other_names::called_in(file, &text, program, self.file) {
             return called.on(report);
         }
-        if let Some(advice) = missing.advice() {
+        let advice = missing.function_of_a_part(file);
+        let advice = advice.or_else(|| missing.function_of_a_trait(file));
+        if let Some(advice) = advice.or_else(|| missing.advice()) {
             return advice.on(report);
         }
         let names = other_names::names_of(file, program, self.file);
@@ -451,50 +467,5 @@ fn for_tests(why: OnlyForTests, path: &str, place: Location) -> Report {
                  `[dependencies]` in `asterion.toml`"
             ))
         }
-    }
-}
-
-/// An error about the layers of a package (PKG-09).
-fn layer_denial(denial: LayerDenial, place: Location) -> Report {
-    match denial {
-        LayerDenial::Unlayered { module } => Report::new(
-            SpecRule::PKG_09,
-            place,
-            format!("the module `{module}` is in no layer"),
-        )
-        .note(format!(
-            "add `{module}` to `modules` of a layer under `[layers]` in `asterion.toml`"
-        )),
-        LayerDenial::Uses { layer, target } => Report::new(
-            SpecRule::PKG_09,
-            place,
-            format!("the layer `{layer}` cannot import from the layer `{target}`"),
-        )
-        .note(format!(
-            "add `{target}` to `uses` of `{layer}` in `[layers]` in `asterion.toml`"
-        )),
-        LayerDenial::Package { layer, package } => Report::new(
-            SpecRule::PKG_09,
-            place,
-            format!("the layer `{layer}` cannot import the dependency `{package}`"),
-        )
-        .note(format!(
-            "add `{package}` to `packages` of `{layer}` in `[layers]` in `asterion.toml`"
-        )),
-        LayerDenial::ForeignOutside => Report::new(
-            SpecRule::PKG_09,
-            place,
-            "this module is in no layer, so it cannot contain `extern` declarations",
-        )
-        .note("move the declaration to a module of a layer with `foreign = true`"),
-        LayerDenial::Foreign { layer } => Report::new(
-            SpecRule::PKG_09,
-            place,
-            format!("the layer `{layer}` cannot contain `extern` declarations"),
-        )
-        .note(format!(
-            "set `foreign = true` on `{layer}` in `[layers]` in `asterion.toml`, or move the \
-             declaration to a layer that has it"
-        )),
     }
 }

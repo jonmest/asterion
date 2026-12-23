@@ -56,10 +56,10 @@ impl Lowering<'_, '_> {
         if used.member.is_some() {
             return None;
         }
-        let known = &self.context.iterations;
-        let adaptor = if Some(used.function) == known.array_enumerate {
+        let known = &self.context.core.known;
+        let adaptor = if Some(used.function) == known.enumerate {
             Adaptor::Enumerate
-        } else if Some(used.function) == known.array_zip {
+        } else if Some(used.function) == known.zip {
             Adaptor::Zip
         } else {
             return None;

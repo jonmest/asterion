@@ -900,8 +900,7 @@ fn a_function_that_is_missing_is_named_as_it_is_called() {
     let maps = "write `Map.from_array(...)` or `Set.from_array(...)`";
     assert!(made.contains(maps), "{made}");
     let of_value = advice("fn f() -> i32 { max(1, 2) }\n");
-    let on =
-        "`max` is called on a value of `Array` or `List`, or on a number: write `value.max(...)`";
+    let on = "`max` is called on a value of `Array` or `List`, or of a type with `Ord`: write `value.max(...)`";
     assert!(of_value.contains(on), "{of_value}");
     // One of the package itself comes first.
     let own = advice(
@@ -1060,6 +1059,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
         ("items.append(3)", "`value.push(item)`"),
         ("items.for_each(fn(n) print_line(n))", "`for item in items"),
         ("print_line(items.reduce(fn(a, b) a + b))", "`value.fold("),
+        ("print_line((0..3).max())", "`(0..10).to_array()` first"),
         ("print_line(items.indexOf(2))", "`value.position("),
         ("print_line(text.substring(0, 1))", "`text.skip(from)"),
         (

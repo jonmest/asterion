@@ -15,6 +15,7 @@ use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement, Static, StaticField,
     StaticId,
 };
+use asterion_spec::library::names;
 
 impl<'core> Context<'core> {
     /// A function that calls a function of the program, for its value: it gets itself, the
@@ -108,7 +109,7 @@ impl<'core> Context<'core> {
             ));
         };
         let known = built_in::system_runtime(name, operation).is_some();
-        if known || (name == "Async" && operation == "sleep") {
+        if known || (name == names::ASYNC.name && operation == "sleep") {
             return Ok(());
         }
         Err(Problem::NotYet(Feature::SystemEffect(format!(
@@ -135,12 +136,12 @@ impl<'core> Context<'core> {
                 fields.push(StaticField::Static(handler));
                 continue;
             }
-            if name == "Async" {
+            if name == names::ASYNC.name {
                 fields.push(StaticField::Static(self.effect_key(effect)?));
                 fields.push(StaticField::Static(self.async_handler()?));
                 continue;
             }
-            if !built_in::SYSTEM_EFFECTS.contains(&name.as_str()) {
+            if !built_in::is_system_effect(name) {
                 return Err(Problem::NotYet(Feature::SystemEffect(name.clone())));
             }
             let key = self.effect_key(effect)?;

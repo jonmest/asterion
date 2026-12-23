@@ -4,8 +4,9 @@ use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::built_in::BuiltIn;
 use crate::in_place::tree::Tree;
+use crate::pattern::Pattern;
 use crate::traits::Used;
-use crate::tree::{Body, Expr, ExprId, Function, Program};
+use crate::tree::{Body, Expr, ExprId, Function, Program, Step, VariableId};
 
 /// What calls do with an array that is their first argument.
 pub(super) struct Library {
@@ -198,34 +199,56 @@ fn readers(functions: &[Function]) -> UnorderedSet<ItemId> {
 }
 
 /// The functions that a body passes its first parameter to, if it otherwise only reads elements
-/// or the length of it.
+/// or the length of it, also through a `let` that stands for it, as a `for` over it has.
 fn passed_to(body: &Body) -> Option<Vec<ItemId>> {
-    let parameter = *body.parameters.first()?;
     let tree = Tree::of(body);
     let mut others = Vec::new();
-    for read in tree.reads(body, parameter) {
-        let parent = tree.parent(read)?;
-        let (Expr::BuiltIn { arguments, .. } | Expr::Call { arguments, .. }) =
-            &body.expressions[parent]
-        else {
-            return None;
-        };
-        if arguments.first() != Some(&read) || tree.is_repeated(read) {
-            return None;
+    let mut names = vec![*body.parameters.first()?];
+    while let Some(name) = names.pop() {
+        for read in tree.reads(body, name) {
+            let parent = tree.parent(read)?;
+            if tree.is_repeated(read) {
+                return None;
+            }
+            if let Expr::Block { steps, .. } = &body.expressions[parent] {
+                names.push(other_name(body, steps, read)?);
+                continue;
+            }
+            others.extend(passed_to_call(body, parent, read)?);
         }
-        let expr = &body.expressions[parent];
-        if let Expr::BuiltIn { function, .. } = expr
-            && only_reads(*function)
-        {
-            continue;
-        }
-        let Expr::Call { used, .. } = expr else {
-            return None;
-        };
-        if used.member.is_some() {
-            return None;
-        }
-        others.push(used.function);
     }
     Some(others)
+}
+
+/// The variable that a step only gives the value `read` to, and that never gets another one.
+fn other_name(body: &Body, steps: &[Step], read: ExprId) -> Option<VariableId> {
+    let step = steps.iter().find(|step| step.value == read)?;
+    let Pattern::Variable(name, None) = body.patterns[step.pattern] else {
+        return None;
+    };
+    (!body.variables[name].is_mutable).then_some(name)
+}
+
+/// The function that `call` gives its first argument `read` to, or nothing if it only reads from it.
+/// `None` if it does something else with it.
+fn passed_to_call(body: &Body, call: ExprId, read: ExprId) -> Option<Vec<ItemId>> {
+    let call = &body.expressions[call];
+    let (others, arguments) = if let Expr::BuiltIn {
+        function,
+        arguments,
+        ..
+    } = call
+        && only_reads(*function)
+    {
+        (Vec::new(), arguments)
+    } else if let Expr::Call {
+        used, arguments, ..
+    } = call
+        && used.member.is_none()
+    {
+        (vec![used.function], arguments)
+    } else {
+        return None;
+    };
+    (arguments.first() == Some(&read)).then_some(others)
 }

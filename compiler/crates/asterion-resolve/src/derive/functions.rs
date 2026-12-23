@@ -2,10 +2,11 @@
 
 use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
-
-use super::signature::{
-    self, ARGS, CSV, DATABASE, DATABASE_TYPES, DEBUG, DYNAMO, Derivable, JSON, PROPERTY,
+use asterion_spec::library::paths::{
+    ARGS, CSV, DATABASE, DATABASE_TYPES, DEBUG, DYNAMO, JSON, PROPERTY,
 };
+
+use super::signature::{self, Derivable};
 use crate::lowering::Lowering;
 use crate::modules::names::{Definition, Primitive};
 use crate::signature::{FunctionSignature, Parameter};

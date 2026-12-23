@@ -121,6 +121,8 @@ fn double(#0 x: i32) i32.multiply(#0, 2i32)
 
 An `if` becomes a `match` with the cases `true` and `false`, and so do `&&` and `||`. Every calculation says which type of number it uses.
 
+A function with a body in a trait, such as `max` of `Ord` or `fold` of `Iter`, is written once for all types. A call that knows the type gets a copy for it, in which `<` on two numbers is `<` and not a question to the evidence, and a loop over an array is that loop (`asterion-core/src/copies.rs`, `[TYP-70]`). There is one copy for each implementation, whatever is in the array, and only of what is called.
+
 Before a target gets the program, everything that it never uses is removed (`asterion-core/src/used.rs`). Otherwise, every program would contain the whole prelude. Changes of arrays that only one variable can reach, directly, in a field of its record, or in a field of a record in its array, are marked, so that a target can make them in place (`asterion-core/src/in_place.rs`, [decision 0022](../design/decisions/0022-arrays-changed-in-place.md)).
 
 This crate also runs all the steps before it. Code that cannot become Core yet is reported in `code/scans/unsupported.rs`.
@@ -416,6 +418,7 @@ A program can see these differences between the targets, which [decision 0029](.
 | [`asterion-proto`](../compiler/crates/asterion-proto/README.md) | Code from `.proto` files, for `asterion proto`: a record for each message, and an effect for each service |
 | [`asterion-lsp`](../compiler/crates/asterion-lsp/README.md) | The language server. It speaks the Language Server Protocol over the streams that `asterion lsp` gives it, and gets the files from there as well. After a change, it compiles the package again with `asterion_compile::analyze`, which also makes an `Index`: the type and the declaration at each place of the code, and what the program declares, which `Compilation::members`, `names`, and `variants` turn into the candidates of completion. Completion reads the text in the editor to find out what is asked, such as what can follow a dot, and answers from the latest analysis even if the text changed since, because a place before the change is the same place in both texts. Code before a dot that the analysis could not check, as in `model.title.`, where the dot has no name after it, is found in the analysis before, or in an analysis of the text without the dot. Names that need an import come from `Compilation::importable`, which looks through all modules that the file can use. Signature help finds the function of a call among the same candidates. A rename is compiled before it is given to the editor, and refused if code would mean something else. The sources of the standard library are written into the cache folder by `asterion-cli`, so that a jump to a declaration of the library lands in a file ([decision 0025](../design/decisions/0025-a-language-server.md)) |
 | [`asterion-cli`](../compiler/crates/asterion-cli/README.md) | The `asterion` command |
+| [`asterion-rename`](../compiler/crates/asterion-rename/README.md) | Writes programs anew after names of the standard library changed. It is not part of the compiler |
 | [`xtask`](../compiler/crates/xtask/README.md) | Our own checks of the repository. It is not part of the compiler |
 
 ## Three Habits You Will See Everywhere

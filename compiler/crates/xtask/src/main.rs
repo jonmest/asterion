@@ -7,9 +7,12 @@ mod exceptions;
 mod files;
 mod layers;
 mod layout;
+mod library;
 mod licenses;
 mod random_programs;
 mod ratchet;
+#[cfg(feature = "rename")]
+mod rename;
 mod sizes;
 mod spec;
 mod syntax;
@@ -33,7 +36,11 @@ Usage: cargo xtask <command>
   ratchet        lower the numbers in ratchet.toml after an improvement
   spec-coverage  list the language rules without a test
   exceptions     list all suppressed lints with their reasons
+  library        list what in the standard library breaks a principle, and with
+                 --shorten take out of the list what is right by now
   licenses       print the licenses of everything that is inside a release
+  rename         write programs anew after names of the library changed; it needs the compiler:
+                 `cargo run -p xtask --features rename -- rename --help`
   random-programs --seed <n> --count <k> --out <folder>
                  write random test programs into a folder
 ";
@@ -56,7 +63,18 @@ fn main() -> Result<ExitCode> {
                 writeln!(out, "{exception}")?;
             }
         }
+        "library" => {
+            let arguments: Vec<String> = env::args().skip(2).collect();
+            if !library::run(&repository, &arguments, &mut out)? {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
         "licenses" => licenses::write(&repository, &mut out)?,
+        #[cfg(feature = "rename")]
+        "rename" => {
+            let arguments: Vec<String> = env::args().skip(2).collect();
+            rename::run(&arguments, &mut out)?;
+        }
         "random-programs" => {
             let arguments: Vec<String> = env::args().skip(2).collect();
             random_programs::run(&repository, &arguments)?;
@@ -75,6 +93,8 @@ fn check(repository: &Repository, out: &mut impl Write) -> Result<ExitCode> {
         examples::check(repository)?,
         layers::check(repository)?,
         layout::check(repository)?,
+        library::check(repository)?,
+        library::check_sentences(repository)?,
         licenses::check(repository)?,
         sizes::check(repository)?,
         exceptions::check(repository)?,

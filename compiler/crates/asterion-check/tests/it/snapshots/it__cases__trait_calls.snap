@@ -164,12 +164,12 @@ impl B for i32 { fn unit() -> Self { 2 } }
 impl A for (i32, i32) { fn unit() -> Self { Self.None } }
 type Id[T] = T
 type Number = i32
-fn one() -> Bool { true }
-fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.one() }
+fn first() -> Bool { true }
+fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.first() }
 => main:5 error[TYP-40] `Self`: this type has no variants
 => main:9 error[EXP-40] `i32.unit`: several traits have a function `unit` for this type: `A`, `B` (say which one is meant, as in `A.unit` or `B.unit`)
 => main:9 error[EXP-40] `Id.missing`: there is no function `missing` for the type `_`
-=> main:9 error[EXP-40] `Number.one`: there is no function `one` for the type `i32`
+=> main:9 error[EXP-40] `Number.first`: there is no function `first` for the type `i32`
 
 fn one(x: String) -> usize { x.byte_length() }
 fn two(x: String) -> usize { x.byte_lne() }

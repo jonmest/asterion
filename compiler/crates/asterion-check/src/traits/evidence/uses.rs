@@ -5,10 +5,10 @@ use std::mem;
 use asterion_diag::Report;
 use asterion_resolve::{
     Argument, BinaryOperator, Expr, ExprId, Item, PackageId, Primitive, Signature, SignatureKind,
-    Visibility,
 };
-use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
+use asterion_spec::library::names;
 
 use super::absent::Absent;
 use crate::checked::{Evidence, Placed, Use};
@@ -119,71 +119,27 @@ impl Checker<'_, '_> {
         let modules = self.context.program().modules;
         let mut reports = Vec::new();
         for UseAt { used, .. } in &self.found.functions {
-            let is_library = modules.package_of(used.item.file) == PackageId::LIBRARY;
-            let module = modules.path_to(used.item);
-            let name = self.text(used.item.name);
-            let rule = match (module.as_deref(), name.as_str()) {
-                (Some("std/testing"), "assert_panics") => SpecRule::MOD_30,
-                (Some("std/property"), "forall") => SpecRule::MOD_25,
-                _ => continue,
-            };
-            if is_library {
-                let message = format!("`{name}` can only be used in a test");
-                let report = Report::new(rule, self.place(used.node), message);
-                reports.push(
-                    report.note(
-                        "a program cannot catch a panic; call it in a `test` or in a test file",
-                    ),
-                );
+            if modules.package_of(used.item.file) != PackageId::LIBRARY {
+                continue;
             }
+            let rule = if self.context.is(used.item, names::ASSERT_PANICS) {
+                SpecRule::MOD_30
+            } else if self.context.is(used.item, names::FORALL) {
+                SpecRule::MOD_25
+            } else {
+                continue;
+            };
+            let name = self.text(used.item.name);
+            let message = format!("`{name}` can only be used in a test");
+            let report = Report::new(rule, self.place(used.node), message);
+            reports.push(
+                report
+                    .note("a program cannot catch a panic; call it in a `test` or in a test file"),
+            );
         }
         for report in reports {
             self.report(report);
         }
-    }
-
-    /// Notes the calls of functions of the standard library that stop the program on behalf of
-    /// their caller, such as `expect`, so that the message says where the call is (MODE-26). Such
-    /// a function has a twin in the same file, with the name of the function and `_at` after it,
-    /// and the place as its first parameter. The twin has the same type parameters, and only its
-    /// module can use it: a function that programs can call is another one, such as `transaction_at`.
-    fn note_placed_library_calls(&mut self) {
-        let modules = self.context.program().modules;
-        if modules.package_of(self.item.file) == PackageId::LIBRARY {
-            return;
-        }
-        // A function that is called by name is used by the expression of its name, and the twin
-        // belongs to the call.
-        let mut calls = UnorderedMap::default();
-        for (call, expr) in self.body.expressions.iter() {
-            if let Expr::Call { function, .. } = &expr.content {
-                calls.insert(*function, call);
-            }
-        }
-        let mut twins = Vec::new();
-        for UseAt { id, used } in &self.found.functions {
-            if modules.package_of(used.item.file) != PackageId::LIBRARY {
-                continue;
-            }
-            let name = format!("{}_at", self.text(used.item.name));
-            let twin = ItemId {
-                file: used.item.file,
-                name: self.context.program().symbols.intern(&name),
-                earlier_duplicates: 0,
-            };
-            let declared = self.context.program().item(twin);
-            if declared.is_some_and(|item| item.visibility == Visibility::Private) {
-                let twin = Use {
-                    item: twin,
-                    ..used.clone()
-                };
-                twins.push(PlacedAt {
-                    id: calls.get(id).copied().unwrap_or(*id),
-                    placed: Placed::Library(twin),
-                });
-            }
-        }
-        self.found.placed.extend(twins);
     }
 
     /// What a call of `assert` calls when its condition is false.

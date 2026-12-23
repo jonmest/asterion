@@ -4,12 +4,12 @@
 //! for each entry. The nodes whose left subtree is still to be walked are kept on a stack of
 //! linked objects that only the loop sees.
 
-use asterion_core::{Integer, Pattern, PatternId, Ty};
+use asterion_core::{Integer, Pattern, PatternId, Ty, Walked};
 use asterion_mir::{Block, Class, LabelId, LocalId, Statement};
 use asterion_mir::{Compared, Comparison, Value};
 
 use crate::code::function::{Lowering, Valued};
-use crate::control::loops::{ForLoop, Kind};
+use crate::control::loops::ForLoop;
 use crate::effects::Exit;
 use crate::problem::{Lowered, Problem};
 
@@ -42,7 +42,7 @@ struct Walk {
 
 impl Lowering<'_, '_> {
     /// The loop of a `for` over a map or a set.
-    pub(super) fn tree_loop(&mut self, found: &ForLoop, kind: Kind) -> Lowered<Valued> {
+    pub(super) fn tree_loop(&mut self, found: &ForLoop, kind: Walked) -> Lowered<Valued> {
         let items = self.expression(found.items)?;
         let (info, tree) = self.tree_info(&items)?;
         let current = self.local("current", Class::Object)?;
@@ -95,7 +95,7 @@ impl Lowering<'_, '_> {
     }
 
     /// One round: find the next node, move the tree to its right subtree, and run the body.
-    fn walk_round(&mut self, found: &ForLoop, walk: &Walk, kind: Kind) -> Lowered<()> {
+    fn walk_round(&mut self, found: &ForLoop, walk: &Walk, kind: Walked) -> Lowered<()> {
         self.descend(walk)?;
         let node = self.take_node(walk)?;
         self.yield_node(found, walk, kind, node)
@@ -184,7 +184,7 @@ impl Lowering<'_, '_> {
         &mut self,
         found: &ForLoop,
         walk: &Walk,
-        kind: Kind,
+        kind: Walked,
         node: LocalId,
     ) -> Lowered<()> {
         let key = self.assign(
@@ -198,7 +198,7 @@ impl Lowering<'_, '_> {
             Value::Field(node, walk.info.right),
         )?;
         match kind {
-            Kind::Map => {
+            Walked::Map => {
                 let value = self.assign(
                     "value",
                     walk.info.value_ty.clone(),
@@ -207,11 +207,11 @@ impl Lowering<'_, '_> {
                 self.emit(Statement::Set(walk.current, right.local));
                 self.bind_pair(found.item, &key, &value)?;
             }
-            Kind::Set => {
+            Walked::Set => {
                 self.emit(Statement::Set(walk.current, right.local));
                 self.bind_pattern(found.item, &key)?;
             }
-            Kind::Range(_) | Kind::Array | Kind::List => {
+            Walked::Range(_) | Walked::Array | Walked::List => {
                 return Err(Problem::Broken(
                     "a tree loop that is not over a map or a set",
                 ));

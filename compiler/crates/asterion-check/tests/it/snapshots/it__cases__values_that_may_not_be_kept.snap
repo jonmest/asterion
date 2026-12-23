@@ -290,7 +290,6 @@ fn own(countdown: local Countdown) -> i32 {
 => main:11 error[MODE-05] `item`: `item` is `local` because the collection is, so it cannot be returned
 => main:17 error[MODE-05] `cell`: `cell` is `local` because the collection is, so it cannot be passed to a parameter that may keep it
 => main:23 error[MODE-05] `row`: `row` is `local` because the collection is, so it cannot be passed to a parameter that may keep it
-=> main:37 error[MODE-05] `countdown`: `countdown` is `local`, so it cannot be used where any value can be kept
 
 fn insert_key(ages: local Map[String, i32], key: local String) -> Map[String, i32] {
   ages.insert(key, 1)
@@ -536,7 +535,7 @@ impl Debug for Name { fn debug(kept self) -> String { self.text } }
 => main:13 error[MODE-17] `self`: `self` is `local`, so it cannot be put into another value (the trait `Ord` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
 => main:14 error[MODE-17] `fn() other.text`: this closure uses `other`, which is `local`, so it cannot be passed to a parameter that may keep it (the trait `Ord` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
 => main:17 error[MODE-05] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it
-=> main:18 error[MODE-17] `kept self`: the trait does not keep this argument, so this function cannot either [line 104: the function in the trait `Debug`]
+=> main:18 error[MODE-17] `kept self`: the trait does not keep this argument, so this function cannot either [line 90: the function in the trait `Debug`]
 => main:18 error[MODE-41] `kept self`: `kept` is written only before the type of a function
 
 type Name = { text: String }

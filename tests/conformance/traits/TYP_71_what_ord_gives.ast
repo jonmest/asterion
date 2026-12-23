@@ -1,0 +1,61 @@
+type Level = Low | Middle | High deriving (Eq, Ord, Debug)
+
+type Version = { major: i32, minor: i32 } deriving (Eq, Ord, Debug)
+
+/// Equal if the first letters are, so that a test sees which of two comes back.
+type Word = { text: String } deriving (Debug)
+
+impl Eq for Word {
+  fn eq(self, other: Self) -> Bool {
+    self.text.take(1) == other.text.take(1)
+  }
+}
+
+impl Ord for Word {
+  fn compare(self, other: Self) -> Ordering {
+    self.text.take(1).compare(other.text.take(1))
+  }
+}
+
+fn largest[T: Ord](first: T, second: T, third: T) -> T {
+  first.max(second).max(third)
+}
+
+test "every type with an order has a larger and a smaller one" {
+  assert(3.max(4) == 4 && 3.min(4) == 3)
+  assert("a".max("b") == "b")
+  assert(Level.High.min(Middle) == Middle)
+  let new = Version { major: 2, minor: 0 }
+  assert(new.max(Version { major: 1, minor: 9 }) == new)
+  assert((1, "b").max((1, "a")) == (1, "b"))
+  assert(Ord.max([1, 2], [1, 3]) == [1, 3])
+  assert(largest(2, 9, 4) == 9)
+  assert(largest("b", "c", "a") == "c")
+}
+
+test "the other one comes back if both are equal" {
+  let (one, two) = (Word { text: "ab" }, Word { text: "ac" })
+  assert(one.max(two).text == "ac")
+  assert(one.min(two).text == "ac")
+}
+
+test "a value stays between two others" {
+  assert(12.clamp(0, 10) == 10 && (-1).clamp(0, 10) == 0 && 5.clamp(0, 10) == 5)
+  assert(Level.High.clamp(Low, Middle) == Middle)
+  assert(1.5.clamp(2.0, 3.0) == 2.0)
+  assert(3.checked_clamp(1, 2) == Some(2))
+  assert(3.checked_clamp(2, 1) == None)
+}
+
+test "a missing value comes first" {
+  assert(None < Some(-5))
+  assert(Some(1) < Some(2))
+  assert([Some(3), None, Some(1)].sort() == [None, Some(1), Some(3)])
+  assert(Some(1).max(None) == Some(1))
+  assert(Some(Some(1)) > Some(None))
+}
+
+test "the name of the trait or of the type can stand before it" {
+  assert(Ord.max(3, 4) == 4)
+  assert(i32.max(3, 4) == 4)
+}

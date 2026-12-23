@@ -438,3 +438,10 @@ types/TYP_56_unknown_json.ast
 types/TYP_67_names_for_the_outside.ast
 types/TYP_80_a_variant_for_everything_else.ast
 types/TYP_81_writing_an_unknown_name.ast
+traits/TYP_70_functions_that_a_trait_gives.ast
+traits/TYP_71_what_ord_gives.ast
+traits/TYP_72_what_iter_gives.ast
+traits/TYP_73_one_function_for_all_whole_numbers.ast
+opaque_types/MOD_17_functions_with_a_body.ast
+opaque_types/MOD_17_loops_through_an_opaque_type.ast
+traits/EXP_39_a_name_of_the_prelude_for_something_else.ast

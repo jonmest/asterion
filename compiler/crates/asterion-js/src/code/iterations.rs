@@ -2,20 +2,18 @@
 //!
 //! Core writes a `for` loop as two steps for the items and the state of `Iter`, around a loop of a
 //! match of `Iter.next`. This file finds that shape when `start` and `next` are those of the
-//! prelude's own `Range`, `Array`, and `List` implementations, so that the JavaScript target can
+//! library's own `Range`, `Array`, and `List` implementations, so that the JavaScript target can
 //! emit a counting or walking loop instead of calling `Iter`. Every other loop keeps the general
 //! path.
 
 use asterion_core::{
-    Arm, Definition, Expr, ExprId, Integer, LoopId, Pattern, PatternId, Program, Step, Ty, Used,
-    VariableId,
+    Arm, Expr, ExprId, Integer, LoopId, Pattern, PatternId, Step, Used, VariableId, Walked,
 };
-use asterion_span::ItemId;
 
 use crate::code::children;
 use crate::code::statements::Code;
 
-/// What a `for` loop goes through, if it is something that the prelude implements `Iter` for.
+/// What a loop goes through that is written without the calls of `Iter`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
     /// A range of whole numbers of this type.
@@ -64,7 +62,12 @@ impl Code<'_> {
             return None;
         };
         let next = self.call_on(*asked, &[*items, *state])?;
-        let kind = self.shared.iterations.known(start, next)?;
+        let kind = match self.shared.known.walked(start, next)? {
+            Walked::Range(integer) => Kind::Range(integer),
+            Walked::Array => Kind::Array,
+            Walked::List => Kind::List,
+            Walked::Map | Walked::Set => return None,
+        };
         let [found, others] = &**arms else {
             return None;
         };
@@ -149,76 +152,5 @@ impl Code<'_> {
             | Pattern::Wrapped(_)
             | Pattern::Or(_) => false,
         }
-    }
-}
-
-/// The functions `start` and `next` of an implementation of `Iter`.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Pair {
-    start: ItemId,
-    next: ItemId,
-}
-
-/// The implementations of `Iter` in the prelude that loops know.
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Iterations {
-    range: Option<Pair>,
-    array: Option<Pair>,
-    list: Option<Pair>,
-}
-
-impl Iterations {
-    /// What the items are, if `start` and `next` are those that the prelude has for `Range` of
-    /// whole numbers, `Array`, or `List`.
-    pub(crate) fn known(&self, start: &Used, next: &Used) -> Option<Kind> {
-        let is = |pair: &Option<Pair>| {
-            pair.is_some_and(|pair| pair.start == start.function && pair.next == next.function)
-        };
-        if is(&self.array) {
-            return Some(Kind::Array);
-        }
-        if is(&self.list) {
-            return Some(Kind::List);
-        }
-        let start_types: &[Ty] = &start.types;
-        let next_types: &[Ty] = &next.types;
-        let (&[Ty::Integer(integer)], &[Ty::Integer(same)]) = (start_types, next_types) else {
-            return None;
-        };
-        (is(&self.range) && integer == same).then_some(Kind::Range(integer))
-    }
-}
-
-/// The functions of the implementations of `Iter` for `Range`, `Array`, and `List` that are in the
-/// same file as `Option`, which is the prelude: a type of the program with the same name is not it.
-/// Implementations that nothing uses are not in the program, but their functions are, as the calls
-/// name them.
-pub(crate) fn find_iterations(core: &Program) -> Iterations {
-    let option = core.declared.types.iter().find(|declaration| {
-        declaration.name == "Option"
-            && matches!(&declaration.definition, Definition::Sum(variants)
-                if variants.first().is_some_and(|variant| variant.name == "Some"))
-    });
-    let Some(option) = option else {
-        return Iterations::default();
-    };
-    let find = |name: &str| {
-        let member = |function: &str| {
-            let wanted = format!("impl Iter for {name}.{function}");
-            let found = core
-                .functions
-                .iter()
-                .find(|found| found.name == wanted && found.id.file == option.id.file);
-            found.map(|found| found.id)
-        };
-        Some(Pair {
-            start: member("start")?,
-            next: member("next")?,
-        })
-    };
-    Iterations {
-        range: find("Range[T]"),
-        array: find("Array[T]"),
-        list: find("List[T]"),
     }
 }

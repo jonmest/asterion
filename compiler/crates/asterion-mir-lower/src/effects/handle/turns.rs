@@ -19,6 +19,7 @@ use crate::problem::Lowered;
 use crate::types;
 use asterion_mir::Value;
 use asterion_mir::{Class, LocalId};
+use asterion_spec::library::names;
 
 impl Lowering<'_, '_> {
     /// A new turn for a `handle` of the code `value` with these handlers, if its clauses need one.
@@ -87,7 +88,7 @@ impl Lowering<'_, '_> {
 }
 
 fn is_async(ty: &Ty) -> bool {
-    matches!(ty, Ty::Effect { name, .. } if name == "Async")
+    matches!(ty, Ty::Effect { name, .. } if name == names::ASYNC.name)
 }
 
 /// Whether code can run tasks, which may run clauses of a `handle` around it at the same time: a
