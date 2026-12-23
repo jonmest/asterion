@@ -109,7 +109,7 @@ impl<'program> Checker<'program, '_> {
             let need = format!(" before `.{text}()`");
             return Err(self.needs_type(SpecRule::EXP_39, self.node(receiver), ty, &need));
         }
-        if let Some(found) = self.module_function(ty, name) {
+        if let Some(found) = self.function_on_value(ty, name) {
             return Ok(found);
         }
         if let Some(found) = self.trait_function(ty, name, Form::Value, node) {
@@ -119,6 +119,8 @@ impl<'program> Checker<'program, '_> {
             return Err(self.poison(error));
         }
         let report = if let Some(report) = self.hidden_module(call) {
+            report
+        } else if let Some(report) = self.report_other_first(ty, name, node) {
             report
         } else if !self.has_field(ty, name)
             && let Some(beside) = self.function_beside(call, ty)
@@ -233,12 +235,18 @@ impl<'program> Checker<'program, '_> {
 
     /// The function `name` in the module that declares a type, if code in this file can use it.
     pub(crate) fn module_function(&self, ty: TyId, name: Symbol) -> Option<ItemId> {
-        if let Some(found) = self.own_function(ty, name) {
-            return Some(found);
-        }
-        // An index that passes the type on comes after its own module.
-        let mut homes = self.homes(ty).into_iter();
-        homes.find_map(|home| self.usable_function(home, name))
+        self.module_functions(ty, name).first().copied()
+    }
+
+    /// The functions `name` of the modules of a type that code in this file can use. The first one
+    /// counts, and an index that passes the type on comes after its own module.
+    pub(super) fn module_functions(&self, ty: TyId, name: Symbol) -> Vec<ItemId> {
+        let homes = self.homes(ty).into_iter();
+        let found = homes.filter_map(|home| self.usable_function(home, name));
+        self.own_function(ty, name)
+            .into_iter()
+            .chain(found)
+            .collect()
     }
 
     /// The function `name` that a module has, if code in this file can use it from there.

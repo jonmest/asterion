@@ -163,6 +163,12 @@ fn calls() {
     assert_snapshot!(report(include_str!("../cases/calls.txt")));
 }
 
+// [EXP-64]
+#[test]
+fn functions_that_take_another_type_first() {
+    assert_snapshot!(report(include_str!("../cases/calls_on_values.txt")));
+}
+
 // [TYP-06], [TYP-11], [TYP-40], [MOD-14]
 #[test]
 fn data() {

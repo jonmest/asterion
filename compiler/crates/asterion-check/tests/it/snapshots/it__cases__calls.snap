@@ -43,7 +43,7 @@ fn l(x: (i32, i32)) -> i32 { x.sum() }
 => main:2 error[EXP-39] `x.totl()`: there is no function `totl` for the type `Order` (did you mean `total`?)
 => main:3 error[EXP-39] `x.secret()`: `secret` is private to the module of `Order`
 => main:4 error[EXP-39] `x.run(1)`: there is no function `run` for the type `Order` (to call the function in the field, write `(value.run)(...)`)
-=> main:5 error[EXP-39] `x.new()`: `new` has no parameters, so it cannot be called on a value
+=> main:5 error[EXP-64] `x.new()`: `order.new` takes no arguments, so it cannot be called on this `Order` (this function is called as `order.new()`)
 => main:6 error[EXP-08] `1`: `total` needs no arguments besides the value before the dot, but gets 1
 => main:7 error[EXP-08] `order: x`: `order` is given twice
 => main:8 error[EXP-08] `2`: `x` needs no arguments, but gets 1

@@ -176,6 +176,7 @@ modes/MODE_30_mutual_functions.ast
 modes/MODE_41_functions_as_arguments.ast
 modes/MODE_41_kept_aliases.ast
 modes/MODE_41_self_is_ordinary.ast
+modules/EXP_64_functions_of_other_types.ast
 modules/MOD_08_imports.ast
 modules/MOD_08_imports_with_names.ast
 modules/MOD_15_opaque_types.ast
@@ -192,6 +193,7 @@ modules/MOD_30_catching_a_panic_from_every_source.ast
 modules/MOD_30_expecting_a_panic.ast
 modules/MOD_30_panics_of_tasks_and_of_the_runtime.ast
 modules/MOD_33_an_index_passes_on_names.ast
+modules/answers.ast
 modules/marks.ast
 modules/numbers.ast
 modules/shapes/area.ast

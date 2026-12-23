@@ -1,0 +1,14 @@
+//! file: http
+pub type Response = { status: i32 }
+pub type Request = { url: String }
+pub fn text(status: i32, body: String, kind: String = "plain") -> Response { Response { status } }
+pub fn refused(items: Array[Response]) -> i32 { items.len() }
+pub fn now() -> Response { Response { status: 200 } }
+pub fn sent(request: Request) -> Response { Response { status: 200 } }
+//! file: main
+import http
+fn a(answer: http.Response) -> String { answer.text() }
+fn b(answer: http.Response) -> i32 { answer.refused() }
+fn c(answer: http.Response) -> http.Response { answer.now() }
+fn d(answer: http.Response) -> http.Response { answer.sent() }
+fn e(number: i32) -> i32 { number.parse().unwrap_or(0) }

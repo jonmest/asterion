@@ -300,7 +300,7 @@ impl Checker<'_, '_> {
     fn received(&mut self, id: ExprId, source: &Source, items: Received) -> TyId {
         let Received { ty, node } = items;
         let next = self.context.program().symbols.intern(source.next);
-        let Some(next) = self.module_function(ty, next) else {
+        let Some(next) = self.function_on_value(ty, next) else {
             return self.fail_broken(
                 node,
                 "the module of a source has no function for the next value",
