@@ -7634,7 +7634,7 @@ pub type EventError =
   /// The stream ended in the middle of a line, so the server did not end it there.
   | Cut
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -7871,6 +7871,22 @@ fn refusal(status: u16, message: String) -> Refusal
 /// Also known as `abort`, `error`, `throw`.
 fn refuse(status: u16, message: String) -> Never does Fail[Refusal]
 
+/// For a test of routes with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
+///
+/// ```ml
+/// import std/net/http with HttpStream, Request, Route
+///
+/// let numbers: Array[Route[HttpStream]] = [Route.get("/numbers", fn(_) {
+///   http.stream_answer("text/plain", fn(out) for one in 1..=3 { out.write_text("${one}\n") })
+/// })]
+/// let answer = {
+///   with http.without_server
+///   http.answer(numbers, Request.new(Get, "/numbers"))
+/// }
+/// assert(answer.map(fn(answer) answer.body.len()) == Ok(6))
+/// ```
+fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does E
+
 /// Answers the request of this route with a body that `body` writes in parts, so that it is never all in
 /// memory, or goes out while it is made. It is what the route gives in the end:
 ///
@@ -7933,7 +7949,8 @@ pub effect HttpServer {
 ```
 
 ```ml
-/// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on.
+/// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on. For
+/// routes with `HttpStream`, `with http.without_server` comes before it.
 ///
 /// ```ml
 /// import std/net/http with Request, Route
@@ -7953,9 +7970,11 @@ fn answer[E](
 ) -> Response does Fail[RouteError], E
 
 /// For a test with a network: runs `body` with the URL of a server on this machine that has these routes, such
-/// as `http://127.0.0.1:40123`, and stops it then.
+/// as `http://127.0.0.1:40123`, and stops it then. With `tls`, the certificate has to be for that address.
 fn served[T, E](
   routes: Array[Route[E]],
+  tls: Option[Tls] = None,
+  clients: ClientCertificates = NotAsked,
   body: fn(String) -> T does E,
 ) -> T does HttpServer, Async, Fail[HttpError], E
 ```
@@ -8007,7 +8026,8 @@ pub type Download = {
 /// network: a client in a test against the routes of a service, as in
 /// `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the
 /// request fails with it, as if the network did. Any other failure is an answer with status 500. An answer
-/// that points elsewhere is not followed.
+/// that points elsewhere is not followed, and nobody waits for a limit of time: `Fail.raise(HttpError { url: "",
+/// problem: TimedOut, repeatable: false })` plays a service that is too slow.
 ///
 /// ```ml
 /// import std/net/http with Http
@@ -8552,7 +8572,7 @@ pub type SocketError =
   /// The other side sent a message that is larger than it may be.
   | TooLarge { most_bytes: usize }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -8801,7 +8821,7 @@ Works only in native programs.
 ```ml
 /// Why something with a connection did not work.
 pub type TcpError = { address: String, problem: TcpProblem } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 pub type TcpProblem =
   /// The address cannot be read, or its name was not found.
@@ -8849,7 +8869,7 @@ pub effect Tcp {
 ```ml
 /// Listens at `address`, such as `0.0.0.0:7000`, and runs `handler` for each connection in a task of its
 /// own, at most `most` at once. A connection that fails ends only itself: the reason goes to the standard
-/// error, unless the other side went away.
+/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server.
 fn serve[X: Display, E](
   address: String,
   most: usize = 10000,
@@ -8862,6 +8882,34 @@ fn served[T, X: Display, E](
   handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
   body: fn(String) -> T does (Tcp, Async, E),
 ) -> T does Tcp, Async, Fail[TcpError], E
+
+/// For a test without a network: runs `body`, in which every connection that it opens is treated by `handler`, whatever its
+/// address. `peer` is that address on both sides. A `handler` that fails closes its connection.
+///
+/// ```ml
+/// import std/async
+/// import std/net/tcp with Tcp, TcpError
+///
+/// fn ask(address: String) -> Option[String] does Tcp, Fail[TcpError] {
+///   with connection = tcp.connected(address)?
+///   connection.write_text("ping\n")?
+///   connection.read_line()?
+/// }
+///
+/// let answer = async.simulate {
+///   with tcp.answered(fn(connection) {
+///     while let Some(line) = connection.read_line()? { connection.write_text("${line} pong\n")? }
+///   })
+///   ask("cache.example.com:7000")
+/// }
+/// assert(answer == Ok(Some("ping pong")))
+/// ```
+///
+/// Also known as `mock`, `fake`.
+fn answered[T, X: Display, E](
+  handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
+  body: fn() -> T does (Tcp, Async, E),
+) -> T does Async, E
 
 /// Connects to `address`, such as `db.example.com:5432`, runs `body` with the connection, and closes it
 /// however `body` ends. With `tls`, the certificate of the server has to be for the host in the address and

@@ -1,3 +1,5 @@
+import std/net/http with Request
+import std/net/urls
 import std/csv with CsvError
 import std/json with Decode, DecodeError
 import std/map with Map
@@ -87,9 +89,9 @@ test "a mistake names what is outside" {
 type Search as "camelCase" = { page_size: u32, sort_by: Option[Status] } deriving (Eq, Debug, Codec)
 
 test "a query has these names" {
-  let search: Search = fields.read([("pageSize", "20"), ("sortBy", "in_progress")])?
+  let search: Search = Request.new(Get, "/?pageSize=20&sortBy=in_progress").read_query()?
   assert(search == Search { page_size: 20, sort_by: Some(InProgress) })
-  assert(fields.write(search) == [("pageSize", "20"), ("sortBy", "in_progress")])
+  assert(urls.pairs(search) == [("pageSize", "20"), ("sortBy", "in_progress")])
 }
 
 type Row = { item as "Item name": String, status: Option[Level] } deriving (Eq, Debug, FromCsv)

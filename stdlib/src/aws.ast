@@ -292,13 +292,15 @@ fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
 
   for count in 0..3 {
     if count > 0 { Async.sleep(Duration.millis(200)) }
-    match exchange(request, only_here(Duration.seconds(2), 1048576)) {
-      Ok(response) if response.status < 300 => match response.read_text() {
+    let limit = Duration.seconds(2)
+    match async.timeout(limit, fn() exchange(request, only_here(limit, 1048576))) {
+      Some(Ok(response)) if response.status < 300 => match response.read_text() {
         Ok(text) => return text
         Err(error) => { problem = "${error}" }
       }
-      Ok(response) => { problem = "`${url}` answered with the status ${response.status}" }
-      Err(error) => { problem = "${error}" }
+      Some(Ok(response)) => { problem = "`${url}` answered with the status ${response.status}" }
+      Some(Err(error)) => { problem = "${error}" }
+      None => { problem = "`${url}` did not answer" }
     }
   }
 

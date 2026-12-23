@@ -27,14 +27,16 @@ fn answer(request: Request) -> Response does OAuth, Store, Clock, Random {
     http.text(Session.current().map(fn(found) found.person).unwrap_or("nobody"))
   })
 
-  let (answered, _): (Result[Response, String], Array[log.Entry]) = log.collected {
+  let (answered, _) = log.collected {
     attempt {
       with store.sessions?
       with session.stored(session.settings(plan().key), request)
-      http.answer(elsewhere.routes(Some(plan())).push(me), request)?
+      let answered = http.answer(elsewhere.routes(Some(plan())).push(me), request)
+      answered.map_err(fn(error) error.message)?
     }
   }
 
+  let answered: Result[Response, String] = answered
   answered.expect("no failure")
 }
 

@@ -1,7 +1,7 @@
 /// Tests of the streams of a page: which streams the runner opens and stops, compared as values,
 /// and what a stream that is driven by hand gives, without a network.
 
-import std/net/http with Header, Http, HttpError, Request
+import std/net/http with Http, HttpError, Request
 import std/page/requests with Wanted
 import std/remote with Event
 
@@ -47,7 +47,7 @@ test "a stream with the same request is the same stream, whatever its function" 
   assert(wanted_urls(twice) == ["/a"])
 
   let changed = Wanted {
-    request: Request.new(Post, "/a").with_body(("{\"query\":\"tea\"}").to_bytes(), "text/plain; charset=utf-8"),
+    request: Request.new(Post, "/a").with_body("{\"query\":\"tea\"}".to_bytes(), "text/plain; charset=utf-8"),
     heard: shown,
   }
 
@@ -57,19 +57,8 @@ test "a stream with the same request is the same stream, whatever its function" 
 
 /// `Http` that answers with the events in `text` and then ends the body.
 fn events[T, E](text: String, body: fn() -> T does (Http, E)) -> T does E {
-  let mut left = text.to_bytes()
-  handle body() {
-    Http.open(_) => {
-      let headers = [Header { name: "content-type", value: "text/event-stream" }]
-      resume(Ok(http.stream(1, 200, headers)))
-    }
-    Http.read(_, count) => {
-      let part = left.take(count)
-      left = left.skip(count)
-      resume(Ok(part))
-    }
-    Http.close(_) => resume(())
-  }
+  with http.answered(fn(_) http.bytes(text.to_bytes(), "text/event-stream"))
+  body()
 }
 
 test "following a stream gives an event for the answer, each event, and the end" {
@@ -82,11 +71,9 @@ test "following a stream gives an event for the answer, each event, and the end"
 
 test "a stream that cannot be opened gives one event" {
   let mut heard: Array[String] = []
-  handle requests.follow(wanted("/a"), fn(event) { heard = heard.push(event) }) {
-    Http.open(request) =>
-      resume(Err(HttpError { url: request.url, problem: NoAnswer("refused"), repeatable: false }))
-    Http.read(_, _) => panic("nothing was opened")
-    Http.close(_) => panic("nothing was opened")
+  let down = HttpError { url: "", problem: NotConnected("refused"), repeatable: false }
+  http.answered(fn(_) Fail.raise(down)) {
+    requests.follow(wanted("/a"), fn(event) { heard = heard.push(event) })
   }
-  assert(heard == ["broken `/a`: refused"])
+  assert(heard == ["broken `/a` cannot be reached: refused"])
 }

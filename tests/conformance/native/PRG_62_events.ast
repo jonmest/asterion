@@ -2,61 +2,80 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/net/http with Http, HttpError, HttpStream, Request, Response
+import std/core/stream with Stream
+import std/net/http with Client, HttpStream, Request, Response, Route
 import std/net/http/events with Event, EventError
 
-fn news(_request: Request) -> Response does HttpStream, Fail[HttpError] {
-  events.response(fn(send) {
-    send(events.text("one\ntwo"))?
-    send({ events.json([1, 2]) with name: Some("numbers"), id: Some("7") })?
-  })?
+fn news() -> Response does HttpStream, Async {
+  events.answer(Stream.from_items([
+    events.text("one\ntwo"),
+    { events.json([1, 2]) with name: Some("numbers"), id: Some("7") },
+  ]))
+}
+
+fn text_of(body: kept fn() -> Response does (HttpStream, Async)) -> String {
+  let answer = async.simulate {
+    with http.without_server
+    http.answer([Route.all(fn(_) body())], Request.new(Get, "/"))
+  }
+  answer.map(fn(answer) String.from_bytes(answer.body).unwrap_or("?")).unwrap_or("it failed")
 }
 
 test "each event has its name, its number, and its lines" {
-  let answer = http.without_server { news(Request.new(Get, "/")) }
-  let text = answer.map(fn(answer) String.from_bytes(answer.body).unwrap_or(""))
-  assert(text == Ok("data: one\ndata: two\n\nevent: numbers\nid: 7\ndata: [1,2]\n\n"))
+  assert(text_of(news) == ":\n\ndata: one\ndata: two\n\nevent: numbers\nid: 7\ndata: [1,2]\n\n")
 }
 
-fn all(stream: local Stream) -> Array[Event] does Http, Fail[EventError] {
+test "the answer has the kind of events, and no cache keeps it" {
+  let routes = [Route.get("/news", fn(_) news())]
+  let answer = async.simulate {
+    with http.without_server
+    http.answer(routes, Request.new(Get, "/news"))
+  }?
+  assert(answer.header("content-type") == Some("text/event-stream"))
+  assert(answer.header("cache-control") == Some("no-cache"))
+}
+
+/// What a client hears of a service that answers with `body`.
+fn heard(body: String) -> Array[Event] does Fail[EventError] {
+  with http.answered(fn(_) http.bytes(body.to_bytes(), "text/event-stream"))
+  let api = Client.new("https://news.example.com")
   let mut seen: Array[Event] = []
-  while let Some(event) = events.next(stream)? {
-    seen = seen.push(event)
-  }
+  for event in events.listen(api, "/news")? { seen = seen.push(event) }
   seen
 }
 
 test "a client reads what the server sent" {
-  let seen = http.answered(news) {
-    http.opened(Request.new(Get, "/"), fn(stream) all(stream).unwrap_or([]))
-  }
+  let seen = heard(text_of(news))
   let numbers = Event { name: Some("numbers"), id: Some("7"), data: "[1,2]" }
   assert(seen == Ok([events.text("one\ntwo"), numbers]))
 }
 
 test "comments, unknown fields, and an event without its end" {
-  let body = ":hello\n\nretry: 5\ndata:a\r\n\r\nid\ndata\ndata: b\n\n:\n\ndata: last\n"
-  let seen = http.answered(fn(_) http.text(body)) {
-    http.opened(Request.new(Get, "/"), fn(stream) all(stream))
-  }
+  let seen = heard(":hello\n\nretry: 5\ndata:a\r\n\r\nid\ndata\ndata: b\n\n:\n\ndata: last\n")
   let second = { events.text("\nb") with id: Some("") }
-  assert(seen == Ok(Ok([events.text("a"), second, events.text("last")])))
+  assert(seen == Ok([events.text("a"), second, events.text("last")]))
+}
+
+test "a name and a number cannot bring lines of their own" {
+  let bad = { events.text("a\rb") with name: Some("x\ndata: evil"), id: Some("1\r\n\r\n") }
+  let text = text_of(fn() events.answer(Stream.from_items([bad])))
+  assert(text == ":\n\nevent: x data: evil\nid: 1    \ndata: a\ndata: b\n\n")
+}
+
+test "an event that is cut and one that is too long are failures" {
+  assert(heard("data: a\n\ndata: b") == Err(Cut))
+  assert(heard("data: ${"a".repeat(1100000)}\n\n") == Err(TooLong))
 }
 
 test "while nothing happens, a comment says that the connection is alive" {
-  let mut left = 2
-  let answer = async.simulate {
-    http.without_server {
-      events.response_from(fn() {
-        left = left - 1
-        Async.sleep(Duration.seconds(20))
-        if left > 0 { Some(events.text("late")) } else { None }
-      })
-    }
+  let late = fn(count: i32) {
+    if count == 2 { return None }
+    Async.sleep(Duration.seconds(20))
+    if count == 0 { Some((events.text("late"), 1)) } else { None }
   }
+  let text = text_of(fn() events.answer(Stream.unfold(0, late, fn(_) ())))
 
-  let text = answer.map(fn(answer) String.from_bytes(answer.body).unwrap_or(""))
-
-  // Each of the two waits is longer than the time between two comments, and is not begun again.
-  assert(text == Ok(":\n\ndata: late\n\n:\n\n"))
+  // The first one says that the stream is there. Each of the two waits is longer than the time between two
+  // comments, and is not begun again.
+  assert(text == ":\n\n:\n\ndata: late\n\n:\n\n")
 }

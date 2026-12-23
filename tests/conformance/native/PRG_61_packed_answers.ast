@@ -1,8 +1,8 @@
-// `around.packed` makes answers smaller in the best form that the request takes, and leaves alone
+// `around.compressed` makes answers smaller in the best form that the request takes, and leaves alone
 // what is small, no text, packed already, or could tell a secret.
 
 import std/compress
-import std/net/http with Header, HttpStream, Method, Request, Response, Route
+import std/net/http with HttpStream, Method, Request, Response, Route
 import std/net/http/around
 
 fn long() -> String { "a line of text\n".repeat(200) }
@@ -18,26 +18,18 @@ fn answers() -> Array[Route[HttpStream]] {
     }),
     Route.get("/kept", fn(_) http.text(long()).with_header("cache-control", "no-transform")),
     Route.get("/same", fn(_) http.empty(status: 304).with_header("etag", "\"1\"")),
-    Route.get("/parts", fn(_) {
-      let headers = [Header { name: "content-type", value: "text/csv" }]
-      http.response_stream(
-        200,
-        headers,
-        fn(out) for _ in 0..200 {
-          out.write_text("a line of text\n")?
-        },
-      )?
-    }),
+    Route.get("/parts", fn(_) http.stream_answer("text/csv", fn(out) {
+      for _ in 0..200 { out.write_text("a line of text\n") }
+    })),
   ]
 
-  routes
-  |> route.around_all(fn(request, next) {
+  Route.around_all(routes, fn(request, next) {
     with around.compressed(request)
     next()?
   })
 }
 
-fn ask(path: String, headers: Array[(String, String)]) -> Response does HttpStream {
+fn ask(path: String, headers: Array[(String, String)]) -> Response {
   asked(Get, path, headers)
 }
 
@@ -45,23 +37,23 @@ fn asked(
   method: Method,
   path: String,
   headers: Array[(String, String)],
-) -> Response does HttpStream {
+) -> Response {
   let mut request = Request.new(method, path)
   for (name, value) in headers {
     request = request.with_header(name, value)
   }
+  with http.without_server
   http.answer(answers(), request).unwrap_or(http.empty(status: 500))
 }
 
 /// The form of the answer at `path` for this `accept-encoding`.
-fn form(path: String, takes: String) -> Option[String] does HttpStream {
+fn form(path: String, takes: String) -> Option[String] {
   let response = ask(path, [("accept-encoding", takes)])
   assert(response.header("vary") == Some("accept-encoding"))
   response.header("content-encoding")
 }
 
 test "the client says which form it takes and which one it likes most" {
-  with http.without_server
   assert(form("/text", "gzip, deflate, br, zstd") == Some("br"))
   assert(form("/text", "gzip, zstd") == Some("zstd"))
   assert(form("/text", "br;q=0.5, GZIP; q=0.8") == Some("gzip"))
@@ -71,7 +63,6 @@ test "the client says which form it takes and which one it likes most" {
 }
 
 test "what comes out is what went in" {
-  with http.without_server
   let br = ask("/text", [("accept-encoding", "br")])
   assert(br.body.len() < 200)
   assert(compress.unpack(Brotli, br.body)? == long().to_bytes())
@@ -84,7 +75,6 @@ test "what comes out is what went in" {
 }
 
 test "some answers stay as they are" {
-  with http.without_server
   for path in ["/short", "/photo", "/kept"] {
     assert(form(path, "gzip, br") == None)
   }
@@ -95,7 +85,6 @@ test "some answers stay as they are" {
 }
 
 test "an answer that could tell a secret to a page of another site is not made smaller" {
-  with http.without_server
   let is_packed = fn(headers: Array[(String, String)]) {
     let headers = headers.push(("accept-encoding", "gzip"))
     ask("/text", headers).header("content-encoding").is_some()
@@ -111,7 +100,6 @@ test "an answer that could tell a secret to a page of another site is not made s
 }
 
 test "a request for the head hears the same as one for all" {
-  with http.without_server
   let whole = ask("/text", [("accept-encoding", "br")])
   let head = asked(Head, "/text", [("accept-encoding", "br")])
   assert(head.body.is_empty() && head.header("content-encoding") == Some("br"))

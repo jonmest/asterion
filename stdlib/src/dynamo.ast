@@ -1485,9 +1485,11 @@ fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, 
 
   let signed = aws.sign(request, keys, region, "dynamodb", Clock.now())
   // AWS never points to another address, and whoever is there would get the body and the session token.
-  let response = match exchange(signed, only_here(options.request_limit, 104857600)) {
-    Ok(response) => response
-    Err(error) => stop(NoAnswer("${error}"), after(error))
+  let limit = options.request_limit
+  let response = match async.timeout(limit, fn() exchange(signed, only_here(limit, 104857600))) {
+    Some(Ok(response)) => response
+    Some(Err(error)) => stop(NoAnswer("${error}"), after(error))
+    None => stop(NoAnswer("none came within ${limit}"), IfRepeatable)
   }
 
   let text = String.from_bytes(response.body).unwrap_or("")

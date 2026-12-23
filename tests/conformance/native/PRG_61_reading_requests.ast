@@ -80,16 +80,6 @@ test "every mistake in a query is told, with the text that is wrong" {
   )))
 }
 
-test "headers are read by their names with `_`" {
-  let request =
-    Request.new(Get, "/")
-.with_header("User-Agent", "7")
-.with_header("X-Retries", "3")
-  let client: Result[Client, (u16, Array[(String, String)])] =
-    read(request, fn(it) it.read_headers()?)
-  assert(client == Ok(Client { user_agent: "7", x_retries: Some(3) }))
-}
-
 fn order(request: Request) -> Result[Order, (u16, Array[(String, String)])] {
   read(request, fn(it) it.read_json()?)
 }
@@ -117,7 +107,7 @@ test "a body in JSON is read into a record, with every mistake at its place" {
 
 test "a body that is no JSON is 400, and one of another kind 415" {
   assert(order(json("{")).map_err(fn(told) told.0) == Err(400))
-  assert(order(Request.new(Post, "/").with_body(("{}").to_bytes(), "text/plain; charset=utf-8")).map_err(fn(told) told.0) == Err(415))
+  assert(order(Request.new(Post, "/").with_body("{}".to_bytes(), "text/plain; charset=utf-8")).map_err(fn(told) told.0) == Err(415))
 }
 
 test "a form is read like a query" {

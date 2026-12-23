@@ -74,7 +74,7 @@ test "encode_segment and decode_segment write and read one segment of a path" {
   assert(urls.decode("sm%c3%b6rg%C3%A5s") == "smörgås")
   assert(urls.decode("%zz%2") == "%zz%2")
   assert(urls.decode("100%") == "100%")
-  assert(urls.decode("%ff%20") == "%ff%20")
+  assert(urls.decode("%ff%20") == "\u{fffd} ")
   let segment = "a/b?c d%"
   assert(urls.decode(urls.encode(segment)) == segment)
 }
@@ -86,45 +86,25 @@ test "path keeps % codes, and query reads them with + as a space" {
   assert(segments == ["", "files", "a/b", "c d"])
   assert(request.query("name") == Some("a/b c"))
   assert(request.query("bad") == Some("%zz"))
-  assert(request.query("bytes") == Some("%ff"))
+  assert(request.query("bytes") == Some("\u{fffd}"))
 }
 
 test "the text of a failure starts with words of the language and keeps the system's" {
   let url = "http://127.0.0.1:9"
   let text = fn(problem) HttpError { url, problem, repeatable: false }.display()
 
-  assert(
-    text(Refused("connect ECONNREFUSED 127.0.0.1:9"))
-      == "`http://127.0.0.1:9`: the server refused the connection (connect ECONNREFUSED 127.0.0.1:9)",
-  )
-
-  assert(
-    text(NameNotFound("getaddrinfo ENOTFOUND a.invalid"))
-      == "`http://127.0.0.1:9`: the name of the server was not found (getaddrinfo ENOTFOUND a.invalid)",
-  )
-
-  assert(
-    text(TimedOut("Connect Timeout Error"))
-      == "`http://127.0.0.1:9`: the time to wait for an answer ran out (Connect Timeout Error)",
-  )
-
-  assert(
-    text(Closed("other side closed"))
-      == "`http://127.0.0.1:9`: the connection was closed before the answer was whole (other side closed)",
-  )
-
-  assert(
-    text(NoAnswer("no answer came (Failed to fetch)"))
-      == "`http://127.0.0.1:9`: no answer came (Failed to fetch)",
-  )
+  assert(text(NotConnected("it refused the connection")) == "`${url}` cannot be reached: it refused the connection")
+  assert(text(TimedOut) == "`${url}` did not answer in time")
+  assert(text(ConnectionLost("it closed it")) == "the connection to `${url}` was lost: it closed it")
+  assert(text(Other("Failed to fetch")) == "`${url}`: Failed to fetch")
 }
 
 test "a URL without a scheme says that it needs a page" {
   let relative = HttpError { url: "/notes", problem: BadUrl, repeatable: false }.display()
   assert(
     relative
-      == "`/notes` is not a whole URL: a URL without `http://` or `https://` can only be used in a page in a browser",
+      == "`/notes` is not a whole URL: only a page in a browser can leave out `https://` and the server",
   )
   let other = HttpError { url: "ftp://x", problem: BadUrl, repeatable: false }.display()
-  assert(other == "`ftp://x` is not a valid URL")
+  assert(other == "`ftp://x` is not a URL that can be asked")
 }

@@ -10,7 +10,8 @@ pub(pkg) opaque type Reader = {
   unread: Cell[Unread],
 }
 
-type Unread = { bytes: Array[u8] }
+/// The bytes from `at` on.
+type Unread = { bytes: Array[u8], at: usize }
 
 /// What comes next in a stream of events.
 pub(pkg) type Found =
@@ -21,7 +22,7 @@ pub(pkg) type Found =
   | Cut
 
 pub(pkg) fn reader(body: Stream[Array[u8], (Http, Fail[HttpError])]) -> Reader {
-  Reader { body, unread: Cell { value: Unread { bytes: [] } } }
+  Reader { body, unread: Cell { value: Unread { bytes: [], at: 0 } } }
 }
 
 pub(pkg) fn close(reader: Reader) -> Unit does Http, Fail[HttpError] { reader.body.close()? }
@@ -33,10 +34,11 @@ let longest: usize = 1048576
 /// Waits for the next event. Comments and fields that nobody knows are left out, and a line may end with `\r\n`. At the
 /// end, a last event without its empty line is still read.
 pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
-  let mut bytes = reader.unread.swap(Unread { bytes: [] }).bytes
+  let unread = reader.unread.swap(Unread { bytes: [], at: 0 })
+  let mut bytes = unread.bytes
   // The line that is read starts at `start`, and has no line end before `scanned`.
-  let mut start = 0
-  let mut scanned = 0
+  let mut start = unread.at
+  let mut scanned = start
   let mut name: Option[String] = None
   let mut id: Option[String] = None
   let mut data: Array[String] = []
@@ -66,7 +68,7 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
 
     if line.is_empty() {
       if !data.is_empty() {
-        let _ = reader.unread.swap(Unread { bytes: bytes.skip(start) })
+        let _ = reader.unread.swap(Unread { bytes, at: start })
         return One(name, id, data.join("\n"))
       }
       name = None

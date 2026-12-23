@@ -33,11 +33,11 @@ test "exchange gives the request and the answer of remote.exchange with the api 
 
   let down = Err(HttpError {
     url: "/api/notes/add",
-    problem: NoAnswer("refused"),
+    problem: NotConnected("refused"),
     repeatable: false,
   })
 
-  assert(answered(down) == Added(Err(OnTheWay(Unreachable("`/api/notes/add`: refused")))))
+  assert(answered(down) == Added(Err(OnTheWay(Unreachable("`/api/notes/add` cannot be reached: refused")))))
 }
 
 test "listen gives the request and the messages of remote.listen with the api of the module" {
@@ -45,6 +45,6 @@ test "listen gives the request and the messages of remote.listen with the api of
   let (long, _) = remote.listen(api(), Notes.through, fn() Notes.changes("tea"), Heard)
   assert(request == long)
   let headers = [Header { name: "content-type", value: "text/event-stream" }]
-  assert(heard(Answered(Response { status: 200, headers, body: [] })) == Heard(Opened))
+  assert(heard(Answered(Response { status: 200, headers, body: [], url: "" })) == Heard(Opened))
   assert(heard(Data("{\"title\":\"tea\"}")) == Heard(Next(Change { title: "tea" })))
 }

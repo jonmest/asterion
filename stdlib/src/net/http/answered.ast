@@ -1,9 +1,9 @@
 /// Other services in a test.
 
-import std/net/http/arrival with HttpStream
+import std/net/http/arrival with HttpStream, without_server
 import std/net/http/open with HttpOpen, made
 import std/net/http/request with Request
-import std/net/http/response with HttpError, Response
+import std/net/http/response with HttpError, Response, is_of_page
 import std/net/http/sending with Http, HttpCall, failed, request_of, with_whole_body
 
 /// A request whose body comes in parts, or an answer that waits to be read.
@@ -13,7 +13,8 @@ type Open = { number: i32, call: Option[HttpCall], body: List[Array[u8]] }
 /// network: a client in a test against the routes of a service, as in
 /// `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the
 /// request fails with it, as if the network did. Any other failure is an answer with status 500. An answer
-/// that points elsewhere is not followed.
+/// that points elsewhere is not followed, and nobody waits for a limit of time: `Fail.raise(HttpError { url: "",
+/// problem: TimedOut, repeatable: false })` plays a service that is too slow.
 /// also: mock, stub, fake, intercept
 ///
 /// ```ml
@@ -60,6 +61,9 @@ pub(pkg) fn answered[T, X, E](
 
   let ask = fn(call: HttpCall) -> Result[HttpOpen, HttpError] {
     let request = request_of(call)
+    // As the network would say.
+    let is_right = ["http://", "https://"].any(fn(start) request.url.starts_with(start))
+    if !is_right && !is_of_page(request.url) { return Err(failed(request, BadUrl)) }
     let given: Result[Result[Response, HttpError], X] = attempt {
       let response: Result[Response, HttpError] = without_server(fn() answer(request)?)?
       response
@@ -99,17 +103,5 @@ pub(pkg) fn answered[T, X, E](
     }
 
     Http.drop_answer(incoming) => resume(forget(incoming.number()))
-  }
-}
-
-/// Runs `body` where no server is. `stream_answer` gives the whole answer there, and needs no operation.
-fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does E {
-  let no = HttpError { url: "", problem: NotAllowed, repeatable: false }
-  handle body() {
-    HttpStream.next_part(_, _) => resume(Err(no))
-    HttpStream.begin(_, _, _) => resume(Err(no))
-    HttpStream.send_part(_, _) => resume(Err(no))
-    HttpStream.finish(_) => resume(Err(no))
-    HttpStream.leave(_) => resume(())
   }
 }

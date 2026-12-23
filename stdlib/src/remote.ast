@@ -280,7 +280,7 @@ fn events_of(incoming: HttpOpen) -> Stream[Json, (Http, Async, Fail[CallProblem]
         Some((value, events))
       }
       AtTheEnd => None
-      TooLong => Fail.raise(Unreadable("an event is longer than 1 MiB"))
+      TooLong => Fail.raise(Unreadable("an event of the stream is longer than 1 MiB"))
       Cut => Fail.raise(Unreadable("the stream ended in the middle of an event"))
     }
   }
@@ -980,7 +980,9 @@ pub fn send_within[C: Encode + Call](
   limit: Duration,
   call: C,
 ) -> Answer does Http, Async, Fail[CallProblem] {
-  sent(api, address, limit, call)?
+  let late = HttpError { url: request(api, address, call).url, problem: TimedOut, repeatable: false }
+  async.timeout(limit, fn() sent(api, address, limit, call))
+    .unwrap_or(Err(Unreachable(late.display())))?
 }
 
 /// The request for the one call that `ask` makes, and the function that makes a message of its

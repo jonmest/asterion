@@ -12,7 +12,7 @@
 /// }
 /// ```
 
-import std/async with Async, Channel
+import std/async with Async, CanRetry, Channel
 import std/clock with Duration
 import std/core/stream with Stream, Writer
 import std/duration as lengths with duration
@@ -44,6 +44,30 @@ pub type EventError =
   /// The stream ended in the middle of a line, so the server did not end it there.
   | Cut
   deriving (Eq, Debug)
+
+impl CanRetry for EventError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NoAnswer(error) => error.can_retry()
+      TooLong | Cut => false
+    }
+  }
+
+  fn is_temporary(self) -> Bool {
+    match self {
+      NoAnswer(error) => error.is_temporary()
+      Cut => true
+      TooLong => false
+    }
+  }
+
+  fn retry_after(self) -> Option[Duration] {
+    match self {
+      NoAnswer(error) => error.retry_after()
+      TooLong | Cut => None
+    }
+  }
+}
 
 impl Display for EventError {
   fn display(self) -> String {

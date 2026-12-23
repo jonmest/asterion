@@ -137,7 +137,7 @@ impl Display for HttpError {
 }
 
 /// Whether a URL is relative to the address of a page, as `/notes` is.
-fn is_of_page(url: String) -> Bool {
+pub(pkg) fn is_of_page(url: String) -> Bool {
   ["/", ".", "?", "#"].any(fn(start) url.starts_with(start))
 }
 
@@ -149,7 +149,7 @@ impl CanRetry for HttpError {
   fn can_retry(self) -> Bool {
     match self.problem {
       NotConnected(_) | InUse => true
-      TimedOut | ConnectionLost(_) => self.repeatable
+      TimedOut | ConnectionLost(_) | Other(_) => self.repeatable
       Status(response) => match response.status {
         408 | 425 | 429 => true
         503 => self.repeatable || response.header("retry-after") != None
@@ -163,7 +163,7 @@ impl CanRetry for HttpError {
   /// Also a login that does not work: somebody repairs it, and the request is right.
   fn is_temporary(self) -> Bool {
     match self.problem {
-      NotConnected(_) | InUse | TimedOut | ConnectionLost(_) => true
+      NotConnected(_) | InUse | TimedOut | ConnectionLost(_) | Other(_) => true
       Status(response) =>
         response.status >= 500 || [401, 403, 408, 425, 429].contains(response.status)
       _ => false

@@ -64,9 +64,9 @@ test "a range of a histogram has everything up to its end" {
 }
 
 test "the page says that it is in the format of Prometheus, and is empty before the first change" {
-  let page = metrics.in_memory(metrics.page)
+  let page = metrics.in_memory { http.text(Metrics.text()) }
   assert(page.status == 200 && page.body == [])
-  assert(page.header("content-type") == Some("text/plain; version=0.0.4; charset=utf-8"))
+  assert(page.header("content-type") == Some("text/plain; charset=utf-8"))
 }
 
 test "tasks measure together" {

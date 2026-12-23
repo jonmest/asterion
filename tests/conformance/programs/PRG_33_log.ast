@@ -193,7 +193,8 @@ test "a request has one entry with what was asked and answered, and its ID is in
 
 test "a failure of a request is in its entry, and the answer has status 500 without the reason" {
   let (response, entries) = asked { Fail.raise("the disk is full") }
-  assert(response == Response { status: 500, headers: [], body: [] })
+  assert(response.status == 500)
+  assert(!response.read_text().unwrap_or("").contains("disk"))
   assert(entries.len() == 1 && entries[0].level == Error)
   assert(entries[0].fields.last() == Some(log.field("failure", "the disk is full")))
   assert(entries[0].fields[3] == log.field("status", 500))

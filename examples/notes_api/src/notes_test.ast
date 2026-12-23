@@ -23,64 +23,19 @@ import storage with Store
 
 type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 } deriving (Eq, Debug)
 
-type FakeStream = { id: i32, body: String, sent: Bool, closed: Bool }
-
 fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T does (Async, E) {
-  let mut next_stream = 0
-  let mut streams: Array[FakeStream] = []
-
-  handle body() {
-    Http.open(request) => {
-      match table.find(fn(entry) entry.url == request.url) {
-        None => resume(Err(HttpError {
-          url: request.url,
-          problem: NoAnswer("connection refused"),
-          repeatable: false,
-        }))
-
-        Some(entry) => {
-          if entry.delay_ms > 0 {
-            Async.sleep(Duration.millis(entry.delay_ms))
-          }
-          next_stream += 1
-          let id = next_stream
-          streams = streams.push(FakeStream { id, body: entry.body, sent: false, closed: false })
-          resume(Ok(http.stream(id, entry.status, [])))
-        }
-      }
-    }
-
-    Http.read(stream, _) => {
-      let id = stream.number()
-      match streams.position(fn(entry) entry.id == id) {
-        None => panic("unknown stream")
-
-        Some(pos) => {
-          let entry = streams[pos]
-          if entry.closed { panic("the stream was closed") }
-          if entry.sent {
-            resume(Ok([]))
-          } else {
-            streams = streams.set(pos, { entry with sent: true })
-            resume(Ok(entry.body.to_bytes()))
-          }
-        }
-      }
-    }
-
-    Http.close(stream) => {
-      let id = stream.number()
-      match streams.position(fn(entry) entry.id == id) {
-        None => panic("unknown stream")
-        Some(pos) => {
-          let entry = streams[pos]
-          if entry.closed { panic("the stream was closed") }
-          streams = streams.set(pos, { entry with closed: true })
-          resume(())
-        }
-      }
+  let answer = fn(request: Request) match table.find(fn(entry) entry.url == request.url) {
+    None => Fail.raise(HttpError {
+      url: request.url,
+      problem: NotConnected("connection refused"),
+      repeatable: false,
+    })
+    Some({ status, body, delay_ms, .. }) => {
+      if delay_ms > 0 { Async.sleep(Duration.millis(delay_ms)) }
+      http.text(body, status:)
     }
   }
+  http.answered(answer, body)
 }
 
 /// Runs `body` against the service with notes in memory, and `table` as the other servers.
@@ -179,7 +134,7 @@ test "the page's components run against the real service in one process" {
   }
 
   assert(page.shows("Cake") && page.shows("lemon"))
-  assert(page.read_text().contains("a note needs a title"))
+  assert(page.text().contains("a note needs a title"))
   assert(page.shows("there is no note 1"))
   assert(page.shows("1 note,"))
 }
@@ -235,7 +190,7 @@ test "a request that is not a call is refused before the code of the service run
     let add = remote.request(api(), "", NotesCall.Add { input: input("A", "") })
     assert(status_of(add) == 200)
     assert(status_of({ add with method: Get }) == 405)
-    assert(status_of(add.with_body(("{\"title\":1}").to_bytes(), "text/plain; charset=utf-8")) == 400)
+    assert(status_of(add.with_body("{\"title\":1}".to_bytes(), "text/plain; charset=utf-8")) == 400)
     assert(status_of(add.with_header("api-version", "0")) == 409)
     assert(status_of(Request.new(Post, "/api/notes/import")) == 404)
     assert(status_of(Request.new(Get, "/elsewhere")) == 404)

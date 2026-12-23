@@ -85,7 +85,7 @@ fn try_zone(name: String) -> Zone {
 
 test "a URL" {
   for text in ["https://shop.example:8080/a%20b/?q=%26#top", "http://[::1]"] {
-    let read: Url = url.parse(text).expect("a URL")
+    let read: Url = Url.parse(text).expect("a URL")
     same(read)
     same([read])
     same(Map.from_array([(1, read)]))

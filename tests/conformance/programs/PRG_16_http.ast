@@ -1,329 +1,120 @@
-// A test answers `Http` from a table of URLs instead of calling the network.
+//! What a program sends with `Http`, and what it does with the answers. Other services are played by a
+//! function (`[PRG-188]`).
 
-import std/async with Async
-import std/clock with Duration
-import std/net/http with Header, Http, HttpError, Request, Response
+import std/net/http with Header, Http, HttpError, HttpProblem, Request, Response
 
-type Route = {
-  url: String,
-  status: u16,
-  headers: Array[Header],
-  parts: Array[Array[u8]],
-}
-
-type OpenStream = { id: i32, parts: Array[Array[u8]], index: usize, closed: Bool }
-
-type ServerLog = { requests: Array[Request], opened: i32, closed: Array[i32] }
-
-fn routes() -> Array[Route] {
-  [
-    Route {
-      url: "https://example.test/parts",
-      status: 200,
-      headers: [
-        Header { name: "Content-Type", value: "text/plain" },
-        Header { name: "X-Tag", value: "first" },
-        Header { name: "x-tag", value: "second" },
-      ],
-      parts: ["hel".to_bytes(), "lo ".to_bytes(), "world".to_bytes()],
-    },
-    Route {
-      url: "https://example.test/echo",
-      status: 201,
-      headers: [Header { name: "X-Mode", value: "created" }],
-      parts: ["saved".to_bytes()],
-    },
-    Route {
-      url: "https://example.test/missing",
-      status: 404,
-      headers: [],
-      parts: ["not here".to_bytes()],
-    },
-    Route {
-      url: "https://example.test/bad-utf8",
-      status: 200,
-      headers: [],
-      parts: [[255, 254]],
-    },
-    Route {
-      url: "https://example.test/empty",
-      status: 204,
-      headers: [],
-      parts: [],
-    },
-  ]
-}
-
-fn is_http_url(url: String) -> Bool {
-  url.starts_with("http://") || url.starts_with("https://")
-}
-
-// Runs `body` against the table of URLs above and records every request and closed stream number.
-fn fake_server[T, E](body: fn() -> T does (Http, E)) -> (T, ServerLog) does E {
-  let table = routes()
-  let mut requests: Array[Request] = []
-  let mut streams: Array[OpenStream] = []
-  let mut opened = 0
-  let mut closed: Array[i32] = []
-
-  let result = handle body() {
-    Http.open(request) => {
-      requests = requests.push(request)
-      if !is_http_url(request.url) {
-        resume(Err(HttpError { url: request.url, problem: BadUrl, repeatable: false }))
-      } else {
-        match table.find(fn(route) route.url == request.url) {
-          None => resume(Err(HttpError {
-            url: request.url,
-            problem: NoAnswer("unknown host"),
-            repeatable: false,
-          }))
-
-          Some(route) => {
-            opened = opened + 1
-            let id = opened
-            streams = streams.push(OpenStream { id, parts: route.parts, index: 0, closed: false })
-            resume(Ok(http.stream(id, route.status, route.headers)))
-          }
-        }
-      }
-    }
-
-    Http.read(stream, count) => {
-      let id = stream.number()
-      match streams.position(fn(entry) entry.id == id) {
-        None => panic("unknown stream")
-
-        Some(pos) => {
-          let entry = streams[pos]
-          if entry.closed { panic("the stream was closed") }
-
-          if count == 0 || entry.index >= entry.parts.len() {
-            resume(Ok([]))
-          } else {
-            let chunk = entry.parts[entry.index]
-            let part = chunk.take(count)
-            let updated = if count < chunk.len() {
-              { entry with parts: entry.parts.set(entry.index, chunk.skip(count)) }
-            } else {
-              { entry with index: entry.index + 1 }
-            }
-            streams = streams.set(pos, updated)
-            resume(Ok(part))
-          }
-        }
-      }
-    }
-
-    Http.close(stream) => {
-      let id = stream.number()
-      match streams.position(fn(entry) entry.id == id) {
-        None => panic("unknown stream")
-        Some(pos) => {
-          let entry = streams[pos]
-          if entry.closed { panic("the stream was closed") }
-          streams = streams.set(pos, { entry with closed: true })
-          closed = closed.push(id)
-          resume(())
-        }
-      }
-    }
+/// Sends back what came, and has a few answers that are of no use.
+fn service(request: Request) -> Response {
+  match request.path() {
+    "/missing" => http.text("not here", status: 404)
+    "/broken" => http.bytes([255, 254], "text/plain")
+    "/empty" => http.empty()
+    "/moved" => http.redirect("/empty")
+    _ => http.text("${request.method} ${request.url} ${String.from_bytes(request.body).unwrap_or("?")}")
+      .with_header("X-Tag", "first")
+      .add_header("x-tag", "second")
   }
-
-  (result, ServerLog { requests, opened, closed })
 }
 
-test "send reads several parts and closes the stream once" {
-  let (outcome, log) = fake_server(fn() Http.get("https://example.test/parts"))
-  match outcome {
-    Err(_) => assert(false)
-    Ok(response) => {
-      assert(response.status == 200)
-      assert(response.is_ok())
-      assert(response.read_text() == Ok("hello world"))
-      assert(response.header("content-type") == Some("text/plain"))
-      assert(response.header("CONTENT-TYPE") == Some("text/plain"))
-      assert(response.header("X-TAG") == Some("first"))
-      assert(response.header("X-Missing") == None)
-    }
+fn problem_of[T](result: Result[T, HttpError]) -> Option[HttpProblem] {
+  match result {
+    Ok(_) => None
+    Err(error) => Some(error.problem)
   }
-
-  assert(log.opened == 1 && log.closed == [1])
 }
 
-test "request builders and post pass method, headers, and body" {
-  let built = Request.new(Put, "https://example.test/echo")
-    .with_header("Authorization", "Bearer tok")
-    .with_header("X-One", "1")
-    .with_body([1, 2, 3], "application/octet-stream")
+test "an answer has a status, headers without regard to case, and a body" {
+  with http.answered(service)
+  let answer = Http.get("https://a.test/echo?a=1")?
+  assert(answer.status == 200 && answer.url == "https://a.test/echo?a=1")
+  assert(answer.read_text()? == "GET https://a.test/echo?a=1 ")
+  assert(answer.header("CONTENT-TYPE") == Some("text/plain; charset=utf-8"))
+  assert(answer.header("X-TAG") == Some("first"))
+  assert(answer.header_values("x-Tag") == ["first", "second"])
+  assert(answer.header("x-missing") == None)
+}
 
-  assert(built.method == Put)
-  assert(built.headers.len() == 2)
-  assert(built.body == [1, 2, 3])
+test "a request has a method, headers, and a body of a kind" {
+  let request = Request.new(Put, "https://a.test/echo")
+    .with_header("x-one", "1")
+    .with_header("X-One", "2")
+    .with_body([104, 105], "text/plain")
+  assert(request.headers == [
+    Header { name: "X-One", value: "2" },
+    Header { name: "content-type", value: "text/plain" },
+  ])
+  with http.answered(service)
+  assert(Http.send(request)?.read_text()? == "PUT https://a.test/echo hi")
+}
 
-  let with_utf8 = Request.new(Patch, "https://example.test/echo").with_body(("café").to_bytes(), "text/plain; charset=utf-8")
-  assert(with_utf8.body == "café".to_bytes())
-
-  let (_, log) = fake_server(fn() {
-    let _ = Http.send(built)
-    let _ = Http.send(Request.new(Post, "https://example.test/echo").with_body(("hi").to_bytes(), "text/plain; charset=utf-8"))
-    let empty = Http.get("https://example.test/empty")
-    match empty {
-      Ok(response) => assert(response.status == 204 && response.body == [])
-      Err(_) => assert(false)
-    }
+test "post sends a value as JSON" {
+  with http.answered(fn(request) {
+    let numbers: Array[i32] = request.read_json()?
+    http.json(numbers.reverse())
   })
-
-  assert(log.requests.len() == 3)
-  assert(log.requests[0] == built)
-  assert(log.requests[1].method == Post)
-  assert(log.requests[1].url == "https://example.test/echo")
-  assert(log.requests[1].body == "hi".to_bytes())
-  assert(log.closed == [1, 2, 3])
+  let numbers: Array[i32] = Http.post("https://a.test/", [1, 2, 3])?.read_json()?
+  assert(numbers == [3, 2, 1])
 }
 
-test "opened exposes stream fields and closes on return and Fail" {
-  let (outcome, log) = fake_server(fn() {
-    let normal = http.opened(Request.new(Get, "https://example.test/parts"), fn(stream) {
-      let seen_id = stream.number()
-      let seen_status = stream.status()
-      let seen_headers = stream.headers()
-      let first = Http.read(stream, 2)?
-      (seen_id, seen_status, seen_headers.len(), first)
-    })
-
-    let failed: Result[Unit, String] = attempt {
-      let _: Result[Unit, HttpError] = attempt {
-        http.opened(Request.new(Get, "https://example.test/parts"), fn(stream) {
-          let _ = stream.status()
-          Fail.raise("stop early")
-        })?
-      }?
-      ()
+test "a status from 400 on is a failure with the whole answer" {
+  with http.answered(service)
+  match Http.get("https://a.test/missing") {
+    Err({ problem: Status(answer), url, .. }) => {
+      assert(answer.status == 404 && url == "https://a.test/missing")
+      assert(answer.read_text()? == "not here")
     }
-
-    (normal, failed)
-  })
-
-  let (normal, failed) = outcome
-  assert(normal == Ok((1, 200, 3, "he".to_bytes())))
-  assert(failed == Err("stop early"))
-  assert(log.opened == 2 && log.closed == [1, 2])
-}
-
-test "status 404 is not a failure and is_ok checks 200 through 299" {
-  let (outcome, log) = fake_server(fn() Http.get("https://example.test/missing"))
-  match outcome {
-    Err(_) => assert(false)
-    Ok(response) => {
-      assert(response.status == 404)
-      assert(!response.is_ok())
-      assert(response.read_text() == Ok("not here"))
-    }
+    other => panic("${other.debug()}")
   }
-
-  assert(log.closed == [1])
-
-  let at = fn(code: u16) Response { status: code, headers: [], body: [] }.is_ok()
-  assert(!at(199) && at(200) && at(299) && !at(300))
+  let missing = Http.get("https://a.test/missing")
+  assert(missing.map_err(fn(error) error.status()) == Err(Some(404)))
+  let text = "`https://a.test/missing` answered with status 404: not here"
+  assert(missing.map_err(fn(error) "${error}") == Err(text))
 }
 
-test "BadUrl, NoAnswer, bad UTF-8, and Display" {
-  let (outcome, log) = fake_server(fn() {
-    let bad = Http.get("ftp://example.test")
-    let no_url = Http.get("not a url")
-    let missing = Http.get("https://unknown.test")
-    let raw = Http.get("https://example.test/bad-utf8")
-    (bad, no_url, missing, raw)
-  })
+test "an answer without a body and one that points elsewhere are no failures" {
+  with http.answered(service)
+  assert(Http.get("https://a.test/empty")?.status == 204)
+  // No network is there to follow it to.
+  assert(Http.get("https://a.test/moved")?.header("location") == Some("/empty"))
+}
 
-  let (bad, no_url, missing, raw) = outcome
-  assert(bad == Err(HttpError { url: "ftp://example.test", problem: BadUrl, repeatable: false }))
-  assert(no_url == Err(HttpError { url: "not a url", problem: BadUrl, repeatable: false }))
-
-  assert(missing == Err(HttpError {
-    url: "https://unknown.test",
-    problem: NoAnswer("unknown host"),
-    repeatable: false,
-  }))
-
-  match raw {
-    Err(_) => assert(false)
-    Ok(response) =>
-      assert(response.read_text() == Err(HttpError { url: "", problem: NotText, repeatable: false }))
+test "a body that is no text and one that does not fit name the URL" {
+  with http.answered(service)
+  let answer = Http.get("https://a.test/broken")?
+  let text = answer.read_text()
+  assert(problem_of(text) == Some(NotText))
+  assert(text.map_err(fn(error) error.url) == Err("https://a.test/broken"))
+  let number: Result[i32, HttpError] = Http.get("https://a.test/echo")?.read_json()
+  match problem_of(number) {
+    Some(Unreadable(_)) => ()
+    other => panic("${other.debug()}")
   }
-
-  assert(log.opened == 1 && log.closed == [1])
-
-  let bad_text = HttpError { url: "not a url", problem: BadUrl, repeatable: false }.display()
-  assert(bad_text == "`not a url` is not a valid URL")
-
-  let down_text = HttpError {
-    url: "https://a.test",
-    problem: NoAnswer("refused"),
-    repeatable: false,
-  }.display()
-  assert(down_text == "`https://a.test`: refused")
-
-  let bytes_text = HttpError { url: "", problem: NotText, repeatable: false }.display()
-  assert(bytes_text == "the answer is not text in UTF-8")
-
-  let named_bytes =
-    HttpError { url: "https://a.test", problem: NotText, repeatable: false }.display()
-  assert(named_bytes == "`https://a.test` is not text in UTF-8")
-  assert(Header { name: "a", value: "1" } == Header { name: "a", value: "1" })
-  assert(http.Method.Get.debug() == "Get")
-  assert(http.Method.Head != http.Method.Delete && http.Method.Options != http.Method.Post)
 }
 
-test "waiting own handler runs under async.simulate and timeout closes open streams" {
-  let (results, closed_count, timed_out) = async.simulate(fn() {
-    let mut closed = 0
-    let mut next_id = 0
+test "a server that nobody reaches is a failure" {
+  let down = HttpError { url: "", problem: NotConnected("it refused"), repeatable: false }
+  with http.answered(fn(_) Fail.raise(down))
+  let failed = Http.get("https://a.test/")
+  assert(failed.map_err(fn(error) "${error}") == Err("`https://a.test/` cannot be reached: it refused"))
+  // A request that got nowhere can be sent again, and so can one that changes nothing.
+  assert(failed.map_err(fn(error) error.repeatable) == Err(true))
+  let changing = Http.post("https://a.test/", 1)
+  assert(changing.map_err(fn(error) error.repeatable) == Err(false))
+}
 
-    let answer = handle {
-      let both = async.scope(fn(scope) {
-        let a = scope.spawn(fn() Http.get("https://example.test/fast"))
-        let b = scope.spawn(fn() Http.get("https://example.test/fast"))
-        (a.wait(), b.wait())
-      })
+test "a request with an idempotency-key is repeatable" {
+  let late = HttpError { url: "", problem: TimedOut, repeatable: false }
+  with http.answered(fn(_) Fail.raise(late))
+  let request = Request.new(Post, "https://a.test/").with_header("Idempotency-Key", "7")
+  assert(Http.send(request).map_err(fn(error) error.repeatable) == Err(true))
+}
 
-      let slow = async.timeout(Duration.millis(10), fn() {
-        http.opened(Request.new(Get, "https://example.test/slow"), fn(stream) {
-          Http.read(stream, 16)?
-        })
-      })
+test "a failure of the other service is an answer with status 500" {
+  with http.answered(fn(_) Fail.raise("the disk is full"))
+  assert(Http.get("https://a.test/").map_err(fn(error) error.status()) == Err(Some(500)))
+}
 
-      (both, slow == None)
-    } {
-      Http.open(request) => {
-        if request.url == "https://example.test/fast" {
-          Async.sleep(Duration.millis(5))
-        }
-        next_id = next_id + 1
-        resume(Ok(http.stream(next_id, 200, [])))
-      }
-
-      Http.read(stream, _) => {
-        if stream.number() == 3 {
-          Async.sleep(Duration.millis(100))
-        }
-        resume(Ok([]))
-      }
-
-      Http.close(_) => {
-        closed = closed + 1
-        resume(())
-      }
-    }
-
-    let (both, slow) = answer
-    (both, closed, slow)
-  })
-
-  let (first, second) = results
-  assert(first == Ok(Response { status: 200, headers: [], body: [] }))
-  assert(second == Ok(Response { status: 200, headers: [], body: [] }))
-  assert(timed_out)
-  assert(closed_count == 3)
+test "a method has its name, and is written as the network has it" {
+  assert("${http.Method.Get}" == "GET" && http.Method.Get.debug() == "Get")
+  assert(http.Method.Head != http.Method.Delete)
 }

@@ -56,7 +56,7 @@ fn main() -> Unit does Http, HttpStream, HttpServer, Async, Console, Fail[HttpEr
       first = Http.get("${base}/missing")
     }
     print_line(shown(first))
-    let asked = Request.new(Post, "${base}/x").with_body(("hello").to_bytes(), "text/plain; charset=utf-8").with_header("x-test", "yes")
+    let asked = Request.new(Post, "${base}/x").with_body("hello".to_bytes(), "text/plain; charset=utf-8").with_header("x-test", "yes")
     print_line(shown(Http.send(asked)))
     print_line(shown(http.send_stream(Request.new(Put, "${base}/upload"), fn(out) {
       http.write_text(out, "abcde")?

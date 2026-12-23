@@ -78,9 +78,7 @@ pub fn save[T: Decode](
   let mut files: Array[SavedFile] = []
   let mut texts: Array[(String, String)] = []
   let mut is_done = false
-  defer if !is_done {
-    for file in files { let _ = Files.remove(file.path) }
-  }
+  defer if !is_done { forget(files) }
 
   let parts = parts(request, most:, most_text_bytes:, most_file_bytes:, most_bytes:)
   for (part, content) in parts? {
@@ -105,6 +103,11 @@ pub fn save[T: Decode](
   let fields = fields.map_err(fn(error) unfit(422, "the form does not fit", error))?
   is_done = true
   SavedForm { fields, files }
+}
+
+/// Removes what was written of a form that is refused.
+fn forget(files: Array[SavedFile]) -> Unit does Files {
+  for file in files { let _ = Files.remove(file.path) }
 }
 
 /// Writes the content of a part into a new file, and gives its size.

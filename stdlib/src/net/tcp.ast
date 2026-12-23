@@ -16,7 +16,7 @@
 /// }
 /// ```
 
-import std/async with Async, Channel
+import std/async with Async, CanRetry, Channel, Scope
 import std/clock with Duration
 import std/core/cell with Cell
 import std/core/stream/text_lines as lines
@@ -66,6 +66,13 @@ pub type TcpProblem =
   /// Another problem, with the message of the system.
   | Other(String)
   deriving (Eq, Debug)
+
+impl CanRetry for TcpError {
+  fn can_retry(self) -> Bool { self.problem == Refused || self.problem == InUse }
+
+  /// Also a name that was not found: the service that knows the names can be away.
+  fn is_temporary(self) -> Bool { self.problem != TooLong && self.problem != NotText }
+}
 
 impl Display for TcpError {
   fn display(self) -> String {
@@ -165,6 +172,128 @@ fn treated[X: Display, E](
     }
     Fail[X].raise(problem) => http_write_failure("a connection of ${peer} failed: ${problem}")
   }
+}
+
+/// For a test without a network: runs `body`, in which every connection that it opens is treated by `handler`, whatever its
+/// address. `peer` is that address on both sides. A `handler` that fails closes its connection.
+///
+/// ```ml
+/// import std/async
+/// import std/net/tcp with Tcp, TcpError
+///
+/// fn ask(address: String) -> Option[String] does Tcp, Fail[TcpError] {
+///   with connection = tcp.connected(address)?
+///   connection.write_text("ping\n")?
+///   connection.read_line()?
+/// }
+///
+/// let answer = async.simulate {
+///   with tcp.answered(fn(connection) {
+///     while let Some(line) = connection.read_line()? { connection.write_text("${line} pong\n")? }
+///   })
+///   ask("cache.example.com:7000")
+/// }
+/// assert(answer == Ok(Some("ping pong")))
+/// ```
+/// also: mock, fake
+pub fn answered[T, X: Display, E](
+  handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
+  body: fn() -> T does (Tcp, Async, E),
+) -> T does Async, E {
+  let ends = Cell { value: Ends { all: [], count: 0 } }
+  let treat = fn(open: Open) {
+    treated(with_buffer(open), handler)
+    Tcp.close_open(open)
+  }
+  async.scope(fn(tasks) in_memory(tasks, ends, treat, body))
+}
+
+/// One side of a connection in memory.
+type End = {
+  number: i32,
+  incoming: Channel[Array[u8]],
+  outgoing: Channel[Array[u8]],
+  /// What was taken from `incoming` and is not read yet.
+  left: Array[u8],
+}
+
+type Ends = { all: Array[End], count: i32 }
+
+fn shut(end: End) -> Unit does Async {
+  end.incoming.close()
+  end.outgoing.close()
+}
+
+fn end_of(ends: Cell[Ends], open: local Open) -> End does Fail[TcpError] {
+  let number = open.number
+  let found = ends.now().all.find(fn(end) end.number == number)
+  found.ok_or(TcpError { address: open.peer, problem: Closed })?
+}
+
+/// Answers `Tcp` for `body`, and for each side that takes its connections with a scope of its own.
+fn in_memory[T, E](
+  tasks: local Scope[(Async, E)],
+  ends: Cell[Ends],
+  treat: kept fn(Open) -> Unit does (Tcp, Async, E),
+  body: fn() -> T does (Tcp, Async, E),
+) -> T does Async, E {
+  let mut own: Array[i32] = []
+  let opened = fn(address: String) {
+    let (there, back): (Channel[Array[u8]], Channel[Array[u8]]) = (tasks.channel(64), tasks.channel(64))
+    let number = ends.change(fn(before) {
+      let mine = End { number: before.count, incoming: back, outgoing: there, left: [] }
+      let other = End { number: before.count + 1, incoming: there, outgoing: back, left: [] }
+      (Ends { all: before.all.push(mine).push(other), count: before.count + 2 }, before.count)
+    })
+    own = own.push(number)
+    let open = fn(number: i32) Open { number, peer: address, held: Held { number: 0 } }
+    let taken = open(number + 1)
+    tasks.spawn { async.scope(fn(tasks) in_memory(tasks, ends, treat, fn() treat(taken))) }
+    open(number)
+  }
+
+  let read = fn(open: local Open, count: usize) {
+    let end = end_of(ends, open)?
+    let bytes = if end.left.is_empty() { end.incoming.receive().unwrap_or([]) } else { end.left }
+    set_left(ends, end.number, bytes.skip(count))
+    bytes.take(count)
+  }
+
+  let write = fn(open: local Open, bytes: Array[u8]) {
+    let closed = TcpError { address: open.peer, problem: Closed }
+    end_of(ends, open)?.outgoing.send(bytes).map_err(fn(_) closed)?
+  }
+
+  let nothing = fn(address: String) TcpError { address, problem: NotAllowed }
+  handle body() {
+    Tcp.open_plain(address, _) => resume(Ok(opened(address)))
+    Tcp.open_tls(address, _) => resume(Ok(opened(address)))
+    Tcp.read_some(open, count) => resume(read(open, count))
+    Tcp.write_all(open, bytes) => resume(write(open, bytes))
+    Tcp.close_open(open) => {
+      if let Ok(end) = end_of(ends, open) { end.shut() }
+      let number = open.number
+      let _ = ends.change(fn(before) {
+        ({ before with all: before.all.filter(fn(end) end.number != number) }, ())
+      })
+      resume(())
+    }
+    Tcp.listen(address) => resume(Err(nothing(address)))
+    Tcp.accept_next(listener) => resume(Err(nothing(listener.address)))
+    Tcp.stop(_) => resume(())
+    // What was not closed ends here, so that the tasks of the other sides do.
+    return value => {
+      for end in ends.now().all { if own.contains(end.number) { end.shut() } }
+      value
+    }
+  }
+}
+
+fn set_left(ends: Cell[Ends], number: i32, left: Array[u8]) -> Unit {
+  let _ = ends.change(fn(before) {
+    let all = before.all.map(fn(end) if end.number == number { { end with left } } else { end })
+    ({ before with all }, ())
+  })
 }
 
 /// Connects to `address`, such as `db.example.com:5432`, runs `body` with the connection, and closes it

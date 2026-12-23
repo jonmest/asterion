@@ -26,11 +26,10 @@ pub fn error_response(status: u16, message: String) -> Response {
 fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
   let response = match Http.get(url) {
     Ok(response) => response
-    Err(error) => return Err("the other server could not be reached: ${error.display()}")
-  }
-
-  if !response.is_ok() {
-    return Err("the other server answered ${response.status}")
+    Err(error) => return Err(match error.status() {
+      Some(status) => "the other server answered ${status}"
+      None => "the other server could not be reached: ${error}"
+    })
   }
 
   let text = match response.read_text() {

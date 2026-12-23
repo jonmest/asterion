@@ -1,11 +1,11 @@
 // The function of a web socket runs without a server, and a request that asks for none is refused.
 
 import std/async with Async
-import std/net/http with HttpStream, Refusal, Request, Response
-import std/net/http/socket with Socket, SocketError
+import std/net/http with HttpStream, Refusal, Request, Response, Route
+import std/net/http/socket with Socket, SocketError, SocketMessage
 
-fn echo(chat: Socket) -> Unit does HttpStream, Async, Fail[SocketError] {
-  while let Some(message) = chat.next()? {
+fn echo(chat: Socket) -> Unit does Async, Fail[SocketError] {
+  for message in chat.messages()? {
     match message {
       Text(text) => chat.send_text(text.to_upper())?
       Bytes(_) => chat.send(message)?
@@ -16,13 +16,13 @@ fn echo(chat: Socket) -> Unit does HttpStream, Async, Fail[SocketError] {
 test "messages of every length come and go" {
   let long = "a".repeat(70000)
   let given = [
-    Message.Text("tea"),
+    SocketMessage.Text("tea"),
     Bytes([1, 2]),
     Text(long),
     Text("ö".repeat(100)),
   ]
 
-  let sent = async.simulate { socket.tried(given, echo) }
+  let sent = async.simulate { socket.collected(given, echo) }
   assert(sent == Ok([
     Text("TEA"),
     Bytes([1, 2]),
@@ -32,21 +32,21 @@ test "messages of every length come and go" {
 }
 
 test "a message that is too large ends the socket" {
-  let sent = async.simulate { socket.tried([Text("a".repeat(1048577))], echo) }
-  assert(sent == Err(SocketError.TooLarge { most: 1048576 }))
+  let sent = async.simulate { socket.collected([Text("a".repeat(1048577))], echo) }
+  assert(sent == Err(SocketError.TooLarge { most_bytes: 1048576 }))
 }
 
 fn asking(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
-  socket.accept(request, socket.settings(), echo)?
+  socket.accept(request, body: echo)?
 }
 
 fn status(request: Request) -> Option[u16] {
-  let answered = async.simulate { http.without_server { asking(request) } }
-  answered
-    .map_err(fn(refusal) refusal.status)
-    .map(fn(_) ())
-    .map(fn(_) None)
-    .unwrap_or_else(fn(status) Some(status))
+  let routes = [Route.get("/", asking)]
+  let answered = async.simulate {
+    with http.without_server
+    http.answer(routes, request)
+  }
+  answered.map(fn(answer) answer.status).ok()
 }
 
 test "a request that is not for a socket, or comes from another site, is refused" {

@@ -75,17 +75,8 @@ pub fn pretend_api[T, E](notes: Array[NoteView], body: fn() -> T does (Http, E))
 
 /// Runs `body` with `Http` that never gets an answer, as when the service is not running.
 pub fn service_down[T, E](body: fn() -> T does (Http, E)) -> T does E {
-  handle body() {
-    Http.open(request) => {
-      resume(Err(HttpError {
-        url: request.url,
-        problem: NoAnswer("connection refused"),
-        repeatable: false,
-      }))
-    }
-    Http.read(_, _) => panic("nothing was opened")
-    Http.close(_) => panic("nothing was opened")
-  }
+  let down = HttpError { url: "", problem: NotConnected("connection refused"), repeatable: false }
+  http.answered(fn(_) Fail.raise(down), body)
 }
 
 pub fn saved() -> Array[NoteView] {
@@ -148,5 +139,5 @@ pub fn took(note: NoteView) -> Result[Response, HttpError] {
 }
 
 pub fn down(url: String) -> Result[Response, HttpError] {
-  Err(HttpError { url, problem: NoAnswer("connection refused"), repeatable: false })
+  Err(HttpError { url, problem: NotConnected("connection refused"), repeatable: false })
 }

@@ -185,7 +185,7 @@ test "connections, calls, and logins" {
   ])
 
   let headers = [Header { name: "retry-after", value: "7" }]
-  let problem: HttpProblem = Unexpected(Response { status: 503, headers, body: [] })
+  let problem: HttpProblem = Status(Response { status: 503, headers, body: [], url: "" })
   let busy = HttpError { url: "https://login.example.com", problem, repeatable: false }
 
   let logins: Array[OAuthError] = [
@@ -202,13 +202,18 @@ test "connections, calls, and logins" {
 
 test "events and sockets that broke" {
   let broke = fn(problem: HttpProblem) HttpError { url: "/news", problem, repeatable: true }
-  let events: Array[EventError] = [Broke(broke(Closed("no"))), Broke(broke(NotText)), Cut, Overlong]
+  let events: Array[EventError] = [
+    NoAnswer(broke(ConnectionLost("no"))),
+    NoAnswer(broke(NotText)),
+    Cut,
+    TooLong,
+  ]
   assert(says(events) == ["again", "no", "later", "no"])
 
   // What was sent before it broke can have been done.
   let sockets: Array[SocketError] = [
-    Broke(broke(Refused("no"))),
-    Broke(broke(Closed("no"))),
+    NoAnswer(broke(NotConnected("no"))),
+    Closed,
     Wrong("no"),
   ]
   assert(says(sockets) == ["again", "later", "no"])

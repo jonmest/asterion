@@ -77,3 +77,28 @@ pub(pkg) effect HttpStream {
   /// Ends the use of `out`. A body that was not finished is broken off.
   fn leave(out: HttpOpen) -> Unit
 }
+
+/// For a test of routes with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
+///
+/// ```ml
+/// import std/net/http with HttpStream, Request, Route
+///
+/// let numbers: Array[Route[HttpStream]] = [Route.get("/numbers", fn(_) {
+///   http.stream_answer("text/plain", fn(out) for one in 1..=3 { out.write_text("${one}\n") })
+/// })]
+/// let answer = {
+///   with http.without_server
+///   http.answer(numbers, Request.new(Get, "/numbers"))
+/// }
+/// assert(answer.map(fn(answer) answer.body.len()) == Ok(6))
+/// ```
+pub(pkg) fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does E {
+  let no = HttpError { url: "", problem: NotAllowed, repeatable: false }
+  handle body() {
+    HttpStream.next_part(_, _) => resume(Err(no))
+    HttpStream.begin(_, _, _) => resume(Err(no))
+    HttpStream.send_part(_, _) => resume(Err(no))
+    HttpStream.finish(_) => resume(Err(no))
+    HttpStream.leave(_) => resume(())
+  }
+}

@@ -29,24 +29,22 @@ effect App = Database, Redis, Random, Log, Metrics, Trace, Clock
 /// The orders, with an entry in the log, a measurement, and a span for every request, and what
 /// Prometheus reads.
 fn service(settings: session.Settings) -> Array[Route[App]] {
-  let orders =
-    orders_routes(settings)
-    |> route.around_all(fn(request, next) {
-      with observed.logged(request)
-      with observed.measured(request)?
-      with observed.traced(request)
-      next()?
-    })
-  orders.push(Route.get("/metrics", fn(_) Metrics.page()))
+  let orders = Route.around_all(orders_routes(settings), fn(request, next) {
+    with observed.logged(request)
+    with observed.measured(request)?
+    with observed.traced(request)
+    next()?
+  })
+  orders.push(Route.get("/metrics", fn(_) http.text(Metrics.text())))
 }
 
 fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
-  [
+  let all = [
     Route.post("/sessions", sign_in),
     Route.post("/orders", place),
     Route.get("/orders/:id", find),
   ]
-  |> route.around(fn(request, next) {
+  Route.around(all, fn(request, next) {
     with asking_redis?
     with sessions.keep?
     with session.stored(settings, request)
@@ -140,9 +138,9 @@ fn main() {
 
 /// Answers as a database would that has 10 of each item and no order.
 fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
-  if query.read_text().starts_with("insert into orders ") {
+  if query.text().starts_with("insert into orders ") {
     database.rows([Column { name: "id", kind: "int8" }], [[Whole(7)]])
-  } else if query.read_text().starts_with("update stock") && query.values().first() == Some(Whole(11)) {
+  } else if query.text().starts_with("update stock") && query.values().first() == Some(Whole(11)) {
     Fail.raise(DatabaseError.Violated {
       constraint: Check,
       name: "enough_stock",
@@ -172,7 +170,7 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[Entry]) {
 
       let response = match http.answer(orders_routes(session.settings(key)), request) {
         Ok(response) => response
-        Err(error) => panic(error)
+        Err(error) => panic("${error}")
       }
 
       if let Some(set) = response.header("set-cookie") {
@@ -201,7 +199,7 @@ fn text(response: Response) -> String {
 
 /// The answer to an order of Ada, and what the service wrote into its log.
 fn ordered(order: String) -> (Response, Array[Entry]) {
-  let sign_in = Request.new(Post, "/sessions").with_body(("{\"customer\":\"Ada\"}").to_bytes(), "text/plain; charset=utf-8")
+  let sign_in = Request.new(Post, "/sessions").with_body("{\"customer\":\"Ada\"}".to_bytes(), "text/plain; charset=utf-8")
   let (responses, entries) = answered([sign_in, Request.new(Post, "/orders").with_body(order.to_bytes(), "text/plain; charset=utf-8")])
   (responses[1], entries)
 }

@@ -44,7 +44,7 @@ test "a link writes and reads an object until its time is over" {
   assert(objects.find("a")? == None)
   assert(answer(use_link(up, "tea"), 159).status == 200)
   assert(answer(use_link(up, "tea"), 159).status == 412)
-  assert(objects.get("a")?.read_text()? == "tea")
+  assert(objects.get("a")?.text()? == "tea")
 
   let down = link(Download { key: "a", save_as: Some("ä.txt") })
   let given = answer(use_link(down, ""), 159)
@@ -87,7 +87,7 @@ test "parts by links" {
     assert(answer(use_link(link, text), 101).status == 200)
   }
   Objects.finish(upload, Objects.parts(upload)?, Always)?
-  assert(objects.get("large")?.read_text()? == "tea")
+  assert(objects.get("large")?.text()? == "tea")
 }
 
 /// A function of a program that is tested without a server.

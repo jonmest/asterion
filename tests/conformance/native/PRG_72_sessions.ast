@@ -69,7 +69,7 @@ fn pages() -> Array[Route[(Session[Theme], HttpStream)]] {
       http.empty()
     }),
     Route.get("/me", fn(_) http.text(shown(Session.current()))),
-    Route.get("/parts", fn(_) http.response_stream(200, [], fn(out) out.write_text("parts")?)?),
+    Route.get("/parts", fn(_) http.stream_answer("text/plain", fn(out) out.write_text("parts"))),
     Route.get("/form", fn(_) http.text(Session.form_token())),
     Route.post("/form", fn(request) {
       session.check_form(request)?
@@ -103,7 +103,7 @@ fn go[E](
 
 fn answer(request: Request) -> Response does (Session[Theme], Fail[String]) {
   with http.without_server
-  http.answer(pages(), request)?
+  http.answer(pages(), request).map_err(fn(error) error.message)?
 }
 
 fn by_cookie(request: Request) -> Response does Clock, Random, World {

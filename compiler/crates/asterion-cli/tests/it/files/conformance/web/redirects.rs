@@ -50,7 +50,7 @@ fn main() -> Unit
 
 fn ask(url: String) -> Unit
   does Http, HttpStream, Async, Clock, Random, Console, Fail[HttpError] {
-  let response = Http.send(Request.new(Post, url).with_body(("mine").to_bytes(), "text/plain; charset=utf-8").without_redirects())?
+  let response = Http.send(Request.new(Post, url).with_body("mine".to_bytes(), "text/plain; charset=utf-8").without_redirects())?
   print_line("${response.status} ${response.header("location").is_some()}")
   let request = Request.new(Post, url).without_redirects()
   let response = http.send_stream(request, fn(out) out.write_text("mine")?)?

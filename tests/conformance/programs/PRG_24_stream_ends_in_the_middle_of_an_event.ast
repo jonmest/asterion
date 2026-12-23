@@ -21,6 +21,7 @@ fn stream_response(body: String) -> Response {
       Header { name: "api-version", value: "1" },
     ],
     body: body.to_bytes(),
+    url: "",
   }
 }
 

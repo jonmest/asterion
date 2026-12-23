@@ -83,8 +83,7 @@ test "at waits at most 30 seconds for an answer" {
     http.answered(slow) { Stock.at("http://stock") { Stock.left("tea") } }
   }
   let url = "`http://stock/api/stock/left?item=%22tea%22`"
-  let ran_out = "the time to wait for an answer ran out (no answer within 30s)"
-  assert(late == Err(Unreachable("${url}: ${ran_out}")))
+  assert(late == Err(Unreachable("${url} did not answer in time")))
 }
 
 /// The real code of a service that asks who calls (PRG-22).

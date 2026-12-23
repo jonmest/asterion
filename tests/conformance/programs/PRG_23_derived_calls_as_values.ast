@@ -47,10 +47,10 @@ test "the request is the call that the code makes, and the answer becomes the me
 
   let down = Err(HttpError {
     url: "/api/notes/count",
-    problem: NoAnswer("refused"),
+    problem: NotConnected("refused"),
     repeatable: false,
   })
-  assert(answered(down) == Counted(Err(OnTheWay(Unreachable("`/api/notes/count`: refused")))))
+  assert(answered(down) == Counted(Err(OnTheWay(Unreachable("`/api/notes/count` cannot be reached: refused")))))
 
   match answered(Ok(http.text("\"four\""))) {
     Counted(Err(OnTheWay(Unreadable(_)))) => ()

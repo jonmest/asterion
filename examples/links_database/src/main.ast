@@ -2,7 +2,8 @@
 
 import std/clock with Clock, Time
 import std/dynamo with Answer, Dynamo, DynamoError, key
-import std/net/http with HttpServer, Refusal, Request, Response, Route
+import std/net/urls
+import std/net/http with HttpServer, Refusal, Request, Response, Route, RouteError
 
 import links with Link, NewLink
 
@@ -27,18 +28,18 @@ type Search = { owner: String, after: Option[String] } deriving (Decode)
 fn keep(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[DynamoError] {
   let link: NewLink = request.read_json()?
   if link.days < 1 || link.days > 3650 {
-    return http.refuse(422, "a link lasts from 1 to 3650 days")
+    http.refuse(422, "a link lasts from 1 to 3650 days")
   }
 
-  let Ok(path) = url.path([link.code]) else {
-    return http.refuse(422, "a link needs a code that can be in an address")
+  if ["", ".", ".."].contains(link.code) {
+    http.refuse(422, "a link needs a code that can be in an address")
   }
 
   if !links.add(link)? {
-    return http.refuse(409, "the code `${link.code}` is taken")
+    http.refuse(409, "the code `${link.code}` is taken")
   }
 
-  http.text(path, status: 201)
+  http.text("/${urls.encode(link.code)}", status: 201)
 }
 
 fn main() {
@@ -75,7 +76,7 @@ fn small_table(request: dynamo.Request) -> Answer does Fail[DynamoError] {
 }
 
 /// What the service answers at the start of 1970.
-fn answered(request: Request) -> Response does Fail[String] {
+fn answered(request: Request) -> Response does Fail[RouteError] {
   with clock.at(Time.from_unix_millis(0))
   dynamo.answered(small_table, fn() http.answer(routes(), request)?)?
 }

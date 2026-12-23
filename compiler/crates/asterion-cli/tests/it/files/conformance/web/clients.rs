@@ -84,7 +84,7 @@ fn main() -> Unit does Async, Console, Http, HttpsClient {
   print_line(refused(http.with_certificate(stranger, fn() Http.get("${optional}/")?)).debug())
   print_line(shown(http.with_certificate(missing, fn() Http.get("${optional}/")?)))
   print_line(shown(Http.get("${required}/")))
-  print_line(shown(http.with_certificate(keys, fn() Http.send(Request.new(Post, "${required}/").with_body(("hello").to_bytes(), "text/plain; charset=utf-8"))?)))
+  print_line(shown(http.with_certificate(keys, fn() Http.send(Request.new(Post, "${required}/").with_body("hello".to_bytes(), "text/plain; charset=utf-8"))?)))
   print_line(refused(http.with_certificate(stranger, fn() Http.get("${required}/")?)).debug())
   let to_itself = "${optional}/?to=/"
   print_line(shown(http.with_certificate(keys, fn() Http.get(to_itself)?)))

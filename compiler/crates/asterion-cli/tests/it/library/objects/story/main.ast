@@ -35,7 +35,7 @@ fn whole() -> Unit does Objects, Console, Fail[ObjectError] {
   }
   objects.put("story/a letter+ä.txt", "tea".to_bytes(), letter)?
   let found = objects.get("story/a letter+ä.txt")?
-  show("text", fn() found.read_text()?)
+  show("text", fn() found.text()?)
   Console.print_line("the same is known: ${found.info == objects.info("story/a letter+ä.txt")?}")
   Console.print_line("the same is said: ${found.info.about == letter}")
   Console.print_line("${found.info.size} ${found.info.sha256.debug()}")
@@ -73,7 +73,7 @@ fn conditions() -> Unit does Objects, Console, Fail[ObjectError] {
   let version = objects.info("story/turn")?.version
   show("with the version", fn() put("three", IfVersion(version))?)
   show("with the old version", fn() put("four", IfVersion(version))?)
-  show("what is there", fn() objects.get("story/turn")?.read_text()?)
+  show("what is there", fn() objects.get("story/turn")?.text()?)
 }
 
 fn lists() -> Unit does Objects, Console, Fail[ObjectError] {
@@ -125,7 +125,7 @@ fn parts() -> Unit does Objects, Console, Fail[ObjectError] {
     write("te".to_bytes())?
     write("a".to_bytes())?
   }
-  show("small", fn() objects.get("story/small")?.read_text()?)
+  show("small", fn() objects.get("story/small")?.text()?)
   let upload = Objects.begin("story/own", about("text/plain"))?
   let first = Objects.add(upload, 1, piece.concat(piece).concat(piece).concat(piece).concat(piece))?
   let old = Objects.add(upload, 2, "old".to_bytes())?

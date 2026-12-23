@@ -104,6 +104,7 @@ pub(pkg) fn next_part[E](form: Form[E]) -> Option[Head] does Fail[Refusal], E {
   }
 
   let end = end.unwrap_or(0)
+  if end > most_of_head { Fail.raise(too_large("the headers of a part are too long")) }
   let head = head_of(state.bytes.take(end))?
   let most = if head.file == None { form.limits.text } else { form.limits.file }
   let _ = form.state.swap({ state with

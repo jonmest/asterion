@@ -101,7 +101,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
 fn main() -> Unit does Http, Console, Fail[HttpError] {
   let base = "https://localhost:BOTH"
   print_line(shown(Http.get("${base}/a")))
-  print_line(shown(Http.send(Request.new(Post, "${base}/b").with_body(("hello").to_bytes(), "text/plain; charset=utf-8"))))
+  print_line(shown(Http.send(Request.new(Post, "${base}/b").with_body("hello".to_bytes(), "text/plain; charset=utf-8"))))
   http.opened(Request.new(Get, "${base}/events"), fn(stream) {
     let kinds = http.headers(stream).filter(fn(header) header.name == "content-type")
     print_line("events: ${http.status(stream)} ${kinds.map(fn(header) header.value).debug()}")

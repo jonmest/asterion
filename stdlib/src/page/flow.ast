@@ -14,6 +14,7 @@
 import std/async with Async, Channel
 import std/clock with Clock
 import std/net/http with Http, HttpError, Request, Response
+import std/net/http/sending with exchange, usual_ways
 import std/random with Random
 
 /// What a flow may do: change the state of the page, and send a request and wait for its answer.
@@ -50,7 +51,7 @@ pub fn finished[S](state: S, body: Story[S]) -> Done[S] does Http, Async, Clock,
       current = changed
       resume(learned)
     }
-    Flow.send(request) => resume(Http.send(request))
+    Flow.send(request) => resume(exchange(request, usual_ways()))
     Flow.start(body) => {
       started = started.push(body)
       resume(())

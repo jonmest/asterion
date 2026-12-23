@@ -37,7 +37,7 @@ fn body(response: Response) -> String {
 
 fn changing() -> Request {
   Request.new(Post, "/api/sites/change")
-    .with_body(("{}").to_bytes(), "text/plain; charset=utf-8")
+    .with_body("{}".to_bytes(), "text/plain; charset=utf-8")
     .with_header("content-type", "application/json")
 }
 
@@ -71,7 +71,7 @@ test "a browser call with a body must be JSON, and a program sends no such heade
     .with_header("content-type", "text/plain")
   assert(route(browser).status == 415)
   let plain = Request.new(Post, "/api/sites/change")
-    .with_body(("{}").to_bytes(), "text/plain; charset=utf-8")
+    .with_body("{}".to_bytes(), "text/plain; charset=utf-8")
     .with_header("content-type", "text/plain")
   assert(route(plain).status == 200)
 }
@@ -92,7 +92,7 @@ test "a read is not refused from another site" {
 test "several cookie headers of a request are read as one" {
   let request = Request.new(Post, "/api/sites/read")
     .with_header("content-type", "application/json")
-    .with_body(("{}").to_bytes(), "text/plain; charset=utf-8")
+    .with_body("{}".to_bytes(), "text/plain; charset=utf-8")
     .add_header("cookie", "a=1")
     .add_header("cookie", "session=abc")
   let response = route(request)

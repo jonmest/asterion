@@ -61,14 +61,11 @@ fn against[T, E](
   body: fn() -> T does (Http, E),
 ) -> (T, Array[Request]) does E {
   let mut asked: Array[Request] = []
-  let result = handle body() {
-    Http.open(request) => {
-      asked = asked.push(request)
-      resume(answer(request).map(fn(status) http.stream(1, status, [])))
-    }
-    Http.read(_, _) => resume(Ok([]))
-    Http.close(_) => resume(())
+  let service = fn(request: Request) {
+    asked = asked.push(request)
+    http.empty(status: answer(request)?)
   }
+  let result = http.answered(service, body)
   (result, asked)
 }
 
@@ -76,10 +73,13 @@ let caller: String = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 
 /// A service that asks another one for each request.
 fn service(request: Request) -> Response does Trace, Http {
-  with observed.traced(request)
-  with observed.calls_traced
-  let answer = Http.get("http://stock/left")
-  http.text("", status: if answer.is_ok() { 200 } else { 503 })
+  let (response, _) = log.collected {
+    with observed.traced(request)
+    with observed.calls_traced
+    let answer = Http.get("http://stock/left")
+    http.text("", status: if answer.is_ok() { 200 } else { 503 })
+  }
+  response
 }
 
 fn asking(header: String) -> Request {
@@ -214,10 +214,11 @@ test "a collector that does not answer is in the log once, and again when it wor
     fn(_) {
       count = count + 1
       if count == 1 {
-        Err(HttpError { url: url(), problem: Refused("no"), repeatable: false })
+        Err(HttpError { url: url(), problem: NotConnected("no"), repeatable: false })
       } else if count == 2 {
-        Async.sleep(Duration.seconds(60))
-        Ok(200)
+        // As a client gives up a collector that takes too long.
+        Async.sleep(Duration.seconds(5))
+        Err(HttpError { url: url(), problem: TimedOut, repeatable: false })
       } else {
         Ok(if count == 3 { 500 } else { 200 })
       }

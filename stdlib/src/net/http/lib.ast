@@ -40,7 +40,7 @@ pub import std/net/http/answers with bytes, empty, html, json, media_type, redir
 
 pub import std/net/http/refusals with Refusal, refusal, refuse
 
-pub import std/net/http/arrival with Arrival, HttpStream
+pub import std/net/http/arrival with Arrival, HttpStream, without_server
 
 pub import std/net/http/open with HttpOpen
 

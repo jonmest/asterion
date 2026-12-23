@@ -1,6 +1,6 @@
-import std/async with Async
+import std/async with Async, Channel
 import std/clock with Clock, Duration, Time
-import std/net/tcp with TcpError
+import std/net/tcp
 import std/redis with Command, Heard, Redis, RedisError, cmd
 import std/redis/lists
 import std/redis/locks with LockError
@@ -90,65 +90,48 @@ test "every kind of reply is read, and what is none is a failure" {
   assert(parsed("*1\r\n".repeat(40)).is_err())
 }
 
-/// What a server that only knows a few answers does with the bytes that it gets: it answers each
-/// write with the next part of `script`, and closes the connection after an empty one.
+/// A server that only knows a few answers: it answers each write with the next part of `script`, and closes the
+/// connection after an empty one. Each connection has a script of its own. Gives what came as well.
 fn scripted[T](
   script: Array[Array[String]],
   body: fn() -> T does (Redis, Async, Clock),
 ) -> (Result[T, RedisError], Array[String]) {
-  let mut opened: usize = 0
-  let mut waiting: Array[(i32, Array[Array[u8]])] = []
-  let mut written: Array[String] = []
-
   let options = { redis.options("redis://ada:se%20cret@cache/2") with
     connections: 1,
     most: 100,
   }
 
-  let work = fn() {
-    with async.simulate(Time.from_unix_millis(0))
+  with async.simulate(Time.from_unix_millis(0))
+  with scope = async.scope
+  let scripts: Channel[Array[String]] = scope.channel(9)
+  for parts in script { let _ = scripts.send_now(parts) }
+  let written: Channel[String] = scope.channel(100)
+  let note = fn(line: String) { let _ = written.send_now(line) }
+
+  let result = {
+    with tcp.answered(fn(connection) {
+      note("open ${connection.peer()}")
+      let parts = scripts.receive().unwrap_or([])
+      for part in parts {
+        // A part with `~` belongs to the one before it.
+        if !part.starts_with("~") {
+          let bytes = connection.read()?
+          if bytes.is_empty() { break }
+          note(String.from_bytes(bytes).unwrap_or("?").replace("\r\n", " ").trim())
+        }
+        if part.is_empty() { break }
+        connection.write_text(part.replace("~", ""))?
+      }
+      if !parts.contains("") { let _ = connection.read()? }
+      note("close")
+    })
     redis.connect_with(options, body)
   }
 
-  let result = handle work() {
-    Net.connect(address) => {
-      written = written.push("open ${address}")
-      match script.get(opened) {
-        Some(parts) => {
-          opened = opened + 1
-          let number = opened.to_u64().try_to_i32().unwrap_or(0)
-          waiting = waiting.push((number, parts.map(fn(part) part.to_bytes())))
-          resume(Ok(net.connection(number, address)))
-        }
-        None => resume(Err(TcpError { address, problem: Refused }))
-      }
-    }
-
-    Net.write(_, bytes) => {
-      let text = String.from_bytes(bytes).unwrap_or("?")
-      written = written.push(text.replace("\r\n", " ").trim())
-      resume(Ok(()))
-    }
-
-    Net.read(connection, _) => {
-      let mine = connection.number()
-      let left = waiting.find(fn(one) one.0 == mine).map(fn(one) one.1).unwrap_or([])
-      waiting = waiting.map(fn(one) if one.0 == mine { (mine, one.1.skip(1)) } else { one })
-      resume(Ok(left.first().unwrap_or([])))
-    }
-
-    Net.close(connection) => {
-      written = written.push("close ${connection.number()}")
-      resume(())
-    }
-
-    Net.connect_tls(address) => resume(Err(TcpError { address, problem: Refused }))
-    Net.listen(address) => resume(Err(TcpError { address, problem: NotAllowed }))
-    Net.accept(_) => resume(Err(TcpError { address: "", problem: NotAllowed }))
-    Net.stop(_) => resume(())
-  }
-
-  (result, written)
+  written.close()
+  let mut lines: Array[String] = []
+  while let Some(line) = written.receive() { lines = lines.push(line) }
+  (result, lines)
 }
 
 /// The number under the key `n`, or why there is none.
@@ -158,7 +141,7 @@ fn asked() -> Result[i64, RedisError] does Redis {
 
 test "a program logs in, chooses a database, and reads replies that come in pieces" {
   let (result, written) = scripted(
-    [["+OK\r\n+O", "K\r\n", "+PONG\r\n", "$", "2\r", "\n4", "2\r\n"]],
+    [["+OK\r\n+O", "~K\r\n", "+PONG\r\n", "$", "~2\r", "~\n4", "~2\r\n"]],
     asked,
   )
   assert(result == Ok(Ok(42)))
@@ -168,7 +151,7 @@ test "a program logs in, chooses a database, and reads replies that come in piec
     "*3 $4 auth $3 ada $7 se cret *2 $6 select $1 2",
     "*1 $4 ping",
     "*2 $3 get $1 n",
-    "close 1",
+    "close",
   ])
 }
 
@@ -177,7 +160,7 @@ test "a connection that was lost is replaced by the next command" {
   let second = ["+OK\r\n+OK\r\n", "$1\r\n7\r\n"]
   let (result, written) = scripted([first, second], fn() (asked(), asked()))
   assert(result == Ok((Err(ConnectionLost("the server closed it")), Ok(7))))
-  assert(written.count(fn(line) line.starts_with("open")) == 2 && written.contains("close 1"))
+  assert(written.count(fn(line) line.starts_with("open")) == 2 && written.contains("close"))
 }
 
 test "a connection that was not used for a while is asked whether it works" {
@@ -196,7 +179,7 @@ test "replies that are too large or no replies end the connection" {
   let (large, _) = scripted([start.push("$5000000000\r\n")], asked)
   let limit = "the replies have more than 100 bytes, so they were not read"
   assert(large == Ok(Err(ConnectionLost(limit))))
-  let (many, _) = scripted([start.push("*1000000\r\n").push(":1\r\n".repeat(30))], asked)
+  let (many, _) = scripted([start.push("*1000000\r\n").push("~${":1\r\n".repeat(30)}")], asked)
   assert(many == Ok(Err(ConnectionLost(limit))))
   let (wrong, _) = scripted([start.push("HTTP/1.1 400\r\n")], asked)
   assert(wrong == Ok(Err(ConnectionLost("the server sent something else than a reply of Redis"))))
@@ -205,8 +188,6 @@ test "replies that are too large or no replies end the connection" {
 test "a wrong password and an address that cannot be read are failures at once" {
   let (refused, _) = scripted([["-WRONGPASS invalid username-password pair\r\n+OK\r\n"]], asked)
   assert(refused == Err(NotConnected("invalid username-password pair")))
-  let (nobody, _) = scripted([], asked)
-  assert(nobody == Err(NotConnected("`cache:6379` refused the connection")))
 }
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.

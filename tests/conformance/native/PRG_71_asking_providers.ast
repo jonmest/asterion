@@ -83,7 +83,7 @@ fn routes() -> Array[Route[All]] {
   ]
 }
 
-fn world[T](body: fn() -> T does (All, Http, HttpStream, OAuth, Fail[OAuthError])) -> T {
+fn world[T](body: fn() -> T does (All, Http, OAuth, Fail[OAuthError])) -> T {
   let mut now = Time.from_unix_millis(0)
   let mut lines: Array[String] = []
   let mut key = "a"
@@ -211,7 +211,11 @@ test "tasks that wait for a provider that is away share its failure, and the nex
 }
 
 fn got(url: String) -> String does Http {
-  let answer = Http.get(url).expect("an answer")
+  let answer = match Http.get(url) {
+    Ok(answer) => answer
+    Err({ problem: Status(answer), .. }) => answer
+    Err(error) => panic("${error}")
+  }
   "${answer.status} ${String.from_bytes(answer.body).unwrap_or("")}"
 }
 

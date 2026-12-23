@@ -13,7 +13,7 @@
 /// }
 /// ```
 
-import std/async with Async, Channel
+import std/async with Async, CanRetry, Channel
 import std/clock with Duration
 import std/core/cell with Cell
 import std/core/stream with Stream
@@ -47,6 +47,31 @@ pub type SocketError =
   /// The other side sent a message that is larger than it may be.
   | TooLarge { most_bytes: usize }
   deriving (Eq, Debug)
+
+/// A socket that was lost can be opened again, but nobody knows what the other side did with the messages before.
+impl CanRetry for SocketError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NoAnswer(error) => error.can_retry()
+      _ => false
+    }
+  }
+
+  fn is_temporary(self) -> Bool {
+    match self {
+      NoAnswer(error) => error.is_temporary()
+      Closed => true
+      _ => false
+    }
+  }
+
+  fn retry_after(self) -> Option[Duration] {
+    match self {
+      NoAnswer(error) => error.retry_after()
+      _ => None
+    }
+  }
+}
 
 impl Display for SocketError {
   fn display(self) -> String {

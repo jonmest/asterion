@@ -89,7 +89,7 @@ fn to(path: String, location: String) -> String {
 }
 
 fn asked(method: Method, url: String) -> Request {
-  Request.new(method, url).with_body(("hello").to_bytes(), "text/plain; charset=utf-8").with_header("content-type", "text/plain")
+  Request.new(method, url).with_body("hello".to_bytes(), "text/plain; charset=utf-8").with_header("content-type", "text/plain")
     .with_header("authorization", "secret").with_header("cookie", "c=1")
 }
 "#;
@@ -339,7 +339,7 @@ fn main() -> Unit does Http, Console {
   for (status, method) in [("302", Method.Get), ("307", Method.Post), ("303", Method.Post)] {
     for to in ["/end", "http://localhost:${port}/end", "http://localhost:${port}/back"] {
       let url = "http://ADDRESS/${status}?${urls.encode_query([("to", to)])}"
-      let asked = Request.new(method, url).with_body(("hello").to_bytes(), "text/plain; charset=utf-8")
+      let asked = Request.new(method, url).with_body("hello".to_bytes(), "text/plain; charset=utf-8")
         .with_header("X-Api-Key", "secret").with_header("X-Other", "also")
         .with_header("Accept", "text/plain")
       print_line("${status}: ${shown(asked)}")
@@ -570,7 +570,7 @@ fn main() -> Unit does Http, Console, Fail[HttpError] {
   let custom = Request.new(Get, "${base}/headers").with_header("accept", "text/plain").with_header("connection", "close")
   print_line("custom:")
   print_line(shown(Http.send(custom), port))
-  let posted = Request.new(Post, "${base}/headers").with_body(("hi").to_bytes(), "text/plain; charset=utf-8")
+  let posted = Request.new(Post, "${base}/headers").with_body("hi".to_bytes(), "text/plain; charset=utf-8")
   print_line("post:")
   print_line(shown(Http.send(posted), port))
 }

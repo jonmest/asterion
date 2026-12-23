@@ -4,6 +4,7 @@
 import std/async with Async
 import std/clock with Clock, Duration, Time
 import std/env with Env
+import std/net/tcp with Tcp
 import std/redis with Heard, Redis, RedisError, Topic, cmd
 import std/redis/hashes
 import std/redis/lists
@@ -278,7 +279,7 @@ fn work() -> Unit does Work {
   }
 }
 
-fn main() -> Unit does Net, Env, Async, Clock, Console, Fail[RedisError] {
+fn main() -> Unit does Tcp, Env, Async, Clock, Console, Fail[RedisError] {
   let address = Env.args()[0]
   if address == "memory" {
     memory.keep(work)?

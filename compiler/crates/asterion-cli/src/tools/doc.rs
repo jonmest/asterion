@@ -95,7 +95,7 @@ fn show_rule(rule: SpecRule, out: &mut impl Write) -> io::Result<()> {
         writeln!(out, "{mistake}\n\nThe rule:")?;
     }
     // The terminal does not show Markdown, and bold markers only get in the way.
-    writeln!(out, "{}", rule.read_text().replace("**", ""))
+    writeln!(out, "{}", rule.text().replace("**", ""))
 }
 
 /// Shows what is called `name`, or what has its words.

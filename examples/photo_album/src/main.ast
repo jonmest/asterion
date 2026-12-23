@@ -10,7 +10,7 @@ import std/clock with Clock, Duration
 import std/env with Env
 import std/html with Html
 import std/json
-import std/net/http with HttpServer, Refusal, Request, Response, Route
+import std/net/http with HttpServer, Refusal, Request, Response, Route, RouteError
 import std/objects with ObjectError, Objects, about
 import std/objects/folder
 import std/objects/links
@@ -86,7 +86,7 @@ fn page(photos: Array[Html]) -> Html {
   <script type="module">
     const status = document.querySelector("[role=status]");
     const checked = async (response) => {
-      if (!response.ok) throw new Error(await response.read_text());
+      if (!response.ok) throw new Error(await response.text());
       return response;
     };
     document.querySelector("input").addEventListener("change", async (event) => {
@@ -131,7 +131,7 @@ fn in_test[T, E](body: fn() -> T does (Objects, Random, E)) -> T does E {
   handle body() { Random.bytes(count) => resume("0".repeat(count).to_bytes()) }
 }
 
-fn ask(kind: String, size: u64) -> Response does Objects, Random, Fail[String] {
+fn ask(kind: String, size: u64) -> Response does Objects, Random, Fail[RouteError] {
   http.answer(
     routes(),
     Request.new(Post, "/photos").with_json(Photo { kind, size }),
@@ -140,7 +140,7 @@ fn ask(kind: String, size: u64) -> Response does Objects, Random, Fail[String] {
 
 test "a photo gets a link for its kind and size" {
   with in_test
-  let place: Place = ask("image/png", 3)?.decode()?
+  let place: Place = ask("image/png", 3)?.read_json()?
   assert(place.url.contains("/photos/30303030-3030-4030-b030-303030303030"))
   assert(place.headers == [("content-type", "image/png")])
 }

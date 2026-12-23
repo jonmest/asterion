@@ -41,7 +41,7 @@ test "a method other than POST is answered 405 and reaches no handler" {
 }
 
 test "an unknown operation is answered 404 and reaches no handler" {
-  let request = Request.new(Post, "/api/borders/nope").with_body(("{}").to_bytes(), "text/plain; charset=utf-8")
+  let request = Request.new(Post, "/api/borders/nope").with_body("{}".to_bytes(), "text/plain; charset=utf-8")
   let (response, reached) = call(request)
   assert(response.status == 404)
   assert(text(response) == "{\"problem\":\"there is no operation `nope`\"}")
@@ -50,7 +50,7 @@ test "an unknown operation is answered 404 and reaches no handler" {
 
 test "another version is answered 409 and reaches no handler" {
   let request =
-    Request.new(Post, "/api/borders/small").with_body(("{\"n\":1}").to_bytes(), "text/plain; charset=utf-8").with_header("api-version", "0")
+    Request.new(Post, "/api/borders/small").with_body("{\"n\":1}".to_bytes(), "text/plain; charset=utf-8").with_header("api-version", "0")
   let (response, reached) = call(request)
   assert(response.status == 409)
   assert(
@@ -62,7 +62,7 @@ test "another version is answered 409 and reaches no handler" {
 
 test "a trailing slash or an extra segment is not a call and reaches no handler" {
   for path in ["/api/borders/small/", "/api/borders/small/more"] {
-    let request = Request.new(Post, path).with_body(("{\"n\":1}").to_bytes(), "text/plain; charset=utf-8")
+    let request = Request.new(Post, path).with_body("{\"n\":1}".to_bytes(), "text/plain; charset=utf-8")
     let (response, reached) = call(request)
     assert(response.status == 404)
     assert(text(response) == "not found")

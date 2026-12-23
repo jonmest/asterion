@@ -18,14 +18,16 @@ test "a cookie is safe unless the program says otherwise" {
 }
 
 test "a cookie has every attribute, and can be forgotten" {
-  let all: Cookie = { Cookie.new("a", "1") with
+  let all: Cookie = Cookie.new(
+    "a",
+    "1",
     path: "/shop",
     domain: Some("example.com"),
     lives: Some(Duration.seconds(90)),
     same_site: Anywhere,
-    is_secure: false,
-    is_http_only: false,
-  }
+    https_only: false,
+    hidden_from_scripts: false,
+  )
 
   let text = "a=1; Path=/shop; Domain=example.com; Max-Age=90; SameSite=None; Secure"
   assert(cookie_of(http.empty().with_cookie(all)) == text)
@@ -35,9 +37,9 @@ test "a cookie has every attribute, and can be forgotten" {
 }
 
 test "nothing can be put into a cookie from outside" {
-  let bad = { Cookie.new("a", "1") with path: "/; Domain=evil.example" }
-  assert(assert_panics { http.empty().with_cookie(bad) }.contains("cannot have"))
-  assert(assert_panics { http.empty().with_cookie(Cookie.new("a b", "")) }.contains("name"))
+  let path = "/; Domain=evil.example"
+  assert(assert_panics { Cookie.new("a", "1", path:) }.contains("cannot have"))
+  assert(assert_panics { Cookie.new("a b", "") }.contains("name"))
 }
 
 test "answers have the kind of their content" {

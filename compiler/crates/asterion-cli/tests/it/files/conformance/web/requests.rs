@@ -87,7 +87,7 @@ fn main() -> Unit does Http, Files, HttpStream, HttpServer, Async, Console, Fail
     print_line(shown(Request.new(Post, "${base}/upload").with_form_parts(twice), []))
     let entry = Entry { name: "x".repeat(2500000), tags: [] }
     print_line(shown(Request.new(Post, "${base}/entries").with_json(entry), ["content-type"]))
-    print_line(shown(Request.new(Post, "${base}/entries").with_body(("{}").to_bytes(), "text/plain; charset=utf-8"), []))
+    print_line(shown(Request.new(Post, "${base}/entries").with_body("{}".to_bytes(), "text/plain; charset=utf-8"), []))
     print_line(shown(Request.new(Get, "${base}/away"), ["set-cookie"]))
     let stay = Request.new(Get, "${base}/away").without_redirects()
     print_line(shown(stay.with_header("cookie", "name=Bo"), ["location", "x-frame-options"]))

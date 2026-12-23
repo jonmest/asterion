@@ -104,19 +104,20 @@ pub fn serve[E](
 fn millis(time: Duration) -> u64 { time.to_millis().try_to_u64().unwrap_or(0) }
 
 /// For a test with a network: runs `body` with the URL of a server on this machine that has these routes, such
-/// as `http://127.0.0.1:40123`, and stops it then.
+/// as `http://127.0.0.1:40123`, and stops it then. With `tls`, the certificate has to be for that address.
 pub(pkg) fn served[T, E](
   routes: Array[Route[E]],
+  tls: Option[Tls] = None,
+  clients: ClientCertificates = NotAsked,
   body: fn(String) -> T does E,
 ) -> T does HttpServer, Async, Fail[HttpError], E {
   let _ = list(routes)
-  let settings =
-    HttpSettings { most: 10000, idle: 75000, ends_within: 0, tls: None, clients: NotAsked }
+  let settings = HttpSettings { most: 10000, idle: 75000, ends_within: 0, tls, clients }
   let server = HttpServer.listen_at("127.0.0.1:0", settings)?
   defer HttpServer.stop_server(server)
   async.scope(fn(tasks) {
     let serving = tasks.spawn { serve_on(server, routes, no_proxies())? }
-    let result = body("http://${server.address()}")
+    let result = body("${if tls == None { "http" } else { "https" }}://${server.address()}")
     serving.cancel()
     result
   })?
@@ -197,7 +198,8 @@ fn too_large(most: usize) -> Response {
   answer_of(refusal(413, "the body has more than ${most} bytes"))
 }
 
-/// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on.
+/// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on. For
+/// routes with `HttpStream`, `with http.without_server` comes before it.
 ///
 /// ```ml
 /// import std/net/http with Request, Route

@@ -31,7 +31,7 @@ import std/crypto with base64, hex, sha256
 import std/crypto/key_set
 import std/crypto/token with CheckingKey, SigningKey, TokenError
 import std/net/http with Header, Http, HttpError, Request, Response
-import std/net/http/sending with exchange, only_here
+import std/net/http/sending with exchange, failed, only_here
 import std/net/urls with Url
 import std/json with Decode, Json
 import std/random with Random
@@ -342,7 +342,9 @@ fn asked(request: Request) -> Response does Http, Async, Fail[OAuthError] {
   let request = request
     .with_header("accept", "application/json")
     .with_header("user-agent", "asterion")
-  exchange(request, only_here(Duration.seconds(10), 1048576)).map_err(NoAnswer)?
+  let limit = Duration.seconds(10)
+  let answered = async.timeout(limit, fn() exchange(request, only_here(limit, 1048576)))
+  answered.unwrap_or(Err(failed(request, TimedOut))).map_err(NoAnswer)?
 }
 
 /// The JSON of an answer. A failure of OAuth in it, which can come with any status, is one here.

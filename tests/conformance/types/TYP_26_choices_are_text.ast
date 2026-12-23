@@ -1,3 +1,5 @@
+import std/net/http with Request
+import std/net/urls
 import std/json with Decode, DecodeError
 
 type Status = Open | InProgress | Closed deriving (Eq, Ord, Debug, Codec)
@@ -79,7 +81,7 @@ test "what was written before a variant holds something is still read" {
 }
 
 test "a query and a form have the same text" {
-  let task: Task = fields.read([("title", "Tea"), ("status", "Closed")])?
+  let task: Task = Request.new(Get, "/?title=Tea&status=Closed").read_query()?
   assert(task == Task { title: "Tea", status: Closed, before: None })
-  assert(fields.write(task) == [("title", "Tea"), ("status", "Closed")])
+  assert(urls.pairs(task) == [("title", "Tea"), ("status", "Closed")])
 }

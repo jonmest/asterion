@@ -70,7 +70,7 @@ fn main() -> Unit does Http, HttpStream, HttpServer, HttpSetup, Async, Console, 
       Async.sleep(Duration.millis(10))
     }
     print_line(shown(Http.get("${base}/hello?x=1")))
-    print_line(shown(Http.send(Request.new(Post, "${base}/upload").with_body(("hello").to_bytes(), "text/plain; charset=utf-8"))))
+    print_line(shown(Http.send(Request.new(Post, "${base}/upload").with_body("hello".to_bytes(), "text/plain; charset=utf-8"))))
     print_line(shown(Http.get("${base}/events")))
     Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
   })

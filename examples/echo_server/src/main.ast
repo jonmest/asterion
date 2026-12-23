@@ -2,156 +2,22 @@
 ///
 /// Run it with `asterion run examples/echo_server`, then connect to `127.0.0.1:8080`.
 
-import std/async with Async
-import std/clock with Duration
-import std/net/tcp with TcpError
+import std/async
+import std/net/tcp with Connection, Tcp, TcpError
 
-/// Sends each line of `connection` back, and closes it when the other side has ended.
-pub fn echo(connection: net.Connection) -> Unit does Net, Fail[TcpError] {
-  defer Net.close(connection)
-  while let Some(line) = Net.read_line(connection)? {
-    Net.write_text(connection, "${line}\n")?
-  }
+/// Sends each line of `connection` back, until the other side has ended.
+pub fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? { connection.write_text("${line}\n")? }
 }
 
-fn main() {
-  net.serve("127.0.0.1:8080", echo)?
-}
+fn main() { tcp.serve("127.0.0.1:8080", echo)? }
 
-type Incoming = {
-  id: i32,
-  peer: String,
-  remaining: Array[u8],
-  written: Array[u8],
-  closed: Bool,
-}
-
-type Listener = { address: String, pending: Array[i32], stopped: Bool }
-
-type Log = { connections: Array[Incoming], listener_stopped: Bool }
-
-fn connection_at(connections: Array[Incoming], id: i32) -> usize {
-  match connections.position(fn(entry) entry.id == id) {
-    Some(pos) => pos
-    None => panic("unknown connection")
+test "the server echoes each line" {
+  let answers = async.simulate {
+    with tcp.answered(echo)
+    with connection = tcp.connected("127.0.0.1:8080")?
+    connection.write_text("one\ntwo\n")?
+    [connection.read_line()?, connection.read_line()?]
   }
-}
-
-// Answers `Net` from the connections above instead of using the network.
-fn fake_net[T, E](
-  initial: Array[Incoming],
-  incoming: Array[i32],
-  body: fn() -> T does (Net, E),
-) -> (T, Log) does Async, E {
-  let mut connections = initial
-  let mut listener: Option[Listener] = None
-
-  let result = handle body() {
-    Net.listen(address) => {
-      let actual = if address == "127.0.0.1:0" { "127.0.0.1:4001" } else { address }
-      listener = Some(Listener { address: actual, pending: incoming, stopped: false })
-      resume(Ok(net.listener(1, actual)))
-    }
-
-    Net.accept(_) => {
-      match listener {
-        None => panic("unknown listener")
-
-        Some(current) => {
-          if current.stopped { panic("the listener was stopped") }
-          if current.pending.len() == 0 {
-            Async.sleep(Duration.millis(1000))
-            resume(Err(TcpError { address: current.address, problem: Closed }))
-          } else {
-            let id = current.pending[0]
-            listener = Some({ current with pending: current.pending.skip(1) })
-            let at = connection_at(connections, id)
-            let entry = connections[at]
-            resume(Ok(net.connection(entry.id, entry.peer)))
-          }
-        }
-      }
-    }
-
-    Net.connect(address) => resume(Err(TcpError { address, problem: Refused }))
-    Net.connect_tls(address) => resume(Err(TcpError { address, problem: Refused }))
-
-    Net.read(connection, count) => {
-      let pos = connection_at(connections, net.number(connection))
-      let entry = connections[pos]
-      if entry.closed { panic("the connection was closed") }
-      let part = entry.remaining.take(count)
-      connections = connections.set(pos, { entry with remaining: entry.remaining.skip(count) })
-      resume(Ok(part))
-    }
-
-    Net.write(connection, bytes) => {
-      let pos = connection_at(connections, net.number(connection))
-      let entry = connections[pos]
-      if entry.closed { panic("the connection was closed") }
-      connections = connections.set(pos, { entry with written: entry.written.concat(bytes) })
-      resume(Ok(()))
-    }
-
-    Net.close(connection) => {
-      let pos = connection_at(connections, net.number(connection))
-      let entry = connections[pos]
-      if entry.closed { panic("the connection was closed") }
-      connections = connections.set(pos, { entry with closed: true })
-      resume(())
-    }
-
-    Net.stop(_) => {
-      match listener {
-        None => panic("unknown listener")
-        Some(current) => {
-          if current.stopped { panic("the listener was stopped") }
-          listener = Some({ current with stopped: true })
-          resume(())
-        }
-      }
-    }
-  }
-
-  let stopped = match listener {
-    Some(current) => current.stopped
-    None => false
-  }
-
-  (result, Log { connections, listener_stopped: stopped })
-}
-
-test "the server echoes each line of every connection" {
-  let first = Incoming {
-    id: 1,
-    peer: "client:1",
-    remaining: "one\ntwo\n".to_bytes(),
-    written: [],
-    closed: false,
-  }
-
-  let second = Incoming {
-    id: 2,
-    peer: "client:2",
-    remaining: "three\n".to_bytes(),
-    written: [],
-    closed: false,
-  }
-
-  let outcome: Result[(Option[Unit], Log), TcpError] = async.simulate {
-    with fake_net([first, second], [1, 2])
-    with async.timeout(Duration.millis(50))
-    net.serve("127.0.0.1:0", echo)?
-  }
-
-  match outcome {
-    Err(error) => panic(error.display())
-    Ok((result, log)) => {
-      assert(result == None)
-      assert(log.listener_stopped)
-      assert(log.connections[0].written == "one\ntwo\n".to_bytes())
-      assert(log.connections[1].written == "three\n".to_bytes())
-      assert(log.connections.all(fn(entry) entry.closed))
-    }
-  }
+  assert(answers == Ok([Some("one"), Some("two")]))
 }

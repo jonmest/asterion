@@ -15,11 +15,9 @@ import routes
 import store with Store
 
 fn whole[T, E](body: fn() -> T does (Http, HttpStream, E)) -> T does E {
-  handle http.without_server(body) {
-    Http.open(_) => panic("the service asks nobody")
-    Http.read(_, _) => panic("the service asks nobody")
-    Http.close(_) => panic("the service asks nobody")
-  }
+  with http.answered(fn(_) panic("the service asks nobody"))
+  with http.without_server
+  body()
 }
 
 fn board[T](

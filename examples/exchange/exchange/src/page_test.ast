@@ -11,11 +11,8 @@ import sim
 
 /// `Http` for a route that only uses the service's in-process calls.
 fn without_http[T, E](body: fn() -> T does (Http, E)) -> T does E {
-  handle body() {
-    Http.open(_) => panic("the route should not send a request")
-    Http.read(_, _) => panic("the route should not read a stream")
-    Http.close(_) => panic("the route should not close a stream")
-  }
+  with http.answered(fn(_) panic("the route should not send a request"))
+  body()
 }
 
 test "the trading floor page validates, submits, and cancels against the real exchange" {

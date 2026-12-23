@@ -1,0 +1,138 @@
+//! A client for one service: its address, its headers, and its limits, against a service that a function plays.
+
+import std/net/http with Client, Header, Http, HttpError, HttpProblem, Request, Response, Route
+
+type Book = { id: i64, title: String } deriving (Eq, Debug, Codec)
+
+type NewBook = { title: String } deriving (Eq, Debug, Codec)
+
+fn books[E]() -> Array[Route[E]] {
+  [
+    Route.get("/api/books/:id", fn(request) {
+      let id: i64 = request.param("id")?
+      if id != 7 { http.refuse(404, "there is no book ${id}") }
+      http.json(Book { id, title: request.header("authorization").unwrap_or("") })
+    }),
+    Route.post("/api/books", fn(request) {
+      let new: NewBook = request.read_json()?
+      http.json(Book { id: 8, title: new.title }, status: 201)
+    }),
+    Route.put("/api/books/:id", fn(request) http.bytes(request.body, "application/json")),
+    Route.patch("/api/books/:id", fn(request) http.bytes(request.body, "application/json")),
+    Route.delete("/api/books/:id", fn(_) http.empty()),
+    Route.get("/api/large", fn(_) http.text("x".repeat(1000))),
+  ]
+}
+
+fn asking[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  with http.answered(fn(request) http.answer(books(), request)?)
+  body()
+}
+
+fn shop() -> Client { Client.new("https://shop.example/api/").with_bearer("abc") }
+
+fn problem_of(result: Result[Response, HttpError]) -> Option[HttpProblem] {
+  match result {
+    Ok(_) => None
+    Err(error) => Some(error.problem)
+  }
+}
+
+test "JSON goes in and out" {
+  asking {
+    let seven: Book = shop().get("/books/7")?.read_json()?
+    assert(seven == Book { id: 7, title: "Bearer abc" })
+    let made: Book = shop().post("/books", NewBook { title: "Dune" })?.read_json()?
+    assert(made == Book { id: 8, title: "Dune" })
+    assert(shop().put("/books/7", made)?.read_json()? == made)
+    assert(shop().patch("/books/7", made)?.read_json()? == made)
+    assert(shop().delete("/books/7")?.status == 204)
+  }?
+}
+
+test "a failure has the status and what the service said" {
+  let missing = asking { shop().get("/books/9") }
+  let text = missing.map_err(fn(error) "${error}").map(fn(_) "")
+  assert(text.is_err())
+  let Err(text) = text else { return () }
+  assert(text.starts_with("`https://shop.example/api/books/9` answered with status 404: {\"title\""))
+}
+
+test "every header of the client is sent, and one of the request counts more" {
+  let client = Client.new("https://a.test", headers: [Header { name: "x-one", value: "client" }])
+    .with_header("x-two", "2")
+    .with_basic("ada", "s:cret")
+  with http.answered(fn(request) {
+    let of = fn(name: String) request.header(name).unwrap_or("-")
+    http.text([of("x-one"), of("x-two"), of("authorization"), of("accept")].join("|"))
+  })
+  let plain = client.get("/")?.read_text()?
+  assert(plain == "client|2|Basic YWRhOnM6Y3JldA==|application/json, */*;q=0.5")
+  let own = Request.new(Get, "/").with_header("X-One", "own").with_header("accept", "text/csv")
+  assert(client.send(own)?.read_text()?.starts_with("own|2|"))
+  assert(client.send(own)?.read_text()?.ends_with("|text/csv"))
+}
+
+test "nobody else gets the headers of a client" {
+  asking {
+    for url in [
+      "https://evil.example/api/",
+      "https://shop.example/api.evil/",
+      "https://shop.example",
+      "http://shop.example/api/books/7",
+      "books/7",
+    ] {
+      assert(problem_of(shop().get(url)) == Some(BadUrl))
+    }
+    assert(shop().get("https://shop.example/api/books/7")?.status == 200)
+  }?
+}
+
+test "a path that leads up is refused, however it is written" {
+  asking {
+    for path in [
+      "/books/..",
+      "/books/%2E%2e",
+      "/books/.%2e/admin",
+      "/./books",
+      "/books/..?all=1",
+      "/books/..\\..\\admin",
+      "/books/.\n./x",
+      "https://shop.example/api/../admin",
+    ] {
+      assert(problem_of(shop().delete(path)) == Some(BadUrl))
+    }
+  }
+}
+
+test "a body that is larger than the limit is refused" {
+  let small = Client.new("https://shop.example/api", most_bytes: 1000)
+  assert(asking { small.get("/large")?.body.len() }? == 1000)
+  let smaller = Client.new("https://shop.example/api", most_bytes: 999)
+  assert(problem_of(asking { smaller.get("/large") }) == Some(TooLarge { most_bytes: 999 }))
+}
+
+test "a body is written and read in parts" {
+  with http.answered(fn(request) http.bytes(request.body, "text/plain"))
+  let client = Client.new("https://a.test")
+  let echoed = client.send_stream(Request.new(Post, "/"), fn(out) {
+    for number in 0..3 { out.write_text("line ${number}\n")? }
+  })?
+  assert(echoed.read_text()? == "line 0\nline 1\nline 2\n")
+
+  let download = client.open(Request.new(Post, "/").with_body([1, 2, 3], "a/b"))?
+  assert(download.status == 200 && download.header("content-type") == Some("text/plain"))
+  let mut size: usize = 0
+  for part in download.body? { size += part.len() }
+  assert(size == 3)
+}
+
+test "an address that is none makes each request fail" {
+  for wrong in ["shop.example", "ftp://shop.example"] {
+    assert(problem_of(asking { Client.new(wrong).get("/api/books/7") }) == Some(BadUrl))
+  }
+}
+
+test "the secrets of a client are not in its text" {
+  assert(!shop().debug().contains("abc"))
+}

@@ -354,9 +354,9 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
   Console.print_line("${got.status} ${got.is_ok()} ${got.header("content-type") == Some("text/plain")} ${got.header("X-Answer") == Some("answer")} ${got.read_text()?}")
   let sent = Request.new(Post, "${base}/post")
     .with_header("X-Client", "asterion")
-    .with_body(("hello body").to_bytes(), "text/plain; charset=utf-8")
+    .with_body("hello body".to_bytes(), "text/plain; charset=utf-8")
   let posted = Http.send(sent)?
-  let quick = Http.send(Request.new(Post, "${base}/post").with_body(("quick body").to_bytes(), "text/plain; charset=utf-8"))?
+  let quick = Http.send(Request.new(Post, "${base}/post").with_body("quick body".to_bytes(), "text/plain; charset=utf-8"))?
   Console.print_line("${posted.status} ${posted.read_text()?}")
   Console.print_line("${quick.status} ${quick.read_text()?}")
 }

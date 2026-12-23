@@ -15,7 +15,7 @@ test "the answer 503 has the text of the problem, the version, and the request-i
   let response = remote.unavailable(api(), incoming(), CallProblem.Unreachable("no route"))
   assert(response.status == 503)
   assert(response.header("api-version") == Some("2"))
-  assert(remote.request_id(response) == Some("3fa9c0d2e1b4a7f6"))
+  assert(response.header("request-id") == Some("3fa9c0d2e1b4a7f6"))
   let read = remote.read(api(), Ok(response)).err()
   let message = "the service cannot be reached: no route"
   assert(read == Some(CallProblem.Refused { status: 503, message }))

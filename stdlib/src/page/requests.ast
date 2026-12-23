@@ -4,7 +4,7 @@
 import std/async with Async
 import std/clock with Duration
 import std/net/http with Http, HttpError, Request, Response
-import std/net/http/sending with failed
+import std/net/http/sending with exchange, failed, usual_ways
 import std/remote with Event
 
 /// How long the page waits for the answer to a request.
@@ -13,7 +13,7 @@ pub fn waiting_time() -> Duration { Duration.seconds(30) }
 /// The response to `request`, or `TimedOut` if no whole answer came within `waiting_time()`, with a
 /// text that says how long the page waited, and names the `request-id` if the request has one.
 pub fn answered(request: Request) -> Result[Response, HttpError] does Http, Async {
-  match async.timeout(waiting_time(), fn() Http.send(request)) {
+  match async.timeout(waiting_time(), fn() exchange(request, usual_ways())) {
     Some(result) => result
 
     None => {

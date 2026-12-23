@@ -127,14 +127,19 @@ fn sent(
   }
 
   let signed = aws.sign(request, keys, options.region, "s3", Clock.now())
-  match exchange(signed, only_here(options.request_limit, most)) {
-    Ok(response) => (response, keys)
-    Err(error) => {
+  let limit = options.request_limit
+  match async.timeout(limit, fn() exchange(signed, only_here(limit, most))) {
+    Some(Ok(response)) => (response, keys)
+    Some(Err(error)) => {
       let can_pass = match error.problem {
         BadUrl | NotAllowed => false
         _ => true
       }
       Fail.raise(Lost { error: NoAnswer("${error}"), can_pass })
+    }
+    None => {
+      let error = ObjectError.NoAnswer("none came within ${limit}")
+      Fail.raise(Lost { error, can_pass: true })
     }
   }
 }

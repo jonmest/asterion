@@ -5,7 +5,7 @@ import std/async with Async
 import std/clock with Clock, Time
 import std/crypto with Key
 import std/crypto/keys
-import std/net/http with Request, Response, Route
+import std/net/http with Request, Response, Route, RouteError
 import std/oauth with App, OAuth
 import std/oauth/pretend with Pretend
 import std/oauth/providers
@@ -60,7 +60,7 @@ fn there(app: App) -> Pretend {
 }
 
 fn signed_in(app: App, subject: String, path: String) -> String {
-  let answer: Result[Response, String] = still {
+  let answer: Result[Response, RouteError] = still {
     attempt {
       with pretend.connect(there(app))
       let routes = routes(plan(app))
@@ -71,7 +71,7 @@ fn signed_in(app: App, subject: String, path: String) -> String {
 
   match answer {
     Ok(answer) => String.from_bytes(answer.body).unwrap_or("")
-    Err(problem) => problem
+    Err(problem) => problem.message
   }
 }
 
@@ -102,10 +102,9 @@ test "somebody signs in at each provider" {
 }
 
 test "a provider that is away is a failure that the program sees" {
-  let answer: Result[Response, String] = still {
+  let answer: Result[Response, RouteError] = still {
     attempt {
       with http.answered(fn(_) http.empty(status: 503))
-      with http.without_server
       with oauth.connect
       http.answer(
         routes(plan(oauth.app(providers.google(), "board", "s"))),

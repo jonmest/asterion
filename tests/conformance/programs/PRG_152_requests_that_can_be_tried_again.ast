@@ -20,27 +20,26 @@ fn http_error(problem: HttpProblem, repeatable: Bool) -> HttpError {
 }
 
 fn answered(status: u16, headers: Array[Header] = []) -> HttpProblem {
-  Unexpected(Response { status, headers, body: [] })
+  Status(Response { status, headers, body: [], url: "" })
 }
 
 test "a request that the server did not take" {
   let problems = [
-    Refused("no"),
-    NameNotFound("no"),
+    NotConnected("no"),
     answered(408),
     answered(425),
     answered(429),
     answered(503, headers: [Header { name: "retry-after", value: "1" }]),
   ]
   let failures = problems.map(fn(problem) http_error(problem, false))
-  assert(says(failures) == ["again", "again", "again", "again", "again", "again"])
+  assert(says(failures) == ["again", "again", "again", "again", "again"])
 }
 
 test "a request that the server may have taken" {
   let problems = [
-    TimedOut("no"),
-    Closed("no"),
-    NoAnswer("no"),
+    TimedOut,
+    ConnectionLost("no"),
+    Other("no"),
     answered(502),
     answered(503),
     answered(504),

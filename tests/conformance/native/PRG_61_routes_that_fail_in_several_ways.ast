@@ -35,7 +35,7 @@ fn asked(key: String) -> Result[u16, String] {
   let answer = handle http.answer(routes(), Request.new(Put, "/photos/${key}")) {
     Rows.add(key) => resume(if key == "twice" { Err(23505) } else { Ok(()) })
   }
-  answer.map(fn(response) response.status)
+  answer.map(fn(response) response.status).map_err(fn(error) error.message)
 }
 
 test "a refusal is the answer, and each other failure is one of the server" {
