@@ -179,6 +179,8 @@ impl SpecRule {
     pub const TYP_72: Self = Self { id: "TYP-72", text: "**`Iter`:** A type writes `start` and `next`, which get the value as `local`, so the state can be what is in the value, but not the value itself. `Iter` gives the type all functions that go through the elements once, in their order: `fold(start, combine)`, `find(condition)`, `find_map(change)`, `any(condition)`, `all(condition)`, `count(condition)`, and those that make an array: `to_array()`, `map(change)`, `filter(condition)`, `filter_map(change)`, and `flat_map(change)`. They pass on the effects of the function that they get. A type that gives its own kind back, as `filter` of a `Set`, has a function of its own, which comes first." };
     /// `TYP-73`
     pub const TYP_73: Self = Self { id: "TYP-73", text: "**`Integer`:** The trait of the types for whole numbers. A type writes what a machine does, such as `wrapping_add`, and its ends `smallest()` and `largest()`. `Integer` gives it `checked_add` and the others that give `None` for a result that does not fit, `saturating_add` and the others that give the end of the type instead, `pow`, and `checked_pow`. A program can write one function for all of them: `fn sum[N: Integer](numbers: Array[N]) -> Option[N]`." };
+    /// `TYP-84`
+    pub const TYP_84: Self = Self { id: "TYP-84", text: "**What a call knows:** A function that gets a function SHALL cost no more than the same code written for the function of the call:\n- In a native program, the code of a function that calls a function that it gets comes to the place of the call, if the call says which one it is: a closure that is written there, a variable that always is the same closure, or the name of a function. So `items.fold(0, fn(sum, item) sum + item)` is the loop that adds. This holds for functions of the library and of programs, but not for one that is long, that calls itself, or that has a `handle` or a `defer`.\n- Nothing else changes: the order of what happens, who handles an effect, and the calls that a panic lists (`[MODE-42]`)." };
     /// `TYP-37`
     pub const TYP_37: Self = Self { id: "TYP-37", text: "**Functions without `self`:** A trait MAY contain functions without a `self` parameter. They are called on the type: `T.decode(input)`." };
     /// `TYP-38`
@@ -924,6 +926,7 @@ impl SpecRule {
         Self::TYP_71,
         Self::TYP_72,
         Self::TYP_73,
+        Self::TYP_84,
         Self::TYP_37,
         Self::TYP_38,
         Self::TYP_24,

@@ -36,5 +36,5 @@ mod variables;
 
 pub use holds::Holds;
 pub use refusals::{Around, Reason, Refusal, Repeat};
-pub(crate) use tree::children;
+pub(crate) use tree::{Reach, children, children_mut, declared_by};
 pub use variables::InPlace;

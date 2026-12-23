@@ -4,6 +4,8 @@ use std::fmt;
 
 use asterion_span::ItemId;
 
+use crate::traits::ChosenType;
+
 /// `I.Item`, which is known only where the function is called.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Associated {
@@ -304,6 +306,22 @@ pub struct Declared {
     pub types: Vec<TypeDeclaration>,
     /// All effects.
     pub effects: Vec<EffectDeclaration>,
+    /// What implementations choose, also those that no code calls any more: a field can have the
+    /// type `I.Item`.
+    pub choices: Vec<Choice>,
+}
+
+/// The types that an implementation chooses (TYP-34).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    /// The trait.
+    pub of: ItemId,
+    /// The type that the implementation is for, written with its type parameters.
+    pub target: Ty,
+    /// The names of its type parameters.
+    pub type_parameters: Vec<String>,
+    /// The types.
+    pub types: Vec<ChosenType>,
 }
 
 /// The types of the parameters and the result of a function.

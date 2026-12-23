@@ -37,6 +37,8 @@ does not parse, check, or generate code.
 - **Functions of traits for each type (`copies.rs`).** `with_functions_for_types` copies a function
   with a body in a trait for each implementation that a call knows, so that it costs what code for
   this type costs (TYP-70). It runs before the two steps below, which look at the copies.
+- **Closures at the call (`copies/closures.rs`).** `with_closures_in_place` puts a function that calls
+  the function it gets where it is called, for the native target (TYP-84).
 - **Known declarations (`whole/known.rs`).** `Program::known` has the declarations of the library that
   targets treat in a special way, such as the loops over an `Array` or a `Range`. Whoever makes Core
   fills it; no target looks for a name.

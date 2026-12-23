@@ -3,7 +3,7 @@
 use asterion_span::{UnorderedMap, UnorderedSet};
 
 use crate::pattern::Pattern;
-use crate::tree::{Body, Expr, ExprId, Handler, Return, Step, VariableId};
+use crate::tree::{Body, Expr, ExprId, Handler, PatternId, Return, Step, VariableId};
 
 /// The expressions that a body runs, and the one around each. The arena of a body can also hold
 /// expressions that nothing refers to, which never run.
@@ -85,13 +85,69 @@ pub(crate) enum Reach {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Link {
     pub(crate) expr: ExprId,
-    pub(super) reach: Reach,
+    pub(crate) reach: Reach,
 }
 
 /// The variables that the patterns of steps declare.
 pub(super) fn declared(body: &Body, steps: &[Step]) -> Vec<VariableId> {
+    variables_in(body, steps.iter().map(|step| step.pattern).collect())
+}
+
+/// The variables that an expression declares, for the code in it or after it.
+pub(crate) fn declared_by(body: &Body, id: ExprId) -> Vec<VariableId> {
+    match &body.expressions[id] {
+        Expr::Block { steps, .. } => declared(body, steps),
+        Expr::Match { arms, .. } => {
+            variables_in(body, arms.iter().map(|arm| arm.pattern).collect())
+        }
+        Expr::Closure { parameters, .. } => parameters.to_vec(),
+        Expr::Try { handler, .. } => vec![*handler],
+        Expr::Handle {
+            handlers,
+            on_return,
+            ..
+        } => {
+            let clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
+            let parameters = clauses.flat_map(|clause| clause.parameters.iter().copied());
+            let handlers = handlers.iter().map(|handler| handler.variable);
+            let finish = on_return.iter().map(|finish| finish.parameter);
+            handlers.chain(parameters).chain(finish).collect()
+        }
+        Expr::Literal(_)
+        | Expr::Variable(_)
+        | Expr::Call { .. }
+        | Expr::Apply { .. }
+        | Expr::Function(_)
+        | Expr::Value(_)
+        | Expr::Tuple(_)
+        | Expr::Create { .. }
+        | Expr::Array { .. }
+        | Expr::List { .. }
+        | Expr::Wrap { .. }
+        | Expr::Element { .. }
+        | Expr::Field { .. }
+        | Expr::Arithmetic { .. }
+        | Expr::Negate { .. }
+        | Expr::Compare { .. }
+        | Expr::Not(_)
+        | Expr::Text { .. }
+        | Expr::BuiltIn { .. }
+        | Expr::Join(_)
+        | Expr::Perform { .. }
+        | Expr::Resume(_)
+        | Expr::Defer { .. }
+        | Expr::Assign { .. }
+        | Expr::Loop { .. }
+        | Expr::Break(_)
+        | Expr::Continue(_)
+        | Expr::Return(_)
+        | Expr::Panic(_) => Vec::new(),
+    }
+}
+
+/// The variables of some patterns.
+fn variables_in(body: &Body, mut left: Vec<PatternId>) -> Vec<VariableId> {
     let mut found = Vec::new();
-    let mut left: Vec<_> = steps.iter().map(|step| step.pattern).collect();
     while let Some(pattern) = left.pop() {
         match &body.patterns[pattern] {
             Pattern::Any | Pattern::Literal(_) => {}
@@ -172,6 +228,79 @@ pub(crate) fn children(expr: &Expr) -> Vec<Link> {
             result: _,
         } => handled(handlers, *value, on_return.as_ref()),
     }
+}
+
+/// The same expressions, in the order in which they run, for whoever changes them.
+pub(crate) fn children_mut(expr: &mut Expr) -> Vec<&mut ExprId> {
+    match expr {
+        Expr::Literal(_)
+        | Expr::Variable(_)
+        | Expr::Function(_)
+        | Expr::Value(_)
+        | Expr::Break(_)
+        | Expr::Continue(_) => Vec::new(),
+        Expr::Block { steps, value } => {
+            let steps = steps.iter_mut().map(|step| &mut step.value);
+            steps.chain([value]).collect()
+        }
+        Expr::Match { value, arms } => {
+            let arms = arms.iter_mut();
+            let arms = arms.flat_map(|arm| arm.condition.iter_mut().chain([&mut arm.value]));
+            [value].into_iter().chain(arms).collect()
+        }
+        Expr::Call { arguments, .. }
+        | Expr::BuiltIn { arguments, .. }
+        | Expr::Perform { arguments, .. }
+        | Expr::Tuple(arguments)
+        | Expr::Array {
+            elements: arguments,
+            ..
+        }
+        | Expr::Join(arguments) => arguments.iter_mut().collect(),
+        Expr::Apply {
+            function,
+            arguments,
+            ..
+        } => [function].into_iter().chain(arguments.iter_mut()).collect(),
+        Expr::Create { fields, .. } => fields.iter_mut().map(|field| &mut field.value).collect(),
+        Expr::List { elements, rest, .. } => elements.iter_mut().chain(rest).collect(),
+        Expr::Wrap { value, .. }
+        | Expr::Element { value, .. }
+        | Expr::Field { value, .. }
+        | Expr::Negate { operand: value, .. }
+        | Expr::Not(value)
+        | Expr::Text { value, .. }
+        | Expr::Resume(value)
+        | Expr::Try { value, .. }
+        | Expr::Assign { value, .. }
+        | Expr::Loop { body: value, .. }
+        | Expr::Return(value)
+        | Expr::Panic(value)
+        | Expr::Closure { value, .. }
+        | Expr::Defer { value, .. } => vec![value],
+        Expr::Arithmetic { left, right, .. } | Expr::Compare { left, right, .. } => {
+            vec![left, right]
+        }
+        Expr::Handle {
+            handlers,
+            value,
+            on_return,
+            result: _,
+        } => handled_mut(handlers, value, on_return.as_mut()),
+    }
+}
+
+/// The same as `handled`.
+fn handled_mut<'body>(
+    handlers: &'body mut [Handler],
+    value: &'body mut ExprId,
+    on_return: Option<&'body mut Return>,
+) -> Vec<&'body mut ExprId> {
+    let clauses = handlers.iter_mut();
+    let clauses = clauses.flat_map(|handler| &mut handler.clauses);
+    let clauses = clauses.map(|clause| &mut clause.value);
+    let finish = on_return.map(|finish| &mut finish.value);
+    [value].into_iter().chain(clauses).chain(finish).collect()
 }
 
 /// The code that a handler handles runs where it is written, and its clauses later.

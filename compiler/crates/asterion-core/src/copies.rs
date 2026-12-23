@@ -11,6 +11,7 @@
 //! as functions with a body times implementations.
 
 mod body;
+mod closures;
 mod made;
 mod simple;
 mod within;

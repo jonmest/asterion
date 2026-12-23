@@ -123,6 +123,8 @@ An `if` becomes a `match` with the cases `true` and `false`, and so do `&&` and 
 
 A function with a body in a trait, such as `max` of `Ord` or `fold` of `Iter`, is written once for all types. A call that knows the type gets a copy for it, in which `<` on two numbers is `<` and not a question to the evidence, and a loop over an array is that loop (`asterion-core/src/copies.rs`, `[TYP-70]`). There is one copy for each implementation, whatever is in the array, and only of what is called.
 
+In a native program, a function that calls a function which it gets comes to the place of the call (`asterion-core/src/copies/closures.rs`, `[TYP-84]`). `items.fold(0, fn(sum, item) sum + item)` is then a loop that adds. This happens in Core, where the closure still is code at the call and not an object. Calls that a panic lists stay the same, because each place in the code says which calls it stood in (`Place::inside`). A function that has a `handle` or a `defer` stays a call, and so does one with a type parameter for effects that stands for an effect which the function names itself: only the call says who catches a failure then.
+
 Before a target gets the program, everything that it never uses is removed (`asterion-core/src/used.rs`). Otherwise, every program would contain the whole prelude. Changes of arrays that only one variable can reach, directly, in a field of its record, or in a field of a record in its array, are marked, so that a target can make them in place (`asterion-core/src/in_place.rs`, [decision 0022](../design/decisions/0022-arrays-changed-in-place.md)).
 
 This crate also runs all the steps before it. Code that cannot become Core yet is reported in `code/scans/unsupported.rs`.

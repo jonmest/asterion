@@ -438,6 +438,7 @@ types/TYP_56_unknown_json.ast
 types/TYP_67_names_for_the_outside.ast
 types/TYP_80_a_variant_for_everything_else.ast
 types/TYP_81_writing_an_unknown_name.ast
+types/TYP_84_closures_at_the_call.ast
 traits/TYP_70_functions_that_a_trait_gives.ast
 traits/TYP_71_what_ord_gives.ast
 traits/TYP_72_what_iter_gives.ast
