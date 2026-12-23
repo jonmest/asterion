@@ -10,6 +10,7 @@ use asterion_runtime_io::reactor;
 use tokio::time;
 
 use super::actor::{self, Actor, failure, pool, ready, run};
+use crate::login::{self, Unopened};
 use crate::pool::{Care, Pool, Settings};
 
 const ASK: &str = "select 7 as id";
@@ -180,6 +181,18 @@ fn a_server_that_starts_or_is_full_is_tried_again() {
     let problem = never.pool(1, 300, 1000).err();
     let message = format!("{}: it starts", never.address);
     assert!(matches!(problem, Some(Problem::NotConnected(found)) if found.contains(&message)));
+}
+
+// [PRG-126]
+#[test]
+fn a_server_that_was_not_asked_is_not_said_to_be_silent() {
+    let server = good();
+    let opened = reactor::tokio().block_on(login::open(&server.target(""), time::Instant::now()));
+    let Err(Unopened::Late(message)) = opened else {
+        panic!("there was no time");
+    };
+    assert!(message.ends_with("no time was left to ask it"), "{message}");
+    assert_eq!(server.count("connection"), 0);
 }
 
 // [PRG-127]
