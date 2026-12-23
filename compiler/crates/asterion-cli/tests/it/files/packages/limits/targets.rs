@@ -163,11 +163,10 @@ fn a_target_that_does_not_exist_is_an_error() {
         "targets_node",
         &[("shop/asterion.toml", toml), ("shop/src/main.ast", PLAIN)],
     );
-    assert_eq!(
-        problem,
-        "shop/asterion.toml: Node is not a target: a service is a native program. `targets` is \
-         `[\"native\"]`, `[\"browser\"]`, or `[\"native\", \"browser\"]`\n"
-    );
+    let expected = "error[PKG-03]: Node is not a target: a service is a native program. `targets` is \
+                    `[\"native\"]`, `[\"browser\"]`, or `[\"native\", \"browser\"]`\n --> \
+                    shop/asterion.toml:3:1\n";
+    assert!(problem.starts_with(expected), "{problem}");
 }
 
 // [PKG-03], [PKG-22]

@@ -5,10 +5,10 @@ use std::collections::BTreeSet;
 use asterion_compile::{Layer, LayerForeign};
 use toml::{Table, Value};
 
-use crate::packages::manifest::ManifestError;
+use crate::packages::manifest::{self, ManifestError};
 
 /// The keys that a layer has.
-const KEYS: [&str; 4] = ["modules", "uses", "packages", "foreign"];
+pub(crate) const KEYS: [&str; 4] = ["modules", "uses", "packages", "foreign"];
 
 /// Reads `[layers]`. `dependencies` are the packages that the manifest names.
 pub(crate) fn parse(
@@ -70,14 +70,11 @@ fn parse_layer(
             return Err(ManifestError::Value(format!("layers.{name}")));
         }
     };
-    for key in table.keys() {
-        if !KEYS.contains(&key.as_str()) {
-            return Err(ManifestError::UnknownKey(key.clone()));
-        }
-    }
-    let modules = strings(table, "modules")?.unwrap_or_default();
-    let uses = strings(table, "uses")?.unwrap_or_default();
-    let packages = strings(table, "packages")?;
+    let place = format!("layers.{name}");
+    manifest::only_keys(table, &place)?;
+    let modules = strings(&place, table, "modules")?.unwrap_or_default();
+    let uses = strings(&place, table, "uses")?.unwrap_or_default();
+    let packages = strings(&place, table, "packages")?;
     if let Some(packages) = &packages {
         for package in packages {
             if !dependencies.contains(package) {
@@ -98,7 +95,7 @@ fn parse_layer(
             | Value::Datetime(_)
             | Value::Array(_)
             | Value::Table(_),
-        ) => return Err(ManifestError::Value("foreign".to_owned())),
+        ) => return Err(ManifestError::Value(format!("{place}.foreign"))),
     };
     Ok(Layer {
         name: name.to_owned(),
@@ -109,8 +106,8 @@ fn parse_layer(
     })
 }
 
-/// The list of text after `key`, if it is there.
-fn strings(table: &Table, key: &str) -> Result<Option<Vec<String>>, ManifestError> {
+/// The list of text after `key` in `table`, which is at `place`, if it is there.
+fn strings(place: &str, table: &Table, key: &str) -> Result<Option<Vec<String>>, ManifestError> {
     let Some(value) = table.get(key) else {
         return Ok(None);
     };
@@ -121,7 +118,7 @@ fn strings(table: &Table, key: &str) -> Result<Option<Vec<String>>, ManifestErro
         | Value::Float(_)
         | Value::Boolean(_)
         | Value::Datetime(_)
-        | Value::Table(_) => return Err(ManifestError::Value(key.to_owned())),
+        | Value::Table(_) => return Err(ManifestError::Value(format!("{place}.{key}"))),
     };
     let mut found = Vec::new();
     for item in items {
@@ -132,7 +129,7 @@ fn strings(table: &Table, key: &str) -> Result<Option<Vec<String>>, ManifestErro
             | Value::Boolean(_)
             | Value::Datetime(_)
             | Value::Array(_)
-            | Value::Table(_) => return Err(ManifestError::Value(key.to_owned())),
+            | Value::Table(_) => return Err(ManifestError::Value(format!("{place}.{key}"))),
         }
     }
     Ok(Some(found))
@@ -273,23 +270,23 @@ mod tests {
         let error = |text: &str| parse(&format!("{package}{text}")).unwrap_err();
         assert_eq!(
             error("app = { modules = [\"app\"], owner = \"me\" }\n"),
-            ManifestError::UnknownKey("owner".to_owned())
+            ManifestError::UnknownKey("layers.app.owner".to_owned())
         );
         assert_eq!(
             error("app = { modules = \"app\" }\n"),
-            ManifestError::Value("modules".to_owned())
+            ManifestError::Value("layers.app.modules".to_owned())
         );
         assert_eq!(
             error("app = { modules = [\"app\"], uses = [1] }\n"),
-            ManifestError::Value("uses".to_owned())
+            ManifestError::Value("layers.app.uses".to_owned())
         );
         assert_eq!(
             error("app = { modules = [\"app\"], packages = \"money\" }\n"),
-            ManifestError::Value("packages".to_owned())
+            ManifestError::Value("layers.app.packages".to_owned())
         );
         assert_eq!(
             error("app = { modules = [\"app\"], foreign = \"yes\" }\n"),
-            ManifestError::Value("foreign".to_owned())
+            ManifestError::Value("layers.app.foreign".to_owned())
         );
         assert_eq!(
             error("app = \"yes\"\n"),

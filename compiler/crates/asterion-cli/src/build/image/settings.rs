@@ -4,10 +4,10 @@ use std::path::{Component, Path};
 
 use toml::{Table, Value};
 
-use crate::packages::manifest::ManifestError;
+use crate::packages::manifest::{self, ManifestError};
 
 /// The keys of `[image]`.
-const KEYS: [&str; 4] = ["name", "files", "ports", "environment"];
+pub(crate) const KEYS: [&str; 4] = ["name", "files", "ports", "environment"];
 
 /// What a package says about its container image.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -37,9 +37,7 @@ pub(crate) fn parse(table: &Table) -> Result<Settings, ManifestError> {
         Some(Value::Table(table)) => table,
         Some(_) => return Err(ManifestError::Value("image".to_owned())),
     };
-    if let Some(key) = table.keys().find(|key| !KEYS.contains(&key.as_str())) {
-        return Err(ManifestError::UnknownKey(format!("image.{key}")));
-    }
+    manifest::only_keys(table, "image")?;
     let name = match table.get("name") {
         None => None,
         Some(Value::String(name)) => Some(name.clone()),
@@ -164,11 +162,8 @@ mod tests {
     #[test]
     fn a_wrong_value_is_named() {
         for (line, message) in [
-            (
-                "port = [80]",
-                "`image.port` is not a key of `asterion.toml`",
-            ),
-            ("name = 1", "`image.name` has a value of the wrong type"),
+            ("port = [80]", "`port` is not a key of `[image]`"),
+            ("name = 1", "`name` needs text, which stands in quotes"),
             ("files = [\"../a\"]", "`files` of `[image]` needs"),
             ("files = [\"/etc/passwd\"]", "`files` of `[image]` needs"),
             ("files = [\"\"]", "`files` of `[image]` needs"),

@@ -3,12 +3,13 @@
 use std::fmt::{self, Display, Formatter};
 use std::path::{Component, Path, PathBuf};
 
+use asterion_spec::SpecRule;
 use toml::{Table, Value};
 
 use crate::build;
 use crate::build::image::settings;
 use crate::disk;
-use crate::packages::manifest::FILE;
+use crate::packages::manifest::{At, FILE, Mistake};
 use crate::packages::workspace::{self, WorkspaceError};
 
 /// The keys of `[app]`.
@@ -35,36 +36,28 @@ pub(crate) struct App {
 #[derive(Debug)]
 pub(crate) enum AppError {
     Workspace(WorkspaceError),
-    /// A key that `[app]` does not have.
-    UnknownKey {
-        path: PathBuf,
-        key: String,
-    },
+    /// The message about a mistake in `[app]`.
+    Mistake(String),
+    /// A page without `index.html`.
+    NoIndex(PathBuf),
+}
+
+/// What is wrong in `[app]`.
+enum Problem {
+    /// A key that it does not have.
+    UnknownKey(String),
     /// A key that is missing, or whose value has another type.
     Value {
-        path: PathBuf,
         key: &'static str,
         /// What the value has to be.
         needs: &'static str,
     },
     /// A page or a service that is no package of the workspace.
-    NoPackage {
-        path: PathBuf,
-        key: &'static str,
-        name: String,
-    },
-    /// A page without `index.html`.
-    NoIndex(PathBuf),
+    NoPackage { key: &'static str, name: String },
     /// One package that is both.
-    Same {
-        path: PathBuf,
-        name: String,
-    },
+    Same(String),
     /// A file that is outside of the folder of the page, or not there.
-    Asset {
-        path: PathBuf,
-        name: String,
-    },
+    Asset(String),
 }
 
 impl App {
@@ -81,17 +74,7 @@ impl Display for AppError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Workspace(error) => write!(f, "{error}"),
-            Self::UnknownKey { path, key } => {
-                write!(f, "{}: `{key}` is not a key of `[app]`", path.display())
-            }
-            Self::Value { path, key, needs } => {
-                write!(f, "{}: `[app]` needs `{key}`: {needs}", path.display())
-            }
-            Self::NoPackage { path, key, name } => write!(
-                f,
-                "{}: the {key} `{name}` is not in `packages` of this workspace",
-                path.display()
-            ),
+            Self::Mistake(message) => write!(f, "{message}"),
             Self::NoIndex(page) => write!(
                 f,
                 "{}: the page of an app needs a file `index.html`, which its service sends, \
@@ -99,15 +82,51 @@ impl Display for AppError {
                 page.display(),
                 build::page::index_of_app()
             ),
-            Self::Same { path, name } => write!(
+        }
+    }
+}
+
+impl Problem {
+    /// The error about this problem in `file`.
+    fn at(&self, file: &Path) -> AppError {
+        let keys = |keys: &[&str]| keys.iter().map(ToString::to_string).collect();
+        let (at, meant) = match self {
+            Self::UnknownKey(key) => {
+                let meant = asterion_compile::similar(key, KEYS.map(str::to_owned).into_iter());
+                (At::Key(keys(&["app", key])), meant)
+            }
+            Self::Value { key, .. } | Self::NoPackage { key, .. } => {
+                (At::Value(keys(&["app", key])), None)
+            }
+            Self::Same(_) => (At::Value(keys(&["app", "service"])), None),
+            Self::Asset(name) => (At::Value(keys(&["app", "assets", name])), None),
+        };
+        let mistake = Mistake {
+            rule: SpecRule::PKG_30,
+            at,
+            message: self.to_string(),
+            note: meant.map(|key| format!("did you mean `{key}`?")),
+        };
+        AppError::Mistake(mistake.in_file(file))
+    }
+}
+
+impl Display for Problem {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownKey(key) => write!(f, "`{key}` is not a key of `[app]`"),
+            Self::Value { key, needs } => write!(f, "`[app]` needs `{key}`: {needs}"),
+            Self::NoPackage { key, name } => write!(
                 f,
-                "{}: `{name}` is both the page and the service: make a package for each",
-                path.display()
+                "the {key} `{name}` is not in `packages` of this workspace"
             ),
-            Self::Asset { path, name } => write!(
+            Self::Same(name) => write!(
                 f,
-                "{}: the folder of the page has no `{name}`, which `assets` names",
-                path.display()
+                "`{name}` is both the page and the service: make a package for each"
+            ),
+            Self::Asset(name) => write!(
+                f,
+                "the folder of the page has no `{name}`, which `assets` names"
             ),
         }
     }
@@ -124,29 +143,21 @@ pub(crate) fn at(path: &Path) -> Result<Option<App>, AppError> {
     match table.unwrap_or_default().get("app") {
         None => Ok(None),
         Some(Value::Table(table)) => app(&workspace.root, &file, table).map(Some),
-        Some(_) => Err(AppError::Value {
-            path: file,
-            key: "page",
-            needs: "write it as a table, `[app]`",
-        }),
+        Some(_) => {
+            let needs = "write it as a table, `[app]`";
+            Err(Problem::Value { key: "page", needs }.at(&file))
+        }
     }
 }
 
 /// The app that `table` of `file` describes, in the workspace in `root`.
 fn app(root: &Path, file: &Path, table: &Table) -> Result<App, AppError> {
     if let Some(key) = table.keys().find(|key| !KEYS.contains(&key.as_str())) {
-        return Err(AppError::UnknownKey {
-            path: file.to_owned(),
-            key: key.clone(),
-        });
+        return Err(Problem::UnknownKey(key.clone()).at(file));
     }
     let text = |key, needs| match table.get(key) {
         Some(Value::String(text)) if is_right(key, text) => Ok(text.clone()),
-        Some(_) | None => Err(AppError::Value {
-            path: file.to_owned(),
-            key,
-            needs,
-        }),
+        Some(_) | None => Err(Problem::Value { key, needs }.at(file)),
     };
     let page = text("page", "the package of `packages` that is the page")?;
     let service = text("service", "the package of `packages` that is the service")?;
@@ -159,10 +170,7 @@ fn app(root: &Path, file: &Path, table: &Table) -> Result<App, AppError> {
         "the environment variable from which the service reads the folder of the page",
     )?;
     if page == service {
-        return Err(AppError::Same {
-            path: file.to_owned(),
-            name: page,
-        });
+        return Err(Problem::Same(page).at(file));
     }
     let members = workspace::at(root).map_err(AppError::Workspace)?;
     let members = members.map_or_else(Vec::new, |workspace| workspace.members);
@@ -171,11 +179,7 @@ fn app(root: &Path, file: &Path, table: &Table) -> Result<App, AppError> {
         if members.contains(&folder) {
             return Ok(folder);
         }
-        Err(AppError::NoPackage {
-            path: file.to_owned(),
-            key,
-            name,
-        })
+        Err(Problem::NoPackage { key, name }.at(file))
     };
     let page = member("page", page)?;
     let service = member("service", service)?;
@@ -200,10 +204,10 @@ fn is_right(key: &str, text: &str) -> bool {
 
 /// The files after `assets`, each of which is in the folder `page`.
 fn assets(file: &Path, table: &Table, page: &Path) -> Result<Vec<String>, AppError> {
-    let wrong = || AppError::Value {
-        path: file.to_owned(),
-        key: "assets",
-        needs: "a list of files and folders in the folder of the page",
+    let needs = "a list of files and folders in the folder of the page";
+    let wrong = || {
+        let key = "assets";
+        Problem::Value { key, needs }.at(file)
     };
     let named = match table.get("assets") {
         None => return Ok(Vec::new()),
@@ -217,10 +221,7 @@ fn assets(file: &Path, table: &Table, page: &Path) -> Result<Vec<String>, AppErr
         // One name directly in the folder, so that the first part of a path says what it is.
         let is_name = matches!(parts.next(), Some(Component::Normal(_))) && parts.next().is_none();
         if !is_name || !matches!(disk::exists(&page.join(name)), Ok(true)) {
-            return Err(AppError::Asset {
-                path: file.to_owned(),
-                name: name.to_owned(),
-            });
+            return Err(Problem::Asset(name.to_owned()).at(file));
         }
         assets.push(name.to_owned());
     }

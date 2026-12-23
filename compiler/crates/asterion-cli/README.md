@@ -17,9 +17,9 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   (`tools/watch/`). `dev` uses the same code to find changes and to end what it started.
 - **`doc`** shows documentation, which `asterion-doc` makes from the source text, in the terminal or as
   a website in `dist/doc`. The examples that `asterion-doc` finds in comments are compiled with the
-  tests, as `Excerpt`s (`program/sources.rs`).
-- **`new`, `init`** create a new program, library, or page package. **`fmt`** formats files or
-  checks them. **`explain`** prints a specification rule, after a wrong and a right program for it if `docs/9-mistakes.md` has them. **`audit`** reports what dependencies
+  tests, as `Excerpt`s (`program/sources.rs`). For the ID of a rule, it prints the rule, after a wrong and a right program for it if `docs/9-mistakes.md` has them.
+- **`new`** creates a new program, library, page, or app. **`fmt`** formats files or
+  checks them. **`audit`** reports what dependencies
   can do and where the program reaches their foreign code.
 - **`build`, `run`, `test`** compile the package in a folder. `packages/search/targets.rs` says for
   which target, from `asterion.toml` and `--target` (PKG-03); `linux-x64` or `linux-arm64` names
@@ -40,7 +40,8 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 
 ## How a build or run is driven
 
-1. **Find packages.** `packages/` reads `asterion.toml`, workspaces, dependency paths,
+1. **Find packages.** `packages/search/nearest.rs` finds the package around the folder or the file
+   that a command gets (PKG-32). `packages/` reads `asterion.toml`, workspaces, dependency paths,
    `asterion.lock`, and fetched Git checkouts. `search/find.rs` finds the full package graph, and
    `search/choices.rs` chooses one version of each package that is asked for by version.
 2. **Compile to Core.** `program.rs` collects `Source` values and calls
@@ -74,7 +75,7 @@ and the native runner start external programs.
 |---|---|
 | `src/main.rs` | Starting the command that the arguments name |
 | `src/command_line.rs` | What `asterion` accepts, and what `--version` says; `build.rs` asks Git for the commit |
-| `src/tools/` | `check`, `doc`, `explain`, and `fmt`, and the table of `test --coverage` |
+| `src/tools/` | What is said about a mistyped command (`mistyped.rs`), `check`, `doc`, and `fmt`, and the table of `test --coverage` |
 | `src/tools/watch/` | `--watch`: which files changed, and which tests can have another result. `current.rs` holds the program that `dev` runs, and ends both after Ctrl-C |
 | `src/program.rs`, `src/program/` | Turning a folder into packages, sources, and a `Compilation` |
 | `src/run.rs`, `src/test.rs` | Running the JavaScript of pages and of their tests with Node |
@@ -83,6 +84,7 @@ and the native runner start external programs.
 | `src/build/debug/` | `debug`: finding the debugger, starting it, and the scripts in Python that show values, calls, and tasks |
 | `src/build/dist.rs`, `src/build/record.rs` | The folder `dist` and its `build.json`, for every kind of build |
 | `src/build/image/` | The container image of `build --image` |
+| `src/packages/manifest/` | Reading `asterion.toml`, and messages with the line of what is wrong in it (`mistake.rs`) |
 | `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |
 | `src/changes/` | API and public-surface comparison for `api`, `publish`, and `update`, and modules from `.proto` files for `proto` |
 | `src/audit.rs` | Foreign-code reachability and trust checks |
@@ -112,7 +114,7 @@ and the native runner start external programs.
 ## Tests
 
 Most compiler tests are in-process (TST-02); this crate's integration tests run the real
-`asterion` binary for flags, exit codes, and complete workflows. They cover `explain`, `fmt`,
+`asterion` binary for flags, exit codes, and complete workflows. They cover `doc`, `fmt`,
 builds, `run`, `test`, `dev`, packages, Git, conformance programs, native object-count checks,
 and random programs compared across targets. `tests/it/library/documents/` compiles and runs the code
 in the documents (GRD-19). Native tests need the runtime library.

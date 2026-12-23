@@ -1493,7 +1493,7 @@ There is a reason for the difference. A closure that is only called can change a
 **A value that must not be kept is `local`.** A library gives one to a block when the value ends with the block, such as the scope of `async.scope`. You can use it there, and pass it to parameters that are `local` too. Returning or storing it is an error. The functions of the library that only read a value, such as `len` and `contains`, take it as `local`. Numbers, `Bool`, and `Char` are copied, so the word says nothing for them.
 
 ## 11. Packages
-A package is a folder with `asterion.toml` and modules in `src/`. Every file is a module, and `src/orders/price.ast` is `orders/price`. `pub` before a declaration lets other modules use it, and `pub(pkg)` only those of the same package:
+A package is a folder with `asterion.toml` and modules in `src/`. Every command finds it from each folder inside of it. Every file is a module, and `src/orders/price.ast` is `orders/price`. `pub` before a declaration lets other modules use it, and `pub(pkg)` only those of the same package:
 
 ```text
 import orders/price                // a module of this package, used as `price.total(...)`
@@ -1510,6 +1510,7 @@ Types, effects, traits, and functions can be imported by name. Variants cannot: 
 [package]
 name = "cart"
 version = "1.0.0"
+asterion = "0.1"
 
 [dependencies]
 shop_api = { path = "../shop_api" }
@@ -1522,13 +1523,14 @@ fixtures = { path = "../fixtures" }
 foreign = ["json_extra"]
 ```
 
+- **`asterion`** is the version of the language that the package is for: 0.1.0 or a later one before 0.2.0. Another version says so and compiles nothing, so what changed in the language does not look like your mistake. `description` and `license` can stand there as well, for people.
 - **Dependencies** are folders or come from Git. `version = "2.1"` is the newest version with the Git tag `v2.1.0` or a later one before `v3.0.0`, and `commit = "..."` one commit. `asterion.lock` keeps what was chosen, so later builds use the same. `asterion update` moves to newer versions, and `asterion update json_extra@3` to one that may break the program.
 - **`[dev_dependencies]`** are only for tests: files whose names end in `_test`, and those in `tests/` beside `src/`.
 - **`[trust]`** names the packages whose foreign code the program may run. A package with `extern` declarations can do what its types do not show. `asterion audit` lists each package with what it can do.
 - **A workspace** is a folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]`. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of all. `asterion new` in it adds a package to the list.
 - Nothing from a package runs when it is fetched or built.
 
-`asterion new shop` makes a package with a small program and its test. `--library` makes one without `main`, `--page` a page, and `--app` a page with its service. `asterion init` does the same in the current folder.
+`asterion new shop` makes a package with a small program and its test. `--library` makes one without `main`, `--page` a page, and `--app` a page with its service. `asterion new .` does the same in the current folder, and keeps the files that are there.
 
 `asterion publish` makes the Git tag of a version. It runs the tests first, compares the public declarations with those of earlier versions, and refuses a number that is too low for what changed. There is no place yet where all packages are listed.
 

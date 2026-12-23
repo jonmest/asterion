@@ -6,13 +6,22 @@
   [package]
   name = "shop"
   version = "1.4.0"
+  asterion = "0.1"
+  description = "Orders and their prices"
+  license = "MIT"
 
   [dependencies]
   shop_api = { path = "../shop_api" }
   ```
-  A path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. A key that no rule describes is an error.
+  A path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. A key that no rule describes is an error. `description` and `license` are texts for people, which nothing checks.
 
   A version is three numbers. Which of them a change to the package raises is in `[PKG-14]`. A version that is not finished MAY have a tag after `-`, such as `2.0.0-beta.1`. It comes before the version without the tag. Tags are compared part by part, numbers by their value and before text. The version MAY be left out, except in a package that comes from Git (`[PKG-13]`).
+- **[PKG-33]** **The version of Asterion:** `asterion` under `[package]` says which versions of Asterion a package is for. It has the form of the version of a dependency (`[PKG-13]`): `asterion = "0.1"` is 0.1.0 or a later version before 0.2.0. `asterion new` writes it. The key MAY be left out, and then nothing is checked.
+  - A program with a package that is for another version, itself or a dependency, is an error, and nothing is compiled. The message names the file, and both versions. So what a newer version changed does not look like mistakes in the code. If the file of such a package also has something that this version does not know, the message is the same one.
+  - An `asterion` whose version has a tag after `-` counts as its three numbers. An earlier state of a package that is only compared (`[PKG-14]`) is not checked.
+- **[PKG-32]** **Which package a command is about:** A command works on the package or the workspace whose `asterion.toml` is in the directory that it is given, or in the nearest directory above it. Without a path, that is the current directory. So a command does the same everywhere inside of a package, and `dist` is always next to its `asterion.toml`.
+  - A file in `src/` or `tests/` of a package stands for this package. `asterion check` shows only the problems of this file (`[CMD-01]`), and `asterion test` runs only its tests. A command that starts the program accepts only `src/main.ast` (`[PRG-01]`), because the program starts nowhere else.
+  - Any other file, and a directory that no `asterion.toml` is in or above, is a program of its own (`[PKG-01]`). If there are packages below such a directory, this is an error that names them, because their files do not belong together.
 - **[PKG-18]** **Dependencies for tests:** `[dev_dependencies]` lists packages in the same way as `[dependencies]`. Only test files (`[MOD-03]`) MAY import them. A name SHALL NOT be in both tables. The `[dev_dependencies]` of a dependency are ignored.
 - **[PKG-02]** Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package or for a top-level module of one.
 - **[PKG-03]** **What a package is for:** A package has one or both of two targets (`[ARC-18]`): `native`, which is machine code, for services and commands, and `browser`, which is JavaScript, for pages. The key `targets` under `[package]` names them:
@@ -108,17 +117,17 @@
   - Each entry is a directory inside the workspace that holds a package. The file of a workspace has this list and, for an app, `[app]` (`[PKG-30]`), and nothing else, so a workspace is not a package, and a workspace is not in the list of another one. A package in the list is not below another workspace inside of this one, because it would belong to that one.
   - A package belongs to the nearest workspace above it, if that one lists it. The `asterion.lock` of all packages of a workspace is the one next to the file of the workspace (`[PKG-08]`); they have none of their own.
   - A package from Git has one commit in the whole workspace. Packages of the workspace that name different commits of it are an error.
-  - `asterion update` writes the lock file for all packages of the workspace, wherever it is started.
+  - `asterion update` writes the lock file for all packages of the workspace, whichever of its directories it is started in.
   - `asterion check`, `asterion test`, `asterion build`, and `asterion audit` for the directory of the workspace run for each of its packages, in the order of the list. A mistake in a package that others of them use is shown once. The other commands need one package. For an app, `asterion build` and `asterion dev` do what `[PKG-30]` says instead.
   - The packages of a workspace use each other by `path`, like other packages. `[trust]` stays with each program (`[PKG-11]`).
-- **[PKG-20]** **A new package:** `asterion new <name>` makes the directory `<name>` with a package of that name in it. `asterion init` makes one in the current directory, and the name of the directory is the name of the package. Either writes:
-  - `asterion.toml` with `name` and the version `0.1.0`, and no dependencies;
+- **[PKG-20]** **A new package:** `asterion new <name>` makes the directory `<name>` with a package of that name in it. `asterion new .` makes one in the current directory, and the name of the directory is the name of the package. Either writes:
+  - `asterion.toml` with `name`, the version `0.1.0`, the version of `asterion` (`[PKG-33]`), and no dependencies;
   - `src/main.ast` with a `main` that prints a greeting, and a test. With `--library`, `src/lib.ast` with a public function, an example in its comment (`[CMD-05]`), and a test instead, and no `main`. With `--page`, a page (`[PKG-21]`) instead, with `targets = ["browser"]`: `src/main.ast` with a page of `std/page` (`[PRG-90]`), a list of things to do that the browser keeps, with a form and boxes to tick, and a test that needs no browser;
   - `.gitignore` with `dist/`, which `asterion build` writes (`[PKG-19]`).
 
-  A name that is not the name of a package (`[PKG-02]`) is an error, and so is a `<name>` that exists, or an `asterion.toml` in the directory of `asterion init`. Then nothing is written. `asterion init` keeps every file that exists. Inside a workspace folder, `asterion new` and `asterion init` add the package's path to `packages` in the workspace's `asterion.toml`, keeping the file's formatting and comments (`[PKG-04]`). Neither command uses the network, and neither writes outside the directory except for that workspace file.
+  A name that is not the name of a package (`[PKG-02]`) is an error, and so is a `<name>` that exists, or an `asterion.toml` in the current directory for `asterion new .`. Then nothing is written. `asterion new .` keeps every file that exists. Inside a workspace folder, `asterion new` adds the package's path to `packages` in the workspace's `asterion.toml`, keeping the file's formatting and comments (`[PKG-04]`). It does not use the network, and does not write outside the directory except for that workspace file.
 
-  With `--app`, `asterion new <name>` makes a workspace for an app (`[PKG-30]`) instead: the directory `<name>` has `asterion.toml` with `packages = ["<name>_api", "<name>_page", "<name>_service"]` and `[app]` with `page = "<name>_page"`, `service = "<name>_service"`, `address = "<NAME>_ADDRESS"`, and `files = "<NAME>_FILES"`, where `<NAME>` is `<name>` in capital letters, and `.gitignore` with `dist/`. The API package declares the effect `Tasks` with `all`, which only reads, and `add`, which can fail, writes `api()` and the check of a title, and has a test. The page package depends on the API and makes a page of `std/page` (`[PRG-90]`): it loads the tasks and has a form that adds one. It has `index.html`, `style.css`, which `assets` names, and a test that uses the page with a service in the same process. The service package depends on the API, keeps the tasks in memory, sends the files of the page with `route.files`, and has a test. Each package has a `version` of `0.1.0`, and `--app` conflicts with `--library` and `--page`.
+  With `--app`, the directory becomes a workspace for an app (`[PKG-30]`) instead: it has `asterion.toml` with `packages = ["<name>_api", "<name>_page", "<name>_service"]` and `[app]` with `page = "<name>_page"`, `service = "<name>_service"`, `address = "<NAME>_ADDRESS"`, and `files = "<NAME>_FILES"`, where `<NAME>` is `<name>` in capital letters, and `.gitignore` with `dist/`. The API package declares the effect `Tasks` with `all`, which only reads, and `add`, which can fail, writes `api()` and the check of a title, and has a test. The page package depends on the API and makes a page of `std/page` (`[PRG-90]`): it loads the tasks and has a form that adds one. It has `index.html`, `style.css`, which `assets` names, and a test that uses the page with a service in the same process. The service package depends on the API, keeps the tasks in memory, sends the files of the page with `route.files`, and has a test. Each package has a `version` of `0.1.0`, and `--app` conflicts with `--library` and `--page`.
 
 ## 2. Importing from Packages
 - **[PKG-05]** The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error.
@@ -155,7 +164,7 @@
   - `asterion update json@2` changes what the program asks for to `version = "2"`, in the `asterion.toml` of every package of the workspace that asks for a version of `json`, and moves there. Nothing else in the file changes.
   - If a package that the program itself asks for has a newer version that is not compatible, the command says so. It says it only for packages whose Git tags it had to read, and not for versions with a tag after `-`.
   - A Git tag that points to another commit than `asterion.lock` has for its version is an error, because a version never changes. A build that cannot fetch the commit any more says so too. `asterion update --accept json` uses the new commit.
-  - An argument with `/`, and `.` and `..`, is the folder of the program, and every other one is a package.
+  - An argument with `/`, and `.` and `..`, is a directory of the program (`[PKG-32]`), and every other one is a package.
 
   Every move is compared first (`[PKG-17]`). If one is refused, no file changes.
 
@@ -194,6 +203,7 @@
   | Containing `extern` declarations for the first time | first |
   | Taking away a target of the package or of one of its public modules (`[PKG-03]`) | first |
   | Moving to an incompatible version of a dependency whose declarations appear in the public ones | first |
+  | Being for an incompatible version of Asterion (`[PKG-33]`) | first |
   | Changing, adding, or taking away the default value of a parameter, or adding a parameter with one to a function that has none, or as its last parameter | first |
   | Adding a parameter with a default value to a function that has one already, other than as its last parameter | second |
   | Public functions use a system effect for the first time | second |
@@ -260,7 +270,7 @@
 
 ## 8. Editors
 - **[PKG-24]** **A language server:** `asterion lsp` is started by an editor, which speaks the Language Server Protocol with it over the standard input and output until it sends `exit`. The process ends with the code 0 after `shutdown` and `exit`, and with 1 otherwise. Positions count bytes of UTF-8 if the editor offers that, and code units of UTF-16 otherwise.
-  - The package of a file that is open in the editor is found as the other commands find it: the nearest directory above the file with an `asterion.toml` (`[PKG-01]`), with the dependencies that it names (`[PKG-05]`). A file outside of any package is a program of its own. For a file that is open, the text in the editor counts, not the one on the disk. `asterion.lock` says which versions are used, and is not written. The server chooses no versions, so a package that is asked for by version and is not in the file yet is an error that says how to choose one.
+  - The package of a file that is open in the editor is found as the other commands find it: the nearest directory above the file with an `asterion.toml` (`[PKG-32]`), with the dependencies that it names (`[PKG-05]`). A file outside of any package is a program of its own. For a file that is open, the text in the editor counts, not the one on the disk. `asterion.lock` says which versions are used, and is not written. The server chooses no versions, so a package that is asked for by version and is not in the file yet is an error that says how to choose one.
   - After a change, the server shows the errors and warnings that `asterion test` shows for the package, at the same places and with the IDs of their rules, also in its files that are not open, and removes those that are gone. Problems that only a build finds, such as a dependency that is missing in `[trust]` (`[PKG-11]`), are not shown.
   - The other packages of the workspace that use the package are checked as well after its declarations changed, or after it was saved. An editor that offers to watch files is asked to do so, and everything that is open is checked again after a file changed on the disk.
   - For a place in a file, it shows the type of the code there and, for a name, the declaration that the name refers to with its doc comment (`[LEX-05]`). It leads from a name to its declaration, also to one of the standard library. It lists the declarations of a file, and formats a file as `asterion fmt` does (`[ARC-24]`), unless the file does not parse.

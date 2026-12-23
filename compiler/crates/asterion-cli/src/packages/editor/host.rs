@@ -13,7 +13,7 @@ use crate::disk;
 use crate::packages::editor::copies::{self, Copies};
 use crate::packages::manifest;
 use crate::packages::offers;
-use crate::packages::search::{self, Keep};
+use crate::packages::search::{self, Keep, nearest};
 use crate::packages::version::Version;
 use crate::packages::workspace;
 use crate::program::{self, Files, library};
@@ -161,12 +161,11 @@ fn has_input_within(time: &Timespec) -> bool {
 /// file outside of any package is a program of its own, as for `asterion run` (PKG-01).
 fn package_of(path: &Path) -> Result<PathBuf, Unreadable> {
     let path = disk::full_path(path).unwrap_or_else(|_| path.to_owned());
-    let has_manifest = |folder: &&Path| disk::is_file(&folder.join(manifest::FILE));
-    let Some(folder) = path.ancestors().skip(1).find(has_manifest) else {
+    let Some(folder) = path.parent().and_then(nearest::folder) else {
         return Ok(path);
     };
-    match workspace::at(folder) {
-        Ok(None) => Ok(folder.to_owned()),
+    match workspace::at(&folder) {
+        Ok(None) => Ok(folder),
         Ok(Some(_)) => Err(Unreadable::Packages(format!(
             "{}: this file belongs to no package of the workspace in {}",
             path.display(),
@@ -187,6 +186,10 @@ fn read(root: &Path, err: &mut Vec<u8>) -> io::Result<Option<Vec<Package>>> {
             return Ok(None);
         }
     };
+    if let Some(problem) = search::other_asterion(&found) {
+        err.extend(problem.to_string().into_bytes());
+        return Ok(None);
+    }
     let mut packages = Vec::new();
     for (offers, package) in offers::all(&found).into_iter().zip(found) {
         let files = if packages.is_empty() {

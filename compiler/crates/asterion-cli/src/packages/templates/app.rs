@@ -1,7 +1,7 @@
 //! The files of `asterion new --app <name>`: a workspace with an API, a page, and its service
 //! (PKG-20, PKG-30).
 
-use super::File;
+use super::{File, package_table};
 
 /// The workspace with the three packages, and the variables of the app.
 const WORKSPACE: &str = r#"[workspace]
@@ -190,7 +190,7 @@ fn manifest(package: &str, dependency: Option<&str>) -> String {
         Some(name) => format!("\n[dependencies]\n{name} = {{ path = \"../{name}\" }}\n"),
         None => String::new(),
     };
-    format!("[package]\nname = \"{package}\"\nversion = \"0.1.0\"\n{dependencies}")
+    format!("{}{dependencies}", package_table(package))
 }
 
 /// The files of the app `name`, in the order in which they are written.

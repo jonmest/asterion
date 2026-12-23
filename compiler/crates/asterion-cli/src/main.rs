@@ -29,14 +29,15 @@ use crate::build::app;
 use crate::build::target::{self, Target};
 use crate::changes::{commands, proto};
 use crate::packages::new::{self, Kind};
+use crate::packages::search::nearest::{self, Place};
 use crate::packages::search::targets::Purpose;
 use crate::packages::{editor, workspace};
 use crate::program::Session;
 use crate::run::Replace;
-use crate::test::Chosen;
+use crate::test::{Chosen, OneFile};
 use crate::text::Shown;
 use crate::tools::watch::{self, Watching};
-use crate::tools::{check, completions, doc, explain, fmt};
+use crate::tools::{check, completions, doc, fmt};
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|error| {
@@ -48,9 +49,11 @@ fn main() -> ExitCode {
 
 /// Runs the command that the arguments name. The error of a disk stops it.
 fn run() -> io::Result<ExitCode> {
-    let matches = command_line::matches(disk::arguments().collect());
+    let Some(matches) = command_line::matches(disk::arguments().collect())? else {
+        return Ok(ExitCode::from(2));
+    };
     let (out, err) = (&mut text::output(), &mut text::errors());
-    if let Some(watching) = Watching::asked(&matches) {
+    if let Some(watching) = Watching::asked(&matches)? {
         return watching.run(err);
     }
     match matches.subcommand() {
@@ -58,12 +61,11 @@ fn run() -> io::Result<ExitCode> {
             let name = (arguments.get_one::<String>("name")).map_or("", String::as_str);
             new::new(name, Kind::of(arguments), out, err)
         }
-        Some(("init", arguments)) => new::init(Kind::of(arguments), out, err),
         Some(("check", arguments)) => check::run(arguments),
         Some(("run", arguments)) => run_program(arguments),
         Some(("test", arguments)) => test_program(arguments),
         Some((build::debug::COMMAND, arguments)) => build::debug::run(
-            command_line::program_path(arguments),
+            &build::debug::path(arguments)?,
             arguments,
             &mut text::errors(),
         ),
@@ -71,23 +73,19 @@ fn run() -> io::Result<ExitCode> {
         Some(("build", arguments)) => build_program(arguments),
         Some(("fmt", arguments)) => fmt::run(arguments, err),
         Some(("doc", arguments)) => doc::run(arguments, out, err),
-        Some(("explain", arguments)) => {
-            let id = (arguments.get_one::<String>("rule")).map_or("", String::as_str);
-            explain::run(id, out, err)
-        }
         Some(("audit", arguments)) => {
-            let path = command_line::program_path(arguments);
-            each(path, Heading::Output, |path, std, _, err| {
+            let path = command_line::package_path(arguments)?;
+            each(&path, Heading::Output, |path, std, _, err| {
                 audit::run(path, audit::files(arguments), std, out, err)
             })
         }
         Some(("update", arguments)) => commands::update(arguments),
         Some(("publish", arguments)) => {
-            commands::publish(command_line::program_path(arguments), arguments)
+            commands::publish(&command_line::package_path(arguments)?, arguments)
         }
         Some(("api", arguments)) => api(arguments),
         Some(("proto", arguments)) => {
-            proto::start(command_line::program_path(arguments), arguments)
+            proto::start(&command_line::package_path(arguments)?, arguments)
         }
         Some(("lsp", _)) => lsp(),
         Some(("completions", arguments)) => completions::run(arguments, out),
@@ -102,7 +100,7 @@ fn run() -> io::Result<ExitCode> {
 /// Runs `asterion build`, for the target that the arguments choose.
 fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let asked = target::asked(arguments);
-    let path = command_line::program_path(arguments);
+    let path = &command_line::program_path(arguments)?;
     if arguments.get_flag("image") {
         return build_image(path, asked);
     }
@@ -153,7 +151,7 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
 /// Runs `asterion run`, on the target that the arguments choose.
 fn run_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let passed = command_line::passed(arguments);
-    let (path, err) = (command_line::program_path(arguments), &mut text::errors());
+    let (path, err) = (command_line::program_path(arguments)?, &mut text::errors());
     if arguments.get_flag("watch") {
         let message = "`asterion dev` runs a program, and starts it again after each change";
         writeln!(err, "error: `asterion run` has no `--watch`: {message}")?;
@@ -161,31 +159,45 @@ fn run_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     }
     // Lines from the standard input run as the package here would.
     let package = if path == Path::new(program::INPUT) {
-        Path::new(".")
+        nearest::here()
     } else {
-        path
+        path.clone()
     };
-    match target::chosen(package, target::asked(arguments), Purpose::Program, err)? {
-        Some(Target::Browser) => run::run(path, &passed, err),
-        Some(Target::Native(machine)) => build::native::run(path, machine, &passed, err),
+    match target::chosen(&package, target::asked(arguments), Purpose::Program, err)? {
+        Some(Target::Browser) => run::run(&path, &passed, err),
+        Some(Target::Native(machine)) => build::native::run(&path, machine, &passed, err),
         None => Ok(ExitCode::FAILURE),
     }
 }
 
-/// Runs `asterion test`, on the target that the arguments choose.
+/// Runs `asterion test`, on the target that the arguments choose. Fails if tests are asked for and no
+/// package has one of them.
 fn test_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let (path, asked) = (
-        command_line::program_path(arguments),
-        target::asked(arguments),
-    );
-    each(path, Heading::Output, |path, std, replace, err| {
-        let chosen = Chosen::new(arguments, replace);
-        match target::chosen(path, asked, Purpose::Tests, err)? {
-            Some(Target::Browser) => test::run(path, std, chosen, err),
-            Some(Target::Native(machine)) => build::native::test(path, machine, std, chosen, err),
-            None => Ok(ExitCode::FAILURE),
-        }
-    })
+    let asked = target::asked(arguments);
+    let Place { path, file } = command_line::place(arguments)?;
+    let file = match file {
+        Some(file) => Some(OneFile {
+            module: program::module_of(&path, &file)?,
+            path: file,
+        }),
+        None => None,
+    };
+    let mut has_any = false;
+    let code = each(&path, Heading::Output, |path, std, replace, err| {
+        let chosen = Chosen::new(arguments, file.as_ref(), replace);
+        let code = match target::chosen(path, asked, Purpose::Tests, err)? {
+            Some(Target::Browser) => test::run(path, std, chosen, err)?,
+            Some(Target::Native(machine)) => build::native::test(path, machine, std, chosen, err)?,
+            None => Some(ExitCode::FAILURE),
+        };
+        has_any |= code.is_some();
+        Ok(code.unwrap_or(ExitCode::SUCCESS))
+    })?;
+    if has_any || code != ExitCode::SUCCESS {
+        return Ok(code);
+    }
+    Chosen::new(arguments, file.as_ref(), Replace::No).say_none(&mut text::errors())?;
+    Ok(ExitCode::FAILURE)
 }
 
 /// Runs `asterion api describe`, `check`, or `accept` (PRG-25, PRG-26).
@@ -193,13 +205,13 @@ fn api(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let (out, err) = (&mut text::output(), &mut text::errors());
     match arguments.subcommand() {
         Some(("describe", arguments)) => {
-            changes::api::describe(command_line::program_path(arguments), out, err)
+            changes::api::describe(&command_line::package_path(arguments)?, out, err)
         }
         Some(("check", arguments)) => {
-            changes::api::check(command_line::program_path(arguments), out, err)
+            changes::api::check(&command_line::package_path(arguments)?, out, err)
         }
         Some(("accept", arguments)) => {
-            changes::api::accept(command_line::program_path(arguments), out, err)
+            changes::api::accept(&command_line::package_path(arguments)?, out, err)
         }
         _ => {
             write!(err, "{}", command_line::api_command().render_help())?;
@@ -216,7 +228,7 @@ fn dev(arguments: &ArgMatches) -> io::Result<ExitCode> {
         arguments: command_line::passed(arguments),
     };
     let (out, err) = (&mut text::output(), &mut text::errors());
-    build::dev::run(command_line::program_path(arguments), &options, out, err)
+    build::dev::run(&command_line::program_path(arguments)?, &options, out, err)
 }
 
 /// Runs `asterion lsp`: the language server, which speaks with an editor over the standard input

@@ -4,10 +4,13 @@ use std::fmt::{self, Display, Formatter};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use asterion_spec::SpecRule;
+
 use crate::packages::git::GitError;
 use crate::packages::lock;
-use crate::packages::manifest::{self, ManifestError};
-use crate::packages::version::{Requirement, Version};
+use crate::packages::manifest::{self, At, ManifestError, Mistake};
+use crate::packages::search::find::Found;
+use crate::packages::version::{self, Requirement, Version};
 use crate::packages::workspace::WorkspaceError;
 
 /// Why the packages of a program cannot be used.
@@ -17,10 +20,8 @@ pub(crate) enum PackageError {
         path: PathBuf,
         error: io::Error,
     },
-    Manifest {
-        path: PathBuf,
-        error: ManifestError,
-    },
+    /// The message about a mistake in an `asterion.toml`.
+    Mistake(String),
     /// A dependency cannot be fetched with Git.
     Git {
         from: PathBuf,
@@ -45,19 +46,6 @@ pub(crate) enum PackageError {
     NoVersion {
         from: PathBuf,
         name: String,
-    },
-    /// The folder of a dependency is not a package.
-    NoPackage {
-        /// The `asterion.toml` that names the dependency.
-        from: PathBuf,
-        name: String,
-        folder: PathBuf,
-    },
-    /// The package of a dependency has another name than the dependency.
-    WrongName {
-        from: PathBuf,
-        name: String,
-        found: String,
     },
     /// Packages ask for versions of one package that no single version is enough for (PKG-07).
     Disagree(Vec<Asked>),
@@ -97,7 +85,7 @@ impl Display for PackageError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read { path, error } => write!(f, "{}: {error}", path.display()),
-            Self::Manifest { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::Mistake(message) => write!(f, "{message}"),
             Self::Git { from, name, error } => write!(
                 f,
                 "{}: the dependency `{name}` cannot be fetched: {error}",
@@ -117,19 +105,6 @@ impl Display for PackageError {
                 link.display()
             ),
             Self::NoVersion { from, name } => no_version(f, from, name),
-            Self::NoPackage { from, name, folder } => write!(
-                f,
-                "{}: the dependency `{name}` is not a package: there is no `{}` in {}",
-                from.display(),
-                manifest::FILE,
-                folder.display()
-            ),
-            Self::WrongName { from, name, found } => write!(
-                f,
-                "{}: the dependency `{name}` is the package `{found}`. A dependency has the name \
-                 of its package",
-                from.display()
-            ),
             Self::Disagree(asked) => disagree(f, asked),
             Self::Stale(stale) => write!(f, "{stale}"),
             Self::NotChosen { from, name } => not_chosen(f, from, name),
@@ -154,6 +129,42 @@ impl Display for PackageError {
             Self::Circle(names) => circle(f, names),
         }
     }
+}
+
+/// The error about the folder of a dependency, which is no package.
+pub(super) fn no_package(from: &Path, name: &str, folder: &Path) -> PackageError {
+    let (file, folder) = (manifest::FILE, folder.display());
+    let problem = format!("is not a package: there is no `{file}` in {folder}");
+    of_dependency(from, name, &problem)
+}
+
+/// The error about a dependency whose package is called `found`.
+pub(super) fn wrong_name(from: &Path, name: &str, found: &str) -> PackageError {
+    let problem = format!("is the package `{found}`. A dependency has the name of its package");
+    of_dependency(from, name, &problem)
+}
+
+/// The error about the dependency `name` in the file `from`.
+fn of_dependency(from: &Path, name: &str, problem: &str) -> PackageError {
+    let mistake = Mistake {
+        rule: SpecRule::PKG_01,
+        at: At::Dependency(name.to_owned()),
+        message: format!("the dependency `{name}` {problem}"),
+        note: None,
+    };
+    PackageError::Mistake(mistake.in_file(from))
+}
+
+/// The error about the first package that is for other versions of `asterion` than this one (PKG-33).
+pub(crate) fn other_asterion(found: &[Found]) -> Option<PackageError> {
+    let mut others = found.iter().filter_map(|package| {
+        let asterion = package.asterion.clone();
+        let other = asterion.filter(|asterion| !version::is_this(asterion))?;
+        let file = package.folder.join(manifest::FILE);
+        let mistake = ManifestError::OtherCompiler(other).mistake();
+        Some(PackageError::Mistake(mistake.in_file(&file)))
+    });
+    others.next()
 }
 
 /// A package from Git whose `asterion.toml` has no version.

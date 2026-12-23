@@ -14,6 +14,7 @@ use asterion_span::{FileId, SourceFiles, Span, TextRange, TextSize};
 use asterion_spec::SpecRule;
 
 use crate::build::Aim;
+use crate::packages::manifest;
 use crate::{command_line, disk, program};
 
 /// Reads the file at `path`. If that does not work, says why and returns nothing.
@@ -42,6 +43,14 @@ pub(crate) fn read_input(err: &mut impl Write) -> io::Result<Option<String>> {
             Ok(None)
         }
     }
+}
+
+/// An error about the file at `path` as text, for a message that is written later.
+pub(crate) fn shown(path: &Path, text: &str, report: impl FnOnce(FileId) -> Report) -> String {
+    let mut shown = Vec::new();
+    // Writing into the memory does not fail.
+    show(path, text, &mut shown, |file| vec![report(file)]).ok();
+    String::from_utf8_lossy(&shown).trim_end().to_owned()
 }
 
 /// Shows errors about the file at `path`.
@@ -255,9 +264,19 @@ pub(crate) fn no_main(path: &Path, err: &mut impl Write) -> io::Result<ExitCode>
     } else {
         " in `main.ast`"
     };
+    let new = no_package(path);
     let path = path.display();
-    writeln!(err, "{path}: a program needs a function `main`{place}")?;
+    writeln!(err, "{path}: a program needs a function `main`{place}{new}")?;
     Ok(ExitCode::FAILURE)
+}
+
+/// What to do in a folder that no package is in or around, for the end of a message (PKG-32).
+pub(crate) fn no_package(path: &Path) -> &'static str {
+    if disk::is_folder(path) && !disk::is_file(&path.join(manifest::FILE)) {
+        ", and there is no `asterion.toml` here or above: `asterion new` makes a package"
+    } else {
+        ""
+    }
 }
 
 #[cfg(test)]

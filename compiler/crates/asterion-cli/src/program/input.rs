@@ -7,6 +7,7 @@ use asterion_compile::{Excerpt, Origin, PackageTarget, Source};
 
 use crate::packages::lock::Mode;
 use crate::packages::manifest;
+use crate::packages::search::nearest;
 use crate::program::sources::{self, Files};
 use crate::program::{self, Compiled, Request, Session, Target, Trust};
 use crate::{disk, text};
@@ -36,7 +37,11 @@ pub(crate) fn compile_to_run(
         code: program::Code::Plain,
         library,
     };
-    program::compile_files(&Target::Input(&text), &request, err)
+    let input = Target::Input {
+        text: &text,
+        folder: &nearest::here(),
+    };
+    program::compile_files(&input, &request, err)
 }
 
 /// The code of the program itself.

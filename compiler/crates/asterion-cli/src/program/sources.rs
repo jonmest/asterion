@@ -109,6 +109,18 @@ pub(super) fn around(path: &Path) -> PathBuf {
     parent.unwrap_or(Path::new(".")).to_owned()
 }
 
+/// The path of the module in `file`, which is in the package in `folder` (MOD-01, MOD-03).
+pub(crate) fn module_of(folder: &Path, file: &Path) -> io::Result<String> {
+    let (folder, file) = (disk::full_path(folder)?, disk::full_path(file)?);
+    let source = folder.join("src");
+    let root = if file.starts_with(&source) {
+        &source
+    } else {
+        &folder
+    };
+    Ok(module(&file, root))
+}
+
 /// The path of the module in `file`, such as `domain/order`.
 fn module(file: &Path, root: &Path) -> String {
     let inside = file.strip_prefix(root).unwrap_or(file);

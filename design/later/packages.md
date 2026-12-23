@@ -7,16 +7,12 @@
 **Come back when:** Programs use packages that they did not write themselves.
 
 ## 1. The Manifest
-`[PKG-01]` and `[PKG-02]` are in the specification, with a name, a version, and dependencies by path or from Git, by version or by commit. These keys would be added:
+`[PKG-01]`, `[PKG-02]`, and `[PKG-33]` are in the specification, with a name, a version, the version of Asterion, and dependencies by path or from Git, by version or by commit. This form would be added:
 ```toml
-[package]
-name = "shop"
-asterion = "1.0"              # language version the code is written for
-
 [dependencies]
 postgres = "2.1"              # from the registry
 ```
-Until then, each of these keys is an error, so that nobody takes a key for a check that is not there.
+Until then it is an error, so that nobody takes it for something that works.
 
 `[PKG-03]` is in the specification: the targets of a package, and what each target has.
 
@@ -32,11 +28,6 @@ Until then, each of these keys is an error, so that nobody takes a key for a che
   shop ─┬─ invoices ── json 1.8    used only inside invoices
         └─ reports ─── json 2.3    used only inside reports: both versions are allowed
   ```
-- **More that needs a new number:** With versions of the language, this row would be added to the table of `[PKG-14]`:
-
-  | Change | Number |
-  |---|---|
-  | Requiring a newer language version | first |
 
 ## 3. Layers
 `[PKG-09]` is in the specification.

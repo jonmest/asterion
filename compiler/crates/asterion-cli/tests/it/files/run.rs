@@ -363,7 +363,8 @@ fn a_library_cannot_run() {
     let folder = folder::empty("run_library");
     fs::write(folder.join("src/other.ast"), "fn main() -> Unit {}\n").unwrap();
     let outcome = run(&folder);
-    let message = "a program needs a function `main` in `main.ast`\n";
+    let message = "a program needs a function `main` in `main.ast`, and there is no \
+                   `asterion.toml` here or above: `asterion new` makes a package\n";
     assert!(outcome.errors.ends_with(message), "{}", outcome.errors);
     assert_eq!(outcome.code, Some(1));
 }

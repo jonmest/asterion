@@ -463,6 +463,6 @@ The names are gone when the service ends. [Keeping Data](8-services.md#keeping-d
 - [The language](1-language.md) explains everything in the order in which you need it. Read its first six parts next.
 - [Services](8-services.md) has web servers, databases, signing in, and logs.
 - [The tools](7-tools.md) for every day: checking, watching, documentation, a debugger, and trying a few lines.
-- [Mistakes](9-mistakes.md) has a wrong and a right program for the most common messages. `asterion explain EFF-06` shows the one for a rule.
+- [Mistakes](9-mistakes.md) has a wrong and a right program for the most common messages. `asterion doc EFF-06` shows the one for a rule.
 - [`examples/projects_board`](../examples/projects_board) is a page and a service with accounts and a list that stays current on every open page. [`examples/notes_database`](../examples/notes_database) is a small service with SQLite.
 - [`editors/`](../editors) has an extension for VS Code, and syntax colors for other editors. `asterion lsp` is the language server.

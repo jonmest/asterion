@@ -11,9 +11,6 @@ use crate::disk;
 use crate::packages::manifest::{self, FILE, Manifest, ManifestError};
 use crate::packages::workspace;
 
-/// The keys of `[package]` that this module reads.
-pub(crate) const KEYS: [&str; 2] = ["targets", "browser_modules"];
-
 /// What a package is for, and whether `--target` can say something else.
 #[derive(Debug, Clone)]
 pub(crate) struct Targets {
@@ -68,7 +65,7 @@ impl Display for NotFor {
 /// The targets that the table `[package]` names, if it does.
 pub(crate) fn parse(package: &Table) -> Result<Option<PackageTargets>, ManifestError> {
     let texts = |key: &'static str| -> Result<Option<Vec<String>>, ManifestError> {
-        let wrong = || ManifestError::Value(key.to_owned());
+        let wrong = || ManifestError::Value(format!("package.{key}"));
         match package.get(key) {
             None => Ok(None),
             Some(Value::Array(texts)) => {
@@ -251,7 +248,7 @@ mod tests {
         let unknown = |name: &str| Err(ManifestError::Target(name.to_owned()));
         assert_eq!(targets("targets = [\"node\"]\n"), unknown("node"));
         assert_eq!(targets("targets = []\n"), unknown(""));
-        let wrong = Err(ManifestError::Value("targets".to_owned()));
+        let wrong = Err(ManifestError::Value("package.targets".to_owned()));
         assert_eq!(targets("targets = \"native\"\n"), wrong);
         let message = ManifestError::Target("node".to_owned()).to_string();
         assert!(message.starts_with("Node is not a target"), "{message}");

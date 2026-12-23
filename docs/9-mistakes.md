@@ -1,6 +1,6 @@
 # Mistakes
 
-The rules that messages name most, each with a wrong and a right program. `asterion explain EXP-39` shows the part of this page about a rule, and then the rule itself.
+The rules that messages name most, each with a wrong and a right program. `asterion doc EXP-39` shows the part of this page about a rule, and then the rule itself.
 
 ## EXP-39: There Is No Such Function
 Wrong:

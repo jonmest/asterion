@@ -1,4 +1,4 @@
-//! The rules of the language specification, for diagnostics and `asterion explain`.
+//! The rules of the language specification, for diagnostics and `asterion doc`.
 
 #[rustfmt::skip]
 mod generated;
