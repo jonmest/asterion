@@ -28,6 +28,10 @@ pub(crate) extern "C" fn ast_http_keep(stream: u64, bytes: u64) {
     http::keep(stream, bytes);
 }
 
+pub(crate) extern "C" fn ast_http_write_failure(text: u64) {
+    http::write_failure(text);
+}
+
 pub(crate) extern "C" fn ast_http_listen(address: u64) -> Pair {
     http::listen(address)
 }

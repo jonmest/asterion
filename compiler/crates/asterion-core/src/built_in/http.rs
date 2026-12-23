@@ -13,11 +13,19 @@ pub enum HttpOperation {
     /// Gives back bytes that a reader of an answer in parts read and does not use yet, as what came
     /// after an event of a stream of `std/remote` (PRG-24).
     Keep,
+    /// Writes why a request or a connection failed to the standard error (PRG-17, PRG-18).
+    WriteFailure,
 }
 
 impl HttpOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 4] = [Self::Asked, Self::Answering, Self::Kept, Self::Keep];
+    pub(super) const ALL: [Self; 5] = [
+        Self::Asked,
+        Self::Answering,
+        Self::Kept,
+        Self::Keep,
+        Self::WriteFailure,
+    ];
 
     /// Its name in code.
     pub(super) fn name(self) -> &'static str {
@@ -26,6 +34,7 @@ impl HttpOperation {
             Self::Answering => "http_answering",
             Self::Kept => "http_kept",
             Self::Keep => "http_keep",
+            Self::WriteFailure => "http_write_failure",
         }
     }
 }

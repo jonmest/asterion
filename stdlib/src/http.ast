@@ -19,6 +19,7 @@ extern "intrinsic" {
   // The bytes that are kept for a request: here, the headers that `adding_headers` waits to add.
   fn http_kept(asked: local Asked) -> Array[u8] does ()
   fn http_keep(asked: local Asked, bytes: Array[u8]) -> Unit does ()
+  fn http_write_failure(text: local String) -> Unit does ()
 }
 
 /// An answer whose body is read in parts. `Http.close` ends its use.
@@ -1539,12 +1540,30 @@ fn serve_on[E](
       let asked = HttpServer.next(server)
       async.start(scope, fn() {
         let answered = http_call_handler(asked, fn(request) try served(asked, routes, request))
-        if let Some(response) = answered {
-          let _ = try HttpServer.answer(asked, response)
-        }
+        if let Some(response) = answered { send_answer(asked, response) }
       })
     }
   })
+}
+
+/// Sends an answer. If its status or a header of it cannot be sent, that is written as other failures
+/// of a request are, and the client gets a 500.
+fn send_answer(asked: Asked, response: Response) -> Unit does HttpServer {
+  if (try HttpServer.answer(asked, response)).is_ok() { return () }
+  let Request { method, .. } = asked.request
+  let path = path(asked.request)
+  http_write_failure("the answer to ${method} ${path} cannot be sent: ${wrong_with(response)}")
+  let _ = try HttpServer.answer(asked, empty(500))
+}
+
+/// Why an answer cannot be sent, without the value of a header, which can be a secret.
+fn wrong_with(response: Response) -> String {
+  let is_wrong = fn(header: Header) !is_token(header.name) ||
+    header.value.chars().any(fn(one) one != '\t' && one.code() < 32 || one.code() == 127)
+  match response.headers.find(is_wrong) {
+    Some(header) => "no header can have the name or the value of ${header.name.debug()}"
+    None => "there is no status ${response.status}"
+  }
 }
 
 /// The answer of a server to the request of `asked`, whose body is read first if the route wants it.

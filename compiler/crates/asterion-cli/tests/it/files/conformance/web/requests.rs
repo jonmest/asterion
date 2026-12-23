@@ -219,7 +219,7 @@ fn answers_go_over_a_network_in_a_smaller_form() {
         "/files/text.txt 200 - - Some(true) false",
         "/files/photo.png 200 - 5000 Some(false) true",
         "/events 200 - - None false",
-        "/broken broke",
+        "/broken 500 - 0 None false",
         "/json 200 br 15 None false",
         "Err(\"the end\")",
     ];

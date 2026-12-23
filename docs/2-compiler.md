@@ -364,7 +364,7 @@ The `Feature` enum in `compiler/crates/asterion-mir-lower/src/problem.rs` lists 
 | What the program uses | Message |
 |---|---|
 | A system effect other than `Console`, `Env`, `Clock`, `Random`, and `Async`, or an operation without a function in the runtime library | `the effect \`<effect>.<operation>\``, such as `the effect \`Files.open\`` or `the effect \`Http.open\`` |
-| A built-in function of `Http` (`http_call_handler`, `http_asked`, `http_answering`, `http_kept`, `http_keep`) | `the built-in function \`<name>\`` |
+| A built-in function of `Http` (`http_call_handler`, `http_asked`, `http_answering`, `http_kept`, `http_keep`, `http_write_failure`) | `the built-in function \`<name>\`` |
 | Clauses of operations with type parameters (listed in the enum) | `clauses of operations with type parameters` |
 | Clauses that do something after `resume` | `clauses that do something after \`resume\`` |
 | Operations with more than eight parameters in a `handle` whose clauses go on after `resume` | `operations with more than eight parameters in a \`handle\` whose clauses go on after \`resume\`` |

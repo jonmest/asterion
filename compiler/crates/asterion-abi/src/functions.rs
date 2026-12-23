@@ -382,6 +382,8 @@ macro_rules! with_runtime_functions {
             fn ast_http_kept(stream) -> Word = HttpKept;
             /// Gives back bytes for a stream, which the next `ast_http_kept` gives.
             fn ast_http_keep(stream, bytes) -> Nothing = HttpKeep;
+            /// Writes why a request or a connection failed to the standard error, except in a test.
+            fn ast_http_write_failure(text) -> Nothing = HttpWriteFailure;
 
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).
