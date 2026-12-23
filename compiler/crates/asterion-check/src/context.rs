@@ -297,8 +297,16 @@ impl<'program> Context<'program> {
         None
     }
 
+    /// Whether `item` is the function `name` of a module of the standard library.
+    #[must_use]
+    pub fn is_library_function(&self, item: ItemId, module: &str, name: &str) -> bool {
+        let modules = self.program().modules;
+        modules.find(module) == Some(modules.place_of(item)) && self.text(item.name) == name
+    }
+
     /// `Option`, which is `null` or a value in foreign code (FFI-23).
-    pub(crate) fn option(&self) -> Option<ItemId> {
+    #[must_use]
+    pub fn option(&self) -> Option<ItemId> {
         if let Definition::Type(item) = self.in_prelude("Option")? {
             return Some(item);
         }

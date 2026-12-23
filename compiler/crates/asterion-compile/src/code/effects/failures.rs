@@ -1,7 +1,7 @@
 //! Calls that give a `Result` because their functions can fail, and `?`.
 
 use asterion_check::{Ty, TyId};
-use asterion_core::{Arm, Effects, Expr, FieldPattern, Pattern};
+use asterion_core::{Arm, Effects, Expr, FieldPattern, Pattern, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{Argument, ExprId};
 use asterion_span::NodeId;
@@ -11,10 +11,10 @@ use crate::code::effects::handlers::Handler;
 use crate::code::lowering::Lowering;
 
 /// `Ok(value)` or `Err(error)` as a pattern.
-struct Case {
-    pattern: asterion_core::PatternId,
+pub(super) struct Case {
+    pub(super) pattern: asterion_core::PatternId,
     /// What is inside.
-    value: asterion_core::ExprId,
+    pub(super) value: asterion_core::ExprId,
 }
 
 /// A call that keeps the failure of its function in a `Result`.
@@ -160,6 +160,9 @@ impl Lowering<'_, '_> {
         if self.passes_on(value) {
             return self.content(value);
         }
+        if let Some(other) = self.other_error(id, value)? {
+            return Ok(other);
+        }
         let result = self.expr(value)?;
         if self.is_kept_by_question(id, value) {
             return Ok(self.expressions[result].clone());
@@ -209,7 +212,7 @@ impl Lowering<'_, '_> {
         })
     }
 
-    fn case(
+    pub(super) fn case(
         &mut self,
         variant: &str,
         name: &str,
@@ -218,17 +221,25 @@ impl Lowering<'_, '_> {
     ) -> Result<Case, ErrorReported> {
         let ty = self.ty(Some(ty), node)?;
         let variable = self.variable(name.to_owned(), ty);
+        Ok(Case {
+            pattern: self.pattern_for(variant, variable),
+            value: self.expressions.alloc(Expr::Variable(variable)),
+        })
+    }
+
+    /// The pattern `variant(variable)`.
+    pub(super) fn pattern_for(
+        &mut self,
+        variant: &str,
+        variable: VariableId,
+    ) -> asterion_core::PatternId {
         let field = FieldPattern {
             name: data::field_name(0),
             pattern: self.patterns.alloc(Pattern::Variable(variable, None)),
         };
-        let pattern = Pattern::Fields {
+        self.patterns.alloc(Pattern::Fields {
             variant: Some(variant.to_owned()),
             fields: [field].into(),
-        };
-        Ok(Case {
-            pattern: self.patterns.alloc(pattern),
-            value: self.expressions.alloc(Expr::Variable(variable)),
         })
     }
 }

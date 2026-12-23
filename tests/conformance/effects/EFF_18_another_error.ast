@@ -1,0 +1,132 @@
+import std/async with Async
+import std/clock with Duration
+
+// `ok_or(error)?` and `map_err(change)?` put another error in the place of one. What they do is the
+// same whether a `Result` is made on the way or not.
+
+effect Log {
+  fn write(text: String) -> Unit
+}
+
+type Problem =
+  | Empty
+  | Broken(String)
+  | At { place: i32, why: String }
+  deriving (Debug, Eq)
+
+fn half(number: i32) -> i32 does Fail[String] {
+  if number % 2 != 0 { Fail.raise("${number} is odd") }
+  number / 2
+}
+
+fn logged(text: String) -> String does Log {
+  Log.write(text)
+  text
+}
+
+fn variant(number: i32) -> i32 does Fail[Problem] {
+  half(number).map_err(Broken)?
+}
+
+fn changed(number: i32) -> i32 does Log, Fail[Problem] {
+  half(number).map_err(fn(why) At { place: number, why: logged(why) })?
+}
+
+fn named(number: i32) -> i32 does Fail[Problem] {
+  half(number).map_err(problem)?
+}
+
+fn problem(text: String) -> Problem { Broken("${text}!") }
+
+fn replaced(number: i32) -> i32 does Fail[Problem] {
+  let why = "no"
+  half(number).ok_or(At { place: number, why })?
+}
+
+/// The error is made whether it is needed or not, because it writes something.
+fn made(number: i32) -> i32 does Log, Fail[Problem] {
+  half(number).ok_or(Broken(logged("made")))?
+}
+
+fn of_option(items: Array[i32]) -> i32 does Fail[Problem] {
+  items.first().ok_or(Empty)?
+}
+
+fn of_value(found: Result[i32, String]) -> i32 does Fail[Problem] {
+  found.map_err(Broken)? + found.ok_or(Empty)?
+}
+
+fn with_log[T](body: fn() -> T does Log) -> (T, Array[String]) {
+  let mut lines: Array[String] = []
+  let value = handle body() {
+    Log.write(text) => {
+      lines = lines.push(text)
+      resume(())
+    }
+  }
+  (value, lines)
+}
+
+test "the error of a call that fails" {
+  assert(variant(4) == Ok(2))
+  assert(variant(3) == Err(Broken("3 is odd")))
+  assert(named(3) == Err(Broken("3 is odd!")))
+  assert(replaced(4) == Ok(2))
+  assert(replaced(3) == Err(At { place: 3, why: "no" }))
+}
+
+test "what the change does happens only after a failure" {
+  assert(with_log { changed(4) } == (Ok(2), []))
+  assert(with_log { changed(3) } == (Err(At { place: 3, why: "3 is odd" }), ["3 is odd"]))
+}
+
+test "an error that does something is always made" {
+  assert(with_log { made(4) } == (Ok(2), ["made"]))
+  assert(with_log { made(3) } == (Err(Broken("made")), ["made"]))
+}
+
+test "values that are no calls" {
+  assert(of_option([5]) == Ok(5))
+  assert(of_option([]) == Err(Empty))
+  assert(of_value(Ok(2)) == Ok(4))
+  assert(of_value(Err("x")) == Err(Broken("x")))
+}
+
+test "in an argument, a loop, and a closure" {
+  let mut seen = 0
+  let last = attempt {
+    for number in [2, 4, 5, 6] {
+      seen += half(half(number * 2).map_err(Broken)?).ok_or(Empty)?
+    }
+  }
+  assert(last == Err(Empty))
+  assert(seen == 3)
+  assert([2, 4].map(fn(number) half(number).map_err(Broken)?) == Ok([1, 2]))
+  assert([2, 3].map(fn(number) half(number).map_err(Broken)?) == Err(Broken("3 is odd")))
+}
+
+fn late(number: i32) -> i32 does Async, Fail[String] {
+  Async.sleep(Duration.millis(1))
+  half(number)?
+}
+
+fn waiting(number: i32) -> i32 does Async, Fail[Problem] {
+  late(number).map_err(fn(why) {
+    Async.sleep(Duration.millis(1))
+    Broken(why)
+  })?
+}
+
+test "code that waits" {
+  assert(async.simulate { waiting(4) } == Ok(2))
+  assert(async.simulate { waiting(3) } == Err(Broken("3 is odd")))
+}
+
+fn cleaned(number: i32) -> i32 does Log, Fail[Problem] {
+  defer Log.write("closed")
+  half(number).map_err(fn(why) Broken(logged(why)))?
+}
+
+test "deferred code runs after the new error was made" {
+  assert(with_log { cleaned(3) } == (Err(Broken("3 is odd")), ["3 is odd", "closed"]))
+}
