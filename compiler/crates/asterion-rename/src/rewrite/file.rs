@@ -10,7 +10,7 @@ use asterion_syntax::SyntaxNode;
 use crate::declared::{self, Declared, What};
 use crate::edits::Changes;
 use crate::new_library::NewLibrary;
-use crate::rewrite::imports::Needs;
+use crate::rewrite::imports::{self, Needs};
 use crate::table::Table;
 
 /// What the names become.
@@ -50,6 +50,10 @@ pub(super) struct File<'data> {
     pub(super) uses: Vec<Use>,
     /// What the name at each place stands for.
     pub(super) places: BTreeMap<TextSize, Span>,
+    /// The words that imports give to modules of the library, which are old here.
+    pub(super) words: BTreeMap<String, String>,
+    /// The words that code writes for new modules, because an import gave them to the old ones.
+    pub(super) aliases: BTreeMap<String, String>,
 }
 
 /// The changes of one file of a program, or of the library itself.
@@ -58,13 +62,26 @@ pub(crate) fn changes(renaming: Renaming<'_>, compilation: &Compilation, id: Fil
     uses.sort_by_key(|found| (found.range.start(), found.is_second()));
     let places = uses.iter().rev();
     let places = places.map(|found| (found.range.start(), found.place));
+    let tree = asterion_syntax::parse(compilation.files[id].text()).syntax();
+    let mut words = BTreeMap::new();
+    let mut aliases = BTreeMap::new();
+    let mut given = imports::all(&tree);
+    given.retain(|import| import.has_alias);
+    for import in given {
+        if let Some(new) = renaming.table.only_of(&import.path) {
+            aliases.insert(new.to_owned(), import.word.clone());
+        }
+        words.insert(import.word, import.path);
+    }
     let file = File {
         places: places.collect(),
         renaming,
         compilation,
         id,
-        tree: asterion_syntax::parse(compilation.files[id].text()).syntax(),
+        tree,
         uses,
+        words,
+        aliases,
     };
     let mut changes = Changes::default();
     let mut needs = Needs::default();

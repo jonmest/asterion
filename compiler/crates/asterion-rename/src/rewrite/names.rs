@@ -45,10 +45,7 @@ impl File<'_> {
             let Some(token) = self.token(found) else {
                 continue;
             };
-            let is_import = token
-                .parent_ancestors()
-                .any(|node| node.kind() == SyntaxKind::Import);
-            if is_import {
+            if is_in_import(&token) {
                 continue;
             }
             // The parameters of the library's own functions change when their code is written anew.
@@ -88,13 +85,35 @@ impl File<'_> {
         self.places.get(&token.text_range().start()).copied()
     }
 
+    /// The declaration of the library that a word before a dot stands for.
+    fn declared_by(&self, word: &SyntaxToken) -> Option<Declared> {
+        let place = self.at(word)?;
+        if place.file != self.id {
+            return self.declared(place);
+        }
+        // An import of this file gives the word to a module.
+        let given = self
+            .tree
+            .token_at_offset(place.range.start())
+            .right_biased()?;
+        if !is_in_import(&given) {
+            return self.declared(place);
+        }
+        let module = self.words.get(word.text())?;
+        Some(Declared {
+            module: module.clone(),
+            name: word.text().to_owned(),
+            what: What::Module,
+        })
+    }
+
     /// The words of the library before a name, the first one first.
     fn words_before(&self, token: &SyntaxToken) -> Vec<Before> {
         let mut words = Vec::new();
         let mut at = token.clone();
         while let Some(dot) = declared::before(&at).filter(|dot| dot.kind() == SyntaxKind::Dot)
             && let Some(word) = declared::before(&dot)
-            && let Some(declared) = self.at(&word).and_then(|place| self.declared(place))
+            && let Some(declared) = self.declared_by(&word)
             && matches!(declared.what, What::Module | What::Alone)
         {
             at = word.clone();
@@ -225,7 +244,7 @@ impl File<'_> {
             // Only the type or effect before it has another name.
             let owner = owner?;
             let of = self.line(owner)?.target?;
-            return Some(after_type(&of, &declared.name, form));
+            return Some(self.after_type(&of, &declared.name, form));
         };
         if let Some(owner) = &target.owner {
             let is_bare = words.is_empty() && matches!(declared.what, What::Member(_));
@@ -240,10 +259,10 @@ impl File<'_> {
                 owner: None,
                 name: owner.clone(),
             };
-            return Some(after_type(&of, &target.name, form));
+            return Some(self.after_type(&of, &target.name, form));
         }
         if declared.what == What::Alone {
-            return Some(alone(target, form));
+            return Some(self.alone(target, form));
         }
         Some(self.function(declared, target, owner, form))
     }
@@ -281,8 +300,8 @@ impl File<'_> {
             form
         };
         match ty {
-            Some(ty) => after_type(&ty, name, Form::Alone),
-            None => alone(target, form),
+            Some(ty) => self.after_type(&ty, name, Form::Alone),
+            None => self.alone(target, form),
         }
     }
 
@@ -317,35 +336,43 @@ impl File<'_> {
             .first()
             .is_some_and(|word| names.any(|name| name.text() == word))
     }
-}
 
-/// `Clock.now`, or `time.Clock.now` if the code wrote the module.
-fn after_type(of: &Target, name: &str, form: Form) -> Becomes {
-    let mut becomes = alone(of, form);
-    becomes.words.push(name.to_owned());
-    becomes
-}
+    /// `Clock.now`, or `time.Clock.now` if the code wrote the module.
+    fn after_type(&self, of: &Target, name: &str, form: Form) -> Becomes {
+        let mut becomes = self.alone(of, form);
+        becomes.words.push(name.to_owned());
+        becomes
+    }
 
-/// A name that stands alone, or after its module.
-fn alone(target: &Target, form: Form) -> Becomes {
-    let Target { module, name, .. } = target;
-    if new_library::is_everywhere(module) {
-        return Becomes {
+    /// A name that stands alone, or after its module.
+    fn alone(&self, target: &Target, form: Form) -> Becomes {
+        let Target { module, name, .. } = target;
+        if new_library::is_everywhere(module) {
+            return Becomes {
+                words: vec![name.clone()],
+                needs: None,
+            };
+        }
+        if form == Form::AfterModule {
+            let alias = self.aliases.get(module).map(String::as_str);
+            let word = alias
+                .or_else(|| module.rsplit('/').next())
+                .unwrap_or(module);
+            return Becomes {
+                words: vec![word.to_owned(), name.clone()],
+                needs: Some((module.clone(), None)),
+            };
+        }
+        Becomes {
             words: vec![name.clone()],
-            needs: None,
-        };
+            needs: Some((module.clone(), Some(name.clone()))),
+        }
     }
-    if form == Form::AfterModule {
-        let word = module.rsplit('/').next().unwrap_or(module);
-        return Becomes {
-            words: vec![word.to_owned(), name.clone()],
-            needs: Some((module.clone(), None)),
-        };
-    }
-    Becomes {
-        words: vec![name.clone()],
-        needs: Some((module.clone(), Some(name.clone()))),
-    }
+}
+
+fn is_in_import(token: &SyntaxToken) -> bool {
+    let mut around = token.parent_ancestors();
+    around.any(|node| node.kind() == SyntaxKind::Import)
 }
 
 /// Whether every module knows a type of the library, such as `Array`.

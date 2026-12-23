@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_span::Span;
 use asterion_syntax::ast::{AstNode, Import, ImportList, SourceFile};
-use asterion_syntax::{SyntaxKind, SyntaxToken};
+use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::declared::{self, Declared, What};
 use crate::edits::Changes;
@@ -17,20 +17,22 @@ use crate::table::Target;
 pub(super) struct Needs {
     /// The names of each new module. A module without names is there for its functions.
     new: BTreeMap<String, BTreeSet<String>>,
+    /// The new modules whose word code writes before names.
+    written: BTreeSet<String>,
     /// The words of the old modules that code still writes before names.
     kept: BTreeSet<String>,
 }
 
 /// An import as it is written.
-struct Old {
+pub(super) struct Old {
     start: usize,
     end: usize,
-    path: String,
+    pub(super) path: String,
     /// The word that code writes for the module.
-    word: String,
+    pub(super) word: String,
     /// `pub ` or `pub(pkg) `, or nothing.
     visibility: String,
-    has_alias: bool,
+    pub(super) has_alias: bool,
     names: Vec<SyntaxToken>,
 }
 
@@ -54,13 +56,33 @@ struct Moved {
 #[derive(Debug, Default)]
 struct Line {
     visibility: String,
+    /// The word that code writes for the module, if the import gives it one.
+    alias: Option<String>,
     names: BTreeSet<String>,
+}
+
+impl Line {
+    /// The import of `module`.
+    fn written(&self, module: &str) -> String {
+        let alias = self.alias.iter().map(|alias| format!(" as {alias}"));
+        let names: Vec<_> = self.names.iter().map(String::as_str).collect();
+        let with = if names.is_empty() { "" } else { " with " };
+        format!(
+            "{}import {module}{}{with}{}",
+            self.visibility,
+            alias.collect::<String>(),
+            names.join(", ")
+        )
+    }
 }
 
 impl Needs {
     pub(super) fn add(&mut self, module: &str, name: Option<&str>) {
         let names = self.new.entry(module.to_owned()).or_default();
         names.extend(name.map(str::to_owned));
+        if name.is_none() {
+            self.written.insert(module.to_owned());
+        }
     }
 
     /// Notes a name that stays as it is, which begins with `first`.
@@ -74,16 +96,14 @@ impl Needs {
 impl File<'_> {
     /// Writes the imports anew that name something with another name now.
     pub(super) fn change_imports(&self, changes: &mut Changes, needs: &Needs) {
-        let file = SourceFile::cast(self.tree.clone());
-        let imports = file.iter().flat_map(SourceFile::imports);
-        let imports: Vec<_> = imports.filter_map(|import| written(&import)).collect();
+        let imports = all(&self.tree);
         let mut lines: BTreeMap<String, Line> = BTreeMap::new();
         for (module, names) in &needs.new {
-            lines
-                .entry(module.clone())
-                .or_default()
-                .names
-                .extend(names.iter().cloned());
+            let line = lines.entry(module.clone()).or_default();
+            line.names.extend(names.iter().cloned());
+            let alias = self.aliases.get(module);
+            let alias = alias.filter(|_| needs.written.contains(module));
+            line.alias = alias.cloned();
         }
         let mut gone: Vec<&Old> = Vec::new();
         let of_library = imports
@@ -100,13 +120,6 @@ impl File<'_> {
             }
             self.replace(import, sorted, needs, &mut lines);
             gone.push(import);
-            if import.has_alias {
-                let text = format!(
-                    "the import gave `{}` the name `{}`",
-                    import.path, import.word
-                );
-                changes.note(import.start, text);
-            }
         }
         self.write(changes, &imports, &gone, lines);
     }
@@ -128,6 +141,7 @@ impl File<'_> {
         if needs.kept.contains(&import.word) || !left.is_empty() {
             let line = lines.entry(import.path.clone()).or_default();
             line.visibility.clone_from(&import.visibility);
+            line.alias = import.has_alias.then(|| import.word.clone());
             line.names.extend(left);
         } else if import.names.is_empty()
             && needs.new.is_empty()
@@ -218,15 +232,7 @@ impl File<'_> {
             }
         }
         self.note_names_that_are_there(changes, &lines);
-        let texts = lines.iter().map(|(module, line)| {
-            let names: Vec<_> = line.names.iter().map(String::as_str).collect();
-            let with = if names.is_empty() { "" } else { " with " };
-            format!(
-                "{}import {module}{with}{}",
-                line.visibility,
-                names.join(", ")
-            )
-        });
+        let texts = lines.iter().map(|(module, line)| line.written(module));
         let text = texts.collect::<Vec<_>>().join("\n");
         let Some((first, others)) = gone.split_first() else {
             if !text.is_empty() {
@@ -287,6 +293,13 @@ impl File<'_> {
             .next()
             .map_or(0, |item| item.syntax().text_range().start().into())
     }
+}
+
+/// The imports of a file.
+pub(super) fn all(tree: &SyntaxNode) -> Vec<Old> {
+    let file = SourceFile::cast(tree.clone());
+    let imports = file.iter().flat_map(SourceFile::imports);
+    imports.filter_map(|import| written(&import)).collect()
 }
 
 fn written(import: &Import) -> Option<Old> {

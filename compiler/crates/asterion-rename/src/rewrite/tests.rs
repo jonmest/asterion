@@ -174,6 +174,36 @@ fn a_variable_with_the_name_of_a_module_is_not_a_module() {
 
 // [MOD-42]
 #[test]
+fn a_module_keeps_the_name_that_its_import_gives_it() {
+    let (text, notes) = renamed(
+        "import std/moon as m\nimport std/sky as above with Star\n\n\
+         fn size(star: Star) -> i32 { star.size + m.phase(3) }\n\n\
+         fn main() -> Unit {\n  print_line(size(above.star(\"Vega\")) + above.sum([1]))\n}\n",
+    );
+    // `named` is written with its type, because the index does not pass it on.
+    assert_eq!(
+        text,
+        "import std/net/space as above with Star\nimport std/time/moon as m\n\n\
+         fn size(star: Star) -> i32 { star.size + m.phase(3) }\n\n\
+         fn main() -> Unit {\n  print_line(size(Star.named(\"Vega\")) + above.total([1]))\n}\n"
+    );
+    assert_eq!(notes, Vec::<String>::new());
+    let (text, notes) = renamed(
+        "import std/sky as above with Star\n\n\
+         fn is_day(_star: Star) -> Bool { !above.dark() }\n\n\
+         fn main() -> Unit { let _ = is_day }\n",
+    );
+    assert_eq!(
+        text,
+        "import std/net/space with Star\nimport std/sky as above\n\n\
+         fn is_day(_star: Star) -> Bool { !above.dark() }\n\n\
+         fn main() -> Unit { let _ = is_day }\n"
+    );
+    assert_eq!(notes, ["std/sky.dark: an `if` is enough"]);
+}
+
+// [MOD-42]
+#[test]
 fn a_declaration_with_the_name_of_a_new_module_is_for_a_person() {
     let (text, notes) = renamed(
         "import std/sky with Star\n\nfn space(star: Star) -> i32 { star.size }\n\n\

@@ -158,6 +158,19 @@ impl Table {
 
     /// The module that has most of the names of an old one.
     pub(crate) fn most_of(&self, module: &str) -> Option<&str> {
+        let most = self.modules_with(module).into_iter();
+        most.max_by_key(|(_, count)| *count)
+            .map(|(module, _)| module)
+    }
+
+    /// The module that has all names of an old one which are somewhere now.
+    pub(crate) fn only_of(&self, module: &str) -> Option<&str> {
+        let mut modules = self.modules_with(module).into_keys();
+        modules.next().filter(|_| modules.next().is_none())
+    }
+
+    /// The modules that have names of an old one, with how many.
+    fn modules_with(&self, module: &str) -> BTreeMap<&str, usize> {
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for (name, line) in &self.lines {
             let rest = name
@@ -168,8 +181,7 @@ impl Table {
                 *counts.entry(&target.module).or_default() += 1;
             }
         }
-        let most = counts.into_iter().max_by_key(|(_, count)| *count);
-        most.map(|(module, _)| module)
+        counts
     }
 }
 
@@ -246,6 +258,7 @@ mod tests {
         assert_eq!(table.name("std/clock", "gone").unwrap().target, None);
         assert_eq!(table.label_of("std/clock", "at", "span"), Some("after"));
         assert_eq!(table.most_of("std/clock"), Some("std/time"));
+        assert_eq!(table.only_of("std/moon"), Some("std/time/moon"));
         assert_eq!(table.unknown, ["derived new: ToRow"]);
     }
 
