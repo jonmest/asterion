@@ -916,4 +916,4 @@ fn main() {
 `http.settings()` has more to change: `connections`, how many are open at once, which is 10000, and `clients`, which asks callers for certificates. `http.client_name(request)` is then the name of the program that calls, and `http.with_certificate(keys, ...)` sends one. [`examples/https_server`](../examples/https_server) makes certificates for a try.
 
 ## Connections Without HTTP
-`std/net` carries bytes from one program to another. `net.serve` calls a function with each connection in a task of its own, `Net.read_line` and `Net.write_text` read and write lines, and `Net.close` ends a connection. `Net.connect_tls` opens an encrypted one. [`examples/echo_server`](../examples/echo_server) sends back every line that it gets.
+`std/net` carries bytes from one program to another. `net.serve` calls a function with each connection in a task of its own, and goes on when one fails, `Net.read_line` and `Net.write_text` read and write lines, and `Net.close` ends a connection. `Net.connect_tls` opens an encrypted one. [`examples/echo_server`](../examples/echo_server) sends back every line that it gets.

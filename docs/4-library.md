@@ -7836,10 +7836,12 @@ fn address(listener: local Listener) -> String
 fn peer(connection: local Connection) -> String
 
 /// Listens at `address`, and runs `handler` in a task for each connection, each in a scope of
-/// its own. A failure in a task that `handler` does not handle ends `serve`.
+/// its own. If a connection fails and `handler` does not handle it, only this connection ends, and
+/// the reason goes to the standard error, except when the other side went away. A failure of another
+/// type ends `serve`, because nothing here knows what it means.
 fn serve[E](
   address: String,
-  handler: kept fn(Connection) -> Unit does (Net, Async, E),
+  handler: kept fn(Connection) -> Unit does (Net, Async, Fail[NetError], E),
 ) -> Unit does Net, Async, Fail[NetError], E
 
 /// Connects to `address`, runs `body` with the connection, and closes it however `body` ends.

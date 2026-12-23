@@ -240,7 +240,7 @@ test "connected closes however the code ends" {
   assert(log.connections.all(fn(entry) entry.closed))
 }
 
-test "serve starts a task per connection and ends with the failure of one" {
+test "serve starts a task per connection and goes on after the failure of one" {
   let first = make_connection(1, "client:1", [])
   let second = make_connection(2, "client:2", [])
 
@@ -268,14 +268,12 @@ test "serve starts a task per connection and ends with the failure of one" {
     })
   })
 
-  assert(outcome == Err(NetError {
-    address: "client:2",
-    problem: Other("connection failed"),
-  }))
+  // The network ends after the second connection, and not because that one failed.
+  assert(outcome == Err(NetError { address: "127.0.0.1:4001", problem: Closed }))
 
   assert(log.stopped == [1] && log.listeners[0].stopped)
   assert(log.closed.len() == 2)
-  assert(log.connections[0].written == "started 1\n".to_bytes())
+  assert(log.connections[0].written == "started 1\nlate 1\n".to_bytes())
   assert(log.connections[1].written == "started 2\n".to_bytes())
 }
 
