@@ -48,7 +48,8 @@ fn a_folder_is_a_module_and_a_panic_says_the_file() {
         "{errors}"
     );
     assert!(errors.contains("nothing is there"), "{errors}");
-    assert!(errors.contains("src/text/parser.ast:5"), "{errors}");
+    let calls = "\n  src/text/parser.ast:5 in text.parse\n  src/main.ast:5 in main\n";
+    assert!(errors.contains(calls), "{errors}");
 }
 
 // [MOD-01]
@@ -116,4 +117,32 @@ fn the_documentation_has_the_index_and_not_its_parts() {
     let (reading, writing) = (yaml.find("\nReading\n"), yaml.find("\nWriting\n"));
     assert!(reading.is_some() && reading < writing, "{yaml}");
     assert!(doc(&["yaml.parse"]).starts_with("std/yaml\n\nfn parse("));
+}
+
+// [FFI-01], [MOD-01]
+#[test]
+fn foreign_code_of_an_index_is_in_its_folder() {
+    let screen = "import std/foreign with IO\n\nextern \"js\" from \"./screen.js\" {\n  \
+                  pub(pkg) fn width() -> i32 does IO\n}\n";
+    let main = "import std/foreign with IO\nimport screen\n\n\
+                fn main() -> Unit does Console, IO { print_line(\"${screen.width()}\") }\n";
+    let folder = helpers::folder_with(
+        "packages_index_foreign",
+        &[
+            ("asterion.toml", &helpers::page_manifest("shop", &[])),
+            ("src/main.ast", main),
+            ("src/screen/lib.ast", screen),
+            (
+                "src/screen/screen.js",
+                "export function width() { return 80; }\n",
+            ),
+        ],
+    );
+    let output = program::asterion(&["run", folder.to_str().unwrap()]);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "80\n",
+        "{errors}"
+    );
 }

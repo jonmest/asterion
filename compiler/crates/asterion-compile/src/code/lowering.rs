@@ -4,9 +4,9 @@ use asterion_check::{Checked, Context, Need, Ty, TyId};
 use asterion_core::{Expr, Holds, LoopId, Pattern, Step, Variable, VariableId};
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{
-    Body, ExprId, Generic, LocalId, Mutability, PackageId, SignatureKind, TypeDefinition,
+    Body, ExprId, Generic, LocalId, Mutability, PackageId, SignatureKind, TypeDefinition, TypeRef,
 };
-use asterion_span::{Anchor, Arena, ItemId, NodeId, UnorderedMap, UnorderedSet};
+use asterion_span::{Anchor, Arena, FileId, ItemId, NodeId, UnorderedMap, UnorderedSet};
 
 use crate::code::effects::handlers::Handler;
 use crate::code::scans::coverage;
@@ -169,12 +169,13 @@ fn places_of(
     if file.package == PackageId::LIBRARY {
         return asterion_core::Places::default();
     }
-    let module = if file.module == "lib" {
+    let home = code.project.file(place_of(code));
+    let module = if home.module == "lib" {
         let mut packages = code.project.packages.iter();
-        let package = packages.find(|link| link.package == file.package);
+        let package = packages.find(|link| link.package == home.package);
         package.and_then(|package| package.name.as_deref())
     } else {
-        Some(&*file.module)
+        Some(&*home.module)
     };
     let name = shown_name(module.unwrap_or("main"), &code.project.text(item.name));
     let start = file.line_number(Anchor {
@@ -185,6 +186,22 @@ fn places_of(
         let node = *places.get(&id)?;
         file.line_number(Anchor { item, node })
     })
+}
+
+/// The module that others import a function from, or the type that a function of an implementation
+/// is for (MOD-34).
+fn place_of(code: Code<'_, '_>) -> FileId {
+    let modules = code.context.names.program.modules;
+    let signature = |item| (code.context.signatures)(item);
+    let around = signature(code.item).and_then(|own| own.enclosing.as_ref());
+    if let Some(around) = around.and_then(|around| signature(around.item))
+        && let SignatureKind::Impl(implementation) = &around.kind
+        && let TypeRef::Named(of, _) = &around.types[implementation.target].content
+        && of.file == code.item.file
+    {
+        return modules.place_of(*of);
+    }
+    modules.place_of(code.item)
 }
 
 /// The name of a function, as a panic lists it (MODE-42): with the last part of the name that other

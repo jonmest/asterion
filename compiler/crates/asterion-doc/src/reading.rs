@@ -73,7 +73,7 @@ fn parts(module: &ModuleText<'_>, traits: &Traits) -> Read {
         passing: file
             .children()
             .filter_map(Import::cast)
-            .filter_map(passing)
+            .filter_map(|import| passing(&import))
             .collect(),
         names: Names::of(module.package, &file),
     }
@@ -91,13 +91,13 @@ fn audience(node: &SyntaxNode) -> Option<Audience> {
     })
 }
 
-fn passing(import: Import) -> Option<Passing> {
+fn passing(import: &Import) -> Option<Passing> {
     let names = import.names();
     let names = names.iter().flat_map(ImportList::names);
     let names = names.filter_map(|name| modules::name(name.syntax()));
     Some(Passing {
         audience: audience(import.syntax())?,
-        path: Names::path_of(&import),
+        path: Names::path_of(import),
         names: names.collect(),
         heading: asterion_syntax::documentation(import.syntax()),
     })
@@ -108,7 +108,8 @@ fn items(module: &Read, all: &[Read]) -> Vec<Item> {
     let mut items = Vec::new();
     let mut heading = String::new();
     let passing = module.passing.iter();
-    for import in passing.filter(|import| import.audience == Audience::Everyone) {
+    let passing = passing.filter(|import| import.audience == Audience::Everyone);
+    for import in passing {
         if !import.heading.is_empty() {
             heading.clone_from(&import.heading);
         }
@@ -157,6 +158,8 @@ fn passed_on(index: &Read, import: &Passing, name: &str, all: &[Read]) -> Option
 #[cfg(test)]
 mod tests {
     use crate::modules::{Module, ModuleText};
+    use crate::search::Found;
+    use crate::{markdown, terminal, website};
 
     const PARSER: &str = "/// The parser.\n\n/// What a text holds.\npub(pkg) type Json = | Null\n\n\
         /// Reads one.\n/// also: load\npub(pkg) fn parse(text: String) -> Json { Null }\n\n\
@@ -203,12 +206,12 @@ mod tests {
     #[test]
     fn the_groups_of_an_index_have_the_headings_of_its_imports() {
         let modules = yaml();
-        let page = crate::terminal::page(&crate::Found::Module(modules.first().unwrap()));
+        let page = terminal::page(&Found::Module(modules.first().unwrap()));
         let expected = "shop/yaml\n\nYAML.\n\nWriting\n  yaml.to_text  Writes one.\n\n\
                         Reading\n\nFrom text.\n\n  yaml.parse  Reads one.\n  \
                         Json        What a text holds.\n\nFunctions\n  yaml.own\n";
         assert_eq!(page, expected);
-        let page = crate::markdown::page("", &modules);
+        let page = markdown::page("", &modules);
         assert!(
             page.contains("\n### Writing\n\n```ml\n/// Writes one.\nfn to_text("),
             "{page}"
@@ -217,7 +220,7 @@ mod tests {
             page.contains("\n### Reading\n\nFrom text.\n\n```ml\n"),
             "{page}"
         );
-        let site = crate::website::pages("Shop", &modules);
+        let site = website::pages("Shop", &modules);
         let page = site
             .iter()
             .find(|page| page.path == "shop/yaml.html")

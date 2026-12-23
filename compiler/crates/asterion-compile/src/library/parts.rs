@@ -9,7 +9,7 @@ use asterion_span::{FileId, SourceFiles, SymbolTable};
 
 use crate::files::{File, Origin, Package, Read, Source};
 use crate::library::indexes::{self, PassedOn};
-use crate::library::{LeftOut, files, library_path, reached};
+use crate::library::{LeftOut, files, reached};
 use crate::project::Prepared;
 
 /// The standard library after every step that does not depend on the program that uses it: parsed,
@@ -57,7 +57,7 @@ impl Library {
     pub fn for_few() -> Self {
         let mut added = SourceFiles::default();
         for (module, text) in files::library() {
-            added.add(library_path(module), text);
+            added.add(files::library_path(module), text);
         }
         Self {
             files: added,
@@ -104,7 +104,7 @@ impl Library {
         let left_out = left_out.map(|(id, (module, text))| LeftOut::new(id, module, text));
         let parsed = modules.map(|(id, (module, text))| {
             let source = Source {
-                path: library_path(module),
+                path: files::library_path(module),
                 module: module.to_owned(),
                 text: text.to_owned(),
                 origin: Origin::Source,

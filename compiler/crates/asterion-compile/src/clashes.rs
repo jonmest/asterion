@@ -50,7 +50,9 @@ pub(crate) fn of_files(project: &Project<'_>) -> Option<Diagnostics> {
     let mut diagnostics = Diagnostics::default();
     let mut found: BTreeMap<_, &File> = BTreeMap::new();
     let files = project.others.iter();
-    let mut files: Vec<_> = files.filter(|file| file.origin != Origin::Example).collect();
+    let mut files: Vec<_> = files
+        .filter(|file| file.origin != Origin::Example)
+        .collect();
     // The order of a folder on the disk says nothing.
     files.sort_by_key(|file| &file.shown);
     for file in files {

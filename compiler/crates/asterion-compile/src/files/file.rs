@@ -22,6 +22,8 @@ pub(crate) struct File {
     pub(crate) module: String,
     /// The path of the file in its package, which the program shows in messages (MOD-23).
     pub(crate) shown: String,
+    /// The folder that it is in, from the folder of the modules.
+    pub(crate) folder: String,
     /// Where each line starts, from the second one on.
     lines: Vec<TextSize>,
     pub(crate) origin: Origin,
@@ -86,6 +88,8 @@ impl File {
     ) -> Result<Self, ErrorReported> {
         let origin = source.origin;
         let shown = shown_path(&source.path, &source.module, origin);
+        let folder = module_path::folder_of(&source.path.replace('\\', "/"), &source.module);
+        let folder = folder.to_owned();
         let parsed = asterion_syntax::parse(&source.text);
         let ends = source.text.match_indices('\n');
         let lines = ends.filter_map(|(at, _)| TextSize::try_from(at + 1).ok());
@@ -109,6 +113,7 @@ impl File {
             package,
             module: source.module,
             shown,
+            folder,
             lines,
             origin,
             map: SourceMap::new(&syntax, file, symbols),

@@ -4,7 +4,7 @@ use asterion_diag::{Edit, Hint, Location, Report};
 use asterion_span::{FileId, Symbol};
 use asterion_spec::SpecRule;
 
-use crate::modules::elsewhere::{self, Advice, Missing, Role};
+use crate::modules::elsewhere::{self, Advice, Missing, Place, Role};
 use crate::modules::item_tree::Import;
 use crate::modules::names::Program;
 use crate::modules::suggest;
@@ -83,11 +83,14 @@ fn modules_with(program: Program<'_>, from: FileId, names: &[Symbol]) -> Vec<Str
         };
         if names.iter().all(|name| meant(name).is_some()) {
             let item = first.and_then(|name| meant(&name)).map(|meant| meant.item);
-            found.push((item, file, path));
+            found.push(Place {
+                item,
+                file,
+                found: path,
+            });
         }
     }
-    let found = elsewhere::outermost(program, found).into_iter();
-    found.collect()
+    elsewhere::outermost(program, found)
 }
 
 /// The report about two imports of one module, with the one line that says the same.
