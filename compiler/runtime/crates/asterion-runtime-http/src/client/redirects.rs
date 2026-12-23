@@ -1,9 +1,9 @@
 //! Answers that point to another address, which the client follows as `fetch` does (PRG-16): the
 //! statuses 301, 302, 303, 307, and 308 with a header `location`, at most 20 times. 303, and 301
 //! or 302 after a `POST`, go on as a `GET` without a body; the others keep the method and the
-//! body. To another origin, the headers that carry credentials are left out, and
-//! no certificate of the client is presented. A request can say that it is only for its address;
-//! then the answer that points elsewhere is the answer.
+//! body. To another origin, only the headers go on that say what the program wants and what the body
+//! is, and no certificate of the client is presented: any other header can be a key. A request can
+//! say that it is only for its address; then the answer that points elsewhere is the answer.
 
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
@@ -28,8 +28,27 @@ const OF_BODIES: [&str; 4] = [
     "content-type",
 ];
 
-/// The headers of credentials, which go when a request goes on to another origin.
-const OF_CREDENTIALS: [&str; 4] = ["authorization", "proxy-authorization", "cookie", "host"];
+/// The headers that go on to another origin. `fetch`, curl, and the clients of Rust and Go leave out
+/// `authorization` and `cookie` there, but not a key in a header of another name, such as
+/// `x-api-key`. `runtime.js` has the same list.
+const FOR_EVERYBODY: [&str; 16] = [
+    "accept",
+    "accept-charset",
+    "accept-encoding",
+    "accept-language",
+    "cache-control",
+    "content-encoding",
+    "content-language",
+    "content-location",
+    "content-type",
+    "if-match",
+    "if-modified-since",
+    "if-none-match",
+    "if-range",
+    "if-unmodified-since",
+    "range",
+    "user-agent",
+];
 
 /// The default headers that `fetch` of Node adds when the request has none of them, without
 /// `sec-fetch-mode`, which only means something from a page in a browser.
@@ -164,7 +183,7 @@ pub(super) fn next(
         next.identity = None;
         asked
             .headers
-            .retain(|header| !is_one_of(header, &OF_CREDENTIALS));
+            .retain(|header| is_one_of(header, &FOR_EVERYBODY));
     }
     asked.url = url;
     asked.target = next;

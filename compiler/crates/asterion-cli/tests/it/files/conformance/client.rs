@@ -323,6 +323,78 @@ fn main() -> Unit does Http, Console, Fail[HttpError] {
 }
 "#;
 
+/// A key in a header with a name of its own, and what else the request says.
+const KEYS: &str = r#"import std/http with Http, Method, Request
+
+fn shown(request: Request) -> String does Http {
+  match try http.send(request) {
+    Ok(response) => (try http.text(response)).unwrap_or("?")
+    Err(_) => "no answer"
+  }
+}
+
+fn main() -> Unit does Http, Console {
+  let port = "ADDRESS".split(":").last().unwrap_or("")
+  for (status, method) in [("302", Method.Get), ("307", Method.Post), ("303", Method.Post)] {
+    for to in ["/end", "http://localhost:${port}/end", "http://localhost:${port}/back"] {
+      let url = "http://ADDRESS/${status}?${http.encode_query([("to", to)])}"
+      let asked = http.request(method, url).with_text("hello")
+        .with_header("X-Api-Key", "secret").with_header("X-Other", "also")
+        .with_header("Accept", "text/plain")
+      print_line("${status}: ${shown(asked)}")
+    }
+  }
+}
+"#;
+
+/// The server of it, whose `/back` points to the first address again.
+const KEYS_SERVER: &str = r#"import std/async with Async
+import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
+
+fn answer(address: String, request: Request) -> Response {
+  let status: u16 = match http.path(request) {
+    "/302" => 302
+    "/303" => 303
+    "/307" => 307
+    "/back" => return http.redirect(307, "http://${address}/end")
+    _ => 200
+  }
+  let shown = fn(name) http.header(request, name).unwrap_or("-")
+  let text = "${request.method} ${request.body.len()} ${shown("x-api-key")} ${shown("x-other")} ${shown("accept")}"
+  http.response(status, text).with_header("location", http.query(request, "to").unwrap_or("/"))
+}
+
+fn main() -> Unit does HttpServer, Async, Console, Fail[HttpError] {
+  let server = HttpServer.listen("127.0.0.1:0")
+  let address = http.address(server)
+  HttpServer.stop(server)
+  async.scope(fn(scope) {
+    async.start(scope, fn() http.serve(address, [route.all(fn(request) answer(address, request))]))
+    print_line(address)
+  })
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn a_key_in_a_header_goes_only_to_the_server_that_it_is_for() {
+    let serving = same::serving("native_keys", KEYS_SERVER, 1);
+    let address = serving.addresses.first().expect("the server listens");
+    let printed = same::same_on_both("native_keys", &KEYS.replace("ADDRESS", address));
+    let lines = |status: &str, asked: &str| {
+        let line = |key: &str| format!("{status}: {asked} {key} text/plain\n");
+        // Once at another server, the key is gone, also if that one points back.
+        format!("{}{}", line("secret also"), line("- -").repeat(2))
+    };
+    let expected = [
+        lines("302", "GET 0"),
+        lines("307", "POST 5"),
+        lines("303", "GET 0"),
+    ];
+    assert_eq!(printed, expected.concat());
+}
+
 // [PRG-16]
 #[test]
 fn the_client_sends_accept_encoding_and_decodes_gzip_and_deflate_as_node_does() {
