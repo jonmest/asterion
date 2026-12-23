@@ -164,7 +164,7 @@ Before Cranelift: what a first version needs to be respectable, and what it boug
 ## How a library wraps a Rust library
 The library author writes Asterion on top, and the Rust part is a built-in function of the runtime (`0020`). For PostgreSQL:
 
-```ml
+```text
 // std/postgres, the part that programs see. Pool and Transaction are opaque.
 extern "intrinsic" {
   fn postgres_pool(address: String, size: usize) -> Pool does Fail[DbError]

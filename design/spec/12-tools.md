@@ -39,7 +39,7 @@ Commands for everyday work. Those that make, build, and publish packages are in 
   ```text
   $ asterion run - <<'END'
   import std/files with Files
-  print_line(Files.read_text("name.txt").trim())
+  print_line(Files.read_text("name.txt")?.trim())
   END
   ```
   - Everything else is as in a file. Nothing is imported that the lines do not import, and the value of the last line is not printed, so lines that work here work in a program as well.

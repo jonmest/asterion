@@ -92,21 +92,42 @@
 - **[EFF-40]** **`Fail` or `Result`:** A function that can fail says so with `Fail` in its effect row. `Result` is for a failure that is kept as a value: stored, sent, or collected. A function SHOULD NOT return a `Result` only to report that it failed.
   ```ml
   fn parse(text: String) -> Email does Fail[EmailError]      // can fail
-  fn send_all(mails: List[Mail]) -> List[Result[Unit, MailError]] does Net   // collects failures
+  fn send_all(mails: List[Mail]) -> List[Result[Unit, MailError]] does Net   // keeps the failures
   ```
-- **[EFF-19]** **`try`:** `try expr` catches the failure of `expr`. It gives `Ok(value)` if `expr` succeeds, and `Err(error)` if it raises `Fail[X]`, so its type is `Result[T, X]`. All other effects pass through to the caller.
+- **[EFF-19]** **What a call gives:** If the effects of a call name a `Fail[X]`, the call gives a `Result[T, X]`, where `T` is the result type of the function: `Ok(value)` when the function succeeds, and `Err(error)` when it raises `error`. All other effects go on to the caller.
   ```ml
-  match try parse(text) {
-    Ok(email) => welcome(email)
+  let count = i32.parse(input).unwrap_or(0)
+  match load(id) {
+    Ok(user) => welcome(user)
     Err(problem) => explain(problem)
   }
+  assert(parse("x") == Err(Empty))
   ```
-  - `try expr` means `handle Ok(expr) { Fail.raise(error) => Err(error) }`. So if the type of `expr` does not name a `Fail`, it is a compile-time error (`[EFF-30]`).
-  - If `expr` can raise several kinds of `Fail`, the expected type decides which one is caught, and the others pass through. If it is not known, the compiler asks for an annotation.
-  - `try` applies only to the call or block directly after it (`[GRM-11]`). To cover more code, use a block: `try { check(order); save(order) }`.
-- **[EFF-18]** **`?`** does the opposite. `expr?`, where `expr` is a `Result[T, X]`, gives the value inside `Ok`, or calls `Fail.raise(error)` for an `Err`. This is its only meaning, also in functions that return a `Result`.
-  - It requires `Fail[X]` in the effect row, with exactly the error type `X`. A row may list several, so errors need no conversion. To change one, write `(try load(id)).map_err(explain)?`.
-  - To do the same for an `Option`, use `option.or_fail(error)`.
+  - What counts are the effects with everything that the call decides about the type parameters: `lines.map(purchase)` gives a `Result` if `purchase` can fail, and an array if it cannot. So `map` is one function for both. A closure can fail if something in it passes a failure on: a `?`, or a call that gives `Never`, such as `Fail.raise(error)`.
+  - The result is that of this one call. A failure in an argument is a failure of the argument: in `save(load(id)?)`, a failure of `load` goes on, and that of `save` is in the `Result`. A block after a call is an argument as well (`[EXP-50]`), so `database.transaction { ... }` gives a `Result` if something in the block passes a failure on.
+  - A function whose result type is written as `Never`, such as `Fail.raise` or `http.refuse`, gives no `Result`. It stops the code, and its failure goes on as with a `?`.
+  - A `Fail` that only a type parameter of the function around it hides is not seen (`[EFF-30]`): in `fn twice[T, E](f: fn() -> T does E) -> T does E`, the call `f()` gives a `T`.
+  - A function can fail and give a `Result` as well. The call of a function `fn read() -> Result[A, X] does Fail[Y]` gives a `Result[Result[A, X], Y]`, and each `?` takes one away, the outer one first.
+  - **Two kinds of failure:** If the effects of a call name several kinds of `Fail`, no `Result` can hold them, so the call SHALL have a `?` after it, which passes on all of them. To look at one of them, catch that one with `attempt` (`[EFF-49]`).
+  - **Known at the call:** Whether a call can fail SHALL be known where it is written. It is for a declared function, for an operation, and for a value whose function type is written. For a closure that a `let` names, the code of the closure says it, and if the types of its parameters are not written, the first call has to decide them. Code after the call never changes what the call gives: if it adds a `Fail` to the effects of the function, that is a compile-time error at the call, which asks to write the type of the function where it is made.
+- **[EFF-18]** **`?`** passes a failure on. After a call that can fail, `f(x)?` gives the value of the function, and its failure goes to the code around, as if it was raised there. No `Result` is made for this. After any other `Result[T, X]`, `?` gives the value in `Ok`, or calls `Fail.raise(error)` for an `Err`. After anything else it is a compile-time error.
+  - It requires `Fail[X]` in the effect row, with exactly the error type `X`. A row may list several, so errors need no conversion. To put another one in its place, write `parse(text).ok_or(NotAnAmount)?`, and to make one from it, `load(id).map_err(Broke)?`.
+  - A handler for a failure catches what its code passes on: `handle load(id)? { Fail.raise(error) => ... }`.
+  - `option.ok_or(error)?` does the same for an `Option`.
+- **[EFF-49]** **`attempt`** in the prelude gives one `Result` for several calls:
+  ```ml
+  fn attempt[T, X, E](body: fn() -> T does (Fail[X], E)) -> Result[T, X] does E
+  ```
+  ```ml
+  let saved = attempt {
+    let order = read(path)?
+    check(order)?
+    save(order)?
+  }
+  ```
+  - The first failure ends the block. One that the block raises in another way, as with `Fail.raise(error)`, is caught as well.
+  - If the block passes on several kinds of `Fail`, the type that is expected decides which one is caught. The others are effects of the call of `attempt`, which therefore needs a `?`: `let page: Result[Page, NotFound] = attempt { load(id)? }?`.
+  - The block is one after a call (`[EXP-50]`), so `return`, `break`, `continue`, and `resume` cannot leave it. For those, handle the failure: `handle { ... } { Fail.raise(error) => ... }`.
 
 ## 6. Waiting
 - **[EFF-20]** Code that waits says so with the standard effect `Async` from `std/async`. There are no `async` and `await` keywords: a function that waits is called like any other, and its row names `Async`.
@@ -116,13 +137,13 @@
   import std/clock with Duration
 
   fn retry[T, X](attempts: i32, action: fn() -> T does (Async, Fail[X])) -> T does (Async, Fail[X]) {
-    match try action() {
+    match action() {
       Ok(value) => value
       Err(error) => if attempts <= 1 {
         Fail.raise(error)
       } else {
         Async.sleep(Duration.seconds(1))
-        retry(attempts - 1, action)
+        retry(attempts - 1, action)?
       }
     }
   }
@@ -141,7 +162,7 @@
   - `spawn` starts a task and gives a `Task[T]`, and `wait` waits for its result. `start` is `spawn` for a task whose result nobody needs.
   - `cancel` stops a task (`[EFF-36]`).
   - `map` gives `change` of each item, in the order of the items, with at most `at_once` of them running at the same time: `async.map(addresses, fn(address) http.get(address), at_once: 8)`. `at_once` of 0 is a panic.
-  - `first` runs all bodies, gives the result of the one that ends first, and cancels the others. An array without a body is a panic. Both have a scope of their own, so a failure cancels the rest and goes on (`[EFF-35]`), and `try` inside of a body keeps its failure from the others.
+  - `first` runs all bodies, gives the result of the one that ends first, and cancels the others. An array without a body is a panic. Both have a scope of their own, so a failure cancels the rest and goes on (`[EFF-35]`), and a body that gives a `Result` keeps its failure from the others.
   - The result of `body` is the result of the scope, once all tasks have ended.
   - A task uses the handlers around `async.scope`, not those around the `spawn` or `start` call.
   - A scope needs the handler of `Async` that the runtime gives to `main`, or the one of `async.simulate`. Under a `handle` for `Async` that the program wrote, `async.scope`, `async.timeout`, and `async.check` panic, because such a handler can only answer `sleep`.
@@ -180,7 +201,7 @@
   }
   ```
   On JavaScript a clause runs alone until it waits, so the turn costs nothing there. In machine code it is a lock.
-- **[EFF-35]** **When a task fails:** If a task raises a `Fail` that is handled outside of the scope, or panics, every other task of the scope is cancelled. Once all of them have run their pending `defer` expressions, the failure goes on from `async.scope` as if the scope had raised it. If several tasks fail, the first failure is the one that goes on. A panic in a `defer` of a task that is being cancelled goes on in place of a `Fail`, because a panic is never dropped. To keep the failure of one task from the others, handle it inside the task, for example with `try`.
+- **[EFF-35]** **When a task fails:** If a task raises a `Fail` that is handled outside of the scope, or panics, every other task of the scope is cancelled. Once all of them have run their pending `defer` expressions, the failure goes on from `async.scope` as if the scope had raised it. If several tasks fail, the first failure is the one that goes on. A panic in a `defer` of a task that is being cancelled goes on in place of a `Fail`, because a panic is never dropped. To keep the failure of one task from the others, handle it inside the task, or let the task give the `Result`.
   - A panic goes on like this from scope to scope, up to the request that `http.serve` answers with the code (`[PRG-100]`), or to the end of the program. It ends the program only after the other tasks of each of them have run their pending `defer` expressions. The task that panicked and the code that waits for one of these scopes do not run theirs (`[MODE-26]`), and their locks (`[EFF-47]`) and turns (`[EFF-33]`) are free again.
   - The program ends at the latest 5 seconds after the panic, because a `defer` can wait forever, and a task that calculates without an operation of `Async` cannot be stopped (`[EFF-36]`). What did not run by then never runs. On JavaScript a task that calculates also holds up this end, as it holds up every other task there.
   - Only the message of the first panic is written. It MAY be written before or after the `defer` expressions run.
@@ -228,7 +249,7 @@
       let numbers: Channel[i32] = s.channel(8)
       s.start(fn() {
         defer numbers.close()
-        let _ = try for n in 1..=count { numbers.send(n) }
+        let _ = attempt { for n in 1..=count { numbers.send(n)? } }
       })
       let mut sum = 0
       for n in numbers { sum += n }

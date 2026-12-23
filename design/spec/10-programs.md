@@ -78,19 +78,19 @@
   // in an adapter module
   pub fn database[T, E](url: String, body: fn() -> T does (Db, E))
     -> T does Net, Fail[DbError], E {
-    let pool = Pool.open(url)     // can fail: no database, no program
+    let pool = Pool.open(url)?    // can fail: no database, no program
     defer pool.close()
     handle body() {
-      Db.query(query) => resume(try pool.run(query))
+      Db.query(query) => resume(pool.run(query))
     }
   }
 
   // in main.ast
   fn main() {
-    let config = load_config()
+    let config = load_config()?
     postgres.database(config.db_url, fn() {
-      server.run(config.port, orders.handle_request)
-    })
+      server.run(config.port, orders.handle_request)?
+    })?
   }
   ```
   A failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory.
@@ -256,8 +256,8 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `Replace` writes a new file, which takes the place of the one at the path with `keep`. `ReadWrite` reads and writes the file, creates it if needed, and leaves what is in it. A file that was opened with `Read` cannot be changed, and one that was opened with another mode than `Read` and `ReadWrite` cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`. A named pipe and a socket are not opened: that fails at once instead of waiting for another program. What is below `/dev` and `/proc` is, such as `/dev/stdin`.
   - **Who may use a new file:** It has the permissions `0o666` without the umask of the process, as the files of every other program. With the umask `0o022`, which is usual, everybody can read it. With the mode `Private(mode)`, and with `private: true` of `save`, `save_text`, `save_bytes`, and `append_text`, only its user can read and write it (`0o600`), from the moment it exists. That is for keys, tokens, and all else that others must not read:
     ```ml
-    Files.save_text("service.key", crypto.key_to_text(key), private: true)
-    let log = Files.open("sign-ins.log", Private(Append))
+    Files.save_text("service.key", crypto.key_to_text(key), private: true)?
+    let log = Files.open("sign-ins.log", Private(Append))?
     ```
     A file that is there already becomes private too. `Replace` puts a private file in its place. The other modes go on with the same file, and take the permissions from others before they change anything in it. If the program may not do that, `open` fails, and the file is as before. Whoever had this file open before can still read what is written to it, so a secret SHOULD be saved with `save`. What is neither a file nor a folder keeps its permissions. `Private(Read)` is the same as `Read`.
   - **`read`** returns the next bytes, at most `count`, and at least one unless the file has ended. At the end, it returns an empty array. **`read_line`** returns the next line without its line end, and `None` at the end. It fails with `NotText` if the line is not UTF-8. Both go on where the last one stopped.
@@ -266,21 +266,21 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`sync`** waits until the content of the file is on the disk, and the name of a file that was created: what was written before it is there after a power failure.
   - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A file that is open when `main` ends is closed (`[PRG-05]`). A file is closed as well when the last reference to it goes, so a program that forgets to close files does not run out of them; a file that was closed before stays closed, and nothing else happens. A program SHOULD close a file with `defer`, or use `opened`, which passes the file as a `local` value and closes it however `body` ends (`[MODE-25]`):
     ```ml
-    let file = Files.open("orders.csv", Read)
+    let file = Files.open("orders.csv", Read)?
     defer Files.close(file)
-    while let Some(line) = Files.read_line(file) { add(line) }
+    while let Some(line) = Files.read_line(file)? { add(line) }
     ```
   - **Large files:** `lines` and `parts` open a file and give a `Stream`, which `for` goes through (`[EXP-19]`). Only a part of the file is in memory. The file is closed when nothing uses the stream any more, also after `break`. `next` gives one value, and `to_array` all that are left:
     ```ml
-    for line in Files.lines("server.log") {
+    for line in Files.lines("server.log")? {
       if line.contains("ERROR") { print_line(line) }
     }
     ```
   - **`keep`** puts a file that was opened with `Replace` at its path, in one step: whoever opens the path gets the whole old file or the whole new one, also after a crash of the program. The content is on the disk before that, so after a crash of the whole machine as well it is one of the two, though it can be the old one if the crash comes at once. Until `keep`, and if the file is closed without it, the path is as before, and nothing is left of the new file. After `keep`, or with another mode, it fails with `WrongMode`. If there was a file at the path, the new one gets its permissions, unless it is private, and its owner and group as far as the program may give them. Until `keep`, only its user can read the new file, whatever it becomes. If the system does not say in `/proc/self/status` what the umask is, a new file of `Replace` stays private. A link stays, and the file that it leads to is replaced. What is neither a file nor a folder, such as `/dev/null`, is written directly. Until it is kept, the new file has a name of its own in the same folder, which starts with `.asterion-`. Only a crash of the program can leave it there.
   - **`save`** opens the file at `path` with `Replace`, passes it to a function that writes it, and keeps it when the function ends. If the function or the writing fails, the old file stays as it was. `save_text(path, text)` and `save_bytes(path, bytes)` do this with one text, written as UTF-8, or with bytes. Several tasks MAY save to the same path at the same time: the last one that is done stays.
     ```ml
-    with file = Files.save("report.csv")
-    for row in rows { file.write_text("${row.name},${row.count}\n") }
+    with file = Files.save("report.csv")?
+    for row in rows { file.write_text("${row.name},${row.count}\n")? }
     ```
   - **`copy`** copies a file and replaces the one at the second path in one step as `save` does, so copying a file to itself changes nothing. If a file was there, its permissions stay, and otherwise the copy has those of the file at `from`, without the umask. So no copy shows a secret to others, and that of a program can be run. With `keep_dates: true`, it also has its dates.
   - **`move`** gives a file or folder a new path, and replaces a file, or an empty folder by a folder, that has this path. On the same disk that is one step, before which the content of a file is on the disk. On another disk, it copies the file, or the folder with everything in it, with the permissions and the dates, puts the copy at the new path in one step, and then removes the old one. If that fails, the old one is still whole. A link is moved itself, and not what it leads to.
@@ -302,11 +302,11 @@ Each effect is in the module of the standard library with its name, such as `std
     ```ml
     test "the old notes stay when the disk is full" {
       with files.in_memory([("notes/a.txt", "old")])
-      let saved = try files.failing("notes/a.txt", NoSpace) {
-        Files.save_text("notes/a.txt", "new")
+      let saved = files.failing("notes/a.txt", NoSpace) {
+        Files.save_text("notes/a.txt", "new")?
       }
       assert(saved.is_err())
-      assert(Files.read_text("notes/a.txt") == "old")
+      assert(Files.read_text("notes/a.txt") == Ok("old"))
     }
     ```
 - The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks. A task that waits for a lock or for a change can be cancelled.
@@ -345,7 +345,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`, and `list` only the names. A link is a `Link`, whatever it leads to.
   - **`walk`** gives everything below a folder, a folder before what is in it, each one as soon as it is found. It never follows a link, also if somebody puts one in the place of a folder meanwhile, so it always ends and stays in the folder. It opens nothing but folders. It fails when it comes to a folder that cannot be read. **`walk_results`** goes on then: it gives the entry of the folder, then its error, and then what comes after it. A folder that is removed meanwhile is empty.
     ```ml
-    for entry in Files.walk(".", leave_out: [".git", "*.tmp"]) { print_line(entry.path) }
+    for entry in Files.walk(".", leave_out: [".git", "*.tmp"])? { print_line(entry.path) }
     ```
   - **`leave_out`** has patterns for single names (`[PRG-113]`). What fits one is left out with everything in it. `depth: Some(1)` gives only what is directly in the folder.
   - **`find(pattern)`** gives the paths of the files that fit a pattern (`[PRG-113]`), in the order of `walk`, and none if there are none. A link counts if it leads to a file. It reads only folders in which such a file can be.
@@ -359,12 +359,12 @@ Each effect is in the module of the standard library with its name, such as `std
   - `lock` waits for it, and `lock_now` gives `false` instead. The lock ends with `unlock`, with `close`, and with the program, also if it is killed. An open file has one lock, and asking again changes its kind. Two open files of one program hold each other back as those of two programs do.
   - `locked(path) { body }` runs `body` with the lock `Alone` on the file at `path`, which it creates if needed and leaves there. `locked_now` gives `None` if somebody else has it:
     ```ml
-    let done = Files.locked_now("backup.lock") { back_up() }
+    let done = Files.locked_now("backup.lock") { back_up()? }?
     if done == None { print_line("another backup runs") }
     ```
 - **[PRG-112]** **Watching:** `watch(path, leave_out: [])` gives a `Stream[Array[FileChange]]` of what changes in a folder and everything below it, or in a file. A `FileChange` is `{ path, kind }`, and its `kind` is `Created`, `Changed`, or `Removed`:
   ```ml
-  for changes in Files.watch("src", leave_out: ["*.tmp"]) {
+  for changes in Files.watch("src", leave_out: ["*.tmp"])? {
     for change in changes { print_line(change.path) }
     build()
   }
@@ -394,7 +394,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   - **Paths from outside:** `join` keeps a `..`, so a name that somebody else sends goes through `paths.inside`, or through `Files.inside`, which also looks where links lead (`[PRG-53]`). Neither gives a path outside of the folder.
     ```ml
-    let Some(file) = Files.inside("uploads", request.part("name")) else { return http.response(404, "not found") }
+    let Some(file) = Files.inside("uploads", request.part("name")?)? else { return http.response(404, "not found") }
     ```
   - `normalize`, `relative`, and what uses them only read the text, so they are wrong about a path with a link before `..`.
   - **Patterns:** `*` stands for any characters in one name, `?` for one of them, `[a-z]` and `[!a-z]` for one that is or is not in the set, `**` as a whole name for any number of folders, and `{md,txt}` for one of the texts. A name that starts with a dot fits only a part of a pattern that starts with one, so `**/*` leaves out `.git`. Small and capital letters differ. `[*]` stands for a star. What has no second half, such as `[a`, stands for itself.
@@ -428,7 +428,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   fn main() {
     let git = process.command("git", ["status", "--short"])
-    print(process.output({ git with folder: Some("shop") }))
+    print(process.output({ git with folder: Some("shop") })?)
   }
   ```
 
@@ -559,8 +559,8 @@ Each effect is in the module of the standard library with its name, such as `std
   import std/format with pattern
 
   let long = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}"
-  long.format(Clock.now(), stockholm)                        // Tuesday, 22 December 2026
-  pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")  // 2026-12-22
+  long.format(Clock.now(), stockholm)                         // Tuesday, 22 December 2026
+  pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")?  // 2026-12-22
   ```
 
   | Part | Text |
@@ -683,8 +683,8 @@ Each effect is in the module of the standard library with its name, such as `std
 
   ```ml
   fn title(id: i32) -> String does Http, Fail[HttpError] {
-    let response = http.get("https://example.com/books/${id}")
-    if response.is_ok() { response.text() } else { "no title" }
+    let response = http.get("https://example.com/books/${id}")?
+    if response.is_ok() { response.text()? } else { "no title" }
   }
   ```
   - `open` sends the request and waits for the status and the headers of the answer. The body of the answer is then read in parts: `read` gives the next bytes, at most `count`, and at least one unless the body has ended; at the end, the array is empty. `close` ends the use of the stream, and stops the transfer if the body has not ended. Using a stream afterwards, or closing it twice, is a panic. On the native target, a stream is closed as well when the last reference to it goes, as files are (`[PRG-13]`). On JavaScript, a forgotten stream stays open until its task or the program ends. The numbers of streams, and of the values of `[PRG-18]` and `[PRG-19]`, are as those of files; on JavaScript, a number is in use until its stream is closed.
@@ -750,8 +750,8 @@ Each effect is in the module of the standard library with its name, such as `std
   fn main() {
     net.serve("127.0.0.1:8080", fn(connection) {
       defer Net.close(connection)
-      while let Some(line) = net.read_line(connection) { net.write_text(connection, "${line}\n") }
-    })
+      while let Some(line) = net.read_line(connection)? { net.write_text(connection, "${line}\n")? }
+    })?
   }
   ```
   - `connect_tls` opens an encrypted connection to a server. Its certificate has to be for the host in the address and lead to a root certificate of the system, or of the file that `SSL_CERT_FILE` names, and nothing turns this check off. Otherwise it fails with `Other` and the reason. The keys are agreed on as `[PRG-16]` says. Reading and writing are the same as without TLS.
@@ -794,7 +794,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   ```ml
   fn main() {
-    http.serve("127.0.0.1:8080", [route.get("/hello", fn(request) http.response(200, "hello"))])
+    http.serve("127.0.0.1:8080", [route.get("/hello", fn(request) http.response(200, "hello"))])?
   }
   ```
   - These operations are operations of the effect `HttpServer` in `std/http`; `Http` of `[PRG-16]` is the client. The address is written as for `Net` (`[PRG-17]`), and port 0 lets the system choose; `address(server)` says which.
@@ -872,17 +872,17 @@ Each effect is in the module of the standard library with its name, such as `std
   fn count(request: Request) -> Response does HttpParts, Fail[HttpError] {
     http.reading(request, fn(next) {
       let mut total: usize = 0
-      let mut part = next()
+      let mut part = next()?
       while !part.is_empty() {
         total += part.len()
-        part = next()
+        part = next()?
       }
       http.response(200, "${total} bytes")
-    })
+    })?
   }
 
   fn main() {
-    http.serve("127.0.0.1:8080", [route.post("/upload", count).in_parts()])
+    http.serve("127.0.0.1:8080", [route.post("/upload", count).in_parts()])?
   }
   ```
   - `HttpParts` is an effect of its own, so a handler of `Http` or `HttpServer` needs no clauses for it (`[EFF-39]`). Its operations wait (`[EFF-20]`), and the whole bodies of `[PRG-16]` and `[PRG-18]` stay as they are.
@@ -904,12 +904,12 @@ Each effect is in the module of the standard library with its name, such as `std
   }
 
   fn find(request: Request) -> Response does Orders, Fail[Refusal] {
-    let id: i64 = request.part("id")
-    http.json(200, Orders.find(id).or_fail(http.refusal(404, "there is no order ${id}")))
+    let id: i64 = request.part("id")?
+    http.json(200, Orders.find(id).ok_or(http.refusal(404, "there is no order ${id}"))?)
   }
 
   fn place(request: Request) -> Response does Orders, Fail[Refusal] {
-    let order: NewOrder = request.read_json()
+    let order: NewOrder = request.read_json()?
     http.json(201, Orders.place(order))
   }
   ```
@@ -954,8 +954,8 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Refusal] {
     http.each_part(request, form.limits(), fn(part, next) {
-      if let Some(name) = part.file { keep(name, next) }
-    })
+      if let Some(name) = part.file { keep(name, next)? }
+    })?
     http.empty(204)
   }
   ```
@@ -1003,15 +1003,15 @@ Each effect is in the module of the standard library with its name, such as `std
     body: fn() -> T does (Notes, E),
   ) -> T does Fail[CallProblem], E {
     handle body() {
-      Notes.list(query) => resume(remote.value(send(NotesCall.List { query })))
-      Notes.add(input) => resume(remote.outcome(send(NotesCall.Add { input })))
+      Notes.list(query) => resume(remote.value(send(NotesCall.List { query })?)?)
+      Notes.add(input) => resume(remote.outcome(send(NotesCall.Add { input })?)?)
     }
   }
 
   pub fn serve(call: NotesCall) -> Answer does Notes {
     match call {
       NotesCall.List { query } => remote.reply(Notes.list(query))
-      NotesCall.Add { input } => remote.reply_failing(fn() Notes.add(input))
+      NotesCall.Add { input } => remote.reply_failing(fn() Notes.add(input)?)
     }
   }
   ```
@@ -1029,7 +1029,7 @@ Each effect is in the module of the standard library with its name, such as `std
       address: String,
       body: fn() -> T does (Notes, E),
     ) -> T does Http, Async, Fail[CallProblem], E {
-      Notes.through(fn(call) remote.send_within(api(), address, remote.waiting_time(), call), body)
+      Notes.through(fn(call) remote.send_within(api(), address, remote.waiting_time(), call)?, body)?
     }
 
     pub fn receive[E](
@@ -1060,7 +1060,7 @@ Each effect is in the module of the standard library with its name, such as `std
     - **A service that calls another service** puts `at` around the code of one request, inside the function that `http.serve` calls, and not around `http.serve`: a problem on the way then ends that one request, and the service goes on. Around `http.serve`, it would end the server. `remote.unavailable(api, request, problem)` answers such a request with status 503 and `{"problem": "<text>"}`, which `read` gives to the caller as `Refused { status: 503, message }`, and with the headers `api-version` and `request-id` that every other answer of `api` to `request` has (`[PRG-21]`):
       ```ml
       fn answer(request: Request) -> Response does Http, Async, Env, Book {
-        let answered = try Stock.at(stock_url()) { Orders.receive(request, taking_orders) }
+        let answered = Stock.at(stock_url()) { Orders.receive(request, taking_orders) }
         match answered {
           Ok(Some(response)) => response
           Ok(None) => http.response(404, "not found")
@@ -1140,7 +1140,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
   ```
   - `exchange` runs `body` under `through` until its first call, which it stops; that call becomes the request, with the address of the page. `answer` reads the response, and runs `body` once more, with the answer as the result of the call. `body` is therefore a function without other effects that makes one call.
-  - The message gets one `Result`: the result of the operation, or a `Problem[X]` of `std/remote`, which is `OnTheWay` with a `CallProblem`, or `Failed` with the failure that the operation declares, as `Fail[X]` of the operation names it. `OnTheWay` is everything that kept the call itself from working, so a value that the check of the service refused is `OnTheWay(Invalid { at, reason })` too, and a page that knows the place shows the reason beside the field. `exchange` catches that failure itself, so the body has no `try`. For an operation that declares no failure, `X` is `Never` (`[TYP-41]`), and the type of the message says `Problem[Never]`. `Problem[X]` implements `Display` when `X` does, with the text of its part.
+  - The message gets one `Result`: the result of the operation, or a `Problem[X]` of `std/remote`, which is `OnTheWay` with a `CallProblem`, or `Failed` with the failure that the operation declares, as `Fail[X]` of the operation names it. `OnTheWay` is everything that kept the call itself from working, so a value that the check of the service refused is `OnTheWay(Invalid { at, reason })` too, and a page that knows the place shows the reason beside the field. `exchange` catches that failure itself, so the body passes it on with `?`. For an operation that declares no failure, `X` is `Never` (`[TYP-41]`), and the type of the message says `Problem[Never]`. `Problem[X]` implements `Display` when `X` does, with the text of its part.
   - A body that makes no call is a panic. If it makes a second call, the message gets `OnTheWay(Unreadable(reason))`.
   - A test compares `remote.call_of(api, request)` with the call that it expects, and gives `answer` a response that it made itself, without sending anything.
   - **A time limit:** A page of `std/page` waits at most `requests.waiting_time()`, 30 seconds, for the whole answer to a request. Then the request is stopped, and the function gets the `HttpError` `TimedOut` with the text `no answer within 30s`, which `read` gives as `Unreachable`, as for a service that cannot be reached: so a service that takes the connection and never answers does not leave the page waiting. A stream (`[PRG-24]`) has no time limit, because it is open as long as the page listens. Code that is not a page and waits, with `Async`, uses `at`, which waits at most `remote.waiting_time()` for each answer, or the long form with `remote.send_within` for another limit (`[PRG-20]`).
@@ -1177,8 +1177,8 @@ Each effect is in the module of the standard library with its name, such as `std
     body: fn() -> T does (Notes, E),
   ) -> T does Fail[CallProblem], E {
     handle body() {
-      Notes.list(query) => resume(remote.value(send(NotesCall.List { query })))
-      Notes.changes() => resume(remote.values(send(NotesCall.Changes)))
+      Notes.list(query) => resume(remote.value(send(NotesCall.List { query })?)?)
+      Notes.changes() => resume(remote.values(send(NotesCall.Changes)?)?)
     }
   }
 
@@ -1313,13 +1313,13 @@ Each effect is in the module of the standard library with its name, such as `std
   type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
   fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-    database.query(sql"select id, customer, note from orders where customer = ${customer}")
+    database.query(sql"select id, customer, note from orders where customer = ${customer}")?
   }
 
   fn main() {
-    postgres.connect(Env.var("DATABASE_URL")) {
-      Console.print_line("${orders_of("Ada").len()} orders")
-    }
+    postgres.connect(Env.var("DATABASE_URL")?) {
+      Console.print_line("${orders_of("Ada")?.len()} orders")
+    }?
   }
   ```
 
@@ -1364,21 +1364,21 @@ Each effect is in the module of the standard library with its name, such as `std
   type Placed = { id: i64, customer: String } deriving (Codec)
 
   fn place(order: Placed) -> Unit does Messages, Fail[KafkaError] {
-    let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))
+    let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))?
   }
 
   fn bill(received: Received) -> Unit does Messages, Fail[KafkaError] {
-    let read: Result[Placed, KafkaError] = try received.decode()
+    let read: Result[Placed, KafkaError] = received.decode()
     match read {
-      Ok(order) => send_bill(order)
-      Err(_) => { let _ = kafka.send(received.forward("orders-unread")) }
+      Ok(order) => send_bill(order)?
+      Err(_) => { let _ = kafka.send(received.forward("orders-unread"))? }
     }
   }
 
   fn main() {
-    kafka.connect(Env.var("KAFKA_SERVERS")) {
-      kafka.consume(kafka.group("billing", ["orders"]), bill)
-    }
+    kafka.connect(Env.var("KAFKA_SERVERS")?) {
+      kafka.consume(kafka.group("billing", ["orders"]), bill)?
+    }?
   }
   ```
 
@@ -1415,12 +1415,12 @@ Each effect is in the module of the standard library with its name, such as `std
     dynamo.write_and_get(
       dynamo.update("links", key("code", code), expr"add visits ${1}")
         .only_if(expr"attribute_exists(code)"),
-    )
+    )?
   }
 
   fn main() {
-    with dynamo.connect(dynamo.options_from_env())
-    Console.print_line(visit("tea").debug())
+    with dynamo.connect(dynamo.options_from_env()?)?
+    Console.print_line(visit("tea")?.debug())
   }
   ```
 
@@ -1526,7 +1526,7 @@ Each effect is in the module of the standard library with its name, such as `std
   fn left(item: String) -> Response does Trace, Http, Fail[HttpError] {
     with trace.span("ask the stock", [log.field("item", item)])
     with trace.passed_on
-    http.get("http://127.0.0.1:8090/left?item=${http.encode_segment(item)}")
+    http.get("http://127.0.0.1:8090/left?item=${http.encode_segment(item)}")?
   }
   ```
 
@@ -1563,7 +1563,7 @@ Each effect is in the module of the standard library with its name, such as `std
   fn answer(request: Request) -> Response does Inspect {
     match (request.path(), is_operator(request)) {
       ("/inspect/tasks", true) => http.response(200, Inspect.tasks())
-      ("/inspect/processor", true) => match try Inspect.processor(Duration.seconds(10)) {
+      ("/inspect/processor", true) => match Inspect.processor(Duration.seconds(10)) {
         Ok(profile) => file(profile)
         Err(error) => http.response(503, "${error}")
       }
@@ -1679,14 +1679,14 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-68]** **Object storage:** `std/objects` has the application effect `Objects`, which code that keeps files under a key performs, and three modules below it have a handler named `keep` for it: `std/objects/server` for a server that speaks the protocol of S3, `std/objects/folder` for development, and `std/objects/memory` for tests:
   ```ml
   fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
-    objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)
+    objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)?
   }
 
   fn main() {
-    with server.keep(server.options_from_env())
-    keep_letter("tea.txt", "Dear Ada")
-    print_line(objects.get("letters/tea.txt").text())
-    print_line(objects.download_link("letters/tea.txt", Duration.seconds(600)))
+    with server.keep(server.options_from_env()?)?
+    keep_letter("tea.txt", "Dear Ada")?
+    print_line(objects.get("letters/tea.txt")?.text()?)
+    print_line(objects.download_link("letters/tea.txt", Duration.seconds(600))?)
   }
   ```
 
@@ -1720,16 +1720,16 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-69]** **Redis:** `std/redis` has the application effect `Redis`, which code that uses Redis 7 or Valkey performs. `connect` handles it with `Net`:
   ```ml
   fn visits(name: String) -> i64 does Redis, Fail[RedisError] {
-    redis.increase("visits:${name}")
+    redis.increase("visits:${name}")?
   }
 
   fn profile(id: i64) -> Profile does Redis, Database, Fail[RedisError], Fail[DatabaseError] {
-    redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id) }
+    redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id)? }?
   }
 
   fn main() {
-    with redis.connect(Env.var("REDIS_URL"))
-    Console.print_line("visit ${visits("Ada")}")
+    with redis.connect(Env.var("REDIS_URL")?)?
+    Console.print_line("visit ${visits("Ada")?}")
   }
   ```
 
@@ -1762,9 +1762,9 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-70]** **SQLite:** `std/sqlite` runs the same SQL on a database in the process of the program, which is one file or only in memory. Code performs `Database` (`[PRG-28]`), and `connect` handles it with the system effect `Sqlite`:
   ```ml
   fn main() {
-    with sqlite.connect("notes.db")
-    let _ = database.migrate(tables())
-    let count: i64 = database.value(sql"select count(*) from notes")
+    with sqlite.connect("notes.db")?
+    let _ = database.migrate(tables())?
+    let count: i64 = database.value(sql"select count(*) from notes")?
     Console.print_line("${count} notes")
   }
 
@@ -1790,8 +1790,8 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-73]** **Smaller bytes:** `std/compress` makes bytes smaller and back, in the forms `Gzip` (RFC 1952), `Zlib` (RFC 1950), `Deflate` (RFC 1951), `Zstd` (RFC 8878), and `Brotli` (RFC 7932), and `std/compress/zip` reads and writes zip files:
   ```ml
   fn album(photos: Array[Photo], out: local Writer) -> Unit does HttpParts, Fail[HttpError], Fail[ZipError] {
-    with add = zip.pack_parts(fn(part) http.write(out, part))
-    for photo in photos { add(photo.name, fn(write) write(photo.bytes)) }
+    with add = zip.pack_parts(fn(part) http.write(out, part)?)?
+    for photo in photos { add(photo.name, fn(write) write(photo.bytes)?)? }
   }
   ```
 
@@ -1827,8 +1827,8 @@ Each effect is in the module of the standard library with its name, such as `std
       { resilience.retry_policy() with most: 4 },
       resilience.for_http,
       report: Some(fn(event: resilience.RetryEvent) { log.warning("${event.debug()}", []) }),
-    )
-    http.get("https://service.example/orders").decode()
+    )?
+    http.get("https://service.example/orders")?.decode()?
   }
   ```
 
@@ -1884,7 +1884,7 @@ Each effect is in the module of the standard library with its name, such as `std
       .with_optional_file("shop.toml")
       .with_env("SHOP")
       .with_args(Env.args())
-      .read()
+      .read()?
   }
   ```
   | Function | Type |
@@ -2001,7 +2001,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   let order = { Order.empty() with id: 7, items: [{ Item.empty() with name: "tea" }] }
   let bytes = proto.encode(order)
-  let same: Order = proto.decode(bytes)
+  let same: Order = proto.decode(bytes)?
   ```
   - **The files:** The command reads the `.proto` files in the folder `proto` of the package and writes `src/<path>.ast` for each `proto/<path>.proto`. It needs no other program. `[proto]` in `asterion.toml` can name other `folders`, in each of which imports are looked for, and the `files` to make modules from, instead of all in the first folder. A file whose types they use gets a module as well. An import that is not there is a mistake only if a type is missing because of it, since many files import what only the options of other tools need. A module that is made from a file that is gone is removed. `asterion proto --check` writes nothing and fails if a module is not what its file says, and `asterion build` and `asterion test` warn about it.
   - **The language of the files:** `proto3`, the editions 2023 and 2024, and of `proto2` what is still met: `required`, default values, which the comment of the field names, and groups. Extensions are left out, and their fields are unknown ones. Comments become doc comments.
@@ -2032,10 +2032,10 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   fn main() {
     if Env.args() == ["serve"] {
-      grpc.serve("0.0.0.0:50051", [orders.orders_service(taking_orders)])
+      grpc.serve("0.0.0.0:50051", [orders.orders_service(taking_orders)])?
     } else {
       with orders.orders_at(grpc.target("https://orders.example.com:443"))
-      let order = Orders.place({ PlaceRequest.empty() with customer: "Ada" })
+      let order = Orders.place({ PlaceRequest.empty() with customer: "Ada" })?
     }
   }
   ```

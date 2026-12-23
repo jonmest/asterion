@@ -3,7 +3,7 @@
 ## 1. Expression-Oriented Semantics & Blocks
 - **[EXP-01]** Asterion is expression-oriented: blocks, `if`/`else`, `match`, and `handle` evaluate to a value.
 - **[EXP-02]** A block `{ stmt1; stmt2; expr }` evaluates each statement in order and yields the value of its final expression; if the block ends with a statement or is empty (`{}`), it yields `()` (`Unit`). A separator after the final expression changes nothing.
-- **[EXP-45]** **No ignored results:** An expression used as a statement, other than the final one, SHALL have type `Unit` or `Never`. To discard a value on purpose, write `let _ = expr`. Only the value of `echo(value)` may be left alone (`[PRG-77]`). A forgotten `Result` is therefore a compile-time error.
+- **[EXP-45]** **No ignored results:** An expression used as a statement, other than the final one, SHALL have type `Unit` or `Never`. To discard a value on purpose, write `let _ = expr`. Only the value of `echo(value)` may be left alone (`[PRG-77]`). So a `Result` that nobody looks at is a compile-time error, and a failure never gets lost without a word. For a call that can fail (`[EFF-19]`), the message says to pass the failure on with `?`, or to write `let _ =` if it does not matter.
 - **[EXP-03]** Evaluation order is strictly left-to-right for function arguments, tuple elements, record fields, binary operands, and pipeline stages.
 
 ## 2. Bindings & Local Mutability
@@ -67,28 +67,29 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   - The `{` SHALL be on the same line as the end of the call. A `{` at the start of a line begins a new statement (`[GRM-02]`).
   - Between `if`, `while`, `match`, `handle`, or `in` and their `{`, a block never follows a call (`[GRM-13]`): `if ready(x) { a }` runs `a` when `ready(x)` is true.
   - The block is the argument of the last parameter of the function, whatever the arguments before it are, with names or without: `button("Add", disabled: busy) { ... }` gives the block to `run`, the last parameter of `button`, and the other arguments go to the parameters before it as `[EXP-08]` says, so that parameters with a default value between them can be left out. An argument with the name of the last parameter as well as a block is the error that the parameter is given twice. A function whose last parameter does not take a function cannot have a block after a call, as before.
-  - The block follows every rule of a closure: what it may use from outside (`[MODE-20]`), `local` and `kept` (`[MODE-41]`), and its effects, which the type of the function's parameter allows and passes on to the caller. Its value is its last expression. `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the call (`[EXP-22]`). `?` and `Fail` leave it as from any closure.
+  - The block follows every rule of a closure: what it may use from outside (`[MODE-20]`), `local` and `kept` (`[MODE-41]`), and its effects, which the type of the function's parameter allows and passes on to the caller. Its value is its last expression. `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the call (`[EXP-22]`). `?` and `Fail` leave it as from any closure, and then the call can fail and is treated as every call that can (`[EFF-19]`): `database.transaction { ... }?`.
 - **[EXP-51]** **`with`:** `with` at the start of a statement passes the rest of its block to a call, so that functions that each take a block, such as handlers, do not nest one inside the other. `with f(a)` followed by the statements `rest` up to the end of the block means `f(a) { rest }` (`[EXP-50]`). With names of parameters before `=`, the rest becomes a closure with these parameters: `with x = f(a)` means `f(a, fn(x) { rest })`, and `with x, y = f(a)` means `f(a, fn(x, y) { rest })`. A parameter is a pattern and may have a type, as in a closure (`[EXP-26]`): `with (key, value): (String, i32) = f(a)` has one parameter, a tuple.
   ```ml
   fn main() {
     with storage.file_notes(folder)
     with routes.counting_requests
     with scope = async.scope
-    http.serve(address(), routes())
+    http.serve(address(), routes())?
   }
   // means
   fn main() {
     storage.file_notes(folder) {
       routes.counting_requests {
         async.scope(fn(scope) {
-          http.serve(address(), routes())
-        })
-      }
-    }
+          http.serve(address(), routes())?
+        })?
+      }?
+    }?
   }
   ```
-  - It is only another way to write the nested form, and it means exactly the same: the types, the effects, the modes, and the order of evaluation are those of the nested form. The call is the last statement of the block, so its value is the value of the block, and the value of the rest is its last expression, which the call gets from the closure.
-  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.alone`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is the argument of the last parameter, as a block after a call is (`[EXP-50]`), so it MAY follow arguments with names, as in `with framed(before: "<", after: ">")`. The call SHALL NOT have a block after it, because the rest is its block. Anything else after `with`, such as `with try f(a)` or `with x + 1`, is a compile-time error. To handle a failure of the whole rest, put the `with` statements in a block or a function, and use `try` on it.
+  - It is only another way to write the nested form, and it means exactly the same, except that a failure of the rest needs no `?` at each call around it: the types, the effects, the modes, and the order of evaluation are those of the nested form. The call is the last statement of the block, so its value is the value of the block, and the value of the rest is its last expression, which the call gets from the closure.
+  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.alone`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is the argument of the last parameter, as a block after a call is (`[EXP-50]`), so it MAY follow arguments with names, as in `with framed(before: "<", after: ">")`. The call SHALL NOT have a block after it, because the rest is its block. A `?` may follow the call, as in `with postgres.connect(url)?`. Anything else after `with`, such as `with x + 1`, is a compile-time error.
+  - **`?` after a `with`** is about the function that is called, and not about the rest. If the effects that this function declares name a `Fail`, as those of `postgres.connect` do, the call SHALL have a `?`, and otherwise it SHALL NOT. The failures that only the rest passes on, through a type parameter for effects, were marked there with a `?`, and go on without another one. So the call of a `with` never gives a `Result`: `with` is the one place where a failure of a call is not in its value, because the value is that of the block around the `with`. To look at a failure of the whole, put the `with` and the rest into a block of `attempt` (`[EFF-49]`).
   - A `with` SHALL have at least one statement after it in its block. Otherwise it is a compile-time error, because it would pass nothing to the call.
   - The rest follows every rule of a block after a call (`[EXP-50]`), also with parameters: `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the `with`. `?` and `Fail` leave it as from any closure.
   - A `with` may be in any block with statements: the body of a function or test, a branch, a loop, a closure, a block after a call, and the rest of another `with`. A `defer` before a `with` belongs to the block around it, and runs after the call has ended (`[EXP-34]`). A `defer` after a `with` belongs to the rest, and runs when the rest ends, while the function that was called still runs.
@@ -116,7 +117,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-18]** `if cond { a }` without an `else` branch requires `a: Unit` and evaluates to `()`.
 - **[EXP-46]** `if let pat = expr { a } else { b }` runs `a` when the pattern matches, with its variables bound, and otherwise `b`. It desugars to a `match`, and `[EXP-18]` applies when `else` is missing.
 - **[EXP-47]** `&&` and `||` evaluate the right side only when the left side does not decide the result.
-- **[EXP-19]** `for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. `a..b` and `a..=b` create a `Range` of integers, without and with the upper end; if the start is greater than the end, the range is empty. `[TYP-66]` has the functions of a range. `for pat in channel { body }` goes through the values of a `Channel` until it is closed and empty (`[EFF-23]`): it means `while let Some(pat) = channel.receive() { body }`, so the function needs `Async`. In the same way, `for pat in stream { body }` goes through a `Stream` of `std/files`, such as the lines of a file (`[PRG-13]`), and means `while let Some(pat) = stream.next() { body }`, so the function needs `Files` and `Fail[FileError]`.
+- **[EXP-19]** `for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. `a..b` and `a..=b` create a `Range` of integers, without and with the upper end; if the start is greater than the end, the range is empty. `[TYP-66]` has the functions of a range. `for pat in channel { body }` goes through the values of a `Channel` until it is closed and empty (`[EFF-23]`): it means `while let Some(pat) = channel.receive() { body }`, so the function needs `Async`. In the same way, `for pat in stream { body }` goes through a `Stream` of `std/files`, such as the lines of a file (`[PRG-13]`), and means `while let Some(pat) = stream.next() { body }`, so the function needs `Files` and `Fail[FileError]`. The value after `in` has a `?` if its call can fail, as in `for line in Files.lines(path)? { ... }`. A failure of `next` goes on from the loop without another one, because there is no `Result` to look at.
 - **[EXP-20]** `while cond { body }` and `while let pat = expr { body }` repeat while the condition or pattern holds; `body` has type `Unit`.
 - **[EXP-21]** `break` exits the innermost enclosing loop; `continue` advances to the next iteration; both have type `Never` and run pending `defer` expressions per `[EXP-33]`.
 - **[EXP-22]** `return expr` exits the enclosing function or closure immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`. `return expr` can leave a `handle` body, but `return`, `break`, and `continue` SHALL NOT leave a handler clause. `break` and `continue` SHALL NOT leave a closure.
@@ -152,7 +153,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   ```ml
   let tx = Db.begin()
   defer tx.rollback_if_open()
-  let user = find_user(id)   // if this fails, the rollback still runs
+  let user = find_user(id)?   // if this fails, the rollback still runs
   tx.commit()
   ```
 - **[EXP-33]** Deferred expressions SHALL run however the block ends: normally, through `return`, `break`, `continue`, or `?`, or because a handler stopped it per `[EFF-13]`. A `panic` that ends the program is the only exception, per `[MODE-26]`.
@@ -160,7 +161,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-35]** A deferred expression runs with the same effect handlers in scope as its block, and its effects count toward the enclosing function's effect row.
 - **[EXP-36]** A deferred expression SHALL NOT fail outward:
   - An operation returning `Never` (e.g., `Fail.raise`) SHALL be handled inside the deferred expression; otherwise it is a compile-time error. The same holds for calling a function with such an effect, or with a row variable that does not have the bound `NoFail` (`[EFF-45]`).
-  - `return`, `break`, `continue`, and `?` SHALL NOT exit the deferred expression.
+  - `return`, `break`, `continue`, and `?` SHALL NOT exit the deferred expression. A failure that does not matter there is left out on purpose: `defer { let _ = Files.remove(path) }`.
   - If a handler outside the deferred expression stops any other operation it performs, the program panics.
 - **[EXP-38]** A call made while its function has pending deferred expressions is not a tail call, so `[EXP-30]` does not apply to it.
 

@@ -25,7 +25,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 | `resume` | `EFF-12`, `EFF-14` | done | |
 | Stopping code from a handler | `EFF-13` | done | |
 | Saving `resume` for later | `EFF-27`, `EFF-28` | deferred | Tasks (`later/tasks.md`) |
-| `Fail`, `try`, `?` | `EFF-17` to `EFF-19`, `EFF-40` | partial | `option.or_fail(error)` |
+| `Fail`, `?`, `attempt` | `EFF-17` to `EFF-19`, `EFF-40`, `EFF-49` | done | |
 | `defer` | `EXP-32` to `EXP-36` | done | |
 
 ## 2. Programs
@@ -77,7 +77,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Memory, tasks, threads, files, connections, and the use of databases | `numbers()`, and `measure` of `std/inspect` | `PRG-57` | done | The same |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
 | | Options and commands as a record, with help | `run`, `parse` of `std/args` | `PRG-52` | done | |
-| | Read a variable, or fail | `var(name)` | `PRG-12` | done | `try` gives a variable that may be missing |
+| | Read a variable, or fail | `var(name)` | `PRG-12` | done | the `Result` has a variable that may be missing |
 | | Time zone of the machine | `zone()` | `PRG-12` | done | |
 | | Current folder | `Files.folder(Current)` | `PRG-53` | done | |
 | | Change variables | | | open | Probably never, because other tasks would see the change |
