@@ -18,9 +18,9 @@
 
 import std/async with Async
 import std/clock with Duration
+import std/encoding with Decode, Encode
 import std/http with Header, Http, HttpError, Request, Response, Stream
 import std/http/url
-import std/json with Decode, Encode
 
 /// A server and how to ask it. `at` makes one, to change with `with` and the functions below.
 pub type Client = {

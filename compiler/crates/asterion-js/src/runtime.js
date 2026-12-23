@@ -1366,20 +1366,29 @@ const $ = (() => {
         if (length >= count) return text;
         return text + fill.repeat(count - length);
       }),
+    // Positions in units of 16 bits, for the readers of `std/encoding` (PRG-140).
+    text_units: (text) => text.length,
+    text_unit: (text, at) => (at < text.length ? text.charCodeAt(at) : 0xffffffff),
+    text_part: (text, from, to) => (from < to ? text.slice(from, to) : ""),
+    text_until: (text, at, marks) => {
+      while (at < text.length && text.charCodeAt(at) >= 32 && !marks.includes(text[at])) at += 1;
+      return Math.min(at, text.length);
+    },
+    text_stands_at: (text, at, other) => text.startsWith(other, at),
     text_without_start: (text, start) => text.slice(start.length),
     text_without_end: (text, end) => text.slice(0, text.length - end.length),
     compareText,
   });
 
   // part: json needs: core, decimals
-  // The escapes of a string of JSON, as `std/json` writes it.
+  // The escapes of a string of JSON, as `std/encoding/json` writes it.
   const jsonEscaped = (text) =>
     text.replace(/["\\\u0000-\u001f]/g, (character) => {
       const named = { '"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t" }[character];
       return named ?? `\\u00${character.charCodeAt(0).toString(16).padStart(2, "0")}`;
     });
 
-  // A value of `Json` as text without spaces, as `to_text` of `std/json` says.
+  // A `Value` of `std/encoding` as text without spaces.
   const jsonText = (json) => {
     const parts = [];
     const write = (value) => {
@@ -1392,13 +1401,21 @@ const $ = (() => {
           break;
         case "Number": {
           const number = value._0;
-          if (!Number.isFinite(number)) parts.push("null");
-          else if (Object.is(number, -0)) parts.push("-0");
-          else if (Number.isInteger(number) && Math.abs(number) < 1e15) parts.push(String(number));
-          else parts.push(floatText(number));
+          if (number.tag === "Written") parts.push(number._0);
+          else if (number.tag === "Whole") parts.push(String(number._0));
+          else if (Number.isFinite(number._0)) parts.push(floatText(number._0));
+          else parts.push(`"${floatText(number._0)}"`);
+          break;
+        }
+        case "Bytes": {
+          // `btoa` takes characters, and not too many can go into one call of `fromCharCode`.
+          const characters = [];
+          for (const byte of value._0) characters.push(String.fromCharCode(byte));
+          parts.push(`"${btoa(characters.join(""))}"`);
           break;
         }
         case "Text":
+        case "Moment":
           parts.push(`"${jsonEscaped(value._0)}"`);
           break;
         case "List":

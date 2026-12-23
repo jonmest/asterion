@@ -15,13 +15,14 @@
 
 import std/async with Async
 import std/clock with Clock, Duration
-import std/crypto with base64_url, from_base64
+import std/crypto
 import std/crypto/key_set
 import std/crypto/keys with PrivateKey
 import std/crypto/token with SigningKey
+import std/encoding with Number, Value
+import std/encoding/base64
 import std/http with Http, HttpParts, Request, Response
 import std/http/url
-import std/json with Json
 import std/oauth with Addresses, App, OAuth
 import std/oauth/sign_in with Person
 import std/random with Random
@@ -179,8 +180,8 @@ pub fn token_for(
     audience: [audience],
     issued: Some(Clock.now()),
     more: [
-      ("client_id", Json.Text(there.app.id)),
-      ("scope", Json.Text(scopes.join(" "))),
+      ("client_id", Value.Text(there.app.id)),
+      ("scope", Value.Text(scopes.join(" "))),
     ],
   }
   token.sign(claims, signing_key(), kind: "at+jwt")
@@ -255,7 +256,7 @@ fn answer_to(there: Pretend, request: Request) -> Response does Work {
   }
 }
 
-fn told(place: Addresses) -> Json {
+fn told(place: Addresses) -> Value {
   let fields = [
     ("issuer", Some(place.issuer)),
     ("authorization_endpoint", place.start),
@@ -268,13 +269,13 @@ fn told(place: Addresses) -> Json {
     ("device_authorization_endpoint", place.device),
   ]
 
-  let told = fields.filter_map(fn(field) field.1.map(fn(text) (field.0, Json.Text(text))))
+  let told = fields.filter_map(fn(field) field.1.map(fn(text) (field.0, Value.Text(text))))
   let names = (
     "authorization_response_iss_parameter_supported",
-    Json.Boolean(place.names_issuer),
+    Value.Boolean(place.names_issuer),
   )
 
-  Json.Object(told.push(names))
+  Value.Object(told.push(names))
 }
 
 fn value(pairs: Array[(String, String)], name: String) -> String {
@@ -282,10 +283,12 @@ fn value(pairs: Array[(String, String)], name: String) -> String {
 }
 
 fn problem(status: u16, code: String) -> Response {
-  http.json(status, Json.Object([("error", Json.Text(code))]))
+  http.json(status, Value.Object([("error", Value.Text(code))]))
 }
 
-fn new_ticket() -> String does Random { base64_url(Random.bytes(18)) }
+fn new_ticket() -> String does Random {
+  base64.encode_url(Random.bytes(18))
+}
 
 /// Where people sign in.
 fn start(there: Pretend, asked: Array[(String, String)]) -> Response does Work {
@@ -342,7 +345,7 @@ fn proves(there: Pretend, request: Request, body: Array[(String, String)]) -> Bo
 
     Secret(secret) => {
       let basic = http.header(request, "authorization").and_then(fn(text) {
-        from_base64(text.strip_prefix("Basic ").unwrap_or("")).and_then(fn(bytes) {
+        base64.decode(text.strip_prefix("Basic ").unwrap_or("")).and_then(fn(bytes) {
           String.from_bytes(bytes)
         })
       })
@@ -402,7 +405,7 @@ fn tokens(there: Pretend, body: Array[(String, String)]) -> Response does Work {
   // Each counts only once.
   Desk.drop(ticket)
 
-  let digest = base64_url(crypto.sha256(value(body, "code_verifier").to_bytes()))
+  let digest = base64.encode_url(crypto.sha256(value(body, "code_verifier").to_bytes()))
   let is_right = match (grant.use, value(body, "grant_type")) {
     (ForCode, "authorization_code") => {
       grant.challenge == digest && grant.back == value(body, "redirect_uri")
@@ -436,23 +439,23 @@ fn given(there: Pretend, grant: Grant, is_person: Bool) -> Response does Work {
 
   let life = there.lives.to_millis() / 1000
   let mut said = [
-    ("access_token", Json.Text(access)),
-    ("token_type", Json.Text("Bearer")),
-    ("expires_in", Json.Number(life.to_f64())),
-    ("scope", Json.Text(grant.scopes)),
+    ("access_token", Value.Text(access)),
+    ("token_type", Value.Text("Bearer")),
+    ("expires_in", life.encode()),
+    ("scope", Value.Text(grant.scopes)),
   ]
 
   if is_person {
     let refresh = new_ticket()
     Desk.keep(refresh, { grant with use: ForRefresh })
-    said = said.push(("refresh_token", Json.Text(refresh)))
+    said = said.push(("refresh_token", Value.Text(refresh)))
   }
 
   if is_person && scopes.contains("openid") {
-    said = said.push(("id_token", Json.Text(id_token(there, grant))))
+    said = said.push(("id_token", Value.Text(id_token(there, grant))))
   }
 
-  http.json(200, Json.Object(said))
+  http.json(200, Value.Object(said))
 }
 
 fn id_token(there: Pretend, grant: Grant) -> String does Clock, Random {
@@ -464,7 +467,7 @@ fn id_token(there: Pretend, grant: Grant) -> String does Clock, Random {
   let nonce = if grant.nonce.is_empty() {
     []
   } else {
-    [("nonce", Json.Text(grant.nonce))]
+    [("nonce", Value.Text(grant.nonce))]
   }
 
   let claims = { token.claims(grant.subject, Clock.now().plus(there.lives)) with
@@ -477,14 +480,14 @@ fn id_token(there: Pretend, grant: Grant) -> String does Clock, Random {
   token.sign(claims, signing_key())
 }
 
-fn claims_of(person: Person) -> Array[(String, Json)] {
+fn claims_of(person: Person) -> Array[(String, Value)] {
   let texts = [
     ("name", person.name),
     ("email", person.email),
     ("picture", person.picture),
   ]
-  let known = texts.filter_map(fn(one) one.1.map(fn(text) (one.0, Json.Text(text))))
-  known.push(("email_verified", Json.Boolean(person.has_checked_email))).concat(person.more)
+  let known = texts.filter_map(fn(one) one.1.map(fn(text) (one.0, Value.Text(text))))
+  known.push(("email_verified", Value.Boolean(person.has_checked_email))).concat(person.more)
 }
 
 /// Who has a token. `is_list` asks for the addresses for e-mail, as GitHub has them.
@@ -494,22 +497,22 @@ fn user(there: Pretend, request: Request, is_list: Bool) -> Response does Work {
   let grant = grant.filter(fn(grant) grant.use == ForAccess)
   let found = grant.and_then(fn(grant) there.people.find(fn(one) one.subject == grant.subject))
   let Some(person) = found else { return problem(401, "invalid_token") }
-  let checked = Json.Boolean(person.has_checked_email)
+  let checked = Value.Boolean(person.has_checked_email)
 
   if is_list {
-    let email = ("email", Json.Text(person.email.unwrap_or("")))
+    let email = ("email", Value.Text(person.email.unwrap_or("")))
     return http.json(
       200,
-      [Json.Object([email, ("primary", Json.Boolean(true)), ("verified", checked)])],
+      [Value.Object([email, ("primary", Value.Boolean(true)), ("verified", checked)])],
     )
   }
 
-  let id = match (there.app.provider.person, f64.parse(person.subject)) {
-    (FromGitHub, Ok(number)) => ("id", Json.Number(number))
-    _ => ("sub", Json.Text(person.subject))
+  let id = match (there.app.provider.person, i64.parse(person.subject)) {
+    (FromGitHub, Ok(number)) => ("id", Value.Number(Number.new(number)))
+    _ => ("sub", Value.Text(person.subject))
   }
 
-  http.json(200, Json.Object([id].concat(claims_of(person))))
+  http.json(200, Value.Object([id].concat(claims_of(person))))
 }
 
 /// The first person agrees after one question for the tokens.
@@ -531,30 +534,30 @@ fn device(there: Pretend, body: Array[(String, String)]) -> Response does Work {
   let issuer = there.app.provider.issuer
   http.json(
     200,
-    Json.Object([
-      ("device_code", Json.Text(code)),
-      ("user_code", Json.Text("TEST-CODE")),
-      ("verification_uri", Json.Text("${issuer}/device")),
-      ("expires_in", Json.Number(600.0)),
-      ("interval", Json.Number(5.0)),
+    Value.Object([
+      ("device_code", Value.Text(code)),
+      ("user_code", Value.Text("TEST-CODE")),
+      ("verification_uri", Value.Text("${issuer}/device")),
+      ("expires_in", Value.Number(Number.new(600))),
+      ("interval", Value.Number(Number.new(5))),
     ]),
   )
 }
 
 fn introspect(there: Pretend, text: String) -> Response does Work {
   let Some(grant) = Desk.find(text).filter(fn(grant) grant.use == ForAccess) else {
-    return http.json(200, Json.Object([("active", Json.Boolean(false))]))
+    return http.json(200, Value.Object([("active", Value.Boolean(false))]))
   }
 
   let audience = if grant.audience.is_empty() { there.app.id } else { grant.audience }
   http.json(
     200,
-    Json.Object([
-      ("active", Json.Boolean(true)),
-      ("sub", Json.Text(grant.subject)),
-      ("aud", Json.Text(audience)),
-      ("client_id", Json.Text(there.app.id)),
-      ("scope", Json.Text(grant.scopes)),
+    Value.Object([
+      ("active", Value.Boolean(true)),
+      ("sub", Value.Text(grant.subject)),
+      ("aud", Value.Text(audience)),
+      ("client_id", Value.Text(there.app.id)),
+      ("scope", Value.Text(grant.scopes)),
     ]),
   )
 }

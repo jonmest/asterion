@@ -26,12 +26,15 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/crypto with base64, hex, sha256
+import std/crypto with sha256
 import std/crypto/key_set
 import std/crypto/token with CheckingKey, SigningKey, TokenError
+import std/encoding with Decode, Value
+import std/encoding/base64
+import std/encoding/hex
+import std/encoding/json
 import std/http with Header, Http, HttpError, Request, Response
 import std/http/url
-import std/json with Decode, Json
 import std/oauth/shared with Held, Shelf
 import std/random with Random
 import std/uuid
@@ -247,7 +250,7 @@ pub effect OAuth {
   ) -> Answer does Fail[OAuthError]
 
   /// The JSON at `address` for the one who has `token`.
-  fn read(address: String, token: String) -> Json does Fail[OAuthError]
+  fn read(address: String, token: String) -> Value does Fail[OAuthError]
 }
 
 /// How long an answer is given again for the same question.
@@ -262,7 +265,7 @@ pub type Keep =
   deriving (Eq, Debug)
 
 /// What a provider answered, and when.
-pub type Answer = { json: Json, at: Time } deriving (Eq)
+pub type Answer = { json: Value, at: Time } deriving (Eq)
 
 /// Runs `body`, which can ask providers. It stands around the whole program, so that all share what
 /// it keeps: addresses for a day, keys for an hour, tokens as long as they are good, and at most
@@ -309,9 +312,9 @@ fn asked(request: Request) -> Response does Http, Async, Fail[OAuthError] {
 }
 
 /// The JSON of an answer. A failure of OAuth in it, which can come with any status, is one here.
-fn json_of(url: String, response: Response) -> Json does Fail[OAuthError] {
+fn json_of(url: String, response: Response) -> Value does Fail[OAuthError] {
   let read = http.text(response).ok().and_then(fn(text) json.parse(text).ok())
-  let text = fn(name: String) match read.and_then(fn(value) json.field(value, name)) {
+  let text = fn(name: String) match read.and_then(fn(value) Value.field(value, name)) {
     Some(Text(text)) => Some(text)
     _ => None
   }
@@ -469,7 +472,7 @@ fn sent(
 
   // The name is a digest, because the form can have a token in it.
   let question = "${app.id} ${address} ${http.encode_query(form)}"
-  let name = "answer ${hex(sha256(question.to_bytes()))}"
+  let name = "answer ${hex.encode(sha256(question.to_bytes()))}"
 
   let fresh = fn(held: Held[Fact], now: Time) {
     let is_after = if let After(time) = keep { held.made > time } else { true }
@@ -495,9 +498,9 @@ fn sent(
 
 /// How long the token of an answer is used, if it says when it ends: not up to its end, because a
 /// request takes time.
-fn useful_life(answer: Json) -> Option[Duration] {
-  let Some(Number(seconds)) = json.field(answer, "expires_in") else { return None }
-  let life = seconds.max(0.0).min(86400.0)
+fn useful_life(answer: Value) -> Option[Duration] {
+  let Some(Number(seconds)) = Value.field(answer, "expires_in") else { return None }
+  let life = seconds.to_f64().max(0.0).min(86400.0)
   let early = (life / 5.0).min(60.0)
   ((life - early) * 1000.0)
     .floor()
@@ -523,7 +526,7 @@ fn send_now(
   // Ending a token is answered without a body.
   let is_empty = response.is_ok() && response.body.is_empty()
   Answer {
-    json: if is_empty { Json.Null } else { json_of(address, response)? },
+    json: if is_empty { Value.Null } else { json_of(address, response)? },
     at,
   }
 }
@@ -539,10 +542,14 @@ fn proof_of(
 
     Secret(secret) => match app.provider.secret_in {
       InForm => ([], [id, ("client_secret", secret)])
+
       InHeader => {
         let both = "${http.encode_segment(app.id)}:${http.encode_segment(secret)}"
         (
-          [Header { name: "authorization", value: "Basic ${base64(both.to_bytes())}" }],
+          [Header {
+            name: "authorization",
+            value: "Basic ${base64.encode(both.to_bytes())}",
+          }],
           [],
         )
       }

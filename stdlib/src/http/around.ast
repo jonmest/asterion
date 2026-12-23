@@ -24,7 +24,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/compress with Format
+import std/encoding/compress with Format
 import std/http with Asked, Header, HttpError, HttpParts, Refusal, Request, Response
 
 /// Which pages of other sites may read the answers of a server (CORS). `for_pages_of` makes one, to

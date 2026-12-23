@@ -5,10 +5,11 @@
 import std/async with Async
 import std/clock with Duration
 import std/debug with DebugParts
+import std/encoding with Decode, DecodeError, Encode, Mistake, Value
+import std/encoding/json as json_text
 import std/html as markup with Html
 import std/http/fields
 import std/http/form with FormError, Limits, Part
-import std/json as values with Decode, DecodeError, Encode, Json
 
 extern "intrinsic" {
   fn http_call_handler[E](
@@ -460,7 +461,7 @@ pub fn with_text(request: local Request, text: local String) -> Request {
 
 /// The request with `value` as its body in JSON.
 pub fn with_json[T: Encode](request: local Request, value: T) -> Request {
-  { request with body: values.encode_text(value).to_bytes() }
+  { request with body: json_text.encode(value).to_bytes() }
     .with_header("content-type", "application/json")
 }
 
@@ -957,7 +958,7 @@ pub fn decode_of[T: Decode](url: String, response: Response) -> T does Fail[Http
   let Some(text) = String.from_bytes(response.body) else {
     return Fail.raise(HttpError { url, problem: NotText })
   }
-  match values.decode_text(text) {
+  match json_text.decode(text) {
     Ok(value) => value
     Err(error) => Fail.raise(HttpError { url, problem: Unreadable(error) })
   }
@@ -992,7 +993,7 @@ pub fn html(status: u16, page: Html) -> Response {
 
 /// Makes a response with `value` in JSON and an `application/json` content type.
 pub fn json[T: Encode](status: u16, value: T) -> Response {
-  bytes(status, "application/json", values.encode_text(value).to_bytes())
+  bytes(status, "application/json", json_text.encode(value).to_bytes())
 }
 
 /// Makes a response without a body, such as 204 for something that is done.
@@ -1038,7 +1039,7 @@ pub type Refusal = {
   /// What is wrong, for the person who sent the request.
   message: String,
   /// What is wrong with each value of the request.
-  mistakes: Array[DecodeError],
+  mistakes: Array[Mistake],
   headers: Array[Header],
 } deriving (Eq, Debug)
 
@@ -1075,26 +1076,26 @@ pub fn refuse(status: u16, message: String) -> Never does Fail[Refusal] {
 /// its place as `at` and what is wrong as `problem`.
 pub fn refused(refusal: Refusal) -> Response {
   let mistakes = refusal.mistakes.map(
-    fn(mistake) Json.Object([
-      ("at", Json.List(mistake.at.map(fn(step) Json.Text(step)))),
-      ("problem", Json.Text(mistake.problem)),
+    fn(mistake) Value.Object([
+      ("at", Value.List(mistake.path.map(fn(step) Value.Text(step)))),
+      ("problem", Value.Text(mistake.problem)),
     ]),
   )
 
   let mut told = [
-    ("title", Json.Text(title(refusal.status))),
-    ("status", Json.Number(refusal.status.to_f64())),
-    ("detail", Json.Text(refusal.message)),
+    ("title", Value.Text(title(refusal.status))),
+    ("status", refusal.status.encode()),
+    ("detail", Value.Text(refusal.message)),
   ]
 
   if !mistakes.is_empty() {
-    told = told.push(("mistakes", Json.List(mistakes)))
+    told = told.push(("mistakes", Value.List(mistakes)))
   }
 
   let answer = bytes(
     refusal.status,
     "application/problem+json",
-    Json.Object(told).to_text().to_bytes(),
+    json_text.encode(Value.Object(told)).to_bytes(),
   )
 
   answer.with_header_list(answer.headers.concat(refusal.headers))
@@ -1134,7 +1135,7 @@ pub fn title(status: u16) -> String {
 }
 
 fn unfit(status: u16, message: String, error: DecodeError) -> Refusal {
-  { refusal(status, message) with mistakes: values.mistakes(error) }
+  { refusal(status, message) with mistakes: error.mistakes }
 }
 
 /// The part `name` of the path of the route, as the type that is asked for: `:id` of `/orders/:id`
@@ -1149,7 +1150,7 @@ pub fn part[T: Decode](request: Request, name: local String) -> T does Fail[Refu
     Ok(value) => value
     Err(error) => Fail.raise(refusal(
       404,
-      "there is nothing at this address: `${name}` is wrong, ${error.problem}",
+      "there is nothing at this address: `${name}` is wrong, ${error}",
     ))
   }
 }
@@ -1206,8 +1207,9 @@ pub fn read_json[T: Decode](request: Request) -> T does Fail[Refusal] {
     return refuse(400, "the body is not text in UTF-8")
   }
 
-  let json = values.parse(text).map_err(fn(error) unfit(400, "the body is not JSON", error))?
-  T.decode(json).map_err(fn(error) unfit(422, "the body does not fit", error))?
+  // A text that is no JSON has another status than one that does not fit.
+  let _: Value = json_text.parse(text).map_err(fn(error) unfit(400, "the body is not JSON", error))?
+  json_text.decode(text).map_err(fn(error) unfit(422, "the body does not fit", error))?
 }
 
 /// The fields of a form of a page as a record, in the same way as `read_query`, also of a form with

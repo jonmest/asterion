@@ -198,7 +198,13 @@ impl<'program> Missing<'program> {
         }
         let name = self.program.text(self.name);
         let mut modules = usable_modules(self.program, self.from);
-        modules.retain(|(_, file)| (self.program.mentions)(*file, &name));
+        // An index passes on names whose comments are in other files.
+        let can_know = |file| {
+            ["\npub import ", &name]
+                .iter()
+                .any(|text| (self.program.mentions)(file, text))
+        };
+        modules.retain(|(_, file)| can_know(*file));
         let hints = modules.into_iter().flat_map(|(path, file)| {
             let others = self.program.known_as(file, &name, self.from).into_iter();
             let others = others.filter(|other| other.owner.is_none());

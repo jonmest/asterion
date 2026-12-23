@@ -2,7 +2,7 @@
 /// again until somebody is done with it.
 
 import std/clock with Duration
-import std/json with Decode, Encode
+import std/encoding with Decode, Encode
 import std/redis with Redis, RedisError, ask, ask_waiting, cmd, read
 import std/redis/values with stored
 import std/redis/wire with Reply

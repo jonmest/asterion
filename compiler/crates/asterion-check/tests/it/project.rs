@@ -37,7 +37,6 @@ const MODULES: [&str; 24] = [
     "std/http",
     "std/http/fields",
     "std/http/form",
-    "std/json",
     "std/list",
     "std/map",
     "std/option",
@@ -48,12 +47,16 @@ const MODULES: [&str; 24] = [
     "std/testing",
     "std/time_of_day",
     "std/uuid",
+    "std/zone",
 ];
 
 /// The files of the library that every program of a test gets.
 fn files() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
     let files = generated::FILES.iter();
-    files.filter(|(path, _)| path.starts_with("std/core/") || MODULES.contains(path))
+    files.filter(|(path, _)| {
+        let mut folders = ["std/core/", "std/encoding"].iter();
+        folders.any(|folder| path.starts_with(folder)) || MODULES.contains(path)
+    })
 }
 
 struct File {

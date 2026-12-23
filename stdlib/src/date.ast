@@ -4,7 +4,8 @@
 /// it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
 import std/clock with Duration, Time, Weekday
-import std/json with Decode, DecodeError, Encode, Json, Shape
+import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
+import std/encoding/inner/reading with formed
 
 /// A day in the Gregorian calendar: the days since the start of 1970.
 pub opaque type Date = i64 deriving (Eq, Ord)
@@ -234,36 +235,6 @@ impl Display for Week {
   }
 }
 
-impl Encode for Date { fn encode(self) -> Json { Text("${self}") } }
-
-impl Decode for Date {
-  fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value)?, fn(text) parse(text)?)?
-  }
-
-  fn shape() -> Shape { FormedText }
-}
-
-impl Encode for TimeOfDay { fn encode(self) -> Json { Text("${self}") } }
-
-impl Decode for TimeOfDay {
-  fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value)?, fn(text) TimeOfDay.parse(text)?)?
-  }
-
-  fn shape() -> Shape { FormedText }
-}
-
-impl Encode for DateTime { fn encode(self) -> Json { Text("${self}") } }
-
-impl Decode for DateTime {
-  fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value)?, fn(text) DateTime.parse(text)?)?
-  }
-
-  fn shape() -> Shape { FormedText }
-}
-
 fn day_millis() -> i64 { 86400000 }
 
 /// The last day whose start a `Time` can hold. The first one is as far away on the other side.
@@ -308,5 +279,35 @@ pub(pkg) fn read(full: String, text: String, form: String) -> Time does Fail[Dat
     Ok(time) => time
     Err({ problem: NotATime, .. }) => Fail.raise(NotRead { text, form })
     Err({ problem: OutOfRange, .. }) => Fail.raise(OutOfRange { text })
+  }
+}
+
+impl Shaped for Date { fn shape() -> Shape { FormedText } }
+
+impl Encode for Date { fn encode(self) -> Value { Moment("${self}") } }
+
+impl Decode for Date {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a date", fn(text) Date.parse(text)?)?
+  }
+}
+
+impl Shaped for TimeOfDay { fn shape() -> Shape { FormedText } }
+
+impl Encode for TimeOfDay { fn encode(self) -> Value { Moment("${self}") } }
+
+impl Decode for TimeOfDay {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a time of day", fn(text) TimeOfDay.parse(text)?)?
+  }
+}
+
+impl Shaped for DateTime { fn shape() -> Shape { FormedText } }
+
+impl Encode for DateTime { fn encode(self) -> Value { Moment("${self}") } }
+
+impl Decode for DateTime {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a date with a time", fn(text) DateTime.parse(text)?)?
   }
 }

@@ -32,6 +32,9 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
             && reached.insert(*module)
         {
             left.extend(imports(text));
+            for module in derived(text) {
+                left.push(module);
+            }
             let of_types = library::OWN_MODULES.iter();
             let of_types = of_types.filter(|known| known.declared_in == *module);
             left.extend(of_types.map(|known| known.functions));
@@ -39,6 +42,17 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
         }
     }
     reached
+}
+
+/// The modules of the names after `deriving` in a module of the library, whose comments have such
+/// names too.
+fn derived(text: &str) -> impl Iterator<Item = &'static str> + use<'_> {
+    text.split("deriving (").skip(1).flat_map(|after| {
+        let names = after.split("\n\n").next().unwrap_or(after);
+        let known = library::DERIVED.iter();
+        let known = known.filter(move |known| names.contains(known.name));
+        known.map(|known| known.module)
+    })
 }
 
 /// The paths after `import` at the start of a line, also after `pub` or `pub(pkg)`.

@@ -5,6 +5,8 @@
 
 import std/clock with Time
 import std/date with Date, DateTime, TimeOfDay
+import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
+import std/encoding/inner/reading with formed
 
 extern "intrinsic" {
   fn zone_is_known(name: local String) -> Bool does ()
@@ -13,7 +15,7 @@ extern "intrinsic" {
 
 /// A time zone that the database has.
 /// also: TimeZone, Timezone, ZoneId
-pub opaque type Zone = String deriving (Eq, Ord, Encode, Decode(named))
+pub opaque type Zone = String deriving (Eq, Ord)
 
 /// Its name.
 impl Display for Zone {
@@ -132,4 +134,14 @@ fn moved(time: local Time, seconds: i64) -> Time {
   let last = 9223372036854775807
   let end = if seconds < 0 { -last - 1 } else { last }
   clock.from_unix_millis(time.unix_millis().try_add(seconds * 1000).unwrap_or(end))
+}
+
+impl Shaped for Zone { fn shape() -> Shape { FormedText } }
+
+impl Encode for Zone { fn encode(self) -> Value { Text("${self}") } }
+
+impl Decode for Zone {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "the name of a time zone", fn(text) named(text)?)?
+  }
 }

@@ -4,8 +4,8 @@
 
 import std/async with Async, Channel
 import std/clock with Clock, Duration, Time
+import std/encoding with Decode, Encode
 import std/http with decode_segment
-import std/json with Decode, Encode
 import std/net with Connection, Net, NetError
 import std/redis/values with FromReply, stored, unfit, value_of
 import std/redis/wire with Broken, Incoming, Reply

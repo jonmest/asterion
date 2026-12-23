@@ -3,7 +3,9 @@
 import std/clock with Time
 import std/core/decimal with Decimal
 import std/date with Date, DateTime, TimeOfDay
-import std/json with Json
+import std/encoding
+import std/encoding/base64
+import std/encoding/json
 import std/uuid with Uuid
 import std/zone with Zone
 
@@ -110,20 +112,18 @@ fn elements(text: String) -> Array[Value] does Fail[String] {
 }
 
 /// A value of JSON as one of a database.
-fn element(json: Json) -> Value {
-  match json {
+fn element(value: encoding.Value) -> Value {
+  match value {
     Null => Null
     Boolean(value) => Flag(value)
-
     Number(number) => match number.try_to_i64() {
-      // A larger number may have lost digits.
-      Some(whole) if whole.to_f64() == number && number.abs() < 9007199254740992.0 => Whole(whole)
-      _ => Float(number)
+      Some(whole) => Whole(whole)
+      None => Float(number.to_f64())
     }
-
-    Text(text) => Text(text)
+    Text(text) | Moment(text) => Text(text)
+    Bytes(bytes) => Text(base64.encode(bytes))
     List(items) => Items(items.map(element))
-    Object(_) => Document(json.to_text())
+    Object(_) => Document(json.encode(value))
   }
 }
 
@@ -401,17 +401,17 @@ impl FromColumn for Char {
 }
 
 /// From `json` or `jsonb`, or the text of SQLite.
-impl FromColumn for Json {
+impl FromColumn for encoding.Value {
   fn from_column(cell: Cell) -> Self does Fail[String] {
     match cell.value {
       Document(text) => json_of(text)?
       Text(text) if cell.is_loose() => json_of(text)?
-      _ => unfit(cell, "Json")
+      _ => unfit(cell, "Value")
     }
   }
 }
 
-fn json_of(text: String) -> Json does Fail[String] {
+fn json_of(text: String) -> encoding.Value does Fail[String] {
   match json.parse(text) {
     Ok(json) => json
     Err(error) => Fail.raise("${error}")
