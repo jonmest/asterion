@@ -187,7 +187,8 @@ impl Parser<'_> {
         self.depth(self.position) > self.depth(position)
     }
 
-    /// Notes that the current token was read, which is a `{` or something else.
+    /// Before a token is read: if code without its `}` starts with it, the parser sees nothing after
+    /// that code.
     pub(super) fn enter_open_code(&mut self) {
         let next = self.open_code.last();
         if let Some(code) = next.filter(|code| code.start == self.position) {
