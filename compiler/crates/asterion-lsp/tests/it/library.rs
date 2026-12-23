@@ -134,7 +134,7 @@ fn new_ones(messages: &[Value]) -> Vec<String> {
     let mut all = shown(messages);
     let before = session(
         &mut Shelf::default(),
-        &[open(WORK, "path.ast", text("std/path"))],
+        &[open(WORK, "paths.ast", text("std/paths"))],
     );
     let before = shown(&before);
     all.retain(|one| !before.contains(one));
@@ -196,16 +196,16 @@ fn a_person_walks_through_a_copy_of_the_library() {
 // [PKG-24]
 #[test]
 fn a_mistake_in_the_library_is_shown_and_goes_away() {
-    let wrong = format!("{}\npub fn added() -> i32 {{ true }}\n", text("std/path"));
+    let wrong = format!("{}\npub fn added() -> i32 {{ true }}\n", text("std/paths"));
     let line = wrong.lines().count();
     let mut messages = vec![
-        open(WORK, "path.ast", text("std/path")),
-        change(WORK, "path.ast", &wrong),
+        open(WORK, "paths.ast", text("std/paths")),
+        change(WORK, "paths.ast", &wrong),
     ];
     let found = new_ones(&session(&mut Shelf::default(), &messages));
-    let expected = format!("path.ast:{line}: this should be `i32`, but is `Bool`");
+    let expected = format!("paths.ast:{line}: this should be `i32`, but is `Bool`");
     assert_eq!(found, [expected]);
-    messages.push(change(WORK, "path.ast", text("std/path")));
+    messages.push(change(WORK, "paths.ast", text("std/paths")));
     let found = new_ones(&session(&mut Shelf::default(), &messages));
     assert_eq!(found, [""; 0]);
 }
@@ -213,18 +213,18 @@ fn a_mistake_in_the_library_is_shown_and_goes_away() {
 // [PKG-24]
 #[test]
 fn a_file_uses_what_another_changed_file_of_the_library_has() {
-    let added = format!("{}\npub fn added() -> i32 {{ 1 }}\n", text("std/path"));
+    let added = format!("{}\npub fn added() -> i32 {{ 1 }}\n", text("std/paths"));
     let user = format!(
-        "{}\nfn uses_added() -> String {{ path.added() }}\n",
+        "{}\nfn uses_added() -> String {{ paths.added() }}\n",
         with(
-            "std/csv_files",
+            "std/csv/table",
             "import std/files",
-            "import std/path\nimport std/files"
+            "import std/paths\nimport std/files"
         )
     );
     let messages = [
-        open(WORK, "path.ast", &added),
-        open(WORK, "csv_files.ast", &user),
+        open(WORK, "paths.ast", &added),
+        open(WORK, "csv/table.ast", &user),
     ];
     let found = new_ones(&session(&mut Shelf::default(), &messages));
     assert!(
@@ -242,17 +242,17 @@ fn a_file_uses_what_another_changed_file_of_the_library_has() {
 // [PKG-24]
 #[test]
 fn a_changed_declaration_shows_errors_in_other_files_of_the_library() {
-    let renamed = with("std/path", "pub fn join(", "pub fn joined(");
+    let renamed = with("std/paths", "pub fn join(", "pub fn joined(");
     let messages = [
-        open(WORK, "path.ast", text("std/path")),
-        change(WORK, "path.ast", &renamed),
+        open(WORK, "paths.ast", text("std/paths")),
+        change(WORK, "paths.ast", &renamed),
     ];
     let found = new_ones(&session(&mut Shelf::default(), &messages));
     assert!(
         found
             .iter()
             .any(|one| one.starts_with("files.ast")
-                && one.ends_with("`path` does not declare `join`")),
+                && one.ends_with("`paths` does not declare `join`")),
         "{found:?}"
     );
 }
@@ -260,25 +260,25 @@ fn a_changed_declaration_shows_errors_in_other_files_of_the_library() {
 // [PKG-24]
 #[test]
 fn a_place_is_right_after_lines_were_added_above_it() {
-    let moved = format!("// One line more.\n{}", text("std/path"));
+    let moved = format!("// One line more.\n{}", text("std/paths"));
     let source = text("std/files");
     let place = Place {
         folder: WORK,
         file: "files.ast",
         text: source,
-        before: "path.joi",
+        before: "    paths.joi",
     };
     let messages = [
-        open(WORK, "path.ast", text("std/path")),
+        open(WORK, "paths.ast", text("std/paths")),
         open(WORK, "files.ast", source),
         place.ask(1, "textDocument/definition"),
-        change(WORK, "path.ast", &moved),
+        change(WORK, "paths.ast", &moved),
         place.ask(2, "textDocument/definition"),
     ];
     let answers = session(&mut Shelf::default(), &messages);
     let line = |id| {
         let result = &memory::answer(&answers, id)["result"];
-        assert_eq!(result["uri"], uri(WORK, "path.ast"));
+        assert_eq!(result["uri"], uri(WORK, "paths.ast"));
         result["range"]["start"]["line"].as_u64().unwrap()
     };
     assert_eq!(line(2), line(1) + 1);
@@ -289,17 +289,17 @@ fn a_place_is_right_after_lines_were_added_above_it() {
 fn completion_works_in_a_changed_file_of_the_library() {
     let typed = format!(
         "{}\nfn first_of(texts: Array[String]) -> i32 {{\n  texts.\n}}\n",
-        text("std/path")
+        text("std/paths")
     );
     let place = Place {
         folder: WORK,
-        file: "path.ast",
+        file: "paths.ast",
         text: &typed,
         before: "\n  texts.",
     };
     let messages = [
-        open(WORK, "path.ast", text("std/path")),
-        change(WORK, "path.ast", &typed),
+        open(WORK, "paths.ast", text("std/paths")),
+        change(WORK, "paths.ast", &typed),
         place.ask(1, "textDocument/completion"),
     ];
     let answers = session(&mut Shelf::default(), &messages);
@@ -312,16 +312,16 @@ fn completion_works_in_a_changed_file_of_the_library() {
 fn a_copy_of_the_library_shows_no_problems_and_offers_no_changes() {
     let wrong = format!(
         "{}\npub fn added(items: Array[i32], at: i32) -> i32 {{ items[at] + true }}\n",
-        text("std/path")
+        text("std/paths")
     );
     let place = Place {
         folder: LIBRARY_FOLDER,
-        file: "path.ast",
+        file: "paths.ast",
         text: &wrong,
         before: "items[at] + tr",
     };
     let messages = [
-        open(LIBRARY_FOLDER, "path.ast", &wrong),
+        open(LIBRARY_FOLDER, "paths.ast", &wrong),
         place.ask(1, "textDocument/codeAction"),
     ];
     let answers = session(&mut Shelf::default(), &messages);
@@ -334,17 +334,17 @@ fn a_copy_of_the_library_shows_no_problems_and_offers_no_changes() {
 fn the_folder_of_another_version_is_read_as_what_it_is() {
     // That version had one module less, a function that is gone now, and more lines before `join`.
     let older = with(
-        "std/path",
+        "std/paths",
         "pub fn join(",
         "pub fn before() -> i32 { 1 }\n\npub fn join(",
     );
     let user = format!(
-        "{}\nfn old() -> i32 {{ path.before() }}\n",
+        "{}\nfn old() -> i32 {{ paths.before() }}\n",
         text("std/files")
     );
     let mut shelf = Shelf {
         other: vec![
-            ("std/path", Some(older.clone())),
+            ("std/paths", Some(older.clone())),
             ("std/files", Some(user.clone())),
             ("std/yaml", None),
         ],
@@ -358,13 +358,13 @@ fn the_folder_of_another_version_is_read_as_what_it_is() {
     };
     let messages = [
         open(OTHER, "files.ast", &user),
-        at("{ path.befo").ask(1, "textDocument/definition"),
-        at("{ path.befo").ask(2, "textDocument/hover"),
+        at("{ paths.befo").ask(1, "textDocument/definition"),
+        at("{ paths.befo").ask(2, "textDocument/hover"),
     ];
     let answers = session(&mut shelf, &messages);
     assert_eq!(shown(&answers), [""; 0]);
     let place = &memory::answer(&answers, 1)["result"];
-    assert_eq!(place["uri"], uri(OTHER, "path.ast"));
+    assert_eq!(place["uri"], uri(OTHER, "paths.ast"));
     let line = older.lines().position(|line| line.contains("fn before()"));
     assert_eq!(place["range"]["start"]["line"], json!(line));
     let hover = memory::answer(&answers, 2)["result"].to_string();

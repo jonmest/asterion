@@ -46,13 +46,13 @@ fn a_file_of_the_standard_library_is_checked_as_a_part_of_it() {
 fn a_mistake_in_the_standard_library_is_found_where_it_is() {
     let folder = folder::empty("library_mistake").join("src");
     copy(&library(), &folder);
-    let path = folder.join("path.ast");
+    let path = folder.join("paths.ast");
     let text = fs::read_to_string(&path).unwrap();
     folder::write(&path, &text.replacen("pub fn join(", "pub fn joined(", 1));
     let user = commands::asterion(&["check"], &folder.join("files.ast"));
     assert_eq!(user.code, Some(1));
     assert!(
-        user.errors.contains("`path` does not declare `join`"),
+        user.errors.contains("`paths` does not declare `join`"),
         "{}",
         user.errors
     );
@@ -171,7 +171,7 @@ fn a_copy_of_the_library_stays_while_a_program_uses_it() {
     // The one of a version that is gone, of which the editor still has a file open.
     let open = older(&cache, "0.0.9-aaaaaaaaaaaa", HOUR);
     copy(&library(), &open.join("stdlib"));
-    let path = open.join("stdlib/path.ast");
+    let path = open.join("stdlib/paths.ast");
     let mut second = started(&cache);
     assert!(running.join("stdlib/prelude.ast").exists());
     assert!(open.join("stdlib/prelude.ast").exists());

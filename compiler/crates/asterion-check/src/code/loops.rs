@@ -40,6 +40,7 @@ const SOURCES: &[Source] = &[
 ];
 
 /// What a loop goes through: its type and its place.
+#[derive(Clone, Copy)]
 struct Received {
     ty: TyId,
     node: NodeId,
