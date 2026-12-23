@@ -59,7 +59,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 #[test]
 fn a_name_that_is_not_utf8_is_a_path_as_every_other_one() {
     let main = "import std/files with FileError, Files
-import std/json
+import std/encoding\nimport std/encoding/json
 import std/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
@@ -68,8 +68,8 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   print_line(Files.read_text(name)?)
   print_line(Files.read_text(\"${name}x\").map_err(fn(error) error.display()).debug())
   // The path survives a file with a list of paths.
-  Files.save_text(\"list\", json.encode_text([name]))?
-  let saved: Result[Array[String], json.DecodeError] = json.decode_text(Files.read_text(\"list\")?)
+  Files.save_text(\"list\", json.encode([name]))?
+  let saved: Result[Array[String], encoding.DecodeError] = json.decode(Files.read_text(\"list\")?)
   print_line((saved == Ok([name])).debug())
   Files.copy_folder(\"lossy\", \"copy\")?
   Files.move(name, paths.with_extension(name, \"md\"))?

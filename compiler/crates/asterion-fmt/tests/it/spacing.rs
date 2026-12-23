@@ -189,18 +189,18 @@ fn declarations_are_apart_unless_they_are_a_group_of_short_ones() {
 // [ARC-24]
 #[test]
 fn imports_are_sorted_with_the_standard_library_first() {
-    let code = "/// About the module.\n\nimport store with Store, Account\nimport std/json\n\
+    let code = "/// About the module.\n\nimport store with Store, Account\nimport std/encoding\n\
                 import board_api\nimport std/http/route\nimport std/http with Request\nfn f() { a() }\n";
     let sorted = "/// About the module.\n\nimport std/http with Request\nimport std/http/route\n\
-                  import std/json\n\nimport board_api\nimport store with Account, Store\n\n\
+                  import std/encoding\n\nimport board_api\nimport store with Account, Store\n\n\
                   fn f() { a() }\n";
     assert_eq!(tidy(code), sorted);
     // Groups among the others are kept, each in its order.
     let groups =
-        "import std/json\n\nimport ui/page\nimport ui/routes\n\nimport app\nimport store\n";
+        "import std/encoding\n\nimport ui/page\nimport ui/routes\n\nimport app\nimport store\n";
     assert_eq!(tidy(groups), groups);
     // A comment may be about all of the imports after it.
-    let commented = "import store\n\n// Only for tests.\nimport app\nimport std/json\n";
+    let commented = "import store\n\n// Only for tests.\nimport app\nimport std/encoding\n";
     assert_eq!(tidy(commented), commented);
 }
 
@@ -208,9 +208,9 @@ fn imports_are_sorted_with_the_standard_library_first() {
 #[test]
 fn imports_that_pass_on_names_keep_their_order() {
     let code = "/// YAML.\n\n/// Writing\npub import yaml/writer with to_text, encode_text\n\
-                import yaml/parser\npub   import yaml/other with b,a\nimport std/json\n/// Reading\n\
+                import yaml/parser\npub   import yaml/other with b,a\nimport std/encoding\n/// Reading\n\
                 pub(pkg) import yaml/parser with parse_all, parse\nfn f() { a() }\n";
-    let tidied = "/// YAML.\n\nimport std/json\n\nimport yaml/parser\n\n\
+    let tidied = "/// YAML.\n\nimport std/encoding\n\nimport yaml/parser\n\n\
                   /// Writing\npub import yaml/writer with to_text, encode_text\n\
                   pub import yaml/other with b, a\n\n\
                   /// Reading\npub(pkg) import yaml/parser with parse_all, parse\n\nfn f() { a() }\n";

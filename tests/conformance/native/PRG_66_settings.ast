@@ -2,13 +2,13 @@
 
 import std/core/decimal with Decimal
 import std/date with Date
+import std/encoding with Decode, DecodeError, Value
+import std/encoding/yaml
 import std/env with Env, EnvError
 import std/files with FileError
-import std/json with Decode, DecodeError, Json
 import std/map with Map
 import std/secret with Secret
 import std/settings with SettingsError, Sources
-import std/yaml
 import std/zone
 
 type Level = Quiet | VeryLoud deriving (Eq, Debug, Decode)
@@ -287,7 +287,7 @@ test "all problems at once, each with where it came from, and no secret in any" 
 }
 
 fn bad_yaml(text: String) -> String {
-  let read: Result[Json, DecodeError] = yaml.parse(text)
+  let read: Result[Value, DecodeError] = yaml.parse(text)
   match read {
     Ok(_) => "no problem"
     Err(error) => "${error}"

@@ -1,9 +1,10 @@
 import std/core/decimal with Decimal
-import std/json with Decode, Encode
+import std/encoding with Decode, Encode
+import std/encoding/json
 import std/map with Map
 import std/set with Set
 
-fn text[T: Encode](value: T) -> String { json.encode_text(value) }
+fn text[T: Encode](value: T) -> String { json.encode(value) }
 
 fn half() -> Decimal {
   match Decimal.parse("0.5") {
@@ -13,7 +14,7 @@ fn half() -> Decimal {
 }
 
 fn back[T: Decode](text: String) -> Result[T, String] {
-  match json.decode_text(text) {
+  match json.decode(text) {
     Ok(value) => Ok(value)
     Err(error) => Err("${error}")
   }

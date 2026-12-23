@@ -4,8 +4,8 @@
 
 import std/async with Async
 import std/clock with Clock, Time
+import std/encoding with Value
 import std/http with Http, HttpError, Response
-import std/json with Json
 import std/page
 import std/page/components with Call, View, button, keyed, state
 import std/page/data with Data, load_call
@@ -153,7 +153,7 @@ test "the code of an event reads the state at that moment, also after a wait" {
   // While the code waits, another event changes the other state.
   let other = page.current.places.get(1).unwrap_or("")
   let meanwhile = fn(current: Session) -> Session {
-    session.applied(current, Set { place: other, value: Json.Number(7.0), named: None })
+    session.applied(current, Set { place: other, value: Value.Number(7.0), named: None })
   }
 
   let done = page.halfway_while("Ask", [answered()], meanwhile)
@@ -175,7 +175,7 @@ test "a change of a state that is gone is dropped" {
   let page = opened(fn() counter("a"))
   let gone = session.applied(page.current, Set {
     place: "/b@x",
-    value: Json.Number(1.0),
+    value: Value.Number(1.0),
     named: None,
   })
   assert(gone.log == page.current.log && gone.cells == page.current.cells)
@@ -219,7 +219,7 @@ test "a load follows the request, and the answer for an older one is dropped" {
   assert(typed.shows("items for tea"))
   let place = page.current.places.get(1).unwrap_or("")
   let old = page.current.wanted.get(place).unwrap_or("")
-  let got = parts.Got { value: Json.Text("old"), version: None }
+  let got = parts.Got { value: Value.Text("old"), version: None }
   let late = session.Change.Loaded { place, asked: old, got: Ok(got) }
   let after = session.applied(typed.current, late)
   assert(after.log == typed.current.log && after.slots == typed.current.slots)

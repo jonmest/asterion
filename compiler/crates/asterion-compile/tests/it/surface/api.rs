@@ -73,7 +73,7 @@ const SHOW: &str = "fn show() -> Shown";
 // [PRG-25]
 #[test]
 fn the_description_has_every_part_that_reaches_the_other_program() {
-    let text = "import std/json with Decode, DecodeError, Encode, Json\n\
+    let text = "import std/encoding with Decode, DecodeError, Encode, Value\n\
         import std/remote with Api, Feed\n\
         pub type Page[T] = { items: Array[T], next: Option[String] } deriving (Eq, Debug, Codec)\n\
         pub type Shape = | Dot | Line(i32, i32) | Box { width: i32, height: i32 }\n  \
@@ -84,9 +84,9 @@ fn the_description_has_every_part_that_reaches_the_other_program() {
           if value >= 0 { Count(value) } else { Fail.raise(\"a count is not negative\") }\n\
         }\n\
         pub type Color = { red: u8 } deriving (Eq, Debug)\n\
-        impl Encode for Color { fn encode(self) -> Json { Number(self.red.to_f64()) } }\n\
+        impl Encode for Color { fn encode(self) -> Value { Number(self.red.to_f64()) } }\n\
         impl Decode for Color {\n  \
-          fn decode(json: Json) -> Self does Fail[DecodeError] { Color { red: 0 } }\n\
+          fn decode(json: Value) -> Self does Fail[DecodeError] { Color { red: 0 } }\n\
         }\n\
         pub effect Drawing {\n  \
           fn draw(shape: Shape, color: Color, name: Name, at: (i32, i32), times: Count)\n    \

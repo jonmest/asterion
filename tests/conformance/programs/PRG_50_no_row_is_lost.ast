@@ -1,27 +1,38 @@
 //! No row and no field of CSV is lost without a word.
 
-import std/csv with CsvError, FromCsv
+import std/csv
+import std/encoding with Decode, DecodeError
+import std/encoding/csv
 
-type Price = { name: String, cents: Option[i32] } deriving (Eq, Debug, FromCsv)
+// RENAME: std/csv.FromCsv: `deriving (FromCsv)` is `deriving (Decode)`
+type Price = { name: String, cents: Option[i32] } deriving (Eq, Debug, Decode)
 
+// RENAME: std/csv.Options: parameters
+// RENAME: std/csv.options: parameters
 fn plain() -> csv.Options { { csv.options() with header: false } }
 
 test "a row with one empty field is read back" {
   let rows = [["a"], [""], ["b"], ["", ""], [""]]
-  let text = csv.write(rows, plain())
+  // RENAME: std/csv.write: `header: false` for rows that have one already
+  let text = csv.encode(rows, plain())
   assert(text == "a\r\n\"\"\r\nb\r\n,\r\n\"\"\r\n")
+  // RENAME: std/csv.parse: options are parameters
   assert(csv.parse(text, plain())?.map(fn(row) row.values()) == rows)
 }
 
 test "a row with more fields than the header is a mistake" {
   for text in ["name,cents\ntea,120\ncake,1,50\n", "name,cents\ntea,120\ncake,1,50"] {
-    let read: Result[Array[Price], CsvError] = csv.parse_records(text, csv.options())
-    assert(read == Err(CsvError {
+    // RENAME: std/csv.options: parameters
+    // RENAME: std/csv.parse_records: options are parameters
+    let read: Result[Array[Price], DecodeError] = csv.decode(text, csv.options())
+    assert(read == Err(DecodeError {
       line: 3,
       column: "3",
       problem: "the row has 3 fields, and the header has 2",
     }))
   }
+
   // Without a header, rows can have any length.
+  // RENAME: std/csv.parse: options are parameters
   assert(csv.parse("a\nb,c\n", plain())?.len() == 2)
 }

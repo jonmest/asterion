@@ -1,12 +1,15 @@
 import std/core/decimal with Decimal
-import std/json with Decode, Encode, Json
+import std/encoding with Decode, Encode, Value
+import std/encoding/json
 import std/map with Map
 import std/set with Set
 
-fn text[T: Encode](value: T) -> String { json.encode_text(value) }
+// RENAME: a variable has the name of the module `std/encoding/json`
+fn text[T: Encode](value: T) -> String { json.encode(value) }
 
 fn back[T: Decode](text: String) -> Result[T, String] {
-  match json.decode_text(text) {
+  // RENAME: a variable has the name of the module `std/encoding/json`
+  match json.decode(text) {
     Ok(value) => Ok(value)
     Err(error) => Err("${error}")
   }
@@ -111,7 +114,7 @@ test "an optional optional value goes back" {
 }
 
 test "an optional JSON value goes back" {
-  let value: Option[Json] = Some(Json.Number(5.0))
+  let value: Option[Value] = Some(Value.Number(5.0))
   assert(back(text(value)) == Ok(value))
 }
 
@@ -172,7 +175,7 @@ test "the other whole-number types go back" {
 }
 
 test "other values go back" {
-  let json = Json.Object([("a", Json.List([Json.Number(1.0), Json.Text("x"), Json.Null]))])
+  let json = Value.Object([("a", Value.List([Value.Number(1.0), Value.Text("x"), Value.Null]))])
   assert(back(text(json)) == Ok(json))
 
   let nan: f64 = 0.0 / 0.0

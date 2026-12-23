@@ -1,27 +1,36 @@
 // CSV: quotes, line ends in quotes, a byte order mark, another separator, records, errors, and writing.
 
-import std/csv with CsvError, Options, Row
+// RENAME: std/csv.Options: parameters
+import std/csv
+import std/encoding with DecodeError
+import std/encoding/csv with CsvRow
 
 type Person = { name: String, age: i32, note: Option[String] } deriving (Eq, Debug, FromCsv)
 
-fn rows_of(text: String, options: Options) -> Array[Row] {
+// RENAME: std/csv.Options: parameters
+fn rows_of(text: String, options: Options) -> Array[CsvRow] {
+  // RENAME: std/csv.parse: options are parameters
   match csv.parse(text, options) {
     Ok(rows) => rows
     Err(error) => panic("${error}")
   }
 }
 
-fn by_name(text: String) -> Array[Person] does Fail[CsvError] {
+fn by_name(text: String) -> Array[Person] does Fail[DecodeError] {
+  // RENAME: std/csv.options: parameters
   let rows = rows_of(text, csv.options())
-  csv.records(rows)?
+  // RENAME: std/csv.records: takes the text and not rows
+  csv.decode(rows)?
 }
 
 test "quotes, line ends inside quotes, a byte order mark, and names from the first line" {
   let text = "\u{FEFF}name,age,note\r\n\"Ada, A.\",36,\"one\r\ntwo\"\r\nBob,7,\r\n"
+
+  // RENAME: std/csv.options: parameters
   let rows = rows_of(text, csv.options())
   assert(rows.len() == 2 && rows[0].line() == 2 && rows[1].line() == 4)
-  assert(rows[0].field("name") == Some("Ada, A."))
-  assert(rows[0].field("note") == Some("one\r\ntwo"))
+  assert(rows[0].get("name") == Some("Ada, A."))
+  assert(rows[0].get("note") == Some("one\r\ntwo"))
   assert(rows[1].values() == ["Bob", "7", ""])
 
   let people = by_name(text)?
@@ -32,37 +41,46 @@ test "quotes, line ends inside quotes, a byte order mark, and names from the fir
 }
 
 test "no header, another separator, and doubled quotes" {
+  // RENAME: std/csv.options: parameters
   let settings = { csv.options() with separator: ';', header: false }
   let rows = rows_of("a;\"b;\"\"c\"\"\"\n1;2", settings)
   assert(rows.len() == 2)
   assert(rows[0].values() == ["a", "b;\"c\""])
-  assert(rows[0].field("a") == None)
+  assert(rows[0].get("a") == None)
   assert(rows[1].values() == ["1", "2"])
 }
 
 test "a parser takes parts that end in the middle of a field, a quote, and a line end" {
   let text = "\u{FEFF}name,note\r\nAda,\"a\r\nb\"\r\nBob,x"
+
+  // RENAME: std/csv.options: parameters
+  // RENAME: std/csv.parser: `decode_stream`
   let mut p = csv.parser(csv.options())
-  let mut found: Array[Row] = []
+  let mut found: Array[CsvRow] = []
   let mut at = 0
 
   while at < text.char_count() {
     let part = text.take(at + 3).skip(at)
+    // RENAME: std/csv.feed: `decode_stream`
     let (next, rows) = csv.feed(p, part)?
     p = next
     found = found.concat(rows)
     at = at + 3
   }
 
+  // RENAME: std/csv.finish: `decode_stream`
   let rows = found.concat(csv.finish(p)?)
   assert(rows.len() == 2)
-  assert(rows[0].field("note") == Some("a\r\nb"))
-  assert(rows[1].field("name") == Some("Bob"))
+  assert(rows[0].get("note") == Some("a\r\nb"))
+  assert(rows[1].get("name") == Some("Bob"))
 }
 
 test "a failure names the line and the column" {
-  let people: Result[Array[Person], CsvError] =
-    csv.parse_records("name,age\nAda,old\n", csv.options())
+  let people: Result[Array[Person], DecodeError] =
+    // RENAME: std/csv.options: parameters
+    // RENAME: std/csv.parse_records: options are parameters
+    csv.decode("name,age\nAda,old\n", csv.options())
+
   match people {
     Ok(_) => assert(false)
     Err(error) => assert(error.line == 2 && error.column == "age")
@@ -73,6 +91,8 @@ test "a failure names the line and the column" {
     Err(error) => assert(error.display().starts_with("line 2, column `age`: "))
   }
 
+  // RENAME: std/csv.options: parameters
+  // RENAME: std/csv.parse: options are parameters
   match csv.parse("name\n\"unclosed\n", csv.options()) {
     Ok(_) => assert(false)
     Err(error) => assert(error.line == 3 && error.column == "1")
@@ -81,8 +101,12 @@ test "a failure names the line and the column" {
 
 test "writing quotes where needed and guards formulas when asked" {
   let rows = [["a,b", "say \"hi\"", "line\nend", "=1+1", "-3"]]
-  let plain = csv.write(rows, csv.options())
+  // RENAME: std/csv.options: parameters
+  // RENAME: std/csv.write: `header: false` for rows that have one already
+  let plain = csv.encode(rows, csv.options())
   assert(plain == "\"a,b\",\"say \"\"hi\"\"\",\"line\nend\",=1+1,-3\r\n")
-  let guarded = csv.write(rows, { csv.options() with guard_formulas: true })
+  // RENAME: std/csv.options: parameters
+  // RENAME: std/csv.write: `header: false` for rows that have one already
+  let guarded = csv.encode(rows, { csv.options() with guard_formulas: true })
   assert(guarded == "\"a,b\",\"say \"\"hi\"\"\",\"line\nend\",'=1+1,'-3\r\n")
 }

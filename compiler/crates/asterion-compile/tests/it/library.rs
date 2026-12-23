@@ -133,9 +133,9 @@ fn a_trait_of_the_program_does_not_change_the_standard_library() {
 /// methods of a type. The last one has a warning.
 const REACHING: [&str; 4] = [
     r#"
-import std/json with Json
+import std/encoding with Value
 
-fn main() -> Unit does Console { print_line(Json.List([Text("a")]).debug()) }
+fn main() -> Unit does Console { print_line(Value.List([Text("a")]).debug()) }
 "#,
     r"
 type Point = { x: i32 } deriving (Encode, Decode)
@@ -232,7 +232,7 @@ const NAMING: [(&str, &str); 5] = [
     ("import std/filez with Files\n", "std/files"),
     (
         "fn text() -> Json { 1.encode() }",
-        "import std/json with Encode",
+        "import std/encoding with Encode",
     ),
     (
         "import std / paths\n\nfn text() -> String { paths.nme(\"a/b\") }",

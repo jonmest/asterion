@@ -2,7 +2,8 @@
 
 import std/clock with Clock, Time
 import std/date with Date, DateTime
-import std/json
+import std/encoding
+import std/encoding/json
 import std/zone with Zone
 
 fn in_zone(name: String) -> Zone {
@@ -39,10 +40,10 @@ test "a zone has its name in the database" {
     assert(zone.named(name).map_err(fn(error) "${error}") == Err(expected))
   }
 
-  assert(json.encode_text(stockholm) == "\"Europe/Stockholm\"")
-  assert(json.decode_text("\"Europe/Stockholm\"")? == stockholm)
+  assert(json.encode(stockholm) == "\"Europe/Stockholm\"")
+  assert(json.decode("\"Europe/Stockholm\"")? == stockholm)
 
-  let wrong: Result[Zone, json.DecodeError] = json.decode_text("\"Mars\"")
+  let wrong: Result[Zone, encoding.DecodeError] = json.decode("\"Mars\"")
   assert(wrong.is_err())
 }
 

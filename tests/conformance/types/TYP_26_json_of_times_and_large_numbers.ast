@@ -2,12 +2,13 @@
 // reader of JSON keeps exactly.
 
 import std/clock with Time
-import std/json with Decode
+import std/encoding with Decode
+import std/encoding/json
 
 type Visit = { at: Time, count: i64 } deriving (Eq, Debug, Codec)
 
 fn back[T: Decode](text: String) -> Result[T, String] {
-  match json.decode_text(text) {
+  match json.decode(text) {
     Ok(value) => Ok(value)
     Err(error) => Err("${error}")
   }
@@ -15,10 +16,10 @@ fn back[T: Decode](text: String) -> Result[T, String] {
 
 test "a time is its text" {
   let at = clock.from_unix_millis(1797622312004)
-  assert(json.encode_text(at) == "\"2026-12-18T19:31:52.004Z\"")
+  assert(json.encode(at) == "\"2026-12-18T19:31:52.004Z\"")
   assert(back("\"2026-12-18T21:31:52.004+02:00\"") == Ok(at))
   let visit = Visit { at, count: 3 }
-  assert(json.encode_text(visit) == "{\"at\":\"2026-12-18T19:31:52.004Z\",\"count\":\"3\"}")
+  assert(json.encode(visit) == "{\"at\":\"2026-12-18T19:31:52.004Z\",\"count\":\"3\"}")
   assert(back("{\"at\":\"2026-12-18T19:31:52.004Z\",\"count\":3}") == Ok(visit))
 }
 

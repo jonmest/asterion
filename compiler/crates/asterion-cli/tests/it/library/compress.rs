@@ -52,7 +52,7 @@ fn a_zip_file_on_the_disk_is_written_read_and_unpacked() {
 #[test]
 fn only_the_native_target_makes_bytes_smaller() {
     let folder = folder::empty("compress_browser");
-    let source = "import std/compress\n\nfn main() -> Unit does Console {\n  \
+    let source = "import std/encoding/compress\n\nfn main() -> Unit does Console {\n  \
                   Console.print_line(\"${compress.pack(Gzip, []).len()}\")\n}\n";
     folder::write(&folder.join("src/main.ast"), source);
     let output = asterion(&folder, &["run", "--target", "browser", "."]);

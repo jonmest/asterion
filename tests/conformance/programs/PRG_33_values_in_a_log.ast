@@ -5,8 +5,8 @@ import std/console with StandardError
 import std/core/decimal with Decimal
 import std/date with Date
 import std/debug with DebugParts
+import std/encoding with Value
 import std/http/url with Url
-import std/json with Json
 import std/log with Field, Log, Shape
 import std/secret with Secret
 import std/uuid with Uuid
@@ -40,7 +40,7 @@ fn line(shape: Shape, field: Field) -> String {
 
 /// The JSON of a value in a log.
 fn logged[T: Debug](value: T) -> String {
-  log.field("value", value).value().to_text()
+  log.field("value", value).value().encode()
 }
 
 fn ada() -> Account {
@@ -131,8 +131,8 @@ test "values with a text of their own are that text, and JSON is itself" {
   assert(logged(Duration.millis(5405000)) == "\"1h 30m 5s\"")
   let url: Url = Url.parse("https://example.com/a?b=c")?
   assert(logged(url) == "\"https://example.com/a?b=c\"")
-  let json = Json.Object([("a", List([Number(1.0), Null, Boolean(true), Text("b")]))])
-  assert(logged(json) == json.to_text())
+  let json = Value.Object([("a", List([Number(1.0), Null, Boolean(true), Text("b")]))])
+  assert(logged(json) == json.encode())
 }
 
 type ByHand = { count: i32 }
@@ -164,7 +164,7 @@ fn found[T: Debug](items: Array[T]) -> Unit does Log {
 
 test "a function with a type parameter can log its values" {
   let ((), entries) = log.collected(fn() found([ada()]))
-  let texts = entries[0].fields.map(fn(field) field.value().to_text())
+  let texts = entries[0].fields.map(fn(field) field.value().encode())
   let account = "{\"name\":\"Ada\",\"password\":\"***\"}"
   assert(texts == ["[${account}]", account])
 }

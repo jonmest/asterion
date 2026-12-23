@@ -2,7 +2,7 @@ import std/clock with Time
 import std/core/decimal with Decimal
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
 import std/date with Date, DateError, DateTime, TimeOfDay
-import std/json with Json
+import std/encoding with Value
 import std/sqlite
 import std/uuid with Uuid
 
@@ -63,7 +63,7 @@ type Everything = {
   price: Decimal,
   at: Time,
   id: Uuid,
-  data: Json,
+  data: Value,
   raw: Array[u8],
   tags: Array[Option[String]],
   numbers: Array[Array[i32]],
@@ -86,7 +86,7 @@ test "a value of each type comes back as it was" {
     price: Decimal.new(-1234),
     at: clock.from_unix_millis(1798104600250),
     id,
-    data: Json.Object([("a", Json.List([Json.Null, Json.Text("b")]))]),
+    data: Value.Object([("a", Value.List([Value.Null, Value.Text("b")]))]),
     raw: [0, 92, 255],
     tags: [Some("a,b"), None, Some("c\"d\\\n")],
     numbers: [[1, -2], []],

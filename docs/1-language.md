@@ -205,7 +205,7 @@ Text with values in it is `"${name}: ${count}"`. There is no `+` for text:
 Text over several lines stands between `"""`. It begins on the line after the first quotes, and what the last quotes are indented by is taken away from every line:
 
 ```ml
-import std/json
+import std/encoding/json
 
 let tea = """
   {
@@ -213,7 +213,7 @@ let tea = """
     "note": "say \"please\""
   }
   """
-json.parse(tea)?.field("item")   // Some(Text("tea"))
+json.parse(tea)?.at("item")   // Some(Text("tea"))
 ```
 
 A backslash is an ordinary character there, so JSON and patterns stay as they are. `${...}` still puts in a value, and `$${` is the text `${`. It works in front of SQL too:
@@ -751,14 +751,15 @@ fn main() {
 `deriving (Codec)` lets a type be written as JSON and read from it:
 
 ```ml
-import std/json
+import std/encoding
+import std/encoding/json
 
 type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Debug, Codec)
 
-json.encode_text(Item { name: "tea", count: 2, note: None })   // "{\"name\":\"tea\",\"count\":2,\"note\":null}"
-let item: Item = json.decode_text("{\"name\":\"tea\",\"count\":2}")?
+json.encode(Item { name: "tea", count: 2, note: None })   // "{\"name\":\"tea\",\"count\":2,\"note\":null}"
+let item: Item = json.decode("{\"name\":\"tea\",\"count\":2}")?
 item.count   // 2
-let wrong: Result[Array[Item], json.DecodeError] = json.decode_text("[{\"name\":\"tea\"}]")
+let wrong: Result[Array[Item], encoding.DecodeError] = json.decode("[{\"name\":\"tea\"}]")
 wrong.map_err(fn(error) "${error}")   // Err("[0]: the field `count` is missing")
 ```
 
@@ -771,7 +772,7 @@ A type whose variants hold nothing is a text, and also the name of a field when 
 Other programs often have other names. `as` after a name gives the one outside, and after the name of a type it says how all names in it are written there:
 
 ```ml
-import std/json
+import std/encoding/json
 
 type User as "camelCase" = { user_id: u32, role: Role, homepage as "homepageURL": Option[String] }
   deriving (Eq, Debug, Codec)
@@ -779,8 +780,8 @@ type User as "camelCase" = { user_id: u32, role: Role, homepage as "homepageURL"
 type Role as "snake_case" = Reader | TeamLead | Owner as "boss" deriving (Eq, Debug, Codec)
 
 let lead = User { user_id: 7, role: TeamLead, homepage: None }
-json.encode_text(lead)   // "{\"userId\":7,\"role\":\"team_lead\",\"homepageURL\":null}"
-json.encode_text(Role.Owner)   // "\"boss\""
+json.encode(lead)   // "{\"userId\":7,\"role\":\"team_lead\",\"homepageURL\":null}"
+json.encode(Role.Owner)   // "\"boss\""
 ```
 
 The five ways are `"camelCase"`, `"PascalCase"`, `"snake_case"`, `"kebab-case"`, and `"UPPER_CASE"`. Settings, options of a command, rows of a database, and CSV use the same names, so `as "type"` is also `--type`. A type has one name for each field: what is read from a table and sent under other names is two types.
@@ -788,7 +789,8 @@ The five ways are `"camelCase"`, `"PascalCase"`, `"snake_case"`, `"kebab-case"`,
 Another program can send a kind that yours does not know, because it is newer, or because you only want some of them. `as _` at the end of the last variant takes every name that the others do not have:
 
 ```ml
-import std/json with DecodeError
+import std/encoding with DecodeError
+import std/encoding/json
 
 type Event =
   | Opened as "finding.opened" { id: u32 }
@@ -804,8 +806,8 @@ fn told(event: Event) -> String {
   }
 }
 
-told(json.decode_text("{\"type\":\"finding.closed\",\"by\":\"Ada\"}")?)   // "left out finding.closed"
-let broken: Result[Event, DecodeError] = json.decode_text("{\"type\":\"finding.opened\"}")
+told(json.decode("{\"type\":\"finding.closed\",\"by\":\"Ada\"}")?)   // "left out finding.closed"
+let broken: Result[Event, DecodeError] = json.decode("{\"type\":\"finding.opened\"}")
 broken.is_err()   // true
 ```
 
@@ -816,13 +818,14 @@ A type whose other variants hold nothing can also be written again, if it keeps 
 JSON without a type of yours is a `Json`:
 
 ```ml
-import std/json
+import std/encoding with Value
+import std/encoding/json
 
 let user = json.parse("{\"user\":{\"name\":\"Ada\",\"age\":36}}")?
-user.at(["user", "age"]).and_then(json.as_number)   // Some(36.0)
+user.at(["user", "age"]).and_then(Value.read)   // Some(36.0)
 ```
 
-`std/toml`, `std/yaml`, and `std/csv` read the other common forms.
+`std/toml`, `std/encoding/yaml`, and `std/csv` read the other common forms.
 
 ### Settings
 `std/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
@@ -1660,15 +1663,15 @@ import std/json as j               // under another name
 
 Types, effects, traits, and functions can be imported by name. Variants cannot: write one alone where its type is expected, as in `status == Paid`, or after its type, as in `Status.Paid`. Modules cannot import each other in a circle.
 
-**A module that grows can become a folder**, without a change for those who import it. `lib.ast` is the module of its folder: `src/orders/lib.ast` is `orders`, beside its parts, such as `src/orders/price.ast`. It is an index, which passes on what others need with `pub import`. This is the one of `std/yaml`:
+**A module that grows can become a folder**, without a change for those who import it. `lib.ast` is the module of its folder: `src/orders/lib.ast` is `orders`, beside its parts, such as `src/orders/price.ast`. It is an index, which passes on what others need with `pub import`. This is the one of `std/encoding/yaml`:
 
 <!-- from: stdlib/src/yaml/lib.ast -->
 ```ml
 /// Reading
-pub import std/yaml/parser with parse, parse_all, decode_text
+pub import std/encoding/yaml/parser with parse, parse_all, decode_text
 
 /// Writing
-pub import std/yaml/writer with to_text, encode_text
+pub import std/encoding/yaml/writer with to_text, encode_text
 ```
 
 Others write `yaml.parse(text)`, and `value.f()` finds the functions of a type in whatever file they are. In the parts, the declarations have `pub(pkg)`, so that other packages can import them from the index only. The parts import each other, and never the index. `asterion doc yaml` shows the groups as they are here.

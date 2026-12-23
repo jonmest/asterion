@@ -1,8 +1,8 @@
 //! Hiding bytes, with rows of Project Wycheproof: the algorithm, the key, the nonce, the bytes that
 //! are bound, those that are hidden, what comes out, and whether all this is right.
 
-import std/crypto with from_hex
 import std/crypto/aead with Algorithm
+import std/encoding/hex
 
 test "the algorithms do what Project Wycheproof says" {
   for row in rows() {
@@ -39,7 +39,7 @@ fn bytes(field: String) -> Array[u8] {
   if field == "-" {
     []
   } else {
-    from_hex(field).expect("a field is not hexadecimal: ${field}")
+    hex.decode(field).expect("a field is not hexadecimal: ${field}")
   }
 }
 

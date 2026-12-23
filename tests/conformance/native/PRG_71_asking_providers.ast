@@ -7,9 +7,9 @@ import std/crypto
 import std/crypto/key_set
 import std/crypto/keys with PrivateKey
 import std/crypto/token
+import std/encoding with Value
 import std/http with Http, HttpParts, Route
 import std/http/route
-import std/json with Json
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/access with Service, Tokens
 import std/oauth/api
@@ -36,9 +36,9 @@ fn key_of(name: String) -> PrivateKey {
 
 /// The provider, and a service at `api.test` that takes only the newest token.
 fn routes() -> Array[Route[All]] {
-  let text = fn(name: String, text: String) (name, Json.Text("https://id.test/${text}"))
-  let told = Json.Object([
-    ("issuer", Json.Text("https://id.test")),
+  let text = fn(name: String, text: String) (name, Value.Text("https://id.test/${text}"))
+  let told = Value.Object([
+    ("issuer", Value.Text("https://id.test")),
     text("token_endpoint", "tokens"),
     text("jwks_uri", "keys"),
     text("revocation_endpoint", "revoke"),
@@ -63,14 +63,14 @@ fn routes() -> Array[Route[All]] {
       let fields = [
         (
           "access_token",
-          Json.Text("${World.key_name()} ${Clock.now().unix_millis() / 1000}"),
+          Value.Text("${World.key_name()} ${Clock.now().unix_millis() / 1000}"),
         ),
-        ("token_type", Json.Text("bearer")),
-        ("expires_in", Json.Number(300.0)),
-        ("refresh_token", Json.Text("next")),
+        ("token_type", Value.Text("bearer")),
+        ("expires_in", Value.Number(300.0)),
+        ("refresh_token", Value.Text("next")),
       ]
 
-      http.json(200, Json.Object(fields))
+      http.json(200, Value.Object(fields))
     }),
     route.post("/revoke", fn(request) {
       World.note("revoke ${String.from_bytes(request.body).unwrap_or("")}")

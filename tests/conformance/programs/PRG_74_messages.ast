@@ -1,5 +1,5 @@
 import std/clock with Time
-import std/crypto/encoding
+import std/encoding/hex
 import std/proto with ProtoError
 import std/proto/json
 import std/proto/known with Any, Duration, Int32Value, StringValue, Struct, Timestamp
@@ -7,21 +7,25 @@ import std/proto/known with Any, Duration, Int32Value, StringValue, Struct, Time
 test "a message goes into bytes and comes back" {
   let moment = { Timestamp.empty() with seconds: 150, nanos: -1 }
   let bytes = proto.encode(moment)
-  assert(encoding.hex(bytes) == "08960110ffffffffffffffffff01")
+  // RENAME: a variable has the name of the module `std/encoding/hex`
+  assert(hex.encode(bytes) == "08960110ffffffffffffffffff01")
   assert(proto.decode(bytes) == Ok(moment))
 }
 
 test "fields that the program does not know are kept" {
-  let bytes = encoding.from_hex("0805920602686918091d01000000").unwrap_or([])
+  // RENAME: a variable has the name of the module `std/encoding/hex`
+  let bytes = hex.decode("0805920602686918091d01000000").unwrap_or([])
   let read: Result[Int32Value, ProtoError] = proto.decode(bytes)
   let Ok(message) = read else { panic("the bytes are a message") }
   assert(message.value == 5 && message.unknown.debug() == "Unknown(3)")
-  assert(encoding.hex(proto.encode(message)) == "0805920602686918091d01000000")
+  // RENAME: a variable has the name of the module `std/encoding/hex`
+  assert(hex.encode(proto.encode(message)) == "0805920602686918091d01000000")
 }
 
 test "bytes that are no message are a failure" {
   let problem = fn(hex: String) {
-    let read: Result[Struct, ProtoError] = proto.decode(encoding.from_hex(hex).unwrap_or([]))
+    // RENAME: a variable has the name of the module `std/encoding/hex`
+    let read: Result[Struct, ProtoError] = proto.decode(hex.decode(hex).unwrap_or([]))
     read.err().map(fn(error) error.display()).unwrap_or("none")
   }
 

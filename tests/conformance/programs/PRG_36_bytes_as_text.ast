@@ -1,6 +1,8 @@
 //! The parts of `std/crypto` that a page has too: bytes as text, and comparing them.
 
-import std/crypto/encoding
+import std/crypto/comparing
+import std/encoding/base64
+import std/encoding/hex
 
 test "base64 of RFC 4648" {
   let rows = [
@@ -15,14 +17,12 @@ test "base64 of RFC 4648" {
 
   for (text, filled, short) in rows {
     let bytes = text.to_bytes()
-    assert(encoding.base64(bytes) == filled && encoding.base64_url(bytes) == short)
-    assert(
-      encoding.from_base64(filled) == Some(bytes) && encoding.from_base64(short) == Some(bytes),
-    )
-    assert(encoding.from_base64_url(short) == Some(bytes))
+    assert(base64.encode(bytes) == filled && base64.encode_url(bytes) == short)
+    assert(base64.decode(filled) == Some(bytes) && base64.decode(short) == Some(bytes))
+    assert(base64.decode(short) == Some(bytes))
   }
 
-  assert(encoding.base64([251, 255]) == "+/8=" && encoding.base64_url([251, 255]) == "-_8")
+  assert(base64.encode([251, 255]) == "+/8=" && base64.encode_url([251, 255]) == "-_8")
 }
 
 test "text that is not base64 is none" {
@@ -38,33 +38,31 @@ test "text that is not base64 is none" {
     "=",
     "Zm9vZ",
   ] {
-    assert(encoding.from_base64(text) == None)
+    assert(base64.decode(text) == None)
   }
 
   for text in ["Zg==", "+/8", "Zh", "Z", "Zm\n"] {
-    assert(encoding.from_base64_url(text) == None)
+    assert(base64.decode(text) == None)
   }
 }
 
 test "hexadecimal digits, small and capital" {
-  assert(encoding.hex([0, 15, 160, 255]) == "000fa0ff")
-  assert(
-    encoding.from_hex("000fA0Ff") == Some([0, 15, 160, 255]) && encoding.from_hex("") == Some([]),
-  )
+  assert(hex.encode([0, 15, 160, 255]) == "000fa0ff")
+  assert(hex.decode("000fA0Ff") == Some([0, 15, 160, 255]) && hex.decode("") == Some([]))
   for text in ["0", "0g", "0x00", " 00"] {
-    assert(encoding.from_hex(text) == None)
+    assert(hex.decode(text) == None)
   }
 }
 
 test "bytes are the same only if every one is" {
-  assert(encoding.is_same([1, 2, 3], [1, 2, 3]) && encoding.is_same([], []))
-  assert(!encoding.is_same([1, 2, 3], [1, 2, 4]) && !encoding.is_same([1, 2, 3], [1, 2]))
+  assert(comparing.is_same([1, 2, 3], [1, 2, 3]) && comparing.is_same([], []))
+  assert(!comparing.is_same([1, 2, 3], [1, 2, 4]) && !comparing.is_same([1, 2, 3], [1, 2]))
 }
 
 test "a large array becomes text and comes back" {
   // With a copy for each character, this would take many minutes.
   let bytes = "0123456789abcdef".repeat(20000).to_bytes()
-  assert(encoding.from_hex(encoding.hex(bytes)) == Some(bytes))
-  assert(encoding.from_base64(encoding.base64(bytes)) == Some(bytes))
-  assert(encoding.from_base64_url(encoding.base64_url(bytes)) == Some(bytes))
+  assert(hex.decode(hex.encode(bytes)) == Some(bytes))
+  assert(base64.decode(base64.encode(bytes)) == Some(bytes))
+  assert(base64.decode(base64.encode_url(bytes)) == Some(bytes))
 }

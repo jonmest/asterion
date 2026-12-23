@@ -1,7 +1,8 @@
 //! What the library has for JSON, for the harness of the suites.
 
 import std/core/decimal with Decimal
-import std/json with Decode, DecodeError
+import std/encoding with Decode, DecodeError
+import std/encoding/json
 
 import cases
 import values
@@ -11,7 +12,7 @@ fn main() {
     let text = fields[1]
     let answer = match cases.text(fields, 0) {
       "read" => json.decode_bytes(text).map(values.written)
-      "write" => Ok(json.to_text(values.read(cases.text(fields, 1))))
+      "write" => Ok(json.encode(values.read(cases.text(fields, 1))))
       "i64" => read(text, fn(number: i64) "${number}")
       "u64" => read(text, fn(number: u64) "${number}")
       "usize" => read(text, fn(number: usize) "${number}")

@@ -1,7 +1,7 @@
 //! What the library has for zip files, for the harness of the suites.
 
 import std/compress/zip with ZipError
-import std/json with Json
+import std/encoding with Value
 
 import cases
 import values
@@ -18,13 +18,13 @@ fn main() {
 }
 
 /// Every file with its bytes as a text, or null if they cannot be read.
-fn content(bytes: Array[u8]) -> Json does Fail[ZipError] {
+fn content(bytes: Array[u8]) -> Value does Fail[ZipError] {
   let archive = zip.open(bytes)?
   Object(archive.entries().map(fn(entry) {
     let read = archive.read(entry.name).ok()
     (
       entry.name,
-      read.map(fn(bytes) Json.Text(shown(bytes))).unwrap_or(Null),
+      read.map(fn(bytes) Value.Text(shown(bytes))).unwrap_or(Null),
     )
   }))
 }
@@ -33,9 +33,10 @@ fn shown(bytes: Array[u8]) -> String {
   String.from_bytes(bytes).unwrap_or("bytes ${cases.hex(bytes)}")
 }
 
-fn files(json: Json) -> Array[(String, Array[u8])] {
+fn files(json: Value) -> Array[(String, Array[u8])] {
   match json {
-    Object(fields) => fields.map(fn(field) (field.0, field.1.as_text().unwrap_or("").to_bytes()))
+    // RENAME: std/json.as_text: `let name: String = value.read(["name"])?`, or a `match`
+    Object(fields) => fields.map(fn(field) (field.0, field.1.read().unwrap_or("").to_bytes()))
     _ => []
   }
 }

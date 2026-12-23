@@ -1,6 +1,7 @@
 // Decoding tells every mistake of a value, each at its place, and not only the first.
 
-import std/json with DecodeError
+import std/encoding with DecodeError
+import std/encoding/json
 
 opaque type Name = String deriving (Eq, Debug, Encode, Decode(name))
 
@@ -20,10 +21,11 @@ type Picture = {
 
 /// The places and the problems of all mistakes in `text`.
 fn wrong(text: String) -> Array[(String, String)] {
-  let read: Result[Picture, DecodeError] = json.decode_text(text)
+  let read: Result[Picture, DecodeError] = json.decode(text)
   match read {
     Ok(_) => []
-    Err(error) => json.mistakes(error).map(fn(one) (one.at.join("/"), one.problem))
+    // RENAME: std/json.mistakes: the field `mistakes`
+    Err(error) => encoding.DecodeError(error).map(fn(one) (one.at.join("/"), one.problem))
   }
 }
 

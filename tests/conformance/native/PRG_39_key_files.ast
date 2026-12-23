@@ -1,10 +1,10 @@
 //! Keys in the files of OpenSSL, which were made for this test, and signatures that OpenSSL made with
 //! them of the text `tea for two`.
 
-import std/crypto with from_hex
 import std/crypto/digest with Hash
 import std/crypto/keys
 import std/crypto/signature with Scheme
+import std/encoding/hex
 import std/random with Random
 
 fn message() -> Array[u8] { "tea for two".to_bytes() }
@@ -19,7 +19,7 @@ fn works(
   let private = keys.private_from_pem(private).expect("a private key cannot be read")
   let public = keys.public_from_pem(public).expect("a public key cannot be read")
   let own = signature.sign(private, scheme, message()).expect("the scheme is of another kind")
-  let is_right = made.and_then(fn(made) from_hex(made)).map(fn(made) {
+  let is_right = made.and_then(fn(made) hex.decode(made)).map(fn(made) {
     signature.verify(public, scheme, message(), made)
   })
   keys.public_key(private) == public

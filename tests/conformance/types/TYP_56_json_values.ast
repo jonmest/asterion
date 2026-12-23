@@ -1,52 +1,55 @@
-import std/json with Json
+import std/encoding with Value
 
-fn read(text: String) -> Json {
-  match Json.parse(text) {
+fn read(text: String) -> Value {
+  match Value.parse(text) {
     Ok(json) => json
     Err(error) => panic("${error}")
   }
 }
 
 fn problem(text: String) -> String {
-  match Json.parse(text) {
+  match Value.parse(text) {
     Ok(_) => "no problem"
     Err(error) => "${error}"
   }
 }
 
 test "values are read" {
-  assert(read("null") == Json.Null && read("true") == Json.Boolean(true))
-  assert(read(" false ") == Json.Boolean(false) && read("\"a\"") == Json.Text("a"))
-  assert(read("12") == Json.Number(12.0) && read("-1.5e2") == Json.Number(-150.0))
-  assert(read("[]") == Json.List([]) && read("{}") == Json.Object([]))
+  assert(read("null") == Value.Null && read("true") == Value.Boolean(true))
+  assert(read(" false ") == Value.Boolean(false) && read("\"a\"") == Value.Text("a"))
+  assert(read("12") == Value.Number(12.0) && read("-1.5e2") == Value.Number(-150.0))
+  assert(read("[]") == Value.List([]) && read("{}") == Value.Object([]))
 
   assert(
     read("[1, [true], null]")
-      == Json.List([Json.Number(1.0), Json.List([Json.Boolean(true)]), Json.Null]),
+      == Value.List([Value.Number(1.0), Value.List([Value.Boolean(true)]), Value.Null]),
   )
 
   let object = read("{ \"id\": 7,\n \"tags\": [\"a\"] }")
-  assert(object == Json.Object([("id", Json.Number(7.0)), ("tags", Json.List([Json.Text("a")]))]))
-  assert(object.field("id") == Some(Json.Number(7.0)) && object.field("name") == None)
+  assert(
+    object == Value.Object([("id", Value.Number(7.0)), ("tags", Value.List([Value.Text("a")]))]),
+  )
+
+  assert(object.at(["id"]) == Some(Value.Number(7.0)) && object.at(["name"]) == None)
 }
 
 test "escapes in strings" {
-  assert(read("\"a\\n\\t\\\"\\\\\\/b\"") == Json.Text("a\n\t\"\\/b"))
-  assert(read("\"\\u00e9\\u0041\"") == Json.Text("éA"))
-  assert(read("\"\\ud83d\\ude00\"") == Json.Text("😀"))
-  assert(read("\"é😀\"") == Json.Text("é😀"))
+  assert(read("\"a\\n\\t\\\"\\\\\\/b\"") == Value.Text("a\n\t\"\\/b"))
+  assert(read("\"\\u00e9\\u0041\"") == Value.Text("éA"))
+  assert(read("\"\\ud83d\\ude00\"") == Value.Text("😀"))
+  assert(read("\"é😀\"") == Value.Text("é😀"))
 }
 
 test "values are written without spaces, with the fields in their order" {
-  let json = Json.Object([
-    ("b", Json.List([Json.Number(1.0), Json.Number(1.5), Json.Null])),
-    ("a", Json.Text("x\"y\\z\n\u{1}")),
-    ("c", Json.Boolean(true)),
+  let json = Value.Object([
+    ("b", Value.List([Value.Number(1.0), Value.Number(1.5), Value.Null])),
+    ("a", Value.Text("x\"y\\z\n\u{1}")),
+    ("c", Value.Boolean(true)),
   ])
-  assert(json.to_text() == "{\"b\":[1,1.5,null],\"a\":\"x\\\"y\\\\z\\n\\u0001\",\"c\":true}")
-  assert(read(json.to_text()) == json)
-  assert(Json.Number(-3.0).to_text() == "-3" && Json.Number(1e21).to_text() == "1e21")
-  assert(Json.Number(0.1).to_text() == "0.1" && Json.List([]).to_text() == "[]")
+  assert(json.encode() == "{\"b\":[1,1.5,null],\"a\":\"x\\\"y\\\\z\\n\\u0001\",\"c\":true}")
+  assert(read(json.encode()) == json)
+  assert(Value.Number(-3.0).encode() == "-3" && Value.Number(1e21).encode() == "1e21")
+  assert(Value.Number(0.1).encode() == "0.1" && Value.List([]).encode() == "[]")
 }
 
 test "what is not JSON says where the problem is" {

@@ -1,8 +1,8 @@
 //! What a file of YAML that somebody wrote by hand must not lose, and what a program writes that
 //! others have to read.
 
-import std/json with DecodeError, Json
-import std/yaml
+import std/encoding with DecodeError, Value
+import std/encoding/yaml
 
 type Server = {
   port: i32,
@@ -18,7 +18,7 @@ fn failure(text: String) -> String {
   }
 }
 
-fn field(text: String, name: String) -> Option[Json] does Fail[DecodeError] {
+fn field(text: String, name: String) -> Option[Value] does Fail[DecodeError] {
   match yaml.parse(text)? {
     Object(fields) => fields.find(fn(field) field.0 == name).map(fn(field) field.1)
     _ => None
@@ -27,13 +27,13 @@ fn field(text: String, name: String) -> Option[Json] does Fail[DecodeError] {
 
 test "a whole number is written as one" {
   let server = Server { port: 8080, share: 0.5, sizes: [0, 1048576], limit: None }
-  let text = yaml.encode_text(server)
+  let text = yaml.encode(server)
   assert(text.contains("\"port\": 8080\n"))
   assert(text.contains("\"share\": 0.5\n"))
   assert(text.contains("- 1048576\n"))
-  assert(yaml.decode_text(text)? == server)
-  assert(yaml.to_text(Number(-3.0)) == "-3\n")
-  assert(yaml.to_text(Number(1.0 / 0.0)) == ".inf\n")
+  assert(yaml.decode(text)? == server)
+  assert(yaml.encode(Number(-3.0)) == "-3\n")
+  assert(yaml.encode(Number(1.0 / 0.0)) == ".inf\n")
 }
 
 test "a setting with a wrong indent does not become text of the one before" {

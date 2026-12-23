@@ -1,14 +1,14 @@
-import std/json with Json
+import std/encoding with Value
 
-fn read(text: String) -> Json {
-  match Json.parse(text) {
+fn read(text: String) -> Value {
+  match Value.parse(text) {
     Ok(json) => json
     Err(error) => panic("${error}")
   }
 }
 
 fn problem(text: String) -> String {
-  match Json.parse(text) {
+  match Value.parse(text) {
     Ok(_) => "no problem"
     Err(error) => "${error}"
   }
@@ -17,9 +17,9 @@ fn problem(text: String) -> String {
 test "every escape is read" {
   assert(
     read("\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e5\\uD83D\\uDE00\"")
-      == Json.Text("\"\\/\u{8}\u{c}\n\r\tå😀"),
+      == Value.Text("\"\\/\u{8}\u{c}\n\r\tå😀"),
   )
-  assert(read("\"å😀\"") == Json.Text("å😀"))
+  assert(read("\"å😀\"") == Value.Text("å😀"))
 }
 
 test "a lone surrogate is not a character" {
@@ -57,10 +57,10 @@ test "control characters cannot be in text" {
 }
 
 test "numbers are read and written" {
-  assert(read("-0") == Json.Number(-0.0) && read("-0").to_text() == "-0")
-  assert(read("1e5") == Json.Number(100000.0) && read("1e5").to_text() == "100000")
-  assert(read("1E+5") == Json.Number(100000.0) && read("1E+5").to_text() == "100000")
-  assert(read("1.5e-3") == Json.Number(0.0015) && read("1.5e-3").to_text() == "0.0015")
+  assert(read("-0") == Value.Number(-0.0) && read("-0").encode() == "-0")
+  assert(read("1e5") == Value.Number(100000.0) && read("1e5").encode() == "100000")
+  assert(read("1E+5") == Value.Number(100000.0) && read("1E+5").encode() == "100000")
+  assert(read("1.5e-3") == Value.Number(0.0015) && read("1.5e-3").encode() == "0.0015")
 }
 
 test "numbers that are not JSON are rejected" {
@@ -76,14 +76,14 @@ test "numbers that are not JSON are rejected" {
 
 test "white space can be anywhere" {
   let json = read(" \t\r\n { \"a\" : [ 1 ,\n 2 ] } \t ")
-  assert(json == Json.Object([("a", Json.List([Json.Number(1.0), Json.Number(2.0)]))]))
-  assert(json.to_text() == "{\"a\":[1,2]}")
+  assert(json == Value.Object([("a", Value.List([Value.Number(1.0), Value.Number(2.0)]))]))
+  assert(json.encode() == "{\"a\":[1,2]}")
 }
 
 test "empty lists and objects" {
-  assert(read("[ \n ]") == Json.List([]) && read("{ \t }") == Json.Object([]))
-  assert(read("[{}, []]").to_text() == "[{},[]]")
-  assert(read("[]").to_text() == "[]" && read("{}").to_text() == "{}")
+  assert(read("[ \n ]") == Value.List([]) && read("{ \t }") == Value.Object([]))
+  assert(read("[{}, []]").encode() == "[{},[]]")
+  assert(read("[]").encode() == "[]" && read("{}").encode() == "{}")
 }
 
 test "commas cannot be at the end" {
@@ -119,5 +119,5 @@ test "a mixed value is read and written back" {
   let input = " { \"a\" : [ true , null , -0 , 1e5 , 1.5e-3 , \"x\\n\\t\\\"\\\\\\u0001å😀\" ] , \"b\" : { \"x\" : false } } "
   let expected =
     "{\"a\":[true,null,-0,100000,0.0015,\"x\\n\\t\\\"\\\\\\u0001å😀\"],\"b\":{\"x\":false}}"
-  assert(read(input).to_text() == expected)
+  assert(read(input).encode() == expected)
 }

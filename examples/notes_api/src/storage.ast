@@ -5,8 +5,9 @@
 
 import std/async with Async
 import std/clock with Clock
+import std/encoding with DecodeError
+import std/encoding/json
 import std/files with FileError, Files
-import std/json with DecodeError
 
 /// One stored note, with the time it was made in milliseconds since the start of 1970 in UTC.
 pub type Note = {
@@ -117,7 +118,7 @@ fn load_file(path: String) -> StoredFile does Files, Fail[FileError] {
 
     Ok(_) => {
       let text = Files.read_text(path)?
-      let decoded: Result[StoredFile, DecodeError] = json.decode_text(text)
+      let decoded: Result[StoredFile, DecodeError] = json.decode(text)
       match decoded {
         Ok(stored) => stored
         Err(error) => Fail.raise(FileError {
@@ -131,7 +132,7 @@ fn load_file(path: String) -> StoredFile does Files, Fail[FileError] {
 }
 
 fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileError] {
-  Files.save_text("${folder}/notes.json", json.encode_text(stored))?
+  Files.save_text("${folder}/notes.json", json.encode(stored))?
 }
 
 /// Runs `body` with notes that are loaded from and saved to `folder/notes.json`.

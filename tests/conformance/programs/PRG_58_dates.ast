@@ -2,7 +2,8 @@
 
 import std/clock with Duration
 import std/date with Date, DateError, DateTime, TimeOfDay, Week
-import std/json
+import std/encoding
+import std/encoding/json
 import std/testing with assert_panics
 
 fn on(text: String) -> Date {
@@ -126,9 +127,9 @@ type Booking = { day: Date, from: TimeOfDay, made: DateTime } deriving (Eq, Debu
 
 test "the JSON is the text" {
   let text = "{\"day\":\"2026-12-22\",\"from\":\"09:30:00\",\"made\":\"2026-12-01T08:00:00\"}"
-  let booking: Booking = json.decode_text(text)?
-  assert(booking.day == on("2026-12-22") && json.encode_text(booking) == text)
-  let wrong: Result[Booking, json.DecodeError] = json.decode_text(text.replace("12-22", "13-22"))
+  let booking: Booking = json.decode(text)?
+  assert(booking.day == on("2026-12-22") && json.encode(booking) == text)
+  let wrong: Result[Booking, encoding.DecodeError] = json.decode(text.replace("12-22", "13-22"))
   assert(wrong.map_err(fn(error) "${error}") == Err("day: a part of `2026-13-22` is out of range"))
 }
 

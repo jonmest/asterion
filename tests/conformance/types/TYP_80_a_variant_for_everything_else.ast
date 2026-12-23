@@ -1,4 +1,5 @@
-import std/json with Decode, DecodeError
+import std/encoding with Decode, DecodeError
+import std/encoding/json
 import std/map with Map
 
 /// A topic has twenty kinds of messages, and this program reads two.
@@ -21,7 +22,7 @@ type Kind = Small | Large {} | Rest as _ deriving (Eq, Debug, Decode)
 type Message = Text { body: String } | Rest as _ deriving (Eq, Debug, Decode)
 
 fn read[T: Decode](text: String, _like: fn(T) -> Unit) -> Result[T, String] {
-  let read: Result[T, DecodeError] = json.decode_text(text)
+  let read: Result[T, DecodeError] = json.decode(text)
   read.map_err(fn(error) "${error}")
 }
 

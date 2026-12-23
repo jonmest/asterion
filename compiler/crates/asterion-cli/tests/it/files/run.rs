@@ -432,7 +432,7 @@ fn main() -> Unit does Fail[Problem] { Fail.raise(Problem(\"disk full\")) }
 #[test]
 fn an_opaque_type_names_the_function_that_checks_what_is_read() {
     let program = "
-import std/json with Decode
+import std/encoding with Decode
 
 pub opaque type A = String deriving (Decode)
 pub opaque type B = { low: i32 } deriving (Decode)

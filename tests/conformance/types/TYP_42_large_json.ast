@@ -1,7 +1,7 @@
-import std/json with Json
+import std/encoding with Value
 
 fn problem(text: String) -> String {
-  match Json.parse(text) {
+  match Value.parse(text) {
     Ok(_) => "no problem"
     Err(error) => "${error}"
   }

@@ -2,8 +2,9 @@
 // program can show a problem beside the part of a form or a file that has it. The same decoding
 // runs at every border: here a configuration file read with `Files`.
 
+import std/encoding with DecodeError
+import std/encoding/json
 import std/files with FileError, Files
-import std/json with DecodeError
 
 opaque type Quantity = i32 deriving (Eq, Debug, Encode, Decode(quantity))
 
@@ -36,7 +37,7 @@ fn error_of[T](result: Result[T, DecodeError]) -> DecodeError {
 }
 
 fn config_error(text: String) -> DecodeError {
-  let result: Result[Config, DecodeError] = json.decode_text(text)
+  let result: Result[Config, DecodeError] = json.decode(text)
   error_of(result)
 }
 
@@ -72,14 +73,14 @@ test "a place outside of every value is empty as data" {
   assert(error.at == [])
   let missing = config_error("{\"items\":[],\"limits\":{}}")
   assert(missing.at == ["name"] && missing.problem == "the field `name` is missing")
-  let shape: Result[Shape, DecodeError] = json.decode_text("{\"type\":\"Square\"}")
+  let shape: Result[Shape, DecodeError] = json.decode("{\"type\":\"Square\"}")
   let variant = error_of(shape)
   assert(variant.at == ["type"] && variant.place == "type")
 }
 
 /// The configuration in the file at `path`.
 fn load(path: String) -> Config does Files, Fail[FileError], Fail[DecodeError] {
-  json.decode_text(Files.read_text(path)?)?
+  json.decode(Files.read_text(path)?)?
 }
 
 /// What loading the configuration gave, as a test compares it.

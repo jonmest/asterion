@@ -1,26 +1,32 @@
 // CSV from a file, which is read in parts.
 
 import std/csv
-import std/csv/table
+import std/encoding
+import std/encoding/csv
 import std/files with Files
 
 test "a file is read in parts, even in the middle of a character" {
   with files.in_memory([])
+
   // The parts have 65536 bytes.
   for before in 65520..65526 {
     let filler = "x".repeat(before)
     Files.save_text("people.csv", "\u{FEFF}name,age\n${filler}😀é,7\n😀,9\n")?
-    let rows = table.read("people.csv", csv.options())?
+    // RENAME: std/csv.options: parameters
+    // RENAME: std/csv/table.read: `for row in csv.parse_stream(Files.parts(path))? { }`
+    let rows = csv.parse_stream("people.csv", csv.options())?
     assert(rows.len() == 2)
-    assert(rows[0].field("name") == Some("${filler}😀é") && rows[0].field("age") == Some("7"))
-    assert(rows[1].field("name") == Some("😀") && rows[1].field("age") == Some("9"))
+    assert(rows[0].get("name") == Some("${filler}😀é") && rows[0].get("age") == Some("7"))
+    assert(rows[1].get("name") == Some("😀") && rows[1].get("age") == Some("9"))
   }
 }
 
 test "bytes that are not UTF-8 are a failure" {
   with files.in_memory([])
   Files.save_bytes("people.csv", "name\né".to_bytes().concat([255]))?
-  let read: Result[Array[csv.Row], csv.CsvError] =
-    attempt { table.read("people.csv", csv.options())? }?
+  let read: Result[Array[csv.CsvRow], encoding.DecodeError] =
+    // RENAME: std/csv.options: parameters
+    // RENAME: std/csv/table.read: `for row in csv.parse_stream(Files.parts(path))? { }`
+    attempt { csv.parse_stream("people.csv", csv.options())? }?
   assert(read.map_err(fn(error) error.problem).err() == Some("the text is not UTF-8"))
 }

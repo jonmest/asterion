@@ -79,7 +79,7 @@ pub type Step = Go(fn(i32) -> i32) | Stop deriving (Eq)
 pub import std/yaml/parser with parse, parse_all
 pub(pkg) import std/yaml/parser as read
   with Cursor
-import std/json
+import std/encoding
 
 /// Writing
 pub import std/yaml/writer with to_text

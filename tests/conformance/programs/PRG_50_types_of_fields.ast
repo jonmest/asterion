@@ -2,8 +2,10 @@
 
 import std/clock with Duration, Time
 import std/core/decimal with Decimal
-import std/csv with CsvError
+import std/csv
 import std/date with Date, DateTime, TimeOfDay
+import std/encoding with DecodeError
+import std/encoding/csv
 import std/uuid with Uuid
 
 type Line = {
@@ -20,7 +22,9 @@ type Line = {
 
 fn read(row: String) -> String {
   let text = "item,mark,price,sold,every,day,start,shown,id\n${row}\n"
-  let lines: Result[Array[Line], CsvError] = csv.parse_records(text, csv.options())
+  // RENAME: std/csv.options: parameters
+  // RENAME: std/csv.parse_records: options are parameters
+  let lines: Result[Array[Line], DecodeError] = csv.decode(text, csv.options())
   match lines {
     Ok(lines) => lines[0].debug()
     Err(error) => "${error}"
@@ -48,13 +52,16 @@ type Order = { item: String, size: Size, gift: Option[Size] } deriving (Debug, F
 
 test "a type whose variants all hold nothing is the name of a variant" {
   let read = fn(text: String) {
-    let orders: Result[Array[Order], CsvError] =
-      csv.parse_records("item,size,gift\n${text}\n", csv.options())
+    let orders: Result[Array[Order], DecodeError] =
+      // RENAME: std/csv.options: parameters
+      // RENAME: std/csv.parse_records: options are parameters
+      csv.decode("item,size,gift\n${text}\n", csv.options())
     match orders {
       Ok(orders) => orders[0].debug()
       Err(error) => "${error}"
     }
   }
+
   assert(read("tea,Large,") == "Order { item: \"tea\", size: Large, gift: None }")
   assert(read("tea,Large,Smal") == "line 2, column `gift`: there is no variant `Smal`")
 }

@@ -1,7 +1,10 @@
 //! `std/crypto`, where nothing is left to choose.
 
 import std/crypto with Key
-import std/json with DecodeError
+import std/encoding with DecodeError
+import std/encoding/base64
+import std/encoding/hex
+import std/encoding/json
 import std/random with Random
 
 /// `Random` whose bytes count up from 1.
@@ -63,10 +66,10 @@ test "a signature is right for its bytes and its key only" {
 }
 
 test "the first signature of RFC 8032" {
-  let secret = crypto.from_hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
-  let key = crypto.signing_key_from_text(crypto.base64_url(secret.unwrap_or([])))?
+  let secret = hex.decode("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+  let key = crypto.signing_key_from_text(base64.encode_url(secret.unwrap_or([])))?
   assert(
-    crypto.hex(crypto.sign(key, []))
+    hex.encode(crypto.sign(key, []))
       == "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
   )
 }
@@ -99,15 +102,15 @@ type Config = { key: Key } deriving (Decode)
 test "a key is read in each form of base64, and another text says what is wrong" {
   let bytes = "~~~???~~~???~~~???~~~???~~~???~~".to_bytes()
   let written = [
-    crypto.base64(bytes),
-    crypto.base64_url(bytes),
-    "${crypto.base64_url(bytes)}=\n",
+    base64.encode(bytes),
+    base64.encode_url(bytes),
+    "${base64.encode_url(bytes)}=\n",
   ]
   assert(written[0] != written[1])
 
   for text in written {
     assert(crypto.key_to_bytes(crypto.key_from_text(text)?) == bytes)
-    let config: Config = json.decode_text("{\"key\":\"${text.trim()}\"}")?
+    let config: Config = json.decode("{\"key\":\"${text.trim()}\"}")?
     assert(crypto.key_to_bytes(config.key) == bytes)
   }
 
@@ -116,12 +119,12 @@ test "a key is read in each form of base64, and another text says what is wrong"
     Err(error) => "${error}"
   }
 
-  assert(why(crypto.base64(bytes.take(24))) == "this is 24 bytes, and a key has 32")
+  assert(why(base64.encode(bytes.take(24))) == "this is 24 bytes, and a key has 32")
   assert(why("") == "this is 0 bytes, and a key has 32")
   assert(why("not a key") == "this is not base64: a key is 32 bytes in base64")
   assert(why("${written[0]}=") == "this is not base64: a key is 32 bytes in base64")
 
-  let wrong: Result[Config, DecodeError] = json.decode_text("{\"key\":\"c2VjcmV0\"}")
+  let wrong: Result[Config, DecodeError] = json.decode("{\"key\":\"c2VjcmV0\"}")
   assert(
     wrong.map_err(fn(error) "${error}").err() == Some("key: this is 6 bytes, and a key has 32"),
   )
@@ -129,7 +132,7 @@ test "a key is read in each form of base64, and another text says what is wrong"
 
 test "each purpose has its own key, always the same one" {
   let key = crypto.key_from_text("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")?
-  let made = fn(purpose: String) crypto.hex(crypto.key_to_bytes(crypto.derive(key, purpose)))
+  let made = fn(purpose: String) hex.encode(crypto.key_to_bytes(crypto.derive(key, purpose)))
   assert(made("cookies") == made("cookies") && made("cookies") != made("mail"))
   assert(made("cookies") == "b42c8b2f94d7d6a37111908e9c2e504d8c24cfeb12f80aa1f936bdf99e4b6857")
 }

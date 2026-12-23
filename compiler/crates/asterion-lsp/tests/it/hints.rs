@@ -698,9 +698,9 @@ fn an_import_that_is_missing_can_be_added() {
         changed.starts_with("/// About this module.\n\nimport std/http with Route\n\n/// About f.")
     );
     let code =
-        "import std/clock\nimport std/json with Json\n\nfn f(a: Route, b: Json) -> Unit {}\n";
+        "import std/clock\nimport std/encoding with Value\n\nfn f(a: Route, b: Value) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start = "import std/clock\nimport std/http with Route\nimport std/json with Json\n\n";
+    let start = "import std/clock\nimport std/http with Route\nimport std/encoding with Value\n\n";
     assert!(changed.starts_with(start), "{changed}");
     // The standard library comes before other modules, as the formatter puts it.
     let code = "import app\n\nfn f(a: Route) -> Unit {}\n";
@@ -713,7 +713,7 @@ fn an_import_that_is_missing_can_be_added() {
     assert_eq!(titles, wanted);
     assert!(changed.starts_with(&format!("{line}\n\n")), "{changed}");
     let code = "fn f() -> Unit { let _ = json.parse(\"1\") }\n";
-    assert!(fixed(code, "json").1.starts_with("import std/json\n\nfn"));
+    assert!(fixed(code, "json").1.starts_with("import std/encoding\n\nfn"));
 }
 
 // [PKG-24], [MOD-31]
@@ -729,7 +729,7 @@ fn an_import_that_is_wrong_can_be_changed() {
         (
             "import std/jsn as j\n",
             "import std",
-            "import std/json as j\n",
+            "import std/encoding\n",
         ),
         (
             "import std/clock with Route, Time\n",
@@ -744,7 +744,7 @@ fn an_import_that_is_wrong_can_be_changed() {
         (
             "import std/compress with Gzip\n",
             "Gzip",
-            "import std/compress with Format\n",
+            "import std/encoding/compress with Format\n",
         ),
         (
             "import std/clock with sleep\n",
@@ -753,9 +753,9 @@ fn an_import_that_is_wrong_can_be_changed() {
         ),
         ("import std/console with Some\n", "Some", ""),
         (
-            "import std/clock with Json\nimport std/json with parse\n",
+            "import std/clock with Json\nimport std/encoding/json with parse\n",
             "Json",
-            "import std/json with Json, parse\n",
+            "import std/encoding with Value\nimport std/encoding/json with parse\n",
         ),
     ] {
         let (_, changed) = fixed(&format!("{before}{end}"), part);
@@ -780,10 +780,10 @@ fn a_statement_after_a_block_can_go_on_its_own_line() {
 // [PKG-24], [TYP-41]
 #[test]
 fn a_type_that_has_to_be_written_can_be_added() {
-    let code = "import std/json with Decode, DecodeError\n\n\
+    let code = "import std/encoding with Decode, DecodeError\nimport std/encoding/json\n\n\
                 type User = { name: String } deriving (Decode)\n\n\
                 fn f(text: String) -> String {\n  \
-                  let found = json.decode_text(text)\n  \
+                  let found = json.decode(text)\n  \
                   match found { Ok(it) => it.name, Err(_) => \"\" }\n}\n";
     let (titles, changed) = fixed(code, "it.name");
     let line = "let found: Result[User, DecodeError] = ";

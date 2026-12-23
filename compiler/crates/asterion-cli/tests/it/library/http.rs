@@ -6,7 +6,7 @@ use crate::files::folder;
 
 /// A server whose answers are packed, and two requests, of which the second wants them as they are.
 const AS_IT_CAME: &str = r#"import std/async with Async
-import std/compress
+import std/encoding/compress
 import std/http with Header, Http, HttpError, HttpServer, Response
 
 fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {

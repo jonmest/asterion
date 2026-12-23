@@ -1,7 +1,7 @@
 /// The API of the order service: placing an order, and the orders placed so far. The order
 /// service takes what an order needs from the stock service (`examples/stock_api`).
 
-import std/json
+import std/encoding/json
 import std/remote with Api
 
 /// An order that was placed.
@@ -37,6 +37,6 @@ pub fn api() -> Api { Api { path: "/api/orders", version: "1" } }
 
 test "an order and a problem have the JSON that a caller reads" {
   let order = Order { number: 1, item: "tea", count: 2 }
-  assert(json.encode_text(order) == "{\"number\":1,\"item\":\"tea\",\"count\":2}")
-  assert(json.encode_text(NoCount) == "{\"type\":\"NoCount\"}")
+  assert(json.encode(order) == "{\"number\":1,\"item\":\"tea\",\"count\":2}")
+  assert(json.encode(NoCount) == "{\"type\":\"NoCount\"}")
 }

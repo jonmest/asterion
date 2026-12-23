@@ -1,6 +1,6 @@
 //! What the library has for TOML, for the harness of the suites.
 
-import std/toml
+import std/encoding/toml
 
 import cases
 import values
@@ -12,7 +12,8 @@ fn main() {
         Some(text) => toml.parse(text).map(values.written).map_err(fn(error) "${error}")
         None => Err("not UTF-8")
       }
-      "write" => Ok(toml.to_text(values.read(cases.text(fields, 1))))
+      // RENAME: std/toml.to_text: can fail: `?`
+      "write" => Ok(toml.encode(values.read(cases.text(fields, 1))))
       other => panic("there is no ${other}")
     }
   })
