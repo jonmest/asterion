@@ -179,22 +179,22 @@ pub(pkg) fn send[C: Encode + Call](
 /// limit: 30 seconds, as a page waits.
 pub(pkg) fn waiting_time() -> Duration { Duration.seconds(30) }
 
-/// `send`, waiting at most `limit` for the answer. A service that does not answer in time is
+/// `send`, waiting at most `within` for the answer. A service that does not answer in time is
 /// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
-/// operation that gives a `Feed`, the limit is for the start of the answer, not for its values.
+/// operation that gives a `Feed`, that time is for the start of the answer, not for its values.
 pub(pkg) fn send_within[C: Encode + Call](
   api: Api,
   address: String,
-  limit: Duration,
+  within: Duration,
   call: C,
 ) -> Answer does Http, Async, Fail[CallProblem] {
   let url = request(api, address, call).url
-  match async.timeout(limit, fn() send(api, address, call)) {
+  match async.timeout(within, fn() send(api, address, call)) {
     Some(answered) => answered?
     None => {
       let ran_out = HttpError {
         url,
-        problem: TimedOut("no answer within ${limit}"),
+        problem: TimedOut("no answer within ${within}"),
         repeatable: false,
       }
       Fail.raise(Unreachable(ran_out.display()))

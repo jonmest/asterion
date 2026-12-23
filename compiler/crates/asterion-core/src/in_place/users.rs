@@ -139,8 +139,7 @@ impl Region<'_> {
             function,
             BuiltIn::ArraySortBy
                 | BuiltIn::Async(_)
-                | BuiltIn::HttpCallHandler
-                | BuiltIn::GrpcCallHandler
+                | BuiltIn::CallHandler(_)
                 | BuiltIn::CatchPanic
         );
         match self.changers {

@@ -36,7 +36,6 @@ std/console: it is in none of the folders of the library
 std/core/range.Step: another module has a type of this name
 std/core/stream/stream.Stream: another module has a type of this name
 std/core/stream/writer.Writer: another module has a type of this name
-std/core/stream: another module ends with the same word
 std/crypto.Key: another module has a type of this name
 std/crypto.SigningKey: another module has a type of this name
 std/crypto/aead.Key: another module has a type of this name
@@ -111,6 +110,13 @@ std/dynamo.options: a setting is a parameter with a default value
 std/dynamo: it begins without an example
 std/dynamo: it is in none of the folders of the library
 std/dynamo: the file has more than 500 lines
+std/encoding/proto/coding/file.File: another module has a type of this name
+std/encoding/proto/coding/file: it needs `std/crypto/encoding`, whose folder comes later
+std/encoding/proto/coding/kinds.Kind: another module has a type of this name
+std/encoding/proto/inner/plain: it needs `std/crypto/encoding`, whose folder comes later
+std/encoding/proto/inner/wire.Field: another module has a type of this name
+std/encoding/proto/well_known/messages.Duration: another module has a type of this name
+std/encoding/proto/well_known/messages.Value: another module has a type of this name
 std/env: it begins without an example
 std/env: it is in none of the folders of the library
 std/files.ChangeKind: another module has a type of this name
@@ -180,55 +186,6 @@ std/foreign: it is in none of the folders of the library
 std/format.Pattern: another module has a type of this name
 std/format: it begins without an example
 std/format: it is in none of the folders of the library
-std/grpc.Answered: another module has a type of this name
-std/grpc.Call: another module has a type of this name
-std/grpc.Caller.address: a function has the name of this operation
-std/grpc.Caller.method: a function has the name of this operation
-std/grpc.Caller: another module has a type of this name
-std/grpc.Code: another module has a type of this name
-std/grpc.Replied: another module has a type of this name
-std/grpc.Server: another module has a type of this name
-std/grpc.Service: another module has a type of this name
-std/grpc.Settings: another module has a type of this name
-std/grpc.Status: another module has a type of this name
-std/grpc.Stream: another module has a type of this name
-std/grpc.ask_for_many: the first element of a `Stream` tells what went wrong
-std/grpc.exchange_many: the first element of a `Stream` tells what went wrong
-std/grpc.with_headers: what runs a block has no `with_` in its name
-std/grpc.within: `limit` is a new word for a length of time
-std/grpc/details.Status: another module has a type of this name
-std/grpc/details: it begins without an example
-std/grpc/details: it is in none of the folders of the library
-std/grpc/details: the file has more than 500 lines
-std/grpc/health: it begins without an example
-std/grpc/health: it is in none of the folders of the library
-std/grpc/link.Link: another module has a type of this name
-std/grpc/link.Replied: another module has a type of this name
-std/grpc/link.done: a parameter hides the module
-std/grpc/link.end: a parameter hides the module
-std/grpc/link.left: a parameter hides the module
-std/grpc/link.only: a parameter hides the module
-std/grpc/link.replied: a parameter hides the module
-std/grpc/link.sent: a parameter hides the module
-std/grpc/link.start: a parameter hides the module
-std/grpc/link.stop: a parameter hides the module
-std/grpc/link.trail: a parameter hides the module
-std/grpc/link: it begins without an example
-std/grpc/link: it is in none of the folders of the library
-std/grpc/reflection: it begins without an example
-std/grpc/reflection: it is in none of the folders of the library
-std/grpc/reflection: the file has more than 500 lines
-std/grpc/status.Code: another module has a type of this name
-std/grpc/status.Status: another module has a type of this name
-std/grpc/status: it begins without an example
-std/grpc/status: it is in none of the folders of the library
-std/grpc/stream.Stream: another module has a type of this name
-std/grpc/stream: another module ends with the same word
-std/grpc/stream: it begins without an example
-std/grpc/stream: it is in none of the folders of the library
-std/grpc: it begins without an example
-std/grpc: it is in none of the folders of the library
-std/grpc: the file has more than 500 lines
 std/html.Html: another module has a type of this name
 std/html.Part: another module has a type of this name
 std/html: another module ends with the same word
@@ -284,7 +241,6 @@ std/json.as_number: a parameter hides the module
 std/json.as_text: a parameter hides the module
 std/json.field: a parameter hides the module
 std/json.to_text: a parameter hides the module
-std/json: another module ends with the same word
 std/json: it begins without an example
 std/json: it is in none of the folders of the library
 std/json: the file has more than 500 lines
@@ -320,6 +276,18 @@ std/metrics.Change: another module has a type of this name
 std/metrics: it begins without an example
 std/metrics: it is in none of the folders of the library
 std/net.Listener: another module has a type of this name
+std/net/grpc/inner/link.Link: another module has a type of this name
+std/net/grpc/network.Server: another module has a type of this name
+std/net/grpc/network.Settings: another module has a type of this name
+std/net/grpc/service.Answered: another module has a type of this name
+std/net/grpc/service.Call: another module has a type of this name
+std/net/grpc/service.Service: another module has a type of this name
+std/net/remote/answer.Answer: another module has a type of this name
+std/net/remote/api.Problem: another module has a type of this name
+std/net/remote/caller.Call: another module has a type of this name
+std/net/remote/live.Load: another module has a type of this name
+std/net/remote/page.Event: another module has a type of this name
+std/net/remote/page.Heard: another module has a type of this name
 std/net: it begins without an example
 std/oauth.Answer: another module has a type of this name
 std/oauth.Source: another module has a type of this name
@@ -477,33 +445,6 @@ std/property.forall: a parameter hides the module
 std/property: it begins without an example
 std/property: it is in none of the folders of the library
 std/property: the file has more than 500 lines
-std/proto.Field: another module has a type of this name
-std/proto.File: another module has a type of this name
-std/proto.Kind: another module has a type of this name
-std/proto.Message: another module has a type of this name
-std/proto.ProtoError: another module has a type of this name
-std/proto/json.from_json: a parameter hides the module
-std/proto/json: another module ends with the same word
-std/proto/json: it begins without an example
-std/proto/json: it is in none of the folders of the library
-std/proto/known.Duration: another module has a type of this name
-std/proto/known.Value: another module has a type of this name
-std/proto/known: it begins without an example
-std/proto/known: it is in none of the folders of the library
-std/proto/known: the file has more than 500 lines
-std/proto/schema.File: another module has a type of this name
-std/proto/schema.Shape: another module has a type of this name
-std/proto/schema: it begins without an example
-std/proto/schema: it is in none of the folders of the library
-std/proto/special: it begins without an example
-std/proto/special: it is in none of the folders of the library
-std/proto/wire.Field: another module has a type of this name
-std/proto/wire.ProtoError: another module has a type of this name
-std/proto/wire: another module ends with the same word
-std/proto/wire: it begins without an example
-std/proto/wire: it is in none of the folders of the library
-std/proto: it begins without an example
-std/proto: it is in none of the folders of the library
 std/random: it begins without an example
 std/random: it is in none of the folders of the library
 std/redis.Command: another module has a type of this name
@@ -555,7 +496,6 @@ std/redis/streams: it begins without an example
 std/redis/streams: it is in none of the folders of the library
 std/redis/values: it begins without an example
 std/redis/values: it is in none of the folders of the library
-std/redis/wire: another module ends with the same word
 std/redis/wire: it begins without an example
 std/redis/wire: it is in none of the folders of the library
 std/redis: it begins without an example
@@ -566,17 +506,6 @@ std/regex.Part: another module has a type of this name
 std/regex.Pattern: another module has a type of this name
 std/regex: it begins without an example
 std/regex: it is in none of the folders of the library
-std/remote.Answer: another module has a type of this name
-std/remote.Call: another module has a type of this name
-std/remote.Caller: another module has a type of this name
-std/remote.Event: another module has a type of this name
-std/remote.Heard: another module has a type of this name
-std/remote.Load: another module has a type of this name
-std/remote.Problem: another module has a type of this name
-std/remote.send_within: `limit` is a new word for a length of time
-std/remote: it begins without an example
-std/remote: it is in none of the folders of the library
-std/remote: the file has more than 500 lines
 std/result: it begins without an example
 std/result: it is in none of the folders of the library
 std/secret: it begins without an example

@@ -4,7 +4,7 @@ import std/async with Async
 import std/core/stream with Stream
 import std/duration
 import std/encoding/proto/message with ProtoMessage
-import std/net/grpc/calling with Answered
+import std/net/grpc/stubs with Answered
 import std/net/grpc/health/messages as messages with
   Health, HealthCheckRequest, HealthCheckResponse, HealthCheckResponseServingStatus,
   HealthListResponse

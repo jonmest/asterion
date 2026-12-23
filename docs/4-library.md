@@ -8281,139 +8281,6 @@ fn write_text(
 ) -> Unit does Net, Fail[NetError]
 ```
 
-## `std/net/grpc/calling`
-What the code that `asterion proto` writes for a service calls. Programs use `std/net/grpc`, and
-perform the operations of the service. Only what a server says besides its answer needs a call of
-this module:
-
-```ml
-import std/async with Async
-import std/encoding/proto
-import std/encoding/proto/well_known with Empty
-import std/net/grpc with Grpc, Status, Target
-import std/net/grpc/calling with Replied
-
-fn ping(target: Target) -> Replied[Empty] does Grpc, Async, Fail[Status] {
-  calling.ask_with_headers(target, "/shop.v1.Orders/Ping", Empty.empty())?
-}
-```
-
-Works only in native programs.
-
-### The side that calls
-
-```ml
-/// Why the tasks of `sending` stop: its body has ended with this value.
-pub type Ended[T] = { value: T }
-
-/// What came for a call: the `answer`, and what the server said besides it, `headers` before it and
-/// `trailers` after it.
-pub type Replied[A] = {
-  answer: A,
-  headers: Array[Header],
-  trailers: Array[Header],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Calls a method with one message for one message.
-fn ask[Q: ProtoMessage, A: ProtoMessage](
-  target: Target,
-  method: String,
-  request: Q,
-) -> A does Grpc, Async, Fail[Status]
-
-/// Calls a method with one message for a stream. The call begins at once.
-fn ask_for_many[Q: ProtoMessage, A: ProtoMessage](
-  target: Target,
-  method: String,
-  request: Q,
-) -> MessageStream[A] does Grpc, Async
-
-/// The same as `ask`, with what the server said besides the answer.
-fn ask_with_headers[Q: ProtoMessage, A: ProtoMessage](
-  target: Target,
-  method: String,
-  request: Q,
-) -> Replied[A] does Grpc, Async, Fail[Status]
-
-/// Calls a method with a stream for a stream. The call begins at once.
-fn exchange_many[Q: ProtoMessage, A: ProtoMessage, E](
-  scope: local Scope[E],
-  target: Target,
-  method: String,
-  requests: MessageStream[Q],
-) -> MessageStream[A] does Grpc, Async
-
-/// Calls a method with a stream for one message.
-fn send_many[Q: ProtoMessage, A: ProtoMessage, E](
-  scope: local Scope[E],
-  target: Target,
-  method: String,
-  requests: MessageStream[Q],
-) -> A does Grpc, Async, Fail[Status]
-
-/// Runs `body` with a scope for the tasks that send the streams of its calls. When `body` ends, they
-/// stop.
-fn sending[T, E](
-  body: fn(local Scope[(Fail[Ended[T]], E)]) -> T does (Async, E),
-) -> T does Async, E
-```
-
-### The side that answers
-
-- `Answered`, an opaque type. How a call ended, which goes through the handler of a service.
-- `Call`, an opaque type. A call for the code that `asterion proto` writes.
-
-```ml
-/// Why the call failed, or `None` if it did not.
-fn failure(answered: local Answered) -> Option[Status]
-
-/// The name of the method, such as `Place`.
-fn method(call: local Call) -> String
-
-/// Makes a service from its whole name, its file, and the function that answers a call.
-fn service[E](
-  name: String,
-  file: File,
-  answer: kept fn(Call) -> Answered does (GrpcCaller, Async, E),
-) -> Service[E]
-
-/// The `.proto` file of a service.
-fn service_file[E](service: local Service[E]) -> File
-
-/// The whole name of a service, such as `shop.v1.Orders`.
-fn service_name[E](service: local Service[E]) -> String
-
-/// Answers a call with one message for one message.
-fn answer[Q: ProtoMessage, A: ProtoMessage, E](
-  call: Call,
-  code: fn(Q) -> A does (Fail[Status], E),
-) -> Answered does Async, E
-
-/// Answers a call with a stream with one message.
-fn answer_many[Q: ProtoMessage, A: ProtoMessage, E](
-  call: Call,
-  code: fn(MessageStream[Q]) -> A does (Fail[Status], E),
-) -> Answered does Async, E
-
-/// Answers a call with a stream with a stream.
-fn answer_many_with_many[Q: ProtoMessage, A: ProtoMessage, E](
-  call: Call,
-  code: fn(MessageStream[Q]) -> MessageStream[A] does E,
-) -> Answered does Async, E
-
-/// Answers a call of a method that the service does not have.
-fn answer_unknown(call: Call) -> Answered does Async
-
-/// Answers a call with one message with a stream.
-fn answer_with_many[Q: ProtoMessage, A: ProtoMessage, E](
-  call: Call,
-  code: fn(Q) -> MessageStream[A] does E,
-) -> Answered does Async, E
-```
-
 ## `std/net/grpc/health`
 Whether the services of a server work, for whoever starts it or sends calls to it, such as
 Kubernetes or a proxy: the service `grpc.health.v1.Health`.
@@ -8767,6 +8634,139 @@ fn renamed[E](service: Service[E], name: String) -> Service[E]
 fn header(name: local String) -> Option[String] does GrpcCaller
 ```
 
+## `std/net/grpc/stubs`
+What the code that `asterion proto` writes for a service calls. Programs use `std/net/grpc`, and
+perform the operations of the service. Only what a server says besides its answer needs a call of
+this module:
+
+```ml
+import std/async with Async
+import std/encoding/proto
+import std/encoding/proto/well_known with Empty
+import std/net/grpc with Grpc, Status, Target
+import std/net/grpc/stubs with Replied
+
+fn ping(target: Target) -> Replied[Empty] does Grpc, Async, Fail[Status] {
+  stubs.ask_with_headers(target, "/shop.v1.Orders/Ping", Empty.empty())?
+}
+```
+
+Works only in native programs.
+
+### The side that calls
+
+```ml
+/// Why the tasks of `sending` stop: its body has ended with this value.
+pub type Ended[T] = { value: T }
+
+/// What came for a call: the `answer`, and what the server said besides it, `headers` before it and
+/// `trailers` after it.
+pub type Replied[A] = {
+  answer: A,
+  headers: Array[Header],
+  trailers: Array[Header],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Calls a method with one message for one message.
+fn ask[Q: ProtoMessage, A: ProtoMessage](
+  target: Target,
+  method: String,
+  request: Q,
+) -> A does Grpc, Async, Fail[Status]
+
+/// Calls a method with one message for a stream. The call begins at once.
+fn ask_for_many[Q: ProtoMessage, A: ProtoMessage](
+  target: Target,
+  method: String,
+  request: Q,
+) -> MessageStream[A] does Grpc, Async
+
+/// The same as `ask`, with what the server said besides the answer.
+fn ask_with_headers[Q: ProtoMessage, A: ProtoMessage](
+  target: Target,
+  method: String,
+  request: Q,
+) -> Replied[A] does Grpc, Async, Fail[Status]
+
+/// Calls a method with a stream for a stream. The call begins at once.
+fn exchange_many[Q: ProtoMessage, A: ProtoMessage, E](
+  scope: local Scope[E],
+  target: Target,
+  method: String,
+  requests: MessageStream[Q],
+) -> MessageStream[A] does Grpc, Async
+
+/// Calls a method with a stream for one message.
+fn send_many[Q: ProtoMessage, A: ProtoMessage, E](
+  scope: local Scope[E],
+  target: Target,
+  method: String,
+  requests: MessageStream[Q],
+) -> A does Grpc, Async, Fail[Status]
+
+/// Runs `body` with a scope for the tasks that send the streams of its calls. When `body` ends, they
+/// stop.
+fn sending[T, E](
+  body: fn(local Scope[(Fail[Ended[T]], E)]) -> T does (Async, E),
+) -> T does Async, E
+```
+
+### The side that answers
+
+- `Answered`, an opaque type. How a call ended, which goes through the handler of a service.
+- `Call`, an opaque type. A call for the code that `asterion proto` writes.
+
+```ml
+/// Why the call failed, or `None` if it did not.
+fn failure(answered: local Answered) -> Option[Status]
+
+/// The name of the method, such as `Place`.
+fn method(call: local Call) -> String
+
+/// Makes a service from its whole name, its file, and the function that answers a call.
+fn service[E](
+  name: String,
+  file: File,
+  answer: kept fn(Call) -> Answered does (GrpcCaller, Async, E),
+) -> Service[E]
+
+/// The `.proto` file of a service.
+fn service_file[E](service: local Service[E]) -> File
+
+/// The whole name of a service, such as `shop.v1.Orders`.
+fn service_name[E](service: local Service[E]) -> String
+
+/// Answers a call with one message for one message.
+fn answer[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(Q) -> A does (Fail[Status], E),
+) -> Answered does Async, E
+
+/// Answers a call with a stream with one message.
+fn answer_many[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(MessageStream[Q]) -> A does (Fail[Status], E),
+) -> Answered does Async, E
+
+/// Answers a call with a stream with a stream.
+fn answer_many_with_many[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(MessageStream[Q]) -> MessageStream[A] does E,
+) -> Answered does Async, E
+
+/// Answers a call of a method that the service does not have.
+fn answer_unknown(call: Call) -> Answered does Async
+
+/// Answers a call with one message with a stream.
+fn answer_with_many[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(Q) -> MessageStream[A] does E,
+) -> Answered does Async, E
+```
+
 ## `std/net/remote/calling`
 What the code that `deriving (Remote)` writes calls, and what a program needs that sends the calls of
 an API itself, such as a page that keeps its requests as values. Programs use `std/net/remote`.
@@ -8801,13 +8801,13 @@ fn send[C: Encode + Call](
   call: C,
 ) -> Answer does Http, Fail[CallProblem]
 
-/// `send`, waiting at most `limit` for the answer. A service that does not answer in time is
+/// `send`, waiting at most `within` for the answer. A service that does not answer in time is
 /// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
-/// operation that gives a `Feed`, the limit is for the start of the answer, not for its values.
+/// operation that gives a `Feed`, that time is for the start of the answer, not for its values.
 fn send_within[C: Encode + Call](
   api: Api,
   address: String,
-  limit: Duration,
+  within: Duration,
   call: C,
 ) -> Answer does Http, Async, Fail[CallProblem]
 

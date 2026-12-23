@@ -5,7 +5,7 @@ import std/encoding/proto
 import std/encoding/proto/coding
 import std/json
 import std/net/grpc
-import std/net/grpc/calling
+import std/net/grpc/stubs
 
 /// A question about the services of a server.
 pub(pkg) type ServerReflectionRequest = {
@@ -98,9 +98,9 @@ pub(pkg) fn server_reflection_at[T, E](
   target: grpc.Target,
   body: fn() -> T does (ServerReflection, E),
 ) -> T does grpc.Grpc, Async, E {
-  with scope = calling.sending
+  with scope = stubs.sending
   handle body() {
-    ServerReflection.server_reflection_info(requests) => resume(calling.exchange_many(
+    ServerReflection.server_reflection_info(requests) => resume(stubs.exchange_many(
       scope,
       target,
       "/grpc.reflection.v1.ServerReflection/ServerReflectionInfo",
@@ -112,13 +112,13 @@ pub(pkg) fn server_reflection_at[T, E](
 /// The service `ServerReflection` for `grpc.serve`. `code` is the handler of `ServerReflection` that answers, and
 /// is around each call.
 pub(pkg) fn server_reflection_service[E](
-  code: kept fn(fn() -> calling.Answered does (ServerReflection, Async)) -> calling.Answered does (
+  code: kept fn(fn() -> stubs.Answered does (ServerReflection, Async)) -> stubs.Answered does (
     grpc.GrpcCaller,
     Async,
     E,
   ),
 ) -> grpc.Service[E] {
-  calling.service(
+  stubs.service(
     "grpc.reflection.v1.ServerReflection",
     reflection_file,
     fn(call) code(fn() {

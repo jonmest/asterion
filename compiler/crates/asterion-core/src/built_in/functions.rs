@@ -1,5 +1,6 @@
 //! The functions that every target has itself.
 
+use crate::built_in::answering::CallHandler;
 use crate::built_in::cell::CellOperation;
 use crate::built_in::compress::CompressOperation;
 use crate::built_in::crypto::CryptoOperation;
@@ -150,10 +151,8 @@ pub enum BuiltIn {
     ArrayRelease,
     /// Starting and waiting on tasks, time limits, and simulation.
     Async(AsyncOperation),
-    /// Calls the request function of a web server, catching a failure and giving a 500 answer.
-    HttpCallHandler,
-    /// Calls the function that answers a call of gRPC, so that a panic ends only that call.
-    GrpcCallHandler,
+    /// Calls the function of a server that answers one request.
+    CallHandler(CallHandler),
     /// Runs a function and gives the message of the panic that ends it, if it panics (MOD-30).
     CatchPanic,
 }
@@ -226,8 +225,6 @@ impl BuiltIn {
             Self::ArraySlice,
             Self::ArrayTake,
             Self::ArraySortBy,
-            Self::HttpCallHandler,
-            Self::GrpcCallHandler,
             Self::CatchPanic,
         ]
         .into_iter()
@@ -239,6 +236,7 @@ impl BuiltIn {
         .chain(CompressOperation::ALL.into_iter().map(Self::Compress))
         .chain(GrpcOperation::ALL.into_iter().map(Self::Grpc))
         .chain(HttpOperation::ALL.into_iter().map(Self::Http))
+        .chain(CallHandler::ALL.into_iter().map(Self::CallHandler))
         .chain(AsyncOperation::ALL.into_iter().map(Self::Async))
         .chain(of_types)
         .chain(conversions)
@@ -300,8 +298,7 @@ impl BuiltIn {
             Self::ArrayConcatHeld => "array_concat_held".to_owned(),
             Self::ArrayRelease => "array_release".to_owned(),
             Self::Async(operation) => operation.name().to_owned(),
-            Self::HttpCallHandler => "http_call_handler".to_owned(),
-            Self::GrpcCallHandler => "grpc_call_handler".to_owned(),
+            Self::CallHandler(of) => of.name().to_owned(),
             Self::CatchPanic => "catch_panic".to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
@@ -320,7 +317,7 @@ impl BuiltIn {
     pub fn has_effects(self) -> bool {
         matches!(
             self,
-            Self::Async(_) | Self::HttpCallHandler | Self::GrpcCallHandler | Self::CatchPanic
+            Self::Async(_) | Self::CallHandler(_) | Self::CatchPanic
         )
     }
 }

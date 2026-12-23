@@ -55,7 +55,7 @@ pub(crate) struct Lowering<'context, 'core> {
     /// The place that a variable stands for, which has no local (`places.rs`).
     pub(crate) places: UnorderedMap<VariableId, ExprId>,
     /// The label of each Core loop.
-    loops: UnorderedMap<usize, LabelId>,
+    pub(crate) loops: UnorderedMap<usize, LabelId>,
     /// Blocks whose end is where a `continue` of a loop goes, instead of its header.
     continue_blocks: Vec<(LoopId, LabelId)>,
     /// How many labels there are.
@@ -273,14 +273,6 @@ impl<'context, 'core> Lowering<'context, 'core> {
     pub(crate) fn label(&mut self) -> LabelId {
         self.labels += 1;
         LabelId(self.labels)
-    }
-
-    /// Runs `lower` for code that is lowered more than once: its loops have new labels each time.
-    pub(crate) fn with_own_loops<T>(&mut self, lower: impl FnOnce(&mut Self) -> T) -> T {
-        let around = self.loops.clone();
-        let result = lower(self);
-        self.loops = around;
-        result
     }
 
     /// Whether a loop of this function has a label: whether it is in this function.

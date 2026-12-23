@@ -85,7 +85,7 @@ pub mod paths {
         FLOAT = "std/core/float";
         FOREIGN = "std/foreign";
         GRPC = "std/net/grpc";
-        GRPC_CALLING = "std/net/grpc/calling";
+        GRPC_STUBS = "std/net/grpc/stubs";
         GRPC_HEALTH_MESSAGES = "std/net/grpc/health/messages";
         GRPC_LINK = "std/net/grpc/inner/link";
         GRPC_STATUS_MESSAGE = "std/net/grpc/inner/rpc_status";

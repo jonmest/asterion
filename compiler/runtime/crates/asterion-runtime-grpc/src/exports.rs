@@ -3,9 +3,10 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use asterion_runtime_fibers::calls;
+use asterion_runtime_fibers as fibers;
+use asterion_runtime_http as web;
+use asterion_runtime_http::Ended;
 use asterion_runtime_http::shared::{self, Address};
-use asterion_runtime_http::{Ended, border};
 use asterion_runtime_io::handles::Handle;
 use asterion_runtime_io::reactor::{self, Waited};
 use asterion_runtime_io::{addresses, results};
@@ -19,7 +20,7 @@ use http::HeaderMap;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
-use crate::calls::{self as open_calls, Call, Came};
+use crate::calls::{self, Call, Came};
 use crate::client::{self, Asked};
 use crate::frames::Message;
 use crate::sending::Part;
@@ -81,7 +82,7 @@ pub fn next(server: u64) -> Pair {
     let came = reactor::wait(Work::Request, async move { server.next().await });
     results::answer(came, |came| match came {
         Some(came) => {
-            let number = open_calls::keep(came.call);
+            let number = calls::keep(came.call);
             results::ok_object(shapes::arrived(number, &came.arrived))
         }
         None => failed(&Status::new(status::CANCELLED, STOPPED)),
@@ -123,14 +124,14 @@ pub fn open(outgoing: u64) -> Pair {
     // The timers of a connection can only be made on the threads of the reactor.
     let opened = reactor::wait_there(Work::Answer, client::open(asked));
     results::answer(opened, |opened| match opened {
-        Ok(call) => results::ok_object(shapes::link(open_calls::keep(call))),
+        Ok(call) => results::ok_object(shapes::link(calls::keep(call))),
         Err(status) => failed(&status),
     })
 }
 
 /// The call of a `Link`, unless its use ended, as it can for a task that still sends.
 fn call_of(link: u64) -> Option<Arc<Call>> {
-    open_calls::find(objects::field(link, 0))
+    calls::find(objects::field(link, 0))
 }
 
 /// `grpc_receive(link)`: the next message, or the end.
@@ -227,7 +228,7 @@ pub fn call_handler(link: u64, method: u64, handler: u64, handlers: u64) -> Pair
     let watch = call_of(link)
         .zip(tasks::running_task())
         .map(|(call, task)| Watch::new(&call, task));
-    let ended = border(|| calls::call(handler, handlers, &[]));
+    let ended = web::border(|| fibers::calls::call(handler, handlers, &[]));
     drop(watch);
     tasks::keep(before);
     match ended {
@@ -277,14 +278,14 @@ impl Drop for Watch {
 
 /// `grpc_stop(link)`: ends the use of a call. One that is not over is broken off.
 pub fn stop(link: u64) {
-    open_calls::forget(objects::field(link, 0));
+    calls::forget(objects::field(link, 0));
 }
 
 /// Closes what has the number, when the last reference to its value of `std/net/grpc` went.
 pub fn unused(handle: Handle, number: u64) {
     match handle {
         Handle::GrpcServer => drop(server::stop(number)),
-        Handle::GrpcCall => open_calls::forget(number),
+        Handle::GrpcCall => calls::forget(number),
         Handle::File
         | Handle::Walk
         | Handle::Watch

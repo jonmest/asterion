@@ -8,7 +8,7 @@ import std/encoding/proto/well_known with StringValue
 import std/env with Env
 import std/http with Header, Tls, TlsKeys
 import std/net/grpc with Grpc, GrpcCaller, Status, Target
-import std/net/grpc/calling with Replied
+import std/net/grpc/stubs with Replied
 import std/net/grpc/health
 
 import letters with Count, Letter, Post
@@ -182,12 +182,12 @@ fn limits(url: String) -> Unit does Grpc, Async, Console, Fail[Status] {
 
   with grpc.request_headers([header("x-name", "Ada")])
   let reply: Replied[Letter] =
-    calling.ask_with_headers(target, "/letters.v1.Post/Echo", letter("named"))?
+    stubs.ask_with_headers(target, "/letters.v1.Post/Echo", letter("named"))?
   print_line(reply.trailers.map(fn(header) "${header.name}: ${header.value}").join(", "))
 }
 
 fn unknown(target: Target, method: String) -> Letter does Grpc, Async, Fail[Status] {
-  calling.ask(target, method, letter("hello"))?
+  stubs.ask(target, method, letter("hello"))?
 }
 
 /// A panic ends its call, and the server goes on.

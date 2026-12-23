@@ -14,6 +14,8 @@ import std/async
 import std/clock with Clock, Time
 import std/http with Http, HttpError, Request, Response
 import std/json with Decode, Encode, Json
+import std/net/remote with Versioned
+import std/net/remote/calling with Heard
 import std/page/components
 import std/page/data with Listen
 import std/page/find with Spot, Use
@@ -25,8 +27,6 @@ import std/page/render with Shown
 import std/page/routes with Routes
 import std/page/session with Session
 import std/random
-import std/net/remote with Versioned
-import std/net/remote/calling with Heard
 
 /// A page in a test: the app, the session, and what the page shows.
 pub type Visit = {

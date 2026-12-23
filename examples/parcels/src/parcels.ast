@@ -6,7 +6,7 @@ import std/encoding/proto/coding
 import std/encoding/proto/well_known
 import std/json
 import std/net/grpc
-import std/net/grpc/calling
+import std/net/grpc/stubs
 
 /// A parcel to carry.
 pub type Parcel = {
@@ -63,22 +63,22 @@ pub fn parcels_at[T, E](
   body: fn() -> T does (Parcels, E),
 ) -> T does grpc.Grpc, Async, E {
   handle body() {
-    Parcels.send(request) => resume(calling.ask(target, "/parcels.v1.Parcels/Send", request))
+    Parcels.send(request) => resume(stubs.ask(target, "/parcels.v1.Parcels/Send", request))
     Parcels.track(request) =>
-      resume(calling.ask_for_many(target, "/parcels.v1.Parcels/Track", request))
+      resume(stubs.ask_for_many(target, "/parcels.v1.Parcels/Track", request))
   }
 }
 
 /// The service `Parcels` for `grpc.serve`. `code` is the handler of `Parcels` that answers, and
 /// is around each call.
 pub fn parcels_service[E](
-  code: kept fn(fn() -> calling.Answered does (Parcels, Async)) -> calling.Answered does (
+  code: kept fn(fn() -> stubs.Answered does (Parcels, Async)) -> stubs.Answered does (
     grpc.GrpcCaller,
     Async,
     E,
   ),
 ) -> grpc.Service[E] {
-  calling.service(
+  stubs.service(
     "parcels.v1.Parcels",
     parcels_file,
     fn(call) code(fn() {

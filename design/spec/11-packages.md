@@ -64,7 +64,7 @@
     | `std/http/static` | `native` |
     | `std/http/socket` | `native` |
     | `std/net/grpc` | `native` |
-    | `std/net/grpc/calling` | `native` |
+    | `std/net/grpc/stubs` | `native` |
     | `std/net/grpc/health` | `native` |
     | `std/kafka` | `native` |
     | `std/net` | `native` |

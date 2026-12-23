@@ -89,7 +89,7 @@ pub(crate) fn module(path: &str, own: &[&File], files: &Files) -> Module {
 fn others<'files>(path: &str, own: &[&File], files: &'files Files) -> BTreeMap<&'files str, Other> {
     let used: BTreeSet<&str> = own.iter().flat_map(|file| files.used_by(file)).collect();
     let mut given: BTreeMap<String, String> = BTreeMap::new();
-    let taken = ["async", "calling", "coding", "grpc", "json", "proto"];
+    let taken = ["async", "coding", "grpc", "json", "proto", "stubs"];
     let mut taken: BTreeSet<String> = taken.map(str::to_owned).into();
     let mut others = BTreeMap::new();
     let of_files = files
@@ -170,7 +170,7 @@ impl Writer<'_> {
         }
         if own.iter().any(|file| !file.services.is_empty()) {
             needs(paths::GRPC);
-            needs(paths::GRPC_CALLING);
+            needs(paths::GRPC_STUBS);
             needs(&format!("{} with Async", paths::ASYNC));
         }
         for import in imports {

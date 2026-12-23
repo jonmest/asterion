@@ -9,12 +9,12 @@
 import std/http
 import std/json with Json
 import std/map with Map
+import std/net/remote with CallProblem, Versioned
+import std/net/remote/calling with Heard
 import std/page/components
 import std/page/data
 import std/page/parts with Got, Parts, Slot, State, Stream, Updates, Wanted
 import std/page/routes
-import std/net/remote with CallProblem, Versioned
-import std/net/remote/calling with Heard
 
 /// What the components of a page keep.
 pub type Session = {

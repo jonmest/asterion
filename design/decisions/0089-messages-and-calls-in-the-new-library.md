@@ -37,7 +37,7 @@
 ### What left the library
 `ErrorInfo`, `BadRequest`, and the others of `google/rpc/error_details.proto`, and reflection, are the package `grpc_extras` in `packages/`. They are almost only made code, a package can do them as well, and few services need them. It is built as a stranger would build it, so it says what is missing:
 - `asterion proto` can make modules whose declarations are for the package only (`internal = true`), because an index cannot pass on what is public already.
-- `coding.File` has `declares`, `path`, `description`, and `imports`, and `calling` has `service_name` and `service_file`.
+- `coding.File` has `declares`, `path`, `description`, and `imports`, and `std/net/grpc/stubs` has `service_name` and `service_file`.
 
 A `.proto` file that imports `google/rpc/status.proto` or `error_details.proto` needs a copy of these files, as with `protoc`. The compiler brings only those of `google/protobuf`.
 

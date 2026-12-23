@@ -114,7 +114,7 @@ fn services_become_effects() {
     assert!(has(&code, &effect), "{code}");
     assert!(code.contains("pub fn tea_service_at[T, E]("));
     assert!(code.contains("pub fn tea_service[E]("));
-    assert!(code.contains("calling.ask(target, \"/a.TeaService/MakeTea\", request)"));
+    assert!(code.contains("stubs.ask(target, \"/a.TeaService/MakeTea\", request)"));
     assert!(code.contains(
         "\"Pour\" => call.answer_many_with_many(fn(requests) TeaService.pour(requests))"
     ));

@@ -3,7 +3,7 @@
 import std/encoding/proto
 import std/encoding/proto/coding with File
 import std/net/grpc with MessageStream, Service
-import std/net/grpc/calling
+import std/net/grpc/stubs
 
 import grpc/reflection/v1/reflection as messages with
   ErrorResponse, ExtensionNumberResponse, FileDescriptorResponse, ListServiceResponse,
@@ -24,9 +24,9 @@ import grpc/reflection/v1/reflection as messages with
 /// }
 /// ```
 pub(pkg) fn with_reflection[E](services: Array[Service[E]]) -> Array[Service[E]] {
-  let files = services.map(fn(service) calling.service_file(service)).push(reflection_file)
+  let files = services.map(fn(service) stubs.service_file(service)).push(reflection_file)
   let names = services
-    .map(fn(service) calling.service_name(service))
+    .map(fn(service) stubs.service_name(service))
     .concat(["grpc.reflection.v1.ServerReflection", older_name])
   let service: Service[E] =
     messages.server_reflection_service(fn(body) answering(names, files, body))

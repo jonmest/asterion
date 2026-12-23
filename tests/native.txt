@@ -139,6 +139,7 @@ expressions/EXP_30_return_itself.ast
 expressions/EXP_30_rounds.ast
 expressions/EXP_30_tail_calls.ast
 expressions/EXP_32_defer.ast
+expressions/EXP_33_a_loop_in_deferred_code.ast
 expressions/EXP_33_every_way_out.ast
 expressions/EXP_33_stopped_blocks.ast
 expressions/EXP_34_defer_order.ast
@@ -329,6 +330,7 @@ traits/TYP_36_evidence_of_required_traits.ast
 traits/TYP_36_required_traits.ast
 traits/TYP_36_types_that_required_traits_fix.ast
 traits/TYP_50_quoted_text.ast
+types/ARC_18_many_fields.ast
 types/TYP_01_integers.ast
 types/TYP_02_floating_point_types.ast
 types/TYP_03_characters.ast
@@ -441,6 +443,10 @@ programs/PRG_153_so_many_in_a_time.ast
 programs/PRG_154_a_cache_and_many_tasks.ast
 programs/PRG_154_values_in_memory.ast
 programs/PRG_155_values_with_an_end.ast
+programs/PRG_22_signing_in.ast
+programs/PRG_235_messages_as_json.ast
+programs/PRG_236_known_messages.ast
+programs/PRG_240_the_size_of_an_answer.ast
 types/TYP_23_order_of_booleans.ast
 types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast

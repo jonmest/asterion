@@ -875,7 +875,10 @@ The service handles the same effect, and `grpc.serve` runs its handler around ea
 /// What a parcel does next, a moment after the step before.
 fn step(kind: StepKind) -> Step does Clock, Async {
   Async.sleep(Duration.millis(300))
-  { Step.empty() with kind: kind, at: Some(Timestamp.from_time(Clock.now())) }
+  { Step.empty() with
+    kind: kind,
+    at: Some(Timestamp.from_time(Clock.now())),
+  }
 }
 
 /// Runs `body` with `Parcels` done by the carrier.

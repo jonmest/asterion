@@ -7,7 +7,7 @@ import std/encoding/proto
 import std/encoding/proto/coding
 import std/json
 import std/net/grpc
-import std/net/grpc/calling
+import std/net/grpc/stubs
 
 /// Asks about a service.
 pub(pkg) type HealthCheckRequest = {
@@ -64,23 +64,23 @@ pub(pkg) fn health_at[T, E](
   body: fn() -> T does (Health, E),
 ) -> T does grpc.Grpc, Async, E {
   handle body() {
-    Health.check(request) => resume(calling.ask(target, "/grpc.health.v1.Health/Check", request))
-    Health.list(request) => resume(calling.ask(target, "/grpc.health.v1.Health/List", request))
+    Health.check(request) => resume(stubs.ask(target, "/grpc.health.v1.Health/Check", request))
+    Health.list(request) => resume(stubs.ask(target, "/grpc.health.v1.Health/List", request))
     Health.watch(request) =>
-      resume(calling.ask_for_many(target, "/grpc.health.v1.Health/Watch", request))
+      resume(stubs.ask_for_many(target, "/grpc.health.v1.Health/Watch", request))
   }
 }
 
 /// The service `Health` for `grpc.serve`. `code` is the handler of `Health` that answers, and
 /// is around each call.
 pub(pkg) fn health_service[E](
-  code: kept fn(fn() -> calling.Answered does (Health, Async)) -> calling.Answered does (
+  code: kept fn(fn() -> stubs.Answered does (Health, Async)) -> stubs.Answered does (
     grpc.GrpcCaller,
     Async,
     E,
   ),
 ) -> grpc.Service[E] {
-  calling.service(
+  stubs.service(
     "grpc.health.v1.Health",
     health_file,
     fn(call) code(fn() {

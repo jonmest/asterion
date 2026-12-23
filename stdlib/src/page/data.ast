@@ -8,10 +8,10 @@
 
 import std/http with HttpError, Request, Response
 import std/json with Decode, Encode, Json
-import std/page/components with Call, Exchange
-import std/page/parts with Changes, Follow, Got, Parts, State, Stream, Wanted
 import std/net/remote with CallProblem, Problem, Versioned
 import std/net/remote/calling with Heard
+import std/page/components with Call, Exchange
+import std/page/parts with Changes, Follow, Got, Parts, State, Stream, Wanted
 
 /// A stream of changes that the page listens to: the request that opens it, and how what is heard
 /// on it is read.

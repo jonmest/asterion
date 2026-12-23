@@ -159,6 +159,7 @@ Every technical word we use, sorted by where you meet it.
 | **Protocol Buffers**, **`.proto` file**, **message** | A way to write data as few bytes that programs in all languages read. A *`.proto` file* says which fields each *message* has, each with a number that stands for its name in the bytes. `asterion proto` makes records from it |
 | **gRPC** | Calls between programs in any language, with messages of Protocol Buffers over HTTP/2. A `.proto` file names the calls of a service, and `asterion proto` makes an effect of them |
 | **Metadata**, **trailers** | What goes with a call of gRPC besides its messages, as names and values. *Trailers* are those at the end, where the server says how the call went |
+| **Stub** (of gRPC) | The code that makes a call to another program look like a call of a function, which `asterion proto` writes with `std/net/grpc/stubs` |
 | **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
 | **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the code in C that adds ML-KEM |

@@ -331,8 +331,13 @@ fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
 /// server or a call of gRPC, if the program answers some. A test is left as every test is.
 fn panics(core: &CoreProgram) -> Panics {
     let calls = |expression: &Expr| {
-        let handlers = [BuiltIn::HttpCallHandler, BuiltIn::GrpcCallHandler];
-        matches!(expression, Expr::BuiltIn { function, .. } if handlers.contains(function))
+        matches!(
+            expression,
+            Expr::BuiltIn {
+                function: BuiltIn::CallHandler(_),
+                ..
+            }
+        )
     };
     let mut bodies = core.functions.iter().map(|function| &function.body);
     let answers = bodies.any(|body| {

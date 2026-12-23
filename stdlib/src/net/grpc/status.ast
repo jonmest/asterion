@@ -169,6 +169,7 @@ impl CanRetry for Status {
       Unauthenticated,
       Cancelled,
     ]
+
     codes.contains(self.code)
   }
 

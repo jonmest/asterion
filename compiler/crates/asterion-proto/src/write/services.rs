@@ -14,9 +14,9 @@ struct Named<'file> {
     name: String,
     /// The name of its parameter.
     parameter: &'static str,
-    /// The function of `std/net/grpc/calling` that asks.
+    /// The function of `std/net/grpc/stubs` that asks.
     ask: &'static str,
-    /// The function of `std/net/grpc/calling` that answers.
+    /// The function of `std/net/grpc/stubs` that answers.
     answer: &'static str,
 }
 
@@ -100,7 +100,7 @@ impl Writer<'_> {
             };
             writeln!(
                 clauses,
-                "    {effect}.{name}({parameter}) => resume(calling.{ask}({calls}target, \
+                "    {effect}.{name}({parameter}) => resume(stubs.{ask}({calls}target, \
                  \"/{whole}/{}\", {parameter}))",
                 method.name
             )
@@ -109,7 +109,7 @@ impl Writer<'_> {
         // What sends the messages of a stream goes on beside the code that asked.
         let sends = methods.iter().any(|named| named.method.request.is_stream);
         let sending = if sends {
-            "  with scope = calling.sending\n"
+            "  with scope = stubs.sending\n"
         } else {
             ""
         };
@@ -147,9 +147,9 @@ impl Writer<'_> {
             self.out,
             "\n/// The service `{effect}` for `grpc.serve`. `code` is the handler of `{effect}` \
              that answers, and\n/// is around each call.\npub fn {name}_service[E](\n  code: kept \
-             fn(fn() -> calling.Answered does ({effect}, Async)) -> calling.Answered does (\n    \
+             fn(fn() -> stubs.Answered does ({effect}, Async)) -> stubs.Answered does (\n    \
              grpc.GrpcCaller,\n    Async,\n    E,\n  ),\n) -> grpc.Service[E] {{\n  \
-             calling.service(\"{whole}\", {}, fn(call) code(fn() {{\n    match call.method() \
+             stubs.service(\"{whole}\", {}, fn(call) code(fn() {{\n    match call.method() \
              {{\n{arms}      _ => call.answer_unknown()\n    }}\n  }}))\n}}",
             module::description_of(&file.path),
         )
