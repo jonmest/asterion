@@ -121,13 +121,13 @@ fn text(value: &Value, ty: &Type) -> Option<String> {
         Value::Float(number) => matches!(ty.name(), "float4" | "float8").then(|| float(*number)),
         Value::Exact(digits) => (ty.name() == "numeric").then(|| digits.clone()),
         Value::Text(text) => takes_text(ty.name()).then(|| text.clone()),
-        Value::Moment(millis) => (ty.name() == "timestamptz").then(|| times::text(*millis)),
+        Value::Moment(micros) => (ty.name() == "timestamptz").then(|| times::text(*micros)),
         Value::Day(day) => (ty.name() == "date").then(|| times::day_text(*day)),
-        Value::Hours(millis) => {
-            (ty.name() == "time").then(|| asterion_runtime_database::hours_text(*millis))
+        Value::Hours(micros) => {
+            (ty.name() == "time").then(|| asterion_runtime_database::hours_text(*micros))
         }
-        Value::Shown { day, millis } => {
-            (ty.name() == "timestamp").then(|| times::shown_text(*day, *millis))
+        Value::Shown { day, micros } => {
+            (ty.name() == "timestamp").then(|| times::shown_text(*day, *micros))
         }
         Value::Id(id) => (ty.name() == "uuid").then(|| id.clone()),
         Value::Document(json) => matches!(ty.name(), "json" | "jsonb").then(|| json.clone()),

@@ -49,10 +49,10 @@ fn stored(value: &Value) -> Result<Stored, Unfit> {
         Value::Exact(text) | Value::Text(text) | Value::Id(text) | Value::Document(text) => {
             Stored::Text(text.clone())
         }
-        Value::Moment(millis) => Stored::Text(moment(*millis)?),
+        Value::Moment(micros) => Stored::Text(moment(*micros)?),
         Value::Day(days) => Stored::Text(day(*days)?),
-        Value::Hours(millis) => Stored::Text(asterion_runtime_database::hours_text(*millis)),
-        Value::Shown { day, millis } => Stored::Text(shown(*day, *millis)?),
+        Value::Hours(micros) => Stored::Text(asterion_runtime_database::hours_text(*micros)),
+        Value::Shown { day, micros } => Stored::Text(shown(*day, *micros)?),
         Value::Bytes(bytes) => Stored::Blob(bytes.clone()),
         Value::Items(items) => Stored::Text(array(items)?),
         Value::Unread => return Err(Unfit::Unread),
@@ -68,16 +68,16 @@ fn day(days: i64) -> Result<String, Unfit> {
     Ok(format!("{:04}{}", day.year, day.rest))
 }
 
-/// A day with the milliseconds since midnight as the functions of `SQLite` write them, such as
+/// A day with the microseconds since midnight as the functions of `SQLite` write them, such as
 /// `2026-12-21 09:30:00.250`, so that the order of the text is that of the values.
-fn shown(days: i64, millis: i64) -> Result<String, Unfit> {
-    let hours = asterion_runtime_database::hours_text(millis);
+fn shown(days: i64, micros: i64) -> Result<String, Unfit> {
+    let hours = asterion_runtime_database::hours_text(micros);
     Ok(format!("{} {hours}", day(days)?))
 }
 
 /// A moment in UTC.
-fn moment(millis: i64) -> Result<String, Unfit> {
-    shown(millis.div_euclid(DAY), millis.rem_euclid(DAY))
+fn moment(micros: i64) -> Result<String, Unfit> {
+    shown(micros.div_euclid(DAY), micros.rem_euclid(DAY))
 }
 
 /// The items as an array of JSON, which `json_each` of `SQLite` reads.
@@ -93,10 +93,10 @@ fn array(items: &[Value]) -> Result<String, Unfit> {
             }
             Value::Float(number) => format!("{number:e}"),
             Value::Exact(text) | Value::Text(text) | Value::Id(text) => quoted(text),
-            Value::Moment(millis) => quoted(&moment(*millis)?),
+            Value::Moment(micros) => quoted(&moment(*micros)?),
             Value::Day(days) => quoted(&day(*days)?),
-            Value::Hours(millis) => quoted(&asterion_runtime_database::hours_text(*millis)),
-            Value::Shown { day, millis } => quoted(&shown(*day, *millis)?),
+            Value::Hours(micros) => quoted(&asterion_runtime_database::hours_text(*micros)),
+            Value::Shown { day, micros } => quoted(&shown(*day, *micros)?),
             Value::Document(json) => json.clone(),
             Value::Items(items) => array(items)?,
             Value::Bytes(_) => return Err(Unfit::Bytes),
@@ -181,14 +181,17 @@ mod tests {
     // [PRG-70]
     #[test]
     fn times_and_arrays_are_text_that_sqlite_understands() {
-        let time = text(&Value::Moment(1_798_104_600_250));
+        let time = text(&Value::Moment(1_798_104_600_250_000));
         assert_eq!(time.as_deref(), Some("2026-12-24 09:30:00.250"));
         assert_eq!(text(&Value::Moment(i64::MAX)), None);
         assert_eq!(text(&Value::Day(20_809)).as_deref(), Some("2026-12-22"));
         assert_eq!(text(&Value::Day(i64::from(i32::MAX))), None);
-        let hours = text(&Value::Hours(34_200_250));
+        let hours = text(&Value::Hours(34_200_250_000));
         assert_eq!(hours.as_deref(), Some("09:30:00.250"));
-        let days = vec![Value::Shown { day: -1, millis: 1 }];
+        let days = vec![Value::Shown {
+            day: -1,
+            micros: 1000,
+        }];
         let days = text(&Value::Items(days));
         assert_eq!(days.as_deref(), Some(r#"["1969-12-31 00:00:00.001"]"#));
         let items = vec![

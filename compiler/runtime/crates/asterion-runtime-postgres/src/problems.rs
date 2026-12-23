@@ -49,11 +49,9 @@ fn of_server(error: &DbError) -> Problem {
             return Problem::ConnectionLost(message);
         }
         code => {
-            let detail = error.detail().or(error.hint()).map(str::to_owned);
             return Problem::Rejected {
                 code: code.to_owned(),
                 message,
-                detail,
             };
         }
     };

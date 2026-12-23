@@ -5,6 +5,12 @@ use std::time::Duration;
 use asterion_runtime_io::results;
 use asterion_runtime_values::{text, values};
 
+/// The code of Postgres for something that it does not do.
+pub const UNSUPPORTED: &str = "0A000";
+
+/// The code of Postgres for something that is larger than a program can have.
+const TOO_LARGE: &str = "54000";
+
 /// The rule that a change broke: the variants of `Constraint`, in the order of its declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Constraint {
@@ -48,12 +54,23 @@ pub enum Problem {
         code: String,
         /// What the database says.
         message: String,
-        /// What the server says in its detail or hint, which can hold values. It is not shown as
-        /// the text of the problem.
-        detail: Option<String>,
     },
     /// A value does not fit its place in the statement.
     BadValue(String),
+    /// The answer would take more memory than an answer can.
+    TooLarge {
+        /// The most bytes that an answer can take.
+        most_bytes: usize,
+        /// What became of the statement.
+        message: String,
+    },
+    /// The migrations do not fit the database, or a statement of one failed.
+    BadMigration {
+        /// The name of the migration.
+        name: String,
+        /// What is wrong, as it stands after the name.
+        problem: String,
+    },
 }
 
 impl Problem {
@@ -72,17 +89,12 @@ impl Problem {
         ))
     }
 
-    /// The code of the database, if it refused the statement.
+    /// The problem of something that the client of a database does not do yet.
     #[must_use]
-    pub fn code(&self) -> Option<&str> {
-        match self {
-            Problem::Rejected { code, .. } => Some(code),
-            Problem::NotConnected(_)
-            | Problem::ConnectionLost(_)
-            | Problem::TimedOut(_)
-            | Problem::Violated { .. }
-            | Problem::Conflict(_)
-            | Problem::BadValue(_) => None,
+    pub fn unfinished(what: &str) -> Problem {
+        Problem::Rejected {
+            code: UNSUPPORTED.to_owned(),
+            message: format!("{what} is not supported yet for this database"),
         }
     }
 
@@ -96,7 +108,11 @@ impl Problem {
             | Problem::Violated { message, .. }
             | Problem::Conflict(message)
             | Problem::Rejected { message, .. }
-            | Problem::BadValue(message) => message,
+            | Problem::BadValue(message)
+            | Problem::TooLarge { message, .. }
+            | Problem::BadMigration {
+                problem: message, ..
+            } => message,
         }
     }
 
@@ -129,13 +145,19 @@ impl Problem {
                 values::fields(3, &made, 0b1111)
             }
             Problem::Conflict(message) => results::problem(4, Some(message)),
-            Problem::Rejected {
-                code,
-                message,
-                detail: _,
-            } => values::fields(5, &[text::new(code), text::new(message)], 0b11),
+            Problem::Rejected { code, message } => rejected(code, message),
             Problem::BadValue(message) => results::problem(6, Some(message)),
+            // `DatabaseError` has no variant of its own for this.
+            Problem::TooLarge { message, .. } => rejected(TOO_LARGE, message),
+            Problem::BadMigration { name, problem } => {
+                values::fields(10, &[text::new(name), text::new(problem)], 0b11)
+            }
         };
         results::err(made)
     }
+}
+
+/// A new `Rejected`.
+fn rejected(code: &str, message: &str) -> u64 {
+    values::fields(5, &[text::new(code), text::new(message)], 0b11)
 }

@@ -167,7 +167,7 @@ impl Link {
         let answer = self
             .limited(async {
                 let answer = self.ask(text, values).await;
-                let code = answer.as_ref().err().and_then(Problem::code);
+                let code = answer.as_ref().err().and_then(code);
                 // The tables changed since the statement was prepared, or the server forgot it. It
                 // did nothing yet, so it can be prepared and run again.
                 if matches!(code, Some("0A000" | "26000")) && self.forget(text) {
@@ -210,6 +210,7 @@ impl Link {
             Isolation::AsSet | Isolation::Migrating => "begin",
             Isolation::RepeatableRead => "begin isolation level repeatable read",
             Isolation::Serializable => "begin isolation level serializable",
+            Isolation::Reading => "begin read only",
             Isolation::ReadOnly => "begin isolation level repeatable read read only",
         })
         .await?;
@@ -295,6 +296,7 @@ impl Link {
             count: u64::try_from(rows.len()).unwrap_or(u64::MAX),
             rows: read.collect(),
             columns,
+            ..Answer::default()
         })
     }
 
@@ -354,6 +356,15 @@ impl Drop for Busy<'_> {
         if !self.is_done {
             self.link.give_up();
         }
+    }
+}
+
+/// The code of the server, if it refused the statement.
+fn code(problem: &Problem) -> Option<&str> {
+    if let Problem::Rejected { code, .. } = problem {
+        Some(code)
+    } else {
+        None
     }
 }
 
