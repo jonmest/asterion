@@ -586,8 +586,8 @@ fn valid_let_with_else() {
 fn an_arm_that_did_not_parse_takes_no_part_in_the_coverage() {
     let programs = [
         "fn a(x: Option[i32]) -> i32 { match x { Some(n m) => 1, Some(_) => 2, None => 3 } }",
-        "fn a(x: List[i32]) -> i32 { match x { [first, @] => first, [] => 0 } }",
-        "fn a(x: List[i32]) -> i32 { match x { [] => 0, [first, @] => first, [_, ..] => 1 } }",
+        "import std/core/list with List\n\nfn a(x: List[i32]) -> i32 { match x { [first, @] => first, [] => 0 } }",
+        "import std/core/list with List\n\nfn a(x: List[i32]) -> i32 { match x { [] => 0, [first, @] => first, [_, ..] => 1 } }",
     ];
     for program in programs {
         let problems = Project::new(program).problems();
@@ -704,7 +704,7 @@ fn numbers_that_do_not_fit_name_the_conversion() {
 #[test]
 fn three_dots_in_a_pattern_are_one_message_and_the_rest_is_bound() {
     let program = "
-fn a(x: List[i32]) -> i32 { match x { [] => 0, [first, ...tail] => first + tail.len().try_to_i32().unwrap_or(0) } }
+import std/core/list with List\n\nfn a(x: List[i32]) -> i32 { match x { [] => 0, [first, ...tail] => first + tail.len().try_to_i32().unwrap_or(0) } }
 fn b(x: List[i32]) -> List[i32] { [0, ...x] }
 fn c(x: List[i32]) -> i32 { match x { [one] => one, [a, b, ...tail] => a, [a, b] => a } }
 ";
@@ -737,7 +737,7 @@ fn a(x: i32) -> i32 = \"text\"
 fn b(x: i32) -> String = match x { 0 => \"zero\", _ => x }
 fn c(x: i32) -> i32 = if x > 0 { return 1 } else { x }
 fn d() -> Unit = Log.write(\"a\")
-fn e(items: List[i32]) -> i32 = items.len()
+fn e(items: Array[i32]) -> i32 = items.len()
 ";
     let expected = [
         "main:3 error[TYP-15] `\"text\"`: this should be `i32`, but is `String` [line 3: the type of \
@@ -776,11 +776,11 @@ fn a_missing_method_suggests_related_names() {
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(
-        problems[0].contains("`len` is called `byte_len` or `char_count` here"),
+        problems[0].contains("`len` is called `byte_len` or `char_len` here"),
         "{}",
         problems[0]
     );
-    let program = "fn f(items: List[i32]) -> usize { items.size() }";
+    let program = "fn f(items: Array[i32]) -> usize { items.size() }";
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(problems[0].contains("`value.len()`"), "{}", problems[0]);
@@ -861,6 +861,51 @@ fn f() -> Unit {
         "{}",
         problems[0]
     );
+}
+
+// [EXP-27], [EXP-39], [EXP-45]
+#[test]
+fn what_other_languages_do_with_collections_is_answered() {
+    for (code, answer) in [
+        (
+            "let mut ages = Map.new()\n  ages.insert(\"ada\", 36)",
+            "the function gives back a new `Map`; write `ages = ages.insert(...)`",
+        ),
+        (
+            "let mut text = \"a\"\n  text.trim()",
+            "the function gives back a new text; write `text = text.trim(...)`",
+        ),
+        (
+            "let _ = [3, 1].sort_by(fn(a, b) b.compare(a))",
+            "`sort_by` takes a function that gives the key of one element, as in `fn(item) item.name`; for \
+             a comparison there is `sort_with`",
+        ),
+        (
+            "let _ = Map.from_array([(1, 2)]).map(fn(key, _) key)",
+            "it gets one value, which is a tuple: write `fn((key, _)) ...`",
+        ),
+        (
+            "[1].pop()",
+            "the last element is `items.last()`, and `items = items.skip_last(1)` takes it away",
+        ),
+        (
+            "Map.from_array([(1, 2)]).for_each(fn(_) ())",
+            "to do something with each entry, write `for (key, value) in map { ... }`",
+        ),
+        (
+            "\"a\".reverse()",
+            "the characters in the other order are `String.from_chars(text.chars().reverse())`",
+        ),
+        (
+            "\"a\".char_at(0)",
+            "`text.chars().get(position)` is one of them",
+        ),
+    ] {
+        let program = format!("fn f() -> Unit {{\n  {code}\n  ()\n}}\n");
+        let problems = Project::new(&program).problems();
+        assert_eq!(problems.len(), 1, "{problems:#?}");
+        assert!(problems[0].contains(answer), "{}", problems[0]);
+    }
 }
 
 // [EFF-18]
