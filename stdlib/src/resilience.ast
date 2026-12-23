@@ -534,11 +534,8 @@ pub fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E) {
           None => []
         }
 
-        let mut recent: List[Time] = []
-        for time in prior {
-          let end = plus_or_far(time, span)
-          if end > now { recent = [time, ..recent] }
-        }
+        // The newest comes first, so the last one is that whose place is free next.
+        let recent = prior.filter(fn(time) plus_or_far(time, span) > now)
 
         if recent.len() < limit {
           rates = rates.insert(key, [now, ..recent])
@@ -601,11 +598,14 @@ pub fn breaker[T, X, E](
       }
 
       Allow => {
-        let at = clock.steady()
-        if at > now { now = at }
+        // A call that is cancelled, or that fails in another way, says so as well. Without that, nobody
+        // could be the trial call after it, and every later call would wait for ever.
+        let mut has_ended = false
+        defer if !has_ended { let _ = Shared.breaker_end(key, now, Ignored) }
 
         match try body() {
           Ok(value) => {
+            has_ended = true
             let ended = clock.steady()
             match Shared.breaker_end(key, ended, Succeeded) {
               Closed => say(report, Closed)
@@ -615,6 +615,8 @@ pub fn breaker[T, X, E](
           }
 
           Err(problem) => {
+            has_ended = true
+
             let ended = clock.steady()
             if counts(problem) {
               match Shared.breaker_end(key, ended, Failed) {
@@ -624,6 +626,7 @@ pub fn breaker[T, X, E](
             } else {
               let _ = Shared.breaker_end(key, ended, Ignored)
             }
+
             Fail.raise(problem)
           }
         }
