@@ -40,9 +40,8 @@ fn age(text: String) -> i32 {
 A function says after `does` what it does outside of itself, and how it can fail. Only `main` may leave it out. Whoever calls `age` then has to pass that on with a `?` and say the same, or look at the `Result`.
 
 ```ml
-import std/number with ParseError
 
-fn age(text: String) -> i32 does Console, Fail[ParseError] {
+fn age(text: String) -> i32 does Console, Fail[NumberError] {
   print_line("reading ${text}")
   i32.parse(text)?
 }
@@ -162,7 +161,7 @@ Numbers are never converted on their own, because one may not fit the other type
 
 ```ml
 fn average(sum: i32, prices: Array[i32]) -> Option[i32] {
-  prices.len().try_to_i32().and_then(fn(count) sum.checked_div(count))
+  prices.len().try_to_i32().and_then(fn(count) sum.try_div(count))
 }
 ```
 

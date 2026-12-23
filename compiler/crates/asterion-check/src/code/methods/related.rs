@@ -9,6 +9,7 @@ use asterion_spec::SpecRule;
 
 use super::MethodCall;
 use super::foreign;
+use super::found::conversion;
 use crate::checker::Checker;
 use crate::traits::calls::Form;
 use crate::traits::functions;
@@ -53,7 +54,7 @@ impl Checker<'_, '_> {
             return report.note(advice);
         }
         if let Ty::Primitive(from) = *self.unifier.get(ty)
-            && let Some(note) = self.conversion(ty, from, &text)
+            && let Some(note) = conversion(from, &text)
         {
             let report = Report::new(SpecRule::TYP_46, self.place(node), report.message());
             return report.note(note);
@@ -268,6 +269,14 @@ impl Checker<'_, '_> {
             _ => None,
         };
         let text = self.text(call.name);
+        // [TYP-83]
+        if let Some(of) = direct.and_then(|item| self.trait_of(item)) {
+            let of = self.text(of.name);
+            let ty = self.writer().text(ty);
+            return Some(format!(
+                "`{text}` is for types with `{of}`, which `{ty}` does not implement"
+            ));
+        }
         let path = direct.map(|_| text.clone()).or_else(|| {
             let mut imported = names.own.names().iter();
             imported.find_map(|name| {

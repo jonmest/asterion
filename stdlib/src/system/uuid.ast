@@ -75,7 +75,7 @@ pub fn new() -> Uuid does Random {
 /// it was made.
 /// also: new_v7, sortable, ulid
 pub fn v7() -> Uuid does Clock, Random {
-  let millis = Clock.now().unix_millis().max(0).try_to_u64().unwrap_or(0)
+  let millis = Clock.now().unix_millis().max(0).to_u64()
   let time = millis.bit_and(281474976710655).shift_left(16)
   marked(time.bit_or(Random.number().bit_and(65535)), Random.number(), 7)
 }
@@ -135,7 +135,7 @@ fn digits(number: u64, count: usize) -> String {
   let letters = "0123456789abcdef".to_bytes()
   let bytes = (0..count).to_array().map(fn(place) {
     let value = number.shift_right((count - 1 - place) * 4).bit_and(15)
-    letters[value.try_to_usize().unwrap_or(0)]
+    letters[value.to_usize()]
   })
   String.from_bytes(bytes).unwrap_or("")
 }
@@ -144,7 +144,7 @@ fn digits(number: u64, count: usize) -> String {
 /// also: as_bytes
 pub fn to_bytes(uuid: Uuid) -> Array[u8] {
   [uuid.high, uuid.low].flat_map(fn(half) (0..8).to_array().map(fn(place: usize) {
-    half.shift_right((7 - place) * 8).bit_and(255).try_to_u8().unwrap_or(0)
+    half.shift_right((7 - place) * 8).bit_and(255).to_u8()
   }))
 }
 

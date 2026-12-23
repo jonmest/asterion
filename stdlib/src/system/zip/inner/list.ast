@@ -35,7 +35,7 @@ pub(pkg) fn read_list[E](
 
   // Bytes before the zip file, such as a program that unpacks it, move everything. Then the list is
   // where its size says, counted from the end, and not where the end says it is.
-  let counted = end.at.checked_sub(end.size).unwrap_or(end.at)
+  let counted = end.at.try_sub(end.size).unwrap_or(end.at)
   let starts = if counted == end.list { [counted] } else { [end.list, counted] }
   let lost = ZipError.NotZip("its list is not where its end says")
   let mut wrong: Option[ZipError] = None
@@ -44,7 +44,7 @@ pub(pkg) fn read_list[E](
   for start in starts {
     let is_near = start <= end.at && end.at - start <= most_of_list() && start >= end.list
     if is_near && (start == end.at || number(read_at(start, 4), 0, 4) == 33639248) {
-      let bytes = read_at(start, (end.at - start).try_to_usize().unwrap_or(0))
+      let bytes = read_at(start, (end.at - start).to_usize())
       match counted_places(bytes, end) {
         // Another program could take the other one.
         Ok(_) if found.is_some() => Fail.raise(ZipError.NotZip("it has two lists"))
@@ -77,7 +77,7 @@ fn end_of[E](
   read_at: fn(u64, usize) -> Array[u8] does E,
 ) -> End does Fail[ZipError], E {
   let tail = size.min(65557)
-  let last = read_at(size - tail, tail.try_to_usize().unwrap_or(0))
+  let last = read_at(size - tail, tail.to_usize())
   let mut found: Option[usize] = None
 
   for step in 22..=last.len() {
@@ -104,9 +104,9 @@ fn end_of[E](
 
   // Bytes before the zip file move this end too, which has 56 bytes and stands before those 20.
   let said = number(last, end - 12, 8)
-  let near = at.checked_sub(76).unwrap_or(0)
+  let near = at.try_sub(76).unwrap_or(0)
   for place in [near, said] {
-    let large = if place < at { read_at(place, (at - place).try_to_usize().unwrap_or(0).min(56)) } else { [] }
+    let large = if place < at { read_at(place, (at - place).to_usize().min(56)) } else { [] }
     if large.len() == 56 && number(large, 0, 4) == 101075792 {
       return End {
         list: number(large, 48, 8),
@@ -126,8 +126,8 @@ fn refuse_overlaps(places: Array[Place], list: u64) -> Unit does Fail[ZipError] 
   for (position, place) in ordered.enumerate() {
     let name = place.entry.name
     let end = place.start
-      .checked_add(30 + place.written.len().to_u64())
-      .and_then(fn(end) end.checked_add(place.entry.packed_size))
+      .try_add(30 + place.written.len().to_u64())
+      .and_then(fn(end) end.try_add(place.entry.packed_size))
       .ok_or(ZipError.Damaged { name, reason: "it is not where the list says" })?
     let next = ordered.get(position + 1).map(fn(next) next.start).unwrap_or(list)
     if end > next {
@@ -204,7 +204,7 @@ fn place_of(
 
     // The time in seconds since 1970, which is negative before.
     if kind == 21589 && number(extra, field, 1) % 2 == 1 {
-      let seconds = number(extra, field + 1, 4).try_to_i64().unwrap_or(0)
+      let seconds = number(extra, field + 1, 4).to_i64()
       let seconds = if seconds > 2147483647 { seconds - 4294967296 } else { seconds }
       changed = Some(Time.from_unix_millis(seconds * 1000))
     }
@@ -227,7 +227,7 @@ fn place_of(
     method: number(list, at + 10, 2),
     is_hidden: number(list, at + 8, 2) % 2 == 1,
     is_link: mode / 4096 == 10,
-    crc: number(list, at + 16, 4).try_to_u32().unwrap_or(0),
+    crc: number(list, at + 16, 4).to_u32(),
     start,
   }
 }

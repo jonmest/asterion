@@ -92,14 +92,14 @@
 
 ## 6. Prelude
 - **[MOD-19]** A small prelude is imported into every module. It contains exactly:
-  - **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, `Range`, and `ExitCode`, with the variants of `Option` and `Result`.
+  - **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, `Range`, `NumberError` (`[TYP-53]`), and `ExitCode`, with the variants of `Option` and `Result`.
   - **Effects:** `Fail`, and `Console` (`[MOD-20]`).
-  - **Traits:** `Eq`, `Ord`, `Debug`, `Display`, `Iter` (`[TYP-72]`), `Integer` (`[TYP-73]`), `Step` (`[TYP-66]`), `CheckedAdd`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
+  - **Traits:** `Eq`, `Ord`, `Debug`, `Display`, `Iter` (`[TYP-72]`), `Numeric`, `Integer`, `Zero`, and `One` (`[TYP-73]`), `Float` (`[TYP-86]`), `Step` (`[TYP-66]`), and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
   - **Bound for effects:** `NoFail` (`[EFF-45]`).
   - **Functions:** `panic`, `assert`, `attempt`, `exit_code`, `exit_number`, `echo` and `todo` (`[PRG-77]`), and `print` and `print_line` (`[PRG-11]`).
 
   The prelude declares little itself: it is an index (`[MOD-33]`) that nobody imports, and passes on names of modules of the library. An import of one of its parts is an error that says that no import is needed.
-- **[MOD-41]** **Modules of types:** The functions of a type of the standard library are in the module that declares it, or in a module of their own, whose name is that of the type in small letters, with `_` between words, such as `std/time_of_day` for `TimeOfDay`. It is in the folder of the module that declares the type, in the folder that this module itself is, in `std/core`, or directly in `std`; the first one of these that has a function for the type decides. So `items.map(f)` works without an import (`[EXP-39]`). Types that are built into the language have such a module as well, such as `std/i32`, `std/string`, and `std/array`.
+- **[MOD-41]** **Modules of types:** The functions of a type of the standard library are in the module that declares it, or in a module of their own, whose name is that of the type in small letters, with `_` between words, such as `std/time_of_day` for `TimeOfDay`. It is in the folder of the module that declares the type, in the folder that this module itself is, in `std/core`, or directly in `std`; the first one of these that has a function for the type decides. So `items.map(f)` works without an import (`[EXP-39]`). `Char`, `String`, and arrays, which are built into the language, have such a module as well: `std/char`, `std/string`, and `std/array`. The types of numbers have their functions from traits (`[TYP-73]`).
 - **[MOD-42]** **Modules that moved:** If an import names a module of the standard library that is not there, and there is one with the same last word in another folder, the message SHALL name it and show the whole import, without the names that this module does not have, and say which these are. The same holds for the paths and names that the library had in earlier versions: the message SHALL say where each of them is now, or why it is gone. If the names of one import are in several modules now, it shows an import for each.
   ```text
   error[MOD-08]: there is no module `std/net/http`

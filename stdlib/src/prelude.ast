@@ -9,8 +9,12 @@ import std/set with Set
 import std/testing/compared with differences
 
 pub import std/core/compare with Eq, Ord, Ordering
+pub import std/core/float with Float
 pub import std/core/integer with Integer
 pub import std/core/iter with Iter
+pub import std/core/number_error with NumberError
+pub import std/core/numeric with Numeric
+pub import std/core/operators with Add, Div, Mul, Neg, One, Rem, Sub, Zero
 pub import std/core/range with Range, Step
 
 /// A value that may be missing.
@@ -46,36 +50,6 @@ pub fn exit_code(code: i32) -> ExitCode {
 pub fn exit_number(code: local ExitCode) -> i32 {
   let ExitCode(number) = code
   number
-}
-
-/// Types whose values can be added. `+` calls it.
-pub trait Add {
-  fn add(self, other: Self) -> Self
-}
-
-/// Types whose values can be subtracted. `-` calls it.
-pub trait Sub {
-  fn sub(self, other: Self) -> Self
-}
-
-/// Types whose values can be multiplied. `*` calls it.
-pub trait Mul {
-  fn mul(self, other: Self) -> Self
-}
-
-/// Types whose values can be divided. `/` calls it.
-pub trait Div {
-  fn div(self, other: Self) -> Self
-}
-
-/// Types whose values can be divided with a remainder. `%` calls it, and returns the remainder.
-pub trait Rem {
-  fn rem(self, other: Self) -> Self
-}
-
-/// Types whose values can be negated. `-` in front of a value calls it.
-pub trait Neg {
-  fn neg(self) -> Self
 }
 
 /// Types whose values can be written as text for people. `"${value}"` calls it.
@@ -252,7 +226,7 @@ impl Debug for i32 {
 impl Debug for i64 {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts {
-    debug.of_whole(self.round_to_f64(), "${self}")
+    debug.of_whole(self.to_f64(), "${self}")
   }
 }
 
@@ -274,7 +248,7 @@ impl Debug for u32 {
 impl Debug for u64 {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts {
-    debug.of_whole(self.round_to_f64(), "${self}")
+    debug.of_whole(self.to_f64(), "${self}")
   }
 }
 
@@ -316,73 +290,6 @@ impl Debug for Unit {
 }
 
 impl Debug for Never { fn debug(self) -> String { match self {} } }
-
-impl Add for i8 { fn add(self, other: Self) -> Self { self + other } }
-impl Add for i16 { fn add(self, other: Self) -> Self { self + other } }
-impl Add for i32 { fn add(self, other: Self) -> Self { self + other } }
-impl Add for i64 { fn add(self, other: Self) -> Self { self + other } }
-impl Add for u8 { fn add(self, other: Self) -> Self { self + other } }
-impl Add for u16 { fn add(self, other: Self) -> Self { self + other } }
-impl Add for u32 { fn add(self, other: Self) -> Self { self + other } }
-impl Add for u64 { fn add(self, other: Self) -> Self { self + other } }
-impl Add for usize { fn add(self, other: Self) -> Self { self + other } }
-impl Add for f32 { fn add(self, other: Self) -> Self { self + other } }
-impl Add for f64 { fn add(self, other: Self) -> Self { self + other } }
-
-impl Sub for i8 { fn sub(self, other: Self) -> Self { self - other } }
-impl Sub for i16 { fn sub(self, other: Self) -> Self { self - other } }
-impl Sub for i32 { fn sub(self, other: Self) -> Self { self - other } }
-impl Sub for i64 { fn sub(self, other: Self) -> Self { self - other } }
-impl Sub for u8 { fn sub(self, other: Self) -> Self { self - other } }
-impl Sub for u16 { fn sub(self, other: Self) -> Self { self - other } }
-impl Sub for u32 { fn sub(self, other: Self) -> Self { self - other } }
-impl Sub for u64 { fn sub(self, other: Self) -> Self { self - other } }
-impl Sub for usize { fn sub(self, other: Self) -> Self { self - other } }
-impl Sub for f32 { fn sub(self, other: Self) -> Self { self - other } }
-impl Sub for f64 { fn sub(self, other: Self) -> Self { self - other } }
-
-impl Mul for i8 { fn mul(self, other: Self) -> Self { self * other } }
-impl Mul for i16 { fn mul(self, other: Self) -> Self { self * other } }
-impl Mul for i32 { fn mul(self, other: Self) -> Self { self * other } }
-impl Mul for i64 { fn mul(self, other: Self) -> Self { self * other } }
-impl Mul for u8 { fn mul(self, other: Self) -> Self { self * other } }
-impl Mul for u16 { fn mul(self, other: Self) -> Self { self * other } }
-impl Mul for u32 { fn mul(self, other: Self) -> Self { self * other } }
-impl Mul for u64 { fn mul(self, other: Self) -> Self { self * other } }
-impl Mul for usize { fn mul(self, other: Self) -> Self { self * other } }
-impl Mul for f32 { fn mul(self, other: Self) -> Self { self * other } }
-impl Mul for f64 { fn mul(self, other: Self) -> Self { self * other } }
-
-impl Div for i8 { fn div(self, other: Self) -> Self { self / other } }
-impl Div for i16 { fn div(self, other: Self) -> Self { self / other } }
-impl Div for i32 { fn div(self, other: Self) -> Self { self / other } }
-impl Div for i64 { fn div(self, other: Self) -> Self { self / other } }
-impl Div for u8 { fn div(self, other: Self) -> Self { self / other } }
-impl Div for u16 { fn div(self, other: Self) -> Self { self / other } }
-impl Div for u32 { fn div(self, other: Self) -> Self { self / other } }
-impl Div for u64 { fn div(self, other: Self) -> Self { self / other } }
-impl Div for usize { fn div(self, other: Self) -> Self { self / other } }
-impl Div for f32 { fn div(self, other: Self) -> Self { self / other } }
-impl Div for f64 { fn div(self, other: Self) -> Self { self / other } }
-
-impl Rem for i8 { fn rem(self, other: Self) -> Self { self % other } }
-impl Rem for i16 { fn rem(self, other: Self) -> Self { self % other } }
-impl Rem for i32 { fn rem(self, other: Self) -> Self { self % other } }
-impl Rem for i64 { fn rem(self, other: Self) -> Self { self % other } }
-impl Rem for u8 { fn rem(self, other: Self) -> Self { self % other } }
-impl Rem for u16 { fn rem(self, other: Self) -> Self { self % other } }
-impl Rem for u32 { fn rem(self, other: Self) -> Self { self % other } }
-impl Rem for u64 { fn rem(self, other: Self) -> Self { self % other } }
-impl Rem for usize { fn rem(self, other: Self) -> Self { self % other } }
-impl Rem for f32 { fn rem(self, other: Self) -> Self { self % other } }
-impl Rem for f64 { fn rem(self, other: Self) -> Self { self % other } }
-
-impl Neg for i8 { fn neg(self) -> Self { -self } }
-impl Neg for i16 { fn neg(self) -> Self { -self } }
-impl Neg for i32 { fn neg(self) -> Self { -self } }
-impl Neg for i64 { fn neg(self) -> Self { -self } }
-impl Neg for f32 { fn neg(self) -> Self { -self } }
-impl Neg for f64 { fn neg(self) -> Self { -self } }
 
 /// As `deriving` writes it, but the value of `Some` stands for itself in a log.
 impl[T: Debug] Debug for Option[T] {
@@ -501,10 +408,4 @@ impl[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug] Debug for (A, B
       Debug.debug_parts(self.5),
     ])
   }
-}
-
-/// Whole numbers whose values can be added with a check for overflow.
-pub trait CheckedAdd {
-  /// The sum of two values, or `None` if it does not fit.
-  fn try_add(self, other: Self) -> Option[Self]
 }

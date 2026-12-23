@@ -24,7 +24,7 @@ fn main() -> Unit does Console, Env {
     return print_line("no count")
   }
   print_line("${100 / count} ${100 / count.max(1)}")
-  print_line(100.checked_div(count).debug())
+  print_line(100.try_div(count).debug())
 }
 ----
 import std/env with Env

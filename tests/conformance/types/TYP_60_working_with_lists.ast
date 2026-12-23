@@ -435,15 +435,15 @@ test "min_by and max_by on lists keep the first equal element" {
 
 test "sum on lists adds all elements and gives `None` for none" {
   let empty: List[i32] = []
-  assert(empty.sum() == None)
+  assert(empty.sum() == 0)
   let single: List[i32] = [7]
-  assert(single.sum() == Some(7))
+  assert(single.sum() == 7)
   let numbers: List[i32] = [1, 2, 3, 4]
-  assert(numbers.sum() == Some(10))
+  assert(numbers.sum() == 10)
   let negatives: List[i32] = [-1, -2, 3]
-  assert(negatives.sum() == Some(0))
+  assert(negatives.sum() == 0)
   let floats: List[f64] = [1.5, 2.5]
-  assert(floats.sum() == Some(4.0))
+  assert(floats.sum() == 4.0)
 }
 
 test "join on lists puts the separator between text elements" {

@@ -65,7 +65,7 @@ fn a_type_brings_its_import() {
             "pub fn half(price: Dec^) -> Unit { let _ = price }\n",
             "Decimal"
         ),
-        "import std/decimal with Decimal\n\npub fn half(price: Decimal) -> Unit { let _ = price }\n"
+        "import std/core/decimal with Decimal\n\npub fn half(price: Decimal) -> Unit { let _ = price }\n"
     );
 }
 

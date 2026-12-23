@@ -5,7 +5,7 @@
 /// the number of the order or the trade, so the engine can call `hold` or `settle` again after a
 /// lost answer or a restart without moving anything twice.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/json
 import std/remote with Api
 

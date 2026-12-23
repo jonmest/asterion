@@ -105,8 +105,6 @@ std/date_time: it begins without an example
 std/date_time: it is in none of the folders of the library
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
-std/decimal: it begins without an example
-std/decimal: it is in none of the folders of the library
 std/duration: it begins without an example
 std/duration: it is in none of the folders of the library
 std/dynamo.Action: another module has a type of this name
@@ -123,10 +121,6 @@ std/dynamo: it is in none of the folders of the library
 std/dynamo: the file has more than 500 lines
 std/env: it begins without an example
 std/env: it is in none of the folders of the library
-std/f32: it begins without an example
-std/f32: it is in none of the folders of the library
-std/f64: it begins without an example
-std/f64: it is in none of the folders of the library
 std/files.ChangeKind: another module has a type of this name
 std/files.DiskSpace: another module has a type of this name
 std/files.File: another module has a type of this name
@@ -289,14 +283,6 @@ std/http/url: it is in none of the folders of the library
 std/http: it begins without an example
 std/http: it is in none of the folders of the library
 std/http: the file has more than 500 lines
-std/i16: it begins without an example
-std/i16: it is in none of the folders of the library
-std/i32: it begins without an example
-std/i32: it is in none of the folders of the library
-std/i64: it begins without an example
-std/i64: it is in none of the folders of the library
-std/i8: it begins without an example
-std/i8: it is in none of the folders of the library
 std/inspect: it begins without an example
 std/inspect: it is in none of the folders of the library
 std/json.Shape: another module has a type of this name
@@ -343,8 +329,6 @@ std/metrics: it begins without an example
 std/metrics: it is in none of the folders of the library
 std/net.Listener: another module has a type of this name
 std/net: it begins without an example
-std/number: it begins without an example
-std/number: it is in none of the folders of the library
 std/oauth.Answer: another module has a type of this name
 std/oauth.Source: another module has a type of this name
 std/oauth/access.Service: another module has a type of this name
@@ -641,16 +625,6 @@ std/toml: the file has more than 500 lines
 std/trace.Place: another module has a type of this name
 std/trace: it begins without an example
 std/trace: it is in none of the folders of the library
-std/u16: it begins without an example
-std/u16: it is in none of the folders of the library
-std/u32: it begins without an example
-std/u32: it is in none of the folders of the library
-std/u64: it begins without an example
-std/u64: it is in none of the folders of the library
-std/u8: it begins without an example
-std/u8: it is in none of the folders of the library
-std/usize: it begins without an example
-std/usize: it is in none of the folders of the library
 std/uuid: it begins without an example
 std/uuid: it is in none of the folders of the library
 std/yaml/anchors: it is in none of the folders of the library

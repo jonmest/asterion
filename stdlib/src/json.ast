@@ -2,8 +2,8 @@
 /// become JSON and back.
 
 import std/clock with Duration, Time
+import std/core/decimal with Decimal
 import std/debug with DebugParts
-import std/decimal with Decimal
 import std/map with Map
 import std/set with Set
 
@@ -248,7 +248,7 @@ pub trait Decode {
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
   /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
-  /// `std/settings` cannot find the fields of the type or tell a text from a number.
+  /// `std/system/settings` cannot find the fields of the type or tell a text from a number.
   fn shape() -> Shape { AnyValue }
 }
 

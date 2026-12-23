@@ -1,7 +1,6 @@
 //! What the library has for exact numbers with a point, for the harness of the suites.
 
-import std/decimal with Decimal
-import std/number with ParseError
+import std/core/decimal with Decimal
 
 import cases
 
@@ -13,7 +12,7 @@ fn main() {
   })
 }
 
-fn answer(operation: String, texts: Array[String]) -> String does Fail[ParseError] {
+fn answer(operation: String, texts: Array[String]) -> String does Fail[NumberError] {
   let first = Decimal.parse(texts[0])?
   if operation == "parse" { return "${first}" }
 
@@ -26,11 +25,11 @@ fn answer(operation: String, texts: Array[String]) -> String does Fail[ParseErro
     "mul" => "${first * second}"
 
     "div" => first
-      .divided(second, places)
+      .divide(second, places)
       .map(fn(result) "${result}")
       .unwrap_or("None")
 
-    "round" => first.with_places(places)
+    "round" => first.to_fixed(places)
 
     "compare" => if first == second {
       "equal"
@@ -40,7 +39,7 @@ fn answer(operation: String, texts: Array[String]) -> String does Fail[ParseErro
       "greater"
     }
 
-    "f64" => first.round_to_f64().to_bits().to_hex().pad_start(16, '0')
+    "f64" => first.to_f64().to_bits().to_base(16).pad_start(16, '0')
     _ => panic("there is no ${operation}")
   }
 }

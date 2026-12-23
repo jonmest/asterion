@@ -1,0 +1,49 @@
+import std/testing with assert_panics
+
+fn is_near(a: f64, b: f64) -> Bool { (a - b).abs() < 1e-12 }
+
+test "infinity and what is no number" {
+  assert(f64.infinity() > f64.largest() && !f64.infinity().is_finite())
+  assert(f64.nan().is_nan() && !f64.nan().is_finite() && f32.nan().is_nan())
+  assert("${f64.infinity()} ${-f32.infinity()} ${f64.nan()}" == "Infinity -Infinity NaN")
+  assert((-1.0).sqrt().is_nan() && (-1.0).ln().is_nan() && 0.0.ln() == -f64.infinity())
+}
+
+test "logarithms, and the longest side" {
+  assert(1024.0.log2() == 10.0 && 1000.0.log10() == 3.0 && is_near(1.0.exp().ln(), 1.0))
+  assert(3.0.hypot(4.0) == 5.0 && 3e200.hypot(4e200).is_finite())
+}
+
+test "angles" {
+  let right = f64.pi() / 2.0
+  assert(
+    is_near(1.0.asin(), right) && is_near(0.0.acos(), right) && is_near(1.0.atan(), right / 2.0),
+  )
+  assert(2.0.asin().is_nan() && 2.0.acos().is_nan())
+}
+
+test "the direction of a point" {
+  let pi = f64.pi()
+  assert(is_near(1.0.atan2(1.0), pi / 4.0) && is_near(1.0.atan2(-1.0), pi * 3.0 / 4.0))
+  assert(is_near((-1.0).atan2(-1.0), -pi * 3.0 / 4.0) && 0.0.atan2(1.0) == 0.0)
+}
+
+test "rounding" {
+  assert(2.5.round() == 3.0 && (-2.5).round() == -3.0 && 0.49999999999999994.round() == 0.0)
+  assert(1.005.round(places: 2) == 1.01 && (-0.001).round(places: 2) == 0.0)
+  assert(1e300.round(places: 3) == 1e300)
+  assert(5e-324.round(places: 324) == 5e-324 && 1.5.round(places: usize.largest()) == 1.5)
+  assert(f64.nan().round(places: 2).is_nan() && f64.infinity().round(places: 2) == f64.infinity())
+  assert(0.1f32.round(places: 1) == 0.1f32 && 2.675f32.round(places: 2) == 2.68f32)
+}
+
+test "a whole number from the nearest one" {
+  assert(2.5.round().to_i32() == 3 && 2.9.to_i32() == 2 && (-2.9).to_i32() == -2)
+  assert(assert_panics { f64.nan().to_i32() }.contains("NaN does not fit `i32`"))
+  assert(assert_panics { 3e9.to_i32() }.contains("3000000000.0 does not fit `i32`"))
+}
+
+test "the bits" {
+  assert(1.0.to_bits() == 4607182418800017408 && f64.from_bits(4607182418800017408) == 1.0)
+  assert(1.0f32.to_bits() == 1065353216 && f32.from_bits(1065353216) == 1.0)
+}

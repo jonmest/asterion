@@ -2,7 +2,7 @@
 
 import std/clock with Duration, Time
 import std/date with Date, DateTime, TimeOfDay
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/system/args/reader with
   Arguments, Kind, Reader, Shape, as_field, read_from, reader_of, refuse, shape_of, single, value,
   word_of

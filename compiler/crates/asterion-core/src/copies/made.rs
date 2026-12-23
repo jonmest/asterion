@@ -1,16 +1,20 @@
 //! Which functions of traits are copied, and where the copies are used.
 
 use std::collections::VecDeque;
-use std::{mem, slice};
+use std::slice;
 
-use asterion_span::{ItemId, UnorderedMap};
+use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
-use crate::copies::body;
+use crate::copies::body::{self, Change};
+use crate::copies::changed::Changed;
+use crate::copies::numbers::Key;
+use crate::copies::of_number;
 use crate::copies::simple::Simple;
 use crate::copies::within::{Implementations, Outside, Within};
 use crate::traits::{Evidence, Implementation, Member, Need, Trait, Used};
-use crate::tree::{Failure, Function, Program};
+use crate::tree::{Body, Expr, Failure, Function, Program};
 use crate::ty::{FunctionType, Ty};
+use crate::whole::Known;
 
 /// How often a call is followed from one implementation to the next, as from an `opaque` type to the
 /// type inside of it. More than this is a circle, which the checker reports.
@@ -18,59 +22,79 @@ const STEPS: usize = 64;
 
 impl Program {
     /// Makes the functions that have a body in a trait for each type that a call knows (TYP-70), and
-    /// calls the functions of an implementation directly where it is known.
+    /// functions with bounds for each type of number (TYP-84). Functions of an implementation are
+    /// called directly where it is known.
     #[must_use]
     pub fn with_functions_for_types(mut self) -> Self {
-        let implementations = mem::take(&mut self.implementations);
         let mut all = Implementations::default();
-        for implementation in &implementations {
+        for implementation in &self.implementations {
             all.insert(implementation.id, implementation);
         }
+        let simple = Simple::new(&self.implementations, &self.functions, self.known.ord);
         let written = Written::of(&self);
-        let simple = Simple::new(&implementations, &self.functions, self.known.ord);
         let mut copies = Copies {
             written: &written,
             all: &all,
+            known: &self.known,
             made: UnorderedMap::default(),
+            for_numbers: UnorderedMap::default(),
             left: VecDeque::new(),
-            functions: Vec::new(),
             types: Vec::new(),
+            asked: UnorderedSet::default(),
         };
-        for function in &mut self.functions {
-            copies.change(function, &simple);
-        }
-        for test in &mut self.tests {
-            body::change_uses(&mut test.body, |used| copies.used(used));
-            simple.change(&mut test.body);
-            copies.failures(&mut test.failures);
-        }
-        if let Some(start) = &mut self.main {
-            copies.failures(&mut start.failures);
-        }
+        let functions = self.functions.iter();
+        let of_functions: Vec<_> = functions.map(|it| copies.changes(&it.body)).collect();
+        let tests = self.tests.iter();
+        let of_tests: Vec<_> = tests.map(|it| copies.changes(&it.body)).collect();
+        let failures = self.tests.iter().map(|test| &test.failures);
+        let failures: Vec<_> = failures.map(|all| copies.failures(all)).collect();
+        let start = self.main.iter().map(|main| copies.failures(&main.failures));
+        let start: Vec<_> = start.collect();
         // A copy can need other copies.
+        let mut made = Vec::new();
+        let mut of_implementations = copies.members(&self.implementations);
         while let Some(mut function) = copies.left.pop_front() {
-            copies.change(&mut function, &simple);
-            copies.functions.push(function);
+            let changes = copies.changes(&function.body);
+            body::apply(&mut function.body, changes);
+            simple.change(&mut function.body);
+            made.push(function);
+            if copies.left.is_empty() {
+                of_implementations = copies.members(&self.implementations);
+            }
         }
-        let Copies {
-            functions, types, ..
-        } = copies;
-        self.functions.extend(functions);
-        self.declared.functions.extend(types);
-        self.implementations = implementations;
+
+        let changes = Changed {
+            types: copies.types,
+            of_implementations,
+            of_functions,
+            of_tests,
+            failures,
+            start,
+        };
+        changes.put(&mut self, &simple, made);
         self
     }
 }
 
-/// The functions with a body in traits.
-struct Written {
-    functions: UnorderedMap<ItemId, (Function, FunctionType)>,
+/// The functions of a program that can be copied.
+pub(super) struct Written<'program> {
+    /// Those with a body in a trait.
+    pub(super) of_traits: UnorderedMap<ItemId, Code<'program>>,
+    /// Those with bounds that are in no trait.
+    pub(super) bounded: UnorderedMap<ItemId, Code<'program>>,
     /// The traits with types that implementations choose, also through those that they require.
     with_types: UnorderedMap<ItemId, ()>,
 }
 
-impl Written {
-    fn of(program: &Program) -> Self {
+/// A function and its declared types.
+#[derive(Clone, Copy)]
+pub(super) struct Code<'program> {
+    pub(super) function: &'program Function,
+    pub(super) ty: &'program FunctionType,
+}
+
+impl<'program> Written<'program> {
+    fn of(program: &'program Program) -> Self {
         let mut wanted = UnorderedMap::default();
         let functions = program.traits.iter().flat_map(|of| &of.functions);
         for function in functions {
@@ -78,18 +102,24 @@ impl Written {
         }
         let mut types = UnorderedMap::default();
         for ty in &program.declared.functions {
-            if wanted.get(&ty.id).is_some() {
-                types.insert(ty.id, ty);
-            }
+            types.insert(ty.id, ty);
         }
-        let mut functions = UnorderedMap::default();
+        let mut of_traits = UnorderedMap::default();
+        let mut bounded = UnorderedMap::default();
         for function in &program.functions {
-            if let Some(ty) = types.get(&function.id) {
-                functions.insert(function.id, (function.clone(), (*ty).clone()));
+            let Some(ty) = types.get(&function.id).copied() else {
+                continue;
+            };
+            let code = Code { function, ty };
+            if wanted.get(&function.id).is_some() {
+                of_traits.insert(function.id, code);
+            } else if !function.needs.is_empty() && !program.known.is_loop(function.id) {
+                bounded.insert(function.id, code);
             }
         }
         Self {
-            functions,
+            of_traits,
+            bounded,
             with_types: with_types(&program.traits),
         }
     }
@@ -114,38 +144,57 @@ fn with_types(traits: &[Trait]) -> UnorderedMap<ItemId, ()> {
 
 /// A function of a trait and an implementation of the trait.
 #[derive(Clone, PartialEq, Eq, Hash)]
-struct Key {
-    function: ItemId,
-    implementation: ItemId,
+pub(super) struct TraitKey {
+    pub(super) function: ItemId,
+    pub(super) implementation: ItemId,
     /// The types of numbers that the implementation is for, such as `i64` for `Range[i64]`, or nothing if
     /// the copy is for all types. How a range counts depends on the type, so a copy for all of them
     /// would ask the evidence for each number.
-    numbers: Box<[Ty]>,
+    pub(super) numbers: Box<[Ty]>,
 }
 
-struct Copies<'program> {
-    written: &'program Written,
-    all: &'program Implementations<'program>,
+pub(super) struct Copies<'program> {
+    pub(super) written: &'program Written<'program>,
+    pub(super) all: &'program Implementations<'program>,
+    pub(super) known: &'program Known,
     /// The copies, or `None` for a function that Core cannot copy for the implementation.
-    made: UnorderedMap<Key, Option<ItemId>>,
+    made: UnorderedMap<TraitKey, Option<ItemId>>,
+    /// The copies of functions with bounds, for the types of numbers.
+    pub(super) for_numbers: UnorderedMap<Key, Option<ItemId>>,
     /// The copies whose calls are as they were in the trait.
-    left: VecDeque<Function>,
-    functions: Vec<Function>,
-    types: Vec<FunctionType>,
+    pub(super) left: VecDeque<Function>,
+    pub(super) types: Vec<FunctionType>,
+    /// The functions of traits that a call asks the evidence for.
+    pub(super) asked: UnorderedSet<ItemId>,
 }
 
 impl Copies<'_> {
-    fn change(&mut self, function: &mut Function, simple: &Simple) {
-        body::change_uses(&mut function.body, |used| self.used(used));
-        simple.change(&mut function.body);
+    /// What the expressions of a body that use functions should be instead.
+    fn changes(&mut self, body: &Body) -> Vec<Change> {
+        let expressions = body.expressions.iter();
+        let changes = expressions.filter_map(|(id, expression)| {
+            let (Expr::Call { used, .. } | Expr::Function(used)) = expression else {
+                return None;
+            };
+            if let Some(literal) = self.literal(body, expression) {
+                return Some(Change::Literal { id, literal });
+            }
+            let known = self.used(used);
+            let is_asked = known.as_ref().unwrap_or(used).member.is_some();
+            if is_asked {
+                self.asked.insert(known.as_ref().unwrap_or(used).function);
+            }
+            known.map(|used| Change::Used { id, used })
+        });
+        changes.collect()
     }
 
-    fn failures(&mut self, failures: &mut [Failure]) {
-        for failure in failures {
-            if let Some(used) = self.used(&failure.text) {
-                failure.text = used;
-            }
-        }
+    fn failures(&mut self, failures: &[Failure]) -> Vec<Failure> {
+        let failures = failures.iter().map(|failure| Failure {
+            effect: failure.effect.clone(),
+            text: (self.used(&failure.text)).unwrap_or_else(|| failure.text.clone()),
+        });
+        failures.collect()
     }
 
     /// The function that a use of a function means, if its evidence says so. `None` if it stays.
@@ -161,12 +210,13 @@ impl Copies<'_> {
                 break;
             }
         }
-        found
+        let for_numbers = self.for_numbers(found.as_ref().unwrap_or(used));
+        for_numbers.or(found)
     }
 
     /// Whether this is a function with a body in a trait.
     fn is_written(&self, used: Option<&Used>) -> bool {
-        used.is_some_and(|used| self.written.functions.get(&used.function).is_some())
+        used.is_some_and(|used| self.written.of_traits.get(&used.function).is_some())
     }
 
     /// One step from a use to the function that is meant.
@@ -184,12 +234,12 @@ impl Copies<'_> {
         let after = used.types.get(1..)?;
         if used.member.is_none() {
             // Another function can have the evidence first as well.
-            let (function, _) = self.written.functions.get(&used.function)?;
+            let Code { function, .. } = *self.written.of_traits.get(&used.function)?;
             if function.needs.first()?.of != implementation.of {
                 return None;
             }
             if is_for_numbers(implementation, types, evidence) {
-                let key = Key {
+                let key = TraitKey {
                     function: used.function,
                     implementation: *id,
                     numbers: types.clone(),
@@ -201,7 +251,7 @@ impl Copies<'_> {
                     member: None,
                 });
             }
-            let key = Key {
+            let key = TraitKey {
                 function: used.function,
                 implementation: *id,
                 numbers: Box::default(),
@@ -226,9 +276,9 @@ impl Copies<'_> {
     }
 
     /// The copy of a function for an implementation. `evidence` is that for the types of numbers.
-    fn copy(
+    pub(super) fn copy(
         &mut self,
-        key: Key,
+        key: TraitKey,
         implementation: &Implementation,
         evidence: &[Evidence],
     ) -> Option<ItemId> {
@@ -247,26 +297,15 @@ impl Copies<'_> {
 
     fn make(
         &self,
-        key: &Key,
+        key: &TraitKey,
         implementation: &Implementation,
         for_numbers: &[Evidence],
     ) -> Option<(Function, FunctionType)> {
-        let (function, ty) = self.written.functions.get(&key.function)?;
+        let Code { function, ty } = *self.written.of_traits.get(&key.function)?;
         let (itself, _) = function.type_parameters.split_first()?;
         let (first, _) = function.needs.split_first()?;
         let head = self.head(function, implementation, &key.numbers)?;
-        // The needs of the implementation, which come first, if its types are not known.
-        let own_count = head.own_needs;
-        let mut evidence = vec![Evidence::Implementation {
-            id: key.implementation,
-            types: head.stand_for.clone(),
-            evidence: if key.numbers.is_empty() {
-                (0..own_count).map(parameter).collect()
-            } else {
-                for_numbers.into()
-            },
-        }];
-        evidence.extend((own_count..head.needs.len()).map(parameter));
+        let evidence = head.evidence(key, for_numbers);
 
         let outside = Within {
             names: &implementation.type_parameters,
@@ -279,7 +318,7 @@ impl Copies<'_> {
             types: slice::from_ref(&target),
             needs: slice::from_ref(first),
             evidence: &evidence,
-            more: isize::try_from(own_count).ok()? - 1,
+            more: isize::try_from(head.own_needs).ok()? - 1,
             outside: Some(Outside {
                 names: &head.names,
                 needs: &head.needs,
@@ -289,12 +328,14 @@ impl Copies<'_> {
         let id = ItemId {
             file: key.implementation.file,
             name: key.function.name,
-            // Nobody writes so many declarations with one name.
-            earlier_duplicates: FIRST.checked_add(u32::try_from(self.made.len()).ok()?)?,
+            earlier_duplicates: self.next_number()?,
         };
         let name = function.name.rsplit_once('.').map_or("", |(_, name)| name);
         let fixed = within.fixed(&function.fixed)?;
-        let body = within.body(&function.body)?;
+        let mut body = within.body(&function.body)?;
+        if let Some(number) = of_number::number(&implementation.target) {
+            of_number::decide(&mut body, number);
+        }
         let parameters = within.types(&ty.parameters)?;
         let result = within.ty(&ty.result)?;
         let copy = Function {
@@ -313,6 +354,13 @@ impl Copies<'_> {
             result,
         };
         Some((copy, ty))
+    }
+
+    /// The number of the next copy, among declarations with one name in one file. Nobody writes so
+    /// many of them.
+    pub(super) fn next_number(&self) -> Option<u32> {
+        let made = self.made.len() + self.for_numbers.len();
+        FIRST.checked_add(u32::try_from(made).ok()?)
     }
 
     /// The type parameters and needs of the copy of a function. `None` if Core cannot say one.
@@ -374,6 +422,26 @@ struct Head {
     needs: Vec<Need>,
     /// How many of them belong to the implementation.
     own_needs: usize,
+}
+
+impl Head {
+    /// The evidence for the needs of the function that is copied: the implementation, and what the
+    /// copy still needs.
+    fn evidence(&self, key: &TraitKey, for_numbers: &[Evidence]) -> Vec<Evidence> {
+        // The needs of the implementation, which come first, if its types are not known.
+        let own = if key.numbers.is_empty() {
+            (0..self.own_needs).map(parameter).collect()
+        } else {
+            for_numbers.into()
+        };
+        let implementation = Evidence::Implementation {
+            id: key.implementation,
+            types: self.stand_for.clone(),
+            evidence: own,
+        };
+        let others = (self.own_needs..self.needs.len()).map(parameter);
+        [implementation].into_iter().chain(others).collect()
+    }
 }
 
 /// The evidence for the need at a position.

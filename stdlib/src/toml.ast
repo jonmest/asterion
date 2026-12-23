@@ -1144,7 +1144,7 @@ fn number(text: local Array[Char], at: usize) -> (Node, usize) does Fail[DecodeE
 
 fn integer_json(value: i64) -> Json {
   if value <= 9007199254740991 && value >= -9007199254740991 {
-    Number(value.round_to_f64())
+    Number(value.to_f64())
   } else {
     Text("${value}")
   }
@@ -1303,8 +1303,8 @@ fn digits_in_base(
         _ => fail(text, at, "this is not a number in this base")
       }
 
-      value = match value.checked_mul(radix) {
-        Some(next) => match next.checked_add(digit) {
+      value = match value.try_mul(radix) {
+        Some(next) => match next.try_add(digit) {
           Some(found) => found
           None => fail(text, at, "the whole number does not fit an `i64`")
         }
@@ -1413,7 +1413,7 @@ fn number_text(value: f64) -> String {
   } else if !value.is_finite() {
     if value > 0.0 { "inf" } else { "-inf" }
   } else if value == value.trunc() && value.abs() < 1000000000000000.0 {
-    "${value.trunc().try_to_i64().unwrap_or(0)}"
+    "${value.to_i64()}"
   } else {
     "${value}"
   }

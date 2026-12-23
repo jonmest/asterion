@@ -1,8 +1,11 @@
 //! The code of a function, for what its type parameters stand for in a copy of it.
 
+use asterion_span::UnorderedSet;
+
 use crate::copies::within::Within;
+use crate::in_place;
 use crate::traits::Used;
-use crate::tree::{Body, Clause, Effects, Expr, Handler};
+use crate::tree::{Body, Clause, Effects, Expr, ExprId, Handler, Literal};
 use crate::ty::{Associated, Fixed, Ty};
 
 impl Within<'_> {
@@ -111,14 +114,58 @@ impl Within<'_> {
     }
 }
 
+/// What an expression that uses a function should be instead.
+pub(super) enum Change {
+    /// The same with another function.
+    Used { id: ExprId, used: Used },
+    /// A number.
+    Literal { id: ExprId, literal: Literal },
+}
+
 /// Changes the functions that a body uses.
-pub(super) fn change_uses(body: &mut Body, mut change: impl FnMut(&Used) -> Option<Used>) {
+pub(super) fn apply(body: &mut Body, changes: Vec<Change>) {
+    for change in changes {
+        match change {
+            Change::Used { id, used: other } => {
+                if let Expr::Call { used, .. } | Expr::Function(used) = &mut body.expressions[id] {
+                    *used = other;
+                }
+            }
+            Change::Literal { id, literal } => body.expressions[id] = Expr::Literal(literal),
+        }
+    }
+}
+
+/// The expressions that the code at `start` consists of. `None` if there are more than `most`.
+pub(super) fn code_from(body: &Body, start: ExprId, most: usize) -> Option<Vec<ExprId>> {
+    let mut found = UnorderedSet::default();
+    let mut all = Vec::new();
+    let mut left = vec![start];
+    while let Some(id) = left.pop() {
+        if !found.insert(id) {
+            continue;
+        }
+        all.push(id);
+        if all.len() > most {
+            return None;
+        }
+        let children = in_place::children(&body.expressions[id]).into_iter();
+        left.extend(children.map(|link| link.expr));
+    }
+    Some(all)
+}
+
+/// Takes out what nothing in the body refers to any more. The targets look at all expressions, so what
+/// is left there would count: a closure that is gone would still share the variables that it uses.
+pub(super) fn without_unused(body: &mut Body) {
+    let mut used = UnorderedSet::default();
+    for id in code_from(body, body.value, usize::MAX).unwrap_or_default() {
+        used.insert(id);
+    }
     let ids: Vec<_> = body.expressions.iter().map(|(id, _)| id).collect();
     for id in ids {
-        if let Expr::Call { used, .. } | Expr::Function(used) = &mut body.expressions[id]
-            && let Some(other) = change(used)
-        {
-            *used = other;
+        if !used.contains(&id) {
+            body.expressions[id] = Expr::Literal(Literal::Unit);
         }
     }
 }

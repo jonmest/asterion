@@ -10,14 +10,19 @@ use crate::types::ty::TyId;
 impl Checker<'_, '_> {
     /// The functions of the traits that a type implements and that code in this file can name.
     fn trait_functions(&self, ty: TyId) -> Vec<Member> {
+        let traits = self.traits_of(ty).into_iter();
+        let declared = traits.filter_map(|of| self.context.declared_trait(of));
+        let members = declared.flat_map(|declared| declared.members.iter().copied());
+        members.collect()
+    }
+
+    fn traits_of(&self, ty: TyId) -> Vec<ItemId> {
         let all = &self.context.implementations;
         let traits = all.traits().filter(|of| {
             let named = self.context.names.can_name_trait(*of, self.item.file);
             named && all.of(*of).iter().any(|own| self.is_for(*own, ty))
         });
-        let declared = traits.filter_map(|of| self.context.declared_trait(of));
-        let members = declared.flat_map(|declared| declared.members.iter().copied());
-        members.collect()
+        traits.collect()
     }
 
     /// Whether an implementation is for a type, whatever is in the brackets of both.
@@ -29,10 +34,14 @@ impl Checker<'_, '_> {
         })
     }
 
-    /// The names of these functions.
+    /// The names of these functions, and of those beside the traits (TYP-83).
     pub(super) fn names_from_traits(&self, ty: TyId) -> Vec<String> {
         let members = self.trait_functions(ty).into_iter();
-        members.map(|member| self.text(member.name)).collect()
+        let members = members.map(|member| member.name);
+        let beside = self.traits_of(ty).into_iter();
+        let beside = beside.flat_map(|of| self.all_beside(of));
+        let names = members.chain(beside.map(|function| function.name));
+        names.map(|name| self.text(name)).collect()
     }
 
     /// What these functions are called that people may call `written`.

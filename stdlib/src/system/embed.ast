@@ -28,7 +28,7 @@ pub fn bytes(path: String) -> Array[u8] { numbers_of(path) }
 
 /// The number of each character.
 fn numbers_of(text: String) -> Array[u8] {
-  text.chars().map(fn(character) character.code().try_to_u8().unwrap_or(0))
+  text.chars().map(fn(character) character.code().to_u8())
 }
 
 /// All files in a folder and below it, each with its path from there and its bytes, in the order of the

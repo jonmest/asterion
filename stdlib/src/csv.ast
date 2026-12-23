@@ -2,8 +2,8 @@
 /// needed. `std/csv/table` reads them from a file.
 
 import std/clock with Duration, Time
+import std/core/decimal with Decimal
 import std/date with Date, DateTime, TimeOfDay
-import std/decimal with Decimal
 import std/system/uuid with Uuid
 import std/zone with Zone
 
@@ -164,7 +164,7 @@ impl FromField for f64 {
 
 impl FromField for Decimal {
   fn from_field(text: String) -> Decimal does Fail[String] {
-    read_with(text, decimal.parse)?
+    read_with(text, Decimal.parse)?
   }
 }
 

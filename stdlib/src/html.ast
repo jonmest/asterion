@@ -11,8 +11,8 @@
 /// A page that does something in the browser is made with `std/page`.
 
 import std/clock with Duration, Time
+import std/core/decimal with Decimal
 import std/date with Date, DateTime, TimeOfDay
-import std/decimal with Decimal
 import std/system/uuid with Uuid
 
 /// HTML. `html"..."` makes it, and `"${page}"` is its text.

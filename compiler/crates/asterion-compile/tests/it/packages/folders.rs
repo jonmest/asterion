@@ -161,22 +161,22 @@ fn the_import_that_a_message_shows_has_only_what_the_index_gives() {
     );
 }
 
-// [TYP-37], [TYP-70]
+// [TYP-37], [TYP-73], [TYP-83]
 #[test]
 fn a_function_of_a_trait_without_a_value_is_called_on_its_type() {
     assert_eq!(
-        said("import std/i32 with one, pow\n"),
+        said("import std/list with zero, pow, parse, sum\n"),
         [
-            "`std/i32` does not declare `one`\n  `one` is a function of the trait `Integer`: write `Type.one(...)`",
-            "`std/i32` does not declare `pow`\n  `pow` is a function of the trait `Integer`: write `value.pow(...)`",
+            "`std/list` does not declare `zero`\n  `zero` is a function of the trait `Zero`: write `Type.zero(...)`",
+            "`std/list` does not declare `pow`\n  `pow` is called on a number: write `value.pow(...)`",
+            "`std/list` does not declare `parse`\n  `parse` is a function of the trait `Integer`: write `i32.parse(...)`",
+            "`std/list` does not declare `sum`\n  `sum` is a function of the trait `Iter`: write `value.sum(...)`",
         ]
     );
-    // The import hides the type, whose name stands before the dot.
+    // [MOD-42]: the types of numbers have no modules any more.
     assert_eq!(
         said("import std/i32\n\nfn f() -> i32 { i32.largest() }\n"),
-        [
-            "`i32` does not declare `largest`\n  `largest` is a function of the trait `Integer`, and `import std/i32` makes `i32` the module: leave the import out, and `i32.largest(...)` is right"
-        ]
+        ["there is no module `std/i32`\n  what it had needs no import now: leave the import out"]
     );
 }
 

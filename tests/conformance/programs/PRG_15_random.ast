@@ -25,6 +25,16 @@ test "a number is between the two ends" {
   assert(fixed([4294967295], fn() Random.between(-2147483648, 2147483647)) == 2147483647)
 }
 
+test "every type of whole numbers, to both of its ends" {
+  assert(fixed([largest], fn() Random.between(0u64, largest)) == largest)
+  assert(fixed([0], fn() Random.between(i64.smallest(), i64.largest())) == i64.smallest())
+  assert(fixed([largest], fn() Random.between(i64.smallest(), i64.largest())) == i64.largest())
+  assert(fixed([9223372036854775808], fn() Random.between(i64.smallest(), i64.largest())) == 0)
+  assert(fixed([255], fn() Random.between(-128i8, 127)) == 127)
+  assert(fixed([3], fn() Random.between(-10i64, -7)) == -7)
+  assert(fixed([2], fn() Random.between(0usize, 9)) == 2)
+}
+
 test "numbers that would make small results more likely are thrown away" {
   // 2^64 is 6 * 3074457345618258602 + 4, so the last four numbers are too many.
   assert(fixed([largest, largest - 3, 7], fn() Random.between(1, 6)) == 2)

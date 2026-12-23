@@ -16,8 +16,7 @@ const SPLIT_ONCE: &str =
     "stops the program when the separator is empty; `checked_split_once` gives `None` instead";
 const REPLACE: &str =
     "stops the program when the part is empty; `checked_replace` gives `None` instead";
-const CLAMP: &str =
-    "stops the program when low is above high; `checked_clamp` gives `None` instead";
+const CLAMP: &str = "stops the program when low is above high; `try_clamp` gives `None` instead";
 const BETWEEN: &str =
     "stops the program when low is above high";
 const TEXT: &str =
@@ -96,13 +95,7 @@ pub(crate) const FUNCTIONS: &[Function] = &[
         None,
     ),
     Function::new(paths::RANDOM, "text", None, TEXT, None),
-    Function::new(
-        paths::COMPARE,
-        "Ord.clamp",
-        None,
-        CLAMP,
-        Some("checked_clamp"),
-    ),
+    Function::new(paths::COMPARE, "Ord.clamp", None, CLAMP, Some("try_clamp")),
 ];
 
 /// The function of the standard library named `name`, if it can stop the program.

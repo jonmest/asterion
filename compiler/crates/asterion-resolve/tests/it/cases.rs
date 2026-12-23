@@ -129,7 +129,7 @@ fn example_programs() {
     let order = include_str!("../../../../../design/examples/shop_backend/src/domain/order.ast");
     let decimal = "pub type Decimal = | Zero\npub fn zero() -> Decimal { Zero }";
     let program = format!(
-        "//! file: shop_api\n{api}//! file: domain/order\n{order}//! file: std/decimal\n{decimal}\n\
+        "//! file: shop_api\n{api}//! file: domain/order\n{order}//! file: std/core/decimal\n{decimal}\n\
          //! file: std/debug\n{DEBUG}//! file: std/json\n{JSON}//! file: std/remote\n{REMOTE}"
     );
     let problems = Project::new(&program).problems();

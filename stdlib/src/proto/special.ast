@@ -5,7 +5,6 @@
 import std/clock with Time
 import std/crypto/encoding
 import std/json with Json
-import std/number with ParseError
 import std/proto with Kind, ProtoError
 import std/proto/wire with Field, Wire
 
@@ -146,11 +145,11 @@ fn whole(json: Json) -> i64 does Fail[ProtoError] {
     failed("expected a whole number")
   }
 
-  number.try_to_i64().unwrap_or(0)
+  number.to_i64()
 }
 
 fn huge(json: Json) -> u64 does Fail[ProtoError] {
-  let read: Result[u64, ParseError] = match json {
+  let read: Result[u64, NumberError] = match json {
     Text(text) => u64.parse(text)
     _ => Err(NotANumber)
   }
@@ -179,7 +178,7 @@ fn float_read(json: Json) -> f64 does Fail[ProtoError] {
 }
 
 fn single(value: f64) -> f32 does Fail[ProtoError] {
-  let single = value.round_to_f32()
+  let single = value.to_f32()
   if value.is_finite() && !single.is_finite() {
     failed("the number does not fit")
   }

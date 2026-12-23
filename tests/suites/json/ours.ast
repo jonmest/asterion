@@ -1,6 +1,6 @@
 //! What the library has for JSON, for the harness of the suites.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/json with Decode, DecodeError
 
 import cases

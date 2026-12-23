@@ -148,7 +148,7 @@ fn pause(round: i32) -> Unit does Async, Random {
   let longest = if round > 5 {
     5000
   } else {
-    100 * 2.pow(round.try_to_u32().unwrap_or(0))
+    100 * 2.pow(round.to_u32())
   }
   Async.sleep(Duration.millis(random.between(0, longest).to_i64()))
 }

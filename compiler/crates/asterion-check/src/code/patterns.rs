@@ -8,6 +8,7 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::calls;
 use crate::code::constructors::Content;
+use crate::code::literals::generic::Written;
 use crate::code::records::Record;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
@@ -32,7 +33,7 @@ impl Checker<'_, '_> {
             }
             Pattern::Wildcard => {}
             Pattern::Literal(sign, literal) => {
-                let found = self.literal(*literal, *sign, node);
+                let found = self.literal(*literal, *sign, node, Written::InPattern);
                 self.fit(found, ty, node);
             }
             Pattern::Variable(local, inner) => {

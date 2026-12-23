@@ -1,0 +1,21 @@
+fn a[N: Integer](n: N) -> N { n * 128 }
+fn b[N: Integer](n: N) -> N { n * -1 }
+fn c[N: Integer](n: N) -> N { n * 0.5 }
+fn d[F: Float](f: F) -> F { f * 1e39 }
+fn e[F: Float](f: F) -> F { f * 16777217 }
+fn f[N: Integer](n: N) -> Bool { match n { 0 => true, _ => false } }
+fn g[T: Ord](x: T) -> Bool { x < 1 }
+fn h[N: Numeric](n: N) -> N { n + 1i32 }
+fn i[N: Integer](n: N) -> N { n / 0 }
+fn j[N: Integer](n: N) -> i64 { n }
+----
+type Money = { cents: i64 } deriving (Eq, Ord, Debug)
+impl Numeric for Money {}
+impl Float for Money { type Bits = u64 }
+----
+trait Area { fn area(self) -> i32 }
+trait Other { fn other(self) -> i32 }
+fn twice[A: Area](of: A) -> i32 { of.area() * 2 }
+fn a(x: String) -> i32 { x.twice() }
+fn b() -> i32 { [true].sum() }
+fn c() -> f64 { 2.5.round(2) }

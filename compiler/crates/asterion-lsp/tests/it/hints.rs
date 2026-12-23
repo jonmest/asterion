@@ -116,12 +116,12 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "left / right",
         "/",
-        "can stop the program when the divisor is 0; `checked_div` gives `None`",
+        "can stop the program when the divisor is 0; `try_div` gives `None`",
     ),
     (
         "left % right",
         "%",
-        "can stop the program when the divisor is 0; `checked_rem` gives `None`",
+        "can stop the program when the divisor is 0; `try_rem` gives `None`",
     ),
     (
         "items[position]",
@@ -161,7 +161,7 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "value.clamp(low, high)",
         "clamp",
-        "stops the program when low is above high; `checked_clamp` gives `None` instead",
+        "stops the program when low is above high; `try_clamp` gives `None` instead",
     ),
     (
         "random.between(low, high)",
@@ -176,7 +176,7 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "i32.clamp(value, low, high)",
         "clamp",
-        "stops the program when low is above high; `checked_clamp` gives `None` instead",
+        "stops the program when low is above high; `try_clamp` gives `None` instead",
     ),
     (
         "String.split(text, separator)",
@@ -260,7 +260,7 @@ fn a_zero_in_the_code_gets_a_hint_after_its_warning() {
     assert_eq!(diagnostics[1]["severity"], 4);
     assert_eq!(
         diagnostics[1]["message"],
-        "can stop the program when the divisor is 0; `checked_div` gives `None`"
+        "can stop the program when the divisor is 0; `try_div` gives `None`"
     );
     assert_eq!(diagnostics[1]["range"], range_of(ZERO, "value / 0", "/"));
 }
@@ -396,24 +396,24 @@ fn division_and_remainder_get_checked_calls() {
     let divide = action_at(ALL, "left / right", "/");
     assert_fix(
         &divide,
-        "Use `checked_div`, which gives `None`",
+        "Use `try_div`, which gives `None`",
         &range_of(ALL, "left / right", "left / right"),
-        "left.checked_div(right)",
+        "left.try_div(right)",
     );
     assert_eq!(
         apply_edit(ALL, &divide),
-        ALL.replacen("left / right", "left.checked_div(right)", 1)
+        ALL.replacen("left / right", "left.try_div(right)", 1)
     );
     let remainder = action_at(ALL, "left % right", "%");
     assert_fix(
         &remainder,
-        "Use `checked_rem`, which gives `None`",
+        "Use `try_rem`, which gives `None`",
         &range_of(ALL, "left % right", "left % right"),
-        "left.checked_rem(right)",
+        "left.try_rem(right)",
     );
     assert_eq!(
         apply_edit(ALL, &remainder),
-        ALL.replacen("left % right", "left.checked_rem(right)", 1)
+        ALL.replacen("left % right", "left.try_rem(right)", 1)
     );
 }
 
@@ -423,39 +423,39 @@ fn operands_keep_their_text_and_get_parentheses_when_they_need_them() {
     let grouped = action_at(OTHER, "(left + offset) / right", "/");
     assert_fix(
         &grouped,
-        "Use `checked_div`, which gives `None`",
+        "Use `try_div`, which gives `None`",
         &range_of(OTHER, "(left + offset) / right", "(left + offset) / right"),
-        "(left + offset).checked_div(right)",
+        "(left + offset).try_div(right)",
     );
     assert_eq!(
         apply_edit(OTHER, &grouped),
         OTHER.replacen(
             "(left + offset) / right",
-            "(left + offset).checked_div(right)",
+            "(left + offset).try_div(right)",
             1
         )
     );
     let negative = action_at(OTHER, "-left / right", "/");
     assert_fix(
         &negative,
-        "Use `checked_div`, which gives `None`",
+        "Use `try_div`, which gives `None`",
         &range_of(OTHER, "-left / right", "-left / right"),
-        "(-left).checked_div(right)",
+        "(-left).try_div(right)",
     );
     assert_eq!(
         apply_edit(OTHER, &negative),
-        OTHER.replacen("-left / right", "(-left).checked_div(right)", 1)
+        OTHER.replacen("-left / right", "(-left).try_div(right)", 1)
     );
     let right_group = action_at(OTHER, "left / (right + 1)", "/");
     assert_fix(
         &right_group,
-        "Use `checked_div`, which gives `None`",
+        "Use `try_div`, which gives `None`",
         &range_of(OTHER, "left / (right + 1)", "left / (right + 1)"),
-        "left.checked_div((right + 1))",
+        "left.try_div((right + 1))",
     );
     assert_eq!(
         apply_edit(OTHER, &right_group),
-        OTHER.replacen("left / (right + 1)", "left.checked_div((right + 1))", 1)
+        OTHER.replacen("left / (right + 1)", "left.try_div((right + 1))", 1)
     );
 }
 
@@ -526,9 +526,9 @@ const CALL_FIXES: [CallFix; 9] = [
     CallFix {
         context: "value.clamp(low, high)",
         part: "clamp",
-        name: "checked_clamp",
+        name: "try_clamp",
         old: "value.clamp(low, high)",
-        new: "value.checked_clamp(low, high)",
+        new: "value.try_clamp(low, high)",
     },
     CallFix {
         context: "random.between(low, high)",
@@ -547,9 +547,9 @@ const CALL_FIXES: [CallFix; 9] = [
     CallFix {
         context: "i32.clamp(value, low, high)",
         part: "clamp",
-        name: "checked_clamp",
+        name: "try_clamp",
         old: "i32.clamp(value, low, high)",
-        new: "i32.checked_clamp(value, low, high)",
+        new: "i32.try_clamp(value, low, high)",
     },
     CallFix {
         context: "String.split(text, separator)",
@@ -616,7 +616,7 @@ fn a_division_by_a_value_from_a_request_is_a_warning_without_a_hint() {
     );
     assert_eq!(
         warning["message"],
-        "a request can cause a panic here\n`checked_div` gives `None` instead"
+        "a request can cause a panic here\n`try_div` gives `None` instead"
     );
     let label = &warning["relatedInformation"][0];
     assert_eq!(
@@ -633,13 +633,13 @@ fn the_quick_fix_of_a_warned_operation_is_offered_anywhere_on_the_warning() {
         let action = action_at(REQUEST, "120 / count", part);
         assert_fix(
             &action,
-            "Use `checked_div`, which gives `None`",
+            "Use `try_div`, which gives `None`",
             &expected,
-            "120.checked_div(count)",
+            "120.try_div(count)",
         );
         assert_eq!(
             apply_edit(REQUEST, &action),
-            REQUEST.replacen("120 / count", "120.checked_div(count)", 1)
+            REQUEST.replacen("120 / count", "120.try_div(count)", 1)
         );
     }
 }

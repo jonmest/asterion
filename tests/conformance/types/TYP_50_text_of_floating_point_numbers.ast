@@ -12,5 +12,5 @@ test "very large and very small numbers have an exponent" {
 test "special numbers" {
   let zero = 0.0
   assert("${zero / zero} ${1.0 / zero} ${-1.0 / zero} ${-0.0}" == "NaN Infinity -Infinity -0.0")
-  assert("${0.0f32 / 0.0}" == "NaN")
+  assert("${0.0f32 / 0.0} ${-0.0f32}" == "NaN -0.0")
 }

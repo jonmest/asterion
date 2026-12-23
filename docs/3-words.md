@@ -58,7 +58,7 @@ Every technical word we use, sorted by where you meet it.
 | **Generator** | A JavaScript function that can wait in the middle and go on later |
 | **`Fail`** | The effect of functions that can fail. A call of one gives a `Result`, and `?` after it passes the failure on |
 | **Panic** | The program ends because of a bug, or, if a request to its server ran into it, that request |
-| **Checked function** | A function such as `checked_div` or `checked_add` that gives `None` where the plain function would stop the program |
+| **Checked function** | A function such as `try_div` or `try_add` that gives `None` where the plain function would stop the program |
 | **Slice** | A part of an array from one position up to another, without the upper end, as `items.slice(from, to)` gives |
 | **Task** | Code that runs while other code goes on |
 | **Scheduler** | The part of the runtime library that decides which task runs next |

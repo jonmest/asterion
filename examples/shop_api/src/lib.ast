@@ -1,6 +1,6 @@
 /// Types and API shared by the shop's frontend and backend.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/remote with Api
 
 pub opaque type OrderId = String deriving (Eq, Ord, Debug, Display, Encode, Decode(order_id))
@@ -26,7 +26,7 @@ pub fn quantity(count: i32) -> Quantity does Fail[String] {
 pub opaque type Money = Decimal deriving (Eq, Ord, Debug, Display, Encode, Decode(money))
 
 pub fn money(amount: Decimal) -> Money does Fail[String] {
-  if amount.decimal_places() <= 2 {
+  if amount.places() <= 2 {
     Money(amount)
   } else {
     Fail.raise("at most two decimals")

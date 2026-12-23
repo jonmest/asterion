@@ -102,7 +102,7 @@ pub fn measure() -> Unit does Inspect, Metrics {
   for database in now.databases {
     let set = fn(name, help, number: i64) {
       let gauge = metrics.gauge("asterion_database_${name}", help, ["database"])
-      metrics.set(gauge, [database.address], number.round_to_f64())
+      metrics.set(gauge, [database.address], number.to_f64())
     }
 
     set(
@@ -132,9 +132,5 @@ pub fn measure() -> Unit does Inspect, Metrics {
 }
 
 fn set(name: String, help: String, number: i64) -> Unit does Metrics {
-  metrics.set(
-    metrics.gauge("asterion_${name}", help, []),
-    [],
-    number.round_to_f64(),
-  )
+  metrics.set(metrics.gauge("asterion_${name}", help, []), [], number.to_f64())
 }

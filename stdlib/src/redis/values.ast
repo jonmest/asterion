@@ -72,7 +72,7 @@ impl FromReply for usize {
 impl FromReply for f64 {
   fn from_reply(reply: Reply) -> Self does Fail[String] {
     match reply {
-      Count(number) => number.round_to_f64()
+      Count(number) => number.to_f64()
       Data(digits) => match f64.parse(String.from_bytes(digits).unwrap_or("")) {
         Ok(number) => number
         Err(_) => unfit(reply, "a number")

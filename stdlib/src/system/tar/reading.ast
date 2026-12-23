@@ -123,7 +123,7 @@ fn records_of[E](blocks: Blocks[E], head: Head) -> Array[u8] does Fail[TarError]
     Fail.raise(TarError.NotTar("a head for longer names has more than ${most_of_records} bytes"))
   }
   let _ = blocks.begin(head.size)
-  let size = head.size.try_to_usize().unwrap_or(0)
+  let size = head.size.to_usize()
   let bytes = if size == 0 { [] } else { whole_file(blocks)? }
   blocks.leave()?
   bytes

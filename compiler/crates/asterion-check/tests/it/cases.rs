@@ -119,6 +119,12 @@ fn conversions_that_do_not_exist() {
     assert_snapshot!(report(include_str!("../cases/conversions.txt")));
 }
 
+// [TYP-64], [TYP-73], [TYP-83], [TYP-85]
+#[test]
+fn numbers_and_functions_for_any_type() {
+    assert_snapshot!(report(include_str!("../cases/generic_numbers.txt")));
+}
+
 // [EXP-29]
 #[test]
 fn templates() {
@@ -683,13 +689,14 @@ fn a_value_with_only_debug_where_display_is_needed_says_how_to_show_it() {
 fn numbers_that_do_not_fit_name_the_conversion() {
     let note = |program: &str| Project::new(program).problems().join("\n");
     let program = "fn f(items: Array[i32]) -> i32 { items.len() }";
-    let text = "the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None`";
+    let text = "the conversion is `to_i32()`, which stops the program if the number does not fit; \
+                `try_to_i32()` gives `None` there";
     assert!(note(program).contains(text), "{}", note(program));
     let program = "fn f(n: i32) -> i64 { n }";
-    let text = "the conversion is `to_i64()`: every `i32` fits `i64`, so it cannot fail";
+    let text = "the conversion is `to_i64()`)";
     assert!(note(program).contains(text), "{}", note(program));
     let program = "fn f(n: i32) -> f32 { n }";
-    let text = "the conversion is `round_to_f32()`";
+    let text = "the conversion is `to_f32()`)";
     assert!(note(program).contains(text), "{}", note(program));
 }
 
@@ -740,8 +747,8 @@ fn e(items: List[i32]) -> i32 = items.len()
         "main:6 error[EFF-06] `Log.write(\"a\")`: `write` can use the effect `Log`, but the type of \
          `d` does not say so (write `does Log` after the type of the result)",
         "main:7 error[TYP-17] `items.len()`: this should be `i32`, but is `usize` (numbers are \
-         never converted on their own) (the conversion is `try_to_i32()`: not every `usize` fits \
-         `i32`, so it gives `None` for a value that does not fit) [line 7: the type of the result]",
+         never converted on their own) (the conversion is `to_i32()`, which stops the program if \
+         the number does not fit; `try_to_i32()` gives `None` there) [line 7: the type of the result]",
     ];
     // The `return` in `c` is allowed, as in a block.
     assert_eq!(Project::new(program).problems(), expected);
@@ -795,8 +802,8 @@ fn a_missing_function_that_other_languages_have_says_what_to_write() {
         ("[1, 2].unique()", "`value.distinct()`"),
         ("[1, 2].chunked(2)", "`value.chunks(size)`"),
         ("(0..5).rev()", "`value.reverse()`"),
-        ("(0..5).len()", "write `(0..10).to_array()` first"),
-        ("2.5.to_fixed(2)", "`value.with_places(2)`"),
+        ("(0..5).take(2)", "write `(0..10).to_array()` first"),
+        ("2.5.with_places(2)", "`value.to_fixed(2)`"),
         ("i32.MAX", "`i32.largest()`"),
         ("i32.MIN", "`i32.smallest()`"),
         ("f64.PI", "`f64.pi()`"),

@@ -10,7 +10,7 @@
 /// - total cash and total shares are the same as at the start;
 /// - once every trade has settled, the holds equal what open orders still need.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 
 import clearing_api with Clearing
 import exchange_api with
@@ -162,7 +162,7 @@ fn expected_held_cash(snapshot: Snapshot) -> Decimal {
   snapshot.orders
     .filter(fn(order) order.side == Side.Buy && order.status == OrderStatus.Open)
     .fold(Decimal.zero(), fn(total, order) {
-      let remaining = Decimal.from((order.quantity - order.filled).to_i64())
+      let remaining = Decimal.new((order.quantity - order.filled).to_i64())
       total + remaining * price_amount(order.price)
     })
 }
@@ -225,14 +225,14 @@ pub fn problems(snapshot: Snapshot) -> Array[String] {
     }
   }
 
-  let expected_cash = Decimal.from(100000 * known_traders().len().to_i64())
+  let expected_cash = Decimal.new(100000 * known_traders().len().to_i64())
   if sum_cash(snapshot.accounts) != expected_cash {
     found = found.push("accounts hold ${sum_cash(snapshot.accounts)} cash, not ${expected_cash}")
   }
 
   for symbol in known_symbols() {
     let name = "${symbol}"
-    let expected_shares = 1000 * known_traders().len().try_to_i32().unwrap_or(0)
+    let expected_shares = 1000 * known_traders().len().to_i32()
     if total_shares(snapshot.accounts, name) != expected_shares {
       found = found.push("accounts hold ${total_shares(snapshot.accounts, name)} ${name} shares, not ${expected_shares}")
     }

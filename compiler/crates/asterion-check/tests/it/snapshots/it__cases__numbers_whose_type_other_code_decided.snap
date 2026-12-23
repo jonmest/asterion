@@ -8,7 +8,7 @@ fn a(items: Array[i32]) -> i32 {
   let _ = items.get(index)
   takes(index)
 }
-=> main:5 error[TYP-17] `index`: `x` of `takes` should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None` for a value that does not fit) [line 4: `index` is `usize` because it is passed here as `position` of `get`]
+=> main:5 error[TYP-17] `index`: `x` of `takes` should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 4: `index` is `usize` because it is passed here as `position` of `get`]
 
 fn takes(x: i32) -> i32 { x }
 fn b(items: Array[i32]) -> i32 {
@@ -16,7 +16,7 @@ fn b(items: Array[i32]) -> i32 {
   let _ = items[other]
   takes(other + 1)
 }
-=> main:5 error[TYP-17] `other + 1`: `x` of `takes` should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None` for a value that does not fit) [line 4: this number is `usize` because it is used here as a position]
+=> main:5 error[TYP-17] `other + 1`: `x` of `takes` should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 4: this number is `usize` because it is used here as a position]
 
 fn takes(x: i32) -> i32 { x }
 fn wants(x: u8) -> u8 { x }
@@ -25,11 +25,11 @@ fn c() -> i32 {
   let _ = wants(small)
   takes(small)
 }
-=> main:6 error[TYP-17] `small`: `x` of `takes` should be `i32`, but is `u8` (numbers are never converted on their own) (the conversion is `to_i32()`: every `u8` fits `i32`, so it cannot fail) [line 5: `small` is `u8` because it is passed here as `x` of `wants`]
+=> main:6 error[TYP-17] `small`: `x` of `takes` should be `i32`, but is `u8` (numbers are never converted on their own) (the conversion is `to_i32()`) [line 5: `small` is `u8` because it is passed here as `x` of `wants`]
 
 fn takes(x: i32) -> i32 { x }
 fn d() -> i32 {
   let big: i64 = 1
   takes(big)
 }
-=> main:4 error[TYP-17] `big`: `x` of `takes` should be `i32`, but is `i64` (numbers are never converted on their own) (the conversion is `try_to_i32()`: not every `i64` fits `i32`, so it gives `None` for a value that does not fit)
+=> main:4 error[TYP-17] `big`: `x` of `takes` should be `i32`, but is `i64` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there)

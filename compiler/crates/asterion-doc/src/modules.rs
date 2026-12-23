@@ -1,9 +1,10 @@
 //! What a module offers to others.
 
 use asterion_spec::OnlyOn;
-use asterion_syntax::ast::{AstNode, Fn, TypeDecl};
+use asterion_syntax::ast::{AstNode, TypeDecl};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
+use crate::members;
 use crate::names::Names;
 
 /// The source of a module.
@@ -197,7 +198,7 @@ impl Item {
 }
 
 /// The comment above a declaration, and then its other names.
-fn comment(node: &SyntaxNode) -> String {
+pub(crate) fn comment(node: &SyntaxNode) -> String {
     let comment = asterion_syntax::documentation(node);
     match also_known_as(&asterion_syntax::other_names(node)) {
         Some(others) if comment.is_empty() => others,
@@ -235,17 +236,17 @@ pub(crate) fn item(node: &SyntaxNode, text: &str, traits: Vec<String>) -> Option
         code: match kind {
             Kind::Function | Kind::Value => without_pub.to_owned(),
             Kind::Type | Kind::Opaque | Kind::Effect => format!("pub {without_pub}"),
-            Kind::Trait => without_bodies(node, &format!("pub {without_pub}"), text),
+            Kind::Trait => members::without_bodies(node, &format!("pub {without_pub}"), text),
         },
         traits,
-        members: members(node, text),
+        members: members::members(node, text),
         types: Vec::new(),
         passed_on: None,
         of: None,
     })
 }
 
-fn kind(node: &SyntaxNode) -> Option<Kind> {
+pub(crate) fn kind(node: &SyntaxNode) -> Option<Kind> {
     let of_type = if is_opaque(node) {
         Kind::Opaque
     } else {
@@ -269,69 +270,6 @@ pub(crate) fn name(node: &SyntaxNode) -> Option<String> {
     let mut tokens = asterion_syntax::child_tokens(node);
     let name = tokens.find(|token| is_name(token.kind()))?;
     Some(name.text().to_owned())
-}
-
-/// The operations of an effect, or the functions of a trait. Other nodes have none.
-fn members(node: &SyntaxNode, text: &str) -> Vec<Member> {
-    if !matches!(kind(node), Some(Kind::Effect | Kind::Trait)) {
-        return Vec::new();
-    }
-    let members = functions(node).filter_map(|function| {
-        let node = function.syntax();
-        let code = shown(node, text)?;
-        Some(Member {
-            name: name(node)?,
-            comment: comment(node),
-            other_names: asterion_syntax::other_names(node),
-            code: without_indent(code, column(text, code)),
-            is_given: has_body(node),
-        })
-    });
-    members.collect()
-}
-
-/// The operations of an effect, or the functions of a trait, as they are in its code.
-fn functions(node: &SyntaxNode) -> impl Iterator<Item = Fn> {
-    let lists = node.children();
-    let lists = lists.filter(|child| child.kind() == SyntaxKind::MemberList);
-    lists.flat_map(|list| list.children().filter_map(Fn::cast))
-}
-
-fn has_body(function: &SyntaxNode) -> bool {
-    let mut parts = function.children();
-    parts.any(|part| part.kind() == SyntaxKind::Block)
-}
-
-/// The code of a trait without the bodies of its functions, which `text` has.
-fn without_bodies(node: &SyntaxNode, code: &str, text: &str) -> String {
-    let mut code = code.to_owned();
-    let with_body = functions(node).filter(|function| has_body(function.syntax()));
-    for function in with_body {
-        let range = function.syntax().text_range();
-        let whole = text.get(range.start().into()..range.end().into());
-        let signature = shown(function.syntax(), text);
-        if let (Some(whole), Some(signature)) = (whole, signature)
-            && let Some((before, _)) = whole.split_once(signature)
-        {
-            code = code.replacen(whole, &format!("{before}{signature}"), 1);
-        }
-    }
-    code
-}
-
-/// The column in which `code` starts, which is a part of `text`.
-fn column(text: &str, code: &str) -> usize {
-    let before = text.split_once(code).map_or("", |(before, _)| before);
-    before.len() - before.rfind('\n').map_or(0, |at| at + 1)
-}
-
-/// Code that starts in the column `indent`, as if it started at the left.
-fn without_indent(code: &str, indent: usize) -> String {
-    let lines = code.lines().enumerate().map(|(number, line)| match number {
-        0 => line,
-        _ => line.get(indent..).unwrap_or_default(),
-    });
-    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// What the comment at the top of a module says about the module. A comment there is about the
@@ -373,7 +311,7 @@ pub(crate) fn place(module: &str) -> Option<String> {
 }
 
 /// The text of a declaration up to where its code begins, without the comments before it.
-fn shown<'text>(node: &SyntaxNode, text: &'text str) -> Option<&'text str> {
+pub(crate) fn shown<'text>(node: &SyntaxNode, text: &'text str) -> Option<&'text str> {
     let mut tokens = asterion_syntax::descendant_tokens(node);
     let first = tokens.find(|token| !token.kind().is_trivia())?;
     let start = usize::from(first.text_range().start());

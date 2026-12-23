@@ -157,6 +157,13 @@ impl Opening<'_> {
                 let within = share(until, left).min(most);
                 left = left.saturating_sub(1);
                 let shown = way.place.shown();
+                if within.is_zero() {
+                    // Finding the server, or those before it, took all of the time.
+                    problems.add(Unopened::Late(format!(
+                        "{shown}: no time was left to ask it"
+                    )))?;
+                    continue;
+                }
                 let late = || Unopened::Late(format!("{shown}: no answer within {within:?}"));
                 let opened = time::timeout(within, self.one(way, wanted)).await;
                 match opened.unwrap_or_else(|_| Err(late())) {

@@ -126,7 +126,7 @@ test "a zip file somewhere else is read piece by piece" {
 
   let archive = zip.open_with(whole.len().to_u64(), fn(from, count) {
     assert(count <= 65557)
-    let start = from.try_to_usize().unwrap_or(0)
+    let start = from.to_usize()
     whole.slice(start, start + count)
   })?
 

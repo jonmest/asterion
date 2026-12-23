@@ -68,7 +68,7 @@ pub fn add_stream[E](
   write_head(archive, name, PlainFile, size, permissions, changed)?
   let mut left = size
   for part in bytes {
-    left = left.checked_sub(part.len().to_u64()).ok_or(other_size(name, size))?
+    left = left.try_sub(part.len().to_u64()).ok_or(other_size(name, size))?
     write_bytes(archive, part)
   }
   if left > 0 { Fail.raise(other_size(name, size)) }
@@ -87,7 +87,7 @@ pub fn add_file[E](
   write_head(archive, name, PlainFile, info.size, info.permissions, Some(info.changed))?
   let mut left = info.size
   while left > 0 {
-    let part = file.read(left.min(65536).try_to_usize().unwrap_or(65536))?
+    let part = file.read(left.min(65536).to_usize())?
     if part.is_empty() { Fail.raise(other_size(name, info.size)) }
     left -= part.len().to_u64()
     write_bytes(archive, part)
@@ -134,7 +134,7 @@ fn write_bytes[E](archive: TarWriter[E], bytes: Array[u8]) -> Unit does E {
 
 /// Fills the last block of a file.
 fn fill[E](archive: TarWriter[E], size: u64) -> Unit does E {
-  write_bytes(archive, zeros(((512 - size % 512) % 512).try_to_usize().unwrap_or(0)))
+  write_bytes(archive, zeros(((512 - size % 512) % 512).to_usize()))
 }
 
 fn zeros(count: usize) -> Array[u8] { (0..count).to_array().map(fn(_) 0) }
@@ -178,7 +178,7 @@ fn write_head[E](
     fill(archive, count)
   }
 
-  let seconds = (millis.max(0) / 1000).min(8589934591).try_to_u64().unwrap_or(0)
+  let seconds = (millis.max(0) / 1000).min(8589934591).to_u64()
   let size = if size > 8589934591 { 0 } else { size }
   write_bytes(archive, block_of(written, sign, target, size, permissions, seconds))
 }

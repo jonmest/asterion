@@ -207,7 +207,7 @@ pub(pkg) fn read_line(memory: Memory, file: i32) -> (Memory, Result[Option[Strin
 
 /// A position as an index.
 fn place(position: u64) -> usize {
-  position.try_to_usize().unwrap_or(0)
+  position.to_usize()
 }
 
 /// Bytes with others in them from a place on. If they end before that, zeros fill them up.

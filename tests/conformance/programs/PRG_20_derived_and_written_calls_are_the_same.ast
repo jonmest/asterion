@@ -61,7 +61,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
     Notes.list(query, limit) => {
       let found = titles.filter(fn(title) title.contains(query))
       resume(match limit {
-        Some(most) => found.take(most.try_to_usize().unwrap_or(0))
+        Some(most) => found.take(most.to_usize())
         None => found
       })
     }

@@ -28,7 +28,7 @@ Hello, world!
 ```ml
 /// Adds up what was spent. Each line of the file is a purchase, such as `tea, 4.50`.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/env with Env
 import std/files with Files
 
@@ -50,9 +50,9 @@ fn total(purchases: Array[Purchase]) -> Decimal {
 fn main() {
   let file = Env.args().first().ok_or("name a file, as in `asterion run spending week.txt`")?
   let purchases = Files.read_text(file)?.lines().map(purchase)?
-  print_line("${purchases.len()} purchases, ${total(purchases).with_places(2)} together")
+  print_line("${purchases.len()} purchases, ${total(purchases).to_fixed(2)} together")
   for (what, group) in purchases.group_by(fn(purchase) purchase.what) {
-    print_line("${what}: ${total(group).with_places(2)}")
+    print_line("${what}: ${total(group).to_fixed(2)}")
   }
 }
 
@@ -149,7 +149,7 @@ This program asks for the total of a bill and the number of people. The question
 ```ml
 /// Shares a bill: asks for the total and the number of people, and says what each one pays.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 
 /// Somebody who answers questions.
 effect Ask {
@@ -178,7 +178,7 @@ fn share() -> Decimal does Ask, Fail[Mistake] {
   let amount = Decimal.parse(total).ok_or(NotAnAmount(total))?
   let count = i64.parse(people).unwrap_or(0)
   if count < 1 { Fail.raise(NotAGroup(people)) }
-  amount.divided(Decimal.from(count), 2).ok_or(NotAGroup(people))?
+  amount.divide(Decimal.new(count), 2).ok_or(NotAGroup(people))?
 }
 
 /// Runs `body` with answers from the terminal.

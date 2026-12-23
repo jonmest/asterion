@@ -200,7 +200,7 @@ fn packed_parts[E](
   let next = fn(at: u64) {
     if at == end { return None }
     let count = (end - at).min(65536)
-    let part = (archive.read_at)(at, count.try_to_usize().unwrap_or(0))
+    let part = (archive.read_at)(at, count.to_usize())
     if part.len().to_u64() != count {
       Fail.raise(ZipError.Damaged { name: place.entry.name, reason: "its bytes are not there any more" })
     }

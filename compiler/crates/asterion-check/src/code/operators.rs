@@ -11,6 +11,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Use;
 use crate::checker::Checker;
+use crate::code::literals::generic::Written;
 use crate::context::Context;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
@@ -117,9 +118,9 @@ impl Checker<'_, '_> {
             Ty::Primitive(Primitive::Never) | Ty::Error(_) => true,
             Ty::Primitive(primitive) => primitive.integer_range().is_some(),
             Ty::Variable(_) => self.unifier.kind(ty) != Some(VariableKind::Float),
+            Ty::Param(parameter) => self.is_whole(*parameter),
             Ty::Array(_)
             | Ty::Named(..)
-            | Ty::Param(_)
             | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Function(_)
@@ -175,7 +176,8 @@ impl Checker<'_, '_> {
             UnaryOperator::Negate => {
                 // [GRM-17]
                 let ty = if let Expr::Literal(literal) = self.body.expressions[operand].content {
-                    let ty = self.literal(literal, Sign::Minus, self.node(id));
+                    let ty =
+                        self.literal(literal, Sign::Minus, self.node(id), Written::Here(operand));
                     self.record_expr(operand, ty);
                     if matches!(literal, Literal::Integer { .. } | Literal::Float { .. }) {
                         // Whether the type has negative numbers is part of the range check.

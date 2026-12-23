@@ -6,7 +6,7 @@
 /// through every operation: cash and shares are never negative, held amounts never exceed their
 /// balances, and the totals of cash and of each symbol never change.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/map with Map
 
 import clearing_api with ClearingProblem
@@ -45,7 +45,7 @@ pub type Ledger = {
 
 fn starting_shares() -> i64 { 1000 }
 
-fn starting_cash() -> Decimal { Decimal.from(100000) }
+fn starting_cash() -> Decimal { Decimal.new(100000) }
 
 /// The ledger when the clearing house starts: each known trader has 100,000 cash and 1,000 of
 /// each known symbol, with nothing held and nothing settled.
@@ -111,7 +111,7 @@ pub fn hold(
 
     Some(account) => match side {
       Buy => {
-        let cost = amount * Decimal.from(count)
+        let cost = amount * Decimal.new(count)
         let available = account.cash - account.held_cash
 
         if available < cost {
@@ -143,7 +143,7 @@ pub fn hold(
             trader: name,
             symbol: symbol_name,
             needed: quantity_count(quantity),
-            available: available.try_to_i32().unwrap_or(0),
+            available: available.to_i32(),
           })
         } else {
           let changed =
@@ -178,7 +178,7 @@ pub fn settle(ledger: Ledger, trade: TradeView) -> Result[Ledger, ClearingProble
 
   let amount = price_amount(trade.price)
   let count = trade.quantity.to_i64()
-  let cost = amount * Decimal.from(count)
+  let cost = amount * Decimal.new(count)
   let symbol = trade.symbol
   let symbol_name = symbol_text(symbol)
 
@@ -309,8 +309,8 @@ pub fn release(ledger: Ledger, order: i32) -> Ledger {
 fn view_position(symbol: Symbol, position: Position) -> PositionView {
   PositionView {
     symbol: symbol_text(symbol),
-    shares: position.shares.try_to_i32().unwrap_or(0),
-    held: position.held.try_to_i32().unwrap_or(0),
+    shares: position.shares.to_i32(),
+    held: position.held.to_i32(),
   }
 }
 
@@ -360,7 +360,7 @@ pub fn total_shares(ledger: Ledger, symbol: Symbol) -> i64 {
 /// Every way the ledger breaks its invariants. An empty array means none.
 pub fn problems(ledger: Ledger) -> Array[String] {
   let mut found: Array[String] = []
-  let expected_cash = starting_cash() * Decimal.from(known_traders().len().to_i64())
+  let expected_cash = starting_cash() * Decimal.new(known_traders().len().to_i64())
 
   if total_cash(ledger) != expected_cash {
     found = found.push("total cash is ${total_cash(ledger)}, not ${expected_cash}")
@@ -470,8 +470,8 @@ test "a buy hold, a settle, and a release keep the totals and never move anythin
 
     let ada_view = account_view(settled, ada)
     let ben_view = account_view(settled, ben)
-    assert(ada_view.cash == Decimal.from(99980))
-    assert(ben_view.cash == Decimal.from(100020))
+    assert(ada_view.cash == Decimal.new(99980))
+    assert(ben_view.cash == Decimal.new(100020))
     assert(settle(settled, trade) == Ok(settled))
 
     let released = release(settled, 69)
@@ -487,8 +487,8 @@ test "a hold refuses more cash or shares than are free" {
 
     assert(too_much_cash == Err(InsufficientCash {
       trader: "ada",
-      needed: Decimal.from(1000000),
-      available: Decimal.from(100000),
+      needed: Decimal.new(1000000),
+      available: Decimal.new(100000),
     }))
 
     let too_many_shares = hold(initial(), 2, ada, Sell, symbol, price_ok("10"), quantity_ok(1001))
@@ -669,7 +669,7 @@ test "a trader who trades with themselves keeps both sides of the trade" {
     assert(problems(settled).is_empty())
 
     let account = account_view(settled, ada)
-    assert(account.cash == Decimal.from(100000))
+    assert(account.cash == Decimal.new(100000))
     assert(account.held_cash == Decimal.zero())
 
     let position = account.positions

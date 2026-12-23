@@ -4,12 +4,11 @@
 import std/async with Async
 import std/aws with AwsError, AwsKeys, Source
 import std/clock with Clock, Duration, Time
+import std/core/decimal with Decimal
 import std/crypto
-import std/decimal with Decimal
 import std/system/env with Env
 import std/http with Http, HttpError
 import std/json with DecodeError, Json, inside, inside_element
-import std/number with ParseError
 import std/system/random with Random
 import std/system/uuid with Uuid
 
@@ -326,7 +325,7 @@ impl FromAttribute for Bool {
 fn read_number[T](
   attribute: Attribute,
   wanted: local String,
-  parse: fn(String) -> T does Fail[ParseError],
+  parse: fn(String) -> T does Fail[NumberError],
 ) -> T does Fail[DecodeError] {
   match attribute {
     Number(digits) => match parse(plain(digits)) {
@@ -1432,7 +1431,7 @@ fn pause(round: i32) -> Unit does Async, Random {
   let longest = if round > 5 {
     2000
   } else {
-    50 * 2.pow(round.try_to_u32().unwrap_or(0))
+    50 * 2.pow(round.to_u32())
   }
   Async.sleep(Duration.millis(random.between(0, longest).to_i64()))
 }

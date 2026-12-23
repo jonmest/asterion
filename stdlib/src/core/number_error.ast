@@ -1,0 +1,31 @@
+/// Why a text could not be read as a number.
+///
+/// ```ml
+/// fn age(text: String) -> String {
+///   match u8.parse(text) {
+///     Ok(age) => "${age} years"
+///     Err(NotANumber) => "write the age in digits"
+///     Err(OutOfRange) => "nobody is that old"
+///   }
+/// }
+///
+/// assert(age("300") == "nobody is that old")
+/// ```
+
+/// Why a text could not be read as a number.
+/// also: ParseError, ParseIntError, NumberFormatException
+pub(pkg) type NumberError =
+  /// The text is not a number.
+  | NotANumber
+  /// The type of the number is too small for it.
+  | OutOfRange
+  deriving (Eq, Debug)
+
+impl Display for NumberError {
+  fn display(self) -> String {
+    match self {
+      NotANumber => "this is not a number"
+      OutOfRange => "this number is too small or too large"
+    }
+  }
+}

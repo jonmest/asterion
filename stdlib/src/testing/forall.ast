@@ -212,7 +212,7 @@ fn random_choice(seed: u64, number: usize, place: usize, most: u64) -> u64 {
     2 => most - 1
     _ => {
       let bits = other / 16 % 64 + 1
-      let small = random.shift_right((64 - bits).try_to_usize().unwrap_or(0))
+      let small = random.shift_right((64 - bits).to_usize())
       if small <= most { small } else { random % (most + 1) }
     }
   }

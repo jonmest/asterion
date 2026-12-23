@@ -155,7 +155,7 @@ pub fn request[X, E](
 ) -> Response does Metrics, Clock, Fail[X], E {
   let start = Clock.elapsed_nanos()
   let finished = fn(status: u16) {
-    let seconds = (Clock.elapsed_nanos() - start).round_to_f64() / 1000000000.0
+    let seconds = (Clock.elapsed_nanos() - start).to_f64() / 1000000000.0
     observe(request_seconds(), ["${request.method}", "${status}"], seconds)
   }
 

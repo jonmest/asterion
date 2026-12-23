@@ -116,7 +116,7 @@ fn scripted[T](
       match script.get(opened) {
         Some(parts) => {
           opened = opened + 1
-          let number = opened.to_u64().try_to_i32().unwrap_or(0)
+          let number = opened.to_u64().to_i32()
           waiting = waiting.push((number, parts.map(fn(part) part.to_bytes())))
           resume(Ok(net.connection(number, address)))
         }

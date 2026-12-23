@@ -1,7 +1,7 @@
 //! Filling a record from default values, files, environment variables, and the command line.
 
+import std/core/decimal with Decimal
 import std/date with Date
-import std/decimal with Decimal
 import std/env with Env, EnvError
 import std/files with FileError
 import std/json with Decode, DecodeError, Json

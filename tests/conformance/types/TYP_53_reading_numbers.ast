@@ -1,5 +1,3 @@
-import std/number with ParseError
-
 test "whole numbers" {
   assert(i32.parse("12") == Ok(12) && i32.parse("-12") == Ok(-12))
   assert(i32.parse("007") == Ok(7) && u8.parse("-0") == Ok(0))
@@ -32,8 +30,8 @@ test "the smallest and largest numbers" {
 }
 
 test "the failure can be shown" {
-  assert("${ParseError.NotANumber}" == "this is not a number")
-  assert("${ParseError.OutOfRange}" == "this number is too small or too large")
+  assert("${NumberError.NotANumber}" == "this is not a number")
+  assert("${NumberError.OutOfRange}" == "this number is too small or too large")
 }
 
 test "floating-point numbers" {

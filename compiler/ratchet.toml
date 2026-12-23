@@ -3,9 +3,8 @@
 "conformance files not on the native target" = 4
 "failing cases of public test suites" = 690
 "rules without a test" = 0
-"suppressed clippy::as_conversions" = 4
-"suppressed clippy::cast_possible_truncation" = 3
-"suppressed clippy::cast_sign_loss" = 1
+"suppressed clippy::as_conversions" = 2
+"suppressed clippy::cast_possible_truncation" = 1
 "suppressed clippy::disallowed_methods" = 3
 "suppressed clippy::disallowed_types" = 2
 "suppressed clippy::expect_used" = 1
@@ -13,4 +12,4 @@
 "suppressed deprecated" = 1
 "third-party packages" = 90
 "third-party packages of the runtime library" = 144
-"what the library does not do yet" = 673
+"what the library does not do yet" = 647

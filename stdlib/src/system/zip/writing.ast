@@ -312,7 +312,7 @@ fn dos_time(changed: Option[Time]) -> Array[u8] {
   let first = as_bytes(33 * 65536, 4)
   let Some(time) = changed else { return first }
   if time.year() < 1980 || time.year() > 2107 { return first }
-  let part = fn(value: i32) value.to_i64().try_to_u64().unwrap_or(0)
+  let part = fn(value: i32) value.to_i64().to_u64()
   let clock = part(time.hour()) * 2048 + part(time.minute()) * 32 + part(time.second()) / 2
   let date = (part(time.year()) - 1980) * 512 + part(time.month()) * 32 + part(time.day())
   as_bytes(date * 65536 + clock, 4)
@@ -324,7 +324,7 @@ fn exact_time(changed: Option[Time]) -> Array[u8] {
   let seconds = changed.map(fn(time) time.unix_millis().max(0) / 1000)
   match seconds.filter(fn(seconds) seconds <= 2147483647) {
     Some(seconds) => {
-      let seconds = seconds.try_to_u64().unwrap_or(0)
+      let seconds = seconds.to_u64()
       [as_bytes(21589, 2), as_bytes(5, 2), [1], as_bytes(seconds, 4)].flatten()
     }
     None => []

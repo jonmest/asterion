@@ -11,7 +11,7 @@ pub(pkg) fn number(bytes: local Array[u8], at: usize, count: usize) -> u64 {
 
 /// The same for a length of two bytes.
 pub(pkg) fn length(bytes: local Array[u8], at: usize) -> usize {
-  number(bytes, at, 2).try_to_usize().unwrap_or(0)
+  number(bytes, at, 2).to_usize()
 }
 
 /// `value` as `count` bytes.
@@ -19,7 +19,7 @@ pub(pkg) fn as_bytes(value: u64, count: usize) -> Array[u8] {
   let mut rest = value
   let mut bytes: Array[u8] = []
   for _ in 0..count {
-    bytes = bytes.push((rest % 256).try_to_u8().unwrap_or(0))
+    bytes = bytes.push((rest % 256).to_u8())
     rest /= 256
   }
   bytes

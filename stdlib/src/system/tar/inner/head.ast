@@ -42,7 +42,7 @@ pub(pkg) fn read_head(bytes: Array[u8]) -> Option[Head] does Fail[TarError] {
   Some(Head {
     name,
     target: text(bytes, 157, 100),
-    permissions: number(bytes, 100, 8)?.bit_and(0o777).try_to_u32().unwrap_or(0),
+    permissions: number(bytes, 100, 8)?.bit_and(0o777).to_u32(),
     size: number(bytes, 124, 12)?,
     seconds: number(bytes, 136, 12)?.try_to_i64().unwrap_or(0),
     kind: bytes[156],
@@ -64,7 +64,7 @@ fn number(bytes: Array[u8], at: usize, count: usize) -> u64 does Fail[TarError] 
   if first >= 128 {
     if first == 255 { return 0 }
     let rest = field.skip(1).fold(Some((first - 128).to_u64()), fn(sum: Option[u64], byte) {
-      sum.and_then(fn(sum) sum.checked_mul(256)).and_then(fn(sum) sum.checked_add(byte.to_u64()))
+      sum.and_then(fn(sum) sum.try_mul(256)).and_then(fn(sum) sum.try_add(byte.to_u64()))
     })
     return rest.ok_or(wrong)?
   }
@@ -141,6 +141,6 @@ pub(pkg) fn bytes_of(name: String) -> Array[u8] {
     let byte = part.take(2).chars().fold(0, fn(sum: usize, digit) {
       sum * 16 + digits.chars().position(fn(other) other == digit).unwrap_or(0)
     })
-    all.push((byte % 256).try_to_u8().unwrap_or(0)).concat(part.skip(2).to_bytes())
+    all.push((byte % 256).to_u8()).concat(part.skip(2).to_bytes())
   })
 }

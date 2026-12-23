@@ -201,7 +201,7 @@ Inside the example, though, arithmetic and comparisons need the wrapped value:
 - `if level.price <= Decimal.zero()` fails with `TYP-23` (Price versus Decimal). We added
   `price_amount(price) -> Decimal` and wrote `price_amount(level.price) <= Decimal.zero()`.
 - `Price` has `Eq` and `Ord` but no `Add`/`Sub`/`Mul`, so cost calculations convert to `Decimal`
-  with `price_amount` and multiply by `Decimal.from(quantity.to_i64())`. `Money` in
+  with `price_amount` and multiply by `Decimal.new(quantity.to_i64())`. `Money` in
   `examples/shop_api` already had to write `impl Add for Money` by hand; every newtype repeats
   that.
 - `Quantity` needs `quantity_count(quantity) -> i32`; `Trader`, `Symbol`, and `ClientId` need

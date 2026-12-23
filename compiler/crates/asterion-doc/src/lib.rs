@@ -6,6 +6,7 @@
 
 pub mod examples;
 pub mod markdown;
+mod members;
 mod modules;
 mod names;
 mod reading;
