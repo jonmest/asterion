@@ -57,15 +57,17 @@ fn shown(entry: TarEntry, bytes: Array[u8]) -> Json {
   ])
 }
 
+/// Unpacks a tar file into a folder.
+fn unpack(bytes: Array[u8]) -> Unit does Files, Fail[String], Fail[FileError] {
+  let done: Result[Unit, TarError] = tar.extract(in_parts(bytes), "out")?
+  done.map_err(fn(error) "${error}")?
+}
+
 /// What is in a folder after a tar file was unpacked into it.
 fn unpacked(bytes: Array[u8]) -> Json does Fail[String] {
   with files.in_memory([("secret", "x7f")])
-  let done: Result[Result[Unit, TarError], FileError] = attempt { attempt { tar.extract(in_parts(bytes), "out")? } }
-  match done {
-    Ok(Ok(_)) => ()
-    Ok(Err(error)) => Fail.raise("${error}")
-    Err(error) => Fail.raise("${error}")
-  }
+  let done: Result[Unit, FileError] = unpack(bytes)?
+  done.map_err(fn(error) "${error}")?
   if Files.list(".") != Ok(["out", "secret"]) || Files.read_text("secret") != Ok("x7f") {
     panic("something outside of the folder changed")
   }

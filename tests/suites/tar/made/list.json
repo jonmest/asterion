@@ -158,7 +158,11 @@
  "pipe.tar": null,
  "folder-and-file.tar": null,
  "first-half.tar": null,
- "no-end.tar": null,
+ "no-end.tar": {
+  "a.txt": "tea",
+  "dir": null,
+  "dir/b.txt": "cake"
+ },
  "one-zero-block.tar": {
   "a.txt": "tea",
   "dir": null,

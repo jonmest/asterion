@@ -1374,6 +1374,70 @@ fn main() {
 ```
 
 ```ml
+/// The standard output, the standard error, and the standard input. In a test, `console.collected` of
+/// `std/system/console` has what was written.
+///
+/// Also known as `stdout`, `stderr`, `stdin`, `Terminal`.
+pub effect Console {
+  /// Writes text to the standard output, without a line end.
+  fn write(text: String) -> Unit
+
+  /// Writes bytes to the standard output, for another program that reads them.
+  fn write_bytes(bytes: Array[u8]) -> Unit
+
+  /// Writes text to the standard error at once: what is about the work of a program and not its
+  /// result, such as a log or a number that goes up in one place, as `Console.write_error("\r40%")`.
+  fn write_error(text: String) -> Unit
+
+  /// The next line of the standard input, without its line end. `None` at the end of the input.
+  /// also: readline, input, prompt
+  fn read_line() -> Option[String]
+
+  /// The next bytes of the standard input, at most `count`, and at least one unless it has ended. At
+  /// the end, the array is empty.
+  fn read_bytes(count: usize) -> Array[u8]
+
+  /// The next line, which nobody sees while it is typed.
+  /// also: getpass, read_password
+  fn read_secret() -> Option[String]
+
+  /// The terminal that a person sits at, or `None` if this part leads to a file or another program.
+  /// also: isatty, is_terminal
+  fn terminal(part: ConsolePart) -> Option[Terminal]
+}
+
+/// A part of `Console`.
+pub type ConsolePart = Input | Output | Errors deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What is known about a terminal.
+pub type Terminal = {
+  /// How many characters fit into a line.
+  columns: usize,
+
+  /// Whether it shows colors, and nobody asked for none with the variable `NO_COLOR`.
+  has_colors: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a text looks in a terminal.
+///
+/// Also known as `Color`, `ansi`, `chalk`.
+pub type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Writes the text of a value for people, its `Display`, to the standard output.
+fn print[T: Display](value: local T) -> Unit does Console
+
+/// Writes the text of a value for people, its `Display`, and a line end after it. For a value with only
+/// `Debug`, such as an array, write `print_line(items.debug())`.
+///
+/// Also known as `println`, `printf`, `puts`, `writeln`.
+fn print_line[T: Display](value: local T) -> Unit does Console
+
 /// Writes a line to the standard error, in one piece, so that lines of several tasks do not mix.
 ///
 /// Also known as `eprintln`, `warn`.
@@ -1540,6 +1604,12 @@ fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[
 ```ml
 /// A writer that gives each part to `write`.
 fn new[E](write: kept fn(Array[u8]) -> Unit does E) -> Writer[E]
+
+/// All bytes that `body` writes, for what fits into the memory:
+/// `let page = Writer.in_memory(fn(out) out.write_text("<p>Hello</p>"))`
+///
+/// Also known as `buffer`, `BytesIO`, `to_bytes`.
+fn in_memory[E](body: fn(Writer[E]) -> Unit does E) -> Array[u8] does E
 
 /// Writes the next bytes.
 fn write[E](out: Writer[E], bytes: Array[u8]) -> Unit does E
@@ -11578,6 +11648,7 @@ fn positional(program: Program, field: String) -> Program
 ### More
 
 - `Program`, an opaque type. A program: its name, and what the types of its options do not say. Also known as `ArgumentParser`, `Command`, `App`.
+- `Reader[T]`, an opaque type. How a value is read. `args.value` makes one from a function that reads text.
 
 ```ml
 /// Why the arguments give no options.
@@ -11882,7 +11953,10 @@ fn close(file: File) -> Unit does Files
 
 ### More
 
-- `File`, an opaque type. A file that is open. It is closed when nothing in the program has it any more, or by `close`. Also known as `File`, `FileHandle`, `fd`. Traits: `Debug`.
+- `OpenFile`, an opaque type. A file that the handler of `Files` opened. A program has a `File` around it.
+- `Walk`, an opaque type. A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
+- `Watch`, an opaque type. A folder that the handler of `Files` watches. `Files.watch` uses it.
+- `File`, an opaque type. A file that is open. It is closed when nothing in the program has it any more, or by `close`. Also known as `FileHandle`, `fd`. Traits: `Debug`.
 
 ```ml
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
@@ -11892,64 +11966,64 @@ pub effect Files {
   /// Opens a file. A new one has the permissions of the files of other programs, so usually
   /// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
   /// would wait for another program.
-  fn open(path: String, mode: FileMode) -> File does Fail[FileError]
+  fn open_file(path: String, mode: FileMode) -> OpenFile does Fail[FileError]
 
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
   /// array is empty.
-  fn read_part(file: local File, count: usize) -> Array[u8] does Fail[FileError]
+  fn read_part(file: local OpenFile, count: usize) -> Array[u8] does Fail[FileError]
 
   /// The next line without its line end, and `None` at the end. Fails with `NotText` if the line
   /// is not UTF-8.
-  fn next_line(file: local File) -> Option[String] does Fail[FileError]
+  fn next_line(file: local OpenFile) -> Option[String] does Fail[FileError]
 
   /// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
   /// also: pread
-  fn read_part_at(file: local File, position: u64, count: usize) -> Array[u8] does Fail[FileError]
+  fn read_part_at(file: local OpenFile, position: u64, count: usize) -> Array[u8] does Fail[FileError]
 
   /// Writes all bytes.
-  fn write_part(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
+  fn write_part(file: local OpenFile, bytes: Array[u8]) -> Unit does Fail[FileError]
 
   /// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
   /// also: pwrite
-  fn write_part_at(file: local File, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
+  fn write_part_at(file: local OpenFile, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
 
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
-  fn go_to(file: local File, position: u64) -> Unit does Fail[FileError]
+  fn go_to(file: local OpenFile, position: u64) -> Unit does Fail[FileError]
 
   /// The place of the next `read` or `write`.
   /// also: tell
-  fn place_in(file: local File) -> u64 does Fail[FileError]
+  fn place_in(file: local OpenFile) -> u64 does Fail[FileError]
 
   /// Cuts the file after `size` bytes, or makes it longer with zeros.
   /// also: truncate, set_len
-  fn resize(file: local File, size: u64) -> Unit does Fail[FileError]
+  fn resize(file: local OpenFile, size: u64) -> Unit does Fail[FileError]
 
   /// Waits until everything that was written is on the disk, where it survives a power failure.
   /// also: fsync, flush, sync_all
-  fn sync_file(file: local File) -> Unit does Fail[FileError]
+  fn sync_file(file: local OpenFile) -> Unit does Fail[FileError]
 
   /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
   /// It ends with `unlock`, `close`, and the program, however that ends.
   /// also: flock
-  fn lock_file(file: local File, kind: LockKind) -> Unit does Fail[FileError]
+  fn lock_file(file: local OpenFile, kind: LockKind) -> Unit does Fail[FileError]
 
   /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
-  fn try_lock_file(file: local File, kind: LockKind) -> Bool does Fail[FileError]
+  fn lock_file_now(file: local OpenFile, kind: LockKind) -> Bool does Fail[FileError]
 
   /// Lets go of the lock of this file.
-  fn unlock_file(file: local File) -> Unit does Fail[FileError]
+  fn unlock_file(file: local OpenFile) -> Unit does Fail[FileError]
 
   /// Describes a file that is open, whatever is at its path now.
   /// also: fstat, len, size
-  fn file_info(file: local File) -> FileInfo does Fail[FileError]
+  fn file_info(file: local OpenFile) -> FileInfo does Fail[FileError]
 
   /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
   /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
   /// `Private`. A link stays, and the file that it leads to is replaced.
-  fn keep_file(file: local File) -> Unit does Fail[FileError]
+  fn keep_file(file: local OpenFile) -> Unit does Fail[FileError]
 
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
-  fn close_file(file: File) -> Unit
+  fn close_file(file: OpenFile) -> Unit
 
   /// Describes a file or folder.
   /// also: stat, metadata
@@ -12277,6 +12351,13 @@ fn checked[T, E](
 /// Also known as `read_only`, `readonly`.
 fn only_reading[T, E](body: fn() -> T does (Files, E)) -> T does Files, E
 
+/// Opens a file. A new one has the permissions of the files of other programs, so usually
+/// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
+/// would wait for another program.
+///
+/// Also known as `fopen`, `OpenOptions`.
+fn open(path: String, mode: FileMode) -> File does Files, Fail[FileError]
+
 /// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
 /// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
 /// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
@@ -12478,7 +12559,7 @@ fn read_text(path: String) -> String does Files, Fail[FileError]
 fn write[T, E](
   path: String,
   private: Bool = false,
-  body: fn(local File) -> T does (Files, E),
+  body: fn(File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E
 
 /// Replaces the whole file at `path` with bytes, or creates it. With `private: true`, only the user

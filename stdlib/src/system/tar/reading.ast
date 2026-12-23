@@ -58,7 +58,11 @@ fn next_entry[E](
   blocks.leave()?
 
   while true {
-    let bytes = blocks.exactly(block)?.ok_or(TarError.NotTar("its end is missing"))?
+    // Some programs leave out the zeros at the end. All others, and `tar` itself, take that.
+    let Some(bytes) = blocks.exactly(block)? else {
+      if blocks.is_new() { Fail.raise(TarError.NotTar("it is empty")) }
+      return None
+    }
     let Some(head) = read_head(bytes)? else {
       blocks.to_the_end()
       return None

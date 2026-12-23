@@ -1,0 +1,97 @@
+// What a program answers a shell that asks what can come next.
+
+import std/system/args with Arguments, Program
+import std/system/console
+import std/system/env
+
+/// Keeps notes.
+type Options = {
+  /// Says more.
+  verbose: Bool,
+
+  /// Where the notes are.
+  folder: Option[String],
+  command: Command,
+} deriving (Arguments)
+
+type Command =
+  /// Adds a note.
+  ///
+  /// This is only in the long help.
+  | Add {
+    /// How it looks.
+    color: Option[Color],
+    text: Array[String],
+  }
+  /// Lists the notes: all of them.
+  | List { order: Option[Order] }
+  deriving (Arguments)
+
+type Color = Red | Green | Gray deriving (Arguments)
+
+type Order = Name | Date deriving (Arguments)
+
+/// What the program writes for these arguments.
+fn written(shell: String, words: Array[String]) -> String {
+  let program = Program.new("notes").version("2").completions().short("color", 'c')
+    .positional("text").positional("order")
+  with env.in_memory(vars: [("ASTERION_COMPLETE", shell)], args: words)
+  let (code, written) = console.collected {
+    args.run(program, fn(_: Options) { print_line("the program ran") })
+  }
+  assert(code == exit_code(0) && written.errors == "")
+  written.output
+}
+
+fn offered(words: Array[String]) -> Array[String] { written("bash", words).lines() }
+
+test "commands, and the options that were not given" {
+  assert(offered([""]) == ["add", "list"])
+  assert(offered(["a"]) == ["add"])
+  assert(offered(["-"]) == ["--verbose", "--folder", "--help", "--version"])
+  assert(offered(["--verbose", "--"]) == ["--folder", "--help", "--version"])
+  assert(offered(["add", "--c"]) == ["--color"])
+  // The value of `--folder` is no command.
+  assert(offered(["--folder", "add", ""]) == ["add", "list"])
+}
+
+test "values that are known, and names of files for all others" {
+  assert(offered(["add", "--color", ""]) == ["red", "green", "gray"])
+  assert(offered(["add", "-c", "gr"]) == ["green", "gray"])
+  assert(offered(["list", ""]) == ["name", "date"])
+  assert(offered(["--folder", ""]) == ["files"])
+  assert(offered(["add", "text", ""]) == ["files"])
+  assert(offered(["add", "--", "--c"]) == ["files"])
+}
+
+test "a value after a sign, in the form of each shell" {
+  // bash takes the sign for a word.
+  assert(offered(["add", "--color", "=", "gr"]) == ["green", "gray"])
+  assert(offered(["add", "--color", "="]) == ["red", "green", "gray"])
+  assert(written("zsh", ["add", "--color=gr"]) == "--color=green\n--color=gray\n")
+}
+
+test "what is said about an offer" {
+  assert(written("fish", [""]) == "add\tAdds a note.\nlist\tLists the notes: all of them.\n")
+  assert(written("zsh", ["l"]) == "list:Lists the notes: all of them.\n")
+}
+
+test "words that make no sense offer nothing" {
+  assert(offered(["nothing", "x"]) == [])
+  assert(offered(["add", "--color", "x"]) == [])
+  assert(offered([]) == ["add", "list"])
+}
+
+test "what a shell reads when it starts" {
+  let program = Program.new("my-notes").completions()
+  for shell in ["bash", "zsh", "fish"] {
+    let read: Result[Options, args.Stop] = args.parse(program, ["--completions", shell])
+    let Err(Completions(text)) = read else { panic("no text for ${shell}") }
+    assert(text.contains("_my_notes") && text.contains("ASTERION_COMPLETE=${shell}"))
+    assert(!text.contains("PROGRAM") && !text.contains("FUNCTION"))
+  }
+
+  let read: Result[Options, args.Stop] = args.parse(program, ["--completions=csh"])
+  let Err(Wrong(why)) = read else { panic("csh is not known") }
+  assert(why.starts_with("`--completions` needs the name of a shell: `bash`, `zsh`, or `fish`"))
+}

@@ -33,35 +33,41 @@ pub(pkg) fn read_list[E](
   let end = end_of(size, read_at)?
   if end.size > most_of_list() { Fail.raise(ZipError.NotZip("it has too many files")) }
 
-  // Bytes before the zip file, such as a program that unpacks it, move everything. So the place of the
-  // list is counted from its end, and what the end says about it from the start is how far.
-  let counted = end.at.checked_sub(end.size)
-  let is_there = fn(at: u64) number(read_at(at, 4), 0, 4) == 33639248
+  // Bytes before the zip file, such as a program that unpacks it, move everything. Then the list is
+  // where its size says, counted from the end, and not where the end says it is.
+  let counted = end.at.checked_sub(end.size).unwrap_or(end.at)
+  let starts = if counted == end.list { [counted] } else { [end.list, counted] }
   let lost = ZipError.NotZip("its list is not where its end says")
+  let mut wrong: Option[ZipError] = None
+  let mut found: Option[(u64, Array[Place])] = None
 
-  let is_counted = match counted {
-    Some(at) => end.size == 0 || is_there(at)
-    None => false
-  }
-  let is_near = end.list < end.at && end.at - end.list <= most_of_list()
-  let (list, moved) = if is_counted {
-    let list = counted.unwrap_or(0)
-    (list, list.checked_sub(end.list).ok_or(lost)?)
-  } else if is_near && is_there(end.list) {
-    (end.list, 0)
-  } else {
-    Fail.raise(lost)
+  for start in starts {
+    let is_near = start <= end.at && end.at - start <= most_of_list() && start >= end.list
+    if is_near && (start == end.at || number(read_at(start, 4), 0, 4) == 33639248) {
+      let bytes = read_at(start, (end.at - start).try_to_usize().unwrap_or(0))
+      match counted_places(bytes, end) {
+        // Another program could take the other one.
+        Ok(_) if found.is_some() => Fail.raise(ZipError.NotZip("it has two lists"))
+        Ok(places) => found = Some((start, places))
+        Err(error) => wrong = wrong.or(Some(error))
+      }
+    }
   }
 
-  let bytes = read_at(list, (end.at - list).try_to_usize().unwrap_or(0))
-  let places = places_in(bytes)?
+  let (list, places) = found.ok_or(wrong.unwrap_or(lost))?
+  let moved = list - end.list
+  let places = places.map(fn(place) { place with start: place.start + moved })
+  refuse_overlaps(places, list)?
+  places
+}
+
+/// The files of a list, whose number has to be that of the end.
+fn counted_places(list: Array[u8], end: End) -> Array[Place] does Fail[ZipError] {
+  let places = places_in(list)?
   let found = places.len().to_u64()
   if found != end.count && (end.is_large || found % 65536 != end.count) {
     Fail.raise(ZipError.NotZip("its end says ${end.count} files, and its list has ${found}"))
   }
-
-  let places = places.map(fn(place) { place with start: place.start + moved })
-  refuse_overlaps(places, list)?
   places
 }
 

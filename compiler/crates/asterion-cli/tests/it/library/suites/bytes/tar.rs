@@ -46,13 +46,28 @@ fn right(value: &Value) -> Right {
     }
 }
 
+/// Entries of which the first one has another value for a key.
+fn changed(entries: &Value, key: &str, value: &str) -> Value {
+    let mut entries = entries.clone();
+    entries[0][key] = json!(value);
+    entries
+}
+
 /// The files of Go. We read no files with holes.
 fn of_go() -> Vec<Case> {
     let cases = list("tar/go/list.json").into_iter().map(|(name, entries)| {
         let bytes = upstream::bytes(&format!("tar/go/{name}"));
-        let right = match &entries {
-            Value::String(_) => Right::Refused,
-            entries => right(entries),
+        let right = match (name.as_str(), &entries) {
+            (_, Value::String(_)) => Right::Refused,
+            // Go writes `?` for bytes that are no UTF-8, and we what `Files` has for them.
+            ("testdata/gnu-not-utf8.tar", entries) => {
+                right(&changed(entries, "name", "hi\080\081\082\083bye"))
+            }
+            // The date of all files, which Go passes over. GNU tar reads it as we do.
+            ("testdata/pax-global-records.tar", _) => Right::Taken,
+            // Go 1.7 wrote it wrongly, and Go reads its own mistake. GNU tar reads `foo` as we do.
+            ("testdata/invalid-go17.tar", entries) => right(&changed(entries, "name", "foo")),
+            (_, entries) => right(entries),
         };
         Case::new(format!("go/{name}"), &[b"read", &bytes], right)
     });

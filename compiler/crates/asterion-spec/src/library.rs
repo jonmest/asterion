@@ -270,7 +270,7 @@ pub const MOVED: &str = include_str!("../../../../stdlib/moved.txt");
 /// What the code that `deriving` writes names in each module.
 pub const WRITTEN: &[Written] = &[
     Written {
-        module: paths::ARGS,
+        module: paths::ARGS_READER,
         names: &[
             "Reader",
             "choice",

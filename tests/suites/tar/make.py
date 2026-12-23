@@ -103,7 +103,7 @@ add("pipe.tar", python([("pipe", tarfile.FIFOTYPE, "")]), None)
 add("folder-and-file.tar", python([("a/b", FILE, "x"), ("a", FILE, "x")]), None)
 
 add("first-half.tar", usual[:700], None)
-add("no-end.tar", usual[:2048], None)
+add("no-end.tar", usual[:2048], {"a.txt": "tea", "dir": None, "dir/b.txt": "cake"})
 add("one-zero-block.tar", usual[:2048] + bytes(512), {"a.txt": "tea", "dir": None, "dir/b.txt": "cake"})
 add("changed-byte.tar", b"b" + usual[1:], None)
 add("empty.tar", b"", None)

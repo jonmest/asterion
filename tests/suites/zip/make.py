@@ -101,7 +101,7 @@ add("more-in-the-count.zip", usual[:end + 8] + b"\x03\x00\x03\x00" + usual[end +
 add("fewer-in-the-count.zip", usual[:end + 8] + b"\x01\x00\x01\x00" + usual[end + 12:], None)
 add("size-too-small.zip", usual[:start + 24] + struct.pack("<I", 1) + usual[start + 28:], {"a.txt": None, "b.txt": two[1][1]})
 second = usual.index(b"PK\x01\x02", start + 1)
-add("two-names-for-one-place.zip", usual[:second + 42] + bytes(4) + usual[second + 46:], {"a.txt": "tea", "b.txt": None})
+add("two-names-for-one-place.zip", usual[:second + 42] + bytes(4) + usual[second + 46:], None)
 add("no-zip.zip", b"this is only text and not a zip file at all, whatever its name says", None)
 add("empty-file.zip", b"", None)
 (made / "list.json").write_text(json.dumps(right, indent=1, ensure_ascii=False) + "\n")

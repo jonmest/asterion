@@ -19,11 +19,13 @@
 ///   let program = Program.new("greet").short("loud", 'l').default("times", 1).positional("names")
 ///   with options: Options = args.run(program)
 ///   for name in options.names {
-///     let greeting = "Hello, ${name}! ".repeat(options.times.try_to_usize().unwrap_or(1)).trim()
+///     let greeting = "Hello, ${name}! ".repeat(options.times.to_usize()).trim()
 ///     print_line(if options.loud { greeting.to_upper() } else { greeting })
 ///   }
 /// }
 /// ```
+
+import std/system/args/values
 
 pub import std/system/args/program with Program, Stop
 pub import std/system/args/reader with Arguments, Reader, value

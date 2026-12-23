@@ -101,6 +101,7 @@ pub(pkg) fn read_records(bytes: Array[u8]) -> Array[(String, Array[u8])] does Fa
     let record = bytes.slice(place + 1, end - 1)
     let sign = record.position(fn(byte) byte == 61).ok_or(wrong)?
     let key = String.from_bytes(record.take(sign)).ok_or(wrong)?
+    if key.contains("\u{0}") { Fail.raise(wrong) }
     records = records.push((key, record.skip(sign + 1)))
     at = end
   }

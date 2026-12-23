@@ -18,10 +18,13 @@ type Position = {
 
   /// Which file it is.
   file: u64,
+
+  /// How many bytes were taken.
+  count: u64,
 }
 
 pub(pkg) fn new[E](bytes: Stream[Array[u8], E]) -> Blocks[E] {
-  Blocks { bytes, state: State.new(Position { part: [], at: 0, left: 0, filling: 0, file: 0 }) }
+  Blocks { bytes, state: State.new(Position { part: [], at: 0, left: 0, filling: 0, file: 0, count: 0 }) }
 }
 
 /// The next bytes, at least one and at most `most`, or `None` at the end.
@@ -42,7 +45,11 @@ fn some[E](blocks: Blocks[E], most: u64) -> Option[Array[u8]] does E {
   let count = most.min(there.to_u64()).try_to_usize().unwrap_or(there)
   let taken = if at == 0 && count == part.len() { part } else { part.slice(at, at + count) }
   let position = blocks.state.take()
-  blocks.state.put({ position with part, at: at + count })
+  blocks.state.put({ position with
+    part,
+    at: at + count,
+    count: position.count + count.to_u64(),
+  })
   Some(taken)
 }
 
@@ -111,4 +118,11 @@ pub(pkg) fn of_this_file[E](blocks: Blocks[E]) -> Option[Array[u8]] does Fail[Ta
   let position = blocks.state.take()
   blocks.state.put(position)
   of_file(blocks, position.file)?
+}
+
+/// Whether nothing was read yet.
+pub(pkg) fn is_new[E](blocks: Blocks[E]) -> Bool {
+  let position = blocks.state.take()
+  blocks.state.put(position)
+  position.count == 0
 }
