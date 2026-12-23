@@ -43,16 +43,23 @@ pub fn provider() -> Arc<CryptoProvider> {
 /// # Errors
 /// There are no root certificates.
 pub fn builder() -> Result<ConfigBuilder<ClientConfig, WantsClientCert>, TlsProblem> {
-    static ROOTS: OnceLock<Result<Arc<RootCertStore>, TlsProblem>> = OnceLock::new();
-    let roots = ROOTS.get_or_init(|| roots().map(Arc::new)).clone()?;
+    let roots = roots()?;
     let builder = ClientConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .map_err(|error| TlsProblem(error.to_string()))?;
     Ok(builder.with_root_certificates(roots))
 }
 
-/// The root certificates that the certificates of servers must lead to.
-fn roots() -> Result<RootCertStore, TlsProblem> {
+/// The root certificates of the system, to which the certificates of servers must lead.
+///
+/// # Errors
+/// There are none.
+pub fn roots() -> Result<Arc<RootCertStore>, TlsProblem> {
+    static ROOTS: OnceLock<Result<Arc<RootCertStore>, TlsProblem>> = OnceLock::new();
+    ROOTS.get_or_init(|| read_roots().map(Arc::new)).clone()
+}
+
+fn read_roots() -> Result<RootCertStore, TlsProblem> {
     let found = rustls_native_certs::load_native_certs();
     let mut roots = RootCertStore::empty();
     roots.add_parsable_certificates(found.certs);

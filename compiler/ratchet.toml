@@ -12,4 +12,4 @@
 "suppressed clippy::indexing_slicing" = 2
 "suppressed deprecated" = 1
 "third-party packages" = 90
-"third-party packages of the runtime library" = 169
+"third-party packages of the runtime library" = 144

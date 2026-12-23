@@ -7,4 +7,4 @@ mod settings;
 mod tests;
 
 pub(crate) use settings::connect;
-pub use settings::{TlsProblem, builder, of_certificate, provider};
+pub use settings::{TlsProblem, builder, of_certificate, provider, roots};

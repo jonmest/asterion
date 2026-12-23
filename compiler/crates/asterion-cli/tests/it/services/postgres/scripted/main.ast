@@ -47,5 +47,13 @@ fn work() -> Unit does Database, Console, Fail[DatabaseError] {
 
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL")?)
-  postgres.connect_with({ options with connections: 1, limit: Duration.millis(500) }, work)?
+  postgres.connect_with(
+    {
+      options with
+      connections: 1,
+      wait: Duration.seconds(1),
+      limit: Duration.millis(500),
+    },
+    work,
+  )?
 }
