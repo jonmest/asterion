@@ -116,7 +116,10 @@ impl Modules {
         let mut steps: Vec<(usize, ItemId, Link)> = Vec::new();
         for link in &links {
             if let Some((count, item)) = source(*link, &links, trees) {
-                steps.push((count, item, *link));
+                // What is from another package keeps its place there, and this is reported.
+                if self.package_of(link.way.from) == self.package_of(link.way.index) {
+                    steps.push((count, item, *link));
+                }
                 found.by_index.or_default(link.way.index).push(Passed {
                     item,
                     visibility: link.way.visibility,

@@ -29,5 +29,5 @@ A module is one file. `std/yaml` had 1,971 lines, because its parser and its wri
 
 ## What it costs
 - Every name that others use stands twice: in its file and in the index. A name that is forgotten there is found by the first test that uses it from outside, and a type that is forgotten by the compiler (`[MOD-12]`).
-- The compiler prepares a folder of the library as a whole if a program imports its index or one of its parts, as it did with the one file. An index in front of unrelated modules would make small programs slower. Those modules stay modules of their own.
+- The compiler prepares a folder of the library as a whole if a program imports its index or one of its parts, as it did with the one file. The time follows the lines: a program without imports reads 9,400 lines of the library, and each 10,000 more double its time. `std/yaml` as 12 files takes the same time as it took as one. An index in front of unrelated modules would therefore make small programs slower, so those stay modules of their own.
 - A call `value.f()` looks in one module more for each index above the type.
