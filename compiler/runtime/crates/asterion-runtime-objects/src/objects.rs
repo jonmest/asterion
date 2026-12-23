@@ -270,6 +270,20 @@ pub fn field(object: u64, field: u32) -> u64 {
     memory::read(object, field_offset(field))
 }
 
+/// Puts an object into a field, takes over its reference, and gives back the object that was there
+/// with its reference. If tasks share the object with the field, they see this as one step.
+#[must_use]
+pub fn swap_field(object: u64, position: u32, value: u64) -> u64 {
+    let offset = field_offset(position);
+    if count(object) > 0 {
+        let before = memory::read(object, offset);
+        memory::write(object, offset, value);
+        return before;
+    }
+    share(value);
+    memory::atomic_word(object, offset).swap(value, Ordering::AcqRel)
+}
+
 /// The number of fields of an object with fields.
 #[must_use]
 pub fn field_count(object: u64) -> u32 {

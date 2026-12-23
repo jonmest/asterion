@@ -36,6 +36,9 @@ macro_rules! with_runtime_functions {
             /// Marks an object and everything that it holds as shared between tasks, after it
             /// was stored into an object that is shared already.
             fn ast_share(object) -> Nothing = Share;
+            /// Puts the object `value` into the cell, an object with one field, and gives back the
+            /// one that was there, in one step for all tasks (PRG-121).
+            fn ast_cell_swap(cell, value) -> Word = CellSwap;
             /// Makes an object and everything that it holds static: they are never freed, and no
             /// longer count as alive. Used for the values outside of functions (PRG-04).
             fn ast_make_static(object) -> Nothing = MakeStatic;

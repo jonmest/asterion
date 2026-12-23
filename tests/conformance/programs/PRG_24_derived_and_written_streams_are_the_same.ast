@@ -1,14 +1,14 @@
 // `deriving (Remote)` writes for an operation that gives a `Stream` what a person would write with
-// `remote.values` and `remote.reply_stream`. Here both exist for one effect: the requests are the
+// `remote.feed` and `remote.reply_feed`. Here both exist for one effect: the requests are the
 // same, and so are the values that the caller reads through each of them.
 
 import std/async with Async, Channel
 import std/http with Http
-import std/remote with Answer, Api, CallProblem, Stream
+import std/remote with Answer, Api, CallProblem, Feed
 
 effect Notes {
   fn add(title: String) -> Unit
-  fn changes(query: String) -> Stream[String]
+  fn changes(query: String) -> Feed[String]
 } deriving (Remote)
 
 /// What `deriving (Remote)` writes, by hand, with other names.
@@ -32,14 +32,14 @@ fn written_through[T, E](
 ) -> T does Fail[CallProblem], E {
   handle body() {
     Notes.add(title) => resume(remote.value(send(WrittenCall.Add { title })?)?)
-    Notes.changes(query) => resume(remote.values(send(WrittenCall.Changes { query })?)?)
+    Notes.changes(query) => resume(remote.feed(send(WrittenCall.Changes { query })?)?)
   }
 }
 
 fn written_serve(call: WrittenCall) -> Answer does Notes {
   match call {
     WrittenCall.Add { title } => remote.reply(Notes.add(title))
-    WrittenCall.Changes { query } => remote.reply_stream(Notes.changes(query))
+    WrittenCall.Changes { query } => remote.reply_feed(Notes.changes(query))
   }
 }
 
@@ -52,13 +52,13 @@ fn serving[T, E](titles: Channel[String], body: fn() -> T does (Notes, E)) -> T 
       let _ = titles.try_send(title)
       resume(())
     }
-    Notes.changes(_) => resume(remote.stream(titles))
+    Notes.changes(_) => resume(Feed.new(titles.stream()))
   }
 }
 
 /// Adds two titles, and reads them from the stream.
 fn work() -> Array[Option[String]] does Notes, Http, Async, Fail[CallProblem] {
-  let changes = Notes.changes("t")
+  let changes = Notes.changes("t").values()
   Notes.add("tea")
   Notes.add("toast")
   [changes.next()?, changes.next()?]

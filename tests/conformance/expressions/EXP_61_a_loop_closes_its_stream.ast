@@ -1,0 +1,248 @@
+// [EXP-61] However a loop ends, its stream is closed once. If closing fails, that goes on, unless
+// something else ended the loop.
+
+import std/async with Async
+import std/clock with Duration
+import std/core/stream with Stream
+
+effect Log { fn note(text: String) -> Unit }
+
+fn logged[E](body: fn() -> Unit does (Log, E)) -> Array[String] does E {
+  let mut notes: Array[String] = []
+  handle body() {
+    Log.note(text) => {
+      notes = notes.push(text)
+      resume(())
+    }
+    return _ => notes
+  }
+}
+
+/// The numbers from 1 to 3. Closing it fails if `closes_badly` holds.
+fn counting(name: String, closes_badly: Bool) -> Stream[i32, (Log, Fail[String])] {
+  Stream.unfold(
+    1,
+    fn(number) if number > 3 { None } else { Some((number, number + 1)) },
+    fn(_) {
+      Log.note("close ${name}")
+      if closes_badly { Fail.raise("cannot close ${name}") }
+    },
+  )
+}
+
+fn find(wanted: i32, closes_badly: Bool) -> Option[i32] does Log, Fail[String] {
+  for number in counting("a", closes_badly)? {
+    defer Log.note("round ${number}")
+    if number == wanted {
+      return Some({
+        Log.note("found")
+        number * 10
+      })
+    }
+    if number == 7 { return None }
+  }
+
+  Log.note("after")
+  None
+}
+
+test "`return` works out its value, runs what was deferred, and closes" {
+  let notes = logged { assert(find(2, false) == Ok(Some(20))) }
+  assert(notes == ["round 1", "found", "round 2", "close a"])
+}
+
+test "the end closes before what comes after the loop" {
+  let notes = logged { assert(find(9, false) == Ok(None)) }
+  assert(notes == ["round 1", "round 2", "round 3", "close a", "after"])
+}
+
+fn first(closes_badly: Bool) -> i32 does Log, Fail[String] {
+  let mut found = 0
+  for number in counting("a", closes_badly)? {
+    found = number
+    break
+  }
+  Log.note("after")
+  found
+}
+
+test "`break` closes" {
+  let notes = logged { assert(first(false) == Ok(1)) }
+  assert(notes == ["close a", "after"])
+}
+
+test "a failure of closing goes on after the end, `break`, and `return`" {
+  let notes = logged {
+    assert(find(9, true) == Err("cannot close a"))
+    assert(first(true) == Err("cannot close a"))
+    assert(find(1, true) == Err("cannot close a"))
+  }
+  assert(notes.count(fn(note) note == "close a") == 3)
+  assert(!notes.contains("after"))
+}
+
+fn failing(closes_badly: Bool) -> Unit does Log, Fail[String] {
+  for number in counting("a", closes_badly)? {
+    if number == 2 { Fail.raise("two") }
+  }
+}
+
+fn failing_in_hiding[E](numbers: Stream[i32, E], check: fn(i32) -> Unit does E) -> Unit does E {
+  for number in numbers { check(number) }
+}
+
+test "what ends the loop goes on, and not a failure of closing after it" {
+  let notes = logged {
+    assert(failing(false) == Err("two"))
+    assert(failing(true) == Err("two"))
+    let check = fn(number: i32) -> Unit does (Log, Fail[String]) {
+      if number == 2 { Fail.raise("hidden") }
+    }
+    assert(failing_in_hiding(counting("b", true), check) == Err("hidden"))
+    assert(failing_in_hiding(counting("b", true), fn(_) ()) == Err("cannot close b"))
+  }
+  assert(notes == ["close a", "close a", "close b", "close b"])
+}
+
+fn nested(wanted: i32) -> i32 does Log, Fail[String] {
+  for outer in counting("outer", false)? {
+    for inner in counting("inner", false)? {
+      let doubled = [1].map(fn(one) { return one * 2 })
+      if outer * inner == wanted { return doubled[0] * wanted }
+    }
+  }
+  0
+}
+
+test "`return` from a loop in a loop closes the inner stream first" {
+  let notes = logged { assert(nested(2) == Ok(4)) }
+  assert(notes == ["close inner", "close outer"])
+}
+
+fn in_a_handler() -> String does Log, Fail[String] {
+  for number in counting("a", false)? {
+    handle {
+      Log.note("inside")
+      if number == 2 { return "returned ${number}" }
+    } {
+      Log.note(_) => resume(())
+    }
+  }
+  "no"
+}
+
+test "`return` out of a `handle` closes with the handlers around the loop" {
+  let notes = logged { assert(in_a_handler() == Ok("returned 2")) }
+  assert(notes == ["close a"])
+}
+
+/// Numbers that each take a second.
+fn slow() -> Stream[i32, (Log, Async)] {
+  Stream.unfold(
+    1,
+    fn(number) {
+      Async.sleep(Duration.seconds(1))
+      Some((number, number + 1))
+    },
+    fn(_) {
+      Async.sleep(Duration.seconds(1))
+      Log.note("close")
+    },
+  )
+}
+
+test "a task that is cancelled closes its stream" {
+  let notes = logged {
+    let ended = async.simulate {
+      async.timeout(Duration.millis(2500)) {
+        for number in slow() { Log.note("${number}") }
+      }
+    }
+    assert(ended == None)
+  }
+  assert(notes == ["1", "2", "close"])
+}
+
+test "a stream can be asked again after a time limit" {
+  let notes = logged {
+    let found = async.simulate {
+      let numbers = slow()
+      let early = async.timeout(Duration.millis(500)) { numbers.next() }
+      let first = numbers.next()
+      numbers.close()
+      numbers.close()
+      (early, first, numbers.next())
+    }
+    assert(found == (None, Some(1), None))
+  }
+
+  assert(notes == ["close"])
+}
+
+/// Numbers whose stream takes two seconds to close, and then fails if `closes_badly` holds.
+fn closing_slowly(last: i32, closes_badly: Bool) -> Stream[i32, (Log, Async, Fail[String])] {
+  Stream.unfold(
+    1,
+    fn(number) if number > last { None } else { Some((number, number + 1)) },
+    fn(_) {
+      Log.note("closing")
+      Async.sleep(Duration.seconds(2))
+      Log.note("closed")
+      if closes_badly { Fail.raise("closed badly") }
+    },
+  )
+}
+
+/// What `body` notes if its task is cancelled after one second.
+fn cancelled(body: fn() -> Unit does (Log, Async)) -> Array[String] {
+  logged {
+    let ended = async.simulate { async.timeout(Duration.seconds(1)) { body() } }
+    assert(ended == None)
+  }
+}
+
+test "a task that is cancelled while it closes a stream does so to the end" {
+  for closes_badly in [false, true] {
+    let after_break = cancelled(fn() {
+      let _ = attempt { for _ in closing_slowly(9, closes_badly)? { break } }
+      Log.note("not here")
+    })
+
+    let after_return = cancelled(fn() {
+      let _ = attempt { let _ = first_of(closing_slowly(9, closes_badly))? }
+      Log.note("not here")
+    })
+
+    let at_the_end = cancelled(fn() {
+      let _ = attempt { for _ in closing_slowly(2, closes_badly)? {} }
+      Log.note("not here")
+    })
+
+    let by_hand = cancelled(fn() {
+      let numbers = closing_slowly(1, closes_badly)
+      let _ = numbers.next()
+      let _ = numbers.next()
+      Log.note("not here")
+    })
+
+    for notes in [after_break, after_return, at_the_end, by_hand] {
+      assert(notes == ["closing", "closed"])
+    }
+  }
+}
+
+fn first_of[T, E](values: Stream[T, E]) -> Option[T] does E {
+  for value in values { return Some(value) }
+  None
+}
+
+fn failing_with_numbers(wanted: i32) -> i32 does Fail[i32] {
+  let numbers = Stream.unfold(1, fn(number) Some((number, number + 1)), fn(_) Fail.raise(100))
+  for number in numbers? { if number == wanted { Fail.raise(number) } }
+  0
+}
+
+// The runtime library checks after each test that nothing is left of what was left out.
+test "nothing is left of a failure of closing that is left out" {
+  assert(failing_with_numbers(2) == Err(2))
+}

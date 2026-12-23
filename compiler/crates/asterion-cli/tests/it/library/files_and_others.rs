@@ -36,10 +36,10 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   }?
   print_line((nothing == None).debug())
 
-  let changes = Files.watch(\"in\")?
+  let changes = Files.watch(\"in\")
   with scope = async.scope
   scope.start {
-    for changes in changes {
+    for changes in changes? {
       for change in changes { print_line(\"${change.kind.debug()} ${change.path}\") }
       if changes.any(fn(change) change.path == \"in/last\") { break }
       print_line(\"--\")

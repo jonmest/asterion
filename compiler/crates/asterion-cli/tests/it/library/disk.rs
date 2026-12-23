@@ -106,7 +106,7 @@ fn a_folder_that_is_closed_is_an_error_in_the_middle_of_the_walk() {
     let main = "import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  for found in Files.walk_results(\"sample\", leave_out: [\".git\"])? {
+  for found in Files.walk_results(\"sample\", leave_out: [\".git\"]) {
     match found {
       Ok(entry) => print_line(entry.path)
       Err(error) => print_line(error)
@@ -131,6 +131,55 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
     };
     let expected = format!("sample/a\nsample/a/1\nsample/closed\n{inside}\nsample/z\nsample/z/1\n");
     assert_eq!(ran.output, expected);
+}
+
+// [EXP-61], [PRG-112]
+#[test]
+fn nothing_stays_open_after_a_loop_through_a_stream() {
+    let main = "import std/files with FileError, Files
+
+fn open_now() -> usize does Files, Fail[FileError] { Files.list(\"/proc/self/fd\")?.len() }
+
+fn first(path: String) -> Option[String] does Files, Fail[FileError] {
+  for line in Files.lines(path)? { return Some(line) }
+  None
+}
+
+fn main() -> Unit does Console, Files, Fail[FileError] {
+  let before = open_now()?
+  let lines = Files.lines(\"list\")
+  for line in lines? {
+    print_line(\"${line} ${open_now()? - before}\")
+    break
+  }
+  let after_break = open_now()?
+  let _ = first(\"list\")?
+  let after_return = open_now()?
+  let failed = attempt { for line in Files.lines(\"list\")? { let _ = Files.read_text(line)? } }
+  let after_failure = open_now()?
+  let (walk, watch) = (Files.walk(\".\"), Files.watch(\".\"))
+  let _ = walk.next()?
+  let while_open = open_now()?
+  walk.close()?
+  watch.close()?
+  let closed = open_now()?
+  let counts = [after_break, after_return, after_failure, while_open, closed]
+  print_line(counts.map(fn(count) count - before).debug())
+  // The streams are used after this, so that they were not closed because nobody needs them.
+  print_line([lines.next()?.is_none(), walk.next()?.is_none(), watch.next()?.is_none()].debug())
+  print_line(failed.is_err().debug())
+}
+";
+    let (ran, _) = run("closed_streams", main, |place| {
+        folder::create(&place.join("in"));
+        folder::write(&place.join("in/a"), "");
+        folder::write(&place.join("list"), "none\nx\n");
+    });
+    assert_eq!(ran.errors, "");
+    assert_eq!(
+        ran.output,
+        "none 1\n[0, 0, 0, 2, 0]\n[true, true, true]\ntrue\n"
+    );
 }
 
 // [PRG-13]

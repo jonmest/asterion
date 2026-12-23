@@ -266,7 +266,7 @@ impl<'program> Code<'program> {
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Resume(_)
-            | Expr::Defer(_)
+            | Expr::Defer { .. }
             | Expr::Try { .. }
             | Expr::Panic(_) => self.last(id, target, depth),
         }
@@ -345,7 +345,7 @@ impl<'program> Code<'program> {
                 self.calculation(id, depth)
             }
             // The block around it takes care of this.
-            Expr::Defer(_) => String::new(),
+            Expr::Defer { .. } => String::new(),
             Expr::Not(operand) => format!("!{}", self.operand(*operand, depth)),
             Expr::Text { .. } => self.template(id, &[id], depth),
             Expr::BuiltIn { .. } => self.built_in_expr(id, depth),
@@ -444,7 +444,7 @@ impl<'program> Code<'program> {
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Resume(_)
-            | Expr::Defer(_)
+            | Expr::Defer { .. }
             | Expr::Try { .. }
             | Expr::Loop { .. }
             | Expr::Break(_)

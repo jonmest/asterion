@@ -51,4 +51,20 @@ pub(super) const FOLDERS: &[(&str, &str)] = &[
         "std/yaml/writer",
         include_str!("../../../../../stdlib/src/yaml/writer.ast"),
     ),
+    (
+        "std/core/stream/lib",
+        include_str!("../../../../../stdlib/src/core/stream/lib.ast"),
+    ),
+    (
+        "std/core/stream/stream",
+        include_str!("../../../../../stdlib/src/core/stream/stream.ast"),
+    ),
+    (
+        "std/core/stream/writer",
+        include_str!("../../../../../stdlib/src/core/stream/writer.ast"),
+    ),
+    (
+        "std/core/stream/text_lines",
+        include_str!("../../../../../stdlib/src/core/stream/text_lines.ast"),
+    ),
 ];

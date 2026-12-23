@@ -162,7 +162,7 @@ test "a folder is walked, copied into, and removed" {
     FileEntry { path: "tree/b", kind: PlainFile },
   ]
 
-  assert(Files.walk("tree")?.to_array()? == entries)
+  assert(Files.walk("tree").to_array()? == Some(entries))
   Files.copy("other", "tree/a/c")?
   assert(Files.read_text("tree/a/c")? == "o")
   Files.remove_all("tree")?
@@ -175,7 +175,7 @@ test "one closed folder does not end the walk" {
   with files.failing("b/", NotAllowed)
 
   let mut found: Array[String] = []
-  for entry in Files.walk_results(".")? {
+  for entry in Files.walk_results(".") {
     found = found.push(match entry {
       Ok(entry) => entry.path
       Err(error) => "${error}"

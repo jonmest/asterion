@@ -355,8 +355,10 @@ impl Lowering<'_, '_> {
         let Parameters { variables, steps } = self.parameters(patterns)?;
         // A closure uses the handlers of the place where it is called (EFF-30).
         let around = mem::take(&mut self.handlers);
+        let streams = mem::take(&mut self.streams);
         let value = self.after_steps(steps, closure.value);
         self.handlers = around;
+        self.streams = streams;
         Ok(Expr::Closure {
             parameters: variables.into(),
             effects: *effects,

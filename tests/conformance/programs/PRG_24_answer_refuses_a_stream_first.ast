@@ -1,13 +1,13 @@
 // `remote.answer` cannot send a stream, and refuses the call of an operation that gives one before
 // the code of the service runs, so that nothing subscribes for a call that gets no stream.
 
-import std/remote with Api, Stream
+import std/remote with Api, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
   fn count() -> i32
-  fn changes() -> Stream[Change]
+  fn changes() -> Feed[Change]
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }

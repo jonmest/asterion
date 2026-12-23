@@ -1,5 +1,5 @@
-//! Operations that give many values over time, as `Stream[T]` of `std/remote` (PRG-24). The
-//! derived code reads their answer with `remote.values` and gives it with `remote.reply_stream`.
+//! Operations that give many values over time, as `Feed[T]` of `std/remote` (PRG-24). The
+//! derived code reads their answer with `remote.feed` and gives it with `remote.reply_feed`.
 
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
@@ -7,8 +7,8 @@ use asterion_syntax::ast::{self, AstNode};
 use crate::derive::remote::rules::Parameter;
 use crate::lowering::Lowering;
 
-/// The name of the type of a stream.
-const STREAM: &str = "Stream";
+/// The name of the type of a feed.
+const FEED: &str = "Feed";
 
 /// Why an operation with a stream cannot be called from another program.
 pub(crate) enum StreamProblem {
@@ -29,11 +29,11 @@ pub(crate) enum Answer {
     /// One value or the failure that the operation declares: `remote.outcome` and
     /// `remote.reply_failing`.
     Outcome,
-    /// Values over time: `remote.values` and `remote.reply_stream` (PRG-24).
+    /// Values over time: `remote.feed` and `remote.reply_feed` (PRG-24).
     Values,
 }
 
-/// The answer of an operation that gives `result`: values over time for a `Stream`, and
+/// The answer of an operation that gives `result`: values over time for a `Feed`, and
 /// `otherwise` for anything else.
 pub(crate) fn answer(result: Option<&ast::Type>, otherwise: Answer) -> Answer {
     if result.is_some_and(is_stream) {
@@ -43,7 +43,7 @@ pub(crate) fn answer(result: Option<&ast::Type>, otherwise: Answer) -> Answer {
     }
 }
 
-/// Whether `ty` is `Stream[T]`, or `remote.Stream[T]`, itself.
+/// Whether `ty` is `Feed[T]`, or `remote.Feed[T]`, itself.
 pub(crate) fn is_stream(ty: &ast::Type) -> bool {
     match ty {
         ast::Type::PathType(path) => is_stream_path(path),
@@ -55,7 +55,7 @@ fn is_stream_path(path: &ast::PathType) -> bool {
     let named = path
         .name()
         .and_then(|name| name.name())
-        .is_some_and(|name| name.text() == STREAM);
+        .is_some_and(|name| name.text() == FEED);
     let arguments = path.arguments().into_iter().flat_map(|list| list.types());
     named && arguments.count() == 1
 }
@@ -105,19 +105,19 @@ impl Lowering<'_> {
         let (node, message) = match problem {
             StreamProblem::Parameter(stream) => (
                 stream.syntax().clone(),
-                "a `Stream` cannot be sent to the service, only given back by it; send the values \
+                "a `Feed` cannot be sent to the service, only given back by it; send the values \
                  one call at a time",
             ),
             StreamProblem::Nested(stream) => (
                 stream.syntax().clone(),
-                "a `Stream` is sent only as the whole result of an operation, not inside another \
-                 type; give the stream as the result, or the values as an `Array`",
+                "a `Feed` is sent only as the whole result of an operation, not inside another \
+                 type; give the feed as the result, or the values as an `Array`",
             ),
             StreamProblem::Fails(row) => (
                 row.syntax().clone(),
-                "an operation that gives a `Stream` cannot declare `Fail`; a problem before the \
+                "an operation that gives a `Feed` cannot declare `Fail`; a problem before the \
                  first value reaches the caller as a `CallProblem`, and one after it ends the \
-                 stream",
+                 feed",
             ),
         };
         let node = self.node(node);

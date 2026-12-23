@@ -67,6 +67,7 @@ Every technical word we use, sorted by where you meet it.
 | **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it calls `resume`, ends, or waits |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
 | **Channel** | A line of values that tasks send each other. Its *capacity* is how many values can wait in it |
+| **Stream**, **writer** | Values that come one after the other, such as the lines of a file, where only one is in memory: a `Stream` of `std/core/stream`. A loop goes through it and closes it. A `Writer` is the other way around: it takes bytes in parts |
 | **Publisher**, **subscriber** | A publisher hands each value to every task that asked for it, its subscribers, each through a channel of its own. A subscriber that falls too far behind is dropped |
 | **Mode** | A restriction on how a value is used. There is one: `local`, which means "do not keep it" |
 | **Kept** | A function argument that is still used after the call, such as what happens on a click |
@@ -89,7 +90,7 @@ Every technical word we use, sorted by where you meet it.
 | **Zip file** | One file with many files in it, each of them packed smaller, and a list of them at its end. `std/compress/zip` reads and writes them |
 | **CRC-32** | A number of four bytes made of many bytes, which shows that they were changed by accident. It shows nothing about a change on purpose, for which a digest is there |
 | **Body** (of a request) | The data that a request or a response carries |
-| **In parts**, **stream**, **writer** | A body that is read or sent a piece at a time, so that it is never in memory at once. A `Stream` reads one, and a `Writer` sends one. Without a length in its head, HTTP/1.1 sends it in *chunks*, each with its own length |
+| **In parts** | A body of HTTP that is read or sent a piece at a time, so that it is never in memory at once. A `Stream` of `std/http` reads one, and a `Writer` sends one. Without a length in its head, HTTP/1.1 sends it in *chunks*, each with its own length |
 | **TLS**, **`https`** | The encryption of a connection between a client and a server. A URL with `https` asks for HTTP over TLS. The *handshake* at the start agrees on keys, and the server shows its certificate |
 | **Certificate**, **root certificate** | A signed statement that a key belongs to a name such as `example.com`, valid for some time. A client accepts it only if a chain of signatures leads to a root certificate that it trusts; the system keeps those in a file such as `/etc/ssl/certs/ca-certificates.crt` |
 | **CSV** | A text format for tables in which a line is a row and commas separate its fields. A field can be in quotes, and then it can hold commas, quotes, and line ends |
@@ -153,7 +154,7 @@ Every technical word we use, sorted by where you meet it.
 | **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
 | **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the code in C that adds ML-KEM |
-| **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
+| **Values over time**, **feed**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Feed[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while a component wants the data that follows it, or a channel that a `Publisher` gives each reader |
 | **Flow** | The code of one event of a page, from the click to its last change, as one piece of code that waits for its calls. The code of a button of `std/page/components` runs as one |

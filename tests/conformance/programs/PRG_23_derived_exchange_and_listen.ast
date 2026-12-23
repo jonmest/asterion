@@ -3,7 +3,7 @@
 // module and `Notes.through`, so that a page names only the operation and the message.
 
 import std/http with Header, HttpError, Response
-import std/remote with Api, Heard, Problem, Stream
+import std/remote with Api, Feed, Heard, Problem
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
@@ -11,7 +11,7 @@ type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
   fn add(title: String) -> i32 does Fail[NoteProblem]
-  fn changes(query: String) -> Stream[Change]
+  fn changes(query: String) -> Feed[Change]
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }

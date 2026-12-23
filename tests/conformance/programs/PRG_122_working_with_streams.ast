@@ -1,0 +1,124 @@
+// [PRG-122] The functions that change a stream or go through all of it.
+
+import std/core/stream with Stream
+import std/testing with assert_panics
+
+effect Log { fn note(text: String) -> Unit }
+
+fn logged[E](body: fn() -> Unit does (Log, E)) -> Array[String] does E {
+  let mut notes: Array[String] = []
+  handle body() {
+    Log.note(text) => {
+      notes = notes.push(text)
+      resume(())
+    }
+    return _ => notes
+  }
+}
+
+/// How many values a stream of numbers was asked for.
+fn counted(from: Array[i32]) -> Stream[i32, Log] {
+  Stream.from_items(from).map(fn(number) {
+    Log.note("read ${number}")
+    number
+  })
+}
+
+test "values are read when they are asked for" {
+  let notes = logged {
+    let some = counted([5, 6, 7, 8]).filter(fn(number) number % 2 == 0).map(fn(number) number * 2)
+    assert(some.take(1).to_array() == Some([12]))
+  }
+  assert(notes == ["read 5", "read 6"])
+}
+
+test "`take` closes what it reads from" {
+  let notes = logged {
+    let numbers = Stream.unfold(1, fn(n) Some((n, n + 1)), fn(_) Log.note("close"))
+    assert(numbers.take(2).to_array() == Some([1, 2]))
+    let others = Stream.unfold(1, fn(n) Some((n, n + 1)), fn(_) Log.note("close other"))
+    assert(others.take(0).to_array() == Some([]))
+  }
+  assert(notes == ["close", "close other"])
+}
+
+test "the functions of a stream" {
+  assert(Stream.from_items(1..=5).chunks(2).to_array() == Some([[1, 2], [3, 4], [5]]))
+
+  let none: Array[i32] = []
+  assert(Stream.from_items(none).chunks(2).to_array() == Some([]))
+  assert(Stream.from_items(1..=5).fold("", fn(text, number) "${text}${number}") == "12345")
+  assert(Stream.from_items(1..=3).to_array(most: 3) == Some([1, 2, 3]))
+  assert(Stream.from_items(1..=3).to_array(most: 2) == None)
+
+  let parts: Array[Array[u8]] = [[1, 2], [], [3]]
+  assert(Stream.from_items(parts).to_bytes() == Some([1, 2, 3]))
+  assert(Stream.from_items(parts).to_bytes(most_bytes: 2) == None)
+
+  let message = assert_panics {
+    let _ = Stream.from_items(1..=3).chunks(0)
+  }
+
+  assert(message.contains("a part of a stream has at least one value"))
+}
+
+type Problem = | Short(String) deriving (Eq, Debug)
+
+test "`map_err` changes what goes wrong, also while closing" {
+  let bad: Stream[i32, Fail[String]] =
+    Stream.unfold(1, fn(_) Fail.raise("a"), fn(_) Fail.raise("b"))
+  let changed = bad.map_err(Short)
+  assert(changed.next() == Err(Short("a")))
+  assert(changed.close() == Err(Short("b")))
+}
+
+test "a function that can fail in another way gives its `Result` as the value" {
+  let numbers = Stream.from_items(["1", "x", "3"]).map(fn(text) i32.parse(text))
+  let mut good = 0
+  for number in numbers { good += number.unwrap_or(0) }
+  assert(good == 4)
+}
+
+fn lines_of(parts: Array[Array[u8]], most: usize) -> Array[String] {
+  Stream.from_items(parts)
+    .lines(most_bytes: most)
+    .to_array()
+    .expect("not many")
+}
+
+fn text_in_parts(text: String, size: usize) -> Array[Array[u8]] {
+  text.to_bytes().chunks(size)
+}
+
+test "lines, wherever the parts end" {
+  let text = "first\r\n\nthe \u{e9}\u{1f600} one\r\nlast"
+  for size in 1..=20 {
+    assert(
+      lines_of(text_in_parts(text, size), 100) == ["first", "", "the \u{e9}\u{1f600} one", "last"],
+    )
+  }
+  assert(lines_of([], 100) == [])
+  assert(lines_of(["a\n".to_bytes()], 100) == ["a"])
+  assert(lines_of(["\n".to_bytes()], 100) == [""])
+  assert(lines_of(["a\r".to_bytes()], 100) == ["a\r"])
+}
+
+test "a line that is too long comes in pieces, and no character is cut" {
+  for size in 1..=9 {
+    assert(lines_of(text_in_parts("abcdefg\nh", size), 3) == ["abc", "def", "g", "h"])
+    assert(
+      lines_of(text_in_parts("abc\ndef\r\nghij\r\n\n", size), 3) == ["abc", "def", "ghi", "j", ""],
+    )
+    assert(lines_of(text_in_parts("a\u{e9}\u{e9}b", size), 4) == ["a\u{e9}", "\u{e9}b"])
+    assert(lines_of(text_in_parts("\u{1f600}\u{1f600}", size), 5) == ["\u{1f600}", "\u{1f600}"])
+  }
+}
+
+test "bytes that are no UTF-8" {
+  assert(lines_of([[97, 255, 98]], 100) == ["a\u{fffd}b"])
+  assert(lines_of([[226, 130, 65]], 100) == ["\u{fffd}A"])
+  assert(lines_of([[237, 160, 128]], 100) == ["\u{fffd}\u{fffd}\u{fffd}"])
+  assert(lines_of([[240, 159, 152]], 100) == ["\u{fffd}"])
+  assert(lines_of([[195, 169, 192, 175, 195, 169]], 100) == ["\u{e9}\u{fffd}\u{fffd}\u{e9}"])
+  assert(lines_of([[128, 128, 10, 97]], 1) == ["\u{fffd}", "\u{fffd}", "a"])
+}

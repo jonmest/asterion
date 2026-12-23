@@ -31,8 +31,11 @@ pub struct Checked {
     pub effects: UnorderedMap<ExprId, TyId>,
     /// For each call that gives a `Result` because its function can fail, that effect (EFF-19).
     pub caught: UnorderedMap<ExprId, TyId>,
-    /// For each `for`, the type of what `Iter.next` returns. `functions` has that function.
+    /// For each `for`, the type of what gives the next element. `functions` has that function.
     pub rounds: UnorderedMap<ExprId, TyId>,
+    /// For each `for` through a stream, the function that closes it, which has the same type
+    /// arguments (EXP-61).
+    pub closing: UnorderedMap<ExprId, ItemId>,
     /// For each `handle`, the effect of each clause, with its type arguments.
     pub handled: UnorderedMap<ExprId, Box<[TyId]>>,
     /// Functions whose effects contain a type parameter, where other effects are allowed as well:

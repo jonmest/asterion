@@ -24,6 +24,7 @@
 - **[EFF-05]** Omitting `does` denotes a **pure** function, whose effect row is empty. Only `main` MAY leave out effects that it has (`[PRG-78]`), and those of a closure are inferred (`[EXP-27]`). Where an empty row has to be written, it is `does ()`.
 - **[EFF-06]** A pure function SHALL NOT invoke any effect operation, perform ambient I/O, or call an effectful function unless all of its effects are locally handled inside the function body.
   - A pure function always gives the same result for the same arguments, except that it MAY panic or run forever.
+  - A stream is the exception (`[PRG-120]`): each value that is read is gone from it, also if reading has no effects. So `numbers.next()` of a `Stream[i32, ()]` gives another value each time, and two calls that make a stream give two.
   - The compiler MAY reorder, share, or skip pure calls only if the program's effects and panics stay the same and happen in the same order.
 - **[EFF-07]** Effect rows are unordered sets: `does Http, Clock` is equivalent to `does Clock, Http`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both. When two rows are compared, and one of them has an effect several times with type arguments that are not known, as in `Fail[A], Fail[B]`, the effects of the other row decide which is which. If they fit in several ways, it is a compile-time error where the two rows meet, as in [EFF-03]. A variable for more effects is one of these ways: `Fail[String], Fail[i32]` fits `Fail[X], E` with either failure as `Fail[X]` and the other one in `E`, so that is an error as well, and a single `Fail[String]` is `Fail[X]`. An implementation for a type with such a row is valid, and the compiler SHALL warn that a type which has the effects with different type arguments cannot use it.
 
@@ -242,6 +243,7 @@
   fn receive[T](channel: Channel[T]) -> Option[T] does Async
   fn close[T](channel: Channel[T]) -> Unit does Async
   fn try_send[T](channel: Channel[T], value: T) -> Bool does Async
+  fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)]
   ```
   ```ml
   fn total(count: i32) -> i32 does Async {
@@ -265,8 +267,8 @@
   - A capacity of 0 is a panic.
   - A value that is sent is an ordinary value (`[MODE-05]`): a `local` value, or a closure that uses a `mut` variable from outside (`[MODE-20]`), cannot be sent. Values do not change (`[EXP-07]`), so the receiver gets the value as it was sent, whatever the sender does afterwards.
   - Cancelling (`[EFF-36]`) a task that waits in `send` or `receive` takes it out of the line, and a `send` that is cancelled while it waits sends nothing. If a value was given to a waiting `receive` and its task is cancelled before it runs again, the value goes back to the front of the channel. So no value is lost or given twice, also when `async.timeout` ends a `receive`. A `send` whose value was taken has sent it, even if its task is cancelled before it runs again.
-  - `for value in channel` receives until the channel is closed and empty (`[EXP-19]`). A `break` leaves the channel open, and senders can wait on it. Nothing waits on several channels at once: several senders can share one channel instead.
-  - `Channel` and `Closed` are in `std/async`, and the five functions are functions of the library with `Async`, as `lock` is. They work under `async.simulate` in the same way.
+  - `channel.stream()` gives the values as a `Stream` (`[PRG-120]`), which ends when the channel is closed and empty, and closes the channel when it is closed. `for value in channel` goes through it (`[EXP-60]`). So a `break` closes the channel, and a task that sends learns with `Closed` that nobody wants more. A program that goes on with the channel afterwards uses `while let Some(value) = channel.receive()`. Nothing waits on several channels at once: several senders can share one channel instead.
+  - `Channel` and `Closed` are in `std/async`, and the six functions are functions of the library with `Async`, as `lock` is. They work under `async.simulate` in the same way.
 - **[EFF-48]** **Publishers:** A `Publisher[T]` hands each value to every task that subscribed, each through a channel of its own, as a service tells every page that is open about a change:
   ```ml
   fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async

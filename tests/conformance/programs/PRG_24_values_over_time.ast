@@ -2,14 +2,15 @@
 // caller reads them one after another, in one process and as the events of one long response.
 
 import std/async with Async, Channel, Publisher
+import std/core/stream with Stream
 import std/http with Http, HttpError, Response
-import std/remote with Answer, Api, CallProblem, Stream
+import std/remote with Answer, Api, CallProblem, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
   fn add(title: String) -> Unit
-  fn changes() -> Stream[Change]
+  fn changes() -> Feed[Change]
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
@@ -18,7 +19,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
   handle body() {
     Notes.add(title) => resume(news.publish(Change { title }))
-    Notes.changes() => resume(remote.stream(news.subscribe(8)))
+    Notes.changes() => resume(Feed.new(news.subscribe(8).stream()))
   }
 }
 
@@ -32,7 +33,7 @@ fn no_network[T, E](body: fn() -> T does (Http, E)) -> T does E {
 }
 
 fn titles(
-  changes: Stream[Change],
+  changes: Stream[Change, (Http, Async, Fail[CallProblem])],
   count: i32,
 ) -> Array[String] does Http, Async, Fail[CallProblem] {
   let mut got: Array[String] = []
@@ -51,12 +52,12 @@ test "in one process, the caller reads the values of the service's channel as th
       let news: Publisher[Change] = s.publisher()
       let read = no_network {
         Notes.through(fn(call) serving(news) { Notes.serve(call) }) {
-          let changes = Notes.changes()
+          let changes = Notes.changes().values()
           Notes.add("tea")
           Notes.add("cake")
           let got = titles(changes, 2)?
           let before = news.subscribers()
-          changes.close()
+          changes.close()?
           (got, before, news.subscribers())
         }
       }
@@ -76,10 +77,11 @@ test "the stream ends when the channel of the service is closed and empty" {
       numbers.send(2)?
       numbers.close()
 
-      let answer = remote.reply_stream(remote.stream(numbers))
+      let answer = remote.reply_feed(Feed.new(numbers.stream()))
       no_network {
         attempt {
-          let stream: Stream[i32] = remote.values(answer)?
+          let feed: Feed[i32] = remote.feed(answer)?
+          let stream = feed.values()
           [stream.next()?, stream.next()?, stream.next()?]
         }
       }
@@ -121,11 +123,11 @@ test "over HTTP, the derived calls read the values, and closing ends the subscri
 
       remote.api_service(api(), serve) {
         Notes.through(fn(call) remote.send(api(), "", call)?) {
-          let changes = Notes.changes()
+          let changes = Notes.changes().values()
           let open = news.subscribers()
           Notes.add("tea")
           let got = titles(changes, 1)?
-          changes.close()
+          changes.close()?
           (got, open, news.subscribers())
         }
       }
@@ -180,7 +182,7 @@ fn breaking[T, E](text: String, body: fn() -> T does (Http, E)) -> T does E {
 test "a stream that breaks raises Unreachable, and an event that is no value raises Unreadable" {
   let broken = async.simulate {
     breaking(": a comment\n\ndata: {\"title\":\"tea\"}\n\n") {
-      Notes.through(fn(call) remote.send(api(), "", call)?) { titles(Notes.changes(), 2)? }
+      Notes.through(fn(call) remote.send(api(), "", call)?) { titles(Notes.changes().values(), 2)? }
     }
   }
 
@@ -191,7 +193,7 @@ test "a stream that breaks raises Unreachable, and an event that is no value rai
 
   let unreadable = async.simulate {
     breaking("data: {\"name\":1}\n\n") {
-      Notes.through(fn(call) remote.send(api(), "", call)?) { titles(Notes.changes(), 1)? }
+      Notes.through(fn(call) remote.send(api(), "", call)?) { titles(Notes.changes().values(), 1)? }
     }
   }
 
@@ -202,13 +204,13 @@ test "a stream that breaks raises Unreachable, and an event that is no value rai
 }
 
 test "one value where a stream is expected, and a stream where one value is, cannot be read" {
-  let stream: Result[Stream[i32], CallProblem] = remote.values(Answer.Value(Number(1.0)))
-  assert(stream.is_err())
+  let feed: Result[Feed[i32], CallProblem] = remote.feed(Answer.Value(Number(1.0)))
+  assert(feed.is_err())
 
   let one = async.simulate {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
-      let answer = remote.reply_stream(remote.stream(numbers))
+      let answer = remote.reply_feed(Feed.new(numbers.stream()))
       let value: Result[i32, CallProblem] = remote.value(answer)
       value
     })

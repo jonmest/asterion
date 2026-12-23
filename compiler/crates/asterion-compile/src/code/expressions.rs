@@ -1,7 +1,7 @@
 //! Expressions and blocks.
 
 use asterion_check::TyId;
-use asterion_core::{Arm, BuiltIn, Effects, Expr, Float, Literal, Pattern, Step};
+use asterion_core::{Arm, BuiltIn, Effects, Expr, Float, Literal, Pattern, Step, Stopped};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, PatternId, Statement};
 use asterion_span::NodeId;
@@ -402,7 +402,10 @@ impl Lowering<'_, '_> {
                 let value = self.expr(*value)?;
                 Ok(Step {
                     pattern: self.patterns.alloc(Pattern::Any),
-                    value: self.expressions.alloc(Expr::Defer(value)),
+                    value: self.expressions.alloc(Expr::Defer {
+                        value,
+                        stopped: Stopped::Panic,
+                    }),
                 })
             }
         }

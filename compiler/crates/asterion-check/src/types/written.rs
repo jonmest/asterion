@@ -8,7 +8,6 @@ use asterion_resolve::{
 use asterion_span::{Arena, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
-use crate::code::calls;
 use crate::context::{Context, Declared};
 use crate::traits::named;
 use crate::types::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH, TYPE_SIZE};
@@ -326,21 +325,6 @@ impl<'program, 'state> Written<'program, 'state> {
         };
         let error = self.error(rule, node, message);
         self.types.error(error)
-    }
-
-    fn wrong_arguments(&self, item: ItemId, expected: usize, found: usize) -> String {
-        let name = self.context.text(item.name);
-        match (expected, found) {
-            (0, _) => format!("`{name}` has no type parameters"),
-            (1, 0) if self.row_parameters(item).first() == Some(&true) => {
-                format!("`{name}` needs effects as its argument, as in `{name}[()]` for none")
-            }
-            (1, 0) => format!("`{name}` needs a type argument, as in `{name}[i32]`"),
-            (_, _) => {
-                let needed = calls::count(expected, "type argument");
-                format!("`{name}` needs {needed}, but gets {found}")
-            }
-        }
     }
 
     /// The type `item` with its arguments. An alias is replaced by what it stands for (TYP-13).

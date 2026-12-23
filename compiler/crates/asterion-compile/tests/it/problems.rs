@@ -1290,3 +1290,108 @@ fn a_form_of_another_language_is_checked_as_what_was_meant() {
         assert_eq!(found.lines().count(), 1, "{source}\n{found}");
     }
 }
+
+// [EXP-60], [EFF-18]
+#[test]
+fn a_stream_with_an_unknown_effect_has_no_message_about_its_question_mark() {
+    let source = "import std/core/stream with Stream
+
+fn read(rows: Stream[i32, Fail[Missing]]) -> Unit does Fail[Missing] {
+  for _ in rows? {}
+}
+
+fn count(rows: Stream[i32, (Missing, Fail[Missing])]) -> Unit {
+  for _ in rows? {}
+  let _ = rows.next()?
+  let _ = made()?
+}
+
+fn made() -> i32 does Fail[Missing] { 1 }
+";
+    let found = problems_with_advice(source);
+    assert!(!found.contains("EXP-60"), "{found}");
+    assert!(!found.contains("EFF-18"), "{found}");
+    assert!(found.contains("MOD-24"), "{found}");
+}
+
+// [PRG-04], [PRG-120]
+#[test]
+fn a_stream_is_no_value_outside_of_functions() {
+    let source = "import std/core/stream with Stream
+
+let numbers: Stream[i32, ()] = Stream.from_items([1])
+
+let maybe: Array[(i32, Stream[i32, ()])] = [(1, Stream.from_items([1]))]
+
+let counts: Array[i32] = Stream.from_items([1]).to_array().unwrap_or([])
+";
+    insta::assert_snapshot!(problems_with_advice(source));
+}
+
+// [EXP-60], [EXP-62], [PRG-120], [EFF-18]
+#[test]
+fn the_question_mark_of_a_stream_stands_at_its_loop() {
+    let effects = "does Files, Fail[FileError]";
+    let cases = [
+        (effects, "for _ in Files.lines(\"a\") {}"),
+        ("does Files", "for _ in Files.lines(\"a\") {}"),
+        ("does Files", "for _ in Files.lines(\"a\")? {}"),
+        (
+            "does Files, Fail[Problem]",
+            "for _ in Files.lines(\"a\") {}",
+        ),
+        (
+            effects,
+            "let lines = Files.lines(\"a\")?\n  for _ in lines? {}",
+        ),
+        ("", "for _ in Stream.from_items([1])? {}"),
+        ("", "for _ in Stream.from_items([1])?? {}"),
+        (effects, "for _ in opened() {}"),
+        (effects, "for _ in opened()? {}"),
+        (effects, "for _ in opened()?? {}"),
+        (
+            effects,
+            "for _ in Files.lines(\"a\").map(fn(line) i32.parse(line)?)? {}",
+        ),
+        ("does Files", "files.lines(\"a\").to_array()"),
+        ("does Files", "Files.parts(1)"),
+        (
+            effects,
+            "let ones = Stream.from_items([\"a\"])\n  for _ in ones {}\n  show(ones)?",
+        ),
+        ("", "let ones: Stream[i32] = Stream.from_items([1])"),
+        (effects, "for _ in opened()?.to_array()? {}"),
+        (
+            "",
+            "let _: Stream[i32, ()] = Stream.from_items(Files.lines(\"a\"))",
+        ),
+        (
+            "",
+            "let ones: Stream[i32, Files, Async] = Stream.from_items([1])",
+        ),
+    ];
+    let shown = cases.map(|(effects, code)| {
+        let source = format!(
+            "import std/core/stream with Stream
+import std/files with FileError, Files
+
+type Problem = | Disk(FileError)
+
+fn opened() -> Stream[String, (Files, Fail[FileError])] does Fail[FileError] {{
+  Files.lines(\"a\")
+}}
+
+fn show(names: Stream[String, (Files, Fail[FileError])]) -> Unit does Files, Fail[FileError] {{
+  for _ in names? {{}}
+}}
+
+fn read() -> Unit {effects} {{
+  {code}
+}}
+"
+        );
+        let problems = problems_with_advice(&source);
+        format!("fn read() -> Unit {effects} {{\n  {code}\n}}\n{problems}\n")
+    });
+    insta::assert_snapshot!(shown.concat());
+}

@@ -151,16 +151,30 @@ const $ = (() => {
     throw error;
   };
 
+  // Marks deferred code that a handler further out can stop, and with it the block (EXP-61).
+  const leaves = Symbol("leaves");
+  const goingOn = (run) => {
+    run[leaves] = true;
+    return run;
+  };
+  const checkStop = (error, run) => {
+    if (!(error instanceof Stop)) throw error;
+    if (!run[leaves]) panic("a handler stopped the code of a `defer`");
+    return error;
+  };
+
   // Runs the deferred code of a block, the last one first. A handler further out cannot stop it.
   const cleanUp = (deferred) => {
+    let stop;
     while (deferred.length > 0 && !hasPanicked) {
+      const run = deferred.pop();
       try {
-        deferred.pop()();
+        run();
       } catch (error) {
-        if (error instanceof Stop) panic("a handler stopped the code of a `defer`");
-        throw error;
+        stop = checkStop(error, run);
       }
     }
+    if (stop !== undefined) throw stop;
   };
 
   // A request from a generator to wait for `millis` milliseconds.
@@ -221,6 +235,29 @@ const $ = (() => {
     if (marker === undefined) return wrapped;
     if (marker === true) return waiting(wrapped);
     return dual(wrapped, (...values) => marker(...bound, ...values));
+  };
+
+  // Deferred code that a handler further out can stop. What ended the block then goes on.
+  const ending = (run) => {
+    const end = (error) => {
+      if (!(error instanceof Stop)) throw error;
+    };
+    if (run[waits] !== undefined) {
+      return waiting(function* () {
+        try {
+          yield* call(run);
+        } catch (error) {
+          end(error);
+        }
+      });
+    }
+    return () => {
+      try {
+        run();
+      } catch (error) {
+        end(error);
+      }
+    };
   };
 
   const escapes = { "\n": "\\n", "\r": "\\r", "\t": "\\t", '"': '\\"', "\\": "\\\\", "${": "\\${" };
@@ -539,6 +576,8 @@ const $ = (() => {
     write_note: (text) => console.error("%s", text),
     handle,
     cleanUp,
+    ending,
+    goingOn,
     rethrow,
     waiting,
     dual,
@@ -565,6 +604,13 @@ const $ = (() => {
       const marked = { ...handlers };
       marked[mark] = marked;
       return marked;
+    },
+
+    // Puts a value into a cell of `std/core/stream` and gives the one that was there.
+    cell_swap: (cell, value) => {
+      const before = cell.value;
+      cell.value = value;
+      return before;
     },
 
     // The text of several effects, in which their order does not matter.
@@ -764,13 +810,14 @@ const $ = (() => {
   function* cleanUpWaiting(deferred) {
     const task = currentTask;
     if (task !== null) task.deferDepth += 1;
+    let stop;
     try {
       while (deferred.length > 0 && !hasPanicked) {
+        const run = deferred.pop();
         try {
-          yield* call(deferred.pop());
+          yield* call(run);
         } catch (error) {
-          if (error instanceof Stop) panic("a handler stopped the code of a `defer`");
-          throw error;
+          stop = checkStop(error, run);
         }
       }
     } finally {
@@ -779,6 +826,7 @@ const $ = (() => {
     if (task !== null && task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
       yield CANCEL_CHECK;
     }
+    if (stop !== undefined) throw stop;
   }
 
   Object.assign(exported, {

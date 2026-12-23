@@ -10,6 +10,7 @@ use asterion_span::{Anchor, Arena, FileId, ItemId, NodeId, UnorderedMap, Unorder
 
 use crate::code::effects::failures::Kept;
 use crate::code::effects::handlers::Handler;
+use crate::code::effects::streams::Around;
 use crate::code::scans::coverage;
 use crate::code::scans::unsupported;
 use crate::code::text::packed::{self, Contents};
@@ -93,6 +94,9 @@ pub(crate) struct Lowering<'code, 'program> {
     /// The loops around the code. The innermost is the last one.
     pub(crate) loops: Vec<LoopId>,
     pub(crate) loop_count: usize,
+    /// The loops through a stream around the code, in the same function or closure. The innermost
+    /// is the last one.
+    pub(crate) streams: Vec<Around>,
     pub(crate) places: Places,
     /// The code that notes when it is reached.
     pub(crate) pieces: UnorderedSet<ExprId>,
@@ -129,6 +133,7 @@ pub(crate) fn body(
         kept: Vec::new(),
         loops: Vec::new(),
         loop_count: 0,
+        streams: Vec::new(),
         places: Places::default(),
         pieces: match code.first_point {
             Some(_) => coverage::pieces(code.body),

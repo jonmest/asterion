@@ -87,12 +87,12 @@ fn walks() -> Unit does Console, Files, Fail[FileError] {
   Files.create_link("w/link.md", to: "a.md")?
   Files.create_link("w/loop.md", to: "../w")?
 
-  tell(attempt { Files.walk("w")?.to_array()? })
-  tell(attempt { Files.walk("w/", leave_out: [".*", "*.tmp"], depth: Some(2))?.to_array()? })
-  tell(attempt { Files.walk("w", depth: Some(0))?.to_array()? })
-  tell(attempt { Files.walk("w/a.md")?.to_array()? })
-  tell(attempt { Files.walk("none")?.to_array()? })
-  tell(attempt { Files.walk("w/loop.md", depth: Some(1))?.to_array()? })
+  tell(attempt { Files.walk("w").to_array()? })
+  tell(attempt { Files.walk("w/", leave_out: [".*", "*.tmp"], depth: Some(2)).to_array()? })
+  tell(attempt { Files.walk("w", depth: Some(0)).to_array()? })
+  tell(attempt { Files.walk("w/a.md").to_array()? })
+  tell(attempt { Files.walk("none").to_array()? })
+  tell(attempt { Files.walk("w/loop.md", depth: Some(1)).to_array()? })
   tell(Files.entries("w/b"))
 
   for pattern in ["w/*.md", "w/**/*.md", "**/*.md", "w/**/.git/*", "none/*", "w/b/{2,3}.md", "w/a.md", "w/?/c/*"] {
@@ -104,7 +104,7 @@ fn walks() -> Unit does Console, Files, Fail[FileError] {
   tell(Files.folder_size("w"))
   Files.remove_all("w/loop.md")?
   tell(Files.exists("w/a.md"))
-  let walk = Files.walk("w")?
+  let walk = Files.walk("w")
   tell(walk.next())
   Files.remove_all("w")?
   tell(walk.to_array())
@@ -224,7 +224,7 @@ fn watches() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("v/old/in")?
   Files.save_text("v/old/in/a", "a")?
   Files.save_text("v/b", "b")?
-  let changes = Files.watch("v", leave_out: ["*.tmp", ".git"])?
+  let changes = Files.watch("v", leave_out: ["*.tmp", ".git"])
 
   Files.save_text("v/b", "changed")?
   Files.save_text("v/new", "n")?
@@ -247,13 +247,13 @@ fn watches() -> Unit does Console, Files, Fail[FileError] {
   Files.remove_all("v/one")?
   show(changes.next()?)
 
-  let one = Files.watch("v/b")?
+  let one = Files.watch("v/b")
   Files.save_text("v/other", "")?
   Files.save_text("v/b", "c")?
   show(one.next()?)
   Files.remove("v/b")?
   show(one.next()?)
-  tell(Files.watch("none").map(fn(_) ()))
+  tell(Files.watch("none").next().map(fn(_) ()))
 
   show(changes.next()?)
   Files.remove_all("v")?

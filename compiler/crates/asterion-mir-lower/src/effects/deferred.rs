@@ -6,15 +6,14 @@
 //! tells the runtime library when it runs, so that a task is not cancelled in it (EFF-36).
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{Body, Expr, ExprId};
+use asterion_core::{Body, Expr, ExprId, Stopped};
 
 use crate::code::children;
 use crate::code::function::Lowering;
 use crate::effects::exits::{Deferred, Exit};
 use crate::problem::{Lowered, Problem};
 use crate::types;
-use asterion_mir::Value;
-use asterion_mir::{Class, LabelId, LocalId};
+use asterion_mir::{Class, LabelId, LocalId, Statement, Value};
 
 /// A stop that leaves a block with deferred code: its value and signal (ARC-26).
 #[derive(Debug, Clone, Copy)]
@@ -34,12 +33,29 @@ pub(crate) enum Target {
 
 impl Lowering<'_, '_> {
     /// `defer code`: remembers the code for the ways out of the innermost block.
-    pub(crate) fn defer(&mut self, code: ExprId) {
+    pub(crate) fn defer(&mut self, code: ExprId, stopped: Stopped) {
         if let Some(Exit::Deferred(deferred)) = self.exits.last_mut() {
             deferred.push(Deferred {
                 code,
+                stopped,
                 landing: None,
             });
+        }
+    }
+
+    /// Lowers deferred code at one of the places where it runs.
+    pub(super) fn deferred_code(&mut self, code: ExprId, stopped: Stopped) -> Lowered<()> {
+        match stopped {
+            Stopped::Panic | Stopped::GoesOn => self.expression(code).map(|_| ()),
+            Stopped::Ends => {
+                let label = self.label();
+                self.exits.push(Exit::Ends(label));
+                let block = self.block(|this| this.expression(code).map(|_| ()));
+                self.exits.pop();
+                let (block, ()) = block?;
+                self.emit(Statement::Labeled(label, block));
+                Ok(())
+            }
         }
     }
 
@@ -58,9 +74,9 @@ impl Lowering<'_, '_> {
         for (position, exit) in exits.iter().enumerate().rev() {
             match (exit, target) {
                 (Exit::Loop(label), Target::Loop(target)) if *label == target => return Ok(()),
-                (Exit::Barrier(_), _) => return Ok(()),
+                (Exit::Barrier(_) | Exit::GoesOn { .. }, _) => return Ok(()),
                 (Exit::Deferred(_), _) => self.run_deferred(position, None)?,
-                (Exit::Loop(_) | Exit::Handle(_) | Exit::Leave(_), _) => {}
+                (Exit::Loop(_) | Exit::Handle(_) | Exit::Leave(_) | Exit::Ends(_), _) => {}
             }
         }
         Ok(())
@@ -90,13 +106,20 @@ impl Lowering<'_, '_> {
         let mut result = Ok(());
         for (before, one) in deferred.iter().enumerate().rev() {
             self.exits.truncate(position);
+            let goes_on = one.stopped == Stopped::GoesOn && stopping.is_none();
             // After a panic in this code, what was deferred before it still runs in a request.
             if self.context.answers_requests() && before > 0 {
                 let before = deferred.iter().take(before).copied().collect();
                 self.exits.push(Exit::Deferred(before));
             }
-            self.exits.push(Exit::Barrier(stopping));
-            result = self.expression(one.code).map(|_| ());
+            self.exits.push(if goes_on {
+                Exit::GoesOn {
+                    has_effects: marked,
+                }
+            } else {
+                Exit::Barrier(stopping)
+            });
+            result = self.deferred_code(one.code, one.stopped);
             if result.is_err() {
                 break;
             }
@@ -108,6 +131,15 @@ impl Lowering<'_, '_> {
             // with the signal.
             result = self.leave_deferred_code(stopping);
         }
+        self.exits.extend(kept);
+        result
+    }
+
+    /// Leaves deferred code with effects, whose start is at `position` among the exits, with a stop
+    /// that goes on.
+    pub(super) fn leave_closing(&mut self, position: usize, stop: Stopping) -> Lowered<()> {
+        let kept = self.exits.split_off(position);
+        let result = self.leave_deferred_code(Some(stop));
         self.exits.extend(kept);
         result
     }

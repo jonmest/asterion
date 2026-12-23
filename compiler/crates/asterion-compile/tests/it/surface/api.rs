@@ -15,8 +15,8 @@ fn apis(text: &str) -> Apis {
 
 /// A package with the API `Notes`, its types, and its operations.
 fn package(types: &str, operations: &str) -> String {
-    let stream = if operations.contains("Stream[") {
-        ", Stream"
+    let stream = if operations.contains("Feed[") {
+        ", Feed"
     } else {
         ""
     };
@@ -74,7 +74,7 @@ const SHOW: &str = "fn show() -> Shown";
 #[test]
 fn the_description_has_every_part_that_reaches_the_other_program() {
     let text = "import std/json with Decode, DecodeError, Encode, Json\n\
-        import std/remote with Api, Stream\n\
+        import std/remote with Api, Feed\n\
         pub type Page[T] = { items: Array[T], next: Option[String] } deriving (Eq, Debug, Codec)\n\
         pub type Shape = | Dot | Line(i32, i32) | Box { width: i32, height: i32 }\n  \
           deriving (Eq, Debug, Codec)\n\
@@ -91,7 +91,7 @@ fn the_description_has_every_part_that_reaches_the_other_program() {
         pub effect Drawing {\n  \
           fn draw(shape: Shape, color: Color, name: Name, at: (i32, i32), times: Count)\n    \
             -> Page[Shape] does Fail[String]\n  \
-          fn watch() -> Stream[Shape]\n  \
+          fn watch() -> Feed[Shape]\n  \
           fn clear_all(note: Option[String]) -> Unit\n\
         } deriving (Remote)\n\
         pub fn api() -> Api { Api { path: \"/api/drawing\", version: \"3\" } }\n";
@@ -494,7 +494,7 @@ fn a_failure_breaks_whoever_cannot_read_it() {
 #[test]
 fn a_stream_instead_of_one_value_breaks_both() {
     let one = "fn changes() -> Shown";
-    let stream = "fn changes() -> Stream[Shown]";
+    let stream = "fn changes() -> Feed[Shown]";
     let both = [gets("Unreadable"), gets("Unreadable")];
     assert_eq!(outcomes((SHOWN, one), (SHOWN, stream)), both);
     assert_eq!(outcomes((SHOWN, stream), (SHOWN, one)), both);

@@ -1,0 +1,17 @@
+/// Values that come one after the other, such as the lines of a file, the rows of a query, or the
+/// messages of a channel, and bytes that are written in parts.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// fn main() {
+///   let numbers = Stream.from_items([3, 8, 12, 5])
+///   for large in numbers.filter(fn(number) number > 4).take(2) {
+///     print_line("${large}")
+///   }
+/// }
+/// ```
+
+pub import std/core/stream/stream with Stream
+
+pub import std/core/stream/writer with Writer

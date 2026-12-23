@@ -11,7 +11,7 @@ use crate::checker::Checker;
 use crate::code::calls::{Call, Callable};
 use crate::code::effects::operations::Destination;
 use crate::code::effects::scopes::{Need, Performed};
-use crate::found::{OpenCall, TypeAt};
+use crate::found::{OpenCall, OpenKind, TypeAt};
 use crate::types::mismatch::Want;
 use crate::types::rows::{Waiting, When};
 use crate::types::ty::{Row, Ty, TyId};
@@ -174,6 +174,11 @@ impl Checker<'_, '_> {
     ) -> TyId {
         self.settle_call(callable);
         let failures = self.failures_of(callable.row);
+        if failures.is_empty() && self.unifier.effects(callable.row).error.is_some() {
+            // An effect that could not be found, which is reported already, can be the failure that a
+            // `?` after the call passes on.
+            self.found.passing.insert(call.id);
+        }
         let mut caught = Vec::new();
         let ty = match (expected.way, &failures[..]) {
             (Way::Kept | Way::PassedOn | Way::Stops, []) => callable.result,
@@ -220,7 +225,11 @@ impl Checker<'_, '_> {
                 row: callable.row,
                 name: callable.name,
                 failures: caught.clone(),
-                is_passed_on: expected.way != Way::Kept && !failures.is_empty(),
+                kind: if expected.way != Way::Kept && !failures.is_empty() {
+                    OpenKind::PassedOn
+                } else {
+                    OpenKind::Kept
+                },
             });
         }
         self.perform_except(call.id, callable, caught);
@@ -342,7 +351,7 @@ impl Checker<'_, '_> {
     /// Reports calls whose function turned out to fail only through code after the call.
     pub(crate) fn check_open_calls(&mut self) {
         for call in mem::take(&mut self.found.open_calls) {
-            if self.error.is_some() || call.is_passed_on {
+            if self.error.is_some() || call.kind == OpenKind::PassedOn {
                 continue;
             }
             let late = self.failures_of(call.row).into_iter().find(|effect| {
@@ -353,6 +362,10 @@ impl Checker<'_, '_> {
             let Some(late) = late.filter(|late| !self.never_happens(*late)) else {
                 continue;
             };
+            if call.kind == OpenKind::Stream {
+                self.report_late_failure_of_loop(call.id, late);
+                continue;
+            }
             let can = self.can(late, call.name);
             let message = format!("{can}, but only code after this call says so");
             let place = self.place(self.node(call.id));
@@ -382,6 +395,9 @@ impl Checker<'_, '_> {
         };
         self.find_out(ty, node);
         let Some((ok, error)) = self.parts_of_result(ty) else {
+            if self.is_question_of_loop(id, ty) {
+                return ty;
+            }
             return self.question_after(value, ty, node);
         };
         let is_needed = want.is_some_and(|want| {

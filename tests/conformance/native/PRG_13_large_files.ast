@@ -33,10 +33,10 @@ test "a line that is no text fails where it is reached" {
 
 test "the parts of a file" {
   with files.in_memory([("data", "0123456789")])
-  assert(Files.parts("data", size: 4)?.to_array()?.map(fn(part) part.len()) == [4, 4, 2])
-  let parts = Files.parts("data", size: 6)?
+  assert(Files.parts("data", size: 4).map(fn(part) part.len()).to_array()? == Some([4, 4, 2]))
+  let parts = Files.parts("data", size: 6)
   assert(parts.next()?.map(fn(part) part.len()) == Some(6))
-  assert(parts.to_array()? == ["6789".to_bytes()])
+  assert(parts.to_array()? == Some(["6789".to_bytes()]))
   assert(parts.next()? == None)
 }
 

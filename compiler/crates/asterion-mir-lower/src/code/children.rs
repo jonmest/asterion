@@ -37,7 +37,7 @@ pub(crate) fn children(expression: &Expr) -> Vec<ExprId> {
         | Expr::Field { value, .. }
         | Expr::Text { value, .. }
         | Expr::Resume(value)
-        | Expr::Defer(value)
+        | Expr::Defer { value, .. }
         | Expr::Try { value, .. }
         | Expr::Assign { value, .. }
         | Expr::Return(value)

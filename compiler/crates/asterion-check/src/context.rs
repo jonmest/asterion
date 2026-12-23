@@ -256,6 +256,10 @@ impl<'program> Context<'program> {
         matches!(found.kind, ItemKind::Type(..)).then_some(found.id)
     }
 
+    pub(crate) fn is_stream(&self, item: ItemId) -> bool {
+        self.module_type("std/core/stream", "Stream") == Some(item)
+    }
+
     /// The declaration of a trait.
     pub(crate) fn declared_trait(&self, item: ItemId) -> Option<&'program Trait> {
         if let SignatureKind::Trait(declared) = &(self.signatures)(item)?.kind {

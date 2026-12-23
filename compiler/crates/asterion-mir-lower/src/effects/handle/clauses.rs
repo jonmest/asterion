@@ -402,7 +402,7 @@ fn resumes_later(body: &Body, id: ExprId, position: Position) -> bool {
     if let Expr::Block { steps, value } = expression {
         let deferred = steps
             .iter()
-            .any(|step| matches!(body.expressions[step.value], Expr::Defer(_)));
+            .any(|step| matches!(body.expressions[step.value], Expr::Defer { .. }));
         let last = if deferred { Position::Inside } else { position };
         return steps.iter().any(|step| later(step.value, Position::Inside)) || later(*value, last);
     }

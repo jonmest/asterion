@@ -118,7 +118,7 @@ test "a change makes the site again, and a mistake does not end it" {
   with options = with_site
 
   // In memory, a watch ends when nothing changed since the last look.
-  let changes = Files.watch("in")?
+  let changes = Files.watch("in")
   Files.save_text("in/notes/2.md", "# Second\n")?
 
   assert(
