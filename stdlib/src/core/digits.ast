@@ -1,0 +1,59 @@
+/// Rounds the digits that the text of a number has, for `Float.to_fixed` and `Decimal`.
+
+/// The text of a finite number without an exponent: `1.5e-7` as `0.00000015`.
+pub(pkg) fn without_exponent(text: String) -> String {
+  let Some((digits, exponent)) = text.split_once("e") else { return text }
+  let (sign, digits) = without_sign(digits)
+  let (whole, fraction) = digits.split_once(".").unwrap_or((digits, ""))
+  let fraction = if fraction == "0" { "" } else { fraction }
+  let digits = "${whole}${fraction}"
+  match exponent.strip_prefix("-") {
+    // There is one digit before the `.` of a number with an exponent.
+    Some(places) => "${sign}0.${"0".repeat(count_of(places) - 1)}${digits}"
+    None => "${sign}${digits.pad_end(count_of(exponent) + 1, '0')}"
+  }
+}
+
+/// The count that an exponent has.
+fn count_of(digits: String) -> usize {
+  usize.parse(digits).expect("the digits of an exponent")
+}
+
+/// The text of a number without an exponent, with `places` digits after the `.`. In the middle
+/// between two, it is the number that is further from 0.
+pub(pkg) fn rounded_text(text: String, places: usize) -> String {
+  let (sign, digits) = without_sign(text)
+  let (whole, fraction) = digits.split_once(".").unwrap_or((digits, ""))
+  let kept = "${whole}${fraction.take(places).pad_end(places, '0')}"
+  let goes_up = fraction.skip(places).take(1) >= "5"
+  let kept = if goes_up { after(kept) } else { kept }
+  let sign = if kept.chars().all(fn(digit) digit == '0') { "" } else { sign }
+  if places == 0 { return "${sign}${kept}" }
+  // The digits are all of one byte.
+  let point = kept.byte_len() - places
+  "${sign}${kept.take(point)}.${kept.skip(point)}"
+}
+
+fn without_sign(text: String) -> (String, String) {
+  match text.strip_prefix("-") {
+    Some(digits) => ("-", digits)
+    None => ("", text)
+  }
+}
+
+/// The digits of the next whole number.
+fn after(digits: String) -> String {
+  let mut changed = digits.chars()
+  let mut position = changed.len()
+
+  while position > 0 {
+    position -= 1
+    if changed[position] != '9' {
+      changed[position] = Char.from_code(changed[position].code() + 1).expect("a digit")
+      return String.from_chars(changed)
+    }
+    changed[position] = '0'
+  }
+
+  "1${String.from_chars(changed)}"
+}

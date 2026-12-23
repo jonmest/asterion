@@ -86,7 +86,7 @@ fn number(bytes: local Array[u8], at: usize, count: usize) -> u64 {
 
 /// The same for a length of two bytes.
 fn length(bytes: local Array[u8], at: usize) -> usize {
-  number(bytes, at, 2).try_to_usize().unwrap_or(0)
+  number(bytes, at, 2).to_usize()
 }
 
 /// `value` as `count` bytes, the smallest byte first.
@@ -94,7 +94,7 @@ fn numbers(value: u64, count: usize) -> Array[u8] {
   let mut rest = value
   let mut bytes: Array[u8] = []
   for _ in 0..count {
-    bytes = bytes.push((rest % 256).try_to_u8().unwrap_or(0))
+    bytes = bytes.push((rest % 256).to_u8())
     rest /= 256
   }
   bytes
@@ -137,7 +137,7 @@ pub fn open_parts[E](
 ) -> Archive[E] does Fail[ZipError], E {
   // The end has 22 bytes, and after it a text of up to 65535 bytes.
   let tail = smaller(size, 65557)
-  let last = read_at(size - tail, tail.try_to_usize().unwrap_or(0))
+  let last = read_at(size - tail, tail.to_usize())
   let mut end: Option[usize] = None
 
   for step in 22..=last.len() {
@@ -180,7 +180,7 @@ pub fn open_parts[E](
     Fail.raise(NotZip("it has too many files"))
   }
 
-  let list = read_at(start, list_size.try_to_usize().unwrap_or(0))
+  let list = read_at(start, list_size.to_usize())
   Archive { places: places(list, count)?, size, read_at }
 }
 
@@ -242,8 +242,7 @@ fn place(list: local Array[u8], at: usize, name: String, extra: local Array[u8])
 
     // The time in seconds since 1970.
     if kind == 21589 && number(extra, field, 1) % 2 == 1 {
-      changed =
-        Some(Time.from_unix_millis(number(extra, field + 1, 4).try_to_i64().unwrap_or(0) * 1000))
+      changed = Some(Time.from_unix_millis(number(extra, field + 1, 4).to_i64() * 1000))
     }
 
     from += 4 + length(extra, from + 2)
@@ -255,7 +254,7 @@ fn place(list: local Array[u8], at: usize, name: String, extra: local Array[u8])
     method: number(list, at + 10, 2),
     is_hidden: number(list, at + 8, 2) % 2 == 1,
     is_link: list[at + 5] == 3 && mode / 4096 == 10,
-    crc: number(list, at + 16, 4).try_to_u32().unwrap_or(0),
+    crc: number(list, at + 16, 4).to_u32(),
     start,
   }
 }
@@ -388,7 +387,7 @@ fn packed_parts[E](
 
   while left > 0 {
     let count = smaller(left, 65536)
-    out((archive.read_at)(start, count.try_to_usize().unwrap_or(0)))?
+    out((archive.read_at)(start, count.to_usize()))?
     start += count
     left -= count
   }
@@ -607,7 +606,7 @@ fn dos_time(changed: Option[Time]) -> Array[u8] {
   let first = numbers(33 * 65536, 4)
   let Some(time) = changed else { return first }
   if time.year() < 1980 || time.year() > 2107 { return first }
-  let part = fn(value: i32) value.to_i64().try_to_u64().unwrap_or(0)
+  let part = fn(value: i32) value.to_u64()
   let clock = part(time.hour()) * 2048 + part(time.minute()) * 32 + part(time.second()) / 2
   let date = (part(time.year()) - 1980) * 512 + part(time.month()) * 32 + part(time.day())
   numbers(date * 65536 + clock, 4)

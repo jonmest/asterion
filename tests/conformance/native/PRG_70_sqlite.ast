@@ -1,7 +1,7 @@
 import std/clock with Time
+import std/core/decimal with Decimal
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
 import std/date with Date, DateError, DateTime, TimeOfDay
-import std/decimal with Decimal
 import std/json with Json
 import std/sqlite
 import std/uuid with Uuid
@@ -83,7 +83,7 @@ test "a value of each type comes back as it was" {
     double: -1.5e300,
     flag: true,
     missing: None,
-    price: Decimal.from(-1234),
+    price: Decimal.new(-1234),
     at: clock.from_unix_millis(1798104600250),
     id,
     data: Json.Object([("a", Json.List([Json.Null, Json.Text("b")]))]),

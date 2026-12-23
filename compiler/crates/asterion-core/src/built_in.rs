@@ -6,6 +6,7 @@ mod crypto;
 mod functions;
 mod grpc;
 mod http;
+mod numbers;
 mod operations;
 mod operators;
 mod sqlite;
@@ -16,6 +17,7 @@ pub use crypto::CryptoOperation;
 pub use functions::BuiltIn;
 pub use grpc::GrpcOperation;
 pub use http::HttpOperation;
+pub use numbers::{CountOperation, NumberOperation};
 pub use operations::{
     AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
 };

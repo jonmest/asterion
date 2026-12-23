@@ -272,7 +272,7 @@ fn written(claims: Claims) -> Json {
     if let Some(time) = value {
       let millis = time.unix_millis()
       let seconds = (millis - (millis % 1000 + 1000) % 1000) / 1000
-      fields = fields.push((name, Json.Number(seconds.round_to_f64())))
+      fields = fields.push((name, Json.Number(seconds.to_f64())))
     }
   }
 

@@ -1909,7 +1909,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`can_retry`:** Doing it again is safe and can help. Either nothing was done, as without a connection, or doing it twice does no more than doing it once. If nobody knows whether it was done, as after a connection that was lost while a transaction was kept, it SHALL be `false`.
   - **`is_temporary`:** The same thing can work later, because it failed for a reason that is not in what was asked: a service is away, a password was changed, a table is not there yet, a disk is full, the program was not set up right. It may have been done already. Everything with a `can_retry` is temporary.
   - **`retry_after`:** How long the other side asks to be left alone.
-  - An `impl CanRetry for OrderError {}` without a function says that trying again does not help. `String`, `Never`, `Closed`, `ParseError`, and `DecodeError` have one like that.
+  - An `impl CanRetry for OrderError {}` without a function says that trying again does not help. `String`, `Never`, `Closed`, `NumberError`, and `DecodeError` have one like that.
 - **[PRG-151]** **Trying again:** `async.retry` runs a block, and again if it fails and its failure says that this helps:
   ```ml
   fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](

@@ -3,18 +3,35 @@
 use asterion_check::Context;
 use asterion_core::{Collection, Known, Program, Ty, Walk};
 use asterion_span::ItemId;
-use asterion_spec::library::names;
+use asterion_spec::library::{self, names};
 
 /// The declarations of the library in `program`, which has all of its implementations.
 pub(crate) fn find(program: &Program, context: &Context<'_>) -> Known {
     Known {
         ord: context.item_in_prelude("Ord"),
+        iter: context.item_in_prelude("Iter"),
+        calculating: calculating(context),
+        literals: literals(context),
         walks: walks(program, context),
         range_without_end: context.item_of(names::RANGE_WITHOUT_END),
         range_with_end: context.item_of(names::RANGE_WITH_END),
         enumerate: context.item_of(names::ENUMERATE),
         zip: context.item_of(names::ZIP),
     }
+}
+
+/// The traits of the prelude whose functions compare and calculate with numbers.
+fn calculating(context: &Context<'_>) -> Vec<ItemId> {
+    let traits = library::CALCULATING.iter();
+    let traits = traits.filter_map(|name| context.item_in_prelude(name));
+    traits.collect()
+}
+
+/// The functions of traits that a number in generic code calls (TYP-85).
+fn literals(context: &Context<'_>) -> Vec<ItemId> {
+    let functions = library::LITERALS.iter();
+    let functions = functions.filter_map(|it| context.function_in_prelude(it.of, it.name));
+    functions.collect()
 }
 
 /// The implementations of `Iter` for the collections of the library.

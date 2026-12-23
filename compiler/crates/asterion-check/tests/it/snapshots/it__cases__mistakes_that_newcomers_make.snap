@@ -168,13 +168,13 @@ fn read(text: String) -> i32 does Fail[String] {
 fn both() -> Unit { let _ = read("${i32.parse("1")?}") }
 => main:2 error[TYP-15] `Err("empty")`: this should be `i32`, but is `Result[_, String]` (a function fails with `Fail.raise(...)`, and not with a value) [line 1: the type of the result]
 => main:3 error[TYP-15] `Ok(2)`: this should be `i32`, but is `Result[i32, _]` (a function that can fail gives the value itself, without `Ok(...)`) [line 1: the type of the result]
-=> main:4 error[EFF-06] `i32.parse(text)`: `parse` can fail with `ParseError`, but the type of `read` does not say so (add `Fail[ParseError]` to the effects of `read` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `String` that this function can fail with: `i32.parse(...).map_err(fn(error) ...)?`)
-=> main:6 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `both` does not say so (write `does Fail[ParseError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
+=> main:4 error[EFF-06] `i32.parse(text)`: `Integer.parse` can fail with `NumberError`, but the type of `read` does not say so (add `Fail[NumberError]` to the effects of `read` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `String` that this function can fail with: `i32.parse(...).map_err(fn(error) ...)?`)
+=> main:6 error[EFF-06] `i32.parse("1")`: `Integer.parse` can fail with `NumberError`, but the type of `both` does not say so (write `does Fail[NumberError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
 
 fn mask(i: usize) -> u64 = 1.shift_left(i)
 fn wide(n: i32) -> u64 = n.shift_left(2)
 => main:1 error[TYP-17] `1.shift_left(i)`: this should be `u64`, but is `i32` (`1` is an `i32` here, and everything after its dot as well: for `u64`, write `1u64`) [line 1: the type of the result]
-=> main:2 error[TYP-17] `n.shift_left(2)`: this should be `u64`, but is `i32` (numbers are never converted on their own) (the conversion is `try_to_u64()`: not every `i32` fits `u64`, so it gives `None` for a value that does not fit) [line 2: the type of the result]
+=> main:2 error[TYP-17] `n.shift_left(2)`: this should be `u64`, but is `i32` (numbers are never converted on their own) (the conversion is `to_u64()`, which stops the program if the number does not fit; `try_to_u64()` gives `None` there) [line 2: the type of the result]
 
 type Draft = { note: String }
 type Paid = { receipt: String }

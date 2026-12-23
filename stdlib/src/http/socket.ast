@@ -319,7 +319,7 @@ fn frame(kind: u8, content: Array[u8], secret: Option[Array[u8]]) -> Array[u8] {
 }
 
 fn low_byte(number: usize) -> u8 {
-  (number % 256).try_to_u8().unwrap_or(0)
+  (number % 256).to_u8()
 }
 
 /// `content` with each byte changed by the byte of `mask` for it, or changed back.

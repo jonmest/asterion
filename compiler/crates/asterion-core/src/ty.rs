@@ -4,6 +4,8 @@ use std::fmt;
 
 use asterion_span::ItemId;
 
+use crate::traits::ChosenType;
+
 /// `I.Item`, which is known only where the function is called.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Associated {
@@ -181,6 +183,22 @@ impl Integer {
             Self::Usize => "usize",
         }
     }
+
+    /// The smallest and the largest number of it. `usize` holds 53 bits everywhere (TYP-45).
+    #[must_use]
+    pub fn range(self) -> (i128, i128) {
+        match self {
+            Self::I8 => (i8::MIN.into(), i8::MAX.into()),
+            Self::I16 => (i16::MIN.into(), i16::MAX.into()),
+            Self::I32 => (i32::MIN.into(), i32::MAX.into()),
+            Self::I64 => (i64::MIN.into(), i64::MAX.into()),
+            Self::U8 => (0, u8::MAX.into()),
+            Self::U16 => (0, u16::MAX.into()),
+            Self::U32 => (0, u32::MAX.into()),
+            Self::U64 => (0, u64::MAX.into()),
+            Self::Usize => (0, (1 << 53) - 1),
+        }
+    }
 }
 
 impl fmt::Display for Ty {
@@ -312,6 +330,22 @@ pub struct Declared {
     pub types: Vec<TypeDeclaration>,
     /// All effects.
     pub effects: Vec<EffectDeclaration>,
+    /// What implementations choose, also those that no code calls any more: a field can have the
+    /// type `I.Item`.
+    pub choices: Vec<Choice>,
+}
+
+/// The types that an implementation chooses (TYP-34).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    /// The trait.
+    pub of: ItemId,
+    /// The type that the implementation is for, written with its type parameters.
+    pub target: Ty,
+    /// The names of its type parameters.
+    pub type_parameters: Vec<String>,
+    /// The types.
+    pub types: Vec<ChosenType>,
 }
 
 /// The types of the parameters and the result of a function.

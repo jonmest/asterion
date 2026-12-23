@@ -77,30 +77,29 @@ pub mod paths {
         DATE = "std/date";
         DATE_TIME = "std/date_time";
         DEBUG = "std/debug";
-        DECIMAL = "std/decimal";
+        DECIMAL = "std/core/decimal/number";
         DURATION = "std/duration";
         DYNAMO = "std/dynamo";
         ENV = "std/env";
-        F32 = "std/f32";
-        F64 = "std/f64";
         FILES = "std/files";
+        FLOAT = "std/core/float";
         FOREIGN = "std/foreign";
         GRPC = "std/grpc";
         GRPC_DETAILS = "std/grpc/details";
         GRPC_HEALTH = "std/grpc/health";
         GRPC_REFLECTION = "std/grpc/reflection";
         HTTP = "std/http";
-        I16 = "std/i16";
-        I32 = "std/i32";
-        I64 = "std/i64";
-        I8 = "std/i8";
         INSPECT = "std/inspect";
+        INTEGER = "std/core/integer";
+        ITER = "std/core/iter";
         JSON = "std/json";
         KAFKA = "std/kafka";
         LIST = "std/list";
         MAP = "std/map";
         NET = "std/net";
-        NUMBER = "std/number";
+        NUMBER_ERROR = "std/core/number_error";
+        NUMERIC = "std/core/numeric";
+        OPERATORS = "std/core/operators";
         OPTION = "std/option";
         PACKED = "std/packed";
         POSTGRES = "std/postgres";
@@ -122,11 +121,6 @@ pub mod paths {
         STRING = "std/string";
         TESTING = "std/testing";
         TIME_OF_DAY = "std/time_of_day";
-        U16 = "std/u16";
-        U32 = "std/u32";
-        U64 = "std/u64";
-        U8 = "std/u8";
-        USIZE = "std/usize";
         VISIT = "std/page/visit";
     }
 }
@@ -205,6 +199,40 @@ pub mod names {
     }
 }
 
+/// A function of a trait of the prelude.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OfTrait {
+    /// The trait.
+    pub of: &'static str,
+    /// The function.
+    pub name: &'static str,
+}
+
+/// What `2` calls in generic code, such as `number * 2` with `N: Integer` (TYP-85).
+pub const WHOLE_LITERAL: OfTrait = OfTrait {
+    of: "Numeric",
+    name: "from_u64",
+};
+
+/// What `0.5` calls there.
+pub const FLOAT_LITERAL: OfTrait = OfTrait {
+    of: "Float",
+    name: "from_f64",
+};
+
+/// Both.
+pub const LITERALS: &[OfTrait] = &[WHOLE_LITERAL, FLOAT_LITERAL];
+
+/// The traits of the prelude whose functions compare and calculate with numbers. A function that asks for
+/// one of them is made for each type of number that a program uses it with (TYP-84).
+pub const CALCULATING: &[&str] = &[
+    "Add", "Div", "Eq", "Float", "Integer", "Mul", "Neg", "Numeric", "One", "Ord", "Rem", "Step",
+    "Sub", "Zero",
+];
+
+/// The traits of the prelude that only the types of numbers of the language have (TYP-73).
+pub const OF_NUMBERS: &[&str] = &["Float", "Integer", "Numeric"];
+
 /// The modules that all code can use without an import: those of the types and functions that every
 /// module knows (MOD-19), and `Async`, which `main` can need.
 pub const ALWAYS: &[&str] = &[
@@ -214,26 +242,20 @@ pub const ALWAYS: &[&str] = &[
     paths::COMPARE,
     paths::CONSOLE,
     paths::DEBUG,
-    paths::F32,
-    paths::F64,
-    paths::I16,
-    paths::I32,
-    paths::I64,
-    paths::I8,
+    paths::FLOAT,
+    paths::INTEGER,
+    paths::ITER,
     paths::LIST,
     paths::MAP,
-    paths::NUMBER,
+    paths::NUMBER_ERROR,
+    paths::NUMERIC,
+    paths::OPERATORS,
     paths::OPTION,
     paths::RANGE,
     paths::RESULT,
     paths::SET,
     paths::STRING,
     paths::TESTING,
-    paths::U16,
-    paths::U32,
-    paths::U64,
-    paths::U8,
-    paths::USIZE,
 ];
 
 /// What a name after `deriving` needs from the library, also without an import.
@@ -438,17 +460,6 @@ pub const FUNCTIONS_OF: &[Known] = &[
     functions_of("Result", paths::RESULT),
     functions_of("Set", paths::SET),
     functions_of("String", paths::STRING),
-    functions_of("f32", paths::F32),
-    functions_of("f64", paths::F64),
-    functions_of("i16", paths::I16),
-    functions_of("i32", paths::I32),
-    functions_of("i64", paths::I64),
-    functions_of("i8", paths::I8),
-    functions_of("u16", paths::U16),
-    functions_of("u32", paths::U32),
-    functions_of("u64", paths::U64),
-    functions_of("u8", paths::U8),
-    functions_of("usize", paths::USIZE),
 ];
 
 const fn functions_of(name: &'static str, module: &'static str) -> Known {

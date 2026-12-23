@@ -1,10 +1,11 @@
 //! Expressions and blocks.
 
 use asterion_check::TyId;
-use asterion_core::{Arm, BuiltIn, Effects, Expr, Float, Literal, Pattern, Step, Stopped};
+use asterion_core::{Arm, BuiltIn, Effects, Expr, Float, Integer, Literal, Pattern, Step, Stopped};
 use asterion_diag::ErrorReported;
-use asterion_resolve::{ExprId, PatternId, Statement};
+use asterion_resolve::{ExprId, PatternId, Sign, Statement};
 use asterion_span::NodeId;
+use asterion_spec::library;
 
 use crate::code::effects::handlers::Operation;
 use crate::code::lowering::Lowering;
@@ -56,6 +57,9 @@ impl Lowering<'_, '_> {
             return Ok(Expr::Literal(Literal::String(content.clone())));
         }
         if let asterion_resolve::Expr::Literal(literal) = content {
+            if self.code.checked.functions.get(&id).is_some() {
+                return self.generic_number(id, *literal, Sign::Plus);
+            }
             let ty = self.code.checked.expressions.get(&id).copied();
             return self.literal(*literal, ty, node).map(Expr::Literal);
         }
@@ -342,6 +346,48 @@ impl Lowering<'_, '_> {
             node,
             "this value should have been reported as not supported",
         ))
+    }
+
+    /// A number of the type of a type parameter: a call of the function of a trait that gives it
+    /// (TYP-85).
+    pub(crate) fn generic_number(
+        &mut self,
+        id: ExprId,
+        literal: asterion_resolve::Literal,
+        sign: Sign,
+    ) -> Result<Expr, ErrorReported> {
+        let used = self.used_function(id)?;
+        let is_float = self
+            .code
+            .context
+            .function_in_prelude(library::FLOAT_LITERAL.of, library::FLOAT_LITERAL.name)
+            == Some(used.function);
+        let number = match literal {
+            asterion_resolve::Literal::Integer { value, .. } if is_float => {
+                Literal::Float(format!("{value}.0"), Float::F64)
+            }
+            asterion_resolve::Literal::Integer { value, .. } => {
+                Literal::Integer(value.into(), Integer::U64)
+            }
+            asterion_resolve::Literal::Float { digits, .. } => {
+                let value = self.code.project.text(digits).parse::<f64>();
+                Literal::Float(format!("{:?}", value.unwrap_or_default()), Float::F64)
+            }
+            asterion_resolve::Literal::Bool(_)
+            | asterion_resolve::Literal::String(_)
+            | asterion_resolve::Literal::Char(_) => {
+                return Err(self.broken(self.node(id), "this is not a number"));
+            }
+        };
+        let number = match sign {
+            Sign::Plus => number,
+            Sign::Minus => negative(number),
+        };
+        Ok(Expr::Call {
+            used,
+            arguments: [self.value(number)].into(),
+            effects: Effects::none(),
+        })
     }
 
     fn block(

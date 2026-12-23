@@ -1,7 +1,7 @@
 // `std/html`: what stands in a `${}` of `html"..."` cannot change what is around it.
 
+import std/core/decimal with Decimal
 import std/date with Date
-import std/decimal with Decimal
 import std/html with Html, Part, ToHtml
 import std/testing with assert_panics
 

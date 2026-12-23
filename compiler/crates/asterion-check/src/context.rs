@@ -127,7 +127,8 @@ impl<'program> Context<'program> {
     }
 
     /// A function of a trait in the prelude.
-    pub(crate) fn function_in_prelude(&self, of: &str, name: &str) -> Option<ItemId> {
+    #[must_use]
+    pub fn function_in_prelude(&self, of: &str, name: &str) -> Option<ItemId> {
         let Definition::Trait(of) = self.in_prelude(of)? else {
             return None;
         };

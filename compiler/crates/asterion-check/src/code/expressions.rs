@@ -11,6 +11,7 @@ use asterion_spec::SpecRule;
 use crate::checker::{Checker, Hole};
 use crate::code::effects::resume::Impossible;
 use crate::code::effects::scopes::Limit;
+use crate::code::literals::generic::Written;
 use crate::code::methods::MethodCall;
 use crate::found::TypeAt;
 use crate::matches::coverage::{Candidate, Choice, ChoiceKind};
@@ -116,7 +117,7 @@ impl Checker<'_, '_> {
         use Expr as E;
         match &self.body.expressions[id].content {
             E::Error(error) => self.poison(*error),
-            E::Literal(literal) => self.literal(*literal, Sign::Plus, n),
+            E::Literal(literal) => self.literal(*literal, Sign::Plus, n, Written::Here(id)),
             E::Local(local) => self.local(*local, n),
             E::Function(_)
             | E::Const(_)

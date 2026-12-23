@@ -96,7 +96,7 @@ pub fn seconds(count: i64) -> Duration {
 /// `seconds`, or `None` if the number is negative or the milliseconds do not fit an `i64`.
 pub fn checked_seconds(count: i64) -> Option[Duration] {
   if count < 0 { return None }
-  count.checked_mul(1000).map(fn(millis) Duration(millis))
+  count.try_mul(1000).map(fn(millis) Duration(millis))
 }
 
 /// A length of time of this many minutes.
@@ -241,6 +241,9 @@ fn hours_text(millis: i64) -> String {
 
 /// The sum of two durations. Panics if the result does not fit an `i64`; `Duration.checked_add`
 /// gives `None` instead.
+/// No time at all, which is the `sum` of no durations.
+impl Zero for Duration { fn zero() -> Self { Duration(0) } }
+
 impl Add for Duration {
   fn add(self, other: Self) -> Self {
     Duration(to_millis(self) + to_millis(other))
@@ -249,7 +252,7 @@ impl Add for Duration {
 
 /// `Duration + Duration`, or `None` if the result does not fit an `i64`.
 pub fn checked_add(duration: local Duration, other: local Duration) -> Option[Duration] {
-  match duration.to_millis().checked_add(other.to_millis()) {
+  match duration.to_millis().try_add(other.to_millis()) {
     Some(millis) => Some(Duration(millis))
     None => None
   }
@@ -284,7 +287,7 @@ pub fn plus(time: local Time, duration: local Duration) -> Time {
 
 /// `plus`, or `None` if the result is not a `Time`.
 pub fn checked_plus(time: local Time, duration: local Duration) -> Option[Time] {
-  match time.unix_millis().checked_add(duration.to_millis()) {
+  match time.unix_millis().try_add(duration.to_millis()) {
     Some(millis) => Some(Time(millis))
     None => None
   }
@@ -299,7 +302,7 @@ pub fn minus(time: local Time, duration: local Duration) -> Time {
 
 /// `minus`, or `None` if the result is not a `Time`.
 pub fn checked_minus(time: local Time, duration: local Duration) -> Option[Time] {
-  match time.unix_millis().checked_sub(duration.to_millis()) {
+  match time.unix_millis().try_sub(duration.to_millis()) {
     Some(millis) => Some(Time(millis))
     None => None
   }
@@ -318,7 +321,7 @@ pub fn start_of(year: i32, month: i32, day: i32) -> Option[Time] {
   if month < 1 || month > 12 || day < 1 || day > days_in_month(year, month) {
     return None
   }
-  match days_from(Date { year, month, day }).checked_mul(day_millis()) {
+  match days_from(Date { year, month, day }).try_mul(day_millis()) {
     Some(millis) => Some(Time(millis))
     None => None
   }
@@ -636,7 +639,7 @@ fn moment(parts: local Written) -> Time does Fail[TimeProblem] {
     (days, of_day)
   }
 
-  match whole_days.checked_mul(day_millis()).and_then(fn(start) start.checked_add(rest)) {
+  match whole_days.try_mul(day_millis()).and_then(fn(start) start.try_add(rest)) {
     Some(millis) => Time(millis)
     None => Fail.raise(OutOfRange)
   }

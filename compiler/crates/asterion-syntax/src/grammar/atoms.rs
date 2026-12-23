@@ -109,7 +109,7 @@ fn name_or_template(p: &mut Parser<'_>) -> Value {
 
 /// The error for `"${share:.2}"`, which other languages have.
 const NO_FORMAT: &str = "a value in a text has no format after a `:`; two decimal places are \
-                         `${value.with_places(2)}`, and a width of 8 is \
+                         `${value.to_fixed(2)}`, and a width of 8 is \
                          `${value.display().pad_start(8, ' ')}`";
 
 /// Reads a string. If its end is missing, the lexer has already said so.

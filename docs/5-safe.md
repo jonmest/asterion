@@ -14,18 +14,23 @@ A panic of code that the program wrote prints its message, and then the file and
 
 | What panics | Message | Function to call for a value from outside |
 |---|---|---|
-| `a / b` or `a % b` of an integer type with `b == 0` | `division by zero` + place | `checked_div(value, other) -> Option[T]` and `checked_rem(value, other) -> Option[T]` on every integer type. Floating-point division does not panic: it gives `Infinity` or `NaN` |
-| `MIN / -1` of a signed integer type | `the result does not fit \`T\`` + place | `checked_div` gives `None`. `MIN % -1` gives 0 and does not panic |
-| `a + b`, `a - b`, or `a * b` that overflows an integer type, also `0 - 1` of `usize` | `the result does not fit \`T\`` + place | `checked_add`, `checked_sub`, `checked_mul` give `Option[T]`; `saturating_add`, `saturating_sub`, `saturating_mul` and `wrapping_add`, `wrapping_sub`, `wrapping_mul` give `T`, on every integer type |
-| `-a` on the smallest value of a signed integer type | `the result does not fit \`T\`` + place | `checked_neg`, `saturating_neg`, `wrapping_neg` on the signed integer types |
-| `abs(value)` on the smallest value of a signed integer type | `the result does not fit \`T\`` + place | `checked_abs(value) -> Option[T]` on the signed integer types |
-| `pow(value, exponent)` whose result does not fit | `the result does not fit \`T\`` + place | `checked_pow(value, exponent: u32) -> Option[T]` on every integer type |
-| `shift_left(value, count)` or `shift_right(value, count)` when `count` is at least the width of the type | `cannot shift an \`i32\` by 32 bits` (with the type and width of the value) + place | `checked_shift_left(value, count: usize) -> Option[T]` and `checked_shift_right(value, count: usize) -> Option[T]` on every integer type |
-| `clamp(value, low, high)` when `low > high` | `clamp low 3 is larger than high 1` + place | `checked_clamp(value, low, high) -> Option[T]` on every integer type, `f32`, and `f64` |
+| `a / b` or `a % b` of an integer type with `b == 0` | `division by zero` + place | `try_div(value, other) -> Option[T]` and `try_rem(value, other) -> Option[T]` on every integer type. Floating-point division does not panic: it gives `Infinity` or `NaN` |
+| `MIN / -1` of a signed integer type | `the result does not fit \`T\`` + place | `try_div` gives `None`. `MIN % -1` gives 0 and does not panic |
+| `a + b`, `a - b`, or `a * b` that overflows an integer type, also `0 - 1` of `usize` | `the result does not fit \`T\`` + place | `try_add`, `try_sub`, `try_mul` give `Option[T]`; `saturating_add`, `saturating_sub`, `saturating_mul` and `wrapping_add`, `wrapping_sub`, `wrapping_mul` give `T`, on every integer type |
+| `-a` on the smallest value of a signed integer type | `the result does not fit \`T\`` + place | `T.try_sub(0, value) -> Option[T]`; `saturating_sub` and `wrapping_sub` the same way |
+| `abs(value)` on the smallest value of a signed integer type | `the result does not fit \`T\`` + place | `if value < 0 { T.try_sub(0, value) } else { Some(value) }` |
+| `pow(value, exponent)` whose result does not fit | `the result does not fit \`T\`` + place | `try_pow(value, exponent: u32) -> Option[T]` on every integer type |
+| `shift_left(value, count)` or `shift_right(value, count)` when `count` is at least the width of the type | `cannot shift an \`i32\` by 32 bits` (with the type and width of the value) + place | `try_shift_left(value, count: usize) -> Option[T]` and `try_shift_right(value, count: usize) -> Option[T]` on every integer type |
+| `clamp(value, low, high)` when `low > high` | `clamp low 3 is larger than high 1` + place | `try_clamp(value, low, high) -> Option[T]` on every integer type, `f32`, and `f64` |
 | `Duration.seconds(count)`, and `millis`, `minutes`, `hours`, and `days`, with a negative number or milliseconds that do not fit `i64` | `a length of time cannot be negative, as -1 is: \`time.minus(duration)\` goes back`, or `the result does not fit \`i64\`` | `Duration.checked_seconds(count: i64) -> Option[Duration]` |
 | `Duration - Duration` when the second one is longer | `a longer length of time was taken from a shorter one` | `duration.checked_sub(other) -> Option[Duration]`, or `later.since(earlier)` for two moments, which is zero then |
 | `time.plus(duration)`, `time.minus(duration)`, or `Duration + Duration` when the result does not fit `i64` | `the result does not fit \`i64\`` | `time.checked_plus(duration) -> Option[Time]`, `time.checked_minus(duration) -> Option[Time]`, and `duration.checked_add(other) -> Option[Duration]` |
-| `sum()` or a `fold` with `+` that overflows | `the result does not fit \`T\`` | `checked_sum() -> Option[T]` on arrays and lists of whole numbers gives `None` where `sum()` panics; for a `fold` with `+`, use `checked_add` |
+| `sum()`, `product()`, or a `fold` with `+` that overflows | `the result does not fit \`T\`` + place | A `fold` with `try_add` or `try_mul` |
+| `to_i32()` and the other conversions to whole numbers, if the number does not fit | `300 does not fit \`u8\`` + place | `try_to_i32() -> Option[i32]` and the others like it |
+| `to_base(base)` or `T.parse_base(text, base)` with a base that is not from 2 to 36 | `a base is a number from 2 to 36, and not 1` + place | None: the base is written in the code |
+| `T.from_u64(number)` of a number that `T` does not have | `300 is larger than 255, the largest number of its type` + place | `number.try_to_u8() -> Option[u8]` and the others like it, for a type that is known |
+| `range.len()` of more numbers than a `usize` can say, which only a range of `i64` or `u64` can have | `18446744073709551615 does not fit \`usize\`` + place | None: ask for `first()` and `last()` |
+| `modulo(divisor)` of an integer type with `divisor == 0` | `division by zero` + place | `try_rem` gives `None` for the same divisor |
 | `items[i]` where `i` is not a position in the array | `there is no element at position 5 in an array with 3 elements` + place | `items.get(position) -> Option[T]`, `items.first()`, `items.last()` |
 | `items[i] = item` or `items.set(position, item)` where the position is not in the array | the same | `items.checked_set(position, item) -> Option[Array[T]]` |
 | `items.slice(from, to)` when `from > to` | `slice start 3 is larger than end 2` + place | `items.checked_slice(from, to) -> Option[Array[T]]` |
@@ -61,7 +66,7 @@ import std/env with Env
 fn main() {
   let text = Env.args().first().unwrap_or("0")
   let divisor = i32.parse(text).unwrap_or(0)
-  match i32.checked_div(100, divisor) {
+  match i32.try_div(100, divisor) {
     Some(value) => print_line("100 / ${divisor} = ${value}")
     None => print_line("cannot divide 100 by ${divisor}")
   }
@@ -118,7 +123,7 @@ warning[TYP-64]: this divides by zero, so it always stops the program
 1 | fn total(value: i32) -> i32 { value / 0 }
   |                               ^^^^^^^^^
   |
-  = note: `checked_div` gives `None` for a divisor of zero
+  = note: `try_div` gives `None` for a divisor of zero
   = see: asterion doc TYP-64
 
 warning[EXP-52]: this array has 3 elements, so there is no element at position 3
@@ -131,7 +136,7 @@ warning[EXP-52]: this array has 3 elements, so there is no element at position 3
   = see: asterion doc EXP-52
 ```
 
-For a remainder, the note of `[TYP-64]` names `checked_rem` instead. The warning for `[EXP-52]` uses the number of elements of the array and the position that was written.
+For a remainder, the note of `[TYP-64]` names `try_rem` instead. The warning for `[EXP-52]` uses the number of elements of the array and the position that was written.
 
 ## A value from outside
 
@@ -155,11 +160,11 @@ warning[TYP-65]: a command-line argument can stop the program here
   |                 ^^^^^^^^^^^
   |                       ----- `count` comes from a command-line argument and can be 0
   |
-  = note: `checked_div` gives `None` instead
+  = note: `try_div` gives `None` instead
   = see: asterion doc TYP-65
 
 panic: division by zero
   main.ast:6
 ```
 
-When the operation is in another function, the warning is at the operation, and a note names the call that brought the value there, such as the call of `average` in `answer`. In an editor, this warning takes the place of the quiet hint at the operation, and offers the same quick fix, such as the change of `a / b` to `a.checked_div(b)`.
+When the operation is in another function, the warning is at the operation, and a note names the call that brought the value there, such as the call of `average` in `answer`. In an editor, this warning takes the place of the quiet hint at the operation, and offers the same quick fix, such as the change of `a / b` to `a.try_div(b)`.

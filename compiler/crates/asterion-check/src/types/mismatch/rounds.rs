@@ -14,6 +14,7 @@ use crate::checked::{Checked, ClauseTypes};
 use crate::checker::Checker;
 use crate::code::effects::generics;
 use crate::code::effects::resume::{Impossible, Resume};
+use crate::code::literals::generic;
 use crate::context::Context;
 use crate::found::Found;
 use crate::traits::functions;
@@ -62,12 +63,14 @@ struct Code<'program, 'body> {
 
 impl<'program, 'body> Code<'program, 'body> {
     fn checker(&self, types: Types, rounds: Rounds) -> Checker<'program, 'body> {
+        let mut unifier = Unifier::with(types);
+        unifier.numbers = generic::numbers(self.signature, &self.context);
         Checker {
             context: self.context,
             item: self.item,
             signature: self.signature,
             body: self.body,
-            unifier: Unifier::with(types),
+            unifier,
             diagnostics: Diagnostics::default(),
             error: None,
             failed: None,

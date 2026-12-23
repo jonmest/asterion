@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/clock with Clock, Time
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/dynamo with Attribute, Dynamo, DynamoError, KeyShape, Table, expr, key
 import std/env with Env
 import std/http with Http

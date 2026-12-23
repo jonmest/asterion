@@ -392,7 +392,6 @@ types/TYP_59_options_and_results.ast
 types/TYP_59_expect_shows_the_error.ast
 types/TYP_60_arrays_made_from_others.ast
 types/TYP_60_checked_array_changes.ast
-types/TYP_60_checked_sums.ast
 types/TYP_60_comparing_by_several_things.ast
 types/TYP_60_groups.ast
 types/TYP_60_working_with_arrays.ast
@@ -445,10 +444,19 @@ programs/PRG_155_values_with_an_end.ast
 types/TYP_23_order_of_booleans.ast
 types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast
+types/TYP_44_modulo.ast
+types/TYP_46_conversions_that_panic.ast
+types/TYP_48_counting_bits.ast
+types/TYP_53_numbers_in_a_base.ast
 types/TYP_56_unknown_json.ast
 types/TYP_67_names_for_the_outside.ast
 types/TYP_80_a_variant_for_everything_else.ast
 types/TYP_81_writing_an_unknown_name.ast
+types/TYP_83_functions_beside_a_trait.ast
+types/TYP_84_closures_at_the_call.ast
+types/TYP_85_numbers_in_generic_code.ast
+types/TYP_86_numbers_with_fractions.ast
+types/TYP_87_sums_and_ends.ast
 traits/TYP_70_functions_that_a_trait_gives.ast
 traits/TYP_71_what_ord_gives.ast
 traits/TYP_72_what_iter_gives.ast

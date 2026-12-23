@@ -117,6 +117,9 @@ impl<'program> Checker<'program, '_> {
         if let Some(found) = self.function_on_value(ty, name) {
             return Ok(found);
         }
+        if let Some(found) = self.beside_trait(ty, name, Form::Value, node) {
+            return found.map(|beside| beside.function);
+        }
         if let Some(found) = self.trait_function(ty, name, Form::Value, node) {
             return found;
         }
@@ -285,15 +288,7 @@ impl<'program> Checker<'program, '_> {
         else {
             return None;
         };
-        self.conversion(found, *from, &format!("to_{}", to.name()))
-    }
-
-    /// What to say about the conversion `name` of the type `ty`, which is `from`, if the type has
-    /// another one (TYP-46).
-    pub(super) fn conversion(&self, ty: TyId, from: Primitive, name: &str) -> Option<String> {
-        let functions = self.functions_of_module(self.home(ty)?).into_iter();
-        let names: Vec<_> = functions.map(|item| self.text(item.name)).collect();
-        conversion(from, name, &names)
+        conversion(*from, &format!("to_{}", to.name()))
     }
 
     /// How to turn a value into text, when a `String` was wanted and the value has a type that
@@ -406,37 +401,32 @@ impl<'program> Checker<'program, '_> {
     }
 }
 
-/// What to say about a conversion of a number that does not exist, such as `to_i32` for a
-/// `usize`: the one that does, and why it is that one (TYP-46).
-fn conversion(from: Primitive, name: &str, names: &[String]) -> Option<String> {
+/// What to say about a conversion of a number, or about one under another name, such as `round_to_f64`
+/// (TYP-46).
+pub(super) fn conversion(from: Primitive, name: &str) -> Option<String> {
     let to = ["try_to_", "round_to_", "to_"]
         .into_iter()
         .find_map(|start| name.strip_prefix(start))?;
     let to = Primitive::named(to).filter(|to| to.is_number() && from.is_number())?;
-    let is_float = from.is_float();
-    let (from, to) = (from.name(), to.name());
-    let exists = |name: &str| names.iter().any(|known| known == name);
-    let (name, why) = if exists(&format!("try_to_{to}")) {
-        let fraction = if is_float {
-            "drops the fraction, and "
-        } else {
-            ""
-        };
-        let why = format!("{fraction}gives `None` for a value that does not fit");
-        (
-            format!("try_to_{to}"),
-            format!("not every `{from}` fits `{to}`, so it {why}"),
-        )
-    } else if exists(&format!("round_to_{to}")) {
-        let why = format!("not every `{from}` is exactly an `{to}`, so it gives the nearest one");
-        (format!("round_to_{to}"), why)
-    } else if exists(&format!("to_{to}")) {
-        let why = format!("every `{from}` fits `{to}`, so it cannot fail");
-        (format!("to_{to}"), why)
+    let always_fits = always_fits(from, to);
+    let to = to.name();
+    Some(if always_fits {
+        format!("the conversion is `to_{to}()`")
     } else {
-        return None;
-    };
-    Some(format!("the conversion is `{name}()`: {why}"))
+        format!(
+            "the conversion is `to_{to}()`, which stops the program if the number does not fit; \
+             `try_to_{to}()` gives `None` there"
+        )
+    })
+}
+
+/// Whether the conversion of a number to another type cannot stop the program (TYP-46).
+pub(crate) fn always_fits(from: Primitive, to: Primitive) -> bool {
+    match (from.integer_range(), to.integer_range()) {
+        (_, None) => true,
+        (Some(from), Some(to)) => to.start() <= from.start() && from.end() <= to.end(),
+        (None, Some(_)) => false,
+    }
 }
 
 pub(crate) fn is_function(kind: &ItemKind) -> bool {

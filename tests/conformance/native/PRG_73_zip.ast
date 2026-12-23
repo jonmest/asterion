@@ -106,7 +106,7 @@ test "a zip file somewhere else is read piece by piece" {
 
   let mut asked: usize = 0
   let archive = zip.open_parts(whole.len().to_u64(), fn(from, count) {
-    let start = from.try_to_usize().unwrap_or(0)
+    let start = from.to_usize()
     whole.slice(start, start + count)
   })?
 

@@ -363,7 +363,7 @@ fn length_after(length: usize) -> usize {
 /// A piece of DER with this tag and content.
 fn item(tag: u8, content: local Array[u8]) -> Array[u8] {
   let length = content.len()
-  let low = fn(value: usize) (value % 256).try_to_u8().unwrap_or(0)
+  let low = fn(value: usize) (value % 256).to_u8()
   let start = match length_after(length) {
     0 => [tag, low(length)]
     1 => [tag, 129, low(length)]

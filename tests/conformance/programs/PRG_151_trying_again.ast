@@ -2,7 +2,6 @@
 
 import std/async with Async, CanRetry
 import std/clock with Clock, Duration
-import std/number with ParseError
 import std/testing with assert_panics
 
 type ShopError =
@@ -129,7 +128,7 @@ test "a block that can fail in two ways, and each failure says what helps" {
   assert(with_shop([Err(NoSuchBook)], fn() bought(5)) == (Err(NoSuchBook), [0]))
 }
 
-fn read(text: String) -> i32 does Shop, Async, Fail[ShopError], Fail[ParseError], Fail[String] {
+fn read(text: String) -> i32 does Shop, Async, Fail[ShopError], Fail[NumberError], Fail[String] {
   async.retry {
     let number = i32.parse(text)?
     if number == 0 { Fail.raise("nothing") }
@@ -139,7 +138,7 @@ fn read(text: String) -> i32 does Shop, Async, Fail[ShopError], Fail[ParseError]
 
 /// The same with -1 for text that is no number.
 fn read_any(text: String) -> i32 does Shop, Async, Fail[ShopError], Fail[String] {
-  let read: Result[i32, ParseError] = attempt { read(text)? }?
+  let read: Result[i32, NumberError] = attempt { read(text)? }?
   read.unwrap_or(-1)
 }
 

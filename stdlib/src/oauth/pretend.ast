@@ -438,7 +438,7 @@ fn given(there: Pretend, grant: Grant, is_person: Bool) -> Response does Work {
   let mut said = [
     ("access_token", Json.Text(access)),
     ("token_type", Json.Text("Bearer")),
-    ("expires_in", Json.Number(life.round_to_f64())),
+    ("expires_in", Json.Number(life.to_f64())),
     ("scope", Json.Text(grant.scopes)),
   ]
 

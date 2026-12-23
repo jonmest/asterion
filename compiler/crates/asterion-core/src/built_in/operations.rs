@@ -93,6 +93,20 @@ pub enum FloatOperation {
     Exp,
     /// Its natural logarithm.
     Ln,
+    /// Its logarithm to the base 2.
+    Log2,
+    /// Its logarithm to the base 10.
+    Log10,
+    /// The angle in radians with this sine.
+    Asin,
+    /// The angle in radians with this cosine.
+    Acos,
+    /// The angle in radians with this tangent.
+    Atan,
+    /// The angle in radians from the first axis to a point, whose second coordinate comes first.
+    Atan2,
+    /// The length of the longest side of a triangle with a right angle, from its other two.
+    Hypot,
     /// The bits of the number, as an unsigned whole number of the same size (TYP-48).
     ToBits,
     /// The number with these bits (TYP-48).
@@ -101,7 +115,7 @@ pub enum FloatOperation {
 
 impl FloatOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 16] = [
+    pub(super) const ALL: [Self; 23] = [
         Self::Sqrt,
         Self::Pow,
         Self::Abs,
@@ -116,6 +130,13 @@ impl FloatOperation {
         Self::Tan,
         Self::Exp,
         Self::Ln,
+        Self::Log2,
+        Self::Log10,
+        Self::Asin,
+        Self::Acos,
+        Self::Atan,
+        Self::Atan2,
+        Self::Hypot,
         Self::ToBits,
         Self::FromBits,
     ];
@@ -137,6 +158,13 @@ impl FloatOperation {
             Self::Tan => "tan",
             Self::Exp => "exp",
             Self::Ln => "ln",
+            Self::Log2 => "log2",
+            Self::Log10 => "log10",
+            Self::Asin => "asin",
+            Self::Acos => "acos",
+            Self::Atan => "atan",
+            Self::Atan2 => "atan2",
+            Self::Hypot => "hypot",
             Self::ToBits => "to_bits",
             Self::FromBits => "from_bits",
         }

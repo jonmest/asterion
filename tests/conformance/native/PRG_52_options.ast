@@ -2,7 +2,7 @@
 
 import std/args with Arguments, Program, Reader, Stop
 import std/console with StandardError
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/env with Env, EnvError
 import std/testing with assert_panics
 import std/zone
@@ -116,7 +116,7 @@ test "options have long names, letters, and values in several places" {
 test "after two dashes nothing is an option, and neither is a negative number or a dash" {
   assert(read(["--", "-v", "to"]) == Ok({ usual with files: ["-v"] }))
   assert(read(["-", "-1", "to"]) == Ok({ usual with files: ["-", "-1"] }))
-  let limit = decimal.parse("-1.5").ok()
+  let limit = Decimal.parse("-1.5").ok()
   assert(read(["--limit", "-1.5", "to"]) == Ok({ usual with limit }))
 }
 

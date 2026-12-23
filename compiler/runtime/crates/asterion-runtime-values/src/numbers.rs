@@ -1,15 +1,17 @@
-//! The numbers of the runtime library: their text, reading them, converting them, and the
+//! The numbers of the runtime library: their text, reading them, and the
 //! operations that are not a machine instruction.
 
+mod bits;
 mod conversions;
 mod floats;
 mod reading;
 mod text;
 mod words;
 
-pub use conversions::try_convert;
+pub use bits::{count_ones, leading_zeros, trailing_zeros};
 pub use floats::{
-    float_cos, float_exp, float_ln, float_pow, float_round, float_sin, float_tan, shift_too_wide,
+    float_acos, float_asin, float_atan, float_atan2, float_cos, float_exp, float_hypot, float_ln,
+    float_log2, float_log10, float_pow, float_round, float_sin, float_tan, shift_too_wide,
 };
 pub use reading::{fits, read_float, read_integer};
 pub use text::{Digits, float_remainder, float_text, integer_text};

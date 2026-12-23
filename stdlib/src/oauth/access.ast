@@ -244,7 +244,7 @@ pub fn on_device[E](
   let seconds = fn(name: String, usual: i64, most: i64) match json.field(answer.json, name) {
     Some(Number(given)) => given
       .max(1.0)
-      .min(most.round_to_f64())
+      .min(most.to_f64())
       .floor()
       .try_to_i64()
       .unwrap_or(usual)

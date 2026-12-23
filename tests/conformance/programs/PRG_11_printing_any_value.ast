@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/clock
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 
 fn report(best: i32) -> Unit does Console {
   print_line(best)
@@ -71,7 +71,7 @@ fn common() -> Unit does Console {
   print_line("text")
   print_line(clock.seconds(90))
   print_line(clock.from_unix_millis(0))
-  print_line(Decimal.from(15))
+  print_line(Decimal.new(15))
 }
 
 test "the common types are written as a person expects" {

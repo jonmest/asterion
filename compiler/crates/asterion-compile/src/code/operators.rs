@@ -5,7 +5,9 @@ use asterion_core::{
     Arithmetic, Arm, Comparison, Effects, Expr, Literal, Number, Pattern, Step, Ty, VariableId,
 };
 use asterion_diag::ErrorReported;
-use asterion_resolve::{Argument, BinaryOperator, ExprId, PackageId, Primitive, UnaryOperator};
+use asterion_resolve::{
+    Argument, BinaryOperator, ExprId, PackageId, Primitive, Sign, UnaryOperator,
+};
 use asterion_span::Anchor;
 
 use crate::code::expressions;
@@ -300,6 +302,11 @@ impl Lowering<'_, '_> {
             }
             UnaryOperator::Negate => {
                 let content = &self.code.body.expressions[operand].content;
+                if let asterion_resolve::Expr::Literal(literal) = content
+                    && self.code.checked.functions.get(&operand).is_some()
+                {
+                    return self.generic_number(operand, *literal, Sign::Minus);
+                }
                 let is_written = matches!(content, asterion_resolve::Expr::Literal(_));
                 let ty = self.number_type(operand)?;
                 let operand = self.expr(operand)?;

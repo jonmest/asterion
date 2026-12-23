@@ -126,9 +126,9 @@ impl Walk<'_> {
             return;
         };
         let message = if operator == BinaryOperator::Divide {
-            "can stop the program when the divisor is 0; `checked_div` gives `None`"
+            "can stop the program when the divisor is 0; `try_div` gives `None`"
         } else {
-            "can stop the program when the divisor is 0; `checked_rem` gives `None`"
+            "can stop the program when the divisor is 0; `try_rem` gives `None`"
         };
         self.found.push(Hint {
             range,
@@ -393,9 +393,9 @@ fn mark_place(code: &Code<'_>, id: ExprId, assigned: &mut UnorderedSet<ExprId>) 
 /// The name of the safe function for a division or remainder.
 fn safe_name(operator: BinaryOperator) -> &'static str {
     if operator == BinaryOperator::Divide {
-        "checked_div"
+        "try_div"
     } else {
-        "checked_rem"
+        "try_rem"
     }
 }
 

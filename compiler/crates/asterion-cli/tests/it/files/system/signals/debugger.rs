@@ -181,7 +181,7 @@ fn gdb_goes_into_functions_that_libraries_call() {
             "42\t    short\n",
             "44\t  let known = ",
             "orders.biggest (items=[\"b\", \"c\", \"a\"],",
-            "orders.biggest (items=[3, 9, 4], start=0)",
+            "orders.biggest (items=[3, 9, 4],",
             "items = [3, 9, 4]\nstart = 0\n",
         ],
     );

@@ -5,7 +5,7 @@ use std::mem;
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{Generic, Implementation, ParamId, Signature, SignatureKind, Trait};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
-use asterion_spec::SpecRule;
+use asterion_spec::{SpecRule, library};
 
 use crate::checker;
 use crate::context::{Context, Implemented};
@@ -108,6 +108,9 @@ pub(crate) fn check(
     if context.is_no_fail(of) {
         let message = "`NoFail` cannot be implemented, because it is only for effects";
         check.report(SpecRule::EFF_45, implementation.node, message);
+        return;
+    }
+    if check.is_of_language(of) {
         return;
     }
     check.package(of, unifier.types.get(target));
@@ -217,12 +220,33 @@ impl<'state> Check<'_, 'state> {
         }
     }
 
+    /// Reports an implementation of a trait that only the types of numbers of the language have
+    /// (TYP-73).
+    fn is_of_language(&mut self, of: ItemId) -> bool {
+        let mut names = library::OF_NUMBERS.iter();
+        let modules = self.context.program().modules;
+        let is_it = !modules.is_in_library(self.item.file)
+            && names.any(|name| self.context.prelude_trait(name) == Some(of));
+        if is_it {
+            let name = self.context.text(of.name);
+            let message = format!("only the types of numbers of the language implement `{name}`");
+            let place = self.place(self.implementation.node);
+            let note = "code for any type of number can write numbers such as `2`, which have to fit \
+                        every type that it is used with; implement `Zero`, `One`, `Add`, and the \
+                        other traits of operators for your own type";
+            let report = Report::new(SpecRule::TYP_73, place, message);
+            self.diagnostics.error(report.note(note));
+        }
+        is_it
+    }
+
     /// Either the trait or the type has to belong to this package (TYP-21).
     fn package(&mut self, of: ItemId, target: &Ty) {
         let modules = self.context.program().modules;
         let package = modules.package_of(self.item.file);
         let here = modules.is_in_library(self.item.file);
         let is_own = |item: ItemId| modules.package_of(item.file) == package;
+        let place = self.place(self.signature.types[self.implementation.target].node);
         let is_own_type = match target {
             Ty::Named(item, _) => is_own(*item),
             Ty::Primitive(_) | Ty::Array(_) | Ty::Tuple(_) | Ty::Function(_) => here,
@@ -238,7 +262,6 @@ impl<'state> Check<'_, 'state> {
         }
         let name = self.context.text(of.name);
         let message = format!("`{name}` and this type both belong to other packages");
-        let place = self.place(self.signature.types[self.implementation.target].node);
         let report = Report::new(SpecRule::TYP_21, place, message);
         let note = "two packages could do this in different ways; put the value into a type of \
                     your own, and implement the trait for that type";

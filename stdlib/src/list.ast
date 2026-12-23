@@ -177,56 +177,6 @@ pub fn contains[T: Eq](items: local List[T], item: local T) -> Bool {
   false
 }
 
-/// The smallest element, or `None` if the list is empty. If several are equal, it gives the first
-/// one.
-pub fn min[T: Ord](items: local List[T]) -> Option[T] {
-  match items {
-    [] => None
-
-    [head, ..rest] => {
-      let mut best = head
-      let mut left = rest
-
-      while true {
-        match left {
-          [] => break
-          [next, ..tail] => {
-            if next < best { best = next }
-            left = tail
-          }
-        }
-      }
-
-      Some(best)
-    }
-  }
-}
-
-/// The largest element, or `None` if the list is empty. If several are equal, it gives the first
-/// one.
-pub fn max[T: Ord](items: local List[T]) -> Option[T] {
-  match items {
-    [] => None
-
-    [head, ..rest] => {
-      let mut best = head
-      let mut left = rest
-
-      while true {
-        match left {
-          [] => break
-          [next, ..tail] => {
-            if next > best { best = next }
-            left = tail
-          }
-        }
-      }
-
-      Some(best)
-    }
-  }
-}
-
 /// Changes each element.
 pub fn map[A, B, E](items: local List[A], change: fn(A) -> B does E) -> List[B] does E {
   let mut done: List[B] = []
@@ -665,59 +615,6 @@ pub fn max_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[
       }
 
       Some(best)
-    }
-  }
-}
-
-/// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
-/// does not fit; `checked_sum` gives `None` instead.
-/// also: total
-pub fn sum[T: Add](items: local List[T]) -> Option[T] {
-  match items {
-    [] => None
-
-    [head, ..rest] => {
-      let mut total = head
-      let mut left = rest
-
-      while true {
-        match left {
-          [] => break
-          [next, ..tail] => {
-            total += next
-            left = tail
-          }
-        }
-      }
-
-      Some(total)
-    }
-  }
-}
-
-/// `sum`, or `None` if an addition does not fit.
-pub fn checked_sum[T: CheckedAdd](items: local List[T]) -> Option[T] {
-  match items {
-    [] => None
-
-    [head, ..rest] => {
-      let mut total = head
-      let mut left = rest
-
-      while true {
-        match left {
-          [] => return Some(total)
-          [next, ..tail] => match total.try_add(next) {
-            Some(value) => {
-              total = value
-              left = tail
-            }
-            None => return None
-          }
-        }
-      }
-
-      None
     }
   }
 }

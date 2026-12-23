@@ -309,7 +309,7 @@ fn serve(
           Some(result) => answer_on(reply, result)
 
           None => {
-            let at_ms = Clock.now().unix_millis().round_to_f64()
+            let at_ms = Clock.now().unix_millis().to_f64()
             match engine_plan.plan_order(
               input,
               books,
@@ -483,10 +483,10 @@ fn serve(
         answer_on(reply, Versioned {
           version,
           value: Stats {
-            orders: all.len().try_to_i32().unwrap_or(0),
-            open_orders: open.len().try_to_i32().unwrap_or(0),
-            trades: trades.len().try_to_i32().unwrap_or(0),
-            accounts: known_traders().len().try_to_i32().unwrap_or(0),
+            orders: all.len().to_i32(),
+            open_orders: open.len().to_i32(),
+            trades: trades.len().to_i32(),
+            accounts: known_traders().len().to_i32(),
           },
         })
       }

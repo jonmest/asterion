@@ -1,5 +1,22 @@
 /// What a loop can go through: `Iter`, for arrays and lists, and with what it gives all of them, such as
 /// `map` and `find`. Ranges, maps, and sets have it as well.
+///
+/// ```ml
+/// type Countdown = { from: i32 }
+///
+/// impl Iter for Countdown {
+///   type Item = i32
+///   type State = i32
+///   fn start(self) -> i32 { self.from }
+///   fn next(self, state: i32) -> Option[(i32, i32)] {
+///     if state > 0 { Some((state, state - 1)) } else { None }
+///   }
+/// }
+///
+/// let countdown = Countdown { from: 3 }
+/// assert(countdown.map(fn(number) number * 2) == [6, 4, 2])
+/// assert(countdown.sum() == 6 && countdown.max() == Some(3))
+/// ```
 
 import std/list with List
 
@@ -189,4 +206,66 @@ impl[T] Iter for Array[T] {
   fn next(self, state: usize) -> Option[(T, usize)] {
     if state < self.len() { Some((self[state], state + 1)) } else { None }
   }
+}
+
+// What needs more of the elements than a loop does stands beside the trait (TYP-83).
+
+/// The sum of the elements, which is 0 if there are none. Panics if it does not fit.
+/// also: total
+///
+/// ```ml
+/// assert([1, 2, 3].sum() == 6)
+/// assert((1..=100).sum() == 5050)
+/// ```
+pub fn sum[I: Iter[Item = T], T: Zero](items: local I) -> T {
+  let mut sum = T.zero()
+  for item in items { sum = sum + item }
+  sum
+}
+
+/// The product of the elements, which is 1 if there are none. Panics if it does not fit.
+///
+/// ```ml
+/// assert((1..=5).product() == 120)
+/// ```
+pub fn product[I: Iter[Item = T], T: One](items: local I) -> T {
+  let mut product = T.one()
+  for item in items { product = product * item }
+  product
+}
+
+/// The smallest element, or `None` if there are none. The first one of several that are equal.
+/// also: minimum
+///
+/// ```ml
+/// assert([3, 1, 2].min() == Some(1))
+/// ```
+pub fn min[I: Iter[Item = T], T: Ord](items: local I) -> Option[T] {
+  let mut smallest = None
+  for item in items {
+    let is_better = match smallest {
+      Some(found) => item < found
+      None => true
+    }
+    if is_better { smallest = Some(item) }
+  }
+  smallest
+}
+
+/// The largest element, or `None` if there are none. The first one of several that are equal.
+/// also: maximum
+///
+/// ```ml
+/// assert(["b", "c", "a"].max() == Some("c"))
+/// ```
+pub fn max[I: Iter[Item = T], T: Ord](items: local I) -> Option[T] {
+  let mut largest = None
+  for item in items {
+    let is_better = match largest {
+      Some(found) => item > found
+      None => true
+    }
+    if is_better { largest = Some(item) }
+  }
+  largest
 }

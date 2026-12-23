@@ -54,7 +54,7 @@ test "ten thousand tasks for a year" {
     })
     (hours.sum(), Clock.now().unix_millis())
   }
-  assert(ended == (Some(10000), 8759 * 3600000))
+  assert(ended == (10000, 8759 * 3600000))
 }
 
 test "it says which task waits for what" {

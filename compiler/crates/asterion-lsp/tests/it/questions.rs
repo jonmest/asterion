@@ -235,7 +235,7 @@ fn definition_leads_into_the_files_of_the_standard_library() {
         place(1),
         (
             library("prelude.ast"),
-            json!({ "line": 17, "character": 9 })
+            json!({ "line": 21, "character": 9 })
         )
     );
     // A module leads to the start of its file.

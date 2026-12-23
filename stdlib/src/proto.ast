@@ -128,18 +128,18 @@ fn fixed32s[T: Eq](zero: T, to: kept fn(T) -> u32, from: kept fn(u32) -> T) -> K
 /// The number with the same 64 bits, which is above all of `i64` for one below zero.
 fn unsigned(value: i64) -> u64 {
   value.try_to_u64().unwrap_or_else {
-    18446744073709551615 - (-(value + 1)).try_to_u64().unwrap_or(0)
+    18446744073709551615 - (-(value + 1)).to_u64()
   }
 }
 
 fn signed(value: u64) -> i64 {
   value.try_to_i64().unwrap_or_else {
-    -(18446744073709551615 - value).try_to_i64().unwrap_or(0) - 1
+    -(18446744073709551615 - value).to_i64() - 1
   }
 }
 
 fn low(value: u64) -> u32 {
-  (value % 4294967296).try_to_u32().unwrap_or(0)
+  (value % 4294967296).to_u32()
 }
 
 fn signed_low(value: u64) -> i32 { signed_32(low(value)) }
@@ -147,7 +147,7 @@ fn signed_low(value: u64) -> i32 { signed_32(low(value)) }
 fn signed_32(value: u32) -> i32 {
   let whole = value.to_i64()
   let whole = if whole > 2147483647 { whole - 4294967296 } else { whole }
-  whole.try_to_i32().unwrap_or(0)
+  whole.to_i32()
 }
 
 /// Numbers near zero as small numbers, also those below it: 0, -1, 1, -2 as 0, 1, 2, 3.
@@ -169,7 +169,7 @@ pub let uint64: Kind[u64] = varints(0, fn(value: u64) value, fn(value: u64) valu
 pub let sint32: Kind[i32] = varints(
   0,
   fn(value: i32) zigzag(value.to_i64()),
-  fn(value: u64) from_zigzag(low(value).to_u64()).try_to_i32().unwrap_or(0),
+  fn(value: u64) from_zigzag(low(value).to_u64()).to_i32(),
 )
 
 pub let sint64: Kind[i64] = varints(0, zigzag, from_zigzag)

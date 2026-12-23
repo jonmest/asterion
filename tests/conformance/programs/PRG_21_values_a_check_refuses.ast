@@ -27,7 +27,7 @@ fn api() -> Api { Api { path: "/api/shop", version: "1" } }
 
 fn route(request: Request) -> Response {
   let answered = handle remote.answer(api(), request, Shop.serve) {
-    Shop.place(order) => resume(order.items.len().try_to_i32().unwrap_or(0))
+    Shop.place(order) => resume(order.items.len().to_i32())
   }
   match answered {
     Some(response) => response

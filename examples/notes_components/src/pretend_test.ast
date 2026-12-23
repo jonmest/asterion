@@ -25,7 +25,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
     // The title and the text were checked when the call was read.
     Notes.add(input) => {
       let note = NoteView {
-        id: stored.len().try_to_i32().unwrap_or(0) + 1,
+        id: stored.len().to_i32() + 1,
         title: "${input.title}",
         text: "${input.text}",
         created_ms: 1000.0,

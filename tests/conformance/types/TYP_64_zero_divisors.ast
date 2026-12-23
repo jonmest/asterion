@@ -1,5 +1,5 @@
 // A divisor that is not written as the number `0` is not a mistake that the compiler finds, and
-// the program stops when it is zero. `checked_div` and `checked_rem` are the way to ask.
+// the program stops when it is zero. `try_div` and `try_rem` are the way to ask.
 
 fn divide(value: i32, divisor: i32) -> i32 { value / divisor }
 
@@ -7,8 +7,8 @@ fn remainder(value: u8, divisor: u8) -> u8 { value % divisor }
 
 test "a divisor that is zero in the program, and not written as zero in the code" {
   assert(divide(6, 3) == 2 && remainder(7, 4) == 3)
-  assert(7.checked_div(0) == None && 7.checked_rem(0) == None)
-  assert(7.checked_div(2) == Some(3) && 7.checked_rem(2) == Some(1))
+  assert(7.try_div(0) == None && 7.try_rem(0) == None)
+  assert(7.try_div(2) == Some(3) && 7.try_rem(2) == Some(1))
 }
 
 test "floating-point numbers divide by zero without a warning" {

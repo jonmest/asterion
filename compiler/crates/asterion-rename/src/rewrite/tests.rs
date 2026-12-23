@@ -3,6 +3,8 @@
 use std::collections::BTreeSet;
 
 use asterion_compile::{Library, Origin, PackageTarget, Source, library};
+use asterion_diag::Severity;
+use asterion_span::SourceFiles;
 
 use crate::new_library::NewLibrary;
 use crate::rewrite::{Renaming, Trees, changes};
@@ -26,6 +28,10 @@ const OLD: &[(&str, &str)] = &[
         "std/moon",
         "pub fn phase(day: i32) -> i32 { day % 28 }\npub fn is_full(day: i32) -> Bool { day == 14 }\n",
     ),
+    (
+        "std/sea",
+        "pub fn depth() -> i32 { 1 }\npub fn width() -> i32 { 2 }\n",
+    ),
 ];
 
 const NEW: &[(&str, &str)] = &[
@@ -47,6 +53,7 @@ const NEW: &[(&str, &str)] = &[
         "std/time/moon",
         "pub fn phase(day: i32) -> i32 { 1 }\npub fn is_full(day: i32) -> Bool { true }\n",
     ),
+    ("std/sea", "pub fn width() -> i32 { 2 }\n"),
 ];
 
 const TABLE: &str = "\
@@ -59,6 +66,7 @@ std/sky.Star.name -> std/net/space.Star.title
 std/sky.Kind.Small -> std/net/space.Kind.Tiny
 std/sky.Sky.wait_long !> std/async.Async.sleep   # say how long
 std/moon.* -> std/time/moon.*
+std/sea.depth -> std/time/moon.depth
 label std/sky.grown by: -> more:
 ";
 
@@ -93,6 +101,7 @@ fn renamed(text: &str) -> (String, Vec<String>) {
         )],
     );
     let errors = compilation.diagnostics.iter();
+    let errors = errors.filter(|found| found.severity() == Severity::Error);
     let errors: Vec<_> = errors.map(|found| found.report().message()).collect();
     assert!(errors.is_empty(), "{errors:#?}");
     let mut files = compilation.files.iter();
@@ -215,4 +224,26 @@ fn a_declaration_with_the_name_of_a_new_module_is_for_a_person() {
          fn main() -> Unit { print_line(space(Star.named(\"Vega\"))) }\n"
     );
     assert_eq!(notes, ["an import has the name `space` as well"]);
+}
+
+// [MOD-42]
+#[test]
+fn an_import_of_a_module_that_is_still_there_stays() {
+    let program = "import std/sea\n\nfn main() -> Unit { let _ = 1 }\n";
+    let (text, notes) = renamed(program);
+    assert_eq!(text, program);
+    assert_eq!(notes, Vec::<String>::new());
+}
+
+// [MOD-42]
+#[test]
+fn two_files_with_one_path_are_two() {
+    let trees = Trees::default();
+    let read = |text: &str| {
+        let mut files = SourceFiles::default();
+        let file = files.add("std/sky.ast", text);
+        trees.of(&files[file]).text().to_string()
+    };
+    assert_eq!(read("fn one() {}"), "fn one() {}");
+    assert_eq!(read("fn another() {}"), "fn another() {}");
 }

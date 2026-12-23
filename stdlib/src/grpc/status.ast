@@ -103,7 +103,7 @@ let codes: Array[Code] = [
 /// The number of a code. A call that worked has the number 0, which is no code.
 pub fn number(code: Code) -> u32 {
   let place = codes.position(fn(known) known == code).unwrap_or(1)
-  place.try_to_u32().unwrap_or(1) + 1
+  place.to_u32() + 1
 }
 
 /// The code with a number. One that is not known is `Unknown`.
@@ -221,7 +221,7 @@ pub fn binary(value: String) -> Option[Array[u8]] {
 pub fn sent(status: Status) -> Array[Header] {
   if status.details.is_empty() { return status.trailers }
   let whole = { details.Status.empty() with
-    code: number(status.code).try_to_i32().unwrap_or(2),
+    code: number(status.code).to_i32(),
     message: status.message,
     details: status.details,
   }

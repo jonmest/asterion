@@ -111,7 +111,7 @@ impl Translator<'_, '_> {
         Ok(value)
     }
 
-    /// Converts between floating-point types.
+    /// Converts a floating-point number.
     fn convert_float(&mut self, from: NumberType, to: NumberType, value: Value) -> Made<Value> {
         if from == NumberType::F32 && to == NumberType::F64 {
             let value = self.as_float(from, value);
@@ -126,9 +126,14 @@ impl Translator<'_, '_> {
         if from == to {
             return Ok(value);
         }
-        Err(Problem::Broken(
-            "a conversion from a float to a whole number",
-        ))
+        // The code before found out that the number fits, so nothing is cut off but its fraction.
+        let shape = integer_shape(to).ok_or(Problem::Broken("a conversion without a type"))?;
+        let value = self.as_float(from, value);
+        Ok(if shape.signed {
+            self.builder.ins().fcvt_to_sint_sat(I64, value)
+        } else {
+            self.builder.ins().fcvt_to_uint_sat(I64, value)
+        })
     }
 
     /// Brings the bits of a whole number to the shape of its type.
