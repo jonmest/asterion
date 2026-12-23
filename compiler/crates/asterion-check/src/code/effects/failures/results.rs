@@ -174,6 +174,11 @@ impl Checker<'_, '_> {
     ) -> TyId {
         self.settle_call(callable);
         let failures = self.failures_of(callable.row);
+        if failures.is_empty() && self.unifier.effects(callable.row).error.is_some() {
+            // An effect that could not be found, which is reported already, can be the failure that a
+            // `?` after the call passes on.
+            self.found.passing.insert(call.id);
+        }
         let mut caught = Vec::new();
         let ty = match (expected.way, &failures[..]) {
             (Way::Kept | Way::PassedOn | Way::Stops, []) => callable.result,

@@ -198,6 +198,8 @@ impl Checker<'_, '_> {
                 self.report(report);
                 failures
             }
+            // An effect that could not be found can be the failure, and is reported already.
+            (None, Mark::Given) if self.unifier.effects(row).error.is_some() => failures,
             (None, Mark::Given) => {
                 let message = "the values of this stream come without failures, so there is nothing \
                                for `?` to pass on";

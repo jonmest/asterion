@@ -1291,6 +1291,29 @@ fn a_form_of_another_language_is_checked_as_what_was_meant() {
     }
 }
 
+// [EXP-60], [EFF-18]
+#[test]
+fn a_stream_with_an_unknown_effect_has_no_message_about_its_question_mark() {
+    let source = "import std/core/stream with Stream
+
+fn read(rows: Stream[i32, Fail[Missing]]) -> Unit does Fail[Missing] {
+  for _ in rows? {}
+}
+
+fn count(rows: Stream[i32, (Missing, Fail[Missing])]) -> Unit {
+  for _ in rows? {}
+  let _ = rows.next()?
+  let _ = made()?
+}
+
+fn made() -> i32 does Fail[Missing] { 1 }
+";
+    let found = problems_with_advice(source);
+    assert!(!found.contains("EXP-60"), "{found}");
+    assert!(!found.contains("EFF-18"), "{found}");
+    assert!(found.contains("MOD-24"), "{found}");
+}
+
 // [PRG-04], [PRG-120]
 #[test]
 fn a_stream_is_no_value_outside_of_functions() {
