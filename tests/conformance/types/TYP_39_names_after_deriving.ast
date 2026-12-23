@@ -1,4 +1,4 @@
-import std/encoding
+import std/encoding with DecodeError
 import std/encoding/json
 
 type Item = { name: String, count: i32 } deriving (Eq, Debug, Codec)
@@ -38,10 +38,10 @@ test "`Encode`, `Decode`, and `Codec` need no import after `deriving`" {
 }
 
 test "`Codec` gives its function to `Decode`" {
-  let wrong: Result[Email, encoding.DecodeError] = json.decode("\"ab\"")
+  let wrong: Result[Email, DecodeError] = json.decode("\"ab\"")
   let problem = match wrong {
     Ok(_) => ""
-    Err(error) => error.problem
+    Err(error) => error.mistakes[0].problem
   }
   assert(problem == "an address needs an `@`")
 }

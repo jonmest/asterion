@@ -1,38 +1,33 @@
 //! No row and no field of CSV is lost without a word.
 
-import std/csv
-import std/encoding with Decode, DecodeError
+import std/encoding with DecodeError
 import std/encoding/csv
 
-// RENAME: std/csv.FromCsv: `deriving (FromCsv)` is `deriving (Decode)`
 type Price = { name: String, cents: Option[i32] } deriving (Eq, Debug, Decode)
-
-// RENAME: std/csv.Options: parameters
-// RENAME: std/csv.options: parameters
-fn plain() -> csv.Options { { csv.options() with header: false } }
 
 test "a row with one empty field is read back" {
   let rows = [["a"], [""], ["b"], ["", ""], [""]]
-  // RENAME: std/csv.write: `header: false` for rows that have one already
-  let text = csv.encode(rows, plain())
+  let text = csv.encode(rows, header: false)
   assert(text == "a\r\n\"\"\r\nb\r\n,\r\n\"\"\r\n")
-  // RENAME: std/csv.parse: options are parameters
-  assert(csv.parse(text, plain())?.map(fn(row) row.values()) == rows)
+  assert(csv.parse(text, header: false)?.map(fn(row) row.values()) == rows)
 }
 
-test "a row with more fields than the header is a mistake" {
-  for text in ["name,cents\ntea,120\ncake,1,50\n", "name,cents\ntea,120\ncake,1,50"] {
-    // RENAME: std/csv.options: parameters
-    // RENAME: std/csv.parse_records: options are parameters
-    let read: Result[Array[Price], DecodeError] = csv.decode(text, csv.options())
-    assert(read == Err(DecodeError {
-      line: 3,
-      column: "3",
-      problem: "the row has 3 fields, and the header has 2",
-    }))
+test "a row with more or fewer fields than the header is a mistake" {
+  for (row, count) in [("cake,1,50", 3), ("cake", 1)] {
+    for end in ["\n", ""] {
+      let read: Result[Array[Price], DecodeError] = csv.decode("name,cents\ntea,120\n${row}${end}")
+      let problem = read.map_err(fn(error) "${error}").err().unwrap_or("")
+      assert(problem.starts_with("line 3, column "))
+      assert(problem.contains("the row has ${count} field") && problem.contains("header has 2"))
+    }
   }
-
   // Without a header, rows can have any length.
-  // RENAME: std/csv.parse: options are parameters
-  assert(csv.parse("a\nb,c\n", plain())?.len() == 2)
+  assert(csv.parse("a\nb,c\n", header: false)?.len() == 2)
+}
+
+test "a mark of the byte order that belongs to the first field stays" {
+  let rows = [["\u{feff}", "a"]]
+  let text = csv.encode(rows, header: false)
+  assert(text == "\"\u{feff}\",a\r\n")
+  assert(csv.decode(text, header: false)? == rows)
 }

@@ -28,7 +28,7 @@ fn problem(text: String) -> String {
   let result: Result[Letter, DecodeError] = json.decode(text)
   match result {
     Ok(letter) => "no problem: ${letter.debug()}"
-    Err(error) => "${error.place}: ${error.problem}"
+    Err(error) => "${error}"
   }
 }
 
@@ -44,13 +44,17 @@ test "a value that is read goes through the function of the module" {
 
 test "if the function fails, reading fails with its error" {
   assert(
-    problem("{\"to\":\"ab\",\"pages\":{\"low\":1,\"high\":2}}") == "to: an address needs an `@`",
+    problem("{\"to\":\"ab\",\"pages\":{\"low\":1,\"high\":2}}")
+      == "line 1, column 7: to: an address needs an `@`",
   )
+
   assert(
-    problem("{\"to\":\"a@b\",\"pages\":{\"low\":3,\"high\":2}}") == "pages: `low` is above `high`",
+    problem("{\"to\":\"a@b\",\"pages\":{\"low\":3,\"high\":2}}")
+      == "line 1, column 21: pages: `low` is above `high`",
   )
+
   assert(
     problem("{\"to\":1,\"pages\":{\"low\":1,\"high\":2}}")
-      == "to: expected a string, found a number",
+      == "line 1, column 7: to: expected a string, found a number",
   )
 }

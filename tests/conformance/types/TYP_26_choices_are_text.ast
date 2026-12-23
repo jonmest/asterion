@@ -42,7 +42,9 @@ test "a map with such keys is an object" {
   assert(json.encode(counts) == "{\"Open\":2,\"Closed\":5}")
   assert(json.decode("{\"Open\":2,\"Closed\":5}")? == counts)
   let wrong: Result[Map[Status, i32], DecodeError] = json.decode("{\"Opne\":2}")
-  assert(problem(wrong) == "Opne: there is no variant `Opne`")
+  assert(
+    problem(wrong) == "line 1, column 9: Opne: there is no variant `Opne`. Did you mean `Open`?",
+  )
   let shown = Map.from_array([(Shown(Open), true)])
   assert(json.encode(shown) == "{\"Open\":true}")
   assert(json.decode("{\"Open\":true}")? == shown)
@@ -52,12 +54,11 @@ test "a mistake is at the place of the text" {
   let wrong: Result[Task, DecodeError] =
     json.decode("{\"title\":\"Tea\",\"status\":\"Opne\",\"before\":3}")
   let error = wrong.err().expect("two mistakes")
-  // RENAME: std/json.mistakes: the field `mistakes`
-  assert(encoding.DecodeError(error).map(fn(mistake) "${mistake}") == [
-    "status: there is no variant `Opne`",
-    "before: expected a string, found a number",
+  assert(error.mistakes.map(fn(mistake) "${mistake}") == [
+    "line 1, column 25: status: there is no variant `Opne`. Did you mean `Open`?",
+    "line 1, column 41: before: expected a string, found a number",
   ])
-  assert(error.at == ["status"])
+  assert(error.mistakes[0].path == ["status"])
 }
 
 test "what was written before a variant holds something is still read" {
@@ -75,10 +76,10 @@ test "what was written before a variant holds something is still read" {
   assert(json.decode(after)? == Map.from_array([(Status.Open, 2)]))
 
   let half: Result[Later, DecodeError] = json.decode("\"Waiting\"")
-  assert(problem(half) == "the field `on` is missing")
+  assert(problem(half) == "line 1, column 1: on: the field is missing")
 
   let wrong: Result[Later, DecodeError] = json.decode("\"Gone\"")
-  assert(problem(wrong) == "there is no variant `Gone`")
+  assert(problem(wrong) == "line 1, column 1: there is no variant `Gone`")
 }
 
 test "a query and a form have the same text" {

@@ -1,8 +1,8 @@
 //! TOML 1.0: tables, arrays of tables, strings, numbers, dates, writing, and failures.
 
-import std/encoding with Decode, DecodeError, Value
+import std/encoding with Decode, DecodeError, Number, Value
+import std/encoding/json as json_format
 import std/encoding/toml
-import std/testing with assert_panics
 
 fn check(condition: Bool, message: String) -> Unit {
   if !condition { panic(message) }
@@ -15,10 +15,14 @@ fn parsed(text: String) -> Value {
   }
 }
 
+fn number(text: String) -> Option[Value] {
+  json_format.parse(text).ok()
+}
+
 fn failure(text: String) -> String {
   match toml.parse(text) {
     Ok(_) => panic("there was no failure")
-    Err(error) => "${error.place}: ${error.problem}"
+    Err(error) => "${error}"
   }
 }
 
@@ -46,7 +50,7 @@ size = "small"
 """)
 
   assert(json.at(["name"]) == Some(Value.Text("tea")))
-  assert(json.at(["the.key"]) == Some(Value.Number(1.0)))
+  assert(json.at(["the.key"]) == Some(Value.Number(Number.new(1))))
   assert(json.at(["little key"]) == Some(Value.Boolean(true)))
   assert(json.at(["physical"]).and_then(fn(v) v.at(["shape"])) == Some(Value.Text("round")))
 
@@ -83,10 +87,10 @@ inline.dotted = 5
 
   assert(
     json.at(["a"]).and_then(fn(v) v.at(["b"])).and_then(fn(v) v.at(["x"]))
-      == Some(Value.Number(1.0)),
+      == Some(Value.Number(Number.new(1))),
   )
 
-  assert(json.at(["a"]).and_then(fn(v) v.at(["y"])) == Some(Value.Number(2.0)))
+  assert(json.at(["a"]).and_then(fn(v) v.at(["y"])) == Some(Value.Number(Number.new(2))))
   assert(json.at(["a"]).and_then(fn(v) v.at(["empty"])) == Some(Value.Object([])))
 
   assert(
@@ -94,7 +98,7 @@ inline.dotted = 5
       .at(["a"])
       .and_then(fn(v) v.at(["inline"]))
       .and_then(fn(v) v.at(["dotted"]))
-      == Some(Value.Number(5.0)),
+      == Some(Value.Number(Number.new(5))),
   )
 
   let mixed = match json.at(["a"]).and_then(fn(v) v.at(["mixed"])) {
@@ -144,21 +148,21 @@ d3 = 1979-05-27
 d4 = 07:32:00
 """)
 
-  assert(json.at(["dec"]) == Some(Value.Number(99.0)))
-  assert(json.at(["neg"]) == Some(Value.Number(-17.0)))
-  assert(json.at(["under"]) == Some(Value.Number(1000000.0)))
-  assert(json.at(["hex"]) == Some(Value.Number(3735928559.0)))
-  assert(json.at(["oct"]) == Some(Value.Number(493.0)))
-  assert(json.at(["bin"]) == Some(Value.Number(13.0)))
-  assert(json.at(["big"]) == Some(Value.Text("9223372036854775807")))
-  assert(json.at(["negative_big"]) == Some(Value.Text("-9223372036854775808")))
-  assert(json.at(["exp"]) == Some(Value.Number(5e22)))
-  assert(json.at(["d1"]) == Some(Value.Text("1979-05-27T07:32:00Z")))
-  assert(json.at(["d2"]) == Some(Value.Text("1979-05-27 07:32:00.999999-07:00")))
-  assert(json.at(["d4"]) == Some(Value.Text("07:32:00")))
+  assert(json.at(["dec"]) == Some(Value.Number(Number.new(99))))
+  assert(json.at(["neg"]) == Some(Value.Number(Number.new(-17))))
+  assert(json.at(["under"]) == Some(Value.Number(Number.new(1000000))))
+  assert(json.at(["hex"]) == Some(Value.Number(Number.new(3735928559))))
+  assert(json.at(["oct"]) == Some(Value.Number(Number.new(493))))
+  assert(json.at(["bin"]) == Some(Value.Number(Number.new(13))))
+  assert(json.at(["big"]) == Some(Value.Number(Number.new(9223372036854775807))))
+  assert(json.at(["negative_big"]) == Some(Value.Number(Number.new(-9223372036854775807 - 1))))
+  assert(json.at(["exp"]) == number("5e+22"))
+  assert(json.at(["d1"]) == Some(Value.Moment("1979-05-27T07:32:00Z")))
+  assert(json.at(["d2"]) == Some(Value.Moment("1979-05-27T07:32:00.999999-07:00")))
+  assert(json.at(["d4"]) == Some(Value.Moment("07:32:00")))
 
   match json.at(["not_a_number"]) {
-    Some(Value.Number(value)) => check(value.is_nan(), "not nan")
+    Some(Value.Number(value)) => check(value.to_f64().is_nan(), "not nan")
     other => panic("${other.debug()}")
   }
 }
@@ -166,24 +170,26 @@ d4 = 07:32:00
 test "things that are not TOML fail with a line and a column" {
   let one = failure("a = 1\nb = \"open\n")
   check(one.starts_with("line 2, column "), one)
-  assert(failure("a = 01").contains("`0` in front"))
-  assert(failure("a = 0x").contains("digits"))
+  assert(failure("a = 01").contains("no `0` in front"))
+  assert(failure("a = 0x").contains("not a number"))
   assert(failure("a = \"\\q\"").contains("escape"))
-  assert(failure("a = 1979-02-29").contains("month") || failure("a = 1979-02-29").contains("day"))
-  assert(failure("a = 25:00:00").contains("time"))
+  assert(failure("a = 1979-02-29").contains("date or time"))
+  assert(failure("a = 25:00:00").contains("date or time"))
   assert(failure("a = truex").contains("value"))
-  assert(failure("a = 9223372036854775808").contains("fit"))
   assert(failure("a = 1\na = 2").contains("twice"))
-  assert(failure("[a]\nx = 1\n[a]\ny = 2").contains("already"))
-  assert(failure("a = 1\na.b = 2").contains("value"))
-  assert(failure("a = { b = 1, }").contains("`}`"))
+  assert(failure("[a]\nx = 1\n[a]\ny = 2").contains("twice"))
+  assert(failure("a = 1\na.b = 2").contains("already"))
+  assert(failure("a = { b = 1, }").contains("expected a name"))
 
-  assert(
-    failure("a = { b = 1\nc = 2 }").contains("inline table") ||
-      failure("a = { b = 1\nc = 2 }").contains("one line"),
-  )
+  assert(failure("a = { b = 1\nc = 2 }").contains("on the same line"))
+  assert(failure("a = [1 2]").contains("expected `,` or `]`"))
+}
 
-  assert(failure("a = [1 2]").contains("array") || failure("a = [1 2]").contains("value"))
+test "a number that is larger than an `i64` is kept, and refused where it does not fit" {
+  let large = parsed("a = 9223372036854775808")
+  assert(large.read(["a"])? == 9223372036854775808u64)
+  let small: Result[i64, DecodeError] = large.read(["a"])
+  assert(small.map_err(fn(error) "${error}") == Err("a: the number does not fit `i64`"))
 }
 
 type Settings = {
@@ -212,48 +218,50 @@ test "reading a record through Decode names a bad place" {
 test "writing TOML and reading it again" {
   let value = Value.Object([
     ("name", Value.Text("a \"b\"\n")),
-    ("count", Value.Number(42.0)),
-    ("ratio", Value.Number(1.5)),
+    ("count", Value.Number(Number.new(42))),
+    ("ratio", Value.Number(Number.from_f64(1.5))),
     ("on", Value.Boolean(true)),
-    ("list", Value.List([Value.Text("x"), Value.Number(2.0)])),
+    ("list", Value.List([Value.Text("x"), Value.Number(Number.new(2))])),
     ("own", Value.Object([("inner", Value.Text("v"))])),
     (
       "rows",
       Value.List([
-        Value.Object([("id", Value.Number(1.0))]),
-        Value.Object([("id", Value.Number(2.0))]),
+        Value.Object([("id", Value.Number(Number.new(1)))]),
+        Value.Object([("id", Value.Number(Number.new(2)))]),
       ]),
     ),
     ("weird key", Value.Text("ok")),
   ])
 
-  // RENAME: std/toml.to_text: can fail: `?`
-  let written = toml.encode(value)
+  let written = toml.encode(value)?
   check(written.contains("\"weird key\" = \"ok\""), written)
   check(written.contains("[[rows]]"), written)
 
   let back = parsed(written)
   check(back.at(["name"]) == Some(Value.Text("a \"b\"\n")), written)
-  check(back.at(["count"]) == Some(Value.Number(42.0)), written)
+  check(back.at(["count"]) == Some(Value.Number(Number.new(42))), written)
 
   check(
     back.at(["list"]).and_then(fn(l) match l {
       Value.List(items) if items.len() == 2 => Some(items)
       _ => None
     })
-      == Some([Value.Text("x"), Value.Number(2.0)]),
+      == Some([Value.Text("x"), Value.Number(Number.new(2))]),
     written,
   )
 
   check(back.at(["rows"]).is_some(), written)
-
-  // RENAME: std/toml.to_text: can fail: `?`
-  assert(assert_panics { toml.encode(Value.Null) }.contains("table"))
+  assert(
+    toml.encode(Value.Null)
+      .map_err(fn(error) "${error}")
+      .err()
+      .expect("no table")
+      .contains("an object with names"),
+  )
 }
 
 test "encoding a type writes its JSON as TOML" {
-  // RENAME: std/toml.encode_text: can fail: `?`
-  let text = toml.encode(Settings { title: "x", count: 2, tags: ["a"] })
+  let text = toml.encode(Settings { title: "x", count: 2, tags: ["a"] })?
   let back: Settings = match toml.decode(text) {
     Ok(value) => value
     Err(error) => panic("${error} ${text}")

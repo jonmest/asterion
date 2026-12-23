@@ -1,14 +1,15 @@
-import std/encoding with Value
+import std/encoding with Number, Value
+import std/encoding/json
 
 fn read(text: String) -> Value {
-  match Value.parse(text) {
+  match json.parse(text) {
     Ok(json) => json
     Err(error) => panic("${error}")
   }
 }
 
 fn problem(text: String) -> String {
-  match Value.parse(text) {
+  match json.parse(text) {
     Ok(_) => "no problem"
     Err(error) => "${error}"
   }
@@ -17,20 +18,27 @@ fn problem(text: String) -> String {
 test "values are read" {
   assert(read("null") == Value.Null && read("true") == Value.Boolean(true))
   assert(read(" false ") == Value.Boolean(false) && read("\"a\"") == Value.Text("a"))
-  assert(read("12") == Value.Number(12.0) && read("-1.5e2") == Value.Number(-150.0))
+
+  assert(
+    read("12") == Value.Number(Number.new(12))
+      && read("-15.0") == Value.Number(Number.from_f64(-15.0)),
+  )
+
   assert(read("[]") == Value.List([]) && read("{}") == Value.Object([]))
 
-  assert(
-    read("[1, [true], null]")
-      == Value.List([Value.Number(1.0), Value.List([Value.Boolean(true)]), Value.Null]),
-  )
+  assert(read("[1, [true], null]") == Value.List([
+    Value.Number(Number.new(1)),
+    Value.List([Value.Boolean(true)]),
+    Value.Null,
+  ]))
 
   let object = read("{ \"id\": 7,\n \"tags\": [\"a\"] }")
-  assert(
-    object == Value.Object([("id", Value.Number(7.0)), ("tags", Value.List([Value.Text("a")]))]),
-  )
+  assert(object == Value.Object([
+    ("id", Value.Number(Number.new(7))),
+    ("tags", Value.List([Value.Text("a")])),
+  ]))
 
-  assert(object.at(["id"]) == Some(Value.Number(7.0)) && object.at(["name"]) == None)
+  assert(object.at(["id"]) == Some(Value.Number(Number.new(7))) && object.at(["name"]) == None)
 }
 
 test "escapes in strings" {
@@ -41,27 +49,42 @@ test "escapes in strings" {
 }
 
 test "values are written without spaces, with the fields in their order" {
-  let json = Value.Object([
-    ("b", Value.List([Value.Number(1.0), Value.Number(1.5), Value.Null])),
+  let value = Value.Object([
+    (
+      "b",
+      Value.List([
+        Value.Number(Number.new(1)),
+        Value.Number(Number.from_f64(1.5)),
+        Value.Null,
+      ]),
+    ),
     ("a", Value.Text("x\"y\\z\n\u{1}")),
     ("c", Value.Boolean(true)),
   ])
-  assert(json.encode() == "{\"b\":[1,1.5,null],\"a\":\"x\\\"y\\\\z\\n\\u0001\",\"c\":true}")
-  assert(read(json.encode()) == json)
-  assert(Value.Number(-3.0).encode() == "-3" && Value.Number(1e21).encode() == "1e21")
-  assert(Value.Number(0.1).encode() == "0.1" && Value.List([]).encode() == "[]")
+
+  assert(json.encode(value) == "{\"b\":[1,1.5,null],\"a\":\"x\\\"y\\\\z\\n\\u0001\",\"c\":true}")
+  assert(read(json.encode(value)) == value)
+
+  assert(
+    json.encode(Value.Number(Number.new(-3))) == "-3"
+      && json.encode(Value.Number(Number.from_f64(1e21))) == "1e21",
+  )
+
+  assert(
+    json.encode(Value.Number(Number.from_f64(0.1))) == "0.1" && json.encode(Value.List([])) == "[]",
+  )
 }
 
 test "what is not JSON says where the problem is" {
-  assert(problem("") == "character 1: the text ends where a value has to be")
-  assert(problem("[1, 2") == "character 6: expected `,` or `]`")
-  assert(problem("{\"a\" 1}") == "character 6: expected `:` after the name of a field")
-  assert(problem("{a: 1}") == "character 2: expected the name of a field in `\"`")
-  assert(problem("nul") == "character 1: this is not a value. Did you mean `null`?")
-  assert(problem("1 2") == "character 3: there is more text after the value")
-  assert(problem("01") == "character 1: a number has no `0` in front")
-  assert(problem("\"a") == "character 3: the text ends inside of a string")
-  assert(problem("\"\\x\"") == "character 3: this is not an escape")
-  assert(problem("\"\\ud83d\"") == "character 3: half of a character, without its other half")
-  assert(problem("?") == "character 1: this is not a value")
+  assert(problem("") == "line 1, column 1: the text ends where a value has to be")
+  assert(problem("[1, 2") == "line 1, column 6: expected `,` or `]`")
+  assert(problem("{\"a\" 1}") == "line 1, column 6: expected `:` after the name of a field")
+  assert(problem("{a: 1}") == "line 1, column 2: expected the name of a field in `\"`")
+  assert(problem("nul") == "line 1, column 1: this is not a value. Did you mean `null`?")
+  assert(problem("1 2") == "line 1, column 3: there is more text after the value")
+  assert(problem("01") == "line 1, column 1: a number has no `0` in front")
+  assert(problem("\"a") == "line 1, column 3: the text ends inside of a string")
+  assert(problem("\"\\x\"") == "line 1, column 2: this is not an escape")
+  assert(problem("\"\\ud83d\"") == "line 1, column 2: half of a character, without its other half")
+  assert(problem("?") == "line 1, column 1: this is not a value")
 }

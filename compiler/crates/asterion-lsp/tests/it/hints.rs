@@ -700,7 +700,7 @@ fn an_import_that_is_missing_can_be_added() {
     let code =
         "import std/clock\nimport std/encoding with Value\n\nfn f(a: Route, b: Value) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start = "import std/clock\nimport std/http with Route\nimport std/encoding with Value\n\n";
+    let start = "import std/clock\nimport std/encoding with Value\nimport std/http with Route\n\n";
     assert!(changed.starts_with(start), "{changed}");
     // The standard library comes before other modules, as the formatter puts it.
     let code = "import app\n\nfn f(a: Route) -> Unit {}\n";
@@ -713,7 +713,11 @@ fn an_import_that_is_missing_can_be_added() {
     assert_eq!(titles, wanted);
     assert!(changed.starts_with(&format!("{line}\n\n")), "{changed}");
     let code = "fn f() -> Unit { let _ = json.parse(\"1\") }\n";
-    assert!(fixed(code, "json").1.starts_with("import std/encoding\n\nfn"));
+    assert!(
+        fixed(code, "json")
+            .1
+            .starts_with("import std/encoding/json\n\nfn")
+    );
 }
 
 // [PKG-24], [MOD-31]
@@ -727,9 +731,9 @@ fn an_import_that_is_wrong_can_be_changed() {
             "import std/http with Route\n",
         ),
         (
-            "import std/jsn as j\n",
+            "import std/encoding/jsn as j\n",
             "import std",
-            "import std/encoding\n",
+            "import std/encoding/json as j\n",
         ),
         (
             "import std/clock with Route, Time\n",
@@ -742,7 +746,7 @@ fn an_import_that_is_wrong_can_be_changed() {
             "import std/http with Route\n",
         ),
         (
-            "import std/compress with Gzip\n",
+            "import std/encoding/compress with Gzip\n",
             "Gzip",
             "import std/encoding/compress with Format\n",
         ),
@@ -753,9 +757,9 @@ fn an_import_that_is_wrong_can_be_changed() {
         ),
         ("import std/console with Some\n", "Some", ""),
         (
-            "import std/clock with Json\nimport std/encoding/json with parse\n",
-            "Json",
-            "import std/encoding with Value\nimport std/encoding/json with parse\n",
+            "import std/clock with DecodeError\nimport std/encoding with Value\n",
+            "DecodeError",
+            "import std/encoding with DecodeError, Value\n",
         ),
     ] {
         let (_, changed) = fixed(&format!("{before}{end}"), part);

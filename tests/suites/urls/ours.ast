@@ -46,13 +46,6 @@ fn pairs(pairs: Array[(String, String)]) -> Value {
   List(pairs.map(fn(pair) Value.List([Text(pair.0), Text(pair.1)])))
 }
 
-fn pairs_of(json: Value) -> Array[(String, String)] {
-  // RENAME: std/json.as_list: as `as_text`
-  json
-    .read()
-    .unwrap_or([])
-    .map(fn(pair) match pair {
-      List([Text(name), Text(value)]) => (name, value)
-      _ => panic("no pair")
-    })
+fn pairs_of(value: Value) -> Array[(String, String)] {
+  value.read([]).expect("a list of pairs")
 }

@@ -213,7 +213,7 @@ let tea = """
     "note": "say \"please\""
   }
   """
-json.parse(tea)?.at("item")   // Some(Text("tea"))
+json.parse(tea)?.at(["item"])   // Some(Text("tea"))
 ```
 
 A backslash is an ordinary character there, so JSON and patterns stay as they are. `${...}` still puts in a value, and `$${` is the text `${`. It works in front of SQL too:
@@ -751,7 +751,7 @@ fn main() {
 `deriving (Codec)` lets a type be written as JSON and read from it:
 
 ```ml
-import std/encoding
+import std/encoding with DecodeError
 import std/encoding/json
 
 type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Debug, Codec)
@@ -759,11 +759,11 @@ type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Deb
 json.encode(Item { name: "tea", count: 2, note: None })   // "{\"name\":\"tea\",\"count\":2,\"note\":null}"
 let item: Item = json.decode("{\"name\":\"tea\",\"count\":2}")?
 item.count   // 2
-let wrong: Result[Array[Item], encoding.DecodeError] = json.decode("[{\"name\":\"tea\"}]")
-wrong.map_err(fn(error) "${error}")   // Err("[0]: the field `count` is missing")
+let wrong: Result[Array[Item], DecodeError] = json.decode("[{\"name\":\"tea\"}]")
+wrong.map_err(fn(error) "${error}")   // Err("line 1, column 2: [0].count: the field is missing")
 ```
 
-The type says what to read, so write it where nothing else decides it. A field that is missing is `None` for an `Option`, and an error otherwise. `encode_text(value, indent: 2)` is for people. An `i64` and a `u64` are written as text, `"5"`, because JavaScript rounds large numbers.
+The type says what to read, so write it where nothing else decides it. A field that is missing is `None` for an `Option`, and an error otherwise. `json.encode(value, indent: 2)` is for people. An `i64` and a `u64` are numbers with all of their digits, and are also read from a text such as `"5"`. The reader of JavaScript rounds numbers above 2^53, so an id that a foreign script reads is better a `String`.
 
 `Decode(email)` after `deriving` lets an `opaque` type check what it reads with its function `email`.
 
@@ -815,17 +815,52 @@ So what is not for you differs from what is broken: a name that is known, withou
 
 A type whose other variants hold nothing can also be written again, if it keeps the name: `type Status = Open | Closed | Other(String) as _ deriving (Codec)`. A message with fields cannot, because only its name is kept, so such a type derives only `Decode`. Options of a command have no such variant: another word there is a mistake.
 
-JSON without a type of yours is a `Json`:
+JSON without a type of yours is a `Value`:
 
 ```ml
-import std/encoding with Value
 import std/encoding/json
 
-let user = json.parse("{\"user\":{\"name\":\"Ada\",\"age\":36}}")?
-user.at(["user", "age"]).and_then(Value.read)   // Some(36.0)
+let answer = json.parse("{\"user\":{\"name\":\"Ada\",\"age\":36}}")?
+answer.at(["user", "name"])   // Some(Text("Ada"))
+let age: i32 = answer.read(["user", "age"])?
+age   // 36
 ```
 
-`std/toml`, `std/encoding/yaml`, and `std/csv` read the other common forms.
+A number in it keeps the digits that were written, so `9007199254740993` and `19.90` stay what they are.
+
+### Other formats
+YAML, TOML, and CSV have the same functions as JSON, and the same types work with all of them:
+
+```ml
+import std/encoding/csv
+import std/encoding/toml
+import std/encoding/yaml
+
+type Item = { name: String, count: i32 } deriving (Eq, Debug, Codec)
+
+let item: Item = yaml.decode("name: tea\ncount: 2")?
+toml.encode(item)?   // "name = \"tea\"\ncount = 2\n"
+csv.encode([item])   // "name,count\r\ntea,2\r\n"
+```
+
+A mistake in a file says where it is, and all of them come at once. With `strict: true`, a name that the type does not have is one too:
+
+```ml
+import std/encoding with DecodeError
+import std/encoding/yaml
+
+type Item = { name: String, count: i32 } deriving (Eq, Debug, Codec)
+
+let read: Result[Item, DecodeError] = yaml.decode("name: tea\ncont: 2", strict: true)
+let mistakes = match read {
+  Ok(_) => []
+  Err(error) => error.mistakes.map(fn(mistake) "${mistake}")
+}
+mistakes[0]   // "line 1, column 1: count: the field is missing"
+mistakes[1]   // "line 2, column 1: cont: there is no field with this name. Did you mean `count`?"
+```
+
+For a file that does not fit into the memory, `json.decode_stream` and `csv.decode_stream` read one value after the other. `std/encoding/base64` and `std/encoding/hex` write bytes as text, and `std/encoding/compress` makes them smaller.
 
 ### Settings
 `std/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
@@ -1656,22 +1691,22 @@ A package is a folder with `asterion.toml` and modules in `src/`. Every command 
 
 ```text
 import orders/price                // a module of this package, used as `price.total(...)`
-import std/json                    // a module of the library
+import std/encoding/json           // a module of the library
 import shop_api with Item, Money   // the package `shop_api`, and two names from it
-import std/json as j               // under another name
+import std/encoding/json as j      // under another name
 ```
 
 Types, effects, traits, and functions can be imported by name. Variants cannot: write one alone where its type is expected, as in `status == Paid`, or after its type, as in `Status.Paid`. Modules cannot import each other in a circle.
 
 **A module that grows can become a folder**, without a change for those who import it. `lib.ast` is the module of its folder: `src/orders/lib.ast` is `orders`, beside its parts, such as `src/orders/price.ast`. It is an index, which passes on what others need with `pub import`. This is the one of `std/encoding/yaml`:
 
-<!-- from: stdlib/src/yaml/lib.ast -->
+<!-- from: stdlib/src/encoding/yaml/lib.ast -->
 ```ml
 /// Reading
-pub import std/encoding/yaml/parser with parse, parse_all, decode_text
+pub import std/encoding/yaml/read with parse, parse_all, decode
 
 /// Writing
-pub import std/encoding/yaml/writer with to_text, encode_text
+pub import std/encoding/yaml/write with encode
 ```
 
 Others write `yaml.parse(text)`, and `value.f()` finds the functions of a type in whatever file they are. In the parts, the declarations have `pub(pkg)`, so that other packages can import them from the index only. The parts import each other, and never the index. `asterion doc yaml` shows the groups as they are here.

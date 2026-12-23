@@ -356,6 +356,25 @@ fn warnings_do_not_stop_the_program_but_errors_do() {
 
 // [ARC-21]
 #[test]
+fn a_module_that_gives_only_implementations_is_used_by_its_import() {
+    let shapes = "//! file: shapes\npub trait Area { fn area(self) -> i32 }\n\
+                  pub type Square = { side: i32 }\n\
+                  //! file: areas\nimport shapes with Area, Square\n";
+    let given = "impl Area for Square { fn area(self) -> i32 { self.side * self.side } }\n";
+    let main = "//! file: main\nimport areas\nimport shapes with Area, Square\n\
+                fn f(square: Square) -> i32 { square.area() }\n";
+    let found =
+        |areas: &str| program::problems(&program::compile(&format!("{shapes}{areas}{main}")));
+    assert_eq!(found(given), [""; 0]);
+    let more = format!("{given}pub fn one() -> i32 {{ 1 }}\n");
+    assert_eq!(
+        found(&more),
+        ["main.ast:1 warning[ARC-21] `areas` is imported but not used"]
+    );
+}
+
+// [ARC-21]
+#[test]
 fn unused_parameters_and_variables_that_only_get_values() {
     let compilation = program::compile(
         "import std/foreign with IO\n\
@@ -795,7 +814,7 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
             "so it has no name of its own; leave one of the two out",
         ),
         (
-            "type A = B | Other(i32) as _ deriving (Decode, FromColumn, FromField)",
+            "type A = B | Other(i32) as _ deriving (Decode, FromColumn)",
             holds,
         ),
         (
@@ -846,9 +865,9 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
     }
 }
 
-// [TYP-24], [PRG-28], [PRG-50]
+// [TYP-24], [PRG-28]
 #[test]
-fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing() {
+fn one_value_of_a_database_is_a_type_whose_variants_all_hold_nothing() {
     let refused = |ty: &str, of: &str| {
         let problems = program::problems(&program::compile(&format!("{ty} deriving ({of})\n")));
         assert!(problems.len() <= 1, "{problems:?}");
@@ -857,7 +876,6 @@ fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing()
     for (of, takes) in [
         ("FromColumn", "a column is read as one value"),
         ("ToPart", "a query takes one value"),
-        ("FromField", "a field of CSV is one text"),
     ] {
         assert_eq!(refused("type A = Open | Closed", of), "");
         for other in ["type A = Open | Paid(i32)", "type A = { id: i32 }"] {
@@ -874,18 +892,18 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
         "//! file: main\n\
          import std/web with Route\n\
          import std/http/server with serve\n\
-         import std/clock with Request, sleep, Json, print_line, Some, Nowhere\n\
-         import std/json with Null, encode\n\
-         import std/jsn as j with Decode\n\
+         import std/clock with Request, sleep, Shape, print_line, Some, Nowhere\n\
+         import std/encoding with Null, encode\n\
+         import std/encodng as j with Decode\n\
          import json\n\
-         import std/compress with Gzip\n\
+         import std/encoding/compress with Gzip\n\
          fn f() -> Unit {}\n\
          //! file: uses\n\
          import std/http with Request\n\
          fn a(request: Request) -> Route { request }\n\
          fn b() -> Unit { sleep(1) }\n\
          fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\n\
-         fn d() -> Unit { let _ = http.Json; let _ = http.sleep(1) }\n\
+         fn d() -> Unit { let _ = http.Shape; let _ = http.sleep(1) }\n\
          fn e() -> Unit { let _ = Gzip }\n\
          fn g() -> Unit { count = 1 }\n"
     ));

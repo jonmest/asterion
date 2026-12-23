@@ -191,8 +191,8 @@ fn declarations_are_apart_unless_they_are_a_group_of_short_ones() {
 fn imports_are_sorted_with_the_standard_library_first() {
     let code = "/// About the module.\n\nimport store with Store, Account\nimport std/encoding\n\
                 import board_api\nimport std/http/route\nimport std/http with Request\nfn f() { a() }\n";
-    let sorted = "/// About the module.\n\nimport std/http with Request\nimport std/http/route\n\
-                  import std/encoding\n\nimport board_api\nimport store with Account, Store\n\n\
+    let sorted = "/// About the module.\n\nimport std/encoding\nimport std/http with Request\n\
+                  import std/http/route\n\nimport board_api\nimport store with Account, Store\n\n\
                   fn f() { a() }\n";
     assert_eq!(tidy(code), sorted);
     // Groups among the others are kept, each in its order.

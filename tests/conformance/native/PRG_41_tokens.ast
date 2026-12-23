@@ -6,7 +6,7 @@ import std/crypto/digest with Hash
 import std/crypto/keys
 import std/crypto/signature with Scheme
 import std/crypto/token with CheckingKey, Claims, Rules, SigningKey, TokenError
-import std/encoding with Value
+import std/encoding with Number, Value
 import std/encoding/base64
 import std/random with Random
 
@@ -130,7 +130,7 @@ test "a token comes back as it was made, with every kind of key" {
       not_before: Some(time(1000)),
       issued: Some(time(999)),
       id: Some("t1"),
-      more: [("role", Value.Text("admin")), ("age", Value.Number(36.0))],
+      more: [("role", Value.Text("admin")), ("age", Value.Number(Number.new(36)))],
     }
 
     for key in made {
@@ -314,7 +314,7 @@ test "a claim that is there twice is written once" {
     more: [
       ("role", Value.Text("a")),
       ("role", Value.Text("b")),
-      ("exp", Value.Number(1.0)),
+      ("exp", Value.Number(Number.new(1))),
     ],
   }
 

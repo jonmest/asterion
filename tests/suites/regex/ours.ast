@@ -39,5 +39,5 @@ fn about(pattern: Pattern, text: String) -> Value {
 }
 
 fn place(found: Match) -> Value {
-  List([Number(found.start.to_f64()), Number(found.end.to_f64())])
+  List([found.start.encode(), found.end.encode()])
 }

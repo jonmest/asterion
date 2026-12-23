@@ -35,8 +35,13 @@ fn shown(bytes: Array[u8]) -> String {
 
 fn files(json: Value) -> Array[(String, Array[u8])] {
   match json {
-    // RENAME: std/json.as_text: `let name: String = value.read(["name"])?`, or a `match`
-    Object(fields) => fields.map(fn(field) (field.0, field.1.read().unwrap_or("").to_bytes()))
+    Object(fields) => fields.map(fn(field) (
+      field.0,
+      match field.1 {
+        Text(text) => text.to_bytes()
+        _ => []
+      },
+    ))
     _ => []
   }
 }

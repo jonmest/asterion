@@ -1,4 +1,3 @@
-import std/csv
 import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml
@@ -50,8 +49,7 @@ test "TOML, YAML, and forms" {
   let ticket: Ticket = toml.decode("status = \"on hold\"\nbefore = [\"open\", \"new\"]\n")?
   let wanted = Ticket { status: Other("on hold"), before: [Open, Other("new")], next: None }
   assert(ticket == wanted)
-  // RENAME: std/toml.encode_text: can fail: `?`
-  assert(toml.decode(toml.encode(ticket))? == ticket)
+  assert(toml.decode(toml.encode(ticket)?)? == ticket)
   assert(yaml.decode("status: on hold\nbefore: [open, new]\n")? == wanted)
   let pairs = [("status", "on hold"), ("before", "open"), ("before", "new")]
   assert(fields.read(pairs)? == wanted)
@@ -59,18 +57,16 @@ test "TOML, YAML, and forms" {
   assert(fields.read_one("7")? == Status.Other("7"))
 }
 
-type Row = { item: String, level: Level, more: Option[Rest] } deriving (Eq, Debug, FromCsv)
+type Row = { item: String, level: Level, more: Option[Rest] } deriving (Eq, Debug, Decode)
 
-type Level = High | VeryLow as "very low" | Other(String) as _ deriving (Eq, Debug, FromField)
+type Level = High | VeryLow as "very low" | Other(String) as _ deriving (Eq, Debug, Decode)
 
-type Rest = One | Many as _ deriving (Eq, Debug, FromField)
+type Rest = One | Many as _ deriving (Eq, Debug, Decode)
 
 // [TYP-82]
 test "a field of CSV" {
   let text = "item,level,more\ntea,very low,One\nmilk,low,\ncake,,Two\n"
-  // RENAME: std/csv.options: parameters
-  // RENAME: std/csv.parse_records: options are parameters
-  let rows: Array[Row] = csv.decode(text, csv.options())?
+  let rows: Array[Row] = csv.decode(text)?
   assert(rows == [
     Row { item: "tea", level: VeryLow, more: Some(One) },
     Row { item: "milk", level: Other("low"), more: None },
@@ -86,7 +82,7 @@ test "a log has the name that came, and developers see the variant" {
       log.field("more", Many),
     ])
   }
-  let shown = entries.flat_map(fn(entry) entry.fields).map(fn(field) field.value().encode())
+  let shown = entries.flat_map(fn(entry) entry.fields).map(fn(field) json.encode(field.value()))
   assert(shown == ["[\"InProgress\",\"on hold\"]", "\"Many\""])
   assert(Status.Other("on hold").debug() == "Other(\"on hold\")")
 }

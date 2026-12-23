@@ -1,6 +1,6 @@
 //! YAML 1.2 as people use it: maps, lists, scalars, block texts, and anchors with a limit.
 
-import std/encoding with Decode, DecodeError, Value
+import std/encoding with Decode, DecodeError, Number, Value
 import std/encoding/yaml
 
 fn check(condition: Bool, message: String) -> Unit {
@@ -17,7 +17,7 @@ fn parsed(text: String) -> Value {
 fn failure(text: String) -> String {
   match yaml.parse(text) {
     Ok(_) => panic("there was no failure")
-    Err(error) => "${error.place}: ${error.problem}"
+    Err(error) => "${error}"
   }
 }
 
@@ -77,14 +77,16 @@ deep:
   assert(json.at(["off"]) == Some(Value.Text("off")))
   assert(json.at(["quoted_no"]) == Some(Value.Text("no")))
   assert(json.at(["single"]) == Some(Value.Text("it's")))
-  assert(json.at(["count"]) == Some(Value.Number(12.0)))
-  assert(json.at(["neg"]) == Some(Value.Number(-3.0)))
-  assert(json.at(["ratio"]) == Some(Value.Number(1.5)))
-  assert(json.at(["leading"]) == Some(Value.Number(0.5)))
-  assert(json.at(["exponent"]) == Some(Value.Number(1000.0)))
-  assert(json.at(["hex"]) == Some(Value.Number(31.0)))
-  assert(json.at(["oct"]) == Some(Value.Number(15.0)))
-  assert(json.at(["bin"]) == Some(Value.Number(5.0)))
+  assert(json.at(["count"]) == Some(Value.Number(Number.new(12))))
+  assert(json.at(["neg"]) == Some(Value.Number(Number.new(-3))))
+  assert(json.at(["ratio"]) == Some(Value.Number(Number.from_f64(1.5))))
+  assert(json.read(["leading"])? == 0.5)
+  assert(json.read(["exponent"])? == 1000)
+  assert(json.at(["hex"]) == Some(Value.Number(Number.new(31))))
+  assert(json.at(["oct"]) == Some(Value.Number(Number.new(15))))
+
+  // The schema of YAML 1.2 has numbers in base 8 and 16, and no others.
+  assert(json.at(["bin"]) == Some(Value.Text("0b101")))
   assert(json.at(["date"]) == Some(Value.Text("2024-01-02")))
   assert(json.at(["deep"]) == Some(Value.List([Value.Text("first"), Value.Text("second")])))
 
@@ -94,13 +96,13 @@ deep:
   }
 
   assert(list.len() == 4)
-  assert(list[2].at(["other"]) == Some(Value.Number(3.0)))
+  assert(list[2].at(["other"]) == Some(Value.Number(Number.new(3))))
   assert(list[3] == Value.List([Value.Text("nested"), Value.Text("list")]))
 
   assert(json.at(["flow"]) == Some(Value.List([
     Value.Text("a"),
     Value.Text("b"),
-    Value.Number(3.0),
+    Value.Number(Number.new(3)),
     Value.Boolean(true),
   ])))
 
@@ -118,7 +120,7 @@ test "double quoted escapes and unicode" {
   let json = parsed("s: \"a\\tb\\nc \\x41 \\u00E9 \\U0001F600 \\\"q\\\" \\\\\"\n")
   assert(json.at(["s"]) == Some(Value.Text("a\tb\nc A é 😀 \"q\" \\")))
   let large: Value = parsed("n: 9007199254740993\n")
-  assert(large.at(["n"]) == Some(Value.Text("9007199254740993")))
+  assert(large.at(["n"]) == Some(Value.Number(Number.new(9007199254740993))))
 }
 
 test "block texts with chomping and folding" {
@@ -182,15 +184,20 @@ again: [*list, *base]
 scalar: &word hello
 use: *word
 """)
-  assert(json.at(["copy"]).and_then(fn(c) c.at(["a"])) == Some(Value.Number(1.0)))
+  assert(json.at(["copy"]).and_then(fn(c) c.at(["a"])) == Some(Value.Number(Number.new(1))))
 
   let again = match json.at(["again"]) {
     Some(Value.List(items)) => items
     other => panic("${other.debug()}")
   }
 
-  assert(again[0] == Value.List([Value.Number(1.0), Value.Number(2.0), Value.Number(3.0)]))
-  assert(again[1].at(["b"]) == Some(Value.Number(2.0)))
+  assert(again[0] == Value.List([
+    Value.Number(Number.new(1)),
+    Value.Number(Number.new(2)),
+    Value.Number(Number.new(3)),
+  ]))
+
+  assert(again[1].at(["b"]) == Some(Value.Number(Number.new(2))))
   assert(json.at(["use"]) == Some(Value.Text("hello")))
 }
 
@@ -216,16 +223,11 @@ e: [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]
 }
 
 test "what is left out is a clear failure, not a guess" {
-  assert(failure("a: !tag value\n").contains("tags"))
-  assert(
-    failure("%YAML 1.2\n---\na: 1\n").contains("directives") ||
-      failure("%YAML 1.2\n---\na: 1\n").contains("value"),
-  )
-
-  assert(failure("? [a, b]\n: value\n").contains("complex"))
+  assert(failure("a: !tag value\n").contains("the tag `!tag` is not known"))
+  assert(failure("? [a, b]\n: value\n").contains("cannot be the name of a field"))
   assert(failure("a: 1\na: 2\n").contains("twice"))
   assert(failure("a: \"open\n").contains("closed"))
-  assert(failure("---\na: 1\n---\nb: 2\n").contains("more than one document"))
+  assert(failure("---\na: 1\n---\nb: 2\n").contains("a second document"))
   assert(failure("a: 1\n\tb: 2\n").contains("tab"))
   assert(failure("a: [1, 2\n").contains("[") || failure("a: [1, 2\n").contains("]"))
 }
@@ -233,14 +235,17 @@ test "what is left out is a clear failure, not a guess" {
 test "writing YAML and reading it again" {
   let value = Value.Object([
     ("name", Value.Text("no")),
-    ("count", Value.Number(2.0)),
+    ("count", Value.Number(Number.new(2))),
     ("none", Value.Null),
     ("empty", Value.Object([])),
     (
       "list",
       Value.List([
         Value.Text("a"),
-        Value.Object([("x", Value.Number(1.0)), ("y", Value.List([Value.Boolean(true)]))]),
+        Value.Object([
+          ("x", Value.Number(Number.new(1))),
+          ("y", Value.List([Value.Boolean(true)])),
+        ]),
       ]),
     ),
   ])

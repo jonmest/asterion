@@ -4,7 +4,7 @@
 import std/clock with Duration, Time
 import std/core/decimal with Decimal
 import std/date as dates with Date, DateTime, TimeOfDay
-import std/encoding with Decode, DecodeError, Encode, Value
+import std/encoding with Decode, DecodeError, Encode, Number, Value
 import std/encoding/json
 import std/http/url with Url
 import std/map with Map
@@ -62,6 +62,7 @@ test "text and others" {
   same(Some(()))
   same([Value.Null, Value.Object([("a", Value.Null)])])
   same(Some(Value.Null))
+  same([Number.new(3), Number.from_f64(3.0), Number.from_f64(-2.5)])
 }
 
 test "times and dates" {
@@ -162,5 +163,5 @@ fn comes_back_with_null(value: Note) -> Unit {
 
 test "a key that the check refuses is named" {
   let back: Result[Map[Name, i32], DecodeError] = json.decode("{\"\":1}")
-  assert(back.map_err(fn(error) "${error}") == Err("[\"\"]: a name has a letter"))
+  assert(back.map_err(fn(error) "${error}") == Err("line 1, column 5: [\"\"]: a name has a letter"))
 }

@@ -91,7 +91,7 @@ fn routes() -> Array[Route[Orders]] {
 
 ```json
 {"title":"Unprocessable Content","status":422,"detail":"the body does not fit","mistakes":[
-  {"at":["item"],"problem":"the field `item` is missing"},
+  {"at":["item"],"problem":"the field is missing"},
   {"at":["count"],"problem":"expected a whole number, found a string"}]}
 ```
 
@@ -905,7 +905,7 @@ fn greet(address: String) -> Option[Message] does HttpParts, Async, Random, Fail
 }
 ```
 
-`std/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/compress/zip` reads and writes zip files. [`examples/web_server`](../examples/web_server) sends files and events.
+`std/encoding/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/compress/zip` reads and writes zip files. [`examples/web_server`](../examples/web_server) sends files and events.
 
 ## TLS
 Most services stand behind a proxy that speaks `https` with the browsers. A server can also do it itself, with the PEM files of its certificate and its key. It looks at the files again while it runs, so a new certificate needs no restart:

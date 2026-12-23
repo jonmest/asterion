@@ -1,0 +1,108 @@
+//! A number of a value has the digits that somebody wrote.
+
+import std/core/decimal with Decimal
+import std/encoding with Decode, DecodeError, Number
+import std/encoding/json
+import std/encoding/toml
+import std/encoding/yaml
+
+fn read[T: Decode](text: String) -> Result[T, String] {
+  let read: Result[T, DecodeError] = json.decode(text)
+  read.map_err(fn(error) "${error}")
+}
+
+test "what is read is written as it was" {
+  for text in [
+    "0",
+    "-0",
+    "1.0",
+    "19.90",
+    "9007199254740993",
+    "-1e400",
+    "1E+2",
+    "0.0000001",
+    "1e-7",
+  ] {
+    assert(json.encode(json.parse(text)?) == text)
+  }
+
+  for text in ["0", "1.0", "19.90", "9007199254740993"] {
+    assert(yaml.encode(yaml.parse("a: ${text}")?) == "a: ${text}\n")
+    assert(toml.encode(toml.parse("a = ${text}")?)? == "a = ${text}\n")
+  }
+}
+
+test "YAML gets a point and a sign in an exponent, without which older readers take it for text" {
+  assert(yaml.encode(yaml.parse("a: 1e400")?) == "a: 1.0e+400\n")
+}
+
+test "each type gets the exact number" {
+  let price: Decimal = json.decode("19.90")?
+  assert(price == decimal"19.90")
+  assert(json.decode("9007199254740993")? == 9007199254740993i64)
+  assert(json.decode("18446744073709551615")? == 18446744073709551615u64)
+  assert(json.decode("\"9007199254740993\"")? == 9007199254740993i64)
+  assert(json.encode(9007199254740993i64) == "9007199254740993")
+  assert(json.encode(18446744073709551615u64) == "18446744073709551615")
+  for text in ["5", "5.0", "5e0", "50e-1", "0.5e1"] {
+    assert(json.decode(text)? == 5)
+  }
+}
+
+test "a number that does not fit is refused, and never rounded" {
+  let small: Result[u8, String] = read("256")
+  assert(small == Err("line 1, column 1: the number does not fit `u8`"))
+
+  let large: Result[i64, String] = read("9223372036854775808")
+  assert(large == Err("line 1, column 1: the number does not fit `i64`"))
+
+  let part: Result[i64, String] = read("9007199254740993.5")
+  assert(part == Err("line 1, column 1: expected a whole number, found one with a fraction"))
+
+  // A number with so many zeros would fill the memory.
+  let huge: Result[Decimal, String] = read("1e999999999")
+  assert(huge.is_err())
+
+  let list = "[${"1e999,".repeat(1000)}1e999]"
+  let many: Result[Array[Decimal], String] = read(list)
+
+  assert(
+    many.err().map(fn(told) told.lines()[0])
+      == Some("line 1, column 2: [0]: the number does not fit `Decimal`"),
+  )
+
+  let whole: Result[i64, String] = read("1e999999999")
+  assert(whole == Err("line 1, column 1: the number does not fit `i64`"))
+
+  let small: Result[i32, String] = read("1e-999")
+  assert(small == Err("line 1, column 1: expected a whole number, found one with a fraction"))
+
+  let larger: Result[i32, String] = read("9007199254740993")
+  assert(larger == Err("line 1, column 1: the number does not fit `i32`"))
+}
+
+test "numbers of a program" {
+  assert("${Number.new(8080)}" == "8080" && "${Number.from_f64(1.0)}" == "1.0")
+  assert("${Number.from_decimal(decimal"4.50")}" == "4.5")
+  assert("${Number.from_u64(18446744073709551615)}" == "18446744073709551615")
+  let number = Number.from_f64(2.5)
+  assert(number.to_f64() == 2.5 && number.try_to_i64() == None)
+  assert(Number.from_f64(3.0).try_to_i64() == Some(3) && Number.new(-1).try_to_u64() == None)
+  assert(number.try_to_decimal() == Some(decimal"2.5"))
+}
+
+test "two numbers are equal if they are written in the same way" {
+  assert(Number.new(1) == Number.new(1) && Number.new(1) != Number.from_f64(1.0))
+  assert(json.parse("1.50")? != json.parse("1.5")?)
+}
+
+test "what is no number" {
+  let nothing = 0.0 / 0.0
+  let endless = 1.0 / 0.0
+  assert(json.encode([nothing, endless, -endless]) == "[\"NaN\",\"Infinity\",\"-Infinity\"]")
+  assert(yaml.encode([nothing, endless, -endless]) == "- .nan\n- .inf\n- -.inf\n")
+  assert(toml.encode(Map.from_array([("a", endless)]))? == "a = inf\n")
+  let back: Array[f64] = json.decode("[\"NaN\", \"-Infinity\"]")?
+  assert(back[0].is_nan() && back[1] == -endless)
+  assert(yaml.decode("- .inf\n- -.INF\n")? == [endless, -endless])
+}

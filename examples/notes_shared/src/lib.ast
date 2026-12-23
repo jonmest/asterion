@@ -11,8 +11,7 @@
 import std/encoding/json
 import std/remote with Api, Feed, Versioned
 
-/// A note as the API shows it. `created_ms` is milliseconds since the start of 1970 in UTC. JSON
-/// writes an `i64` as text, so this is an `f64`, which it writes as a number.
+/// A note as the API shows it. `created_ms` is milliseconds since the start of 1970 in UTC.
 pub type NoteView = {
   id: i32,
   title: String,
@@ -118,7 +117,7 @@ test "the forms have the JSON that the API documents" {
   assert(json.encode(Stats { notes: 2, requests: 7 }) == "{\"notes\":2,\"requests\":7}")
   assert(json.encode(NoNote { id: 4 }) == "{\"type\":\"NoNote\",\"id\":4}")
   let note = NoteView { id: 3, title: "T", text: "x", created_ms: 1000.0 }
-  assert(json.encode(note) == "{\"id\":3,\"title\":\"T\",\"text\":\"x\",\"created_ms\":1000}")
+  assert(json.encode(note) == "{\"id\":3,\"title\":\"T\",\"text\":\"x\",\"created_ms\":1000.0}")
 }
 
 test "a change has the JSON that a page reads from the stream" {

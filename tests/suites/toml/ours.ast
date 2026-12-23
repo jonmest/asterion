@@ -12,8 +12,9 @@ fn main() {
         Some(text) => toml.parse(text).map(values.written).map_err(fn(error) "${error}")
         None => Err("not UTF-8")
       }
-      // RENAME: std/toml.to_text: can fail: `?`
-      "write" => Ok(toml.encode(values.read(cases.text(fields, 1))))
+      "write" => {
+        toml.encode(values.read(cases.text(fields, 1))).map_err(fn(error) "${error}")
+      }
       other => panic("there is no ${other}")
     }
   })

@@ -10,18 +10,11 @@ fn parsed(text: String) -> Value {
 test "a value inside of others" {
   let order =
     parsed("{\"user\":{\"age\":7,\"name\":\"Ada\"},\"items\":[{\"new\":true},{\"tags\":[]}]}")
-
-  // RENAME: std/json.as_number: as `as_text`
-  assert(order.at(["user", "age"]).and_then(Value.read) == Some(7.0))
-
-  // RENAME: std/json.as_text: `let name: String = value.read(["name"])?`, or a `match`
-  assert(order.at(["user", "name"]).and_then(Value.read) == Some("Ada"))
-
-  // RENAME: std/json.as_bool: as `as_text`
-  assert(order.at(["items", "0", "new"]).and_then(Value.read) == Some(true))
-
-  // RENAME: std/json.as_list: as `as_text`
-  assert(order.at(["items", "1", "tags"]).and_then(Value.read) == Some([]))
+  assert(order.read(["user", "age"])? == 7.0)
+  assert(order.read(["user", "name"])? == "Ada")
+  assert(order.read(["items", "0", "new"])? == true)
+  let tags: Array[String] = order.read(["items", "1", "tags"])?
+  assert(tags == [])
   assert(order.at([]) == Some(order))
 }
 
@@ -31,20 +24,16 @@ test "nothing where there is nothing" {
   assert(order.at(["user", "age", "years"]) == None)
   assert(order.at(["items", "1"]) == None && order.at(["items", "first"]) == None)
 
-  // RENAME: std/json.as_text: `let name: String = value.read(["name"])?`, or a `match`
-  assert(order.at(["user", "age"]).and_then(Value.read) == None)
-  assert(
-    // RENAME: std/json.as_bool: as `as_text`
-    // RENAME: std/json.as_list: as `as_text`
-    // RENAME: std/json.as_number: as `as_text`
-    Value.Null.read() == None && Value.Null.read() == None && Value.Null.read() == None,
-  )
+  let age: Result[String, DecodeError] = order.read(["user", "age"])
+  assert(age.map_err(fn(error) "${error}") == Err("user.age: expected a string, found a number"))
+  let name: Result[String, DecodeError] = order.read(["user", "name"])
+  assert(name.map_err(fn(error) "${error}") == Err("user.name: there is nothing at `user.name`"))
 }
 
 test "a place of a mistake leads to the value" {
   let order = parsed("[{\"count\":\"x\"}]")
   let read: Result[Array[Line], DecodeError] = Array.decode(order)
-  let place = read.map_err(fn(error) error.at).err().unwrap_or([])
+  let place = read.map_err(fn(error) error.mistakes[0].path).err().unwrap_or([])
   assert(place == ["0", "count"] && order.at(place) == Some(Text("x")))
 }
 
@@ -53,7 +42,7 @@ type Line = { count: i32 } deriving (Debug, Codec)
 test "text for people has a line for each value" {
   let order = parsed("{\"a\":1,\"b\\n\":[true,{\"c\":null}],\"d\":[],\"e\":{}}")
   assert(
-    order.encode(indent: 2)
+    json.encode(order, indent: 2)
       == """
     {
       "a": 1,
@@ -70,16 +59,15 @@ test "text for people has a line for each value" {
   )
 
   assert(json.encode([Line { count: 1 }], indent: 1) == "[\n {\n  \"count\": 1\n }\n]")
-  assert(parsed(order.encode(indent: 4)) == order)
-  assert(order.encode() == "{\"a\":1,\"b\\n\":[true,{\"c\":null}],\"d\":[],\"e\":{}}")
+  assert(parsed(json.encode(order, indent: 4)) == order)
+  assert(json.encode(order) == "{\"a\":1,\"b\\n\":[true,{\"c\":null}],\"d\":[],\"e\":{}}")
 }
 
 test "bytes" {
   let line = Line { count: 3 }
-  // RENAME: std/json.encode_bytes: `json.encode(value).to_bytes()`
-  assert(json.encode(line) == "{\"count\":3}".to_bytes())
+  assert(json.encode(line).to_bytes() == "{\"count\":3}".to_bytes())
   let read: Result[Line, DecodeError] = json.decode_bytes("{\"count\":3}".to_bytes())
   assert(read.debug() == "Ok(Line { count: 3 })")
   let wrong: Result[Line, DecodeError] = json.decode_bytes([123, 255])
-  assert(wrong.map_err(fn(error) "${error}").debug() == "Err(\"the bytes are not text in UTF-8\")")
+  assert(wrong.map_err(fn(error) "${error}").debug() == "Err(\"the bytes are no text in UTF-8\")")
 }

@@ -51,9 +51,9 @@ test "the changes of a session are values, listed in their order" {
       .click("Add")
   }
 
-  let holiday = "{\"id\":2,\"title\":\"Holiday\",\"text\":\"book the train\",\"created_ms\":2000}"
-  let shopping = "{\"id\":1,\"title\":\"Shopping\",\"text\":\"tea, milk\",\"created_ms\":1000}"
-  let cake = "{\"id\":3,\"title\":\"Cake\",\"text\":\"lemon\",\"created_ms\":1000}"
+  let holiday = "{\"id\":2,\"title\":\"Holiday\",\"text\":\"book the train\",\"created_ms\":2000.0}"
+  let shopping = "{\"id\":1,\"title\":\"Shopping\",\"text\":\"tea, milk\",\"created_ms\":1000.0}"
+  let cake = "{\"id\":3,\"title\":\"Cake\",\"text\":\"lemon\",\"created_ms\":1000.0}"
 
   assert(page.changes() == [
     "loaded /#1: [${holiday},${shopping}]",

@@ -1,8 +1,8 @@
-// A `DecodeError` gives its place twice: as text for people, and as data for programs, so that a
+// A `Mistake` gives its place twice: as text for people, and as data for programs, so that a
 // program can show a problem beside the part of a form or a file that has it. The same decoding
 // runs at every border: here a configuration file read with `Files`.
 
-import std/encoding with DecodeError
+import std/encoding with DecodeError, Mistake
 import std/encoding/json
 import std/files with FileError, Files
 
@@ -29,14 +29,14 @@ type Shape =
   | Dot
   deriving (Eq, Debug, Codec)
 
-fn error_of[T](result: Result[T, DecodeError]) -> DecodeError {
+fn error_of[T](result: Result[T, DecodeError]) -> Mistake {
   match result {
     Ok(_) => panic("the text was read")
-    Err(error) => error
+    Err(error) => error.mistakes[0]
   }
 }
 
-fn config_error(text: String) -> DecodeError {
+fn config_error(text: String) -> Mistake {
   let result: Result[Config, DecodeError] = json.decode(text)
   error_of(result)
 }
@@ -45,37 +45,37 @@ test "the place is data as well as text, from the outside in" {
   let text =
     "{\"name\":\"a\",\"items\":[{\"product\":\"Tea\",\"count\":1},{\"product\":2}],\"limits\":{}}"
   let error = config_error(text)
-  assert(error.place == "items[1].product")
-  assert(error.at == ["items", "1", "product"])
-  assert(error.problem == "expected a string, found a number")
+  assert(error.place() == "items[1].count")
+  assert(error.path == ["items", "1", "count"])
+  assert(error.problem == "the field is missing")
   assert(!error.by_check)
 }
 
 test "a name that is not a plain word is one step of the data" {
   let error = config_error("{\"name\":\"a\",\"items\":[],\"limits\":{\"a b\":0}}")
-  assert(error.place == "limits[\"a b\"]")
-  assert(error.at == ["limits", "a b"])
+  assert(error.place() == "limits[\"a b\"]")
+  assert(error.path == ["limits", "a b"])
   assert(error.by_check)
 }
 
 test "a value that a check refuses says so, and where it is" {
   let text = "{\"name\":\"a\",\"items\":[{\"product\":\"Tea\",\"count\":100}],\"limits\":{}}"
   let error = config_error(text)
-  assert(error.at == ["items", "0", "count"])
+  assert(error.path == ["items", "0", "count"])
   assert(error.problem == "the quantity must be 1 to 99")
   assert(error.by_check)
-  assert("${error}" == "items[0].count: the quantity must be 1 to 99")
+  assert("${error}" == "line 1, column 47: items[0].count: the quantity must be 1 to 99")
 }
 
 test "a place outside of every value is empty as data" {
   let error = config_error("{\"name\": }")
-  assert(error.place == "character 10")
-  assert(error.at == [])
+  assert(error.line == Some(1) && error.column == Some(10) && error.place() == "")
+  assert(error.path == [])
   let missing = config_error("{\"items\":[],\"limits\":{}}")
-  assert(missing.at == ["name"] && missing.problem == "the field `name` is missing")
+  assert(missing.path == ["name"] && missing.problem == "the field is missing")
   let shape: Result[Shape, DecodeError] = json.decode("{\"type\":\"Square\"}")
   let variant = error_of(shape)
-  assert(variant.at == ["type"] && variant.place == "type")
+  assert(variant.path == ["type"] && variant.place() == "type")
 }
 
 /// The configuration in the file at `path`.
@@ -91,7 +91,10 @@ fn loaded(content: String) -> Result[Config, Array[String]] {
     match read {
       Ok(Ok(config)) => Ok(config)
       Ok(Err(error)) => Err(["file", error.display()])
-      Err(error) => Err(error.at.concat([error.problem]))
+      Err(error) => {
+        let first = error.mistakes[0]
+        Err(first.path.concat([first.problem]))
+      }
     }
   }
 }

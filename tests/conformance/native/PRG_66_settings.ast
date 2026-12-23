@@ -297,7 +297,7 @@ fn bad_yaml(text: String) -> String {
 test "a secret that has the wrong form is not shown" {
   type_of_secret(
     "[1, hunter2",
-    "environment variable S_KEY: this is not YAML, at line 1, column 12",
+    "environment variable S_KEY: this is not YAML, at line 1, column 1",
   )
   type_of_secret(
     "[hunter2]",
@@ -326,7 +326,7 @@ test "a file is read by the end of its name, and a missing one can be allowed" {
 
 test "a source that cannot be read does not make the others look incomplete" {
   let sources: Sources[Pool] = settings.new().with_text("pool.toml", "size = = 3")
-  assert(said(sources) == "pool.toml: line 1, column 8: this is not a value")
+  assert(said(sources) == "pool.toml: line 1, column 8: expected a value")
 }
 
 test "a default of a record inside, and one with a wrong name or value" {

@@ -2,7 +2,6 @@
 
 import std/clock with Time
 import std/compress/zip with Archive, Entry, ZipError
-import std/crypto
 import std/encoding/hex
 
 /// The bytes that hexadecimal digits stand for.

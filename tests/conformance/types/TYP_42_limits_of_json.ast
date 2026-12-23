@@ -1,31 +1,32 @@
-import std/encoding with Value
+import std/encoding with DecodeError
 import std/encoding/json
 
 fn problem(text: String) -> String {
-  match Value.parse(text) {
+  match json.parse(text) {
     Ok(_) => "no problem"
     Err(error) => "${error}"
   }
 }
 
 test "a name cannot be in an object twice" {
-  assert(problem("{\"a\": 1, \"b\": 2, \"a\": 3}") == "character 18: the field `a` is there twice")
+  assert(
+    problem("{\"a\": 1, \"b\": 2, \"a\": 3}") == "line 1, column 18: the field `a` is there twice",
+  )
   assert(problem("{\"a\": {\"a\": 1}}") == "no problem")
 }
 
 test "lists and objects are at most 128 deep" {
   assert(problem("${"[".repeat(128)}${"]".repeat(128)}") == "no problem")
   let deeper = problem("${"[".repeat(129)}${"]".repeat(129)}")
-  assert(deeper == "character 129: lists and objects are more than 128 deep")
+  assert(deeper == "line 1, column 129: lists and objects are more than 128 deep")
 }
 
 test "the place of an error shows a name that is not a plain word in `[\"...\"]`" {
   let place = fn(text: String) {
-    let result: Result[Map[String, Map[String, Array[i32]]], encoding.DecodeError] =
-      json.decode(text)
+    let result: Result[Map[String, Map[String, Array[i32]]], DecodeError] = json.decode(text)
     match result {
       Ok(_) => "no problem"
-      Err(error) => error.place
+      Err(error) => error.mistakes[0].place()
     }
   }
 

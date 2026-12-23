@@ -1,19 +1,24 @@
-//! Values between a program of a suite and the harness, for the formats that read into a `Json`.
-//! This is the one place that knows the variants of `Json`.
+//! Values between a program of a suite and the harness, for the formats that read into a `Value`.
+//! This is the one place that knows the variants of `Value`.
 
-import std/encoding with Value
+import std/encoding with Number, Value
+import std/encoding/base64
+import std/encoding/json
 
 import cases
 
 /// The value as JSON, with each number as an object `{"#": "12.5"}` that has its text, so that the
 /// harness sees what the library makes of it. The writer of the library is not used.
-pub fn written(json: local Value) -> String {
-  match json {
+pub fn written(value: local Value) -> String {
+  match value {
     Null => "null"
     Boolean(value) => "${value}"
     Number(number) => "{\"#\":\"${number}\"}"
     Text(text) => quoted(text)
+    Bytes(bytes) => quoted(base64.encode(bytes))
+    Moment(text) => "{\"@\":${quoted(text)}}"
     List(items) => "[${items.map(fn(item) written(item)).join(",")}]"
+
     Object(fields) => {
       let parts = fields.map(fn(field) "${quoted(field.0)}:${written(field.1)}")
       "{${parts.join(",")}}"
@@ -38,11 +43,11 @@ fn quoted(text: String) -> String {
 }
 
 /// Reads a value from the words that the harness writes: `null`, `true`, `false`, `#12.5` for a
-/// number, `"` and hexadecimal digits for a text, `[3` before three elements, and `{2` before two
+/// number, `@` and a date, `"` and hexadecimal digits for a text, `[3` before three elements, and `{2` before two
 /// fields, each a text and a value.
 pub fn read(words: String) -> Value {
-  let (json, _) = value(words.split(" "), 0)
-  json
+  let (found, _) = value(words.split(" "), 0)
+  found
 }
 
 fn value(words: Array[String], at: usize) -> (Value, usize) {
@@ -53,6 +58,10 @@ fn value(words: Array[String], at: usize) -> (Value, usize) {
 
   if let Some(number) = word.strip_prefix("#") {
     return (Number(number_of(number)), at + 1)
+  }
+
+  if let Some(moment) = word.strip_prefix("@") {
+    return (Moment(moment), at + 1)
   }
 
   if let Some(text) = word.strip_prefix("\"") {
@@ -81,12 +90,15 @@ fn value(words: Array[String], at: usize) -> (Value, usize) {
   (if is_list { List(items) } else { Object(fields) }, at)
 }
 
-/// The library reads no text for the numbers that are infinite or none.
-fn number_of(text: String) -> f64 {
+/// JSON has no digits for the numbers that are infinite or none.
+fn number_of(text: String) -> Number {
   match text {
-    "inf" => f64.from_bits(0x7FF0000000000000)
-    "-inf" => f64.from_bits(0xFFF0000000000000)
-    "nan" => f64.from_bits(0x7FF8000000000000)
-    _ => f64.parse(text).expect("a number")
+    "inf" => Number.from_f64(1.0 / 0.0)
+    "-inf" => Number.from_f64(-1.0 / 0.0)
+    "nan" => Number.from_f64(0.0 / 0.0)
+    _ => match json.parse(text) {
+      Ok(Number(number)) => number
+      _ => panic("not a number: ${text}")
+    }
   }
 }

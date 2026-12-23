@@ -2,6 +2,7 @@
 /// does to the list and the stats. The pretend service answers the loads; what the page hears on
 /// the stream is made by hand.
 
+import std/encoding with Encode
 import std/encoding/json
 import std/http with HttpError
 import std/page/data

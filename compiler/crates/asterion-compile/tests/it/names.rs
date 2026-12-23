@@ -116,8 +116,8 @@ fn a_name_that_a_module_does_not_have_is_named() {
         ),
         // Only the standard library can use its function `object`.
         (
-            "import std/encoding with Value\nimport std/json\n\nfn f() -> Value { json.object([]) }",
-            "`json` does not declare `object`: `object` is called `Json.Object` here",
+            "import std/encoding with Value\n\nfn f() -> Value { encoding.object([]) }",
+            "`encoding` does not declare `object`: `object` is called `Value.Object` here",
         ),
     ]);
 }
@@ -220,11 +220,11 @@ fn a_variable_that_hides_a_module_is_named() {
             ),
         ),
         (
-            "import std/encoding with DecodeError, Value\n\n\
-             fn f(json: Value) -> DecodeError { json.expected(\"text\", json) }",
+            "import std/encoding with Value\nimport std/encoding/json\n\n\
+             fn f(json: Value) -> String { json.encode(json) }",
             &format!(
-                "`json` is a parameter here, and not the module `std/json`: {note} \
-                 `json.expected(...)` is the function of the module"
+                "`json` is a parameter here, and not the module `std/encoding/json`: {note} \
+                 `json.encode(...)` is the function of the module"
             ),
         ),
     ]);

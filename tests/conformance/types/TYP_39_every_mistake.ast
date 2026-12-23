@@ -24,19 +24,18 @@ fn wrong(text: String) -> Array[(String, String)] {
   let read: Result[Picture, DecodeError] = json.decode(text)
   match read {
     Ok(_) => []
-    // RENAME: std/json.mistakes: the field `mistakes`
-    Err(error) => encoding.DecodeError(error).map(fn(one) (one.at.join("/"), one.problem))
+    Err(error) => error.mistakes.map(fn(one) (one.path.join("/"), one.problem))
   }
 }
 
 test "every field and every element is read before it fails" {
   let shapes = "[{\"type\":\"Circle\",\"radius\":\"x\",\"label\":\"\"},{\"type\":\"Dot\"},{\"type\":\"Square\"}]"
   assert(wrong("{\"title\":\"\",\"shapes\":${shapes},\"note\":5}") == [
+    ("size", "the field is missing"),
     ("title", "a name is needed"),
     ("shapes/0/radius", "expected a whole number, found a string"),
     ("shapes/0/label", "a name is needed"),
     ("shapes/2/type", "there is no variant `Square`"),
-    ("size", "the field `size` is missing"),
     ("note", "expected a string, found a number"),
   ])
 }
@@ -50,4 +49,35 @@ test "a text that is no JSON has one mistake, and a long list of them ends" {
   assert(wrong("{").len() == 1)
   let many = "7,".repeat(200)
   assert(wrong("{\"title\":\"a\",\"size\":[1,2],\"shapes\":[${many}7]}").len() == 50)
+}
+
+type Payment = Card(String, i32) | Coins(i32) deriving (Eq, Debug, Codec)
+
+test "tuples and the values of variants have all their mistakes too" {
+  let told = fn(error: DecodeError) "${error}"
+  let tuple: Result[(i32, String, (Bool, i32)), DecodeError] = json.decode("[\"a\", 1, [2, 3.5]]")
+
+  assert(tuple.map_err(told) == Err(
+    """
+        line 1, column 2: [0]: expected a whole number, found a string
+        line 1, column 7: [1]: expected a string, found a number
+        line 1, column 11: [2][0]: expected true or false, found a number
+        line 1, column 14: [2][1]: expected a whole number, found one with a fraction
+        """.trim_end(),
+  ))
+
+  let payment: Result[Payment, DecodeError] =
+    json.decode("{\"type\": \"Card\", \"values\": [1, \"x\"]}")
+  assert(payment.map_err(told) == Err(
+    """
+        line 1, column 29: values[0]: expected a string, found a number
+        line 1, column 32: values[1]: expected a whole number, found a string
+        """.trim_end(),
+  ))
+
+  let short: Result[Payment, DecodeError] = json.decode("{\"type\": \"Card\", \"values\": [1]}")
+  assert(
+    short.map_err(told)
+      == Err("line 1, column 28: values: expected a list with 2 values, found one with 1"),
+  )
 }

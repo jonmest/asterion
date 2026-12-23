@@ -7,7 +7,7 @@ import std/crypto
 import std/crypto/key_set
 import std/crypto/keys with PrivateKey
 import std/crypto/token
-import std/encoding with Value
+import std/encoding with Number, Value
 import std/http with Http, HttpParts, Route
 import std/http/route
 import std/oauth with App, OAuth, OAuthError
@@ -66,7 +66,7 @@ fn routes() -> Array[Route[All]] {
           Value.Text("${World.key_name()} ${Clock.now().unix_millis() / 1000}"),
         ),
         ("token_type", Value.Text("bearer")),
-        ("expires_in", Value.Number(300.0)),
+        ("expires_in", Value.Number(Number.new(300))),
         ("refresh_token", Value.Text("next")),
       ]
 

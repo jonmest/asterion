@@ -4,7 +4,7 @@ import std/clock with Time
 import std/crypto/digest with Hash
 import std/crypto/key_set
 import std/crypto/token with CheckingKey
-import std/encoding with Value
+import std/encoding with DecodeError, Value
 import std/encoding/base64
 
 import cases
@@ -35,11 +35,13 @@ fn main() {
 
 /// The keys of the set that both sides have, which a program reads itself.
 fn shared(set: Value) -> Array[CheckingKey] {
-  // RENAME: std/json.as_list: as `as_text`
-  let keys = set.at(["keys"]).and_then(Value.read).unwrap_or([])
+  let keys: Array[Value] = set.read(["keys"]).unwrap_or([])
   keys.filter_map(fn(key) {
-    // RENAME: std/json.as_text: `let name: String = value.read(["name"])?`, or a `match`
-    let text = fn(name: String) key.at([name]).and_then(Value.read)
+    let text = fn(name: String) {
+      let found: Result[String, DecodeError] = key.read([name])
+      found.ok()
+    }
+
     if text("kty") != Some("oct") || text("use").unwrap_or("sig") != "sig" {
       return None
     }

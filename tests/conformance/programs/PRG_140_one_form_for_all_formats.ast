@@ -1,0 +1,143 @@
+//! Every format reads into the same types with the same words, and no text makes a program panic.
+
+import std/core/decimal with Decimal
+import std/date with Date
+import std/encoding with DecodeError, Value
+import std/encoding/csv
+import std/encoding/json
+import std/encoding/toml
+import std/encoding/yaml
+
+type Kind as "kebab-case" = Tea | HotDrink deriving (Eq, Debug, Codec)
+
+type Item as "camelCase" = {
+  item_name: String,
+  price: Decimal,
+  count: Option[i64],
+  kind: Kind,
+  since: Date,
+  tags: Array[String],
+} deriving (Eq, Debug, Codec)
+
+type Order = { items: Array[Item] } deriving (Eq, Debug, Codec)
+
+fn day(text: String) -> Date { Date.parse(text).expect("a date") }
+
+fn order() -> Order {
+  Order {
+    items: [
+      Item {
+        item_name: "tea, \"green\"\nno. 1",
+        price: decimal"4.50",
+        count: Some(9007199254740993),
+        kind: HotDrink,
+        since: day("2026-12-23"),
+        tags: ["a", "no", "1"],
+      },
+      Item {
+        item_name: "",
+        price: decimal"-0.10",
+        count: None,
+        kind: Tea,
+        since: day("0001-01-01"),
+        tags: [],
+      },
+    ],
+  }
+}
+
+test "a value goes through every format and comes back" {
+  assert(json.decode(json.encode(order()))? == order())
+  assert(json.decode(json.encode(order(), indent: 2))? == order())
+  assert(yaml.decode(yaml.encode(order()))? == order())
+  assert(toml.decode(toml.encode(order())?)? == order())
+  assert(csv.decode(csv.encode(order().items))? == order().items)
+}
+
+/// What each format says of a text, on one line. It has to say something, and not panic.
+fn said(text: String) -> Unit {
+  let _ = json.parse(text).map_err(fn(error) "${error}")
+  let _ = yaml.parse_all(text).map_err(fn(error) "${error}")
+  let _ = toml.parse(text).map_err(fn(error) "${error}")
+  let _ = csv.parse(text).map_err(fn(error) "${error}")
+  let read: Result[Order, DecodeError] = json.decode(text)
+  let _ = read.map_err(fn(error) "${error}")
+}
+
+test "no text makes a program panic" {
+  let whole = "${json.encode(order())}\n${yaml.encode(order())}\n${toml.encode(order())?}"
+  let characters = whole.chars()
+
+  // The text without one character, ends where each one is, and with a mark in its place.
+  for at in 0..characters.len() {
+    if at % 3 == 0 {
+      said(whole.skip(at).take(60))
+      said("${whole.skip(at).take(9)}\u{0}${whole.skip(at + 10).take(40)}")
+      said("${whole.skip(at).take(7)}é😀${whole.skip(at + 7).take(40)}")
+    }
+  }
+
+  for text in [
+    "",
+    " ",
+    "\n",
+    "\u{feff}",
+    "\u{0}",
+    "\"",
+    "'",
+    "{",
+    "[",
+    "&",
+    "*",
+    "!",
+    "|",
+    ">",
+    "-",
+    "?",
+    "%",
+    "\t",
+    "\r",
+    "#",
+    "=",
+    ",",
+    "\\",
+    "---",
+    "...",
+    "[[",
+    "\"\"\"",
+    "'''",
+    "😀",
+  ] {
+    said(text)
+    said("a: ${text}")
+    said("a = ${text}")
+    said("[${text}]")
+    said("${text}${text}\n${text}")
+  }
+}
+
+test "lists and objects are at most 128 deep in every format" {
+  let deep = fn(count: usize) "${"[".repeat(count)}${"]".repeat(count)}"
+  for count in [128, 129, 100000] {
+    let is_read = count == 128
+    assert(json.parse(deep(count)).is_ok() == is_read)
+    assert(yaml.parse(deep(count)).is_ok() == is_read)
+    assert(toml.parse("a = ${deep(count - 1)}").is_ok() == is_read)
+  }
+}
+
+test "a name twice is a mistake in every format" {
+  let problem = fn(read: Result[Value, DecodeError]) {
+    read.map_err(fn(error) "${error}").err().unwrap_or("")
+  }
+  assert(problem(json.parse("{\"a\": 1, \"a\": 2}")).contains("twice"))
+  assert(problem(yaml.parse("a: 1\na: 2\n")).contains("twice"))
+  assert(problem(toml.parse("a = 1\na = 2\n")).contains("twice"))
+}
+
+test "a column counts characters, and lines end in each way" {
+  let problem = fn(text: String) json.parse(text).map_err(fn(error) "${error}").err().unwrap_or("")
+  assert(problem("[\"é😀\", x]").starts_with("line 1, column 8: "))
+  assert(problem("[\n\n  x]").starts_with("line 3, column 3: "))
+  assert(problem("[\r\n\r\n  x]").starts_with("line 3, column 3: "))
+}

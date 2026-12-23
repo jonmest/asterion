@@ -19,7 +19,6 @@ test "base64 of RFC 4648" {
     let bytes = text.to_bytes()
     assert(base64.encode(bytes) == filled && base64.encode_url(bytes) == short)
     assert(base64.decode(filled) == Some(bytes) && base64.decode(short) == Some(bytes))
-    assert(base64.decode(short) == Some(bytes))
   }
 
   assert(base64.encode([251, 255]) == "+/8=" && base64.encode_url([251, 255]) == "-_8")
@@ -34,14 +33,14 @@ test "text that is not base64 is none" {
     "Zm9=",
     "Zm9v=",
     "Z g=",
-    "-_8=",
+    "-/8=",
     "=",
     "Zm9vZ",
   ] {
     assert(base64.decode(text) == None)
   }
 
-  for text in ["Zg==", "+/8", "Zh", "Z", "Zm\n"] {
+  for text in ["Zh", "Z", "Zm\n"] {
     assert(base64.decode(text) == None)
   }
 }

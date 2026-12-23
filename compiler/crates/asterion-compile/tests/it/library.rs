@@ -263,7 +263,6 @@ fn a_trait_after_deriving_is_found_in_a_program_that_reaches_few_modules() {
         "Decode",
         "Arbitrary",
         "FromRow",
-        "FromCsv",
         "ToAttribute",
     ] {
         let text = format!("pub type Named = {{ name: String }} deriving ({name})\n");
@@ -368,7 +367,7 @@ fn a_changed_prelude_gives_the_same_alone() {
 // [PKG-24], [TST-17]
 #[test]
 fn a_module_of_the_library_that_cannot_be_parsed_gives_the_same_alone() {
-    is_the_same_alone("std/csv", "\nfn broken(\n");
+    is_the_same_alone("std/encoding/csv", "\nfn broken(\n");
 }
 
 // [PKG-24], [PAT-02]

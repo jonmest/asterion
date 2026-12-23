@@ -1,5 +1,5 @@
-// A `Time` is its text in JSON, and an `i64` or `u64` is read from digits or from a number that a
-// reader of JSON keeps exactly.
+// A `Time` is its text in JSON, and an `i64` or `u64` is a number with all of its digits, which is read
+// from a text as well.
 
 import std/clock with Time
 import std/encoding with Decode
@@ -19,17 +19,19 @@ test "a time is its text" {
   assert(json.encode(at) == "\"2026-12-18T19:31:52.004Z\"")
   assert(back("\"2026-12-18T21:31:52.004+02:00\"") == Ok(at))
   let visit = Visit { at, count: 3 }
-  assert(json.encode(visit) == "{\"at\":\"2026-12-18T19:31:52.004Z\",\"count\":\"3\"}")
+  assert(json.encode(visit) == "{\"at\":\"2026-12-18T19:31:52.004Z\",\"count\":3}")
   assert(back("{\"at\":\"2026-12-18T19:31:52.004Z\",\"count\":3}") == Ok(visit))
 }
 
 test "a time that cannot be read" {
   let wrong: Result[Time, String] = back("\"yesterday\"")
-  assert(wrong == Err("`yesterday` is not a time such as `2026-12-18T19:31:52.004Z`"))
+  assert(
+    wrong == Err("line 1, column 1: `yesterday` is not a time such as `2026-12-18T19:31:52.004Z`"),
+  )
   let number: Result[Time, String] = back("1797622312004")
-  assert(number == Err("expected a string with a time, found a number"))
+  assert(number == Err("line 1, column 1: expected a time, found a number"))
   let inside: Result[Visit, String] = back("{\"at\":\"2026-02-30T00:00:00Z\",\"count\":1}")
-  assert(inside == Err("at: a part of `2026-02-30T00:00:00Z` is out of range"))
+  assert(inside == Err("line 1, column 7: at: a part of `2026-02-30T00:00:00Z` is out of range"))
 }
 
 test "an i64 or a u64 from a number" {
@@ -40,19 +42,21 @@ test "an i64 or a u64 from a number" {
   assert(back("\"9007199254740993\"") == Ok(9_007_199_254_740_993i64))
 }
 
-test "a number that is not exact, not whole, or does not fit" {
-  let large = "the number is larger than 2^53 - 1, so it has to be a string of digits"
-  let above: Result[i64, String] = back("9007199254740992")
-  let below: Result[i64, String] = back("-9007199254740992")
-  let above_u64: Result[u64, String] = back("1e300")
-  assert(above == Err(large) && below == Err(large) && above_u64 == Err(large))
+test "every whole number is exact, and one that does not fit is refused" {
+  assert(json.encode(9_007_199_254_740_993i64) == "9007199254740993")
+  assert(back("9007199254740993") == Ok(9_007_199_254_740_993i64))
+  assert(back("-9007199254740993") == Ok(-9_007_199_254_740_993i64))
+  assert(back("18446744073709551615") == Ok(18_446_744_073_709_551_615u64))
+
+  let above: Result[u64, String] = back("1e300")
+  assert(above == Err("line 1, column 1: the number does not fit `u64`"))
 
   let part: Result[i64, String] = back("1.5")
-  assert(part == Err("expected a string of digits or a whole number, found a number"))
+  assert(part == Err("line 1, column 1: expected a whole number, found one with a fraction"))
 
   let negative: Result[u64, String] = back("-1")
-  assert(negative == Err("the number does not fit `u64`"))
+  assert(negative == Err("line 1, column 1: the number does not fit `u64`"))
 
   let truth: Result[i64, String] = back("true")
-  assert(truth == Err("expected a string of digits or a whole number, found true or false"))
+  assert(truth == Err("line 1, column 1: expected a whole number, found true or false"))
 }

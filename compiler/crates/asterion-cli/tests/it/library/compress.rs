@@ -1,4 +1,4 @@
-//! `std/compress` from outside: zip files on the disk, and which target has it.
+//! `std/encoding/compress` from outside: zip files on the disk, and which target has it.
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -58,7 +58,7 @@ fn only_the_native_target_makes_bytes_smaller() {
     let output = asterion(&folder, &["run", "--target", "browser", "."]);
     assert!(!output.status.success());
     let shown = String::from_utf8_lossy(&output.stderr);
-    let expected = "error[PKG-03]: `std/compress` works only in native programs";
+    let expected = "error[PKG-03]: `std/encoding/compress` works only in native programs";
     assert!(shown.starts_with(expected), "{shown}");
     let output = asterion(&folder, &["build", "--target", "native", "."]);
     assert!(output.status.success());

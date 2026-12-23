@@ -19,7 +19,7 @@ fn problem[T: Decode + Debug](text: String, _like: T) -> String {
   let result: Result[T, DecodeError] = json.decode(text)
   match result {
     Ok(value) => "no problem: ${value.debug()}"
-    Err(error) => "${error.place}: ${error.problem}"
+    Err(error) => "${error}"
   }
 }
 
@@ -32,7 +32,7 @@ test "a record is an object with its fields" {
 test "a missing field is `None`, and a field that the type does not have is ignored" {
   let item = Item { name: "a", count: 2, note: None }
   assert(json.decode("{\"name\":\"a\",\"count\":2,\"more\":1}")? == item)
-  assert(problem("{\"name\":\"a\"}", item) == ": the field `count` is missing")
+  assert(problem("{\"name\":\"a\"}", item) == "line 1, column 1: count: the field is missing")
 }
 
 test "a variant is an object with its name as `type`" {
@@ -54,21 +54,25 @@ test "an error says where the JSON does not fit" {
   let item = Item { name: "a", count: 2, note: None }
   assert(
     problem("{\"name\":\"a\",\"count\":\"x\"}", item)
-      == "count: expected a whole number, found a string",
+      == "line 1, column 21: count: expected a whole number, found a string",
   )
 
-  assert(problem("3", item) == ": expected an object, found a number")
-  assert(problem("{\"type\":\"Gone\"}", Status.Open) == "type: there is no variant `Gone`")
-  assert(problem("{\"id\":1}", Status.Open) == ": the field `type` is missing")
+  assert(problem("3", item) == "line 1, column 1: expected an object, found a number")
+  assert(
+    problem("{\"type\":\"Gone\"}", Status.Open)
+      == "line 1, column 9: type: there is no variant `Gone`",
+  )
+
+  assert(problem("{\"id\":1}", Status.Open) == "line 1, column 1: type: the field is missing")
 
   assert(
     problem("{\"type\":\"Paid\",\"values\":[1]}", Status.Open)
-      == "values: expected a list with 2 values, found a list",
+      == "line 1, column 25: values: expected a list with 2 values, found one with 1",
   )
 
   assert(
     problem("{\"type\":\"Paid\",\"values\":[1,2]}", Status.Open)
-      == "values[1]: expected a string, found a number",
+      == "line 1, column 28: values[1]: expected a string, found a number",
   )
 
   assert(
@@ -76,6 +80,6 @@ test "an error says where the JSON does not fit" {
       "{\"type\":\"Placed\",\"id\":1,\"items\":[{\"name\":\"a\",\"count\":true}]}",
       Status.Open,
     )
-      == "items[0].count: expected a whole number, found true or false",
+      == "line 1, column 54: items[0].count: expected a whole number, found true or false",
   )
 }

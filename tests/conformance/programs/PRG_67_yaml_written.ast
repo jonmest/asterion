@@ -1,0 +1,51 @@
+//! What `yaml.encode` writes, which readers of YAML 1.1 take for the same, and tags.
+
+import std/encoding with Decode, DecodeError, Value
+import std/encoding/yaml
+
+test "a text has quotes only where it would be something else" {
+  for (text, written) in [
+    ("tea", "tea"),
+    ("no", "\"no\""),
+    ("1.0", "\"1.0\""),
+    ("~", "\"~\""),
+    (" x", "\" x\""),
+    ("a: b", "\"a: b\""),
+    ("a #b", "\"a #b\""),
+    ("", "\"\""),
+    ("- a", "\"- a\""),
+  ] {
+    assert(yaml.encode(Map.from_array([("a", text)])) == "a: ${written}\n")
+    assert(yaml.decode("a: ${written}\n")? == Map.from_array([("a", text)]))
+  }
+}
+
+test "a text over several lines is a block" {
+  let two = Map.from_array([("a", "x\ny\n")])
+  assert(yaml.encode(two) == "a: |\n  x\n  y\n")
+
+  for text in [
+    "x\ny",
+    "x\n\n y\n\n",
+    "\nx\n",
+    " x\ny\n",
+    "x\n\ty\n",
+    "\n",
+    "\n\n",
+    "x \ny\n",
+  ] {
+    let value = Map.from_array([("a", [text]), ("b", ["z"])])
+    assert(yaml.decode(yaml.encode(value))? == value)
+  }
+}
+
+test "the tags of the core schema" {
+  let read: (String, i64, f64, Bool, Array[u8]) =
+    yaml.decode("[!!str 1, !!int \"3\", !!float 1, !!bool \"true\", !!binary aGk=]")?
+  assert(read == ("1", 3, 1.0, true, [104, 105]))
+  let nothing: Option[i32] = yaml.decode("!!null \"\"")?
+  assert(nothing == None)
+  assert(yaml.parse("!!set {x, y}")? == yaml.parse("{x: , y: }")?)
+  let wrong: Result[Value, DecodeError] = yaml.parse("!!int tea")
+  assert(wrong.is_err())
+}

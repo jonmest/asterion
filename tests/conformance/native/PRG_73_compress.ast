@@ -1,5 +1,6 @@
 //! Bytes that are packed and unpacked, at once and in parts.
 
+import std/core/stream with Stream, Writer
 import std/encoding/compress with CompressError, CompressLevel, Format
 
 fn formats() -> Array[Format] { [Gzip, Zlib, Deflate, Zstd, Brotli] }
@@ -108,11 +109,25 @@ test "a limit for what comes out" {
   for format in formats() {
     let small = compress.pack(format, bytes)
     assert(small.len() < 5000)
-    assert(compress.unpack(format, small, most_bytes: 999999) == Err(TooLarge { most: 999999 }))
+    assert(
+      compress.unpack(format, small, most_bytes: 999999) == Err(TooLarge { most_bytes: 999999 }),
+    )
     assert(compress.unpack(format, small, most_bytes: 1000000).is_ok())
   }
-  let error = CompressError.TooLarge { most: 10 }
+
+  let error = CompressError.TooLarge { most_bytes: 10 }
   assert("${error}" == "the bytes become more than the limit of 10 bytes")
+}
+
+/// A place for the parts that a `Writer` gets.
+effect Collect {
+  fn collect(part: Array[u8]) -> Unit
+}
+
+fn collected[T, E](add: fn(Array[u8]) -> Unit, body: fn() -> T does (Collect, E)) -> T does E {
+  handle body() {
+    Collect.collect(part) => resume(add(part))
+  }
 }
 
 /// Packs and unpacks bytes in parts of `size`, and gives them with the largest part that came out.
@@ -129,17 +144,15 @@ fn through(
     largest = if part.len() > largest { part.len() } else { largest }
   }
 
+  let mut packed: Array[Array[u8]] = []
   {
-    // RENAME: std/compress.unpack_parts: takes and gives a Stream
-    with unpack = compress.unpack_stream(format, keep)?
-    // RENAME: std/compress.pack_parts: `with packed = compress.writer(Gzip, out)`
-    with write = compress.writer(format, unpack)
-    let mut start: usize = 0
-    while start < bytes.len() {
-      let end = if start + size < bytes.len() { start + size } else { bytes.len() }
-      write(bytes.slice(start, end))?
-      start = end
-    }
+    with collected(fn(part) packed = packed.push(part))
+    with writer = compress.writer(format, Writer.new(fn(part) Collect.collect(part)))
+    for part in bytes.chunks(size) { writer.write(part) }
+  }
+
+  for part in compress.unpack_stream(format, Stream.from_items(packed))? {
+    keep(part)
   }
 
   (parts.reverse().to_array().flatten(), largest)
@@ -157,16 +170,11 @@ test "in parts" {
 test "parts stop at the limit" {
   let small = compress.pack(Gzip, many())
   let mut count: usize = 0
-
-  // RENAME: std/compress.unpack_parts: takes and gives a Stream
-  let done = compress.unpack_stream(
-    Gzip,
-    fn(part) { count = count + part.len() },
-    fn(write) write(small)?,
-    most: 500000,
-  )
-
-  assert(done == Err(TooLarge { most: 500000 }))
+  let parts = compress.unpack_stream(Gzip, Stream.from_items([small]), most_bytes: 500000)
+  let done: Result[Unit, CompressError] = attempt {
+    for part in parts? { count = count + part.len() }
+  }
+  assert(done == Err(TooLarge { most_bytes: 500000 }))
   assert(count <= 500000)
 }
 

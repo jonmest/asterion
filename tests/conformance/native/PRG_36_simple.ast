@@ -126,7 +126,8 @@ test "a key is read in each form of base64, and another text says what is wrong"
 
   let wrong: Result[Config, DecodeError] = json.decode("{\"key\":\"c2VjcmV0\"}")
   assert(
-    wrong.map_err(fn(error) "${error}").err() == Some("key: this is 6 bytes, and a key has 32"),
+    wrong.map_err(fn(error) "${error}").err()
+      == Some("line 1, column 8: key: this is 6 bytes, and a key has 32"),
   )
 }
 
