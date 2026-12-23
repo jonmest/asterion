@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-22
 
+**Changed by 0076:** the client stands on `postgres-protocol` now, and no longer on `tokio-postgres`. What is said here about effects, parameters, and rows still holds.
+
 ## Context
 The first thing most people build is a service with a database behind it. `[PRG-09]` shows how a database is reached: an application effect, and a function that handles it. What was missing is the client.
 

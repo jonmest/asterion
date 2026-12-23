@@ -146,6 +146,10 @@ Every technical word we use, sorted by where you meet it.
 | **Session** | What a service knows of a browser between two requests, above all who is signed in. `std/session` keeps it in a cookie or in a store |
 | **DER**, **PKCS#8** | DER is the form in bytes that keys and certificates have inside of PEM. PKCS#8 says how a private key is written in it |
 | **Pool** | Connections that are kept open and used again |
+| **Pooler** | A program between others and a database that shares its few connections between them, such as PgBouncer. Two statements of one program can go through two connections of the server |
+| **Standby**, **failover** | A copy of a database that follows it and can only be read, and the moment when it takes the place of the first one |
+| **Channel binding** | A login that is bound to the certificate of the server, so that nobody in the middle can pass it on |
+| **`libpq`** | The client of Postgres in C, by its own authors. Most others read the same addresses |
 | **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/kafka` is its client |
 | **Group**, **member** (of Kafka) | Programs that share out the messages of topics: each partition belongs to one *member* of the group, and the servers keep how far the group is done with it |
 | **Protocol Buffers**, **`.proto` file**, **message** | A way to write data as few bytes that programs in all languages read. A *`.proto` file* says which fields each *message* has, each with a number that stands for its name in the bytes. `asterion proto` makes records from it |

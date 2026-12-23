@@ -167,7 +167,7 @@ impl Link {
             Isolation::AsSet | Isolation::RepeatableRead | Isolation::Serializable => {
                 connection.execute_batch("begin immediate")
             }
-            Isolation::ReadOnly => {
+            Isolation::ReadOnly | Isolation::Reading => {
                 if settings.path.is_none() {
                     self.is_changed.store(true, Ordering::Release);
                     connection.execute_batch("pragma query_only = on")?;
@@ -252,7 +252,6 @@ fn refused(message: &str) -> Problem {
     Problem::Rejected {
         code: "SQLITE_MISUSE".to_owned(),
         message: message.to_owned(),
-        detail: None,
     }
 }
 
@@ -320,5 +319,6 @@ fn asked(
         count: u64::try_from(rows.len()).unwrap_or(u64::MAX),
         columns: columns.collect(),
         rows,
+        ..Answer::default()
     })
 }
