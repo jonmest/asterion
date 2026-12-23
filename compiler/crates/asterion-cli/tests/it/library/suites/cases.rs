@@ -67,12 +67,10 @@ impl Case {
             Right::Refused => Some(format!("is taken, as {}", shown(text))),
             Right::Taken | Right::Either => None,
             Right::Text(right) => different(text, right),
-            Right::Json(right) => {
-                let is_same =
-                    serde_json::from_str(text).is_ok_and(|given| same_value(&given, right));
-                (!is_same)
-                    .then(|| format!("gives {}, not {}", shown(text), shown(&right.to_string())))
-            }
+            Right::Json(right) => match serde_json::from_str(text) {
+                Ok(given) => difference(&given, right, ""),
+                Err(problem) => Some(format!("gives {}: {problem}", short(text))),
+            },
             Right::Checked(check) => check(text),
         }
     }
@@ -113,27 +111,35 @@ fn shown(text: &str) -> String {
     short(&numbers.collect::<String>())
 }
 
-/// Whether a value of ours, whose numbers are objects with their text, is the right one.
-fn same_value(given: &Value, right: &Value) -> bool {
-    match (given, right) {
+/// The first place where a value of ours, whose numbers are objects with their text, is not the
+/// right one. `place` is where in the whole the two are, such as `.items[2]`.
+pub(crate) fn difference(given: &Value, right: &Value, place: &str) -> Option<String> {
+    let is_same = match (given, right) {
         (Value::Object(given), Value::Number(right)) => {
             let text = given.get("#").and_then(Value::as_str);
             text.is_some_and(|text| same_number(text, &right.to_string()))
         }
-        (Value::Array(given), Value::Array(right)) => {
-            given.len() == right.len()
-                && (given.iter().zip(right)).all(|(given, right)| same_value(given, right))
+        (Value::Array(given), Value::Array(right)) if given.len() == right.len() => {
+            let mut pairs = given.iter().zip(right).enumerate();
+            return pairs.find_map(|(index, (given, right))| {
+                difference(given, right, &format!("{place}[{index}]"))
+            });
         }
-        (Value::Object(given), Value::Object(right)) => {
-            given.len() == right.len()
-                && (given.iter()).all(|(name, given)| {
-                    right
-                        .get(name)
-                        .is_some_and(|right| same_value(given, right))
-                })
+        (Value::Object(given), Value::Object(right)) if given.keys().eq(right.keys()) => {
+            let mut fields = given.iter().zip(right.values());
+            return fields.find_map(|((name, given), right)| {
+                difference(given, right, &format!("{place}.{}", short(name)))
+            });
         }
         (given, right) => given == right,
-    }
+    };
+    let at = if place.is_empty() {
+        String::new()
+    } else {
+        format!("at {place} ")
+    };
+    let given = shown(&given.to_string());
+    (!is_same).then(|| format!("{at}gives {given}, not {}", short(&right.to_string())))
 }
 
 /// Whether two texts are the same number: digit for digit if both are whole numbers, and as an
@@ -153,7 +159,9 @@ fn numbers_are_compared_by_what_they_are() {
     assert!(same_number("8080.0", "8080") && same_number("1e3", "1000.0"));
     assert!(!same_number("9007199254740992", "9007199254740993"));
     let given = serde_json::json!({"a": [{"#": "1.0"}, "x"]});
-    assert!(same_value(&given, &serde_json::json!({"a": [1, "x"]})));
-    assert!(!same_value(&given, &serde_json::json!({"a": [1, "y"]})));
-    assert!(!same_value(&given, &serde_json::json!({"a": [1]})));
+    let problem = |right| difference(&given, &right, "");
+    assert_eq!(problem(serde_json::json!({"a": [1, "x"]})), None);
+    let wrong = Some("at .a[1] gives \"x\", not \"y\"".to_owned());
+    assert_eq!(problem(serde_json::json!({"a": [1, "y"]})), wrong);
+    assert!(problem(serde_json::json!({"a": [1]})).is_some());
 }

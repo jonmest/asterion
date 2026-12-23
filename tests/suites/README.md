@@ -30,8 +30,10 @@ A reason that starts with `[native]` or `[browser]` is about this target only.
 | `csv/csv-spectrum` | github.com/max-mapper/csv-spectrum, BSD-2-Clause | All cases |
 | `numbers/parse-number-fxx-test-data` | github.com/nigeltao/parse-number-fxx-test-data, Apache-2.0 | The four smallest files of `data`: each line has the bits of an `f32` and an `f64`, and a text |
 | `numbers/every-1000th-line` | The same | `awk 'NR % 1000 == 0'` of the ten other files, which have 264 MB |
+| `urls/web-platform-tests` | github.com/web-platform-tests/wpt, BSD-3-Clause | `urltestdata.json`, `toascii.json`, and the list in `urlencoded-parser.any.js`. Left out: `IdnaTestV2.json` with 314 kB, and what only a browser has, such as changing a part of a URL |
+| `encodings/web-platform-tests` | The same | `base64.json` |
 
 To take a new version, copy the same files, write `SHA256SUMS` again with the new address and version in its first lines, and run the tests.
 
 ## Cases of our own
-Where a suite has gaps, the test in Rust adds cases: scalars of YAML and what has to be in quotes, `null` in TOML, numbers of JSON that are read into a type, and values by chance that `serde_json` reads again. `csv/rules.json` has the rules of RFC 4180, each with its number. Numbers by chance are printed and compared with what the standard library of Rust prints.
+Where a suite has gaps, the test in Rust adds cases: scalars of YAML and what has to be in quotes, `null` in TOML, numbers of JSON that are read into a type, and values by chance that `serde_json` reads again. `csv/rules.json` has the rules of RFC 4180, each with its number. The examples of RFC 4648 are in `bytes/encodings.rs`. Numbers by chance are printed and compared with what the standard library of Rust prints.
