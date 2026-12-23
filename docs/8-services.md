@@ -525,7 +525,7 @@ A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key 
 
 **To change the key**, put the new one in front of the old one, with a `,` between them: `SHOP_KEY="<new>,<old>"`. The first one seals, and each of them opens. When nothing is left that the old one sealed, take it away. No code changes.
 
-**A large file** is sealed as it passes, with about one MiB of it in memory:
+**A large file** is sealed as it passes, with one part of it in memory:
 
 ```ml
 import std/crypto with Key, OpenError

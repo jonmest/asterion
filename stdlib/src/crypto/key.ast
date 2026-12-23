@@ -153,9 +153,9 @@ pub fn open(
   }
 }
 
-/// `seal` for bytes that come in parts, such as those of a large file: about one MiB is in memory.
+/// `seal` for bytes that come in parts, such as those of a large file, of which one is in memory.
 /// Nobody can leave a part out, change its place, or cut the end off without `open_stream` seeing
-/// it. What it makes is for `open_stream` only, and for `Aes256GcmHkdf1Mb` of Tink, which other
+/// it. What it makes is for `open_stream` only, and for `AES256_GCM_HKDF_4KB` of Tink, which other
 /// languages have.
 ///
 /// ```ml

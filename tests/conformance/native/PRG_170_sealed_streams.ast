@@ -1,5 +1,4 @@
-//! Sealing a stream: about one MiB of it is in memory, and nobody can change, move, add, or leave out
-//! a part of it.
+//! Sealing a stream: nobody can change, move, add, or leave out a part of it.
 
 import std/core/stream with Stream
 import std/crypto with Key, OpenError
@@ -9,7 +8,7 @@ import std/random with Random
 /// Hears that the source of a stream is closed.
 effect Source { fn closed() -> Unit }
 
-let segment: usize = 1048576
+let segment: usize = 4096
 
 /// How many bytes are in the first segment, and in the ones after it.
 let first_part: usize = segment - 40 - 16
@@ -56,9 +55,10 @@ test "streams of every length come back, whatever parts they come in" {
     first_part + 1,
     first_part + other_part,
     first_part + other_part + 1,
+    1000000,
   ]
   for length in lengths {
-    let clear = all(parts(length, 65536))
+    let clear = all(parts(length, 5000))
     let made = sealed(clear)
     let segments = if length <= first_part {
       1
@@ -66,8 +66,8 @@ test "streams of every length come back, whatever parts they come in" {
       1 + (length - first_part + other_part - 1) / other_part
     }
     assert(made.len() == length + 40 + 16 * segments)
-    for size in [70001, 5000000] {
-      assert(counted { all(key(1).seal_stream(parts(length, 65536))) } == made)
+    for size in [997, 4096, 5000000] {
+      assert(counted { all(key(1).seal_stream(Stream.from_items(clear.chunks(700)))) } == made)
       let pieces = made.chunks(size)
       let again = all(key(1).open_stream(Stream.from_items(pieces)))
       assert(again == Ok(clear))
@@ -84,7 +84,7 @@ test "empty parts say nothing about the end" {
 
 /// Made with `tink-go` 2.4.0 of the key 1, 1, .. and what is bound, and opened here.
 test "a stream is that of Tink" {
-  let made = from_hex("2855bb0a19cd10083c86f0ee9bcf39aeb4781d5b31fcf88112b1c9262607ad7f79acf9e03acdb8e873cb1f47202db55487efb362c6b39fb0d26ccbd95ff5e2c0").expect("hexadecimal digits")
+  let made = from_hex("2851b7619ef3bc9e832aaf8625975b9ff7f88bac486cecd420f155c1b88dfe67060e2a7bafd1a09b7dd1baf60af95bdf8c706cfe57ddb3dde1996e74b1ef7ec7").expect("hexadecimal digits")
   assert(opened(made, bound: "backup 7") == Ok("a letter".to_bytes()))
   assert(opened(made, bound: "backup 8") == Err(NotGenuine))
 }
@@ -106,7 +106,7 @@ test "another key, another bound text, and every change are found" {
 }
 
 test "a segment that is missing, twice, or in another place is found" {
-  let made = sealed(all(parts(first_part + 2 * other_part, 65536)))
+  let made = sealed(all(parts(first_part + 2 * other_part, 700)))
   let [one, two, three] = made.chunks(segment) else { return panic("three segments") }
   assert(opened(one.concat(two).concat(three)).is_ok())
   for wrong in [
