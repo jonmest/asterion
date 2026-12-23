@@ -249,7 +249,7 @@ impl Checker<'_, '_> {
         self.writer().text(ty)
     }
 
-    /// The path of the module of a function, such as `std/clock`.
+    /// The path of the module of a function, such as `std/time`.
     fn module_of(&self, function: ItemId) -> String {
         let path = self.context.program().modules.path_to(function);
         path.unwrap_or_default()

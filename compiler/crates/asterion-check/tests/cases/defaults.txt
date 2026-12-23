@@ -21,9 +21,7 @@ trait Shown {
   fn shown(self, wide: Bool = false) -> String
 }
 ----
-import std/duration
-import std/clock with Duration
-import std/date
+import std/time with Duration, date, duration
 type Limits = { most: i32 }
 let most_of: i32 = 1
 let usual: Limits = Limits { most: 1 }

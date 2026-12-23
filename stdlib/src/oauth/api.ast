@@ -2,7 +2,7 @@
 /// answers those without a good one as RFC 6750 says.
 ///
 /// ```ml
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/http with Route
 /// import std/http/route
 /// import std/oauth with OAuth
@@ -30,12 +30,12 @@
 /// A route behind it asks for what it needs with `api.needs("orders:write")`, and knows from
 /// `Bearer.access()` who asks.
 
-import std/clock with Clock, Duration
 import std/crypto/token with Claims, Rules
 import std/http with Refusal, Request, Response
 import std/http/around
 import std/json with Json
 import std/oauth with App, OAuth, OAuthError, Provider
+import std/time with Clock, Duration, Time
 
 /// How an API checks tokens. `guard` and `asking` make one, to change with `with`.
 pub type Guard = {
@@ -246,9 +246,10 @@ fn by_asking(
     let end = (seconds * 1000.0)
       .floor()
       .try_to_i64()
-      .map(fn(all) clock.from_unix_millis(all))
+      .and_then(Time.try_from_unix_millis)
     let end = end.ok_or(OAuthError.Unreadable("the end of the token is no time"))?
-    if end.plus(guard.leeway) <= Clock.now() {
+    let now = Clock.now()
+    if end <= now && now.since(end) >= guard.leeway {
       Fail.raise(BadToken(Expired(end)))
     }
   }

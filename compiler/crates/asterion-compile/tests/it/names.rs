@@ -193,7 +193,7 @@ fn a_package_can_have_other_names_too() {
 fn a_function_that_is_not_called_with_a_dot_is_shown_without_one() {
     compare(&[
         (
-            "import std/date with Date\n\nfn is_shown(day: Date) -> Bool { day == day }\n\n\
+            "import std/time with Date\n\nfn is_shown(day: Date) -> Bool { day == day }\n\n\
              fn f(day: Date) -> Bool { day.is_shown() }",
             "there is no function `is_shown` for the type `Date`: only functions of the module of \
              `Date` are called with a dot: write `is_shown(day)`",

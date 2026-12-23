@@ -1,10 +1,10 @@
 /// What `files.in_memory` keeps instead of a disk: folders, files, and links by their paths. Its
 /// functions fail where a disk does, with the same words.
 
-import std/clock with Time
 import std/files/kinds with FileEntry, FileError, FileInfo, FileKind, FileProblem
 import std/map with Map
 import std/paths
+import std/time with Time
 
 /// The content of something at a path.
 type Body = Bytes(Array[u8]) | Inside | Leads(String) deriving (Eq)
@@ -15,7 +15,7 @@ type Node = {
   permissions: u32,
   user: u32,
   group: u32,
-  /// Its dates are milliseconds since the start of 1970.
+  /// Its dates are microseconds since the start of 1970.
   changed: i64,
   read: i64,
   created: i64,
@@ -80,7 +80,7 @@ fn later(disk: Disk) -> Disk {
 /// A new node that is at no path yet, and its number.
 fn with_node(disk: Disk, body: Body, permissions: u32) -> (Disk, usize) {
   let disk = later(disk)
-  let now = disk.changes * 1000
+  let now = disk.changes * 1000000
 
   let node = Node {
     body,
@@ -251,14 +251,14 @@ pub fn bytes(disk: local Disk, number: usize) -> Array[u8] {
 
 /// Gives a file other bytes.
 pub fn with_bytes(disk: Disk, number: usize, bytes: Array[u8]) -> Disk {
-  let now = (disk.changes + 1) * 1000
+  let now = (disk.changes + 1) * 1000000
   change(disk, number, fn(node) { node with body: Bytes(bytes), changed: now })
 }
 
 /// Describes a file or folder by its number.
 pub fn about(disk: local Disk, number: usize) -> FileInfo {
   let node = disk.nodes[number]
-  let time = fn(millis: i64) Time.from_unix_millis(millis)
+  let time = Time.from_unix_micros
 
   let (kind, size, links) = match node.body {
     Bytes(bytes) => (
@@ -471,11 +471,11 @@ pub fn set_dates(
   read: Option[Time],
 ) -> Disk does Fail[FileError] {
   let (_, number) = known(disk, "change the dates of", path, Through)?
-  let millis = fn(time: Option[Time], old: i64) time.map(fn(time) time.unix_millis()).unwrap_or(old)
+  let micros = fn(time: Option[Time], old: i64) time.map(Time.to_unix_micros).unwrap_or(old)
   change(disk, number, fn(node) {
     { node with
-      changed: millis(changed, node.changed),
-      read: millis(read, node.read),
+      changed: micros(changed, node.changed),
+      read: micros(read, node.read),
     }
   })
 }

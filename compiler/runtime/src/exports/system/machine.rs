@@ -70,16 +70,16 @@ pub(crate) extern "C" fn ast_env_var(name: u64) -> u64 {
     env::var(name)
 }
 
-pub(crate) extern "C" fn ast_env_zone() -> u64 {
-    env::zone()
-}
-
 pub(crate) extern "C" fn ast_clock_now() -> u64 {
     clock::now()
 }
 
-pub(crate) extern "C" fn ast_clock_elapsed_nanos() -> u64 {
-    clock::elapsed_nanos()
+pub(crate) extern "C" fn ast_clock_elapsed() -> u64 {
+    clock::elapsed()
+}
+
+pub(crate) extern "C" fn ast_clock_zone() -> u64 {
+    clock::zone()
 }
 
 pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
@@ -98,6 +98,10 @@ pub(crate) extern "C" fn ast_zone_offset(name: u64, seconds: u64) -> u64 {
     zones::offset(name, seconds.cast_signed()).cast_unsigned()
 }
 
+pub(crate) extern "C" fn ast_zone_names() -> u64 {
+    zones::names()
+}
+
 pub(crate) extern "C" fn ast_inspect_tasks() -> u64 {
     inspect::tasks()
 }
@@ -106,8 +110,8 @@ pub(crate) extern "C" fn ast_debugger_tasks() -> u64 {
     text::new(&tasks::tasks_for_debugger())
 }
 
-pub(crate) extern "C" fn ast_inspect_processor(millis: u64) -> Pair {
-    inspect::processor(millis)
+pub(crate) extern "C" fn ast_inspect_processor(micros: u64) -> Pair {
+    inspect::processor(micros)
 }
 
 pub(crate) extern "C" fn ast_inspect_memory() -> u64 {

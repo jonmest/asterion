@@ -3,7 +3,7 @@
 /// `std/oauth/providers`, at the same addresses.
 ///
 /// ```ml
-/// import std/clock with Duration
+/// import std/time with Duration
 /// import std/oauth
 /// import std/oauth/pretend
 /// import std/oauth/providers
@@ -14,7 +14,6 @@
 /// ```
 
 import std/async with Async
-import std/clock with Clock, Duration
 import std/crypto with base64_url, from_base64
 import std/crypto/key_set
 import std/crypto/keys with PrivateKey
@@ -25,6 +24,7 @@ import std/json with Json
 import std/oauth with Addresses, App, OAuth
 import std/oauth/sign_in with Person
 import std/random with Random
+import std/time with Clock, Duration
 
 /// A provider that knows one app and some people. `provider` makes it, to change with `with`.
 pub type Pretend = {
@@ -434,7 +434,7 @@ fn given(there: Pretend, grant: Grant, is_person: Bool) -> Response does Work {
   let access = token_for(there, grant.subject, audience, scopes)
   Desk.keep(access, { grant with use: ForAccess })
 
-  let life = there.lives.to_millis() / 1000
+  let life = there.lives.to_seconds()
   let mut said = [
     ("access_token", Json.Text(access)),
     ("token_type", Json.Text("Bearer")),

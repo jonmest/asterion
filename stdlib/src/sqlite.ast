@@ -1,8 +1,8 @@
 /// SQLite: a database that is one file, or only in memory, in the process of the program.
 /// Everything else is in `std/database`.
 
-import std/clock with Duration
 import std/database with Database, DatabaseError, Isolation, Query, Rows, Transaction
+import std/time with Duration
 
 extern "intrinsic" {
   fn sqlite_memory() -> Pool does ()

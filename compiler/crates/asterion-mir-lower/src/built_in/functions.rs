@@ -14,6 +14,7 @@ fn is_of_system(function: BuiltIn) -> bool {
         function,
         BuiltIn::ZoneIsKnown
             | BuiltIn::ZoneOffset
+            | BuiltIn::ZoneNames
             | BuiltIn::TestSeed
             | BuiltIn::Reached
             | BuiltIn::WriteNote
@@ -138,7 +139,7 @@ impl Lowering<'_, '_> {
         )))
     }
 
-    /// `zone_is_known(name)`, or `zone_offset(name, seconds)`, from the database of time zones, or
+    /// `zone_is_known(name)`, `zone_offset(name, seconds)`, or `zone_names()`, from the database of time zones, or
     /// `test_seed()`, which `asterion test` was given, or `reached(point)` for the coverage, or
     /// `write_note(text)` on the standard error.
     fn of_system(&mut self, function: BuiltIn, values: &[Valued]) -> Lowered<Valued> {
@@ -146,6 +147,10 @@ impl Lowering<'_, '_> {
         if function == BuiltIn::ZoneIsKnown {
             let is_known = Value::Runtime(RuntimeFunction::ZoneIsKnown, locals);
             return self.assign("is_known", Ty::Bool, is_known);
+        }
+        if function == BuiltIn::ZoneNames {
+            let names = Value::Runtime(RuntimeFunction::ZoneNames, locals);
+            return self.assign("names", Ty::Array(Box::new(Ty::String)), names);
         }
         if function == BuiltIn::WriteNote {
             let written = Value::Runtime(RuntimeFunction::PrintErrorLine, locals);

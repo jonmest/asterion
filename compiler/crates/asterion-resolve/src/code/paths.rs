@@ -168,6 +168,22 @@ impl BodyLowering<'_> {
         })
     }
 
+    /// What stands before the text of a template. A variable does not hide a function of the file or an
+    /// import here, so that `time < time"2027-01-31T08:30:00Z"` is right for a variable `time`.
+    pub(crate) fn tag(&mut self, token: SyntaxToken) -> ExprId {
+        let node = self.base.node(token.clone());
+        match self.base.find(&token) {
+            Some(Definition::Function(item)) => self.add(Expr::Function(item), node),
+            // `regex"..."` after `import std/regex` is `regex.regex"..."`.
+            Some(Definition::Module(_)) => {
+                let tag = Segment { token, node };
+                let start = self.in_module(&tag, slice::from_ref(&tag));
+                self.add(start.content, node)
+            }
+            _ => self.path(&[Segment { token, node }]),
+        }
+    }
+
     /// Resolves the part of a path that is not a field, and returns the rest.
     fn start_of_path<'s>(&mut self, segments: &'s [Segment]) -> (ExprId, &'s [Segment]) {
         let start = match segments {

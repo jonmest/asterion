@@ -4,13 +4,13 @@ expression: "report(include_str!(\"../cases/library_effects.txt\"))"
 ---
 //! file: lib
 import std/console with Console
-import std/clock with Clock
+import std/time with Clock
 pub fn talk() -> Unit { Console.print_line("hi") }
-pub fn when() -> i64 { Clock.now().unix_millis() }
+pub fn when() -> i64 { Clock.now().to_unix_millis() }
 //! file: main
 import lib
 import std/console with Console
-import std/clock with Clock
+import std/time with Clock
 fn main() -> Unit does Console, Clock { lib.talk(); let _ = lib.when() }
 => lib:3 error[EFF-06] `Console.print_line("hi")`: `print_line` can use the effect `Console`, but the type of `talk` does not say so (write `does Console` after the type of the result)
 => lib:4 error[EFF-06] `Clock.now()`: `now` can use the effect `Clock`, but the type of `when` does not say so (write `does Clock` after the type of the result)
@@ -60,11 +60,11 @@ fn main() -> Unit does Console { lib.cleanup() }
 => lib:2 error[EFF-06] `Console.print_line("done")`: `print_line` can use the effect `Console`, but the type of `cleanup` does not say so (write `does Console` after the type of the result)
 
 //! file: lib
-import std/clock with Clock
-pub let started: i64 = Clock.now().unix_millis()
+import std/time with Clock
+pub let started: i64 = Clock.now().to_unix_millis()
 //! file: main
 import lib
-import std/clock with Clock
+import std/time with Clock
 fn main() -> Unit does Clock { let _ = lib.started }
 => lib:2 error[EFF-06] `Clock.now()`: `now` can use the effect `Clock`, but a value outside of functions cannot (handle the effect with `handle`, or make `started` a function without parameters: `fn started() -> i64 does Clock`)
 

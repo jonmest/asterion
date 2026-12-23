@@ -99,9 +99,11 @@ import std/json
 pub fn wait() -> Unit does Async, Clo^ { let _ = json.parse }
 ";
     let main = chosen(&World::file(text), "Clock");
-    assert!(main.module("shop", "main").starts_with(
-        "import std/async with Async\nimport std/clock with Clock\nimport std/json\n"
-    ));
+    assert!(
+        main.module("shop", "main").starts_with(
+            "import std/async with Async\nimport std/json\nimport std/time with Clock\n"
+        )
+    );
 }
 
 // [PKG-24], [ARC-24]
@@ -130,23 +132,23 @@ fn imports_stay_as_the_formatter_leaves_them() {
 fn a_function_of_another_module_is_written_with_the_module() {
     assert_eq!(
         chosen_in(
-            "pub fn wait() -> Unit { let _ = second^ }\n",
-            "clock.seconds"
+            "pub fn wait() -> Unit { let _ = normali^ }\n",
+            "paths.normalize"
         ),
-        "import std/clock\n\npub fn wait() -> Unit { let _ = clock.seconds }\n"
+        "import std/paths\n\npub fn wait() -> Unit { let _ = paths.normalize }\n"
     );
     // The module is there already.
-    let text = "import std/clock as time\n\npub fn wait() -> Unit { let _ = second^ }\n";
-    let changed = chosen_in(text, "time.seconds");
+    let text = "import std/paths as places\n\npub fn wait() -> Unit { let _ = normali^ }\n";
+    let changed = chosen_in(text, "places.normalize");
     assert!(
-        changed.starts_with("import std/clock as time\n\n"),
+        changed.starts_with("import std/paths as places\n\n"),
         "{changed}"
     );
     // The file calls functions of the module without it.
-    let text = "import std/clock with minutes\n\npub fn wait() -> Unit {\n  let _ = minutes\n  let _ = second^\n}\n";
-    let changed = chosen_in(text, "seconds");
+    let text = "import std/paths with extension\n\npub fn wait() -> Unit {\n  let _ = extension\n  let _ = normali^\n}\n";
+    let changed = chosen_in(text, "normalize");
     assert!(
-        changed.starts_with("import std/clock with minutes, seconds\n"),
+        changed.starts_with("import std/paths with extension, normalize\n"),
         "{changed}"
     );
 }
@@ -155,13 +157,13 @@ fn a_function_of_another_module_is_written_with_the_module() {
 #[test]
 fn what_follows_a_name_without_an_import_brings_it() {
     let module = chosen(
-        &World::file("pub fn wait() -> Unit { let _ = clock.sec^ }\n"),
-        "seconds",
+        &World::file("pub fn wait() -> Unit { let _ = paths.norm^ }\n"),
+        "normalize",
     );
     assert!(
         module
             .module("shop", "main")
-            .starts_with("import std/clock\n")
+            .starts_with("import std/paths\n")
     );
     let text = "pub fn read() -> String does Files { Files.read_te^ }\n";
     let effect = chosen(&World::file(text), "read_text");

@@ -1,9 +1,9 @@
 /// Zip files: what is in them, reading and writing one file of them after the other, and unpacking
 /// them into a folder. A name that leads out of that folder is refused.
 
-import std/clock with Time
 import std/compress with CompressError
 import std/files with FileError, Files
+import std/time with Time, Zone
 
 /// One file in a zip file, or a folder, whose name ends with `/`.
 pub type Entry = {
@@ -242,7 +242,7 @@ fn place(list: local Array[u8], at: usize, name: String, extra: local Array[u8])
 
     // The time in seconds since 1970.
     if kind == 21589 && number(extra, field, 1) % 2 == 1 {
-      changed = Some(Time.from_unix_millis(number(extra, field + 1, 4).to_i64() * 1000))
+      changed = Some(Time.from_unix_seconds(number(extra, field + 1, 4).to_i64()))
     }
 
     from += 4 + length(extra, from + 2)
@@ -605,9 +605,10 @@ fn end_of(count: u64, size: u64, start: u64) -> Array[u8] {
 fn dos_time(changed: Option[Time]) -> Array[u8] {
   let first = numbers(33 * 65536, 4)
   let Some(time) = changed else { return first }
-  if time.year() < 1980 || time.year() > 2107 { return first }
+  let { date, time } = time.to_local(Zone.utc())
+  if date.year() < 1980 || date.year() > 2107 { return first }
   let part = fn(value: i32) value.to_u64()
   let clock = part(time.hour()) * 2048 + part(time.minute()) * 32 + part(time.second()) / 2
-  let date = (part(time.year()) - 1980) * 512 + part(time.month()) * 32 + part(time.day())
-  numbers(date * 65536 + clock, 4)
+  let day = (part(date.year()) - 1980) * 512 + part(date.month()) * 32 + part(date.day())
+  numbers(day * 65536 + clock, 4)
 }

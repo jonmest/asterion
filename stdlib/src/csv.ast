@@ -1,11 +1,9 @@
 /// Comma-separated values: rows from text, records from rows, and writing with quotes where they are
 /// needed. `std/csv/table` reads them from a file.
 
-import std/clock with Duration, Time
 import std/core/decimal with Decimal
-import std/date with Date, DateTime, TimeOfDay
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 import std/uuid with Uuid
-import std/zone with Zone
 
 /// How to read or write CSV. A separator is one character; `header` says that the first row has
 /// the names of the columns; `guard_formulas` puts `'` before a value that a spreadsheet could
@@ -185,7 +183,7 @@ impl FromField for Duration {
 /// A date such as `2026-12-22`.
 impl FromField for Date {
   fn from_field(text: String) -> Date does Fail[String] {
-    read_with(text, date.parse)?
+    read_with(text, Date.parse)?
   }
 }
 
@@ -197,16 +195,16 @@ impl FromField for TimeOfDay {
 }
 
 /// A date with a time, such as `2026-12-22T09:30`.
-impl FromField for DateTime {
-  fn from_field(text: String) -> DateTime does Fail[String] {
-    read_with(text, DateTime.parse)?
+impl FromField for LocalDateTime {
+  fn from_field(text: String) -> LocalDateTime does Fail[String] {
+    read_with(text, LocalDateTime.parse)?
   }
 }
 
 /// The name of a zone, such as `Europe/Stockholm`.
 impl FromField for Zone {
   fn from_field(text: String) -> Zone does Fail[String] {
-    read_with(text, zone.named)?
+    read_with(text, Zone.parse)?
   }
 }
 

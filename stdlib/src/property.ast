@@ -1,10 +1,9 @@
 /// Tests with many inputs that the computer makes up.
 
-import std/clock with Duration, Time
 import std/core/decimal with Decimal
-import std/date with Date
 import std/map with Map
 import std/set with Set
+import std/time with Date, Duration, Time
 
 extern "intrinsic" {
   fn catch_panic[T, E](body: fn() -> T does E) -> Option[String] does E
@@ -475,22 +474,22 @@ impl[T: Arbitrary + Ord] Arbitrary for Set[T] {
 
 impl Arbitrary for Duration {
   fn arbitrary() -> Duration does Choices {
-    Duration.millis(Choices.choose(9223372036854775807).to_i64())
+    Duration.micros(Choices.choose(9223372036854775807).to_i64())
   }
 }
 
 /// From the year 1 to the year 9999. With only zeros, it is the start of 1970.
 impl Arbitrary for Time {
   fn arbitrary() -> Time does Choices {
-    let millis = days() * 86400000 + chosen(86399999).to_i64()
-    Time.from_unix_millis(millis)
+    let of_day = chosen(86399999).to_i64() * 1000 + chosen(999).to_i64()
+    Time.from_unix_micros(days() * 86400000000 + of_day)
   }
 }
 
 /// From the year 1 to the year 9999. With only zeros, it is the first day of 1970.
 impl Arbitrary for Date {
   fn arbitrary() -> Date does Choices {
-    let Ok(first) = Date.of(1970, 1, 1) else { panic("there is no first day of 1970") }
+    let Ok(first) = Date.new(1970, 1, 1) else { panic("there is no first day of 1970") }
     first.plus_days(days())
   }
 }

@@ -150,9 +150,13 @@ These rules hold in every build and on every target.
   - Order: `sort()` with `T: Ord`, `sort_by(compare)` for a function that gives an `Ordering` and has no effects, and `sort_by_key(key)` with `K: Ord` for a function that gives a key and has no effects. Elements that are equal, or whose keys are equal, keep their order. To compare by one thing and then by another, `Ordering` has `then(next)`, which gives `next` if it is `Equal`: `b.age.compare(a.age).then(a.name.compare(b.name))`.
   - Only arrays: `Array.repeat(item, count)` for an array with `item` as each of its `count` elements, `push(item)` for an array with one more element at the end, `set(position, item)` for an array with one element replaced, which panics if the position is not in the array, and `slice(from, to)` for the elements from `from` up to, but not including, `to`. `slice` panics if `from` is larger than `to`, or `to` larger than the length. `checked_set` and `checked_slice` take the same arguments and give `None` where `set` and `slice` panic, and `Some` of the array otherwise.
 - **[TYP-66]** **Working with ranges:** The numbers of `a..b` and `a..=b` (`[EXP-19]`) go up by one. `reverse()` gives the same numbers from the last one to the first, and `step_by(count)` gives the first number and every `count`th one after it. Both give a `Range` again, so a loop over the result makes no array: `(0..10).step_by(4)` is 0, 4, 8, and `(0..10).reverse().step_by(4)` is 9, 5, 1. `step_by` panics if `count` is 0.
+- **[TYP-100]** **Ranges of days:** `a..b` and `a..=b` also take two values of `Date` of `std/time` (`[PRG-58]`), and are the days between them, without and with the last one. Everything that a range has works with them: a `for` goes through the days, `reverse()` and `step_by(7)` give other ones, `contains` asks for one, and `to_array()` makes a list.
+  ```ml
+  for day in date"2027-02-22"..=date"2027-03-07" { print_line("${day} ${day.weekday()}") }
+  ```
   - `contains(number)` says whether a number is one of the range. The functions of `Iter` (`[TYP-72]`) do what they do for an array, so `map(change)` and `filter(condition)` give an `Array`, as `to_array()` does.
   - `len()` is how many numbers there are, `is_empty()` whether there are none, and `first()` and `last()` are the ends of a loop over the range, or `None`. Two ranges are equal if they have the same numbers in the same order. The text for developers is code that makes the range, such as `(1..=5).reverse().step_by(2)`.
-  - `T: Step` stands for the types that a range can have: all whole numbers, because `Integer` requires it (`[TYP-73]`). A function that takes any range has this bound. The trait has `place_of_number()`, how many values of the type are smaller, and `number_at(place)`, the value at a place.
+  - `T: Step` stands for the types that a range can have: all whole numbers, because `Integer` requires it (`[TYP-73]`), and `Date` (`[TYP-100]`). A function that takes any range has this bound. The trait has `place_of_number()`, how many values of the type are smaller, and `number_at(place)`, the value at a place.
 - **[TYP-87]** **Sums and ends:** Everything that a `for` goes through has `sum()` if its elements implement `Zero`, `product()` if they implement `One`, and `min()` and `max()` if they implement `Ord`.
   - The sum of no elements is zero, and their product is one, so nobody has to ask first: `orders.map(fn(order) order.price).sum()` is the total of an empty order as well. A sum of whole numbers that does not fit panics as `+` does.
   - `min()` and `max()` give an `Option`, which is `None` if there are no elements, and the first one of several that are equal.
@@ -174,10 +178,10 @@ These rules hold in every build and on every target.
   | `f32`, `f64` | number, or one of the strings `"NaN"`, `"Infinity"`, `"-Infinity"` |
   | `Bool`, `String`, `Char` | boolean, string, string |
   | `Decimal` | string, such as `"12.5"` |
-  | `Time` | string, such as `"2026-12-18T19:31:52.004Z"` (`[PRG-14]`) |
-  | `Duration` | string, such as `"1h 30m"`: the text that `Display` gives, or every unit that is not zero if that text leaves something out |
+  | `Time` | string, such as `"2026-12-18T19:31:52.004000Z"` (`[PRG-14]`) |
+  | `Duration` | string, such as `"1h 30m"`, and also read from `"PT1H30M"` (`[PRG-136]`) |
   | `Uuid`, `Url` | string |
-  | `Date`, `TimeOfDay`, `DateTime`, `Zone` | string, such as `"2026-12-22"`, `"09:30:00"`, `"2026-12-22T09:30:00"`, `"Europe/Stockholm"` (`[PRG-58]`) |
+  | `Date`, `TimeOfDay`, `LocalDateTime`, `Zone` | string, such as `"2026-12-22"`, `"09:30:00"`, `"2026-12-22T09:30:00"`, `"Europe/Stockholm"` (`[PRG-58]`, `[PRG-137]`) |
   | `Unit` | `null` |
   | Record | object with the field names |
   | Value of a sum type whose variants all hold nothing | string with the name of the variant, such as `"Open"` |

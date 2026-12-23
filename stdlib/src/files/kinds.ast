@@ -1,8 +1,8 @@
 /// What `std/files` works with: what is known about files and folders, and what can go wrong. A
 /// program names these types as those of `std/files`.
 
-import std/clock with Time
 import std/paths
+import std/time with Time
 
 /// What a file is opened for.
 pub type FileMode =

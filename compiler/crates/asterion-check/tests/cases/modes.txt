@@ -379,7 +379,7 @@ fn plain(text: Array[String], values: local Array[Tx]) -> usize { 0 }
 fn stored_as_it_is(tx: local Tx) -> usize { plain"x = ${tx}" }
 fn fine(tx: Tx) -> usize { plain"x = ${tx}" }
 ----
-import std/clock with Duration
+import std/time with Duration
 type Point = { x: i32, y: i32 }
 type Name = String
 fn text(value: local String) -> String { value }

@@ -2,12 +2,12 @@
 /// it keeps. `std/page/screen` uses this.
 
 import std/async with Async, Channel, Scope
-import std/clock with Clock
 import std/http with Http, HttpError, Request, Response
 import std/page/html with Html
 import std/page/parts with Event
 import std/page/requests with Wanted, answered, compare, follow
 import std/random with Random
+import std/time with Clock
 
 /// The window of a browser with a page of this library in it. Only a page has it. A test uses
 /// `std/page/visit` instead.
