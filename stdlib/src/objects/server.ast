@@ -110,7 +110,6 @@ fn put(
   about: About,
   only: Condition,
 ) -> Unit does Client, Fail[ObjectError] {
-  let about = objects.checked_about(about)
   check(options, key, only)
 
   // If a condition does not hold, `written` says whether it was this write that came before.
@@ -120,7 +119,7 @@ fn put(
     ("x-amz-meta-written", written),
   ]
 
-  let headers = headers_of(about).concat(own).concat(condition_of(only))
+  let headers = headers_of(objects.checked_about(about)).concat(own).concat(condition_of(only))
   let request = request(options, Put, key, [], headers).with_body(bytes)
   let response = call(options, request, most(), [404, 409, 412])
   if response.status == 404 { Fail.raise(missing(key, response)) }
