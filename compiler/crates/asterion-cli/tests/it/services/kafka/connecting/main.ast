@@ -1,0 +1,11 @@
+//! Connects to the servers in `KAFKA_SERVERS`, for at most three seconds.
+
+import std/clock with Duration
+import std/env with Env
+import std/kafka
+
+fn main() {
+  let options = { kafka.options(Env.var("KAFKA_SERVERS")?) with limit: Duration.seconds(3) }
+  with kafka.connect_with(options)?
+  print_line("connected")
+}
