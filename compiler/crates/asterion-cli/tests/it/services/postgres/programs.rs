@@ -1,7 +1,7 @@
 //! Programs that use Postgres (PRG-28), on the native target. A server of the tests speaks the
 //! protocol, so they need no Postgres. More tests run only when `ASTERION_TEST_POSTGRES` holds the
 //! address of a real one, in which they make and remove the schema `asterion_test`. The last lines of
-//! `just test` say whether they did.
+//! `just test` say whether they did. `just check-postgres` starts servers for them.
 //! Needs the start programs next to `asterion`: `just runtime`.
 
 use std::env;
@@ -261,7 +261,8 @@ fn real_server() -> Option<String> {
     let line = if url.is_some() {
         "the tests with a real Postgres ran"
     } else {
-        "the tests with a real Postgres were skipped: `ASTERION_TEST_POSTGRES` has no address"
+        "the tests with a real Postgres were skipped: `ASTERION_TEST_POSTGRES` has no address; \
+         `just check-postgres` starts servers for them"
     };
     let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("postgres-tests.txt");
     folder::write(&file, &format!("{line}\n"));

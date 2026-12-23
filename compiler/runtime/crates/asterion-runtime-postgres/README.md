@@ -45,8 +45,10 @@ From the bottom up. Each part uses only those above it in this list, except that
 
 `cargo test -p asterion-runtime-postgres --target x86_64-unknown-linux-musl` in `compiler/runtime`
 needs nothing else: a server that a test plays (`tests/actor.rs`) gives wrong, cut, and random
-answers, or none. The tests in `tests/real/` do nothing without a real server. They, and the tests
-of whole programs in `compiler/crates/asterion-cli/tests/it/services/postgres/`, need these:
+answers, or none. The tests in `tests/real/` do nothing without a real server. `just check-postgres`
+starts Postgres 18 and 15 and PgBouncer in containers of its own, runs all tests with each of them,
+and those of whole programs in `compiler/crates/asterion-cli/tests/it/services/postgres/`, and
+removes the containers. With a server of your own:
 
 - `ASTERION_TEST_POSTGRES` is its address, as `postgres://postgres:pw@127.0.0.1:5432/postgres?sslmode=disable`.
   Its certificate has to be `src/tests/server.pem`. The tests make and remove schemas and roles

@@ -130,6 +130,12 @@ check-kafka: runtime-kafka
     cd runtime && ./with-musl.sh {{arch()}} cargo test --package asterion-runtime-kafka --locked --target {{musl}} --target-dir target/kafka --quiet
     cargo nextest run --package asterion-cli --locked kafka
 
+# What `test` leaves out: the client of Postgres and programs that use it, with real servers. Needs Docker, and
+# loads the images once. It starts containers whose names begin with `asterion-pg-check-`, on ports
+# that are free, and removes them at the end.
+check-postgres: runtime
+    ./runtime/crates/asterion-runtime-postgres/with-servers.sh {{musl}}
+
 # The files of a release, in `target/dist` (decision 0040): an archive for each machine, the
 # extension for VS Code, `install.sh`, and the checksums. Needs `clang` and `npm`.
 dist: (dist-programs "linux-x64") (dist-programs "linux-arm64") dist-extension dist-archives
