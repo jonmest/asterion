@@ -20,7 +20,7 @@ use crate::calls::{self, Call, Came};
 use crate::client::{self, Asked};
 use crate::frames::Message;
 use crate::sending::Part;
-use crate::server::{self, Server};
+use crate::server;
 use crate::shapes;
 use crate::status::{self, Status};
 
@@ -66,23 +66,22 @@ pub fn listen(address: u64, settings: u64) -> Pair {
     })
 }
 
-/// The server of a `Server`. Panics for one that was stopped.
-fn server_of(server: u64) -> Arc<Server> {
-    let found = server::find(objects::field(server, 0));
-    found.unwrap_or_else(|| failure::panic("the server was stopped"))
-}
+/// The message of the panic for the use of a server that was stopped.
+const STOPPED: &str = "the server was stopped";
 
 /// `Grpc.next(server)`.
 #[must_use]
 pub fn next(server: u64) -> Pair {
-    let server = server_of(server);
+    let Some(server) = server::find(objects::field(server, 0)) else {
+        return failure::raised(STOPPED);
+    };
     let came = reactor::wait(Work::Request, async move { server.next().await });
     results::answer(came, |came| match came {
         Some(came) => {
             let number = calls::keep(came.call);
             results::ok_object(shapes::arrived(number, &came.arrived))
         }
-        None => failed(&Status::new(status::CANCELLED, "the server was stopped")),
+        None => failed(&Status::new(status::CANCELLED, STOPPED)),
     })
 }
 
@@ -92,7 +91,7 @@ pub fn stop_server(server: u64) -> Pair {
     match server::stop(objects::field(server, 0)) {
         // The address is free again when this gives back.
         Some(taking) => results::answer(reactor::wait(Work::Request, taking), |_| 0),
-        None => failure::panic("the server was stopped"),
+        None => failure::raised(STOPPED),
     }
 }
 

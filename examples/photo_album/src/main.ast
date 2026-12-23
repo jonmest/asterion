@@ -8,6 +8,7 @@
 import std/async with Async
 import std/clock with Clock, Duration
 import std/env with Env
+import std/html with Html
 import std/http with HttpServer, Refusal, Response, Route
 import std/http/route
 import std/json
@@ -60,9 +61,9 @@ fn album() -> Response does Objects, Fail[ObjectError] {
   let newest = found.sort_by_key(fn(photo) photo.changed).reverse()
   let photos = newest.map(fn(photo) {
     let url = Objects.download_link(photo.key, Duration.seconds(3600))
-    "<img src=\"${url.replace("&", "&amp;")}\" alt=\"\" width=\"240\">"
+    html"<img src=\"${url}\" alt=\"\" width=\"240\">"
   })
-  http.html(200, page().replace("PHOTOS", photos.join("\n")))
+  http.html(200, page(photos))
 }
 
 /// What the service answers, except the links that it made itself.
@@ -74,15 +75,15 @@ pub fn routes[E]() -> Array[Route[(Objects, Random, E)]] {
 }
 
 /// The page asks the service for a link, and sends the photo there.
-fn page() -> String {
-  """
+fn page(photos: Array[Html]) -> Html {
+  html"""
   <!doctype html>
   <meta name="viewport" content="width=device-width">
   <title>Photo album</title>
   <h1>Photo album</h1>
   <label>Add photos <input type="file" accept="image/*" multiple></label>
   <p role="status"></p>
-  <main>PHOTOS</main>
+  <main>${photos}</main>
   <script type="module">
     const status = document.querySelector("[role=status]");
     const checked = async (response) => {

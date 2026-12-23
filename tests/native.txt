@@ -392,6 +392,7 @@ programs/PRG_90_flows.ast
 programs/PRG_91_forms_and_keys.ast
 programs/PRG_92_address_and_storage.ast
 programs/PRG_93_finding_and_waiting.ast
+programs/PRG_101_html.ast
 types/TYP_23_order_of_booleans.ast
 types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast

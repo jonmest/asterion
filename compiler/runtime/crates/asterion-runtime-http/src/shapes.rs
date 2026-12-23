@@ -125,6 +125,14 @@ pub(super) fn method_tag(name: &str) -> Option<u16> {
     u16::try_from(position).ok()
 }
 
+/// The name of a `Method`.
+pub(super) fn method(method: u64) -> &'static str {
+    METHODS
+        .get(usize::from(tag(method)))
+        .copied()
+        .unwrap_or_default()
+}
+
 /// The headers in an array of `Header`.
 pub(super) fn header_list(array: u64) -> Vec<Header> {
     let length = arrays::length(array);
