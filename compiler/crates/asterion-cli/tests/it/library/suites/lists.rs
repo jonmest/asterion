@@ -68,5 +68,5 @@ pub(crate) fn fits(pattern: &str, name: &str) -> bool {
 #[test]
 fn a_star_stands_for_any_text() {
     assert!(fits("f64 * .*", "f64 a:1 .5") && fits("a*", "a") && fits("a", "a"));
-    assert!(!fits("f64 * .*", "f64 a:1 0.5") && !fits("a", "ab") && !fits("*b", "ba"));
+    assert!(!fits("f64 * .*", "f64 a:1 0.5") && !fits("a", "ab") && !fits("*b", "bc"));
 }

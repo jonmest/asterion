@@ -113,7 +113,8 @@ and the native runner start external programs.
 Most compiler tests are in-process (TST-02); this crate's integration tests run the real
 `asterion` binary for flags, exit codes, and complete workflows. They cover `explain`, `fmt`,
 builds, `run`, `test`, `dev`, packages, Git, conformance programs, native object-count checks,
-and random programs compared across targets. `tests/it/library/documents/` compiles and runs the code
+and random programs compared across targets. `tests/it/library/suites/` runs the public test suites in
+`tests/suites/`, and `tests/it/library/documents/` compiles and runs the code
 in the documents (GRD-19). Native tests need the runtime library.
 
 From the repository root:

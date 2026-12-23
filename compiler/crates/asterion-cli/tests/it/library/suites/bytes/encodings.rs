@@ -11,20 +11,21 @@ use crate::library::suites::upstream;
 
 const WEB: &str = "encodings/web-platform-tests/fetch/data-urls/resources/base64.json";
 
-/// The examples of part 10 of RFC 4648.
-const EXAMPLES: [[&str; 3]; 7] = [
-    ["", "", ""],
-    ["f", "Zg==", "66"],
-    ["fo", "Zm8=", "666F"],
-    ["foo", "Zm9v", "666F6F"],
-    ["foob", "Zm9vYg==", "666F6F62"],
-    ["fooba", "Zm9vYmE=", "666F6F6261"],
-    ["foobar", "Zm9vYmFy", "666F6F626172"],
+/// The examples of part 10 of RFC 4648: the first letters of `foobar`, from none to all six.
+const EXAMPLES: [[&str; 2]; 7] = [
+    ["", ""],
+    ["Zg==", "66"],
+    ["Zm8=", "666F"],
+    ["Zm9v", "666F6F"],
+    ["Zm9vYg==", "666F6F62"],
+    ["Zm9vYmE=", "666F6F6261"],
+    ["Zm9vYmFy", "666F6F626172"],
 ];
 
 fn suite() -> Suite {
     let mut cases = Vec::new();
-    for [bytes, base64, hex] in EXAMPLES {
+    for (count, [base64, hex]) in EXAMPLES.into_iter().enumerate() {
+        let bytes: String = "foobar".chars().take(count).collect();
         let name = format!("RFC 4648 `{bytes}`");
         both_ways(&name, bytes.as_bytes(), base64, &mut cases);
         let right = Right::Text(program::hex(bytes.as_bytes()));

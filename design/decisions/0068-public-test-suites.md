@@ -17,5 +17,6 @@ A review of the library found that YAML writes port 8080 as `8080.0`, that a wro
 - **Where there is no suite,** a second implementation is asked: the standard library of Rust while the test runs, or Python, Node, and OpenSSL once, with the results stored.
 
 ## Costs
-- The repository gets larger. `tests/suites/README.md` has the sizes.
+- The repository gets 6.6 MB larger, or 1.6 MB as Git packs it. The files for cryptography are a third of that.
+- The tests take about 15 seconds more.
 - Someone has to take new versions of the suites. A new case that fails needs the approval of a person, as every line of `fails.txt`.

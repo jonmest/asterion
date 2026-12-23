@@ -1,5 +1,5 @@
 //! Exact numbers with a point: what `decimal` of Python makes of numbers by chance. The tests of
-//! Mike Cowlishaw, which check that one, have no licence that would allow a copy.
+//! Mike Cowlishaw, which check that one, have no license that would allow a copy.
 
 use crate::library::suites::cases::{Case, Right};
 use crate::library::suites::program::Target;
