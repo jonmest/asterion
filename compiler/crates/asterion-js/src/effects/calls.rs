@@ -51,6 +51,9 @@ impl Shared {
         Some(match (hidden.need, hidden::single_parameter(ty)) {
             (Need::Text, _) => self.keys.argument(ty),
             (Need::Mark, Some(name)) => mark(name),
+            // Nothing is ever looked for under this one, so all such calls share it, and the runtime
+            // library copies the handlers only once.
+            (Need::Mark, None) if matches!(ty, Ty::Row(effects) if effects.is_empty()) => "$.none".to_owned(),
             (Need::Mark, None) => "Symbol()".to_owned(),
         })
     }

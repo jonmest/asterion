@@ -598,6 +598,9 @@ const $ = (() => {
         (value) => ({ tag: "Ok", _0: value }),
       ),
 
+    // The mark of a type parameter for effects that stands for none.
+    none: Symbol("no effects"),
+
     // Makes the handlers of a caller findable under `mark`, also after code inside has added its own.
     mark: (handlers = {}, mark) => {
       if (mark in handlers) return handlers;
@@ -1291,7 +1294,15 @@ const $ = (() => {
       code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
         ? { tag: "None" }
         : { tag: "Some", _0: String.fromCodePoint(code) },
-    byte_length: (text) => new TextEncoder().encode(text).length,
+    byte_length: (text) => {
+      let count = text.length;
+      for (let index = 0; index < text.length; index += 1) {
+        const code = text.charCodeAt(index);
+        // Two halves of a character outside of the first 65,536 have four bytes together.
+        if (code > 0x7f) count += code < 0x800 || (code >= 0xd800 && code <= 0xdfff) ? 1 : 2;
+      }
+      return count;
+    },
     text_chars: (text) => Array.from(text),
     text_from_chars: (characters) => characters.join(""),
     text_bytes: (text) => Array.from(new TextEncoder().encode(text)),

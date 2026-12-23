@@ -1,199 +1,108 @@
-/// The loop that runs a page in a browser.
+/// Runs a page in a browser.
 ///
-/// One loop has the session. The code of each event runs in a task of its own, and each step of it
-/// goes through the inbox of the loop, which applies it to the session as it is. When all that an
-/// event does at once has happened, the loop draws the page, does the loads that the draw wants, and
-/// keeps open the streams that the loads follow.
+/// The code of each event runs in a task of its own, and all of them share the session. One loop
+/// hears what happens on the page. When all that an event does at once has happened, the loop draws
+/// the page, does the loads that the draw wants, and keeps open the streams that the loads follow.
 
-import std/async with Async, Channel, Scope, Task
-import std/clock with Clock, Duration
+import std/async with Async, Scope, Task
+import std/clock with Duration
 import std/http with HttpError, Request, Response
 import std/random with Random
 import std/remote
 import std/web/page/inner/effects with Event
-import std/web/page/inner/flow with Flow, Story
-import std/web/page/inner/session with Pending, Session
+import std/web/page/inner/flow with Flow, Now, Story
+import std/web/page/inner/session with Session
+import std/web/page/inner/shared with Shared
 import std/web/page/inner/window with Browser, Runs, event, happening, screen
 
-/// What the loop hears.
-type Input =
-  | Happened(Event)
+/// Something that the last draw wants to run: the load at a place with what it asks for, the code of
+/// a part that appeared, or the stream with a key.
+type What =
+  | Load(String, String)
+  | Part(String)
+  | Heard(String)
+  deriving (Eq)
 
-  /// A step of the story with this number, which gets the session before it from `before`.
-  | Stepped { story: i32, change: fn(Session) -> Session, before: Channel[Session] }
-
-  /// The story with this number goes to an address, and starts another story.
-  | Goes { story: i32, address: String, before: Channel[Session] }
-  | Begins(Story)
-  | Ended(i32)
-
-/// A story that runs. `what` is the place of a load or of code that appeared, with what a load asks
-/// for, and `None` for the code of an event, which nothing stops.
-type Running = { number: i32, what: Option[(String, String)], task: Task[Unit] }
-
-/// A stream that is open.
-type Open = { key: String, task: Task[Unit] }
-
+/// What the loop knows besides the session.
 type Loop = {
-  now: Session,
-  running: Array[Running],
+  shared: Shared,
+  running: Array[(What, Task[Unit])],
 
-  /// The places of the parts whose code for appearing was started.
-  appeared: Array[String],
-  open: Array[Open],
-
-  /// How often each stream broke since it was heard last, and whether it waits to be opened.
+  /// How often each stream broke since it was heard last, and which ones wait to be heard again.
   breaks: Map[String, i32],
   waiting: Array[String],
-
-  /// How many stories were started, and how many entries of the history were made.
-  stories: i32,
-  entries: i32,
-
-  /// What tells the entries of this visit from those of an earlier one.
-  visit: String,
-  is_draw_due: Bool,
 }
 
-/// Runs the page from the session `now`, which the window shows already.
-pub(pkg) fn run(now: Session, visit: String) -> Unit does Runs, Async {
+/// Runs the page from the session `start`, which the window shows already.
+pub(pkg) fn run(start: Session) -> Unit does Runs, Async {
   async.scope(fn(scope) {
-    let inbox: Channel[Input] = scope.channel(256)
-    scope.start {
-      while true {
-        for one in Browser.next() {
-          let _ = inbox.send(Happened(event(one)))
-        }
-      }
-    }
+    let shared = shared.new(start)
+    let mut loop =
+      after_draw(scope, Loop { shared, running: [], breaks: Map.new(), waiting: [] }, start)
 
-    let mut loop = after_draw(scope, inbox, Loop {
-      now,
-      running: [],
-      appeared: [],
-      open: [],
-      breaks: Map.new(),
-      waiting: [],
-      stories: 0,
-      entries: 0,
-      visit,
-      is_draw_due: false,
-    })
-
-    while let Some(input) = inbox.receive() {
-      loop = heard(scope, inbox, loop, input)
-
-      // The draw waits until the code that runs has done what it does at once.
-      if loop.now.is_changed && !loop.is_draw_due {
-        Browser.post_soon(happening(Quiet))
-        loop = { loop with is_draw_due: true }
-      }
+    while true {
+      for one in Browser.next() { loop = heard(scope, loop, event(one)) }
     }
   })
 }
 
-fn heard(
-  scope: local Scope[Runs],
-  inbox: Channel[Input],
-  loop: Loop,
-  input: Input,
-) -> Loop does Runs, Async {
-  match input {
-    Happened(Quiet) => {
-      let shown = session.drawn(loop.now)
-      Browser.show(screen(shown))
-      let now = session.without_orders(shown)
-      after_draw(scope, inbox, { loop with now, is_draw_due: false })
-    }
-
-    Happened(Act { key, overlap, run }) => {
-      started(scope, inbox, loop, None, flow.of_event(key, overlap, run))
-    }
-    Happened(Go(address)) => gone(loop, address)
-    Happened(Back { address, entry }) => {
-      { loop with now: session.returned(loop.now, address, entry) }
-    }
-    Happened(Kept { name, content }) => { loop with now: session.kept(loop.now, name, content) }
-
-    Happened(Streamed { stream, heard }) => {
-      let breaks = if heard == Opened { loop.breaks.remove(stream) } else { loop.breaks }
-      { loop with breaks, now: session.heard(loop.now, stream, fn(_) heard) }
-    }
-
-    Happened(ListenAgain(stream)) => {
-      let waiting = loop.waiting.filter(fn(other) other != stream)
-      { loop with waiting, now: session.listening_again(loop.now, stream) }
-    }
-
-    Stepped { story, change, before } => {
-      let _ = before.try_send(loop.now)
-      if is_running(loop, story) { { loop with now: change(loop.now) } } else { loop }
-    }
-
-    Goes { story, address, before } => {
-      let _ = before.try_send(loop.now)
-      if is_running(loop, story) { gone(loop, address) } else { loop }
-    }
-
-    Begins(story) => started(scope, inbox, loop, None, story)
-
-    // A field whose change was not taken over shows its state again.
-    Ended(story) => { loop with
-      running: loop.running.filter(fn(running) running.number != story),
-      now: { loop.now with is_changed: true },
-    }
+/// Makes `next` the session, and lets the loop draw it once nothing else is ready to run.
+fn keep(shared: Shared, next: Session) -> Unit does Browser {
+  if next.is_changed && !next.is_draw_due {
+    Browser.post_soon(happening(Quiet))
+    shared.keep({ next with is_draw_due: true })
+  } else {
+    shared.keep(next)
   }
 }
 
-fn is_running(loop: Loop, story: i32) -> Bool {
-  loop.running.any(fn(running) running.number == story)
-}
-
-fn gone(loop: Loop, address: String) -> Loop {
-  let entries = loop.entries + 1
-  let entry = "${loop.visit}${"${entries}".pad_start(8, '0')}"
-  { loop with entries, now: session.went(loop.now, address, entry) }
-}
-
-fn started(
-  scope: local Scope[Runs],
-  inbox: Channel[Input],
-  loop: Loop,
-  what: Option[(String, String)],
-  story: kept Story,
-) -> Loop does Runs, Async {
-  let number = loop.stories + 1
-  let task = scope.spawn { told(inbox, number, story) }
-  { loop with stories: number, running: loop.running.push(Running { number, what, task }) }
-}
-
-/// Runs a story, and tells the loop each of its steps and its end.
-fn told(inbox: Channel[Input], number: i32, story: kept Story) -> Unit does Runs, Async {
-  async.scope(fn(inner) {
-    let before: Channel[Session] = inner.channel(1)
-    let session_before = fn(input: Input) -> Session {
-      let _ = inbox.send(input)
-      before.receive().expect("the session of the page")
+fn heard(scope: local Scope[Runs], loop: Loop, event: Event) -> Loop does Runs, Async {
+  let now = loop.shared.now()
+  match event {
+    Quiet => {
+      let drawn = session.drawn(now)
+      Browser.show(screen(drawn))
+      let next = { session.without_orders(drawn) with is_draw_due: false }
+      loop.shared.keep(next)
+      return after_draw(scope, loop, next)
     }
 
-    handle story() {
-      Flow.step(step) => {
-        let change = fn(now: Session) step(now).0
-        resume(step(session_before(Stepped { story: number, change, before })).1)
-      }
-      Flow.visit(address) => {
-        let _ = session_before(Goes { story: number, address, before })
-        resume(())
-      }
-      Flow.call(request) => resume(called(request))
-      Flow.bytes_of(file) => resume(Browser.bytes_of(file))
-      Flow.begin(story) => {
-        let _ = inbox.send(Begins(story))
-        resume(())
-      }
+    Act { key, overlap, run } => {
+      let story = flow.of_event(key, overlap, run)
+      scope.start { told(loop.shared, story) }
     }
-  })
-  let _ = inbox.send(Ended(number))
+
+    Go(address) => keep(loop.shared, session.went(now, address))
+    Back { address, entry } => keep(loop.shared, session.returned(now, address, entry))
+    Kept { name, content } => keep(loop.shared, session.kept(now, name, content))
+
+    Streamed { stream, heard } => {
+      keep(loop.shared, session.heard(now, stream, fn(_) heard))
+      if heard == Opened { return { loop with breaks: loop.breaks.remove(stream) } }
+    }
+
+    ListenAgain(stream) => {
+      keep(loop.shared, session.listening_again(now, stream))
+      return { loop with waiting: loop.waiting.filter(fn(other) other != stream) }
+    }
+  }
+  loop
+}
+
+/// Runs a story with the session that all share.
+fn told(shared: Shared, story: Story) -> Unit does Runs, Async {
+  handle story() {
+    Now.session() => resume(shared.now())
+    Flow.keep(next) => resume(keep(shared, next))
+    Flow.call(request) => resume(called(request))
+    Flow.bytes_of(file) => resume(Browser.bytes_of(file))
+    // The loop starts it, because a task can start others only in a scope of its own.
+    Flow.begin(run) => {
+      resume(Browser.post(happening(Act { key: "", overlap: Beside, run })))
+    }
+  }
+  // A field whose change was not taken over shows its state again.
+  keep(shared, { shared.now() with is_changed: true })
 }
 
 /// How long the page waits for the answer to a call.
@@ -202,7 +111,7 @@ fn longest() -> Duration { Duration.seconds(30) }
 /// Sends the request of a call with a `request-id`, so that a problem that a person reports can be
 /// found in the log of the service.
 fn called(request: Request) -> Result[Response, HttpError] does Runs, Async {
-  let id = random.text(16, "0123456789abcdef")
+  let id = random_id()
   match async.timeout(longest(), fn() http.send(request.add_header("request-id", id))) {
     Some(result) => result
     None => {
@@ -212,74 +121,56 @@ fn called(request: Request) -> Result[Response, HttpError] does Runs, Async {
   }
 }
 
+fn random_id() -> String does Random { random.text(16, "0123456789abcdef") }
+
 /// Starts and stops what the last draw wants and no longer wants.
-fn after_draw(scope: local Scope[Runs], inbox: Channel[Input], loop: Loop) -> Loop does Runs, Async {
-  let wanted = session.pending(loop.now)
-  let mut next = loop
+fn after_draw(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does Runs, Async {
+  let loads = session.pending(now).map(fn(pending) {
+    let what = Load(pending.load.place, pending.asked)
+    (what, fn() told(loop.shared, flow.of_load(pending)))
+  })
+  let parts = now.drawn.appears.map(fn(part) {
+    (Part(part.place), fn() told(loop.shared, flow.of_code(part.run)))
+  })
+  let streams = session.streams(now).map(fn(open) {
+    let hear = fn(event) {
+      Browser.post(happening(Streamed { stream: open.key, heard: (open.stream.heard)(event) }))
+    }
+    let request = open.stream.request
+    (Heard(open.key), fn() {
+      remote.follow(request.add_header("request-id", random_id()), hear)
+    })
+  })
+  let wanted = loads.concat(parts).concat(streams)
 
-  // Loads, and code that ran when a part appeared, stop when nothing wants them any more.
-  let is_wanted = fn(running: Running) match running.what {
-    None => true
-    Some((place, "")) => loop.now.drawn.appears.any(fn(appears) appears.place == place)
-    Some((place, asked)) => {
-      wanted.any(fn(pending) pending.load.place == place && pending.asked == asked)
+  let (still, over) = loop.running.partition(fn(running) {
+    wanted.any(fn(want) want.0 == running.0)
+  })
+  for (_, task) in over { task.cancel() }
+
+  let mut running = still
+  for (what, run) in wanted {
+    if !running.any(fn(running) running.0 == what) {
+      running = running.push((what, scope.spawn(run)))
     }
   }
-  for running in loop.running {
-    if !is_wanted(running) { running.task.cancel() }
-  }
-  next = { next with running: loop.running.filter(is_wanted) }
-
-  for pending in wanted {
-    let what = Some((pending.load.place, pending.asked))
-    if !next.running.any(fn(running) running.what == what) {
-      next = started(scope, inbox, next, what, flow.of_load(pending))
-    }
-  }
-
-  let appears = loop.now.drawn.appears
-  for part in appears {
-    if !next.appeared.contains(part.place) {
-      next = started(scope, inbox, next, Some((part.place, "")), flow.of_appearing(part.run))
-    }
-  }
-  next = { next with appeared: appears.map(fn(part) part.place) }
-  with_streams(scope, next)
+  heard_again(scope, { loop with running }, now)
 }
 
-/// Opens the streams that the draw wants, closes the others, and sets a time for each that broke.
-fn with_streams(scope: local Scope[Runs], loop: Loop) -> Loop does Runs, Async {
-  let wanted = session.streams(loop.now)
-  let is_wanted = fn(open: Open) wanted.any(fn(stream) stream.key == open.key)
-  for open in loop.open {
-    if !is_wanted(open) { open.task.cancel() }
-  }
-
-  let mut open = loop.open.filter(is_wanted)
-  for { key, stream } in wanted {
-    if !open.any(fn(open) open.key == key) {
-      let task = scope.spawn {
-        let id = random.text(16, "0123456789abcdef")
-        remote.follow(stream.request.add_header("request-id", id), fn(event) {
-          Browser.post(happening(Streamed { stream: key, heard: (stream.heard)(event) }))
-        })
-      }
-      open = open.push(Open { key, task })
-    }
-  }
-
-  let mut next = { loop with open }
-  for key in session.paused(loop.now) {
-    if !next.waiting.contains(key) {
-      let breaks = next.breaks.get(key).unwrap_or(0)
+/// Sets a time for each stream that broke, when it is heard again.
+fn heard_again(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does Runs, Async {
+  let mut next = loop
+  for stream in session.paused(now) {
+    if !next.waiting.contains(stream) {
+      let breaks = next.breaks.get(stream).unwrap_or(0)
       let pause = pause_after(breaks)
       scope.start {
         Async.sleep(pause)
-        Browser.post(happening(ListenAgain(key)))
+        Browser.post(happening(ListenAgain(stream)))
       }
       next = { next with
-        waiting: next.waiting.push(key),
-        breaks: next.breaks.insert(key, breaks + 1),
+        waiting: next.waiting.push(stream),
+        breaks: next.breaks.insert(stream, breaks + 1),
       }
     }
   }
@@ -287,9 +178,9 @@ fn with_streams(scope: local Scope[Runs], loop: Loop) -> Loop does Runs, Async {
 }
 
 /// How long to wait before a stream is opened again that broke `breaks` times in a row before: a
-/// second, twice as long each time, and half a minute at most. Chance makes it up to twice as long,
-/// so that not all pages come back at the same moment after a service started again.
+/// second, twice as long each time, and a quarter of a minute at most. Chance makes it up to twice
+/// as long, so that not all pages come back at the same moment after a service started again.
 fn pause_after(breaks: i32) -> Duration does Random {
-  let shortest = (0..breaks.min(5)).fold(1000, fn(millis, _) millis * 2).min(15000)
+  let shortest = (0..breaks.min(4)).fold(1000, fn(millis, _) millis * 2).min(15000)
   Duration.millis((shortest + random.between(0, shortest)).to_i64())
 }

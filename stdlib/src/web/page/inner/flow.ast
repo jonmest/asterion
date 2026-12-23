@@ -1,19 +1,25 @@
-/// The code of an event as steps from one session to the next, so that whoever runs a page decides
-/// when each step happens. Other events change the session while the code waits, so a step always
-/// gets the session as it is at that moment.
+/// What the code of an event does to the session, whoever runs the page.
+///
+/// Such code waits, and other events change the session meanwhile. So it never keeps the session: it
+/// asks for the one of this moment, and gives back the next one before anything else can run.
 
 import std/async with Async
 import std/clock with Clock
 import std/http with Http, HttpError, Request, Response
 import std/random with Random
-import std/web/page/inner/effects with Acting, Action, Overlap, Reading, slot
+import std/web/page/inner/effects with Acting, Action, Overlap, Reading, Run, slot
 import std/web/page/inner/session with Order, Pending, Session
 
-/// What the code of an event asks of whoever runs the page.
+/// The session as it is now. This never waits, so that a function that reads a state, which a draw
+/// calls as well, needs only one form in JavaScript.
+pub(pkg) effect Now {
+  fn session() -> Session
+}
+
+/// What else the code of an event asks of whoever runs the page.
 pub(pkg) effect Flow {
-  /// Makes the session what `step` gives for it, and gives the second part of what `step` gives.
-  /// Nothing else changes the session in between.
-  fn step[T](step: kept fn(Session) -> (Session, T)) -> T
+  /// Makes this the session.
+  fn keep(session: Session) -> Unit
 
   /// Sends the request of a call of the page, and waits for its answer.
   fn call(request: Request) -> Result[Response, HttpError]
@@ -21,74 +27,61 @@ pub(pkg) effect Flow {
   /// The bytes of a file that a person chose.
   fn bytes_of(file: i32) -> Option[Array[u8]]
 
-  /// Goes to an address, as a link does.
-  fn visit(address: String) -> Unit
-
-  /// Runs `story` beside this one.
-  fn begin(story: kept Story) -> Unit
+  /// Runs `run` beside this.
+  fn begin(run: Run) -> Unit
 }
 
 /// Code that runs on a page.
-pub(pkg) type Story = fn() -> Unit does (Flow, Http, Async, Clock, Random)
+pub(pkg) type Story = fn() -> Unit does (Now, Flow, Http, Async, Clock, Random)
 
-fn change(step: kept fn(Session) -> Session) -> Unit does Flow {
-  Flow.step(fn(now) (step(now), ()))
+fn order(order: Order) -> Unit does Now, Flow {
+  Flow.keep(session.ordered(Now.session(), order))
 }
-
-fn look[T](look: kept fn(Session) -> T) -> T does Flow {
-  Flow.step(fn(now) (now, look(now)))
-}
-
-fn order(order: Order) -> Unit does Flow { change(fn(now) session.ordered(now, order)) }
 
 /// The story of an event. With `Once`, the code does nothing while the code of the same key runs.
 pub(pkg) fn of_event(key: String, overlap: Overlap, run: kept fn() -> Unit does Action) -> Story {
+  if overlap == Beside { return of_code(run) }
   fn() {
-    if overlap == Beside {
-      acted(run)
-      return
-    }
-
-    let is_first = Flow.step(fn(now) {
-      if now.running.contains(key) { (now, false) } else { (session.began(now, key), true) }
-    })
-    if !is_first { return }
-    defer change(fn(now) session.ended(now, key))
+    if Now.session().running.contains(key) { return }
+    Flow.keep(session.began(Now.session(), key))
+    defer Flow.keep(session.ended(Now.session(), key))
     acted(run)
   }
 }
 
-/// Runs the code of an event, with each thing that it does as a step.
-fn acted(run: fn() -> Unit does Action) -> Unit does Flow, Http, Async, Clock, Random {
-  handle run() {
-    Reading.cell(place) => resume(look(fn(now) now.cells.get(place)))
-    Reading.outside(place) => resume(look(fn(now) session.outside(now, place)))
-    Reading.slot(place) => resume(look(fn(now) now.loads.get(place)).map(slot))
-    Reading.hears(stream) => resume(look(fn(now) session.updates(now, stream)))
-
-    Acting.change(place, next) => resume(change(fn(now) session.with_cell(now, place, next)))
-    Acting.change_outside(place, next) => {
-      resume(change(fn(now) session.with_outside(now, place, next)))
-    }
-    Acting.load_again(place) => resume(change(fn(now) session.again(now, place)))
-    Acting.call(request) => resume(Flow.call(request))
-    Acting.visit(address) => resume(Flow.visit(address))
-    Acting.move_focus(label) => resume(order(Focus(label)))
-    Acting.move_focus_to(place) => resume(order(FocusField(place)))
-    Acting.put_in_clipboard(content) => resume(order(Copy(content)))
-    Acting.hand_over(name, bytes) => resume(order(Download { name, bytes }))
-    Acting.bytes_of(file) => resume(Flow.bytes_of(file))
-    Acting.begin(run) => resume(Flow.begin(fn() acted(run)))
-  }
-}
-
-/// The story of code that runs when a part of the page appears.
-pub(pkg) fn of_appearing(run: kept fn() -> Unit does Action) -> Story { fn() acted(run) }
+/// The story of code that runs beside everything else.
+pub(pkg) fn of_code(run: kept fn() -> Unit does Action) -> Story { fn() acted(run) }
 
 /// The story that does a load and puts what came into the session.
 pub(pkg) fn of_load(pending: Pending) -> Story {
   fn() {
     let got = (pending.load.read)(Flow.call(pending.load.request))
-    change(fn(now) session.answered(now, pending, got))
+    Flow.keep(session.answered(Now.session(), pending, got))
+  }
+}
+
+/// Runs the code of an event with the session.
+fn acted(run: fn() -> Unit does Action) -> Unit does Now, Flow, Http, Async, Clock, Random {
+  handle run() {
+    Reading.cell(place) => resume(Now.session().cells.get(place))
+    Reading.outside(place) => resume(session.outside(Now.session(), place))
+    Reading.slot(place) => resume(Now.session().loads.get(place).map(slot))
+    Reading.hears(stream) => resume(session.updates(Now.session(), stream))
+
+    Acting.change(place, next) => {
+      resume(Flow.keep(session.with_cell(Now.session(), place, next)))
+    }
+    Acting.change_outside(place, next) => {
+      resume(Flow.keep(session.with_outside(Now.session(), place, next)))
+    }
+    Acting.load_again(place) => resume(Flow.keep(session.again(Now.session(), place)))
+    Acting.visit(address) => resume(Flow.keep(session.went(Now.session(), address)))
+    Acting.call(request) => resume(Flow.call(request))
+    Acting.move_focus(label) => resume(order(Focus(label)))
+    Acting.move_focus_to(place) => resume(order(FocusField(place)))
+    Acting.put_in_clipboard(content) => resume(order(Copy(content)))
+    Acting.hand_over(name, bytes) => resume(order(Download { name, bytes }))
+    Acting.bytes_of(file) => resume(Flow.bytes_of(file))
+    Acting.begin(run) => resume(Flow.begin(run))
   }
 }

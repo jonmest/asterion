@@ -1,0 +1,26 @@
+/// The one session that all code of a page in a browser shares.
+
+import std/web/page/inner/session with Session
+
+/// A place whose value changes, for all who have it.
+type Cell[T] = { value: T }
+
+extern "intrinsic" {
+  /// Puts a value into a cell and gives the one that was there, in one step for all tasks.
+  fn cell_swap[T](cell: Cell[T], value: T) -> T does ()
+}
+
+pub(pkg) opaque type Shared = Cell[Session]
+
+pub(pkg) fn new(session: Session) -> Shared { Shared(Cell { value: session }) }
+
+/// The session of this moment. Another task can change it whenever this one waits.
+pub(pkg) fn now(shared: Shared) -> Session {
+  let Shared(cell) = shared
+  cell.value
+}
+
+pub(pkg) fn keep(shared: Shared, session: Session) -> Unit {
+  let Shared(cell) = shared
+  let _ = cell_swap(cell, session)
+}

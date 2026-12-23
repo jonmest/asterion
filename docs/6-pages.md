@@ -20,6 +20,8 @@ fn main() { browser.run(app()) }
 
 A test uses the same app with `std/web/page/visit`.
 
+Works only in the browser.
+
 - `Happening`, an opaque type. Something that happened on the page.
 - `Screen`, an opaque type. What the window shows.
 
@@ -146,8 +148,11 @@ pub effect Drawing {
   /// Tells the runner something about the page as a whole, such as a load that it wants.
   fn tell(wish: Wish) -> Unit
 
-  /// Starts the part with `key` of the list that is written at `at`.
-  fn enter(key: String, at: String) -> Unit
+  /// The place of the list that is written at `at`, whose items have the keys `keys`.
+  fn list(at: String, keys: Array[String]) -> String
+
+  /// Starts the item with `key` of the list at `place`.
+  fn enter(place: String, key: String) -> Unit
 
   /// Ends the part that was entered last.
   fn leave() -> Unit
@@ -1092,6 +1097,8 @@ fn routes() -> Array[Route[(Files, http.HttpParts)]] {
   server.pages(app(), "page", fn(_) None)
 }
 ```
+
+Works only in native programs.
 
 ```ml
 /// A route for each page of `app`, and one for the files in `folder`, such as the script and the

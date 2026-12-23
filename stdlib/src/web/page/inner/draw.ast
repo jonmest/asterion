@@ -1,6 +1,7 @@
 /// One draw of a page: the elements that its functions say, and what else they ask for.
 
 import std/map with Map
+import std/set with Set
 import std/web/page/inner/effects with
   Action, Attribute, Drawing, Question, Target, attribute_of, wanted_of
 import std/web/page/inner/tree with Html
@@ -17,8 +18,8 @@ pub(pkg) type Drawn = {
   /// Code that runs once its part is there.
   appears: Array[Appears],
 
-  /// The places of the states and loads, which are unlike each other.
-  places: Map[String, i32],
+  /// The places of the states and loads.
+  places: Set[String],
 
   /// The texts of the first value of each state that is kept outside of the page, by place.
   named: Map[String, Array[String]],
@@ -42,15 +43,26 @@ pub(pkg) type Around = {
 /// An element that is open.
 type Open = {
   name: String,
-  class: String,
   key: Option[String],
   row: Option[String],
   attributes: Array[Attribute],
   children: Array[Html],
 }
 
-/// The item of a list that is drawn. The elements at its top get its key.
-type Part = { place: String, key: String, depth: usize, count: i32 }
+/// The page, or the item of a list that is drawn. The elements at the top of an item get its key.
+type Part = {
+  place: String,
+
+  /// The key of the item, or `None` for the page.
+  key: Option[String],
+
+  /// How many elements are around it, and how many it has at its top so far.
+  depth: usize,
+  count: i32,
+
+  /// Where in the code its states, lists, and buttons are written, and how often each was drawn.
+  drawn: Array[(String, i32)],
+}
 
 /// A draft that was drawn. `is_told` means that the page says what is wrong with the whole of it.
 type DraftSeen = {
@@ -60,17 +72,23 @@ type DraftSeen = {
   is_told: Bool,
 }
 
-fn opened(name: String, class: String, key: Option[String], row: Option[String]) -> Open {
-  Open { name, class, key, row, attributes: [], children: [] }
+fn opened(name: String, class: String, id: String) -> Open {
+  let class = if class.is_empty() {
+    []
+  } else {
+    [Attribute.Property { name: "class", value: class }]
+  }
+  let attributes = if id.is_empty() {
+    class
+  } else {
+    class.push(Attribute.Property { name: "id", value: id })
+  }
+  Open { name, key: None, row: None, attributes, children: [] }
 }
 
 fn closed(open: Open) -> Html {
-  let attributes = if open.class.is_empty() {
-    open.attributes
-  } else {
-    [Attribute.Property { name: "class", value: open.class }].concat(open.attributes)
-  }
-  Element { name: open.name, key: open.key, row: open.row, attributes, children: open.children }
+  let { name, key, row, attributes, children } = open
+  Element { name, key, row, attributes, children }
 }
 
 /// Whether an element can have only one of the two.
@@ -96,25 +114,43 @@ fn named(attribute: Attribute) -> String {
   }
 }
 
-/// `open` with `attribute`. Classes add up, and everything else is there once.
-fn with_attribute(open: Open, attribute: Attribute) -> Open {
-  if let Property { name: "class", value } = attribute {
-    let class = if open.class.is_empty() { value } else { "${open.class} ${value}" }
-    return { open with class }
+/// The attributes of the element `name` with `attribute`. Classes add up, and everything else is
+/// there once.
+fn with_attribute(
+  name: String,
+  attributes: Array[Attribute],
+  attribute: Attribute,
+) -> Array[Attribute] {
+  match (attributes.position(fn(other) is_same(other, attribute)), attribute) {
+    (None, _) => attributes.push(attribute)
+    (Some(at), Property { name: "class", value }) => match attributes[at] {
+      Property { value: before, .. } => {
+        attributes.set(at, Attribute.Property { name: "class", value: "${before} ${value}" })
+      }
+      _ => attributes
+    }
+    (Some(_), _) => panic("`${name}` has ${named(attribute)} twice")
   }
-  if open.attributes.any(fn(other) is_same(other, attribute)) {
-    panic("`${open.name}` has ${named(attribute)} twice")
+}
+
+/// How often the code at `at` was drawn in `part` before, and the part after once more.
+fn again(part: Part, at: String) -> (i32, Part) {
+  match part.drawn.position(fn(one) one.0 == at) {
+    Some(position) => {
+      let count = part.drawn[position].1
+      (count, { part with drawn: part.drawn.set(position, (at, count + 1)) })
+    }
+    None => (0, { part with drawn: part.drawn.push((at, 1)) })
   }
-  { open with attributes: open.attributes.push(attribute) }
 }
 
 /// Runs `body`, the functions of a page, as one draw.
 pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Drawn does E {
   let mut stack: Array[Open] = []
-  let mut open = opened("", "", None, None)
+  let mut open = opened("", "", "")
   let mut parts: Array[Part] = []
-  let mut part = Part { place: around.path, key: "", depth: 0, count: -1 }
-  let mut places: Map[String, i32] = Map.new()
+  let mut part = Part { place: around.path, key: None, depth: 0, count: 0, drawn: [] }
+  let mut places: Set[String] = Set.new()
   let mut drafts: Array[DraftSeen] = []
   let mut fields: Array[(String, String)] = []
   let mut names = 0
@@ -128,17 +164,13 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
     false
   } {
     Drawing.open(name, class, id) => {
-      let (key, row) = if part.count >= 0 && part.depth == stack.len() {
-        let key = if part.count == 0 { part.place } else { "${part.place}#${part.count}" }
-        part = { part with count: part.count + 1 }
-        (Some(key), Some(part.key))
-      } else {
-        (None, None)
-      }
+      let is_item = part.key.is_some() && part.depth == stack.len()
       stack = stack.push(open)
-      open = opened(name, class, key, row)
-      if !id.is_empty() {
-        open = { open with attributes: [Attribute.Property { name: "id", value: id }] }
+      open = opened(name, class, id)
+      if is_item {
+        let key = if part.count == 0 { part.place } else { "${part.place}#${part.count}" }
+        open = { open with key: Some(key), row: part.key }
+        part = { part with count: part.count + 1 }
       }
       resume(())
     }
@@ -165,18 +197,30 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
 
     Drawing.add(detail) => {
       if stack.is_empty() { panic("${named(attribute_of(detail))} is not inside of an element") }
-      open = with_attribute(open, attribute_of(detail))
+      let attribute = attribute_of(detail)
+      open = { open with attributes: with_attribute(open.name, open.attributes, attribute) }
       resume(())
     }
 
-    Drawing.enter(key, at) => {
-      let place = "${part.place}@${at}/${key}"
-      if places.contains(place) {
-        panic("two items with the key `${key}` are drawn at ${at}: each item needs a key of its own")
+    Drawing.list(at, keys) => {
+      if keys.len() > 1 && Set.from_array(keys).len() < keys.len() {
+        let twice = keys.enumerate().find(fn(entry) keys.take(entry.0).contains(entry.1))
+        panic("two items of the list at ${at} have the key `${twice.map(fn(entry) entry.1).unwrap_or("")}`: each item needs one of its own")
       }
-      places = places.insert(place, 0)
+      let (count, after) = again(part, at)
+      part = after
+      resume(if count == 0 { "${part.place}@${at}" } else { "${part.place}@${at}#${count}" })
+    }
+
+    Drawing.enter(place, key) => {
       parts = parts.push(part)
-      part = Part { place, key, depth: stack.len(), count: 0 }
+      part = Part {
+        place: "${place}/${key}",
+        key: Some(key),
+        depth: stack.len(),
+        count: 0,
+        drawn: [],
+      }
       resume(())
     }
 
@@ -188,20 +232,22 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
     }
 
     Drawing.place(at) => {
-      let place = "${part.place}@${at}"
-      if places.contains(place) {
+      let (count, after) = again(part, at)
+      if count > 0 {
         panic("the code at ${at} made two states or loads in one place: draw the items of a list with `each(items, key, ..)`, so that each has its own")
       }
-      places = places.insert(place, 0)
+      part = after
+      let place = "${part.place}@${at}"
+      places = places.insert(place)
       resume(place)
     }
 
     Drawing.button(at) => {
       // A function with a button can be called several times in one part.
+      let (count, after) = again(part, at)
+      part = after
       let place = "${part.place}@${at}"
-      let count = places.get(place).unwrap_or(0) + 1
-      places = places.insert(place, count)
-      let key = if count == 1 { place } else { "${place}#${count}" }
+      let key = if count == 0 { place } else { "${place}#${count}" }
       resume((key, around.running.contains(key)))
     }
 

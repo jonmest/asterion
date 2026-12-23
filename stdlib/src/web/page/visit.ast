@@ -86,7 +86,6 @@ pub fn open(
       seed: 1,
       beside: [],
       files: [],
-      entries: 0,
     },
     focus: None,
     history: [(entry, address)],
@@ -121,13 +120,10 @@ fn with_parts(visit: Visit) -> Visit {
   let is_there = fn(place: String) appears.any(fn(part) part.place == place)
   let beside = visit.page.beside.filter(fn(beside) beside.part.map(is_there).unwrap_or(true))
   let fresh = appears.filter(fn(part) !visit.appeared.contains(part.place))
-  let started = fresh.enumerate().map(fn(entry) pretend.Beside {
-    story: flow.of_appearing(entry.1.run),
-    part: Some(entry.1.place),
-    began: visit.page.time,
-    seed: visit.page.seed + entry.0.to_u64(),
-    steps: [],
-    answers: [],
+  let started = fresh.enumerate().map(fn(entry) {
+    let (at, part) = entry
+    let seed = visit.page.seed + at.to_u64()
+    pretend.begun(flow.of_code(part.run), Some(part.place), visit.page.time, seed)
   })
   { visit with
     appeared: appears.map(fn(part) part.place),
@@ -174,7 +170,7 @@ fn happened(visit: Visit, event: Event) -> Visit does Http {
       let (page, _) = pretend.ran(visit.page, flow.of_event(key, overlap, run), None)
       settled({ visit with page })
     }
-    Go(address) => settled({ visit with page: pretend.gone(visit.page, address) })
+    Go(address) => settled(with_session(visit, session.went(visit.page.now, address)))
     _ => visit
   }
 }

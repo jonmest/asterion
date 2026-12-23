@@ -39,8 +39,11 @@ pub(pkg) effect Drawing {
   /// Tells the runner something about the page as a whole, such as a load that it wants.
   fn tell(wish: Wish) -> Unit
 
-  /// Starts the part with `key` of the list that is written at `at`.
-  fn enter(key: String, at: String) -> Unit
+  /// The place of the list that is written at `at`, whose items have the keys `keys`.
+  fn list(at: String, keys: Array[String]) -> String
+
+  /// Starts the item with `key` of the list at `place`.
+  fn enter(place: String, key: String) -> Unit
 
   /// Ends the part that was entered last.
   fn leave() -> Unit

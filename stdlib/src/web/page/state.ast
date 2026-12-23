@@ -209,8 +209,10 @@ pub(pkg) fn each[T, K: Display, E](
   at: String = caller,
   body: fn(T) -> Unit does (View, E),
 ) -> Unit does View, E {
-  for item in items {
-    Drawing.enter("${key(item)}", at)
+  let keys = items.map(fn(item) "${key(item)}")
+  let place = Drawing.list(at, keys)
+  for (item, key) in items.zip(keys) {
+    Drawing.enter(place, key)
     body(item)
     Drawing.leave()
   }
@@ -223,7 +225,7 @@ pub(pkg) fn keyed[E](
   at: String = caller,
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.enter(key, at)
+  Drawing.enter(Drawing.list(at, [key]), key)
   body()
   Drawing.leave()
 }

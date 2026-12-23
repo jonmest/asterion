@@ -6,6 +6,7 @@
 
 import std/json with Json
 import std/map with Map
+import std/set with Set
 import std/remote with CallProblem, Heard, Versioned
 import std/web/page/inner/draw with Appears, Around, Drawn
 import std/web/page/inner/effects with
@@ -46,8 +47,9 @@ pub(pkg) type Session = {
   /// What the browser is to do after the next draw.
   orders: Array[Order],
 
-  /// Whether something changed since the last draw.
+  /// Whether something changed since the last draw, and whether the browser is about to draw it.
   is_changed: Bool,
+  is_draw_due: Bool,
 }
 
 /// What a page had when people left it, so that it is the same when they come back.
@@ -92,13 +94,14 @@ pub(pkg) fn start(app: Array[PageRoute], address: String, entry: String) -> Sess
       is_missing: false,
       loads: [],
       appears: [],
-      places: Map.new(),
+      places: Set.new(),
       named: Map.new(),
     },
     left: Map.new(),
     entry,
     orders: [],
     is_changed: true,
+    is_draw_due: false,
   }
 }
 
@@ -126,7 +129,7 @@ pub(pkg) fn drawn(session: Session) -> Session {
     { missing with is_missing: true }
   }
 
-  let gone = session.drawn.places.keys().filter(fn(place) !now.places.contains(place))
+  let gone = session.drawn.places.to_array().filter(fn(place) !now.places.contains(place))
   if gone.is_empty() { return { session with drawn: now, is_changed: false } }
   let mut cells = session.cells
   let mut loads = session.loads
@@ -242,13 +245,20 @@ pub(pkg) fn kept(session: Session, name: String, content: Option[String]) -> Ses
   changed({ session with stored })
 }
 
-/// The session after a link to `address`, or after `go`. `entry` is the name of the new entry of the
-/// history.
-pub(pkg) fn went(session: Session, address: String, entry: String) -> Session {
+/// The session after a link to `address`, or after `go`.
+pub(pkg) fn went(session: Session, address: String) -> Session {
   if target(session, address) == Outside { return ordered(session, Leave(address)) }
   let address = paths.from_here(session.address, address)
-  let next = moved(session, address, entry)
-  ordered(next, Arrive { address, entry })
+  let entry = entry_after(session.entry)
+  ordered(moved(session, address, entry), Arrive { address, entry })
+}
+
+/// The name of the entry of the history after `entry`. Such a name ends with eight digits, so the
+/// names of one visit are in the order of its history.
+fn entry_after(entry: String) -> String {
+  let start = entry.char_count().saturating_sub(8)
+  let number = i32.parse(entry.skip(start)).unwrap_or(0) + 1
+  "${entry.take(start)}${"${number}".pad_start(8, '0')}"
 }
 
 /// The session after people went back or forward to `entry`. What the page had then is there again,

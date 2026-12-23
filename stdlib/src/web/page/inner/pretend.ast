@@ -4,7 +4,7 @@ import std/async
 import std/clock with Clock, Duration, Time
 import std/http with Http, HttpError, Request, Response
 import std/random
-import std/web/page/inner/flow with Flow, Story
+import std/web/page/inner/flow with Flow, Now, Story
 import std/web/page/inner/session with Session
 
 /// Code that runs beside an event, such as that of `start`. A test runs it as far as its time goes,
@@ -17,9 +17,18 @@ pub(pkg) type Beside = {
   began: Time,
   seed: u64,
 
-  /// The sessions before each step that it made, and the answers to its calls.
-  steps: Array[Session],
+  /// The session each time it asked for one, and the answers to its calls.
+  sessions: Array[Session],
   answers: Array[Result[Response, HttpError]],
+
+  /// How often it changed the session, and how much code it began.
+  kept: usize,
+  begun: usize,
+}
+
+/// Code that begins to run at the time of the page.
+pub(pkg) fn begun(story: kept Story, part: Option[String], began: Time, seed: u64) -> Beside {
+  Beside { story, part, began, seed, sessions: [], answers: [], kept: 0, begun: 0 }
 }
 
 /// A page in a test while code runs.
@@ -33,9 +42,6 @@ pub(pkg) type Pretended = {
 
   /// The bytes of the files that were chosen, by their number.
   files: Array[Array[u8]],
-
-  /// How many entries the history has had.
-  entries: i32,
 }
 
 /// The page after `story` ran to its end. With `answers`, its calls get these, one after the other,
@@ -45,14 +51,7 @@ pub(pkg) fn ran(
   story: kept Story,
   answers: Option[Array[Result[Response, HttpError]]],
 ) -> (Pretended, Option[Request]) does Http {
-  let beside = Beside {
-    story,
-    part: None,
-    began: page.time,
-    seed: page.seed,
-    steps: [],
-    answers: [],
-  }
+  let beside = begun(story, None, page.time, page.seed)
   let (after, _, waiting) = went_on({ page with seed: page.seed + 1 }, beside, None, answers)
   (after, waiting)
 }
@@ -78,10 +77,12 @@ fn went_on(
   answers: Option[Array[Result[Response, HttpError]]],
 ) -> (Pretended, Option[Beside], Option[Request]) does Http {
   let mut after = page
-  let mut steps = beside.steps
+  let mut sessions = beside.sessions
   let mut calls = beside.answers
-  let mut step_count: usize = 0
+  let mut session_count: usize = 0
   let mut call_count: usize = 0
+  let mut keep_count: usize = 0
+  let mut begin_count: usize = 0
   let mut waiting: Option[Request] = None
   let mut time = beside.began
 
@@ -91,27 +92,36 @@ fn went_on(
     time = at
   }
 
+  // What a `defer` does when the code is stopped counts for nothing: it goes on later.
+  let is_stopped = fn(at: Time) -> Bool {
+    waiting.is_some() || end.map(fn(end) at > end).unwrap_or(false)
+  }
+
   let run = fn() -> Bool does Http, async.Async, Clock, random.Random {
     handle {
       (beside.story)()
       true
     } {
-      Flow.step(step) => {
-        step_count += 1
-        if step_count <= steps.len() {
-          resume(step(steps[step_count - 1]).1)
+      Now.session() => {
+        session_count += 1
+        if session_count <= sessions.len() {
+          resume(sessions[session_count - 1])
         } else {
           let now = Clock.now()
-          looked(now)
-          let (next, learned) = step(after.now)
-          // What a `defer` does when the code is stopped here counts for nothing: it goes on later.
-          let is_stopped = waiting.is_some() || end.map(fn(end) now > end).unwrap_or(false)
-          if !is_stopped {
-            steps = steps.push(after.now)
-            after = { after with now: next }
+          if !is_stopped(now) {
+            looked(now)
+            sessions = sessions.push(after.now)
           }
-          resume(learned)
+          resume(after.now)
         }
+      }
+
+      Flow.keep(next) => {
+        if !is_stopped(Clock.now()) {
+          keep_count += 1
+          if keep_count > beside.kept { after = { after with now: next } }
+        }
+        resume(())
       }
 
       Flow.call(request) => {
@@ -141,21 +151,12 @@ fn went_on(
 
       Flow.bytes_of(file) => resume(after.files.get(file.try_to_usize().unwrap_or(0)))
 
-      Flow.visit(address) => {
-        after = gone(after, address)
-        resume(())
-      }
-
-      Flow.begin(story) => {
-        let other = Beside {
-          story,
-          part: beside.part,
-          began: Clock.now(),
-          seed: after.seed,
-          steps: [],
-          answers: [],
+      Flow.begin(run) => {
+        begin_count += 1
+        if begin_count > beside.begun {
+          let other = begun(flow.of_code(run), beside.part, Clock.now(), after.seed)
+          after = { after with beside: after.beside.push(other), seed: after.seed + 1 }
         }
-        after = { after with beside: after.beside.push(other), seed: after.seed + 1 }
         resume(())
       }
     }
@@ -176,13 +177,10 @@ fn went_on(
   }
 
   if end.is_none() { after = { after with time: at } }
-  let left = if is_over { None } else { Some({ beside with steps, answers: calls }) }
+  let left = if is_over {
+    None
+  } else {
+    Some({ beside with sessions, answers: calls, kept: keep_count, begun: begin_count })
+  }
   (after, left, waiting)
-}
-
-/// The page after a link to `address`, or after `go`.
-pub(pkg) fn gone(page: Pretended, address: String) -> Pretended {
-  let entries = page.entries + 1
-  let entry = "${entries}".pad_start(8, '0')
-  { page with entries, now: session.went(page.now, address, entry) }
 }

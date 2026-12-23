@@ -37,5 +37,5 @@ pub fn run(app: Array[PageRoute]) -> Unit does Browser, Http, Clock, Random, Asy
   // The service did not know what this browser keeps, so the page shows it once it took over.
   let now = session.drawn({ now with stored: Map.from_array(Browser.stored()) })
   Browser.show(window.screen(now))
-  loop.run(now, entry)
+  loop.run(session.without_orders(now))
 }

@@ -153,6 +153,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/web/page/inner/paths", include_str!("../../../../../stdlib/src/web/page/inner/paths.ast")),
     ("std/web/page/inner/pretend", include_str!("../../../../../stdlib/src/web/page/inner/pretend.ast")),
     ("std/web/page/inner/session", include_str!("../../../../../stdlib/src/web/page/inner/session.ast")),
+    ("std/web/page/inner/shared", include_str!("../../../../../stdlib/src/web/page/inner/shared.ast")),
     ("std/web/page/inner/tree", include_str!("../../../../../stdlib/src/web/page/inner/tree.ast")),
     ("std/web/page/inner/window", include_str!("../../../../../stdlib/src/web/page/inner/window.ast")),
     ("std/web/page/lib", include_str!("../../../../../stdlib/src/web/page/lib.ast")),
