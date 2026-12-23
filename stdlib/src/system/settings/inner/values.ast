@@ -1,9 +1,10 @@
 /// What the values of all sources are, put together, and what a type of the program makes of them.
 
-import std/json with Json, Shape
+import std/encoding with Shape, Value
+import std/encoding/inner/one_text with from_text
+import std/encoding/yaml
 import std/map with Map
-import std/system/args/inner/words with dashed, listed, nearest
-import std/yaml
+import std/system/args/inner/words with dashed, listed
 
 /// A setting that one text can fill: the names of its field and of those around it, from the
 /// outside in, and what the field is read from.
@@ -39,31 +40,18 @@ pub(pkg) fn unknown(name: local String, near: Option[String]) -> String {
   "there is no setting `${name}`${hint}"
 }
 
-pub(pkg) fn is_object(json: local Json) -> Bool {
-  match json {
+pub(pkg) fn is_object(value: local Value) -> Bool {
+  match value {
     Object(_) => true
-    Null | Boolean(_) | Number(_) | Text(_) | List(_) => false
+    _ => false
   }
 }
 
 /// The value that a text stands for. A failure does not say what the text is, because it can be a
 /// secret.
-pub(pkg) fn value_of(text: String, shape: Shape) -> Result[Json, String] {
+pub(pkg) fn value_of(text: String, shape: Shape) -> Result[Value, String] {
   match shape {
-    Nullable(_) if text.is_empty() => Ok(Null)
-    Nullable(inside) => value_of(text, inside())
-    AnyText | FormedText => Ok(Text(text))
-
-    Flag => match text {
-      "true" | "1" => Ok(Boolean(true))
-      "false" | "0" => Ok(Boolean(false))
-      _ => Err("expected `true` or `false`")
-    }
-
-    Numeric => f64
-      .parse(text)
-      .map(fn(number) Json.Number(number))
-      .ok_or("expected a number")
+    Nullable(inside) if !text.is_empty() => value_of(text, inside())
 
     Variants(variants, takes_others) if shape.is_a_name() => {
       let names = variants().map(fn(variant) variant.0)
@@ -74,56 +62,18 @@ pub(pkg) fn value_of(text: String, shape: Shape) -> Result[Json, String] {
       }
     }
 
-    _ => yaml.parse(text).map_err(fn(error) "this is not YAML, at ${error.place}")
-  }
-}
-
-/// The names in `value` that nothing reads, each with its place and what is wrong.
-pub(pkg) fn unknown_names(value: Json, shape: Shape, place: String) -> Array[(String, String)] {
-  match (shape, value) {
-    (Nullable(inside), _) => unknown_names(value, inside(), place)
-
-    (Elements(inside), List(items)) => items.enumerate().flat_map(fn(numbered) {
-      let (position, item) = numbered
-      unknown_names(item, inside(), "${place}[${position}]")
+    _ => from_text(text, shape, fn(text) {
+      yaml.parse(text).map_err(fn(error) {
+        let first = error.mistakes[0]
+        "this is not YAML, at line ${first.line.unwrap_or(1)}, column ${first.column.unwrap_or(1)}"
+      })
     })
-
-    (Entries(inside), Object(fields)) => fields.flat_map(fn(field) {
-      unknown_names(field.1, inside(), json.place_of_field(place, field.0))
-    })
-
-    (Fields(fields), Object(found)) => unknown_fields(found, fields(), place)
-
-    (Variants(variants, _), Object(found)) => {
-      let chosen = variants().find(fn(variant) value.field("type") == Some(Text(variant.0)))
-      match chosen {
-        Some((_, fields)) => unknown_fields(found, fields.push(("type", AnyText)), place)
-        None => []
-      }
-    }
-
-    _ => []
   }
-}
-
-fn unknown_fields(
-  found: Array[(String, Json)],
-  fields: Array[(String, Shape)],
-  place: String,
-) -> Array[(String, String)] {
-  found.flat_map(fn(one) {
-    let (name, value) = one
-    let place = json.place_of_field(place, name)
-    match fields.find(fn(field) field.0 == name) {
-      Some((_, shape)) => unknown_names(value, shape, place)
-      None => [(place, unknown(name, nearest(name, fields.map(fn(field) field.0))))]
-    }
-  })
 }
 
 /// `value` with an empty object for each record that is missing, so that reading it names the fields
 /// that are missing.
-pub(pkg) fn with_records(value: Json, shape: Shape, depth: usize) -> Json {
+pub(pkg) fn with_records(value: Value, shape: Shape, depth: usize) -> Value {
   match (value, shape) {
     (Object(_), Fields(fields)) if depth < deepest() => fields().fold(value, fn(value, field) {
       let (name, shape) = field
@@ -145,7 +95,7 @@ pub(pkg) fn with_records(value: Json, shape: Shape, depth: usize) -> Json {
 }
 
 /// `old` with what `new` says. Objects are put together field by field.
-pub(pkg) fn merged(old: Json, new: Json) -> Json {
+pub(pkg) fn merged(old: Value, new: Value) -> Value {
   match (old, new) {
     (Object(before), Object(after)) => Object(after.fold(before, fn(fields, field) {
       let (name, value) = field
@@ -158,14 +108,14 @@ pub(pkg) fn merged(old: Json, new: Json) -> Json {
   }
 }
 
-/// `origins` with `source` for each value in `json` that is not an object with fields.
+/// `origins` with `source` for each part of `value` that is not an object with fields.
 pub(pkg) fn origins_of(
-  json: Json,
+  value: Value,
   source: String,
   at: Array[String],
   origins: Map[String, String],
 ) -> Map[String, String] {
-  match json {
+  match value {
     Object(fields) if !fields.is_empty() => fields.fold(origins, fn(origins, field) {
       origins_of(field.1, source, at.push(field.0), origins)
     })

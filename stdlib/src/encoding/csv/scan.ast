@@ -1,0 +1,166 @@
+/// The fields of one row of CSV.
+
+import std/encoding/inner/document with Wrong, fail
+import std/encoding/inner/units with Source, end
+
+/// The marks of a text: the separator, and what ends a field without quotes.
+pub(pkg) type Marks = { separator: u32, of_field: String }
+
+/// Panics for a separator that cannot be one.
+pub(pkg) fn marks(separator: Char) -> Marks {
+  let code = separator.code()
+  if code >= 128 || code == 34 || code == 10 || code == 13 {
+    panic("a separator of CSV is one character such as `;` or a tab, and not ${separator.debug()}")
+  }
+  Marks { separator: code, of_field: "\"${separator}" }
+}
+
+/// The fields of a row, and the position after its line end.
+pub(pkg) type Fields = { texts: Array[String], end: usize }
+
+/// The first position from `at` on that is on a line with something in it. An empty line is no row.
+pub(pkg) fn row_start(text: local Source, at: usize) -> usize {
+  let mut at = at
+  while text.unit(at) == 10 || text.unit(at) == 13 { at += 1 }
+  at
+}
+
+/// Where in a row its text ends for now.
+pub(pkg) type Open =
+  /// At the start of a field.
+  | Start
+
+  /// In a field without quotes.
+  | Plain
+
+  /// In a field in quotes.
+  | Quoted
+
+  /// After a quote in such a field, which ends it unless another quote follows.
+  | Closing
+
+/// Where a row is open after the text from `at` on, or `None` if it ends in there, or cannot be read.
+pub(pkg) fn goes_on(text: local Source, at: usize, open: Open, marks: Marks) -> Option[Open] {
+  let mut open = open
+  let mut at = at
+
+  while text.unit(at) != end {
+    let code = text.unit(at)
+    match open {
+      Start if code == 34 => open = Quoted
+      Closing if code == 34 => open = Quoted
+
+      Quoted => {
+        at = text.until(at, "\"")
+        if text.unit(at) == 34 { open = Closing }
+      }
+
+      Start | Closing | Plain => {
+        at = text.until(at, marks.of_field)
+        let code = text.unit(at)
+        open = if code == marks.separator { Start } else { Plain }
+        if code == 10 || code == 13 || code == 34 { return None }
+      }
+    }
+
+    at += 1
+  }
+
+  Some(open)
+}
+
+/// Reads the row that begins at `from`.
+pub(pkg) fn row(text: local Source, from: usize, marks: Marks) -> Fields does Fail[Wrong] {
+  let mut texts: Array[String] = []
+  let mut at = from
+
+  while true {
+    let field = field(text, at, marks)?
+    texts = texts.push(field.text)
+
+    let code = text.unit(field.end)
+    if code != marks.separator {
+      let end = if code == 13 && text.unit(field.end + 1) == 10 {
+        field.end + 2
+      } else {
+        text.units().min(field.end + 1)
+      }
+      return Fields { texts, end }
+    }
+
+    at = field.end + 1
+  }
+
+  Fields { texts, end: at }
+}
+
+type Field = { text: String, end: usize }
+
+fn field(text: local Source, at: usize, marks: Marks) -> Field does Fail[Wrong] {
+  if text.unit(at) == 34 { return in_quotes(text, at, marks)? }
+
+  let mut stop = text.until(at, marks.of_field)
+  while text.unit(stop) < 32 && !ends_field(text.unit(stop), marks) {
+    stop = text.until(stop + 1, marks.of_field)
+  }
+
+  if text.unit(stop) == 34 {
+    fail(
+      stop,
+      "a field with a quote has to be in quotes, and the quote is written twice",
+    )
+  }
+
+  Field { text: text.part(at, stop), end: stop }
+}
+
+fn ends_field(code: u32, marks: Marks) -> Bool {
+  code == marks.separator || code == 10 || code == 13 || code == end
+}
+
+/// Reads a field in quotes, where a quote is written twice.
+fn in_quotes(text: local Source, from: usize, marks: Marks) -> Field does Fail[Wrong] {
+  let mut parts: Array[String] = []
+  let mut start = from + 1
+  let mut at = start
+
+  while true {
+    at = text.until(at, "\"")
+
+    let code = text.unit(at)
+    if code == end {
+      fail(from, "the quote is not closed")
+    } else if code != 34 {
+      at += 1
+    } else if text.unit(at + 1) == 34 {
+      parts = parts.push(text.part(start, at + 1))
+      at += 2
+      start = at
+    } else {
+      if !ends_field(text.unit(at + 1), marks) {
+        fail(at + 1, "expected the separator or a new line after the quote")
+      }
+      let last = text.part(start, at)
+      let whole = if parts.is_empty() { last } else { parts.push(last).join("") }
+      return Field { text: whole, end: at + 1 }
+    }
+  }
+
+  Field { text: "", end: at }
+}
+
+/// Where the field with a number begins, in the row from `from` on.
+pub(pkg) fn field_start(
+  text: local Source,
+  from: usize,
+  marks: Marks,
+  number: usize,
+) -> usize does Fail[Wrong] {
+  let mut at = from
+  for _ in 0..number {
+    let field = field(text, at, marks)?
+    if text.unit(field.end) != marks.separator { return at }
+    at = field.end + 1
+  }
+  at
+}

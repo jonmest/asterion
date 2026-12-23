@@ -1,6 +1,6 @@
 /// Writing zip files: the type `ZipWriter` of `std/system/zip`.
 
-import std/compress
+import std/encoding/compress
 import std/core/stream with Stream, Writer
 import std/map with Map
 import std/system/files with FileError, Files

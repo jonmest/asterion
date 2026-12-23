@@ -1,8 +1,8 @@
 //! What the library has for forms with files and for cookies, for the harness of the suites.
 
+import std/encoding with Value
 import std/http
 import std/http/form with FormError
-import std/json with Json
 
 import cases
 import values
@@ -43,10 +43,10 @@ fn main() {
 }
 
 /// Each part as its name, the name of its file, its kind, and its content.
-fn parts(kind: String, body: Array[u8], size: usize) -> Json does Fail[FormError] {
+fn parts(kind: String, body: Array[u8], size: usize) -> Value does Fail[FormError] {
   let mut left = body
-  let mut found: Array[Json] = []
-  let or_null = fn(text: Option[String]) text.map(Json.Text).unwrap_or(Null)
+  let mut found: Array[Value] = []
+  let or_null = fn(text: Option[String]) text.map(Value.Text).unwrap_or(Null)
 
   form.read(
     kind,

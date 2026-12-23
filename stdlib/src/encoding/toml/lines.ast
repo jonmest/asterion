@@ -1,0 +1,80 @@
+/// Space, comments, line ends, and names of TOML.
+
+import std/encoding/inner/document with Wrong, fail
+import std/encoding/inner/units with Source, end
+import std/encoding/toml/strings with one_line
+
+/// The first position from `at` on that is no space and no tab.
+pub(pkg) fn blanks(text: local Source, at: usize) -> usize {
+  let mut at = at
+  while text.unit(at) == 32 || text.unit(at) == 9 { at += 1 }
+  at
+}
+
+/// Goes over a comment, if there is one. The end of its line stays.
+fn comment(text: local Source, at: usize) -> usize does Fail[Wrong] {
+  let mut at = blanks(text, at)
+  if text.unit(at) != 35 { return at }
+  while text.unit(at) != 10 && text.unit(at) != end {
+    let code = text.unit(at)
+    if code < 32 && code != 9 && code != 35 || code == 127 {
+      fail(at, "a control character is not allowed in a comment")
+    }
+    at = text.until(at + 1, "\u{7f}")
+  }
+  at
+}
+
+/// Goes over space, comments, and line ends, to the next thing that means something.
+pub(pkg) fn space(text: local Source, at: usize) -> usize does Fail[Wrong] {
+  let mut at = comment(text, at)?
+  while text.unit(at) == 10 { at = comment(text, at + 1)? }
+  at
+}
+
+/// Goes to the end of a line after a value or a header.
+pub(pkg) fn line_end(text: local Source, at: usize) -> usize does Fail[Wrong] {
+  let at = comment(text, at)?
+  if text.unit(at) != 10 && text.unit(at) != end {
+    fail(at, "expected the end of the line")
+  }
+  at
+}
+
+/// The parts of a name such as `server."a.b".port`, and the position after it.
+pub(pkg) type Name = { parts: Array[String], end: usize }
+
+/// Reads a name before a `=` or in a header.
+pub(pkg) fn name(text: local Source, at: usize) -> Name does Fail[Wrong] {
+  let mut parts: Array[String] = []
+  let mut at = blanks(text, at)
+
+  while true {
+    let code = text.unit(at)
+    if code == 34 || code == 39 {
+      let read = one_line(text, at)?
+      parts = parts.push(read.text)
+      at = read.end
+    } else {
+      let start = at
+      while is_bare(text.unit(at)) { at += 1 }
+      if at == start { fail(at, "expected a name") }
+      parts = parts.push(text.part(start, at))
+    }
+
+    at = blanks(text, at)
+    if text.unit(at) != 46 { return Name { parts, end: at } }
+    at = blanks(text, at + 1)
+  }
+
+  Name { parts, end: at }
+}
+
+/// Whether the character can stand in a name without quotes.
+pub(pkg) fn is_bare(code: u32) -> Bool {
+  code >= 97 && code <= 122 ||
+    code >= 65 && code <= 90 ||
+    code >= 48 && code <= 57 ||
+    code == 95 ||
+    code == 45
+}

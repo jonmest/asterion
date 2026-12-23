@@ -226,6 +226,20 @@ pub enum TextOperation {
     /// The text with the escapes that a string of JSON needs, or the text itself if it needs none
     /// (TYP-26).
     JsonEscaped,
+    /// How many units the text has, as a `usize`. A unit is what the target keeps text in: a byte of
+    /// UTF-8, or 16 bits of UTF-16. A character below 128 is one unit with the same number on both,
+    /// and no unit of another character is below 128. So a reader that cuts text only beside such
+    /// characters does the same on both. Only the library uses units (PRG-140).
+    Units,
+    /// The unit at a position as a `u32`, and the largest `u32` from the end on (PRG-140).
+    Unit,
+    /// The text between two positions in units (PRG-140).
+    Part,
+    /// The first position from a position on whose unit is one of the marks in a text, which are
+    /// below 128, or is below the space, or else the end (PRG-140).
+    Until,
+    /// Whether another text stands at a position (PRG-140).
+    StandsAt,
     /// `replace`, or `None` when the text cannot be that long (TYP-62).
     CheckedReplace,
     /// `repeat`, or `None` when the text cannot be that long (TYP-62).
@@ -238,7 +252,7 @@ pub enum TextOperation {
 
 impl TextOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 27] = [
+    pub(super) const ALL: [Self; 32] = [
         Self::Contains,
         Self::StartsWith,
         Self::EndsWith,
@@ -262,6 +276,11 @@ impl TextOperation {
         Self::WithoutStart,
         Self::WithoutEnd,
         Self::JsonEscaped,
+        Self::Units,
+        Self::Unit,
+        Self::Part,
+        Self::Until,
+        Self::StandsAt,
         Self::CheckedReplace,
         Self::CheckedRepeat,
         Self::CheckedPadStart,
@@ -294,6 +313,11 @@ impl TextOperation {
             Self::WithoutStart => "text_without_start",
             Self::WithoutEnd => "text_without_end",
             Self::JsonEscaped => "text_json_escaped",
+            Self::Units => "text_units",
+            Self::Unit => "text_unit",
+            Self::Part => "text_part",
+            Self::Until => "text_until",
+            Self::StandsAt => "text_stands_at",
             Self::CheckedReplace => "text_replace_checked",
             Self::CheckedRepeat => "text_repeat_checked",
             Self::CheckedPadStart => "text_pad_start_checked",

@@ -1,7 +1,7 @@
 //! What the library has for tar files, for the harness of the suites.
 
 import std/core/stream with Stream
-import std/json with Json
+import std/encoding with Value
 import std/system/files with FileError, Files
 import std/system/tar with TarEntry, TarError, TarKind
 
@@ -21,8 +21,8 @@ fn main() {
 }
 
 /// Every entry with its bytes as a text.
-fn entries(bytes: Array[u8]) -> Json does Fail[TarError] {
-  let mut all: Array[Json] = []
+fn entries(bytes: Array[u8]) -> Value does Fail[TarError] {
+  let mut all: Array[Value] = []
   for (entry, content) in tar.read(in_parts(bytes))? {
     let mut text: Array[u8] = []
     for part in content? { text = text.concat(part) }
@@ -44,7 +44,7 @@ fn in_parts(bytes: Array[u8]) -> Stream[Array[u8], ()] {
   )
 }
 
-fn shown(entry: TarEntry, bytes: Array[u8]) -> Json {
+fn shown(entry: TarEntry, bytes: Array[u8]) -> Value {
   let kind = match entry.kind {
     Link(to) => "Link ${to}"
     HardLink(to) => "HardLink ${to}"
@@ -55,9 +55,9 @@ fn shown(entry: TarEntry, bytes: Array[u8]) -> Json {
   Object([
     ("name", Text(entry.name)),
     ("kind", Text(kind)),
-    ("permissions", Number(entry.permissions.to_f64())),
-    ("changed", Number(entry.changed.unix_millis().round_to_f64())),
-    ("size", Number(entry.size.round_to_f64())),
+    ("permissions", entry.permissions.encode()),
+    ("changed", entry.changed.to_unix_millis().encode()),
+    ("size", entry.size.encode()),
     ("text", Text(text.unwrap_or("${bytes.len()} bytes"))),
   ])
 }
@@ -69,7 +69,7 @@ fn unpack(bytes: Array[u8]) -> Unit does Files, Fail[String], Fail[FileError] {
 }
 
 /// What is in a folder after a tar file was unpacked into it.
-fn unpacked(bytes: Array[u8]) -> Json does Fail[String] {
+fn unpacked(bytes: Array[u8]) -> Value does Fail[String] {
   with files.in_memory([("secret", "x7f")])
   let done: Result[Unit, FileError] = unpack(bytes)?
   done.map_err(fn(error) "${error}")?
@@ -78,10 +78,10 @@ fn unpacked(bytes: Array[u8]) -> Json does Fail[String] {
     panic("something outside of the folder changed")
   }
 
-  let found: Result[Json, FileError] = attempt {
-    let mut all: Array[(String, Json)] = []
+  let found: Result[Value, FileError] = attempt {
+    let mut all: Array[(String, Value)] = []
     for entry in Files.walk("out")? {
-      let about: Json = match entry.kind {
+      let about: Value = match entry.kind {
         Folder => Null
         Link => Text("-> ${Files.read_link(entry.path)?}")
         _ => Text(Files.read_text(entry.path)?)
@@ -95,7 +95,7 @@ fn unpacked(bytes: Array[u8]) -> Json does Fail[String] {
 }
 
 /// The files of an object, written and read again.
-fn written(files: Json) -> Json does Fail[String] {
+fn written(files: Value) -> Value does Fail[String] {
   let files = match files {
     Object(fields) => fields.map(fn(field) (field.0, field.1.as_text().unwrap_or("").to_bytes()))
     _ => []

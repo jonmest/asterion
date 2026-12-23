@@ -7,7 +7,8 @@
 /// house ignores a trade number it has already settled. `file_journal` writes the snapshot with
 /// `Files.write_text`; `memory_journal` keeps nothing, for tests and simulation.
 
-import std/json with DecodeError
+import std/encoding with DecodeError
+import std/encoding/json
 import std/system/files with File, FileProblem, Files
 
 import book
@@ -58,7 +59,7 @@ pub fn load(folder: String) -> Result[Option[EngineFile], String] does Files {
     }
 
     Ok(text) => {
-      let decoded: Result[EngineFile, DecodeError] = json.decode_text(text)
+      let decoded: Result[EngineFile, DecodeError] = json.decode(text)
       match decoded {
         Ok(file) => Ok(Some(file))
         Err(error) => Err("`${path}` is not an engine file: ${error.display()}")
@@ -77,7 +78,7 @@ pub fn file_journal[T, E](
     EngineJournal.save(file) => {
       let _ = Files.create_folder(folder)
       let path = "${folder}/engine.json"
-      match Files.write_text(path, json.encode_text(file)) {
+      match Files.write_text(path, json.encode(file)) {
         Ok(_) => ()
         Err(error) => Console.print_line("exchange: cannot save `${path}`: ${error.display()}")
       }
@@ -110,7 +111,7 @@ test "an engine file survives a round trip through JSON" {
     release_pending: [4],
   }
 
-  let text = json.encode_text(file)
-  let again: Result[EngineFile, DecodeError] = json.decode_text(text)
+  let text = json.encode(file)
+  let again: Result[EngineFile, DecodeError] = json.decode(text)
   assert(again == Ok(file))
 }

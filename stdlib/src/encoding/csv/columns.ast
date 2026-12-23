@@ -1,0 +1,118 @@
+/// The columns of CSV that a type wants, by the names in the header or by their position.
+
+import std/encoding/csv/rows with Header, Placed
+import std/encoding/error with DecodeError, Mistake, most_mistakes, together, wrong
+import std/encoding/inner/near with hint, nearest
+import std/encoding/shape with Shape
+import std/set with Set
+
+/// A field that a type wants, and which one of the row it is.
+pub(pkg) type Column = { name: String, shape: Shape, position: usize }
+
+/// The columns of a row, in the order of the type. Those of a sum type depend on what the row has
+/// in `type`.
+pub(pkg) fn columns_of(shape: Shape, row: Placed) -> Array[Column] {
+  let { names, texts, .. } = row
+  match shape {
+    Fields(fields) if names.is_empty() => {
+      let fields = fields()
+      by_position(fields.len().min(texts.len()), fn(position) fields[position])
+    }
+
+    Fields(fields) => by_name(fields(), names)
+
+    Variants(variants, _) if !shape.is_a_name() => {
+      let name = names.position(fn(name) name == "type").and_then(fn(at) texts.get(at))
+      let chosen = variants().find(fn(variant) Some(variant.0) == name)
+      by_name(
+        [("type", Shape.AnyText)].concat(chosen.map(fn(variant) variant.1).unwrap_or([])),
+        names,
+      )
+    }
+
+    Elements(inside) | Distinct(inside) => {
+      by_position(texts.len(), fn(position) ("${position}", inside()))
+    }
+
+    // A text too many stays, so that reading the row says how many there are.
+    Together(inside) => {
+      let known = inside()
+      by_position(texts.len(), fn(position) {
+        ("${position}", known.get(position).unwrap_or(AnyText))
+      })
+    }
+
+    Entries(inside) => by_position(names.len(), fn(position) (names[position], inside()))
+    _ => by_position(names.len(), fn(position) (names[position], AnyText))
+  }
+}
+
+fn by_position(count: usize, field: fn(usize) -> (String, Shape)) -> Array[Column] {
+  (0..count).map(fn(position) {
+    let (name, shape) = field(position)
+    Column { name, shape, position }
+  })
+}
+
+/// The columns with the names of the fields. A name that the header does not have is left out.
+fn by_name(fields: Array[(String, Shape)], names: Array[String]) -> Array[Column] {
+  fields.filter_map(fn(field) {
+    let (name, shape) = field
+    names
+      .position(fn(other) other == name)
+      .map(fn(position) Column { name, shape, position })
+  })
+}
+
+/// Fails if the names of a header do not fit the type: once, and not for each row.
+pub(pkg) fn check_header(
+  shape: Shape,
+  header: Header,
+  is_strict: Bool,
+) -> Unit does Fail[DecodeError] {
+  let Known(names, place) = header else { return }
+  if names.is_empty() { return }
+
+  let mut mistakes: Array[Mistake] = []
+  let wanted = match shape {
+    Fields(fields) => fields()
+    // A row needs only the fields of its own variant.
+    Variants(variants, _) if !shape.is_a_name() => {
+      let fields = variants().flat_map(fn(variant) variant.1)
+      [("type", Shape.AnyText)].concat(fields.map(fn(field) (
+        field.0,
+        Shape.Nullable(fn() field.1),
+      )))
+    }
+    _ => []
+  }
+
+  for (name, shape) in wanted {
+    if !names.contains(name) && !shape.takes_null() {
+      let near = nearest(name, names).map(fn(near) ", but `${near}`").unwrap_or("")
+      mistakes = mistakes.push(wrong([name], "the header does not have this name${near}"))
+    }
+  }
+
+  let known = wanted.map(fn(field) field.0)
+  let is_record = !known.is_empty()
+  let mut seen: Set[String] = Set.new()
+
+  for name in names {
+    if is_record && !known.contains(name) {
+      if is_strict {
+        let problem = "there is no field with this name${hint(name, known)}"
+        mistakes = mistakes.push(wrong([name], problem))
+      }
+    } else if seen.contains(name) {
+      mistakes = mistakes.push(wrong([name], "the header has this name twice"))
+    }
+    seen = seen.insert(name)
+    if mistakes.len() >= most_mistakes { break }
+  }
+
+  if mistakes.is_empty() { return }
+
+  let { line, .. } = place
+  Fail.raise(together(mistakes.map(fn(mistake) { mistake with line: Some(line) })))
+}

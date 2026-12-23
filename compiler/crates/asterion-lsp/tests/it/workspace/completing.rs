@@ -94,16 +94,14 @@ pub fn none() -> usize { list.len([1].to_list()) }
 fn a_new_import_has_its_place_in_the_order() {
     let text = "\
 import std/async with Async
-import std/json
+import std/encoding
 
 pub fn wait() -> Unit does Async, Clo^ { let _ = json.parse }
 ";
     let main = chosen(&World::file(text), "Clock");
-    assert!(
-        main.module("shop", "main").starts_with(
-            "import std/async with Async\nimport std/json\nimport std/time with Clock\n"
-        )
-    );
+    assert!(main.module("shop", "main").starts_with(
+        "import std/async with Async\nimport std/encoding\nimport std/time with Clock\n"
+    ));
 }
 
 // [PKG-24], [ARC-24]
@@ -181,7 +179,7 @@ fn a_function_of_a_trait_brings_the_trait() {
     let main = chosen(&World::file(text), "encode");
     assert!(
         main.module("shop", "main")
-            .starts_with("import std/json with Encode\n")
+            .starts_with("import std/encoding with Encode\n")
     );
 }
 

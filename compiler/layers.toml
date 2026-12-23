@@ -61,7 +61,7 @@ external = [
     "tokio-rustls",
 ]
 
-# Making bytes smaller and back, for `std/compress` and for answers of the client (decision 0050).
+# Making bytes smaller and back, for `std/encoding/compress` and for answers of the client (decision 0050).
 [crates.asterion-runtime-compress]
 internal = [
     "asterion-abi",

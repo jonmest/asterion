@@ -1,0 +1,82 @@
+/// `Encode` and `Decode` for the types of `std/time`: their text. No module imports this one. A program
+/// gets it if it has both `std/encoding` and `std/time`, so neither of the two brings the other along.
+///
+/// ```ml
+/// import std/encoding/json
+/// import std/time with Date, date
+///
+/// type Booking = { from: Date, to: Option[Date] } deriving (Codec)
+///
+/// let booking = Booking { from: date"2027-01-31", to: None }
+/// assert(json.encode(booking) == "{\"from\":\"2027-01-31\",\"to\":null}")
+/// ```
+
+import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
+import std/encoding/inner/reading with formed
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
+
+impl Shaped for Time { fn shape() -> Shape { FormedText } }
+
+/// Text such as `2027-01-31T08:30:00.000000Z`. Reading takes every form of RFC 3339.
+impl Encode for Time { fn encode(self) -> Value { Moment("${self}") } }
+
+impl Decode for Time {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a time", Time.parse)?
+  }
+}
+
+impl Shaped for Duration { fn shape() -> Shape { FormedText } }
+
+/// Text such as `1h 30m`, which `Duration.parse` reads, and other forms with it.
+impl Encode for Duration { fn encode(self) -> Value { Text("${self}") } }
+
+impl Decode for Duration {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a length of time", Duration.parse)?
+  }
+}
+
+impl Shaped for Date { fn shape() -> Shape { FormedText } }
+
+/// Text such as `2027-01-31`.
+impl Encode for Date { fn encode(self) -> Value { Moment("${self}") } }
+
+impl Decode for Date {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a date", Date.parse)?
+  }
+}
+
+impl Shaped for TimeOfDay { fn shape() -> Shape { FormedText } }
+
+/// Text such as `09:30:00`.
+impl Encode for TimeOfDay { fn encode(self) -> Value { Moment("${self}") } }
+
+impl Decode for TimeOfDay {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a time of day", TimeOfDay.parse)?
+  }
+}
+
+impl Shaped for LocalDateTime { fn shape() -> Shape { FormedText } }
+
+/// Text such as `2027-01-31T09:30:00`.
+impl Encode for LocalDateTime { fn encode(self) -> Value { Moment("${self}") } }
+
+impl Decode for LocalDateTime {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a date and a time", LocalDateTime.parse)?
+  }
+}
+
+impl Shaped for Zone { fn shape() -> Shape { FormedText } }
+
+/// The name, such as `Europe/Stockholm`.
+impl Encode for Zone { fn encode(self) -> Value { Text("${self}") } }
+
+impl Decode for Zone {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a time zone", Zone.parse)?
+  }
+}

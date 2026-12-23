@@ -1,10 +1,12 @@
-/// Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and
-/// bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program,
+/// Cryptography where nothing is left to choose: hiding bytes, signing them, keys, and digests.
+/// The modules below it, such as `std/crypto/aead`, leave every choice to the program,
 /// for formats that others have set.
 
+import std/crypto/comparing
 import std/crypto/digest
-import std/crypto/encoding
-import std/json as values with Decode, DecodeError, Json, Shape
+import std/encoding with Decode, DecodeError, Shape, Shaped, Value
+import std/encoding/base64
+import std/encoding/inner/reading with checked
 import std/system/random with Random
 
 extern "intrinsic" {
@@ -68,7 +70,7 @@ pub fn new_key() -> Key does Random {
 /// of `Files.write_text(path, text, private: true)`.
 pub fn key_to_text(key: local Key) -> String {
   let Key(bytes) = key
-  base64_url(bytes)
+  base64.encode_url(bytes)
 }
 
 /// Why a text is not a key. It has nothing of the text, which may be almost all of the key.
@@ -98,20 +100,19 @@ pub fn key_from_text(text: local String) -> Key does Fail[KeyError] {
 
 /// The 32 bytes of any key in a text.
 fn key_bytes(text: local String) -> Array[u8] does Fail[KeyError] {
-  let text = text.trim().replace("-", "+").replace("_", "/")
-  let bytes = from_base64(text).ok_or(NotBase64)?
+  let bytes = base64.decode(text.trim()).ok_or(NotBase64)?
   if bytes.len() != 32 { Fail.raise(WrongLength(bytes.len())) }
   bytes
 }
 
 /// Text as `key_from_text` reads it, so a setting can be a key.
 impl Decode for Key {
-  fn decode(json: Json) -> Self does Fail[DecodeError] {
-    values.checked(String.decode(json)?, fn(text) key_from_text(text)?)?
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    checked(String.decode(value)?, fn(text) key_from_text(text)?)?
   }
-
-  fn shape() -> Shape { FormedText }
 }
+
+impl Shaped for Key { fn shape() -> Shape { FormedText } }
 
 /// The 32 bytes of the key.
 pub fn key_to_bytes(key: local Key) -> Array[u8] {
@@ -188,7 +189,7 @@ pub opaque type VerifyingKey = Array[u8] deriving (Eq)
 impl Debug for VerifyingKey {
   fn debug(self) -> String {
     let VerifyingKey(bytes) = self
-    "VerifyingKey(${base64_url(bytes)})"
+    "VerifyingKey(${base64.encode_url(bytes)})"
   }
 }
 
@@ -208,7 +209,7 @@ fn signing_key(secret: local Array[u8]) -> Option[SigningKey] {
 
 /// The key as text, to keep in a file or a variable of the environment, as `key_to_text` says.
 pub fn signing_key_to_text(key: local SigningKey) -> String {
-  base64_url(key.secret)
+  base64.encode_url(key.secret)
 }
 
 /// The key that `signing_key_to_text` made a text of, read as `key_from_text` does.
@@ -224,7 +225,7 @@ pub fn verifying_key(key: local SigningKey) -> VerifyingKey {
 /// The key as text, to send to others.
 pub fn verifying_key_to_text(key: local VerifyingKey) -> String {
   let VerifyingKey(bytes) = key
-  base64_url(bytes)
+  base64.encode_url(bytes)
 }
 
 /// The key that `verifying_key_to_text` made a text of, read as `key_from_text` does.
@@ -261,36 +262,5 @@ pub fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8] {
 /// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
 /// so it is the way to compare what someone sent with a secret.
 pub fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool {
-  encoding.is_same(bytes, others)
-}
-
-/// Bytes as hexadecimal digits in small letters, two for each.
-pub fn hex(bytes: local Array[u8]) -> String { encoding.hex(bytes) }
-
-/// The bytes that the hexadecimal digits of `written` stand for, in small or capital letters, or
-/// `None` if it is not that.
-pub fn from_hex(written: local String) -> Option[Array[u8]] {
-  encoding.from_hex(written)
-}
-
-/// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
-/// missing.
-pub fn base64(bytes: local Array[u8]) -> String {
-  encoding.base64(bytes)
-}
-
-/// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
-pub fn base64_url(bytes: local Array[u8]) -> String {
-  encoding.base64_url(bytes)
-}
-
-/// The bytes that `written` in base64 stands for, or `None` if it is not that. The `=` at the end can
-/// be missing.
-pub fn from_base64(written: local String) -> Option[Array[u8]] {
-  encoding.from_base64(written)
-}
-
-/// The bytes that text of `base64_url` stands for, or `None` if it is not that.
-pub fn from_base64_url(written: local String) -> Option[Array[u8]] {
-  encoding.from_base64_url(written)
+  comparing.is_same(bytes, others)
 }

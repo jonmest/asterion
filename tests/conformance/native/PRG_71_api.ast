@@ -2,10 +2,10 @@
 
 import std/async with Async
 import std/crypto/token
+import std/encoding with Value
 import std/http with Request, Response, Route
 import std/http/route
 import std/http/url
-import std/json with Json
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/access
 import std/oauth/api with Bearer, Guard
@@ -139,7 +139,7 @@ test "a token that does not hold is refused, and the answer says why" {
     let bound = { token.claims("7", Clock.now().plus(Duration.minutes(1))) with
       issuer: Some("https://id.test"),
       audience: [name()],
-      more: [("cnf", Json.Object([]))],
+      more: [("cnf", Value.Object([]))],
     }
 
     let bound = asked_with(guard, token.sign(bound, pretend.signing_key()))

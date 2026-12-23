@@ -1,6 +1,6 @@
 // UUIDs of both kinds, as text and as bytes.
 
-import std/json
+import std/encoding/json
 import std/system/random with Random
 import std/system/uuid with Uuid, UuidError
 import std/testing with forall
@@ -31,8 +31,8 @@ test "text is read again in small letters" {
   let text = "0192F3C1-7c4e-7b0a-9d53-0c6a2b1e4f88"
   let id = Uuid.parse(text)?
   assert("${id}" == text.to_lower() && id.debug() == text.to_lower())
-  assert(json.encode_text(id) == "\"${id}\"")
-  assert(json.decode_text("\"${text}\"") == Ok(id))
+  assert(json.encode(id) == "\"${id}\"")
+  assert(json.decode("\"${text}\"") == Ok(id))
   assert(Uuid.parse("00000000-0000-0000-0000-000000000000") == Ok(Uuid.nil()))
   assert(
     "${Uuid.parse("ffffffff-ffff-ffff-ffff-ffffffffffff")?}"

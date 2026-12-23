@@ -1,7 +1,7 @@
 /// Lists of Redis: a line of values that programs share, such as work that is waiting. A list that
 /// has nothing in it is not there, so the first value makes it.
 
-import std/json with Decode, Encode
+import std/encoding with Decode, Encode
 import std/redis with Redis, RedisError, ask, ask_waiting, cmd, read, read_maybe
 import std/redis/values with stored
 import std/time with Duration

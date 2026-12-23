@@ -213,6 +213,7 @@ opaque_types/MOD_13_opaque_declaration.ast
 opaque_types/MOD_21_reading_opaque_types.ast
 opaque_types/TYP_27_deriving.ast
 opaque_types/ids.ast
+programs/ARC_14_a_failure_that_is_caught_is_let_go.ast
 programs/ARC_14_borrowed_fields_stay_alive.ast
 programs/PRG_04_value_forms.ast
 programs/PRG_04_values.ast
@@ -287,6 +288,7 @@ programs/PRG_67_toml.ast
 programs/PRG_67_toml_cases.ast
 programs/PRG_67_toml_written_and_read.ast
 programs/PRG_67_yaml_by_hand.ast
+programs/PRG_67_yaml_written.ast
 programs/PRG_65_cache.ast
 programs/PRG_65_full_and_forgetting.ast
 programs/PRG_63_steps_that_lead_up.ast
@@ -430,6 +432,14 @@ programs/PRG_113_patterns.ast
 programs/PRG_121_making_streams.ast
 programs/PRG_122_working_with_streams.ast
 programs/PRG_123_writers.ast
+programs/PRG_140_one_form_for_all_formats.ast
+programs/PRG_140_times_in_every_format.ast
+programs/PRG_141_numbers_keep_their_digits.ast
+programs/PRG_142_mistakes.ast
+programs/PRG_143_unknown_names.ast
+programs/PRG_144_streams_of_values.ast
+programs/PRG_145_what_a_format_does_not_have.ast
+programs/PRG_146_bytes_as_text.ast
 types/TYP_23_order_of_booleans.ast
 types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast

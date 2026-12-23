@@ -37,7 +37,6 @@
     | Part | Works in |
     |---|---|
     | `std/aws` | `native` |
-    | `std/compress` | `native` |
     | `std/crypto` | `native` |
     | `std/crypto/aead` | `native` |
     | `std/crypto/agreement` | `native` |
@@ -47,9 +46,9 @@
     | `std/crypto/password` | `native` |
     | `std/crypto/signature` | `native` |
     | `std/crypto/token` | `native` |
-    | `std/csv/table` | `native` |
     | `std/database` | `native` |
     | `std/database/types` | `native` |
+    | `std/encoding/compress` | `native` |
     | `std/dynamo` | `native` |
     | `std/foreign` | `browser` |
     | `std/grpc` | `native` |

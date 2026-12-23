@@ -1,14 +1,14 @@
 //! Real files that people keep in repositories: a GitHub workflow, a Docker Compose file with a
 //! merge key, and a Kubernetes manifest with two documents.
 
-import std/json with Json
-import std/yaml
+import std/encoding with Value
+import std/encoding/yaml
 
 fn check(condition: Bool, message: String) -> Unit {
   if !condition { panic(message) }
 }
 
-fn documents(text: String) -> Array[Json] {
+fn documents(text: String) -> Array[Value] {
   match yaml.parse_all(text) {
     Ok(items) => items
     Err(error) => panic("${error}")
@@ -53,47 +53,48 @@ test "a GitHub workflow" {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
-  check(json.field("name") == Some(Json.Text("CI")), json.debug())
+  check(json.at(["name"]) == Some(Value.Text("CI")), json.debug())
 
-  let on = match json.field("on") {
+  let on = match json.at(["on"]) {
     Some(value) => value
     None => panic("no on")
   }
-  assert(on.field("push").is_some())
+  assert(on.at(["push"]).is_some())
 
-  let jobs = match json.field("jobs") {
+  let jobs = match json.at(["jobs"]) {
     Some(value) => value
     None => panic("no jobs")
   }
 
-  let build = match jobs.field("build") {
+  let build = match jobs.at(["build"]) {
     Some(value) => value
     None => panic("no build")
   }
 
-  let steps = match build.field("steps") {
-    Some(Json.List(items)) => items
+  let steps = match build.at(["steps"]) {
+    Some(Value.List(items)) => items
     other => panic("${other.debug()}")
   }
 
   check(steps.len() == 3, "${steps.len()}")
-  assert(steps[0].field("uses") == Some(Json.Text("actions/checkout@v4")))
+  assert(steps[0].at(["uses"]) == Some(Value.Text("actions/checkout@v4")))
 
-  let run = match steps[1].field("run") {
-    Some(Json.Text(text)) => text
+  let run = match steps[1].at(["run"]) {
+    Some(Value.Text(text)) => text
     other => panic("${other.debug()}")
   }
 
   check(run == "cargo test\ncargo clippy\n", run)
-  assert(steps[2].field("run") == Some(Json.Text("echo one two")))
+  assert(steps[2].at(["run"]) == Some(Value.Text("echo one two")))
 
   let matrix = build
-    .field("strategy")
-    .and_then(fn(v) v.field("matrix"))
-    .unwrap_or(Json.Null)
+    .at(["strategy"])
+    .and_then(fn(v) v.at(["matrix"]))
+    .unwrap_or(Value.Null)
 
   assert(
-    matrix.field("os") == Some(Json.List([Json.Text("ubuntu-latest"), Json.Text("macos-latest")])),
+    matrix.at(["os"])
+      == Some(Value.List([Value.Text("ubuntu-latest"), Value.Text("macos-latest")])),
   )
 }
 
@@ -135,38 +136,38 @@ test "a Compose file with a merge key from YAML 1.1" {
     Err(error) => panic("${error}")
   }
 
-  let services = match json.field("services") {
+  let services = match json.at(["services"]) {
     Some(value) => value
     None => panic("no services")
   }
 
-  let web = match services.field("web") {
+  let web = match services.at(["web"]) {
     Some(value) => value
     None => panic("no web")
   }
 
-  assert(web.field("restart") == Some(Json.Text("unless-stopped")))
-  assert(web.field("image") == Some(Json.Text("nginx:1.25")))
-  assert(web.field("<<") == None)
+  assert(web.at(["restart"]) == Some(Value.Text("unless-stopped")))
+  assert(web.at(["image"]) == Some(Value.Text("nginx:1.25")))
+  assert(web.at(["<<"]) == None)
 
-  let env = match web.field("environment") {
+  let env = match web.at(["environment"]) {
     Some(value) => value
     None => panic("no environment")
   }
-  assert(env.field("LOG_LEVEL") == Some(Json.Text("info")))
+  assert(env.at(["LOG_LEVEL"]) == Some(Value.Text("info")))
 
-  let db = match services.field("db") {
+  let db = match services.at(["db"]) {
     Some(value) => value
     None => panic("no db")
   }
-  assert(db.field("restart") == Some(Json.Text("unless-stopped")))
+  assert(db.at(["restart"]) == Some(Value.Text("unless-stopped")))
 
-  let pg = match db.field("environment") {
+  let pg = match db.at(["environment"]) {
     Some(value) => value
     None => panic("no db environment")
   }
 
-  assert(pg.field("POSTGRES_PASSWORD") == Some(Json.Text("secret")))
+  assert(pg.at(["POSTGRES_PASSWORD"]) == Some(Value.Text("secret")))
 }
 
 let manifest: String = """
@@ -210,54 +211,54 @@ test "a Kubernetes manifest with two documents" {
   check(docs.len() == 2, "${docs.len()}")
 
   let config = docs[0]
-  assert(config.field("kind") == Some(Json.Text("ConfigMap")))
+  assert(config.at(["kind"]) == Some(Value.Text("ConfigMap")))
 
-  let data = match config.field("data") {
+  let data = match config.at(["data"]) {
     Some(value) => value
     None => panic("no data")
   }
 
-  assert(data.field("greeting") == Some(Json.Text("hello")))
-  assert(data.field("empty") == Some(Json.Null))
-  assert(data.field("long") == Some(Json.Text("this is a long folded plain value")))
+  assert(data.at(["greeting"]) == Some(Value.Text("hello")))
+  assert(data.at(["empty"]) == Some(Value.Null))
+  assert(data.at(["long"]) == Some(Value.Text("this is a long folded plain value")))
 
   let deployment = docs[1]
-  assert(deployment.field("kind") == Some(Json.Text("Deployment")))
+  assert(deployment.at(["kind"]) == Some(Value.Text("Deployment")))
 
   let note = deployment
-    .field("metadata")
-    .and_then(fn(v) v.field("annotations"))
-    .and_then(fn(v) v.field("example.com/note"))
-  assert(note == Some(Json.Text("it's fine")))
+    .at(["metadata"])
+    .and_then(fn(v) v.at(["annotations"]))
+    .and_then(fn(v) v.at(["example.com/note"]))
+  assert(note == Some(Value.Text("it's fine")))
 
   let containers = deployment
-    .field("spec")
-    .and_then(fn(v) v.field("template"))
-    .and_then(fn(v) v.field("spec"))
-    .and_then(fn(v) v.field("containers"))
-    .unwrap_or(Json.Null)
+    .at(["spec"])
+    .and_then(fn(v) v.at(["template"]))
+    .and_then(fn(v) v.at(["spec"]))
+    .and_then(fn(v) v.at(["containers"]))
+    .unwrap_or(Value.Null)
 
   let list = match containers {
-    Json.List(items) => items
+    Value.List(items) => items
     other => panic("${other.debug()}")
   }
 
   check(list.len() == 1, "${list.len()}")
-  assert(list[0].field("image") == Some(Json.Text("shop:1.0")))
+  assert(list[0].at(["image"]) == Some(Value.Text("shop:1.0")))
 
   assert(
-    list[0].field("args")
-      == Some(Json.List([Json.Text("serve"), Json.Text("--port"), Json.Text("8080")])),
+    list[0].at(["args"])
+      == Some(Value.List([Value.Text("serve"), Value.Text("--port"), Value.Text("8080")])),
   )
 
   assert(
     list[0]
-      .field("env")
+      .at(["env"])
       .and_then(fn(v) match v {
-        Json.List(items) if items.len() == 1 => Some(items[0])
+        Value.List(items) if items.len() == 1 => Some(items[0])
         _ => None
       })
-      .and_then(fn(v) v.field("value"))
-      == Some(Json.Text("production")),
+      .and_then(fn(v) v.at(["value"]))
+      == Some(Value.Text("production")),
   )
 }

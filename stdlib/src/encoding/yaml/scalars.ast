@@ -1,0 +1,232 @@
+/// Plain scalars and scalars in quotes (7.3), which can go over several lines.
+
+import std/encoding/inner/document with Wrong, fail
+import std/encoding/inner/escapes with escape
+import std/encoding/inner/units with Source, end
+import std/encoding/yaml/space with
+  blanks, fold, folded, is_blank, is_break, is_flow_mark, is_marker, is_space
+import std/encoding/yaml/tree with Spot, at
+
+/// A scalar that was read, and what comes after it.
+pub(pkg) type Scalar = { text: String, after: Spot }
+
+/// Where a scalar stands.
+pub(pkg) type Around = {
+  /// The indent that its next lines need.
+  least: usize,
+  /// Whether it is in `[..]` or `{..}`, where `,` and the brackets end it.
+  in_flow: Bool,
+  /// Whether it is a name before a `:`, which is on one line.
+  on_one_line: Bool,
+}
+
+/// Reads a scalar without quotes. It ends before `: ` and ` #`.
+pub(pkg) fn plain(text: local Source, from: Spot, around: Around) -> Scalar does Fail[Wrong] {
+  check_start(text, from.at, around.in_flow)?
+
+  let mut parts: Array[String] = []
+  let mut spot = from
+
+  while true {
+    let stop = line_of_plain(text, spot.at, around.in_flow)
+    parts = parts.push(text.part(spot.at, stop))
+
+    let after = spot.at(stop)
+    let next_code = text.unit(blanks(text, stop))
+
+    if around.on_one_line || !is_break(next_code) || next_code == end {
+      return Scalar { text: parts.join(""), after }
+    }
+
+    let next = fold(text, blanks(text, stop))
+    let code = text.unit(next.spot.at)
+
+    let goes_on = code != end
+      && next.indent >= around.least
+      && code != 35
+      && !is_marker(text, next.spot)
+      && !(around.in_flow && (is_flow_mark(code) || is_mapping_mark(text, next.spot.at, true)))
+    if !goes_on { return Scalar { text: parts.join(""), after } }
+
+    parts = parts.push(folded(next.breaks))
+    spot = next.spot
+  }
+
+  Scalar { text: "", after: from }
+}
+
+/// The marks that begin something else than a plain scalar, but for `-`, `?`, and `:`.
+let marks: String = "[]{},#&*!|>'\"%@`"
+
+fn check_start(text: local Source, at: usize, in_flow: Bool) -> Unit does Fail[Wrong] {
+  let code = text.unit(at)
+  let next = text.unit(at + 1)
+  let is_alone = is_space(next) || in_flow && is_flow_mark(next)
+
+  if (code == 45 || code == 63 || code == 58) && is_alone {
+    fail(
+      at,
+      "`${text.part(at, at + 1)}` cannot stand here: use quotes if it is a text",
+    )
+  }
+
+  if code < 128 && marks.contains(text.part(at, at + 1)) {
+    fail(
+      at,
+      "a text cannot begin with `${text.part(at, at + 1)}`: use quotes",
+    )
+  }
+}
+
+/// Whether the `:` at `at` ends a name.
+pub(pkg) fn is_mapping_mark(text: local Source, at: usize, in_flow: Bool) -> Bool {
+  let next = text.unit(at + 1)
+  text.unit(at) == 58 && (is_space(next) || in_flow && is_flow_mark(next))
+}
+
+/// The end of the part of a plain scalar that is on this line, without space at its end.
+fn line_of_plain(text: local Source, from: usize, in_flow: Bool) -> usize {
+  let mut at = from
+  let mut last = from
+
+  while true {
+    at = text.until(at, if in_flow { " :#,[]{}" } else { " :#" })
+
+    let code = text.unit(at)
+    let is_end = is_break(code) ||
+      in_flow && is_flow_mark(code) ||
+      code == 58 && is_mapping_mark(text, at, in_flow) ||
+      code == 35 && at > from && is_blank(text.unit(at - 1))
+
+    // Everything up to here belongs to the text, but not the space before the end.
+    if at > from && !is_blank(text.unit(at - 1)) { last = at }
+    if is_end { return last }
+    at += 1
+    if !is_blank(code) { last = at }
+  }
+
+  last
+}
+
+/// Reads a scalar in `"` or `'`, which begins at `from`.
+pub(pkg) fn quoted(text: local Source, from: Spot, around: Around) -> Scalar does Fail[Wrong] {
+  let quote = text.unit(from.at)
+  let marks = if quote == 34 { "\"\\" } else { "'" }
+  let mut parts: Array[String] = []
+  let mut line = from.line
+  let mut start = from.at + 1
+  let mut at = start
+
+  // What an escape made, or what a `''` stands for, is no space that a line end takes away.
+  let mut kept = start
+
+  while true {
+    at = text.until(at, marks)
+
+    let code = text.unit(at)
+
+    if code == quote {
+      if quote == 39 && text.unit(at + 1) == 39 {
+        parts = parts.push(text.part(start, at + 1))
+        at += 2
+        start = at
+        kept = at
+      } else {
+        let whole = parts.push(text.part(start, at)).join("")
+        return Scalar { text: whole, after: Spot { at: at + 1, line } }
+      }
+    } else if code == 92 {
+      parts = parts.push(text.part(start, at))
+      if is_break(text.unit(at + 1)) && text.unit(at + 1) != end {
+        // The line goes on after the indent of the next one, and the space before the `\` stays.
+        let next = continued(text, from, around, at + 1)?
+        parts = parts.push("\n".repeat(next.breaks - 1))
+        at = next.spot.at
+        line = next.spot.line
+      } else {
+        let found = escaped(text, at)?
+        parts = parts.push(found.text)
+        at = found.end
+      }
+
+      start = at
+      kept = at
+    } else if code == 10 || code == 13 {
+      if around.on_one_line {
+        fail(from.at, "a name has to be on one line")
+      }
+      let next = continued(text, from, around, at)?
+      parts = parts.push(text.part(start, without_blanks(text, kept, at)))
+      parts = parts.push(folded(next.breaks))
+      at = next.spot.at
+      line = next.spot.line
+      start = at
+      kept = at
+    } else if code == end {
+      fail(from.at, "the quote is not closed")
+    } else {
+      check_character(text, at)?
+      at += 1
+    }
+  }
+
+  Scalar { text: "", after: from }
+}
+
+/// The next line of a scalar in quotes, after the line end at `at`.
+fn continued(
+  text: local Source,
+  from: Spot,
+  around: Around,
+  at: usize,
+) -> space.Fold does Fail[Wrong] {
+  let next = fold(text, at)
+  if text.unit(next.spot.at) == end || is_marker(text, { next.spot with at: next.spot.line }) {
+    fail(from.at, "the quote is not closed")
+  }
+
+  if next.indent < around.least {
+    fail(
+      next.spot.at,
+      "a line of a text in quotes has to be indented as the others",
+    )
+  }
+
+  next
+}
+
+/// The end of a line without its space, but not before `from`.
+fn without_blanks(text: local Source, from: usize, at: usize) -> usize {
+  let mut at = at
+  while at > from && is_blank(text.unit(at - 1)) { at -= 1 }
+  at
+}
+
+/// Reads an escape. YAML has some that JSON does not have.
+fn escaped(text: local Source, at: usize) -> escapes.Escaped does Fail[Wrong] {
+  let plain = match text.unit(at + 1) {
+    48 => "\u{0}"
+    97 => "\u{7}"
+    9 => "\t"
+    118 => "\u{b}"
+    32 => " "
+    78 => "\u{85}"
+    95 => "\u{a0}"
+    76 => "\u{2028}"
+    80 => "\u{2029}"
+    _ => return escape(text, at, "\"\\/bfnrtexU")?
+  }
+
+  escapes.Escaped { text: plain, end: at + 2 }
+}
+
+/// Fails for a control character other than a tab, which YAML does not allow (5.1).
+pub(pkg) fn check_character(text: local Source, at: usize) -> Unit does Fail[Wrong] {
+  let code = text.unit(at)
+  if code < 32 && code != 9 && !is_break(code) {
+    fail(
+      at,
+      "a control character is not allowed here: write it as an escape in `\"`",
+    )
+  }
+}

@@ -2,8 +2,9 @@
 //! list, in an `Option`, and as a key.
 
 import std/core/decimal with Decimal
+import std/encoding with Decode, DecodeError, Encode, Number, Value
+import std/encoding/json
 import std/http/url with Url
-import std/json with Decode, DecodeError, Encode, Json
 import std/map with Map
 import std/set with Set
 import std/system/uuid with Uuid
@@ -29,8 +30,8 @@ fn comes_back[T: Encode + Decode + Ord + Debug](value: T) -> Unit {
 }
 
 fn same[T: Encode + Decode + Eq + Debug](value: T) -> Unit {
-  let text = json.encode_text(value)
-  let back: Result[T, DecodeError] = json.decode_text(text)
+  let text = json.encode(value)
+  let back: Result[T, DecodeError] = json.decode(text)
   if back != Ok(value) {
     panic("${value.debug()} was written as ${text} and read as ${back.debug()}")
   }
@@ -57,15 +58,16 @@ test "text and others" {
   forall(fn(value: String) comes_back(value))
   same(())
   same(Some(()))
-  same([Json.Null, Json.Object([("a", Json.Null)])])
-  same(Some(Json.Null))
+  same([Value.Null, Value.Object([("a", Value.Null)])])
+  same(Some(Value.Null))
+  same([Number.new(3), Number.from_f64(3.0), Number.from_f64(-2.5)])
 }
 
 test "times and dates" {
   forall(fn(time: Time) comes_back(time))
   forall(fn(length: Duration) comes_back(length))
-  assert(json.encode_text(Duration.minutes(90)) == "\"1h 30m\"")
-  assert(json.encode_text(Duration.millis(3_600_001)) == "\"1h 0.001s\"")
+  assert(json.encode(Duration.minutes(90)) == "\"1h 30m\"")
+  assert(json.encode(Duration.millis(3_600_001)) == "\"1h 0.001s\"")
 
   forall(fn(date: Date) {
     let time: TimeOfDay = Time.from_unix_millis(37_815_250).to_local(Zone.utc()).time
@@ -142,7 +144,7 @@ test "opaque types" {
   comes_back(Name("blue"))
   comes_back(Owner(Name("Ada")))
   comes_back(Port(80))
-  assert(json.encode_text(Map.from_array([(Name("blue"), 1)])) == "{\"blue\":1}")
+  assert(json.encode(Map.from_array([(Name("blue"), 1)])) == "{\"blue\":1}")
 }
 
 test "an opaque type around an Option" {
@@ -158,6 +160,6 @@ fn comes_back_with_null(value: Note) -> Unit {
 }
 
 test "a key that the check refuses is named" {
-  let back: Result[Map[Name, i32], DecodeError] = json.decode_text("{\"\":1}")
-  assert(back.map_err(fn(error) "${error}") == Err("[\"\"]: a name has a letter"))
+  let back: Result[Map[Name, i32], DecodeError] = json.decode("{\"\":1}")
+  assert(back.map_err(fn(error) "${error}") == Err("line 1, column 5: [\"\"]: a name has a letter"))
 }

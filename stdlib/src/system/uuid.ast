@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/time with Clock
-/// import std/json
+/// import std/encoding/json
 /// import std/system/random with Random
 /// import std/system/uuid with Uuid
 ///
@@ -11,13 +11,14 @@
 ///
 /// fn main() {
 ///   let note = Note { id: Uuid.v7(), text: "Buy milk" }
-///   let written = json.encode_text(note)
-///   assert(json.decode_text(written) == Ok(note))
+///   let written = json.encode(note)
+///   assert(json.decode(written) == Ok(note))
 ///   assert(note.id < Uuid.v7() || note.id != Uuid.v7())
 /// }
 /// ```
 
-import std/json with Decode, DecodeError, Encode, Json, Shape
+import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
+import std/encoding/inner/reading with formed
 import std/system/random with Random
 import std/time with Clock
 
@@ -45,14 +46,14 @@ impl Debug for Uuid {
   fn debug(self) -> String { "${self}" }
 }
 
-impl Encode for Uuid { fn encode(self) -> Json { Text("${self}") } }
+impl Shaped for Uuid { fn shape() -> Shape { FormedText } }
+
+impl Encode for Uuid { fn encode(self) -> Value { Text("${self}") } }
 
 impl Decode for Uuid {
-  fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value)?, fn(text) parse(text)?)?
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a UUID", Uuid.parse)?
   }
-
-  fn shape() -> Shape { FormedText }
 }
 
 /// Text that is not a UUID.

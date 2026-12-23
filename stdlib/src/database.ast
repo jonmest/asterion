@@ -3,7 +3,8 @@
 
 import std/core/decimal with Decimal
 import std/database/types with Cell, FromColumn, Value
-import std/json with Json
+import std/encoding
+import std/encoding/json
 import std/system/uuid with Uuid
 import std/time with Date, LocalDateTime, Time, TimeOfDay, Zone
 
@@ -169,7 +170,9 @@ impl ToPart for Zone { fn to_part(self) -> Part { Single(Text("${self}")) } }
 
 impl ToPart for Char { fn to_part(self) -> Part { Single(Text("${self}")) } }
 
-impl ToPart for Json { fn to_part(self) -> Part { Single(Document(self.to_text())) } }
+impl ToPart for encoding.Value {
+  fn to_part(self) -> Part { Single(Document(json.encode(self))) }
+}
 
 /// `None` is `null`.
 impl[T: ToPart] ToPart for Option[T] {
@@ -521,7 +524,7 @@ pub fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fai
 
 /// The statements of a migration as one text, so that every database can keep them.
 fn written(migration: local Migration) -> String {
-  json.encode_text(migration.statements.map(fn(statement) statement.text()))
+  json.encode(migration.statements.map(fn(statement) statement.text()))
 }
 
 /// Fails unless `migration` is the applied one with this name and these statements.

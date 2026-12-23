@@ -217,8 +217,16 @@ macro_rules! with_runtime_functions {
             fn ast_text_reverse(text) -> Word = TextReverse;
             /// The text with the escapes of a string of JSON, or the text itself if it needs none.
             fn ast_text_json_escaped(text) -> Word = TextJsonEscaped;
-            /// A value of `Json` of `std/json` as text without spaces, written into one buffer.
+            /// A value of `Value` of `std/encoding` as text without spaces, written into one buffer.
             fn ast_json_text(json) -> Word = JsonText;
+            /// The byte of the text at a position, or the largest `u32` from the end on.
+            fn ast_text_unit(text, at) -> Word = TextUnit;
+            /// The text between two positions in bytes.
+            fn ast_text_part(text, from, to) -> Word = TextPart;
+            /// The first position from `at` on with one of the marks or a byte below the space.
+            fn ast_text_until(text, at, marks) -> Word = TextUntil;
+            /// One if another text stands at a position, otherwise zero.
+            fn ast_text_stands_at(text, at, other) -> Word = TextStandsAt;
             /// The text in capital letters, by Unicode rules.
             fn ast_text_to_upper(text) -> Word = TextToUpper;
             /// The text in small letters, by Unicode rules.

@@ -1,8 +1,8 @@
 /// A web service that writes an event to Kafka for each order. `README.md` says how to run it.
 
+import std/encoding with Encode
 import std/http with Refusal, Request, Response, Route
 import std/http/route
-import std/json with Encode
 import std/kafka with KafkaError, Message, Messages
 import std/system/env with Env
 import std/system/random with Random

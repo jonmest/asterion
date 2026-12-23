@@ -23,7 +23,7 @@
 /// ```
 
 import std/async with Async
-import std/compress with Format
+import std/encoding/compress with Format
 import std/http with Asked, Header, HttpError, HttpParts, Refusal, Request, Response
 import std/time with Duration
 

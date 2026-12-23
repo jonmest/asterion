@@ -1,12 +1,12 @@
 //! Signed tokens: the examples of RFC 7515, tokens that OpenSSL signed, and tokens that are made here.
 //! The keys are the ones of `PRG_39_key_files.ast`.
 
-import std/crypto with base64_url, from_base64_url
 import std/crypto/digest with Hash
 import std/crypto/keys
 import std/crypto/signature with Scheme
 import std/crypto/token with CheckingKey, Claims, Rules, SigningKey, TokenError
-import std/json with Json
+import std/encoding with Number, Value
+import std/encoding/base64
 import std/system/random with Random
 import std/time with Duration, Time
 
@@ -52,8 +52,8 @@ fn secret() -> SigningKey {
 
 /// A token with this header and these claims, signed with HS256 and this secret.
 fn forged(header: String, claims: String, secret: Array[u8]) -> String {
-  let text = "${base64_url(header.to_bytes())}.${base64_url(claims.to_bytes())}"
-  "${text}.${base64_url(digest.hmac_sha256(secret, text.to_bytes()))}"
+  let text = "${base64.encode_url(header.to_bytes())}.${base64.encode_url(claims.to_bytes())}"
+  "${text}.${base64.encode_url(digest.hmac_sha256(secret, text.to_bytes()))}"
 }
 
 /// Claims that `board()` takes at the time 1500.
@@ -64,7 +64,7 @@ fn good() -> String {
 test "the examples of RFC 7515 for HS256 and ES256" {
   let claims =
     "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ"
-  let secret = from_base64_url("AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow")
+  let secret = base64.decode("AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow")
   let shared = token.shared_key(secret.unwrap_or([])).expect("a short secret")
   let rules = { board() with audience: None }
   let first =
@@ -73,10 +73,10 @@ test "the examples of RFC 7515 for HS256 and ES256" {
   assert(made.map(fn(claims) claims.issuer) == Ok(Some("joe")))
 
   assert(
-    made.map(fn(claims) claims.more) == Ok([("http://example.com/is_root", Json.Boolean(true))]),
+    made.map(fn(claims) claims.more) == Ok([("http://example.com/is_root", Value.Boolean(true))]),
   )
 
-  let half = fn(text: String) from_base64_url(text).unwrap_or([])
+  let half = fn(text: String) base64.decode(text).unwrap_or([])
   let across = half("f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU")
   let up = half("x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0")
 
@@ -103,7 +103,7 @@ test "tokens of OpenSSL are read, each only with its own algorithm" {
       if number == other {
         assert(made.map(fn(claims) claims.subject) == Ok(Some("ada")))
         assert(made.map(fn(claims) claims.audience) == Ok(["api", "web"]))
-        assert(made.map(fn(claims) claims.more) == Ok([("role", Json.Text("admin"))]))
+        assert(made.map(fn(claims) claims.more) == Ok([("role", Value.Text("admin"))]))
       } else {
         assert(made == Err(NotGenuine))
       }
@@ -130,7 +130,7 @@ test "a token comes back as it was made, with every kind of key" {
       not_before: Some(at(1000)),
       issued: Some(at(999)),
       id: Some("t1"),
-      more: [("role", Json.Text("admin")), ("age", Json.Number(36.0))],
+      more: [("role", Value.Text("admin")), ("age", Value.Number(Number.new(36)))],
     }
 
     for key in made {
@@ -197,8 +197,8 @@ test "the program can ask for less" {
 test "a token cannot choose that it needs no signature" {
   let key = public(rsa())
   for name in ["none", "None", "NONE", "nOnE", ""] {
-    let header = base64_url("{\"alg\":\"${name}\"}".to_bytes())
-    let text = "${header}.${base64_url(good().to_bytes())}"
+    let header = base64.encode_url("{\"alg\":\"${name}\"}".to_bytes())
+    let text = "${header}.${base64.encode_url(good().to_bytes())}"
     for end in [".", "", ".AA", ".."] {
       assert(checked("${text}${end}", key, board(), 1500) == Err(NotGenuine))
       assert(
@@ -244,7 +244,7 @@ test "a token does not bring its own key, and says nothing that is not understoo
   assert(say(",\"crit\":[\"exp\"]") == Some(NotGenuine))
 
   let other = "another secret of thirty-two too".to_bytes()
-  let jwk = ",\"jwk\":{\"kty\":\"oct\",\"k\":\"${base64_url(other)}\"}"
+  let jwk = ",\"jwk\":{\"kty\":\"oct\",\"k\":\"${base64.encode_url(other)}\"}"
   let text = forged("{\"alg\":\"HS256\"${jwk}}", good(), other)
   assert(checked(text, key, board(), 1500) == Err(NotGenuine))
 
@@ -312,9 +312,9 @@ test "a claim that is there twice is written once" {
     issuer: Some("board"),
     audience: ["api"],
     more: [
-      ("role", Json.Text("a")),
-      ("role", Json.Text("b")),
-      ("exp", Json.Number(1.0)),
+      ("role", Value.Text("a")),
+      ("role", Value.Text("b")),
+      ("exp", Value.Number(Number.new(1))),
     ],
   }
 
@@ -325,7 +325,7 @@ test "a claim that is there twice is written once" {
     1500,
   )
 
-  assert(made == Ok({ claims with more: [("role", Json.Text("a"))] }))
+  assert(made == Ok({ claims with more: [("role", Value.Text("a"))] }))
 }
 
 test "claims that do not have their form" {
@@ -354,7 +354,7 @@ test "the name of a key says which one to check with" {
   }
 
   let header = token.read_without_checking(text).map(fn(read) read.0)
-  assert(header.and_then(fn(header) json.field(header, "kid")) == Some(Json.Text("a")))
+  assert(header.and_then(fn(header) Value.at(header, ["kid"])) == Some(Value.Text("a")))
 
   let same = token.checking(secret(), "board")
   assert(checked(text, token.checking(first, "board"), board(), 1500).is_ok())

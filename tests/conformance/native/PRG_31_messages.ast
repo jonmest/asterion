@@ -53,7 +53,7 @@ test "a value is read as its type, or the failure names the message" {
   let wrong: Result[Order, KafkaError] = received(Some("{\"id\":\"7\"}".to_bytes())).decode()
   assert(
     wrong.map_err(fn(error) "${error}")
-      == Err("the message orders/2/17 cannot be read: the field `customer` is missing"),
+      == Err("the message orders/2/17 cannot be read: line 1, column 1: customer: the field is missing"),
   )
 
   let place = Place { topic: "orders", partition: 2, offset: 17 }
