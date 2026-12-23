@@ -533,6 +533,10 @@ type User as "camelCase" = { user_id: u32, url as "URL": String } deriving (Code
 
 type Status = Open as "open" | Paid as "paid" (i32)
 
+type Kind = Small | Other(String) as _
+
+type Size = Small | Other as _ deriving (Decode)
+
 ---
 
 (source_file
@@ -571,4 +575,26 @@ type Status = Open as "open" | Paid as "paid" (i32)
           (string_literal
             (string_content)))
         (type_name
-          (primitive_type))))))
+          (primitive_type)))))
+  (type_declaration
+    (type_identifier)
+    (sum_variants
+      (variant
+        (type_identifier))
+      (variant
+        (type_identifier)
+        (type_name
+          (type_identifier))
+        (other_names))))
+  (type_declaration
+    (type_identifier)
+    (sum_variants
+      (variant
+        (type_identifier))
+      (variant
+        (type_identifier)
+        (other_names)))
+    (deriving_clause
+      (deriving_item
+        (type_name
+          (type_identifier))))))
