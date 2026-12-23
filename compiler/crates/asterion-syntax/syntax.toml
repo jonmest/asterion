@@ -174,11 +174,11 @@ TryExpr = { value = "Expr" }
 OrPat = { alternatives = "Pattern*" }
 WildcardPat = {}
 LiteralPat = { text = "StringLit" }
-BindPat = { name = "LowerIdent", pattern = "Pattern" }
+BindPat = { mutable = "MutKw", name = "LowerIdent", pattern = "Pattern" }
 VariantPat = { name = "TypeName", payload = "PatternList" }
 PatternList = { patterns = "Pattern*" }
 RecordPat = { name = "TypeName", fields = "RecordPatField*", rest = "RestPat" }
-RecordPatField = { name = "LowerIdent", pattern = "Pattern" }
+RecordPatField = { mutable = "MutKw", name = "LowerIdent", pattern = "Pattern" }
 RestPat = { name = "LowerIdent" }
 TuplePat = { elements = "Pattern*" }
 ListPat = { elements = "Pattern*", rest = "RestPat" }

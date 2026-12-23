@@ -796,3 +796,28 @@ fn a_type_that_has_to_be_written_can_be_added() {
     let (_, changed) = fixed(code, "it) it.name");
     assert_eq!(changed, code.replace("fn(it)", "fn(it: User)"));
 }
+
+// [ARC-22], [TYP-48], [GRM-11], [EXP-05]
+#[test]
+fn a_form_of_another_language_can_be_changed_to_the_one_that_is_meant() {
+    for (before, part, after) in [
+        (
+            "let a = n >> 4 & 15",
+            "n >> 4 & 15",
+            "let a = n.shift_right(4).bit_and(15)",
+        ),
+        (
+            "let a = [n] |> f() == [2]",
+            "[n] |> f()",
+            "let a = ([n] |> f()) == [2]",
+        ),
+        (
+            "let (mut a, b) = (n, 1)",
+            "(mut a, b)",
+            "let (a_value, b) = (n, 1)\n  let mut a = a_value",
+        ),
+    ] {
+        let code = |line: &str| format!("fn g(n: i32) -> Unit {{\n  {line}\n}}\n");
+        assert_eq!(fixed(&code(before), part).1, code(after));
+    }
+}

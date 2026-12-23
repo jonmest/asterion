@@ -53,9 +53,11 @@ impl Parser<'_> {
     /// Reads elements separated by commas, and then `close`. Returns the number of elements.
     pub(crate) fn list(&mut self, close: SyntaxKind, mut element: impl FnMut(&mut Self)) -> usize {
         self.within(Context::BRACKETS, |p| {
+            let start = p.position;
             let mut count = 0;
             while !p.at(close) && !p.at_end() {
                 element(p);
+                p.leave_open_code(start);
                 count += 1;
                 if p.eat(SyntaxKind::Comma) || p.at(close) {
                     continue;
@@ -87,7 +89,7 @@ impl Parser<'_> {
             return;
         }
         // After a block, and before an arm, it is clear that the next one starts here.
-        let is_clear = self.position > 0 && self.previous_text() == "}" || self.at_arm();
+        let is_clear = self.position > 0 && self.previous_text() == "}" || self.at_arm(0);
         let reported = self.missing_line_end.replace(self.position);
         // One message is enough for a line on which several are missing.
         if !reported.is_some_and(|reported| self.is_same_line_as(reported)) {
@@ -154,10 +156,12 @@ impl Parser<'_> {
 
     /// Runs `parse` until `close`, and makes sure that every round reads something.
     pub(crate) fn repeat_until(&mut self, close: SyntaxKind, mut parse: impl FnMut(&mut Self)) {
+        let start = self.position;
         while !self.at(close) && !self.at_end() {
             let before = self.position;
             self.statement_start = before;
             parse(self);
+            self.leave_open_code(start);
             if self.position == before {
                 if self.at_declaration() && close != SyntaxKind::EndOfFile {
                     break;

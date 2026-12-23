@@ -54,6 +54,7 @@ pub fn body(
         | ast::Item::Extern(_) => return (None, Diagnostics::default()),
     };
     lowering.warn_about_unused(&parameters);
+    let is_whole = syntax_error.is_none() || asterion_syntax::is_whole(declaration.syntax.syntax());
     let body = Body {
         expressions: lowering.expressions,
         patterns: lowering.patterns,
@@ -61,8 +62,14 @@ pub fn body(
         locals: lowering.locals,
         parameters,
         value,
+        is_whole,
     };
-    (Some(body), lowering.base.diagnostics)
+    let diagnostics = if is_whole {
+        lowering.base.diagnostics
+    } else {
+        Diagnostics::default()
+    };
+    (Some(body), diagnostics)
 }
 
 /// Whether a function needs code here, or has some.

@@ -32,10 +32,11 @@ impl Parser<'_> {
         }
     }
 
-    /// Whether the current token, which follows a value, is `and` or `or` for one of `operators`.
-    pub(crate) fn at_operator_word(&self, operators: TokenSet) -> bool {
-        self.operator_of_word()
-            .is_some_and(|kind| operators.contains(kind))
+    /// Whether one of `operators` follows a value here, also as the word `and` or `or`.
+    pub(crate) fn at_operator(&self, operators: TokenSet) -> bool {
+        let word = self.operator_of_word();
+        let is_word = word.is_some_and(|kind| operators.contains(kind));
+        (self.at_any(operators) || is_word) && !self.at_new_statement()
     }
 
     /// Reads the operator here, also one that is written as a word or with one more character.
@@ -138,6 +139,18 @@ impl Parser<'_> {
         }
     }
 
+    /// Skips the `&` or `&mut` before a value or a type, which other languages have for references.
+    pub(crate) fn skip_reference(&mut self) {
+        while self.at(SyntaxKind::Unknown) && self.current_text() == "&" {
+            let message = "there are no references: a value is passed as it is; leave out the `&`";
+            self.error(SpecRule::LEX_23, message);
+            self.skip_token();
+            if self.at(SyntaxKind::MutKw) {
+                self.skip_token();
+            }
+        }
+    }
+
     /// Whether a value goes on with `? a : b` or `?? b`.
     pub(crate) fn at_choice(&self) -> bool {
         let next = self.next_on_line(1);
@@ -183,6 +196,25 @@ impl Parser<'_> {
             self.skip_block();
         }
         true
+    }
+
+    /// Whether `&& let` follows in the header of an `if` or a loop, which starts here.
+    pub(crate) fn has_let_after_and(&self) -> bool {
+        const END: TokenSet = TokenSet::new(&[
+            SyntaxKind::EndOfFile,
+            SyntaxKind::LBrace,
+            SyntaxKind::RBrace,
+            SyntaxKind::Semicolon,
+            SyntaxKind::LetKw,
+            SyntaxKind::IfKw,
+            SyntaxKind::WhileKw,
+        ]);
+        let mut ahead = 0;
+        while !END.contains(self.nth(ahead)) {
+            ahead = self.after_brackets(ahead);
+        }
+        let is_and = |ahead| self.nth(ahead) == SyntaxKind::AmpAmp;
+        self.nth(ahead) == SyntaxKind::LetKw && ahead.checked_sub(1).is_some_and(is_and)
     }
 
     /// Whether the fields of a record follow its name in the header of an `if` or a loop, where a

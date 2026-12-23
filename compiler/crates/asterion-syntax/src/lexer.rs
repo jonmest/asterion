@@ -5,5 +5,5 @@ mod lex;
 mod literals;
 mod token;
 
-pub(crate) use lex::lex;
+pub(crate) use lex::{BIT_OPERATORS, Lexed, lex};
 pub(crate) use token::{Token, slice};

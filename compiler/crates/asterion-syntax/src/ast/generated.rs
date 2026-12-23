@@ -223,6 +223,11 @@ impl AstNode for BindPat {
 }
 
 impl BindPat {
+    /// The mutable, if present.
+    #[must_use]
+    pub fn mutable(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::MutKw)
+    }
     /// The name, if present.
     #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
@@ -2078,6 +2083,11 @@ impl AstNode for RecordPatField {
 }
 
 impl RecordPatField {
+    /// The mutable, if present.
+    #[must_use]
+    pub fn mutable(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::MutKw)
+    }
     /// The name, if present.
     #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {

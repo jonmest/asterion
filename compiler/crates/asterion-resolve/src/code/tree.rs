@@ -41,6 +41,9 @@ pub struct Body {
     pub parameters: Vec<LocalId>,
     /// The result.
     pub value: ExprId,
+    /// Whether the parser found where the code ends. Otherwise only the parser reports something
+    /// about it (ARC-02).
+    pub is_whole: bool,
 }
 
 /// A local variable or parameter.

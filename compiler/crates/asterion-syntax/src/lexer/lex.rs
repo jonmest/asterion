@@ -4,7 +4,7 @@ use asterion_span::{TextRange, TextSize};
 use asterion_spec::SpecRule;
 
 use super::cursor::Cursor;
-use super::token::Token;
+use super::token::{Token, slice};
 use crate::kind::PUNCTUATION;
 use crate::{SyntaxError, SyntaxKind};
 
@@ -28,9 +28,44 @@ pub(super) enum OtherEscapes {
     Kept,
 }
 
+/// Characters that are operators for bits in other languages. The parser reports them, because it
+/// knows what is around them.
+pub(crate) const BIT_OPERATORS: &str = "&^~";
+
+/// A bracket that was not closed yet.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Bracket {
+    /// The character that closes it.
+    pub(super) close: char,
+    pub(super) start: TextSize,
+}
+
+/// What opens and closes each kind of bracket.
+const BRACKETS: &[(SyntaxKind, SyntaxKind, char)] = &[
+    (SyntaxKind::LParen, SyntaxKind::RParen, ')'),
+    (SyntaxKind::LBracket, SyntaxKind::RBracket, ']'),
+    (SyntaxKind::LBrace, SyntaxKind::RBrace, '}'),
+];
+
+/// How many brackets are looked at to find the one that another one closes. Code cannot be nested
+/// deeper (ARC-20).
+const MAX_BRACKETS: usize = 200;
+
+/// What the lexer found in a text.
+#[derive(Debug)]
+pub(crate) struct Lexed {
+    pub(crate) tokens: Vec<Token>,
+    pub(crate) errors: Vec<SyntaxError>,
+    /// Where the quote of a string is missing. The rest of its line was read as well as possible.
+    pub(crate) unclosed: Vec<TextSize>,
+}
+
 /// Splits `text` into tokens.
-pub(crate) fn lex(text: &str) -> (Vec<Token>, Vec<SyntaxError>) {
+pub(crate) fn lex(text: &str) -> Lexed {
     let mut lexer = Lexer {
+        text,
+        brackets: Vec::new(),
+        unclosed: Vec::new(),
         cursor: Cursor::new(text),
         modes: Vec::new(),
         tokens: Vec::new(),
@@ -49,10 +84,18 @@ pub(crate) fn lex(text: &str) -> (Vec<Token>, Vec<SyntaxError>) {
         }
         None => {}
     }
-    (lexer.tokens, lexer.errors)
+    Lexed {
+        tokens: lexer.tokens,
+        errors: lexer.errors,
+        unclosed: lexer.unclosed,
+    }
 }
 
 pub(super) struct Lexer<'text> {
+    text: &'text str,
+    /// The brackets that are open.
+    pub(super) brackets: Vec<Bracket>,
+    pub(super) unclosed: Vec<TextSize>,
     pub(super) cursor: Cursor<'text>,
     pub(super) modes: Vec<Mode>,
     pub(super) tokens: Vec<Token>,
@@ -154,7 +197,7 @@ impl Lexer<'_> {
                 self.cursor.eat_while(char::is_alphanumeric);
                 let message = "names consist of the letters a to z, digits, and `_`";
                 self.error_from(SpecRule::LEX_07, start, message);
-            } else {
+            } else if !BIT_OPERATORS.contains(first) {
                 let advice = match first {
                     '#' => ": a comment starts with `//`",
                     '`' => {
@@ -167,7 +210,32 @@ impl Lexer<'_> {
             }
             return SyntaxKind::Unknown;
         };
+        self.note_bracket(kind, start);
         self.count_braces(kind)
+    }
+
+    fn note_bracket(&mut self, kind: SyntaxKind, start: TextSize) {
+        let pair = BRACKETS
+            .iter()
+            .find(|(open, close, _)| kind == *open || kind == *close);
+        let Some(&(open, _, close)) = pair else {
+            return;
+        };
+        if kind == open {
+            return self.brackets.push(Bracket { close, start });
+        }
+        let last = self.brackets.iter().rev().take(MAX_BRACKETS);
+        let inside = last.take_while(|bracket| bracket.close != close).count();
+        if inside < self.brackets.len().min(MAX_BRACKETS) {
+            self.brackets.truncate(self.brackets.len() - inside - 1);
+        }
+    }
+
+    /// Where the current line starts.
+    pub(super) fn line_start(&self) -> TextSize {
+        let before = slice(self.text, TextRange::up_to(self.cursor.position()));
+        let line = before.rsplit('\n').next().unwrap_or_default();
+        self.cursor.position() - TextSize::of(line)
     }
 
     /// Finds the `}` that ends an interpolation.

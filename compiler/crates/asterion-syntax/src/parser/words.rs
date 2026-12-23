@@ -3,7 +3,7 @@
 
 use asterion_spec::SpecRule;
 
-use super::{Braces, Parser, Spacing};
+use super::{Braces, NameCase, Parser, Spacing};
 use crate::SyntaxKind;
 use crate::kind::{TokenSet, WORDS};
 
@@ -114,7 +114,7 @@ impl Parser<'_> {
     }
 
     /// Where the code goes on after the bracket that opens `start` places ahead.
-    fn after_brackets(&self, start: usize) -> usize {
+    pub(super) fn after_brackets(&self, start: usize) -> usize {
         let mut depth = 0_usize;
         let mut ahead = start;
         loop {
@@ -239,4 +239,25 @@ impl Parser<'_> {
             );
         }
     }
+}
+
+/// Another name that is always valid where a name belongs.
+pub(super) fn suggested_name(word: &str, case: NameCase) -> String {
+    let mut name = String::new();
+    for (index, ch) in word.chars().enumerate() {
+        if index == 0 {
+            let first = match case {
+                NameCase::Upper => ch.to_ascii_uppercase(),
+                NameCase::Lower => ch.to_ascii_lowercase(),
+            };
+            name.push(first);
+        } else {
+            name.push(ch);
+        }
+    }
+    name.push_str(match case {
+        NameCase::Upper => "Value",
+        NameCase::Lower => "_value",
+    });
+    name
 }

@@ -5,6 +5,8 @@ mod cases;
 #[cfg(test)]
 mod errors;
 #[cfg(test)]
+mod form;
+#[cfg(test)]
 mod properties;
 #[cfg(test)]
 mod tokens;
