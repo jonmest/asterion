@@ -175,6 +175,12 @@ fn calls_with_several_failures() {
     assert_snapshot!(report(include_str!("../cases/several_failures.txt")));
 }
 
+// [EFF-52]
+#[test]
+fn results_in_results() {
+    assert_snapshot!(report(include_str!("../cases/results_in_results.txt")));
+}
+
 // [TYP-06], [TYP-11], [TYP-40], [MOD-14]
 #[test]
 fn data() {

@@ -195,7 +195,7 @@ impl Checker<'_, '_> {
     }
 
     /// The value of a block, or the code itself.
-    fn last(&self, id: ExprId) -> ExprId {
+    pub(crate) fn last(&self, id: ExprId) -> ExprId {
         let mut id = id;
         while let Expr::Block {
             value: Some(value), ..

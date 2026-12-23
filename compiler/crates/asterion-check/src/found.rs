@@ -13,6 +13,7 @@ use crate::checked::{
 };
 use crate::checker::Checker;
 use crate::code::effects;
+use crate::code::effects::failures::Nested;
 use crate::code::effects::missing::Missing;
 use crate::code::effects::resume::Stopping;
 use crate::code::effects::sources::InClosure;
@@ -130,6 +131,8 @@ pub(crate) struct Found {
     pub(crate) several: UnorderedMap<ExprId, Several>,
     /// Those with a `Result`, and other `Result`s, about which it was reported that the value in the `Result` is needed.
     pub(crate) forgotten: UnorderedSet<ExprId>,
+    /// The calls that give a `Result` in a `Result` (EFF-52).
+    pub(crate) nested: Vec<Nested>,
     /// The calls whose functions could still get more effects from the code after them.
     pub(crate) open_calls: Vec<OpenCall>,
     /// Functions, and the types that are expected of them.

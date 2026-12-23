@@ -418,3 +418,18 @@ fn b() -> i64 does Fail[Problem] { Some(1).ok_or(Odd)?.to_i64() }
 fn nested() -> Result[i32, String] does Fail[Problem] { Fail.raise(Odd) }
 fn c() -> i32 does Fail[Problem] { match nested()? { Ok(n) => n, Err(_) => 0 } }
 fn d() -> i32 does Fail[Problem] { nested()?.unwrap_or(2) }
+----
+fn work(n: i32) -> i32 does Fail[String] { if n == 0 { Fail.raise("no") } else { n } }
+fn within[T, E](body: fn() -> T does (Fail[String], E)) -> T does Fail[String], E { body()? }
+fn show[T: Debug](value: T) -> String { value.debug() }
+fn both(found: Result[Result[i32, String], String]) -> Bool { found.is_ok() }
+fn a() -> Bool { let found: Result[Result[i32, String], String] = within { work(0) }; both(found) }
+fn b() -> Bool { both(within { work(0) }) }
+fn c() -> Result[Result[i32, String], String] { within { work(0) } }
+fn d() -> Bool { within { work(0) } == Ok(Err("no")) }
+fn e() -> String { match (within { work(0) }) { Ok(Ok(_)) => "it worked", Ok(Err(error)) | Err(error) => error } }
+fn f() -> String { show(within { work(0) }) }
+fn g() -> Bool does Fail[String] { within { work(0) }?.is_ok() }
+fn h() -> i32 { let _ = within { work(0) }; 1 }
+fn i() -> Bool { let found = within { work(0)? }; found.is_ok() }
+fn j() -> Result[i32, String] { within { work(0) }.unwrap_or(Err("late")) }

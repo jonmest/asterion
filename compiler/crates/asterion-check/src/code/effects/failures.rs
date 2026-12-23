@@ -2,5 +2,8 @@
 
 mod ahead;
 mod errors;
+mod nested;
 mod results;
 mod several;
+
+pub(crate) use nested::Nested;
