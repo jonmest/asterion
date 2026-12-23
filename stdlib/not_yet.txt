@@ -1,0 +1,607 @@
+# What in the standard library breaks a principle and is not repaired yet, checked by
+# `cargo xtask library`. No line may be added: `cargo xtask library --shorten` takes out what is right by now.
+std/args.Part: `std/database` has a type of this name as well
+std/args.Part: `std/html` has a type of this name as well
+std/args.Part: `std/http/form` has a type of this name as well
+std/args.Part: `std/objects` has a type of this name as well
+std/args.Part: `std/page/intent` has a type of this name as well
+std/args.Part: `std/regex` has a type of this name as well
+std/args.parse: a `parse` says why it fails
+std/args.parse_with: a `parse` says why it fails
+std/args: it begins without an example
+std/args: it is in none of the folders of the library
+std/args: the file has more than 500 lines
+std/array: it begins without an example
+std/array: it is in none of the folders of the library
+std/array: the file has more than 500 lines
+std/async.timeout: `limit` is a new word for a length of time
+std/async.try_send: a `try_` gives an `Option`
+std/async: it begins without an example
+std/aws.Source: `std/oauth` has a type of this name as well
+std/aws.Source: `std/process` has a type of this name as well
+std/aws.with_keys: what runs a block has no `with_` in its name
+std/aws: it begins without an example
+std/aws: it is in none of the folders of the library
+std/cache.Cache.forget: a function has the name of this operation
+std/cache.Cache.forget_all: a function has the name of this operation
+std/cache.in_memory: `ttl` is a new word for a length of time
+std/cache: it begins without an example
+std/cache: it is in none of the folders of the library
+std/char: it begins without an example
+std/char: it is in none of the folders of the library
+std/clock.Duration: `std/proto/known` has a type of this name as well
+std/clock: it begins without an example
+std/clock: it has more than one type of failure: DurationError, TimeError
+std/clock: it is in none of the folders of the library
+std/clock: the file has more than 500 lines
+std/compress.Level: `std/log` has a type of this name as well
+std/compress/zip.Entry: `std/log` has a type of this name as well
+std/compress/zip.Entry: `std/oauth/shared` has a type of this name as well
+std/compress/zip.Entry: `std/redis/streams` has a type of this name as well
+std/compress/zip: it begins without an example
+std/compress/zip: it is in none of the folders of the library
+std/compress/zip: the file has more than 500 lines
+std/compress: it begins without an example
+std/compress: it is in none of the folders of the library
+std/console.Console.print: a function has the name of this operation
+std/console.Console.print_line: a function has the name of this operation
+std/console.StandardError.print: a function has the name of this operation
+std/console.StandardError.print_line: a function has the name of this operation
+std/console: it begins without an example
+std/console: it is in none of the folders of the library
+std/crypto.Key: `std/crypto/aead` has a type of this name as well
+std/crypto.SigningKey: `std/crypto/token` has a type of this name as well
+std/crypto/aead: it begins without an example
+std/crypto/agreement: it begins without an example
+std/crypto/digest.add: a parameter hides the module
+std/crypto/digest.finish: a parameter hides the module
+std/crypto/digest.is_same: a parameter hides the module
+std/crypto/digest: it begins without an example
+std/crypto/encoding: it begins without an example
+std/crypto/key_set: it begins without an example
+std/crypto/keys.Kind: `std/page/intent` has a type of this name as well
+std/crypto/keys.Kind: `std/proto` has a type of this name as well
+std/crypto/keys: it begins without an example
+std/crypto/password.Method: `std/http` has a type of this name as well
+std/crypto/password.hash: a parameter hides the module
+std/crypto/password.hash_with: a parameter hides the module
+std/crypto/password.key: a parameter hides the module
+std/crypto/password.matches: a parameter hides the module
+std/crypto/password: it begins without an example
+std/crypto/signature.Form: `std/page/components` has a type of this name as well
+std/crypto/signature.verify: a parameter hides the module
+std/crypto/signature: it begins without an example
+std/crypto/token.check: a parameter hides the module
+std/crypto/token.read_without_checking: a parameter hides the module
+std/crypto/token: it begins without an example
+std/crypto/token: the file has more than 500 lines
+std/crypto: it begins without an example
+std/csv.Options: `std/dynamo` has a type of this name as well
+std/csv.Options: `std/kafka` has a type of this name as well
+std/csv.Options: `std/objects/requests` has a type of this name as well
+std/csv.Options: `std/postgres` has a type of this name as well
+std/csv.Options: `std/redis` has a type of this name as well
+std/csv.Options: `std/sqlite` has a type of this name as well
+std/csv.Options: a setting is a parameter with a default value
+std/csv.Row: `std/database` has a type of this name as well
+std/csv.options: a setting is a parameter with a default value
+std/csv.parser: a `parse` says why it fails
+std/csv/table: it begins without an example
+std/csv/table: it is in none of the folders of the library
+std/csv: it begins without an example
+std/csv: it is in none of the folders of the library
+std/csv: the file has more than 500 lines
+std/database/types.Cell: `std/page/components` has a type of this name as well
+std/database/types.Value: `std/proto/known` has a type of this name as well
+std/database/types: it begins without an example
+std/database: it begins without an example
+std/database: the file has more than 500 lines
+std/date.day: a parameter hides the module
+std/date.month: a parameter hides the module
+std/date.plus_days: a parameter hides the module
+std/date.plus_months: a parameter hides the module
+std/date.plus_years: a parameter hides the module
+std/date.week: a parameter hides the module
+std/date.weekday: a parameter hides the module
+std/date.year: a parameter hides the module
+std/date: it begins without an example
+std/date: it is in none of the folders of the library
+std/date_time: it begins without an example
+std/date_time: it is in none of the folders of the library
+std/debug: it begins without an example
+std/debug: it is in none of the folders of the library
+std/decimal: it begins without an example
+std/decimal: it is in none of the folders of the library
+std/duration: it begins without an example
+std/duration: it is in none of the folders of the library
+std/dynamo.Action: `std/page/components` has a type of this name as well
+std/dynamo.Answer: `std/oauth` has a type of this name as well
+std/dynamo.Answer: `std/remote` has a type of this name as well
+std/dynamo.Attribute: `std/page/html` has a type of this name as well
+std/dynamo.Options: a setting is a parameter with a default value
+std/dynamo.Page: `std/objects` has a type of this name as well
+std/dynamo.Page: `std/page` has a type of this name as well
+std/dynamo.Request: `std/http` has a type of this name as well
+std/dynamo.Search: `std/objects` has a type of this name as well
+std/dynamo.Search: `std/paths/pattern` has a type of this name as well
+std/dynamo.options: a setting is a parameter with a default value
+std/dynamo: it begins without an example
+std/dynamo: it is in none of the folders of the library
+std/dynamo: the file has more than 500 lines
+std/env: it begins without an example
+std/env: it is in none of the folders of the library
+std/f32: it begins without an example
+std/f32: it is in none of the folders of the library
+std/f64: it begins without an example
+std/f64: it is in none of the folders of the library
+std/files.ChangeKind: `std/files/kinds` has a type of this name as well
+std/files.DiskSpace: `std/files/kinds` has a type of this name as well
+std/files.File: `std/proto/schema` has a type of this name as well
+std/files.File: `std/proto` has a type of this name as well
+std/files.FileChange: `std/files/kinds` has a type of this name as well
+std/files.FileEntry: `std/files/kinds` has a type of this name as well
+std/files.FileError: `std/files/kinds` has a type of this name as well
+std/files.FileInfo: `std/files/kinds` has a type of this name as well
+std/files.FileKind: `std/files/kinds` has a type of this name as well
+std/files.FileMode: `std/files/kinds` has a type of this name as well
+std/files.FileProblem: `std/files/kinds` has a type of this name as well
+std/files.FileUse: `std/files/kinds` has a type of this name as well
+std/files.LinkRule: `std/files/kinds` has a type of this name as well
+std/files.LockKind: `std/files/kinds` has a type of this name as well
+std/files.Place: `std/files/kinds` has a type of this name as well
+std/files.Place: `std/kafka` has a type of this name as well
+std/files.Place: `std/trace` has a type of this name as well
+std/files.Stream: `std/grpc/stream` has a type of this name as well
+std/files.Stream: `std/grpc` has a type of this name as well
+std/files.Stream: `std/http` has a type of this name as well
+std/files.Stream: `std/page/parts` has a type of this name as well
+std/files.Stream: `std/remote` has a type of this name as well
+std/files.Walk: `std/files/trees` has a type of this name as well
+std/files.Watch: `std/files/trees` has a type of this name as well
+std/files.Watch: `std/page/session` has a type of this name as well
+std/files.lines: the first element of a `Stream` tells what went wrong
+std/files.parts: the first element of a `Stream` tells what went wrong
+std/files.walk: the first element of a `Stream` tells what went wrong
+std/files.walk_results: the first element of a `Stream` tells what went wrong
+std/files.watch: the first element of a `Stream` tells what went wrong
+std/files/disk.Access: `std/oauth/api` has a type of this name as well
+std/files/disk.about: a parameter hides the module
+std/files/disk.bytes: a parameter hides the module
+std/files/disk.entries: a parameter hides the module
+std/files/disk.file: a parameter hides the module
+std/files/disk.find: a parameter hides the module
+std/files/disk.for_file: a parameter hides the module
+std/files/disk.info: a parameter hides the module
+std/files/disk.is_free: a parameter hides the module
+std/files/disk.read_link: a parameter hides the module
+std/files/disk.real_path: a parameter hides the module
+std/files/disk.version: a parameter hides the module
+std/files/disk: it begins without an example
+std/files/disk: it is in none of the folders of the library
+std/files/kinds: it begins without an example
+std/files/kinds: it is in none of the folders of the library
+std/files/memory.disk_of: a parameter hides the module
+std/files/memory.file_info: a parameter hides the module
+std/files/memory.last: a parameter hides the module
+std/files/memory.position: a parameter hides the module
+std/files/memory.read_at: a parameter hides the module
+std/files/memory.space: a parameter hides the module
+std/files/memory.sync: a parameter hides the module
+std/files/memory: it begins without an example
+std/files/memory: it is in none of the folders of the library
+std/files/trees: it begins without an example
+std/files/trees: it is in none of the folders of the library
+std/files: it begins without an example
+std/files: it is in none of the folders of the library
+std/files: the file has more than 500 lines
+std/foreign: it begins without an example
+std/foreign: it is in none of the folders of the library
+std/format.Pattern: `std/regex` has a type of this name as well
+std/format: it begins without an example
+std/format: it is in none of the folders of the library
+std/grpc.Answered: `std/page/answers` has a type of this name as well
+std/grpc.Call: `std/page/components` has a type of this name as well
+std/grpc.Call: `std/remote` has a type of this name as well
+std/grpc.Caller.address: a function has the name of this operation
+std/grpc.Caller.method: a function has the name of this operation
+std/grpc.Caller: `std/remote` has a type of this name as well
+std/grpc.Code: `std/grpc/status` has a type of this name as well
+std/grpc.Replied: `std/grpc/link` has a type of this name as well
+std/grpc.Server: `std/http` has a type of this name as well
+std/grpc.Service: `std/oauth/access` has a type of this name as well
+std/grpc.Settings: `std/http/socket` has a type of this name as well
+std/grpc.Settings: `std/http` has a type of this name as well
+std/grpc.Settings: `std/session` has a type of this name as well
+std/grpc.Status: `std/grpc/details` has a type of this name as well
+std/grpc.Status: `std/grpc/status` has a type of this name as well
+std/grpc.ask_for_many: the first element of a `Stream` tells what went wrong
+std/grpc.exchange_many: the first element of a `Stream` tells what went wrong
+std/grpc.with_headers: what runs a block has no `with_` in its name
+std/grpc.within: `limit` is a new word for a length of time
+std/grpc/details: it begins without an example
+std/grpc/details: it is in none of the folders of the library
+std/grpc/details: the file has more than 500 lines
+std/grpc/health: it begins without an example
+std/grpc/health: it is in none of the folders of the library
+std/grpc/link.Link: `std/objects` has a type of this name as well
+std/grpc/link.done: a parameter hides the module
+std/grpc/link.end: a parameter hides the module
+std/grpc/link.left: a parameter hides the module
+std/grpc/link.only: a parameter hides the module
+std/grpc/link.replied: a parameter hides the module
+std/grpc/link.sent: a parameter hides the module
+std/grpc/link.start: a parameter hides the module
+std/grpc/link.stop: a parameter hides the module
+std/grpc/link.trail: a parameter hides the module
+std/grpc/link: it begins without an example
+std/grpc/link: it is in none of the folders of the library
+std/grpc/reflection: it begins without an example
+std/grpc/reflection: it is in none of the folders of the library
+std/grpc/reflection: the file has more than 500 lines
+std/grpc/status: it begins without an example
+std/grpc/status: it is in none of the folders of the library
+std/grpc/stream: it begins without an example
+std/grpc/stream: it is in none of the folders of the library
+std/grpc: it begins without an example
+std/grpc: it is in none of the folders of the library
+std/grpc: the file has more than 500 lines
+std/html.Html: `std/page/html` has a type of this name as well
+std/html: it is in none of the folders of the library
+std/http.Header: `std/kafka` has a type of this name as well
+std/http.HttpParts.answer: a function has the name of this operation
+std/http.HttpParts.send: a function has the name of this operation
+std/http.HttpParts.write: a function has the name of this operation
+std/http.HttpServer.answer: a function has the name of this operation
+std/http.Route: `std/page/routes` has a type of this name as well
+std/http.Step: `std/page/flow` has a type of this name as well
+std/http.with_certificate: what runs a block has no `with_` in its name
+std/http/around.within: `limit` is a new word for a length of time
+std/http/around: it is in none of the folders of the library
+std/http/client.Client: `std/kafka` has a type of this name as well
+std/http/client.Client: `std/objects/requests` has a type of this name as well
+std/http/client: it is in none of the folders of the library
+std/http/events.Event: `std/page/parts` has a type of this name as well
+std/http/events.Event: `std/remote` has a type of this name as well
+std/http/events: it begins without an example
+std/http/events: it is in none of the folders of the library
+std/http/fields: it begins without an example
+std/http/fields: it is in none of the folders of the library
+std/http/form: it begins without an example
+std/http/form: it is in none of the folders of the library
+std/http/route: it begins without an example
+std/http/route: it is in none of the folders of the library
+std/http/socket.Message: `std/kafka` has a type of this name as well
+std/http/socket.Message: `std/proto` has a type of this name as well
+std/http/socket.connect_with: a setting is a parameter with a default value
+std/http/socket: it begins without an example
+std/http/socket: it is in none of the folders of the library
+std/http/socket: the file has more than 500 lines
+std/http/static: it begins without an example
+std/http/static: it is in none of the folders of the library
+std/http/url.path_text: a parameter hides the module
+std/http/url: it begins without an example
+std/http/url: it is in none of the folders of the library
+std/http: it begins without an example
+std/http: it is in none of the folders of the library
+std/http: the file has more than 500 lines
+std/i16: it begins without an example
+std/i16: it is in none of the folders of the library
+std/i32: it begins without an example
+std/i32: it is in none of the folders of the library
+std/i64: it begins without an example
+std/i64: it is in none of the folders of the library
+std/i8: it begins without an example
+std/i8: it is in none of the folders of the library
+std/inspect: it begins without an example
+std/inspect: it is in none of the folders of the library
+std/json.Shape: `std/log` has a type of this name as well
+std/json.Shape: `std/proto/schema` has a type of this name as well
+std/json.as_bool: a parameter hides the module
+std/json.as_list: a parameter hides the module
+std/json.as_number: a parameter hides the module
+std/json.as_text: a parameter hides the module
+std/json.field: a parameter hides the module
+std/json.to_text: a parameter hides the module
+std/json: it begins without an example
+std/json: it is in none of the folders of the library
+std/json: the file has more than 500 lines
+std/kafka.Group: `std/redis/streams` has a type of this name as well
+std/kafka.Group: `std/regex` has a type of this name as well
+std/kafka.Kafka.send: a function has the name of this operation
+std/kafka.Messages.send: a function has the name of this operation
+std/kafka.Options: a setting is a parameter with a default value
+std/kafka.Start: `std/redis/streams` has a type of this name as well
+std/kafka.connect_with: a setting is a parameter with a default value
+std/kafka.options: a setting is a parameter with a default value
+std/kafka: it begins without an example
+std/kafka: it is in none of the folders of the library
+std/list: it begins without an example
+std/list: it is in none of the folders of the library
+std/list: the file has more than 500 lines
+std/log.Field: `std/page/answers` has a type of this name as well
+std/log.Field: `std/proto/wire` has a type of this name as well
+std/log.Field: `std/proto` has a type of this name as well
+std/log.Log: `std/redis/stock_streams` has a type of this name as well
+std/log.with_fields: what runs a block has no `with_` in its name
+std/log: it begins without an example
+std/log: it is in none of the folders of the library
+std/map: it begins without an example
+std/map: it is in none of the folders of the library
+std/map: the file has more than 500 lines
+std/metrics.Change: `std/page/session` has a type of this name as well
+std/metrics: it begins without an example
+std/metrics: it is in none of the folders of the library
+std/net.Listener: `std/redis` has a type of this name as well
+std/net: it begins without an example
+std/number: it begins without an example
+std/number: it is in none of the folders of the library
+std/oauth/access: it is in none of the folders of the library
+std/oauth/api: it is in none of the folders of the library
+std/oauth/pretend: it is in none of the folders of the library
+std/oauth/pretend: the file has more than 500 lines
+std/oauth/providers: it begins without an example
+std/oauth/providers: it is in none of the folders of the library
+std/oauth/shared: it begins without an example
+std/oauth/shared: it is in none of the folders of the library
+std/oauth/sign_in.SignedIn: `std/session` has a type of this name as well
+std/oauth/sign_in: it is in none of the folders of the library
+std/oauth/sign_in: the file has more than 500 lines
+std/oauth: it is in none of the folders of the library
+std/oauth: the file has more than 500 lines
+std/objects.Objects.copy: a function has the name of this operation
+std/objects.Objects.delete: a function has the name of this operation
+std/objects.Objects.info: a function has the name of this operation
+std/objects.Objects.put: a function has the name of this operation
+std/objects.download_link: `lasting` is a new word for a length of time
+std/objects.part_link: `lasting` is a new word for a length of time
+std/objects.upload_link: `lasting` is a new word for a length of time
+std/objects/folder: it begins without an example
+std/objects/folder: it is in none of the folders of the library
+std/objects/links.make: `lasting` is a new word for a length of time
+std/objects/links: it begins without an example
+std/objects/links: it is in none of the folders of the library
+std/objects/memory: `std/files/memory` ends with the same word
+std/objects/memory: it begins without an example
+std/objects/memory: it is in none of the folders of the library
+std/objects/requests.Options: a setting is a parameter with a default value
+std/objects/requests: it begins without an example
+std/objects/requests: it is in none of the folders of the library
+std/objects/server.options: a setting is a parameter with a default value
+std/objects/server: it begins without an example
+std/objects/server: it is in none of the folders of the library
+std/objects: it begins without an example
+std/objects: it is in none of the folders of the library
+std/objects: the file has more than 500 lines
+std/option: it begins without an example
+std/option: it is in none of the folders of the library
+std/packed: it begins without an example
+std/packed: it is in none of the folders of the library
+std/page.Page.attribute: a function has the name of this operation
+std/page.Page.text: a function has the name of this operation
+std/page/answers.script: a parameter hides the module
+std/page/answers.take: a parameter hides the module
+std/page/answers: it begins without an example
+std/page/answers: it is in none of the folders of the library
+std/page/browser: it begins without an example
+std/page/browser: it is in none of the folders of the library
+std/page/compact: it begins without an example
+std/page/compact: it is in none of the folders of the library
+std/page/components.Run: `std/page/parts` has a type of this name as well
+std/page/components: it is in none of the folders of the library
+std/page/data.Load: `std/remote` has a type of this name as well
+std/page/data.Updates: `std/page/parts` has a type of this name as well
+std/page/data: it begins without an example
+std/page/data: it is in none of the folders of the library
+std/page/find: it begins without an example
+std/page/find: it is in none of the folders of the library
+std/page/flow: it begins without an example
+std/page/flow: it is in none of the folders of the library
+std/page/html: `std/html` ends with the same word
+std/page/html: it begins without an example
+std/page/html: it is in none of the folders of the library
+std/page/intent.options: a setting is a parameter with a default value
+std/page/intent: it begins without an example
+std/page/intent: it is in none of the folders of the library
+std/page/keys: `std/crypto/keys` ends with the same word
+std/page/keys: it begins without an example
+std/page/keys: it is in none of the folders of the library
+std/page/markup: it begins without an example
+std/page/markup: it is in none of the folders of the library
+std/page/named: it is in none of the folders of the library
+std/page/parts.Parts: `std/redis` has a type of this name as well
+std/page/parts.Wanted: `std/page/requests` has a type of this name as well
+std/page/parts: it begins without an example
+std/page/parts: it is in none of the folders of the library
+std/page/plain: it begins without an example
+std/page/plain: it is in none of the folders of the library
+std/page/render: it begins without an example
+std/page/render: it is in none of the folders of the library
+std/page/requests: `std/objects/requests` ends with the same word
+std/page/requests: it begins without an example
+std/page/requests: it is in none of the folders of the library
+std/page/routes: it is in none of the folders of the library
+std/page/screen: it begins without an example
+std/page/screen: it is in none of the folders of the library
+std/page/session.Session: `std/session` has a type of this name as well
+std/page/session: it begins without an example
+std/page/session: it is in none of the folders of the library
+std/page/session: the file has more than 500 lines
+std/page/terminal: it begins without an example
+std/page/terminal: it is in none of the folders of the library
+std/page/tree: it begins without an example
+std/page/tree: it is in none of the folders of the library
+std/page/visit: it begins without an example
+std/page/visit: it is in none of the folders of the library
+std/page/visit: the file has more than 500 lines
+std/page: it is in none of the folders of the library
+std/paths.common: a parameter hides the module
+std/paths/pattern.choices: a parameter hides the module
+std/paths/pattern.fits_name: a parameter hides the module
+std/paths/pattern.fits_names: a parameter hides the module
+std/paths/pattern.search: a parameter hides the module
+std/paths/pattern: it begins without an example
+std/paths/pattern: it is in none of the folders of the library
+std/paths: it begins without an example
+std/paths: it is in none of the folders of the library
+std/postgres.Options: a setting is a parameter with a default value
+std/postgres.Pool: `std/sqlite` has a type of this name as well
+std/postgres.connect_with: a setting is a parameter with a default value
+std/postgres.options: a setting is a parameter with a default value
+std/postgres: it begins without an example
+std/postgres: it is in none of the folders of the library
+std/process.Command: `std/redis` has a type of this name as well
+std/process.number: a parameter hides the module
+std/process.write_text: a parameter hides the module
+std/process: it begins without an example
+std/process: it is in none of the folders of the library
+std/property.forall: a parameter hides the module
+std/property: it begins without an example
+std/property: it is in none of the folders of the library
+std/property: the file has more than 500 lines
+std/proto.ProtoError: `std/proto/wire` has a type of this name as well
+std/proto/json.from_json: a parameter hides the module
+std/proto/json: `std/json` ends with the same word
+std/proto/json: it begins without an example
+std/proto/json: it is in none of the folders of the library
+std/proto/known: it begins without an example
+std/proto/known: it is in none of the folders of the library
+std/proto/known: the file has more than 500 lines
+std/proto/schema: it begins without an example
+std/proto/schema: it is in none of the folders of the library
+std/proto/special: it begins without an example
+std/proto/special: it is in none of the folders of the library
+std/proto/wire: it begins without an example
+std/proto/wire: it is in none of the folders of the library
+std/proto: it begins without an example
+std/proto: it is in none of the folders of the library
+std/random: it begins without an example
+std/random: it is in none of the folders of the library
+std/redis.Heard: `std/remote` has a type of this name as well
+std/redis.Options: a setting is a parameter with a default value
+std/redis.Redis.listen: a function has the name of this operation
+std/redis.connect_with: a setting is a parameter with a default value
+std/redis.options: a setting is a parameter with a default value
+std/redis/hashes: it begins without an example
+std/redis/hashes: it is in none of the folders of the library
+std/redis/lists: it begins without an example
+std/redis/lists: it is in none of the folders of the library
+std/redis/locks.alone: `ends` is a new word for a length of time
+std/redis/locks: it begins without an example
+std/redis/locks: it is in none of the folders of the library
+std/redis/memory: `std/objects/memory` ends with the same word
+std/redis/memory: it begins without an example
+std/redis/memory: it is in none of the folders of the library
+std/redis/scores.between: a parameter hides the module
+std/redis/scores.get: a parameter hides the module
+std/redis/scores.increase: a parameter hides the module
+std/redis/scores.len: a parameter hides the module
+std/redis/scores.rank: a parameter hides the module
+std/redis/scores.remove: a parameter hides the module
+std/redis/scores.remove_between: a parameter hides the module
+std/redis/scores.set: a parameter hides the module
+std/redis/scores.top: a parameter hides the module
+std/redis/scores: it begins without an example
+std/redis/scores: it is in none of the folders of the library
+std/redis/sessions: it is in none of the folders of the library
+std/redis/sets.in_all: a parameter hides the module
+std/redis/sets.in_any: a parameter hides the module
+std/redis/sets: it begins without an example
+std/redis/sets: it is in none of the folders of the library
+std/redis/stock.Kept: `std/session` has a type of this name as well
+std/redis/stock: it begins without an example
+std/redis/stock: it is in none of the folders of the library
+std/redis/stock: the file has more than 500 lines
+std/redis/stock_streams: it begins without an example
+std/redis/stock_streams: it is in none of the folders of the library
+std/redis/streams: it begins without an example
+std/redis/streams: it is in none of the folders of the library
+std/redis/values: it begins without an example
+std/redis/values: it is in none of the folders of the library
+std/redis/wire: `std/proto/wire` ends with the same word
+std/redis/wire: it begins without an example
+std/redis/wire: it is in none of the folders of the library
+std/redis: it begins without an example
+std/redis: it is in none of the folders of the library
+std/redis: the file has more than 500 lines
+std/regex: it begins without an example
+std/regex: it is in none of the folders of the library
+std/remote.Problem: `std/settings` has a type of this name as well
+std/remote.send_within: `limit` is a new word for a length of time
+std/remote.values: the first element of a `Stream` tells what went wrong
+std/remote: it begins without an example
+std/remote: it is in none of the folders of the library
+std/remote: the file has more than 500 lines
+std/resilience.rate_policy: `span` is a new word for a length of time
+std/resilience: it begins without an example
+std/resilience: it is in none of the folders of the library
+std/resilience: the file has more than 500 lines
+std/result: it begins without an example
+std/result: it is in none of the folders of the library
+std/secret: it begins without an example
+std/secret: it is in none of the folders of the library
+std/session: `std/page/session` ends with the same word
+std/session: it is in none of the folders of the library
+std/set: it begins without an example
+std/set: it is in none of the folders of the library
+std/settings: it is in none of the folders of the library
+std/settings: the file has more than 500 lines
+std/sqlite.Options: a setting is a parameter with a default value
+std/sqlite.connect_with: a setting is a parameter with a default value
+std/sqlite.options: a setting is a parameter with a default value
+std/sqlite: it begins without an example
+std/sqlite: it is in none of the folders of the library
+std/string: it begins without an example
+std/string: it is in none of the folders of the library
+std/testing: it begins without an example
+std/time_of_day: it begins without an example
+std/time_of_day: it is in none of the folders of the library
+std/toml: it begins without an example
+std/toml: it is in none of the folders of the library
+std/toml: the file has more than 500 lines
+std/trace: it begins without an example
+std/trace: it is in none of the folders of the library
+std/u16: it begins without an example
+std/u16: it is in none of the folders of the library
+std/u32: it begins without an example
+std/u32: it is in none of the folders of the library
+std/u64: it begins without an example
+std/u64: it is in none of the folders of the library
+std/u8: it begins without an example
+std/u8: it is in none of the folders of the library
+std/usize: it begins without an example
+std/usize: it is in none of the folders of the library
+std/uuid: it begins without an example
+std/uuid: it is in none of the folders of the library
+std/yaml/anchors: it begins without an example
+std/yaml/anchors: it is in none of the folders of the library
+std/yaml/block_text: it begins without an example
+std/yaml/block_text: it is in none of the folders of the library
+std/yaml/blocks: it begins without an example
+std/yaml/blocks: it is in none of the folders of the library
+std/yaml/cursor: it begins without an example
+std/yaml/cursor: it is in none of the folders of the library
+std/yaml/flow: `std/page/flow` ends with the same word
+std/yaml/flow: it begins without an example
+std/yaml/flow: it is in none of the folders of the library
+std/yaml/lib: it begins without an example
+std/yaml/lib: it is in none of the folders of the library
+std/yaml/lines: it begins without an example
+std/yaml/lines: it is in none of the folders of the library
+std/yaml/maps: it begins without an example
+std/yaml/maps: it is in none of the folders of the library
+std/yaml/parser: it begins without an example
+std/yaml/parser: it is in none of the folders of the library
+std/yaml/plain: `std/page/plain` ends with the same word
+std/yaml/plain: it begins without an example
+std/yaml/plain: it is in none of the folders of the library
+std/yaml/quoted: it begins without an example
+std/yaml/quoted: it is in none of the folders of the library
+std/yaml/writer: it begins without an example
+std/yaml/writer: it is in none of the folders of the library
+std/zone.at: a parameter hides the module
+std/zone.offset: a parameter hides the module
+std/zone.start_of_day: a parameter hides the module
+std/zone.time: a parameter hides the module
+std/zone.times: a parameter hides the module
+std/zone: it begins without an example
+std/zone: it is in none of the folders of the library

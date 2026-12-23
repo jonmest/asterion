@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use crate::files::Repository;
-use crate::{Result, coverage, exceptions, layers};
+use crate::{Result, coverage, exceptions, layers, library};
 
 const RATCHET: &str = "compiler/ratchet.toml";
 
@@ -76,6 +76,10 @@ fn measure(repository: &Repository) -> Result<Counts> {
     counts.insert(
         "failing cases of public test suites".to_owned(),
         failing(repository)?,
+    );
+    counts.insert(
+        "what the library does not do yet".to_owned(),
+        i64::try_from(library::count(repository)?)?,
     );
     Ok(counts)
 }
