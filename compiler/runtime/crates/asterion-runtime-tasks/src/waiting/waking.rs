@@ -56,6 +56,9 @@ pub(crate) fn take_turns(world: &mut World, task: Id) {
     let woken = {
         let mut hot = cell.hot();
         hot.state = State::Ready;
+        // The answer that it got before is gone, and `cancel_task` must not let go of it again.
+        hot.answer = answer(0);
+        hot.answer_results = Results::Numbers;
         cell.queue(&mut hot, Place::Back)
     };
     suspended(task);
@@ -87,7 +90,7 @@ pub(crate) fn wake_cell(
     }
 }
 
-/// `async.wait(task)` for a task of `main`, without the table, which tasks on other threads would
+/// `task.wait()` for a task of `main`, without the table, which tasks on other threads would
 /// wait for. The waiter notes that it waits before it looks at the task, unless it was cancelled,
 /// and adds itself to the waiters under the lock of the task, where the task notes that it ended.
 /// So a task that ends later finds the waiter waiting and wakes it, also while its code still runs
@@ -161,7 +164,7 @@ pub(crate) fn wake_waiter_alone(waiter: Id, value: u64, results: Results) {
     }
 }
 
-/// `async.wait(task)`: gives back the answer at once, or notes that the task waits. Only under the
+/// `task.wait()`: gives back the answer at once, or notes that the task waits. Only under the
 /// table, as the end of a task that has waiters is, so that the task ends either before the waiter
 /// looks or after it notes that it waits.
 pub(crate) fn wait_for(_: &mut World, running: &Running, target: Id) -> Option<Pair> {

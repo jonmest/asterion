@@ -1,0 +1,37 @@
+// What `CanRetry` says when nobody writes its functions, and what follows from `can_retry`.
+
+import std/async with CanRetry
+import std/clock with Duration
+import std/number with ParseError
+
+type OrderError = | NoSuchBook
+
+impl CanRetry for OrderError {}
+
+type PrinterError =
+  | Busy
+  | NoPaper
+  deriving (Eq)
+
+impl CanRetry for PrinterError {
+  fn can_retry(self) -> Bool { self == Busy }
+  fn retry_after(self) -> Option[Duration] {
+    if self == Busy { Some(Duration.seconds(3)) } else { None }
+  }
+}
+
+fn says[X: CanRetry](failure: X) -> (Bool, Bool, Option[Duration]) {
+  (failure.can_retry(), failure.is_temporary(), failure.retry_after())
+}
+
+test "a failure without functions cannot be tried again" {
+  assert(says(NoSuchBook) == (false, false, None))
+  assert(says("no paper") == (false, false, None))
+  let number: Result[i32, ParseError] = i32.parse("x")
+  assert(number.map_err(says).err() == Some((false, false, None)))
+}
+
+test "what can be tried again is temporary" {
+  assert(says(Busy) == (true, true, Some(Duration.seconds(3))))
+  assert(says(NoPaper) == (false, false, None))
+}

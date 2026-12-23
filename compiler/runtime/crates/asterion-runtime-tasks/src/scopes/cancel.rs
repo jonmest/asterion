@@ -127,6 +127,8 @@ fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
             }
             finish(world, cell, Outcome::Cancelled);
         }
+        // A panic of its scope goes on, whatever happens to the task (EFF-35).
+        State::Ready if hot.answer.status == PANICKED => {}
         State::Ready => {
             let old = mem::replace(&mut hot.answer, cancelled(signal));
             let results = mem::replace(&mut hot.answer_results, Results::Numbers);
@@ -135,6 +137,8 @@ fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
             let channel = handed.and_then(|channel| world.channels.get(&channel).cloned());
             match channel {
                 Some(channel) => channel.give_back(old.value).finish_in(world),
+                // The failure of its scope, which another one of the scope around came before.
+                None if old.status != 0 && old.status != signal => world.drop_failure(old),
                 None => world.release(old.value, results),
             }
         }

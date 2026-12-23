@@ -79,7 +79,7 @@ pub fn stream[T, E](
   body: kept fn(Out[T]) -> Unit does (Async, Fail[Status], E),
 ) -> Stream[T] does Async {
   let channel: Channel[Result[T, Status]] = scope.channel(1)
-  scope.start(fn() {
+  scope.spawn(fn() {
     defer channel.close()
     let ended: Result[Unit, Status] = body(Out { channel })
     if let Err(status) = ended {

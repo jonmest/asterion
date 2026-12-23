@@ -228,9 +228,9 @@ impl<'program> Context<'program> {
         matches!(item.kind, ItemKind::Effect(_)).then_some(item.id)
     }
 
-    /// Whether `item` is `spawn` or `start` from `std/async` (EFF-31).
+    /// Whether `item` is `spawn` from `std/async` (EFF-31).
     pub(crate) fn is_task_starter(&self, item: ItemId) -> bool {
-        self.is(item, names::SPAWN) || self.is(item, names::START)
+        self.is(item, names::SPAWN)
     }
 
     /// Whether `item` is the type `Task` from `std/async` (EFF-21).

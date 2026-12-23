@@ -13,6 +13,18 @@ pub type LockError =
   | Lost(String)
   deriving (Eq, Debug)
 
+/// Another try helps if somebody else had the lock. If it was lost, part of the work can be done.
+impl CanRetry for LockError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotFree(_) => true
+      Lost(_) => false
+    }
+  }
+
+  fn is_temporary(self) -> Bool { true }
+}
+
 impl Display for LockError {
   fn display(self) -> String {
     match self {
@@ -70,7 +82,7 @@ pub fn alone[T, E](
 
   let ended: Result[Never, Done[T]] = attempt {
     async.scope(fn(scope) {
-      scope.start { keep(name, number, ends, since)? }
+      scope.spawn { keep(name, number, ends, since)? }
       // The failure ends the task that keeps the lock.
       Fail.raise(Done(body(number)))
     })?

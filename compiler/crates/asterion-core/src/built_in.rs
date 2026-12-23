@@ -1,5 +1,6 @@
 //! Functions that every target has itself.
 
+mod cell;
 mod compress;
 mod crypto;
 mod functions;
@@ -9,6 +10,7 @@ mod operations;
 mod operators;
 mod sqlite;
 
+pub use cell::CellOperation;
 pub use compress::CompressOperation;
 pub use crypto::CryptoOperation;
 pub use functions::BuiltIn;

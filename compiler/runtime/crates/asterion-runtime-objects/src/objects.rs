@@ -11,8 +11,9 @@
 //! library, which finds the mark of a freed object and stops the program.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{self, Ordering};
+use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::{hint, thread};
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
@@ -282,6 +283,65 @@ pub fn swap_field(object: u64, position: u32, value: u64) -> u64 {
     }
     share(value);
     memory::atomic_word(object, offset).swap(value, Ordering::AcqRel)
+}
+
+/// Takes the object out of the one field of a cell that tasks share, and gives back the field to put it
+/// or another one in. The field is 0 meanwhile, for a few steps of the processor and never while code
+/// of the program runs, so other tasks just look again.
+fn take_from_cell(cell: u64) -> (&'static AtomicU64, u64) {
+    let field = memory::atomic_word(cell, field_offset(0));
+    let mut looks = 0_u32;
+    loop {
+        let object = field.swap(0, Ordering::Acquire);
+        if object != 0 {
+            return (field, object);
+        }
+        looks += 1;
+        if looks.is_multiple_of(64) {
+            // The thread that has it may not be running.
+            thread::yield_now();
+        } else {
+            hint::spin_loop();
+        }
+    }
+}
+
+/// The object in a cell now, with a reference of its own.
+#[must_use]
+pub fn read_cell(cell: u64) -> u64 {
+    if count(cell) > 0 {
+        let now = field(cell, 0);
+        retain(now);
+        return now;
+    }
+    let (place, now) = take_from_cell(cell);
+    retain(now);
+    place.store(now, Ordering::Release);
+    now
+}
+
+/// Puts `after` into a cell if `before` is still there, and gives back whether it was. Who has a
+/// reference to `before` knows that no other object can have its address meanwhile.
+#[must_use]
+pub fn replace_cell(cell: u64, before: u64, after: u64) -> bool {
+    if count(cell) > 0 {
+        let is_there = field(cell, 0) == before;
+        if is_there && before != after {
+            retain(after);
+            release(swap_field(cell, 0, after));
+        }
+        return is_there;
+    }
+    share(after);
+    let (place, now) = take_from_cell(cell);
+    if now != before || before == after {
+        place.store(now, Ordering::Release);
+        return now == before;
+    }
+    retain(after);
+    place.store(after, Ordering::Release);
+    release(before);
+    true
 }
 
 /// The number of fields of an object with fields.

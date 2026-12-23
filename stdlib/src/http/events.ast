@@ -82,11 +82,11 @@ pub fn send_from[E](
   next: fn() -> Option[Event] does (Async, E),
 ) -> Unit does HttpParts, Async, Fail[HttpError], E {
   async.scope(fn(tasks) {
-    let sent: Channel[Unit] = async.channel(tasks, 1)
-    async.start(tasks, fn() keep_alive(out, sent)?)
+    let sent: Channel[Unit] = tasks.channel(1)
+    tasks.spawn(fn() keep_alive(out, sent)?)
     while let Some(event) = next() {
       out.write_text(written(event))?
-      let _ = sent.try_send(())
+      let _ = sent.send_now(())
     }
     sent.close()
   })?

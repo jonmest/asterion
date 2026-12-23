@@ -1,0 +1,236 @@
+/// Values in memory by key, so that a program does not ask for the same thing again and again.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/async/cache with Cache
+/// import std/duration
+///
+/// async.simulate {
+///   let prices: Cache[String, i32, Never] = Cache.new(most: 1000, lives: duration"1m")
+///   let price = prices.get("tea") {
+///     Async.sleep(duration"200ms")
+///     12
+///   }
+///   assert(price == 12)
+/// }
+/// ```
+
+import std/async/lock with Lock
+import std/async/recent with Kept, Recent
+import std/async/scope with Async
+import std/clock with Clock, Duration, Time
+import std/core/cell with Cell
+
+/// Values of type `V` by keys of type `K`. `X` is what can go wrong when one is made, and `Never` if
+/// nothing can. All who have this value share what is in it.
+/// also: LRU, Memo
+pub opaque type Cache[K, V, X] = {
+  most: usize,
+  lives: Duration,
+  state: Cell[State[K, V, X]],
+}
+
+type State[K, V, X] = {
+  kept: Recent[K, Value[V]],
+  /// The keys whose values are made at this moment.
+  made: Map[K, Making[V, X]],
+  next: u64,
+}
+
+type Value[V] = { value: V, made: Time }
+
+/// A value that one task makes for all that want it. That task has the lock, and the others wait
+/// for it. If it is cancelled, the next one in the line makes the value.
+type Making[V, X] = {
+  /// Tells it from a later one for the same key.
+  number: u64,
+  /// How many tasks want it.
+  tasks: usize,
+  lock: Lock,
+  outcome: Cell[Outcome[V, X]],
+}
+
+type Outcome[V, X] =
+  | Nothing
+  | Made(V)
+  | Failed(X)
+
+/// What a task finds under a key.
+type Found[V, X] =
+  | There(V)
+  | Joined { making: Making[V, X], before: Option[V] }
+
+/// A cache for at most `most` values, each for as long as `lives` after it was made. When it is
+/// full, one that nobody used for a long time goes. Panics if `most` is zero.
+pub fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async {
+  if most == 0 { panic("a cache needs room for at least one value") }
+  let state = State { kept: Recent.new(), made: Map.new(), next: 0 }
+  Cache { most, lives, state: Cell { value: state } }
+}
+
+/// The value under `key`. If there is none, `make` makes it, once for all tasks that ask at the same
+/// time: the others wait, and get the same value or the same failure. A failure is not kept, so
+/// whoever asks later tries again.
+/// also: get_or_compute, get_or_insert_with, fetch, memoize
+pub fn get[K: Ord, V, X, E](
+  cache: Cache[K, V, X],
+  key: K,
+  make: fn() -> V does (Async, Fail[X], E),
+) -> V does Async, Clock, Fail[X], E {
+  cache.get_if(key, fn(_) true, fn(_) make()?)?
+}
+
+/// `get` for values that know themselves how long they are good, such as a token with an end: one for
+/// which `is_good` says no is made anew. `make` gets the old one, and can give it back if whoever
+/// makes new ones is away. `lives` of the cache counts as well.
+pub fn get_if[K: Ord, V, X, E](
+  cache: Cache[K, V, X],
+  key: K,
+  is_good: fn(V) -> Bool,
+  make: fn(Option[V]) -> V does (Async, Fail[X], E),
+) -> V does Async, Clock, Fail[X], E {
+  let now = clock.steady()
+  if let Some(kept) = cache.fresh(cache.state.now(), key, now) {
+    let value = kept.value.value
+    if is_good(value) {
+      if !kept.is_used {
+        cache.state.change(fn(state) ({ state with kept: state.kept.use(key) }, ()))
+      }
+      return value
+    }
+  }
+
+  let lock = Lock.new()
+  let found = cache.state.change(fn(state) cache.joined(state, key, now, is_good, lock))
+
+  let (making, before) = match found {
+    There(value) => return value
+    Joined { making, before } => (making, before)
+  }
+  defer cache.state.change(fn(state) (left(state, key, making), ()))
+
+  making.lock.run {
+    match making.outcome.now() {
+      Made(value) if is_good(value) => value
+      Made(value) => cache.fill(key, making, Some(value), make)?
+      Failed(problem) => Fail.raise(problem)
+      Nothing => cache.fill(key, making, before, make)?
+    }
+  }?
+}
+
+/// Removes the value under `key`, because it is not right any more. One that is made at this moment
+/// goes to those who wait for it, and is not kept: it may be from before the change.
+/// also: forget, invalidate, delete, evict
+pub fn remove[K: Ord, V, X](cache: Cache[K, V, X], key: K) -> Unit does Async {
+  cache.state.change(fn(state) {
+    let kept = state.kept.remove(key)
+    ({ state with kept, made: state.made.remove(key) }, ())
+  })
+}
+
+/// Removes all values, as `remove` does for one.
+/// also: flush, purge
+pub fn clear[K, V, X](cache: Cache[K, V, X]) -> Unit does Async {
+  cache.state.change(fn(state) ({ state with kept: Recent.new(), made: Map.new() }, ()))
+}
+
+/// What is kept under a key, unless it is too old.
+fn fresh[K: Ord, V, X](
+  cache: Cache[K, V, X],
+  state: State[K, V, X],
+  key: K,
+  now: Time,
+) -> Option[Kept[Value[V]]] {
+  state.kept.get(key).filter(fn(kept) now.since(kept.value.made) < cache.lives)
+}
+
+/// Joins the tasks that want a value, unless one was made since the look before.
+fn joined[K: Ord, V, X](
+  cache: Cache[K, V, X],
+  state: State[K, V, X],
+  key: K,
+  now: Time,
+  is_good: fn(V) -> Bool,
+  lock: Lock,
+) -> (State[K, V, X], Found[V, X]) {
+  let before = cache.fresh(state, key, now).map(fn(kept) kept.value.value)
+  if let Some(value) = before.filter(is_good) {
+    return (state, There(value))
+  }
+
+  let number = state.next
+  let making = state.made.get(key).unwrap_or_else(fn() Making {
+    number,
+    tasks: 0,
+    lock,
+    outcome: Cell { value: Nothing },
+  })
+
+  let making = { making with tasks: making.tasks + 1 }
+  let after = { state with made: state.made.insert(key, making), next: number + 1 }
+  (after, Joined { making, before })
+}
+
+/// Makes the value for all tasks that want it.
+fn fill[K: Ord, V, X, E](
+  cache: Cache[K, V, X],
+  key: K,
+  making: Making[V, X],
+  before: Option[V],
+  make: fn(Option[V]) -> V does (Async, Fail[X], E),
+) -> V does Async, Clock, Fail[X], E {
+  match make(before) {
+    Ok(value) => {
+      let kept = Value { value, made: clock.steady() }
+      cache.state.change(fn(state) (cache.ended(state, key, making, Some(kept)), ()))
+      let _ = making.outcome.swap(Made(value))
+      value
+    }
+
+    Err(problem) => {
+      cache.state.change(fn(state) (cache.ended(state, key, making, None), ()))
+      let _ = making.outcome.swap(Failed(problem))
+      Fail.raise(problem)
+    }
+  }
+}
+
+/// Whether a task that asks now would wait for `making`: nobody removed the key since it began.
+fn is_wanted[K: Ord, V, X](state: State[K, V, X], key: K, making: Making[V, X]) -> Bool {
+  match state.made.get(key) {
+    Some(now) => now.number == making.number
+    None => false
+  }
+}
+
+/// The state after `making` ended, with what came out of it.
+fn ended[K: Ord, V, X](
+  cache: Cache[K, V, X],
+  state: State[K, V, X],
+  key: K,
+  making: Making[V, X],
+  found: Option[Value[V]],
+) -> State[K, V, X] {
+  if !is_wanted(state, key, making) { return state }
+
+  let kept = match found {
+    Some(found) if cache.lives > Duration.millis(0) => {
+      let is_over = fn(kept: Value[V]) found.made.since(kept.made) >= cache.lives
+      state.kept.insert(key, found, 1).trim(cache.most, is_over)
+    }
+    _ => state.kept
+  }
+  { state with kept, made: state.made.remove(key) }
+}
+
+/// The state after a task went away from `making`, which ends with the last one.
+fn left[K: Ord, V, X](state: State[K, V, X], key: K, making: Making[V, X]) -> State[K, V, X] {
+  if !is_wanted(state, key, making) { return state }
+
+  let made = match state.made.get(key) {
+    Some(now) if now.tasks > 1 => state.made.insert(key, { now with tasks: now.tasks - 1 })
+    _ => state.made.remove(key)
+  }
+  { state with made }
+}

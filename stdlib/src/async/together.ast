@@ -1,0 +1,89 @@
+/// Doing several things at the same time and waiting for all of them, or for the first one.
+
+import std/async/channel with Channel
+import std/async/scope with Async
+
+/// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
+/// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
+/// `at_once` is zero.
+/// also: gather, parallel_map
+///
+/// ```ml
+/// import std/async with Async
+/// import std/duration
+///
+/// let lengths = async.simulate {
+///   with word = async.map(["tea", "bread"], at_once: 8)
+///   Async.sleep(duration"1s")
+///   word.char_count()
+/// }
+/// assert(lengths == [3, 5])
+/// ```
+pub(pkg) fn map[A, B, E](
+  items: Array[A],
+  at_once: usize,
+  change: kept fn(A) -> B does (Async, E),
+) -> Array[B] does (Async, E) {
+  if at_once == 0 {
+    panic("`async.map` needs at least one task at once")
+  }
+
+  if items.is_empty() { return [] }
+
+  let results = scope.scope(fn(tasks) {
+    let line: Channel[(usize, A)] = channel.channel(tasks, items.len())
+    for item in items.enumerate() { let _ = line.send_now(item) }
+    line.close()
+
+    let workers = items.take(at_once).map(
+      fn(_) tasks.spawn {
+        let mut done: Array[(usize, B)] = []
+        for (position, item) in line {
+          done = done.push((position, change(item)))
+        }
+        done
+      },
+    )
+
+    workers.flat_map(fn(worker) worker.wait())
+  })
+
+  results.sort_by_key(fn(result) result.0).map(fn(result) result.1)
+}
+
+/// Runs two things at the same time and gives both results. If one fails, the other one is
+/// cancelled and the failure goes on.
+/// also: join, zip
+///
+/// ```ml
+/// import std/async
+///
+/// let (name, price) = async.simulate { async.both(fn() "tea", fn() 3) }
+/// assert(name == "tea" && price == 3)
+/// ```
+pub(pkg) fn both[A, B, E](
+  one: kept fn() -> A does (Async, E),
+  other: kept fn() -> B does (Async, E),
+) -> (A, B) does (Async, E) {
+  scope.scope(fn(tasks) {
+    let second = tasks.spawn(other)
+    let first = one()
+    (first, second.wait())
+  })
+}
+
+/// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
+/// the others. If one fails before that, the failure goes on. Panics if there is no body.
+/// also: race, select, any
+pub(pkg) fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E) {
+  if bodies.is_empty() {
+    panic("`async.first` needs at least one body")
+  }
+  scope.scope(fn(tasks) {
+    let results: Channel[T] = channel.channel(tasks, bodies.len())
+    let running = bodies.map(fn(body) tasks.spawn { results.send_now(body()) })
+    let result = results.receive().expect("the first result")
+    for task in running { task.cancel() }
+    result
+  })
+}

@@ -880,7 +880,7 @@ fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
 No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead. `process.started(command, fn(program) { ... })` talks with a program while it runs, and stops it when the block ends. In a test, `process.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
 
 ### How a Program Ends
-Ctrl-C, `SIGTERM`, and a closed terminal ask a program to stop. `main` then stops where it waits or at the next thing that it writes, and its `defer` expressions run: a temporary folder is removed, and a transaction is taken back. A [service](8-services.md#running-a-service) lets its requests come to their end first. A second Ctrl-C ends it at once. A loop that only calculates has no place to stop, so the program ends after 2 seconds without its `defer` expressions, unless the loop calls `async.check()`.
+Ctrl-C, `SIGTERM`, and a closed terminal ask a program to stop. `main` then stops where it waits or at the next thing that it writes, and its `defer` expressions run: a temporary folder is removed, and a transaction is taken back. A [service](8-services.md#running-a-service) lets its requests come to their end first. A second Ctrl-C ends it at once. A loop that only calculates has no place to stop, so the program ends after 2 seconds without its `defer` expressions, unless the loop calls `Async.check()`.
 
 If the output is lost, the program stops in the same way. `report | head` ends silently, and a full disk gives `error: cannot write to the standard output: no space left on device` and exit code 1.
 
@@ -895,7 +895,7 @@ import std/clock with Duration
 import std/http with Http, HttpError
 
 fn sizes(addresses: Array[String]) -> Array[usize] does Async, Http, Fail[HttpError] {
-  async.map(addresses, fn(address) Http.get(address)?.body.len(), at_once: 8)?
+  async.map(addresses, at_once: 8, change: fn(address) Http.get(address)?.body.len())?
 }
 
 fn main() {
@@ -908,7 +908,7 @@ fn main() {
 }
 ```
 
-If one of them fails, the others are stopped, and the failure goes on. `async.timeout` gives `None` when the time is up, and `async.first([a, b])` gives the result of whatever ends first. `Async.sleep(Duration.millis(500))` waits. [`std/resilience`](4-library.md) tries again after a failure.
+If one of them fails, the others are stopped, and the failure goes on. `async.timeout` gives `None` when the time is up, `async.both(a, b)` gives two results of different types, and `async.first([a, b])` the result of whatever ends first. `Async.sleep(Duration.millis(500))` waits. `async.retry { ... }` [tries again](8-services.md#trying-again) after a failure.
 
 ### Tasks
 A **task** is code that runs while other code goes on. It belongs to a scope, which ends when all of its tasks have ended:
@@ -941,7 +941,7 @@ test "two pages at once" {
 }
 ```
 
-A task that gives nothing can stand alone: `scope.spawn { save(note) }`. `task.cancel()` stops a task. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. `async.simulate_at(start) { ... }` has a clock too, which goes on with every sleep.
+A task that gives nothing can stand alone: `scope.spawn { save(note) }`. `task.cancel()` stops a task. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. Its clock goes on with every sleep, from 1970 or from the `start` in `async.simulate(start) { ... }`, so a test of a whole day is over at once.
 
 Tasks run on several processor cores, so a task cannot change a `mut` variable from outside:
 
@@ -952,7 +952,7 @@ import std/async with Async
 ```ml
 fn count() -> i32 does Async {
   let mut total = 0
-  async.scope(fn(scope) { scope.start { total += 1 } })
+  async.scope(fn(scope) { scope.spawn { total += 1 } })
   total
 }
 ```
@@ -974,8 +974,8 @@ effect Counter {
 fn count_visits() -> i32 does Async {
   let mut count = 0
   handle async.scope(fn(scope) {
-    scope.start { Counter.add(1) }
-    scope.start { Counter.add(1) }
+    scope.spawn { Counter.add(1) }
+    scope.spawn { Counter.add(1) }
   }) {
     Counter.add(amount) => {
       count += amount
@@ -989,7 +989,7 @@ fn count_visits() -> i32 does Async {
 async.simulate { count_visits() }   // 2
 ```
 
-Another task can come between two operations. So write one operation that does both steps, such as `Counter.add(1)`, and not `get` and then `set`. For something outside of the program, such as a file that is read and then written, `async.lock()` makes a lock, and `async.alone(lock) { ... }` runs code that only one task at a time may run.
+Another task can come between two operations. So write one operation that does both steps, such as `Counter.add(1)`, and not `get` and then `set`. For something outside of the program, such as a file that is read and then written, `Lock.new()` makes a lock, and `lock.run { ... }` runs code that only one task at a time may run, or five with `Lock.new(at_once: 5)`.
 
 ### Channels
 Tasks send each other values through a `Channel`. `scope.channel(8)` makes one in which 8 values can wait. `send` waits while it is full, and `for` receives until somebody calls `close`:
@@ -1000,7 +1000,7 @@ import std/async with Async, Channel
 fn total(count: i32) -> i32 does Async {
   with scope = async.scope
   let numbers: Channel[i32] = scope.channel(8)
-  scope.start {
+  scope.spawn {
     defer numbers.close()
     let _ = attempt { for number in 1..=count { numbers.send(number)? } }
   }
@@ -1012,7 +1012,7 @@ fn total(count: i32) -> i32 does Async {
 async.simulate { total(4) }   // 10
 ```
 
-`send` fails with `Closed` after `close`, which is why there is an `attempt` around the loop. [`examples/account_actor`](../examples/account_actor) is a task that owns a bank account and answers messages. If every task waits and nothing can wake one, the program stops and says what each of them waits for.
+`send` fails with `Closed` after `close`, which is why there is an `attempt` around the loop. [`examples/account_actor`](../examples/account_actor) is a task that owns a bank account and answers messages: `inbox.ask(...)` sends it a question and waits for the answer. If every task waits and nothing can wake one, the program stops and says what each of them waits for.
 
 ### Streams
 Values that come one after the other are a `Stream`, wherever they come from: the lines of a file, the changes of a folder, the values of a channel. A `for` loop reads one, runs its block, and reads the next one. When the loop ends, also with `break`, `return`, or a failure, it closes the stream, so no file and no connection stays open.

@@ -190,10 +190,10 @@ fn waited[E](
 ) -> Option[Result[Response, HttpError]] does Async, E {
   let raced = async.scope(fn(inner) {
     let first: Channel[Option[Result[Response, HttpError]]] = inner.channel(2)
-    inner.start { let _ = first.try_send(Some(send(request))) }
-    inner.start {
+    inner.spawn { let _ = first.send_now(Some(send(request))) }
+    inner.spawn {
       let _ = stop.receive()
-      let _ = first.try_send(None)
+      let _ = first.send_now(None)
     }
     // The first one decides, and raising it stops the other task.
     Fail.raise(Decided { first: first.receive() })

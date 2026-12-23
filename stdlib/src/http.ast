@@ -1583,7 +1583,7 @@ fn serve_on[E](
   async.scope(fn(scope) {
     while true {
       let asked = HttpServer.next(server)?
-      async.start(scope, fn() {
+      scope.spawn(fn() {
         let answered = http_call_handler(asked, fn(request) served(asked, routes, request))
         if let Some(response) = answered { send_answer(asked, response) }
       })

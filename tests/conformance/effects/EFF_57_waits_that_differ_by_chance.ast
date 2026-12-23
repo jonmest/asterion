@@ -1,0 +1,37 @@
+// `Async.sleep_about` waits for all of the time where a test handles `Async`.
+
+import std/async with Async
+import std/clock with Clock, Duration
+
+test "a simulation waits for all of it" {
+  let took = async.simulate {
+    for millis in [0, 1, 7, 1000, 86400000] {
+      Async.sleep_about(Duration.millis(millis))
+    }
+    Clock.elapsed_nanos() / 1000000
+  }
+  assert(took == 86401008)
+}
+
+test "and so does a handler of the program" {
+  let mut waits: Array[Duration] = []
+  handle Async.sleep_about(Duration.seconds(3)) {
+    Async.sleep(duration) => {
+      waits = waits.push(duration)
+      resume(())
+    }
+  }
+  assert(waits == [Duration.seconds(3)])
+}
+
+test "a length that hardly fits a number" {
+  let longest = Duration.millis(9223372036854775807)
+  let mut waits: Array[Duration] = []
+  handle Async.sleep_about(longest) {
+    Async.sleep(duration) => {
+      waits = waits.push(duration)
+      resume(())
+    }
+  }
+  assert(waits == [longest])
+}

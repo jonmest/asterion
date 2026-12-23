@@ -1,0 +1,59 @@
+// After a limit, nothing of its body goes on, and what the body had is free again.
+
+import std/async with Async, Channel, Lock
+import std/clock with Clock, Duration
+
+fn millis() -> i64 does Clock { Clock.elapsed_nanos() / 1000000 }
+
+test "locks, places in a line, and tasks" {
+  let found = async.simulate {
+    with tasks = async.scope
+    let lock = Lock.new()
+    let numbers: Channel[i32] = tasks.channel(1)
+
+    let late = async.timeout(Duration.millis(10)) {
+      with inner = async.scope
+      inner.spawn { lock.run { Async.sleep(Duration.hours(1)) } }
+      let _ = inner.spawn { numbers.receive() }
+      Async.sleep(Duration.hours(1))
+    }
+
+    let is_free = lock.run_now { true }
+
+    // The task that waited for a number is gone, so it cannot take this one.
+    let is_sent = numbers.send_now(7)
+    Async.sleep(Duration.hours(2))
+    (late, is_free, is_sent, numbers.receive())
+  }
+
+  assert(found == (None, Some(true), true, Some(7)))
+}
+
+test "it takes longer if deferred code waits" {
+  let found = async.simulate {
+    let late = async.timeout(Duration.millis(10)) {
+      defer Async.sleep(Duration.millis(30))
+      Async.sleep(Duration.hours(1))
+    }
+    (late, millis())
+  }
+  assert(found == (None, 40))
+}
+
+test "at the same moment, the limit comes first, and the outer one of two" {
+  let found = async.simulate {
+    let limit = Duration.millis(10)
+    let one = async.timeout(limit) { Async.sleep(limit) }
+    let two = async.timeout(limit) { async.timeout(limit) { Async.sleep(limit) } }
+    (one, two)
+  }
+  assert(found == (None, None))
+}
+
+test "a limit of nothing, for code that waits and for code that does not" {
+  let found = async.simulate {
+    let none = Duration.millis(0)
+    (async.timeout(none) { Async.sleep(none) }, async.timeout(none) { 1 })
+  }
+  assert(found == (None, Some(1)))
+}

@@ -1,0 +1,76 @@
+// A simulation runs a day of a program at once, from the time that the test gives.
+
+import std/async with Async, Lock
+import std/clock with Clock, Duration, Time
+import std/testing with assert_panics
+
+/// Rings at eight each day, until it is cancelled.
+fn remind() -> Unit does Async, Clock, Bell {
+  while true {
+    let into_day = Clock.now().unix_millis() % 86400000
+    let until = (8 * 3600000 - into_day + 86400000) % 86400000
+    Async.sleep(Duration.millis(if until == 0 { 86400000 } else { until }))
+    Bell.ring(Clock.now())
+  }
+}
+
+fn time(text: String) -> Time {
+  Time.parse(text).unwrap_or(async.epoch)
+}
+
+test "three days with a limit" {
+  let start = time("2026-12-24T07:59:59Z")
+  let mut rings: Array[Time] = []
+
+  let body = fn() {
+    let ended = async.timeout(Duration.days(3)) { remind() }
+    (ended, Clock.elapsed_nanos() / 1000000)
+  }
+
+  let (ended, measured) = handle async.simulate(start:, body:) {
+    Bell.ring(time) => {
+      rings = rings.push(time)
+      resume(())
+    }
+  }
+  assert(ended == None && measured == 3 * 86400000)
+
+  let days = [
+    "2026-12-24T08:00:00Z",
+    "2026-12-25T08:00:00Z",
+    "2026-12-26T08:00:00Z",
+  ]
+
+  assert(rings == days.map(time))
+}
+
+effect Bell { fn ring(time: Time) -> Unit }
+
+test "ten thousand tasks for a year" {
+  let ended = async.simulate {
+    let hours = async.map((1..=10000).to_array(), at_once: 10000, change: fn(number) {
+      Async.sleep(Duration.hours(number % 8760))
+      1
+    })
+    (hours.sum(), Clock.now().unix_millis())
+  }
+  assert(ended == (Some(10000), 8759 * 3600000))
+}
+
+test "it says which task waits for what" {
+  let message = assert_panics {
+    async.simulate {
+      let (left, right) = (Lock.new(), Lock.new())
+      let both = fn(first: Lock, second: Lock) {
+        with first.run
+        Async.sleep(Duration.millis(1))
+        second.run { () }
+      }
+      let _ = async.both(fn() both(left, right), fn() both(right, left))
+    }
+  }
+
+  let [_, body, task] = message.split("\n") else { return assert(message == "") }
+  assert(body == "  the body of `async.simulate` waits for a lock")
+  assert(task == "  task 1 waits for a lock")
+}

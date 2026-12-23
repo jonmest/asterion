@@ -606,11 +606,19 @@ const $ = (() => {
       return marked;
     },
 
-    // Puts a value into a cell of `std/core/stream` and gives the one that was there.
+    // Puts a value into a cell of `std/core/cell` and gives the one that was there.
     cell_swap: (cell, value) => {
       const before = cell.value;
       cell.value = value;
       return before;
+    },
+    cell_read: (cell) => cell.value,
+    // Nothing else runs between reading a cell and this, but the function for the new value can have
+    // changed the same cell.
+    cell_replace: (cell, before, after) => {
+      if (cell.value !== before) return false;
+      cell.value = after;
+      return true;
     },
 
     // The text of several effects, in which their order does not matter.
@@ -667,7 +675,15 @@ const $ = (() => {
       this.data = data;
     }
   }
+  // Yielded where deferred code ends. `return()` stops a generator, but what runs in its `finally` may
+  // wait, and a generator that is called with `yield*` then goes on as if nothing had stopped it. So
+  // whoever stopped it stops it here once more: the scheduler, if the task is cancelled, and
+  // `closeRunning`, if a clause is closed. For all others it means nothing.
   const CANCEL_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
+  const CLOSE_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
+  // How many clauses are closed right now, and the depth of the deferred code outside of tasks.
+  let closings = 0;
+  const outsideOfTasks = { deferDepth: 0 };
 
   // Wraps the value passed to `resume` inside `handleWaiting`, apart from `Wait` requests.
   class Resume {
@@ -678,7 +694,8 @@ const $ = (() => {
 
   // Runs a generator that handles `Async` inside code without `Async`.
   const drain = (generator) => {
-    const step = generator.next();
+    let step = generator.next();
+    while (step.value === CLOSE_CHECK) step = generator.next();
     if (!step.done) {
       if (step.value instanceof TaskOp) {
         panic("tasks cannot run under a handler for `Async` alone");
@@ -688,19 +705,30 @@ const $ = (() => {
     return step.value;
   };
 
-  // Finishes a stopped generator when its `finally` block itself waits.
-  function* finishClosed(running, first) {
-    let step = first;
-    while (!step.done) {
-      let value;
-      let throwing = false;
-      try {
-        value = yield step.value;
-      } catch (error) {
-        value = error;
-        throwing = true;
+  // Stops a generator, also when its `finally` blocks wait.
+  function* closeRunning(running) {
+    const depth = (currentTask ?? outsideOfTasks).deferDepth;
+    closings += 1;
+    try {
+      let step = running.return();
+      while (!step.done) {
+        if (step.value === CLOSE_CHECK) {
+          const isIts = (currentTask ?? outsideOfTasks).deferDepth === depth;
+          step = isIts ? running.return() : running.next();
+          continue;
+        }
+        let value;
+        let throwing = false;
+        try {
+          value = yield step.value;
+        } catch (error) {
+          value = error;
+          throwing = true;
+        }
+        step = throwing ? running.throw(value) : running.next(value);
       }
-      step = throwing ? running.throw(value) : running.next(value);
+    } finally {
+      closings -= 1;
     }
   }
 
@@ -731,10 +759,7 @@ const $ = (() => {
     } catch (error) {
       rethrow(error);
     } finally {
-      if (!kept && !hasPanicked) {
-        const closed = running.return();
-        if (!closed.done) yield* finishClosed(running, closed);
-      }
+      if (!kept && !hasPanicked) yield* closeRunning(running);
     }
   }
 
@@ -798,9 +823,7 @@ const $ = (() => {
       rethrow(error);
     } finally {
       while (waitingClauses.length > 0 && !hasPanicked) {
-        const clause = waitingClauses.pop();
-        const closed = clause.return();
-        if (!closed.done) yield* finishClosed(clause, closed);
+        yield* closeRunning(waitingClauses.pop());
       }
     }
   }
@@ -808,8 +831,8 @@ const $ = (() => {
   // Like `cleanUp`, when any deferred expression can wait. Keeps `deferDepth` on the current task
   // so cancellation waits for pending `defer` expressions to finish (EFF-36, EXP-36).
   function* cleanUpWaiting(deferred) {
-    const task = currentTask;
-    if (task !== null) task.deferDepth += 1;
+    const task = currentTask ?? outsideOfTasks;
+    task.deferDepth += 1;
     let stop;
     try {
       while (deferred.length > 0 && !hasPanicked) {
@@ -821,11 +844,10 @@ const $ = (() => {
         }
       }
     } finally {
-      if (task !== null) task.deferDepth -= 1;
+      task.deferDepth -= 1;
     }
-    if (task !== null && task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
-      yield CANCEL_CHECK;
-    }
+    if (task.cancelRequested && task.deferDepth === 0) yield CANCEL_CHECK;
+    if (closings > 0) yield CLOSE_CHECK;
     if (stop !== undefined) throw stop;
   }
 
@@ -1891,26 +1913,31 @@ const $ = (() => {
     return cancel;
   };
 
+  // Puts a task that goes on into the line: at its end, or at its start if it has not waited.
+  const enqueue = (scheduler, task, front) => {
+    if (front) pushFront(scheduler.ready, task);
+    else pushBack(scheduler.ready, task);
+  };
+
   const enqueueNext = (scheduler, task, value, front = false) => {
     if (task.state !== "waiting") return;
     task.state = "ready";
     task.nextKind = "next";
     task.nextInput = value;
     task.nextIsPanic = false;
-    if (front) pushFront(scheduler.ready, task);
-    else pushBack(scheduler.ready, task);
+    enqueue(scheduler, task, front);
   };
 
-  const enqueueThrow = (scheduler, task, error, isPanic) => {
+  const enqueueThrow = (scheduler, task, error, isPanic, front = false) => {
     if (task.state !== "waiting") return;
     task.state = "ready";
     task.nextKind = "throw";
     task.nextInput = error;
     task.nextIsPanic = isPanic;
-    pushBack(scheduler.ready, task);
+    enqueue(scheduler, task, front);
   };
 
-  const enqueueReturn = (scheduler, task) => {
+  const enqueueReturn = (scheduler, task, front = false) => {
     if (task.state !== "waiting") return;
     if (!task.started) {
       finishTask(scheduler, task, "cancelled", undefined, false);
@@ -1920,7 +1947,7 @@ const $ = (() => {
     task.nextKind = "return";
     task.nextInput = undefined;
     task.nextIsPanic = false;
-    pushBack(scheduler.ready, task);
+    enqueue(scheduler, task, front);
   };
 
   const cancelTask = (scheduler, task) => {
@@ -1993,35 +2020,37 @@ const $ = (() => {
     const parent = scope.parentTask;
     parent.childScope = null;
     const cancelParent = parent.cancelRequested && !parent.unwinding && parent.deferDepth === 0;
+    const front = !scope.suspended;
     if (scope.hasFailure) {
       if (cancelParent && !scope.failureIsPanic) {
-        enqueueReturn(scheduler, parent);
+        enqueueReturn(scheduler, parent, front);
       } else {
-        enqueueThrow(scheduler, parent, scope.failure, scope.failureIsPanic);
+        enqueueThrow(scheduler, parent, scope.failure, scope.failureIsPanic, front);
       }
     } else if (cancelParent) {
-      enqueueReturn(scheduler, parent);
+      enqueueReturn(scheduler, parent, front);
     } else if (scope.isTimeout) {
       const value = scope.timedOut ? { tag: "None" } : { tag: "Some", _0: scope.bodyResult };
-      enqueueNext(scheduler, parent, value, !scope.suspended);
+      enqueueNext(scheduler, parent, value, front);
     } else {
-      enqueueNext(scheduler, parent, scope.bodyResult, !scope.suspended);
+      enqueueNext(scheduler, parent, scope.bodyResult, front);
     }
   };
 
-  // Gives `lock` to its first waiting task, if nobody holds it. The lock is free again however
-  // the body ended (EFF-47).
-  const releaseLock = (lock) => {
-    lock.holder = null;
+  // Gives the place of `holder` under `lock` to the first task that waits for one. The place is free
+  // again however the body ended (EFF-47).
+  const releaseLock = (lock, holder) => {
+    lock.holders.delete(holder);
     while (lock.waiters.length > 0) {
       const waiter = lock.waiters.shift();
       if (waiter.state !== "waiting") continue;
       waiter.onCancelWait = null;
-      if (waiter.cancelRequested) {
+      // Deferred code goes on, also in a task that is cancelled.
+      if (waiter.cancelRequested && !waiter.unwinding && waiter.deferDepth === 0) {
         enqueueReturn(waiter.scheduler, waiter);
         continue;
       }
-      lock.holder = waiter;
+      lock.holders.add(waiter);
       enqueueNext(waiter.scheduler, waiter, undefined);
       return;
     }
@@ -2183,8 +2212,8 @@ const $ = (() => {
         return null;
       case OP_LOCK: {
         const { lock } = req.data;
-        if (lock.holder === null) {
-          lock.holder = task;
+        if (lock.holders.size < lock.places) {
+          lock.holders.add(task);
           task.state = "ready";
           task.nextInput = undefined;
           return task;
@@ -2362,7 +2391,8 @@ const $ = (() => {
         return null;
       }
       const req = step.value;
-      if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+      const stops = !task.unwinding || req === CANCEL_CHECK;
+      if (task.cancelRequested && stops && task.deferDepth === 0) {
         task.state = "ready";
         task.nextKind = "return";
         continue;
@@ -2519,22 +2549,35 @@ const $ = (() => {
       throw passOn(error);
     }
   }
-  const asyncLock = () => ({ holder: null, waiters: [] });
-  function* asyncAlone(lock, body, handlers, asyncKey) {
+  const asyncChance = (handlers, asyncKey) =>
+    handlers?.[asyncKey]?.[schedulerOf] === REAL ? BigInt(Math.floor(Math.random() * 1000001)) : 1000000n;
+  const asyncLock = (places) => ({ places, holders: new Set(), waiters: [] });
+  function* asyncLocked(lock, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     if (scheduler === undefined) panic("tasks cannot run under a handler for `Async` alone");
     const task = currentTask;
     if (scheduler !== REAL && (task === null || task.scheduler !== scheduler)) {
       panic("tasks cannot run under a handler for `Async` alone");
     }
-    if (task !== null && lock.holder === task) panic("this task already holds the lock");
+    if (task !== null && lock.holders.has(task)) panic("this task already holds the lock");
     try {
-      yield new TaskOp(OP_LOCK, scheduler === REAL ? (task?.scheduler ?? REAL) : scheduler, { lock });
+      // A task that gets a place at once goes on without its scheduler, unless it has to stop here.
+      const stops = task?.cancelRequested && !task.unwinding && task.deferDepth === 0;
+      if (task !== null && !stops && lock.holders.size < lock.places) {
+        lock.holders.add(task);
+      } else {
+        yield new TaskOp(OP_LOCK, scheduler === REAL ? (task?.scheduler ?? REAL) : scheduler, { lock });
+      }
       return yield* call(body, handlers);
     } finally {
       const holder = currentTask;
-      if (holder !== null && lock.holder === holder) releaseLock(lock);
+      if (holder !== null && lock.holders.has(holder)) releaseLock(lock, holder);
     }
+  }
+  function* asyncLockedNow(lock, body, handlers, asyncKey) {
+    const isMine = currentTask !== null && lock.holders.has(currentTask);
+    if (!isMine && lock.holders.size >= lock.places) return { tag: "None" };
+    return { tag: "Some", _0: yield* asyncLocked(lock, body, handlers, asyncKey) };
   }
 
   Object.assign(system, {
@@ -2553,7 +2596,9 @@ const $ = (() => {
     async_check: asyncCheck,
     async_timeout: asyncTimeout,
     async_lock: asyncLock,
-    async_alone: asyncAlone,
+    async_locked: asyncLocked,
+    async_locked_now: asyncLockedNow,
+    async_chance: asyncChance,
 
     // Runs a `main` that waits with `Async`, keeping the program alive via `setTimeout`.
     startWaiting: (main, values) => {

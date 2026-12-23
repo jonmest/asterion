@@ -222,7 +222,7 @@ pub fn consume[E](
 
   async.scope(fn(scope) {
     for _ in 0..group.at_once.max(1) {
-      async.start(scope, fn() {
+      scope.spawn(fn() {
         while let Some(received) = Messages.next(member)? {
           // The client ends this limit when the partition goes to another member (PRG-131).
           match async.timeout(no_limit(), fn() each(received)) {

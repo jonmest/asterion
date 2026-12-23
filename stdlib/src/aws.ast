@@ -1,6 +1,6 @@
 /// What every service of AWS asks for: keys, and requests that are signed with them.
 
-import std/async with Async
+import std/async with Async, CanRetry, Lock
 import std/clock with Clock, Duration, Time
 import std/crypto/digest with hex, hmac_sha256, sha256
 import std/env with Env
@@ -177,7 +177,7 @@ pub fn with_keys[T, E](
   // How often no keys came, and why the last time.
   let mut failures = 0
   let mut failure = NoKeys("there are none")
-  let loading = async.lock()
+  let loading = Lock.new()
 
   handle body() {
     AwsKeys.current() => match source {
@@ -200,7 +200,7 @@ pub fn with_keys[T, E](
           held.or(before)
         } else {
           let seen = failures
-          async.alone(loading, fn() {
+          loading.run(fn() {
             // Another task can have loaded them meanwhile, or found out that there are none.
             if lasts(held, now, Duration.seconds(0)) || failures != seen {
               return ()

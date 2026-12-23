@@ -123,7 +123,7 @@ pub fn serve[E](
 
     while true {
       let connection = Net.accept(listener)?
-      async.start(scope, fn() {
+      scope.spawn(fn() {
         let peer = connection.peer()
         match handler(connection) {
           Ok(_) => ()

@@ -553,7 +553,7 @@ pub fn connect_with[T, E](
   let count = options.connections.clamp(1, 10000)
   with scope = async.scope
   let places: Channel[Unit] = scope.channel(count)
-  for _ in 0..count { let _ = places.try_send(()) }
+  for _ in 0..count { let _ = places.send_now(()) }
 
   let pool = Pool { options: { options with connections: count }, target, places }
   with keeping_links
@@ -604,7 +604,7 @@ fn send(
     Fail.raise(TimedOut("all ${options.connections} connections were in use for ${options.wait}"))
   }
 
-  defer { let _ = pool.places.try_send(()) }
+  defer { let _ = pool.places.send_now(()) }
 
   let connection = ready(pool)?
   let mut is_whole = false
@@ -822,7 +822,7 @@ fn begin_to_listen(
     Fail.raise(error)
   }
 
-  let _ = rest.try_send(left)
+  let _ = rest.send_now(left)
   is_ready = true
   Listener { connection, rest: Some(rest) }
 }
@@ -847,7 +847,7 @@ fn hear(
   let heard: Option[Result[Unit, Hearing]] = async.timeout(Duration.seconds(40)) {
     attempt {
       async.scope(fn(scope) {
-        scope.start {
+        scope.spawn {
           Async.sleep(Duration.seconds(30))
           write(connection, [cmd"ping"])?
         }
@@ -859,7 +859,7 @@ fn hear(
 
   match heard {
     Some(Err(Hearing(messages, rest))) => {
-      let _ = kept_bytes.try_send(rest)
+      let _ = kept_bytes.send_now(rest)
       messages
     }
     _ => Fail.raise(ConnectionLost("the server says nothing"))

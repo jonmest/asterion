@@ -11,7 +11,7 @@ import std/redis/wire with Reply
 type Ear = { number: i32, topics: Array[Topic], waiting: Array[Heard] }
 
 /// Runs `body` with a server that is empty at the beginning. Values end by `Clock`, so in
-/// `async.simulate_at` they end with the time that the code sleeps. A command that it does not
+/// `async.simulate` they end with the time that the code sleeps. A command that it does not
 /// know, and a script, is refused as Redis refuses an unknown command.
 pub fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E {
   let mut table: Map[String, Kept] = Map.new()
