@@ -494,5 +494,5 @@ impl<'context, 'core> Lowering<'context, 'core> {
 }
 
 fn too_many() -> Problem {
-    Problem::NotYet(Feature::LargeObject)
+    Problem::NotYet(Feature::LargeProgram)
 }

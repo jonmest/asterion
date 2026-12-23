@@ -33,7 +33,7 @@ struct Wanted {
 /// The position of the word with the bits of the chosen types in the object of evidence of a
 /// trait, which is after its functions and the objects of the traits that it requires.
 pub(crate) fn word_field(functions: usize, required: usize) -> Lowered<u32> {
-    u32::try_from(functions + required).map_err(|_| Problem::NotYet(Feature::LargeObject))
+    u32::try_from(functions + required).map_err(|_| Problem::NotYet(Feature::LargeProgram))
 }
 
 /// The scope of a function that gets `bits` for its type parameters and evidence for `needs`: the
@@ -68,7 +68,7 @@ pub(crate) fn widen<'core>(
         .map(|bit| TypeBit::From { types: bits, bit })
         .collect();
     if all.len() + wanted.len() > 64 {
-        return Err(Problem::NotYet(Feature::LargeObject));
+        return Err(Problem::NotYet(Feature::ManyTypeParameters));
     }
     let scope = TypeScope::default();
     let traits: Vec<_> = needs.iter().map(|need| need.of).collect();
@@ -131,7 +131,7 @@ impl Lowering<'_, '_> {
             all.push(TypeBit::From { types, bit });
         }
         if all.len() + wanted.len() > 64 {
-            return Err(Problem::NotYet(Feature::LargeObject));
+            return Err(Problem::NotYet(Feature::ManyTypeParameters));
         }
         let scope = TypeScope::default();
         let evidence = self.evidence.clone();
@@ -165,7 +165,7 @@ impl Lowering<'_, '_> {
 /// The position of the text of the chosen type at `position` in the object of evidence of a
 /// trait, whose word of bits is at `word`.
 pub(crate) fn text_field(word: u32, position: usize) -> Lowered<u32> {
-    let position = u32::try_from(position).map_err(|_| Problem::NotYet(Feature::LargeObject))?;
+    let position = u32::try_from(position).map_err(|_| Problem::NotYet(Feature::LargeProgram))?;
     Ok(word + 1 + position)
 }
 

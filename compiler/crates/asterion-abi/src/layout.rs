@@ -20,8 +20,12 @@ pub const STATIC: i64 = 0;
 pub const SHAPE: i32 = 8;
 
 /// Where the mask of a record, variant, tuple, or closure is: bit `i` is set if field `i` holds an
-/// object.
+/// object. It stands for the first [`MASKED`] fields. An object with more of them has a mask for
+/// each group of as many after its last field, where [`mask_offset`] says.
 pub const MASK: i32 = 16;
+
+/// How many fields a mask stands for.
+pub const MASKED: u32 = u64::BITS;
 
 /// Where the length of text, in bytes, or of an array, in elements, is.
 pub const LENGTH: i32 = 16;
@@ -30,8 +34,23 @@ pub const LENGTH: i32 = 16;
 /// elements of an array start here as well.
 pub const FIELDS: i32 = 24;
 
-/// The most fields that an object can have, because the mask has one bit for each.
-pub const MAX_FIELDS: usize = 64;
+/// How many words an object with this many fields has after its first three: its fields, and the
+/// masks after them.
+#[must_use]
+pub const fn words_of(fields: u32) -> u32 {
+    fields.saturating_add(fields.saturating_sub(1) / MASKED)
+}
+
+/// Where the mask is that has the bit of field `field`, in an object with `fields` fields. `None` if
+/// that is further than an object can reach.
+#[must_use]
+pub fn mask_offset(fields: u32, field: u32) -> Option<i32> {
+    let Some(after) = (field / MASKED).checked_sub(1) else {
+        return Some(MASK);
+    };
+    let word = i32::try_from(fields.checked_add(after)?).ok()?;
+    word.checked_mul(WORD)?.checked_add(FIELDS)
+}
 
 /// The tag of the object of a handler of `Async` that the runtime library answers itself: that of
 /// `main`, or of `async.simulate`. Its one field is the closure of `sleep`, which has the number of
@@ -211,7 +230,7 @@ impl NumberType {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, NumberType, Shape};
+    use super::{FIELDS, Kind, MASK, NumberType, Shape, mask_offset, words_of};
 
     #[test]
     fn number_types_survive_their_codes() {
@@ -229,5 +248,19 @@ mod tests {
         };
         assert_eq!(Shape::from_word(shape.word()), Some(shape));
         assert_eq!(Shape::tag_of(shape.word()), 7);
+    }
+
+    // [ARC-18]
+    #[test]
+    fn the_masks_of_many_fields_are_after_the_last_one() {
+        assert_eq!(
+            [0, 1, 64, 65, 128, 129].map(words_of),
+            [0, 1, 64, 66, 129, 131]
+        );
+        assert_eq!(mask_offset(65, 63), Some(MASK));
+        assert_eq!(mask_offset(65, 64), Some(FIELDS + 65 * 8));
+        assert_eq!(mask_offset(129, 127), Some(FIELDS + 129 * 8));
+        assert_eq!(mask_offset(129, 128), Some(FIELDS + 130 * 8));
+        assert_eq!(mask_offset(u32::MAX, 64), None);
     }
 }

@@ -431,5 +431,5 @@ impl Layout<'_> {
 
 /// The error for a program that has more of something than fits.
 pub(crate) fn too_large() -> Problem {
-    Problem::NotYet(Feature::LargeObject)
+    Problem::NotYet(Feature::LargeProgram)
 }

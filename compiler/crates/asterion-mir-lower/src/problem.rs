@@ -33,8 +33,11 @@ pub enum Feature {
     BuiltIn(String),
     /// A type that an implementation chooses (TYP-34).
     AssociatedType,
-    /// An object with more than 64 fields.
-    LargeObject,
+    /// More than 64 type parameters that the same code can see, with the types that implementations
+    /// choose for them.
+    ManyTypeParameters,
+    /// More functions, fields, or other parts than the numbers for them can count.
+    LargeProgram,
     /// A closure that uses a variable from outside that can change (MODE-20).
     SharedVariable,
     /// Evidence of a trait that the own implementation requires (TYP-36).
@@ -71,7 +74,8 @@ impl fmt::Display for Feature {
             Feature::EffectOfTypeParameter => "effects whose type depends on a type parameter",
             Feature::BuiltIn(name) => return write!(formatter, "the built-in function `{name}`"),
             Feature::AssociatedType => "types that implementations choose",
-            Feature::LargeObject => "values with more than 64 fields",
+            Feature::ManyTypeParameters => "code with more than 64 type parameters",
+            Feature::LargeProgram => "programs with billions of parts",
             Feature::SharedVariable => "closures that use variables that can change",
             Feature::RequiredTrait => "traits that other traits require",
             Feature::ForeignCode => "foreign code",

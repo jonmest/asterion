@@ -367,7 +367,7 @@ impl Lowering<'_, '_> {
         all.extend(from(Some(own), names.len(), 0)?);
         all.extend(from(self.scope.bits, chosen, outer)?);
         if all.len() > 64 {
-            return Err(Problem::NotYet(Feature::LargeObject));
+            return Err(Problem::NotYet(Feature::ManyTypeParameters));
         }
         let wide = self.local_value("types", Class::Number, Value::Types(all))?;
         self.scope.bits = Some(wide);

@@ -191,5 +191,5 @@ pub(crate) struct Entry {
 
 /// The error for a program with more of something than fits.
 pub(super) fn many() -> Problem {
-    Problem::NotYet(Feature::LargeObject)
+    Problem::NotYet(Feature::LargeProgram)
 }
