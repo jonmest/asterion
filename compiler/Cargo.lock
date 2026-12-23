@@ -168,6 +168,7 @@ dependencies = [
  "asterion-core",
  "asterion-mir",
  "asterion-span",
+ "asterion-spec",
 ]
 
 [[package]]

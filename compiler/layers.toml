@@ -268,7 +268,7 @@ external = []
 
 # The lowering of Core to MIR (decision 0030).
 [crates.asterion-mir-lower]
-internal = ["asterion-abi", "asterion-core", "asterion-mir", "asterion-span"]
+internal = ["asterion-abi", "asterion-core", "asterion-mir", "asterion-span", "asterion-spec"]
 external = []
 
 # The reference counts of MIR, with the ways out of a panic (decision 0030).
