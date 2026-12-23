@@ -89,19 +89,19 @@ macro_rules! with_effect_functions {
             fn ast_files_start_watch(path, leave_out) -> Pair = FilesStartWatch;
             /// `Files.next_changes(watch)`.
             fn ast_files_next_changes(watch) -> Pair = FilesNextChanges;
-            /// `Processes.run(command)` (PRG-60).
+            /// `Processes.run_to_end(command)` (PRG-60).
             fn ast_processes_run(command) -> Pair = ProcessesRun;
             /// `Processes.start(command)`.
             fn ast_processes_start(command) -> Pair = ProcessesStart;
-            /// `Processes.read(process, from, count)`.
-            fn ast_processes_read(process, from, count) -> Pair = ProcessesRead;
-            /// `Processes.read_line(process, from)`.
-            fn ast_processes_read_line(process, from) -> Pair = ProcessesReadLine;
-            /// `Processes.write(process, bytes)`.
+            /// `Processes.read_part(process, errors, count)`.
+            fn ast_processes_read(process, errors, count) -> Pair = ProcessesRead;
+            /// `Processes.send_signal(process, signal)`.
+            fn ast_processes_signal(process, signal) -> Pair = ProcessesSignal;
+            /// `Processes.write_part(process, bytes)`.
             fn ast_processes_write(process, bytes) -> Pair = ProcessesWrite;
             /// `Processes.end_input(process)`.
             fn ast_processes_end_input(process) -> Pair = ProcessesEndInput;
-            /// `Processes.wait(process)`.
+            /// `Processes.wait_for_end(process)`.
             fn ast_processes_wait(process) -> Pair = ProcessesWait;
             /// `Processes.stop(process)`.
             fn ast_processes_stop(process) -> Pair = ProcessesStop;

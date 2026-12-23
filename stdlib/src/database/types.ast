@@ -4,7 +4,7 @@ import std/clock with Time
 import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
 import std/json with Json
-import std/uuid with Uuid
+import std/system/uuid with Uuid
 import std/zone with Zone
 
 /// A value of a database, as it goes there and comes back. What stands here first is its type in

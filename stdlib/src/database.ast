@@ -6,7 +6,7 @@ import std/database/types with Cell, FromColumn, Value
 import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
 import std/json with Json
-import std/uuid with Uuid
+import std/system/uuid with Uuid
 import std/zone with Zone
 
 /// A statement and its values, which go to the server apart from its text. `sql` makes one.

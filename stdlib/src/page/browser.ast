@@ -7,7 +7,7 @@ import std/http with Http, HttpError, Request, Response
 import std/page/html with Html
 import std/page/parts with Event
 import std/page/requests with Wanted, answered, compare, follow
-import std/random with Random
+import std/system/random with Random
 
 /// The window of a browser with a page of this library in it. Only a page has it. A test uses
 /// `std/page/visit` instead.

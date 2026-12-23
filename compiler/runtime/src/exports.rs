@@ -72,7 +72,7 @@ pub(crate) use regex::{
     ast_regex_capture, ast_regex_find_all, ast_regex_group_names, ast_regex_valid,
 };
 pub(crate) use system::{
-    ast_clock_elapsed_nanos, ast_clock_now, ast_debugger_tasks, ast_env_args, ast_env_var,
+    ast_clock_elapsed_nanos, ast_clock_now, ast_debugger_tasks, ast_env_args, ast_env_var, ast_env_vars,
     ast_env_zone, ast_files_change_dates, ast_files_close, ast_files_copy_file,
     ast_files_copy_tree, ast_files_create_folder, ast_files_create_hard_link,
     ast_files_create_link, ast_files_create_temporary_folder, ast_files_entries,
@@ -83,13 +83,13 @@ pub(crate) use system::{
     ast_files_remove_all, ast_files_seek, ast_files_set_owner, ast_files_set_permissions,
     ast_files_set_size, ast_files_space, ast_files_start_walk, ast_files_start_watch,
     ast_files_sync, ast_files_unlock, ast_files_write, ast_files_write_at, ast_inspect_memory,
-    ast_inspect_numbers, ast_inspect_processor, ast_inspect_tasks, ast_is_error_terminal,
-    ast_is_output_terminal, ast_net_accept, ast_net_close, ast_net_connect, ast_net_connect_tls,
+    ast_inspect_numbers, ast_inspect_processor, ast_inspect_tasks, 
+     ast_net_accept, ast_net_close, ast_net_connect, ast_net_connect_tls,
     ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error,
-    ast_print_error_line, ast_print_line, ast_processes_end_input, ast_processes_read,
-    ast_processes_read_line, ast_processes_run, ast_processes_start, ast_processes_stop,
-    ast_processes_wait, ast_processes_write, ast_random_bytes, ast_reached, ast_read_all,
-    ast_read_line, ast_test_seed, ast_zone_is_known, ast_zone_offset,
+    ast_print_error_line, ast_print_bytes, ast_processes_end_input, ast_processes_read,
+    ast_processes_run, ast_processes_signal, ast_processes_start, ast_processes_stop,
+    ast_processes_wait, ast_processes_write, ast_random_bytes, ast_random_number, ast_reached, ast_read_bytes,
+    ast_read_line, ast_read_secret, ast_terminal, ast_test_seed, ast_zone_is_known, ast_zone_offset,
 };
 pub(crate) use text::{
     ast_char_code, ast_char_from_code, ast_char_is_letter, ast_char_text, ast_is_decimal_number,

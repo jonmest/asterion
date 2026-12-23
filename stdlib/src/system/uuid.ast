@@ -1,0 +1,156 @@
+/// UUIDs: 128 bits that name something, such as the row of a table, so that nobody has to ask which
+/// names are taken.
+///
+/// ```ml
+/// import std/clock with Clock
+/// import std/json
+/// import std/system/random with Random
+/// import std/system/uuid with Uuid
+///
+/// type Note = { id: Uuid, text: String } deriving (Eq, Encode, Decode)
+///
+/// fn main() {
+///   let note = Note { id: Uuid.v7(), text: "Buy milk" }
+///   let written = json.encode_text(note)
+///   assert(json.decode_text(written) == Ok(note))
+///   assert(note.id < Uuid.v7() || note.id != Uuid.v7())
+/// }
+/// ```
+
+import std/clock with Clock
+import std/json with Decode, DecodeError, Encode, Json, Shape
+import std/system/random with Random
+
+/// A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. The order is that of its text.
+/// also: UUID, Guid
+pub opaque type Uuid = { high: u64, low: u64 } deriving (Eq, Ord)
+
+/// Its 32 digits in small letters, with `-` between the groups.
+impl Display for Uuid {
+  fn display(self) -> String {
+    let { high, low } = self
+    let groups = [
+      digits(high.shift_right(32), 8),
+      digits(high.shift_right(16), 4),
+      digits(high, 4),
+      digits(low.shift_right(48), 4),
+      digits(low, 12),
+    ]
+    groups.join("-")
+  }
+}
+
+/// The same text, as for `Time`.
+impl Debug for Uuid {
+  fn debug(self) -> String { "${self}" }
+}
+
+impl Encode for Uuid { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for Uuid {
+  fn decode(value: Json) -> Self does Fail[DecodeError] {
+    json.checked(String.decode(value)?, fn(text) parse(text)?)?
+  }
+
+  fn shape() -> Shape { FormedText }
+}
+
+/// Text that is not a UUID.
+pub type UuidError = { text: String } deriving (Eq, Debug)
+
+impl Display for UuidError {
+  fn display(self) -> String {
+    "`${self.text}` is not a UUID such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`"
+  }
+}
+
+/// A new UUID of random bits (version 4), which says nothing about when it was made.
+/// also: v4, new_v4, random, generate
+pub fn new() -> Uuid does Random {
+  marked(Random.number(), Random.number(), 4)
+}
+
+/// A new UUID that begins with the time (version 7). One that is made in a later millisecond is
+/// larger, so new rows of a table are next to each other on the disk. Whoever sees it can read when
+/// it was made.
+/// also: new_v7, sortable, ulid
+pub fn v7() -> Uuid does Clock, Random {
+  let millis = Clock.now().unix_millis().max(0).try_to_u64().unwrap_or(0)
+  let time = millis.bit_and(281474976710655).shift_left(16)
+  marked(time.bit_or(Random.number().bit_and(65535)), Random.number(), 7)
+}
+
+/// The two halves with the version, and with the bits that say who defined it: RFC 9562.
+fn marked(high: u64, low: u64, version: u64) -> Uuid {
+  Uuid {
+    high: high.bit_and(18446744073709490175).bit_or(version * 4096),
+    low: low.bit_and(4611686018427387903).bit_or(9223372036854775808),
+  }
+}
+
+/// The UUID in which every bit is 0, for a place where one has to stand.
+/// also: empty, zero
+pub fn nil() -> Uuid { Uuid { high: 0, low: 0 } }
+
+/// Reads a UUID of any version: 32 digits and letters from `a` to `f`, large or small, in groups of
+/// 8, 4, 4, 4, and 12 with `-` between them.
+/// also: from_string, from_str
+pub fn parse(text: String) -> Uuid does Fail[UuidError] {
+  let bytes = text.to_bytes()
+  if bytes.len() != 36 { Fail.raise(UuidError { text }) }
+
+  let mut halves: Array[u64] = [0, 0]
+  let mut count: usize = 0
+
+  for (place, byte) in bytes.enumerate() {
+    if [8, 13, 18, 23].contains(place) {
+      if byte != 45 { Fail.raise(UuidError { text }) }
+    } else {
+      let digit = digit_of(byte).ok_or(UuidError { text })?
+      let half = count / 16
+      halves[half] = halves[half].shift_left(4).bit_or(digit)
+      count += 1
+    }
+  }
+
+  Uuid { high: halves[0], low: halves[1] }
+}
+
+/// The value of a digit of base 16.
+fn digit_of(byte: u8) -> Option[u64] {
+  let value = byte.to_u64()
+  if byte >= 48 && byte <= 57 {
+    Some(value - 48)
+  } else if byte >= 97 && byte <= 102 {
+    Some(value - 87)
+  } else if byte >= 65 && byte <= 70 {
+    Some(value - 55)
+  } else {
+    None
+  }
+}
+
+/// The last `count` digits of a number in base 16.
+fn digits(number: u64, count: usize) -> String {
+  let letters = "0123456789abcdef".to_bytes()
+  let bytes = (0..count).to_array().map(fn(place) {
+    let value = number.shift_right((count - 1 - place) * 4).bit_and(15)
+    letters[value.try_to_usize().unwrap_or(0)]
+  })
+  String.from_bytes(bytes).unwrap_or("")
+}
+
+/// Its 16 bytes, the first one of the text first.
+/// also: as_bytes
+pub fn to_bytes(uuid: Uuid) -> Array[u8] {
+  [uuid.high, uuid.low].flat_map(fn(half) (0..8).to_array().map(fn(place: usize) {
+    half.shift_right((7 - place) * 8).bit_and(255).try_to_u8().unwrap_or(0)
+  }))
+}
+
+/// The UUID with these bytes, as `to_bytes` gives them. `None` for other than 16.
+pub fn from_bytes(bytes: Array[u8]) -> Option[Uuid] {
+  if bytes.len() != 16 { return None }
+  let half = fn(bytes: Array[u8]) bytes.fold(0, fn(sum: u64, byte: u8) sum * 256 + byte.to_u64())
+  Some(Uuid { high: half(bytes.take(8)), low: half(bytes.skip(8)) })
+}

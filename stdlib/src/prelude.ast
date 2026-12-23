@@ -1,12 +1,12 @@
 /// What every module can use without importing it. It also has the effect `Console` and the
-/// functions `print` and `print_line` of `std/console`.
+/// functions `print` and `print_line` of `std/core/console`.
 
-import std/console with Console, print, print_line
+import std/core/console with Console, print, print_line
 import std/debug
 import std/list with List
 import std/map with Map
 import std/set with Set
-import std/testing with differences
+import std/testing/differences with differences
 
 pub import std/core/compare with Eq, Ord, Ordering
 pub import std/core/integer with Integer

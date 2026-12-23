@@ -33,8 +33,8 @@ import std/http with Header, Http, HttpError, Request, Response
 import std/http/url
 import std/json with Decode, Json
 import std/oauth/shared with Held, Shelf
-import std/random with Random
-import std/uuid
+import std/system/random with Random
+import std/system/uuid
 
 /// A service that has the accounts of people or of programs and gives tokens for them.
 /// `std/oauth/providers` makes one.
@@ -581,7 +581,7 @@ fn signed(
     issuer: Some(issuer),
     audience: [audience],
     issued: Some(now),
-    id: Some("${uuid.new_random()}"),
+    id: Some("${uuid.new()}"),
   }
   token.sign(claims, key)
 }

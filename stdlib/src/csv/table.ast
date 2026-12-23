@@ -1,7 +1,7 @@
 /// Comma-separated values from a file, which is read in parts.
 
 import std/csv with CsvError, FromCsv, Options, Row
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn not_text(place: (usize, usize)) -> CsvError {
   let (line, column) = place

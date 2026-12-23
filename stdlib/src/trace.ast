@@ -6,7 +6,7 @@ import std/crypto/encoding
 import std/http with Http, HttpError, Request, Response
 import std/json with Json
 import std/log with Field, Log
-import std/random with Random
+import std/system/random with Random
 
 /// A place in a trace, as the header `traceparent` names it: the ID of the trace with 32 hex
 /// digits, the ID of a span with 16, and whether the trace is kept.

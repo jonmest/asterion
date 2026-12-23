@@ -1,6 +1,6 @@
 /// The files of a page or a site, sent by a web server.
 
-import std/files with File, FileInfo, Files
+import std/system/files with File, FileInfo, Files
 import std/http with Header, HttpError, HttpParts, Request, Response, Writer
 
 /// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
@@ -140,7 +140,7 @@ fn copy_file(
   let mut left = count
 
   while left > 0 {
-    let part = Files.read(file, left.min(65536).try_to_usize().unwrap_or(65536))
+    let part = file.read(left.min(65536).try_to_usize().unwrap_or(65536))
       .map_err(fn(error) failed(error.path, error.display()))?
     if part.is_empty() {
       Fail.raise(failed("", "the file got shorter while it was sent"))
@@ -243,9 +243,9 @@ pub fn page(folder: String, request: Request) -> Response does Files, HttpParts,
     Ok(opened) => opened
     Err(_) => return http.response(404, "not found")
   }
-  defer Files.close(opened)
+  defer opened.close()
 
-  if first > 0 && Files.seek(opened, first).is_err() {
+  if first > 0 && opened.seek(first).is_err() {
     return http.response(404, "not found")
   }
 

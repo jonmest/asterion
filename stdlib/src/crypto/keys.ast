@@ -2,7 +2,7 @@
 /// them, and reading and writing them as PEM, as DER, or as plain bytes.
 
 import std/crypto with base64, from_base64
-import std/random with Random
+import std/system/random with Random
 
 extern "intrinsic" {
   fn crypto_public_key(kind: local String, private: local Array[u8]) -> Option[Array[u8]] does ()

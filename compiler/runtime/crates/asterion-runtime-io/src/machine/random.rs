@@ -1,6 +1,8 @@
 //! Secure random bytes (PRG-15).
 
+use std::cell::RefCell;
 use std::io::{self, ErrorKind};
+use std::mem;
 
 use asterion_abi::Kind;
 use asterion_runtime_objects::{memory, objects};
@@ -34,6 +36,32 @@ pub fn bytes(count: u64) -> u64 {
         done = done.saturating_add(u64::try_from(wanted).unwrap_or(0));
     }
     array
+}
+
+/// How many numbers are asked of the system at once.
+const KEPT: usize = 128;
+
+thread_local! {
+    /// Random numbers that nobody got yet. Each one is forgotten when it is given out, so whoever
+    /// reads the memory of the program later learns nothing about those before.
+    static NUMBERS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 64 bits from the secure source of the system. It asks the system for many at once, because a call
+/// for each number would take most of the time.
+#[must_use]
+pub fn number() -> u64 {
+    NUMBERS.with_borrow_mut(|numbers| {
+        if let Some(number) = numbers.last_mut().map(mem::take) {
+            numbers.pop();
+            return number;
+        }
+        let mut bytes = [0u8; KEPT * 8];
+        fill(&mut bytes);
+        let (parts, _) = bytes.as_chunks::<8>();
+        numbers.extend(parts.iter().map(|part| u64::from_ne_bytes(*part)));
+        numbers.pop().unwrap_or_default()
+    })
 }
 
 /// Fills `bytes` from the secure source of the system.

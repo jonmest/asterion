@@ -1,0 +1,29 @@
+/// Numbers in an archive, the smallest byte first.
+
+/// The number in `count` bytes from `at` on, or 0 if they are not there.
+pub(pkg) fn number(bytes: local Array[u8], at: usize, count: usize) -> u64 {
+  let mut value: u64 = 0
+  for step in 0..count {
+    value = value * 256 + bytes.get(at + count - 1 - step).unwrap_or(0).to_u64()
+  }
+  value
+}
+
+/// The same for a length of two bytes.
+pub(pkg) fn length(bytes: local Array[u8], at: usize) -> usize {
+  number(bytes, at, 2).try_to_usize().unwrap_or(0)
+}
+
+/// `value` as `count` bytes.
+pub(pkg) fn numbers(value: u64, count: usize) -> Array[u8] {
+  let mut rest = value
+  let mut bytes: Array[u8] = []
+  for _ in 0..count {
+    bytes = bytes.push((rest % 256).try_to_u8().unwrap_or(0))
+    rest /= 256
+  }
+  bytes
+}
+
+/// Whether a number fits into four bytes, of which the largest number means that it does not.
+pub(pkg) fn fits(value: u64) -> Bool { value < 4294967295 }

@@ -14,7 +14,7 @@
 import std/async with Async, Channel
 import std/clock with Clock
 import std/http with Http, HttpError, Request, Response
-import std/random with Random
+import std/system/random with Random
 
 /// What a flow may do: change the state of the page, and send a request and wait for its answer.
 pub effect Flow[S] {

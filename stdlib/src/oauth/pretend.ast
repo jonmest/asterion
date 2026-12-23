@@ -24,7 +24,7 @@ import std/http/url
 import std/json with Json
 import std/oauth with Addresses, App, OAuth
 import std/oauth/sign_in with Person
-import std/random with Random
+import std/system/random with Random
 
 /// A provider that knows one app and some people. `provider` makes it, to change with `with`.
 pub type Pretend = {

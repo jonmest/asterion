@@ -2,7 +2,7 @@
 //! comment above it, and a closure that makes the value.
 
 use asterion_span::{ItemId, NodeId, Symbol, SymbolTable, UnorderedMap};
-use asterion_spec::library::paths::ARGS;
+use asterion_spec::library::paths::ARGS_READER;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::pattern_tree::{Pattern, Sign};
@@ -26,7 +26,7 @@ pub(super) struct Args {
 
 impl Args {
     pub(super) fn find(names: &Names<'_>) -> Option<Self> {
-        let find = |name| signature::in_library(names, ARGS, name);
+        let find = |name| signature::in_library(names, ARGS_READER, name);
         Some(Self {
             part: find("part")?,
             described: find("described")?,

@@ -24,9 +24,8 @@ pub(crate) const SYSTEM_EFFECTS: &[Known] = &[
     names::BROWSER,
     names::RANDOM,
     names::CLOCK,
-    // Standard input and output (PRG-11), and the output for errors and logs (PRG-33).
+    // Standard output, error, and input (PRG-11).
     names::CONSOLE,
-    names::STANDARD_ERROR,
     names::INSPECT,
     names::ENV,
     // Waiting without using the processor (EFF-20).
@@ -71,7 +70,6 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
         ],
     ),
     ForTests::new(names::CONSOLE, names::CONSOLE_COLLECTED, COLLECTED),
-    ForTests::new(names::STANDARD_ERROR, names::CONSOLE_COLLECTED, COLLECTED),
     ForTests::new(
         names::RANDOM,
         names::RANDOM_SEEDED,

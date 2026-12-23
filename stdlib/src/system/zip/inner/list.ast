@@ -1,0 +1,247 @@
+/// The list of a zip file, which stands at its end: APPNOTE.TXT 4.3.12 to 4.3.16.
+
+import std/clock with Time
+import std/map with Map
+import std/system/zip/entry with ZipEntry, ZipError
+import std/system/zip/inner/number with length, number
+import std/system/zip/inner/unpacking with is_inside
+
+/// Where the bytes of a file are, and how they are kept.
+pub(pkg) type Place = {
+  entry: ZipEntry,
+
+  /// The name as it is written, which stands before the bytes of the file as well.
+  written: Array[u8],
+  method: u64,
+  is_hidden: Bool,
+  is_link: Bool,
+  crc: u32,
+  start: u64,
+}
+
+/// Where the list is, and how many files it has.
+type End = { list: u64, size: u64, count: u64, is_large: Bool, at: u64 }
+
+/// How many bytes the list may have, which is more than 100000 files.
+fn most_of_list() -> u64 { 16777216 }
+
+/// Reads the list of a zip file of `size` bytes, in its order. `read_at` gives bytes of it.
+pub(pkg) fn read_list[E](
+  size: u64,
+  read_at: fn(u64, usize) -> Array[u8] does E,
+) -> Array[Place] does Fail[ZipError], E {
+  let end = end_of(size, read_at)?
+  if end.size > most_of_list() { Fail.raise(NotZip("it has too many files")) }
+
+  // Bytes before the zip file, such as a program that unpacks it, move everything. So the place of the
+  // list is counted from its end, and what the end says about it from the start is how far.
+  let counted = end.at.checked_sub(end.size)
+  let is_there = fn(at: u64) number(read_at(at, 4), 0, 4) == 33639248
+
+  let (list, moved) = match counted {
+    Some(at) if end.size == 0 || is_there(at) => (at, at.checked_sub(end.list))
+    _ if end.list < end.at && end.at - end.list <= most_of_list() && is_there(end.list) => {
+      (end.list, Some(0))
+    }
+    _ => Fail.raise(NotZip("its list is not where its end says"))
+  }
+  let moved = moved.ok_or(NotZip("its list is not where its end says"))?
+
+  let bytes = read_at(list, (end.at - list).try_to_usize().unwrap_or(0))
+  let places = places_in(bytes)?
+  let found = places.len().to_u64()
+  if found != end.count && (end.is_large || found % 65536 != end.count) {
+    Fail.raise(NotZip("its end says ${end.count} files, and its list has ${found}"))
+  }
+
+  let places = places.map(fn(place) { place with start: place.start + moved })
+  refuse_overlaps(places, list)?
+  places
+}
+
+/// Reads the end, which stands before a text of up to 65535 bytes.
+fn end_of[E](
+  size: u64,
+  read_at: fn(u64, usize) -> Array[u8] does E,
+) -> End does Fail[ZipError], E {
+  let tail = size.min(65557)
+  let last = read_at(size - tail, tail.try_to_usize().unwrap_or(0))
+  let mut found: Option[usize] = None
+
+  for step in 22..=last.len() {
+    let at = last.len() - step
+    if last[at] == 80 && number(last, at, 4) == 101010256 && length(last, at + 20) + 22 <= step {
+      found = Some(at)
+      break
+    }
+  }
+
+  let end = found.ok_or(NotZip("its end is missing"))?
+  let at = size - tail + end.to_u64()
+  let usual = End {
+    list: number(last, end + 16, 4),
+    size: number(last, end + 12, 4),
+    count: number(last, end + 10, 2),
+    is_large: false,
+    at,
+  }
+
+  // Large ones have an end with larger numbers, and 20 bytes before the usual one say where.
+  let is_large = usual.count == 65535 || usual.list == 4294967295 || usual.size == 4294967295
+  if !is_large || end < 20 || number(last, end - 20, 4) != 117853008 { return usual }
+
+  // Bytes before the zip file move this end too, which has 56 bytes and stands before those 20.
+  let said = number(last, end - 12, 8)
+  let near = at.checked_sub(76).unwrap_or(0)
+  for place in [near, said] {
+    let large = if place < at { read_at(place, 56.min((at - place).try_to_usize().unwrap_or(0))) } else { [] }
+    if large.len() == 56 && number(large, 0, 4) == 101075792 {
+      return End {
+        list: number(large, 48, 8),
+        size: number(large, 40, 8),
+        count: number(large, 32, 8),
+        is_large: true,
+        at: place,
+      }
+    }
+  }
+  Fail.raise(NotZip("its end is broken"))
+}
+
+/// Two files in the same bytes are how a few bytes become many: each one alone is within a limit.
+fn refuse_overlaps(places: Array[Place], list: u64) -> Unit does Fail[ZipError] {
+  let ordered = places.sort_by_key(fn(place) place.start)
+  for (position, place) in ordered.enumerate() {
+    let name = place.entry.name
+    let end = place.start
+      .checked_add(30 + place.written.len().to_u64())
+      .and_then(fn(end) end.checked_add(place.entry.packed_size))
+      .ok_or(Damaged { name, reason: "it is not where the list says" })?
+    let next = ordered.get(position + 1).map(fn(next) next.start).unwrap_or(list)
+    if end > next {
+      Fail.raise(Damaged { name, reason: "its bytes are not its own" })
+    }
+  }
+}
+
+/// Reads all files of a list.
+fn places_in(list: local Array[u8]) -> Array[Place] does Fail[ZipError] {
+  let mut places: Array[Place] = []
+  let mut names: Map[String, Unit] = Map.new()
+  let mut at: usize = 0
+
+  // A signature of the whole list can come after the files.
+  while at < list.len() && number(list, at, 4) != 84233040 {
+    if number(list, at, 4) != 33639248 {
+      Fail.raise(NotZip("its list is broken"))
+    }
+
+    let name_end = at + 46 + length(list, at + 28)
+    let extra_end = name_end + length(list, at + 30)
+    let next = extra_end + length(list, at + 32)
+    if next > list.len() { Fail.raise(NotZip("its list is not whole")) }
+
+    let written = list.slice(at + 46, name_end)
+    let name = name_of(written)
+    if !is_inside(name) { Fail.raise(BadName(name)) }
+
+    // `a` and `a/` are one place on a disk.
+    let place = name.strip_suffix("/").unwrap_or(name)
+    if names.contains(place) { Fail.raise(Repeated(name)) }
+    names = names.insert(place, ())
+    places = places.push(place_of(list, at, written, name, list.slice(name_end, extra_end)))
+    at = next
+  }
+
+  places
+}
+
+/// Reads one file of the list, whose part starts at `at`.
+fn place_of(
+  list: local Array[u8],
+  at: usize,
+  written: Array[u8],
+  name: String,
+  extra: local Array[u8],
+) -> Place {
+  let mut size = number(list, at + 24, 4)
+  let mut packed_size = number(list, at + 20, 4)
+  let mut start = number(list, at + 42, 4)
+  let mut changed = time_of(number(list, at + 14, 2), number(list, at + 12, 2))
+  let mut from: usize = 0
+
+  while from + 4 <= extra.len() {
+    let kind = number(extra, from, 2)
+    let mut field = from + 4
+
+    // The numbers that do not fit into four bytes.
+    if kind == 1 {
+      for (wanted, value) in [size, packed_size, start].enumerate() {
+        if value == 4294967295 {
+          let large = number(extra, field, 8)
+          match wanted {
+            0 => { size = large }
+            1 => { packed_size = large }
+            _ => { start = large }
+          }
+          field += 8
+        }
+      }
+    }
+
+    // The time in seconds since 1970, which is negative before.
+    if kind == 21589 && number(extra, field, 1) % 2 == 1 {
+      let seconds = number(extra, field + 1, 4).try_to_i64().unwrap_or(0)
+      let seconds = if seconds > 2147483647 { seconds - 4294967296 } else { seconds }
+      changed = Some(Time.from_unix_millis(seconds * 1000))
+    }
+
+    from += 4 + length(extra, from + 2)
+  }
+
+  // Only files from Unix and macOS say what they are and who may run them.
+  let mode = if [3, 19].contains(list[at + 5]) { number(list, at + 40, 2) } else { 0 }
+  Place {
+    entry: ZipEntry {
+      name,
+      is_folder: name.ends_with("/"),
+      is_executable: mode / 4096 == 8 && mode.bit_and(73) != 0,
+      size,
+      packed_size,
+      changed,
+    },
+    written,
+    method: number(list, at + 10, 2),
+    is_hidden: number(list, at + 8, 2) % 2 == 1,
+    is_link: mode / 4096 == 10,
+    crc: number(list, at + 16, 4).try_to_u32().unwrap_or(0),
+    start,
+  }
+}
+
+/// The time in the form of DOS, which counts from 1980 on and has two seconds in one.
+fn time_of(date: u64, time: u64) -> Option[Time] {
+  let two = fn(value: u64) "${value}".pad_start(2, '0')
+  let day = "${1980 + date / 512}-${two(date / 32 % 16)}-${two(date % 32)}"
+  let text = "${day}T${two(time / 2048)}:${two(time / 32 % 64)}:${two(time % 32 * 2)}Z"
+  Time.parse(text).ok()
+}
+
+/// A name in UTF-8, or in the letters of old programs.
+fn name_of(bytes: Array[u8]) -> String {
+  let old = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}"
+  match String.from_bytes(bytes) {
+    Some(name) => name
+
+    None => {
+      let letters = old.chars()
+      String.from_chars(bytes.map(fn(byte) {
+        if byte < 128 {
+          Char.from_code(byte.to_u32()).unwrap_or('_')
+        } else {
+          letters[byte.to_usize() - 128]
+        }
+      }))
+    }
+  }
+}

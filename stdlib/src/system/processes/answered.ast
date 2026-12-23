@@ -1,0 +1,95 @@
+/// Programs that a test plays: `processes.answered`.
+
+import std/map with Map
+import std/system/processes/command with Command, programs
+import std/system/processes/problem with Exit, Finished, ProcessError, ProcessProblem
+import std/system/processes/running with Process, Processes, number_of, numbered
+
+/// A program that ended with the exit code 0 and wrote this text, as an answer for `answered`.
+pub(pkg) fn prints(text: String) -> Finished {
+  Finished { exit: Code(0), output: text.to_bytes(), errors: [] }
+}
+
+/// A process that a test plays: what of its outputs was not read yet.
+type Played = { exits: Array[Exit], output: Array[u8], errors: Array[u8] }
+
+/// Runs `body` without running any program, for a test. `answer` gets each command, also each one of
+/// a pipe, and says how it ended and what it wrote, or why it does not run. A program that is started
+/// has written everything at once, and what is written to it goes nowhere.
+///
+/// ```ml
+/// import std/system/processes with Command, Processes
+///
+/// test "the branch is read from Git" {
+///   with processes.answered(fn(command) {
+///     assert(command.arguments() == ["branch"])
+///     Ok(processes.prints("main\n"))
+///   })
+///   assert(Processes.output(Command.new("git", ["branch"])) == Ok("main\n"))
+/// }
+/// ```
+/// also: mock, fake
+pub(pkg) fn answered[T, E](
+  answer: fn(Command) -> Result[Finished, ProcessProblem] does E,
+  body: fn() -> T does (Processes, E),
+) -> T does E {
+  let mut played: Map[i32, Played] = Map.new()
+  let mut count: i32 = 0
+
+  let ask = fn(command: Command) programs(command).map(fn(one) {
+    answer(one).map_err(fn(problem) ProcessError { program: one.program(), problem })?
+  })?
+
+  let known = fn(process: Process) {
+    played.get(number_of(process)).unwrap_or_else(fn() panic("the process was stopped"))
+  }
+
+  handle body() {
+    Processes.run_to_end(command) => resume(ask(command))
+
+    Processes.start(command) => match ask(command) {
+      Err(error) => resume(Err(error))
+      Ok(all) => {
+        count += 1
+        played = played.insert(count, Played {
+          exits: all.map(fn(finished) finished.exit),
+          output: all[all.len() - 1].output,
+          errors: all.flat_map(fn(finished) finished.errors),
+        })
+        resume(Ok(numbered(count)))
+      }
+    }
+
+    Processes.read_part(process, errors, most) => {
+      let one = known(process)
+      let left = if errors { one.errors } else { one.output }
+      let after = left.skip(most)
+      let one = if errors { { one with errors: after } } else { { one with output: after } }
+      played = played.insert(number_of(process), one)
+      resume(Ok(left.take(most)))
+    }
+
+    Processes.write_part(process, _) => {
+      let _ = known(process)
+      resume(Ok(()))
+    }
+
+    Processes.end_input(process) => {
+      let _ = known(process)
+      resume(())
+    }
+
+    Processes.wait_for_end(process) => resume(Ok(known(process).exits))
+
+    Processes.send_signal(process, _) => {
+      let _ = known(process)
+      resume(())
+    }
+
+    Processes.stop(process) => {
+      let _ = known(process)
+      played = played.remove(number_of(process))
+      resume(())
+    }
+  }
+}

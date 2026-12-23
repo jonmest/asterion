@@ -13,7 +13,7 @@
 import std/clock with Duration, Time
 import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
-import std/uuid with Uuid
+import std/system/uuid with Uuid
 
 /// HTML. `html"..."` makes it, and `"${page}"` is its text.
 pub opaque type Html = { text: String } deriving (Eq, Debug)

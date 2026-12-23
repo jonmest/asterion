@@ -8,6 +8,7 @@ mod operations;
 mod pipes;
 mod problems;
 mod start;
+mod terminal;
 
 pub use child::{end_all, end_all_now};
-pub use operations::{end_input, read, read_line, run, start, stop, unused, wait, write};
+pub use operations::{end_input, read, run, signal, start, stop, unused, wait, write};

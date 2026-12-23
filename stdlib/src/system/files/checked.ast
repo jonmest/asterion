@@ -1,0 +1,237 @@
+/// Looking at each use of a file before it happens: `files.checked` and `files.only_reading`.
+
+import std/map with Map
+import std/system/files/file with Files, Walk, number, number_of_walk
+import std/system/files/kinds with FileEntry, FileError, FileProblem, FileUse
+import std/system/paths
+
+/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes the
+/// operation fail with this problem. `check` can also note the use, or wait. Everything that it lets
+/// through reaches the files outside, on the disk or `in_memory`. What is done with an open file
+/// counts as a use of the path that it was opened with.
+/// also: spy, mock, intercept
+pub(pkg) fn checked[T, E](
+  check: fn(FileUse) -> Result[Unit, FileProblem] does E,
+  body: fn() -> T does (Files, E),
+) -> T does Files, E {
+  let mut opened: Map[i32, String] = Map.new()
+  let mut errors: Map[i32, FileError] = Map.new()
+  let mut closed: Map[i32, String] = Map.new()
+
+  let ask = fn(tried: String, path: String, use: FileUse) {
+    check(use).map_err(fn(problem) FileError { path, tried, problem })?
+    path
+  }
+
+  let reads = fn(tried: String, path: String) ask(tried, path, FileUse { path, writes: false })?
+  let changes = fn(tried: String, path: String) ask(tried, path, FileUse { path, writes: true })?
+
+  // A file that was opened outside is not known here.
+  let read_of = fn(tried: String, file: local File) {
+    if let Some(path) = opened.get(number(file)) {
+      let _ = reads(tried, path)?
+    }
+  }
+
+  let change_of = fn(tried: String, file: local File) {
+    if let Some(path) = opened.get(number(file)) {
+      let _ = changes(tried, path)?
+    }
+  }
+
+  handle body() {
+    Files.open(path, mode) => {
+      let is_read = mode == Read || mode == Private(Read)
+      let used = if is_read {
+        reads("open", path)
+      } else {
+        changes("open", path)
+      }
+      let file = used.and_then(fn(path) Files.open(path, mode))
+      if let Ok(file) = file { opened = opened.insert(number(file), path) }
+      resume(file)
+    }
+
+    Files.read_part(file, count) => resume(
+      attempt {
+        read_of("read", file)?
+        Files.read_part(file, count)?
+      },
+    )
+
+    Files.next_line(file) => resume(
+      attempt {
+        read_of("read", file)?
+        Files.next_line(file)?
+      },
+    )
+
+    Files.read_part_at(file, position, count) => resume(
+      attempt {
+        read_of("read", file)?
+        Files.read_part_at(file, position, count)?
+      },
+    )
+
+    Files.write_part(file, bytes) => resume(
+      attempt {
+        change_of("write", file)?
+        Files.write_part(file, bytes)?
+      },
+    )
+
+    Files.write_part_at(file, position, bytes) => resume(
+      attempt {
+        change_of("write", file)?
+        Files.write_part_at(file, position, bytes)?
+      },
+    )
+
+    Files.resize(file, size) => resume(
+      attempt {
+        change_of("set the size of", file)?
+        Files.resize(file, size)?
+      },
+    )
+
+    Files.keep_file(file) => resume(
+      attempt {
+        change_of("keep", file)?
+        Files.keep_file(file)?
+      },
+    )
+
+    Files.go_to(file, position) => resume(Files.go_to(file, position))
+    Files.place_in(file) => resume(Files.place_in(file))
+    Files.sync_file(file) => resume(Files.sync_file(file))
+    Files.lock_file(file, kind) => resume(Files.lock_file(file, kind))
+    Files.try_lock_file(file, kind) => resume(Files.try_lock_file(file, kind))
+    Files.unlock_file(file) => resume(Files.unlock_file(file))
+    Files.file_info(file) => resume(Files.file_info(file))
+    Files.close_file(file) => resume(Files.close_file(file))
+    Files.info(path) => resume(attempt { Files.info(reads("look at", path)?)? })
+    Files.link_info(path) => resume(attempt { Files.link_info(reads("look at", path)?)? })
+    Files.entries(path) => resume(attempt { Files.entries(reads("list", path)?)? })
+    Files.read_link(path) => resume(attempt { Files.read_link(reads("read the link", path)?)? })
+    Files.real_path(path) => resume(attempt { Files.real_path(reads("find", path)?)? })
+    Files.space(path) => resume(attempt { Files.space(reads("look at the disk of", path)?)? })
+    Files.create_folder(path) =>
+      resume(attempt { Files.create_folder(changes("create the folder", path)?)? })
+    Files.create_link(path, to) =>
+      resume(attempt { Files.create_link(changes("create the link", path)?, to)? })
+    Files.remove(path) => resume(attempt { Files.remove(changes("remove", path)?)? })
+    Files.remove_all(path) => resume(attempt { Files.remove_all(changes("remove", path)?)? })
+
+    Files.set_permissions(path, permissions) => resume(
+      attempt {
+        Files.set_permissions(changes("change the permissions of", path)?, permissions)?
+      },
+    )
+
+    Files.set_owner(path, user, group) => resume(
+      attempt {
+        Files.set_owner(changes("change the owner of", path)?, user, group)?
+      },
+    )
+
+    Files.change_dates(path, changed, read) => resume(
+      attempt {
+        Files.change_dates(changes("change the dates of", path)?, changed, read)?
+      },
+    )
+
+    Files.create_hard_link(path, to) => {
+      resume(
+        attempt {
+          Files.create_hard_link(changes("create the link", path)?, reads("create a link to", to)?)?
+        },
+      )
+    }
+
+    Files.move(from, to) => {
+      resume(
+        attempt {
+          Files.move(changes("move", from)?, changes("move `${from}` to", to)?)?
+        },
+      )
+    }
+
+    Files.copy_file(from, to, keep_dates) => {
+      let target = "copy `${from}` to"
+      resume(
+        attempt {
+          Files.copy_file(reads("copy", from)?, changes(target, to)?, keep_dates)?
+        },
+      )
+    }
+
+    Files.copy_tree(from, to, links, leave_out) => {
+      let target = "copy `${from}` to"
+      resume(
+        attempt {
+          Files.copy_tree(reads("copy", from)?, changes(target, to)?, links, leave_out)?
+        },
+      )
+    }
+
+    Files.create_temporary_folder() => resume(
+      attempt {
+        let _ = changes("create a folder in", Files.folder(Temporary)?)?
+        Files.create_temporary_folder()?
+      },
+    )
+
+    Files.folder(place) => resume(Files.folder(place))
+
+    Files.start_walk(folder, leave_out, depth) => {
+      resume(attempt { Files.start_walk(reads("list", folder)?, leave_out, depth)? })
+    }
+
+    // A folder that `check` refuses is as one that the system closes: its entry, and then the error.
+    Files.next_entry(walk) => match errors.get(number_of_walk(walk)) {
+      Some(error) => {
+        errors = errors.remove(number_of_walk(walk))
+        resume(Some(Err(error)))
+      }
+
+      None => {
+        let found = next_outside(walk, closed.get(number_of_walk(walk)))
+        if let Some(Ok(FileEntry { path, kind: Folder })) = found {
+          if let Err(error) = reads("list", path) {
+            errors = errors.insert(number_of_walk(walk), error)
+            closed = closed.insert(number_of_walk(walk), path)
+          }
+        }
+        resume(found)
+      }
+    }
+
+    Files.start_watch(path, leave_out) => {
+      resume(attempt { Files.start_watch(reads("watch", path)?, leave_out)? })
+    }
+
+    Files.next_changes(watch) => resume(Files.next_changes(watch))
+  }
+}
+
+/// The next entry of a walk that is not in the folder `closed`.
+fn next_outside(
+  walk: local Walk,
+  closed: Option[String],
+) -> Option[Result[FileEntry, FileError]] does Files {
+  let is_closed = fn(found: Option[Result[FileEntry, FileError]]) match (found, closed) {
+    (Some(Ok(entry)), Some(folder)) => paths.is_inside(entry.path, folder)
+    _ => false
+  }
+  let mut found = Files.next_entry(walk)
+  while is_closed(found) { found = Files.next_entry(walk) }
+  found
+}
+
+/// Runs `body`, which can read all that the program can read and change nothing: every change fails
+/// with `NotAllowed`. For code of others, and for a program that should show at one place that it
+/// only reads.
+/// also: read_only, readonly
+pub(pkg) fn only_reading[T, E](body: fn() -> T does (Files, E)) -> T does Files, E {
+  checked(fn(use) if use.writes { Err(NotAllowed) } else { Ok(()) }, body)
+}

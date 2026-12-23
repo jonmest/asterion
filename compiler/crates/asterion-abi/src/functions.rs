@@ -131,19 +131,17 @@ macro_rules! with_runtime_functions {
             /// Notes that the program came to the point with this number (CMD-03). Only a program
             /// that is compiled for its coverage calls it.
             fn ast_reached(point) -> Nothing = Reached;
-            /// Writes text and a line break to standard output. Like the next two, it gives back the
-            /// stop signal if the program was asked to stop, also because the text is lost (PRG-11).
-            fn ast_print_line(text) -> Pair = PrintLine;
-            /// Writes text to standard output.
+            /// Writes text to standard output. Like the next three, it gives back the stop signal if
+            /// the program was asked to stop, also because the text is lost (PRG-11).
             fn ast_print(text) -> Pair = Print;
+            /// Writes an array of `u8` to standard output.
+            fn ast_print_bytes(bytes) -> Pair = PrintBytes;
             /// Writes text and a line break to the standard error, in one piece (PRG-33).
             fn ast_print_error_line(text) -> Pair = PrintErrorLine;
             /// Writes text to the standard error at once (PRG-33).
             fn ast_print_error(text) -> Pair = PrintError;
-            /// One if the standard output is a terminal (PRG-11).
-            fn ast_is_output_terminal() -> Word = IsOutputTerminal;
-            /// One if the standard error is a terminal (PRG-33).
-            fn ast_is_error_terminal() -> Word = IsErrorTerminal;
+            /// `Some` of a `Terminal` if the `ConsolePart` leads to one (PRG-11).
+            fn ast_terminal(part) -> Word = Terminal;
             /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
             fn ast_inspect_tasks() -> Word = InspectTasks;
             /// Text for a debugger, with a line for each task that has not ended (PRG-76).
@@ -290,12 +288,17 @@ macro_rules! with_runtime_functions {
             /// The next line of the standard input as `Some`, or `None` at the end (PRG-11). It gives
             /// back the stop signal of a task that was cancelled meanwhile (EFF-36).
             fn ast_read_line() -> Pair = ReadLine;
-            /// The rest of the standard input, as text (PRG-11), or a stop signal in the same way.
-            fn ast_read_all() -> Pair = ReadAll;
+            /// The next bytes of the standard input, at most `count` and none at the end (PRG-11), or a
+            /// stop signal in the same way.
+            fn ast_read_bytes(count) -> Pair = ReadBytes;
+            /// The next line, which the terminal does not show, as `ast_read_line` gives it.
+            fn ast_read_secret() -> Pair = ReadSecret;
             /// The arguments of the program, without its name, as an array of text (PRG-12).
             fn ast_env_args() -> Word = EnvArgs;
             /// A variable of the environment as `Ok`, or `Err` with `Missing` (PRG-12).
             fn ast_env_var(name) -> Word = EnvVar;
+            /// All variables of the environment, as an array of pairs (PRG-12).
+            fn ast_env_vars() -> Word = EnvVars;
             /// `Env.zone()` as a `Result` (PRG-12).
             fn ast_env_zone() -> Word = EnvZone;
             /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
@@ -311,6 +314,8 @@ macro_rules! with_runtime_functions {
             fn ast_zone_offset(name, seconds) -> Word = ZoneOffset;
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
+            /// 64 bits from the same source, as a `u64` (PRG-15).
+            fn ast_random_number() -> Word = RandomNumber;
             // Cryptography (PRG-30, PRG-36 to PRG-41). An algorithm is a text such as `sha256`, and
             // keys, messages, and signatures are arrays of `u8`. A function that can refuse its
             // arguments gives back an `Option`, without a reason.

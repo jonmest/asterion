@@ -10,7 +10,7 @@ use std::ffi::{OsStr, c_void};
 use std::mem;
 use std::process;
 use std::ptr;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
@@ -216,20 +216,27 @@ pub fn failed(ended: Pair) -> Option<String> {
     Some(message)
 }
 
-/// What to do before the process ends, if a part of the runtime library asked for it.
-static AT_END: OnceLock<fn()> = OnceLock::new();
+/// What to do before the process ends, for the parts of the runtime library that asked for it.
+static AT_END: Mutex<Vec<fn()>> = Mutex::new(Vec::new());
 
-/// Has `last` called before the process ends, however it does, except by a signal. There is only
-/// one such function.
+/// Has `last` called before the process ends, however it does, except by a signal. Asking for the same
+/// function again does nothing.
 pub fn at_end(last: fn()) {
-    AT_END.get_or_init(|| last);
+    let mut all = AT_END.lock().unwrap_or_else(PoisonError::into_inner);
+    if !all.iter().any(|known| ptr::fn_addr_eq(*known, last)) {
+        all.push(last);
+    }
 }
 
 /// Ends the process after writing everything that waits. If that fails, a program that would have
 /// ended well does not (PRG-11).
 pub fn end(code: i32) -> ! {
     let written = console::flush();
-    if let Some(last) = AT_END.get() {
+    let all = AT_END
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    for last in all {
         last();
     }
     match written {

@@ -1,0 +1,134 @@
+/// Random values that nobody can guess: they come from the secure source of the system, so they are
+/// good for a password or a key as well as for a game.
+///
+/// ```ml
+/// import std/system/random with Random
+///
+/// fn main() {
+///   let dice = Random.between(1, 6)
+///   let greeting = Random.pick(["Hello", "Hi", "Hey"]).unwrap_or("Hello")
+///   let code = Random.text(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+///   assert(dice >= 1 && dice <= 6 && greeting.starts_with("H") && code.char_count() == 8)
+/// }
+/// ```
+
+/// Secure random values.
+pub effect Random {
+  /// Bytes, each of which has every value with the same chance.
+  fn bytes(count: usize) -> Array[u8]
+
+  /// 64 random bits. `between` makes a number from them.
+  fn number() -> u64
+}
+
+/// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
+/// larger than `high`.
+/// also: range, int, next_int, randint, gen_range
+pub fn between(low: i32, high: i32) -> i32 does Random {
+  between_at("", low, high)
+}
+
+/// `between`, for a caller that says where the call is (MODE-26).
+fn between_at(place: local String, low: i32, high: i32) -> i32 does Random {
+  if low > high {
+    panic_at(place, "there is no number from ${low} to ${high}")
+  }
+  let count = (high.to_i64() - low.to_i64()).try_to_u64().unwrap_or(0) + 1
+  let found = low.to_i64() + below(count).try_to_i64().unwrap_or(0)
+  found.try_to_i32().unwrap_or(high)
+}
+
+/// A number that is at least 0 and less than 1.
+/// also: next_float, random
+pub fn float() -> f64 does Random {
+  // 53 of the 64 bits, which is what an `f64` holds exactly.
+  Random.number().shift_right(11).round_to_f64() / 9007199254740992.0
+}
+
+/// One of the elements, each with the same chance. `None` for an empty array.
+/// also: choice, choose, sample
+pub fn pick[T](items: local Array[T]) -> Option[T] does Random {
+  if items.is_empty() { None } else { items.get(place_below(items.len())) }
+}
+
+/// The elements in another order, each order with the same chance.
+/// also: permutation, randomize
+pub fn shuffle[T](items: Array[T]) -> Array[T] does Random {
+  let mut items = items
+  for done in 0..items.len() {
+    let last = items.len() - 1 - done
+    let other = place_below(last + 1)
+    let item = items[last]
+    items[last] = items[other]
+    items[other] = item
+  }
+  items
+}
+
+/// Text with `length` characters, each one picked from `characters`. Panics if `characters` is
+/// empty.
+/// also: string, token, alphanumeric
+pub fn text(length: usize, characters: local String) -> String does Random {
+  text_at("", length, characters)
+}
+
+/// `text`, for a caller that says where the call is (MODE-26).
+fn text_at(place: local String, length: usize, characters: local String) -> String does Random {
+  let choices = characters.chars()
+  if choices.is_empty() {
+    panic_at(place, "there are no characters to pick from")
+  }
+
+  let mut picked: Array[Char] = []
+  for _ in 0..length { picked = picked.push(choices[place_below(choices.len())]) }
+  String.from_chars(picked)
+}
+
+/// A position in something with `count` elements.
+fn place_below(count: usize) -> usize does Random {
+  below(count.to_u64()).try_to_usize().unwrap_or(0)
+}
+
+/// A number that is at least 0 and less than `limit`, each with the same chance. The largest numbers,
+/// which would make the small results more likely, are thrown away.
+fn below(limit: u64) -> u64 does Random {
+  let largest: u64 = 18446744073709551615
+  let last = largest - (largest % limit + 1) % limit
+  let mut found = Random.number()
+  while found > last { found = Random.number() }
+  found % limit
+}
+
+/// Runs `body` with values that follow from `seed` and are the same every time, on every target. Only
+/// a test can call it: whoever knows the seed knows every value, so a password or a key made with it
+/// would be no secret.
+/// also: with_seed, reproducible
+pub fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E {
+  let mut state = seed
+  handle body() {
+    Random.number() => {
+      state = state.wrapping_add(11400714819323198485)
+      resume(mixed(state))
+    }
+
+    Random.bytes(count) => {
+      let mut bytes: Array[u8] = []
+      while bytes.len() < count {
+        state = state.wrapping_add(11400714819323198485)
+        let number = mixed(state)
+        for place in 0..(count - bytes.len()).min(8) {
+          bytes = bytes.push(number.shift_right(place * 8).bit_and(255).try_to_u8().unwrap_or(0))
+        }
+      }
+      resume(bytes)
+    }
+  }
+}
+
+/// A number that looks random for each number: the last step of `SplitMix64`.
+fn mixed(state: u64) -> u64 {
+  let mut number = state
+  number = number.bit_xor(number.shift_right(30)).wrapping_mul(13787848793156543929)
+  number = number.bit_xor(number.shift_right(27)).wrapping_mul(10723151780598845931)
+  number.bit_xor(number.shift_right(31))
+}

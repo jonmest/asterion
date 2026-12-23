@@ -1,0 +1,415 @@
+/// The state of `files.in_memory`: a disk, and what is open on it. Each function is an operation of
+/// `Files`.
+
+import std/system/files/inner/disk with Access, Disk
+import std/system/files/kinds with
+  DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, FileProblem, LockKind, Place
+import std/system/files/inner/trees with Walk, Watch
+import std/map with Map
+
+/// A file that is open.
+type Opened = {
+  path: String,
+
+  /// Without `Private`, which is in `access`.
+  mode: FileMode,
+  access: Access,
+
+  /// The number of the file on the disk, also after somebody removed its path.
+  file: usize,
+
+  /// Where it goes with `keep`.
+  place: String,
+  position: usize,
+  is_kept: Bool,
+  lock: Option[LockKind],
+}
+
+/// A disk in memory and what is open, by numbers.
+pub(pkg) opaque type Memory = {
+  disk: Disk,
+  count: i32,
+  open: Map[i32, Opened],
+  walks: Map[i32, Walk],
+  watches: Map[i32, Watch],
+}
+
+/// A memory with these files, each a path and a text.
+pub(pkg) fn with_files(files: Array[(String, String)]) -> Memory {
+  Memory {
+    disk: disk.with_files(files),
+    count: 0,
+    open: Map.new(),
+    walks: Map.new(),
+    watches: Map.new(),
+  }
+}
+
+/// The number of what was opened last.
+pub(pkg) fn last(memory: local Memory) -> i32 { memory.count }
+
+fn refuse(tried: String, path: String, problem: FileProblem) -> Never does Fail[FileError] {
+  Fail.raise(FileError { path, tried, problem })
+}
+
+/// The memory after a change of its disk.
+pub(pkg) fn on_disk(
+  memory: Memory,
+  change: fn(Disk) -> Disk does Fail[FileError],
+) -> Memory does Fail[FileError] {
+  { memory with disk: change(memory.disk)? }
+}
+
+/// The disk.
+pub(pkg) fn disk_of(memory: local Memory) -> Disk { memory.disk }
+
+/// The mode without `Private`, and who may use the file.
+fn parts_of(mode: FileMode) -> (FileMode, Access) {
+  match mode {
+    Private(inner) => (parts_of(inner).0, Private)
+    Read | Write | Append | CreateNew | Replace | ReadWrite => (mode, Usual)
+  }
+}
+
+/// Opens a file, whose number is then `last`.
+pub(pkg) fn open(memory: Memory, path: String, mode: FileMode) -> Memory does Fail[FileError] {
+  let (mode, access) = parts_of(mode)
+  if mode == CreateNew && !disk.is_free(memory.disk, path) {
+    refuse("open", path, Exists)
+  }
+
+  let (disk, file, place) = if mode == Read {
+    (memory.disk, memory.disk.file("open", path)?, "")
+  } else {
+    let (place, old) = memory.disk.for_file("open", path)?
+    match old {
+      Some(file) if mode != Replace => {
+        let emptied = if mode == Write {
+          memory.disk.with_bytes(file, [])
+        } else {
+          memory.disk
+        }
+        (emptied.put_file(place, file, access), file, place)
+      }
+
+      _ => {
+        let (disk, file) = memory.disk.with_file()
+        (
+          if mode == Replace {
+            disk
+          } else {
+            disk.put_file(place, file, access)
+          },
+          file,
+          place,
+        )
+      }
+    }
+  }
+
+  let count = memory.count + 1
+  let opened = Opened {
+    path,
+    mode,
+    access,
+    file,
+    place,
+    position: 0,
+    is_kept: false,
+    lock: None,
+  }
+
+  { memory with disk, open: memory.open.insert(count, opened), count }
+}
+
+/// The open file with a number.
+fn opened(memory: local Memory, file: i32) -> Opened {
+  memory.open.get(file).unwrap_or_else(fn() panic("the file was closed"))
+}
+
+fn with_opened(memory: Memory, file: i32, opened: Opened) -> Memory {
+  { memory with open: memory.open.insert(file, opened) }
+}
+
+/// Ends the use of a file.
+pub(pkg) fn close(memory: Memory, file: i32) -> Memory {
+  let _ = opened(memory, file)
+  { memory with open: memory.open.remove(file) }
+}
+
+fn to_read(memory: local Memory, file: i32, tried: String) -> Opened does Fail[FileError] {
+  let opened = opened(memory, file)
+  if opened.mode != Read && opened.mode != ReadWrite {
+    refuse(tried, opened.path, WrongMode)
+  }
+  opened
+}
+
+fn to_write(memory: local Memory, file: i32, tried: String) -> Opened does Fail[FileError] {
+  let opened = opened(memory, file)
+  if opened.mode == Read || opened.is_kept {
+    refuse(tried, opened.path, WrongMode)
+  }
+  opened
+}
+
+/// The next bytes of a file, and the memory after that.
+pub(pkg) fn read(memory: Memory, file: i32, count: usize) -> (Memory, Array[u8]) does Fail[FileError] {
+  let opened = to_read(memory, file, "read")?
+  let bytes = memory.disk.bytes(opened.file).skip(opened.position).take(count)
+  (moved_by(memory, file, bytes.len()), bytes)
+}
+
+fn moved_by(memory: Memory, file: i32, count: usize) -> Memory {
+  let opened = opened(memory, file)
+  with_opened(memory, file, { opened with position: opened.position + count })
+}
+
+/// The bytes at a place in a file.
+pub(pkg) fn read_at(
+  memory: local Memory,
+  file: i32,
+  position: u64,
+  count: usize,
+) -> Array[u8] does Fail[FileError] {
+  let opened = to_read(memory, file, "read")?
+  memory.disk.bytes(opened.file).skip(place(position)).take(count)
+}
+
+/// The next line of a file without its line end, and the memory after that, also if it is no text.
+pub(pkg) fn read_line(memory: Memory, file: i32) -> (Memory, Result[Option[String], FileError]) {
+  let opened = match to_read(memory, file, "read") {
+    Ok(opened) => opened
+    Err(error) => return (memory, Err(error))
+  }
+
+  let left = memory.disk.bytes(opened.file).skip(opened.position)
+  if left.is_empty() { return (memory, Ok(None)) }
+
+  let end = left.position(fn(byte) byte == 10)
+  let line = left.take(end.unwrap_or(left.len()))
+
+  let line = if end.is_some() && line.last() == Some(13) {
+    line.take(line.len() - 1)
+  } else {
+    line
+  }
+
+  let memory = moved_by(memory, file, end.map(fn(end) end + 1).unwrap_or(left.len()))
+  match String.from_bytes(line) {
+    Some(text) => (memory, Ok(Some(text)))
+    None => {
+      let error = FileError { path: opened.path, tried: "read a line of", problem: NotText }
+      (memory, Err(error))
+    }
+  }
+}
+
+/// A position as an index.
+fn place(position: u64) -> usize {
+  position.try_to_usize().unwrap_or(0)
+}
+
+/// Bytes with others in them from a place on. If they end before that, zeros fill them up.
+fn written(old: Array[u8], from: usize, new: Array[u8]) -> Array[u8] {
+  resized(old, from).concat(new).concat(old.skip(from + new.len()))
+}
+
+/// The first `size` bytes, with zeros behind them if there are fewer.
+fn resized(bytes: Array[u8], size: usize) -> Array[u8] {
+  let kept = bytes.take(size)
+  kept.concat((kept.len()..size).to_array().map(fn(_) 0))
+}
+
+/// Writes bytes where the program is in the file.
+pub(pkg) fn write(memory: Memory, file: i32, bytes: Array[u8]) -> Memory does Fail[FileError] {
+  let opened = to_write(memory, file, "write")?
+  let old = memory.disk.bytes(opened.file)
+  let from = if opened.mode == Append { old.len() } else { opened.position }
+  let disk = memory.disk.with_bytes(opened.file, written(old, from, bytes))
+  moved_by({ memory with disk }, file, bytes.len())
+}
+
+/// Writes bytes at a place in the file.
+pub(pkg) fn write_at(
+  memory: Memory,
+  file: i32,
+  position: u64,
+  bytes: Array[u8],
+) -> Memory does Fail[FileError] {
+  let opened = to_write(memory, file, "write")?
+  if opened.mode == Append {
+    refuse("write at a place in", opened.path, WrongMode)
+  }
+  let new = written(memory.disk.bytes(opened.file), place(position), bytes)
+  { memory with disk: memory.disk.with_bytes(opened.file, new) }
+}
+
+/// Cuts a file, or makes it longer with zeros.
+pub(pkg) fn set_size(memory: Memory, file: i32, size: u64) -> Memory does Fail[FileError] {
+  let opened = to_write(memory, file, "set the size of")?
+  let new = resized(memory.disk.bytes(opened.file), place(size))
+  { memory with disk: memory.disk.with_bytes(opened.file, new) }
+}
+
+/// Sets where the program is in the file.
+pub(pkg) fn seek(memory: Memory, file: i32, position: u64) -> Memory {
+  with_opened(memory, file, { opened(memory, file) with position: place(position) })
+}
+
+/// Where the program is in the file.
+pub(pkg) fn position(memory: local Memory, file: i32) -> u64 {
+  let opened = opened(memory, file)
+  let place = if opened.mode == Append {
+    memory.disk.bytes(opened.file).len()
+  } else {
+    opened.position
+  }
+  place.to_u64()
+}
+
+/// Describes an open file.
+pub(pkg) fn file_info(memory: local Memory, file: i32) -> FileInfo {
+  memory.disk.about(opened(memory, file).file)
+}
+
+/// Whether a file is open. Everything is on the disk at once.
+pub(pkg) fn sync(memory: local Memory, file: i32) -> Unit {
+  let _ = opened(memory, file)
+}
+
+/// Takes a lock, and says whether that worked. The lock that the file had is gone if it did.
+pub(pkg) fn lock_now(memory: Memory, file: i32, kind: LockKind) -> (Memory, Bool) {
+  let mine = opened(memory, file)
+  let is_taken = memory.open.to_array().any(fn(other) {
+    let (number, other) = other
+    number != file
+      && other.file == mine.file
+      && match other.lock {
+        Some(Alone) => true
+        Some(Shared) => kind == Alone
+        None => false
+      }
+  })
+
+  if is_taken {
+    (memory, false)
+  } else {
+    (with_opened(memory, file, { mine with lock: Some(kind) }), true)
+  }
+}
+
+/// Takes a lock. Nothing can wait here, so it fails if another open file has one.
+pub(pkg) fn lock(memory: Memory, file: i32, kind: LockKind) -> Memory does Fail[FileError] {
+  let (memory, is_taken) = lock_now(memory, file, kind)
+  if !is_taken {
+    let why = "another open file has the lock, and files in memory cannot wait for it"
+    refuse("lock", opened(memory, file).path, Other(why))
+  }
+  memory
+}
+
+/// Lets go of a lock.
+pub(pkg) fn unlock(memory: Memory, file: i32) -> Memory {
+  with_opened(memory, file, { opened(memory, file) with lock: None })
+}
+
+/// Puts a file that was opened with `Replace` at its path.
+pub(pkg) fn keep(memory: Memory, file: i32) -> Memory does Fail[FileError] {
+  let opened = opened(memory, file)
+  if opened.mode != Replace || opened.is_kept {
+    refuse("keep", opened.path, WrongMode)
+  }
+  let (place, _) = memory.disk.for_file("replace", opened.path)?
+  let disk = memory.disk.put_file(place, opened.file, opened.access)
+  with_opened({ memory with disk }, file, { opened with is_kept: true })
+}
+
+/// Copies a file, and replaces the one that is there.
+pub(pkg) fn copy_file(
+  memory: Memory,
+  from: String,
+  to: String,
+  keep_dates: Bool,
+) -> Memory does Fail[FileError] {
+  let source = memory.disk.file("copy", from)?
+  let (place, _) = memory.disk.for_file("copy `${from}` to", to)?
+  let about = memory.disk.about(source)
+  let bytes = memory.disk.bytes(source)
+  let (disk, new) = memory.disk.with_file()
+  let disk = disk.with_bytes(new, bytes).put_file(place, new, Like(about.permissions))
+
+  let disk = if keep_dates {
+    disk.set_dates(to, Some(about.changed), Some(about.read))?
+  } else {
+    disk
+  }
+
+  { memory with disk }
+}
+
+/// Begins a walk, whose number is then `last`.
+pub(pkg) fn start_walk(
+  memory: Memory,
+  folder: String,
+  leave_out: Array[String],
+  depth: Option[usize],
+) -> Memory does Fail[FileError] {
+  let count = memory.count + 1
+  let walk = trees.walk(memory.disk, folder, leave_out, depth)?
+  { memory with walks: memory.walks.insert(count, walk), count }
+}
+
+/// The next entry of a walk, and the memory after that.
+pub(pkg) fn next_entry(memory: Memory, walk: i32) -> (Memory, Option[Result[FileEntry, FileError]]) {
+  let known = memory.walks.get(walk).unwrap_or_else(fn() panic("the walk is over"))
+  let (next, found) = trees.next(memory.disk, known)
+  ({ memory with walks: memory.walks.insert(walk, next) }, found)
+}
+
+/// Begins to watch, with a number that is then `last`.
+pub(pkg) fn start_watch(
+  memory: Memory,
+  path: String,
+  leave_out: Array[String],
+) -> Memory does Fail[FileError] {
+  let count = memory.count + 1
+  let watch = trees.watch(memory.disk, path, leave_out)?
+  { memory with watches: memory.watches.insert(count, watch), count }
+}
+
+/// What changed since the last look, and the memory after that. `None` if nothing did: nobody else
+/// can change anything here, so the program would wait for ever.
+pub(pkg) fn next_changes(memory: Memory, watch: i32) -> (Memory, Option[Array[FileChange]]) {
+  let known = memory.watches.get(watch).unwrap_or_else(fn() panic("the watch is over"))
+  let (next, changes) = trees.changes(memory.disk, known)
+  let memory = { memory with watches: memory.watches.insert(watch, next) }
+  (memory, if changes.is_empty() { None } else { Some(changes) })
+}
+
+/// Makes an empty folder for this program, and gives its path.
+pub(pkg) fn create_temporary_folder(memory: Memory) -> (Memory, String) does Fail[FileError] {
+  let count = memory.count + 1
+  let path = "/tmp/asterion-${count}"
+  let disk = memory.disk.create_folder(path)?.set_permissions(path, 0o700)?
+  ({ memory with disk, count }, path)
+}
+
+/// The path of a folder that every system has for its users.
+pub(pkg) fn folder(place: Place) -> String {
+  match place {
+    Current => disk.current
+    Home => disk.home
+    Settings => "${disk.home}/.config"
+    Data => "${disk.home}/.local/share"
+    Caches => "${disk.home}/.cache"
+    Temporary => "/tmp"
+  }
+}
+
+/// The room on the disk: a gibibyte, of which half is free. Fails if there is nothing at the path.
+pub(pkg) fn space(memory: local Memory, path: String) -> DiskSpace does Fail[FileError] {
+  let _ =
+    memory.disk.info(path, Through).map_err(fn(error) { error with tried: "look at the disk of" })?
+  DiskSpace { free: 536870912, whole: 1073741824 }
+}

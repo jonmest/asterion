@@ -7,7 +7,7 @@ import std/aws with AwsKeys, Keys, Source
 import std/clock with Clock, Duration, Time
 import std/http with Http, Request, Response
 import std/objects with About, Info, ObjectError
-import std/random with Random
+import std/system/random with Random
 
 /// How to reach a bucket on a server. `options` of `std/objects/server` makes them.
 pub type Options = {

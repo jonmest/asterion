@@ -5,7 +5,7 @@
 import std/crypto/digest
 import std/crypto/encoding
 import std/json as values with Decode, DecodeError, Json, Shape
-import std/random with Random
+import std/system/random with Random
 
 extern "intrinsic" {
   fn crypto_seal(

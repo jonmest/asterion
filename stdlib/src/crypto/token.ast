@@ -7,7 +7,7 @@ import std/crypto/digest with Hash
 import std/crypto/keys with Kind, PrivateKey, PublicKey
 import std/crypto/signature with Scheme
 import std/json with Json
-import std/random with Random
+import std/system/random with Random
 
 extern "intrinsic" {
   fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()

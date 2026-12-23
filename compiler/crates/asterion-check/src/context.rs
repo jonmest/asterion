@@ -195,7 +195,7 @@ impl<'program> Context<'program> {
         self.effect_item(names::ASYNC)
     }
 
-    /// The standard effect `Console` from `std/console`, if loaded (PRG-11).
+    /// The standard effect `Console` from `std/core/console`, if loaded (PRG-11).
     #[must_use]
     pub fn console_effect(&self) -> Option<ItemId> {
         self.effect_item(names::CONSOLE)

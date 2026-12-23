@@ -1,0 +1,20 @@
+/// Other programs: running them, reading what they write, and stopping them. No shell is between, so
+/// an argument reaches the program as it is, with its spaces, quotes, and `*`.
+///
+/// ```ml
+/// import std/system/processes with Command, ProcessError, Processes
+///
+/// fn main() -> Unit does Processes, Fail[ProcessError] {
+///   let words = Command.new("printf", ["pear\\napple\\npear\\n"])
+///   let sorted = words.pipe(Command.new("sort", [])).pipe(Command.new("uniq", ["-c"]))
+///   assert(Processes.output(sorted)?.contains("2 pear"))
+///
+///   with clock = processes.started(Command.new("sh", ["-c", "while true; do date; sleep 1; done"]))?
+///   for part in clock.output_stream().take(1)? { assert(part.len() > 0) }
+/// }
+/// ```
+
+pub import std/system/processes/answered with answered, prints
+pub import std/system/processes/command with Command, Destination, Input
+pub import std/system/processes/problem with Exit, Finished, ProcessError, ProcessProblem
+pub import std/system/processes/running with Process, Processes, ProcessSignal, finish, output, run, started

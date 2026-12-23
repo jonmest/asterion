@@ -62,14 +62,15 @@ pub mod paths {
     pub const CORE: &str = "std/core";
 
     modules! {
-        ARGS = "std/args";
+        ARGS = "std/system/args";
+        ARGS_READER = "std/system/args/reader";
         ARRAY = "std/array";
         ASYNC = "std/async";
         BROWSER = "std/page/browser";
         CHAR = "std/char";
         CLOCK = "std/clock";
         COMPARE = "std/core/compare";
-        CONSOLE = "std/console";
+        CONSOLE = "std/core/console";
         CSV = "std/csv";
         DATABASE = "std/database";
         DATABASE_TYPES = "std/database/types";
@@ -79,10 +80,10 @@ pub mod paths {
         DECIMAL = "std/decimal";
         DURATION = "std/duration";
         DYNAMO = "std/dynamo";
-        ENV = "std/env";
+        ENV = "std/system/env";
         F32 = "std/f32";
         F64 = "std/f64";
-        FILES = "std/files";
+        FILES = "std/system/files";
         FOREIGN = "std/foreign";
         GRPC = "std/grpc";
         GRPC_DETAILS = "std/grpc/details";
@@ -103,12 +104,11 @@ pub mod paths {
         OPTION = "std/option";
         PACKED = "std/packed";
         POSTGRES = "std/postgres";
-        PROCESS = "std/process";
-        PROPERTY = "std/property";
+        PROCESSES = "std/system/processes";
         PROTO = "std/proto";
         PROTO_KNOWN = "std/proto/known";
         PROTO_SCHEMA = "std/proto/schema";
-        RANDOM = "std/random";
+        RANDOM = "std/system/random";
         RANGE = "std/core/range";
         REGEX = "std/regex";
         REMOTE = "std/remote";
@@ -119,7 +119,10 @@ pub mod paths {
         SQLITE = "std/sqlite";
         STREAM = "std/core/stream";
         STRING = "std/string";
+        SYSTEM_CONSOLE = "std/system/console";
         TESTING = "std/testing";
+        TESTING_ARBITRARY = "std/testing/arbitrary";
+        TESTING_DIFFERENCES = "std/testing/differences";
         TIME_OF_DAY = "std/time_of_day";
         U16 = "std/u16";
         U32 = "std/u32";
@@ -135,7 +138,7 @@ pub mod names {
     use super::{Known, paths};
 
     declarations! {
-        ARBITRARY = PROPERTY "Arbitrary";
+        ARBITRARY = TESTING "Arbitrary";
         ARGUMENTS = ARGS "Arguments";
         ASSERT_PANICS = TESTING "assert_panics";
         ASYNC = ASYNC "Async";
@@ -144,7 +147,7 @@ pub mod names {
         CHANNEL = ASYNC "Channel";
         CLOCK = CLOCK "Clock";
         CONSOLE = CONSOLE "Console";
-        CONSOLE_COLLECTED = CONSOLE "collected";
+        CONSOLE_COLLECTED = SYSTEM_CONSOLE "collected";
         DATE_PARSE = DATE "parse";
         DATE_TAG = DATE "date";
         DECIMAL_PARSE = DECIMAL "parse";
@@ -158,7 +161,7 @@ pub mod names {
         FEED = REMOTE "Feed";
         FILES = FILES "Files";
         FILES_IN_MEMORY = FILES "in_memory";
-        FORALL = PROPERTY "forall";
+        FORALL = TESTING "forall";
         FROM_ATTRIBUTE = DYNAMO "FromAttribute";
         FROM_COLUMN = DATABASE_TYPES "FromColumn";
         FROM_CSV = CSV "FromCsv";
@@ -181,8 +184,8 @@ pub mod names {
         PACKED_BYTES = PACKED "bytes";
         PACKED_TEXT = PACKED "text";
         POSTGRES = POSTGRES "Postgres";
-        PROCESSES = PROCESS "Processes";
-        PROCESS_ANSWERED = PROCESS "answered";
+        PROCESSES = PROCESSES "Processes";
+        PROCESS_ANSWERED = PROCESSES "answered";
         RANDOM = RANDOM "Random";
         RANGE_WITHOUT_END = RANGE "range";
         RANGE_WITH_END = RANGE "range_with_end";
@@ -194,7 +197,6 @@ pub mod names {
         SET = SET "Set";
         SPAWN = ASYNC "spawn";
         SQLITE = SQLITE "Sqlite";
-        STANDARD_ERROR = CONSOLE "StandardError";
         START = ASYNC "start";
         STREAM = STREAM "Stream";
         TASK = ASYNC "Task";
@@ -228,7 +230,7 @@ pub const ALWAYS: &[&str] = &[
     paths::RESULT,
     paths::SET,
     paths::STRING,
-    paths::TESTING,
+    paths::TESTING_DIFFERENCES,
     paths::U16,
     paths::U32,
     paths::U64,
@@ -337,7 +339,7 @@ pub const WRITTEN: &[Written] = &[
         ],
     },
     Written {
-        module: paths::PROPERTY,
+        module: paths::TESTING_ARBITRARY,
         names: &["Choices", "made", "variant"],
     },
     Written {

@@ -508,19 +508,32 @@ const $ = (() => {
     return bytes;
   };
 
-  // The standard output. Only Node can write text without a line end, so elsewhere such text
-  // waits for the next line end, or for the end of the program.
-  const output = { waiting: "" };
-  const print = (text) => {
-    if (globalThis.process?.stdout === undefined) output.waiting += text;
-    else process.stdout.write(text);
+  // 64 random bits as a BigInt, of which many are asked for at once.
+  const numbers = [];
+  const randomNumber = () => {
+    if (numbers.length === 0) numbers.push(...crypto.getRandomValues(new BigUint64Array(128)));
+    return numbers.pop();
   };
-  const printLine = (text) => {
-    console.log(output.waiting + text);
-    output.waiting = "";
+
+  // The standard output and the standard error. The console of a browser has only whole lines, so
+  // text without a line end waits there for one, or for the end of the program.
+  const output = { waiting: "", stream: "stdout", line: (text) => console.log(text) };
+  const errorOutput = { waiting: "", stream: "stderr", line: (text) => console.error("%s", text) };
+  const writeTo = (to, text) => {
+    const stream = globalThis.process?.[to.stream];
+    if (stream !== undefined) {
+      stream.write(text);
+      return;
+    }
+    to.waiting += text;
+    const end = to.waiting.lastIndexOf("\n");
+    if (end < 0) return;
+    to.line(to.waiting.slice(0, end));
+    to.waiting = to.waiting.slice(end + 1);
   };
+  const print = (text) => writeTo(output, text);
   const printRest = () => {
-    if (output.waiting !== "") printLine("");
+    for (const to of [output, errorOutput]) if (to.waiting !== "") writeTo(to, "\n");
   };
 
   // What the parts below close when the program ends, such as open files and connections, and
@@ -550,7 +563,7 @@ const $ = (() => {
       now: () => BigInt(Date.now()),
       elapsed_nanos: () => BigInt(Math.round(performance.now() * 1e6)),
     },
-    Random: { bytes: randomBytes },
+    Random: { bytes: randomBytes, number: randomNumber },
     IO: {},
   });
 
@@ -3400,40 +3413,51 @@ const $ = (() => {
     const line = end < 0 ? takeText(inputBytes.bytes.length) : takeText(end + 1).slice(0, -1);
     return { tag: "Some", _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line };
   };
-  const isOutputTerminal = () => globalThis.process?.stdout?.isTTY === true;
-  const readAll = () => {
-    while (!inputBytes.isDone) readMore();
-    return takeText(inputBytes.bytes.length);
+  // The first bytes, at most `count` of them.
+  const takeBytes = (count) => {
+    const bytes = Array.from(inputBytes.bytes.subarray(0, count));
+    inputBytes.bytes = inputBytes.bytes.subarray(count);
+    return bytes;
+  };
+  const readBytes = (count) => {
+    while (count > 0 && inputBytes.bytes.length === 0 && !inputBytes.isDone) readMore();
+    return takeBytes(count);
+  };
+  // Only a program of the native target can hide what is typed.
+  const refuseSecret = () => {
+    if (globalThis.process?.stdin?.isTTY === true)
+      panic("a program for the browser cannot hide what is typed; build it for this machine");
+  };
+  // Bytes for the output. Bytes of a character can come one after the other.
+  const outputText = new TextDecoder();
+  const writeBytes = (bytes) => {
+    if (globalThis.process?.stdout === undefined)
+      print(outputText.decode(Uint8Array.from(bytes), { stream: true }));
+    else process.stdout.write(Uint8Array.from(bytes));
+  };
+  const terminal = (part) => {
+    const names = { Input: "stdin", Output: "stdout", Errors: "stderr" };
+    const stream = globalThis.process?.[names[part.tag]];
+    if (stream?.isTTY !== true) return { tag: "None" };
+    const { NO_COLOR, TERM } = process.env;
+    const has_colors = !NO_COLOR && TERM !== "dumb";
+    return { tag: "Some", _0: { columns: stream.columns ?? 80, has_colors } };
+  };
+  const consoleOperations = {
+    write: print,
+    write_bytes: writeBytes,
+    write_error: (text) => writeTo(errorOutput, text),
+    terminal,
   };
   Object.assign(system, {
     Console: {
-      print,
-      print_line: printLine,
-      is_terminal: isOutputTerminal,
+      ...consoleOperations,
       read_line: readLine,
-      read_all: readAll,
-    },
-  });
-
-  // part: errors needs: core
-  // The standard error, which is the console in a browser. `console.error` writes a line in one
-  // piece. A console writes only whole lines, so text without a line end waits there.
-  const errorOutput = { waiting: "" };
-  const printErrorLine = (text) => {
-    console.error("%s", errorOutput.waiting + text);
-    errorOutput.waiting = "";
-  };
-  closers.push(() => {
-    if (errorOutput.waiting !== "") printErrorLine("");
-  });
-  Object.assign(system, {
-    StandardError: {
-      print: (text) => {
-        if (globalThis.process?.stderr === undefined) errorOutput.waiting += text;
-        else process.stderr.write(text);
+      read_bytes: readBytes,
+      read_secret: () => {
+        refuseSecret();
+        return readLine();
       },
-      print_line: printErrorLine,
-      is_terminal: () => globalThis.process?.stderr?.isTTY === true,
     },
   });
 
@@ -3524,21 +3548,22 @@ const $ = (() => {
       yield new PromiseWait(waitInput());
     }
   });
-  const readAllWaiting = waiting(function* () {
+  const readBytesWaiting = waiting(function* (count) {
     startInput();
-    while (!inputBytes.isDone) {
+    while (count > 0 && inputBytes.bytes.length === 0 && !inputBytes.isDone) {
       if (inputFailure !== undefined) throw inputFailure;
       yield new PromiseWait(waitInput());
     }
-    if (inputFailure !== undefined) throw inputFailure;
-    return takeText(inputBytes.bytes.length);
+    return takeBytes(count);
   });
   const systemConsoleWaiting = {
-    print,
-    print_line: printLine,
-    is_terminal: isOutputTerminal,
+    ...consoleOperations,
     read_line: readLineWaiting,
-    read_all: readAllWaiting,
+    read_bytes: readBytesWaiting,
+    read_secret: waiting(function* () {
+      refuseSecret();
+      return yield* readLineWaiting();
+    }),
   };
 
   Object.assign(systemWaiting, {

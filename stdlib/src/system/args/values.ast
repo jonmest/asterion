@@ -1,0 +1,116 @@
+/// The types whose values a command line can have, for `std/system/args`.
+
+import std/clock with Duration, Time
+import std/date with Date, DateTime, TimeOfDay
+import std/decimal with Decimal
+import std/map with Map
+import std/system/args/reader with Arguments, Kind, Reader, Shape, as_field, refuse, single, value, word_of
+import std/system/uuid with Uuid
+import std/zone with Zone
+
+/// `true` if the option is there.
+impl Arguments for Bool {
+  fn reader() -> Reader[Self] {
+    Reader {
+      shape: Single(Kind { is_flag: true, count: AtMostOnce, choices: [] }),
+      read: fn(given) match given.here {
+        Words([word, ..]) => match word.text {
+          "true" | "1" => true
+          "false" | "0" => false
+          _ => refuse(word, "it is `true` or `false`")
+        }
+        Words([]) | Below => false
+      },
+    }
+  }
+}
+
+impl Arguments for String {
+  fn reader() -> Reader[Self] {
+    Reader { shape: Single(single()), read: fn(given) word_of(given).text }
+  }
+}
+
+impl Arguments for i8 { fn reader() -> Reader[Self] { value(i8.parse) } }
+impl Arguments for i16 { fn reader() -> Reader[Self] { value(i16.parse) } }
+impl Arguments for i32 { fn reader() -> Reader[Self] { value(i32.parse) } }
+impl Arguments for i64 { fn reader() -> Reader[Self] { value(i64.parse) } }
+impl Arguments for u8 { fn reader() -> Reader[Self] { value(u8.parse) } }
+impl Arguments for u16 { fn reader() -> Reader[Self] { value(u16.parse) } }
+impl Arguments for u32 { fn reader() -> Reader[Self] { value(u32.parse) } }
+impl Arguments for u64 { fn reader() -> Reader[Self] { value(u64.parse) } }
+impl Arguments for usize { fn reader() -> Reader[Self] { value(usize.parse) } }
+impl Arguments for f32 { fn reader() -> Reader[Self] { value(f32.parse) } }
+impl Arguments for f64 { fn reader() -> Reader[Self] { value(f64.parse) } }
+impl Arguments for Decimal { fn reader() -> Reader[Self] { value(Decimal.parse) } }
+
+/// A time in ISO 8601, as `Time.parse` reads it.
+impl Arguments for Time { fn reader() -> Reader[Self] { value(Time.parse) } }
+
+/// A length of time such as `1h30m` or `1.5s`.
+impl Arguments for Duration { fn reader() -> Reader[Self] { value(Duration.parse) } }
+
+/// A date such as `2026-12-22`.
+impl Arguments for Date { fn reader() -> Reader[Self] { value(Date.parse) } }
+
+/// A time such as `09:30`.
+impl Arguments for TimeOfDay { fn reader() -> Reader[Self] { value(TimeOfDay.parse) } }
+
+/// A date with a time, such as `2026-12-22T09:30`.
+impl Arguments for DateTime { fn reader() -> Reader[Self] { value(DateTime.parse) } }
+
+/// The name of a zone, such as `Europe/Stockholm`.
+impl Arguments for Zone { fn reader() -> Reader[Self] { value(Zone.named) } }
+
+impl Arguments for Uuid { fn reader() -> Reader[Self] { value(Uuid.parse) } }
+
+impl Arguments for Char {
+  fn reader() -> Reader[Self] {
+    value(fn(text) match text.chars() {
+      [character] => character
+      _ => Fail.raise("it is one character")
+    })
+  }
+}
+
+/// `None` if nothing is given.
+impl[T: Arguments] Arguments for Option[T] {
+  fn reader() -> Reader[Self] {
+    let inside: Reader[T] = T.reader()
+    let shape = match inside.shape {
+      Single(kind) if kind.count == Once => Single({ kind with count: AtMostOnce })
+      Commands(about, variants, true) => Commands(about, variants, false)
+      Impossible(why) => Impossible(why)
+      _ => Impossible("an `Option` holds what is given once")
+    }
+
+    Reader {
+      shape,
+      read: fn(given) match given.here {
+        Words([]) => None
+        Below if given.commands.is_empty() => None
+        _ => Some((inside.read)(given)?)
+      },
+    }
+  }
+}
+
+/// Every value that is given.
+impl[T: Arguments] Arguments for Array[T] {
+  fn reader() -> Reader[Self] {
+    let inside: Reader[T] = T.reader()
+    let shape = match as_field(inside.shape) {
+      Single(kind) if kind.count == Once => Single({ kind with count: AnyNumber })
+      Impossible(why) => Impossible(why)
+      _ => Impossible("an `Array` holds what is read from one text")
+    }
+
+    Reader {
+      shape,
+      read: fn(given) match given.here {
+        Words(words) => words.map(fn(word) (inside.read)({ given with here: Words([word]) })?)?
+        Below => []
+      },
+    }
+  }
+}

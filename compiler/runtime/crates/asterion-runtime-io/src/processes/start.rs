@@ -1,5 +1,6 @@
 //! Starting a program, so that it gets nothing of this one that it should not have.
 
+use std::ffi::OsString;
 use std::io;
 use std::mem;
 use std::os::unix::process::CommandExt;
@@ -8,34 +9,48 @@ use std::ptr;
 
 use asterion_runtime_panics::console;
 
-use super::command::{Command, Destination};
+use super::command::{Command, Destination, Source};
 use super::problems::{self, Problem};
+use super::terminal;
+use crate::files;
 
 /// Starts a program. The system sends it `SIGTERM` when the thread that called this ends.
-pub(super) fn start(command: &Command) -> Result<Child, Problem> {
+pub(super) fn start(command: Command) -> Result<Child, Problem> {
     // What this program wrote before comes before what the other one writes.
     console::flush().ok();
-    let mut starting = process::Command::new(&command.program);
-    starting.args(&command.arguments);
+    let folder = command.folder.map(|folder| bytes_of(&folder));
+    let mut starting = process::Command::new(bytes_of(&command.program));
+    starting.args(command.arguments.iter().map(|argument| bytes_of(argument)));
     if !command.adds_variables {
         starting.env_clear();
     }
     for variable in &command.variables {
-        starting.env(&variable.name, &variable.value);
+        starting.env(bytes_of(&variable.name), bytes_of(&variable.value));
     }
-    if let Some(folder) = &command.folder {
+    if let Some(folder) = &folder {
         starting.current_dir(folder);
     }
     starting
-        .stdin(Stdio::piped())
         .stdout(stdio(command.output))
         .stderr(stdio(command.errors));
+    let has_terminal = matches!(command.input, Source::Terminal);
+    starting.stdin(match command.input {
+        Source::Written => Stdio::piped(),
+        Source::Terminal => Stdio::inherit(),
+        Source::Program(before) => Stdio::from(before),
+    });
     let parent = process::id();
     // SAFETY: `prepare` only calls functions of the system that a process may call between `fork`
     // and `exec`, and touches no memory that another thread may have been changing.
-    unsafe { starting.pre_exec(move || prepare(parent)) };
+    unsafe { starting.pre_exec(move || prepare(parent, has_terminal)) };
     let started = starting.spawn();
-    started.map_err(|error| problems::of_start(&error, command))
+    started.map_err(|error| problems::of_start(&error, folder.as_deref()))
+}
+
+/// The bytes that a text stands for: a path or an argument that is no UTF-8 is written as `Files`
+/// writes it.
+fn bytes_of(text: &str) -> OsString {
+    files::bytes_of_text(text).unwrap_or_else(|| OsString::from(text))
 }
 
 fn stdio(destination: Destination) -> Stdio {
@@ -43,15 +58,18 @@ fn stdio(destination: Destination) -> Stdio {
         Destination::Kept => Stdio::piped(),
         Destination::Shown => Stdio::inherit(),
         Destination::Dropped => Stdio::null(),
+        Destination::Program(next) => Stdio::from(next),
     }
 }
 
 /// Runs in the new process before the program does.
-fn prepare(parent: u32) -> io::Result<()> {
+fn prepare(parent: u32, has_terminal: bool) -> io::Result<()> {
+    if has_terminal {
+        terminal::take()?;
     // A session of its own is a process group as well, and has no terminal: a program that asks for
     // a password fails, where one that is only in another group would stop and never go on.
     // SAFETY: `setsid` changes only this process.
-    if unsafe { libc::setsid() } < 0 {
+    } else if unsafe { libc::setsid() } < 0 {
         return Err(io::Error::last_os_error());
     }
     unblock_signals();

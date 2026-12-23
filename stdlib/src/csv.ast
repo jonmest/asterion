@@ -4,7 +4,7 @@
 import std/clock with Duration, Time
 import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
-import std/uuid with Uuid
+import std/system/uuid with Uuid
 import std/zone with Zone
 
 /// How to read or write CSV. A separator is one character; `header` says that the first row has
@@ -212,7 +212,7 @@ impl FromField for Zone {
 
 impl FromField for Uuid {
   fn from_field(text: String) -> Uuid does Fail[String] {
-    read_with(text, uuid.parse)?
+    read_with(text, Uuid.parse)?
   }
 }
 

@@ -24,7 +24,7 @@ import std/page/parts with Event
 import std/page/render with Shown
 import std/page/routes with Routes
 import std/page/session with Session
-import std/random
+import std/system/random
 import std/remote with Heard, Versioned
 
 /// A page in a test: the app, the session, and what the page shows.

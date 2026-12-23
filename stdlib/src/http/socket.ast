@@ -8,7 +8,7 @@ import std/crypto
 import std/crypto/digest
 import std/http with
   Header, HttpError, HttpParts, HttpProblem, Refusal, Request, Response, Stream, Writer
-import std/random with Random
+import std/system/random with Random
 
 extern "intrinsic" {
   fn http_kept(body: local Stream) -> Array[u8] does HttpParts

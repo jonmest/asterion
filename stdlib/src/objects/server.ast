@@ -5,15 +5,15 @@ import std/async with Async
 import std/aws with AwsKeys, Source
 import std/clock with Clock, Duration
 import std/crypto/digest with hex, sha256
-import std/env with Env
+import std/system/env with Env
 import std/http with Http, Method, Request, Response
 import std/objects with
   About, Condition, Info, Item, Link, Object, ObjectError, Objects, Page, Part, Purpose, Search,
   Upload
 import std/objects/requests with
   Client, Options, call, element, elements, headers_of, info_of, time_of, version_of
-import std/random with Random
-import std/uuid
+import std/system/random with Random
+import std/system/uuid
 
 /// Keys that the server gave this program: the name of the key, and the secret.
 pub fn given_keys(id: String, secret: String) -> Source {
@@ -113,7 +113,7 @@ fn put(
   check(options, key, only)?
 
   // If a condition does not hold, `written` says whether it was this write that came before.
-  let written = "${uuid.new_random()}"
+  let written = "${uuid.new()}"
   let own = [
     ("x-amz-meta-sha256", hex(sha256(bytes))),
     ("x-amz-meta-written", written),
@@ -342,7 +342,7 @@ fn copy_parts(
 }
 
 fn begin(options: Options, key: String, about: About) -> Upload does Client, Fail[ObjectError] {
-  let written = "${uuid.new_random()}"
+  let written = "${uuid.new()}"
   let headers = headers_of(objects.checked_about(about)?).push(("x-amz-meta-written", written))
   let request = request(options, Post, key, [("uploads", "")], headers)?
   let xml = text_of(call(options, request, most(), [])?)

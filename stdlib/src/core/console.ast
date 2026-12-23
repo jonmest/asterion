@@ -1,0 +1,145 @@
+/// What a program writes and reads: its standard output, its standard error, and its standard input.
+/// Every module knows `Console`, `print`, and `print_line` without an import.
+///
+/// ```ml
+/// // The words of the input, each once: `words < letter.txt | wc -l`
+/// fn main() {
+///   let mut words: Set[String] = Set.new()
+///   for line in Console.input().lines() {
+///     for word in line.split(" ") { words = words.insert(word) }
+///   }
+///   for word in words { print_line(word) }
+///   Console.print_error("${words.len()} words")
+/// }
+/// ```
+
+import std/core/stream with Stream, Writer
+import std/core/stream/text_lines with text as text_of
+
+/// The standard output, the standard error, and the standard input. In a test, `console.collected` of
+/// `std/system/console` has what was written.
+/// also: stdout, stderr, stdin, Terminal
+pub(pkg) effect Console {
+  /// Writes text to the standard output, without a line end.
+  fn write(text: String) -> Unit
+
+  /// Writes bytes to the standard output, for another program that reads them.
+  fn write_bytes(bytes: Array[u8]) -> Unit
+
+  /// Writes text to the standard error at once: what is about the work of a program and not its
+  /// result, such as a log or a number that goes up in one place, as `Console.write_error("\r40%")`.
+  fn write_error(text: String) -> Unit
+
+  /// The next line of the standard input, without its line end. `None` at the end of the input.
+  /// also: readline, input, prompt
+  fn read_line() -> Option[String]
+
+  /// The next bytes of the standard input, at most `count`, and at least one unless it has ended. At
+  /// the end, the array is empty.
+  fn read_bytes(count: usize) -> Array[u8]
+
+  /// The next line, which nobody sees while it is typed.
+  /// also: getpass, read_password
+  fn read_secret() -> Option[String]
+
+  /// The terminal that a person sits at, or `None` if this part leads to a file or another program.
+  /// also: isatty, is_terminal
+  fn terminal(part: ConsolePart) -> Option[Terminal]
+}
+
+/// A part of `Console`.
+pub(pkg) type ConsolePart = Input | Output | Errors deriving (Eq, Debug)
+
+/// What is known about a terminal.
+pub(pkg) type Terminal = {
+  /// How many characters fit into a line.
+  columns: usize,
+
+  /// Whether it shows colors, and nobody asked for none with the variable `NO_COLOR`.
+  has_colors: Bool,
+} deriving (Eq, Debug)
+
+/// How a text looks in a terminal.
+/// also: Color, ansi, chalk
+pub(pkg) type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan
+  deriving (Eq, Debug)
+
+/// Writes the text of a value for people, its `Display`, to the standard output.
+pub(pkg) fn print[T: Display](value: local T) -> Unit does Console { Console.write(value.display()) }
+
+/// Writes the text of a value for people, its `Display`, and a line end after it. For a value with only
+/// `Debug`, such as an array, write `print_line(items.debug())`.
+/// also: println, printf, puts, writeln
+pub(pkg) fn print_line[T: Display](value: local T) -> Unit does Console {
+  Console.write("${value.display()}\n")
+}
+
+/// Writes a line to the standard error, in one piece, so that lines of several tasks do not mix.
+/// also: eprintln, warn
+pub fn print_error[T: Display](value: local T) -> Unit does Console {
+  Console.write_error("${value.display()}\n")
+}
+
+/// The rest of the standard input as text. Bytes that are no UTF-8 become `U+FFFD`.
+/// also: read_to_end, read_to_string
+pub fn read_all() -> String does Console {
+  let mut bytes: Array[u8] = []
+  while true {
+    let part = Console.read_bytes(65536)
+    if part.is_empty() { break }
+    bytes = bytes.concat(part)
+  }
+  text_of(bytes)
+}
+
+/// The bytes of the standard input, one part after the other: `Console.input().lines()`.
+/// also: stdin
+pub fn input() -> Stream[Array[u8], Console] {
+  let next = fn(_: Unit) {
+    let part = Console.read_bytes(65536)
+    if part.is_empty() { None } else { Some((part, ())) }
+  }
+  Stream.unfold((), next, fn(_) ())
+}
+
+/// A `Writer` to the standard output, for what writes in parts, such as `tar.create`.
+/// also: stdout
+pub fn output() -> Writer[Console] { Writer.new(fn(bytes) Console.write_bytes(bytes)) }
+
+/// `text` with the signs that make a terminal show it in a style, and only `text` if the output leads
+/// elsewhere or shows no colors: `print_line("${Console.styled("wrong", Red)}: ${why}")`
+/// also: colored, color, paint
+pub fn styled(
+  text: String,
+  style: TextStyle,
+  part: ConsolePart = Output,
+) -> String does Console {
+  let is_shown = Console.terminal(part).map(fn(terminal) terminal.has_colors).unwrap_or(false)
+  if !is_shown { return text }
+  let (start, end) = match style {
+    Bold => (1, 22)
+    Dim => (2, 22)
+    Red => (31, 39)
+    Green => (32, 39)
+    Yellow => (33, 39)
+    Blue => (34, 39)
+    Magenta => (35, 39)
+    Cyan => (36, 39)
+  }
+  "\u{1b}[${start}m${text}\u{1b}[${end}m"
+}
+
+/// Asks a person, and gives the answer. The question goes to the standard error, so that the output has
+/// only the result. `None` if the input has ended.
+/// also: prompt, confirm, question
+pub fn ask(question: String) -> Option[String] does Console {
+  Console.write_error("${question} ")
+  Console.read_line()
+}
+
+/// `ask` for a password, which nobody sees while it is typed.
+/// also: getpass, prompt_password
+pub fn ask_secret(question: String) -> Option[String] does Console {
+  Console.write_error("${question} ")
+  Console.read_secret()
+}

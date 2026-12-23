@@ -38,7 +38,7 @@ import std/json with DecodeError, Json
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/access with Tokens, tokens_of
 import std/oauth/api
-import std/random with Random
+import std/system/random with Random
 
 /// How people sign in at one provider. `at` makes it, to change with `with`.
 pub type SignIn = {

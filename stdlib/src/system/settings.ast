@@ -1,0 +1,507 @@
+/// The settings of a service, read into a record: default values, a file, environment variables, and
+/// the command line. What comes later replaces what an earlier one says. `std/system/args` is for a
+/// command that people type.
+///
+/// ```ml
+/// import std/secret with Secret
+/// import std/system/env
+/// import std/system/files
+/// import std/system/settings with Settings
+///
+/// type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
+///   deriving (Decode)
+///
+/// test "variables come after a file" {
+///   with env.in_memory(vars: [("SHOP_TOKEN", "x7f"), ("SHOP_LOG_FILE", "shop.log")])
+///   with files.in_memory([("shop.toml", "port = 80")])
+///   let config: Config = Settings.new()
+///     .default("host", "localhost")
+///     .file("shop.toml", optional: true)
+///     .env("SHOP")
+///     .args()
+///     .read()?
+///   assert(config.port == 80 && config.log_file == Some("shop.log"))
+/// }
+/// ```
+///
+/// `SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once, with its
+/// place and never with the value, which may be secret: a setting that is missing, a value that does
+/// not fit, and a name that no field has.
+
+import std/system/args/inner/words with dashed, listed, nearest
+import std/system/env with Env
+import std/system/files with FileError, Files
+import std/json with Decode, DecodeError, Encode, Json, Shape
+import std/toml
+import std/yaml
+
+/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
+/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
+/// it is `settings`.
+pub type SettingsProblem = { source: String, place: String, problem: String } deriving (Eq, Debug)
+
+impl Display for SettingsProblem {
+  fn display(self) -> String {
+    let place = if self.place.is_empty() { "" } else { "${self.place}: " }
+    "${self.source}: ${place}${self.problem}"
+  }
+}
+
+/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
+/// a setting.
+pub type SettingsError = { problems: Array[SettingsProblem] } deriving (Eq, Debug)
+
+impl Display for SettingsError {
+  fn display(self) -> String {
+    self.problems.map(fn(problem) "${problem}").join("\n")
+  }
+}
+
+/// The sources so far, for a record of type `T`.
+/// also: Config, Sources
+pub opaque type Settings[T] = {
+  /// What they say together.
+  value: Json,
+  shape: Shape,
+
+  /// Where the value at each place came from.
+  origins: Map[String, String],
+  problems: Array[SettingsProblem],
+
+  /// The places whose value could not be read, which are not missing as well.
+  unread: Array[Array[String]],
+
+  /// Whether a whole source could not be read. Then nobody knows what is missing.
+  is_incomplete: Bool,
+
+  /// The prefix of the environment variables, if they are a source.
+  prefix: Option[String],
+  has_arguments: Bool,
+  record: Option[T],
+}
+
+/// A setting that one text can fill: the names of its field and of those around it, from the
+/// outside in, and what the field is read from.
+type Setting = { at: Array[String], shape: Shape }
+
+/// No sources yet. The type of the record follows from what `read` gives.
+pub fn new[T: Decode]() -> Settings[T] {
+  Settings {
+    value: Object([]),
+    shape: T.shape(),
+    origins: Map.new(),
+    problems: [],
+    unread: [],
+    is_incomplete: false,
+    prefix: None,
+    has_arguments: false,
+    record: None,
+  }
+}
+
+/// The value of a setting that no later source has. `pool.size` is the field `size` of the record
+/// `pool`. A setting without a default has to come from another source, unless its field is an
+/// `Option`.
+pub fn default[T, V: Encode](settings: Settings[T], name: String, value: V) -> Settings[T] {
+  let layer = name
+    .split(".")
+    .reverse()
+    .fold(value.encode(), fn(inside, field) Object([(field, inside)]))
+  with_layer(settings, "defaults", Ok(layer))
+}
+
+/// Adds a file in TOML, YAML, or JSON, as the end of its name says. With `optional: true`, one that is
+/// not there says nothing.
+/// also: from_file, with_file, load
+pub fn file[T](
+  settings: Settings[T],
+  path: String,
+  optional: Bool = false,
+) -> Settings[T] does Files {
+  match Files.read_text(path) {
+    Ok(content) => text(settings, path, content)
+    Err(FileError { problem: NotFound, .. }) if optional => settings
+    Err(error) => without_source(settings, path, "", "${error}")
+  }
+}
+
+/// The same as `file`, for the text of a file with this name.
+pub fn text[T](settings: Settings[T], name: String, text: local String) -> Settings[T] {
+  let small = name.to_lower()
+  let is_yaml = small.ends_with(".yaml") || small.ends_with(".yml")
+
+  if small.ends_with(".toml") {
+    with_layer(settings, name, toml.parse(text))
+  } else if is_yaml {
+    with_layer(settings, name, yaml.parse(text))
+  } else if small.ends_with(".json") {
+    with_layer(settings, name, json.parse(text))
+  } else {
+    let problem = "the name does not end with `.toml`, `.yaml`, `.yml`, or `.json`"
+    without_source(settings, name, "", problem)
+  }
+}
+
+/// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
+/// `SHOP`, also if files call it `databaseUrl`, and so is the field `url` of the record `database`.
+/// Text is taken as it is. A `Bool` is `true`, `false`, `1`, or `0`, a variant that holds nothing its
+/// name as `std/system/args` writes it, and a list or a map is YAML, as `[1, 2]`. An empty variable is
+/// `None` for an `Option`.
+/// also: from_env, environment
+pub fn env[T](settings: Settings[T], prefix: String) -> Settings[T] does Env {
+  let mut settings = { settings with prefix: Some(prefix) }
+  for setting in fields_in(settings.shape, []) {
+    let name = variable(prefix, setting.at)
+    if let Ok(text) = Env.var(name) {
+      settings = given(settings, setting, text, "environment variable ${name}")
+    }
+  }
+  settings
+}
+
+/// Adds the arguments that the program was started with: `--database-url x` or `--database-url=x` for
+/// `database_url`, with values as in the environment. A `Bool` without a value is `true`. A value that
+/// begins with `--` needs the `=`.
+/// also: command_line, flags
+pub fn args[T](settings: Settings[T]) -> Settings[T] does Env {
+  let arguments = Env.args()
+  let known = fields_in(settings.shape, [])
+  let mut settings = { settings with has_arguments: true }
+  let mut position = 0
+
+  while position < arguments.len() {
+    let argument = arguments[position]
+    let (option, written) = match argument.split_once("=") {
+      Some((option, value)) => (option, Some(value))
+      None => (argument, None)
+    }
+
+    let next = arguments.get(position + 1).filter(fn(next) !next.starts_with("--"))
+    let source = "command line `${option}`"
+    position += 1
+
+    if !option.starts_with("--") {
+      let problem = "argument ${position} is no setting, which begins with `--`"
+      settings = with_problem(settings, "command line", problem)
+      continue
+    }
+
+    let Some(setting) =
+      known.find(fn(setting) flag(setting.at) == option.replace("_", "-")) else {
+      let near = nearest(option, known.map(fn(setting) flag(setting.at)))
+      settings = with_problem(settings, "command line", unknown(option, near))
+      continue
+    }
+
+    let is_next = written.is_none() && next.is_some()
+    let value = match written.or(next) {
+      None if is_flag(setting.shape) => Some("true")
+      value => value
+    }
+    if is_next { position += 1 }
+
+    settings = match value {
+      Some(text) => given(settings, setting, text, source)
+      None => with_problem(settings, source, "the value is missing")
+    }
+  }
+
+  settings
+}
+
+/// The record that the sources make together, or everything that is wrong with them.
+pub fn read[T: Decode](settings: Settings[T]) -> T does Fail[SettingsError] {
+  let whole = with_records(settings.value, settings.shape, 0)
+  match T.decode(whole) {
+    Ok(value) => {
+      if !settings.problems.is_empty() {
+        Fail.raise(SettingsError { problems: settings.problems })
+      }
+      value
+    }
+    Err(error) => {
+      let more = json.mistakes(error).filter_map(fn(mistake) told(settings, whole, mistake))
+      Fail.raise(SettingsError { problems: settings.problems.concat(more) })
+    }
+  }
+}
+
+/// Fields can be this deep in each other. A record can have a field of its own type.
+fn deepest() -> usize { 8 }
+
+/// The settings of a record at `at`, with those of the records in it.
+fn fields_in(shape: Shape, at: Array[String]) -> Array[Setting] {
+  let inside = match shape {
+    Nullable(inside) => inside()
+    _ => shape
+  }
+  match inside {
+    Fields(fields) if at.len() < deepest() =>
+      fields().flat_map(fn(field) fields_in(field.1, at.push(field.0)))
+    _ if at.is_empty() => []
+    _ => [Setting { at, shape }]
+  }
+}
+
+/// The environment variable for a setting: `SHOP_DATABASE_URL` for `database_url`, also if its name
+/// outside is `databaseUrl`.
+fn variable(prefix: local String, at: Array[String]) -> String {
+  let between = if prefix.is_empty() || prefix.ends_with("_") { "" } else { "_" }
+  "${prefix}${between}${words(at).replace("-", "_").to_upper()}"
+}
+
+/// The option of the command line for a setting.
+fn flag(at: Array[String]) -> String { "--${words(at)}" }
+
+/// The words in the names of a setting, with a `-` between them.
+fn words(at: Array[String]) -> String {
+  at.map(dashed).join("-")
+}
+
+fn is_flag(shape: Shape) -> Bool {
+  match shape {
+    Flag => true
+    Nullable(inside) => is_flag(inside())
+    _ => false
+  }
+}
+
+fn unknown(name: local String, near: Option[String]) -> String {
+  let hint = match near {
+    Some(near) => ": did you mean `${near}`?"
+    None => ""
+  }
+  "there is no setting `${name}`${hint}"
+}
+
+fn with_problem[T](settings: Settings[T], source: String, problem: String) -> Settings[T] {
+  let problem = SettingsProblem { source, place: "", problem }
+  { settings with problems: settings.problems.push(problem) }
+}
+
+/// The settings without one that cannot be read as a whole.
+fn without_source[T](
+  settings: Settings[T],
+  source: String,
+  place: String,
+  problem: String,
+) -> Settings[T] {
+  let problems = settings.problems.push(SettingsProblem { source, place, problem })
+  { settings with problems: problems, is_incomplete: true }
+}
+
+/// Adds the values of a text that was read.
+fn with_layer[T](
+  settings: Settings[T],
+  source: String,
+  read: Result[Json, DecodeError],
+) -> Settings[T] {
+  match read {
+    Ok(value) if is_object(value) => {
+      let unknown = unknown_names(value, settings.shape, "")
+      let unknown =
+        unknown.map(fn(mistake) SettingsProblem { source, place: mistake.0, problem: mistake.1 })
+      { settings with
+        value: merged(settings.value, value),
+        origins: origins_of(value, source, [], settings.origins),
+        problems: settings.problems.concat(unknown),
+      }
+    }
+
+    Ok(_) => without_source(
+      settings,
+      source,
+      "",
+      "the settings have to have names, as in `port = 80`",
+    )
+
+    Err(error) => without_source(settings, source, error.place, error.problem)
+  }
+}
+
+fn is_object(json: local Json) -> Bool {
+  match json {
+    Object(_) => true
+    Null | Boolean(_) | Number(_) | Text(_) | List(_) => false
+  }
+}
+
+/// Adds the value of one setting, which is written as text.
+fn given[T](settings: Settings[T], setting: Setting, text: String, source: String) -> Settings[T] {
+  match value_of(text, setting.shape) {
+    Ok(value) => {
+      let layer = setting.at.reverse().fold(value, fn(inside, name) Object([(name, inside)]))
+      { settings with
+        value: merged(settings.value, layer),
+        origins: origins_of(layer, source, [], settings.origins),
+      }
+    }
+
+    Err(problem) => {
+      let settings = with_problem(settings, source, problem)
+      { settings with unread: settings.unread.push(setting.at) }
+    }
+  }
+}
+
+/// The value that a text stands for. A failure does not say what the text is, because it can be a
+/// secret.
+fn value_of(text: String, shape: Shape) -> Result[Json, String] {
+  match shape {
+    Nullable(_) if text.is_empty() => Ok(Null)
+    Nullable(inside) => value_of(text, inside())
+    AnyText | FormedText => Ok(Text(text))
+
+    Flag => match text {
+      "true" | "1" => Ok(Boolean(true))
+      "false" | "0" => Ok(Boolean(false))
+      _ => Err("expected `true` or `false`")
+    }
+
+    Numeric => f64
+      .parse(text)
+      .map(fn(number) Json.Number(number))
+      .ok_or("expected a number")
+
+    Variants(variants, takes_others) if shape.is_a_name() => {
+      let names = variants().map(fn(variant) variant.0)
+      match names.find(fn(name) dashed(name) == dashed(text)) {
+        Some(name) => Ok(Text(name))
+        None if takes_others => Ok(Text(text))
+        None => Err("expected ${listed(names.map(dashed))}")
+      }
+    }
+
+    _ => yaml.parse(text).map_err(fn(error) "this is not YAML, at ${error.place}")
+  }
+}
+
+/// The names in `value` that nothing reads, each with its place and what is wrong.
+fn unknown_names(value: Json, shape: Shape, place: String) -> Array[(String, String)] {
+  match (shape, value) {
+    (Nullable(inside), _) => unknown_names(value, inside(), place)
+
+    (Elements(inside), List(items)) => items.enumerate().flat_map(fn(numbered) {
+      let (position, item) = numbered
+      unknown_names(item, inside(), "${place}[${position}]")
+    })
+
+    (Entries(inside), Object(fields)) => fields.flat_map(fn(field) {
+      unknown_names(field.1, inside(), json.place_of_field(place, field.0))
+    })
+
+    (Fields(fields), Object(found)) => unknown_fields(found, fields(), place)
+
+    (Variants(variants, _), Object(found)) => {
+      let chosen = variants().find(fn(variant) value.field("type") == Some(Text(variant.0)))
+      match chosen {
+        Some((_, fields)) => unknown_fields(found, fields.push(("type", AnyText)), place)
+        None => []
+      }
+    }
+
+    _ => []
+  }
+}
+
+fn unknown_fields(
+  found: Array[(String, Json)],
+  fields: Array[(String, Shape)],
+  place: String,
+) -> Array[(String, String)] {
+  found.flat_map(fn(one) {
+    let (name, value) = one
+    let place = json.place_of_field(place, name)
+    match fields.find(fn(field) field.0 == name) {
+      Some((_, shape)) => unknown_names(value, shape, place)
+      None => [(
+        place,
+        unknown(name, nearest(name, fields.map(fn(field) field.0))),
+      )]
+    }
+  })
+}
+
+/// `value` with an empty object for each record that is missing, so that reading it names the fields
+/// that are missing.
+fn with_records(value: Json, shape: Shape, depth: usize) -> Json {
+  match (value, shape) {
+    (Object(_), Fields(fields)) if depth < deepest() => fields().fold(value, fn(value, field) {
+      let (name, shape) = field
+      match (value.field(name), shape) {
+        (None, Fields(_)) | (Some(_), Fields(_)) | (Some(_), Nullable(_)) => {
+          let inside = match shape {
+            Nullable(inside) => inside()
+            _ => shape
+          }
+          let found = value.field(name).unwrap_or(Object([]))
+          merged(value, Object([(name, with_records(found, inside, depth + 1))]))
+        }
+        _ => value
+      }
+    })
+
+    _ => value
+  }
+}
+
+/// What a mistake in the value of all sources is for the person who wrote them. Nothing for what
+/// they are told already.
+fn told[T](settings: Settings[T], whole: Json, mistake: DecodeError) -> Option[SettingsProblem] {
+  let at = mistake.at
+  let known = fields_in(settings.shape, [])
+  let is_missing = !at.is_empty() && whole.at(at).is_none()
+
+  if settings.unread.contains(at) || is_missing && settings.is_incomplete {
+    None
+  } else if is_missing && known.any(fn(setting) setting.at == at) {
+    let variable = settings.prefix.map(fn(prefix) "set `${variable(prefix, at)}`")
+    let option = if settings.has_arguments { Some("give `${flag(at)}`") } else { None }
+    let ways = [variable, option].filter_map(fn(way) way).join(" or ")
+    let hint = if ways.is_empty() { "" } else { ": ${ways}" }
+    let problem = "`${at.join(".")}` is missing${hint}"
+    Some(SettingsProblem { source: "settings", place: "", problem })
+  } else {
+    let source = origin_of(settings.origins, at)
+    Some(SettingsProblem { source, place: mistake.place, problem: mistake.problem })
+  }
+}
+
+/// `old` with what `new` says. Objects are put together field by field.
+fn merged(old: Json, new: Json) -> Json {
+  match (old, new) {
+    (Object(before), Object(after)) => Object(after.fold(before, fn(fields, field) {
+      let (name, value) = field
+      match fields.position(fn(other) other.0 == name) {
+        Some(position) => fields.set(position, (name, merged(fields[position].1, value)))
+        None => fields.push(field)
+      }
+    }))
+    _ => new
+  }
+}
+
+/// `origins` with `source` for each value in `json` that is not an object with fields.
+fn origins_of(
+  json: Json,
+  source: String,
+  at: Array[String],
+  origins: Map[String, String],
+) -> Map[String, String] {
+  match json {
+    Object(fields) if !fields.is_empty() => fields.fold(origins, fn(origins, field) {
+      origins_of(field.1, source, at.push(field.0), origins)
+    })
+    _ => origins.insert(at.join("."), source)
+  }
+}
+
+/// The source of the value at `at`, or of the one around it.
+fn origin_of(origins: Map[String, String], at: Array[String]) -> String {
+  let mut at = at
+  while !at.is_empty() {
+    if let Some(source) = origins.get(at.join(".")) { return source }
+    at = at.take(at.len() - 1)
+  }
+  "settings"
+}

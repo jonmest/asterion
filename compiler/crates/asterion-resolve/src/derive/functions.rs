@@ -3,7 +3,7 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::library::paths::{
-    ARGS, CSV, DATABASE, DATABASE_TYPES, DEBUG, DYNAMO, JSON, PROPERTY,
+    ARGS_READER, CSV, DATABASE, DATABASE_TYPES, DEBUG, DYNAMO, JSON, TESTING_ARBITRARY,
 };
 
 use super::signature::{self, Derivable};
@@ -149,7 +149,7 @@ impl Lowering<'_> {
     /// `Reader[Options]` of `std/args`.
     fn reader(&mut self, place: Place) -> TypeId {
         let Place { target, node, of } = place;
-        let reader = match (signature::in_library(&self.names, ARGS, "Reader"), of) {
+        let reader = match (signature::in_library(&self.names, ARGS_READER, "Reader"), of) {
             (Some(item), _) => TypeRef::Named(item, Box::new([target])),
             (None, Err(error)) => TypeRef::Error(error),
             (None, Ok(_)) => TypeRef::Error(self.missing(node)),
@@ -159,7 +159,7 @@ impl Lowering<'_> {
 
     /// `Choices` of `std/property`.
     fn choosing(&mut self, node: NodeId) -> Row {
-        match signature::in_library(&self.names, PROPERTY, "Choices") {
+        match signature::in_library(&self.names, TESTING_ARBITRARY, "Choices") {
             Some(effect) => Row {
                 effects: Box::new([EffectRef {
                     effect,

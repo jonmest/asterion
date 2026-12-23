@@ -4,7 +4,7 @@
 import std/async with Async, Channel
 import std/clock with Clock, Duration, Time
 import std/http with HttpError, Response
-import std/random with Random
+import std/system/random with Random
 
 /// How `retry` tries again.
 pub type Retry = {

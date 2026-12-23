@@ -28,7 +28,7 @@ import std/clock with Clock, Duration, Time
 import std/crypto with Key, base64_url, from_base64_url
 import std/http with Cookie, Header, Refusal, Request, Response, SameSite
 import std/json with Decode, Encode
-import std/random with Random
+import std/system/random with Random
 
 /// How sessions are kept. `settings` makes one, to change with `with`.
 pub type Settings = {

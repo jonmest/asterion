@@ -1,5 +1,7 @@
 /// Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts.
-/// `std/compress/zip` has files with many files in them.
+/// `std/system/zip` and `std/system/tar` have files with many files in them.
+
+import std/core/stream with Stream, Writer
 
 extern "intrinsic" {
   fn compress_start(format: local String, packs: Bool, level: i32) -> Held does ()
@@ -11,7 +13,7 @@ extern "intrinsic" {
 
 /// What the runtime library has of bytes that are packed or unpacked. It changes with each part, so
 /// no program gets one.
-type Held = { number: i32 }
+pub(pkg) type Held = { number: i32 }
 
 /// A form of smaller bytes.
 pub type Format =
@@ -67,7 +69,8 @@ pub fn name(format: Format) -> String {
   }
 }
 
-fn packer(format: Format, level: Level) -> Held {
+/// What packs bytes that come in parts, which `packed` gets.
+pub(pkg) fn packer(format: Format, level: Level = Usual) -> Held {
   compress_start(name(format), true, match level {
     Fast => 0
     Usual => 1
@@ -169,6 +172,102 @@ pub fn unpack_parts[T, E](
   pass_on()?
   result
 }
+
+/// The smaller bytes that there are after one more part, which can be none.
+pub(pkg) fn packed(worker: local Held, part: local Array[u8], is_last: Bool = false) -> Array[u8] {
+  let _ = compress_add(worker, part, is_last)
+  compress_take(worker).unwrap_or([])
+}
+
+/// Packs what `body` writes, and passes it on to `out` as it is made, with about 1 MiB in memory:
+///
+/// ```ml
+/// import std/core/stream with Writer
+/// import std/compress
+///
+/// fn log_file[E](out: Writer[E], lines: Array[String]) -> Unit does E {
+///   with packed = compress.writer(Gzip, out)
+///   for line in lines { packed.write_text("${line}\n") }
+/// }
+/// ```
+/// also: GzipWriter, GZIPOutputStream, createGzip
+pub fn writer[T, E](
+  format: Format,
+  out: Writer[E],
+  level: Level = Usual,
+  body: fn(Writer[E]) -> T does E,
+) -> T does E {
+  let worker = packer(format, level)
+  let result = body(Writer.new(fn(part) {
+    let made = packed(worker, part)
+    if !made.is_empty() { out.write(made) }
+  }))
+
+  out.write(packed(worker, [], is_last: true))
+  result
+}
+
+/// Unpacks bytes that come one part after the other, such as those of a file, at most 64 KiB at
+/// once. It ends with `TooLarge` before there are more than `most_bytes`, and with `Broken` where it
+/// finds that the bytes are, which can be after it gave some of them.
+///
+/// ```ml
+/// import std/compress
+/// import std/system/files with Files
+///
+/// fn main() {
+///   let mut size: usize = 0
+///   for part in compress.unpack_stream(Gzip, Files.parts("log.gz"))? { size += part.len() }
+///   print_line("${size}")
+/// }
+/// ```
+/// also: GzipReader, GZIPInputStream, createGunzip
+pub fn unpack_stream[E](
+  format: Format,
+  bytes: Stream[Array[u8], E],
+  most_bytes: usize = 1073741824,
+) -> Stream[Array[u8], (Fail[CompressError], E)] {
+  let start = Unpacking {
+    worker: compress_start(name(format), false, 0),
+    left: most_bytes,
+    is_last: false,
+  }
+
+  Stream.unfold(
+    start,
+    fn(before) {
+      let { worker, left, .. } = before
+      let mut is_last = before.is_last
+
+      while true {
+        let part = next(worker, format)?
+        if part.len() > left { Fail.raise(TooLarge { most: most_bytes }) }
+
+        if !part.is_empty() {
+          return Some((part, Unpacking { worker, left: left - part.len(), is_last }))
+        }
+
+        if is_last { return None }
+
+        match bytes.next() {
+          Some(more) => {
+            let _ = compress_add(worker, more, false)
+          }
+          None => {
+            is_last = true
+            let _ = compress_add(worker, [], true)
+          }
+        }
+      }
+
+      None
+    },
+    fn(_) bytes.close(),
+  )
+}
+
+/// Where unpacking a stream is.
+type Unpacking = { worker: Held, left: usize, is_last: Bool }
 
 /// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
 /// somebody changed on purpose: `std/crypto/digest` does. For bytes in parts, `before` is the CRC-32

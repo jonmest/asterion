@@ -1,0 +1,23 @@
+/// A place whose value changes, for a reader or writer that several functions go on with.
+
+/// The value, or `None` while somebody has it.
+pub(pkg) opaque type State[S] = { value: Option[S] }
+
+extern "intrinsic" {
+  /// Puts a value into a cell and gives the one that was there, in one step for all tasks.
+  fn cell_swap[T](cell: State[T], value: Option[T]) -> Option[T] does ()
+}
+
+pub(pkg) fn new[S](value: S) -> State[S] { State { value: Some(value) } }
+
+/// The value, which nobody else gets until `put`. Panics if somebody has it.
+pub(pkg) fn take[S](state: State[S]) -> S {
+  cell_swap(state, None).unwrap_or_else(fn() {
+    panic("two tasks use one archive at the same time; use it in one task")
+  })
+}
+
+/// Puts a value back that `take` gave.
+pub(pkg) fn put[S](state: State[S], value: S) -> Unit {
+  let _ = cell_swap(state, Some(value))
+}

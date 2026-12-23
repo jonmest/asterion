@@ -1,5 +1,6 @@
-//! A `Command` of `std/process` as Rust values.
+//! A `Command` of `std/system/processes` as Rust values.
 
+use std::io::{self, PipeReader, PipeWriter};
 use std::time::Duration;
 
 use asterion_abi::{SHAPE, Shape};
@@ -14,6 +15,7 @@ pub(super) struct Command {
     pub(super) variables: Vec<Variable>,
     /// Whether the program also gets the variables of this one.
     pub(super) adds_variables: bool,
+    pub(super) input: Source,
     pub(super) output: Destination,
     pub(super) errors: Destination,
 }
@@ -27,28 +29,69 @@ pub(super) struct Variable {
 /// What a `Command` says about the time after the start.
 pub(super) struct Use {
     pub(super) input: Vec<u8>,
-    /// How many bytes of each output `run` keeps.
+    /// How many bytes of each output are kept.
     pub(super) most: u64,
     pub(super) within: Option<Duration>,
 }
 
-/// Where an output goes: the variants of `Destination`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Where the input of a program comes from.
+pub(super) enum Source {
+    /// This program writes it.
+    Written,
+    /// What this program reads itself.
+    Terminal,
+    /// The program before it.
+    Program(PipeReader),
+}
+
+/// Where an output of a program goes.
 pub(super) enum Destination {
     Kept,
     Shown,
     Dropped,
+    /// To the program after it, or to where the errors of several programs come together.
+    Program(PipeWriter),
 }
 
-/// Reads a `Command`.
-pub(super) fn read(command: u64) -> (Command, Use) {
+/// Reads the programs of a `Command`, whose outputs lead to the next one each, and what is said about
+/// all of them.
+pub(super) fn read(command: u64) -> io::Result<(Vec<Command>, Use)> {
     let field = |position| objects::field(command, position);
-    let variables = field(3);
-    let start = Command {
+    let mut programs: Vec<Command> = elements(field(10)).map(read_one).collect();
+    programs.push(read_one(command));
+    let mut before: Option<PipeReader> = None;
+    let last = programs.len().saturating_sub(1);
+    for (position, program) in programs.iter_mut().enumerate() {
+        if let Some(before) = before.take() {
+            program.input = Source::Program(before);
+        }
+        if position < last {
+            let (reader, writer) = io::pipe()?;
+            program.output = Destination::Program(writer);
+            before = Some(reader);
+        }
+    }
+    let first = elements(field(10)).next().unwrap_or(command);
+    let input = objects::field(first, 5);
+    let rest = Use {
+        input: if tag(input) == 1 {
+            bytes::to_vec(objects::field(input, 0))
+        } else {
+            Vec::new()
+        },
+        most: field(8),
+        within: some(field(9)).map(Duration::from_millis),
+    };
+    Ok((programs, rest))
+}
+
+fn read_one(command: u64) -> Command {
+    let field = |position| objects::field(command, position);
+    Command {
         program: text::string(field(0)),
         arguments: elements(field(1)).map(text::string).collect(),
         folder: some(field(2)).map(text::string),
-        variables: elements(objects::field(variables, 0))
+        variables: elements(field(3))
             .map(|pair| {
                 let part = |position| text::string(objects::field(pair, position));
                 Variable {
@@ -57,16 +100,15 @@ pub(super) fn read(command: u64) -> (Command, Use) {
                 }
             })
             .collect(),
-        adds_variables: tag(variables) == 0,
-        output: destination(field(5)),
-        errors: destination(field(6)),
-    };
-    let rest = Use {
-        input: bytes::to_vec(field(4)),
-        most: field(7),
-        within: some(field(8)).map(Duration::from_millis),
-    };
-    (start, rest)
+        adds_variables: field(4) == 0,
+        input: if tag(field(5)) == 2 {
+            Source::Terminal
+        } else {
+            Source::Written
+        },
+        output: destination(field(6)),
+        errors: destination(field(7)),
+    }
 }
 
 fn destination(destination: u64) -> Destination {

@@ -1,7 +1,6 @@
 /// What a program says about its work: entries with a level, a message, and fields.
 
 import std/clock with Clock, Time
-import std/console with StandardError
 import std/debug with DebugParts
 import std/http with Refusal, Request, Response
 import std/json with Json
@@ -131,11 +130,11 @@ pub fn to_standard_error[T, E](
   least: Level,
   shape: Shape,
   body: fn() -> T does (Log, E),
-) -> T does StandardError, Clock, E {
+) -> T does Console, Clock, E {
   let is_readable = match shape {
     Readable => true
     JsonLines => false
-    ByTerminal => StandardError.is_terminal()
+    ByTerminal => Console.terminal(Errors).is_some()
   }
 
   handle body() {
@@ -147,7 +146,7 @@ pub fn to_standard_error[T, E](
         } else {
           json_line(time, entry)
         }
-        StandardError.print_line(line)
+        Console.print_error(line)
       }
       resume(())
     }

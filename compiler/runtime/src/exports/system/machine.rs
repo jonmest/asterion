@@ -3,12 +3,12 @@
 
 use asterion_runtime_inspect as inspect;
 
-use asterion_runtime_io::machine::{clock, env, input, random, zones};
+use asterion_runtime_io::machine::{clock, env, input, random, terminal, zones};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Request;
-use asterion_runtime_values::text;
+use asterion_runtime_values::{bytes, text};
 
 use crate::coverage;
 use crate::exports::clients;
@@ -18,17 +18,17 @@ pub(crate) extern "C" fn ast_reached(point: u64) {
     coverage::reached(point);
 }
 
-pub(crate) extern "C" fn ast_print_line(text: u64) -> Pair {
-    print(text, console::Ending::Line)
-}
-
 pub(crate) extern "C" fn ast_print(text: u64) -> Pair {
-    print(text, console::Ending::Nothing)
+    print(text::bytes(text))
 }
 
-/// Writes text to standard output. If it is lost, the program stops (PRG-11).
-fn print(text: u64, ending: console::Ending) -> Pair {
-    match console::print(text::bytes(text), ending) {
+pub(crate) extern "C" fn ast_print_bytes(array: u64) -> Pair {
+    print(&bytes::to_vec(array))
+}
+
+/// Writes to standard output. If it is lost, the program stops (PRG-11).
+fn print(bytes: &[u8]) -> Pair {
+    match console::print(bytes) {
         Ok(()) => {}
         Err(console::Lost::Closed) => stopping::ask(Request::Signal(libc::SIGPIPE)),
         Err(console::Lost::Failed) => stopping::ask(Request::LostOutput),
@@ -46,20 +46,20 @@ pub(crate) extern "C" fn ast_print_error(text: u64) -> Pair {
     tasks::after_writing()
 }
 
-pub(crate) extern "C" fn ast_is_output_terminal() -> u64 {
-    u64::from(console::is_output_terminal())
-}
-
-pub(crate) extern "C" fn ast_is_error_terminal() -> u64 {
-    u64::from(console::is_error_terminal())
+pub(crate) extern "C" fn ast_terminal(part: u64) -> u64 {
+    terminal::about(part)
 }
 
 pub(crate) extern "C" fn ast_read_line() -> Pair {
     input::read_line()
 }
 
-pub(crate) extern "C" fn ast_read_all() -> Pair {
-    input::read_all()
+pub(crate) extern "C" fn ast_read_bytes(count: u64) -> Pair {
+    input::read_bytes(count)
+}
+
+pub(crate) extern "C" fn ast_read_secret() -> Pair {
+    input::read_secret()
 }
 
 pub(crate) extern "C" fn ast_env_args() -> u64 {
@@ -68,6 +68,10 @@ pub(crate) extern "C" fn ast_env_args() -> u64 {
 
 pub(crate) extern "C" fn ast_env_var(name: u64) -> u64 {
     env::var(name)
+}
+
+pub(crate) extern "C" fn ast_env_vars() -> u64 {
+    env::vars()
 }
 
 pub(crate) extern "C" fn ast_env_zone() -> u64 {
@@ -84,6 +88,10 @@ pub(crate) extern "C" fn ast_clock_elapsed_nanos() -> u64 {
 
 pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
     random::bytes(count)
+}
+
+pub(crate) extern "C" fn ast_random_number() -> u64 {
+    random::number()
 }
 
 pub(crate) extern "C" fn ast_test_seed() -> u64 {

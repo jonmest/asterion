@@ -11,12 +11,12 @@ pub(crate) extern "C" fn ast_processes_start(command: u64) -> Pair {
     io::process_start(command)
 }
 
-pub(crate) extern "C" fn ast_processes_read(process: u64, from: u64, count: u64) -> Pair {
-    io::process_read(process, from, count)
+pub(crate) extern "C" fn ast_processes_read(process: u64, errors: u64, count: u64) -> Pair {
+    io::process_read(process, errors, count)
 }
 
-pub(crate) extern "C" fn ast_processes_read_line(process: u64, from: u64) -> Pair {
-    io::process_read_line(process, from)
+pub(crate) extern "C" fn ast_processes_signal(process: u64, signal: u64) -> Pair {
+    io::process_signal(process, signal)
 }
 
 pub(crate) extern "C" fn ast_processes_write(process: u64, bytes: u64) -> Pair {

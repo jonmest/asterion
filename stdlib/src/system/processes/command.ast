@@ -1,0 +1,100 @@
+/// What to run: the type `Command` of `std/system/processes`.
+
+import std/clock with Duration
+
+/// A program to run, with its arguments and what it gets. `Command.new` makes one.
+/// also: Popen, ProcessBuilder
+pub(pkg) opaque type Command = {
+  program: String,
+  arguments: Array[String],
+  folder: Option[String],
+  variables: Array[(String, String)],
+  only_these_variables: Bool,
+  input: Input,
+  output: Destination,
+  errors: Destination,
+  most_bytes: usize,
+  within: Option[Duration],
+
+  /// The programs whose output is the input of the next one, and at last of this one.
+  before: Array[Command],
+} deriving (Eq)
+
+/// What a program reads from its standard input.
+pub(pkg) type Input =
+  /// Nothing. What `process.input()` writes comes after it, as after `Bytes`.
+  | Empty
+  | Bytes(Array[u8])
+
+  /// What this program itself reads. If that is a terminal, the other program has it until it ends,
+  /// with Ctrl-C and all, as an editor or a program that asks for a password needs it.
+  | Terminal
+  deriving (Eq)
+
+/// Where an output of a program goes.
+pub(pkg) type Destination =
+  /// This program reads it.
+  | Kept
+
+  /// Where this program writes its own, such as a terminal.
+  | Shown
+
+  /// Nowhere.
+  | Dropped
+  deriving (Eq, Debug)
+
+/// A program and its arguments. `program` is a name, which is looked for in the folders of `PATH`, or
+/// a path with a `/`. It starts in `folder`, or in that of this program, and gets the environment
+/// variables of this program and `variables`, or `only_these_variables`. With more than `most_bytes`
+/// in one of its outputs that are `Kept`, or after `within`, it is stopped, and that is a failure.
+/// `Command.new("git", ["status"], folder: Some("shop"), within: Some(duration"10s"))`
+/// also: exec, spawn, system, subprocess
+pub fn new(
+  program: String,
+  arguments: Array[String],
+  folder: Option[String] = None,
+  variables: Array[(String, String)] = [],
+  only_these_variables: Bool = false,
+  input: Input = Empty,
+  output: Destination = Kept,
+  errors: Destination = Kept,
+  most_bytes: usize = 16777216,
+  within: Option[Duration] = None,
+) -> Command {
+  Command {
+    program,
+    arguments,
+    folder,
+    variables,
+    only_these_variables,
+    input,
+    output,
+    errors,
+    most_bytes,
+    within,
+    before: [],
+  }
+}
+
+/// `next`, which reads what `command` writes, as `command | next` in a shell. The system passes the
+/// bytes on, so none of them come through this program. `next` says what is done with the output and
+/// how long all of them may take.
+/// also: pipeline, chain
+pub fn pipe(command: Command, next: Command) -> Command {
+  let alone = { command with before: [] }
+  { next with before: command.before.push(alone).concat(next.before) }
+}
+
+/// The program that is asked for, for `processes.answered`.
+pub fn program(command: Command) -> String { command.program }
+
+/// Its arguments, for `processes.answered`.
+pub fn arguments(command: Command) -> Array[String] { command.arguments }
+
+/// The folder that it starts in, or `None` for that of this program, for `processes.answered`.
+pub fn folder(command: Command) -> Option[String] { command.folder }
+
+/// All programs of a pipe in their order, and only `command` if it is none.
+pub(pkg) fn programs(command: Command) -> Array[Command] {
+  command.before.push({ command with before: [] })
+}

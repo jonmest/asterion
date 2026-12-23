@@ -1,0 +1,71 @@
+/// What a test needs of `Console`: what a function wrote, and what it reads.
+///
+/// ```ml
+/// import std/system/console
+///
+/// fn greet() {
+///   let name = Console.ask("Who are you?").unwrap_or("nobody")
+///   print_line("Hello, ${name}!")
+/// }
+///
+/// test "a person is greeted" {
+///   let (_, written) = console.collected(input: "Ada\n") { greet() }
+///   assert(written.output == "Hello, Ada!\n" && written.errors == "Who are you? ")
+/// }
+/// ```
+
+import std/core/stream/text_lines with text
+
+/// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8 are
+/// `U+FFFD` here.
+pub type Written = { output: String, errors: String } deriving (Eq, Debug)
+
+/// Runs `body` for a test, and gives its result and what it wrote. It reads `input` as its standard
+/// input, and nothing leads to a terminal.
+/// also: capture, capsys
+pub fn collected[T, E](
+  input: String = "",
+  body: fn() -> T does (Console, E),
+) -> (T, Written) does E {
+  let mut output: Array[u8] = []
+  let mut errors = ""
+  let mut input = input.to_bytes()
+
+  let next_line = fn() {
+    if input.is_empty() { return None }
+    let end = input.position(fn(byte) byte == 10).unwrap_or(input.len())
+    let line = text(input.take(end))
+    input = input.skip(end + 1)
+    Some(line.strip_suffix("\r").unwrap_or(line))
+  }
+
+  let result = handle body() {
+    Console.write(text) => {
+      output = output.concat(text.to_bytes())
+      resume(())
+    }
+
+    Console.write_bytes(bytes) => {
+      output = output.concat(bytes)
+      resume(())
+    }
+
+    Console.write_error(text) => {
+      errors = "${errors}${text}"
+      resume(())
+    }
+
+    Console.read_line() => resume(next_line())
+    Console.read_secret() => resume(next_line())
+
+    Console.read_bytes(count) => {
+      let part = input.take(count)
+      input = input.skip(count)
+      resume(part)
+    }
+
+    Console.terminal(_) => resume(None)
+  }
+
+  (result, Written { output: text(output), errors })
+}

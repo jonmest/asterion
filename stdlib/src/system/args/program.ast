@@ -1,0 +1,86 @@
+/// What a program says about its options that their types do not: the type `Program` of
+/// `std/system/args`.
+
+import std/system/args/inner/words with dashed
+
+/// A program: its name, and what the types of its options do not say.
+/// also: ArgumentParser, Command, App
+pub(pkg) opaque type Program = {
+  name: String,
+  version: Option[String],
+  completes: Bool,
+  settings: Array[Setting],
+}
+
+/// What the program says about the field with a name.
+pub(pkg) type Setting = { name: String, what: What }
+
+pub(pkg) type What =
+  | Letter(Char)
+  | Otherwise(String)
+  | FromVariable(String)
+  | WithoutName
+
+/// A program with the name that its help shows.
+pub fn new(name: String) -> Program {
+  Program { name, version: None, completes: false, settings: [] }
+}
+
+/// Adds the options `--version` and `-V`, which show the name and this version.
+pub fn version(program: Program, version: String) -> Program {
+  { program with version: Some(version) }
+}
+
+/// Adds the option `--completions`, which prints what bash, zsh, or fish needs to complete the
+/// commands, options, and values of the program with the Tab key.
+/// also: autocomplete, tab_completion
+pub fn completions(program: Program) -> Program { { program with completes: true } }
+
+/// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
+pub fn short(program: Program, field: String, letter: Char) -> Program {
+  add_setting(program, field, Letter(letter))
+}
+
+/// The value of a field if nothing is given, which the help shows: `default("times", 1)`. A variant is
+/// written as on a command line: `default("color", "auto")`.
+pub fn default[V: Display](program: Program, field: String, value: V) -> Program {
+  add_setting(program, field, Otherwise("${value}"))
+}
+
+/// The environment variable that a field is read from if the arguments do not have it.
+/// also: env
+pub fn variable(program: Program, field: String, name: String) -> Program {
+  add_setting(program, field, FromVariable(name))
+}
+
+/// Lets the values of a field be given without its name, as the files of `cat a.txt b.txt`.
+pub fn positional(program: Program, field: String) -> Program {
+  add_setting(program, field, WithoutName)
+}
+
+fn add_setting(program: Program, field: String, what: What) -> Program {
+  { program with settings: program.settings.push(Setting { name: dashed(field), what }) }
+}
+
+/// Why the arguments give no options.
+pub(pkg) type Stop =
+  /// Somebody asked for help, which this is.
+  | Help(String)
+
+  /// Somebody asked for the version, which this is.
+  | Version(String)
+
+  /// Somebody asked for what a shell needs to complete the program, which this is.
+  | Completions(String)
+
+  /// The one thing that is wrong, and how to get help.
+  | Wrong(String)
+  deriving (Eq, Debug)
+
+/// What the other files of `std/system/args` read of a program.
+pub(pkg) type About = { name: String, version: Option[String], completes: Bool, settings: Array[Setting] }
+
+pub(pkg) fn content(program: Program) -> About {
+  let { name, version, completes, settings } = program
+  About { name, version, completes, settings }
+}

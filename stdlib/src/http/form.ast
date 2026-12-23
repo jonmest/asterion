@@ -2,7 +2,7 @@
 /// memory, and written. `http.each_part` reads the form of a request, and `http.with_form_parts` sends
 /// one.
 
-import std/random with Random
+import std/system/random with Random
 
 /// What is known about one part of a form before its content.
 pub type Part = {

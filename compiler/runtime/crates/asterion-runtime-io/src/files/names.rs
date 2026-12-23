@@ -8,7 +8,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 
 /// The text of a path or a name.
-pub(super) fn text(path: &OsStr) -> String {
+pub(crate) fn text(path: &OsStr) -> String {
     let mut text = String::with_capacity(path.len());
     for chunk in path.as_bytes().utf8_chunks() {
         text.push_str(chunk.valid());
@@ -22,8 +22,13 @@ pub(super) fn text(path: &OsStr) -> String {
 
 /// The path that a text stands for, or `None` if it stands for none.
 pub(super) fn path(text: &str) -> Option<PathBuf> {
+    bytes(text).map(PathBuf::from)
+}
+
+/// The bytes that a text stands for, or `None` if it stands for none.
+pub(crate) fn bytes(text: &str) -> Option<OsString> {
     if !text.contains('\0') {
-        return Some(PathBuf::from(text));
+        return Some(OsString::from(text));
     }
     let mut parts = text.split('\0');
     let mut bytes = parts.next().unwrap_or_default().as_bytes().to_vec();
@@ -35,7 +40,7 @@ pub(super) fn path(text: &str) -> Option<PathBuf> {
     let path = OsString::from_vec(bytes);
     // Another text for a path that has one, such as `\02f` for `/`, would get around every look at
     // the text.
-    (self::text(&path) == text).then(|| PathBuf::from(path))
+    (self::text(&path) == text).then_some(path)
 }
 
 /// The path of a name in a folder.

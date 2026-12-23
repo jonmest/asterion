@@ -1,0 +1,334 @@
+/// The message of an assertion about long values (MOD-23). The text of a value looks like the code
+/// that creates it, so it is put on lines as code is, and then the lines of both are compared.
+
+/// The columns that a value may take before what is in its brackets is put on lines.
+fn columns() -> usize { 72 }
+
+/// How many lines that both have are shown next to those that only one has.
+fn near() -> usize { 2 }
+
+/// How many columns of a line are shown if only a part of it differs.
+fn widest() -> usize { 100 }
+
+/// How many lines the message has at most.
+fn most_lines() -> usize { 200 }
+
+/// How many pairs of lines are looked at to find those that belong together. With more, all lines
+/// between the first and the last difference are shown as different.
+fn most_pairs() -> usize { 250000 }
+
+/// What a character in the text of a value is.
+type Place =
+  | Code
+  /// In a text or a `Char`.
+  | Quoted
+  /// The end of `\n` in a text.
+  | LineEnd
+  deriving (Eq)
+
+/// A line of the texts of two values.
+type Line =
+  | Both(String)
+  | Left(String)
+  | Right(String)
+
+/// The lines of two texts of values: after `-` those that only the left one has, and after `+`
+/// those that only the right one has. `None` if the texts are the same.
+pub(pkg) fn differences(left: local String, right: local String) -> Option[String] {
+  if left == right {
+    return None
+  }
+  let lines = shown(compared(broken(left), broken(right)))
+  let rest = lines.len() - lines.len().min(most_lines())
+  let end = if rest == 0 { "" } else { "\n      ... and ${rest} more lines" }
+  Some("${lines.take(most_lines()).join("\n")}${end}")
+}
+
+/// The text of a value on lines. What is in brackets is on lines of its own if it is long, and a
+/// text goes on with a new line after each `\n` in it.
+fn broken(value: local String) -> Array[String] {
+  let characters = value.chars()
+  let places = places_in(characters)
+  let ends = ends_of_brackets(characters, places)
+  let mut lines: Array[String] = []
+
+  // Whether what is in each open bracket is on lines of its own.
+  let mut open: Array[Bool] = []
+  let mut indent: usize = 0
+  let mut from: usize = 0
+
+  for position in 0..characters.len() {
+    let character = characters[position]
+    let is_apart = open.last() == Some(true)
+
+    if places[position] == LineEnd {
+      lines = lines.push(line_of(characters, from, position + 1, indent))
+      from = position + 1
+    } else if places[position] == Code && is_opening(character) {
+      let is_long = ends[position] > position + 1 && ends[position] + indent > from + columns()
+      open = open.push(is_long)
+      if is_long {
+        lines = lines.push(line_of(characters, from, position + 1, indent))
+        from = after_space(characters, position + 1)
+        indent += 2
+      }
+    } else if places[position] == Code && is_closing(character) && !open.is_empty() {
+      open = open.take(open.len() - 1)
+      if is_apart {
+        if from < position {
+          // Every part ends with a comma, so that the last one is the same if another follows it.
+          lines = lines.push("${line_of(characters, from, position, indent)},")
+        }
+        from = position
+        indent -= 2
+      }
+    } else if places[position] == Code && character == ',' && is_apart {
+      lines = lines.push(line_of(characters, from, position + 1, indent))
+      from = after_space(characters, position + 1)
+    }
+  }
+
+  lines.push(line_of(characters, from, characters.len(), indent))
+}
+
+fn line_of(characters: local Array[Char], from: usize, to: usize, indent: usize) -> String {
+  let text = String.from_chars(characters.slice(from, to))
+  "${" ".repeat(indent)}${text.trim_end()}"
+}
+
+fn is_opening(character: Char) -> Bool {
+  character == '(' || character == '[' || character == '{'
+}
+
+fn is_closing(character: Char) -> Bool {
+  character == ')' || character == ']' || character == '}'
+}
+
+fn after_space(characters: local Array[Char], position: usize) -> usize {
+  if characters.get(position) == Some(' ') {
+    position + 1
+  } else {
+    position
+  }
+}
+
+/// What each character is.
+fn places_in(characters: local Array[Char]) -> Array[Place] {
+  let mut places: Array[Place] = []
+  let mut quote: Option[Char] = None
+  let mut is_escaped = false
+
+  for character in characters {
+    let place = match quote {
+      None => {
+        if character == '"' || character == '\'' {
+          quote = Some(character)
+        }
+        Code
+      }
+
+      Some(end) => if is_escaped {
+        is_escaped = false
+        if character == 'n' && end == '"' { LineEnd } else { Quoted }
+      } else {
+        is_escaped = character == '\\'
+        if character == end {
+          quote = None
+        }
+        Quoted
+      }
+    }
+
+    places = places.push(place)
+  }
+
+  places
+}
+
+/// For each bracket that opens, where the one that closes it is, and 0 for everything else.
+fn ends_of_brackets(characters: local Array[Char], places: local Array[Place]) -> Array[usize] {
+  let mut ends: Array[usize] = []
+  let mut open: Array[usize] = []
+
+  for position in 0..characters.len() {
+    ends = ends.push(0)
+    if places[position] == Code && is_opening(characters[position]) {
+      open = open.push(position)
+    } else if places[position] == Code && is_closing(characters[position]) {
+      if let Some(start) = open.last() {
+        ends[start] = position
+        open = open.take(open.len() - 1)
+      }
+    }
+  }
+
+  ends
+}
+
+/// Finds the lines that both have in the same order, as many as possible.
+fn compared(left: local Array[String], right: local Array[String]) -> Array[Line] {
+  let shorter = left.len().min(right.len())
+  let mut start: usize = 0
+
+  while start < shorter && left[start] == right[start] {
+    start += 1
+  }
+
+  let mut end: usize = 0
+  while end < shorter - start && left[left.len() - end - 1] == right[right.len() - end - 1] {
+    end += 1
+  }
+
+  let mut lines = left.take(start).map(Both)
+  let (from_left, from_right) = (
+    left.slice(start, left.len() - end),
+    right.slice(start, right.len() - end),
+  )
+
+  if from_left.len() * from_right.len() > most_pairs() {
+    lines = lines.concat(from_left.map(Left)).concat(from_right.map(Right))
+  } else {
+    lines = lines.concat(paired(from_left, from_right))
+  }
+
+  lines.concat(left.skip(left.len() - end).map(Both))
+}
+
+/// The same for the lines between the first and the last difference.
+fn paired(left: local Array[String], right: local Array[String]) -> Array[Line] {
+  let width = right.len() + 1
+
+  // How many lines both have from each pair of positions on.
+  let mut counts: Array[usize] = []
+  for _ in 0..(left.len() + 1) * width { counts = counts.push(0) }
+
+  for row in 0..left.len() {
+    let at_left = left.len() - row - 1
+    for column in 0..right.len() {
+      let at_right = right.len() - column - 1
+      let here = at_left * width + at_right
+      counts[here] = if left[at_left] == right[at_right] {
+        counts[here + width + 1] + 1
+      } else {
+        counts[here + width].max(counts[here + 1])
+      }
+    }
+  }
+
+  let mut lines: Array[Line] = []
+  let mut at_left: usize = 0
+  let mut at_right: usize = 0
+
+  while at_left < left.len() || at_right < right.len() {
+    let here = at_left * width + at_right
+    if at_left < left.len() && at_right < right.len() && left[at_left] == right[at_right] {
+      lines = lines.push(Both(left[at_left]))
+      at_left += 1
+      at_right += 1
+    } else if at_left < left.len()
+      && (at_right == right.len() || counts[here + width] >= counts[here + 1]) {
+      lines = lines.push(Left(left[at_left]))
+      at_left += 1
+    } else {
+      lines = lines.push(Right(right[at_right]))
+      at_right += 1
+    }
+  }
+
+  lines
+}
+
+/// The lines as the message has them. `...` stands for lines that are the same in both and not
+/// near a difference.
+fn shown(lines: local Array[Line]) -> Array[String] {
+  let mut all: Array[String] = []
+  let mut left: Array[String] = []
+  let mut right: Array[String] = []
+  let mut left_out = false
+
+  for position in 0..lines.len() {
+    match lines[position] {
+      Left(text) => { left = left.push(text) }
+      Right(text) => { right = right.push(text) }
+
+      Both(text) => {
+        for line in changed(left, right) { all = all.push(line) }
+        left = []
+        right = []
+
+        // One line alone is as short as `...`.
+        let is_alone = !left_out && is_near(lines, position + 1)
+        if is_near(lines, position) || is_alone {
+          all = all.push("      ${text}")
+          left_out = false
+        } else if !left_out {
+          all = all.push("      ...")
+          left_out = true
+        }
+      }
+    }
+  }
+
+  all.concat(changed(left, right))
+}
+
+/// Whether there is a difference near, or no line at all.
+fn is_near(lines: local Array[Line], position: usize) -> Bool {
+  if position >= lines.len() { return true }
+  let from = if position < near() { 0 } else { position - near() }
+  let to = lines.len().min(position + near() + 1)
+  lines.slice(from, to).any(fn(line) match line {
+    Both(_) => false
+    Left(_) | Right(_) => true
+  })
+}
+
+/// Lines that only the left value has, and the lines that the right one has there. If there are as
+/// many of both, each stands next to the other, with marks under the part that differs.
+fn changed(left: local Array[String], right: local Array[String]) -> Array[String] {
+  if left.len() != right.len() {
+    let from_left = left.map(fn(text) "    - ${text}")
+    return from_left.concat(right.map(fn(text) "    + ${text}"))
+  }
+  let mut all: Array[String] = []
+  for (text, other) in left.zip(right) {
+    for line in pair(text, other) { all = all.push(line) }
+  }
+  all
+}
+
+fn pair(left: local String, right: local String) -> Array[String] {
+  let (from_left, from_right) = (left.chars(), right.chars())
+  let shorter = from_left.len().min(from_right.len())
+  let mut start: usize = 0
+
+  while start < shorter && from_left[start] == from_right[start] {
+    start += 1
+  }
+
+  let mut end: usize = 0
+  while end < shorter - start
+    && from_left[from_left.len() - end - 1] == from_right[from_right.len() - end - 1] {
+    end += 1
+  }
+
+  let longer = from_left.len().max(from_right.len())
+  let cut = if longer <= widest() || start < 24 { 0 } else { start - 20 }
+  let is_marked = end > 0 || String.from_chars(from_left.take(start)).trim_start() != ""
+  let lines = ["    - ${part(from_left, cut)}", "    + ${part(from_right, cut)}"]
+  if !is_marked { return lines }
+
+  let before = if cut == 0 { start } else { start - cut + 3 }
+  let (only_left, only_right) = (from_left.len() - start - end, from_right.len() - start - end)
+  let mark = if only_left == 0 { "+" } else if only_right == 0 { "-" } else { "^" }
+  let count = only_left.max(only_right).min(widest() - before.min(widest() - 1))
+  lines.push("      ${" ".repeat(before)}${mark.repeat(count)}")
+}
+
+/// The characters from `from` on, as many as a line of the message takes.
+fn part(characters: local Array[Char], from: usize) -> String {
+  let to = characters.len().min(from + widest())
+  let start = if from == 0 { "" } else { "..." }
+  let end = if to < characters.len() { "..." } else { "" }
+  "${start}${String.from_chars(characters.slice(from.min(to), to))}${end}"
+}

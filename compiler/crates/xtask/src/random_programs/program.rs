@@ -14,7 +14,7 @@ pub(crate) fn generate(seed: u64) -> String {
     let mut rng = Random::new(seed);
     let decls = Decls::generate(&mut rng, features);
     let functions = functions::plan(&mut rng, features, &decls);
-    let mut text = String::from("import std/console with Console\n\n");
+    let mut text = String::new();
     text.push_str(&decls.records_source());
     text.push_str(&decls.sums_source());
     text.push_str(&functions::render_all(
