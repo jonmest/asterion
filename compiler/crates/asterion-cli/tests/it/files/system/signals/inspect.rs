@@ -198,7 +198,7 @@ const EVERYWHERE: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
 import std/crypto
 import std/inspect with Inspect
-import std/random with Random
+import std/system/random with Random
 
 type Point = { x: f64, y: f64 }
 
@@ -250,8 +250,8 @@ fn a_task_in_the_runtime_library_is_in_the_line_that_called_it() {
 /// A program that keeps objects, and writes both profiles to files that it names.
 const PROFILED: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/env with Env
-import std/files with FileError, Files
+import std/system/env with Env
+import std/system/files with FileError, Files
 import std/inspect with Inspect, InspectError
 
 type Order = { id: i32, name: String }
@@ -270,7 +270,7 @@ fn spin(start: i64) -> i64 {
 
 fn main() -> Unit does Async, Console, Files, Inspect, Fail[InspectError], Fail[FileError] {
   let all = many(200000)
-  files.save_bytes("memory.pb.gz", Inspect.memory())?
+  files.write_bytes("memory.pb.gz", Inspect.memory())?
   async.scope(fn(scope) {
     let profile = scope.spawn(fn() Inspect.processor(Duration.millis(600))?)
     Async.sleep(Duration.millis(100))
@@ -284,7 +284,7 @@ fn main() -> Unit does Async, Console, Files, Inspect, Fail[InspectError], Fail[
       async.check()
     }
     print_line("${sum > 0} ${all.len()}")
-    files.save_bytes("processor.pb.gz", profile.wait())?
+    files.write_bytes("processor.pb.gz", profile.wait())?
   })?
   let after = Inspect.processor(Duration.millis(1))?
   print_line("${after.len() > 0}")

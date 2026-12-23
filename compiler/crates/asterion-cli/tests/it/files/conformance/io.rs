@@ -4,31 +4,32 @@
 use super::same;
 
 /// Opens, reads, writes, lists, and removes files, and fails in the ways of `FileProblem`.
-const FILES: &str = r#"import std/files with FileError, Files
+const FILES: &str = r#"import std/files
+import std/system/files with File, FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("data/sub")?
-  files.save_text("data/a.txt", "one\r\ntwo\nthree")?
-  let file = Files.open("data/a.txt", Read)?
-  defer Files.close(file)
-  print_line(Files.read_line(file)?.debug())
-  print_line(Files.read(file, 2)?.debug())
-  print_line(Files.read_line(file)?.debug())
-  print_line(Files.read_line(file)?.debug())
-  print_line(Files.read_line(file)?.debug())
+  Files.write_text("data/a.txt", "one\r\ntwo\nthree")?
+  let file = files.open("data/a.txt", Read)?
+  defer file.close(file)
+  print_line(file.read_line(file)?.debug())
+  print_line(file.read(file, 2)?.debug())
+  print_line(file.read_line(file)?.debug())
+  print_line(file.read_line(file)?.debug())
+  print_line(file.read_line(file)?.debug())
   print_line(Files.list("data")?.debug())
   let info = Files.info("data/a.txt")?
   print_line("${info.size} ${info.kind == Folder} ${files.number(file)}")
-  print_line(Files.open("data/missing", Read).map(fn(f) files.number(f)).debug())
-  print_line(Files.open("data", Read).map(fn(f) files.number(f)).debug())
-  print_line(Files.open("data/a.txt", CreateNew).map(fn(f) files.number(f)).debug())
+  print_line(files.open("data/missing", Read).map(fn(f) files.number(f)).debug())
+  print_line(files.open("data", Read).map(fn(f) files.number(f)).debug())
+  print_line(files.open("data/a.txt", CreateNew).map(fn(f) files.number(f)).debug())
   print_line(Files.remove("data/sub").debug())
   print_line(Files.remove("data/sub").debug())
   print_line(Files.list("data/a.txt").debug())
-  let out = Files.open("data/b.txt", Append)?
-  Files.write(out, [104, 105])?
-  print_line(Files.read(out, 1).debug())
-  Files.close(out)
+  let out = files.open("data/b.txt", Append)?
+  file.write(out, [104, 105])?
+  print_line(file.read(out, 1).debug())
+  file.close(out)
   Files.move("data/b.txt", "data/c.txt")?
   print_line(files.read_text("data/c.txt")?)
 }
@@ -84,10 +85,9 @@ fn main() -> Unit does Net, Async, Console, Fail[NetError] {
 /// Tasks that write entries at the same time, each longer than a pipe takes in one piece.
 const LOG: &str = r#"import std/async with Async
 import std/clock with Clock
-import std/console with StandardError
 import std/log
 
-fn main() -> Unit does StandardError, Clock, Async {
+fn main() -> Unit does Console, Clock, Async {
   with log.to_standard_error(Info, ByTerminal)
   with scope = async.scope
   for task in 0..8 {

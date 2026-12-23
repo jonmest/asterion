@@ -63,7 +63,6 @@ fn through[T, E](
 ";
 
 const CALLER: &str = r#"import std/async with Async
-import std/console with Console
 import std/http with Http, HttpError, HttpServer, Request, Response
 import std/remote with Answer, Api, CallProblem
 
@@ -91,16 +90,15 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
         }
         HttpServer.stop(server)
       }
-      Console.print_line(calls(api(), address))
-      Console.print_line(calls(Api { path: "/api/notes", version: "0" }, address))
+      console.print_line(calls(api(), address))
+      console.print_line(calls(Api { path: "/api/notes", version: "0" }, address))
     })?
   }?
-  Console.print_line(calls(api(), address))
+  console.print_line(calls(api(), address))
 }
 "#;
 
 const SERVICE: &str = r#"import std/async with Async
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 import std/remote with Answer, Api
@@ -109,7 +107,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   in_memory { http.serve(address, [route.all(answer)])? }?
 }
 "#;

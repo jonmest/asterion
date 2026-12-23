@@ -2,7 +2,7 @@
 
 use crate::files::foreign::page;
 
-const RESULTS: &str = r#"import std/console with Console
+const RESULTS: &str = r#"import std/core/console
 import std/foreign with IO
 
 type Point = { x: i32, inside: Inside[String] }
@@ -25,11 +25,11 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console, IO {
-  Console.print_line("${number()} ${zero()} ${big()} ${text()} ${flag()} ${half()} ${letter()}")
+  console.print_line("${number()} ${zero()} ${big()} ${text()} ${flag()} ${half()} ${letter()}")
   let found = point()
   let rows = numbers()
-  Console.print_line("${rows.len()} ${rows[1][0]} ${found.x} ${found.inside.all[0]} ${same("kept")}")
-  Console.print_line("${not_a_number() == not_a_number()}")
+  console.print_line("${rows.len()} ${rows[1][0]} ${found.x} ${found.inside.all[0]} ${same("kept")}")
+  console.print_line("${not_a_number() == not_a_number()}")
   nothing()
 }
 "#;
@@ -149,7 +149,7 @@ fn a_wrong_result_of_javascript_is_a_panic_last_third() {
     check_wrong_results(2);
 }
 
-const CALLED: &str = r#"import std/console with Console
+const CALLED: &str = r#"import std/core/console
 
 type Event = { key: String, count: i32 }
 
@@ -159,8 +159,8 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  Console.print_line(each(1, fn(sum, event) sum + event.count, fn(sum) "${sum}"))
-  Console.print_line("${wrong(fn(number) number)}")
+  console.print_line(each(1, fn(sum, event) sum + event.count, fn(sum) "${sum}"))
+  console.print_line("${wrong(fn(number) number)}")
 }
 "#;
 
@@ -182,7 +182,7 @@ fn what_javascript_passes_to_a_function_is_checked() {
     );
 }
 
-const KEPT: &str = r#"import std/console with Console
+const KEPT: &str = r#"import std/core/console
 
 type Boxed[T] = { value: T }
 
@@ -200,8 +200,8 @@ fn main() -> Unit does Console {
   change()
   let hidden = secret()
   let nothing = unit()
-  Console.print_line("${found.value.len()} ${found.value[0].value > 1.0} ${found.value[2].value == 0.0}")
-  Console.print_line("${hidden.__proto__} ${hidden.tag} ${nothing.value == ()}")
+  console.print_line("${found.value.len()} ${found.value[0].value > 1.0} ${found.value[2].value == 0.0}")
+  console.print_line("${hidden.__proto__} ${hidden.tag} ${nothing.value == ()}")
 }
 "#;
 
@@ -227,7 +227,7 @@ fn javascript_cannot_change_a_value_later() {
 // [MOD-16]
 #[test]
 fn an_opaque_type_around_one_type_is_that_type_when_the_program_runs() {
-    let main = r#"import std/console with Console
+    let main = r#"import std/core/console
 
 opaque type Email = String
 
@@ -238,7 +238,7 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  Console.print_line("${kind(Email("a@b.c"))} ${kind("a@b.c")} ${kind(Id(1))} ${kind(1)}")
+  console.print_line("${kind(Email("a@b.c"))} ${kind("a@b.c")} ${kind(Id(1))} ${kind(1)}")
 }
 "#;
     let page = "export const kind = (value) => typeof value + ' ' + String(value);\n";

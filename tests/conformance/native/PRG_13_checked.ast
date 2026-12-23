@@ -1,6 +1,6 @@
 // A function of the program that is asked before each use of a file.
 
-import std/files with FileError, Files
+import std/system/files with File, FileError, Files
 
 fn shown[T](result: Result[T, FileError]) -> String {
   match result {
@@ -26,7 +26,7 @@ fn uses(code: fn() -> Unit does (Files, Fail[FileError])) -> Array[String] {
 }
 
 test "saving a text writes a file and then keeps it" {
-  let saved = uses(fn() Files.save_text("notes.json", "é")?)
+  let saved = uses(fn() Files.write_text("notes.json", "é")?)
   assert(saved == ["changes notes.json", "changes notes.json", "changes notes.json"])
 }
 
@@ -41,7 +41,7 @@ test "code that only reads can change nothing" {
   with files.only_reading
 
   assert(Files.read_text("a")? == "1" && Files.list(".")? == ["a"])
-  assert(shown(Files.save_text("a", "2")) == "cannot open `a`: there is no permission")
+  assert(shown(Files.write_text("a", "2")) == "cannot open `a`: there is no permission")
   assert(shown(Files.append_text("a", "2")) == "cannot open `a`: there is no permission")
   assert(shown(Files.remove("a")) == "cannot remove `a`: there is no permission")
   assert(shown(Files.move("a", "b")) == "cannot move `a`: there is no permission")
@@ -65,7 +65,7 @@ test "a disk that is full while a file is written" {
       if use.writes { left -= 1 }
       if left < 0 { Err(NoSpace) } else { Ok(()) }
     },
-  ) { Files.save_text("a", "new")? }
+  ) { Files.write_text("a", "new")? }
   assert(shown(saved) == "cannot keep `a`: the disk is full")
   assert(Files.read_text("a")? == "old" && Files.list(".")? == ["a"])
 }

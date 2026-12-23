@@ -418,7 +418,7 @@ fn system_effects_are_not_in_the_prelude() {
     }
     // `Console` alone is in the prelude, with `print` and `print_line`.
     let code =
-        "fn main() -> Unit does Console {\n  Console.print_line(\"a\")\n  print_line(1)\n}\n";
+        "import std/core/console\n\nfn main() -> Unit does Console {\n  console.print_line(\"a\")\n  print_line(1)\n}\n";
     let compilation = program::compile(code);
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
 }
@@ -1215,7 +1215,7 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
 // [MOD-24], [EXP-40]
 #[test]
 fn an_operation_that_is_called_like_a_function_of_its_module_names_the_effect() {
-    let source = "import std/files with FileError, Files
+    let source = "import std/files\nimport std/system/files with FileError, Files
 
 fn main() -> Unit does Files, Fail[FileError] { files.create_folder(\"new\") }
 ";
@@ -1393,7 +1393,7 @@ fn the_question_mark_of_a_stream_stands_at_its_loop() {
     let shown = cases.map(|(effects, code)| {
         let source = format!(
             "import std/core/stream with Stream
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 type Problem = | Disk(FileError)
 

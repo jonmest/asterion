@@ -10,12 +10,11 @@ import std/http/route
 import std/log with Entry, Log
 import std/metrics with Counter, Metrics
 import std/postgres
-import std/random with Random
+import std/system/random with Random
 import std/redis with Redis, RedisError
 import std/redis/memory
 import std/redis/sessions
 import std/session with Session
-import std/settings
 import std/trace with Trace
 
 import config
@@ -131,10 +130,10 @@ fn main() {
   with redis.connect(config.redis_url.reveal())?
 
   for name in Database.migrate(tables.migrations())? {
-    Console.print_line("applied `${name}`")
+    console.print_line("applied `${name}`")
   }
 
-  Console.print_line("the service is at http://${config.address}")
+  console.print_line("the service is at http://${config.address}")
   http.serve(config.address, service(settings))?
 }
 

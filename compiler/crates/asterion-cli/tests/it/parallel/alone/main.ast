@@ -1,6 +1,7 @@
 // Two handlers whose clauses change a variable from outside. Only the one whose code may run tasks,
 // through the row variable `E`, needs a turn (EFF-33); the other one runs its clauses one at a time.
 
+
 effect Count {
   fn add(n: i64) -> Unit
 }
@@ -33,5 +34,5 @@ fn main() -> Unit does Console {
     Count.add(2)
   })
   let second = counted_with(fn() Count.add(3))
-  Console.print_line("${first} ${second}")
+  console.print_line("${first} ${second}")
 }

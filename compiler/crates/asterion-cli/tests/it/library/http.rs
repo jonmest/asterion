@@ -5,7 +5,8 @@ use std::process::Command;
 use crate::files::folder;
 
 /// A server whose answers are packed, and two requests, of which the second wants them as they are.
-const AS_IT_CAME: &str = r#"import std/async with Async
+const AS_IT_CAME: &str = r#"import std/core/console
+import std/async with Async
 import std/compress
 import std/http with Header, Http, HttpError, HttpServer, Response
 
@@ -21,9 +22,9 @@ fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
     }
   })
   let request = http.request(Get, "http://${http.address(server)}/")
-  Console.print_line(http.send(request)?.text()?)
+  console.print_line(http.send(request)?.text()?)
   let plain = http.send(request.with_header("Accept-Encoding", "identity"))?
-  Console.print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
+  console.print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
 }
 "#;
 

@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/env with Env, EnvError
+import std/system/env with Env, EnvError
 import std/kafka with Kafka, KafkaError, Messages
 
 /// The program does not go on with a message.
@@ -14,11 +14,11 @@ fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaErr
   let mut orders = []
   for number in 0..45 { orders = orders.push(kafka.text("orders", "${number}")) }
   let _ = kafka.send_all(orders)?
-  Console.print_line("sent")
+  console.print_line("sent")
   let group = kafka.group("billing", ["orders"])
   let ended: Result[Unit, Stopped] = attempt { kafka.consume(group, fn(received) {
     Async.sleep(Duration.millis(100))
     if received.place.offset == 44 { Fail.raise(Stopped) }
   })? }?
-  Console.print_line(ended.debug())
+  console.print_line(ended.debug())
 }

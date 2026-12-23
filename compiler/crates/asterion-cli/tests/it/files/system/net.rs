@@ -140,7 +140,6 @@ fn check_echo_server(command: &mut Command) {
 
 const ECHO_SERVER: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 import std/net with Net, NetError
 
 fn echo(connection: net.Connection) -> Unit does Net, Async, Fail[NetError] {
@@ -157,7 +156,7 @@ fn main() -> Unit does Async, Console, Net, Fail[NetError] {
   async.scope(fn(scope) {
     scope.start(fn() net.serve(address, echo)?)
     Async.sleep(Duration.millis(50))
-    Console.print_line(address)
+    console.print_line(address)
   })?
 }
 "#;
@@ -184,7 +183,7 @@ fn a_client_connects_writes_text_and_reads_a_line() {
         assert_eq!(line, "hello\n");
         stream.write_all(b"world\r\n").unwrap();
     });
-    let source = r#"import std/console with Console
+    let source = r#"import std/core/console
 import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
@@ -192,7 +191,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
   defer Net.close(connection)
   net.write_text(connection, "hello\n")?
   let line = net.read_line(connection)?
-  Console.print_line("${line == Some("world")} ${net.peer(connection) == "__ADDRESS__"}")
+  console.print_line("${line == Some("world")} ${net.peer(connection) == "__ADDRESS__"}")
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -206,7 +205,6 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
 #[test]
 fn a_server_and_a_client_run_in_two_tasks_of_one_program() {
     let source = r#"import std/async with Async
-import std/console with Console
 import std/net with Net, NetError
 
 fn main() -> Unit does Async, Console, Net, Fail[NetError] {
@@ -227,8 +225,8 @@ fn main() -> Unit does Async, Console, Net, Fail[NetError] {
       defer Net.close(connection)
       net.write_text(connection, "hi\n")?
       match net.read_line(connection)? {
-        Some(line) => Console.print_line(line)
-        None => Console.print_line("none")
+        Some(line) => console.print_line(line)
+        None => console.print_line("none")
       }
     })
   })?
@@ -263,7 +261,7 @@ fn five_megabytes_are_sent_and_counted() {
         stream.write_all(b"counted\n").unwrap();
         (total, sum)
     });
-    let source = r#"import std/console with Console
+    let source = r#"import std/core/console
 import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
@@ -276,7 +274,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
     sent = sent + 1
   }
   let answer = net.read_line(connection)?
-  Console.print_line("${answer == Some("counted")}")
+  console.print_line("${answer == Some("counted")}")
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -291,7 +289,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
 // [PRG-17]
 #[test]
 fn in_use_and_bad_addresses_fail_as_the_rule_says() {
-    let source = r#"import std/console with Console
+    let source = r#"import std/core/console
 import std/net with Net, NetError
 
 fn describe[T](result: Result[T, NetError]) -> String {
@@ -316,7 +314,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
   let connect_name = Net.connect("nonsense")
   let listen_port = Net.listen("host:99999")
   let connect_port = Net.connect("host:99999")
-  Console.print_line(
+  console.print_line(
     "${describe(twice)} ${describe(listen_name)} ${describe(connect_name)} ${describe(listen_port)} ${describe(connect_port)}",
   )
   Net.stop(first)
@@ -380,7 +378,7 @@ fn connected(address: String) -> Connection does Net, Async {
 #[test]
 fn a_refused_connection_fails_with_refused() {
     let address = unused_address();
-    let source = r#"import std/console with Console
+    let source = r#"import std/core/console
 import std/net with Net
 
 fn main() -> Unit does Console, Net {
@@ -392,7 +390,7 @@ fn main() -> Unit does Console, Net {
       _ => "other"
     }
   }
-  Console.print_line(problem)
+  console.print_line(problem)
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -411,7 +409,7 @@ fn writing_after_the_other_side_went_away_fails_with_closed() {
         sleep(Time::from_millis(30));
         drop(stream);
     });
-    let source = r#"import std/console with Console
+    let source = r#"import std/core/console
 import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
@@ -428,7 +426,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
       }
     }
   }
-  Console.print_line(answer)
+  console.print_line(answer)
   Net.close(connection)
 }
 "#
@@ -444,7 +442,6 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
 fn a_timeout_around_accept_gives_none_and_the_program_ends() {
     let source = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/console with Console
 import std/net with Net, NetError
 
 fn main() -> Unit does Async, Clock, Console, Net, Fail[NetError] {
@@ -456,7 +453,7 @@ fn main() -> Unit does Async, Clock, Console, Net, Fail[NetError] {
     Some(_) => false
   }
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${missed} ${elapsed < 30000}")
+  console.print_line("${missed} ${elapsed < 30000}")
   Net.stop(listener)
 }
 "#;
@@ -471,12 +468,12 @@ fn main() -> Unit does Async, Clock, Console, Net, Fail[NetError] {
 // [PRG-17], [PRG-05]
 #[test]
 fn a_program_ending_with_an_open_listener_stops_at_once() {
-    let source = r#"import std/console with Console
+    let source = r#"import std/core/console
 import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
   let listener = Net.listen("127.0.0.1:0")?
-  Console.print_line(net.address(listener))
+  console.print_line(net.address(listener))
 }
 "#;
     let place = write_program("system_net_open_listener", source);

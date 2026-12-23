@@ -28,8 +28,7 @@ fn run_in(folder: &Path) -> Output {
 
 const LARGE_READ: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/console with Console
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {
@@ -38,12 +37,12 @@ fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
       while tick < 15 {
         Async.sleep(Duration.millis(20))
         tick = tick + 1
-        Console.print_line("tick ${tick}")
+        console.print_line("tick ${tick}")
       }
     })
     scope.start(fn() {
       let text = files.read_text("book.txt")?
-      Console.print_line("read ${text.byte_len()}")
+      console.print_line("read ${text.byte_len()}")
     })
   })?
 }
@@ -78,23 +77,22 @@ fn a_task_keeps_printing_while_another_reads_a_large_file() {
 
 const WAITING_INPUT: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
-  Console.print_line("ready")
+  console.print_line("ready")
   async.scope(fn(scope) {
     scope.start(fn() {
       let mut tick = 0
       while tick < 12 {
         Async.sleep(Duration.millis(20))
         tick = tick + 1
-        Console.print_line("tick ${tick}")
+        console.print_line("tick ${tick}")
       }
     })
     scope.start(fn() {
       match Console.read_line() {
-        Some(line) => Console.print_line("line ${line}")
-        None => Console.print_line("none")
+        Some(line) => console.print_line("line ${line}")
+        None => console.print_line("none")
       }
     })
   })
@@ -163,11 +161,10 @@ fn a_task_keeps_printing_while_another_waits_for_a_line() {
 
 const END_WITH_INPUT: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   let result = async.timeout(Duration.millis(30), fn() Console.read_line())
-  Console.print_line("${result == None}")
+  console.print_line("${result == None}")
 }
 "#;
 
@@ -217,23 +214,22 @@ fn the_program_ends_when_main_ends_while_input_is_still_awaited() {
 }
 
 const TWO_WRITES: &str = r#"import std/async with Async
-import std/console with Console
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   let first = "A".repeat(200000)
   let second = "B".repeat(250000)
   async.scope(fn(scope) {
     scope.start(fn() {
-      files.opened("one.txt", Write, fn(file) file.write_text(first)?)?
+      files.open("one.txt", Write, fn(file) file.write_text(first)?)?
     })
     scope.start(fn() {
-      files.opened("two.txt", Write, fn(file) file.write_text(second)?)?
+      files.open("two.txt", Write, fn(file) file.write_text(second)?)?
     })
   })?
   let one = files.read_text("one.txt")?
   let two = files.read_text("two.txt")?
-  Console.print_line("${one == first} ${two == second} ${one.byte_len()} ${two.byte_len()}")
+  console.print_line("${one == first} ${two == second} ${one.byte_len()} ${two.byte_len()}")
 }
 "#;
 
@@ -253,8 +249,8 @@ const FILE_SYSTEM: &str = include_str!("../file_system.ast");
 fn wait_file_system(folder: &Path) -> Output {
     let source = FILE_SYSTEM
         .replacen(
-            "import std/console with Console\n",
-            "import std/async with Async\nimport std/console with Console\n",
+            "n",
+            "import std/async with Async\nn",
             1,
         )
         .replace(
@@ -295,25 +291,25 @@ fn the_existing_file_program_behaves_the_same_with_both_handlers() {
     );
 }
 
-const ASKED: &str = r#"import std/console with Console
+const ASKED: &str = r#"import std/core/console
 
 fn main() -> Unit does Console {
-  Console.print("Lines: ")
+  console.print("Lines: ")
   while let Some(line) = Console.read_line() {
     if line == "stop" { break }
-    Console.print_line("[${line}]")
+    console.print_line("[${line}]")
   }
-  Console.print("rest: ${Console.read_all().byte_len()} ")
-  Console.print_line("${Console.read_line() == None} ${Console.read_all() == ""}")
-  Console.print("end")
+  console.print("rest: ${console.read_all().byte_len()} ")
+  console.print_line("${Console.read_line() == None} ${console.read_all() == ""}")
+  console.print("end")
 }
 "#;
 
 fn waiting_asked() -> String {
     ASKED
         .replacen(
-            "import std/console with Console\n",
-            "import std/async with Async\nimport std/console with Console\n",
+            "n",
+            "import std/async with Async\nn",
             1,
         )
         .replace(
@@ -349,12 +345,11 @@ fn the_existing_console_program_behaves_the_same_with_both_handlers() {
 
 const BROWSER: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   let line = Console.read_line()
-  let rest = Console.read_all()
-  Console.print_line("${line == None} ${rest == ""}")
+  let rest = console.read_all()
+  console.print_line("${line == None} ${rest == ""}")
 }
 "#;
 
@@ -385,16 +380,15 @@ fn there_is_no_console_input_in_a_browser() {
 
 const CANCEL_FILE: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/console with Console
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
-  Console.print_line("start")
+  console.print_line("start")
   let result = async.timeout(Duration.millis(30), fn() {
     let _ = Files.read_text("/dev/stdin")?
-    Console.print_line("read")
+    console.print_line("read")
   })?
-  Console.print_line("${result == None}")
+  console.print_line("${result == None}")
 }
 "#;
 
@@ -419,13 +413,14 @@ fn a_task_that_waits_for_a_file_is_cancelled_at_once() {
     assert_eq!(ran.status.code(), Some(0));
 }
 
-const CANCELLED_INPUT: &str = r#"import std/async with Async
+const CANCELLED_INPUT: &str = r#"import std/core/console
+import std/async with Async
 import std/clock with Duration
 
 fn main() -> Unit does Async, Console {
   print_line("${async.timeout(Duration.millis(30), fn() Console.read_line()) == None}")
   print_line(Console.read_line().unwrap_or("nothing"))
-  print_line(Console.read_all())
+  print_line(console.read_all())
 }
 "#;
 

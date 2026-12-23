@@ -7,7 +7,7 @@ import std/http with Header, Http, HttpError, HttpProblem, Request
 import std/objects with ObjectError, Objects, Upload, about
 import std/objects/requests with Options
 import std/objects/server
-import std/random with Random
+import std/system/random with Random
 
 /// What the server does with a request.
 type Reply =

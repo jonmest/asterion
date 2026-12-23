@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/clock with Clock, Duration
-import std/env with Env
+import std/system/env with Env
 import std/kafka
 
 fn main() {

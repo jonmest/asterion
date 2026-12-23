@@ -27,7 +27,7 @@ fn run(executable: &Path, place: &Path, arguments: &[&str]) -> Outcome {
 fn a_task_sees_what_another_one_changes_and_can_be_cancelled() {
     let main = "import std/async with Async
 import std/clock with Duration
-import std/files with FileError, Files
+import std/system/files with File, FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   Files.create_folder(\"in\")?
@@ -47,13 +47,13 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   }
   scope.start {
     Files.create_folder(\"in/a/b\")?
-    Files.save_text(\"in/a/b/1\", \"1\")?
+    Files.write_text(\"in/a/b/1\", \"1\")?
     Async.sleep(Duration.millis(200))
     // The folder is watched since it was found.
-    for number in 0..5 { Files.save_text(\"in/a/b/2\", \"${number}\")? }
+    for number in 0..5 { Files.write_text(\"in/a/b/2\", \"${number}\")? }
     Files.remove(\"in/a/b/1\")?
     Async.sleep(Duration.millis(200))
-    Files.save_text(\"in/last\", \"\")?
+    Files.write_text(\"in/last\", \"\")?
   }
 }
 ";
@@ -77,8 +77,7 @@ Created in/last
 /// the lock for a short time, or for as long as it takes.
 const LOCKING: &str = "import std/async with Async
 import std/clock with Duration
-import std/env with Env
-import std/files with FileError, Files
+import std/system/env with Env\nimport std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Env, Files, Fail[FileError] {
   match Env.args() {
@@ -139,7 +138,7 @@ fn a_lock_holds_back_other_programs_until_its_program_ends_in_any_way() {
 // [PRG-13], [PRG-53]
 #[test]
 fn a_named_pipe_is_told_apart_and_holds_nobody_up() {
-    let main = "import std/files with FileError, Files
+    let main = "import std/system/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   for entry in Files.walk(\"in\")? { print_line(\"${entry.path} ${entry.kind.debug()}\") }
@@ -169,7 +168,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [PRG-13]
 #[test]
 fn small_pieces_of_a_saved_file_are_written_together() {
-    let main = "import std/files with FileError, Files
+    let main = "import std/system/files with File, FileError, Files
 
 fn calls() -> i64 does Files, Fail[FileError] {
   let mut count: i64 = 0
@@ -184,7 +183,7 @@ fn calls() -> i64 does Files, Fail[FileError] {
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let before = calls()?
   {
-    with file = Files.save(\"numbers\")?
+    with file = File.write(\"numbers\")?
     for number in 0..20000 { file.write_text(\"${number}\\n\")? }
   }
   let after = calls()?

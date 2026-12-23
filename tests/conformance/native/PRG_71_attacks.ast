@@ -13,7 +13,7 @@ import std/oauth with App, OAuth, OAuthError
 import std/oauth/pretend with Pretend
 import std/oauth/providers
 import std/oauth/sign_in with SignIn, SignedIn
-import std/random with Random
+import std/system/random with Random
 
 /// Lets time pass.
 effect Later { fn pass(time: Duration) -> Unit }

@@ -168,7 +168,7 @@ fn what_follows_a_name_without_an_import_brings_it() {
     assert!(
         effect
             .module("shop", "main")
-            .starts_with("import std/files with Files\n")
+            .starts_with("import std/system/files with Files\n")
     );
 }
 

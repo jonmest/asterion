@@ -9,7 +9,6 @@ use crate::files::system::deadline::DEADLINE;
 #[test]
 fn a_failing_function_gives_500_writes_an_error_and_the_server_answers_again() {
     let source = r#"import std/async with Async
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -22,7 +21,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String]
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -43,7 +42,6 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String]
 #[test]
 fn main_does_not_name_the_failure_of_the_request_function() {
     let source = r#"import std/async with Async
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -62,7 +60,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -79,7 +77,6 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 fn a_body_over_two_megabytes_gives_413_without_reaching_the_program() {
     const LIMIT: usize = 2 * 1024 * 1024;
     let source = r#"import std/async with Async
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -92,7 +89,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -123,7 +120,6 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 #[test]
 fn listening_twice_fails_with_in_use() {
     let source = r#"import std/async with Async
-import std/console with Console
 import std/http with HttpError, HttpProblem, HttpServer
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -136,7 +132,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
       _ => "other"
     }
   }
-  Console.print_line(twice)
+  console.print_line(twice)
   HttpServer.stop(first)
 }
 "#;
@@ -151,7 +147,6 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 fn a_timeout_around_serve_ends_the_program_and_frees_the_port() {
     let source = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -164,9 +159,9 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   let result = async.timeout(Duration.millis(100), fn() http.serve(address, [route.all(handler)])?)?
-  Console.print_line("${result == None}")
+  console.print_line("${result == None}")
 }
 "#;
     let place = write_program("system_web_timeout", source);
@@ -187,7 +182,6 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 fn a_server_and_a_client_of_it_itself_run_in_two_tasks() {
     let source = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 import std/http with Http, HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -211,14 +205,14 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   let answer = async.scope(fn(scope) {
     scope.start(fn() {
       let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, [route.all(handler)])?)?
     })
     get_when_ready("http://${address}/self?x=1", 1000)?
   })?
-  Console.print_line(answer)
+  console.print_line(answer)
 }
 "#;
     let place = write_program("system_web_self", source);
@@ -235,7 +229,6 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
 #[test]
 fn an_unknown_method_gives_501_without_reaching_the_program() {
     let source = r#"import std/async with Async
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -248,7 +241,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -268,7 +261,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 // [PRG-18]
 #[test]
 fn listen_fails_with_bad_url_for_an_address_that_cannot_be_read() {
-    let source = r#"import std/console with Console
+    let source = r#"import std/core/console
 import std/http with HttpProblem, HttpServer
 
 fn main() -> Unit does Console, HttpServer {
@@ -280,7 +273,7 @@ fn main() -> Unit does Console, HttpServer {
       _ => "other"
     }
   }
-  Console.print_line(problem)
+  console.print_line(problem)
 }
 "#;
     let output = run("system_web_bad_url", source);
@@ -294,7 +287,6 @@ fn main() -> Unit does Console, HttpServer {
 fn a_failure_that_serve_does_not_handle_ends_it_and_reaches_its_handler() {
     let source = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -316,10 +308,10 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   let _ = handle async.timeout(Duration.seconds(60), fn() serve_texts(address, handler)?)? {
     Fail[i32].raise(code) => {
-      Console.print_line("caught ${code}")
+      console.print_line("caught ${code}")
       None
     }
   }

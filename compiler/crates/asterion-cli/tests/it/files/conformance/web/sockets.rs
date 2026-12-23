@@ -10,7 +10,7 @@ import std/clock with Duration
 import std/http with HttpError, HttpParts, HttpServer, HttpSetup, Route, TlsKeys
 import std/http/route
 import std/http/socket with Socket, SocketError
-import std/random with Random
+import std/system/random with Random
 
 fn echo(chat: Socket) -> Unit does HttpParts, Async, Fail[SocketError] {
   while let Some(message) = chat.next()? { chat.send(message)? }

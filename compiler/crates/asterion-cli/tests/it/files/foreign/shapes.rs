@@ -8,7 +8,7 @@ use crate::files::foreign::page;
 use crate::files::run;
 use crate::program;
 
-const SHAPES: &str = r#"import std/console with Console
+const SHAPES: &str = r#"import std/core/console
 import std/foreign with IO
 
 type Shape = | Dot | Circle(f64) | Box { width: f64, height: f64 }
@@ -97,22 +97,22 @@ fn swapped(pair: (i32, Option[String])) -> Option[(String, i32)] {
 
 fn main() -> Unit does Console, IO {
   let (number, name) = pair()
-  Console.print_line("${number} ${name} ${text(maybe(0))} ${text(maybe(1))} ${text(maybe(2))}")
-  Console.print_line("${outcome(parsed("12"))} ${outcome(parsed("x"))}")
+  console.print_line("${number} ${name} ${text(maybe(0))} ${text(maybe(1))} ${text(maybe(2))}")
+  console.print_line("${outcome(parsed("12"))} ${outcome(parsed("x"))}")
   let mut all = ""
   for shape in shapes() {
     all = "${all}${describe(shape)};"
   }
-  Console.print_line(all)
-  Console.print_line("${size(tree())} ${length(chain(100000))}")
+  console.print_line(all)
+  console.print_line("${size(tree())} ${length(chain(100000))}")
   let add = adder(10)
   let next = counter()
-  Console.print_line("${add(1, Some(2))} ${add(1, None)} ${next()} ${next()}")
+  console.print_line("${add(1, Some(2))} ${add(1, None)} ${next()} ${next()}")
   let none: Option[i32] = None
-  Console.print_line(show((Some(1), none, Circle(2.0), Box { width: 1.0, height: 2.0 })))
-  Console.print_line(shown((1, Some("a")), Dot, None))
-  Console.print_line(call(Handlers { on_shape: describe, on_pair }))
-  Console.print_line(swap(swapped))
+  console.print_line(show((Some(1), none, Circle(2.0), Box { width: 1.0, height: 2.0 })))
+  console.print_line(shown((1, Some("a")), Dot, None))
+  console.print_line(call(Handlers { on_shape: describe, on_pair }))
+  console.print_line(swap(swapped))
 }
 
 test "values cross in tests too" {
@@ -262,7 +262,7 @@ fn a_result_of_javascript_with_the_wrong_shape_is_a_panic() {
     }
 }
 
-const FUNCTIONS: &str = r#"import std/console with Console
+const FUNCTIONS: &str = r#"import std/core/console
 
 type Handlers = { on_pair: fn((i32, String)) -> Unit }
 
@@ -274,8 +274,8 @@ extern "js" from "./page.js" {
 
 fn main() -> Unit does Console {
   let add = adder()
-  Console.print_line("${add(1)}")
-  Console.print_line("${keep(Some(1)) == Some(1)}")
+  console.print_line("${add(1)}")
+  console.print_line("${keep(Some(1)) == Some(1)}")
   call(Handlers { on_pair: fn(_) () })
 }
 

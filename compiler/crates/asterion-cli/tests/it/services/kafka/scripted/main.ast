@@ -2,7 +2,7 @@
 //! handling one.
 
 import std/async with Async
-import std/env with Env, EnvError
+import std/system/env with Env, EnvError
 import std/kafka with Kafka, KafkaError, Messages
 
 type Order = { id: i64 }
@@ -18,14 +18,14 @@ fn read_until(last: i64) -> Unit does Messages, Console, Async, Fail[KafkaError]
     attempt { kafka.consume(kafka.group("billing", ["orders"]), fn(received) {
       let order: Result[Order, KafkaError] = received.decode()
       let kind = received.header("kind").unwrap_or("none")
-      Console.print_line("${received.place} ${received.key_text().unwrap_or("")} ${kind}")
-      Console.print_line(match order {
+      console.print_line("${received.place} ${received.key_text().unwrap_or("")} ${kind}")
+      console.print_line(match order {
         Ok(order) => order.debug()
         Err(error) => "${error}"
       })
       if received.place.offset == last { Fail.raise(Stopped) }
     })? }?
-  Console.print_line(ended.debug())
+  console.print_line(ended.debug())
 }
 
 fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaError] {
@@ -35,7 +35,7 @@ fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaErr
     kafka.text("orders", "tea").with_key("bob"),
     kafka.json("orders", Order { id: 9 }),
   ])?
-  Console.print_line(places.map(fn(place) "${place}").debug())
+  console.print_line(places.map(fn(place) "${place}").debug())
   read_until(1)?
   read_until(2)?
 }

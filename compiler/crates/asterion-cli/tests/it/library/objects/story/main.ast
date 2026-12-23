@@ -3,22 +3,22 @@
 
 import std/async with Async
 import std/clock with Clock, Duration
-import std/env with Env
-import std/files with Files
+import std/system/env with Env
+import std/system/files with Files
+import std/system/random with Random
 import std/http with Http
 import std/objects with ObjectError, Objects, about
 import std/objects/folder
 import std/objects/links
 import std/objects/memory
 import std/objects/server
-import std/random with Random
 
 /// Shows how something ended.
 fn show[T: Debug, E](
   name: String,
   body: fn() -> T does (Fail[ObjectError], E),
 ) -> Unit does Console, E {
-  Console.print_line("${name}: ${body().debug()}")
+  console.print_line("${name}: ${body().debug()}")
 }
 
 fn clean() -> Unit does Objects, Fail[ObjectError] {
@@ -36,9 +36,9 @@ fn whole() -> Unit does Objects, Console, Fail[ObjectError] {
   objects.put("story/a letter+ä.txt", "tea".to_bytes(), letter)?
   let found = objects.get("story/a letter+ä.txt")?
   show("text", fn() found.text()?)
-  Console.print_line("the same is known: ${found.info == objects.info("story/a letter+ä.txt")?}")
-  Console.print_line("the same is said: ${found.info.about == letter}")
-  Console.print_line("${found.info.size} ${found.info.sha256.debug()}")
+  console.print_line("the same is known: ${found.info == objects.info("story/a letter+ä.txt")?}")
+  console.print_line("the same is said: ${found.info.about == letter}")
+  console.print_line("${found.info.size} ${found.info.sha256.debug()}")
   objects.put("story/empty", [], about("text/plain"))?
   show("empty", fn() objects.get("story/empty")?.bytes)
   show("missing", fn() objects.get("story/none")?)
@@ -53,7 +53,7 @@ fn whole() -> Unit does Objects, Console, Fail[ObjectError] {
   show("another version", fn() Objects.read("story/a letter+ä.txt", 0, 5, Some("old"))?.bytes)
   objects.copy("story/a letter+ä.txt", "story/copy")?
   let copied = objects.get("story/copy")?
-  Console.print_line(
+  console.print_line(
     "copied: ${copied.bytes == found.bytes && copied.info.about == letter} ${copied.info.sha256 == found.info.sha256}",
   )
   objects.copy("story/a letter+ä.txt", "story/copy", about: Some(about("text/html")))?
@@ -82,18 +82,18 @@ fn lists() -> Unit does Objects, Console, Fail[ObjectError] {
   }
   let keys = fn(page: objects.Page) page.items.map(fn(item) item.key.skip(11))
   let whole = objects.page(objects.search("story/list/"))?
-  Console.print_line("all: ${keys(whole).debug()} ${whole.next.is_none()}")
-  Console.print_line("sizes: ${whole.items.map(fn(item) item.size).debug()}")
-  Console.print_line("versions: ${whole.items[0].version == objects.info("story/list/a")?.version}")
+  console.print_line("all: ${keys(whole).debug()} ${whole.next.is_none()}")
+  console.print_line("sizes: ${whole.items.map(fn(item) item.size).debug()}")
+  console.print_line("versions: ${whole.items[0].version == objects.info("story/list/a")?.version}")
   let mut next = Some({ objects.search("story/list/") with limit: 2, by_folder: true })
   while let Some(search) = next {
     let page = objects.page(search)?
-    Console.print_line("page: ${keys(page).debug()} ${page.folders.debug()}")
+    console.print_line("page: ${keys(page).debug()} ${page.folders.debug()}")
     next = page.next
   }
   let mut count = 0
   objects.each({ objects.search("story/list/b") with limit: 1 }, fn(_) { count = count + 1 })?
-  Console.print_line("each: ${count}")
+  console.print_line("each: ${count}")
   show("nothing", fn() keys(objects.page(objects.search("story/nothing"))?))
 }
 
@@ -105,14 +105,14 @@ fn parts() -> Unit does Objects, Console, Fail[ObjectError] {
     write("end".to_bytes())?
   }
   let info = objects.info("story/large")?
-  Console.print_line("large: ${info.size} ${info.about.kind} ${info.sha256.debug()}")
+  console.print_line("large: ${info.size} ${info.about.kind} ${info.sha256.debug()}")
   let mut size: usize = 0
   let mut last: Array[u8] = []
   objects.get_parts("story/large", fn(part) {
     size = size + part.len()
     last = part
   })?
-  Console.print_line("read: ${size} ${String.from_bytes(last.skip(last.len() - 5)).debug()}")
+  console.print_line("read: ${size} ${String.from_bytes(last.skip(last.len() - 5)).debug()}")
   let stopped = fn() {
     with write = objects.put_parts("story/stopped", about("text/large"))?
     for _ in 0..6 { write(piece)? }
@@ -130,10 +130,10 @@ fn parts() -> Unit does Objects, Console, Fail[ObjectError] {
   let first = Objects.add(upload, 1, piece.concat(piece).concat(piece).concat(piece).concat(piece))?
   let old = Objects.add(upload, 2, "old".to_bytes())?
   let second = Objects.add(upload, 2, "new".to_bytes())?
-  Console.print_line("parts: ${Objects.parts(upload)? == [first, second]} ${old == second}")
+  console.print_line("parts: ${Objects.parts(upload)? == [first, second]} ${old == second}")
   show("not there yet", fn() objects.find("story/own")?)
   let gone = Objects.finish(upload, [first, old], Always)
-  Console.print_line("a part that is gone: ${match gone { Err(Invalid(_)) => "invalid", _ => "?" }}")
+  console.print_line("a part that is gone: ${match gone { Err(Invalid(_)) => "invalid", _ => "?" }}")
   Objects.finish(upload, [first, second], IfAbsent)?
   show("own", fn() objects.info("story/own")?.size)
   let upload = Objects.begin("story/own", about("text/plain"))?

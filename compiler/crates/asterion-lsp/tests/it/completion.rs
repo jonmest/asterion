@@ -194,7 +194,7 @@ fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
 #[test]
 fn a_dot_after_an_effect_also_offers_the_functions_that_have_it() {
     let main = main_with("  Files.");
-    let import = "import std/files with Files\nimport geometry with";
+    let import = "import std/system/files with Files\nimport geometry with";
     let main = main.replacen("import geometry with", import, 1);
     let messages = [
         memory::initialize(&[]),

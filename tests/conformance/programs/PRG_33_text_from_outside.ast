@@ -1,11 +1,10 @@
 //! What a log for a person shows of text that a stranger sends.
 
 import std/clock with Clock, Time
-import std/console with StandardError
+import std/system/uuid with Uuid
 import std/json with DecodeError
 import std/log with Field
 import std/secret with Secret
-import std/uuid with Uuid
 
 /// The line that a terminal gets for an entry.
 fn line(message: String, fields: Array[Field]) -> String {
@@ -13,12 +12,13 @@ fn line(message: String, fields: Array[Field]) -> String {
   let body = fn() log.info(message, fields)
 
   handle log.to_standard_error(Info, Readable, body) {
-    StandardError.print_line(text) => {
+    console.print_error(text) => {
       written = text
       resume(())
     }
-    StandardError.print(_) => resume(())
-    StandardError.is_terminal() => resume(true)
+    Console.write_error(_) => resume(())
+    // RENAME: std/console.StandardError.is_terminal: `Console.terminal(Errors).is_some()`
+    Console.terminal(Errors).is_some() => resume(true)
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed_nanos() => resume(0)
     return _ => written

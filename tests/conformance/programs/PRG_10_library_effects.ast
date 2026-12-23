@@ -2,12 +2,11 @@
 // installed around its call.
 
 import std/clock with Clock, Time
-import std/console with Console
 
 effect Store { fn load(key: String) -> String }
 
 fn greet(name: String) -> Unit does Console {
-  Console.print_line("hello, ${name}")
+  console.print_line("hello, ${name}")
 }
 
 fn stamp(label: String) -> String does Clock {
@@ -24,19 +23,19 @@ fn run_with_store[T, E](body: fn() -> T does (Store, E)) -> T does E {
 
 fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String]) does E {
   handle body() {
-    Console.print(text) => {
+    console.print(text) => {
       let (result, rest) = resume(())
       (result, [text, ..rest])
     }
 
-    Console.print_line(line) => {
+    console.print_line(line) => {
       let (result, rest) = resume(())
       (result, [line, ..rest])
     }
 
-    Console.is_terminal() => resume(false)
+    Console.terminal(_) => resume(None)
     Console.read_line() => resume(None)
-    Console.read_all() => resume("")
+    console.read_all() => resume("")
     return value => (value, [])
   }
 }

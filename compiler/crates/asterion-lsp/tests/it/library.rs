@@ -218,8 +218,8 @@ fn a_file_uses_what_another_changed_file_of_the_library_has() {
         "{}\nfn uses_added() -> String {{ paths.added() }}\n",
         with(
             "std/csv/table",
-            "import std/files",
-            "import std/paths\nimport std/files"
+            "import std/system/files",
+            "import std/system/files\nimport std/system/paths\n"
         )
     );
     let messages = [

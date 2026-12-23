@@ -1,7 +1,7 @@
 //! Talks to the server of `server.rs`, which knows the answers to these statements.
 
 import std/clock with Duration
-import std/env with Env, EnvError
+import std/system/env with Env, EnvError
 import std/database with Database, DatabaseError, FromRow, sql
 import std/postgres with Postgres
 
@@ -12,7 +12,7 @@ type Wrong = { id: String }
   deriving (Debug, FromRow)
 
 fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
-  Console.print_line(match result {
+  console.print_line(match result {
     Ok(value) => value.debug()
     Err(error) => error.debug()
   })

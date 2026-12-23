@@ -7,7 +7,6 @@ use crate::files::folder;
 
 const WAITING_EFFECT_HANDLER: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 effect Db { fn load(id: i32) -> String }
 
@@ -109,9 +108,9 @@ fn main() -> Unit does Async, Console {
   }
   let two_level = with_net(fn() with_net_db(fn() find(9)))
   let deferred = with_db(fn() {
-    defer Console.print_line("defer_outer")
-    defer Console.print_line("defer_${find(10)}")
-    Console.print_line("body_${find(11)}")
+    defer console.print_line("defer_outer")
+    defer console.print_line("defer_${find(10)}")
+    console.print_line("body_${find(11)}")
     "done"
   })
   let mut calls = 0
@@ -122,8 +121,8 @@ fn main() -> Unit does Async, Console {
       resume("")
     }
   }
-  Console.print_line("${plain}|${direct}|${mapped.join(",")}|${rec}|${trait_live}|${trait_fixed}")
-  Console.print_line("${nest_a}|${nest_b}")
+  console.print_line("${plain}|${direct}|${mapped.join(",")}|${rec}|${trait_live}|${trait_fixed}")
+  console.print_line("${nest_a}|${nest_b}")
   let in_text = match err_in {
     Ok(v) => v
     Err(e) => e
@@ -132,8 +131,8 @@ fn main() -> Unit does Async, Console {
     Ok(v) => v
     Err(e) => e
   }
-  Console.print_line("${in_text}|${out_text}|${after_resume}|${stopped}|${two_level}|${deferred}")
-  Console.print_line("${deep}|${calls}")
+  console.print_line("${in_text}|${out_text}|${after_resume}|${stopped}|${two_level}|${deferred}")
+  console.print_line("${deep}|${calls}")
 }
 "#;
 
@@ -175,7 +174,7 @@ fn waiting_handler_for_application_effect_runs_with_real_runtime() {
 // [EFF-26]
 #[test]
 fn plain_handler_for_application_effect_stays_ordinary_javascript() {
-    let source = r#"import std/console with Console
+    let source = r#"import std/core/console
 
 effect Db { fn load(id: i32) -> String }
 
@@ -186,7 +185,7 @@ fn with_sync_db[T, E](body: fn() -> T does (Db, E)) -> T does E {
 }
 
 fn main() -> Unit does Console {
-  Console.print_line(with_sync_db(fn() [1, 2].map(find).join(",")))
+  console.print_line(with_sync_db(fn() [1, 2].map(find).join(",")))
 }
 "#;
     let folder = folder::empty("system_plain_db");
@@ -233,7 +232,6 @@ fn a_waiting_handler_that_nothing_calls_leaves_function_values_alone() {
     // Nothing calls `slow`, so its handler that waits makes no function value with `Db` a pair.
     let source = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 effect Db { fn load(id: i32) -> String }
 
@@ -262,7 +260,7 @@ fn label[T: Store](store: T) -> String { store.name() }
 
 fn main() -> Unit does Async, Console {
   let found = handle [1, 2].map(find) { Db.load(id) => resume("p${id}") }
-  Console.print_line("${label(Disk {})} ${found.join(",")}")
+  console.print_line("${label(Disk {})} ${found.join(",")}")
 }
 "#;
     let (code, printed) = build_and_run("system_unused_waiting_handler", source);
@@ -281,7 +279,6 @@ fn a_waiting_handler_for_one_type_argument_leaves_the_other_plain() {
     // Only `BoxCell[i32]` waits. `T.Item` is `String` here, so `read_item` stays ordinary.
     let source = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 effect BoxCell[T] { fn read() -> T }
 
@@ -311,7 +308,7 @@ fn main() -> Unit does Async, Console {
       resume(42)
     }
   }
-  Console.print_line("${a}:${b}")
+  console.print_line("${a}:${b}")
 }
 "#;
     let (code, printed) = build_and_run("system_waiting_type_argument", source);

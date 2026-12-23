@@ -5,7 +5,7 @@ import std/crypto with Key
 import std/http with HttpParts, Request, Response, Route
 import std/http/route
 import std/oauth/pretend with with_cookies_of
-import std/random with Random
+import std/system/random with Random
 import std/session with Kept, Session, SessionStore, Settings
 
 /// The time, which a test moves on, and when somebody was signed out everywhere.

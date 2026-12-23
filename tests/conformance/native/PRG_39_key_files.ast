@@ -5,7 +5,7 @@ import std/crypto with from_hex
 import std/crypto/digest with Hash
 import std/crypto/keys
 import std/crypto/signature with Scheme
-import std/random with Random
+import std/system/random with Random
 
 fn message() -> Array[u8] { "tea for two".to_bytes() }
 

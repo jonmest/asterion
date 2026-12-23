@@ -1,8 +1,8 @@
 /// Adds up what was spent. Each line of the file is a purchase, such as `tea, 4.50`.
 
 import std/core/decimal with Decimal
-import std/env with Env
-import std/files with Files
+import std/system/env with Env
+import std/system/files with Files
 
 type Purchase = { what: String, price: Decimal } deriving (Eq, Debug)
 

@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/random with Random
+import std/system/random with Random
 import std/resilience
 
 /// Runs `body` where the clock of the system is set back by a day at each look, and the one for

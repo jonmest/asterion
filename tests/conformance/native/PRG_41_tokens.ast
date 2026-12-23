@@ -8,7 +8,7 @@ import std/crypto/keys
 import std/crypto/signature with Scheme
 import std/crypto/token with CheckingKey, Claims, Rules, SigningKey, TokenError
 import std/json with Json
-import std/random with Random
+import std/system/random with Random
 
 /// Checks `text` at a time in seconds since 1970.
 fn checked(

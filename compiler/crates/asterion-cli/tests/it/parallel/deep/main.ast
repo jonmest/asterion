@@ -18,11 +18,11 @@ fn busy() -> i64 {
 }
 
 fn main() -> Unit does (Console, Async) {
-  Console.print_line("before")
+  console.print_line("before")
   let depth = async.scope(fn(s) {
     for _ in 0..4 { s.start { let _ = busy() } }
     let deep = s.spawn { deeper(1) }
     deep.wait()
   })
-  Console.print_line("never ${depth}")
+  console.print_line("never ${depth}")
 }

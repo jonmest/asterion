@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/env with Env, EnvError
+import std/system/env with Env, EnvError
 import std/kafka with Kafka, KafkaError, Login, Messages
 
 type Order = { run: String, customer: i32, number: i32 }
@@ -29,23 +29,23 @@ fn write(topic: String, run: String) -> Unit does Messages, Fail[KafkaError] {
 
 /// Prints each order of the run after a moment, as a service that works on it would.
 fn read(topic: String, run: String) -> Unit does Messages, Console, Async, Fail[KafkaError] {
-  Console.print_line("reading")
+  console.print_line("reading")
   kafka.consume(kafka.group("asterion-test-${run}", [topic]), fn(received) {
     let order: Order = received.decode()?
     if order.run == run {
       Async.sleep(Duration.millis(5))
-      Console.print_line("${order.customer} ${order.number}")
+      console.print_line("${order.customer} ${order.number}")
     }
   })?
 }
 
 /// Prints each order of the run and works on it for ever.
 fn hold(topic: String, run: String) -> Unit does Messages, Console, Async, Fail[KafkaError] {
-  Console.print_line("reading")
+  console.print_line("reading")
   kafka.consume(kafka.group("asterion-test-${run}", [topic]), fn(received) {
     let order: Order = received.decode()?
     if order.run == run {
-      Console.print_line("${order.customer} ${order.number}")
+      console.print_line("${order.customer} ${order.number}")
       Async.sleep(Duration.hours(1))
     }
   })?
@@ -59,6 +59,6 @@ fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaErr
     ["write", run] => write(topic, run)?
     ["read", run] => read(topic, run)?
     ["hold", run] => hold(topic, run)?
-    _ => Console.print_line("write, read, or hold, and the name of a run")
+    _ => console.print_line("write, read, or hold, and the name of a run")
   }
 }

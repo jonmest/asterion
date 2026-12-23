@@ -21,9 +21,8 @@
 
 import std/async with Async, Publisher
 import std/clock with Clock
-import std/console with Console
-import std/env with Env
-import std/files with Files
+import std/system/env with Env
+import std/system/files with Files
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
 import std/remote with Versioned
@@ -76,7 +75,7 @@ fn logged(request: Request, response: Response, which: String) -> Response does 
     None => ""
   }
 
-  Console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
+  console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
   response
 }
 
@@ -92,10 +91,10 @@ fn clearing_http() -> Unit does Env, Console, Clearing, Http, HttpServer, Async,
 fn run_clearing() -> Unit
   does Env, Console, Files, Http, HttpServer, Async, Fail[HttpError], Fail[String]
 {
-  Console.print_line("the clearing house is at http://${clearing_address()}")
+  console.print_line("the clearing house is at http://${clearing_address()}")
   match Env.args().get(1) {
     Some(folder) => {
-      Console.print_line("  its ledger is saved in ${folder}/ledger.json")
+      console.print_line("  its ledger is saved in ${folder}/ledger.json")
       clearing_files.persistent(folder, 0, fn() clearing_http()?)?
     }
     None => clearing_room.memory(fn() clearing_http()?)?
@@ -117,12 +116,12 @@ fn run_exchange() -> Unit
   does Env, Console, Clock, Files, Http, HttpParts, HttpServer, Async, Fail[HttpError], Fail[String]
 {
   let url = clearing_url()
-  Console.print_line("the exchange is at http://${exchange_address()}, clearing at ${url}")
+  console.print_line("the exchange is at http://${exchange_address()}, clearing at ${url}")
 
   let folder = Env.args().get(1)
   let initial = match folder {
     Some(folder) => {
-      Console.print_line("  its state is saved in ${folder}/engine.json")
+      console.print_line("  its state is saved in ${folder}/engine.json")
       journal.load(folder)?
     }
     None => None
@@ -149,10 +148,10 @@ fn main() {
     Some("exchange") => run_exchange()?
     Some("simulate") => scenarios.show()
     _ => {
-      Console.print_line("usage: asterion run examples/exchange/exchange -- <command>")
-      Console.print_line("  clearing [folder]  the clearing service at 127.0.0.1:8094")
-      Console.print_line("  exchange [folder]  the exchange at 127.0.0.1:8093, calling clearing")
-      Console.print_line("  simulate           deterministic scenarios, no network")
+      console.print_line("usage: asterion run examples/exchange/exchange -- <command>")
+      console.print_line("  clearing [folder]  the clearing service at 127.0.0.1:8094")
+      console.print_line("  exchange [folder]  the exchange at 127.0.0.1:8093, calling clearing")
+      console.print_line("  simulate           deterministic scenarios, no network")
     }
   }
 }

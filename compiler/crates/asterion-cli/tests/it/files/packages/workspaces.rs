@@ -7,9 +7,9 @@ use crate::files::packages::helpers::{self, manifest};
 use crate::files::run::run;
 use crate::program;
 
-const MEMBER: &str = "import std/console with Console
+const MEMBER: &str = "import std/core/console
 
-fn main() -> Unit does Console { Console.print_line(\"here\") }
+fn main() -> Unit does Console { console.print_line(\"here\") }
 
 test \"of a member\" { assert(true) }
 ";

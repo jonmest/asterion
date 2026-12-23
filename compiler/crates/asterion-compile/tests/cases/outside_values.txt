@@ -12,7 +12,7 @@ fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
   http.serve("127.0.0.1:8080", [route.get("/", answer)])?
 }
 ----
-import std/env with Env
+import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   let items = [10, 20, 30]
@@ -23,7 +23,7 @@ fn main() -> Unit does Console, Env {
   }
 }
 ----
-import std/env with Env
+import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   let mut items = [10, 20, 30]
@@ -32,7 +32,7 @@ fn main() -> Unit does Console, Env {
   print_line("${items[0]}")
 }
 ----
-import std/env with Env
+import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   let width = Env.var("WIDTH").unwrap_or("80")
@@ -52,8 +52,7 @@ fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
   })])?
 }
 ----
-import std/console with Console
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let text = files.read_text("settings.txt")?
@@ -64,8 +63,8 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   print_line("ab".repeat(times))
 }
 ----
-import std/env with Env
-import std/random with Random
+import std/system/env with Env
+import std/system/random with Random
 
 fn main() -> Unit does Console, Env, Random {
   let arguments = Env.args()
@@ -134,7 +133,7 @@ fn main() -> Unit {}
 ----
 import std/http with Http, HttpError
 import std/net with Connection, Net, NetError
-import std/random with Random
+import std/system/random with Random
 
 pub fn talk(connection: local Connection) -> Unit does Console, Net, Random, Fail[NetError] {
   let line = net.read_line(connection)?.unwrap_or("-")

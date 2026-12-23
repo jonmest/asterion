@@ -1,9 +1,9 @@
 //! An option can be each type of the library that has a text.
 
-import std/args with Stop
+import std/system/args with Program, Stop
+import std/system/uuid with Uuid
 import std/clock with Duration
 import std/date with Date, DateTime, TimeOfDay
-import std/uuid with Uuid
 
 type Options = {
   day: Date,
@@ -15,7 +15,7 @@ type Options = {
 } deriving (Arguments, Debug)
 
 fn read(arguments: Array[String]) -> String {
-  let options: Result[Options, Stop] = args.parse(args.program("tidy"), arguments)
+  let options: Result[Options, Stop] = args.parse(Program.new("tidy"), arguments)
   match options {
     Ok(options) => "${options.day} ${options.start} ${options.shown} ${options.wait} ${options.mark} ${options.ids.len()}"
     Err(Help(text)) | Err(Version(text)) | Err(Wrong(text)) => text.lines()[0]

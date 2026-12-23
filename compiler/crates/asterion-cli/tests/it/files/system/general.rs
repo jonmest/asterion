@@ -10,33 +10,32 @@ use super::browser;
 use super::deadline::TARGETS;
 use crate::files::folder;
 
-const STARTED: &str = r#"import std/console with Console
-import std/env with Env, EnvError
+const STARTED: &str = r#"import std/core/console
+import std/system/env with Env, EnvError
 
 fn main() -> Unit does Console, Env, Fail[EnvError] {
-  for argument in Env.args() { Console.print_line(argument) }
-  Console.print_line(Env.var("ASTERION_TEST_NAME")?)
+  for argument in Env.args() { console.print_line(argument) }
+  console.print_line(Env.var("ASTERION_TEST_NAME")?)
   let missing = match Env.var("ASTERION_TEST_MISSING") {
     Ok(_) => "is set"
     Err(error) => error.display()
   }
-  Console.print_line(missing)
-  Console.print_line(Env.var("ASTERION_TEST_MISSING")?)
+  console.print_line(missing)
+  console.print_line(Env.var("ASTERION_TEST_MISSING")?)
 }
 "#;
 
 const TIMED: &str = r#"import std/clock with Clock
-import std/console with Console
 
 fn main() -> Unit does Clock, Console {
   let now = Clock.now().unix_millis()
   // Between the years 2020 and 2100.
-  Console.print_line("${now > 1577836800000 && now < 4102444800000}")
+  console.print_line("${now > 1577836800000 && now < 4102444800000}")
   // Looking at it takes less than a millisecond, and more than nothing.
   let start = Clock.elapsed_nanos()
   while Clock.elapsed_nanos() == start { () }
   let took = Clock.elapsed_nanos() - start
-  Console.print_line("${took > 0 && took < 1000000000 && took % 1000000 != 0}")
+  console.print_line("${took > 0 && took < 1000000000 && took % 1000000 != 0}")
 }
 "#;
 
@@ -56,16 +55,16 @@ fn a_program_reads_the_clock() {
     }
 }
 
-const DRAWN: &str = r#"import std/console with Console
-import std/random with Random
+const DRAWN: &str = r#"import std/core/console
+import std/system/random with Random
 
 fn main() -> Unit does Console, Random {
   let number = random.between(1, 6)
   let part = random.float()
-  Console.print_line("${Random.bytes(70000).len()} ${Random.bytes(0).len()}")
-  Console.print_line("${number >= 1 && number <= 6} ${part >= 0.0 && part < 1.0}")
-  Console.print_line("${random.text(12, "ab").replace("a", "b")}")
-  Console.print_line("${random.text(40, "0123456789") != random.text(40, "0123456789")}")
+  console.print_line("${Random.bytes(70000).len()} ${Random.bytes(0).len()}")
+  console.print_line("${number >= 1 && number <= 6} ${part >= 0.0 && part < 1.0}")
+  console.print_line("${random.text(12, "ab").replace("a", "b")}")
+  console.print_line("${random.text(40, "0123456789") != random.text(40, "0123456789")}")
 }
 "#;
 
@@ -86,17 +85,17 @@ fn a_program_gets_random_values() {
     }
 }
 
-const ASKED: &str = r#"import std/console with Console
+const ASKED: &str = r#"import std/core/console
 
 fn main() -> Unit does Console {
-  Console.print("Lines: ")
+  console.print("Lines: ")
   while let Some(line) = Console.read_line() {
     if line == "stop" { break }
-    Console.print_line("[${line}]")
+    console.print_line("[${line}]")
   }
-  Console.print("rest: ${Console.read_all().byte_len()} ")
-  Console.print_line("${Console.read_line() == None} ${Console.read_all() == ""}")
-  Console.print("end")
+  console.print("rest: ${console.read_all().byte_len()} ")
+  console.print_line("${Console.read_line() == None} ${console.read_all() == ""}")
+  console.print("end")
 }
 "#;
 
@@ -154,15 +153,14 @@ fn a_program_gets_its_arguments_and_the_environment() {
 
 const SLEEPING: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
-  Console.print_line("before")
+  console.print_line("before")
   let start = Clock.now().unix_millis()
   Async.sleep(Duration.millis(30))
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("after")
-  Console.print_line("${elapsed >= 20}")
+  console.print_line("after")
+  console.print_line("${elapsed >= 20}")
 }
 "#;
 
@@ -214,22 +212,22 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
     let cases = [
         (
             "fail",
-            "fn main() -> Unit does Console, Fail[String] {\n  defer Console.print_line(\"closed\")\n  Fail.raise(\"disk full\")\n}\n",
-            "fn main() -> Unit does Async, Console, Fail[String] {\n  defer Console.print_line(\"closed\")\n  Async.sleep(Duration.millis(5))\n  Fail.raise(\"disk full\")\n}\n",
+            "import std/core/console\n\nfn main() -> Unit does Console, Fail[String] {\n  defer console.print_line(\"closed\")\n  Fail.raise(\"disk full\")\n}\n",
+            "import std/core/console\n\nfn main() -> Unit does Async, Console, Fail[String] {\n  defer console.print_line(\"closed\")\n  Async.sleep(Duration.millis(5))\n  Fail.raise(\"disk full\")\n}\n",
             1,
             "closed\n",
             "error: disk full\n",
         ),
         (
             "panic",
-            "fn main() -> Unit does Console {\n  defer Console.print_line(\"skipped\")\n  panic(\"a bug\")\n}\n",
-            "fn main() -> Unit does Async, Console {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
+            "import std/core/console\n\nfn main() -> Unit does Console {\n  defer console.print_line(\"skipped\")\n  panic(\"a bug\")\n}\n",
+            "import std/core/console\n\nfn main() -> Unit does Async, Console {\n  defer console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
             101,
             "",
             "panic: a bug\n  src/main.ast:LINE in main\n",
         ),
     ];
-    let header = "import std/async with Async\nimport std/clock with Duration\nimport std/console with Console\n\n";
+    let header = "import std/async with Async\nimport std/clock with Duration\nn\n";
     for (name, sync_code, async_code, code, stdout, stderr) in cases {
         let kinds = [("sync", sync_code), ("async", async_code)];
         let both = TARGETS.map(|target| kinds.map(|(kind, body)| (kind, body, target)));
@@ -238,7 +236,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             let source = if kind == "async" {
                 format!("{header}{body}")
             } else {
-                format!("import std/console with Console\n\n{body}")
+                format!("n\n{body}")
             };
             fs::write(folder.join("src/main.ast"), source).unwrap();
             let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -261,12 +259,11 @@ fn waiting_defer_and_browser_mode_work() {
     let folder = folder::empty("system_async_extras");
     let defer_fail = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console, Fail[String] {
   defer {
     Async.sleep(Duration.millis(5))
-    Console.print("cleaned")
+    console.print("cleaned")
   }
   Async.sleep(Duration.millis(5))
   Fail.raise("later")
@@ -350,7 +347,7 @@ fn async_main_reports_value_panic_and_stack_overflow() {
 // [EFF-20], [EFF-26]
 #[test]
 fn own_effect_named_async_is_not_compiled_as_waiting() {
-    let source = r#"import std/console with Console
+    let source = r#"import std/core/console
 
 effect Async { fn tick(n: i32) -> i32 }
 
@@ -358,7 +355,7 @@ fn run(n: i32) -> i32 does Async { Async.tick(n) + 1 }
 
 fn main() -> Unit does Console {
   let result = handle run(5) { Async.tick(n) => resume(n * 2) }
-  Console.print_line("${result}")
+  console.print_line("${result}")
 }
 "#;
     let folder = folder::empty("system_own_async");
@@ -379,12 +376,12 @@ fn main() -> Unit does Console {
     assert_eq!(String::from_utf8(node.stdout).unwrap(), "11\n");
 }
 
-const REFUSED_AND_UNKNOWN: &str = r#"import std/console with Console
+const REFUSED_AND_UNKNOWN: &str = r#"import std/core/console
 import std/http with Http, HttpProblem
 
 fn show(url: String) -> Unit does Console, Http {
   match http.get(url) {
-    Ok(response) => Console.print_line("answered ${response.status}")
+    Ok(response) => console.print_line("answered ${response.status}")
     Err(error) => {
       let kind = match error.problem {
         HttpProblem.Refused(_) => "Refused"
@@ -392,7 +389,7 @@ fn show(url: String) -> Unit does Console, Http {
         HttpProblem.BadUrl => "BadUrl"
         _ => "other"
       }
-      Console.print_line("${kind} ${error.display()}")
+      console.print_line("${kind} ${error.display()}")
     }
   }
 }

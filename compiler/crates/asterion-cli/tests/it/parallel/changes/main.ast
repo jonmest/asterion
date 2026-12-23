@@ -45,7 +45,7 @@ fn main() -> Unit does (Console, Async) {
   let sum = state.items.fold(0, fn(all, item) all + item)
   let children = stack[0].children
   let last = plain[plain.len() - 1].replace("plain", "child") == children[children.len() - 1]
-  Console.print_line(
+  console.print_line(
     "${correct} ${sum} ${state.names.len()} ${children.len()} ${plain.len()} ${last}",
   )
 }

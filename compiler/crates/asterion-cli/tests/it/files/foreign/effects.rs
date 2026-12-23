@@ -9,8 +9,7 @@ use crate::files::foreign::page;
 use crate::files::run;
 use crate::program;
 
-const ROWS: &str = r#"import std/console with Console
-import std/foreign with IO
+const ROWS: &str = r#"import std/foreign with IO
 
 effect Counter { fn next() -> i32 }
 
@@ -59,7 +58,6 @@ fn the_row_of_a_foreign_function_names_the_effects_of_its_callbacks() {
 }
 
 const SYSTEM: &str = r#"import std/clock with Clock
-import std/console with Console
 import std/foreign with IO
 
 extern "js" from "./page.js" {
@@ -68,13 +66,13 @@ extern "js" from "./page.js" {
 }
 
 fn show(when: String) -> Unit does Console, Clock {
-  Console.print_line("${when}: the clock runs: ${clock.unix_millis(Clock.now()) > 0}")
+  console.print_line("${when}: the clock runs: ${clock.unix_millis(Clock.now()) > 0}")
 }
 
 fn main() -> Unit does Console, Clock, IO {
   now(show)
   later(show)
-  Console.print_line("main is done")
+  console.print_line("main is done")
 }
 "#;
 
@@ -107,7 +105,7 @@ fn callbacks_use_the_real_handlers_also_after_main_ended() {
     assert_eq!(node.status.code(), Some(0));
 }
 
-const FAILING: &str = r#"import std/console with Console
+const FAILING: &str = r#"import std/core/console
 import std/foreign with IO
 
 extern "js" from "./page.js" {
@@ -116,17 +114,17 @@ extern "js" from "./page.js" {
 }
 
 fn refuse(when: String) -> Unit does Console, Fail[String] {
-  defer Console.print_line("deferred ${when}")
+  defer console.print_line("deferred ${when}")
   Fail.raise("refused ${when}")
 }
 
 fn main() -> Unit does Console, IO, Fail[String] {
   match now(refuse) {
-    Ok(_) => Console.print_line("no failure")
-    Err(text) => Console.print_line("caught: ${text}")
+    Ok(_) => console.print_line("no failure")
+    Err(text) => console.print_line("caught: ${text}")
   }
   later(refuse)?
-  Console.print_line("main is done")
+  console.print_line("main is done")
 }
 "#;
 
@@ -169,7 +167,7 @@ fn a_failure_in_a_later_call_ends_the_program_as_at_the_end_of_main() {
     assert_eq!(node.status.code(), Some(1));
 }
 
-const ENDED: &str = r#"import std/console with Console
+const ENDED: &str = r#"import std/core/console
 import std/foreign with IO
 
 effect Counter { fn next() -> i32 }
@@ -180,7 +178,7 @@ extern "js" from "./page.js" {
 }
 
 fn count(when: String) -> Unit does Console, Counter {
-  Console.print_line("${when}: ${Counter.next()}")
+  console.print_line("${when}: ${Counter.next()}")
 }
 
 fn main() -> Unit does Console, IO {
@@ -194,7 +192,7 @@ fn main() -> Unit does Console, IO {
       resume(total)
     }
   }
-  Console.print_line("main is done")
+  console.print_line("main is done")
 }
 "#;
 
@@ -218,7 +216,6 @@ fn a_handler_of_the_program_does_not_answer_a_later_call() {
 
 const WAITING: &str = r#"import std/async with Async
 import std/clock
-import std/console with Console
 import std/foreign with IO
 
 extern "js" from "./page.js" {
@@ -228,10 +225,10 @@ extern "js" from "./page.js" {
 fn main() -> Unit does Console, IO, Async {
   later(fn(when) {
     let line = Console.read_line().unwrap_or("nothing")
-    Console.print_line("${when}: ${line}")
+    console.print_line("${when}: ${line}")
   })
   Async.sleep(clock.millis(50))
-  Console.print_line("main is done")
+  console.print_line("main is done")
 }
 "#;
 

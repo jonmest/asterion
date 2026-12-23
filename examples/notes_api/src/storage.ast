@@ -5,7 +5,7 @@
 
 import std/async with Async
 import std/clock with Clock
-import std/files with FileError, Files
+import std/system/files with File, FileError, Files
 import std/json with DecodeError
 
 /// One stored note, with the time it was made in milliseconds since the start of 1970 in UTC.
@@ -131,7 +131,7 @@ fn load_file(path: String) -> StoredFile does Files, Fail[FileError] {
 }
 
 fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileError] {
-  Files.save_text("${folder}/notes.json", json.encode_text(stored))?
+  Files.write_text("${folder}/notes.json", json.encode_text(stored))?
 }
 
 /// Runs `body` with notes that are loaded from and saved to `folder/notes.json`.

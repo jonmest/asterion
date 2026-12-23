@@ -16,8 +16,8 @@ pub(crate) const DEADLINE: Duration = Duration::from_secs(60);
 /// A program for a page, which says `word`.
 pub(crate) fn program(word: &str) -> String {
     format!(
-        "import std/console with Console\n\n\
-         fn main() -> Unit does Console {{ Console.print_line(\"{word}\") }}\n"
+        "import std/core/console\n\n\
+         fn main() -> Unit does Console {{ console.print_line(\"{word}\") }}\n"
     )
 }
 

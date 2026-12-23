@@ -1,15 +1,17 @@
 // Locks on files, which end with the file.
 
-import std/files with Files
+import std/system/files with Files
 
 test "one writes alone, and several read" {
   with files.in_memory([("data", "")])
-  with one = files.opened("data", ReadWrite)?
-  with other = files.opened("data", Read)?
-  assert(Files.lock_now(one, Shared)? && Files.lock_now(other, Shared)?)
-  assert(!Files.lock_now(one, Alone)?)
-  Files.unlock(other)?
-  assert(Files.lock_now(one, Alone)? && !Files.lock_now(other, Shared)?)
+  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+  with one = files.open("data", ReadWrite)?
+  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+  with other = files.open("data", Read)?
+  assert(file.lock_now(one, Shared)? && file.lock_now(other, Shared)?)
+  assert(!file.lock_now(one, Alone)?)
+  file.unlock(other)?
+  assert(file.lock_now(one, Alone)? && !file.lock_now(other, Shared)?)
 }
 
 test "a block has the lock until it ends" {

@@ -47,9 +47,7 @@ pub(crate) fn built(folder: &Path, name: &str) -> PathBuf {
 // [PRG-52], [PRG-42]
 #[test]
 fn a_command_reads_its_options_and_its_variables() {
-    let main = "import std/args with Arguments
-import std/console with StandardError
-import std/env with Env
+    let main = "import std/system/args with Arguments, Program\nimport std/system/env with Env
 
 /// Greets people.
 type Options = {
@@ -58,8 +56,8 @@ type Options = {
   names: Array[String],
 } deriving (Arguments)
 
-fn main() -> ExitCode does Env, Console, StandardError {
-  let program = args.program(\"greet\")
+fn main() -> ExitCode does Env, Console, Console {
+  let program = Program.new(\"greet\")
     .variable(\"times\", \"GREET_TIMES\")
     .default(\"times\", \"1\")
     .positional(\"names\")
@@ -95,8 +93,7 @@ fn main() -> ExitCode does Env, Console, StandardError {
 }
 
 /// Works in the folder that it is started in.
-const FOLDERS: &str = "import std/files with FileError, Files
-import std/paths
+const FOLDERS: &str = "import std/system/files with File, FileError, Files\nimport std/system/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let all = Files.walk(\"tree\").map(fn(entry) \"${entry.path} ${entry.kind.debug()}\").to_array()?
@@ -116,7 +113,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   let gone = files.temporary_folder(fn(folder) {
     assert(Files.info(folder)?.permissions == 0o700)
     Files.create_folder(paths.join(folder, \"a/b\"))?
-    files.save_text(paths.join(folder, \"a/b/c.txt\"), \"c\")?
+    Files.write_text(paths.join(folder, \"a/b/c.txt\"), \"c\")?
     folder
   })?
   print_line(Files.info(gone).is_err().debug())
@@ -192,10 +189,10 @@ fn only_the_native_target_has_the_file_system() {
 // [PRG-54], [PKG-19]
 #[test]
 fn a_program_carries_the_files_that_it_names() {
-    let main = "import std/packed
+    let main = "import std/system/embed
 
-let page: String = packed.text(\"pages/index.html\")
-let logo: Array[u8] = packed.bytes(\"logo.bin\")
+let page: String = embed.text(\"pages/index.html\")
+let logo: Array[u8] = embed.bytes(\"logo.bin\")
 
 fn main() -> Unit does Console {
   print(page)
@@ -268,7 +265,7 @@ fn a_packed_file_is_named_in_the_code_and_is_inside_the_package() {
         ),
     ] {
         let main = format!(
-            "import std/packed\n\nfn read(name: String) -> String {{ let _ = name; {code} }}\n\n\
+            "import std/system/embed\n\nfn read(name: String) -> String {{ let _ = name; {code} }}\n\n\
              fn main() -> Unit does Console {{ print_line(read(\"a\")) }}\n"
         );
         folder::write(&folder.join("src/main.ast"), &main);

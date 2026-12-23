@@ -5,9 +5,9 @@ import std/async with Async
 import std/clock with Clock, Time
 import std/core/decimal with Decimal
 import std/dynamo with Attribute, Dynamo, DynamoError, KeyShape, Table, expr, key
-import std/env with Env
+import std/system/env with Env
+import std/system/random with Random
 import std/http with Http
-import std/random with Random
 
 type Kind =
   | Page
@@ -70,7 +70,7 @@ fn show[T: Debug, E](
     Err(NoTable(_)) => "no table"
     Err(error) => error.debug()
   }
-  Console.print_line("${name}: ${shown}")
+  console.print_line("${name}: ${shown}")
 }
 
 fn start_empty() -> Unit does Dynamo, Fail[DynamoError] {

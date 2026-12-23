@@ -6,8 +6,7 @@
 /// curl -s 'http://127.0.0.1:8090/api/stock/left?item=%22tea%22'
 /// ```
 
-import std/console with Console
-import std/env with Env
+import std/system/env with Env
 import std/http with Request, Response
 import std/http/route
 import std/remote
@@ -20,7 +19,7 @@ fn address() -> String does Env {
 }
 
 fn main() {
-  Console.print_line("the stock service is at http://${address()}")
+  console.print_line("the stock service is at http://${address()}")
   shelf.shelf(shelf.first_rows()) {
     http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
   }?
@@ -43,6 +42,6 @@ fn logged(request: Request, response: Response) -> Response does Console {
     Some(id) => " request ${id}"
     None => ""
   }
-  Console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
+  console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
   response
 }

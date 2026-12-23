@@ -7,8 +7,7 @@
 /// house ignores a trade number it has already settled. `file_journal` writes the snapshot with
 /// `Files.save_text`; `memory_journal` keeps nothing, for tests and simulation.
 
-import std/console with Console
-import std/files with FileProblem, Files
+import std/system/files with File, FileProblem, Files
 import std/json with DecodeError
 
 import book
@@ -78,9 +77,9 @@ pub fn file_journal[T, E](
     EngineJournal.save(file) => {
       let _ = Files.create_folder(folder)
       let path = "${folder}/engine.json"
-      match Files.save_text(path, json.encode_text(file)) {
+      match Files.write_text(path, json.encode_text(file)) {
         Ok(_) => ()
-        Err(error) => Console.print_line("exchange: cannot save `${path}`: ${error.display()}")
+        Err(error) => console.print_line("exchange: cannot save `${path}`: ${error.display()}")
       }
       resume(())
     }

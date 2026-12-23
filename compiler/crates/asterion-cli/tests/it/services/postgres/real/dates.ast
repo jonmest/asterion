@@ -3,7 +3,7 @@
 import std/clock with Time
 import std/database with Database, DatabaseError, FromRow, sql
 import std/date with Date, DateError, DateTime, TimeOfDay
-import std/env with Env, EnvError
+import std/system/env with Env, EnvError
 import std/postgres with Postgres
 
 type Shift = {

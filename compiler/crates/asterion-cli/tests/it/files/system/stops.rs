@@ -43,29 +43,28 @@ fn run_browser(folder: &Path, before: &str, after: &str) -> Output {
     Command::new("node").arg(&file).output().unwrap()
 }
 
-const DEEP_SYNC: &str = r#"import std/console with Console
+const DEEP_SYNC: &str = r#"import std/core/console
 
 fn deep_defer(n: i32) -> i32 does Console {
   defer {
-    if n == 100000000 { Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW") }
+    if n == 100000000 { console.print_line("DEFER_RAN_ON_STACK_OVERFLOW") }
   }
   if n == 0 { 0 } else { 1 + deep_defer(n - 1) }
 }
 
 fn main() -> Unit does Console {
-  defer Console.print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
+  defer console.print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
   let _ = deep_defer(100000000)
 }
 "#;
 
 const DEEP_WAITING: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 fn deep_defer(n: i32) -> i32 does Async, Console {
   defer {
     if n == 100000000 {
-      Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW")
+      console.print_line("DEFER_RAN_ON_STACK_OVERFLOW")
       Async.sleep(Duration.millis(0))
     }
   }
@@ -75,7 +74,7 @@ fn deep_defer(n: i32) -> i32 does Async, Console {
 fn main() -> Unit does Async, Console {
   defer {
     Async.sleep(Duration.millis(5))
-    Console.print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
+    console.print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
   }
   let _ = deep_defer(100000000)
 }
@@ -109,7 +108,6 @@ fn stack_overflow_skips_waiting_defer() {
 
 const LATE_PANIC: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 import std/foreign with IO
 
 extern "js" from "./native.js" {
@@ -117,10 +115,10 @@ extern "js" from "./native.js" {
 }
 
 fn main() -> Unit does Async, Console, IO {
-  Console.print("buffered:")
+  console.print("buffered:")
   later(5, fn() panic("cb_boom"))
   Async.sleep(Duration.millis(120000))
-  Console.print_line("after")
+  console.print_line("after")
 }
 "#;
 
@@ -201,7 +199,6 @@ fn a_foreign_callback_panic_flushes_output_in_a_browser() {
 
 const THROW_WAIT: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 import std/foreign with IO
 
 extern "js" from "./native.js" {
@@ -209,13 +206,13 @@ extern "js" from "./native.js" {
 }
 
 fn main() -> Unit does Async, Console, IO {
-  Console.print("before:")
+  console.print("before:")
   Async.sleep(Duration.millis(5))
   throw_js()
 }
 "#;
 
-const THROW_SYNC: &str = r#"import std/console with Console
+const THROW_SYNC: &str = r#"import std/core/console
 import std/foreign with IO
 
 extern "js" from "./native.js" {
@@ -223,7 +220,7 @@ extern "js" from "./native.js" {
 }
 
 fn main() -> Unit does Console, IO {
-  Console.print("before:")
+  console.print("before:")
   throw_js()
 }
 "#;

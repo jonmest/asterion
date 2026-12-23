@@ -7,7 +7,9 @@
 
 import std/async with Async
 import std/clock with Clock, Duration
-import std/env with Env
+import std/system/env with Env
+import std/system/random with Random
+import std/system/uuid
 import std/html with Html
 import std/http with HttpServer, Refusal, Response, Route
 import std/http/route
@@ -17,8 +19,6 @@ import std/objects/folder
 import std/objects/links
 import std/objects/memory
 import std/objects/server
-import std/random with Random
-import std/uuid
 
 /// What a page says about a photo before it sends it.
 type Photo = { kind: String, size: u64 } deriving (Encode, Decode)
@@ -44,7 +44,7 @@ fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail
   }
 
   let link = Objects.upload_link(
-    "photos/${uuid.new_random()}",
+    "photos/${uuid.new()}",
     Duration.seconds(300),
     { about(photo.kind) with cache: Some("private, max-age=3600") },
     only: IfAbsent,
@@ -114,7 +114,7 @@ fn page(photos: Array[Html]) -> Html {
 effect Service = HttpServer, Async, Clock, Random
 
 fn main() {
-  Console.print_line("the album is at http://localhost:8092")
+  console.print_line("the album is at http://localhost:8092")
   if Env.var("OBJECTS_ADDRESS").is_ok() {
     with server.keep(server.options_from_env()?)
     http.serve("127.0.0.1:8092", routes())?

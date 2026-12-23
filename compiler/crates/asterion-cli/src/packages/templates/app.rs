@@ -147,7 +147,7 @@ button { font: inherit; margin: 0.5rem 0; padding: 0.25rem 1rem; }
 const SERVICE: &str = r#"/// The service: keeps the tasks while it runs, and sends the files of the page.
 
 import PACKAGE_NAME_api with Tasks
-import std/env with Env
+import std/system/env with Env
 import std/http
 import std/http/route
 import std/remote

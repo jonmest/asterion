@@ -1,10 +1,9 @@
 // Options are a record. `parse` has no effect, so these tests need nothing.
 
-import std/args with Arguments, Program, Reader, Stop
-import std/console with StandardError
-import std/core/decimal with Decimal
-import std/env with Env, EnvError
+import std/system/args with Arguments, Program, Reader, Stop
+import std/system/env with Env, EnvError
 import std/testing with assert_panics
+import std/core/decimal with Decimal
 import std/zone
 
 /// Copies files.
@@ -37,12 +36,12 @@ type Options = {
 type Ask = Always | NeverAsk deriving (Arguments, Eq, Debug)
 
 fn program() -> Program {
-  args.program("copy")
+  Program.new("copy")
     .version("1.2")
     .short("verbose", 'v')
     .short("at_once", 'n')
     .short("without", 'w')
-    .default("at_once", "4")
+    .default("at_once", 4)
     .variable("at_once", "COPY_AT_ONCE")
     .variable("verbose", "COPY_VERBOSE")
     .default("ask", "never-ask")
@@ -149,11 +148,11 @@ test "one clear message says what is wrong" {
 
 test "variables come after arguments and before defaults" {
   let variables = [("COPY_AT_ONCE", "7"), ("COPY_VERBOSE", "1")]
-  let with_variables = fn(arguments) args.parse_with(program(), arguments, variables)
+  let with_variables = fn(arguments) args.parse(program(), arguments, variables: variables)
   let from_variables: Options = { usual with at_once: 7, verbose: true }
   assert(with_variables(["to"]) == Ok(from_variables))
   assert(with_variables(["to", "-n2"]) == Ok({ from_variables with at_once: 2 }))
-  let wrong: Result[Options, Stop] = args.parse_with(program(), ["to"], [("COPY_AT_ONCE", "many")])
+  let wrong: Result[Options, Stop] = args.parse(program(), ["to"], variables: [("COPY_AT_ONCE", "many")])
   let expected = "`COPY_AT_ONCE` cannot be `many`: this is not a number"
   assert(wrong == Err(Wrong("${expected}\n`copy --help` shows what can be given")))
 }
@@ -202,7 +201,7 @@ type Server = { at: Shared, name_: Option[String] } deriving (Arguments, Eq, Deb
 
 test "a record in a record adds its fields, and a type can read itself" {
   let read = fn(arguments: Array[String]) {
-    let read: Result[Server, Stop] = args.parse(args.program("server"), arguments)
+    let read: Result[Server, Stop] = args.parse(Program.new("server"), arguments)
     read
   }
   let expected = Server { at: Shared { host: "a", port: Port(80) }, name_: Some("b") }
@@ -230,7 +229,7 @@ test "a mistake in the description is a panic whatever the arguments are" {
   )
 
   let nested = assert_panics(fn() {
-    let read: Result[Nested, Stop] = args.parse(args.program("a"), [])
+    let read: Result[Nested, Stop] = args.parse(Program.new("a"), [])
     read
   })
 
@@ -253,27 +252,27 @@ fn started(arguments: Array[String]) -> (Bool, String, String) {
     Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => resume(Err(EnvError.Missing(name)))
 
-    Console.print(text) => {
+    console.print(text) => {
       output = "${output}${text}"
       resume(())
     }
 
-    Console.print_line(text) => {
+    console.print_line(text) => {
       output = "${output}${text}\n"
       resume(())
     }
 
-    Console.is_terminal() => resume(false)
+    Console.terminal(_) => resume(None)
     Console.read_line() => resume(None)
-    Console.read_all() => resume("")
+    console.read_all() => resume("")
 
-    StandardError.print_line(text) => {
+    console.print_error(text) => {
       errors = "${errors}${text}\n"
       resume(())
     }
 
-    StandardError.print(_) => resume(())
-    StandardError.is_terminal() => resume(false)
+    Console.write_error(_) => resume(())
+    Console.terminal(_) => resume(None)
   }
 
   let is_expected = code == exit_code(if !errors.is_empty() {

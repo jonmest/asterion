@@ -48,7 +48,6 @@ fn run_twice(name: &str, main: &str, page: &str) -> [Ran; 2] {
 }
 
 const HEAD: &str = r"import std/async with Async
-import std/console with Console
 import std/foreign with IO
 ";
 
@@ -87,23 +86,25 @@ fn program(imports: &str, main: &str) -> String {
 fn other_tasks_run_while_one_waits_for_a_promise() {
     let main = program(
         CLOCK,
-        r#"fn main() -> Unit does IO, Async, Console {
+        r#"import std/core/console
+
+fn main() -> Unit does IO, Async, Console {
   async.scope(fn(scope) {
     scope.start(fn() {
-      Console.print_line("waits")
+      console.print_line("waits")
       let value = next_value()
-      Console.print_line("got ${value}")
+      console.print_line("got ${value}")
     })
     scope.start(fn() {
       for count in [1, 2, 3] {
-        Console.print_line("counts ${count}")
+        console.print_line("counts ${count}")
         Async.sleep(Duration.millis(1))
       }
       release_with(42)
-      Console.print_line("released")
+      console.print_line("released")
     })
   })
-  Console.print_line("plain ${plain(1)} ${apply(plain, 2)}")
+  console.print_line("plain ${plain(1)} ${apply(plain, 2)}")
 }
 
 fn apply(f: fn(i32) -> i32 does (IO, Async), value: i32) -> i32 does IO, Async { f(value) }
@@ -120,10 +121,12 @@ fn apply(f: fn(i32) -> i32 does (IO, Async), value: i32) -> i32 does IO, Async {
 fn a_rejected_promise_is_an_exception_of_foreign_code() {
     let main = program(
         "",
-        r#"fn main() -> Unit does IO, Async, Console {
-  defer Console.print_line("deferred")
+        r#"import std/core/console
+
+fn main() -> Unit does IO, Async, Console {
+  defer console.print_line("deferred")
   let value = rejected()
-  Console.print_line("got ${value}")
+  console.print_line("got ${value}")
 }
 "#,
     );
@@ -139,8 +142,10 @@ fn a_rejected_promise_is_an_exception_of_foreign_code() {
 fn the_value_of_a_promise_is_checked() {
     let main = program(
         "",
-        r#"fn main() -> Unit does IO, Async, Console {
-  Console.print_line("got ${wrong()}")
+        r#"import std/core/console
+
+fn main() -> Unit does IO, Async, Console {
+  console.print_line("got ${wrong()}")
 }
 "#,
     );
@@ -157,15 +162,17 @@ fn the_value_of_a_promise_is_checked() {
 fn a_time_limit_ends_a_wait_for_a_promise() {
     let main = program(
         CLOCK,
-        r#"fn main() -> Unit does IO, Async, Console {
+        r#"import std/core/console
+
+fn main() -> Unit does IO, Async, Console {
   let ended = async.timeout(Duration.millis(10), fn() {
-    defer Console.print_line("deferred")
+    defer console.print_line("deferred")
     never()
-    Console.print_line("never settled")
+    console.print_line("never settled")
   })
   match ended {
-    Some(_) => Console.print_line("done")
-    None => Console.print_line("too late")
+    Some(_) => console.print_line("done")
+    None => console.print_line("too late")
   }
 }
 "#,
@@ -180,11 +187,13 @@ fn a_time_limit_ends_a_wait_for_a_promise() {
 fn a_promise_that_is_rejected_after_its_task_was_cancelled_is_dropped() {
     let main = program(
         CLOCK,
-        r#"fn main() -> Unit does IO, Async, Console {
+        r#"import std/core/console
+
+fn main() -> Unit does IO, Async, Console {
   let ended = async.timeout(Duration.millis(1), fn() reject_later())
-  Console.print_line("cancelled ${ended.is_none()}")
+  console.print_line("cancelled ${ended.is_none()}")
   Async.sleep(Duration.millis(50))
-  Console.print_line("still here")
+  console.print_line("still here")
 }
 "#,
     );
@@ -229,7 +238,6 @@ test "the next test runs" {
 #[test]
 fn a_handler_of_the_program_does_not_answer_while_a_promise_is_pending() {
     let main = r#"import std/async with Async
-import std/console with Console
 import std/foreign with IO
 
 effect Counter { fn next() -> i32 }
@@ -242,7 +250,7 @@ fn main() -> Unit does IO, Async, Console {
   handle call_while_pending(fn() { let _ = Counter.next() }) {
     Counter.next() => resume(1)
   }
-  Console.print_line("not reached")
+  console.print_line("not reached")
 }
 "#;
     let page = "export const call_while_pending = (run) => new Promise((resolve) => {\n  \
@@ -261,10 +269,12 @@ fn main() -> Unit does IO, Async, Console {
 fn a_program_that_ends_while_main_waits_for_a_promise_is_a_panic() {
     let main = program(
         "",
-        r#"fn main() -> Unit does IO, Async, Console {
-  Console.print_line("before")
+        r#"import std/core/console
+
+fn main() -> Unit does IO, Async, Console {
+  console.print_line("before")
   never()
-  Console.print_line("after")
+  console.print_line("after")
 }
 "#,
     );
@@ -280,14 +290,16 @@ fn a_program_that_ends_while_main_waits_for_a_promise_is_a_panic() {
 fn a_program_that_ends_while_a_task_waits_for_a_promise_is_a_panic() {
     let main = program(
         "",
-        r#"fn main() -> Unit does IO, Async, Console {
+        r#"import std/core/console
+
+fn main() -> Unit does IO, Async, Console {
   async.scope(fn(scope) {
     scope.start(fn() {
-      Console.print_line("task")
+      console.print_line("task")
       never()
     })
   })
-  Console.print_line("after")
+  console.print_line("after")
 }
 "#,
     );

@@ -89,25 +89,24 @@ fn build(name: &str, source: &str, expected: &Expected<'_>) {
 fn two_sleeping_tasks_run_concurrently() {
     let source = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().unix_millis()
   let total = async.scope(fn(s) {
     let a = s.spawn(fn() {
       Async.sleep(Duration.millis(200))
-      Console.print_line("a ends")
+      console.print_line("a ends")
       1
     })
     let b = s.spawn(fn() {
       Async.sleep(Duration.millis(400))
-      Console.print_line("b ends")
+      console.print_line("b ends")
       2
     })
     a.wait() + b.wait()
   })
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${total} ${elapsed >= 300}")
+  console.print_line("${total} ${elapsed >= 300}")
 }
 "#;
     // Both tasks have started before the first one ends: the order shows that they run
@@ -153,23 +152,22 @@ fn main() -> Unit does Async, Console {
 fn timeout_really_cancels_and_runs_defer() {
     let source = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().unix_millis()
   let result = async.timeout(Duration.millis(25), fn() {
     async.scope(fn(s) {
       s.start(fn() {
-        defer Console.print_line("cancelled")
+        defer console.print_line("cancelled")
         Async.sleep(Duration.seconds(60))
-        Console.print_line("late")
+        console.print_line("late")
       })
       Async.sleep(Duration.seconds(60))
       99
     })
   })
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${result == None} ${elapsed < 30000}")
+  console.print_line("${result == None} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -186,12 +184,11 @@ fn main() -> Unit does Async, Clock, Console {
 fn panic_in_a_task_runs_other_defer_and_exits_101() {
     let source = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     s.start(fn() {
-      defer Console.print_line("cleaned")
+      defer console.print_line("cleaned")
       Async.sleep(Duration.seconds(5))
     })
     s.start(fn() {
@@ -211,14 +208,13 @@ fn main() -> Unit does Async, Console {
 
     let body_panic = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     s.start(fn() {
       defer {
         Async.sleep(Duration.millis(10))
-        Console.print_line("waiting-defer")
+        console.print_line("waiting-defer")
       }
       Async.sleep(Duration.seconds(5))
     })
@@ -241,13 +237,12 @@ fn main() -> Unit does Async, Console {
 fn only_the_first_panic_is_written_and_a_defer_that_waits_forever_does_not_hide_it() {
     let source = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     let channel = s.channel(1)
     s.start(fn() {
-      defer Console.print_line("last")
+      defer console.print_line("last")
       defer panic("in a defer")
       Async.sleep(Duration.seconds(60))
     })
@@ -255,7 +250,7 @@ fn main() -> Unit does Async, Console {
       defer { let _: Option[i64] = channel.receive() }
       Async.sleep(Duration.seconds(60))
     })
-    defer Console.print_line("never")
+    defer console.print_line("never")
     Async.sleep(Duration.millis(10))
     panic("first")
   })
@@ -275,14 +270,13 @@ fn main() -> Unit does Async, Console {
 /// longer than any test may. `LAST` is one more task.
 const TOO_LONG: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     s.start(fn() {
       defer {
         Async.sleep(Duration.seconds(1))
-        Console.print_line("cleaned")
+        console.print_line("cleaned")
       }
       Async.sleep(Duration.seconds(60))
     })
@@ -330,13 +324,12 @@ fn a_task_that_never_stops_does_not_keep_a_native_program_that_panicked() {
 fn failure_in_a_task_exits_1_after_defer() {
     let source = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console, Fail[String] {
-  defer Console.print_line("main-defer")
+  defer console.print_line("main-defer")
   async.scope(fn(s) {
     s.start(fn() {
-      defer Console.print_line("task-defer")
+      defer console.print_line("task-defer")
       Async.sleep(Duration.seconds(5))
     })
     s.start(fn() {
@@ -360,7 +353,6 @@ fn main() -> Unit does Async, Console, Fail[String] {
 fn simulate_runs_inside_waiting_main_without_real_delay() {
     let source = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/console with Console
 
 effect Outer {
   fn tag() -> String
@@ -383,7 +375,7 @@ fn main() -> Unit does Async, Clock, Console {
     }
   }
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${waiting_sim} ${elapsed < 30000}")
+  console.print_line("${waiting_sim} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -400,12 +392,11 @@ fn main() -> Unit does Async, Clock, Console {
 fn timeout_cancels_loop_calling_check_in_real_runtime() {
     let source = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().unix_millis()
   let result = async.timeout(Duration.millis(20), fn() {
-    defer Console.print_line("stopped")
+    defer console.print_line("stopped")
     let mut i = 0
     while i < 100000000 {
       i = i + 1
@@ -414,7 +405,7 @@ fn main() -> Unit does Async, Clock, Console {
     i
   })
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${result == None} ${elapsed < 30000}")
+  console.print_line("${result == None} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -434,12 +425,11 @@ fn fifty_tasks_increment_one_file_under_a_lock() {
     let source = format!(
         r#"import std/async with Async, Task
 import std/clock with Duration
-import std/console with Console
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
   let path = "{}"
-  files.opened(path, Write, fn(file) file.write_text("0")?)?
+  files.open(path, Write, fn(file) file.write_text("0")?)?
   let lock = async.lock()
   let last = async.scope(fn(s) {{
     let mut tasks: Array[Task[i32]] = []
@@ -453,7 +443,7 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
             Ok(number) => number
             Err(_) => panic("the file is not a number")
           }}
-          files.opened(path, Write, fn(file) file.write_text("${{value + 1}}")?)?
+          files.open(path, Write, fn(file) file.write_text("${{value + 1}}")?)?
           value + 1
         }})?
       }}))
@@ -466,7 +456,7 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
     }}
     last
   }})?
-  Console.print_line("${{last}} ${{files.read_text(path)?}}")
+  console.print_line("${{last}} ${{files.read_text(path)?}}")
 }}
 "#,
         counter.display()
@@ -486,7 +476,6 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
 fn tasks_send_each_other_values_through_a_channel() {
     let source = r#"import std/async with Async, Channel
 import std/clock with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -498,8 +487,8 @@ fn main() -> Unit does Async, Console {
         numbers.send(n)?
       } }
     })
-    while let Some(n) = numbers.receive() { Console.print_line("got ${n}") }
-    Console.print_line("closed")
+    while let Some(n) = numbers.receive() { console.print_line("got ${n}") }
+    console.print_line("closed")
   })
 }
 "#;
@@ -516,7 +505,6 @@ fn main() -> Unit does Async, Console {
 #[test]
 fn a_program_whose_tasks_all_wait_forever_panics() {
     let source = r#"import std/async with Async, Channel
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -525,7 +513,7 @@ fn main() -> Unit does Async, Console {
       let _ = numbers.send(1)
       let _ = numbers.send(2)
     })
-    Console.print_line("waiting")
+    console.print_line("waiting")
     let _ = numbers.receive()
   })
   async.scope(fn(s) {

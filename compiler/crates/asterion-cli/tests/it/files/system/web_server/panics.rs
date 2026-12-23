@@ -14,9 +14,8 @@ use crate::files::system::deadline::DEADLINE;
 /// when `/end` is asked for, so that the check for objects at the end of `main` counts what is left.
 const HOLDING: &str = r#"import std/async with Async, Channel, Lock
 import std/clock with Duration
-import std/console with StandardError
+import std/system/files with Files
 import std/database with Database, FromRow, sql
-import std/files with Files
 import std/http with HttpParts, HttpServer, Refusal, Request, Route
 import std/http/route
 import std/resilience with Shared
@@ -86,9 +85,9 @@ fn begun() -> Route[Held] {
 
 fn closed() -> Route[Held] {
   route.get("/closed/:by", fn(request) {
-    let file = Files.open("/dev/null", Read)?
-    if divided(request)? < 100 { Files.close(file) }
-    Files.close(file)
+    let file = files.open("/dev/null", Read)?
+    if divided(request)? < 100 { file.close(file) }
+    file.close(file)
     http.empty(204)
   })
 }
@@ -173,7 +172,7 @@ fn main() {
       handle http.serve(address, routes)? {
         Notes.note(text) => {
           notes = [text, ..notes]
-          StandardError.print_line("- ${text}")
+          console.print_error("- ${text}")
           resume(())
         }
       }
@@ -187,21 +186,21 @@ fn main() {
 "#;
 
 /// Routes that go through a stream whose end is written to the standard error.
-const STREAMING: &str = r#"import std/console with StandardError
+const STREAMING: &str = r#"import std/core/console
 import std/core/stream with Stream
 import std/http with HttpServer, Refusal, Request
 import std/http/route
 
-fn numbers() -> Stream[i32, StandardError] {
+fn numbers() -> Stream[i32, Console] {
   Stream.unfold(
     1,
     fn(number) Some((number, number + 1)),
-    fn(number) StandardError.print_line("- closed before ${number}"),
+    fn(number) console.print_error("- closed before ${number}"),
   )
 }
 
 /// The first number that `by` divides 100 into.
-fn found(request: Request) -> i32 does StandardError, Fail[Refusal] {
+fn found(request: Request) -> i32 does Console, Fail[Refusal] {
   let by: i32 = request.part("by")?
   for number in numbers() {
     if number == 100 / by { return number }
@@ -219,7 +218,7 @@ fn main() {
 "#;
 
 /// A server that ends when a request is as bad as its path says.
-const ENDING: &str = r#"import std/console with StandardError
+const ENDING: &str = r#"import std/core/console
 import std/http with HttpServer
 import std/http/route
 
@@ -240,7 +239,7 @@ fn main() {
   handle http.serve(address, [
     route.get("/take/:count", fn(request) http.json(200, Stock.take(request.part("count")?))),
     route.get("/deep", fn(_) {
-      defer StandardError.print_line("never written")
+      defer console.print_error("never written")
       http.json(200, deep(0))
     }),
   ])? {

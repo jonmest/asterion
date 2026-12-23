@@ -279,7 +279,6 @@ impl Client {
 }
 
 const SIMPLE_SERVER: &str = r#"import std/async with Async
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -295,7 +294,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -327,7 +326,6 @@ fn a_post_of_one_megabyte_is_echoed_back_and_compared() {
         .map(|index| u8::try_from((index * 31 + 7) % 256).unwrap())
         .collect();
     let source = r#"import std/async with Async
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -339,7 +337,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -362,7 +360,6 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 #[test]
 fn headers_go_both_ways() {
     let source = r#"import std/async with Async
-import std/console with Console
 import std/http with Header, HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -385,7 +382,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -406,7 +403,6 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 fn twenty_slow_requests_run_at_once_and_end_together() {
     let source = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -420,7 +416,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;
@@ -452,7 +448,6 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 #[test]
 fn two_requests_share_one_connection_that_stays_open() {
     let source = r#"import std/async with Async
-import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -464,7 +459,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   http.serve(address, [route.all(handler)])?
 }
 "#;

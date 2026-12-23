@@ -7,9 +7,8 @@ use crate::files::folder;
 
 const WAITING_PASSWORD: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
+import std/system/random with Random
 import std/crypto/password
-import std/random with Random
 
 effect Ready {
   fn done() -> Unit
@@ -25,7 +24,7 @@ fn main() -> Unit does Async, Console, Random {
     })
     let hash = password.hash("correct horse")
     assert(password.matches("correct horse", Some(hash)))
-    Console.print_line("${Ready.seen()}")
+    console.print_line("${Ready.seen()}")
   }) {
     Ready.done() => {
       ran = true
@@ -46,9 +45,8 @@ fn hashing_a_password_lets_other_tasks_run() {
 
 const SLOW_MATCH: &str = r#"import std/async with Async
 import std/clock with Clock
-import std/console with Console
+import std/system/random with Random
 import std/crypto/password
-import std/random with Random
 fn main() -> Unit does Async, Clock, Console, Random {
   let hash = password.hash("correct horse")
   let a = Clock.now().unix_millis()
@@ -56,7 +54,7 @@ fn main() -> Unit does Async, Clock, Console, Random {
   let b = Clock.now().unix_millis()
   assert(password.matches("correct horse", Some(hash)))
   let c = Clock.now().unix_millis()
-  Console.print_line("${b - a >= 10 && c - b >= 10}")
+  console.print_line("${b - a >= 10 && c - b >= 10}")
 }
 "#;
 
@@ -71,7 +69,7 @@ fn an_unknown_name_takes_as_long_as_a_real_one() {
 const CANCELLED: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
 import std/crypto/password
-import std/random with Random
+import std/system/random with Random
 fn main() -> Unit does Async, Clock, Console, Random {
   let timed = fn() {
     let start = Clock.now()
@@ -111,7 +109,7 @@ fn printed_natively(folder: &Path) -> String {
 }
 
 const HIDING: &str = r#"import std/crypto
-import std/random with Random
+import std/system/random with Random
 fn main() -> Unit does Random, Console {
   print_line(crypto.hex(crypto.seal(crypto.new_key(), [])))
 }

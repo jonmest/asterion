@@ -2,7 +2,7 @@ import std/clock with Time
 import std/core/decimal with Decimal
 import std/database with Column, Database, DatabaseError, Migration, Query, Rows, ToPart, sql
 import std/database/types with Cell, FromColumn, Value
-import std/uuid
+import std/system/uuid
 import std/zone with Zone
 
 opaque type OrderId = i64 deriving (Eq, Debug, ToPart)

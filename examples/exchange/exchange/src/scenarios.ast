@@ -6,7 +6,6 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 import checks
 import clearing_api with Clearing, ClearingProblem
@@ -21,13 +20,13 @@ import sim
 pub type Report = { lines: Array[String], problems: Array[String] } deriving (Eq, Debug)
 
 fn show_report(label: String, result: Report) -> Unit does Console {
-  Console.print_line("== ${label}")
-  for line in result.lines { Console.print_line("  ${line}") }
+  console.print_line("== ${label}")
+  for line in result.lines { console.print_line("  ${line}") }
   if result.problems.is_empty() {
-    Console.print_line("  invariants: all hold")
+    console.print_line("  invariants: all hold")
   } else {
     for problem in result.problems {
-      Console.print_line("  INVARIANT BROKEN: ${problem}")
+      console.print_line("  INVARIANT BROKEN: ${problem}")
     }
   }
 }

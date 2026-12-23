@@ -1,7 +1,7 @@
 //! What `std/crypto/aead` refuses, besides the rows of `PRG_38_aead_vectors.ast`.
 
 import std/crypto/aead with Algorithm
-import std/random with Random
+import std/system/random with Random
 
 test "a key and a nonce of the wrong length are refused" {
   for algorithm in [Algorithm.Aes128Gcm, Aes256Gcm, ChaCha20Poly1305] {

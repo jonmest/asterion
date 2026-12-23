@@ -1,7 +1,7 @@
 /// The files of the page, which the service sends itself: the folder that `asterion build` made, or
 /// the one of the page while `asterion dev` runs.
 
-import std/files with Files
+import std/system/files with Files
 import std/http with HttpError, HttpParts, Request, Response
 import std/http/static as folders
 

@@ -1,7 +1,7 @@
 /// Reads the events of `orders_events` as a member of a group. `README.md` says how to run it.
 
 import std/async with Async
-import std/env with Env
+import std/system/env with Env
 import std/kafka with KafkaError, Message, Messages, Received
 
 import orders_events/events with OrderPlaced
@@ -32,10 +32,10 @@ fn read_all() -> Unit does Messages, Bills, Async, Fail[KafkaError] {
 
 fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
-  Console.print_line("waiting for orders")
+  console.print_line("waiting for orders")
   handle read_all()? {
     Bills.add(event) => {
-      Console.print_line("${event.customer} pays for ${event.quantity} ${event.item}")
+      console.print_line("${event.customer} pays for ${event.quantity} ${event.item}")
       resume(())
     }
   }

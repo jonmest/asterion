@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::memory::{self, Memory};
 
-const ALL: &str = r#"import std/random with Random
+const ALL: &str = r#"import std/system/random with Random
 
 pub fn divide(left: i32, right: i32) -> i32 { left / right }
 

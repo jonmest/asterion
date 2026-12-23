@@ -1,5 +1,4 @@
-import std/console with Console
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn problem[T](result: Result[T, FileError]) -> String {
   match result {
@@ -11,74 +10,81 @@ fn problem[T](result: Result[T, FileError]) -> String {
 fn write() -> Unit does Files, Fail[FileError] {
   Files.create_folder("data/deep/er")?
   Files.create_folder("data/deep")?
-  files.opened("data/a.txt", Write, fn(file) file.write_text("old content that is longer")?)?
-  files.opened("data/a.txt", Write, fn(file) file.write_text("one\r\ntwo\n\nlast")?)?
-  files.opened("data/a.txt", Append, fn(file) {
-    Files.seek(file, 0)?
+  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+  files.open("data/a.txt", Write, fn(file) file.write_text("old content that is longer")?)?
+  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+  files.open("data/a.txt", Write, fn(file) file.write_text("one\r\ntwo\n\nlast")?)?
+  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+  files.open("data/a.txt", Append, fn(file) {
+    file.seek(0)?
     file.write_text("!")?
   })?
-  files.opened("data/bytes", CreateNew, fn(file) {
-    Files.write(file, [0, 255, 10, 65])?
-    Files.seek(file, 0)?
-    Files.write(file, [7])?
+  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+  files.open("data/bytes", CreateNew, fn(file) {
+    file.write([0, 255, 10, 65])?
+    file.seek(0)?
+    file.write([7])?
   })?
 }
 
 fn read() -> Unit does Console, Files, Fail[FileError] {
-  Console.print_line(files.read_text("data/a.txt")?.replace("\r", "R").replace("\n", "N"))
-  let file = Files.open("data/a.txt", Read)?
-  defer Files.close(file)
-  while let Some(line) = Files.read_line(file)? { Console.print_line("[${line}]") }
-  Console.print_line("${Files.read(file, 4)?.len()} ${Files.read_line(file)? == None}")
-  Files.seek(file, 5)?
-  Console.print_line("${Files.read(file, 3)?.debug()} ${Files.read(file, 0)?.debug()}")
-  Console.print_line(
-    "${Files.read_line(file)?.debug()} ${Files.read(file, 1)?.debug()} ${Files.read(file, 100)?.len()}",
+  console.print_line(files.read_text("data/a.txt")?.replace("\r", "R").replace("\n", "N"))
+  let file = files.open("data/a.txt", Read)?
+  defer file.close()
+  while let Some(line) = file.read_line()? { console.print_line("[${line}]") }
+  console.print_line("${file.read(4)?.len()} ${file.read_line()? == None}")
+  file.seek(5)?
+  console.print_line("${file.read(3)?.debug()} ${file.read(0)?.debug()}")
+  console.print_line(
+    "${file.read_line()?.debug()} ${file.read(1)?.debug()} ${file.read(100)?.len()}",
   )
-  let bytes = Files.open("data/bytes", Read)?
-  defer Files.close(bytes)
-  Console.print_line("${Files.read(bytes, 100)?.debug()} ${problem(Files.read_line(bytes))}")
-  Files.seek(bytes, 0)?
-  Console.print_line(problem(Files.read_line(bytes)))
-  Console.print_line(
-    "${Files.read_line(bytes)?.debug()} ${problem(files.read_text("data/bytes"))}",
+  let bytes = files.open("data/bytes", Read)?
+  defer bytes.close()
+  console.print_line("${bytes.read(100)?.debug()} ${problem(bytes.read_line())}")
+  bytes.seek(0)?
+  console.print_line(problem(bytes.read_line()))
+  console.print_line(
+    "${bytes.read_line()?.debug()} ${problem(files.read_text("data/bytes"))}",
   )
 }
 
 fn look() -> Unit does Console, Files, Fail[FileError] {
   let info = Files.info("data/a.txt")?
   let folder = Files.info("data")?
-  Console.print_line("${info.size} ${info.kind == Folder} ${folder.kind == Folder}")
-  Console.print_line("${info.changed.unix_millis() > 1577836800000}")
-  Console.print_line("${Files.list("data")?.debug()} ${Files.list("data/deep/er")?.debug()}")
+  console.print_line("${info.size} ${info.kind == Folder} ${folder.kind == Folder}")
+  console.print_line("${info.changed.unix_millis() > 1577836800000}")
+  console.print_line("${Files.list("data")?.debug()} ${Files.list("data/deep/er")?.debug()}")
   Files.move("data/bytes", "data/a.txt")?
   Files.move("data/deep", "data/Deep")?
-  Console.print_line("${Files.list("data")?.debug()} ${Files.info("data/a.txt")?.size}")
+  console.print_line("${Files.list("data")?.debug()} ${Files.info("data/a.txt")?.size}")
   Files.remove("data/a.txt")?
-  Console.print_line(problem(Files.remove("data/Deep")))
+  console.print_line(problem(Files.remove("data/Deep")))
   Files.remove("data/Deep/er")?
   Files.remove("data/Deep")?
-  Console.print_line("${Files.list("data")?.debug()}")
+  console.print_line("${Files.list("data")?.debug()}")
 }
 
 fn fail() -> Unit does Console, Files {
-  Console.print_line(problem(Files.open("data/none.txt", Read)))
-  Console.print_line(problem(Files.open("none/a.txt", Write)))
-  Console.print_line(problem(Files.open("data", Read)))
-  Console.print_line(problem(Files.open("data", Write)))
-  Console.print_line(problem(Files.open("src/main.ast", CreateNew)))
-  Console.print_line(problem(Files.open("src/main.ast/x", Read)))
-  Console.print_line(problem(Files.info("data/none.txt")))
-  Console.print_line(problem(Files.list("src/main.ast")))
-  Console.print_line(problem(Files.list("none")))
-  Console.print_line(problem(Files.create_folder("src/main.ast")))
-  Console.print_line(problem(Files.move("none", "other")))
-  Console.print_line(problem(Files.remove("none")))
-  Console.print_line(
-    problem(files.opened("src/main.ast", Read, fn(file) Files.write(file, [1])?)),
+  console.print_line(problem(files.open("data/none.txt", Read)))
+  console.print_line(problem(files.open("none/a.txt", Write)))
+  console.print_line(problem(files.open("data", Read)))
+  console.print_line(problem(files.open("data", Write)))
+  console.print_line(problem(files.open("src/main.ast", CreateNew)))
+  console.print_line(problem(files.open("src/main.ast/x", Read)))
+  console.print_line(problem(Files.info("data/none.txt")))
+  console.print_line(problem(Files.list("src/main.ast")))
+  console.print_line(problem(Files.list("none")))
+  console.print_line(problem(Files.create_folder("src/main.ast")))
+  console.print_line(problem(Files.move("none", "other")))
+  console.print_line(problem(Files.remove("none")))
+  console.print_line(
+    // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+    problem(files.open("src/main.ast", Read, fn(file) file.write([1])?)),
   )
-  Console.print_line(problem(files.opened("data/w", Write, fn(file) Files.read(file, 1)?)))
-  Console.print_line(problem(files.opened("data/w", Append, fn(file) Files.read_line(file)?)))
+  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+  console.print_line(problem(files.open("data/w", Write, fn(file) file.read(1)?)))
+  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+  console.print_line(problem(files.open("data/w", Append, fn(file) file.read_line()?)))
 }
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
@@ -87,7 +93,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   fail()
   Files.remove("data/w")?
   look()?
-  let file = Files.open("src/main.ast", Read)?
-  Files.close(file)
-  let _ = Files.read(file, 1)?
+  let file = files.open("src/main.ast", Read)?
+  file.close()
+  let _ = file.read(1)?
 }

@@ -2,7 +2,7 @@
 
 import std/crypto/agreement
 import std/crypto/keys
-import std/random with Random
+import std/system/random with Random
 
 /// `Random` whose bytes count up, so that each key is another one.
 fn counted[T, E](body: fn() -> T does (Random, E)) -> T does E {

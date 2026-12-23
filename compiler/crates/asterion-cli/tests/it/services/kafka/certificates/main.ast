@@ -2,7 +2,7 @@
 //! Kafka, but nobody gets that far. `CERTIFICATES` is the folder of the certificates.
 
 import std/clock with Duration
-import std/env with Env
+import std/system/env with Env
 import std/http with HttpServer, HttpSetup, TlsKeys
 import std/kafka with Kafka, KafkaError
 

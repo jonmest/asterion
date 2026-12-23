@@ -5,7 +5,6 @@ use super::basics;
 
 const PROGRAM: &str = r#"import std/async with Async, Publisher
 import std/clock with Duration
-import std/console with Console
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
 import std/remote with Api, CallProblem, Feed
@@ -69,8 +68,8 @@ fn main() -> Unit does Async, Console, Http, HttpParts, HttpServer, Fail[HttpErr
     let news: Publisher[Change] = scope.publisher()
     scope.start { let _ = http.serve(address, [route.all(fn(request) answer(news, request))]) }
     Async.sleep(Duration.millis(50))
-    Console.print_line(read("http://${address}").debug())
-    Console.print_line("subscribers left: ${left(news)}")
+    console.print_line(read("http://${address}").debug())
+    console.print_line("subscribers left: ${left(news)}")
     Fail.raise(Done)
   })
 }

@@ -2,18 +2,18 @@
 //! server damages the second one.
 
 import std/async with Async
-import std/env with Env, EnvError
+import std/system/env with Env, EnvError
 import std/kafka with Kafka, KafkaError, Messages
 
 /// Prints the messages, and how reading them ended.
 fn read() -> Unit does Messages, Console, Async {
   let group = kafka.group("billing", ["orders"])
   let ended: Result[Unit, KafkaError] = kafka.consume(group, fn(received) {
-    Console.print_line("${received.place}")
+    console.print_line("${received.place}")
   })
   match ended {
-    Ok(_) => Console.print_line("ended")
-    Err(error) => Console.print_line("failed: ${error}")
+    Ok(_) => console.print_line("ended")
+    Err(error) => console.print_line("failed: ${error}")
   }
 }
 

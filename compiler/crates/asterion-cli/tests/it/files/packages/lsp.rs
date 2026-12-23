@@ -11,12 +11,12 @@ const PRICES: &str = "/// The price of `count` items, in cents.
 pub fn price(count: i32) -> i32 { count * 250 }
 ";
 
-const MAIN: &str = "import std/console with Console
+const MAIN: &str = "import std/core/console
 import prices with price
 
 fn main() -> Unit does Console {
   let total = price(3)
-  Console.print_line(\"${total}\")
+  console.print_line(\"${total}\")
 }
 ";
 

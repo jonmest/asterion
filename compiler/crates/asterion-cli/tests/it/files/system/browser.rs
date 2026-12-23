@@ -52,13 +52,13 @@ pub(super) fn run_in_page(name: &str, source: &str, page: &str, entries: usize) 
     String::from_utf8(ran.stdout).unwrap()
 }
 
-const SHOW: &str = r#"import std/console with Console
+const SHOW: &str = r#"import std/core/console
 import std/http with Http
 
 fn show(url: String) -> Unit does Console, Http {
   match http.get(url) {
-    Ok(response) => Console.print_line("${response.status} ${response.text().unwrap_or("")}")
-    Err(error) => Console.print_line(error.display())
+    Ok(response) => console.print_line("${response.status} ${response.text().unwrap_or("")}")
+    Err(error) => console.print_line(error.display())
   }
 }
 "#;

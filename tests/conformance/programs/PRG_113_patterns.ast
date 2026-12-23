@@ -1,7 +1,7 @@
 // Which paths fit which patterns. A test of the runtime library reads the same list, because it has
 // the patterns for single names once more.
 
-import std/paths
+import std/system/paths
 import std/paths/pattern
 
 /// `yes` or `no`, a path, and a pattern.
@@ -115,6 +115,7 @@ test "many stars take no longer than the lengths of the two" {
 
 test "a search starts in the last folder that the pattern names" {
   let from = fn(text: String) {
+    // RENAME: std/paths/pattern.search: inside now
     let { folder, depth, leave_out } = pattern.search(text)
     (folder, depth, leave_out)
   }

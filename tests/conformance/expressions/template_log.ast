@@ -1,4 +1,3 @@
-import std/console with Console
 
 pub type Logged = | Logged(i32)
 
@@ -8,6 +7,6 @@ pub fn value(logged: Logged) -> i32 {
 }
 
 pub fn embed(value: i32) -> Logged does Console {
-  Console.print_line("${value}")
+  console.print_line("${value}")
   Logged(value)
 }

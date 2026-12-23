@@ -1,4 +1,4 @@
-import std/env with Env
+import std/system/env with Env
 
 fn read_count() -> i32 does Env { i32.parse(Env.args().first().unwrap_or("1")).unwrap_or(1) }
 
@@ -16,7 +16,7 @@ fn main() -> Unit does Console, Env {
   if fourth + 1 > 1 { print_line("${100 / fourth}") }
 }
 ----
-import std/env with Env
+import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   let count = i32.parse(Env.args().first().unwrap_or("1")).unwrap_or(1)
@@ -27,7 +27,7 @@ fn main() -> Unit does Console, Env {
   print_line(100.try_div(count).debug())
 }
 ----
-import std/env with Env
+import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   let items = [10, 20, 30]
@@ -110,7 +110,7 @@ test "a function that no request reaches" {
   assert(divide(http.request(Get, "/?count=4"), 8) == 2)
 }
 ----
-import std/env with Env
+import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   let arguments = Env.args()
@@ -125,7 +125,7 @@ fn main() -> Unit does Console, Env {
   print_line("${100 / pieces.len()} ${100 / separator.split(",").len()}")
 }
 ----
-import std/env with Env
+import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   let mut count = i32.parse(Env.args().first().unwrap_or("1")).unwrap_or(1)

@@ -17,9 +17,8 @@
 
 import std/async with Async, Publisher
 import std/clock with Clock
-import std/console with Console
-import std/env with Env
-import std/files with Files
+import std/system/env with Env
+import std/system/files with Files
 import std/http with Http, HttpParts, Request, Response
 import std/http/route
 import std/remote with Versioned
@@ -82,14 +81,14 @@ fn log_request(
     None => ""
   }
 
-  Console.print_line("${line}${operation}${id}")
+  console.print_line("${line}${operation}${id}")
   response
 }
 
 fn main() {
   let folder = notes_folder()?
   let page_folder = page_folder()
-  Console.print_line("the notes service is at http://${address()}")
+  console.print_line("the notes service is at http://${address()}")
   with storage.file_notes(folder)?
   with routes.counting_requests
   with scope = async.scope

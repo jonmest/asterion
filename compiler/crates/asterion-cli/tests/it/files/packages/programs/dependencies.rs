@@ -9,10 +9,9 @@ use crate::program;
 const MAIN: &str = "import money
 import money/rates
 import numbers
-import std/console with Console
 
 fn main() -> Unit does Console {
-  Console.print_line(\"${money.euros(2).cents + rates.standard() + numbers.one()}\")
+  console.print_line(\"${money.euros(2).cents + rates.standard() + numbers.one()}\")
 }
 
 test \"of the program\" { assert(money.euros(1).cents == 100) }
@@ -235,8 +234,8 @@ fn a_package_for_another_asterion_is_refused_before_anything_else() {
 #[test]
 fn test_files_and_dependencies_for_tests_are_only_for_tests() {
     let toml = "[package]\nname = \"shop\"\n\n[dev_dependencies]\nfake_clock = { path = \"../fake_clock\" }\n";
-    let main = "import std/console with Console\n\npub(pkg) fn inside() -> i32 { 1 }\n\n\
-                fn main() -> Unit does Console { Console.print_line(\"runs\") }\n";
+    let main = "import std/core/console\n\npub(pkg) fn inside() -> i32 { 1 }\n\n\
+                fn main() -> Unit does Console { console.print_line(\"runs\") }\n";
     let beside = "import main\nimport fake_clock\n\n\
                   test \"beside the code\" { assert(main.inside() + fake_clock.now() == 8) }\n";
     let apart = "import main\n\ntest \"in its own folder\" { assert(main.inside() == 1) }\n";

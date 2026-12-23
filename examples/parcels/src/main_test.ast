@@ -2,7 +2,7 @@
 
 import std/async
 import std/clock with Clock, Time
-import std/console
+import std/system/console
 import std/grpc/details with BadRequest
 import std/proto
 

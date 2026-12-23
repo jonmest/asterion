@@ -7,7 +7,7 @@ use crate::files::foreign::page;
 use crate::files::run;
 use crate::program;
 
-const LATER: &str = r#"import std/console with Console
+const LATER: &str = r#"import std/core/console
 import std/foreign with IO
 
 extern "js" from "./page.js" {
@@ -20,7 +20,7 @@ fn check(number: i32) -> Unit {
 
 fn main() -> Unit does Console, IO {
   later(check)
-  Console.print_line("main is done")
+  console.print_line("main is done")
 }
 "#;
 
@@ -45,14 +45,14 @@ fn a_panic_in_a_function_that_javascript_calls_later_ends_the_program() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const CAUGHT: &str = r#"import std/console with Console
+const CAUGHT: &str = r#"import std/core/console
 
 extern "js" from "./page.js" {
   fn swallow(run: fn() -> Unit) -> i32 does ()
 }
 
 fn main() -> Unit does Console {
-  Console.print_line("${swallow(fn() assert(false))}")
+  console.print_line("${swallow(fn() assert(false))}")
 }
 "#;
 
@@ -70,7 +70,7 @@ fn javascript_cannot_catch_a_panic() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const CAUGHT_DEEP: &str = r#"import std/console with Console
+const CAUGHT_DEEP: &str = r#"import std/core/console
 
 type Point = { x: i32 }
 
@@ -82,7 +82,7 @@ extern "js" from "./page.js" {
 fn deep(number: i32) -> i32 { 1 + deep(number) }
 
 fn main() -> Unit does Console {
-  Console.print_line("${swallow(fn() { let _ = deep(0) })}")
+  console.print_line("${swallow(fn() { let _ = deep(0) })}")
 }
 
 test "in a field" {
@@ -139,7 +139,7 @@ fn nothing_runs_after_the_stack_ran_out() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const PASSED: &str = r#"import std/console with Console
+const PASSED: &str = r#"import std/core/console
 
 extern "js" from "./page.js" {
   fn twice[T](value: T, change: fn(T) -> T) -> T does ()
@@ -147,7 +147,7 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  Console.print_line("${twice(1, fn(number) number + 1)}")
+  console.print_line("${twice(1, fn(number) number + 1)}")
   with_unit(fn(_) ())
 }
 "#;

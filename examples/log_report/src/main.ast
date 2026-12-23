@@ -4,12 +4,12 @@
 ///
 /// Run it with `asterion run examples/log_report -- --help`.
 
-import std/args with Program
-import std/console with StandardError
-import std/env with Env
-import std/files with FileError, Files
+import std/system/args with Program
+import std/system/console
+import std/system/embed
+import std/system/env with Env
+import std/system/files with File, FileError, Files
 import std/map with Map
-import std/packed
 
 /// Reports on web server logs: the busiest paths, the statuses, and the times.
 type Options = {
@@ -25,17 +25,17 @@ type Options = {
 
 /// What the types do not say about the options.
 fn program() -> Program {
-  args.program("log_report")
+  Program.new("log_report")
     .version("1.0")
     .short("top", 'n')
     .short("save", 's')
-    .default("top", "10")
+    .default("top", 10)
     .variable("top", "LOG_REPORT_TOP")
     .positional("logs")
 }
 
 /// The log for `--sample`, which is read when the program is built.
-let sample: String = packed.text("sample.log")
+let sample: String = embed.text("sample.log")
 
 /// One parsed line of the log.
 pub type Entry = {
@@ -153,9 +153,9 @@ fn log_files(place: String) -> Array[String] does Files, Fail[FileError] {
 }
 
 /// Reads the logs, and prints or saves their report.
-fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[FileError] {
+fn run(options: Options) -> ExitCode does Console, Console, Files, Fail[FileError] {
   if options.logs.is_empty() && !options.sample {
-    StandardError.print_line("error: name a log file or a folder, or use `--sample`")
+    console.print_error("error: name a log file or a folder, or use `--sample`")
     return exit_code(2)
   }
 
@@ -172,14 +172,14 @@ fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[Fi
 
   let report = format_report(report_from(entries, options.top))
   match options.save {
-    Some(file) => Files.save_text(file, "${report}\n")?
+    Some(file) => Files.write_text(file, "${report}\n")?
     None => print_line(report)
   }
 
   exit_code(0)
 }
 
-fn main() -> ExitCode does Console, StandardError, Env, Files, Fail[FileError] {
+fn main() -> ExitCode does Console, Console, Env, Files, Fail[FileError] {
   args.run(program(), run)?
 }
 

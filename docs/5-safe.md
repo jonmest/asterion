@@ -61,7 +61,7 @@ A panic of code that the program wrote prints its message, and then the file and
 A division with a divisor from outside. `Env.args().first()` gives the first command-line argument. With `4`, the program prints `100 / 4 = 25`; with `0`, it prints `cannot divide 100 by 0` instead of stopping the program:
 
 ```ml
-import std/env with Env
+import std/system/env with Env
 
 fn main() {
   let text = Env.args().first().unwrap_or("0")
@@ -76,7 +76,7 @@ fn main() {
 A position in an array from outside. With `1`, the program prints `20`; with `5`, it prints `no item at position 5`:
 
 ```ml
-import std/env with Env
+import std/system/env with Env
 
 fn main() {
   let items = [10, 20, 30]
@@ -92,7 +92,7 @@ fn main() {
 A separator for a text function. With `,`, the program prints `["a", "b", "c"]`; with an empty separator, it prints `the separator cannot be empty`:
 
 ```ml
-import std/env with Env
+import std/system/env with Env
 
 fn main() {
   let text = "a,b,c"
@@ -143,7 +143,7 @@ For a remainder, the note of `[TYP-64]` names `try_rem` instead. The warning for
 A third warning, `[TYP-65]`, is about values that come from outside the program: a request, a command-line argument, an environment variable, a file, the network, the standard input, or the answer of another server. When such a value goes into a divisor, a position in an array, or an argument of a function in the table above, and the code did not compare it on the way, any user can stop the whole program, and any request gets an error instead of an answer. The compiler follows the value through variables, fields, arithmetic, and the functions of the program, and says nothing where it cannot be sure. A comparison of the value, such as `if count == 0`, `count > 0`, or a `match` with numbers, silences it, and so does the function that gives `None`. Here is a program that divides by its first argument, and the output of `asterion run main.ast -- 0`:
 
 ```ml
-import std/env with Env
+import std/system/env with Env
 
 fn main() {
   let text = Env.args().first().unwrap_or("1")

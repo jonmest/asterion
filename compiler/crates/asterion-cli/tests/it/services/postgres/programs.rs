@@ -131,7 +131,7 @@ fn a_connection_that_cannot_be_made_says_why_without_the_password() {
 const COUNTING: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/database with DatabaseError, sql
-import std/env with Env, EnvError
+import std/system/env with Env, EnvError
 import std/inspect with Inspect
 import std/postgres with Postgres
 
@@ -202,11 +202,11 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let start = |name: &str| folder::read(&start.with_file_name(name));
     let client = built("postgres_client", include_str!("scripted/main.ast"));
     assert!(client.starts_with(&start("asterion-start")));
-    let answered = "import std/database with sql\n\n\
+    let answered = "import std/core/console\nimport std/database with sql\n\n\
                     fn main() -> Unit does Console {\n  \
                     let done = database.answered(fn(_) database.changed(1)) {\n    \
                     database.execute(sql\"delete from orders\")\n  }\n  \
-                    Console.print_line(done.debug())\n}\n";
+                    console.print_line(done.debug())\n}\n";
     assert!(built("postgres_answered", answered).starts_with(&start("asterion-start-plain")));
 }
 
@@ -279,8 +279,8 @@ fn ran(name: &str, source: &str, url: &str) -> String {
     text(&output.stdout)
 }
 
-const CONNECTING: &str = "import std/env with Env, EnvError\n\
-                          import std/console with Console\n\
+const CONNECTING: &str = "import std/system/env with Env, EnvError\n\
+                          n\
                           import std/database with DatabaseError, sql\n\
                           import std/postgres with Pool, Postgres\n\n";
 
@@ -289,6 +289,7 @@ const CONNECTING: &str = "import std/env with Env, EnvError\n\
 fn an_inner_transaction_ends_when_the_outer_one_was_finished_first() {
     Server::during(|server| {
         let body = r#"
+
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let pool = Postgres.open(options)?
@@ -296,8 +297,8 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
   let inner = Postgres.begin(pool, Some(outer), AsSet)?
   Postgres.finish(outer)
   match Postgres.run(pool, Some(inner), sql"insert into orders (customer) values (${"Ada"})") {
-    Ok(_) => Console.print_line("unexpected")
-    Err(error) => Console.print_line("${error}")
+    Ok(_) => console.print_line("unexpected")
+    Err(error) => console.print_line("${error}")
   }
   Postgres.finish(inner)
   Postgres.close(pool)
@@ -317,12 +318,13 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
 fn a_transaction_does_not_begin_with_a_statement() {
     Server::during(|server| {
         let body = r#"
+
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let pool = Postgres.open(options)?
   match Postgres.run(pool, None, sql"begin") {
-    Ok(_) => Console.print_line("unexpected")
-    Err(error) => Console.print_line("${error}")
+    Ok(_) => console.print_line("unexpected")
+    Err(error) => console.print_line("${error}")
   }
   Postgres.close(pool)
 }
@@ -371,12 +373,13 @@ fn main() -> Unit does Postgres, Async, Env, Console, Fail[EnvError], Fail[Datab
 fn a_rejected_statement_does_not_show_its_detail_in_the_text() {
     Server::during(|server| {
         let body = r#"
+
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let pool = Postgres.open(options)?
   match Postgres.run(pool, None, sql"insert into orders (customer) values (${"rejected"})") {
-    Ok(_) => Console.print_line("unexpected")
-    Err(error) => Console.print_line("${error}")
+    Ok(_) => console.print_line("unexpected")
+    Err(error) => console.print_line("${error}")
   }
   Postgres.close(pool)
 }

@@ -7,7 +7,7 @@ import std/page/components with Cell, View, button, field, start, state
 import std/page/intent
 import std/page/routes with Routes, route
 import std/page/visit with Visit
-import std/random
+import std/system/random
 import std/testing
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {

@@ -6,7 +6,7 @@ import std/crypto/key_set
 import std/crypto/keys
 import std/crypto/token with CheckingKey
 import std/json
-import std/random with Random
+import std/system/random with Random
 
 fn read(text: String, issuer: Option[String]) -> Array[CheckingKey] {
   key_set.read(json.parse(text).expect("JSON"), issuer)

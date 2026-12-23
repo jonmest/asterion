@@ -29,8 +29,8 @@ Hello, world!
 /// Adds up what was spent. Each line of the file is a purchase, such as `tea, 4.50`.
 
 import std/core/decimal with Decimal
-import std/env with Env
-import std/files with Files
+import std/system/env with Env
+import std/system/files with Files
 
 type Purchase = { what: String, price: Decimal } deriving (Eq, Debug)
 
@@ -358,7 +358,7 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 ```ml
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import std/env with Env
+import std/system/env with Env
 import std/http
 import std/http/route
 import std/remote

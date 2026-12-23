@@ -1,7 +1,7 @@
 //! Tries the first message three times before it is done with it, and then takes the second one.
 
 import std/clock with Clock, Duration
-import std/env with Env
+import std/system/env with Env
 import std/kafka with KafkaError, Messages
 
 fn work() -> Unit does Messages, Clock, Console, Fail[KafkaError] {

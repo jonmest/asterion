@@ -13,10 +13,9 @@ use crate::program;
 /// one in the standard library, which the standard library cannot name (EXP-39).
 const PROGRAMS: [&str; 5] = [
     r#"
-import std/console with Console
 
 fn main() -> Unit does Console {
-  Console.print_line("${[1, 2].len()}")
+  console.print_line("${[1, 2].len()}")
 }
 "#,
     r#"
@@ -39,11 +38,10 @@ impl Debug for Option[i32] {
 }
 "#,
     r#"
-import std/console with Console
 
 effect App = Console
 
-fn greet() -> Unit does App { Console.print_line("hi") }
+fn greet() -> Unit does App { console.print_line("hi") }
 "#,
     r"
 pub trait Cmp {

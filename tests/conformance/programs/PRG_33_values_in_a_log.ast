@@ -1,7 +1,7 @@
 //! What a log has for each kind of value: data that can be searched, with `***` for a secret.
 
 import std/clock with Clock, Duration, Time
-import std/console with StandardError
+import std/system/uuid with Uuid
 import std/core/decimal with Decimal
 import std/date with Date
 import std/debug with DebugParts
@@ -9,7 +9,6 @@ import std/http/url with Url
 import std/json with Json
 import std/log with Field, Log, Shape
 import std/secret with Secret
-import std/uuid with Uuid
 
 type Account = { name: String, password: Secret[String] } deriving (Debug)
 
@@ -26,12 +25,13 @@ fn line(shape: Shape, field: Field) -> String {
   let body = fn() log.info("a", [field])
 
   handle log.to_standard_error(Info, shape, body) {
-    StandardError.print_line(text) => {
+    console.print_error(text) => {
       written = text
       resume(())
     }
-    StandardError.print(_) => resume(())
-    StandardError.is_terminal() => resume(true)
+    Console.write_error(_) => resume(())
+    // RENAME: std/console.StandardError.is_terminal: `Console.terminal(Errors).is_some()`
+    Console.terminal(Errors).is_some() => resume(true)
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed_nanos() => resume(0)
     return _ => written.skip(25)

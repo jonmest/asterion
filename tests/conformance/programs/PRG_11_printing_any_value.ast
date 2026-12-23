@@ -17,19 +17,19 @@ fn report(best: i32) -> Unit does Console {
 fn written[T, E](code: fn() -> T does (Console, E)) -> String does E {
   let mut text = ""
   handle code() {
-    Console.print(part) => {
+    console.print(part) => {
       text = "${text}${part}"
       resume(())
     }
 
-    Console.print_line(line) => {
+    console.print_line(line) => {
       text = "${text}${line}\n"
       resume(())
     }
 
-    Console.is_terminal() => resume(false)
+    Console.terminal(_) => resume(None)
     Console.read_line() => resume(None)
-    Console.read_all() => resume("")
+    console.read_all() => resume("")
     return _ => text
   }
 }
@@ -51,7 +51,7 @@ test "a handler catches the functions under async.simulate as well" {
 }
 
 test "the operations and the functions write the same" {
-  let by_operation = written(fn() Console.print_line("a"))
+  let by_operation = written(fn() console.print_line("a"))
   assert(by_operation == written(fn() print_line("a")))
 }
 

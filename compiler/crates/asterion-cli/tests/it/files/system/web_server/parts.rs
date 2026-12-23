@@ -17,8 +17,7 @@ use crate::files::system::deadline::DEADLINE;
 /// test makes.
 const SERVER: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/console with Console
-import std/files with Files
+import std/system/files with Files
 import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response, Writer
 import std/http/route
 
@@ -47,7 +46,7 @@ fn megabytes(out: local Writer, count: i32, says: Bool) -> Unit does Console, Ht
   let part = "x".repeat(65536).to_bytes()
   for megabyte in 0..count {
     for _ in 0..16 { out.write(part)? }
-    if says { Console.print_line("wrote ${megabyte + 1}") }
+    if says { console.print_line("wrote ${megabyte + 1}") }
   }
 }
 
@@ -57,11 +56,11 @@ fn answer(request: Request) -> Response does Async, Console, Files, HttpParts, F
     "/big" => http.response_stream(200, binary, fn(out) megabytes(out, 200, false)?)?
     "/slow" => http.response_stream(200, binary, fn(out) {
       megabytes(out, 64, true)?
-      Console.print_line("slow done")
+      console.print_line("slow done")
     })?
     "/forever" => http.response_stream(200, binary, fn(out) {
-      defer Console.print_line("forever ended")
-      Console.print_line("forever started")
+      defer console.print_line("forever ended")
+      console.print_line("forever started")
       while true {
         megabytes(out, 1, false)?
         Async.sleep(Duration.millis(5))
@@ -92,7 +91,7 @@ fn main() -> Unit does Async, Console, Files, Http, HttpParts, HttpServer, Fail[
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  Console.print_line(address)
+  console.print_line(address)
   http.serve(address, [route.all(answer).in_parts()])?
 }
 "#;

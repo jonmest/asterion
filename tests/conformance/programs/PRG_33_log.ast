@@ -3,7 +3,6 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/console with StandardError
 import std/http with Response
 import std/json
 import std/log with Entry, Log, Shape
@@ -15,20 +14,21 @@ type Order = { item: String, count: i32 } deriving (Debug)
 /// clock is a second after the last one, and each measurement a millisecond and a half.
 fn lines[E](
   is_terminal: Bool,
-  body: fn() -> Unit does (StandardError, Clock, E),
+  body: fn() -> Unit does (Console, Clock, E),
 ) -> Array[String] does E {
   let mut written: Array[String] = []
   let mut seconds: i64 = 0
   let mut nanos: i64 = 0
 
   handle body() {
-    StandardError.print_line(line) => {
+    console.print_error(line) => {
       written = written.push(line)
       resume(())
     }
 
-    StandardError.print(_) => resume(())
-    StandardError.is_terminal() => resume(is_terminal)
+    Console.write_error(_) => resume(())
+    // RENAME: std/console.StandardError.is_terminal: `Console.terminal(Errors).is_some()`
+    Console.terminal(Errors).is_some() => resume(is_terminal)
 
     Clock.now() => {
       let time = Time.from_unix_millis(1766000000000 + seconds * 1000)

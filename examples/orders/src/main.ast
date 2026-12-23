@@ -10,8 +10,7 @@
 /// ```
 
 import std/async with Async
-import std/console with Console
-import std/env with Env
+import std/system/env with Env
 import std/http with Http, Request, Response
 import std/http/route
 import std/remote
@@ -29,7 +28,7 @@ fn stock_url() -> String does Env {
 }
 
 fn main() {
-  Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
+  console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
     http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
   }?
@@ -57,6 +56,6 @@ fn logged(request: Request, response: Response) -> Response does Console {
     Some(id) => " request ${id}"
     None => ""
   }
-  Console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
+  console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
   response
 }

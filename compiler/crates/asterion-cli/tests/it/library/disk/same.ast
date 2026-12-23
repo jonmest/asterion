@@ -1,15 +1,15 @@
 /// Does the same with files on the disk and with files in memory, and writes what differs.
 
-import std/console with Written
-import std/files with FileError, Files, FileMode
+import std/system/console with Written
+import std/system/files with File, FileError, FileMode, Files
 
 fn tell[T: Debug](result: Result[T, FileError]) -> Unit does Console { print_line(result.debug()) }
 
 fn paths() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("m/a/b")?
   Files.create_folder("m/full/x")?
-  Files.save_text("m/f", "1")?
-  Files.save_text("m/g", "2")?
+  Files.write_text("m/f", "1")?
+  Files.write_text("m/g", "2")?
   for (from, to) in [
     ("m/f", "m/a"),
     ("m/a", "m/f"),
@@ -22,7 +22,7 @@ fn paths() -> Unit does Console, Files, Fail[FileError] {
   ] { tell(Files.move(from, to)) }
   for path in ["m/full", "m/f/x", "no", ""] { tell(Files.remove(path)) }
   for path in ["m/f/x", "m/f", "m/a", ""] { tell(Files.create_folder(path)) }
-  for path in ["m/a", "", "m/new/", "no/x", "m/f/x"] { tell(Files.save_text(path, "x")) }
+  for path in ["m/a", "", "m/new/", "no/x", "m/f/x"] { tell(Files.write_text(path, "x")) }
   for path in ["", "m/f", "m/a", "no"] { tell(Files.list(path)) }
   for path in ["", "m/f/x", "m/f", "m/a/", "./m//a/../f"] { tell(Files.exists(path)) }
   Files.create_folder("m/empty")?
@@ -33,24 +33,28 @@ fn paths() -> Unit does Console, Files, Fail[FileError] {
 
 fn contents() -> Unit does Console, Files, Fail[FileError] {
   for mode in [FileMode.Read, Write, Append, CreateNew, Replace] {
-    tell(Files.open("no/x", mode).map(fn(_) mode))
-    tell(Files.open("m", mode).map(fn(_) mode))
-    let used = files.opened("m/f", mode, fn(file) {
-      tell(Files.read(file, 2))
-      tell(Files.read_line(file))
+    tell(files.open("no/x", mode).map(fn(_) mode))
+    tell(files.open("m", mode).map(fn(_) mode))
+    // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+    let used = files.open("m/f", mode, fn(file) {
+      tell(file.read(2))
+      tell(file.read_line())
       tell(file.write_text("a\r\nbc\n"))
-      tell(Files.seek(file, 9))
+      tell(file.seek(9))
       tell(file.write_text("d"))
-      tell(Files.read(file, 2))
-      tell(Files.keep(file))
-      tell(Files.keep(file))
+      tell(file.read(2))
+      // RENAME: std/files.Files.keep: `files.write(path) { .. }` keeps the file at its end
+      tell(File.write(file))
+      // RENAME: std/files.Files.keep: `files.write(path) { .. }` keeps the file at its end
+      tell(File.write(file))
       tell(file.write_text("e"))
     })
     tell(used)
     tell(Files.read_bytes("m/f"))
   }
-  files.opened("m/f", Read, fn(file) {
-    while let Some(line) = Files.read_line(file)? { print_line(line.debug()) }
+  // RENAME: std/files.opened: the file closes by itself: `let file = Files.open(path, Read)?`
+  files.open("m/f", Read, fn(file) {
+    while let Some(line) = file.read_line()? { print_line(line.debug()) }
   })?
 }
 

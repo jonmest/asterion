@@ -252,8 +252,8 @@ fn a_changed_folder_of_the_same_commit_is_rejected_for_another_package() {
         );
         fs::write(world.folder.join("shop/asterion.toml"), manifest).unwrap();
         let main = format!(
-            "import {name}\nimport std/console with Console\n\n\
-             fn main() -> Unit does Console {{ Console.print_line(\"${{{name}.answer()}}\") }}\n"
+            "import {name}\nimport std/core/console\n\n\
+             fn main() -> Unit does Console {{ console.print_line(\"${{{name}.answer()}}\") }}\n"
         );
         fs::write(world.folder.join("shop/src/main.ast"), main).unwrap();
     };

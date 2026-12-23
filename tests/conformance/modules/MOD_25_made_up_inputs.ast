@@ -4,9 +4,8 @@ import std/clock with Duration, Time
 import std/core/decimal with Decimal
 import std/date with Date
 import std/map with Map
-import std/property with Arbitrary, Choices, forall
+import std/testing with Arbitrary, Choices, assert_panics, forall
 import std/set with Set
-import std/testing with assert_panics
 
 test "a property that holds" {
   forall(fn(items: Array[i32]) { assert(items.reverse().reverse() == items) })

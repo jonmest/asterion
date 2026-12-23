@@ -434,7 +434,7 @@ answer_to(500)   // Err("the database is gone")
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
 
 ```ml
-import std/env with Env
+import std/system/env with Env
 
 fn main() {
   let file = Env.args().first().ok_or("name a file, as in `asterion run report sales.csv`")?
@@ -445,13 +445,13 @@ fn main() {
 `defer` runs an expression when its block ends, also after a failure:
 
 <!-- with
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 -->
 ```ml
 fn first_line(path: String) -> Option[String] does Files, Fail[FileError] {
-  let file = Files.open(path, Read)?
-  defer Files.close(file)
-  Files.read_line(file)?
+  let file = files.open(path, Read)?
+  defer file.close(file)
+  file.read_line(file)?
 }
 ```
 
@@ -588,12 +588,12 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 | `Database` | `with sqlite.in_memory`, a real database without a file |
 
 ```ml
-import std/console
-import std/files with FileError, Files
+import std/system/console
+import std/system/files with File, FileError, Files
 
 fn add_name(name: String) -> Unit does Files, Console, Fail[FileError] {
   let names = Files.read_text("names.txt")?
-  Files.save_text("names.txt", "${names}${name}\n")?
+  Files.write_text("names.txt", "${names}${name}\n")?
   print_line("added ${name}")
 }
 
@@ -606,7 +606,7 @@ test "a name is added" {
 
 test "the old names stay when the disk is full" {
   with files.in_memory([("names.txt", "Ada\n")])
-  let added = files.failing("names.txt", Other("the disk is full")) {
+  let added = files.in_memory("names.txt", Other("the disk is full")) {
     console.collected { add_name("Ben")? }?
   }
   assert(added.is_err())
@@ -618,8 +618,7 @@ A failure that nothing catches ends a test, and is shown with the calls that led
 `forall` calls a function with 100 made-up values, and shows the simplest one that fails. `assert_panics` runs a function that has to panic:
 
 ```ml
-import std/property with forall
-import std/testing with assert_panics
+import std/testing with assert_panics, forall
 
 test "going back and forth changes nothing" {
   forall(fn(items: Array[i32]) { assert(items.reverse().reverse() == items) })
@@ -638,7 +637,7 @@ A type of your own needs `deriving (Arbitrary)` for `forall`.
 `Env.args()` gives the arguments as text. For options, `std/args` reads them into a record. The comment above a field is its help:
 
 ```ml
-import std/args with Program
+import std/system/args with Program
 
 /// Shrinks pictures.
 type Options = {
@@ -653,7 +652,7 @@ type Options = {
 } deriving (Arguments)
 
 fn program() -> Program {
-  args.program("shrink")
+  Program.new("shrink")
     .short("verbose", 'v')
     .default("size", "800")
     .positional("pictures")
@@ -681,16 +680,16 @@ A sum type is a list of commands, as in `notes add` and `notes list`: each varia
 Everything that needs the disk starts with `Files`. `std/paths` changes paths as text.
 
 ```ml
-import std/files with Files
-import std/paths
+import std/system/files with File, Files
+import std/system/paths
 
 fn main() {
   let report = Files.read_text("sales.csv")?.lines().take(10).join("\n")
-  Files.save_text("report.txt", report)?
-  Files.save_text("token.txt", "a secret", private: true)?
+  Files.write_text("report.txt", report)?
+  Files.write_text("token.txt", "a secret", private: true)?
 
   {
-    with file = Files.save("large.csv")?
+    with file = File.write("large.csv")?
     for number in 0..1000 { file.write_text("${number}\n")? }
   }
 
@@ -723,7 +722,7 @@ fn main() {
 
 <!-- not run -->
 ```ml
-import std/files with Files
+import std/system/files with Files
 
 fn main() {
   for changes in Files.watch("src", leave_out: ["*.tmp"])? {
@@ -735,7 +734,7 @@ fn main() {
 With a lock, a program runs only once at a time, also if the last one was killed:
 
 ```ml
-import std/files with Files
+import std/system/files with Files
 
 fn main() {
   let done = Files.locked_now("backup.lock") { print_line("backing up") }?
@@ -828,10 +827,10 @@ user.at(["user", "age"]).and_then(json.as_number)   // Some(36.0)
 `std/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
 
 ```ml
-import std/env with Env
-import std/files with Files
+import std/system/env with Env
+import std/system/files with Files
+import std/system/settings with SettingsError
 import std/secret with Secret
-import std/settings with SettingsError
 
 type Config = {
   host: String,
@@ -844,9 +843,9 @@ fn config() -> Config does Env, Files, Fail[SettingsError] {
   settings.new()
     .default("host", "localhost")
     .default("port", 8080)
-    .with_optional_file("shop.toml")
-    .with_env("SHOP")
-    .with_args(Env.args())
+    .file("shop.toml")
+    .env("SHOP")
+    .args(Env.args())
     .read()?
 }
 ```
@@ -881,10 +880,11 @@ let start = Time.parse("2026-12-22T09:00:00Z")?
 
 ### Other Programs
 ```ml
-import std/process with ProcessError, Processes
+import std/system/processes with Command, ProcessError, Processes
+import std/system/processes/command with folder
 
 fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
-  let git = process.command("git", ["branch", "--show-current"])
+  let git = Command.new("git", ["branch", "--show-current"])
   Processes.output({ git with folder: Some(folder) })?.trim()
 }
 ```
@@ -1033,7 +1033,7 @@ The type says what reading needs: a `Stream[String, (Files, Fail[FileError])]` r
 
 ```ml
 import std/core/stream with Stream
-import std/files with FileError, Files
+import std/system/files with File, FileError, Files
 
 /// The names in a list of any size, which has a name in each line.
 fn names(path: String) -> Stream[String, (Files, Fail[FileError])] {
@@ -1041,7 +1041,7 @@ fn names(path: String) -> Stream[String, (Files, Fail[FileError])] {
 }
 
 fn main() {
-  Files.save_text("guests.txt", "Ada\n\n Linus \nGrace\n")?
+  Files.write_text("guests.txt", "Ada\n\n Linus \nGrace\n")?
   for name in names("guests.txt")? {
     print_line("Hello, ${name}!")
     if name == "Linus" { break }
@@ -1434,8 +1434,9 @@ Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. 
 
 <!-- from: examples/orders/src/main.ast -->
 ```ml
+
 fn main() {
-  Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
+  console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
     http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
   }?

@@ -7,7 +7,7 @@ import std/http with Http
 import std/objects with ObjectError, Objects, Purpose, Upload, about
 import std/objects/memory
 import std/objects/server
-import std/random with Random
+import std/system/random with Random
 
 /// The methods and URLs that `body` sends to a server that says yes to everything.
 fn sent(body: fn() -> Unit does (Objects, Async)) -> Array[String] {

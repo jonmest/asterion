@@ -2,7 +2,7 @@
 
 import std/crypto with Key
 import std/json with DecodeError
-import std/random with Random
+import std/system/random with Random
 
 /// `Random` whose bytes count up from 1.
 fn counted[T, E](body: fn() -> T does (Random, E)) -> T does E {

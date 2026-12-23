@@ -14,7 +14,7 @@ import std/oauth with App, OAuth, OAuthError
 import std/oauth/access with Service, Tokens
 import std/oauth/api
 import std/oauth/providers
-import std/random with Random
+import std/system/random with Random
 
 /// What the test sees and changes: the time, what was asked, and what the provider does.
 effect World {

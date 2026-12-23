@@ -2,11 +2,11 @@
 ///
 /// Run it with `asterion run examples/backup -- --help`.
 
-import std/args with Program, Stop
-import std/console with StandardError
-import std/env with Env
-import std/files with FileEntry, FileError, Files
-import std/paths
+import std/system/args with Program, Stop
+import std/system/console
+import std/system/env with Env
+import std/system/files with File, FileEntry, FileError, Files
+import std/system/paths
 
 /// Copies a folder to another one, and the next time only what changed.
 type Options = {
@@ -24,7 +24,7 @@ type Options = {
 
 /// What the types do not say about the options.
 fn program() -> Program {
-  args.program("backup")
+  Program.new("backup")
     .short("dry_run", 'n')
     .positional("from")
     .positional("to")
@@ -120,7 +120,7 @@ fn shown(step: Step) -> String {
 }
 
 /// Makes the backup, and says what it did. Gives the number of things that could not be copied.
-fn back_up(options: Options) -> usize does Console, StandardError, Files, Fail[FileError] {
+fn back_up(options: Options) -> usize does Console, Console, Files, Fail[FileError] {
   let { steps, problems } = plan(options)?
   let mut problems = problems
 
@@ -134,13 +134,13 @@ fn back_up(options: Options) -> usize does Console, StandardError, Files, Fail[F
   }
 
   for problem in problems {
-    StandardError.print_line("error: ${problem}")
+    console.print_error("error: ${problem}")
   }
 
   problems.len()
 }
 
-fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[FileError] {
+fn run(options: Options) -> ExitCode does Console, Console, Files, Fail[FileError] {
   if options.dry_run {
     return exit_code(if back_up(options)? == 0 { 0 } else { 1 })
   }
@@ -150,13 +150,13 @@ fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[Fi
     Some(0) => exit_code(0)
     Some(_) => exit_code(1)
     None => {
-      StandardError.print_line("error: another backup to `${options.to}` runs")
+      console.print_error("error: another backup to `${options.to}` runs")
       exit_code(2)
     }
   }
 }
 
-fn main() -> ExitCode does Console, StandardError, Env, Files, Fail[FileError] {
+fn main() -> ExitCode does Console, Console, Env, Files, Fail[FileError] {
   args.run(program(), run)?
 }
 
@@ -190,7 +190,7 @@ test "the first time copies everything, and the next time only what changed" {
   assert(Files.read_link("copy/newest")? == "in/b")
   assert(lines(usual())? == [])
 
-  Files.save_text("docs/a", "3")?
+  Files.write_text("docs/a", "3")?
   Files.remove("docs/in/b")?
   assert(lines({ usual() with dry_run: true })? == ["+ a", "- in/b"])
   assert(lines(usual())? == ["+ a", "- in/b"])
@@ -199,7 +199,8 @@ test "the first time copies everything, and the next time only what changed" {
 
 test "a folder that cannot be read is named, and nothing is removed" {
   with files.in_memory([("docs/a", "1"), ("docs/closed/b", "2"), ("copy/closed/b", "2")])
-  let done = files.failing("docs/closed", NotAllowed) { lines(usual())? }?
+  // RENAME: std/files.failing: `files.in_memory(contents, failing: [(path, problem)])`
+  let done = files.in_memory("docs/closed", NotAllowed) { lines(usual())? }?
   assert(done.contains("+ a") && Files.exists("copy/closed/b")?)
   assert(done.contains("error: cannot list `docs/closed`: there is no permission"))
 }

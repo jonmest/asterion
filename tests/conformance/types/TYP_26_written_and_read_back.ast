@@ -7,9 +7,9 @@ import std/date as dates with Date, DateTime, TimeOfDay
 import std/http/url with Url
 import std/json with Decode, DecodeError, Encode, Json
 import std/map with Map
-import std/property with forall
+import std/system/uuid with Uuid
+import std/testing with forall
 import std/set with Set
-import std/uuid with Uuid
 import std/zone with Zone
 
 /// Fails unless the value comes back, wherever it stands.

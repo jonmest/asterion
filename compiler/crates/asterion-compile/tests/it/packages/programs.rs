@@ -547,7 +547,7 @@ fn audit_counts_the_types_that_inherited_functions_use() {
 fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
     let base = "//! package: base\n\
                 //! file: lib\n\
-                import std/files with Files\n\
+                import std/system/files with Files\n\
                 import std/clock with Clock\n\n\
                 pub trait Run {\n\
                   fn run(self) -> Unit does Files\n\
@@ -574,17 +574,17 @@ fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
     let derived = "\npub opaque type Id = i32 deriving (Run)\n";
     assert_eq!(effects_of(derived), ["Clock", "Files"]);
     // `later` has its code in the trait.
-    let written = "import std/files with Files\n\n\
+    let written = "import std/system/files with Files\n\n\
                    pub type Work = { value: i32 }\n\
                    impl Run for Work { fn run(self) -> Unit does Files { () } }\n";
     assert_eq!(effects_of(written), ["Clock", "Files"]);
     // An argument that an alias does not use hides nothing.
-    let phantom = "import std/files with Files\n\n\
+    let phantom = "import std/system/files with Files\n\n\
                    pub type Work = { value: i32 }\n\
                    type Secret = { x: i32 }\ntype Phantom[A] = Work\n\
                    impl Run for Phantom[Secret] { fn run(self) -> Unit does Files { () } }\n";
     assert_eq!(effects_of(phantom), ["Clock", "Files"]);
-    let private = "import std/files with Files\n\n\
+    let private = "import std/system/files with Files\n\n\
                    type Work = { value: i32 }\n\
                    impl Run for Work { fn run(self) -> Unit does Files { () } }\n";
     assert_eq!(effects_of(private), Vec::<String>::new());

@@ -4,7 +4,7 @@ import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
 import std/date with Date, DateError, DateTime, TimeOfDay
 import std/json with Json
 import std/sqlite
-import std/uuid with Uuid
+import std/system/uuid with Uuid
 
 type Note = { id: i64, title: String, body: Option[String] } deriving (Eq, Debug, FromRow)
 

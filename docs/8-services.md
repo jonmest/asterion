@@ -202,7 +202,7 @@ fn main() {
 A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `http.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 500:
 
 ```ml
-import std/files with FileError, Files
+import std/system/files with File, FileError, Files
 import std/http with Request, Response
 import std/http/route
 
@@ -216,7 +216,7 @@ fn in_file[T, E](path: String, body: fn() -> T does (Notes, E)) -> T does Files,
   handle body() {
     Notes.add(note) => {
       let changed = "${notes}${note}\n"
-      let saved = Files.save_text(path, changed)
+      let saved = Files.write_text(path, changed)
       if saved.is_ok() { notes = changed }
       resume(saved)
     }
@@ -235,7 +235,7 @@ fn main() {
 
 test "a failed save is a failure of the one who saves" {
   with files.in_memory
-  with files.failing("notes.txt", Other("the disk is full"))
+  with files.in_memory("notes.txt", Other("the disk is full"))
   with in_file("notes.txt")
   assert(Notes.add("tea").is_err())
 }
@@ -371,7 +371,7 @@ A failure of PostgreSQL says whether something was kept: nothing after `NotConne
 
 ```ml
 import std/clock with Duration
-import std/env with Env
+import std/system/env with Env
 import std/redis with Redis, RedisError, cmd
 import std/redis/scores
 
@@ -466,7 +466,7 @@ fn main() {
 ```ml
 import std/async with Async
 import std/crypto/password
-import std/random with Random
+import std/system/random with Random
 
 effect Accounts {
   fn hash_of(name: String) -> Option[String]
@@ -510,7 +510,7 @@ fn _read() -> Key does Env, Fail[String] { key()? }
 -->
 ```ml
 import std/crypto with Key
-import std/env with Env
+import std/system/env with Env
 
 fn key() -> Key does Env, Fail[String] {
   let text = Env.var("SHOP_KEY").ok_or("set SHOP_KEY")?
@@ -530,7 +530,7 @@ import std/clock with Clock
 import std/crypto with Key
 import std/http with Request, Response, Route
 import std/http/route
-import std/random with Random
+import std/system/random with Random
 import std/session with Session
 
 fn me(_request: Request) -> Response does Session[Unit] {
@@ -567,7 +567,7 @@ import std/http with Route
 import std/oauth with OAuth
 import std/oauth/providers
 import std/oauth/sign_in
-import std/random with Random
+import std/system/random with Random
 import std/session with Session
 
 fn routes(
@@ -626,7 +626,7 @@ The other side gets its tokens with `std/oauth/access`: `with access.to(access.s
 ```ml
 import std/clock with Clock, Duration
 import std/crypto/token with CheckingKey, SigningKey, TokenError
-import std/random with Random
+import std/system/random with Random
 
 fn made(name: String, key: SigningKey) -> String does Clock, Random {
   let claims = token.claims(name, Clock.now().plus(Duration.minutes(10)))
@@ -719,7 +719,7 @@ fn file(bytes: Array[u8]) -> Response {
 `std/kafka` sends messages to Kafka and reads them:
 
 ```ml
-import std/env with Env
+import std/system/env with Env
 import std/kafka with KafkaError, Messages, Received
 
 type Placed = { id: i64, customer: String } deriving (Codec)
@@ -896,7 +896,7 @@ The client is a `with`, and the socket is closed at the end of the block:
 import std/async with Async
 import std/http with HttpParts
 import std/http/socket with Message, SocketError
-import std/random with Random
+import std/system/random with Random
 
 fn greet(address: String) -> Option[Message] does HttpParts, Async, Random, Fail[SocketError] {
   with chat = socket.connect(address)?

@@ -33,7 +33,7 @@ fn problems(package: Package) -> Vec<String> {
     program::problems(&compilation)
 }
 
-const FILES: &str = "import std/files with Files\n\n\
+const FILES: &str = "import std/system/files with Files\n\n\
                      pub fn there(path: String) -> Bool does Files {\n  \
                      Files.info(path).is_ok()\n}\n";
 
