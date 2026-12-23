@@ -77,7 +77,7 @@ impl PackageTargets {
 /// Something that a module uses and that one of its targets does not have (PKG-03).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TargetDenial {
-    /// What it is, as a message says it, such as `` `std/files` ``.
+    /// What it is, as a message says it, such as `` `std/system/files` ``.
     what: String,
     /// The targets that have it.
     has: Vec<PackageTarget>,

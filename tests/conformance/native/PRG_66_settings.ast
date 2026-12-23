@@ -34,7 +34,7 @@ fn base() -> Settings[Config] {
 
 /// What `sources` say, or the text of what is wrong.
 fn said[T: Decode + Debug](sources: Settings[T]) -> String {
-  match settings.read(sources) {
+  match sources.read() {
     Ok(config) => config.debug()
     Err(error) => "${error}"
   }

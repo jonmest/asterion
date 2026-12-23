@@ -5,7 +5,7 @@
 /// trade settles, inside the actor task, so one writer saves in order. A crash between the two
 /// saves leaves trades marked unsettled; the retry loop settles them again, and the clearing
 /// house ignores a trade number it has already settled. `file_journal` writes the snapshot with
-/// `Files.save_text`; `memory_journal` keeps nothing, for tests and simulation.
+/// `Files.write_text`; `memory_journal` keeps nothing, for tests and simulation.
 
 import std/system/files with File, FileProblem, Files
 import std/json with DecodeError
@@ -67,7 +67,7 @@ pub fn load(folder: String) -> Result[Option[EngineFile], String] does Files {
   }
 }
 
-/// Runs `body` with `EngineJournal.save` writing `folder/engine.json` with `Files.save_text`.
+/// Runs `body` with `EngineJournal.save` writing `folder/engine.json` with `Files.write_text`.
 /// A save that fails is reported on the console, and the exchange keeps going in memory.
 pub fn file_journal[T, E](
   folder: String,

@@ -1,6 +1,6 @@
 /// The clearing house with its ledger in a file.
 ///
-/// Every change is saved with `Files.save_text`, which writes a new file and renames it over the
+/// Every change is saved with `Files.write_text`, which writes a new file and renames it over the
 /// old one, before the answer is resumed. A crash leaves the old ledger or the new one, never
 /// half of one. One lock keeps two requests from reading the same old ledger while both save.
 

@@ -5,10 +5,10 @@ import std/system/files/effect with Files, OpenFile, Walk, number_of_file, numbe
 import std/system/files/kinds with FileEntry, FileError, FileProblem, FileUse
 import std/system/paths
 
-/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes the
-/// operation fail with this problem. `check` can also note the use, or wait. Everything that it lets
-/// through reaches the files outside, on the disk or `in_memory`. What is done with an open file
-/// counts as a use of the path that it was opened with.
+/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes
+/// the operation fail with this problem. `check` can also note the use, or wait. Everything that it
+/// lets through reaches the files outside, on the disk or `in_memory`. What is done with an open
+/// file counts as a use of the path that it was opened with.
 /// also: spy, mock, intercept
 pub(pkg) fn checked[T, E](
   check: fn(FileUse) -> Result[Unit, FileProblem] does E,
@@ -193,7 +193,8 @@ pub(pkg) fn checked[T, E](
       resume(attempt { Files.start_walk(reads("list", folder)?, leave_out, depth)? })
     }
 
-    // A folder that `check` refuses is as one that the system closes: its entry, and then the error.
+    // A folder that `check` refuses is as one that the system closes: its entry, and then the
+    // error.
     Files.next_entry(walk) => match errors.get(number_of_walk(walk)) {
       Some(error) => {
         errors = errors.remove(number_of_walk(walk))

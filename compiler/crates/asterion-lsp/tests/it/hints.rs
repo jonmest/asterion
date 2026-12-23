@@ -751,7 +751,7 @@ fn an_import_that_is_wrong_can_be_changed() {
             "sleep",
             "import std/async with Async\n",
         ),
-        ("import std/console with Some\n", "Some", ""),
+        ("import std/system/console with Some\n", "Some", ""),
         (
             "import std/time with Json\nimport std/json with parse\n",
             "Json",

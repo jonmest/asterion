@@ -1,16 +1,13 @@
 // UUIDs of both kinds, as text and as bytes.
 
-import std/clock with Clock, Time
+import std/time with Clock, Time
 import std/json
 import std/system/random with Random
 import std/system/uuid with Uuid, UuidError
 import std/testing with forall
 
 fn at[T, E](millis: i64, body: fn() -> T does (Clock, E)) -> T does E {
-  handle body() {
-    Clock.now() => resume(Time.from_unix_millis(millis))
-    Clock.elapsed_nanos() => resume(0)
-  }
+  time.clock_at(Time.from_unix_millis(millis), body)
 }
 
 test "a new one is random and says that it is" {

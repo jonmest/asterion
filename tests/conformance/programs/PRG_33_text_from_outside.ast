@@ -1,17 +1,16 @@
 //! What a log for a person shows of text that a stranger sends.
 
-import std/clock with Time
 import std/system/console
 import std/system/uuid with Uuid
 import std/json with DecodeError
 import std/log with Field
 import std/secret with Secret
-import std/time with Clock, Duration, Time, Zone
+import std/time with Time
 
 /// The line that a terminal gets for an entry.
 fn line(message: String, fields: Array[Field]) -> String {
   let (_, written) = console.collected(columns: Some(80)) {
-    with clock.at(Time.from_unix_millis(0))
+    with time.clock_at(Time.from_unix_millis(0))
     log.to_standard_error(Info, Readable, fn() log.info(message, fields))
   }
   written.errors.strip_suffix("\n").unwrap_or("no line")

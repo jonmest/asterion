@@ -13,7 +13,7 @@ use crate::derive::code::{Definition, Parts, RecordField, Writer};
 use crate::derive::signature;
 use crate::modules::names::{Constructor, Names};
 
-/// What the code uses of `std/args`.
+/// What the code uses of `std/system/args`.
 pub(super) struct Args {
     part: ItemId,
     described: ItemId,
@@ -81,7 +81,7 @@ impl Comments {
 /// A field, and the variable that holds its description.
 struct Described {
     name: Symbol,
-    /// The name that `std/args` gets. Empty for what a variant holds without a name.
+    /// The name that `std/system/args` gets. Empty for what a variant holds without a name.
     text: String,
     local: LocalId,
     node: NodeId,

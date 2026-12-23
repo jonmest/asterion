@@ -1,0 +1,23 @@
+/// What is wrong with settings, for the person who wrote them.
+
+/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
+/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
+/// it is `settings`.
+pub(pkg) type SettingsProblem = { source: String, place: String, problem: String } deriving (Eq, Debug)
+
+impl Display for SettingsProblem {
+  fn display(self) -> String {
+    let place = if self.place.is_empty() { "" } else { "${self.place}: " }
+    "${self.source}: ${place}${self.problem}"
+  }
+}
+
+/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
+/// a setting.
+pub(pkg) type SettingsError = { problems: Array[SettingsProblem] } deriving (Eq, Debug)
+
+impl Display for SettingsError {
+  fn display(self) -> String {
+    self.problems.map(fn(problem) "${problem}").join("\n")
+  }
+}

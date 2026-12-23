@@ -1,5 +1,5 @@
-/// Files and folders. What needs the disk is called with the name of the effect, and what one does with
-/// an open file stands behind its dot. `std/system/paths` changes paths as text.
+/// Files and folders. What needs the disk is called with the name of the effect, and what one does
+/// with an open file stands behind its dot. `std/system/paths` changes paths as text.
 ///
 /// ```ml
 /// import std/system/files with Files, FileError

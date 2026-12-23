@@ -90,7 +90,7 @@ error: `bread 3.20` has no comma
 
 What is new, from the top:
 
-- `import std/files with Files` makes `Files.read_text` known. If you forget a line, the message says which one to add.
+- `import std/system/files with Files` makes `Files.read_text` known. If you forget a line, the message says which one to add.
 - A function says what it takes and what it gives. `purchase` gives a `Purchase` and can **fail** with a text: `does Fail[String]`. Nothing fails without saying so.
 - `let` gives a value a name, and `let mut` makes a variable that can change. The last line of a function is its result.
 - `let Some((what, text)) = ... else { ... }` takes a value apart. `split_once` gives `None` if there is no comma, and then the code after `else` runs. There is no `null`.
@@ -108,7 +108,7 @@ ok main: a line without a price says what is wrong
 
 `asterion check spending` lists the mistakes in the code without running it, and `asterion test spending --watch` runs the tests again after each change. `asterion fmt spending` formats the code. `asterion build spending` writes `spending/dist/spending`, one executable that needs nothing else.
 
-`asterion doc` shows what the library has: `asterion doc split_once`, `asterion doc group_by`, or `asterion doc std/files` for a whole module.
+`asterion doc` shows what the library has: `asterion doc split_once`, `asterion doc group_by`, or `asterion doc std/system/files` for a whole module.
 
 ## 3. What You Know, and How It Is Written Here
 | Elsewhere | Here |

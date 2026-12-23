@@ -28,11 +28,11 @@ pub(pkg) fn copy_folder(
   Files.copy_tree(from, to, links, leave_out)?
 }
 
-/// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
-/// Links are in it and are not followed, so the walk always ends and stays in the folder. Names that
-/// fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all that is in them.
-/// With `depth: Some(1)`, it is only what is directly in the folder. Fails when it comes to a folder
-/// that cannot be read: `walk_results` goes on.
+/// Everything below a folder, a folder before what is in it, and otherwise in the order of
+/// `entries`. Links are in it and are not followed, so the walk always ends and stays in the
+/// folder. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with
+/// all that is in them. With `depth: Some(1)`, it is only what is directly in the folder. Fails
+/// when it comes to a folder that cannot be read: `walk_results` goes on.
 /// also: walk_dir, list_recursive, rglob
 pub(pkg) fn walk(
   folder: String,
@@ -42,8 +42,9 @@ pub(pkg) fn walk(
   walking(folder, leave_out, depth).map(fn(found) found?)
 }
 
-/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
-/// error, and then what is behind it. If `folder` itself cannot be read, its error is all there is.
+/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes
+/// its error, and then what is behind it. If `folder` itself cannot be read, its error is all there
+/// is.
 /// also: each, onerror
 pub(pkg) fn walk_results(
   folder: String,
@@ -74,8 +75,8 @@ fn walking[E](
 }
 
 /// The paths of the files that fit a pattern of `paths.matches`, in their order:
-/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that is
-/// in them. A link counts if it leads to a file, and no folder is in the result.
+/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
+/// is in them. A link counts if it leads to a file, and no folder is in the result.
 /// also: glob, search
 pub(pkg) fn find(
   pattern: String,
@@ -127,9 +128,9 @@ pub(pkg) fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
 /// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
 /// It begins with this call and not with the loop, so that no change before the loop is lost, and
-/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A task
-/// that waits for the next changes can be cancelled. Links are not followed, and what the program
-/// changes itself counts too.
+/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A
+/// task that waits for the next changes can be cancelled. Links are not followed, and what the
+/// program changes itself counts too.
 /// also: notify, on_change
 pub(pkg) fn watch(
   path: String,

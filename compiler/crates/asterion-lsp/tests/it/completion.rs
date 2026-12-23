@@ -205,7 +205,7 @@ fn a_dot_after_an_effect_also_offers_the_functions_that_have_it() {
     let names = labels(memory::answer(&answers, 1));
     assert!(names.contains(&"list".to_owned()), "{names:?}");
     assert!(names.contains(&"read_text".to_owned()), "{names:?}");
-    // A record of `std/files`, and a function without the effect, are only behind `files.`.
+    // A record of `std/system/files`, and a function without the effect, are only behind `files.`.
     assert!(!names.contains(&"Entry".to_owned()), "{names:?}");
 }
 

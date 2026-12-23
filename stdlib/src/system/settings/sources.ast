@@ -1,65 +1,17 @@
-/// The settings of a service, read into a record: default values, a file, environment variables, and
-/// the command line. What comes later replaces what an earlier one says. `std/system/args` is for a
-/// command that people type.
-///
-/// ```ml
-/// import std/secret with Secret
-/// import std/system/env
-/// import std/system/files
-/// import std/system/settings with Settings
-///
-/// type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
-///   deriving (Decode)
-///
-/// test "variables come after a file" {
-///   with env.in_memory(vars: [("SHOP_TOKEN", "x7f"), ("SHOP_LOG_FILE", "shop.log")])
-///   with files.in_memory([("shop.toml", "port = 80")])
-///   let config: Config = Settings.new()
-///     .default("host", "localhost")
-///     .file("shop.toml", optional: true)
-///     .env("SHOP")
-///     .args()
-///     .read()?
-///   assert(config.port == 80 && config.log_file == Some("shop.log"))
-/// }
-/// ```
-///
-/// `SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once, with its
-/// place and never with the value, which may be secret: a setting that is missing, a value that does
-/// not fit, and a name that no field has.
+/// The type `Settings`: where values come from, and reading them into a type of the program.
 
-import std/system/args/inner/words with dashed, listed, nearest
+import std/json with Decode, DecodeError, Encode, Json, Shape
+import std/system/args/inner/words with nearest
 import std/system/env as environment with Env
 import std/system/files with FileError, Files
-import std/json with Decode, DecodeError, Encode, Json, Shape
+import std/system/settings/inner/values with Setting, dashes, fields_in, is_object, merged, origin_of, origins_of, unknown, unknown_names, value_of, with_records
+import std/system/settings/problem with SettingsError, SettingsProblem
 import std/toml
 import std/yaml
 
-/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
-/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
-/// it is `settings`.
-pub type SettingsProblem = { source: String, place: String, problem: String } deriving (Eq, Debug)
-
-impl Display for SettingsProblem {
-  fn display(self) -> String {
-    let place = if self.place.is_empty() { "" } else { "${self.place}: " }
-    "${self.source}: ${place}${self.problem}"
-  }
-}
-
-/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
-/// a setting.
-pub type SettingsError = { problems: Array[SettingsProblem] } deriving (Eq, Debug)
-
-impl Display for SettingsError {
-  fn display(self) -> String {
-    self.problems.map(fn(problem) "${problem}").join("\n")
-  }
-}
-
 /// The sources so far, for a record of type `T`.
 /// also: Config, Sources
-pub opaque type Settings[T] = {
+pub(pkg) opaque type Settings[T] = {
   /// What they say together.
   value: Json,
   shape: Shape,
@@ -80,12 +32,8 @@ pub opaque type Settings[T] = {
   record: Option[T],
 }
 
-/// A setting that one text can fill: the names of its field and of those around it, from the
-/// outside in, and what the field is read from.
-type Setting = { at: Array[String], shape: Shape }
-
 /// No sources yet. The type of the record follows from what `read` gives.
-pub fn new[T: Decode]() -> Settings[T] {
+pub(pkg) fn new[T: Decode]() -> Settings[T] {
   Settings {
     value: Object([]),
     shape: T.shape(),
@@ -226,23 +174,6 @@ pub fn read[T: Decode](settings: Settings[T]) -> T does Fail[SettingsError] {
   }
 }
 
-/// Fields can be this deep in each other. A record can have a field of its own type.
-fn deepest() -> usize { 8 }
-
-/// The settings of a record at `at`, with those of the records in it.
-fn fields_in(shape: Shape, at: Array[String]) -> Array[Setting] {
-  let inside = match shape {
-    Nullable(inside) => inside()
-    _ => shape
-  }
-  match inside {
-    Fields(fields) if at.len() < deepest() =>
-      fields().flat_map(fn(field) fields_in(field.1, at.push(field.0)))
-    _ if at.is_empty() => []
-    _ => [Setting { at, shape }]
-  }
-}
-
 /// The environment variable for a setting: `SHOP_DATABASE_URL` for `database_url`, also if its name
 /// outside is `databaseUrl`.
 fn variable(prefix: local String, at: Array[String]) -> String {
@@ -253,25 +184,12 @@ fn variable(prefix: local String, at: Array[String]) -> String {
 /// The option of the command line for a setting.
 fn flag(at: Array[String]) -> String { "--${dashes(at)}" }
 
-/// The words in the names of a setting, with a `-` between them.
-fn dashes(at: Array[String]) -> String {
-  at.map(dashed).join("-")
-}
-
 fn is_flag(shape: Shape) -> Bool {
   match shape {
     Flag => true
     Nullable(inside) => is_flag(inside())
     _ => false
   }
-}
-
-fn unknown(name: local String, near: Option[String]) -> String {
-  let hint = match near {
-    Some(near) => ": did you mean `${near}`?"
-    None => ""
-  }
-  "there is no setting `${name}`${hint}"
 }
 
 fn with_problem[T](settings: Settings[T], source: String, problem: String) -> Settings[T] {
@@ -319,13 +237,6 @@ fn with_layer[T](
   }
 }
 
-fn is_object(json: local Json) -> Bool {
-  match json {
-    Object(_) => true
-    Null | Boolean(_) | Number(_) | Text(_) | List(_) => false
-  }
-}
-
 /// Adds the value of one setting, which is written as text.
 fn given[T](settings: Settings[T], setting: Setting, text: String, source: String) -> Settings[T] {
   match value_of(text, setting.shape) {
@@ -341,107 +252,6 @@ fn given[T](settings: Settings[T], setting: Setting, text: String, source: Strin
       let settings = with_problem(settings, source, problem)
       { settings with unread: settings.unread.push(setting.at) }
     }
-  }
-}
-
-/// The value that a text stands for. A failure does not say what the text is, because it can be a
-/// secret.
-fn value_of(text: String, shape: Shape) -> Result[Json, String] {
-  match shape {
-    Nullable(_) if text.is_empty() => Ok(Null)
-    Nullable(inside) => value_of(text, inside())
-    AnyText | FormedText => Ok(Text(text))
-
-    Flag => match text {
-      "true" | "1" => Ok(Boolean(true))
-      "false" | "0" => Ok(Boolean(false))
-      _ => Err("expected `true` or `false`")
-    }
-
-    Numeric => f64
-      .parse(text)
-      .map(fn(number) Json.Number(number))
-      .ok_or("expected a number")
-
-    Variants(variants, takes_others) if shape.is_a_name() => {
-      let names = variants().map(fn(variant) variant.0)
-      match names.find(fn(name) dashed(name) == dashed(text)) {
-        Some(name) => Ok(Text(name))
-        None if takes_others => Ok(Text(text))
-        None => Err("expected ${listed(names.map(dashed))}")
-      }
-    }
-
-    _ => yaml.parse(text).map_err(fn(error) "this is not YAML, at ${error.place}")
-  }
-}
-
-/// The names in `value` that nothing reads, each with its place and what is wrong.
-fn unknown_names(value: Json, shape: Shape, place: String) -> Array[(String, String)] {
-  match (shape, value) {
-    (Nullable(inside), _) => unknown_names(value, inside(), place)
-
-    (Elements(inside), List(items)) => items.enumerate().flat_map(fn(numbered) {
-      let (position, item) = numbered
-      unknown_names(item, inside(), "${place}[${position}]")
-    })
-
-    (Entries(inside), Object(fields)) => fields.flat_map(fn(field) {
-      unknown_names(field.1, inside(), json.place_of_field(place, field.0))
-    })
-
-    (Fields(fields), Object(found)) => unknown_fields(found, fields(), place)
-
-    (Variants(variants, _), Object(found)) => {
-      let chosen = variants().find(fn(variant) value.field("type") == Some(Text(variant.0)))
-      match chosen {
-        Some((_, fields)) => unknown_fields(found, fields.push(("type", AnyText)), place)
-        None => []
-      }
-    }
-
-    _ => []
-  }
-}
-
-fn unknown_fields(
-  found: Array[(String, Json)],
-  fields: Array[(String, Shape)],
-  place: String,
-) -> Array[(String, String)] {
-  found.flat_map(fn(one) {
-    let (name, value) = one
-    let place = json.place_of_field(place, name)
-    match fields.find(fn(field) field.0 == name) {
-      Some((_, shape)) => unknown_names(value, shape, place)
-      None => [(
-        place,
-        unknown(name, nearest(name, fields.map(fn(field) field.0))),
-      )]
-    }
-  })
-}
-
-/// `value` with an empty object for each record that is missing, so that reading it names the fields
-/// that are missing.
-fn with_records(value: Json, shape: Shape, depth: usize) -> Json {
-  match (value, shape) {
-    (Object(_), Fields(fields)) if depth < deepest() => fields().fold(value, fn(value, field) {
-      let (name, shape) = field
-      match (value.field(name), shape) {
-        (None, Fields(_)) | (Some(_), Fields(_)) | (Some(_), Nullable(_)) => {
-          let inside = match shape {
-            Nullable(inside) => inside()
-            _ => shape
-          }
-          let found = value.field(name).unwrap_or(Object([]))
-          merged(value, Object([(name, with_records(found, inside, depth + 1))]))
-        }
-        _ => value
-      }
-    })
-
-    _ => value
   }
 }
 
@@ -465,43 +275,4 @@ fn told[T](settings: Settings[T], whole: Json, mistake: DecodeError) -> Option[S
     let source = origin_of(settings.origins, at)
     Some(SettingsProblem { source, place: mistake.place, problem: mistake.problem })
   }
-}
-
-/// `old` with what `new` says. Objects are put together field by field.
-fn merged(old: Json, new: Json) -> Json {
-  match (old, new) {
-    (Object(before), Object(after)) => Object(after.fold(before, fn(fields, field) {
-      let (name, value) = field
-      match fields.position(fn(other) other.0 == name) {
-        Some(position) => fields.set(position, (name, merged(fields[position].1, value)))
-        None => fields.push(field)
-      }
-    }))
-    _ => new
-  }
-}
-
-/// `origins` with `source` for each value in `json` that is not an object with fields.
-fn origins_of(
-  json: Json,
-  source: String,
-  at: Array[String],
-  origins: Map[String, String],
-) -> Map[String, String] {
-  match json {
-    Object(fields) if !fields.is_empty() => fields.fold(origins, fn(origins, field) {
-      origins_of(field.1, source, at.push(field.0), origins)
-    })
-    _ => origins.insert(at.join("."), source)
-  }
-}
-
-/// The source of the value at `at`, or of the one around it.
-fn origin_of(origins: Map[String, String], at: Array[String]) -> String {
-  let mut at = at
-  while !at.is_empty() {
-    if let Some(source) = origins.get(at.join(".")) { return source }
-    at = at.take(at.len() - 1)
-  }
-  "settings"
 }

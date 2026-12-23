@@ -1,5 +1,5 @@
-/// What a program writes and reads: its standard output, its standard error, and its standard input.
-/// Every module knows `Console`, `print`, and `print_line` without an import.
+/// What a program writes and reads: its standard output, its standard error, and its standard
+/// input. Every module knows `Console`, `print`, and `print_line` without an import.
 ///
 /// ```ml
 /// // The words of the input, each once: `words < letter.txt | wc -l`
@@ -16,8 +16,8 @@
 import std/core/stream with Stream, Writer
 import std/core/stream/text_lines
 
-/// The standard output, the standard error, and the standard input. In a test, `console.collected` of
-/// `std/system/console` has what was written.
+/// The standard output, the standard error, and the standard input. In a test, `console.collected`
+/// of `std/system/console` has what was written.
 /// also: stdout, stderr, stdin, Terminal
 pub effect Console {
   /// Writes text to the standard output, without a line end.
@@ -27,15 +27,16 @@ pub effect Console {
   fn write_bytes(bytes: Array[u8]) -> Unit
 
   /// Writes text to the standard error at once: what is about the work of a program and not its
-  /// result, such as a log or a number that goes up in one place, as `Console.write_error("\r40%")`.
+  /// result, such as a log or a number that goes up in one place, as
+  /// `Console.write_error("\r40%")`.
   fn write_error(text: String) -> Unit
 
   /// The next line of the standard input, without its line end. `None` at the end of the input.
   /// also: readline, input, prompt
   fn read_line() -> Option[String]
 
-  /// The next bytes of the standard input, at most `count`, and at least one unless it has ended. At
-  /// the end, the array is empty.
+  /// The next bytes of the standard input, at most `count`, and at least one unless it has ended.
+  /// At the end, the array is empty.
   fn read_bytes(count: usize) -> Array[u8]
 
   /// The next line, which nobody sees while it is typed.
@@ -67,8 +68,8 @@ pub type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan
 /// Writes the text of a value for people, its `Display`, to the standard output.
 pub fn print[T: Display](value: local T) -> Unit does Console { Console.write(value.display()) }
 
-/// Writes the text of a value for people, its `Display`, and a line end after it. For a value with only
-/// `Debug`, such as an array, write `print_line(items.debug())`.
+/// Writes the text of a value for people, its `Display`, and a line end after it. For a value with
+/// only `Debug`, such as an array, write `print_line(items.debug())`.
 /// also: println, printf, puts, writeln
 pub fn print_line[T: Display](value: local T) -> Unit does Console {
   Console.write("${value.display()}\n")
@@ -106,8 +107,8 @@ pub fn input() -> Stream[Array[u8], Console] {
 /// also: stdout
 pub fn output[E]() -> Writer[(Console, E)] { Writer.new(fn(bytes) Console.write_bytes(bytes)) }
 
-/// `text` with the signs that make a terminal show it in a style, and only `text` if the output leads
-/// elsewhere or shows no colors: `print_line("${Console.styled("wrong", Red)}: ${why}")`
+/// `text` with the signs that make a terminal show it in a style, and only `text` if the output
+/// leads elsewhere or shows no colors: `print_line("${Console.styled("wrong", Red)}: ${why}")`
 /// also: colored, color, paint
 pub fn styled(
   text: String,
@@ -129,8 +130,8 @@ pub fn styled(
   "\u{1b}[${start}m${text}\u{1b}[${end}m"
 }
 
-/// Asks a person, and gives the answer. The question goes to the standard error, so that the output has
-/// only the result. `None` if the input has ended.
+/// Asks a person, and gives the answer. The question goes to the standard error, so that the output
+/// has only the result. `None` if the input has ended.
 /// also: prompt, confirm, question
 pub fn ask(question: String) -> Option[String] does Console {
   Console.write_error("${question} ")

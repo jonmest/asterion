@@ -1,12 +1,13 @@
-/// Putting what is in an archive into a folder, which `std/system/zip` and `std/system/tar` do in the
-/// same way. An archive can come from somebody who wants to write elsewhere.
+/// Putting what is in an archive into a folder, which `std/system/zip` and `std/system/tar` do in
+/// the same way. An archive can come from somebody who wants to write elsewhere.
 
 import std/time with Time
 import std/core/stream with Stream
 import std/system/files with FileError, Files
 import std/system/paths
 
-/// Whether something with this name lies inside the folder that it is unpacked into, on every system.
+/// Whether something with this name lies inside the folder that it is unpacked into, on every
+/// system.
 pub(pkg) fn is_inside(name: String) -> Bool {
   let segments = name.strip_suffix("/").unwrap_or(name).split("/")
   let is_plain = name.chars().all(fn(character) character.code() >= 32 && character != '\\')
@@ -17,8 +18,8 @@ pub(pkg) fn is_inside(name: String) -> Bool {
     && segments.all(fn(segment) segment != "" && segment != "." && segment != "..")
 }
 
-/// The path for a name below `folder`, whose folder exists then. `None` if a link that is in the folder
-/// already leads out of it.
+/// The path for a name below `folder`, whose folder exists then. `None` if a link that is in the
+/// folder already leads out of it.
 pub(pkg) fn place_for(
   folder: String,
   name: String,

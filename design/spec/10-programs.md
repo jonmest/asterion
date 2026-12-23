@@ -1397,7 +1397,7 @@ Each effect is in the module of the standard library with its name, such as `std
     | `f32`, `f64` | `float4`, `float8`; `f64` reads both |
     | `Char`, and `Zone` of `std/time` with its name | a type of text |
     | A sum type whose variants all hold nothing, with `deriving (ToPart, FromColumn)` | a type of text or an enum, with the name of the variant |
-    | `Bool`, `String`, `Decimal`, `Uuid` of `std/uuid`, `Json` | `bool`, a type of text or an enum, `numeric`, `uuid`, `json` or `jsonb` |
+    | `Bool`, `String`, `Decimal`, `Uuid` of `std/system/uuid`, `Json` | `bool`, a type of text or an enum, `numeric`, `uuid`, `json` or `jsonb` |
     | `Time` | `timestamptz` |
     | `Date`, `TimeOfDay`, `LocalDateTime` of `std/time` | `date`, `time`, `timestamp` |
     | `Array[u8]` | `bytea` |
@@ -1583,7 +1583,7 @@ Each effect is in the module of the standard library with its name, such as `std
     | Asterion | DynamoDB |
     |---|---|
     | Whole numbers, `f32`, `f64`, `Decimal` | Number, with all digits |
-    | `String`, `Time`, `Uuid` of `std/uuid` | String |
+    | `String`, `Time`, `Uuid` of `std/system/uuid` | String |
     | `Bool`, `Array[u8]` | Boolean, binary |
     | `Set[T]` | A set of strings, of numbers, or of binary, or a list if `T` becomes something else |
     | `Array[T]`, `Map[String, T]` | List, map |

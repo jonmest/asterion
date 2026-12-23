@@ -8,7 +8,7 @@ import std/http/url with Url
 import std/json with Json
 import std/log with Field, Log, Shape
 import std/secret with Secret
-import std/time with Clock, Date, Duration, Time, Zone
+import std/time with Date, Duration, Time
 
 type Account = { name: String, password: Secret[String] } deriving (Debug)
 
@@ -22,10 +22,10 @@ type Sent =
 /// The line for an entry with this field, without its time.
 fn line(shape: Shape, field: Field) -> String {
   let (_, written) = console.collected(columns: Some(80)) {
-    with clock.at(Time.from_unix_millis(0))
+    with time.clock_at(Time.from_unix_millis(0))
     log.to_standard_error(Info, shape, fn() log.info("a", [field]))
   }
-  written.errors.strip_suffix("\n").unwrap_or("no line").skip(25)
+  written.errors.strip_suffix("\n").unwrap_or("no line").skip(28)
 }
 
 /// The JSON of a value in a log.

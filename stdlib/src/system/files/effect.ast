@@ -1,5 +1,5 @@
-/// The effect `Files` of `std/system/files`. A program calls most of its operations by the functions
-/// that check what they get.
+/// The effect `Files` of `std/system/files`. A program calls most of its operations by the
+/// functions that check what they get.
 
 import std/time with Time
 import std/system/files/kinds with
@@ -27,8 +27,8 @@ pub(pkg) effect Files {
   /// would wait for another program.
   fn open_file(path: String, mode: FileMode) -> OpenFile does Fail[FileError]
 
-  /// Opens a new file, which takes the place of the one at the path with `keep_file`. Until then the
-  /// path is as before, and a file that is not kept leaves no trace. `files.write` does both.
+  /// Opens a new file, which takes the place of the one at the path with `keep_file`. Until then
+  /// the path is as before, and a file that is not kept leaves no trace. `files.write` does both.
   fn replace_file(path: String, private: Bool) -> OpenFile does Fail[FileError]
 
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
@@ -65,8 +65,8 @@ pub(pkg) effect Files {
   /// also: fsync, flush, sync_all
   fn sync_file(file: local OpenFile) -> Unit does Fail[FileError]
 
-  /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
-  /// It ends with `unlock`, `close`, and the program, however that ends.
+  /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice
+  /// it. It ends with `unlock`, `close`, and the program, however that ends.
   /// also: flock
   fn lock_file(file: local OpenFile, kind: LockKind) -> Unit does Fail[FileError]
 
@@ -80,8 +80,8 @@ pub(pkg) effect Files {
   /// also: fstat, len, size
   fn file_info(file: local OpenFile) -> FileInfo does Fail[FileError]
 
-  /// Puts a file of `replace_file` at its path, in one step, so that a crash leaves the
-  /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
+  /// Puts a file of `replace_file` at its path, in one step, so that a crash leaves the whole old
+  /// file or the whole new one. It gets the permissions of the old one, unless its mode is
   /// `Private`. A link stays, and the file that it leads to is replaced.
   fn keep_file(file: local OpenFile) -> Unit does Fail[FileError]
 
@@ -122,8 +122,8 @@ pub(pkg) effect Files {
   /// also: realpath, canonicalize, resolve
   fn real_path(path: String) -> String does Fail[FileError]
 
-  /// Gives a file or folder a new path, also on another disk, and replaces a file that has this path.
-  /// It keeps its permissions and its date. A link is moved itself.
+  /// Gives a file or folder a new path, also on another disk, and replaces a file that has this
+  /// path. It keeps its permissions and its date. A link is moved itself.
   /// also: rename, mv
   fn move(from: String, to: String) -> Unit does Fail[FileError]
 

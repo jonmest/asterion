@@ -1,5 +1,5 @@
-/// The 512 bytes before each file in a tar file: POSIX.1-2017 `pax`, "ustar Interchange Format", with
-/// what GNU `tar` does differently.
+/// The 512 bytes before each file in a tar file: POSIX.1-2017 `pax`, "ustar Interchange Format",
+/// with what GNU `tar` does differently.
 
 import std/system/tar/entry with TarError
 
@@ -22,8 +22,8 @@ pub(pkg) let block: usize = 512
 pub(pkg) fn read_head(bytes: Array[u8]) -> Option[Head] does Fail[TarError] {
   if bytes.all(fn(byte) byte == 0) { return None }
 
-  // The sum is of all bytes, with spaces where it stands itself. Old programs took bytes from 128 on
-  // for negative ones.
+  // The sum is of all bytes, with spaces where it stands itself. Old programs took bytes from 128
+  // on for negative ones.
   let counted = bytes.enumerate().fold((0, 0), fn(sums: (i64, i64), item: (usize, u8)) {
     let (place, byte) = item
     let value = if place >= 148 && place < 156 { 32 } else { byte.to_i64() }
@@ -54,8 +54,8 @@ fn text(bytes: Array[u8], at: usize, count: usize) -> Array[u8] {
   bytes.slice(at, at + count).take_while(fn(byte) byte != 0)
 }
 
-/// The number in a field, in base 8, or in base 256 if its first bit is set, as GNU `tar` writes large
-/// ones. A negative one, which only a date can be, is 0.
+/// The number in a field, in base 8, or in base 256 if its first bit is set, as GNU `tar` writes
+/// large ones. A negative one, which only a date can be, is 0.
 fn number(bytes: Array[u8], at: usize, count: usize) -> u64 does Fail[TarError] {
   let field = bytes.slice(at, at + count)
   let first = field[0]
@@ -79,8 +79,8 @@ fn number(bytes: Array[u8], at: usize, count: usize) -> u64 does Fail[TarError] 
   value
 }
 
-/// The records of a head of the kind `x` or `g`: `21 path=a longer name\n`, whose number is the length of
-/// the whole record.
+/// The records of a head of the kind `x` or `g`: `21 path=a longer name\n`, whose number is the
+/// length of the whole record.
 pub(pkg) fn read_records(bytes: Array[u8]) -> Array[(String, Array[u8])] does Fail[TarError] {
   let wrong = TarError.NotTar("a head for longer names is broken")
   let mut records: Array[(String, Array[u8])] = []

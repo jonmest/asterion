@@ -86,17 +86,17 @@ test "text is made of the characters" {
 }
 
 // panics: there is no number from 2 to 1
-// |   programs/PRG_15_random.ast:77 in a function in test "the ends have to be in order"
+// |   programs/PRG_15_random.ast:93 in a function in test "the ends have to be in order"
 // |   programs/PRG_15_random.ast:8 in PRG_15_random.fixed
-// |   programs/PRG_15_random.ast:77 in test "the ends have to be in order"
+// |   programs/PRG_15_random.ast:93 in test "the ends have to be in order"
 test "the ends have to be in order" {
   let _ = fixed([], fn() Random.between(2, 1))
 }
 
 // panics: there are no characters to pick from
-// |   programs/PRG_15_random.ast:85 in a function in test "text needs characters"
+// |   programs/PRG_15_random.ast:101 in a function in test "text needs characters"
 // |   programs/PRG_15_random.ast:8 in PRG_15_random.fixed
-// |   programs/PRG_15_random.ast:85 in test "text needs characters"
+// |   programs/PRG_15_random.ast:101 in test "text needs characters"
 test "text needs characters" {
   let _ = fixed([], fn() Random.text(1, ""))
 }

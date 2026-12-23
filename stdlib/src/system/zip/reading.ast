@@ -73,8 +73,8 @@ pub fn read[E](
   bytes
 }
 
-/// The bytes of the file `name` in parts of at most 64 KiB. Only the end says whether they are those
-/// that were packed, so `Damaged` can come after all of them.
+/// The bytes of the file `name` in parts of at most 64 KiB. Only the end says whether they are
+/// those that were packed, so `Damaged` can come after all of them.
 pub fn read_stream[E](
   archive: ZipArchive[E],
   name: String,
@@ -171,8 +171,8 @@ fn as_they_are[E](bytes: Stream[Array[u8], (Fail[ZipError], E)]) -> Packed[E] {
   Stream.unfold((), fn(_) bytes.next()?.map(fn(part) (part, ())), fn(_) bytes.close()?)
 }
 
-/// Where the bytes of a file begin: after a head, whose name has to be that of the list. Otherwise two
-/// programs could see two different files here.
+/// Where the bytes of a file begin: after a head, whose name has to be that of the list. Otherwise
+/// two programs could see two different files here.
 fn start_of[E](archive: ZipArchive[E], place: Place) -> u64 does Fail[ZipError], E {
   let name = place.entry.name
   let size = 30 + place.written.len()
@@ -209,11 +209,11 @@ fn packed_parts[E](
   Stream.unfold(start, next, fn(_) ())
 }
 
-/// Unpacks every file into `folder`, which is created if it is missing, with its date, and so that a
-/// program can be run. A file that is there already is replaced, and one of the zip file is never
-/// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. A link
-/// is a failure, because it could lead out of the folder. After a failure, the files before it are
-/// there.
+/// Unpacks every file into `folder`, which is created if it is missing, with its date, and so that
+/// a program can be run. A file that is there already is replaced, and one of the zip file is never
+/// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. A
+/// link is a failure, because it could lead out of the folder. After a failure, the files before it
+/// are there.
 /// also: unzip, extractall, unpack
 pub fn extract[E](
   archive: ZipArchive[E],

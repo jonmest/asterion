@@ -14,7 +14,8 @@ pub(pkg) effect Processes {
   /// Starts a program, or all of a pipe. `processes.started` also stops it.
   fn start(command: Command) -> Process does Fail[ProcessError]
 
-  /// The next bytes of the output, or of the errors, at most `count`. At the end, the array is empty.
+  /// The next bytes of the output, or of the errors, at most `count`. At the end, the array is
+  /// empty.
   fn read_part(process: Process, errors: Bool, count: usize) -> Array[u8] does Fail[ProcessError]
 
   /// Writes to the input, after what the command has for it.
@@ -65,8 +66,8 @@ pub(pkg) type ProcessSignal =
   | Kill
   deriving (Eq, Debug)
 
-/// Runs a program, and waits until it has ended. Fails with `Failed` unless its exit code is 0. In a
-/// pipe, each program has to end well.
+/// Runs a program, and waits until it has ended. Fails with `Failed` unless its exit code is 0. In
+/// a pipe, each program has to end well.
 /// also: check_call, exec
 pub(pkg) fn run(command: Command) -> Unit does Processes, Fail[ProcessError] {
   let _ = ended_well(command)?
@@ -135,8 +136,9 @@ fn stream_of(
   Stream.unfold((), next, fn(_) ())
 }
 
-/// The input of the program, after what its command has for it: `process.input().write_text("yes\n")?`.
-/// Writing waits while the program reads nothing. `end_input` ends it.
+/// The input of the program, after what its command has for it:
+/// `process.input().write_text("yes\n")?`. Writing waits while the program reads nothing.
+/// `end_input` ends it.
 /// also: stdin
 pub fn input[E](process: Process) -> Writer[(Processes, Fail[ProcessError], E)] {
   Writer.new(fn(bytes) Processes.write_part(process, bytes)?)

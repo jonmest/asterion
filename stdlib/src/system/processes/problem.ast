@@ -11,8 +11,8 @@ pub(pkg) type Exit =
   | Signal(i32)
   deriving (Eq, Debug)
 
-/// A program that has ended, and what it wrote. For a pipe of several programs, `exit` is that of the
-/// last one that failed, and `errors` has what all of them wrote there.
+/// A program that has ended, and what it wrote. For a pipe of several programs, `exit` is that of
+/// the last one that failed, and `errors` has what all of them wrote there.
 pub(pkg) type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] } deriving (Eq, Debug)
 
 /// Why a program could not be run or used.

@@ -41,8 +41,8 @@ pub fn short(program: Program, field: String, letter: Char) -> Program {
   add_setting(program, field, Letter(letter))
 }
 
-/// The value of a field if nothing is given, which the help shows: `default("times", 1)`. A variant is
-/// written as on a command line: `default("color", "auto")`.
+/// The value of a field if nothing is given, which the help shows: `default("times", 1)`. A variant
+/// is written as on a command line: `default("color", "auto")`.
 pub fn default[V: Display](program: Program, field: String, value: V) -> Program {
   add_setting(program, field, Otherwise("${value}"))
 }

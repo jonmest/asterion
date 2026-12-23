@@ -98,7 +98,7 @@ fn a_name_that_a_module_does_not_have_is_named() {
             "`database` does not declare `all`: `all` is called `query` here",
         ),
         (
-            "import std/files\n\nfn f() -> Unit { files.read(\"x.txt\") }",
+            "import std/system/files\n\nfn f() -> Unit { files.read(\"x.txt\") }",
             "`files` does not declare `read`: `read` is called `read_bytes` or `read_text` here",
         ),
         (
@@ -107,12 +107,12 @@ fn a_name_that_a_module_does_not_have_is_named() {
              `Files.create_folder` here",
         ),
         (
-            "import std/paths with basename\n",
-            "`std/paths` does not declare `basename`: `basename` is called `name` here",
+            "import std/system/paths with basename\n",
+            "`std/system/paths` does not declare `basename`: `basename` is called `name` here",
         ),
         (
-            "import std/packed\n\nfn f() -> String { packed.last(\"a/b\") }",
-            "`packed` does not declare `last`: it has `bytes`, `text`",
+            "import std/system/embed\n\nfn f() -> String { embed.last(\"a/b\") }",
+            "`embed` does not declare `last`: it has `bytes`, `folder`, `text`",
         ),
         // Only the standard library can use its function `object`.
         (
@@ -215,7 +215,7 @@ fn a_variable_that_hides_a_module_is_named() {
         (
             "import std/system/paths\n\nfn f(paths: String) -> String { paths.name(paths) }",
             &format!(
-                "`paths` is a parameter here, and not the module `std/paths`: {note} `paths.name(...)` \
+                "`paths` is a parameter here, and not the module `std/system/paths`: {note} `paths.name(...)` \
                  is the function of the module"
             ),
         ),

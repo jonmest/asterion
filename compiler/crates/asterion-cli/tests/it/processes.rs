@@ -174,10 +174,10 @@ fn the_audit_says_that_a_package_can_start_programs() {
         &runner.join("asterion.toml"),
         "[package]\nname = \"runner\"\ntargets = [\"native\"]\n",
     );
-    let library = "import std/process with ProcessError, Processes
+    let library = "import std/system/processes with Command, ProcessError, Processes
 
 pub fn version() -> String does Processes, Fail[ProcessError] {
-  process.output(process.command(\"git\", [\"--version\"]))?
+  Processes.output(Command.new(\"git\", [\"--version\"]))?
 }
 ";
     folder::write(&runner.join("src/lib.ast"), library);

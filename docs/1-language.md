@@ -1750,7 +1750,7 @@ A program is **machine code** or, for a page, **JavaScript**. `asterion build` w
 Files, web servers, databases, and much of the library are only in native programs. [The library](4-library.md) says for each module where it works, and an import that does not fit is an error:
 
 ```text
-error[PKG-03]: `std/files` works only in native programs, and this module is for the browser
+error[PKG-03]: `std/system/files` works only in native programs, and this module is for the browser
 ```
 
 - `asterion build --target linux-arm64` builds for the other machine, after `just runtime-for linux-arm64`.

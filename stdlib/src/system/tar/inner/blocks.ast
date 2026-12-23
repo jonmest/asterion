@@ -1,4 +1,5 @@
-/// The bytes of a tar file that come in parts of any size, taken in pieces of the size that is wanted.
+/// The bytes of a tar file that come in parts of any size, taken in pieces of the size that is
+/// wanted.
 
 import std/core/stream with Stream
 import std/system/tar/entry with TarError

@@ -1,5 +1,5 @@
-/// Other programs: running them, reading what they write, and stopping them. No shell is between, so
-/// an argument reaches the program as it is, with its spaces, quotes, and `*`.
+/// Other programs: running them, reading what they write, and stopping them. No shell is between,
+/// so an argument reaches the program as it is, with its spaces, quotes, and `*`.
 ///
 /// ```ml
 /// import std/system/processes with Command, ProcessError, Processes

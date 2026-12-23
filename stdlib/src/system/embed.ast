@@ -31,8 +31,9 @@ fn numbers_of(text: String) -> Array[u8] {
   text.chars().map(fn(character) character.code().to_u8())
 }
 
-/// All files in a folder and below it, each with its path from there and its bytes, in the order of the
-/// paths. Files and folders whose name begins with a dot are left out. Each call makes the array again.
+/// All files in a folder and below it, each with its path from there and its bytes, in the order of
+/// the paths. Files and folders whose name begins with a dot are left out. Each call makes the
+/// array again.
 ///
 /// The compiler puts the text of `bytes` in the place of the path. It has for each file its path, a
 /// zero, the number of its bytes, a zero, and the bytes.

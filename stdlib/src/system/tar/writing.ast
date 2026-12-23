@@ -8,8 +8,8 @@ import std/system/tar/entry with TarError, TarKind
 import std/system/tar/inner/head with bytes_of
 import std/system/zip/inner/unpacking with is_inside
 
-/// A tar file that is written, one file after the other. `tar.create` makes one. `E` is what writing
-/// its bytes needs.
+/// A tar file that is written, one file after the other. `tar.create` makes one. `E` is what
+/// writing its bytes needs.
 /// also: TarOutputStream
 pub(pkg) opaque type TarWriter[E] = { out: Writer[E] }
 
@@ -54,8 +54,8 @@ pub fn add[E](
   fill(archive, bytes.len().to_u64())
 }
 
-/// Adds a file of `size` bytes, which come one part after the other. The size stands before them, so
-/// other than `size` bytes are a failure.
+/// Adds a file of `size` bytes, which come one part after the other. The size stands before them,
+/// so other than `size` bytes are a failure.
 pub fn add_stream[E](
   archive: TarWriter[E],
   name: String,

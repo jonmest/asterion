@@ -86,7 +86,7 @@ fn a_main_without_a_scope_runs_its_deferred_code_when_it_is_asked_to_stop() {
     assert_eq!(started(&between).stopped_by("TERM", 15), "cleaned up\n");
     let writes = that_does(
         "ends_writes",
-        "  while true { StandardError.print_line(\"\") }",
+        "  while true { Console.print_error(\"\") }",
     );
     assert_eq!(started(&writes).stopped_by("TERM", 15), "cleaned up\n");
 }

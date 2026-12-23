@@ -1026,7 +1026,7 @@ fn a_record_that_is_not_imported_names_the_module_that_has_it() {
         hints,
         [
             "`Room` is in `rooms`: write `import rooms with Rooms, Room`",
-            "write `import std/console` at the top of the file",
+            "write `import std/system/console` at the top of the file",
         ]
     );
     let notes: Vec<_> = reports().flat_map(asterion_diag::Report::notes).collect();
@@ -1231,13 +1231,13 @@ fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {
 fn an_effect_in_a_test_names_what_the_library_has_for_it() {
     for (import, code, advice) in [
         (
-            "std/files with Files",
+            "std/system/files with Files",
             "Files.remove(\"a\")",
             "`with files.in_memory([])`",
         ),
-        ("std/paths", "print_line(1)", "`console.collected { ... }`"),
+        ("std/system/paths", "print_line(1)", "`console.collected { ... }`"),
         (
-            "std/random",
+            "std/system/random",
             "let _ = random.float()",
             "`with random.seeded(7)`",
         ),
@@ -1253,7 +1253,7 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
 // [MOD-24], [EXP-40]
 #[test]
 fn an_operation_that_is_called_like_a_function_of_its_module_names_the_effect() {
-    let source = "import std/files\nimport std/system/files with FileError, Files
+    let source = "import std/system/files\nimport std/system/files with FileError, Files
 
 fn main() -> Unit does Files, Fail[FileError] { files.create_folder(\"new\") }
 ";

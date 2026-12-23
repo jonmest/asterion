@@ -11,7 +11,7 @@ use crate::lowering::Lowering;
 use crate::modules::names::{Constructor, Names};
 use crate::types::{TypeId, TypeRef};
 
-/// What the code uses of `std/property`.
+/// What the code uses of `std/testing`.
 pub(super) struct Property {
     /// Which of some variants to make.
     variant: ItemId,

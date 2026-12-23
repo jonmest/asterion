@@ -10,13 +10,13 @@ import std/system/files/kinds with FileError, FileProblem, FileUse
 import std/system/paths
 
 /// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
-/// text of each one, and their folders are there too. They behave as files on a disk do, except that
-/// permissions forbid nothing, that a file is open until `close`, and that nothing waits: a watch ends
-/// when nothing changed since the last look, and `lock` fails if another open file has the lock. Each change is one second later
-/// than the one before.
+/// text of each one, and their folders are there too. They behave as files on a disk do, except
+/// that permissions forbid nothing, that a file is open until `close`, and that nothing waits: a
+/// watch ends when nothing changed since the last look, and `lock` fails if another open file has
+/// the lock. Each change is one second later than the one before.
 ///
-/// What `body` does with a path of `failing`, or with something below it, fails with the problem that
-/// is there, so that a test sees what happens then: `failing: [("/work/out", NoSpace)]`.
+/// What `body` does with a path of `failing`, or with something below it, fails with the problem
+/// that is there, so that a test sees what happens then: `failing: [("/work/out", NoSpace)]`.
 /// also: mock, fake, memfs
 pub(pkg) fn in_memory[T, E](
   contents: Array[(String, String)] = [],

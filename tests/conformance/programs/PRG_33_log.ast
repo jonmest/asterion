@@ -36,8 +36,6 @@ fn lines[E](
 
       Clock.zone() => resume(Ok(Zone.utc()))
     }
-
-    Clock.zone() => resume(Ok(Zone.utc()))
   }
 
   written.errors.lines()

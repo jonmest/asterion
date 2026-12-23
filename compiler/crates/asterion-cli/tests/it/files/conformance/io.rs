@@ -4,7 +4,7 @@
 use super::same;
 
 /// Opens, reads, writes, lists, and removes files, and fails in the ways of `FileProblem`.
-const FILES: &str = r#"import std/files
+const FILES: &str = r#"import std/system/files
 import std/system/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {

@@ -1,5 +1,5 @@
-/// Where something is, whose it is, and for how long: paths on the disk, dates, locks, and temporary
-/// files. Functions of `std/system/files`.
+/// Where something is, whose it is, and for how long: paths on the disk, dates, locks, and
+/// temporary files. Functions of `std/system/files`.
 
 import std/time with Time
 import std/system/files/effect with Files
@@ -34,7 +34,8 @@ pub(pkg) fn set_dates(
   Files.change_dates(path, changed, read)?
 }
 
-/// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.
+/// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they
+/// lead.
 /// also: abspath
 pub(pkg) fn absolute(path: String) -> String does Files, Fail[FileError] {
   let whole = if paths.is_absolute(path) {
@@ -45,11 +46,11 @@ pub(pkg) fn absolute(path: String) -> String does Files, Fail[FileError] {
   "/${paths.parts(whole).skip(1).join("/")}"
 }
 
-/// `path` in `folder`, for a path that comes from outside, such as a name in a request or an archive.
-/// `None` if it leads out of the folder: from the root, with `..`, or through a link.
+/// `path` in `folder`, for a path that comes from outside, such as a name in a request or an
+/// archive. `None` if it leads out of the folder: from the root, with `..`, or through a link.
 ///
-/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the text
-/// only.
+/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the
+/// text only.
 /// also: safe_join, secure_join
 pub(pkg) fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileError] {
   let root = Files.real_path(folder)?

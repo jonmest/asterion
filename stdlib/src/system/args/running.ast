@@ -16,13 +16,14 @@ pub(pkg) trait ToExitCode {
 impl ToExitCode for Unit { fn to_exit_code(self) -> ExitCode { exit_code(0) } }
 impl ToExitCode for ExitCode { fn to_exit_code(self) -> ExitCode { self } }
 
-/// The variable that a shell sets when it asks what can come next. Its value is the name of the shell.
+/// The variable that a shell sets when it asks what can come next. Its value is the name of the
+/// shell.
 let asking: String = "ASTERION_COMPLETE"
 
-/// Reads the arguments that the program was started with, and runs `body` with what they say. If they
-/// are wrong, it writes why to the standard error and gives the exit code 2, and for `--help` and
-/// `--version` it writes the text to the standard output and gives 0. `body` gives nothing, or an
-/// exit code.
+/// Reads the arguments that the program was started with, and runs `body` with what they say. If
+/// they are wrong, it writes why to the standard error and gives the exit code 2, and for `--help`
+/// and `--version` it writes the text to the standard output and gives 0. `body` gives nothing, or
+/// an exit code.
 /// also: main, parse_args
 pub(pkg) fn run[T: Arguments, R: ToExitCode, E](
   program: Program,

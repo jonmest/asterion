@@ -26,7 +26,7 @@ pub(crate) enum Derivable {
     /// `ToPart` of `std/database`, only for sum types whose variants all hold nothing. Those around
     /// another type pass it on.
     ToPart,
-    /// `Arguments` of `std/args`.
+    /// `Arguments` of `std/system/args`.
     Arguments,
     /// `FromCsv` of `std/csv`, only for records.
     FromCsv,
@@ -36,7 +36,7 @@ pub(crate) enum Derivable {
     ToAttribute,
     /// `FromAttribute` of `std/dynamo`, which is written as `Decode` is.
     FromAttribute,
-    /// `Arbitrary` of `std/property`.
+    /// `Arbitrary` of `std/testing`.
     Arbitrary,
 }
 

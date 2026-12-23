@@ -16,9 +16,9 @@ let most_of_records: u64 = 1048576
 /// What stands before a file for this file only, and what holds for all that come after it.
 type Said = Map[String, Array[u8]]
 
-/// The files of a tar file, one after the other, each with the stream of its bytes. The bytes can only
-/// be read before the next file; what nobody reads of them is passed over. Only one part of them is
-/// in memory at a time.
+/// The files of a tar file, one after the other, each with the stream of its bytes. The bytes can
+/// only be read before the next file; what nobody reads of them is passed over. Only one part of
+/// them is in memory at a time.
 ///
 /// ```ml
 /// import std/system/files with Files
@@ -211,8 +211,9 @@ fn clean(written: Array[u8]) -> String does Fail[TarError] {
 /// replaced, and one of the archive is never there by half. Fails with `TooLarge` before the files
 /// have more than `most_bytes` together. After a failure, the files before it are there.
 ///
-/// Nothing leads out of the folder: such a name is a failure, and so is a link to something outside.
-/// Links are made at the end, so that no file is written through one of them. A device is a failure.
+/// Nothing leads out of the folder: such a name is a failure, and so is a link to something
+/// outside. Links are made at the end, so that no file is written through one of them. A device is
+/// a failure.
 /// also: untar, extractall, unpack
 pub(pkg) fn extract[E](
   bytes: Stream[Array[u8], E],
@@ -279,9 +280,9 @@ pub(pkg) fn extract[E](
 /// A name in which bytes that are no UTF-8 are only characters, for `is_inside`.
 fn shown(name: String) -> String { name.replace("\u{0}", "x") }
 
-/// Whether a link with this name leads to something below the folder that it is unpacked into. A `..`
-/// can only stand at the start: after another name, which can be a link itself, nobody knows where it
-/// leads.
+/// Whether a link with this name leads to something below the folder that it is unpacked into. A
+/// `..` can only stand at the start: after another name, which can be a link itself, nobody knows
+/// where it leads.
 fn stays_inside(name: String, to: String) -> Bool {
   if to.is_empty() || paths.is_absolute(to) { return false }
   let parts = paths.parts(to)

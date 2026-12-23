@@ -11,8 +11,8 @@ import std/system/zip/inner/numbers with as_bytes, fits
 import std/system/zip/inner/state with State
 import std/system/zip/inner/unpacking with is_inside
 
-/// A zip file that is written, one file after the other. `zip.create` makes one. `E` is what writing
-/// its bytes needs.
+/// A zip file that is written, one file after the other. `zip.create` makes one. `E` is what
+/// writing its bytes needs.
 /// also: ZipOutputStream
 pub(pkg) opaque type ZipWriter[E] = { out: Writer[E], state: State[Written] }
 
@@ -31,8 +31,8 @@ type Head = {
 /// The size of a file, that of its packed bytes, and its check.
 type Sizes = { size: u64, packed_size: u64, crc: u32, method: u64 }
 
-/// Writes a zip file to `out`, without the whole of it in memory: `body` adds the files, and the list
-/// of them comes after it. `with archive = zip.create(file.writer())?`
+/// Writes a zip file to `out`, without the whole of it in memory: `body` adds the files, and the
+/// list of them comes after it. `with archive = zip.create(file.writer())?`
 /// also: ZipFile, make, compress
 pub(pkg) fn create[T, E](
   out: Writer[E],
@@ -108,8 +108,8 @@ pub fn add_file[E](
 
 /// Adds everything in the folder at `path`, with `name/` before each name, or nothing if `name` is
 /// empty. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all
-/// that is in them. A link is a failure, and so is a pipe, a socket, or a device: leave them out, or
-/// add what they lead to with `add_file`.
+/// that is in them. A link is a failure, and so is a pipe, a socket, or a device: leave them out,
+/// or add what they lead to with `add_file`.
 /// also: write_dir, zip_folder, recursive
 pub fn add_folder[E](
   archive: ZipWriter[E],
@@ -206,8 +206,8 @@ fn written[E](archive: ZipWriter[E]) -> u64 {
   state.at
 }
 
-/// What stands before the bytes of a file. With `is_later`, the check and the sizes come after them.
-/// The name is in UTF-8.
+/// What stands before the bytes of a file. With `is_later`, the check and the sizes come after
+/// them. The name is in UTF-8.
 fn local_head(head: Head, sizes: Sizes, is_later: Bool) -> Array[u8] {
   let { size, packed_size, crc, method } = sizes
   [
@@ -319,8 +319,8 @@ fn dos_time(changed: Option[Time]) -> Array[u8] {
   as_bytes(day * 65536 + clock, 4)
 }
 
-/// The date in seconds since 1970, for programs that know this part: that of DOS is even, and has no
-/// time zone.
+/// The date in seconds since 1970, for programs that know this part: that of DOS is even, and has
+/// no time zone.
 fn exact_time(changed: Option[Time]) -> Array[u8] {
   let seconds = changed.map(fn(time) time.to_unix_seconds().max(0))
   match seconds.filter(fn(seconds) seconds <= 2147483647) {

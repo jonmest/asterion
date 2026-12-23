@@ -182,7 +182,7 @@ fn only_the_native_target_has_the_file_system() {
     let folder = package("folders_js", FOLDERS);
     let outcome = asterion(&["build", "--target", "browser"], &folder);
     assert_eq!(outcome.code, Some(1), "{}", outcome.output);
-    let expected = "error[PKG-03]: `std/files` works only in native programs";
+    let expected = "error[PKG-03]: `std/system/files` works only in native programs";
     assert!(outcome.errors.contains(expected), "{}", outcome.errors);
 }
 

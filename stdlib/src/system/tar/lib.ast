@@ -1,5 +1,5 @@
-/// Tar files: many files one after the other, as `tar` writes them, in a form that is read and written
-/// from front to back. `std/system/zip` has the same names for the same things.
+/// Tar files: many files one after the other, as `tar` writes them, in a form that is read and
+/// written from front to back. `std/system/zip` has the same names for the same things.
 ///
 /// A `.tar.gz` is a tar file in `Gzip`: `tar.read(compress.unpack_stream(Gzip, bytes))`, and
 /// `compress.writer(Gzip, out)` before `tar.create`.

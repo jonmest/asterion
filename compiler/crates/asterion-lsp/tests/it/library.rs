@@ -134,16 +134,16 @@ fn new_ones(messages: &[Value]) -> Vec<String> {
     let mut all = shown(messages);
     let before = session(
         &mut Shelf::default(),
-        &[open(WORK, "paths.ast", text("std/paths"))],
+        &[open(WORK, "paths.ast", text("std/system/paths/paths"))],
     );
     let before = shown(&before);
     all.retain(|one| !before.contains(one));
     all
 }
 
-/// Asks everything about `std/files` in one of the folders.
+/// Asks everything about `std/system/files` in one of the folders.
 fn walk_through(folder: &str) {
-    let source = text("std/files");
+    let source = text("std/system/files/whole");
     let at = |before| Place {
         folder,
         file: "files.ast",
@@ -196,16 +196,16 @@ fn a_person_walks_through_a_copy_of_the_library() {
 // [PKG-24]
 #[test]
 fn a_mistake_in_the_library_is_shown_and_goes_away() {
-    let wrong = format!("{}\npub fn added() -> i32 {{ true }}\n", text("std/paths"));
+    let wrong = format!("{}\npub fn added() -> i32 {{ true }}\n", text("std/system/paths/paths"));
     let line = wrong.lines().count();
     let mut messages = vec![
-        open(WORK, "paths.ast", text("std/paths")),
+        open(WORK, "paths.ast", text("std/system/paths/paths")),
         change(WORK, "paths.ast", &wrong),
     ];
     let found = new_ones(&session(&mut Shelf::default(), &messages));
     let expected = format!("paths.ast:{line}: this should be `i32`, but is `Bool`");
     assert_eq!(found, [expected]);
-    messages.push(change(WORK, "paths.ast", text("std/paths")));
+    messages.push(change(WORK, "paths.ast", text("std/system/paths/paths")));
     let found = new_ones(&session(&mut Shelf::default(), &messages));
     assert_eq!(found, [""; 0]);
 }
@@ -213,7 +213,7 @@ fn a_mistake_in_the_library_is_shown_and_goes_away() {
 // [PKG-24]
 #[test]
 fn a_file_uses_what_another_changed_file_of_the_library_has() {
-    let added = format!("{}\npub fn added() -> i32 {{ 1 }}\n", text("std/paths"));
+    let added = format!("{}\npub fn added() -> i32 {{ 1 }}\n", text("std/system/paths/paths"));
     let user = format!(
         "{}\nfn uses_added() -> String {{ paths.added() }}\n",
         with(
@@ -242,9 +242,9 @@ fn a_file_uses_what_another_changed_file_of_the_library_has() {
 // [PKG-24]
 #[test]
 fn a_changed_declaration_shows_errors_in_other_files_of_the_library() {
-    let renamed = with("std/paths", "pub fn join(", "pub fn joined(");
+    let renamed = with("std/system/paths/paths", "pub fn join(", "pub fn joined(");
     let messages = [
-        open(WORK, "paths.ast", text("std/paths")),
+        open(WORK, "paths.ast", text("std/system/paths/paths")),
         change(WORK, "paths.ast", &renamed),
     ];
     let found = new_ones(&session(&mut Shelf::default(), &messages));
@@ -260,8 +260,8 @@ fn a_changed_declaration_shows_errors_in_other_files_of_the_library() {
 // [PKG-24]
 #[test]
 fn a_place_is_right_after_lines_were_added_above_it() {
-    let moved = format!("// One line more.\n{}", text("std/paths"));
-    let source = text("std/files");
+    let moved = format!("// One line more.\n{}", text("std/system/paths/paths"));
+    let source = text("std/system/files/whole");
     let place = Place {
         folder: WORK,
         file: "files.ast",
@@ -269,7 +269,7 @@ fn a_place_is_right_after_lines_were_added_above_it() {
         before: "    paths.joi",
     };
     let messages = [
-        open(WORK, "paths.ast", text("std/paths")),
+        open(WORK, "paths.ast", text("std/system/paths/paths")),
         open(WORK, "files.ast", source),
         place.ask(1, "textDocument/definition"),
         change(WORK, "paths.ast", &moved),
@@ -289,7 +289,7 @@ fn a_place_is_right_after_lines_were_added_above_it() {
 fn completion_works_in_a_changed_file_of_the_library() {
     let typed = format!(
         "{}\nfn first_of(texts: Array[String]) -> i32 {{\n  texts.\n}}\n",
-        text("std/paths")
+        text("std/system/paths/paths")
     );
     let place = Place {
         folder: WORK,
@@ -298,7 +298,7 @@ fn completion_works_in_a_changed_file_of_the_library() {
         before: "\n  texts.",
     };
     let messages = [
-        open(WORK, "paths.ast", text("std/paths")),
+        open(WORK, "paths.ast", text("std/system/paths/paths")),
         change(WORK, "paths.ast", &typed),
         place.ask(1, "textDocument/completion"),
     ];
@@ -312,7 +312,7 @@ fn completion_works_in_a_changed_file_of_the_library() {
 fn a_copy_of_the_library_shows_no_problems_and_offers_no_changes() {
     let wrong = format!(
         "{}\npub fn added(items: Array[i32], at: i32) -> i32 {{ items[at] + true }}\n",
-        text("std/paths")
+        text("std/system/paths/paths")
     );
     let place = Place {
         folder: LIBRARY_FOLDER,
@@ -334,18 +334,18 @@ fn a_copy_of_the_library_shows_no_problems_and_offers_no_changes() {
 fn the_folder_of_another_version_is_read_as_what_it_is() {
     // That version had one module less, a function that is gone now, and more lines before `join`.
     let older = with(
-        "std/paths",
+        "std/system/paths/paths",
         "pub fn join(",
         "pub fn before() -> i32 { 1 }\n\npub fn join(",
     );
     let user = format!(
         "{}\nfn old() -> i32 {{ paths.before() }}\n",
-        text("std/files")
+        text("std/system/files/whole")
     );
     let mut shelf = Shelf {
         other: vec![
-            ("std/paths", Some(older.clone())),
-            ("std/files", Some(user.clone())),
+            ("std/system/paths/paths", Some(older.clone())),
+            ("std/system/files/whole", Some(user.clone())),
             ("std/yaml", None),
         ],
         ..Shelf::default()

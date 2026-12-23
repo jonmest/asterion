@@ -16,7 +16,7 @@ program. The command line supplies the files; targets receive the Core `Program`
 - `compile_packages(library, packages)` compiles a program and its dependencies from `Package`
   values, with names, layers, and visibility between them.
 - `compile_with(library, packages, packed)` does the same with a function that reads the files that
-  `std/packed` puts into the program; without one, naming such a file is an error (PRG-54).
+  `std/system/embed` puts into the program; without one, naming such a file is an error (PRG-54).
 - `Excerpt` is code that is no whole file, in `Package::excerpts`: lines that are run as `main`, whose
   effects the checker finds out (CMD-04), or an example in a comment, which becomes a test. Messages
   show the text as it was written, not what the compiler added.

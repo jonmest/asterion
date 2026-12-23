@@ -23,7 +23,7 @@ mod generated;
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
 /// The modules of the library that the programs of the tests use, beyond those of the folders `core` and `time`.
-const MODULES: [&str; 19] = [
+const MODULES: [&str; 18] = [
     "std/array",
     "std/async",
     "std/char",

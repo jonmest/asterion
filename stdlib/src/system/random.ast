@@ -103,8 +103,8 @@ fn text_at(place: local String, length: usize, characters: local String) -> Stri
 /// A position in something with `count` elements.
 fn place_below(count: usize) -> usize does Random { at_most(count.to_u64() - 1).to_usize() }
 
-/// A number from 0 to `most`, each with the same chance. The largest numbers, which would make the small
-/// results more likely, are thrown away.
+/// A number from 0 to `most`, each with the same chance. The largest numbers, which would make the
+/// small results more likely, are thrown away.
 fn at_most(most: u64) -> u64 does Random {
   if most == u64.largest() { return number() }
   let count = most + 1
@@ -114,9 +114,9 @@ fn at_most(most: u64) -> u64 does Random {
   found % count
 }
 
-/// Runs `body` with values that follow from `seed` and are the same every time, on every target. Only
-/// a test can call it: whoever knows the seed knows every value, so a password or a key made with it
-/// would be no secret.
+/// Runs `body` with values that follow from `seed` and are the same every time, on every target.
+/// Only a test can call it: whoever knows the seed knows every value, so a password or a key made
+/// with it would be no secret.
 /// also: with_seed, reproducible
 pub fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E {
   let mut state = seed

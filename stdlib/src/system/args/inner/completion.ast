@@ -1,5 +1,5 @@
-/// Completing a command line in a shell. The shell asks the program itself what can come next, so what
-/// it offers never differs from what the program takes.
+/// Completing a command line in a shell. The shell asks the program itself what can come next, so
+/// what it offers never differs from what the program takes.
 
 import std/system/args/inner/level with Argument, Level, below
 import std/system/args/inner/words with first_paragraph
@@ -66,8 +66,8 @@ end
 complete -c PROGRAM -f -a '(FUNCTION)'
 """
 
-/// What can come next, one on a line, for the words after the name of the program, of which the last
-/// one is not finished. `files` stands for the names of files.
+/// What can come next, one on a line, for the words after the name of the program, of which the
+/// last one is not finished. `files` stands for the names of files.
 pub(pkg) fn candidates(
   program: Program,
   top: Level,

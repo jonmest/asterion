@@ -43,11 +43,12 @@ pub(pkg) type Destination =
   | Dropped
   deriving (Eq, Debug)
 
-/// A program and its arguments. `program` is a name, which is looked for in the folders of `PATH`, or
-/// a path with a `/`. It starts in `folder`, or in that of this program, and gets the environment
-/// variables of this program and `variables`, or `only_these_variables`. With more than `most_bytes`
-/// in one of its outputs that are `Kept`, or after `within`, it is stopped, and that is a failure.
-/// `Command.new("git", ["status"], folder: Some("shop"), within: Some(duration"10s"))`
+/// A program and its arguments. `program` is a name, which is looked for in the folders of `PATH`,
+/// or a path with a `/`. It starts in `folder`, or in that of this program, and gets the
+/// environment variables of this program and `variables`, or `only_these_variables`. With more than
+/// `most_bytes` in one of its outputs that are `Kept`, or after `within`, it is stopped, and that
+/// is a failure. `Command.new("git", ["status"], folder: Some("shop"), within:
+/// Some(duration"10s"))`
 /// also: exec, spawn, system, subprocess
 pub fn new(
   program: String,
@@ -77,8 +78,8 @@ pub fn new(
 }
 
 /// `next`, which reads what `command` writes, as `command | next` in a shell. The system passes the
-/// bytes on, so none of them come through this program. `next` says what is done with the output and
-/// how long all of them may take.
+/// bytes on, so none of them come through this program. `next` says what is done with the output
+/// and how long all of them may take.
 /// also: pipeline, chain
 pub fn pipe(command: Command, next: Command) -> Command {
   let alone = { command with before: [] }

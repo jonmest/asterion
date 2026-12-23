@@ -27,15 +27,15 @@ pub(pkg) fn keep(file: local File) -> Unit does Files, Fail[FileError] {
   Files.keep_file(file)?
 }
 
-/// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the array
-/// is empty.
+/// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
+/// array is empty.
 pub fn read(file: local File, count: usize) -> Array[u8] does Files, Fail[FileError] {
   let File(file) = file
   Files.read_part(file, count)?
 }
 
-/// The next line without its line end, and `None` at the end. Fails with `NotText` if the line is not
-/// UTF-8.
+/// The next line without its line end, and `None` at the end. Fails with `NotText` if the line is
+/// not UTF-8.
 /// also: readline, gets
 pub fn read_line(file: local File) -> Option[String] does Files, Fail[FileError] {
   let File(file) = file
@@ -116,8 +116,9 @@ pub fn sync(file: local File) -> Unit does Files, Fail[FileError] {
   Files.sync_file(file)?
 }
 
-/// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it. It
-/// ends with `unlock`, `close`, and the program, however that ends. `files.locked` is for a block.
+/// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
+/// It ends with `unlock`, `close`, and the program, however that ends. `files.locked` is for a
+/// block.
 /// also: flock
 pub fn lock(file: local File, kind: LockKind) -> Unit does Files, Fail[FileError] {
   let File(file) = file
@@ -137,8 +138,8 @@ pub fn unlock(file: local File) -> Unit does Files, Fail[FileError] {
   Files.unlock_file(file)?
 }
 
-/// Ends the use of the file now, and not when nothing has it any more. Using it afterwards, or closing
-/// it twice, is a panic.
+/// Ends the use of the file now, and not when nothing has it any more. Using it afterwards, or
+/// closing it twice, is a panic.
 pub fn close(file: File) -> Unit does Files {
   let File(file) = file
   Files.close_file(file)

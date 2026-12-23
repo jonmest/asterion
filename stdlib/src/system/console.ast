@@ -17,13 +17,13 @@
 import std/core/console with Terminal
 import std/core/stream/text_lines with text
 
-/// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8 are
-/// `U+FFFD` here.
+/// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8
+/// are `U+FFFD` here.
 pub type Written = { output: String, errors: String } deriving (Eq, Debug)
 
 /// Runs `body` for a test, and gives its result and what it wrote. It reads `input` as its standard
-/// input. Nothing leads to a terminal, or with `columns: Some(80)` all of it to one that has this many
-/// and shows colors.
+/// input. Nothing leads to a terminal, or with `columns: Some(80)` all of it to one that has this
+/// many and shows colors.
 /// also: capture, capsys
 pub fn collected[T, E](
   input: String = "",
