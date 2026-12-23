@@ -10,7 +10,7 @@ use asterion_resolve::{
     Definition, Item, ItemKind, ItemTree, ModuleScope, Modules, Names, Primitive, Signature,
     Visibility,
 };
-use asterion_span::{FileId, ItemId, Symbol, SymbolTable, TextRange, TextSize};
+use asterion_span::{FileId, ItemId, Symbol, SymbolTable, TextRange, TextSize, UnorderedSet};
 use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::AstNode;
 
@@ -289,7 +289,13 @@ impl<'analysis> Asked<'analysis> {
 
     /// The signatures of all declarations, those of the standard library first.
     pub(crate) fn signatures(&self) -> impl Iterator<Item = (ItemId, &'analysis Signature)> {
+        // A file of the library can be there with another text.
         let library = self.prepared.resolution.signatures();
+        let mut kept = UnorderedSet::default();
+        for file in &self.kept.files {
+            kept.insert(file.id);
+        }
+        let library = library.filter(move |(item, _)| !kept.contains(&item.file));
         library.chain(self.kept.resolution.signatures())
     }
 
@@ -304,8 +310,12 @@ impl<'analysis> Asked<'analysis> {
             return self.kept.scopes.get(position);
         }
         // The prelude comes before the other modules of the library.
-        let in_library = position(&self.prepared.modules)?;
-        self.prepared.scopes.get(in_library + 1)
+        let position = match position(&self.prepared.modules) {
+            Some(position) => position + 1,
+            None if self.from == self.prepared.prelude.id => 0,
+            None => return None,
+        };
+        self.prepared.scopes.get(position)
     }
 
     /// Runs `question` with the names that the file that asks can use.

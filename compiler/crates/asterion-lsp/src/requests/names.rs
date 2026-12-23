@@ -25,7 +25,7 @@ pub(crate) fn references(
     let is_wanted =
         |place: &&Place| declarations == Declarations::Included || !place.is_declaration;
     let programs = target.programs(workspace, around);
-    let places = uses::of(&programs, &target, around.library, around.encoding);
+    let places = uses::of(&programs, &target, around);
     let mut found: Vec<_> = places
         .iter()
         .filter(is_wanted)
@@ -34,7 +34,10 @@ pub(crate) fn references(
     // The files of the standard library are not searched, but its declaration is shown.
     let file = target.declared.place.file;
     if declarations == Declarations::Included
-        && let (Some(module), Some(folder)) = (around.library.module_of(file), &workspace.library)
+        && let (Some(module), Some(folder)) = (
+            analyzed.compilation.library_module(file),
+            &workspace.library,
+        )
     {
         let source = analyzed.compilation.files[file].text();
         let range = text::range(source, target.declared.place.range, around.encoding);
@@ -56,7 +59,7 @@ pub(crate) fn implementations(
         return json!([]);
     };
     let programs = target.programs(workspace, around);
-    let places = uses::of(&programs, &target, around.library, around.encoding);
+    let places = uses::of(&programs, &target, around);
     let found = places.iter().filter(|place| place.found.is_implementation);
     Value::Array(found.map(|place| location(workspace, place)).collect())
 }
@@ -68,11 +71,12 @@ pub(crate) fn highlight(
     around: &Around<'_, impl Host>,
 ) -> Value {
     let (compilation, file) = (analyzed.compilation, analyzed.file);
-    let Some(declared) = compilation.declared(around.library, file, offset) else {
+    let library = analyzed.library(around.library);
+    let Some(declared) = compilation.declared(library, file, offset) else {
         return json!([]);
     };
     let source = compilation.files[file].text();
-    let found = compilation.uses_in(around.library, file).into_iter();
+    let found = compilation.uses_in(library, file).into_iter();
     let found = found.filter(|found| found.place == declared.place);
     let highlighted = found.map(|found| {
         let range = text::range(source, found.range, around.encoding);

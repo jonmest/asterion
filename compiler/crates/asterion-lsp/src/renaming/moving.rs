@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use asterion_compile::{Compilation, Imported, Library, Source};
 use asterion_span::{FileId, TextRange};
 
-use crate::host::Host;
+use crate::host::{Host, Role};
 use crate::renaming::edits::{Edits, Moved};
 use crate::workspace::{Around, Program, Workspace};
 
@@ -24,7 +24,10 @@ pub(crate) fn programs<'workspace>(
         packages.push(moved.from.clone());
         packages.extend(around.host.workspace_files(&moved.from));
     }
-    workspace.programs(&packages, "import", around)
+    let mut programs = workspace.programs(&packages, "import", around);
+    // The names of the modules of the standard library are part of the compiler.
+    programs.retain(|program| program.loaded.role == Role::Program);
+    programs
 }
 
 /// The changes of the text in `programs` for files that get another path. Files that are no
@@ -33,7 +36,7 @@ pub(crate) fn edits(programs: &[Program<'_>], moved: Vec<Moved>, library: &Libra
     let mut edits = Edits::default();
     for compilation in programs.iter().map(Program::compilation) {
         for (file, _) in compilation.files.iter() {
-            if library.module_of(file).is_none() {
+            if !compilation.is_library(file) {
                 add(compilation, library, file, &moved, &mut edits);
             }
         }

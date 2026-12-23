@@ -16,10 +16,11 @@ mod reuse;
 
 pub(crate) use declarations::Resolved;
 pub use editor::candidate::{Candidate, CandidateKind, NewImport};
+pub(crate) use editor::outside;
 pub use editor::rename::{Audience, Declared, Imported, NameKind, RenameProblem, Use};
 pub use editor::{Inlay, InlayKind};
 pub use index::{Index, Spot};
-pub(crate) use library::Prepared;
+pub(crate) use library::{Prepared, without};
 pub use outline::{Outline, OutlineKind};
 pub use places::Referred;
-pub(crate) use program::{Link, Project};
+pub(crate) use program::{Link, LookedAt, Project};

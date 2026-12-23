@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 
 use asterion_syntax::ast::{AstNode, Import, SourceFile};
 
-use super::files;
 use crate::project::editor::tokens;
 
 /// A name of a module.
@@ -15,12 +14,12 @@ pub(super) struct NameOf {
 }
 
 /// The index that passes on each name, by the module that the index has it from.
-pub(super) type PassedOn = BTreeMap<NameOf, &'static str>;
+pub(super) type PassedOn = BTreeMap<NameOf, String>;
 
-/// What each index of the library passes on.
-pub(super) fn all() -> PassedOn {
+/// What each index among `modules` passes on, each with its text.
+pub(super) fn all<'text>(modules: impl Iterator<Item = (&'text str, &'text str)>) -> PassedOn {
     let mut found = PassedOn::new();
-    let indexes = files::library().filter(|(_, text)| is_index(text));
+    let indexes = modules.filter(|(_, text)| is_index(text));
     for (module, text) in indexes {
         let syntax = asterion_syntax::parse(text).syntax();
         let imports = SourceFile::cast(syntax).into_iter();
@@ -30,7 +29,7 @@ pub(super) fn all() -> PassedOn {
             let (path, names) = tokens::path_and_names(&import);
             for name in names {
                 let from = path.clone();
-                found.insert(NameOf { module: from, name }, module);
+                found.insert(NameOf { module: from, name }, module.to_owned());
             }
         }
     }
@@ -38,7 +37,7 @@ pub(super) fn all() -> PassedOn {
 }
 
 /// The module that programs import `name` of the module `own` from.
-pub(super) fn place_of(indexes: &PassedOn, own: &'static str, name: &str) -> &'static str {
+pub(super) fn place_of<'path>(indexes: &'path PassedOn, own: &'path str, name: &str) -> &'path str {
     let mut place = own;
     // An index has a name from a module below it, so this comes to an end.
     loop {

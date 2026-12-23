@@ -5,12 +5,15 @@ use std::sync::OnceLock;
 
 use asterion_diag::Diagnostics;
 use asterion_resolve::PackageId;
-use asterion_span::{FileId, SourceFiles, SymbolTable};
+use asterion_span::{FileId, SourceFile, SourceFiles, SymbolTable};
 
-use crate::files::{File, Origin, Package, Read, Source};
+use crate::files::{File, Origin, Package, Read, Source, module_path};
 use crate::library::indexes::{self, PassedOn};
 use crate::library::{LeftOut, files, reached};
 use crate::project::Prepared;
+
+/// The module whose names every other module knows.
+const PRELUDE: &str = "prelude";
 
 /// The standard library after every step that does not depend on the program that uses it: parsed,
 /// with its names resolved, checked, and turned into Core. These steps take most of the time that
@@ -67,6 +70,27 @@ impl Library {
         }
     }
 
+    /// The library in other files than those that the compiler brings: one that is being changed, or
+    /// that of another version. The module of each file is its whole path, such as `prelude` or
+    /// `std/list`. The steps run on all of it now.
+    #[must_use]
+    pub fn of(mut sources: Vec<Source>) -> Self {
+        // The prelude is the first file of every library.
+        sources.sort_by_key(|source| source.module != PRELUDE);
+        let mut files = SourceFiles::default();
+        for source in sources {
+            files.add(path_of(&source), source.text);
+        }
+        let library = Self {
+            files,
+            whole: OnceLock::new(),
+            first: OnceLock::new(),
+            indexes: OnceLock::new(),
+        };
+        library.whole();
+        library
+    }
+
     pub(crate) fn files(&self) -> &SourceFiles {
         &self.files
     }
@@ -96,17 +120,17 @@ impl Library {
         let symbols = SymbolTable::default();
         let mut syntax = Diagnostics::default();
         let ids = self.files.iter().map(|(id, _)| id);
-        let modules = ids.zip(files::library());
-        let (modules, left_out): (Vec<_>, Vec<_>) =
-            modules.partition(|(_, (module, _))| is_wanted(module));
-        let modules = modules.into_iter();
-        let left_out = left_out.into_iter();
+        // Only the library that the compiler brings has modules that are left out.
+        let left_out = ids.zip(files::library());
+        let left_out = left_out.filter(|(_, (module, _))| !is_wanted(module));
         let left_out = left_out.map(|(id, (module, text))| LeftOut::new(id, module, text));
-        let parsed = modules.map(|(id, (module, text))| {
+        let modules = self.files.iter();
+        let modules = modules.filter(|(_, file)| is_wanted(module_in(file)));
+        let parsed = modules.map(|(id, file)| {
             let source = Source {
-                path: files::library_path(module),
-                module: module.to_owned(),
-                text: text.to_owned(),
+                path: file.path().to_owned(),
+                module: module_in(file).to_owned(),
+                text: file.text().to_owned(),
                 origin: Origin::Source,
             };
             let read = Read {
@@ -118,7 +142,7 @@ impl Library {
         let parsed: Option<Vec<File>> = parsed.map(Result::ok).collect();
         let prepared = parsed.and_then(|files| {
             let mut files = files.into_iter();
-            let prelude = files.next()?;
+            let prelude = files.next().filter(|file| file.module == PRELUDE)?;
             Some(Prepared::new(&symbols, prelude, files.collect()))
         });
         Part {
@@ -137,18 +161,20 @@ impl Library {
     /// The module of the standard library in a file, such as `std/list` or `prelude`, if the file
     /// is one of its files.
     #[must_use]
-    pub fn module_of(&self, file: FileId) -> Option<&'static str> {
-        let mut files = self.files.iter().zip(files::library());
-        let (_, (module, _)) = files.find(|((id, _), _)| *id == file)?;
-        Some(module)
+    pub fn module_of(&self, file: FileId) -> Option<&str> {
+        let mut files = self.files.iter();
+        let (_, found) = files.find(|(id, _)| *id == file)?;
+        Some(module_in(found))
     }
 
     /// The module of the standard library that programs import the declaration `name` of a file
     /// from: that of the file, or the index that passes it on (MOD-34).
     #[must_use]
-    pub fn place_of(&self, file: FileId, name: &str) -> Option<&'static str> {
-        let indexes = self.indexes.get_or_init(indexes::all);
+    pub fn place_of(&self, file: FileId, name: &str) -> Option<&str> {
         let own = self.module_of(file)?;
+        let files = self.files.iter();
+        let texts = files.map(|(_, file)| (module_in(file), file.text()));
+        let indexes = self.indexes.get_or_init(|| indexes::all(texts));
         Some(indexes::place_of(indexes, own, name))
     }
 }
@@ -157,6 +183,22 @@ impl Default for Library {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// The path of the file of a module, which messages show.
+pub(super) fn path_of(source: &Source) -> String {
+    let path = source.path.replace('\\', "/");
+    if module_path::is_module_of_folder(&path, source.module.trim_start_matches("std/")) {
+        format!("{}/lib.ast", source.module)
+    } else {
+        format!("{}.ast", source.module)
+    }
+}
+
+/// The module of a file of the library, such as `std/list`.
+pub(super) fn module_in(file: &SourceFile) -> &str {
+    let path = file.path().strip_suffix(".ast").unwrap_or(file.path());
+    path.strip_suffix("/lib").unwrap_or(path)
 }
 
 #[cfg(test)]

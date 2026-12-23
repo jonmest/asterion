@@ -7,7 +7,7 @@ use asterion_compile::{NameKind, RenameProblem};
 use asterion_span::TextSize;
 use serde_json::{Value, json};
 
-use crate::host::Host;
+use crate::host::{Host, Role};
 use crate::renaming::edits::{Edits, Moved};
 use crate::renaming::uses::{self, Target};
 use crate::renaming::{checked, moving};
@@ -87,11 +87,8 @@ fn renamable(
 ) -> Result<Target, Refusal> {
     let target = uses::target(analyzed, offset, around);
     let target = target.ok_or(Refusal::Name(RenameProblem::NoName))?;
-    if around
-        .library
-        .module_of(target.declared.place.file)
-        .is_some()
-    {
+    let is_library = analyzed.compilation.is_library(target.declared.place.file);
+    if is_library || analyzed.role() != Role::Program {
         return Err(Refusal::Library);
     }
     if around.host.is_git_file(Path::new(&target.path)) {
@@ -139,7 +136,7 @@ pub(crate) fn rename(
     } else {
         programs = target.programs(workspace, around);
         let old_name = &target.declared.name;
-        for place in uses::of(&programs, &target, library, around.encoding) {
+        for place in uses::of(&programs, &target, around) {
             let text = place.found.renamed(old_name, asked.new_name);
             edits.replace(&place.path, &place.source, place.replaced, text);
         }

@@ -190,7 +190,7 @@ These commands of `gdb` are enough for most questions. Pressing Enter does the l
 In VS Code, with [our extension](../editors/vscode/README.md) and gdb 14 or later, click left of a line and press F5. The browser debugs a page.
 
 ## In Your Editor
-An editor that runs `ast lsp`, the **language server**, shows the errors and warnings of the package while you type, also in files that are not open and in other packages of the workspace that use what you change. It shows the type and the comment of what is under the cursor, goes to declarations, and formats. Your editor starts it.
+An editor that runs `ast lsp`, the **language server**, shows the errors and warnings of the package while you type, also in files that are not open and in other packages of the workspace that use what you change. It shows the type and the comment of what is under the cursor, goes to declarations, and formats. Declarations of the standard library are in files that you can read and walk through like your own. Your editor starts it.
 
 **It writes the imports.** Type the start of a name that the file does not import, and choose it:
 

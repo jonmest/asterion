@@ -7,7 +7,7 @@ mod checks;
 pub(crate) mod importing;
 pub(crate) mod inlay;
 pub(crate) mod names;
-mod outside;
+pub(crate) mod outside;
 pub(crate) mod rename;
 pub(crate) mod tokens;
 
