@@ -11,6 +11,8 @@ use crate::ty::{Integer, Ty};
 /// without it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Known {
+    /// The trait `Ord`.
+    pub ord: Option<ItemId>,
     /// How `Iter` goes through the collections of the library.
     pub walks: Vec<Walk>,
     /// The function that `a..b` calls.

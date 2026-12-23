@@ -4,7 +4,7 @@ use asterion_resolve::{Argument, Expr, ExprId, LocalId, Located, Pattern, Patter
 use asterion_span::NodeId;
 
 use crate::modes::values;
-use crate::modes::values::{Limit, Problem, Reason, Use, Values};
+use crate::modes::values::{Elements, Limit, Problem, Reason, Use, Values};
 
 impl Values<'_> {
     /// `if`, `match`, and `handle`: the value is that of one of several expressions.
@@ -90,10 +90,11 @@ impl Values<'_> {
         None
     }
 
-    /// A `for` loop. A `local` built-in collection gives `local` elements (MODE-05).
+    /// A `for` loop. A `local` collection of the library gives `local` elements (MODE-05).
     fn a_for(&mut self, pattern: PatternId, items: ExprId, body: ExprId) {
         let local = self.value(items);
-        if self.built_in_loops.contains(&items)
+        let elements = self.loops.get(&items).copied();
+        if elements == Some(Elements::Local)
             && let Some(limit) = local
         {
             self.scoped(|values| {
@@ -103,7 +104,9 @@ impl Values<'_> {
             });
             return;
         }
-        if let Some(limit) = local {
+        if elements.is_none()
+            && let Some(limit) = local
+        {
             let how = Use::Ordinary;
             self.problems.push(Problem { limit, how });
         }

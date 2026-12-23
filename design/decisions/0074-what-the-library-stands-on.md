@@ -23,3 +23,14 @@ A few names are still outside of the table: those of the operations that the run
 - `stdlib/moved.txt` says where the names of the library before the move are now (`[MOD-42]`). The compiler reads it only for a message. No program is written for the old library, so there is no second way to import.
 
 The list of the files of the library is made by `cargo xtask codegen`. It was written by hand in three files, and every new module changed them.
+
+## What a trait gives a type is written once
+`max`, `min`, and `clamp` were there 11 times, and functions of `Array` again for `List`, `Range`, `Map`, and `Set`. A trait function could have a body (`[TYP-36]`), but such a call asked the evidence for each comparison, so nobody used it for the library.
+
+- **A copy for each implementation, in Core (`[TYP-70]`).** The checker sees one function, so a program is checked as fast as before. Core gets the copy when a call knows the implementation. We looked at three others: a copy for each type (as Rust does) makes ten copies of `Array.map`, and the rest of the compiler does not need them; inlining does not help a loop; and a macro would be a second language.
+- **Except for numbers.** `Range[T]` counts with the evidence of its number type. A loop over it was a hundred times slower than `for i in 0..n`. So an implementation with needs gets one copy for each type of number.
+- **`for` can go through a `local` value of every type with `Iter` (`[MODE-05]`).** The functions of `Iter` take `local self`, so a call still promises to keep nothing.
+- **An `opaque` type can derive `Ord` (`[MOD-17]`).** Its rule refuses a trait whose functions give out a `Self`, because they could make values that skip the checks of the module. A function with a body does not count, but only because it is not forwarded: the type inside could have a `max` of its own that gives something else. The opaque type gets the body of the trait. That one does not know what `Self` is, so it can only give out a value that it got, or one from a function of a required trait, which the module writes itself.
+- **`None` comes before `Some` (`[TYP-71]`).** `Option` had no order, because deriving it would put `Some` first.
+- **`sum` stays with `Array`.** It needs `Self.Item: Zero`, and a function of a trait cannot ask for that. A bound on an associated type in a function would be the way, and no other program needed it yet.
+- **The module of a type comes first.** `Set.filter` gives a `Set`, and `Iter.filter` an `Array`.

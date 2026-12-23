@@ -5,6 +5,7 @@
 
 mod built_in;
 mod calls;
+mod copies;
 mod display;
 mod foreign;
 mod in_place;

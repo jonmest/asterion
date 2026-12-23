@@ -1,5 +1,7 @@
 //! What code becomes in Core.
 
+use std::collections::BTreeMap;
+
 use asterion_core::{
     Body, Definition, EffectDeclaration, Entry, Expr, FieldType, FunctionType, Program,
     ReachedFrom, Ty, TypeDeclaration, Used,
@@ -9,19 +11,37 @@ use insta::assert_snapshot;
 
 use crate::program;
 
-/// The program in Core, without the prelude.
+/// The program in Core, without the declarations of the library.
 fn core(text: &str) -> String {
     let compilation = program::compile(text);
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
     let core = compilation.program.unwrap().to_string();
-    let prelude = program::compile("").program.unwrap().to_string();
-    // The functions of all modules come first, then their values, and then the implementations.
-    let (before, implementations) = prelude.split_at(prelude.find("\nimpl ").unwrap() + 1);
-    let (functions, values) = before.split_at(before.find("\nlet ").unwrap() + 1);
-    let rest = core.strip_prefix(functions).unwrap();
-    assert!(rest.contains(values) && rest.contains(implementations));
-    rest.replacen(values, "", 1)
-        .replacen(implementations, "", 1)
+    let library = program::compile("").program.unwrap().to_string();
+    let mut left: BTreeMap<String, usize> = BTreeMap::new();
+    for declaration in declarations(&library) {
+        *left.entry(declaration).or_default() += 1;
+    }
+    let is_own = |declaration: &String| match left.get_mut(declaration) {
+        Some(count) if *count > 0 => {
+            *count -= 1;
+            false
+        }
+        _ => true,
+    };
+    declarations(&core).into_iter().filter(is_own).collect()
+}
+
+/// The declarations in the text of a program. The first line of each is not indented.
+fn declarations(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for line in text.split_inclusive('\n') {
+        let goes_on = line.starts_with([' ', '}', '\n']);
+        match found.last_mut().filter(|_| goes_on) {
+            Some(last) => last.push_str(line),
+            None => found.push(line.to_owned()),
+        }
+    }
+    found
 }
 
 #[test]
@@ -282,7 +302,7 @@ fn work() -> i32 does Log { defer Log.write(2); Log.write(1); defer { let x = 3;
     ));
 }
 
-// [TYP-20] [TYP-35] [TYP-36]
+// [TYP-20], [TYP-35], [TYP-36], [TYP-70]
 #[test]
 fn traits_and_implementations() {
     assert_snapshot!(core(

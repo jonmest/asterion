@@ -2468,10 +2468,7 @@ fn with_keys[T, E](#0 source: Source, #1 body: fn() -> T does (E, AwsKeys)) does
             true => #9
             false => match lasts(#9, #8, seconds(0i64)) {
               true => {
-                match unwrap_or[Bool](map[Time, Bool, ()](#3, fn(#10 end: Time) match compare[Time] by {impl Ord for Time}(#10, #8) {
-                  Greater{} => false
-                  _ => true
-                }), true) {
+                match unwrap_or[Bool](map[Time, Bool, ()](#3, fn(#10 end: Time) i64.less_or_equal(#10, #8)), true) {
                   true => {
                     #3 = Option[Time].Some { _0: plus(#8, seconds(60i64)) }
                     match timeout[Result[Loaded, AwsError], Http](seconds(2i64), fn() does (Async, Http) try #11 handler: Fail[AwsError] load(#0) with #11) {
@@ -2532,10 +2529,7 @@ fn with_keys[T, E](#0 source: Source, #1 body: fn() -> T does (E, AwsKeys)) does
   }
 }
 fn lasts(#0 loaded: Option[Loaded], #1 now: Time, #2 length: Duration) match #0 {
-  Some{_0: {until: Some{_0: #3 end: Time}}} => match compare[Time] by {impl Ord for Time}(plus(#1, #2), #3) {
-    Less{} => true
-    _ => false
-  }
+  Some{_0: {until: Some{_0: #3 end: Time}}} => i64.less(plus(#1, #2), #3)
   Some{_0: {until: None{}}} => true
   None{} => false
 }
@@ -2739,10 +2733,7 @@ fn in_memory[V, T, E](#0 most: usize, #1 ttl: Duration, #2 body: fn() -> T does 
   handle #2() with #10 {
     #10 handler: Cache[V]
       begin(#7 key: String, #8 now: Time) => match get[String, Entry[V]] by {impl Ord for String}(#3, #7) {
-        Some{_0: #9 entry: Entry[V]} if match compare[Time] by {impl Ord for Time}(#8, #9.expires) {
-          Less{} => true
-          _ => false
-        } => {
+        Some{_0: #9 entry: Entry[V]} if i64.less(#8, #9.expires) => {
           #6 = u64.add(#6, 1u64)
           #3 = insert[String, Entry[V]] by {impl Ord for String}(#3, #7, Entry[V] { order: #6, value: #9.value, expires: #9.expires })
           resume(Lookup[V].Hit { _0: #9.value })
@@ -2812,10 +2803,7 @@ fn evict[V](#0 entries: Map[String, Entry[V]], #1 most: usize, #2 now: Time) {
     true => return #0
     false => ()
   }
-  let mut #5 found: Map[String, Entry[V]] = filter[String, Entry[V], ()](#0, fn(#3 value: String, #4 entry: Entry[V]) match compare[Time] by {impl Ord for Time}(#2, #4.expires) {
-    Less{} => true
-    _ => false
-  })
+  let mut #5 found: Map[String, Entry[V]] = filter[String, Entry[V], ()](#0, fn(#3 value: String, #4 entry: Entry[V]) i64.less(#2, #4.expires))
   loop0 match usize.greater(len[String, Entry[V]](#5), #1) {
     true => {
       let mut #6 victim: Option[String] = Option[String].None { }
@@ -5738,11 +5726,11 @@ fn impl Eq for TokenError.eq(#0 self: TokenError, #1 other: TokenError) match #0
     _ => false
   }
   Expired{_0: #2 left_0: Time} => match #1 {
-    Expired{_0: #3 right_0: Time} => eq[Time] by {impl Eq for Time}(#2, #3)
+    Expired{_0: #3 right_0: Time} => i64.equal(#2, #3)
     _ => false
   }
   NotYetValid{_0: #4 left_0: Time} => match #1 {
-    NotYetValid{_0: #5 right_0: Time} => eq[Time] by {impl Eq for Time}(#4, #5)
+    NotYetValid{_0: #5 right_0: Time} => i64.equal(#4, #5)
     _ => false
   }
   NoEnd{} => match #1 {
@@ -5778,8 +5766,8 @@ fn impl Debug for TokenError.debug(#0 self: TokenError) match #0 {
 }
 fn impl Debug for TokenError.debug_parts(#0 self: TokenError) match #0 {
   NotGenuine{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotGenuine" })) }
-  Expired{_0: #1 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Expired" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[Time] by {impl Debug for Time}(#1)) })) }
-  NotYetValid{_0: #2 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotYetValid" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[Time] by {impl Debug for Time}(#2)) })) }
+  Expired{_0: #1 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Expired" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Time.debug_parts(#1)) })) }
+  NotYetValid{_0: #2 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotYetValid" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Time.debug_parts(#2)) })) }
   NoEnd{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NoEnd" })) }
   WrongAudience{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "WrongAudience" })) }
   WrongIssuer{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "WrongIssuer" })) }
@@ -5802,7 +5790,7 @@ fn impl Eq for Rules.eq(#0 self: Rules, #1 other: Rules) match match impl Eq for
 } {
   true => match Bool.equal(#0.times, #1.times) {
     true => match Bool.equal(#0.needs_end, #1.needs_end) {
-      true => eq[Duration] by {impl Eq for Duration}(#0.leeway, #1.leeway)
+      true => i64.equal(#0.leeway, #1.leeway)
       false => false
     }
     false => false
@@ -5888,20 +5876,14 @@ fn check_times(#0 claims: Claims, #1 rules: Rules) does (Fail[TokenError], Clock
   }
   let #2 now: Time = perform Clock.now()
   match #0.expires {
-    Some{_0: #3 end: Time} => match match compare[Time] by {impl Ord for Time}(plus(#3, #1.leeway), #2) {
-      Greater{} => false
-      _ => true
-    } {
+    Some{_0: #3 end: Time} => match i64.less_or_equal(plus(#3, #1.leeway), #2) {
       true => perform Fail[TokenError].raise(TokenError.Expired { _0: #3 })
       false => ()
     }
     _ => ()
   }
   match #0.not_before {
-    Some{_0: #4 start: Time} => match match compare[Time] by {impl Ord for Time}(#4, plus(#2, #1.leeway)) {
-      Greater{} => true
-      _ => false
-    } {
+    Some{_0: #4 start: Time} => match i64.greater(#4, plus(#2, #1.leeway)) {
       true => perform Fail[TokenError].raise(TokenError.NotYetValid { _0: #4 })
       false => ()
     }
@@ -6975,11 +6957,11 @@ fn impl Eq for Value.eq(#0 self: Value, #1 other: Value) match #0 {
     _ => false
   }
   Moment{_0: #12 left_0: Time} => match #1 {
-    Moment{_0: #13 right_0: Time} => eq[Time] by {impl Eq for Time}(#12, #13)
+    Moment{_0: #13 right_0: Time} => i64.equal(#12, #13)
     _ => false
   }
   Id{_0: #14 left_0: Uuid} => match #1 {
-    Id{_0: #15 right_0: Uuid} => eq[Uuid] by {impl Eq for Uuid}(#14, #15)
+    Id{_0: #15 right_0: Uuid} => String.equal(#14, #15)
     _ => false
   }
   Document{_0: #16 left_0: String} => match #1 {
@@ -6999,16 +6981,16 @@ fn impl Eq for Value.eq(#0 self: Value, #1 other: Value) match #0 {
     _ => false
   }
   Day{_0: #22 left_0: Date} => match #1 {
-    Day{_0: #23 right_0: Date} => eq[Date] by {impl Eq for Date}(#22, #23)
+    Day{_0: #23 right_0: Date} => i64.equal(#22, #23)
     _ => false
   }
   Hours{_0: #24 left_0: TimeOfDay} => match #1 {
-    Hours{_0: #25 right_0: TimeOfDay} => eq[TimeOfDay] by {impl Eq for TimeOfDay}(#24, #25)
+    Hours{_0: #25 right_0: TimeOfDay} => i64.equal(#24, #25)
     _ => false
   }
   Shown{date: #26 left_date: Date, time: #27 left_time: TimeOfDay} => match #1 {
-    Shown{date: #28 right_date: Date, time: #29 right_time: TimeOfDay} => match eq[Date] by {impl Eq for Date}(#26, #28) {
-      true => eq[TimeOfDay] by {impl Eq for TimeOfDay}(#27, #29)
+    Shown{date: #28 right_date: Date, time: #29 right_time: TimeOfDay} => match i64.equal(#26, #28) {
+      true => i64.equal(#27, #29)
       false => false
     }
     _ => false
@@ -7038,15 +7020,15 @@ fn impl Debug for Value.debug_parts(#0 self: Value) match #0 {
   Float{_0: #3 part_0: f64} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Float" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for f64.debug_parts(#3)) })) }
   Exact{_0: #4 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Exact" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#4)) })) }
   Text{_0: #5 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Text" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#5)) })) }
-  Moment{_0: #6 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Moment" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[Time] by {impl Debug for Time}(#6)) })) }
-  Id{_0: #7 part_0: Uuid} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Id" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[Uuid] by {impl Debug for Uuid}(#7)) })) }
+  Moment{_0: #6 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Moment" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Time.debug_parts(#6)) })) }
+  Id{_0: #7 part_0: Uuid} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Id" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Uuid.debug_parts(#7)) })) }
   Document{_0: #8 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Document" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#8)) })) }
   Bytes{_0: #9 part_0: Array[u8]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Bytes" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#9)) })) }
   Items{_0: #10 part_0: Array[Value]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Items" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Array[T].debug_parts[Value] by {impl Debug for Value}(#10)) })) }
   Unread{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unread" })) }
-  Day{_0: #11 part_0: Date} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Day" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[Date] by {impl Debug for Date}(#11)) })) }
-  Hours{_0: #12 part_0: TimeOfDay} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Hours" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[TimeOfDay] by {impl Debug for TimeOfDay}(#12)) })) }
-  Shown{date: #13 part_date: Date, time: #14 part_time: TimeOfDay} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Shown" }), ("date", Debug.debug_parts[Date] by {impl Debug for Date}(#13)), ("time", Debug.debug_parts[TimeOfDay] by {impl Debug for TimeOfDay}(#14))) }
+  Day{_0: #11 part_0: Date} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Day" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Date.debug_parts(#11)) })) }
+  Hours{_0: #12 part_0: TimeOfDay} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Hours" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for TimeOfDay.debug_parts(#12)) })) }
+  Shown{date: #13 part_date: Date, time: #14 part_time: TimeOfDay} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Shown" }), ("date", impl Debug for Date.debug_parts(#13)), ("time", impl Debug for TimeOfDay.debug_parts(#14))) }
 }
 fn impl Eq for Cell.eq(#0 self: Cell, #1 other: Cell) match impl Eq for Value.eq(#0.value, #1.value) {
   true => String.equal(#0.kind, #1.kind)
@@ -7254,12 +7236,12 @@ fn impl FromColumn for Option[T].from_column[T: FromColumn](#0 cell: Cell) does 
   _ => Option[T].Some { _0: from_column[T] by {#0}(#0) }
 }
 fn impl FromColumn for Array[T].from_column[T: FromColumn](#0 cell: Cell) does Fail[String] array_from_column[T] by {#0}(#0)
-fn impl Eq for DateTime.eq(#0 self: DateTime, #1 other: DateTime) match eq[Date] by {impl Eq for Date}(#0.date, #1.date) {
-  true => eq[TimeOfDay] by {impl Eq for TimeOfDay}(#0.time, #1.time)
+fn impl Eq for DateTime.eq(#0 self: DateTime, #1 other: DateTime) match i64.equal(#0.date, #1.date) {
+  true => i64.equal(#0.time, #1.time)
   false => false
 }
-fn impl Ord for DateTime.compare(#0 self: DateTime, #1 other: DateTime) match compare[Date] by {impl Ord for Date}(#0.date, #1.date) {
-  Equal{} => compare[TimeOfDay] by {impl Ord for TimeOfDay}(#0.time, #1.time)
+fn impl Ord for DateTime.compare(#0 self: DateTime, #1 other: DateTime) match impl Ord for i64.compare(#0.date, #1.date) {
+  Equal{} => impl Ord for i64.compare(#0.time, #1.time)
   #2 result: Ordering => #2
 }
 fn impl Eq for Week.eq(#0 self: Week, #1 other: Week) match i32.equal(#0.year, #1.year) {
@@ -10686,8 +10668,8 @@ fn impl Eq for FileInfo.eq(#0 self: FileInfo, #1 other: FileInfo) match match ma
   true => u64.equal(#0.size, #1.size)
   false => false
 } {
-  true => match eq[Time] by {impl Eq for Time}(#0.changed, #1.changed) {
-    true => match eq[Time] by {impl Eq for Time}(#0.read, #1.read) {
+  true => match i64.equal(#0.changed, #1.changed) {
+    true => match i64.equal(#0.read, #1.read) {
       true => impl Eq for Option[T].eq[Time] by {impl Eq for Time}(#0.created, #1.created)
       false => false
     }
@@ -10711,7 +10693,7 @@ fn impl Eq for FileInfo.eq(#0 self: FileInfo, #1 other: FileInfo) match match ma
   false => false
 }
 fn impl Debug for FileInfo.debug(#0 self: FileInfo) join("FileInfo { kind: ", impl Debug for FileKind.debug(#0.kind), ", size: ", impl Debug for u64.debug(#0.size), ", changed: ", impl Debug for Time.debug(#0.changed), ", read: ", impl Debug for Time.debug(#0.read), ", created: ", impl Debug for Option[T].debug[Time] by {impl Debug for Time}(#0.created), ", permissions: ", impl Debug for u32.debug(#0.permissions), ", user: ", impl Debug for u32.debug(#0.user), ", group: ", impl Debug for u32.debug(#0.group), ", links: ", impl Debug for u64.debug(#0.links), ", id: ", impl Debug for String.debug(#0.id), " }")
-fn impl Debug for FileInfo.debug_parts(#0 self: FileInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("kind", impl Debug for FileKind.debug_parts(#0.kind)), ("size", impl Debug for u64.debug_parts(#0.size)), ("changed", Debug.debug_parts[Time] by {impl Debug for Time}(#0.changed)), ("read", Debug.debug_parts[Time] by {impl Debug for Time}(#0.read)), ("created", impl Debug for Option[T].debug_parts[Time] by {impl Debug for Time}(#0.created)), ("permissions", impl Debug for u32.debug_parts(#0.permissions)), ("user", impl Debug for u32.debug_parts(#0.user)), ("group", impl Debug for u32.debug_parts(#0.group)), ("links", impl Debug for u64.debug_parts(#0.links)), ("id", impl Debug for String.debug_parts(#0.id))) }
+fn impl Debug for FileInfo.debug_parts(#0 self: FileInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("kind", impl Debug for FileKind.debug_parts(#0.kind)), ("size", impl Debug for u64.debug_parts(#0.size)), ("changed", impl Debug for Time.debug_parts(#0.changed)), ("read", impl Debug for Time.debug_parts(#0.read)), ("created", impl Debug for Option[T].debug_parts[Time] by {impl Debug for Time}(#0.created)), ("permissions", impl Debug for u32.debug_parts(#0.permissions)), ("user", impl Debug for u32.debug_parts(#0.user)), ("group", impl Debug for u32.debug_parts(#0.group)), ("links", impl Debug for u64.debug_parts(#0.links)), ("id", impl Debug for String.debug_parts(#0.id))) }
 fn impl Eq for FileError.eq(#0 self: FileError, #1 other: FileError) match String.equal(#0.path, #1.path) {
   true => match String.equal(#0.tried, #1.tried) {
     true => impl Eq for FileProblem.eq(#0.problem, #1.problem)
@@ -12033,7 +12015,7 @@ fn impl Eq for Status.eq(#0 self: Status, #1 other: Status) match match i32.equa
   false => false
 }
 fn impl Debug for Status.debug(#0 self: Status) join("Status { code: ", impl Debug for i32.debug(#0.code), ", message: ", impl Debug for String.debug(#0.message), ", details: ", impl Debug for Array[T].debug[Any] by {impl Debug for Any}(#0.details), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for Status.debug_parts(#0 self: Status) DebugParts.Object { _0: Array[(String, DebugParts)].of(("code", impl Debug for i32.debug_parts(#0.code)), ("message", impl Debug for String.debug_parts(#0.message)), ("details", impl Debug for Array[T].debug_parts[Any] by {impl Debug for Any}(#0.details)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for Status.debug_parts(#0 self: Status) DebugParts.Object { _0: Array[(String, DebugParts)].of(("code", impl Debug for i32.debug_parts(#0.code)), ("message", impl Debug for String.debug_parts(#0.message)), ("details", impl Debug for Array[T].debug_parts[Any] by {impl Debug for Any}(#0.details)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for ErrorInfo.eq(#0 self: ErrorInfo, #1 other: ErrorInfo) match match String.equal(#0.reason, #1.reason) {
   true => String.equal(#0.domain, #1.domain)
   false => false
@@ -12045,13 +12027,13 @@ fn impl Eq for ErrorInfo.eq(#0 self: ErrorInfo, #1 other: ErrorInfo) match match
   false => false
 }
 fn impl Debug for ErrorInfo.debug(#0 self: ErrorInfo) join("ErrorInfo { reason: ", impl Debug for String.debug(#0.reason), ", domain: ", impl Debug for String.debug(#0.domain), ", metadata: ", impl Debug for Map[K,V].debug[String, String] by {impl Debug for String, impl Debug for String}(#0.metadata), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for ErrorInfo.debug_parts(#0 self: ErrorInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("reason", impl Debug for String.debug_parts(#0.reason)), ("domain", impl Debug for String.debug_parts(#0.domain)), ("metadata", impl Debug for Map[K,V].debug_parts[String, String] by {impl Debug for String, impl Debug for String}(#0.metadata)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for ErrorInfo.debug_parts(#0 self: ErrorInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("reason", impl Debug for String.debug_parts(#0.reason)), ("domain", impl Debug for String.debug_parts(#0.domain)), ("metadata", impl Debug for Map[K,V].debug_parts[String, String] by {impl Debug for String, impl Debug for String}(#0.metadata)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for RetryInfo.eq(#0 self: RetryInfo, #1 other: RetryInfo) match impl Eq for Option[T].eq[Duration] by {impl Eq for Duration}(#0.retry_delay, #1.retry_delay) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for RetryInfo.debug(#0 self: RetryInfo) join("RetryInfo { retry_delay: ", impl Debug for Option[T].debug[Duration] by {impl Debug for Duration}(#0.retry_delay), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for RetryInfo.debug_parts(#0 self: RetryInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("retry_delay", impl Debug for Option[T].debug_parts[Duration] by {impl Debug for Duration}(#0.retry_delay)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for RetryInfo.debug_parts(#0 self: RetryInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("retry_delay", impl Debug for Option[T].debug_parts[Duration] by {impl Debug for Duration}(#0.retry_delay)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for DebugInfo.eq(#0 self: DebugInfo, #1 other: DebugInfo) match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.stack_entries, #1.stack_entries) {
   true => match String.equal(#0.detail, #1.detail) {
     true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
@@ -12060,13 +12042,13 @@ fn impl Eq for DebugInfo.eq(#0 self: DebugInfo, #1 other: DebugInfo) match impl 
   false => false
 }
 fn impl Debug for DebugInfo.debug(#0 self: DebugInfo) join("DebugInfo { stack_entries: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.stack_entries), ", detail: ", impl Debug for String.debug(#0.detail), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for DebugInfo.debug_parts(#0 self: DebugInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("stack_entries", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.stack_entries)), ("detail", impl Debug for String.debug_parts(#0.detail)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for DebugInfo.debug_parts(#0 self: DebugInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("stack_entries", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.stack_entries)), ("detail", impl Debug for String.debug_parts(#0.detail)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for QuotaFailure.eq(#0 self: QuotaFailure, #1 other: QuotaFailure) match impl Eq for Array[T].eq[QuotaFailureViolation] by {impl Eq for QuotaFailureViolation}(#0.violations, #1.violations) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for QuotaFailure.debug(#0 self: QuotaFailure) join("QuotaFailure { violations: ", impl Debug for Array[T].debug[QuotaFailureViolation] by {impl Debug for QuotaFailureViolation}(#0.violations), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for QuotaFailure.debug_parts(#0 self: QuotaFailure) DebugParts.Object { _0: Array[(String, DebugParts)].of(("violations", impl Debug for Array[T].debug_parts[QuotaFailureViolation] by {impl Debug for QuotaFailureViolation}(#0.violations)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for QuotaFailure.debug_parts(#0 self: QuotaFailure) DebugParts.Object { _0: Array[(String, DebugParts)].of(("violations", impl Debug for Array[T].debug_parts[QuotaFailureViolation] by {impl Debug for QuotaFailureViolation}(#0.violations)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for QuotaFailureViolation.eq(#0 self: QuotaFailureViolation, #1 other: QuotaFailureViolation) match match match String.equal(#0.subject, #1.subject) {
   true => String.equal(#0.description, #1.description)
   false => false
@@ -12093,13 +12075,13 @@ fn impl Eq for QuotaFailureViolation.eq(#0 self: QuotaFailureViolation, #1 other
   false => false
 }
 fn impl Debug for QuotaFailureViolation.debug(#0 self: QuotaFailureViolation) join("QuotaFailureViolation { subject: ", impl Debug for String.debug(#0.subject), ", description: ", impl Debug for String.debug(#0.description), ", api_service: ", impl Debug for String.debug(#0.api_service), ", quota_metric: ", impl Debug for String.debug(#0.quota_metric), ", quota_id: ", impl Debug for String.debug(#0.quota_id), ", quota_dimensions: ", impl Debug for Map[K,V].debug[String, String] by {impl Debug for String, impl Debug for String}(#0.quota_dimensions), ", quota_value: ", impl Debug for i64.debug(#0.quota_value), ", future_quota_value: ", impl Debug for Option[T].debug[i64] by {impl Debug for i64}(#0.future_quota_value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for QuotaFailureViolation.debug_parts(#0 self: QuotaFailureViolation) DebugParts.Object { _0: Array[(String, DebugParts)].of(("subject", impl Debug for String.debug_parts(#0.subject)), ("description", impl Debug for String.debug_parts(#0.description)), ("api_service", impl Debug for String.debug_parts(#0.api_service)), ("quota_metric", impl Debug for String.debug_parts(#0.quota_metric)), ("quota_id", impl Debug for String.debug_parts(#0.quota_id)), ("quota_dimensions", impl Debug for Map[K,V].debug_parts[String, String] by {impl Debug for String, impl Debug for String}(#0.quota_dimensions)), ("quota_value", impl Debug for i64.debug_parts(#0.quota_value)), ("future_quota_value", impl Debug for Option[T].debug_parts[i64] by {impl Debug for i64}(#0.future_quota_value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for QuotaFailureViolation.debug_parts(#0 self: QuotaFailureViolation) DebugParts.Object { _0: Array[(String, DebugParts)].of(("subject", impl Debug for String.debug_parts(#0.subject)), ("description", impl Debug for String.debug_parts(#0.description)), ("api_service", impl Debug for String.debug_parts(#0.api_service)), ("quota_metric", impl Debug for String.debug_parts(#0.quota_metric)), ("quota_id", impl Debug for String.debug_parts(#0.quota_id)), ("quota_dimensions", impl Debug for Map[K,V].debug_parts[String, String] by {impl Debug for String, impl Debug for String}(#0.quota_dimensions)), ("quota_value", impl Debug for i64.debug_parts(#0.quota_value)), ("future_quota_value", impl Debug for Option[T].debug_parts[i64] by {impl Debug for i64}(#0.future_quota_value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for PreconditionFailure.eq(#0 self: PreconditionFailure, #1 other: PreconditionFailure) match impl Eq for Array[T].eq[PreconditionFailureViolation] by {impl Eq for PreconditionFailureViolation}(#0.violations, #1.violations) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for PreconditionFailure.debug(#0 self: PreconditionFailure) join("PreconditionFailure { violations: ", impl Debug for Array[T].debug[PreconditionFailureViolation] by {impl Debug for PreconditionFailureViolation}(#0.violations), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for PreconditionFailure.debug_parts(#0 self: PreconditionFailure) DebugParts.Object { _0: Array[(String, DebugParts)].of(("violations", impl Debug for Array[T].debug_parts[PreconditionFailureViolation] by {impl Debug for PreconditionFailureViolation}(#0.violations)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for PreconditionFailure.debug_parts(#0 self: PreconditionFailure) DebugParts.Object { _0: Array[(String, DebugParts)].of(("violations", impl Debug for Array[T].debug_parts[PreconditionFailureViolation] by {impl Debug for PreconditionFailureViolation}(#0.violations)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for PreconditionFailureViolation.eq(#0 self: PreconditionFailureViolation, #1 other: PreconditionFailureViolation) match match String.equal(#0.type, #1.type) {
   true => String.equal(#0.subject, #1.subject)
   false => false
@@ -12111,13 +12093,13 @@ fn impl Eq for PreconditionFailureViolation.eq(#0 self: PreconditionFailureViola
   false => false
 }
 fn impl Debug for PreconditionFailureViolation.debug(#0 self: PreconditionFailureViolation) join("PreconditionFailureViolation { type: ", impl Debug for String.debug(#0.type), ", subject: ", impl Debug for String.debug(#0.subject), ", description: ", impl Debug for String.debug(#0.description), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for PreconditionFailureViolation.debug_parts(#0 self: PreconditionFailureViolation) DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", impl Debug for String.debug_parts(#0.type)), ("subject", impl Debug for String.debug_parts(#0.subject)), ("description", impl Debug for String.debug_parts(#0.description)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for PreconditionFailureViolation.debug_parts(#0 self: PreconditionFailureViolation) DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", impl Debug for String.debug_parts(#0.type)), ("subject", impl Debug for String.debug_parts(#0.subject)), ("description", impl Debug for String.debug_parts(#0.description)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for BadRequest.eq(#0 self: BadRequest, #1 other: BadRequest) match impl Eq for Array[T].eq[BadRequestFieldViolation] by {impl Eq for BadRequestFieldViolation}(#0.field_violations, #1.field_violations) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for BadRequest.debug(#0 self: BadRequest) join("BadRequest { field_violations: ", impl Debug for Array[T].debug[BadRequestFieldViolation] by {impl Debug for BadRequestFieldViolation}(#0.field_violations), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for BadRequest.debug_parts(#0 self: BadRequest) DebugParts.Object { _0: Array[(String, DebugParts)].of(("field_violations", impl Debug for Array[T].debug_parts[BadRequestFieldViolation] by {impl Debug for BadRequestFieldViolation}(#0.field_violations)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for BadRequest.debug_parts(#0 self: BadRequest) DebugParts.Object { _0: Array[(String, DebugParts)].of(("field_violations", impl Debug for Array[T].debug_parts[BadRequestFieldViolation] by {impl Debug for BadRequestFieldViolation}(#0.field_violations)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for BadRequestFieldViolation.eq(#0 self: BadRequestFieldViolation, #1 other: BadRequestFieldViolation) match match String.equal(#0.field, #1.field) {
   true => String.equal(#0.description, #1.description)
   false => false
@@ -12132,7 +12114,7 @@ fn impl Eq for BadRequestFieldViolation.eq(#0 self: BadRequestFieldViolation, #1
   false => false
 }
 fn impl Debug for BadRequestFieldViolation.debug(#0 self: BadRequestFieldViolation) join("BadRequestFieldViolation { field: ", impl Debug for String.debug(#0.field), ", description: ", impl Debug for String.debug(#0.description), ", reason: ", impl Debug for String.debug(#0.reason), ", localized_message: ", impl Debug for Option[T].debug[LocalizedMessage] by {impl Debug for LocalizedMessage}(#0.localized_message), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for BadRequestFieldViolation.debug_parts(#0 self: BadRequestFieldViolation) DebugParts.Object { _0: Array[(String, DebugParts)].of(("field", impl Debug for String.debug_parts(#0.field)), ("description", impl Debug for String.debug_parts(#0.description)), ("reason", impl Debug for String.debug_parts(#0.reason)), ("localized_message", impl Debug for Option[T].debug_parts[LocalizedMessage] by {impl Debug for LocalizedMessage}(#0.localized_message)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for BadRequestFieldViolation.debug_parts(#0 self: BadRequestFieldViolation) DebugParts.Object { _0: Array[(String, DebugParts)].of(("field", impl Debug for String.debug_parts(#0.field)), ("description", impl Debug for String.debug_parts(#0.description)), ("reason", impl Debug for String.debug_parts(#0.reason)), ("localized_message", impl Debug for Option[T].debug_parts[LocalizedMessage] by {impl Debug for LocalizedMessage}(#0.localized_message)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for RequestInfo.eq(#0 self: RequestInfo, #1 other: RequestInfo) match String.equal(#0.request_id, #1.request_id) {
   true => match String.equal(#0.serving_data, #1.serving_data) {
     true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
@@ -12141,7 +12123,7 @@ fn impl Eq for RequestInfo.eq(#0 self: RequestInfo, #1 other: RequestInfo) match
   false => false
 }
 fn impl Debug for RequestInfo.debug(#0 self: RequestInfo) join("RequestInfo { request_id: ", impl Debug for String.debug(#0.request_id), ", serving_data: ", impl Debug for String.debug(#0.serving_data), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for RequestInfo.debug_parts(#0 self: RequestInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("request_id", impl Debug for String.debug_parts(#0.request_id)), ("serving_data", impl Debug for String.debug_parts(#0.serving_data)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for RequestInfo.debug_parts(#0 self: RequestInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("request_id", impl Debug for String.debug_parts(#0.request_id)), ("serving_data", impl Debug for String.debug_parts(#0.serving_data)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for ResourceInfo.eq(#0 self: ResourceInfo, #1 other: ResourceInfo) match match String.equal(#0.resource_type, #1.resource_type) {
   true => String.equal(#0.resource_name, #1.resource_name)
   false => false
@@ -12156,13 +12138,13 @@ fn impl Eq for ResourceInfo.eq(#0 self: ResourceInfo, #1 other: ResourceInfo) ma
   false => false
 }
 fn impl Debug for ResourceInfo.debug(#0 self: ResourceInfo) join("ResourceInfo { resource_type: ", impl Debug for String.debug(#0.resource_type), ", resource_name: ", impl Debug for String.debug(#0.resource_name), ", owner: ", impl Debug for String.debug(#0.owner), ", description: ", impl Debug for String.debug(#0.description), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for ResourceInfo.debug_parts(#0 self: ResourceInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("resource_type", impl Debug for String.debug_parts(#0.resource_type)), ("resource_name", impl Debug for String.debug_parts(#0.resource_name)), ("owner", impl Debug for String.debug_parts(#0.owner)), ("description", impl Debug for String.debug_parts(#0.description)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for ResourceInfo.debug_parts(#0 self: ResourceInfo) DebugParts.Object { _0: Array[(String, DebugParts)].of(("resource_type", impl Debug for String.debug_parts(#0.resource_type)), ("resource_name", impl Debug for String.debug_parts(#0.resource_name)), ("owner", impl Debug for String.debug_parts(#0.owner)), ("description", impl Debug for String.debug_parts(#0.description)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for Help.eq(#0 self: Help, #1 other: Help) match impl Eq for Array[T].eq[HelpLink] by {impl Eq for HelpLink}(#0.links, #1.links) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for Help.debug(#0 self: Help) join("Help { links: ", impl Debug for Array[T].debug[HelpLink] by {impl Debug for HelpLink}(#0.links), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for Help.debug_parts(#0 self: Help) DebugParts.Object { _0: Array[(String, DebugParts)].of(("links", impl Debug for Array[T].debug_parts[HelpLink] by {impl Debug for HelpLink}(#0.links)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for Help.debug_parts(#0 self: Help) DebugParts.Object { _0: Array[(String, DebugParts)].of(("links", impl Debug for Array[T].debug_parts[HelpLink] by {impl Debug for HelpLink}(#0.links)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for HelpLink.eq(#0 self: HelpLink, #1 other: HelpLink) match String.equal(#0.description, #1.description) {
   true => match String.equal(#0.url, #1.url) {
     true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
@@ -12171,7 +12153,7 @@ fn impl Eq for HelpLink.eq(#0 self: HelpLink, #1 other: HelpLink) match String.e
   false => false
 }
 fn impl Debug for HelpLink.debug(#0 self: HelpLink) join("HelpLink { description: ", impl Debug for String.debug(#0.description), ", url: ", impl Debug for String.debug(#0.url), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for HelpLink.debug_parts(#0 self: HelpLink) DebugParts.Object { _0: Array[(String, DebugParts)].of(("description", impl Debug for String.debug_parts(#0.description)), ("url", impl Debug for String.debug_parts(#0.url)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for HelpLink.debug_parts(#0 self: HelpLink) DebugParts.Object { _0: Array[(String, DebugParts)].of(("description", impl Debug for String.debug_parts(#0.description)), ("url", impl Debug for String.debug_parts(#0.url)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for LocalizedMessage.eq(#0 self: LocalizedMessage, #1 other: LocalizedMessage) match String.equal(#0.locale, #1.locale) {
   true => match String.equal(#0.message, #1.message) {
     true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
@@ -12180,7 +12162,7 @@ fn impl Eq for LocalizedMessage.eq(#0 self: LocalizedMessage, #1 other: Localize
   false => false
 }
 fn impl Debug for LocalizedMessage.debug(#0 self: LocalizedMessage) join("LocalizedMessage { locale: ", impl Debug for String.debug(#0.locale), ", message: ", impl Debug for String.debug(#0.message), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for LocalizedMessage.debug_parts(#0 self: LocalizedMessage) DebugParts.Object { _0: Array[(String, DebugParts)].of(("locale", impl Debug for String.debug_parts(#0.locale)), ("message", impl Debug for String.debug_parts(#0.message)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for LocalizedMessage.debug_parts(#0 self: LocalizedMessage) DebugParts.Object { _0: Array[(String, DebugParts)].of(("locale", impl Debug for String.debug_parts(#0.locale)), ("message", impl Debug for String.debug_parts(#0.message)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl proto.Message for Status.full_name() "google.rpc.Status"
 fn impl proto.Message for Status.file() status_file
 fn impl proto.Message for Status.empty() Status { code: 0i32, message: "", details: Array[Any].of(), unknown: no_unknown() }
@@ -12263,22 +12245,22 @@ fn impl Eq for HealthCheckRequest.eq(#0 self: HealthCheckRequest, #1 other: Heal
   false => false
 }
 fn impl Debug for HealthCheckRequest.debug(#0 self: HealthCheckRequest) join("HealthCheckRequest { service: ", impl Debug for String.debug(#0.service), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for HealthCheckRequest.debug_parts(#0 self: HealthCheckRequest) DebugParts.Object { _0: Array[(String, DebugParts)].of(("service", impl Debug for String.debug_parts(#0.service)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for HealthCheckRequest.debug_parts(#0 self: HealthCheckRequest) DebugParts.Object { _0: Array[(String, DebugParts)].of(("service", impl Debug for String.debug_parts(#0.service)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for HealthCheckResponse.eq(#0 self: HealthCheckResponse, #1 other: HealthCheckResponse) match impl Eq for HealthCheckResponseServingStatus.eq(#0.status, #1.status) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for HealthCheckResponse.debug(#0 self: HealthCheckResponse) join("HealthCheckResponse { status: ", impl Debug for HealthCheckResponseServingStatus.debug(#0.status), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for HealthCheckResponse.debug_parts(#0 self: HealthCheckResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("status", impl Debug for HealthCheckResponseServingStatus.debug_parts(#0.status)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for HealthCheckResponse.debug_parts(#0 self: HealthCheckResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("status", impl Debug for HealthCheckResponseServingStatus.debug_parts(#0.status)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for HealthListRequest.eq(#0 self: HealthListRequest, #1 other: HealthListRequest) impl Eq for Unknown.eq(#0.unknown, #1.unknown)
 fn impl Debug for HealthListRequest.debug(#0 self: HealthListRequest) join("HealthListRequest { unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for HealthListRequest.debug_parts(#0 self: HealthListRequest) DebugParts.Object { _0: Array[(String, DebugParts)].of(("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for HealthListRequest.debug_parts(#0 self: HealthListRequest) DebugParts.Object { _0: Array[(String, DebugParts)].of(("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for HealthListResponse.eq(#0 self: HealthListResponse, #1 other: HealthListResponse) match impl Eq for Map[K,V].eq[String, HealthCheckResponse] by {impl Eq for String, impl Eq for HealthCheckResponse}(#0.statuses, #1.statuses) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for HealthListResponse.debug(#0 self: HealthListResponse) join("HealthListResponse { statuses: ", impl Debug for Map[K,V].debug[String, HealthCheckResponse] by {impl Debug for String, impl Debug for HealthCheckResponse}(#0.statuses), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for HealthListResponse.debug_parts(#0 self: HealthListResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("statuses", impl Debug for Map[K,V].debug_parts[String, HealthCheckResponse] by {impl Debug for String, impl Debug for HealthCheckResponse}(#0.statuses)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for HealthListResponse.debug_parts(#0 self: HealthListResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("statuses", impl Debug for Map[K,V].debug_parts[String, HealthCheckResponse] by {impl Debug for String, impl Debug for HealthCheckResponse}(#0.statuses)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for HealthCheckResponseServingStatus.eq(#0 self: HealthCheckResponseServingStatus, #1 other: HealthCheckResponseServingStatus) match #0 {
   Unknown{} => match #1 {
     Unknown{} => true
@@ -12519,7 +12501,7 @@ fn impl Eq for ServerReflectionRequest.eq(#0 self: ServerReflectionRequest, #1 o
   false => false
 }
 fn impl Debug for ServerReflectionRequest.debug(#0 self: ServerReflectionRequest) join("ServerReflectionRequest { host: ", impl Debug for String.debug(#0.host), ", message_request: ", impl Debug for Option[T].debug[ServerReflectionRequestMessageRequest] by {impl Debug for ServerReflectionRequestMessageRequest}(#0.message_request), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for ServerReflectionRequest.debug_parts(#0 self: ServerReflectionRequest) DebugParts.Object { _0: Array[(String, DebugParts)].of(("host", impl Debug for String.debug_parts(#0.host)), ("message_request", impl Debug for Option[T].debug_parts[ServerReflectionRequestMessageRequest] by {impl Debug for ServerReflectionRequestMessageRequest}(#0.message_request)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for ServerReflectionRequest.debug_parts(#0 self: ServerReflectionRequest) DebugParts.Object { _0: Array[(String, DebugParts)].of(("host", impl Debug for String.debug_parts(#0.host)), ("message_request", impl Debug for Option[T].debug_parts[ServerReflectionRequestMessageRequest] by {impl Debug for ServerReflectionRequestMessageRequest}(#0.message_request)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for ServerReflectionRequestMessageRequest.eq(#0 self: ServerReflectionRequestMessageRequest, #1 other: ServerReflectionRequestMessageRequest) match #0 {
   FileByFilename{_0: #2 left_0: String} => match #1 {
     FileByFilename{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -12564,7 +12546,7 @@ fn impl Eq for ExtensionRequest.eq(#0 self: ExtensionRequest, #1 other: Extensio
   false => false
 }
 fn impl Debug for ExtensionRequest.debug(#0 self: ExtensionRequest) join("ExtensionRequest { containing_type: ", impl Debug for String.debug(#0.containing_type), ", extension_number: ", impl Debug for i32.debug(#0.extension_number), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for ExtensionRequest.debug_parts(#0 self: ExtensionRequest) DebugParts.Object { _0: Array[(String, DebugParts)].of(("containing_type", impl Debug for String.debug_parts(#0.containing_type)), ("extension_number", impl Debug for i32.debug_parts(#0.extension_number)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for ExtensionRequest.debug_parts(#0 self: ExtensionRequest) DebugParts.Object { _0: Array[(String, DebugParts)].of(("containing_type", impl Debug for String.debug_parts(#0.containing_type)), ("extension_number", impl Debug for i32.debug_parts(#0.extension_number)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for ServerReflectionResponse.eq(#0 self: ServerReflectionResponse, #1 other: ServerReflectionResponse) match match String.equal(#0.valid_host, #1.valid_host) {
   true => impl Eq for Option[T].eq[ServerReflectionRequest] by {impl Eq for ServerReflectionRequest}(#0.original_request, #1.original_request)
   false => false
@@ -12576,7 +12558,7 @@ fn impl Eq for ServerReflectionResponse.eq(#0 self: ServerReflectionResponse, #1
   false => false
 }
 fn impl Debug for ServerReflectionResponse.debug(#0 self: ServerReflectionResponse) join("ServerReflectionResponse { valid_host: ", impl Debug for String.debug(#0.valid_host), ", original_request: ", impl Debug for Option[T].debug[ServerReflectionRequest] by {impl Debug for ServerReflectionRequest}(#0.original_request), ", message_response: ", impl Debug for Option[T].debug[ServerReflectionResponseMessageResponse] by {impl Debug for ServerReflectionResponseMessageResponse}(#0.message_response), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for ServerReflectionResponse.debug_parts(#0 self: ServerReflectionResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("valid_host", impl Debug for String.debug_parts(#0.valid_host)), ("original_request", impl Debug for Option[T].debug_parts[ServerReflectionRequest] by {impl Debug for ServerReflectionRequest}(#0.original_request)), ("message_response", impl Debug for Option[T].debug_parts[ServerReflectionResponseMessageResponse] by {impl Debug for ServerReflectionResponseMessageResponse}(#0.message_response)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for ServerReflectionResponse.debug_parts(#0 self: ServerReflectionResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("valid_host", impl Debug for String.debug_parts(#0.valid_host)), ("original_request", impl Debug for Option[T].debug_parts[ServerReflectionRequest] by {impl Debug for ServerReflectionRequest}(#0.original_request)), ("message_response", impl Debug for Option[T].debug_parts[ServerReflectionResponseMessageResponse] by {impl Debug for ServerReflectionResponseMessageResponse}(#0.message_response)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for ServerReflectionResponseMessageResponse.eq(#0 self: ServerReflectionResponseMessageResponse, #1 other: ServerReflectionResponseMessageResponse) match #0 {
   FileDescriptorResponse{_0: #2 left_0: FileDescriptorResponse} => match #1 {
     FileDescriptorResponse{_0: #3 right_0: FileDescriptorResponse} => impl Eq for FileDescriptorResponse.eq(#2, #3)
@@ -12612,7 +12594,7 @@ fn impl Eq for FileDescriptorResponse.eq(#0 self: FileDescriptorResponse, #1 oth
   false => false
 }
 fn impl Debug for FileDescriptorResponse.debug(#0 self: FileDescriptorResponse) join("FileDescriptorResponse { file_descriptor_proto: ", impl Debug for Array[T].debug[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.file_descriptor_proto), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for FileDescriptorResponse.debug_parts(#0 self: FileDescriptorResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("file_descriptor_proto", impl Debug for Array[T].debug_parts[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.file_descriptor_proto)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for FileDescriptorResponse.debug_parts(#0 self: FileDescriptorResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("file_descriptor_proto", impl Debug for Array[T].debug_parts[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.file_descriptor_proto)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for ExtensionNumberResponse.eq(#0 self: ExtensionNumberResponse, #1 other: ExtensionNumberResponse) match String.equal(#0.base_type_name, #1.base_type_name) {
   true => match impl Eq for Array[T].eq[i32] by {impl Eq for i32}(#0.extension_number, #1.extension_number) {
     true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
@@ -12621,19 +12603,19 @@ fn impl Eq for ExtensionNumberResponse.eq(#0 self: ExtensionNumberResponse, #1 o
   false => false
 }
 fn impl Debug for ExtensionNumberResponse.debug(#0 self: ExtensionNumberResponse) join("ExtensionNumberResponse { base_type_name: ", impl Debug for String.debug(#0.base_type_name), ", extension_number: ", impl Debug for Array[T].debug[i32] by {impl Debug for i32}(#0.extension_number), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for ExtensionNumberResponse.debug_parts(#0 self: ExtensionNumberResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("base_type_name", impl Debug for String.debug_parts(#0.base_type_name)), ("extension_number", impl Debug for Array[T].debug_parts[i32] by {impl Debug for i32}(#0.extension_number)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for ExtensionNumberResponse.debug_parts(#0 self: ExtensionNumberResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("base_type_name", impl Debug for String.debug_parts(#0.base_type_name)), ("extension_number", impl Debug for Array[T].debug_parts[i32] by {impl Debug for i32}(#0.extension_number)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for ListServiceResponse.eq(#0 self: ListServiceResponse, #1 other: ListServiceResponse) match impl Eq for Array[T].eq[ServiceResponse] by {impl Eq for ServiceResponse}(#0.service, #1.service) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for ListServiceResponse.debug(#0 self: ListServiceResponse) join("ListServiceResponse { service: ", impl Debug for Array[T].debug[ServiceResponse] by {impl Debug for ServiceResponse}(#0.service), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for ListServiceResponse.debug_parts(#0 self: ListServiceResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("service", impl Debug for Array[T].debug_parts[ServiceResponse] by {impl Debug for ServiceResponse}(#0.service)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for ListServiceResponse.debug_parts(#0 self: ListServiceResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("service", impl Debug for Array[T].debug_parts[ServiceResponse] by {impl Debug for ServiceResponse}(#0.service)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for ServiceResponse.eq(#0 self: ServiceResponse, #1 other: ServiceResponse) match String.equal(#0.name, #1.name) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for ServiceResponse.debug(#0 self: ServiceResponse) join("ServiceResponse { name: ", impl Debug for String.debug(#0.name), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for ServiceResponse.debug_parts(#0 self: ServiceResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for ServiceResponse.debug_parts(#0 self: ServiceResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for ErrorResponse.eq(#0 self: ErrorResponse, #1 other: ErrorResponse) match i32.equal(#0.error_code, #1.error_code) {
   true => match String.equal(#0.error_message, #1.error_message) {
     true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
@@ -12642,7 +12624,7 @@ fn impl Eq for ErrorResponse.eq(#0 self: ErrorResponse, #1 other: ErrorResponse)
   false => false
 }
 fn impl Debug for ErrorResponse.debug(#0 self: ErrorResponse) join("ErrorResponse { error_code: ", impl Debug for i32.debug(#0.error_code), ", error_message: ", impl Debug for String.debug(#0.error_message), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for ErrorResponse.debug_parts(#0 self: ErrorResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("error_code", impl Debug for i32.debug_parts(#0.error_code)), ("error_message", impl Debug for String.debug_parts(#0.error_message)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for ErrorResponse.debug_parts(#0 self: ErrorResponse) DebugParts.Object { _0: Array[(String, DebugParts)].of(("error_code", impl Debug for i32.debug_parts(#0.error_code)), ("error_message", impl Debug for String.debug_parts(#0.error_message)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn server_reflection_at[T, E](#0 target: Target, #1 body: fn() -> T does (E, ServerReflection)) does (E, Grpc, Async) sending[T, (E, Grpc)](fn(#2 scope: Scope[(E, Grpc)], #3 over: Over) does (E, Grpc, Async) handle #1() with #6 {
   #6 handler: ServerReflection
     server_reflection_info(#4 requests: Stream[ServerReflectionRequest]) => resume(try #5 handler: Fail[Status] exchange_many[ServerReflectionRequest, ServerReflectionResponse, (E, Grpc)] by {impl proto.Message for ServerReflectionRequest, impl proto.Message for ServerReflectionResponse}(#2, #3, #0, "/grpc.reflection.v1.ServerReflection/ServerReflectionInfo", #4) with #5)
@@ -15063,7 +15045,7 @@ fn impl Eq for Cors.eq(#0 self: Cors, #1 other: Cors) match match impl Eq for Ar
 } {
   true => match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.shown, #1.shown) {
     true => match Bool.equal(#0.with_cookies, #1.with_cookies) {
-      true => eq[Duration] by {impl Eq for Duration}(#0.lives, #1.lives)
+      true => i64.equal(#0.lives, #1.lives)
       false => false
     }
     false => false
@@ -15342,7 +15324,7 @@ fn impl Eq for Client.eq(#0 self: Client, #1 other: Client) match match String.e
   true => impl Eq for Array[T].eq[Header] by {impl Eq for Header}(#0.headers, #1.headers)
   false => false
 } {
-  true => match eq[Duration] by {impl Eq for Duration}(#0.within, #1.within) {
+  true => match i64.equal(#0.within, #1.within) {
     true => match usize.equal(#0.most, #1.most) {
       true => Bool.equal(#0.follows_redirects, #1.follows_redirects)
       false => false
@@ -16407,7 +16389,7 @@ fn impl Debug for Message.debug_parts(#0 self: Message) match #0 {
 }
 fn impl Eq for Settings.eq(#0 self: Settings, #1 other: Settings) match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.origins, #1.origins) {
   true => match usize.equal(#0.most, #1.most) {
-    true => eq[Duration] by {impl Eq for Duration}(#0.quiet, #1.quiet)
+    true => i64.equal(#0.quiet, #1.quiet)
     false => false
   }
   false => false
@@ -18941,7 +18923,7 @@ fn impl Decode for Array[T].decode[T: Decode](#0 json: Json) does Fail[DecodeErr
       false => break loop0
     }
     match not(is_empty[DecodeError](#3)) {
-      true => perform Fail[DecodeError].raise(together(array_share(#3)))
+      true => perform Fail[DecodeError].raise(together(#3))
       false => ()
     }
     reversed[T](#2)
@@ -19462,7 +19444,7 @@ fn impl Debug for Place.debug(#0 self: Place) join("Place { topic: ", impl Debug
 fn impl Debug for Place.debug_parts(#0 self: Place) DebugParts.Object { _0: Array[(String, DebugParts)].of(("topic", impl Debug for String.debug_parts(#0.topic)), ("partition", impl Debug for i32.debug_parts(#0.partition)), ("offset", impl Debug for i64.debug_parts(#0.offset))) }
 fn impl Display for Place.display(#0 self: Place) join(#0.topic, "/", i32.text(#0.partition), "/", i64.text(#0.offset))
 fn impl Eq for Received.eq(#0 self: Received, #1 other: Received) match match impl Eq for Place.eq(#0.place, #1.place) {
-  true => eq[Time] by {impl Eq for Time}(#0.time, #1.time)
+  true => i64.equal(#0.time, #1.time)
   false => false
 } {
   true => match impl Eq for Option[T].eq[Array[u8]] by {impl Eq for Array[T][u8] by {impl Eq for u8}}(#0.key, #1.key) {
@@ -19475,7 +19457,7 @@ fn impl Eq for Received.eq(#0 self: Received, #1 other: Received) match match im
   false => false
 }
 fn impl Debug for Received.debug(#0 self: Received) join("Received { place: ", impl Debug for Place.debug(#0.place), ", time: ", impl Debug for Time.debug(#0.time), ", key: ", impl Debug for Option[T].debug[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.key), ", value: ", impl Debug for Option[T].debug[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.value), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), " }")
-fn impl Debug for Received.debug_parts(#0 self: Received) DebugParts.Object { _0: Array[(String, DebugParts)].of(("place", impl Debug for Place.debug_parts(#0.place)), ("time", Debug.debug_parts[Time] by {impl Debug for Time}(#0.time)), ("key", impl Debug for Option[T].debug_parts[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.key)), ("value", impl Debug for Option[T].debug_parts[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.value)), ("headers", impl Debug for Array[T].debug_parts[Header] by {impl Debug for Header}(#0.headers))) }
+fn impl Debug for Received.debug_parts(#0 self: Received) DebugParts.Object { _0: Array[(String, DebugParts)].of(("place", impl Debug for Place.debug_parts(#0.place)), ("time", impl Debug for Time.debug_parts(#0.time)), ("key", impl Debug for Option[T].debug_parts[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.key)), ("value", impl Debug for Option[T].debug_parts[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.value)), ("headers", impl Debug for Array[T].debug_parts[Header] by {impl Debug for Header}(#0.headers))) }
 fn impl Eq for KafkaError.eq(#0 self: KafkaError, #1 other: KafkaError) match #0 {
   NotConnected{_0: #2 left_0: String} => match #1 {
     NotConnected{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -22151,7 +22133,7 @@ fn impl Eq for Addresses.eq(#0 self: Addresses, #1 other: Addresses) match match
 fn impl Debug for Addresses.debug(#0 self: Addresses) join("Addresses { issuer: ", impl Debug for String.debug(#0.issuer), ", start: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.start), ", tokens: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.tokens), ", keys: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.keys), ", user: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.user), ", sign_out: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.sign_out), ", revoke: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.revoke), ", introspect: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.introspect), ", device: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.device), ", names_issuer: ", impl Debug for Bool.debug(#0.names_issuer), " }")
 fn impl Debug for Addresses.debug_parts(#0 self: Addresses) DebugParts.Object { _0: Array[(String, DebugParts)].of(("issuer", impl Debug for String.debug_parts(#0.issuer)), ("start", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.start)), ("tokens", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.tokens)), ("keys", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.keys)), ("user", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.user)), ("sign_out", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.sign_out)), ("revoke", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.revoke)), ("introspect", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.introspect)), ("device", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.device)), ("names_issuer", impl Debug for Bool.debug_parts(#0.names_issuer))) }
 fn impl Debug for App.debug(#0 self: App) join("App { provider: ", impl Debug for Provider.debug(#0.provider), ", id: ", impl Debug for String.debug(#0.id), ", proof: ", impl Debug for Proof.debug(#0.proof), " }")
-fn impl Debug for App.debug_parts(#0 self: App) DebugParts.Object { _0: Array[(String, DebugParts)].of(("provider", impl Debug for Provider.debug_parts(#0.provider)), ("id", impl Debug for String.debug_parts(#0.id)), ("proof", Debug.debug_parts[Proof] by {impl Debug for Proof}(#0.proof))) }
+fn impl Debug for App.debug_parts(#0 self: App) DebugParts.Object { _0: Array[(String, DebugParts)].of(("provider", impl Debug for Provider.debug_parts(#0.provider)), ("id", impl Debug for String.debug_parts(#0.id)), ("proof", impl Debug for Proof.debug_parts(#0.proof))) }
 fn impl Debug for Proof.debug(#0 self: Proof) match #0 {
   Nothing{} => "Nothing"
   _ => "Proof(hidden)"
@@ -22257,7 +22239,7 @@ fn impl Eq for Keep.eq(#0 self: Keep, #1 other: Keep) match #0 {
     _ => false
   }
   For{_0: #2 left_0: Duration} => match #1 {
-    For{_0: #3 right_0: Duration} => eq[Duration] by {impl Eq for Duration}(#2, #3)
+    For{_0: #3 right_0: Duration} => i64.equal(#2, #3)
     _ => false
   }
   UntilEnd{} => match #1 {
@@ -22265,7 +22247,7 @@ fn impl Eq for Keep.eq(#0 self: Keep, #1 other: Keep) match #0 {
     _ => false
   }
   After{_0: #4 left_0: Time} => match #1 {
-    After{_0: #5 right_0: Time} => eq[Time] by {impl Eq for Time}(#4, #5)
+    After{_0: #5 right_0: Time} => i64.equal(#4, #5)
     _ => false
   }
 }
@@ -22279,10 +22261,10 @@ fn impl Debug for Keep.debug_parts(#0 self: Keep) match #0 {
   Not{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Not" })) }
   For{_0: #1 part_0: Duration} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "For" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Duration.debug_parts(#1)) })) }
   UntilEnd{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "UntilEnd" })) }
-  After{_0: #2 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "After" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[Time] by {impl Debug for Time}(#2)) })) }
+  After{_0: #2 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "After" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Time.debug_parts(#2)) })) }
 }
 fn impl Eq for Answer.eq(#0 self: Answer, #1 other: Answer) match impl Eq for Json.eq(#0.json, #1.json) {
-  true => eq[Time] by {impl Eq for Time}(#0.at, #1.at)
+  true => i64.equal(#0.at, #1.at)
   false => false
 }
 fn connect[T, E](#0 body: fn() -> T does (E, OAuth)) does (Async, E, Http, Clock, Random) in_memory[Fact, OAuthError, T, (E, Http, Clock, Random)](10000usize, fn() does (Async, Shelf[Fact, OAuthError], E, Http, Clock, Random) handle #0() with #3 {
@@ -22359,10 +22341,7 @@ fn addresses_of(#0 provider: Provider) does (Fail[OAuthError], Http, Async, Cloc
     Known{_0: #1 addresses: Addresses} => return #1
     _ => ()
   }
-  let #4 fresh: fn(Held[Fact], Time) -> Bool = fn(#2 held: Held[Fact], #3 now: Time) match compare[Time] by {impl Ord for Time}(#3, #2.until) {
-    Less{} => true
-    _ => false
-  }
+  let #4 fresh: fn(Held[Fact], Time) -> Bool = fn(#2 held: Held[Fact], #3 now: Time) i64.less(#3, #2.until)
   let #10 found: Fact = get[Fact, OAuthError, (Http, Async)](join("at ", #0.issuer), #4, fn(#5 before: Option[Held[Fact]]) does (Fail[OAuthError], Http, Async) match (try #6 handler: Fail[OAuthError] told_by(#0) with #6, #5) {
     (Ok{_0: #7 addresses: Addresses}, _) => (Fact.Places { _0: #7 }, days(1i64))
     (Err{_0: _}, Some{_0: #8 held: Held[Fact]}) => (#8.value, minutes(1i64))
@@ -22436,14 +22415,8 @@ fn keys_of(#0 provider: Provider, #1 id: Option[String]) does (Shelf[Fact, OAuth
     _ => true
   }
   let #14 is_right: fn(Held[Fact], Time) -> Bool = fn(#11 held: Held[Fact], #12 now: Time) {
-    let #13 is_new: Bool = match compare[Duration] by {impl Ord for Duration}(since(#12, #11.made), minutes(1i64)) {
-      Less{} => true
-      _ => false
-    }
-    match match compare[Time] by {impl Ord for Time}(#12, #11.until) {
-      Less{} => true
-      _ => false
-    } {
+    let #13 is_new: Bool = i64.less(since(#12, #11.made), minutes(1i64))
+    match i64.less(#12, #11.until) {
       true => match #13 {
         true => true
         false => #10(#11.value)
@@ -22476,16 +22449,10 @@ fn sent(#0 app: App, #1 address: String, #2 form: Array[(String, String)], #3 ke
   let #5 name: String = join("answer ", hex(sha256(to_bytes(#4))))
   let #10 fresh: fn(Held[Fact], Time) -> Bool = fn(#6 held: Held[Fact], #7 now: Time) {
     let #9 is_after: Bool = match #3 {
-      After{_0: #8 time: Time} => match compare[Time] by {impl Ord for Time}(#6.made, #8) {
-        Greater{} => true
-        _ => false
-      }
+      After{_0: #8 time: Time} => i64.greater(#6.made, #8)
       _ => true
     }
-    match match compare[Time] by {impl Ord for Time}(#7, #6.until) {
-      Less{} => true
-      _ => false
-    } {
+    match i64.less(#7, #6.until) {
       true => #9
       false => false
     }
@@ -22494,10 +22461,7 @@ fn sent(#0 app: App, #1 address: String, #2 form: Array[(String, String)], #3 ke
     let #12 answer: Answer = send_now(#0, #1, #2)
     let #13 good: Option[Duration] = useful_life(#12.json)
     let #17 life: Duration = match (#3, #13) {
-      (For{_0: #14 life: Duration}, Some{_0: #15 good: Duration}) => match match compare[Duration] by {impl Ord for Duration}(#15, #14) {
-        Less{} => true
-        _ => false
-      } {
+      (For{_0: #14 life: Duration}, Some{_0: #15 good: Duration}) => match i64.less(#15, #14) {
         true => #15
         false => #14
       }
@@ -22679,10 +22643,7 @@ fn opened(#0 service: Service, #1 request: Request) does (Http, Fail[HttpError],
     Err{_0: #15 error: HttpError} => perform Fail[HttpError].raise(#15)
   }
   let #17 stream: Stream = #12(#16)
-  let #18 is_old: Bool = match compare[Duration] by {impl Ord for Duration}(since(perform Clock.now(), #16.at), seconds(10i64)) {
-    Greater{} => true
-    _ => false
-  }
+  let #18 is_old: Bool = i64.greater(since(perform Clock.now(), #16.at), seconds(10i64))
   match match u16.not_equal(status(#17), 401u16) {
     true => true
     false => not(#18)
@@ -22698,10 +22659,7 @@ fn opened(#0 service: Service, #1 request: Request) does (Http, Fail[HttpError],
 }
 fn renewed(#0 app: App, #1 tokens: Tokens) does (Clock, OAuth, Fail[OAuthError]) {
   let #2 soon: Time = plus(perform Clock.now(), seconds(30i64))
-  match unwrap_or[Bool](map[Time, Bool, ()](#1.ends, fn(#3 end: Time) match compare[Time] by {impl Ord for Time}(#3, #2) {
-    Greater{} => true
-    _ => false
-  }), true) {
+  match unwrap_or[Bool](map[Time, Bool, ()](#1.ends, fn(#3 end: Time) i64.greater(#3, #2)), true) {
     true => return #1
     false => ()
   }
@@ -22747,13 +22705,13 @@ fn impl Eq for DeviceCode.eq(#0 self: DeviceCode, #1 other: DeviceCode) match ma
   false => false
 } {
   true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.link, #1.link) {
-    true => eq[Time] by {impl Eq for Time}(#0.ends, #1.ends)
+    true => i64.equal(#0.ends, #1.ends)
     false => false
   }
   false => false
 }
 fn impl Debug for DeviceCode.debug(#0 self: DeviceCode) join("DeviceCode { code: ", impl Debug for String.debug(#0.code), ", address: ", impl Debug for String.debug(#0.address), ", link: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.link), ", ends: ", impl Debug for Time.debug(#0.ends), " }")
-fn impl Debug for DeviceCode.debug_parts(#0 self: DeviceCode) DebugParts.Object { _0: Array[(String, DebugParts)].of(("code", impl Debug for String.debug_parts(#0.code)), ("address", impl Debug for String.debug_parts(#0.address)), ("link", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.link)), ("ends", Debug.debug_parts[Time] by {impl Debug for Time}(#0.ends))) }
+fn impl Debug for DeviceCode.debug_parts(#0 self: DeviceCode) DebugParts.Object { _0: Array[(String, DebugParts)].of(("code", impl Debug for String.debug_parts(#0.code)), ("address", impl Debug for String.debug_parts(#0.address)), ("link", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.link)), ("ends", impl Debug for Time.debug_parts(#0.ends))) }
 fn on_device[E](#0 app: App, #1 scopes: Array[String], #2 show: fn(DeviceCode) -> Unit does E) does (OAuth, Fail[OAuthError], E, Clock, Async) {
   let #5 addresses: Addresses = match perform OAuth.addresses(#0.provider) {
     Ok{_0: #3 value: Addresses} => #3
@@ -22788,10 +22746,7 @@ fn on_device[E](#0 app: App, #1 scopes: Array[String], #2 show: fn(DeviceCode) -
   #2(DeviceCode { code: shown(#22("user_code")), address: shown(#22("verification_uri")), link: map[String, String, ()](#18("verification_uri_complete"), shown), ends: #28 })
   let #29 form: Array[(String, String)] = Array[(String, String)].of(("grant_type", "urn:ietf:params:oauth:grant-type:device_code"), ("device_code", #22("device_code")), ("client_id", #0.id))
   let mut #30 wait: i64 = #27("interval", 5i64, 60i64)
-  loop0 match match compare[Time] by {impl Ord for Time}(perform Clock.now(), #28) {
-    Less{} => true
-    _ => false
-  } {
+  loop0 match i64.less(perform Clock.now(), #28) {
     true => {
       perform Async.sleep(seconds(#30))
       match perform OAuth.send(#0, #11, #29, Keep.Not { }) {
@@ -22979,10 +22934,7 @@ fn by_asking(#0 guard: Guard, #1 app: App, #2 life: Duration, #3 text: String) d
             Ok{_0: #21 value: Time} => #21
             Err{_0: #22 error: OAuthError} => perform Fail[OAuthError].raise(#22)
           }
-          match match compare[Time] by {impl Ord for Time}(plus(#23, #0.leeway), perform Clock.now()) {
-            Greater{} => false
-            _ => true
-          } {
+          match i64.less_or_equal(plus(#23, #0.leeway), perform Clock.now()) {
             true => perform Fail[OAuthError].raise(OAuthError.BadToken { _0: TokenError.Expired { _0: #23 } })
             false => ()
           }
@@ -23385,14 +23337,14 @@ fn auth0(#0 domain: String) {
   Provider { name: "Auth0", person: PersonSource.InToken { }, secret_in: SecretPlace.InForm { }, issuer: #1.issuer, addresses: #1.addresses, scopes: #1.scopes, renewing: #1.renewing, posts_back: #1.posts_back }
 }
 fn impl Eq for Held[V].eq[V: Eq](#0 self: Held[V], #1 other: Held[V]) match eq[V] by {#0}(#0.value, #1.value) {
-  true => match eq[Time] by {impl Eq for Time}(#0.made, #1.made) {
-    true => eq[Time] by {impl Eq for Time}(#0.until, #1.until)
+  true => match i64.equal(#0.made, #1.made) {
+    true => i64.equal(#0.until, #1.until)
     false => false
   }
   false => false
 }
 fn impl Debug for Held[V].debug[V: Debug](#0 self: Held[V]) join("Held { value: ", debug[V] by {#0}(#0.value), ", made: ", impl Debug for Time.debug(#0.made), ", until: ", impl Debug for Time.debug(#0.until), " }")
-fn impl Debug for Held[V].debug_parts[V: Debug](#0 self: Held[V]) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", debug_parts[V] by {#0}(#0.value)), ("made", Debug.debug_parts[Time] by {impl Debug for Time}(#0.made)), ("until", Debug.debug_parts[Time] by {impl Debug for Time}(#0.until))) }
+fn impl Debug for Held[V].debug_parts[V: Debug](#0 self: Held[V]) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", debug_parts[V] by {#0}(#0.value)), ("made", impl Debug for Time.debug_parts(#0.made)), ("until", impl Debug for Time.debug_parts(#0.until))) }
 fn in_memory[V, X, T, E](#0 most: usize, #1 body: fn() -> T does (E, Shelf[V, X], Async)) does (E, Async) {
   let mut #2 entries: Map[String, Entry[V, X]] = new[String, Entry[V, X]]()
   handle #1() with #11 {
@@ -23403,10 +23355,7 @@ fn in_memory[V, X, T, E](#0 most: usize, #1 body: fn() -> T does (E, Shelf[V, X]
           None{} => {
             match usize.greater_or_equal(len[String, Entry[V, X]](#2), #0) {
               true => {
-                #2 = filter[String, Entry[V, X], ()](#2, fn(#6 value: String, #7 entry: Entry[V, X]) unwrap_or[Bool](map[Held[V], Bool, ()](#7.held, fn(#8 held: Held[V]) match compare[Time] by {impl Ord for Time}(#8.until, #4) {
-                  Greater{} => true
-                  _ => false
-                }), false))
+                #2 = filter[String, Entry[V, X], ()](#2, fn(#6 value: String, #7 entry: Entry[V, X]) unwrap_or[Bool](map[Held[V], Bool, ()](#7.held, fn(#8 held: Held[V]) i64.greater(#8.until, #4)), false))
                 match usize.greater_or_equal(len[String, Entry[V, X]](#2), #0) {
                   true => {
                     #2 = new[String, Entry[V, X]]()
@@ -23464,7 +23413,7 @@ fn get[V, X, E](#0 name: String, #1 is_right: fn(Held[V], Time) -> Bool, #2 make
   })
 }
 fn impl Debug for SignIn.debug(#0 self: SignIn) join("SignIn { app: ", impl Debug for App.debug(#0.app), ", back: ", impl Debug for String.debug(#0.back), ", key: ", impl Debug for Key.debug(#0.key), ", scopes: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.scopes), ", more: ", impl Debug for Array[T].debug[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#0.more), ", lives: ", impl Debug for Duration.debug(#0.lives), " }")
-fn impl Debug for SignIn.debug_parts(#0 self: SignIn) DebugParts.Object { _0: Array[(String, DebugParts)].of(("app", impl Debug for App.debug_parts(#0.app)), ("back", impl Debug for String.debug_parts(#0.back)), ("key", Debug.debug_parts[Key] by {impl Debug for Key}(#0.key)), ("scopes", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.scopes)), ("more", impl Debug for Array[T].debug_parts[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#0.more)), ("lives", impl Debug for Duration.debug_parts(#0.lives))) }
+fn impl Debug for SignIn.debug_parts(#0 self: SignIn) DebugParts.Object { _0: Array[(String, DebugParts)].of(("app", impl Debug for App.debug_parts(#0.app)), ("back", impl Debug for String.debug_parts(#0.back)), ("key", impl Debug for Key.debug_parts(#0.key)), ("scopes", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.scopes)), ("more", impl Debug for Array[T].debug_parts[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#0.more)), ("lives", impl Debug for Duration.debug_parts(#0.lives))) }
 fn at(#0 app: App, #1 back: String, #2 key: Key) SignIn { app: #0, back: #1, key: #2, scopes: #0.provider.scopes, more: Array[(String, String)].of(), lives: seconds(600i64) }
 fn with_renewing(#0 plan: SignIn) match #0.app.provider.renewing {
   Always{} => #0
@@ -23519,7 +23468,7 @@ fn impl Eq for SignedIn.eq(#0 self: SignedIn, #1 other: SignedIn) match impl Eq 
   false => false
 }
 fn impl Debug for SignedIn.debug(#0 self: SignedIn) join("SignedIn { person: ", impl Debug for Person.debug(#0.person), ", tokens: ", impl Debug for Tokens.debug(#0.tokens), ", to: ", impl Debug for String.debug(#0.to), " }")
-fn impl Debug for SignedIn.debug_parts(#0 self: SignedIn) DebugParts.Object { _0: Array[(String, DebugParts)].of(("person", impl Debug for Person.debug_parts(#0.person)), ("tokens", Debug.debug_parts[Tokens] by {impl Debug for Tokens}(#0.tokens)), ("to", impl Debug for String.debug_parts(#0.to))) }
+fn impl Debug for SignedIn.debug_parts(#0 self: SignedIn) DebugParts.Object { _0: Array[(String, DebugParts)].of(("person", impl Debug for Person.debug_parts(#0.person)), ("tokens", impl Debug for Tokens.debug_parts(#0.tokens)), ("to", impl Debug for String.debug_parts(#0.to))) }
 fn routes[X: Display, E](#0 plan: SignIn, #1 path: String, #2 body: fn(Request, Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], Fail[X], E)) {
   let #6 back: String = match try #3 handler: Fail[UrlError] parse(#0.back) with #3 {
     Ok{_0: #4 back: Url} => path_text(#4)
@@ -23545,7 +23494,7 @@ fn refusal(#0 error: OAuthError) match #0 {
 }
 fn impl Eq for Attempt.eq(#0 self: Attempt, #1 other: Attempt) match String.equal(#0.state, #1.state) {
   true => match String.equal(#0.to, #1.to) {
-    true => eq[Time] by {impl Eq for Time}(#0.begun, #1.begun)
+    true => i64.equal(#0.begun, #1.begun)
     false => false
   }
   false => false
@@ -23642,10 +23591,7 @@ fn attempts(#0 plan: SignIn, #1 request: Request, #2 now: Time) {
   let #4 key: Key = derive(#0.key, "std/oauth cookie")
   let #8 text: Option[String] = and_then[Array[u8], String, ()](and_then[Array[u8], Array[u8], ()](and_then[String, Array[u8], ()](cookie[Request] by {impl HasHeaders for Request}(#1, #3), fn(#5 text: String) from_base64_url(#5)), fn(#6 sealed: Array[u8]) open(#4, #6, #3)), fn(#7 bytes: Array[u8]) from_bytes(#7))
   let #10 read: Result[Array[Attempt], DecodeError] = try #9 handler: Fail[DecodeError] decode_text[Array[Attempt]] by {impl Decode for Array[T][Attempt] by {impl Decode for Attempt}}(unwrap_or[String](#8, "[]")) with #9
-  filter[Attempt, ()](unwrap_or[Array[Attempt], DecodeError](#10, Array[Attempt].of()), fn(#11 attempt: Attempt) match compare[Duration] by {impl Ord for Duration}(since(#2, #11.begun), #0.lives) {
-    Less{} => true
-    _ => false
-  })
+  filter[Attempt, ()](unwrap_or[Array[Attempt], DecodeError](#10, Array[Attempt].of()), fn(#11 attempt: Attempt) i64.less(since(#2, #11.begun), #0.lives))
 }
 fn impl Decode for Back.decode(#0 json: Json) does Fail[DecodeError] match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "state") {
   #1 state: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "code") {
@@ -23883,7 +23829,7 @@ fn impl Decode for About.decode(#0 json: Json) does Fail[DecodeError] match try_
 fn impl Decode for About.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("kind", shape_of[String] by {impl Decode for String}(fn(#0 value: String) ())), ("metadata", shape_of[Array[(String, String)]] by {impl Decode for Array[T][(String, String)] by {impl Decode for (A,B)[String, String] by {impl Decode for String, impl Decode for String}}}(fn(#1 value: Array[(String, String)]) ())), ("cache", shape_of[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(fn(#2 value: Option[String]) ())), ("disposition", shape_of[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(fn(#3 value: Option[String]) ())), ("encoding", shape_of[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(fn(#4 value: Option[String]) ()))) }
 fn impl Eq for Info.eq(#0 self: Info, #1 other: Info) match match String.equal(#0.key, #1.key) {
   true => match u64.equal(#0.size, #1.size) {
-    true => eq[Time] by {impl Eq for Time}(#0.changed, #1.changed)
+    true => i64.equal(#0.changed, #1.changed)
     false => false
   }
   false => false
@@ -23898,7 +23844,7 @@ fn impl Eq for Info.eq(#0 self: Info, #1 other: Info) match match String.equal(#
   false => false
 }
 fn impl Debug for Info.debug(#0 self: Info) join("Info { key: ", impl Debug for String.debug(#0.key), ", size: ", impl Debug for u64.debug(#0.size), ", changed: ", impl Debug for Time.debug(#0.changed), ", version: ", impl Debug for String.debug(#0.version), ", about: ", impl Debug for About.debug(#0.about), ", sha256: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.sha256), " }")
-fn impl Debug for Info.debug_parts(#0 self: Info) DebugParts.Object { _0: Array[(String, DebugParts)].of(("key", impl Debug for String.debug_parts(#0.key)), ("size", impl Debug for u64.debug_parts(#0.size)), ("changed", Debug.debug_parts[Time] by {impl Debug for Time}(#0.changed)), ("version", impl Debug for String.debug_parts(#0.version)), ("about", impl Debug for About.debug_parts(#0.about)), ("sha256", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.sha256))) }
+fn impl Debug for Info.debug_parts(#0 self: Info) DebugParts.Object { _0: Array[(String, DebugParts)].of(("key", impl Debug for String.debug_parts(#0.key)), ("size", impl Debug for u64.debug_parts(#0.size)), ("changed", impl Debug for Time.debug_parts(#0.changed)), ("version", impl Debug for String.debug_parts(#0.version)), ("about", impl Debug for About.debug_parts(#0.about)), ("sha256", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.sha256))) }
 fn impl Eq for Object.eq(#0 self: Object, #1 other: Object) match impl Eq for Info.eq(#0.info, #1.info) {
   true => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.bytes, #1.bytes)
   false => false
@@ -23909,14 +23855,14 @@ fn impl Eq for Item.eq(#0 self: Item, #1 other: Item) match match String.equal(#
   true => u64.equal(#0.size, #1.size)
   false => false
 } {
-  true => match eq[Time] by {impl Eq for Time}(#0.changed, #1.changed) {
+  true => match i64.equal(#0.changed, #1.changed) {
     true => String.equal(#0.version, #1.version)
     false => false
   }
   false => false
 }
 fn impl Debug for Item.debug(#0 self: Item) join("Item { key: ", impl Debug for String.debug(#0.key), ", size: ", impl Debug for u64.debug(#0.size), ", changed: ", impl Debug for Time.debug(#0.changed), ", version: ", impl Debug for String.debug(#0.version), " }")
-fn impl Debug for Item.debug_parts(#0 self: Item) DebugParts.Object { _0: Array[(String, DebugParts)].of(("key", impl Debug for String.debug_parts(#0.key)), ("size", impl Debug for u64.debug_parts(#0.size)), ("changed", Debug.debug_parts[Time] by {impl Debug for Time}(#0.changed)), ("version", impl Debug for String.debug_parts(#0.version))) }
+fn impl Debug for Item.debug_parts(#0 self: Item) DebugParts.Object { _0: Array[(String, DebugParts)].of(("key", impl Debug for String.debug_parts(#0.key)), ("size", impl Debug for u64.debug_parts(#0.size)), ("changed", impl Debug for Time.debug_parts(#0.changed)), ("version", impl Debug for String.debug_parts(#0.version))) }
 fn impl Eq for Search.eq(#0 self: Search, #1 other: Search) match match String.equal(#0.prefix, #1.prefix) {
   true => Bool.equal(#0.by_folder, #1.by_folder)
   false => false
@@ -24700,7 +24646,7 @@ fn info_of(#0 path: String, #1 key: String) does (Files, Fail[FileError], Fail[O
   let #11 info: Info = Info { key: #1, size: #4.size, changed: #4.changed, version: join(i64.text(unix_millis(#4.changed)), "-", u64.text(#4.size)), about: #10, sha256: Option[String].None { } }
   match #8 {
     Some{_0: #12 noted: Noted} if match u64.equal(#12.size, #4.size) {
-      true => eq[Time] by {impl Eq for Time}(#12.changed, #4.changed)
+      true => i64.equal(#12.changed, #4.changed)
       false => false
     } => Info { version: #12.version, sha256: #12.sha256, key: #11.key, size: #11.size, changed: #11.changed, about: #11.about }
     _ => #11
@@ -24993,10 +24939,7 @@ fn purpose_of(#0 links: Links, #1 request: Request) does Clock match and_then[St
     }
     let #6 written: String = unwrap_or[String](and_then[Array[u8], String, ()](from_base64_url(#3), fn(#5 bytes: Array[u8]) from_bytes(#5)), "")
     let #8 promise: Option[Promise] = ok[Promise, DecodeError](try #7 handler: Fail[DecodeError] decode_text[Promise] by {impl Decode for Promise}(#6) with #7)
-    map[Promise, Purpose, ()](filter[Promise, Clock](#8, fn(#9 promise: Promise) does Clock match compare[Time] by {impl Ord for Time}(perform Clock.now(), #9.until) {
-      Less{} => true
-      _ => false
-    }), fn(#10 promise: Promise) #10.purpose)
+    map[Promise, Purpose, ()](filter[Promise, Clock](#8, fn(#9 promise: Promise) does Clock i64.less(perform Clock.now(), #9.until)), fn(#10 promise: Promise) #10.purpose)
   }
   _ => return Option[Purpose].None { }
 }
@@ -25217,7 +25160,7 @@ fn impl Eq for Options.eq(#0 self: Options, #1 other: Options) match match match
     false => false
   } {
     true => match i32.equal(#0.tries, #1.tries) {
-      true => eq[Duration] by {impl Eq for Duration}(#0.request_limit, #1.request_limit)
+      true => i64.equal(#0.request_limit, #1.request_limit)
       false => false
     }
     false => false
@@ -29211,7 +29154,7 @@ fn impl Eq for ProcessProblem.eq(#0 self: ProcessProblem, #1 other: ProcessProbl
     _ => false
   }
   TookTooLong{_0: #10 left_0: Duration} => match #1 {
-    TookTooLong{_0: #11 right_0: Duration} => eq[Duration] by {impl Eq for Duration}(#10, #11)
+    TookTooLong{_0: #11 right_0: Duration} => i64.equal(#10, #11)
     _ => false
   }
   InputEnded{} => match #1 {
@@ -30371,7 +30314,7 @@ fn impl Eq for Any.eq(#0 self: Any, #1 other: Any) match String.equal(#0.type_ur
   false => false
 }
 fn impl Debug for Any.debug(#0 self: Any) join("Any { type_url: ", impl Debug for String.debug(#0.type_url), ", value: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for Any.debug_parts(#0 self: Any) DebugParts.Object { _0: Array[(String, DebugParts)].of(("type_url", impl Debug for String.debug_parts(#0.type_url)), ("value", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#0.value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for Any.debug_parts(#0 self: Any) DebugParts.Object { _0: Array[(String, DebugParts)].of(("type_url", impl Debug for String.debug_parts(#0.type_url)), ("value", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for Duration.eq(#0 self: Duration, #1 other: Duration) match i64.equal(#0.seconds, #1.seconds) {
   true => match i32.equal(#0.nanos, #1.nanos) {
     true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
@@ -30380,28 +30323,28 @@ fn impl Eq for Duration.eq(#0 self: Duration, #1 other: Duration) match i64.equa
   false => false
 }
 fn impl Debug for Duration.debug(#0 self: Duration) join("Duration { seconds: ", impl Debug for i64.debug(#0.seconds), ", nanos: ", impl Debug for i32.debug(#0.nanos), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for Duration.debug_parts(#0 self: Duration) DebugParts.Object { _0: Array[(String, DebugParts)].of(("seconds", impl Debug for i64.debug_parts(#0.seconds)), ("nanos", impl Debug for i32.debug_parts(#0.nanos)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for Duration.debug_parts(#0 self: Duration) DebugParts.Object { _0: Array[(String, DebugParts)].of(("seconds", impl Debug for i64.debug_parts(#0.seconds)), ("nanos", impl Debug for i32.debug_parts(#0.nanos)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for Empty.eq(#0 self: Empty, #1 other: Empty) impl Eq for Unknown.eq(#0.unknown, #1.unknown)
 fn impl Debug for Empty.debug(#0 self: Empty) join("Empty { unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for Empty.debug_parts(#0 self: Empty) DebugParts.Object { _0: Array[(String, DebugParts)].of(("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for Empty.debug_parts(#0 self: Empty) DebugParts.Object { _0: Array[(String, DebugParts)].of(("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for FieldMask.eq(#0 self: FieldMask, #1 other: FieldMask) match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.paths, #1.paths) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for FieldMask.debug(#0 self: FieldMask) join("FieldMask { paths: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.paths), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for FieldMask.debug_parts(#0 self: FieldMask) DebugParts.Object { _0: Array[(String, DebugParts)].of(("paths", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.paths)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for FieldMask.debug_parts(#0 self: FieldMask) DebugParts.Object { _0: Array[(String, DebugParts)].of(("paths", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.paths)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for Struct.eq(#0 self: Struct, #1 other: Struct) match impl Eq for Map[K,V].eq[String, Value] by {impl Eq for String, impl Eq for Value}(#0.fields, #1.fields) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for Struct.debug(#0 self: Struct) join("Struct { fields: ", impl Debug for Map[K,V].debug[String, Value] by {impl Debug for String, impl Debug for Value}(#0.fields), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for Struct.debug_parts(#0 self: Struct) DebugParts.Object { _0: Array[(String, DebugParts)].of(("fields", impl Debug for Map[K,V].debug_parts[String, Value] by {impl Debug for String, impl Debug for Value}(#0.fields)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for Struct.debug_parts(#0 self: Struct) DebugParts.Object { _0: Array[(String, DebugParts)].of(("fields", impl Debug for Map[K,V].debug_parts[String, Value] by {impl Debug for String, impl Debug for Value}(#0.fields)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for Value.eq(#0 self: Value, #1 other: Value) match impl Eq for Option[T].eq[ValueKind] by {impl Eq for ValueKind}(#0.kind, #1.kind) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for Value.debug(#0 self: Value) join("Value { kind: ", impl Debug for Option[T].debug[ValueKind] by {impl Debug for ValueKind}(#0.kind), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for Value.debug_parts(#0 self: Value) DebugParts.Object { _0: Array[(String, DebugParts)].of(("kind", impl Debug for Option[T].debug_parts[ValueKind] by {impl Debug for ValueKind}(#0.kind)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for Value.debug_parts(#0 self: Value) DebugParts.Object { _0: Array[(String, DebugParts)].of(("kind", impl Debug for Option[T].debug_parts[ValueKind] by {impl Debug for ValueKind}(#0.kind)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for ValueKind.eq(#0 self: ValueKind, #1 other: ValueKind) match #0 {
   NullValue{_0: #2 left_0: NullValue} => match #1 {
     NullValue{_0: #3 right_0: NullValue} => impl Eq for NullValue.eq(#2, #3)
@@ -30449,7 +30392,7 @@ fn impl Eq for ListValue.eq(#0 self: ListValue, #1 other: ListValue) match impl 
   false => false
 }
 fn impl Debug for ListValue.debug(#0 self: ListValue) join("ListValue { values: ", impl Debug for Array[T].debug[Value] by {impl Debug for Value}(#0.values), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for ListValue.debug_parts(#0 self: ListValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("values", impl Debug for Array[T].debug_parts[Value] by {impl Debug for Value}(#0.values)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for ListValue.debug_parts(#0 self: ListValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("values", impl Debug for Array[T].debug_parts[Value] by {impl Debug for Value}(#0.values)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for NullValue.eq(#0 self: NullValue, #1 other: NullValue) match #0 {
   NullValue{} => match #1 {
     NullValue{} => true
@@ -30476,61 +30419,61 @@ fn impl Eq for Timestamp.eq(#0 self: Timestamp, #1 other: Timestamp) match i64.e
   false => false
 }
 fn impl Debug for Timestamp.debug(#0 self: Timestamp) join("Timestamp { seconds: ", impl Debug for i64.debug(#0.seconds), ", nanos: ", impl Debug for i32.debug(#0.nanos), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for Timestamp.debug_parts(#0 self: Timestamp) DebugParts.Object { _0: Array[(String, DebugParts)].of(("seconds", impl Debug for i64.debug_parts(#0.seconds)), ("nanos", impl Debug for i32.debug_parts(#0.nanos)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for Timestamp.debug_parts(#0 self: Timestamp) DebugParts.Object { _0: Array[(String, DebugParts)].of(("seconds", impl Debug for i64.debug_parts(#0.seconds)), ("nanos", impl Debug for i32.debug_parts(#0.nanos)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for DoubleValue.eq(#0 self: DoubleValue, #1 other: DoubleValue) match f64.equal(#0.value, #1.value) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for DoubleValue.debug(#0 self: DoubleValue) join("DoubleValue { value: ", impl Debug for f64.debug(#0.value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for DoubleValue.debug_parts(#0 self: DoubleValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for f64.debug_parts(#0.value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for DoubleValue.debug_parts(#0 self: DoubleValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for f64.debug_parts(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for FloatValue.eq(#0 self: FloatValue, #1 other: FloatValue) match f32.equal(#0.value, #1.value) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for FloatValue.debug(#0 self: FloatValue) join("FloatValue { value: ", impl Debug for f32.debug(#0.value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for FloatValue.debug_parts(#0 self: FloatValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for f32.debug_parts(#0.value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for FloatValue.debug_parts(#0 self: FloatValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for f32.debug_parts(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for Int64Value.eq(#0 self: Int64Value, #1 other: Int64Value) match i64.equal(#0.value, #1.value) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for Int64Value.debug(#0 self: Int64Value) join("Int64Value { value: ", impl Debug for i64.debug(#0.value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for Int64Value.debug_parts(#0 self: Int64Value) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for i64.debug_parts(#0.value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for Int64Value.debug_parts(#0 self: Int64Value) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for i64.debug_parts(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for UInt64Value.eq(#0 self: UInt64Value, #1 other: UInt64Value) match u64.equal(#0.value, #1.value) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for UInt64Value.debug(#0 self: UInt64Value) join("UInt64Value { value: ", impl Debug for u64.debug(#0.value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for UInt64Value.debug_parts(#0 self: UInt64Value) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for u64.debug_parts(#0.value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for UInt64Value.debug_parts(#0 self: UInt64Value) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for u64.debug_parts(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for Int32Value.eq(#0 self: Int32Value, #1 other: Int32Value) match i32.equal(#0.value, #1.value) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for Int32Value.debug(#0 self: Int32Value) join("Int32Value { value: ", impl Debug for i32.debug(#0.value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for Int32Value.debug_parts(#0 self: Int32Value) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for i32.debug_parts(#0.value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for Int32Value.debug_parts(#0 self: Int32Value) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for i32.debug_parts(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for UInt32Value.eq(#0 self: UInt32Value, #1 other: UInt32Value) match u32.equal(#0.value, #1.value) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for UInt32Value.debug(#0 self: UInt32Value) join("UInt32Value { value: ", impl Debug for u32.debug(#0.value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for UInt32Value.debug_parts(#0 self: UInt32Value) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for u32.debug_parts(#0.value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for UInt32Value.debug_parts(#0 self: UInt32Value) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for u32.debug_parts(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for BoolValue.eq(#0 self: BoolValue, #1 other: BoolValue) match Bool.equal(#0.value, #1.value) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for BoolValue.debug(#0 self: BoolValue) join("BoolValue { value: ", impl Debug for Bool.debug(#0.value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for BoolValue.debug_parts(#0 self: BoolValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for Bool.debug_parts(#0.value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for BoolValue.debug_parts(#0 self: BoolValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for Bool.debug_parts(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for StringValue.eq(#0 self: StringValue, #1 other: StringValue) match String.equal(#0.value, #1.value) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for StringValue.debug(#0 self: StringValue) join("StringValue { value: ", impl Debug for String.debug(#0.value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for StringValue.debug_parts(#0 self: StringValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for String.debug_parts(#0.value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for StringValue.debug_parts(#0 self: StringValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for String.debug_parts(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl Eq for BytesValue.eq(#0 self: BytesValue, #1 other: BytesValue) match impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.value, #1.value) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
 }
 fn impl Debug for BytesValue.debug(#0 self: BytesValue) join("BytesValue { value: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.value), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Debug for BytesValue.debug_parts(#0 self: BytesValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#0.value)), ("unknown", Debug.debug_parts[Unknown] by {impl Debug for Unknown}(#0.unknown))) }
+fn impl Debug for BytesValue.debug_parts(#0 self: BytesValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl proto.Message for Any.full_name() "google.protobuf.Any"
 fn impl proto.Message for Any.file() any_file
 fn impl proto.Message for Any.empty() Any { type_url: "", value: Array[u8].of(), unknown: no_unknown() }
@@ -31911,11 +31854,11 @@ fn impl Eq for Ends.eq(#0 self: Ends, #1 other: Ends) match #0 {
     _ => false
   }
   After{_0: #2 left_0: Duration} => match #1 {
-    After{_0: #3 right_0: Duration} => eq[Duration] by {impl Eq for Duration}(#2, #3)
+    After{_0: #3 right_0: Duration} => i64.equal(#2, #3)
     _ => false
   }
   At{_0: #4 left_0: Time} => match #1 {
-    At{_0: #5 right_0: Time} => eq[Time] by {impl Eq for Time}(#4, #5)
+    At{_0: #5 right_0: Time} => i64.equal(#4, #5)
     _ => false
   }
   AsBefore{} => match #1 {
@@ -31932,7 +31875,7 @@ fn impl Debug for Ends.debug(#0 self: Ends) match #0 {
 fn impl Debug for Ends.debug_parts(#0 self: Ends) match #0 {
   Never{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Never" })) }
   After{_0: #1 part_0: Duration} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "After" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Duration.debug_parts(#1)) })) }
-  At{_0: #2 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "At" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[Time] by {impl Debug for Time}(#2)) })) }
+  At{_0: #2 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "At" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Time.debug_parts(#2)) })) }
   AsBefore{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "AsBefore" })) }
 }
 fn get[T: Decode](#0 key: String) does (Fail[RedisError], Redis) read_maybe[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("get ", ""), Array[Parts].of(embed[String] by {impl ToParts for String}(#0)))))
@@ -32634,10 +32577,7 @@ fn waiting_for(#0 ears: Array[Ear], #1 number: i32) match find[Ear, ()](#0, fn(#
 }
 fn run(#0 before: Map[String, Kept], #1 ears: Array[Ear], #2 now: Time, #3 commands: Array[Command]) {
   let mut #7 table: Map[String, Kept] = filter[String, Kept, ()](#0, fn(#4 value: String, #5 kept_value: Kept) match #5.ends {
-    Some{_0: #6 end: Time} => match compare[Time] by {impl Ord for Time}(#6, #2) {
-      Greater{} => true
-      _ => false
-    }
+    Some{_0: #6 end: Time} => i64.greater(#6, #2)
     None{} => true
   })
   let mut #8 listening: Array[Ear] = #1
@@ -33305,13 +33245,13 @@ fn impl Debug for Entry.debug(#0 self: Entry) join("Entry { id: ", impl Debug fo
 fn impl Debug for Entry.debug_parts(#0 self: Entry) DebugParts.Object { _0: Array[(String, DebugParts)].of(("id", impl Debug for Id.debug_parts(#0.id)), ("fields", impl Debug for Array[T].debug_parts[Array[u8]] by {impl Debug for Array[T][u8] by {impl Debug for u8}}(#0.fields))) }
 fn impl Eq for Pending.eq(#0 self: Pending, #1 other: Pending) match impl Eq for Id.eq(#0.id, #1.id) {
   true => match String.equal(#0.member, #1.member) {
-    true => eq[Time] by {impl Eq for Time}(#0.since, #1.since)
+    true => i64.equal(#0.since, #1.since)
     false => false
   }
   false => false
 }
 fn impl Debug for Pending.debug(#0 self: Pending) join("Pending { id: ", impl Debug for Id.debug(#0.id), ", member: ", impl Debug for String.debug(#0.member), ", since: ", impl Debug for Time.debug(#0.since), " }")
-fn impl Debug for Pending.debug_parts(#0 self: Pending) DebugParts.Object { _0: Array[(String, DebugParts)].of(("id", impl Debug for Id.debug_parts(#0.id)), ("member", impl Debug for String.debug_parts(#0.member)), ("since", Debug.debug_parts[Time] by {impl Debug for Time}(#0.since))) }
+fn impl Debug for Pending.debug_parts(#0 self: Pending) DebugParts.Object { _0: Array[(String, DebugParts)].of(("id", impl Debug for Id.debug_parts(#0.id)), ("member", impl Debug for String.debug_parts(#0.member)), ("since", impl Debug for Time.debug_parts(#0.since))) }
 fn impl Eq for Group.eq(#0 self: Group, #1 other: Group) match impl Eq for Id.eq(#0.last, #1.last) {
   true => impl Eq for Array[T].eq[Pending] by {impl Eq for Pending}(#0.pending, #1.pending)
   false => false
@@ -33384,10 +33324,7 @@ fn answer(#0 log: Log, #1 name: String, #2 words: Array[String], #3 given: Array
   ("xautoclaim", [_, #32 group: String, #33 member: String, #34 again: String, _, "count", #35 most: String]) => {
     let #36 found: Group = group_of(#0, #32)
     let #37 limit: Duration = millis(unwrap_or[i64](try_to_i64(to_u64(unwrap_or[usize](number(#34), 0usize))), 0i64))
-    let #40 late: Array[Id] = map[Pending, Id, ()](take[Pending](filter[Pending, ()](#36.pending, fn(#38 one: Pending) match compare[Duration] by {impl Ord for Duration}(since(#4, #38.since), #37) {
-      Less{} => false
-      _ => true
-    }), unwrap_or[usize](number(#35), 0usize)), fn(#39 one: Pending) #39.id)
+    let #40 late: Array[Id] = map[Pending, Id, ()](take[Pending](filter[Pending, ()](#36.pending, fn(#38 one: Pending) i64.greater_or_equal(since(#4, #38.since), #37)), unwrap_or[usize](number(#35), 0usize)), fn(#39 one: Pending) #39.id)
     let #42 there: Array[Entry] = filter[Entry, ()](#0.entries, fn(#41 entry: Entry) contains[Id] by {impl Eq for Id}(#40, #41.id))
     let #45 gone: Array[Id] = filter[Id, ()](#40, fn(#43 id: Id) not(any[Entry, ()](#42, fn(#44 entry: Entry) impl Eq for Id.eq(#44.id, #43))))
     let #48 pending: Array[Pending] = map[Pending, Pending, ()](filter[Pending, ()](#36.pending, fn(#46 one: Pending) not(contains[Id] by {impl Eq for Id}(#45, #46.id))), fn(#47 one: Pending) match contains[Id] by {impl Eq for Id}(#40, #47.id) {
@@ -34068,7 +34005,7 @@ fn impl Debug for Answer.debug(#0 self: Answer) match #0 {
 fn impl Debug for Answer.debug_parts(#0 self: Answer) match #0 {
   Value{_0: #1 part_0: Json} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Value" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Json.debug_parts(#1)) })) }
   Refusal{_0: #2 part_0: Json} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Refusal" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Json.debug_parts(#2)) })) }
-  Values{_0: #3 part_0: Stream[Json]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Values" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[Stream[Json]] by {impl Debug for Stream[T][Json]}(#3)) })) }
+  Values{_0: #3 part_0: Stream[Json]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Values" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Stream[T].debug_parts[Json](#3)) })) }
 }
 fn impl Debug for Stream[T].debug[T](#0 self: Stream[T]) match #0 {
   Read{source: Body{_0: #1 body: Stream}, decode: _} => join("Stream(response ", i32.text(number(#1)), ")")
@@ -34972,7 +34909,7 @@ fn impl Eq for Decision.eq(#0 self: Decision, #1 other: Decision) match #0 {
     _ => false
   }
   After{_0: #2 left_0: Duration} => match #1 {
-    After{_0: #3 right_0: Duration} => eq[Duration] by {impl Eq for Duration}(#2, #3)
+    After{_0: #3 right_0: Duration} => i64.equal(#2, #3)
     _ => false
   }
   Stop{} => match #1 {
@@ -34993,7 +34930,7 @@ fn impl Debug for Decision.debug_parts(#0 self: Decision) match #0 {
 fn impl Eq for RetryEvent.eq(#0 self: RetryEvent, #1 other: RetryEvent) match #0 {
   WillRetry{next: #2 left_next: usize, wait: #3 left_wait: Duration} => match #1 {
     WillRetry{next: #4 right_next: usize, wait: #5 right_wait: Duration} => match usize.equal(#2, #4) {
-      true => eq[Duration] by {impl Eq for Duration}(#3, #5)
+      true => i64.equal(#3, #5)
       false => false
     }
     _ => false
@@ -35041,12 +34978,9 @@ fn retry[T, X, E](#0 settings: Retry, #1 decide: fn(X) -> Decision does (Clock, 
         }
         let #12 wait: Duration = wait_for(#0, #5, #11)
         let #13 left: Duration = unwrap_or[Duration](checked_sub(#0.limit, since(steady(), #4)), millis(0i64))
-        match match eq[Duration] by {impl Eq for Duration}(#13, millis(0i64)) {
+        match match i64.equal(#13, millis(0i64)) {
           true => true
-          false => match compare[Duration] by {impl Ord for Duration}(#12, #13) {
-            Greater{} => true
-            _ => false
-          }
+          false => i64.greater(#12, #13)
         } {
           true => {
             say[RetryEvent, E](#2, RetryEvent.GaveUp { tries: #5 })
@@ -35110,10 +35044,7 @@ fn retry_after(#0 response: Response, #1 now: Time) {
     Ok{_0: #5 seconds: i64} if i64.greater_or_equal(#5, 0i64) => Option[Duration].Some { _0: seconds_wait(#5) }
     Ok{_0: _} => Option[Duration].None { }
     Err{_0: _} => match http_date(#3) {
-      Some{_0: #6 at: Time} if match compare[Time] by {impl Ord for Time}(#6, #1) {
-        Greater{} => true
-        _ => false
-      } => Option[Duration].Some { _0: since(#6, #1) }
+      Some{_0: #6 at: Time} if i64.greater(#6, #1) => Option[Duration].Some { _0: since(#6, #1) }
       Some{_0: _} => Option[Duration].Some { _0: millis(0i64) }
       None{} => Option[Duration].None { }
     }
@@ -35162,11 +35093,11 @@ fn month_number(#0 name: String) match #0 {
 fn breaker_policy() Breaker { failures: 5usize, open_for: seconds(30i64) }
 fn impl Eq for BreakerEvent.eq(#0 self: BreakerEvent, #1 other: BreakerEvent) match #0 {
   Waited{wait: #2 left_wait: Duration} => match #1 {
-    Waited{wait: #3 right_wait: Duration} => eq[Duration] by {impl Eq for Duration}(#2, #3)
+    Waited{wait: #3 right_wait: Duration} => i64.equal(#2, #3)
     _ => false
   }
   Opened{wait: #4 left_wait: Duration} => match #1 {
-    Opened{wait: #5 right_wait: Duration} => eq[Duration] by {impl Eq for Duration}(#4, #5)
+    Opened{wait: #5 right_wait: Duration} => i64.equal(#4, #5)
     _ => false
   }
   Closed{} => match #1 {
@@ -35190,7 +35121,7 @@ fn impl Eq for BreakerDecision.eq(#0 self: BreakerDecision, #1 other: BreakerDec
     _ => false
   }
   Until{_0: #2 left_0: Time} => match #1 {
-    Until{_0: #3 right_0: Time} => eq[Time] by {impl Eq for Time}(#2, #3)
+    Until{_0: #3 right_0: Time} => i64.equal(#2, #3)
     _ => false
   }
   ProbeWait{} => match #1 {
@@ -35205,7 +35136,7 @@ fn impl Debug for BreakerDecision.debug(#0 self: BreakerDecision) match #0 {
 }
 fn impl Debug for BreakerDecision.debug_parts(#0 self: BreakerDecision) match #0 {
   Allow{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Allow" })) }
-  Until{_0: #1 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Until" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[Time] by {impl Debug for Time}(#1)) })) }
+  Until{_0: #1 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Until" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Time.debug_parts(#1)) })) }
   ProbeWait{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ProbeWait" })) }
 }
 fn impl Eq for RateDecision.eq(#0 self: RateDecision, #1 other: RateDecision) match #0 {
@@ -35214,7 +35145,7 @@ fn impl Eq for RateDecision.eq(#0 self: RateDecision, #1 other: RateDecision) ma
     _ => false
   }
   Next{_0: #2 left_0: Time} => match #1 {
-    Next{_0: #3 right_0: Time} => eq[Time] by {impl Eq for Time}(#2, #3)
+    Next{_0: #3 right_0: Time} => i64.equal(#2, #3)
     _ => false
   }
 }
@@ -35224,7 +35155,7 @@ fn impl Debug for RateDecision.debug(#0 self: RateDecision) match #0 {
 }
 fn impl Debug for RateDecision.debug_parts(#0 self: RateDecision) match #0 {
   Take{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Take" })) }
-  Next{_0: #1 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Next" }), ("values", DebugParts.List { _0: Array[DebugParts].of(Debug.debug_parts[Time] by {impl Debug for Time}(#1)) })) }
+  Next{_0: #1 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Next" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Time.debug_parts(#1)) })) }
 }
 fn wake(#0 channel: Channel[Unit]) does Async {
   try_send[Unit](#0, ())
@@ -35253,10 +35184,7 @@ fn shared[T, E](#0 body: fn() -> T does (E, Shared)) does (E, Async) scope[T, E]
   handle #0() with #18 {
     #18 handler: Shared
       breaker_ask(#10 key: String, #11 at: Time, #12 failures: usize, #13 open_for: Duration) => {
-        match match compare[Time] by {impl Ord for Time}(#11, #2) {
-          Greater{} => true
-          _ => false
-        } {
+        match i64.greater(#11, #2) {
           true => {
             #2 = #11
             ()
@@ -35269,10 +35197,7 @@ fn shared[T, E](#0 body: fn() -> T does (E, Shared)) does (E, Async) scope[T, E]
         }
         let #16 state: BreakerState = BreakerState { limit: #12, open_for: #13, failures: #15.failures, until: #15.until, probing: #15.probing }
         match #16.until {
-          Some{_0: #17 until: Time} if match compare[Time] by {impl Ord for Time}(#2, #17) {
-            Less{} => true
-            _ => false
-          } => {
+          Some{_0: #17 until: Time} if i64.less(#2, #17) => {
             #3 = insert[String, BreakerState] by {impl Ord for String}(#3, #10, #16)
             resume(BreakerDecision.Until { _0: #17 })
           }
@@ -35309,10 +35234,7 @@ fn shared[T, E](#0 body: fn() -> T does (E, Shared)) does (E, Async) scope[T, E]
         }
       }
       breaker_end(#25 key: String, #26 at: Time, #27 outcome: Outcome) => {
-        match match compare[Time] by {impl Ord for Time}(#26, #2) {
-          Greater{} => true
-          _ => false
-        } {
+        match i64.greater(#26, #2) {
           true => {
             #2 = #26
             ()
@@ -35479,10 +35401,7 @@ fn shared[T, E](#0 body: fn() -> T does (E, Shared)) does (E, Async) scope[T, E]
         resume(())
       }
       rate_ask(#64 key: String, #65 limit: usize, #66 span: Duration, #67 at: Time) => {
-        match match compare[Time] by {impl Ord for Time}(#67, #2) {
-          Greater{} => true
-          _ => false
-        } {
+        match i64.greater(#67, #2) {
           true => {
             #2 = #67
             ()
@@ -35493,10 +35412,7 @@ fn shared[T, E](#0 body: fn() -> T does (E, Shared)) does (E, Async) scope[T, E]
           Some{_0: #68 times: List[Time]} => #68
           None{} => List[Time].of()
         }
-        let #71 recent: List[Time] = filter[Time, ()](#69, fn(#70 time: Time) match compare[Time] by {impl Ord for Time}(plus_or_far(#70, #66), #2) {
-          Greater{} => true
-          _ => false
-        })
+        let #71 recent: List[Time] = filter[Time, ()](#69, fn(#70 time: Time) i64.greater(plus_or_far(#70, #66), #2))
         match usize.less(len[Time](#71), #65) {
           true => {
             #9 = insert[String, List[Time]] by {impl Ord for String}(#9, #64, List[Time].of(#2).before(#71))
@@ -35535,10 +35451,7 @@ fn breaker[T, X, E](#0 key: String, #1 settings: Breaker, #2 counts: fn(X) -> Bo
         Some{_0: #8 channel: Channel[Unit]} => {
           receive[Unit](#8)
           let #9 at: Time = steady()
-          match match compare[Time] by {impl Ord for Time}(#9, #5) {
-            Greater{} => true
-            _ => false
-          } {
+          match i64.greater(#9, #5) {
             true => {
               #5 = #9
               ()
@@ -35548,10 +35461,7 @@ fn breaker[T, X, E](#0 key: String, #1 settings: Breaker, #2 counts: fn(X) -> Bo
         }
         None{} => {
           let #10 at: Time = steady()
-          match match compare[Time] by {impl Ord for Time}(#10, #5) {
-            Greater{} => true
-            _ => false
-          } {
+          match i64.greater(#10, #5) {
             true => {
               #5 = #10
               ()
@@ -35696,10 +35606,7 @@ fn rate[T, E](#0 key: String, #1 policy: Rate, #2 when_full: Full, #3 report: Op
             perform Async.sleep(#7)
             #5 = #6
             let #8 woken: Time = steady()
-            match match compare[Time] by {impl Ord for Time}(#8, #5) {
-              Greater{} => true
-              _ => false
-            } {
+            match i64.greater(#8, #5) {
               true => {
                 #5 = #8
                 ()
@@ -35773,20 +35680,20 @@ fn impl Decode for Secret[T].decode[T: Decode](#0 json: Json) does Fail[DecodeEr
 }
 fn impl Decode for Secret[T].shape[T: Decode]() shape[T] by {#0}()
 fn impl Debug for Settings.debug(#0 self: Settings) join("Settings { key: ", impl Debug for Key.debug(#0.key), ", older_keys: ", impl Debug for Array[T].debug[Key] by {impl Debug for Key}(#0.older_keys), ", name: ", impl Debug for String.debug(#0.name), ", idle: ", impl Debug for Duration.debug(#0.idle), ", longest: ", impl Debug for Duration.debug(#0.longest), ", is_secure: ", impl Debug for Bool.debug(#0.is_secure), ", same_site: ", impl Debug for SameSite.debug(#0.same_site), " }")
-fn impl Debug for Settings.debug_parts(#0 self: Settings) DebugParts.Object { _0: Array[(String, DebugParts)].of(("key", Debug.debug_parts[Key] by {impl Debug for Key}(#0.key)), ("older_keys", impl Debug for Array[T].debug_parts[Key] by {impl Debug for Key}(#0.older_keys)), ("name", impl Debug for String.debug_parts(#0.name)), ("idle", impl Debug for Duration.debug_parts(#0.idle)), ("longest", impl Debug for Duration.debug_parts(#0.longest)), ("is_secure", impl Debug for Bool.debug_parts(#0.is_secure)), ("same_site", impl Debug for SameSite.debug_parts(#0.same_site))) }
+fn impl Debug for Settings.debug_parts(#0 self: Settings) DebugParts.Object { _0: Array[(String, DebugParts)].of(("key", impl Debug for Key.debug_parts(#0.key)), ("older_keys", impl Debug for Array[T].debug_parts[Key] by {impl Debug for Key}(#0.older_keys)), ("name", impl Debug for String.debug_parts(#0.name)), ("idle", impl Debug for Duration.debug_parts(#0.idle)), ("longest", impl Debug for Duration.debug_parts(#0.longest)), ("is_secure", impl Debug for Bool.debug_parts(#0.is_secure)), ("same_site", impl Debug for SameSite.debug_parts(#0.same_site))) }
 fn settings(#0 key: Key) Settings { key: #0, older_keys: Array[Key].of(), name: "session", idle: days(14i64), longest: days(90i64), is_secure: true, same_site: SameSite.Lax { } }
 fn impl Eq for SignedIn[T].eq[T: Eq](#0 self: SignedIn[T], #1 other: SignedIn[T]) match match String.equal(#0.person, #1.person) {
   true => eq[T] by {#0}(#0.value, #1.value)
   false => false
 } {
-  true => match eq[Time] by {impl Eq for Time}(#0.started, #1.started) {
+  true => match i64.equal(#0.started, #1.started) {
     true => String.equal(#0.id, #1.id)
     false => false
   }
   false => false
 }
 fn impl Debug for SignedIn[T].debug[T: Debug](#0 self: SignedIn[T]) join("SignedIn { person: ", impl Debug for String.debug(#0.person), ", value: ", debug[T] by {#0}(#0.value), ", started: ", impl Debug for Time.debug(#0.started), ", id: ", impl Debug for String.debug(#0.id), " }")
-fn impl Debug for SignedIn[T].debug_parts[T: Debug](#0 self: SignedIn[T]) DebugParts.Object { _0: Array[(String, DebugParts)].of(("person", impl Debug for String.debug_parts(#0.person)), ("value", debug_parts[T] by {#0}(#0.value)), ("started", Debug.debug_parts[Time] by {impl Debug for Time}(#0.started)), ("id", impl Debug for String.debug_parts(#0.id))) }
+fn impl Debug for SignedIn[T].debug_parts[T: Debug](#0 self: SignedIn[T]) DebugParts.Object { _0: Array[(String, DebugParts)].of(("person", impl Debug for String.debug_parts(#0.person)), ("value", debug_parts[T] by {#0}(#0.value)), ("started", impl Debug for Time.debug_parts(#0.started)), ("id", impl Debug for String.debug_parts(#0.id))) }
 fn check_form[T](#0 request: Request) does (Session[T], Fail[Refusal]) {
   let #3 sent: Option[String] = match header[Request] by {impl HasHeaders for Request}(#0, "x-form-token") {
     Some{_0: #1 text: String} => Option[String].Some { _0: #1 }
@@ -35806,9 +35713,9 @@ fn impl Eq for Kept.eq(#0 self: Kept, #1 other: Kept) match match String.equal(#
   true => String.equal(#0.value, #1.value)
   false => false
 } {
-  true => match eq[Time] by {impl Eq for Time}(#0.started, #1.started) {
-    true => match eq[Time] by {impl Eq for Time}(#0.used, #1.used) {
-      true => eq[Time] by {impl Eq for Time}(#0.ends, #1.ends)
+  true => match i64.equal(#0.started, #1.started) {
+    true => match i64.equal(#0.used, #1.used) {
+      true => i64.equal(#0.ends, #1.ends)
       false => false
     }
     false => false
@@ -35816,7 +35723,7 @@ fn impl Eq for Kept.eq(#0 self: Kept, #1 other: Kept) match match String.equal(#
   false => false
 }
 fn impl Debug for Kept.debug(#0 self: Kept) join("Kept { person: ", impl Debug for String.debug(#0.person), ", value: ", impl Debug for String.debug(#0.value), ", started: ", impl Debug for Time.debug(#0.started), ", used: ", impl Debug for Time.debug(#0.used), ", ends: ", impl Debug for Time.debug(#0.ends), " }")
-fn impl Debug for Kept.debug_parts(#0 self: Kept) DebugParts.Object { _0: Array[(String, DebugParts)].of(("person", impl Debug for String.debug_parts(#0.person)), ("value", impl Debug for String.debug_parts(#0.value)), ("started", Debug.debug_parts[Time] by {impl Debug for Time}(#0.started)), ("used", Debug.debug_parts[Time] by {impl Debug for Time}(#0.used)), ("ends", Debug.debug_parts[Time] by {impl Debug for Time}(#0.ends))) }
+fn impl Debug for Kept.debug_parts(#0 self: Kept) DebugParts.Object { _0: Array[(String, DebugParts)].of(("person", impl Debug for String.debug_parts(#0.person)), ("value", impl Debug for String.debug_parts(#0.value)), ("started", impl Debug for Time.debug_parts(#0.started)), ("used", impl Debug for Time.debug_parts(#0.used)), ("ends", impl Debug for Time.debug_parts(#0.ends))) }
 fn impl Encode for Kept.encode(#0 self: Kept) Json.Object { _0: Array[(String, Json)].of(("person", impl Encode for String.encode(#0.person)), ("value", impl Encode for String.encode(#0.value)), ("started", impl Encode for Time.encode(#0.started)), ("used", impl Encode for Time.encode(#0.used)), ("ends", impl Encode for Time.encode(#0.ends))) }
 fn impl Decode for Kept.decode(#0 json: Json) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "person") {
   #1 person: Result[String, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "value") {
@@ -35893,10 +35800,7 @@ fn cookie(#0 settings: Settings, #1 name: String, #2 value: String, #3 lives: Op
 }
 fn end_of(#0 settings: Settings, #1 started: Time, #2 used: Time) {
   let (#3 idle: Time, #4 last: Time) = (plus(#2, #0.idle), plus(#1, #0.longest))
-  match match compare[Time] by {impl Ord for Time}(#3, #4) {
-    Less{} => true
-    _ => false
-  } {
+  match i64.less(#3, #4) {
     true => #3
     false => #4
   }
@@ -35907,20 +35811,11 @@ fn run[T: Encode + Decode, E](#0 settings: Settings, #1 request: Request, #2 sin
   let #5 now: Time = perform Clock.now()
   let #11 good: fn(Inside) -> Bool does E = fn(#6 inside: Inside) does E {
     let {person: #7 person: String, started: #8 started: Time, ends: #9 ends: Time} = #6.record
-    match match match compare[Time] by {impl Ord for Time}(#5, #9) {
-      Less{} => true
-      _ => false
-    } {
-      true => match compare[Time] by {impl Ord for Time}(#5, plus(#8, #0.longest)) {
-        Less{} => true
-        _ => false
-      }
+    match match i64.less(#5, #9) {
+      true => i64.less(#5, plus(#8, #0.longest))
       false => false
     } {
-      true => unwrap_or[Bool](map[Time, Bool, ()](#2(#7), fn(#10 first: Time) match compare[Time] by {impl Ord for Time}(#8, #10) {
-        Less{} => false
-        _ => true
-      }), true)
+      true => unwrap_or[Bool](map[Time, Bool, ()](#2(#7), fn(#10 first: Time) i64.greater_or_equal(#8, #10)), true)
       false => false
     }
   }
@@ -35936,10 +35831,7 @@ fn run[T: Encode + Decode, E](#0 settings: Settings, #1 request: Request, #2 sin
     Some{_0: #19 inside: Inside} => {
       let #20 every: Duration = millis(i64.divide(to_millis(#0.idle), 24i64))
       let {started: #21 started: Time, used: #22 used: Time} = #19.record
-      match match compare[Duration] by {impl Ord for Duration}(since(#5, #22), #20) {
-        Less{} => false
-        _ => true
-      } {
+      match i64.greater_or_equal(since(#5, #22), #20) {
         true => {
           let #24 record: Kept = {
             let #23 record: Kept = #19.record
@@ -36059,7 +35951,7 @@ fn in_memory[T, E](#0 most: usize, #1 body: fn() -> T does (E, SessionStore)) do
       add(#9 id: String, #10 record: Kept) => {
         match usize.greater_or_equal(len[String, Kept](#2), #0) {
           true => {
-            let #13 first: Option[(String, Kept)] = min_by[(String, Kept)](to_array[String, Kept](#2), fn(#11 left: (String, Kept), #12 right: (String, Kept)) compare[Time] by {impl Ord for Time}(#11.1.ends, #12.1.ends))
+            let #13 first: Option[(String, Kept)] = min_by[(String, Kept)](to_array[String, Kept](#2), fn(#11 left: (String, Kept), #12 right: (String, Kept)) impl Ord for i64.compare(#11.1.ends, #12.1.ends))
             match #13 {
               Some{_0: (#14 id: String, _)} => {
                 #2 = remove[String, Kept] by {impl Ord for String}(#2, #14)
@@ -39507,7 +39399,7 @@ fn impl Eq for Span.eq(#0 self: Span, #1 other: Span) match match String.equal(#
     true => impl Eq for Array[T].eq[Field] by {impl Eq for Field}(#0.fields, #1.fields)
     false => false
   } {
-    true => match eq[Time] by {impl Eq for Time}(#0.start, #1.start) {
+    true => match i64.equal(#0.start, #1.start) {
       true => Bool.equal(#0.has_failed, #1.has_failed)
       false => false
     }
@@ -39516,7 +39408,7 @@ fn impl Eq for Span.eq(#0 self: Span, #1 other: Span) match match String.equal(#
   false => false
 }
 fn impl Debug for Span.debug(#0 self: Span) join("Span { name: ", impl Debug for String.debug(#0.name), ", kind: ", impl Debug for SpanKind.debug(#0.kind), ", place: ", impl Debug for Place.debug(#0.place), ", parent: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.parent), ", fields: ", impl Debug for Array[T].debug[Field] by {impl Debug for Field}(#0.fields), ", start: ", impl Debug for Time.debug(#0.start), ", has_failed: ", impl Debug for Bool.debug(#0.has_failed), " }")
-fn impl Debug for Span.debug_parts(#0 self: Span) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("kind", impl Debug for SpanKind.debug_parts(#0.kind)), ("place", impl Debug for Place.debug_parts(#0.place)), ("parent", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.parent)), ("fields", impl Debug for Array[T].debug_parts[Field] by {impl Debug for Field}(#0.fields)), ("start", Debug.debug_parts[Time] by {impl Debug for Time}(#0.start)), ("has_failed", impl Debug for Bool.debug_parts(#0.has_failed))) }
+fn impl Debug for Span.debug_parts(#0 self: Span) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("kind", impl Debug for SpanKind.debug_parts(#0.kind)), ("place", impl Debug for Place.debug_parts(#0.place)), ("parent", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.parent)), ("fields", impl Debug for Array[T].debug_parts[Field] by {impl Debug for Field}(#0.fields)), ("start", impl Debug for Time.debug_parts(#0.start)), ("has_failed", impl Debug for Bool.debug_parts(#0.has_failed))) }
 fn pause() seconds(1i64)
 fn patience() seconds(5i64)
 fn most_waiting() 10000usize
@@ -42627,7 +42519,7 @@ fn parse_all(#0 text: String) does Fail[DecodeError] {
             true => {
               match match #5 {
                 true => true
-                false => has_content(array_share(#4))
+                false => has_content(#4)
               } {
                 true => {
                   #3 = List[Json].of(parse_lines(array_share(#4), true)).before(#3)
@@ -42643,7 +42535,7 @@ fn parse_all(#0 text: String) does Fail[DecodeError] {
               true => {
                 match match #5 {
                   true => true
-                  false => has_content(array_share(#4))
+                  false => has_content(#4)
                 } {
                   true => {
                     #3 = List[Json].of(parse_lines(array_share(#4), true)).before(#3)
@@ -42668,7 +42560,7 @@ fn parse_all(#0 text: String) does Fail[DecodeError] {
   }
   match match #5 {
     true => true
-    false => has_content(array_share(#4))
+    false => has_content(#4)
   } {
     true => {
       #3 = List[Json].of(parse_lines(array_share(#4), #2)).before(#3)
@@ -43765,6 +43657,15 @@ fn moved(#0 time: Time, #1 seconds: i64) {
   }
   from_unix_millis(unwrap_or[i64](checked_add(unix_millis(#0), i64.multiply(#1, 1000i64)), #3))
 }
+fn impl Debug for Time.debug_parts(#0 self: Time) DebugParts.Text { _0: impl Debug for Time.debug(#0) }
+fn impl Debug for Uuid.debug_parts(#0 self: Uuid) DebugParts.Text { _0: impl Debug for Uuid.debug(#0) }
+fn impl Debug for Date.debug_parts(#0 self: Date) DebugParts.Text { _0: impl Debug for Date.debug(#0) }
+fn impl Debug for TimeOfDay.debug_parts(#0 self: TimeOfDay) DebugParts.Text { _0: impl Debug for TimeOfDay.debug(#0) }
+fn impl Debug for Unknown.debug_parts(#0 self: Unknown) DebugParts.Text { _0: impl Debug for Unknown.debug(#0) }
+fn impl Debug for Proof.debug_parts(#0 self: Proof) DebugParts.Text { _0: impl Debug for Proof.debug(#0) }
+fn impl Debug for Key.debug_parts(#0 self: Key) DebugParts.Text { _0: impl Debug for Key.debug(#0) }
+fn impl Debug for Tokens.debug_parts(#0 self: Tokens) DebugParts.Text { _0: impl Debug for Tokens.debug(#0) }
+fn impl Debug for Stream[T].debug_parts[T](#0 self: Stream[T]) DebugParts.Text { _0: impl Debug for Stream[T].debug[T](#0) }
 let current
 let home
 let names

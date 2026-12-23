@@ -235,6 +235,19 @@ impl Checker<'_, '_> {
         self.unifier.types.primitive(Primitive::Never)
     }
 
+    /// Whether a loop finds the next value of a type with effects, and not with `Iter`.
+    pub(crate) fn is_source(&self, ty: &Ty) -> bool {
+        self.source_of_loop(ty).is_some()
+    }
+
+    fn source_of_loop(&self, ty: &Ty) -> Option<&'static Source> {
+        let Ty::Named(owner, _) = ty else {
+            return None;
+        };
+        let mut sources = SOURCES.iter();
+        sources.find(|source| self.context.module_type(source.ty) == Some(*owner))
+    }
+
     /// The type of the elements that the loop `id` goes through. Records the function for the next
     /// one.
     // [EXP-19]
@@ -246,13 +259,8 @@ impl Checker<'_, '_> {
         if let Ty::Primitive(Primitive::Never) = self.unifier.get(ty) {
             return ty;
         }
-        if let Ty::Named(owner, _) = *self.unifier.get(ty) {
-            let source = SOURCES
-                .iter()
-                .find(|source| self.context.module_type(source.ty) == Some(owner));
-            if let Some(source) = source {
-                return self.received(id, source, Received { ty, node });
-            }
+        if let Some(source) = self.source_of_loop(self.unifier.get(ty)) {
+            return self.received(id, source, Received { ty, node });
         }
         // `functions` keeps the last one of an expression.
         let mut next = None;

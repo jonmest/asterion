@@ -2,13 +2,13 @@
 
 use asterion_diag::{Location, Report};
 use asterion_resolve::{ClosureForm, Expr, ExprId, LocalId, SignatureKind, TypeRef};
-use asterion_span::UnorderedSet;
+use asterion_span::{UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 use asterion_spec::library::names;
 
 use crate::checker::Checker;
 use crate::modes::values;
-use crate::modes::values::{Limit, Problem, Reason, Use};
+use crate::modes::values::{Elements, Limit, Problem, Reason, Use};
 use crate::types::modes;
 use crate::types::ty::Ty;
 
@@ -20,8 +20,8 @@ impl Checker<'_, '_> {
             return;
         }
         let copied = self.copied_locals();
-        let built_in_loops = self.built_in_loops();
-        let problems = values::problems(self.body, &self.found.passed, &copied, &built_in_loops);
+        let loops = self.loops();
+        let problems = values::problems(self.body, &self.found.passed, &copied, &loops);
         for problem in problems {
             let report = self.kept(problem);
             self.report(report);
@@ -42,9 +42,9 @@ impl Checker<'_, '_> {
         copied
     }
 
-    /// The expressions of `for` whose items have a built-in collection type.
-    fn built_in_loops(&self) -> UnorderedSet<ExprId> {
-        let mut loops = UnorderedSet::default();
+    /// The items of each `for` that asks `Iter`, and what their elements are if they are `local`.
+    fn loops(&self) -> UnorderedMap<ExprId, Elements> {
+        let mut loops = UnorderedMap::default();
         for (_, expression) in self.body.expressions.iter() {
             let Expr::For { items, .. } = &expression.content else {
                 continue;
@@ -52,8 +52,11 @@ impl Checker<'_, '_> {
             let Some(ty) = self.found.type_of(*items) else {
                 continue;
             };
-            if self.is_built_in_iterable(self.unifier.get(ty)) {
-                loops.insert(*items);
+            let ty = self.unifier.get(ty);
+            if self.is_built_in_iterable(ty) {
+                loops.insert(*items, Elements::Local);
+            } else if !self.is_source(ty) {
+                loops.insert(*items, Elements::Ordinary);
             }
         }
         loops

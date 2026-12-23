@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
+use asterion_check::Context;
 use asterion_core::Program;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
@@ -237,10 +238,9 @@ impl Project<'_> {
             .as_ref()
             .map(|main| trust::of_main(self, &context, whole.checked, main.function()));
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
-        let mut program = self.lower_all(whole, found);
+        let mut program = self.lower_all(whole, &context, found);
         program.main = main;
         program.async_effect = context.async_effect();
-        program.known = known::find(&program, &context);
         program.waiting_effects = start::waiting_effects(&program, &context);
         (!checking::has_errors(found)).then_some(Compiled {
             program,
@@ -328,7 +328,12 @@ impl Project<'_> {
     }
 
     /// Turns all declarations into Core, and runs the steps that look at all of it.
-    fn lower_all(&self, whole: &Whole<'_>, found: &mut Vec<Diagnostics>) -> Program {
+    fn lower_all(
+        &self,
+        whole: &Whole<'_>,
+        context: &Context<'_>,
+        found: &mut Vec<Diagnostics>,
+    ) -> Program {
         let mut program = Program::default();
         let lowered = match whole.reuse {
             Reuse::Checked => {
@@ -341,7 +346,9 @@ impl Project<'_> {
             }
         };
         found.extend(lowered.found);
-        let changed = program.with_ordered_values().arrays_changed_in_place();
+        program.known = known::find(&program, context);
+        let program = program.with_functions_for_types().with_ordered_values();
+        let changed = program.arrays_changed_in_place();
         let is_test_file = |file| whole.known.program.modules.is_test_file(file);
         found.push(copies::warnings(
             self,

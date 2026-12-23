@@ -423,3 +423,4 @@ types/TYP_56_unknown_json.ast
 types/TYP_67_names_for_the_outside.ast
 types/TYP_80_a_variant_for_everything_else.ast
 types/TYP_81_writing_an_unknown_name.ast
+opaque_types/MOD_17_functions_with_a_body.ast

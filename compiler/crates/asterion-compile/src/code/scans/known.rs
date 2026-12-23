@@ -9,6 +9,7 @@ use asterion_spec::library::names;
 pub(crate) fn find(program: &Program, context: &Context<'_>) -> Known {
     Known {
         walks: walks(program, context),
+        ord: context.item_in_prelude("Ord"),
         range_without_end: context.item_in_prelude("range"),
         range_with_end: context.item_in_prelude("range_with_end"),
         enumerate: context.item_of(names::ENUMERATE),
