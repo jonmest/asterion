@@ -66,7 +66,7 @@ impl Within<'_> {
             | Expr::Not(_)
             | Expr::Join(_)
             | Expr::Resume(_)
-            | Expr::Defer(_)
+            | Expr::Defer { .. }
             | Expr::Try { .. }
             | Expr::Assign { .. }
             | Expr::Loop { .. }

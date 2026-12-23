@@ -81,7 +81,7 @@ impl Checker<'_, '_> {
     /// Whether `value.name()` finds a function for a value of the type `ty`.
     pub(crate) fn has_function(&mut self, ty: TyId, name: Symbol) -> bool {
         !self.is_undecided(ty)
-            && (self.module_function(ty, name).is_some()
+            && (self.function_on_value(ty, name).is_some()
                 || self.traits_with(name, Form::Value).into_iter().any(|of| {
                     let mut search = Search::new(self.context, self.signature, &mut self.unifier);
                     search.is_possible(ty, of).unwrap_or(true)
@@ -195,7 +195,7 @@ impl Checker<'_, '_> {
     }
 
     /// The value of a block, or the code itself.
-    fn last(&self, id: ExprId) -> ExprId {
+    pub(crate) fn last(&self, id: ExprId) -> ExprId {
         let mut id = id;
         while let Expr::Block {
             value: Some(value), ..

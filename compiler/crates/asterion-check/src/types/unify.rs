@@ -51,8 +51,13 @@ pub(crate) enum Origin {
     /// The type parameter `name` of `of`, where `of` is used.
     Generic { name: Symbol, of: Symbol },
     /// A type parameter that names the type of an effect of a function parameter. It is `Never`
-    /// if the function that is passed does not have that effect (EFF-09, TYP-41).
-    OfEffect { name: Symbol, of: Symbol },
+    /// if the function that is passed does not have that effect (EFF-09, TYP-41). `like` is the first
+    /// one that nothing tells apart from it, if there is another one (EFF-51).
+    OfEffect {
+        name: Symbol,
+        of: Symbol,
+        like: Option<Symbol>,
+    },
 }
 
 /// A variable whose type was never found out.

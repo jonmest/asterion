@@ -62,8 +62,8 @@ pub(crate) use numbers::{
     ast_integer_text, ast_read_float, ast_read_integer, ast_shift_too_wide, ast_try_convert,
 };
 pub(crate) use objects::{
-    ast_alloc, ast_callee_handlers, ast_drop, ast_handler, ast_make_static, ast_release,
-    ast_retain, ast_retain_shared, ast_row_handlers, ast_share,
+    ast_alloc, ast_callee_handlers, ast_cell_swap, ast_drop, ast_handler, ast_make_static,
+    ast_release, ast_retain, ast_retain_shared, ast_row_handlers, ast_share,
 };
 pub(crate) use panics::{
     ast_division_by_zero, ast_failed_in_test, ast_no_element, ast_overflow, ast_panic,

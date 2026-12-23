@@ -52,10 +52,9 @@ impl Checker<'_, '_> {
             let Some(ty) = self.found.type_of(*items) else {
                 continue;
             };
-            let ty = self.unifier.get(ty);
-            if self.is_built_in_iterable(ty) {
+            if self.is_built_in_iterable(self.unifier.get(ty)) {
                 loops.insert(*items, Elements::Local);
-            } else if !self.is_source(ty) {
+            } else if self.source_of(ty).is_none() {
                 loops.insert(*items, Elements::Ordinary);
             }
         }

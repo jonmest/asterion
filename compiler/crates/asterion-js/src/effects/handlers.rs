@@ -88,7 +88,7 @@ pub(crate) fn parts(expr: &Expr) -> Vec<ExprId> {
         | Expr::Not(value)
         | Expr::Text { value, .. }
         | Expr::Resume(value)
-        | Expr::Defer(value)
+        | Expr::Defer { value, .. }
         | Expr::Assign { value, .. }
         | Expr::Loop { body: value, .. }
         | Expr::Return(value)
@@ -345,7 +345,7 @@ impl Code<'_> {
             | Expr::Join(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }
-            | Expr::Defer(_)
+            | Expr::Defer { .. }
             | Expr::Try { .. }
             | Expr::Assign { .. }
             | Expr::Loop { .. }

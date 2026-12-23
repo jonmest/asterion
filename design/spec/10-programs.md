@@ -32,7 +32,7 @@
 - **[PRG-10]** Library code SHALL NOT assume which handlers `main` installs. Its signatures name the effects it needs, and nothing else is available to it.
 
 ## 2. Startup & Exit
-- **[PRG-04]** Top-level `let` values SHALL be pure. They are evaluated before `main`, each one after the values it uses, regardless of their order in the file. Values that depend on themselves, directly or through other values and functions, are a compile-time error, even if such a function is not called.
+- **[PRG-04]** Top-level `let` values SHALL be pure. Their type SHALL NOT be a `Stream` (`[PRG-120]`) or have one in it, as `Option[Stream[i32, ()]]` has, because reading a stream changes it: a function gives a new one instead. They are evaluated before `main`, each one after the values it uses, regardless of their order in the file. Values that depend on themselves, directly or through other values and functions, are a compile-time error, even if such a function is not called.
 - **[PRG-05]** The program ends when `main` ends:
   - If `main` returns `Unit`, the exit code is 0. If it returns an `ExitCode`, that code is used.
   - If a `Fail` reaches the end of `main`, the error is written to standard error and the exit code is 1.
@@ -230,18 +230,18 @@ Each effect is in the module of the standard library with its name, such as `std
   }
 
   pub opaque type File = { number: i32 }
-  pub opaque type Stream[T] = fn() -> Option[T] does (Files, Fail[FileError])
   pub type FileMode = Read | Write | Append | CreateNew | Replace | ReadWrite | Private(FileMode)
   pub type FileError = { path: String, tried: String, problem: FileProblem }
   pub type FileProblem = NotFound | NoFolder | NotAllowed | WrongMode | IsFolder | NotFolder | Exists | NotEmpty | NotText | NoSpace | Other(String)
   ```
 
-  The functions below also have the effects `Files` and `Fail[FileError]`, and those of `body`:
+  The functions below also have the effects `Files` and `Fail[FileError]`, and those of `body`. `lines` and `parts` have them in the type of their `Stream` (`[PRG-120]`):
 
   | Function | Type |
   |---|---|
   | `read_text`, `read_bytes` | `fn(String) -> String`, `fn(String) -> Array[u8]` |
-  | `lines`, `parts` | `fn(String) -> Stream[String]`, `fn(String, size: usize = 65536) -> Stream[Array[u8]]` |
+  | `lines` | `fn(String) -> Stream[String, (Files, Fail[FileError])]` |
+  | `parts` | `fn(String, size: usize = 65536) -> Stream[Array[u8], (Files, Fail[FileError])]` |
   | `save_text`, `save_bytes` | `fn(String, String, private: Bool = false) -> Unit`, and the same with `Array[u8]` |
   | `append_text` | `fn(String, String, private: Bool = false) -> Unit` |
   | `save[T, E]` | `fn(String, private: Bool = false, fn(local File) -> T does (Files, E)) -> T` |
@@ -249,7 +249,6 @@ Each effect is in the module of the standard library with its name, such as `std
   | `write_text` | `fn(local File, String) -> Unit` |
   | `copy` | `fn(String, String, keep_dates: Bool = false) -> Unit` |
   | `exists`, `is_same` | `fn(String) -> Bool`, `fn(String, String) -> Bool` |
-  | `next[T]`, `to_array[T]` | `fn(Stream[T]) -> Option[T]`, `fn(Stream[T]) -> Array[T]` |
   | `file`, `number` | `fn(i32) -> File`, `fn(local File) -> i32`, both without effects |
 
   - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in. Links are followed, except where a rule says something else.
@@ -270,7 +269,7 @@ Each effect is in the module of the standard library with its name, such as `std
     defer Files.close(file)
     while let Some(line) = Files.read_line(file)? { add(line) }
     ```
-  - **Large files:** `lines` and `parts` open a file and give a `Stream`, which `for` goes through (`[EXP-19]`). Only a part of the file is in memory. The file is closed when nothing uses the stream any more, also after `break`. `next` gives one value, and `to_array` all that are left:
+  - **Large files:** `lines` and `parts` give the content of a file as a `Stream` (`[PRG-120]`): its lines without their ends, or its bytes in parts of at most `size` bytes. Only a part of the file is in memory. A `for` loop opens the file with the first value and closes it, also after `break` (`[EXP-60]`, `[EXP-61]`). A `size` of 0 is a panic:
     ```ml
     for line in Files.lines("server.log")? {
       if line.contains("ERROR") { print_line(line) }
@@ -292,12 +291,12 @@ Each effect is in the module of the standard library with its name, such as `std
 
     | Function | Type |
     |---|---|
-    | `in_memory[T, E]` | `fn(Array[(String, String)], fn() -> T does (Files, E)) -> T does E` |
+    | `in_memory[T, E]` | `fn(contents: Array[(String, String)] = [], body: fn() -> T does (Files, E)) -> T does E` |
     | `failing[T, E]` | `fn(String, FileProblem, fn() -> T does (Files, E)) -> T does (Files, E)` |
     | `checked[T, E]` | `fn(fn(FileUse) -> Result[Unit, FileProblem] does E, fn() -> T does (Files, E)) -> T does (Files, E)` |
     | `only_reading[T, E]` | `fn(fn() -> T does (Files, E)) -> T does (Files, E)` |
 
-    `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before.
+    `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders, or with none if `contents` is left out. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before.
   - `checked(check)` asks `check` before each use of a file or folder, a `FileUse` `{ path, writes }`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. `failing(path, problem)` is this for one path and everything below it. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
     ```ml
     test "the old notes stay when the disk is full" {
@@ -323,7 +322,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`info`** describes what is at a path, **`link_info`** a link itself, and **`file_info`** an open file, whatever is at its path now. `size` is 0 for everything but a file, and `links` is 1 for a folder. `created` is `None` if the disk does not know it. `is_same(a, b)` says whether two paths have the same `id`, which is so for the same file or folder.
   - **`permissions`** are the last nine bits as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. `set_permissions` refuses more bits. **`set_dates(path, changed: None, read: None)`** changes when something was changed and read, and keeps a date for `None`. **`set_owner`** takes the numbers of a user and a group.
   - **`create_link(path, to)`** makes a symbolic link at `path`. `to` is written into it as it is, whether something is there or not, and starts at the folder of the link if it does not start at the root. **`read_link`** gives it back. **`create_hard_link(path, to)`** gives the file at `to` a second path. Both fail with `Exists` if something is at `path`. **`real_path`** gives the path from the root, without links and `..`.
-- **[PRG-53]** **Folders:** The functions also have the effects `Files` and `Fail[FileError]`:
+- **[PRG-53]** **Folders:** The functions also have the effects `Files` and `Fail[FileError]`, except those that give a `Stream` (`[PRG-120]`):
   ```ml
   pub type FileEntry = { path: String, kind: FileKind }
   pub type LinkRule = Kept | Followed | LeftOut
@@ -334,8 +333,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function of `std/files` | Type |
   |---|---|
   | `list` | `fn(String) -> Array[String]` |
-  | `walk` | `fn(String, leave_out: Array[String] = [], depth: Option[usize] = None) -> Stream[FileEntry]` |
-  | `walk_results` | The same with `Stream[Result[FileEntry, FileError]]` |
+  | `walk` | `fn(String, leave_out: Array[String] = [], depth: Option[usize] = None) -> Stream[FileEntry, (Files, Fail[FileError])]` |
+  | `walk_results` | The same with `Stream[Result[FileEntry, FileError], Files]` |
   | `find` | `fn(String, leave_out: Array[String] = []) -> Array[String]` |
   | `copy_folder` | `fn(String, String, links: LinkRule = Kept, leave_out: Array[String] = []) -> Unit` |
   | `folder_size` | `fn(String) -> u64` |
@@ -343,7 +342,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `temporary_folder[T, E]`, `temporary_file[T, E]` | `fn(fn(String) -> T does (Files, E)) -> T` |
 
   - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`, and `list` only the names. A link is a `Link`, whatever it leads to.
-  - **`walk`** gives everything below a folder, a folder before what is in it, each one as soon as it is found. It never follows a link, also if somebody puts one in the place of a folder meanwhile, so it always ends and stays in the folder. It opens nothing but folders. It fails when it comes to a folder that cannot be read. **`walk_results`** goes on then: it gives the entry of the folder, then its error, and then what comes after it. A folder that is removed meanwhile is empty.
+  - **`walk`** gives everything below a folder, a folder before what is in it, each one as soon as it is found. It never follows a link, also if somebody puts one in the place of a folder meanwhile, so it always ends and stays in the folder. It opens nothing but folders. It fails when it comes to a folder that cannot be read. **`walk_results`** goes on then: it gives the entry of the folder, then its error, and then what comes after it. If the folder of the walk itself cannot be read, its error is all there is. A folder that is removed meanwhile is empty.
     ```ml
     for entry in Files.walk(".", leave_out: [".git", "*.tmp"])? { print_line(entry.path) }
     ```
@@ -362,14 +361,14 @@ Each effect is in the module of the standard library with its name, such as `std
     let done = Files.locked_now("backup.lock") { back_up()? }?
     if done == None { print_line("another backup runs") }
     ```
-- **[PRG-112]** **Watching:** `watch(path, leave_out: [])` gives a `Stream[Array[FileChange]]` of what changes in a folder and everything below it, or in a file. A `FileChange` is `{ path, kind }`, and its `kind` is `Created`, `Changed`, or `Removed`:
+- **[PRG-112]** **Watching:** `watch(path, leave_out: [])` gives a `Stream[Array[FileChange], (Files, Fail[FileError])]` of what changes in a folder and everything below it, or in a file. A `FileChange` is `{ path, kind }`, and its `kind` is `Created`, `Changed`, or `Removed`:
   ```ml
   for changes in Files.watch("src", leave_out: ["*.tmp"])? {
     for change in changes { print_line(change.path) }
     build()
   }
   ```
-  - It begins with the call of `watch`. Changes that come less than 50 ms after each other are one value, but no value waits for more than half a second. It has each path once, in their order, with what is different from the value before: what was created and removed in between is not in it.
+  - It begins with the call of `watch` and not with the loop, so that no change in between is lost. If it cannot begin, that is the failure of the first value. Changes that come less than 50 ms after each other are one value, but no value waits for more than half a second. It has each path once, in their order, with what is different from the value before: what was created and removed in between is not in it.
   - New folders are watched too, and what is in them when they are found is `Created`. A new name is `Removed` for the old path and `Created` for the new one. A file that another one takes the place of is `Changed`. Links are not followed. Folders that the program may not read are not watched, and neither are the files of `save` that are not at their path yet (`.asterion-`).
   - The stream ends after the folder was removed. A file is watched also when it is removed, until its folder is. If the system lost changes because there were too many, everything is looked at again.
 - **[PRG-113]** **Paths and patterns:** `std/paths` changes paths as text and looks at no disk. It works on every target.
@@ -507,6 +506,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `to_millis`, `to_seconds` | `fn(Duration) -> i64`, the second without the rest of the last second |
   | `parts` | `fn(Duration) -> DurationParts`, with `days`, `hours`, `minutes`, `seconds`, and `millis` |
   | `Duration.parse`, of `std/duration` | `fn(String) -> Duration does Fail[DurationError]` |
+  | `duration`, of `std/duration` | A tag (`[EXP-29]`): `duration"1h 30m"` is a `Duration`. The compiler checks the text, which is one that `Duration.parse` reads and has no values in it, so it cannot fail |
 
   - The `Display` text of a `Time` is ISO 8601 in UTC with milliseconds, such as `2026-12-18T19:31:52.004Z`. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000Z`. The `Debug` text of a `Time` is the same text, as that of a `Decimal` is its digits, so that `Note { id: 5, at: 2026-12-18T19:31:52.004Z }` is readable. The JSON of a `Time` is this text (`[TYP-26]`).
   - `parse` reads the text of RFC 3339: the date, `T`, the time with seconds and optionally `.` and fractions of a second, and `Z` or an offset such as `+02:00` or `-05:30`. It also reads `t` and `z`, and a year as `Display` writes it. Digits after the milliseconds are dropped, and the second 60 of a leap second is the first second of the next minute. It fails with `NotATime` for other text, and with `OutOfRange` for a part that is too large, such as the month 13, the 30th of February, or the hour 24, or for a moment that a `Time` cannot hold. `TimeError` implements `Display`.
@@ -916,11 +916,11 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type |
   |---|---|
-  | `route.get`, `post`, `put`, `patch`, `delete[X: Display, E]` | `fn(String, kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E)) -> Route[E]` |
-  | `route.on[X: Display, E]`, `route.all[X: Display, E]` | The same with a `Method` before the path, and without a path |
+  | `route.get`, `post`, `put`, `patch`, `delete[X: Display, Y: Display, Z: Display, E]` | `fn(String, kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) -> Route[E]` |
+  | `route.on`, `route.all[X: Display, Y: Display, Z: Display, E]` | The same with a `Method` before the path, and without a path |
   | `route.files[E]` | `fn(String, String) -> Route[(Files, HttpParts, E)]` |
   | `route.group[E]` | `fn(String, Array[Route[E]]) -> Array[Route[E]]` |
-  | `route.around`, `around_all[X: Display, E, F]` | `fn(Array[Route[E]], kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (Fail[Refusal], Fail[X], F)) -> Array[Route[F]]` |
+  | `route.around`, `around_all[X: Display, Y: Display, Z: Display, E, F]` | `fn(Array[Route[E]], kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) -> Array[Route[F]]` |
   | `route.list[E]` | `fn(Array[Route[E]]) -> Array[String]` |
   | `http.at_most[E]`, `http.in_parts[E]` | `fn(Route[E], usize) -> Route[E]`, `fn(Route[E]) -> Route[E]` |
   | `http.answer[E]` | `fn(Array[Route[E]], Request) -> Response does (Fail[String], E)` |
@@ -1047,7 +1047,7 @@ Each effect is in the module of the standard library with its name, such as `std
     }
 
     pub fn listen[T, Msg](
-      body: kept fn() -> Stream[T] does Notes,
+      body: kept fn() -> Feed[T] does Notes,
       message: kept fn(Heard[T]) -> Msg,
     ) -> (Request, fn(Event) -> Msg) {
       remote.listen(api(), Notes.through, body, message)
@@ -1147,16 +1147,16 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Request IDs:** In a browser, each request of a page, and each request that opens a stream, gets the header `request-id` with 16 random hex digits when it is sent, which `answer` sends back and the log of a service shows (`[PRG-21]`). The text of `TimedOut` names it, as in `no answer within 30s, request 9a192a3e668c5079`, so that a person who reports what the page shows gives what finds the call in the log. The pages of a test (`[PRG-93]`) add none, so a test sees the same requests in every run.
   - **No call is sent again by itself.** A page that wants to try a read again after `OnTheWay` asks for its data again with `reload`. A call that changes something is not sent again by the page, because a call without an answer may have been done by the service: the page shows the problem, and a person decides.
 
-- **[PRG-24]** **Values over time:** An operation of an API MAY give many values over time instead of one, as for a list that a page keeps live while the service changes it. Its result is then `Stream[T]` of `std/remote`. The service sends each value when it has it, and the caller reads the values as they come, all in one long response:
+- **[PRG-24]** **Values over time:** An operation of an API MAY give many values over time instead of one, as for a list that a page keeps live while the service changes it. Its result is then a `Feed[T]` of `std/remote`. The service sends each value when it has it, and the caller reads the values as they come, all in one long response:
   ```ml
-  import std/remote with Api, Stream
+  import std/remote with Api, Feed
 
   pub effect Notes {
     fn list(query: String) -> Array[NoteView]
-    fn changes() -> Stream[Change]
+    fn changes() -> Feed[Change]
   } deriving (Remote)
   ```
-  For such an operation, the `through` and the `serve` of `[PRG-20]` read the answer with `remote.values` and give it with `remote.reply_stream`, and the implementation of `Call` says that its calls give a stream. `deriving (Remote)` is the same as writing:
+  For such an operation, the `through` and the `serve` of `[PRG-20]` read the answer with `remote.feed` and give it with `remote.reply_feed`, and the implementation of `Call` says that its calls give a stream. `deriving (Remote)` is the same as writing:
   ```ml
   pub type NotesCall =
     | List { query: String }
@@ -1178,25 +1178,24 @@ Each effect is in the module of the standard library with its name, such as `std
   ) -> T does Fail[CallProblem], E {
     handle body() {
       Notes.list(query) => resume(remote.value(send(NotesCall.List { query })?)?)
-      Notes.changes() => resume(remote.values(send(NotesCall.Changes)?)?)
+      Notes.changes() => resume(remote.feed(send(NotesCall.Changes)?)?)
     }
   }
 
   pub fn serve(call: NotesCall) -> Answer does Notes {
     match call {
       NotesCall.List { query } => remote.reply(Notes.list(query))
-      NotesCall.Changes => remote.reply_stream(Notes.changes())
+      NotesCall.Changes => remote.reply_feed(Notes.changes())
     }
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `stream[T]` | `fn(Channel[T]) -> Stream[T]` |
-  | `reply_stream[T: Encode]` | `fn(Stream[T]) -> Answer` |
-  | `values[T: Decode]` | `fn(Answer) -> Stream[T] does Fail[CallProblem]` |
-  | `next[T]` | `fn(Stream[T]) -> Option[T] does (Http, Async, Fail[CallProblem])` |
-  | `close[T]` | `fn(Stream[T]) -> Unit does (Http, Async)` |
+  | `Feed.new[T]` | `fn(Stream[T, Async]) -> Feed[T]` |
+  | `values[T]` | `fn(Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])]` |
+  | `reply_feed[T: Encode]` | `fn(Feed[T]) -> Answer` |
+  | `feed[T: Decode]` | `fn(Answer) -> Feed[T] does Fail[CallProblem]` |
   | `answer_in_parts[C: Decode, E]` | `fn(Api, Request, fn(C) -> Answer does (Caller, E)) -> Option[Response] does (Http, HttpParts, Async, E)` |
   | `follow[E]` | `fn(Request, fn(Event) -> Unit does E) -> Unit does (Http, E)` |
   | `api_service[C: Decode, T, E]` | `fn(Api, fn(C) -> Answer does (Caller, E), fn() -> T does (Http, E)) -> T does (Async, E)` |
@@ -1210,29 +1209,28 @@ Each effect is in the module of the standard library with its name, such as `std
   fn serving[T, E](changes: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
     handle body() {
       Notes.list(query) => resume(listed(query))
-      Notes.changes() => resume(remote.stream(changes.subscribe(16)))
+      Notes.changes() => resume(Feed.new(changes.subscribe(16).stream()))
     }
   }
 
   // A caller that is not a page.
-  let changes = Notes.changes()
-  while let Some(change) = changes.next() { show(change) }
+  for change in Notes.changes().values()? { show(change) }
   ```
-  - The handler of the operation gives `remote.stream(channel)`: the values that tasks put into the channel, in their order, until the channel is closed and empty. The channel is often the subscription to a `Publisher` (`[EFF-48]`). When the caller goes away, the service closes the channel, so a task that sends into it gets `Closed`, and a subscription ends.
+  - The handler of the operation gives a feed of a stream (`[PRG-120]`), often of a channel that is the subscription to a `Publisher` (`[EFF-48]`): the values that tasks put into the channel, in their order, until it is closed and empty. When the caller goes away, the service closes the stream. That closes the channel, so a task that sends into it gets `Closed`, and a subscription ends.
   - On the way, the call is a request as in `[PRG-21]`. If the service takes it, the answer has status 200, the headers `content-type: text/event-stream`, `cache-control: no-cache`, and `api-version`, and a body that goes on as long as the stream: each value is an event, a line `data: ` with its JSON and an empty line. So `curl -N` and the tools of a browser show the values as they come, and a proxy knows not to wait for the end of the body. Where no value came for 15 seconds, the service sends a comment, a line `:` and an empty line, so that a proxy does not close the connection as idle, and so that writing it shows that a caller went away without closing the connection. The end of the body ends the stream. The caller reads what has arrived of the body, however it is cut into parts on the way; a line may end with `\r\n`, and a last event whose lines end is a value also without its empty line. A body that ends in the middle of a line cannot be read, since the service did not end the stream between events. An event whose data has more than 1 MiB (1,048,576 bytes) cannot be read, so that a service that never ends a line cannot fill the memory of its caller. A call that the service does not take, as with a wrong version or `deny` (`[PRG-22]`), is answered as in `[PRG-21]`, with a whole body.
   - `remote.answer_in_parts` answers the calls of such an API: a stream in parts, and every other call as `answer` does. `answer` cannot send a body in parts, because it has no `HttpParts`, and answers the call of an operation that gives a stream with status 501, which `read` gives as `Refused`. It finds such a call with `Call`, before `serve` runs, so the code of the service does not run for it, and nothing subscribes.
-  - `remote.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `next` waits for the next value, and gives `None` once the service has ended the stream. It raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the stream, is longer than 1 MiB, or is cut by the end of the body. `close` ends the use of a stream before its end, so that the service sees the caller go away. Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. A stream is a connection or a channel, not a value, so neither `Stream` nor `Answer` implements `Eq`.
+  - `remote.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `feed.values()` gives them as a stream, which ends once the service has ended it. They come once, so a second stream of the feed gets what the first one left. Reading a value raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the feed, is longer than 1 MiB, or is cut by the end of the body. When the loop ends before that, the service sees the caller go away (`[EXP-61]`). Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. The operation gives a `Feed` and not a `Stream`, because the effects of reading differ: the service waits for a channel, and the caller asks `Http` and can fail. A feed is a connection or a channel, not a value, so neither `Feed` nor `Answer` implements `Eq`.
   - An operation that gives a stream does not declare `Fail`. What goes wrong before the first value is a `CallProblem`, and what goes wrong later ends the stream.
-  - What cannot be derived, in addition to `[PRG-20]`: a `Stream` in the type of a parameter, a `Stream` inside another type, and an operation that gives a stream and declares `Fail`. `T` implements `Encode` and `Decode`, as the result of every operation does.
+  - What cannot be derived, in addition to `[PRG-20]`: a `Feed` in the type of a parameter, a `Feed` inside another type, and an operation that gives a stream and declares `Fail`. `T` implements `Encode` and `Decode`, as the result of every operation does.
   - A page that keeps what it sends as values (`[PRG-23]`) listens to a stream with `remote.listen(api, through, ask, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks, or `Garbled` with the reason for an event that is longer than 1 MiB or is cut by the end of the body. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke, or with `Unreadable` after `Garbled`. `Notes.listen(body, message)` is `remote.listen` for one API (`[PRG-20]`), and `listen(Notes.listen) { Notes.changes() }` of `std/page/data` is the stream that `live` of `std/page/data` follows.
     ```ml
     fn listen[C: Encode, T, R, Msg](
       api: Api,
       through: kept fn(
         fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-        fn() -> Stream[T] does R,
-      ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
-      body: kept fn() -> Stream[T] does R,
+        fn() -> Feed[T] does R,
+      ) -> Feed[T] does (Fail[CallProblem], Fail[Sent[C]]),
+      body: kept fn() -> Feed[T] does R,
       message: kept fn(Heard[T]) -> Msg,
     ) -> (Request, fn(Event) -> Msg)
     ```
@@ -2092,3 +2090,48 @@ Each effect is in the module of the standard library with its name, such as `std
   - A field is found by the text of its `label`, or else by its `aria-label`, `placeholder`, or `name`, and a button and a link by their text. If there is none, the test fails with the names of those that are there. `click`, `type_into`, `choose`, and `follow` move the focus, `press` presses a key where it is, and a key that nothing hears is a failure.
   - Waiting takes no time, the clock starts at noon on the first of January 2026, and random numbers are the same in every run. The code of `start` runs when the test calls `later`.
 - **[PRG-94]** **A page that has ended:** After a panic, nothing on a page works any more (`[MODE-26]`). The page then says `Something went wrong.` with a button that loads it again. Before that, the window gets the event `asterion-ended`, whose `detail` is the text of the panic with its calls. A listener that calls `preventDefault()` shows something else, or tells a service. While `asterion dev` runs, the text is over the page (`[PKG-22]`). The window gets the event in every program for the browser; only a page of `std/page` has the words and the button.
+
+## 14. Values One After the Other
+- **[PRG-120]** **`Stream`:** `Stream[T, E]` of `std/core/stream` is the one type for values that come one after the other and are read while the program uses them. `E` are the effects of reading one, a row (`[EFF-38]`), such as `(Files, Fail[FileError])`. A `for` loop goes through it (`[EXP-60]`).
+  ```ml
+  fn lines(path: String) -> Stream[String, (Files, Fail[FileError])]
+  fn parse[E](parts: Stream[Array[u8], E]) -> Stream[Row, (Fail[DecodeError], E)]
+  ```
+  - **It does nothing until a value is read.** A function that gives a stream SHOULD NOT have a `Fail` of its own: what goes wrong while it is opened is the failure of the first value.
+  - **One value at a time** is in memory, and each comes once. After the end, `next` gives `None`.
+  - **`Iter` or `Stream`:** What is in memory implements `Iter` (`[TYP-34]`): an `Array`, `List`, `Map`, `Set`, or `Range`. Going through it changes nothing, has no effects, and can be done again. A stream changes with each value, can wait and fail, and has to be closed, which `next` of `Iter` can do none of. `Stream.from_items(items)` makes a stream of everything with `Iter`, and `to_array` goes the other way.
+  - A stream is used by one task at a time. If two ask it for a value at the same moment, the second one panics, because the values would go to them by chance. A channel hands values to several tasks (`[EFF-23]`).
+  - If a task is cancelled while `next` waits, as by `async.timeout`, the stream can be asked again. What was read for that one value, such as a half line, can be lost.
+- **[PRG-121]** **Making a stream:** `next(stream)` gives `Some` with the next value or `None`, and `close(stream)` ends its use. The effects of all three functions are `E`:
+
+  | Function | Type |
+  |---|---|
+  | `Stream.new` | `fn(open: fn() -> S, next: fn(S) -> Option[T], close: fn(S) -> Unit) -> Stream[T, E]` |
+  | `Stream.unfold` | `fn(start: S, next: fn(S) -> Option[(T, S)], close: fn(S) -> Unit) -> Stream[T, E]` |
+  | `Stream.from_items` | `fn(I) -> Stream[I.Item, E]` for an `I: Iter` |
+
+  ```ml
+  // of something that is open outside of the program
+  Stream.new(fn() Files.open(path, Read)?, fn(file) Files.read_line(file)?, fn(file) Files.close(file))
+  // of a calculation that remembers something
+  Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
+  ```
+  - `open` runs when the first value is read. If it fails, the next value opens again.
+  - `close` runs once: at the end, before `next` gives `None`, or when the stream is closed before its end. If `open` did not run, there is nothing to close. So what is open before the stream is made, such as a connection, is the `start` of `unfold`, which closes it also if no value was read. Closing a stream again does nothing.
+  - A failure of `next` closes nothing. The loop does this (`[EXP-61]`), or whoever called `next`.
+- **[PRG-122]** **Working with streams:** These functions read a value when it is asked for, and give a stream or go through all of it. They have the names and the meaning of those of `Array`, and close the stream that they read from.
+
+  | Function | What it gives |
+  |---|---|
+  | `map(change)`, `filter(condition)`, `take(count)`, `chunks(size)` | A stream |
+  | `map_err(change)` | The same values with another error |
+  | `lines(most_bytes: 1048576)` | The lines of bytes in parts. What is no UTF-8 becomes `U+FFFD`, and a longer line comes in pieces |
+  | `fold(start, add)` | One value of all |
+  | `to_array(most: 100000)`, `to_bytes(most_bytes: 16777216)` | All of it together, or `None` if there is more |
+
+  - `take` reads no value more than it gives. Everything else that `Array` can do is there after `to_array`, or as a line in the loop.
+  - The function that `map` and `filter` take has the effects of the stream. If it can fail in another way, its `Result` is the value: `for number in lines.map(fn(line) i32.parse(line))? { sum += number? }`.
+- **[PRG-123]** **`Writer`:** `Writer[E]` of `std/core/stream` is the one type for bytes that are written in parts. A function that makes one passes it to a block, and what is written is whole when the block ends. `Writer.new(write)` makes one of the function that takes the next bytes, `out.write(bytes)` writes them, and `out.write_text(text)` writes a text as UTF-8. A stream goes into it with a loop, where each side has its own `?`:
+  ```ml
+  for part in Files.parts("report.pdf")? { out.write(part)? }
+  ```

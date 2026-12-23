@@ -87,6 +87,10 @@ fn lines_or_none(path: String) -> Array[String] does Files {
 
 If the function fails with another error than the one it called, change it before the `?`: `.ok_or("cannot read ${path}")?`, or `.map_err(NotRead)?` for a variant that holds the old one.
 
+If a call can fail in several ways, `?` passes all of them on. To look at one, write its type, as in `let placed: Result[i64, OrderError] = place(order)?` (`EFF-50`).
+
+A `?` can also be missing in a block. `within(limit) { send(mail) }` gives a `Result` in a `Result` then, which is `Ok` even if `send` failed. The compiler warns where nobody looks at the inner one (`EFF-52`): write `within(limit) { send(mail)? }`.
+
 ## MOD-23: A Test Uses an Effect
 Wrong:
 

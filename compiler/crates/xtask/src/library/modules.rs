@@ -1,5 +1,7 @@
 //! Reads what the checks of the library need to know about each module.
 
+use std::collections::BTreeSet;
+
 use asterion_syntax::ast::{AstNode, Fn, Import, Item, SourceFile, Visibility};
 
 use crate::Result;
@@ -11,6 +13,14 @@ const FOLDER: &str = "stdlib/src/";
 /// The words that a file which only passes on ends with.
 const INDEX: &str = "/lib";
 
+/// Who can import a module.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Audience {
+    Everyone,
+    /// Only what passes its names on, and other parts.
+    Index,
+}
+
 /// A file of the library.
 pub(super) struct Module {
     /// Its path in imports, such as `std/net/http/inner/read`, and with `lib` at the end if it only
@@ -19,6 +29,9 @@ pub(super) struct Module {
     pub(super) lines: usize,
     /// The modules that it imports.
     pub(super) imports: Vec<String>,
+    /// Those of them whose names it passes on to everybody.
+    passes_on: Vec<String>,
+    audience: Audience,
     /// All declarations.
     pub(super) items: Vec<Item>,
     /// Whether the comment at its top shows how it is used.
@@ -35,20 +48,37 @@ pub(super) fn read(repository: &Repository) -> Result<Vec<Module>> {
             &file.text,
         )
     });
-    let mut modules: Vec<_> = files.collect();
+    let mut modules = with_parts(files.collect());
     modules.retain(|module| module.path != "std/prelude");
     Ok(modules)
+}
+
+/// Marks the modules that others pass something on from (MOD-40).
+pub(super) fn with_parts(mut modules: Vec<Module>) -> Vec<Module> {
+    let passed_on = modules.iter().flat_map(|module| module.passes_on.clone());
+    let passed_on: BTreeSet<String> = passed_on.collect();
+    for module in &mut modules {
+        if passed_on.contains(module.name()) && module.passes_on.is_empty() {
+            module.audience = Audience::Index;
+        }
+    }
+    modules
 }
 
 impl Module {
     pub(super) fn of(path: &str, text: &str) -> Self {
         let file = SourceFile::cast(asterion_syntax::parse(text).syntax());
         let imports = file.iter().flat_map(SourceFile::imports);
+        let passes_on = imports
+            .clone()
+            .filter(|import| is_public(import.visibility().as_ref()));
         let items = file.iter().flat_map(SourceFile::items);
         let mut about = text.lines().take_while(|line| line.starts_with("///"));
         Self {
             path: path.to_owned(),
             lines: text.lines().count(),
+            passes_on: passes_on.map(|import| path_of(&import)).collect(),
+            audience: Audience::Everyone,
             imports: imports.map(|import| path_of(&import)).collect(),
             items: items.collect(),
             has_example: about.any(|line| line.contains("```")),
@@ -60,9 +90,10 @@ impl Module {
         self.path.strip_suffix(INDEX).unwrap_or(&self.path)
     }
 
-    /// Whether programs can import it.
+    /// Whether programs can import it, and not only what an index or the prelude passes on.
     pub(super) fn is_for_all(&self) -> bool {
-        !self.path.contains("/inner/") && !self.path.starts_with("std/core/")
+        let has_own = self.functions().next().is_some() || self.types().next().is_some();
+        self.audience == Audience::Everyone && (has_own || !self.passes_on.is_empty())
     }
 
     pub(super) fn is_index(&self) -> bool {

@@ -133,10 +133,7 @@ impl<'program> Checker<'program, '_> {
                     because: Because::Result(signature.types[function.result].node),
                 }
             }
-            SignatureKind::Const(ty) => Want {
-                ty: self.own_type(*ty),
-                because: Because::Annotation(signature.types[*ty].node),
-            },
+            SignatureKind::Const(ty) => self.value_outside(*ty),
             SignatureKind::Test
             | SignatureKind::Type(..)
             | SignatureKind::Effect(_)
@@ -159,6 +156,15 @@ impl<'program> Checker<'program, '_> {
         self.in_function(row, limit, |checker| {
             checker.expr(checker.body.value, Some(want))
         });
+    }
+
+    /// The type of a value outside of functions.
+    fn value_outside(&mut self, ty: TypeId) -> Want {
+        let node = self.signature.types[ty].node;
+        let ty = self.own_type(ty);
+        self.check_no_stream_outside(ty, node);
+        let because = Because::Annotation(node);
+        Want { ty, because }
     }
 
     /// A type in the signature of this declaration; `check_signature` reports its problems.
@@ -368,6 +374,7 @@ impl<'program> Checker<'program, '_> {
         self.check_zero_divisions();
         self.report_holes();
         self.warn_about_stopping();
+        self.warn_about_nested();
         self.check_evidence();
         self.note_placed_calls();
         self.warn_about_unfinished();

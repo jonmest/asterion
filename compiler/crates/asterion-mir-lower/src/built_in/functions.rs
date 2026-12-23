@@ -40,6 +40,7 @@ impl Lowering<'_, '_> {
                 let quoted = Value::Runtime(RuntimeFunction::Quote, vec![text.local]);
                 self.assign("quoted", Ty::String, quoted)
             }
+            (BuiltIn::CellSwap, [cell, value]) => self.cell_swap(cell, value),
             (BuiltIn::JsonText, [json]) => {
                 let written = Value::Runtime(RuntimeFunction::JsonText, vec![json.local]);
                 self.assign("written", Ty::String, written)
@@ -79,6 +80,13 @@ impl Lowering<'_, '_> {
             ) => self.number_built_in(function, &values),
             _ => Err(Problem::NotYet(Feature::BuiltIn(function.name()))),
         }
+    }
+
+    /// `cell_swap(cell, value)` of `std/core/stream`, whose cells hold objects (PRG-121).
+    fn cell_swap(&mut self, cell: &Valued, value: &Valued) -> Lowered<Valued> {
+        let arguments = vec![cell.local, value.local];
+        let before = Value::Runtime(RuntimeFunction::CellSwap, arguments);
+        self.assign("before", value.ty.clone(), before)
     }
 
     /// A function of `std/regex` (PRG-51).

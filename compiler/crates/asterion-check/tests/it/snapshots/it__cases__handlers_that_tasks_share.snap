@@ -79,3 +79,18 @@ fn array_changed_in_place() -> usize does Async {
   }
 }
 => main:7 error[EFF-33] `items`: the code under this `handle` uses `items`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `items` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 9: the clause uses it here] [line 5: this `handle`]
+
+import std/async with Async
+fn a() -> Unit does Async { async.scope(fn(tasks) { tasks.spawn { 1 }; () }) }
+fn b() -> Unit does Async { async.scope(fn(tasks) { let _: Unit = tasks.spawn { () }; () }) }
+fn keep(value: Unit) -> Unit { value }
+fn c() -> Unit does Async { async.scope(fn(tasks) { keep(tasks.spawn { () }) }) }
+fn d() -> Unit does Async { async.scope(fn(tasks) { for _ in 0..3 { tasks.spawn { 1 } } }) }
+fn may() -> Unit does Fail[String] { Fail.raise("no") }
+fn e() -> Unit does Async { async.scope(fn(tasks) { tasks.spawn { may() }; tasks.spawn { may() } }) }
+=> main:2 error[EXP-45] `tasks.spawn { 1 }`: this `Task[i32]` is not used (write `let _ = ...` to ignore it on purpose)
+=> main:3 error[TYP-15] `tasks.spawn { () }`: this should be `Unit`, but is `Task[Unit]` [line 3: because of this type]
+=> main:5 error[TYP-15] `tasks.spawn { () }`: `value` of `keep` should be `Unit`, but is `Task[Unit]`
+=> main:6 error[EXP-19] `tasks.spawn { 1 }`: this should be `Unit`, but is `Task[i32]` (the block of a loop has no value)
+=> main:8 error[EXP-63] `tasks.spawn { may() }`: nobody looks at the `Result` of this task, so its failure would be lost (write `let _ =` before the task if a failure does not matter here) (hint: write `?` after `may()`, so that the scope passes the failure on)
+=> main:8 error[EXP-63] `tasks.spawn { may() }`: nobody looks at the `Result` of this task, so its failure would be lost (write `let _ =` before the task if a failure does not matter here) (hint: write `?` after `may()`, so that the scope passes the failure on)

@@ -46,7 +46,11 @@ impl Lowering<'_, '_> {
         let body = self.body;
         match &body.expressions[id] {
             Expr::Literal(literal) => self.literal(literal),
-            Expr::Variable(variable) => self.read(*variable),
+            Expr::Variable(variable) => {
+                let value = self.read(*variable)?;
+                // There is no value of the type `Never`, so no code gets here.
+                self.came_back(value)
+            }
             Expr::Block { steps, value } => self.steps(steps, *value),
             Expr::Match { value, arms } => self.match_expression(*value, arms),
             Expr::Loop { id, body } => self.loop_expression(*id, *body),
@@ -62,7 +66,7 @@ impl Lowering<'_, '_> {
                 result,
             } => self.handle_expression(handlers, *value, on_return.as_ref(), result),
             Expr::Resume(value) => self.resume(*value),
-            Expr::Defer(_) => Err(Problem::Broken("`defer` that is not a step of a block")),
+            Expr::Defer { .. } => Err(Problem::Broken("`defer` that is not a step of a block")),
             Expr::Try { handler, value } => self.try_expression(*handler, *value),
             Expr::List { ty, elements, rest } => self.list(ty, elements, *rest),
             Expr::Call { .. } | Expr::Apply { .. } | Expr::Closure { .. } => self.calling(id),
@@ -221,7 +225,7 @@ impl Lowering<'_, '_> {
             return Ok(counted);
         }
         let body = self.body;
-        let is_deferred = |step: &Step| matches!(body.expressions[step.value], Expr::Defer(_));
+        let is_deferred = |step: &Step| matches!(body.expressions[step.value], Expr::Defer { .. });
         let has_deferred = steps.iter().any(is_deferred);
         if has_deferred {
             self.exits.push(Exit::Deferred(Vec::new()));
@@ -242,12 +246,16 @@ impl Lowering<'_, '_> {
         end: End,
     ) -> Lowered<Valued> {
         for (position, step) in steps.iter().enumerate() {
-            if let Expr::Defer(code) = &self.body.expressions[step.value] {
+            if let Expr::Defer {
+                value: code,
+                stopped,
+            } = self.body.expressions[step.value]
+            {
                 if self.context.answers_requests() {
                     let rest = steps.get(position + 1..).unwrap_or_default();
-                    return self.defer_in_request(*code, rest, value);
+                    return self.defer_in_request(code, stopped, rest, value);
                 }
-                self.defer(*code);
+                self.defer(code, stopped);
                 continue;
             }
             if self.place_step(*step)? {

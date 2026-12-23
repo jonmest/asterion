@@ -126,11 +126,11 @@ fn b() -> Result[i32, i32] { both(1) }
 fn c() -> i32 does Fail[i32], Fail[String] { both(1).unwrap_or(1) }
 fn d() -> Unit does Fail[i32], Fail[String] { let _ = attempt { both(1)? } }
 fn e() -> i32 does Fail[i32] { both(1)? }
-=> main:2 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, write `let found: Result[_, i32] = attempt { both(...)? }?`, which passes the other one on) (hint: write `?` after it to pass both on)
-=> main:3 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, write `let found: Result[_, i32] = attempt { both(...)? }?`, which passes the other one on) (hint: write `?` after it to pass both on)
-=> main:4 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, write `let found: Result[_, i32] = attempt { both(...)? }?`, which passes the other one on) (hint: write `?` after it to pass both on)
-=> main:5 error[EFF-07] `both(1)`: `attempt` has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `X` of `attempt` and which one goes on with the other effects (write the type of what the call gives, which decides it, or pass a function that has only one of the two)
-=> main:6 error[EFF-06] `both(1)`: `both` can fail with `String`, but the type of `e` does not say so (add `Fail[String]` to the effects of `e` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `i32` that this function can fail with: `both(...).map_err(fn(error) ...)?`)
+=> main:2 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, say which: `let found: Result[i32, i32] = both(...)?` keeps it, and `?` passes the others on) (hint: write `?` after it to pass both on)
+=> main:3 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (hint: write `?` after it: the `Result` keeps `i32`, and `String` goes on)
+=> main:4 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, say which: `let found: Result[i32, i32] = both(...)?` keeps it, and `?` passes the others on) (hint: write `?` after it to pass both on)
+=> main:5 error[EFF-07] `both(1)`: `attempt` has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `X` of `attempt` and which one goes on with the other effects (write the type of what the call gives if this failure is in it, or pass a function that has only one of the two)
+=> main:6 error[EFF-06] `both(1)`: `both` can fail with `String`, but the type of `e` does not say so (add `Fail[String]` to the effects of `e` to pass it on, or look at it: `let found: Result[i32, String] = both(...)?`)
 
 fn may[T, E](body: fn() -> T does E) -> T does Fail[String], E { body() }
 fn never[T, E](body: fn() -> T does E) -> T does E { body() }

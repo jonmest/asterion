@@ -3,7 +3,7 @@
 
 import std/async
 import std/http with Header, Response
-import std/remote with Api, CallProblem, Stream
+import std/remote with Api, CallProblem, Feed
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
 
@@ -23,7 +23,7 @@ effect Notes {
   fn count() -> i32
   fn add(title: String) -> i32 does Fail[NoteProblem]
   fn amount() -> Quantity
-  fn changes() -> Stream[Change]
+  fn changes() -> Feed[Change]
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
@@ -61,8 +61,7 @@ fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
   http.answered(fn(_) response) {
     async.simulate(fn() {
       Notes.through(fn(call) remote.send(api(), "", call)?) {
-        let changes = Notes.changes()
-        changes.next()?
+        Notes.changes().values().next()?
       }
     })
   }

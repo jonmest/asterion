@@ -1,0 +1,48 @@
+// The function of a route can fail with a `Refusal`, which is its answer, and in three other ways,
+// whose text goes to the people who run the server.
+
+import std/http with Refusal, Request, Response, Route
+import std/http/route
+
+type StorageError = Full | Gone deriving (Debug)
+
+impl Display for StorageError {
+  fn display(self) -> String {
+    "the storage is ${self.debug().to_lower()}"
+  }
+}
+
+effect Rows { fn add(key: String) -> Unit does Fail[i32] }
+
+fn keep(
+  request: Request,
+) -> Response does (Rows, Fail[Refusal], Fail[StorageError], Fail[i32], Fail[String]) {
+  let key: String = request.part("key")?
+  if key == "none" { http.refuse(422, "there is no picture") }
+  if key == "large" { Fail.raise(StorageError.Full) }
+  if key == "odd" { Fail.raise("an odd key") }
+  Rows.add(key)?
+  http.empty(201)
+}
+
+fn routes() -> Array[Route[Rows]] {
+  [
+    route.put("/photos/:key", keep),
+    route.get("/photos", fn(_) http.response(200, "none")),
+  ]
+}
+
+fn asked(key: String) -> Result[u16, String] {
+  let answer = handle http.answer(routes(), http.request(Put, "/photos/${key}")) {
+    Rows.add(key) => resume(if key == "twice" { Err(23505) } else { Ok(()) })
+  }
+  answer.map(fn(response) response.status)
+}
+
+test "a refusal is the answer, and each other failure is one of the server" {
+  assert(asked("a") == Ok(201))
+  assert(asked("none") == Ok(422))
+  assert(asked("large") == Err("the storage is full"))
+  assert(asked("odd") == Err("an odd key"))
+  assert(asked("twice") == Err("23505"))
+}

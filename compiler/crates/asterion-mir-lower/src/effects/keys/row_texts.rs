@@ -52,7 +52,7 @@ impl Texts {
                 | Expr::Field { .. }
                 | Expr::Text { .. }
                 | Expr::Resume(_)
-                | Expr::Defer(_)
+                | Expr::Defer { .. }
                 | Expr::Try { .. }
                 | Expr::Assign { .. }
                 | Expr::Return(_)
@@ -140,7 +140,7 @@ pub(super) fn rows(body: &Body) -> Vec<&Ty> {
             | Expr::Field { .. }
             | Expr::Text { .. }
             | Expr::Resume(_)
-            | Expr::Defer(_)
+            | Expr::Defer { .. }
             | Expr::Try { .. }
             | Expr::Assign { .. }
             | Expr::Return(_)

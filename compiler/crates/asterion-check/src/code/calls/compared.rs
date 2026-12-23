@@ -86,12 +86,61 @@ impl Checker<'_, '_> {
         if let Some(note) = last.and_then(closures::last_argument_note) {
             report = report.note(note);
         }
-        if callable.has_defaults() {
-            report = report.note(
-                "a parameter with a default value is given only by its name, as in `kind: Main`",
-            );
+        if let Some(name) = self.name_with_default(callable, arguments) {
+            report = report.note(format!(
+                "a parameter with a default value is given by its name, as in `{name}: ...`"
+            ));
         }
         report
+    }
+
+    /// The first parameter with a default value that a call does not give, but could. The first
+    /// argument without a name already has the first parameter (EXP-66).
+    fn name_with_default(&self, callable: &Callable, arguments: &[Argument]) -> Option<String> {
+        let names = callable.names.as_deref()?.iter().enumerate();
+        let mut left = names.filter(|(position, name)| {
+            let is_given = arguments.iter().any(|one| one.label == Some(**name));
+            *position > 0 && callable.default_of(*position).is_some() && !is_given
+        });
+        left.next().map(|(_, name)| self.text(*name))
+    }
+
+    /// Reports `in_memory(files)` without the code that should run, where the files went to the
+    /// parameter for the code. `None` if they do not fit the first parameter either.
+    // [EXP-66]
+    fn only_for_first(
+        &mut self,
+        callable: &Callable,
+        arguments: &[Argument],
+        at: &[usize],
+    ) -> Option<Report> {
+        let (argument, position) = (arguments.first()?, *at.first()?);
+        if argument.label.is_some() || position == 0 || callable.default_of(0).is_none() {
+            return None;
+        }
+        let (first, found) = (*callable.parameters.first()?, self.argument_type(argument)?);
+        if self.unifier.compare(first, found) == Comparison::Different {
+            return None;
+        }
+        let (function, first) = (
+            self.text(callable.name?),
+            self.text(*callable.names.as_ref()?.first()?),
+        );
+        let missing = self.parameter_text(callable, position)?;
+        let message = format!("`{function}` also needs `{missing}`: this is only its `{first}`");
+        let report = Report::new(SpecRule::EXP_66, self.place(argument.node), message);
+        let is_code = position + 1 == callable.parameters.len()
+            && matches!(
+                self.unifier.get(*callable.parameters.get(position)?),
+                Ty::Function(_)
+            );
+        if !is_code {
+            return Some(report);
+        }
+        Some(report.note(format!(
+            "write the code in a block after the call, `{function}(...) {{ ... }}`, or `with` before \
+             it for the rest of this block"
+        )))
     }
 
     /// Adds to a report which parameters have no argument. With one, or without any argument, a
@@ -248,7 +297,12 @@ impl Checker<'_, '_> {
         };
         let wrong: Vec<_> = (0..arguments.len()).filter(is_wrong).collect();
         let has_names = arguments.iter().any(|argument| argument.label.is_some());
-        if wrong.len() > 1
+        if let Some(place) = places.first().filter(|_| wrong.contains(&0))
+            && let Some(report) = self.only_for_first(callable, arguments, at)
+        {
+            found.retain(|other| !is_mismatch(other) || other.location() != *place);
+            self.report(report);
+        } else if wrong.len() > 1
             && !has_names
             && let Some(order) = self.order(callable, arguments, at, &wrong)
             && let Some(report) = self.swapped(callable, arguments, &order)

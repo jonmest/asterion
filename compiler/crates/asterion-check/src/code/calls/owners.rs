@@ -12,7 +12,7 @@ use crate::code::methods;
 use crate::types::headline;
 use crate::types::ty::{Ty, TyId};
 use crate::types::written;
-use crate::types::written::{Source, Written};
+use crate::types::written::{FunctionTypes, Source, Written};
 
 /// The most operations of an effect that a message lists.
 const LISTED: usize = 6;
@@ -27,7 +27,7 @@ impl Checker<'_, '_> {
         function: ItemId,
         node: NodeId,
     ) -> Result<Callable, TyId> {
-        if self.uses(function, effect) {
+        if self.uses(function, effect) || self.gives_effect(function, effect) {
             return self.function(id, function, node);
         }
         let (owner, name) = (self.text(effect.name), self.text(function.name));
@@ -171,6 +171,25 @@ impl Checker<'_, '_> {
         row.error.is_some() || row.effects.iter().any(|used| used.effect == effect)
     }
 
+    /// Whether what a function gives has an effect in its type, as the `Stream` of `Files.lines` has
+    /// `Files`: whoever uses it needs the effect then.
+    // [EXP-62]
+    fn gives_effect(&mut self, function: ItemId, effect: ItemId) -> bool {
+        let types = self.types_of(function);
+        let mut left: Vec<TyId> = types
+            .and_then(|types| types.last().copied())
+            .into_iter()
+            .collect();
+        while let Some(part) = left.pop() {
+            let content = self.unifier.get(part);
+            if matches!(content, Ty::Effect(found, _) if *found == effect) {
+                return true;
+            }
+            left.extend(content.parts());
+        }
+        false
+    }
+
     fn signature_of(&self, function: ItemId) -> Option<&FunctionSignature> {
         let signature = (self.context.signatures)(function)?;
         if let SignatureKind::Function(function) = &signature.kind {
@@ -181,6 +200,18 @@ impl Checker<'_, '_> {
 
     /// The types of the parameters of a function, and of its result, which comes last.
     fn types_of(&mut self, function: ItemId) -> Option<Vec<TyId>> {
+        let types = self.declared_types(function)?;
+        let parameters = types.parameters.iter().copied();
+        Some(parameters.chain([types.result]).collect())
+    }
+
+    /// The types of the parameters of a function.
+    pub(crate) fn parameters_of(&mut self, function: ItemId) -> Option<Box<[TyId]>> {
+        Some(self.declared_types(function)?.parameters)
+    }
+
+    /// The types of the parameters of a function, and the one of its result.
+    pub(crate) fn declared_types(&mut self, function: ItemId) -> Option<FunctionTypes> {
         let signature = (self.context.signatures)(function)?;
         let SignatureKind::Function(declared) = &signature.kind else {
             return None;
@@ -188,21 +219,13 @@ impl Checker<'_, '_> {
         let types = &mut self.unifier.types;
         let own = checker::own_parameters(function, signature, &self.context, types);
         let source = Source::new(signature, &own);
-        let types = Written::silent(self.context, function, types, |written| {
+        Some(Written::silent(self.context, function, types, |written| {
             written::function_types(written, declared, source)
-        });
-        Some(
-            types
-                .parameters
-                .iter()
-                .copied()
-                .chain([types.result])
-                .collect(),
-        )
+        }))
     }
 
     /// Whether two types are the same without what is in their brackets.
-    fn is_same_type(&self, one: TyId, other: TyId) -> bool {
+    pub(crate) fn is_same_type(&self, one: TyId, other: TyId) -> bool {
         match (self.unifier.get(one), self.unifier.get(other)) {
             (Ty::Named(one, _), Ty::Named(other, _)) => one == other,
             (Ty::Primitive(one), Ty::Primitive(other)) => one == other,

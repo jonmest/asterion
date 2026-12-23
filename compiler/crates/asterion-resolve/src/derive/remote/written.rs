@@ -355,7 +355,7 @@ impl Writer {
         let reads = match operation.answer {
             Answer::Value => "value",
             Answer::Outcome => "outcome",
-            Answer::Values => "values",
+            Answer::Values => "feed",
         };
         self.stand_for(operation.result, |writer| {
             writer.push(&format!("remote.{reads}(send({effect}Call"));
@@ -401,7 +401,7 @@ impl Writer {
             let reply = match operation.answer {
                 Answer::Value => format!("remote.reply({call})"),
                 Answer::Outcome => format!("remote.reply_failing(fn() {call}?)"),
-                Answer::Values => format!("remote.reply_stream({call})"),
+                Answer::Values => format!("remote.reply_feed({call})"),
             };
             writer.push(&reply);
         });

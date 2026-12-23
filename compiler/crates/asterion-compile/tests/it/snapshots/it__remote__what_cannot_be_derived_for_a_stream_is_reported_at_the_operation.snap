@@ -3,37 +3,37 @@ source: crates/asterion-compile/tests/it/remote.rs
 expression: report(STREAM_PROBLEMS)
 ---
 
-import std/remote with Stream
+import std/remote with Feed
 effect Notes {
-  fn add_all(titles: Stream[String]) -> Unit
+  fn add_all(titles: Feed[String]) -> Unit
   fn count() -> i32
 } deriving (Remote)
-=> 4:22 error[PRG-24] a `Stream` cannot be sent to the service, only given back by it; send the values one call at a time
-   at `Stream[String]`
+=> 4:22 error[PRG-24] a `Feed` cannot be sent to the service, only given back by it; send the values one call at a time
+   at `Feed[String]`
 
-import std/remote with Stream
+import std/remote with Feed
 effect Notes {
-  fn maybe() -> Option[Stream[String]]
-  fn pages() -> Stream[Stream[String]]
+  fn maybe() -> Option[Feed[String]]
+  fn pages() -> Feed[Feed[String]]
   fn count() -> i32
 } deriving (Remote)
-=> 3:24 error[PRG-24] a `Stream` is sent only as the whole result of an operation, not inside another type; give the stream as the result, or the values as an `Array`
-   at `Stream[String]`
-=> 4:24 error[PRG-24] a `Stream` is sent only as the whole result of an operation, not inside another type; give the stream as the result, or the values as an `Array`
-   at `Stream[String]`
+=> 3:24 error[PRG-24] a `Feed` is sent only as the whole result of an operation, not inside another type; give the feed as the result, or the values as an `Array`
+   at `Feed[String]`
+=> 4:22 error[PRG-24] a `Feed` is sent only as the whole result of an operation, not inside another type; give the feed as the result, or the values as an `Array`
+   at `Feed[String]`
 
-import std/remote with Stream
+import std/remote with Feed
 effect Notes {
-  fn changes() -> Stream[String] does Fail[String]
+  fn changes() -> Feed[String] does Fail[String]
   fn count() -> i32
 } deriving (Remote)
-=> 3:39 error[PRG-24] an operation that gives a `Stream` cannot declare `Fail`; a problem before the first value reaches the caller as a `CallProblem`, and one after it ends the stream
+=> 3:37 error[PRG-24] an operation that gives a `Feed` cannot declare `Fail`; a problem before the first value reaches the caller as a `CallProblem`, and one after it ends the feed
    at `Fail[String]`
 
-import std/remote with Stream
+import std/remote with Feed
 type Note = { title: String }
-effect Notes { fn changes() -> Stream[Note] } deriving (Remote)
-=> 3:39 error[PRG-20] `Note` cannot be sent in an answer of `Notes`: it does not implement `Encode` and `Decode`
+effect Notes { fn changes() -> Feed[Note] } deriving (Remote)
+=> 3:37 error[PRG-20] `Note` cannot be sent in an answer of `Notes`: it does not implement `Encode` and `Decode`
    at `Note`
    label at 2:6: write `deriving (Codec)` here
    at `Note`

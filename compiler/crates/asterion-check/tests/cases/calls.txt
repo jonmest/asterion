@@ -34,3 +34,8 @@ fn d() -> String { apply(fn(x) -> i32 { 5 }) }
 fn g() -> String { apply(fn(_: Never) "a") }
 fn e() -> String { apply(a) }
 fn f() -> String { apply(fn(x) { if x > 1 { return 2 }; "a" }) }
+----
+fn may(n: i32) -> i32 does Fail[String] { if n == 0 { Fail.raise("no") }; n }
+fn a(n: i32) -> Unit { if n == 1 { may(n) } else { () } }
+fn b(n: i32) -> Unit { match n { 1 => may(n), 2 => (), _ => 4 }; if n == 1 { () } else { [n].push(1) }; () }
+fn c(n: i32) -> Unit { let mut items = [n]; if n == 1 { items.push(1) } else { items = [] }; let _ = items; () }

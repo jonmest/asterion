@@ -3,12 +3,12 @@
 
 import std/async with Async
 import std/http with Http
-import std/remote with Api, Stream
+import std/remote with Api, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
-  fn changes() -> Stream[Change]
+  fn changes() -> Feed[Change]
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
@@ -50,12 +50,11 @@ fn read[T](parts: Array[Array[u8]], body: fn() -> T does (Http, Async)) -> (T, i
   async.simulate { arriving(parts, body) }
 }
 
-/// The titles of all values of the stream, read with `next`, and how it ended.
+/// The titles of all values of the stream, read with a loop, and how it ended.
 fn titles() -> (Array[String], String) does Http, Async {
   let read = Notes.through(fn(call) remote.send(api(), "", call)?) {
-    let changes = Notes.changes()
     let mut got: Array[String] = []
-    while let Some(change) = changes.next()? {
+    for change in Notes.changes().values()? {
       got = got.push(change.title)
     }
     got

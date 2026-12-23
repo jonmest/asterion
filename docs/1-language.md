@@ -26,7 +26,7 @@ price(2)   // 8
 price(2, each: 5)   // 10
 ```
 
-A function says the types of its parameters and of its result. The compiler finds the types inside of it. The last line is the result, and `return` is only for leaving early. `if` is a value, as `match` is. A parameter with a default value, such as `each`, can be left out, and is given by its name.
+A function says the types of its parameters and of its result. The compiler finds the types inside of it. The last line is the result, and `return` is only for leaving early. `if` is a value, as `match` is. A parameter with a default value, such as `each`, can be left out, and is given by its name. Only the first one needs no name, as in `files.in_memory([("a.txt", "old")])`. A default value is one word or one text: a number, `None`, `[]`, `duration"5s"`, or the name of a `let` at the top of a file.
 
 A function with one expression can be written with `=`. One that gives nothing has the result `Unit`:
 
@@ -396,6 +396,27 @@ A block after a call works in the same way: `database.transaction { ... }?` has 
 ```ml
 let sum = attempt { i32.parse("4")? + i32.parse("many")? }
 sum.is_err()   // true
+```
+
+A function can fail in several ways, and `?` passes all of them on. To look at one, say which one you want, and `?` passes on only the others:
+
+```ml
+type OrderError = NoLines | NotEnough deriving (Eq, Debug)
+
+fn place(lines: i32) -> i32 does Fail[OrderError], Fail[String] {
+  if lines == 0 { Fail.raise(NoLines) }
+  if lines > 100 { Fail.raise("the database is gone") }
+  lines * 10
+}
+
+fn answer_to(lines: i32) -> String does Fail[String] {
+  let placed: Result[i32, OrderError] = place(lines)?
+  placed.map(fn(price) "it costs ${price}").unwrap_or("we cannot do that")
+}
+
+answer_to(2)   // Ok("it costs 20")
+answer_to(0)   // Ok("we cannot do that")
+answer_to(500)   // Err("the database is gone")
 ```
 
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
@@ -833,8 +854,10 @@ A `Duration` is a length of time, a `Time` a moment, and a `Date` a day in a cal
 ```ml
 import std/clock with Duration, Time
 import std/date
+import std/duration
 import std/zone
 
+duration"1m 30s".to_seconds()   // 90
 Duration.parse("1m 30s")?.to_seconds()   // 90
 let start = Time.parse("2026-12-22T09:00:00Z")?
 "${start.plus(Duration.hours(36))}"   // "2026-12-23T21:00:00.000Z"
@@ -918,7 +941,7 @@ test "two pages at once" {
 }
 ```
 
-`scope.start { ... }` is for a task whose result nobody needs, and `task.cancel()` stops one. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. `async.simulate_at(start) { ... }` has a clock too, which goes on with every sleep.
+A task that gives nothing can stand alone: `scope.spawn { save(note) }`. `task.cancel()` stops a task. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. `async.simulate_at(start) { ... }` has a clock too, which goes on with every sleep.
 
 Tasks run on several processor cores, so a task cannot change a `mut` variable from outside:
 
@@ -990,6 +1013,44 @@ async.simulate { total(4) }   // 10
 ```
 
 `send` fails with `Closed` after `close`, which is why there is an `attempt` around the loop. [`examples/account_actor`](../examples/account_actor) is a task that owns a bank account and answers messages. If every task waits and nothing can wake one, the program stops and says what each of them waits for.
+
+### Streams
+Values that come one after the other are a `Stream`, wherever they come from: the lines of a file, the changes of a folder, the values of a channel. A `for` loop reads one, runs its block, and reads the next one. When the loop ends, also with `break`, `return`, or a failure, it closes the stream, so no file and no connection stays open.
+
+The type says what reading needs: a `Stream[String, (Files, Fail[FileError])]` reads files and can fail. Then a `?` stands after it in the loop, for what goes wrong at any value:
+
+```ml
+import std/core/stream with Stream
+import std/files with FileError, Files
+
+/// The names in a list of any size, which has a name in each line.
+fn names(path: String) -> Stream[String, (Files, Fail[FileError])] {
+  Files.lines(path).map(fn(line) line.trim()).filter(fn(name) !name.is_empty())
+}
+
+fn main() {
+  Files.save_text("guests.txt", "Ada\n\n Linus \nGrace\n")?
+  for name in names("guests.txt")? {
+    print_line("Hello, ${name}!")
+    if name == "Linus" { break }
+  }
+  print_line(names("guests.txt").take(1).to_array()?.debug())
+}
+```
+
+Nothing is read before the loop asks for it, so a function that gives a stream does not fail itself. `map`, `filter`, `take`, `chunks`, and `fold` are those of arrays, `to_array` gives all values together, and `lines` makes lines of bytes from anywhere. An array is still the simplest thing for values that are all there: it can be used again, and a loop through it needs no `?`.
+
+A stream of your own has three parts: `Stream.new` takes what opens it, what gives the next value, and what closes it. `Stream.unfold` is for everything that is there already, such as a connection, or that is calculated. It remembers something from value to value:
+
+```ml
+import std/core/stream with Stream
+
+fn countdown() -> Stream[i32, ()] {
+  Stream.unfold(3, fn(left) if left == 0 { None } else { Some((left, left - 1)) }, fn(_) ())
+}
+
+countdown().to_array()   // Some([3, 2, 1])
+```
 
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page is made of. They are in `std/page` and the modules below it, which [a page of their own](6-pages.md) lists.
@@ -1231,7 +1292,7 @@ In a browser, each request of a page has a `request-id`, which the text names an
 
 A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api accept examples/notes_shared` writes `api.lock` once the API is as it should be, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
-An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Stream[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.receive(request, serving)` in `routes.ast` gives each call to `serving`, the handler of `Notes`, and sends a stream as `text/event-stream`, one JSON value for each change:
+An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Feed[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.receive(request, serving)` in `routes.ast` gives each call to `serving`, the handler of `Notes`, and sends a stream as `text/event-stream`, one JSON value for each change:
 
 <!-- from: examples/notes_api/src/routes.ast -->
 ```ml
@@ -1254,7 +1315,7 @@ handle body() {
 }
 ```
 
-The handler of `Notes` answers `Notes.changes()` with `resume(remote.stream(Changes.subscribe()))`.
+The handler of `Notes` answers `Notes.changes()` with `resume(Feed.new(Changes.subscribe().stream()))`. A program that is no page goes through the changes with `for change in Notes.changes().values()? { ... }`.
 
 The page says which stream its data follows where it loads the data, with `live` of `std/page/data`, and says in one function what a change does to what it shows. The runner of the page opens the stream while a component wants it, and closes it when none does:
 

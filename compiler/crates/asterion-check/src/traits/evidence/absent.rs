@@ -6,6 +6,7 @@ use asterion_resolve::{
     TypeDefinition,
 };
 use asterion_span::ItemId;
+use asterion_spec::library::names;
 
 use crate::checked::Use;
 use crate::checker::Checker;
@@ -21,7 +22,33 @@ pub(super) struct Absent {
     pub(super) missing: Missing,
 }
 
+/// A secret has no text for people and no JSON on purpose (PRG-33).
+const HOW_TO_WRITE_A_SECRET: &str = "a secret is never written without being asked for: \
+     `secret.reveal()` gives the value for the one place that needs it, a field of a log shows \
+     `***` in its place, and for all others, leave the field out";
+
 impl Checker<'_, '_> {
+    /// What to write in place of what needs the trait `of`, which the type `item` of the library does
+    /// not have on purpose.
+    pub(crate) fn instead_of(&self, item: ItemId, of: ItemId) -> Option<String> {
+        let is = |known| self.context.module_type(known) == Some(item);
+        let advice = if is(names::SECRET) {
+            HOW_TO_WRITE_A_SECRET
+        } else if self.context.prelude_trait("Iter") != Some(of) {
+            return None;
+        } else if self.context.is_stream(item) {
+            "only `for` itself goes through a stream, which can wait and fail: `stream.to_array()` \
+             gives its values together"
+        } else if is(names::FEED) {
+            "go through its values: `for value in feed.values()? { ... }`"
+        } else if self.context.option() == Some(item) {
+            "take out what is in it first, as in `if let Some(items) = found { ... }`"
+        } else {
+            return None;
+        };
+        Some(advice.to_owned())
+    }
+
     /// Reports the traits that are missing. A type parameter that several traits are missing for
     /// gets one report, which shows all of them, and whose fix asks for all of them.
     pub(super) fn report_absent(&mut self, absent: &[Absent]) {

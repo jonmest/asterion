@@ -9,7 +9,7 @@
 /// that they were made at, so that a page puts them together in the right order.
 
 import std/json
-import std/remote with Api, Stream, Versioned
+import std/remote with Api, Feed, Versioned
 
 /// A note as the API shows it. `created_ms` is milliseconds since the start of 1970 in UTC. JSON
 /// writes an `i64` as text, so this is an `f64`, which it writes as a number.
@@ -89,7 +89,7 @@ pub effect Notes {
   fn remove(id: i32) -> NoteView does Fail[NoteProblem]
   fn stats() -> Versioned[Stats]
   /// Every change of the notes from now on, as it happens.
-  fn changes() -> Stream[Versioned[Change]]
+  fn changes() -> Feed[Versioned[Change]]
 } deriving (Remote(list, stats))
 
 /// Where the service answers calls of `Notes`. The version changes with every change of `Notes`

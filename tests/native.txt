@@ -29,6 +29,7 @@ effects/EFF_12_ways_out_of_resumed_code.ast
 effects/EFF_13_stop.ast
 effects/EFF_16_implicit_return_clause.ast
 effects/EFF_17_fail_in_prelude.ast
+effects/EFF_18_another_error.ast
 effects/EFF_18_question_mark.ast
 effects/EFF_19_calls_that_can_fail.ast
 effects/EFF_19_kept_failures.ast
@@ -37,6 +38,7 @@ effects/EFF_21_scopes_and_tasks.ast
 effects/EFF_21_many_tasks_at_once.ast
 effects/EFF_21_tasks_on_fibers.ast
 effects/EFF_22_task_lifetime.ast
+effects/EFF_23_a_channel_as_a_stream.ast
 effects/EFF_23_channels.ast
 effects/EFF_23_sending_without_waiting.ast
 effects/EFF_24_simulate.ast
@@ -70,6 +72,8 @@ effects/EFF_47_one_task_at_a_time.ast
 effects/EFF_48_leaving_at_once.ast
 effects/EFF_48_publishers.ast
 effects/EFF_49_attempt.ast
+effects/EFF_50_one_of_several_failures.ast
+effects/EFF_51_failures_that_are_treated_alike.ast
 effects/MODE_26_panic.ast
 effects/MODE_26_where_a_panic_is.ast
 effects/MODE_42_calls_in_tail_position.ast
@@ -154,6 +158,11 @@ expressions/EXP_51_with_and_failures.ast
 expressions/EXP_52_positions_in_arrays_in_the_code.ast
 expressions/EXP_53_let_with_else.ast
 expressions/EXP_54_assignments_with_an_operator.ast
+expressions/EXP_60_for_through_a_stream.ast
+expressions/EXP_61_a_loop_closes_its_stream.ast
+expressions/EXP_63_tasks_alone.ast
+expressions/EXP_65_default_values_with_names_and_tags.ast
+expressions/EXP_66_first_argument_without_a_name.ast
 expressions/GRM_06_words_that_are_also_names.ast
 expressions/GRM_13_blocks_after_calls_in_headers.ast
 expressions/exp_39_shapes.ast
@@ -175,6 +184,7 @@ modes/MODE_30_mutual_functions.ast
 modes/MODE_41_functions_as_arguments.ast
 modes/MODE_41_kept_aliases.ast
 modes/MODE_41_self_is_ordinary.ast
+modules/EXP_64_functions_of_other_types.ast
 modules/MOD_08_imports.ast
 modules/MOD_08_imports_with_names.ast
 modules/MOD_15_opaque_types.ast
@@ -191,6 +201,7 @@ modules/MOD_30_catching_a_panic_from_every_source.ast
 modules/MOD_30_expecting_a_panic.ast
 modules/MOD_30_panics_of_tasks_and_of_the_runtime.ast
 modules/MOD_33_an_index_passes_on_names.ast
+modules/answers.ast
 modules/marks.ast
 modules/numbers.ast
 modules/shapes/area.ast
@@ -259,6 +270,7 @@ programs/PRG_24_listening_page.ast
 programs/PRG_24_live_values.ast
 programs/PRG_24_reading_events.ast
 programs/PRG_24_stream_ends_in_the_middle_of_an_event.ast
+programs/PRG_24_the_values_of_a_feed_come_once.ast
 programs/PRG_24_values_over_time.ast
 programs/PRG_33_log.ast
 programs/PRG_33_text_from_outside.ast
@@ -416,6 +428,9 @@ programs/PRG_101_html.ast
 programs/PRG_113_joining_paths.ast
 programs/PRG_113_paths.ast
 programs/PRG_113_patterns.ast
+programs/PRG_121_making_streams.ast
+programs/PRG_122_working_with_streams.ast
+programs/PRG_123_writers.ast
 types/TYP_23_order_of_booleans.ast
 types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast

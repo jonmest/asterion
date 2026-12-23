@@ -1,0 +1,70 @@
+// The first argument needs no name if it is for the first parameter, which has a default value. It
+// is, if it is one more than the parameters without a default value need.
+
+type Page = { texts: Array[String] }
+
+fn in_memory[T](
+  files: Array[(String, String)] = [],
+  failing: Array[String] = [],
+  body: fn(Array[(String, String)]) -> T,
+) -> (T, usize) {
+  (body(files), failing.len())
+}
+
+fn pages(size: i32 = 20, from: i32 = 1) -> String {
+  "${size} from ${from}"
+}
+
+fn needed(size: i32 = 20, from: i32) -> String {
+  "${size} from ${from}"
+}
+
+fn on_value(page: Page = nothing, more: String = "") -> usize {
+  page.texts.len() + more.byte_len()
+}
+
+let nothing: Page = Page { texts: [] }
+
+fn count(files: Array[(String, String)]) -> usize { files.len() }
+
+test "with a block for the last parameter" {
+  let empty = in_memory(body: count)
+  assert(empty == (0, 0))
+
+  let (found, failing) = {
+    with files = in_memory([("a.txt", "old")])
+    files.len()
+  }
+
+  assert(found == 1)
+  assert(failing == 0)
+
+  let both = {
+    with files = in_memory([("a.txt", "old"), ("b.txt", "")], failing: ["b.txt"])
+    files.len()
+  }
+
+  assert(both == (2, 1))
+}
+
+test "without a block" {
+  assert(pages() == "20 from 1")
+  assert(pages(50) == "50 from 1")
+  assert(pages(50, from: 3) == "50 from 3")
+  assert(pages(size: 50) == "50 from 1")
+  assert((30 |> pages()) == "30 from 1")
+}
+
+test "a parameter without a default value comes first" {
+  assert(needed(5) == "20 from 5")
+  assert(needed(size: 5, from: 6) == "5 from 6")
+  assert(needed(5, 6) == "5 from 6")
+  assert(in_memory([("a.txt", "old")], count) == (1, 0))
+  assert(in_memory([("a.txt", "old")], count, failing: ["b.txt"]) == (1, 1))
+}
+
+test "the value before a dot is the first argument" {
+  assert(Page { texts: ["a"] }.on_value() == 1)
+  assert(Page { texts: ["a"] }.on_value(more: "bc") == 3)
+  assert(on_value() == 0)
+}

@@ -126,7 +126,7 @@ impl<'program, 'state> Scan<'program, 'state> {
         uses.push(UseSite { ty, node, role });
     }
 
-    /// The `T` of a result `Stream[T]`, which is what the answer carries (PRG-24).
+    /// The `T` of a result `Feed[T]`, which is what the answer carries (PRG-24).
     fn value_of_stream(&self, stream: TypeId) -> TypeId {
         if let asterion_resolve::TypeRef::Named(_, arguments) =
             &self.signature.types[stream].content
@@ -226,6 +226,8 @@ impl<'program, 'state> Scan<'program, 'state> {
                 }
                 None
             }
+            // What is inside of a stream is nothing to change.
+            Ty::Named(item, _) if self.context.is_stream(item) => None,
             Ty::Named(item, arguments) => self.missing_named(item, &arguments, of, seen),
             Ty::Error(_)
             | Ty::Primitive(_)

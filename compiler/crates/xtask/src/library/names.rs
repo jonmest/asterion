@@ -23,31 +23,30 @@ fn types(modules: &[Module]) -> Vec<Finding> {
             homes.entry(name).or_default().insert(&module.path);
         }
     }
-    let mut found = Vec::new();
-    for (name, homes) in homes {
-        if let [first, others @ ..] = &homes.into_iter().collect::<Vec<_>>()[..] {
-            found.extend(
-                others.iter().map(|other| {
-                    format!("{first}.{name}: `{other}` has a type of this name as well")
-                }),
-            );
-        }
-    }
-    found
+    homes.retain(|_, homes| homes.len() > 1);
+    let found = homes.iter().flat_map(|(name, homes)| {
+        // One line for each, so that the others stay as they are if one goes.
+        let lines = homes.iter();
+        lines.map(move |home| format!("{home}.{name}: another module has a type of this name"))
+    });
+    found.collect()
 }
 
 /// Two modules whose functions code calls with the same word before them.
 fn last_words(modules: &[Module]) -> Vec<Finding> {
-    let mut known: BTreeMap<&str, &str> = BTreeMap::new();
-    let mut found = Vec::new();
+    let mut known: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let imported = modules.iter().filter(|module| module.is_for_all());
     for module in imported {
-        let name = module.name();
-        if let Some(first) = known.insert(module.last_word(), name) {
-            found.push(format!("{name}: `{first}` ends with the same word"));
-        }
+        known
+            .entry(module.last_word())
+            .or_default()
+            .push(module.name());
     }
+    known.retain(|_, modules| modules.len() > 1);
+    let found = known.into_values().flatten();
     found
+        .map(|name| format!("{name}: another module ends with the same word"))
+        .collect()
 }
 
 /// A subject has one type of failure.

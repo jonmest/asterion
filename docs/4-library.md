@@ -1081,6 +1081,10 @@ fn receive[T](channel: Channel[T]) -> Option[T] does Async
 /// Also known as `finish`.
 fn close[T](channel: Channel[T]) -> Unit does Async
 
+/// The values of `channel`, until it is closed and empty. Closing the stream closes the channel, so
+/// the tasks that send learn that nobody wants more. `for value in channel` goes through it.
+fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)]
+
 /// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives
 /// whether the value went in: `false` if the channel is full or closed.
 fn try_send[T](channel: Channel[T], value: T) -> Bool does Async
@@ -1722,6 +1726,143 @@ fn collected[T, E](
   body: fn() -> T does (Console, StandardError, E),
 ) -> (T, Written) does E
 ```
+
+## `std/core/stream`
+Values that come one after the other, such as the lines of a file, the rows of a query, or the
+messages of a channel, and bytes that are written in parts.
+
+```ml
+import std/core/stream with Stream
+
+fn main() {
+  let numbers = Stream.from_items([3, 8, 12, 5])
+  for large in numbers.filter(fn(number) number > 4).take(2) {
+    print_line("${large}")
+  }
+}
+```
+
+### Functions of `Stream`
+
+```ml
+/// A stream of something that it opens outside of the program, such as a file. `open` runs before the
+/// first value is read, `next` gives a value or `None` at the end, and `close` runs once, at the end
+/// or when nobody wants more, but not if `open` never ran: what is open already goes to `unfold`.
+///
+/// ```ml
+/// import std/core/stream with Stream
+/// import std/files with FileError, Files
+///
+/// fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
+///   Stream.new(
+///     fn() Files.open(path, Read)?,
+///     fn(file) Files.read_line(file)?,
+///     fn(file) Files.close(file),
+///   )
+/// }
+/// ```
+fn new[S, T, E](
+  open: kept fn() -> S does E,
+  next: kept fn(S) -> Option[T] does E,
+  close: kept fn(S) -> Unit does E,
+) -> Stream[T, E]
+
+/// A stream that is calculated step by step: `next` gets what it remembers, at first `start`, and
+/// gives a value and what to remember now, or `None` at the end. `close` runs once, at the end or
+/// when nobody wants more, for what `next` reads from.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let powers = Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
+/// assert(powers.take(5).to_array() == Some([1, 2, 4, 8, 16]))
+/// ```
+///
+/// Also known as `generate`, `iterate`, `scan`.
+fn unfold[S, T, E](
+  start: S,
+  next: kept fn(S) -> Option[(T, S)] does E,
+  close: kept fn(S) -> Unit does E,
+) -> Stream[T, E]
+
+/// The items of an array, a range, a map, or anything else that `for` goes through.
+///
+/// Also known as `from_array`, `of`, `iter`.
+fn from_items[I: Iter, E](items: I) -> Stream[I.Item, E]
+
+/// The next value, and `None` at the end and from then on. At the end, it closes the stream.
+fn next[T, E](stream: Stream[T, E]) -> Option[T] does E
+
+/// Ends the use of the stream: nothing comes any more, and what it reads from is closed. Only code
+/// that calls `next` itself needs it. Closing a stream that has ended does nothing.
+fn close[T, E](stream: Stream[T, E]) -> Unit does E
+
+/// A stream of `change` of each value.
+fn map[A, B, E](stream: Stream[A, E], change: kept fn(A) -> B does E) -> Stream[B, E]
+
+/// The values for which `condition` holds.
+///
+/// Also known as `where`, `select`.
+fn filter[T, E](stream: Stream[T, E], condition: kept fn(T) -> Bool does E) -> Stream[T, E]
+
+/// The first `count` values. The stream is closed after them, and no value more is read.
+///
+/// Also known as `limit`, `first`.
+fn take[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E]
+
+/// The same values with another error: `change` makes one of what goes wrong.
+fn map_err[T, X, Y, E](
+  stream: Stream[T, (Fail[X], E)],
+  change: kept fn(X) -> Y,
+) -> Stream[T, (Fail[Y], E)]
+
+/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero.
+///
+/// Also known as `batch`, `window`, `buffer`.
+fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E]
+
+/// `add` of all values, one after the other: at first with `start`, and then with what it gave.
+///
+/// Also known as `reduce`.
+fn fold[T, B, E](stream: Stream[T, E], start: B, add: fn(B, T) -> B does E) -> B does E
+
+/// All values together, or `None` if there are more than `most`, so that no stream from outside
+/// fills the memory.
+///
+/// Also known as `collect`, `to_list`.
+fn to_array[T, E](stream: Stream[T, E], most: usize = 100000) -> Option[Array[T]] does E
+
+/// All bytes together, or `None` if there are more than `most_bytes`.
+fn to_bytes[E](
+  bytes: Stream[Array[u8], E],
+  most_bytes: usize = 16777216,
+) -> Option[Array[u8]] does E
+
+/// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
+/// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
+/// so that a text without line ends does not fill the memory.
+///
+/// Also known as `read_lines`, `split_lines`.
+fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E]
+```
+
+### Functions of `Writer`
+
+```ml
+/// A writer that gives each part to `write`.
+fn new[E](write: kept fn(Array[u8]) -> Unit does E) -> Writer[E]
+
+/// Writes the next bytes.
+fn write[E](out: Writer[E], bytes: Array[u8]) -> Unit does E
+
+/// Writes a text as UTF-8.
+fn write_text[E](out: Writer[E], text: String) -> Unit does E
+```
+
+### More
+
+- `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
+- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
 
 ## `std/crypto`
 Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and
@@ -3088,6 +3229,16 @@ fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Optio
 Reading a length of time from text. The type and its other functions are in `std/clock`.
 
 ```ml
+/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`. The
+/// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
+///
+/// ```ml
+/// import std/duration
+///
+/// assert(duration"1h 30m" == duration"90m")
+/// ```
+fn duration(text: Array[String], _values: Array[Never]) -> Duration
+
 /// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
 /// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
 /// space between them. Only seconds can have up to three digits after a point.
@@ -3738,7 +3889,6 @@ Files and folders. What the disk is needed for is called with the name of the ef
 Works only in native programs.
 
 - `File`, an opaque type. A file that is open. `Files.close` ends its use. Traits: `Debug`.
-- `Stream[T]`, an opaque type. Values that come one after the other from the disk, such as the lines of a file. A `for` loop goes through them. They are read while the program goes on, so they need no room together, and what they come from is closed when nothing uses the stream any more. Also known as `Iterator`, `Lines`. Traits: `Debug`.
 - `Walk`, an opaque type. A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
 - `Watch`, an opaque type. A folder that the handler of `Files` watches. `Files.watch` uses it.
 
@@ -3980,14 +4130,6 @@ fn file(number: i32) -> File
 /// The number of a file, which the handler of `Files` gave it.
 fn number(file: local File) -> i32
 
-/// The next value of a stream, and `None` at the end. A `for` loop does this.
-fn next[T](stream: Stream[T]) -> Option[T] does Files, Fail[FileError]
-
-/// All values of a stream that are left, together.
-///
-/// Also known as `collect`, `to_list`.
-fn to_array[T](stream: Stream[T]) -> Array[T] does Files, Fail[FileError]
-
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
 fn opened[T, E](
   path: String,
@@ -3996,15 +4138,15 @@ fn opened[T, E](
 ) -> T does Files, Fail[FileError], E
 
 /// The lines of a file without their line ends, for a file of any size:
-/// `for line in Files.lines("server.log") { ... }`
+/// `for line in Files.lines("server.log")? { ... }`
 ///
 /// Also known as `read_lines`, `readlines`.
-fn lines(path: String) -> Stream[String] does Files, Fail[FileError]
+fn lines(path: String) -> Stream[String, (Files, Fail[FileError])]
 
 /// The bytes of a file in parts of at most `size` bytes, for a file of any size.
 ///
 /// Also known as `chunks`, `read_chunks`.
-fn parts(path: String, size: usize = 65536) -> Stream[Array[u8]] does Files, Fail[FileError]
+fn parts(path: String, size: usize = 65536) -> Stream[Array[u8], (Files, Fail[FileError])]
 
 /// The whole content of a file.
 ///
@@ -4116,17 +4258,17 @@ fn walk(
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[FileEntry] does Files, Fail[FileError]
+) -> Stream[FileEntry, (Files, Fail[FileError])]
 
 /// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
-/// error, and then what is behind it.
+/// error, and then what is behind it. If `folder` itself cannot be read, its error is all there is.
 ///
 /// Also known as `each`, `onerror`.
 fn walk_results(
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[Result[FileEntry, FileError]] does Files, Fail[FileError]
+) -> Stream[Result[FileEntry, FileError], Files]
 
 /// The paths of the files that fit a pattern of `paths.matches`, in their order:
 /// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that is
@@ -4145,16 +4287,18 @@ fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
 
 /// What changes in a folder and everything below it, or in a file. Each value has the changes that
 /// came soon after each other, so a program that saves a file is one value:
-/// `for changes in Files.watch("src", leave_out: ["*.tmp"]) { build() }`
+/// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
-/// It begins with this call, and ends when the folder is removed. A task that waits for the next
-/// changes can be cancelled. Links are not followed, and what the program changes itself counts too.
+/// It begins with this call and not with the loop, so that no change before the loop is lost, and
+/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A task
+/// that waits for the next changes can be cancelled. Links are not followed, and what the program
+/// changes itself counts too.
 ///
 /// Also known as `notify`, `on_change`.
 fn watch(
   path: String,
   leave_out: Array[String] = [],
-) -> Stream[Array[FileChange]] does Files, Fail[FileError]
+) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files
 
 /// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.
 ///
@@ -4208,7 +4352,7 @@ fn temporary_file[T, E](
 /// last look, and `lock` fails if another open file has the lock. Each change is one second later
 /// than the one before.
 fn in_memory[T, E](
-  contents: Array[(String, String)],
+  contents: Array[(String, String)] = [],
   body: fn() -> T does (Files, E),
 ) -> T does E
 
@@ -6802,46 +6946,47 @@ Works only in native programs.
 
 ```ml
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and
-/// another failure an answer with status 500, whose text goes to the people who run the server.
-fn get[X: Display, E](
+/// each other failure an answer with status 500, whose text goes to the people who run the server.
+/// Up to three kinds of them fit.
+fn get[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Post` at `path`, as `get` does for `Get`.
-fn post[X: Display, E](
+fn post[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Put` at `path`, as `get` does for `Get`.
-fn put[X: Display, E](
+fn put[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Patch` at `path`, as `get` does for `Get`.
-fn patch[X: Display, E](
+fn patch[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Delete` at `path`, as `get` does for `Get`.
-fn delete[X: Display, E](
+fn delete[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `method` at `path`, as `get` does for `Get`.
-fn on[X: Display, E](
+fn on[X: Display, Y: Display, Z: Display, E](
   method: Method,
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers every request that no other route answers, whatever its method and path.
-fn all[X: Display, E](
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+fn all[X: Display, Y: Display, Z: Display, E](
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Get` below `path` with the files in `folder`, as `static.page` does: with their types,
@@ -6857,22 +7002,26 @@ fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]]
 /// `orders() |> route.around(fn(request, next) { with signed_in(request)  next() })`
 ///
 /// The body of a request was read before, unless the route reads it in parts.
-fn around[X: Display, E, F](
+fn around[X: Display, Y: Display, Z: Display, E, F](
   routes: Array[Route[E]],
   wrap: kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (
     Fail[Refusal],
     Fail[X],
+    Fail[Y],
+    Fail[Z],
     F,
   ),
 ) -> Array[Route[F]]
 
 /// `around` for what goes around a whole server, such as a log: also around the answers that it gives
 /// on its own, which are 404, 405, and those to `Options`.
-fn around_all[X: Display, E, F](
+fn around_all[X: Display, Y: Display, Z: Display, E, F](
   routes: Array[Route[E]],
   wrap: kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (
     Fail[Refusal],
     Fail[X],
+    Fail[Y],
+    Fail[Z],
     F,
   ),
 ) -> Array[Route[F]]
@@ -11838,7 +11987,7 @@ variant for each operation, a handler that turns each operation into a call, and
 that turns a call back into the operation. This module does the rest: the requests, the answers,
 and the problems of the way between the two programs.
 
-- `Stream[T]`, an opaque type. Values of type `T` that come one after another, the result of an operation that gives many values over time (PRG-24). The service makes one from a channel with `stream`, and the caller reads it with `next`. Traits: `Debug`.
+- `Feed[T]`, an opaque type. What an operation gives that has many values over time (PRG-24), as `fn changes() -> Feed[Change]`. The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values with `for change in Notes.changes().values()? { .. }`. Also known as `Subscription`, `EventSource`. Traits: `Debug`.
 - `Live[C]`, an opaque type. What a page that shows a value and listens to its changes knows about their versions, so that an answer that was made before a change cannot hide it, whichever comes first. Traits: `Eq`, `Debug`.
 
 ```ml
@@ -11853,11 +12002,11 @@ pub type Api = {
 // Traits: Eq, Debug
 
 /// What the code of the service gave for one call: the result of the operation, the failure that
-/// its type declares (EFF-44), or the values of an operation that gives a `Stream` (PRG-24).
+/// its type declares (EFF-44), or the values of an operation that gives a `Feed` (PRG-24).
 pub type Answer =
   | Value(Json)
   | Refusal(Json)
-  | Values(Stream[Json])
+  | Values(Feed[Json])
   deriving (Debug)
 // Traits: Eq, Debug
 
@@ -11942,10 +12091,10 @@ pub effect Caller {
 }
 
 /// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
-/// `answer` the calls of an operation that gives a `Stream` before the code of the service runs,
+/// `answer` the calls of an operation that gives a `Feed` before the code of the service runs,
 /// and which operations only read.
 pub trait Call {
-  /// Whether the operation of the call gives a `Stream` (PRG-24).
+  /// Whether the operation of the call gives a `Feed` (PRG-24).
   fn gives_stream(local self) -> Bool { false }
   /// Whether the operation with this name on the way only reads, so that it is sent with `GET`
   /// (PRG-21).
@@ -11990,25 +12139,22 @@ fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem]
 /// The result or the failure in the answer to an operation that can fail.
 fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem]
 
-/// The stream of the values of a channel, for the handler of an operation that gives a `Stream`.
-/// The stream ends when the channel is closed and empty. When the caller goes away, the channel is
-/// closed, so a task that sends to it gets `Closed`, and a subscription of a `Publisher` ends.
-fn stream[T](channel: Channel[T]) -> Stream[T]
+/// The feed of the values of a stream, for the handler of an operation that gives a `Feed`. When the
+/// caller goes away, the stream is closed: that of a channel closes the channel, so a task that
+/// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
+fn new[T](values: Stream[T, Async]) -> Feed[T]
 
-/// The answer with the values of `stream`, for an operation that gives a `Stream`.
-fn reply_stream[T: Encode](stream: Stream[T]) -> Answer
+/// The values as a stream, which waits for each. They come once, so a second loop gets what the first
+/// one left, and nothing after its end. Reading fails with `Unreachable` when the connection breaks,
+/// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
+/// the caller go away.
+fn values[T](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])]
 
-/// The stream in the answer to an operation that gives a `Stream`.
-fn values[T: Decode](answer: Answer) -> Stream[T] does Fail[CallProblem]
+/// The answer with the values of `feed`, for an operation that gives a `Feed`.
+fn reply_feed[T: Encode](feed: Feed[T]) -> Answer
 
-/// The next value of `stream`, after waiting for it, or `None` once the service has ended the
-/// stream. Raises `Unreachable` when the connection breaks, and `Unreadable` for a value that is
-/// not one of the stream.
-fn next[T](stream: Stream[T]) -> Option[T] does Http, Async, Fail[CallProblem]
-
-/// Ends the use of `stream` before its end, so the service sees the caller go away. Using it
-/// afterwards, or closing it twice, is a panic for a stream of a response.
-fn close[T](stream: Stream[T]) -> Unit does Http, Async
+/// The feed in the answer to an operation that gives a `Feed`.
+fn feed[T: Decode](answer: Answer) -> Feed[T] does Fail[CallProblem]
 
 /// Nothing known: the next value that is loaded is shown, and the changes until then wait for it.
 /// A page starts with it, and starts again with it when its stream opens, ends, or breaks, because
@@ -12074,7 +12220,7 @@ fn route[C: Decode + Call, E](
   serve: kept fn(C) -> Answer does (Caller, E),
 ) -> Route[E]
 
-/// `route` for an API that has operations that give a `Stream`, as `answer_in_parts` answers them.
+/// `route` for an API that has operations that give a `Feed`, as `answer_in_parts` answers them.
 fn route_in_parts[C: Decode + Call, E](
   api: Api,
   serve: kept fn(C) -> Answer does (Caller, E),
@@ -12109,7 +12255,7 @@ fn answer_within_from[C: Decode + Call, E](
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E
 
-/// `answer` for a service whose API has operations that give a `Stream`: the values of such a call
+/// `answer` for a service whose API has operations that give a `Feed`: the values of such a call
 /// are sent one after another, as the events of one long response (PRG-24).
 fn answer_in_parts[C: Decode + Call, E](
   api: Api,
@@ -12129,7 +12275,7 @@ fn answer_in_parts_from[C: Decode + Call, E](
 fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem]
 
 /// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
-/// `Stream`, the answer has the stream, whose values are read as they come.
+/// `Feed`, the answer has the feed, whose values are read as they come.
 fn send[C: Encode + Call](
   api: Api,
   address: String,
@@ -12142,7 +12288,7 @@ fn waiting_time() -> Duration
 
 /// `send`, waiting at most `limit` for the answer. A service that does not answer in time is
 /// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
-/// operation that gives a `Stream`, the limit is for the start of the answer, not for its values.
+/// operation that gives a `Feed`, the limit is for the start of the answer, not for its values.
 fn send_within[C: Encode + Call](
   api: Api,
   address: String,
@@ -12178,9 +12324,9 @@ fn listen[C: Encode + Call, T, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-    fn() -> Stream[T] does R,
-  ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
-  ask: kept fn() -> Stream[T] does R,
+    fn() -> Feed[T] does R,
+  ) -> Feed[T] does (Fail[CallProblem], Fail[Sent[C]]),
+  ask: kept fn() -> Feed[T] does R,
   message: kept fn(Heard[T]) -> Msg,
 ) -> (Request, fn(Event) -> Msg)
 

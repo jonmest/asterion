@@ -1,0 +1,50 @@
+// The stream of a channel closes it, also if nobody read a value.
+
+import std/async with Async, Channel, Closed
+import std/clock with Duration
+import std/core/stream with Stream
+
+test "a stream that is closed before its first value closes the channel" {
+  async.simulate {
+    with scope = async.scope
+    let numbers: Channel[i32] = scope.channel(1)
+    let stream: Stream[i32, Async] = numbers.stream()
+    stream.close()
+    assert(numbers.send(1) == Err(Closed))
+
+    let others: Channel[i32] = scope.channel(1)
+    assert(others.stream().take(0).to_array() == Some([]))
+    assert(others.send(1) == Err(Closed))
+  }
+}
+
+test "a task that waits to send learns that the loop has ended" {
+  let sent = async.simulate {
+    async.scope(fn(scope) {
+      let numbers: Channel[i32] = scope.channel(1)
+      let sender = scope.spawn {
+        let mut sent = 0
+        while numbers.send(sent).is_ok() { sent += 1 }
+        sent
+      }
+      for number in numbers { if number == 3 { break } }
+      sender.wait()
+    })
+  }
+
+  assert(sent >= 4)
+}
+
+test "a value that comes after a time limit is not lost" {
+  let found = async.simulate {
+    async.scope(fn(scope) {
+      let numbers: Channel[i32] = scope.channel(1)
+      let stream: Stream[i32, Async] = numbers.stream()
+      let early = async.timeout(Duration.millis(5)) { stream.next() }
+      numbers.send(5)?
+      (early, stream.next())
+    })
+  }
+
+  assert(found == Ok((None, Some(5))))
+}

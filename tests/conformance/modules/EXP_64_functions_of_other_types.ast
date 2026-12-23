@@ -1,0 +1,16 @@
+import modules/answers with Answer, HasText
+
+// A function of the module of a type that takes something else first does not count after a dot, so
+// the one of a trait is found.
+
+test "a function that makes the value is passed over" {
+  let answer: Answer = answers.text("fine")
+  assert(answer.text() == "200 fine")
+  assert(answer.with_status(404).text() == "404 fine")
+}
+
+test "a first parameter of any type fits" {
+  let (answer, status) = answers.text("a").beside(answers.text("b").with_status(201))
+  assert(answer.body == "a")
+  assert(status == 201)
+}

@@ -1,0 +1,145 @@
+/// Lines of bytes that come in parts.
+
+/// The bytes of `part` from `at` on, which no line has yet.
+pub(pkg) type Rest = { part: Array[u8], at: usize }
+
+/// The next line, which begins in `rest` and goes on in what `more` gives. A line of more than
+/// `most` bytes ends there, but not inside of a character.
+pub(pkg) fn next_line[E](
+  rest: Rest,
+  most: usize,
+  more: fn() -> Option[Array[u8]] does E,
+) -> Option[(String, Rest)] does E {
+  let mut line: Array[u8] = []
+  let mut part = rest.part
+  let mut at = rest.at
+
+  while true {
+    let length = until_end(part, at, (part.len() - at).min(most + 2 - line.len()))
+    line = line.concat(part.slice(at, at + length))
+    at += length
+
+    // Two bytes more than `most` say whether only the end of the line is left.
+    let is_whole = at < part.len() && part[at] == 10
+    let text_of_line = without_return(line)
+
+    if is_whole && text_of_line.len() <= most {
+      return Some((text(text_of_line), Rest { part, at: at + 1 }))
+    }
+
+    if is_whole || line.len() == most + 2 {
+      return Some(piece(line, most, Rest { part, at }))
+    }
+
+    match more() {
+      Some(next) => {
+        part = next
+        at = 0
+      }
+      None if line.is_empty() => return None
+      None if line.len() > most => return Some(piece(line, most, Rest { part, at }))
+      None => return Some((text(line), Rest { part: [], at: 0 }))
+    }
+  }
+
+  None
+}
+
+/// The first `most` bytes of a line without the start of a character at their end, and what comes
+/// after them. `after` is what comes after the line.
+fn piece(line: Array[u8], most: usize, after: Rest) -> (String, Rest) {
+  let end = last_character(line.take(most))
+  let left = line.len() - end
+  let rest = if left <= after.at {
+    { after with at: after.at - left }
+  } else {
+    Rest { part: line.skip(end).concat(after.part.skip(after.at)), at: 0 }
+  }
+  (text(line.take(end)), rest)
+}
+
+/// How many of the `most` bytes from `at` on come before a line end.
+fn until_end(part: Array[u8], at: usize, most: usize) -> usize {
+  let mut length: usize = 0
+  while length < most && part[at + length] != 10 { length += 1 }
+  length
+}
+
+fn without_return(line: Array[u8]) -> Array[u8] {
+  if line.last() == Some(13) { line.take(line.len() - 1) } else { line }
+}
+
+/// Where the last character of `line` begins if it is not whole, and otherwise its end.
+fn last_character(line: Array[u8]) -> usize {
+  let end = line.len()
+  for back in 1..=end.min(3) {
+    let byte = line[end - back]
+    if byte >= 192 {
+      return if back < length_of(byte) && back < end { end - back } else { end }
+    }
+    if byte < 128 { return end }
+  }
+  end
+}
+
+/// How many bytes a character has that begins with `byte`.
+fn length_of(byte: u8) -> usize {
+  if byte < 194 || byte > 244 {
+    1
+  } else if byte < 224 {
+    2
+  } else if byte < 240 {
+    3
+  } else {
+    4
+  }
+}
+
+/// The text of some bytes, with `U+FFFD` for each group of them that begins no character or only a
+/// part of one, as the web does it.
+pub(pkg) fn text(bytes: Array[u8]) -> String {
+  if let Some(text) = String.from_bytes(bytes) { return text }
+
+  let mut parts: Array[String] = []
+  let mut good: usize = 0
+  let mut at: usize = 0
+
+  while at < bytes.len() {
+    let whole = length_of(bytes[at])
+    let length = as_far_as_good(bytes, at, whole)
+    if bytes[at] < 128 || length == whole && whole > 1 {
+      at += length
+    } else {
+      parts = parts.push(String.from_bytes(bytes.slice(good, at)).unwrap_or(""))
+      parts = parts.push("\u{fffd}")
+      at += length
+      good = at
+    }
+  }
+
+  parts.push(String.from_bytes(bytes.slice(good, at)).unwrap_or("")).join("")
+}
+
+/// How many bytes from `at` on belong to a character of `whole` bytes.
+fn as_far_as_good(bytes: Array[u8], at: usize, whole: usize) -> usize {
+  let mut length: usize = 1
+  while length < whole && at + length < bytes.len() {
+    let byte = bytes[at + length]
+    let (least, most): (u8, u8) = if length > 1 { (128, 191) } else { second(bytes[at]) }
+    if byte < least || byte > most { return length }
+    length += 1
+  }
+  length
+}
+
+/// The smallest and the largest byte that can come after `first`: other ones would be a character
+/// that is written too long, one half of a pair, or none that exists.
+fn second(first: u8) -> (u8, u8) {
+  match first {
+    224 => (160, 191)
+    237 => (128, 159)
+    240 => (144, 191)
+    244 => (128, 143)
+    _ => (128, 191)
+  }
+}

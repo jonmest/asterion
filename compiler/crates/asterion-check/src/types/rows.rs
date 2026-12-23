@@ -64,7 +64,7 @@ pub(crate) struct Included {
 }
 
 /// The type parameter `name` of the function `of`, where `of` is used.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct UsedParameter {
     pub(crate) name: Symbol,
     pub(crate) of: Symbol,
@@ -229,6 +229,40 @@ impl Unifier {
         None
     }
 
+    /// Whether nothing tells the effects of `others` apart that `effect` could be: they are failures
+    /// whose types are type parameters that are all used in the same way (EFF-51).
+    fn are_alike(&mut self, effect: TyId, others: &[TyId]) -> bool {
+        let mut group = None;
+        for other in others {
+            if self.compare(effect, *other) != Comparison::Possible {
+                continue;
+            }
+            let Some(own) = self.like(*other) else {
+                return false;
+            };
+            if *group.get_or_insert(own) != own {
+                return false;
+            }
+        }
+        group.is_some()
+    }
+
+    /// The type parameter that stands for all that are used like the one in an effect, and the
+    /// function that declares it.
+    pub(crate) fn like(&self, effect: TyId) -> Option<UsedParameter> {
+        let Ty::Effect(_, arguments) = self.get(effect) else {
+            return None;
+        };
+        let [only] = arguments[..] else { return None };
+        let Ty::Variable(variable) = self.get(only) else {
+            return None;
+        };
+        if let Origin::OfEffect { of, like, .. } = self.variables[*variable].origin {
+            return like.map(|name| UsedParameter { name, of });
+        }
+        None
+    }
+
     /// The effects that are not among `except`.
     fn without(&mut self, effects: &[TyId], except: &[TyId]) -> Vec<TyId> {
         let mut left = Vec::new();
@@ -263,7 +297,7 @@ impl Unifier {
     pub(crate) fn parameter_in(&self, ty: TyId) -> Option<UsedParameter> {
         for variable in self.variables_in(ty) {
             if let Ty::Variable(id) = self.get(variable)
-                && let Origin::Generic { name, of } | Origin::OfEffect { name, of } =
+                && let Origin::Generic { name, of } | Origin::OfEffect { name, of, .. } =
                     self.variables[*id].origin
             {
                 return Some(UsedParameter { name, of });
@@ -322,6 +356,11 @@ impl Unifier {
                         included.unclear = Some(unclear);
                         return Ok(included);
                     }
+                    self.unify(effect, first)?;
+                }
+                (Found::Possible(first, Number::Several), _)
+                    if inclusion.when == When::Last && self.are_alike(effect, &target.known) =>
+                {
                     self.unify(effect, first)?;
                 }
                 (Found::Possible(..), _) => included.waiting = Waiting::ForTypes,

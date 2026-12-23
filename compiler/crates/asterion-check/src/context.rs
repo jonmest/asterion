@@ -233,8 +233,14 @@ impl<'program> Context<'program> {
         self.is(item, names::SPAWN) || self.is(item, names::START)
     }
 
+    /// Whether `item` is the type `Task` from `std/async` (EFF-21).
+    pub(crate) fn is_task(&self, item: ItemId) -> bool {
+        self.is(item, names::TASK)
+    }
+
     /// Whether `item` is this declaration of the library.
-    pub(crate) fn is(&self, item: ItemId, known: Known) -> bool {
+    #[must_use]
+    pub fn is(&self, item: ItemId, known: Known) -> bool {
         self.program().is(item, known)
     }
 
@@ -265,6 +271,10 @@ impl<'program> Context<'program> {
         let name = program.symbols.intern(known.name);
         let found = program.given(file, name)?.item;
         matches!(found.kind, ItemKind::Type(..)).then_some(found.id)
+    }
+
+    pub(crate) fn is_stream(&self, item: ItemId) -> bool {
+        self.module_type(names::STREAM) == Some(item)
     }
 
     /// The declaration of a trait.
@@ -302,7 +312,8 @@ impl<'program> Context<'program> {
     }
 
     /// `Option`, which is `null` or a value in foreign code (FFI-23).
-    pub(crate) fn option(&self) -> Option<ItemId> {
+    #[must_use]
+    pub fn option(&self) -> Option<ItemId> {
         if let Definition::Type(item) = self.in_prelude("Option")? {
             return Some(item);
         }

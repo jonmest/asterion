@@ -170,7 +170,7 @@ fn may_leave(expr: &Expr) -> bool {
         | Expr::Perform { .. }
         | Expr::Handle { .. }
         | Expr::Resume(_)
-        | Expr::Defer(_)
+        | Expr::Defer { .. }
         | Expr::Try { .. }
         | Expr::Break(_)
         | Expr::Continue(_)

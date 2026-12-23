@@ -56,6 +56,8 @@ pub(crate) enum Because {
     Rest,
     /// It belongs to an `if` without `else`.
     NoElse,
+    /// It is a branch of a statement, which has no value (EXP-45).
+    Statement,
     /// It is what `resume` gives to this operation.
     Answer(Symbol),
     /// It is the result of a `handle`.
@@ -252,6 +254,7 @@ impl Checker<'_, '_> {
             | Because::Element(_)
             | Because::Rest
             | Because::NoElse
+            | Because::Statement
             | Because::Answer(_)
             | Because::Handled
             | Because::Deferred
@@ -356,6 +359,7 @@ impl Checker<'_, '_> {
             | Because::Left(_)
             | Because::Rest
             | Because::NoElse
+            | Because::Statement
             | Because::Deferred
             | Because::Loop
             | Because::For
@@ -388,6 +392,9 @@ impl Checker<'_, '_> {
                 report.label(self.place(self.node(id)), format!("this is `{ty}`"))
             }
             Because::NoElse => report.note("an `if` without `else` has no value"),
+            Because::Statement => {
+                report.note("this branch belongs to a statement, which has no value")
+            }
             Because::Test => report.note("a test has no result"),
             Because::Handled => report.note("this is the result of the whole `handle`"),
             Because::Deferred => report.note("the code of a `defer` has no value"),
@@ -428,6 +435,7 @@ fn rule(because: Because) -> SpecRule {
     match because {
         Because::Condition => SpecRule::EXP_17,
         Because::NoElse => SpecRule::EXP_18,
+        Because::Statement => SpecRule::EXP_45,
         Because::Logic | Because::Left(_) => SpecRule::TYP_23,
         Because::Result(_)
         | Because::ClosureResult(_)

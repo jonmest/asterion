@@ -22,11 +22,6 @@ use crate::traits::search;
 use crate::traits::search::{Missing, Need, Search};
 use crate::types::ty::{Associated, Ty, TyId};
 
-/// A secret has no text for people and no JSON on purpose (PRG-33).
-const HOW_TO_WRITE_A_SECRET: &str = "a secret is never written without being asked for: \
-     `secret.reveal()` gives the value for the one place that needs it, a field of a log shows \
-     `***` in its place, and for all others, leave the field out";
-
 impl Checker<'_, '_> {
     /// Finds out how all type arguments implement the traits that are needed.
     pub(crate) fn check_evidence(&mut self) {
@@ -356,12 +351,9 @@ impl Checker<'_, '_> {
         match *self.unifier.get(ty) {
             Ty::Param(parameter) => Some(self.how_to_ask_for(parameter, together)),
             Ty::Associated(associated) => self.how_to_ask_for_associated(associated, of),
-            Ty::Named(item, _) if Some(item) == self.context.module_type(names::SECRET) => {
-                Some(HOW_TO_WRITE_A_SECRET.to_owned())
-            }
+            Ty::Named(item, _) => self.instead_of(item, of).or_else(needs),
             Ty::Primitive(_)
             | Ty::Array(_)
-            | Ty::Named(..)
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)

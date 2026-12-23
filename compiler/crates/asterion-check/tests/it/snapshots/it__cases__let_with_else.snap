@@ -41,7 +41,7 @@ fn b(x: Option[i32]) -> i32 { { let Some(n) = x else { return 0 }; n }; n }
 fn c(x: Option[i32]) -> i32 { let Some(n) = x else { break }; n }
 fn d(x: Option[i32]) -> i32 { while true { let run = fn() { let Some(n) = x else { continue }; n } }; 1 }
 => main:1 error[MOD-24] `n`: there is no name called `n` here
-=> main:2 error[EXP-45] `{ let Some(n) = x else { return 0 }; n }`: this `i32` is not used (write `let _ = ...` to ignore it on purpose)
+=> main:2 error[EXP-45] `n`: this `i32` is not used (write `let _ = ...` to ignore it on purpose)
 => main:2 error[MOD-24] `n`: there is no name called `n` here
 => main:3 error[EXP-21] `break`: `break` can be used only in a loop
 => main:4 error[EXP-22] `continue`: `continue` cannot leave a closure

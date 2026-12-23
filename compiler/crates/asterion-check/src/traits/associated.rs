@@ -451,9 +451,19 @@ impl Checker<'_, '_> {
         }
         match *missing {
             Missing::Implementation { ty, of } => {
+                let advice = if let Ty::Named(item, _) = *self.unifier.get(ty) {
+                    self.instead_of(item, of)
+                } else {
+                    None
+                };
                 let (ty, of) = (self.writer().text(ty), self.text(of.name));
                 let message = format!("`{ty}` does not implement `{of}`");
-                self.fail(SpecRule::TYP_20, node, message)
+                let mut report = Report::new(SpecRule::TYP_20, self.place(node), message);
+                if let Some(advice) = advice {
+                    report = report.note(advice);
+                }
+                let error = self.report(report);
+                self.poison(error)
             }
             Missing::TooLarge | Missing::Unclear { .. } => {
                 self.fail(missing.rule(), node, missing.message())

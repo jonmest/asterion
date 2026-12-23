@@ -164,7 +164,7 @@ pub(crate) fn children(expr: &Expr) -> Vec<Link> {
         Expr::Arithmetic { left, right, .. } | Expr::Compare { left, right, .. } => {
             here([*left, *right])
         }
-        Expr::Closure { value, .. } | Expr::Defer(value) => vec![later(*value)],
+        Expr::Closure { value, .. } | Expr::Defer { value, .. } => vec![later(*value)],
         Expr::Handle {
             handlers,
             value,

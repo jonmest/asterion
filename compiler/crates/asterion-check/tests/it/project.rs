@@ -210,7 +210,7 @@ impl LibraryBuilder {
         modules.add_to_library(prelude);
         for (path, text) in files() {
             let id = self.add_file(path, text);
-            modules.insert(*path, id);
+            modules.insert(path.strip_suffix("/lib").unwrap_or(path), id);
             modules.add_to_library(id);
         }
         modules

@@ -117,6 +117,7 @@ pub mod paths {
         SECRET = "std/secret";
         SET = "std/set";
         SQLITE = "std/sqlite";
+        STREAM = "std/core/stream";
         STRING = "std/string";
         TESTING = "std/testing";
         TIME_OF_DAY = "std/time_of_day";
@@ -148,13 +149,15 @@ pub mod names {
         DATE_TAG = DATE "date";
         DECIMAL_PARSE = DECIMAL "parse";
         DECIMAL_TAG = DECIMAL "decimal";
+        DURATION_PARSE = DURATION "parse";
+        DURATION_TAG = DURATION "duration";
         DECODE = JSON "Decode";
         ENCODE = JSON "Encode";
         ENUMERATE = ARRAY "enumerate";
         ENV = ENV "Env";
+        FEED = REMOTE "Feed";
         FILES = FILES "Files";
         FILES_IN_MEMORY = FILES "in_memory";
-        FILE_STREAM = FILES "Stream";
         FORALL = PROPERTY "forall";
         FROM_ATTRIBUTE = DYNAMO "FromAttribute";
         FROM_COLUMN = DATABASE_TYPES "FromColumn";
@@ -172,7 +175,9 @@ pub mod names {
         IO = FOREIGN "IO";
         KAFKA = KAFKA "Kafka";
         MAP = MAP "Map";
+        MAP_ERR = RESULT "map_err";
         NET = NET "Net";
+        OPTION_OK_OR = OPTION "ok_or";
         PACKED_BYTES = PACKED "bytes";
         PACKED_TEXT = PACKED "text";
         POSTGRES = POSTGRES "Postgres";
@@ -184,12 +189,15 @@ pub mod names {
         RANDOM_SEEDED = RANDOM "seeded";
         REGEX_TAG = REGEX "regex";
         REMOTE_API = REMOTE "Api";
+        RESULT_OK_OR = RESULT "ok_or";
         SECRET = SECRET "Secret";
         SET = SET "Set";
         SPAWN = ASYNC "spawn";
         SQLITE = SQLITE "Sqlite";
         STANDARD_ERROR = CONSOLE "StandardError";
         START = ASYNC "start";
+        STREAM = STREAM "Stream";
+        TASK = ASYNC "Task";
         TO_ATTRIBUTE = DYNAMO "ToAttribute";
         TO_PART = DATABASE "ToPart";
         VISIT_OPEN = VISIT "open";
@@ -343,18 +351,18 @@ pub const WRITTEN: &[Written] = &[
             "Event",
             "Heard",
             "Problem",
-            "Stream",
+            "Feed",
             "answer",
             "answer_in_parts",
             "exchange",
+            "feed",
             "listen",
             "outcome",
             "reply",
             "reply_failing",
-            "reply_stream",
+            "reply_feed",
             "send_within",
             "value",
-            "values",
             "waiting_time",
         ],
     },

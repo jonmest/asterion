@@ -41,6 +41,9 @@ pub(crate) enum Destination {
     Around,
     /// In the `Result` that the call gives, which has the error of this one if it is known (EFF-19).
     Result(Option<TyId>),
+    /// In either one: the `Result` that a call with a `?` gives keeps this one, if the call has it
+    /// (EFF-50).
+    Either(TyId),
 }
 
 /// Which version of an effect some code has, such as `State[i32]`.
@@ -182,7 +185,7 @@ impl Checker<'_, '_> {
 
     /// The versions of an effect that the code here can have, or `None` if they are not all known
     /// (EFF-03, TYP-40).
-    fn versions_here(&self, effect: ItemId) -> Option<Vec<TyId>> {
+    pub(crate) fn versions_here(&self, effect: ItemId) -> Option<Vec<TyId>> {
         let mut versions = Vec::new();
         let mut end = self.scopes.len();
         while let Some(index) = end.checked_sub(1) {
@@ -210,11 +213,17 @@ impl Checker<'_, '_> {
                         return Some(versions);
                     };
                     let within = self.call_around(rest, index)?;
+                    let is_failure = self.context.fail() == Some(effect);
                     if let Destination::Result(wanted) = within.failures
-                        && self.context.fail() == Some(effect)
+                        && is_failure
                     {
                         versions.push(wanted?);
                         return Some(versions);
+                    }
+                    if let Destination::Either(kept) = within.failures
+                        && is_failure
+                    {
+                        versions.push(kept);
                     }
                     end = within.scopes;
                 }
@@ -243,7 +252,13 @@ impl Checker<'_, '_> {
             };
             let only = match failures {
                 Destination::Result(wanted) if self.context.fail() == Some(item) => wanted,
-                Destination::Result(_) | Destination::Around => self.only_effect(item),
+                Destination::Either(kept) if self.context.fail() == Some(item) => {
+                    let only = self.only_effect(item);
+                    only.filter(|only| self.unifier.compare(*only, kept) == Comparison::Equal)
+                }
+                Destination::Result(_) | Destination::Either(_) | Destination::Around => {
+                    self.only_effect(item)
+                }
             };
             if let Some(only) = only
                 && self.unifier.compare(effect, only) == Comparison::Possible

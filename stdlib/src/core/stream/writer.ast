@@ -1,0 +1,24 @@
+/// The type `Writer` of `std/core/stream`, whose functions are called with the type or a value before
+/// the dot, as `out.write(bytes)`, without another import.
+
+/// Where bytes are written in parts, such as a file, the answer to a request, or an archive. A
+/// function that makes one passes it to a block, and what was written is complete when the block
+/// ends. `E` are the effects of writing.
+/// also: Sink, OutputStream
+pub(pkg) opaque type Writer[E] = fn(Array[u8]) -> Unit does E
+
+/// A writer that gives each part to `write`.
+pub fn new[E](write: kept fn(Array[u8]) -> Unit does E) -> Writer[E] {
+  Writer(write)
+}
+
+/// Writes the next bytes.
+pub fn write[E](out: Writer[E], bytes: Array[u8]) -> Unit does E {
+  let Writer(write) = out
+  write(bytes)
+}
+
+/// Writes a text as UTF-8.
+pub fn write_text[E](out: Writer[E], text: String) -> Unit does E {
+  write(out, text.to_bytes())
+}

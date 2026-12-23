@@ -50,8 +50,8 @@ fn both(n: i32) -> i32 does Fail[i32], Fail[String] { if n == 0 { Fail.raise(1) 
 fn a() -> Unit { let _ = both(1) }
 fn b() -> Result[i32, i32] { attempt { both(1)? }? }
 fn c() -> i32 does Fail[i32], Fail[i64] { Fail.raise(1) }
-=> main:2 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, write `let found: Result[_, i32] = attempt { both(...)? }?`, which passes the other one on) (hint: write `?` after it to pass both on)
-=> main:3 error[EFF-06] `both(1)`: `both` can fail with `String`, but the type of `b` does not say so (write `does Fail[String]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call) [line 3: this call passes it on]
+=> main:2 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, say which: `let found: Result[i32, i32] = both(...)?` keeps it, and `?` passes the others on) (hint: write `?` after it to pass both on)
+=> main:3 error[EFF-06] `both(1)`: `both` can fail with `String`, but the type of `b` does not say so (write `does Fail[String]` after the type of the result to pass it on, or look at it: `let found: Result[i32, String] = both(...)?`) [line 3: this call passes it on]
 => main:4 error[EFF-03] `Fail.raise(1)`: it is not clear which of the effects of this function is meant
 
 fn a[E](x: E, f: fn() -> i32 does E) -> i32 { 1 }

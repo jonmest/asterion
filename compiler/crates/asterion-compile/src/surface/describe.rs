@@ -148,7 +148,7 @@ impl Describer<'_, '_> {
         }
     }
 
-    /// The type of the values of `Stream[T]`, the result of an operation (PRG-24).
+    /// The type of the values of `Feed[T]`, the result of an operation (PRG-24).
     fn stream_values(&mut self, signature: &Signature, operation: &Operation) -> Ty {
         let result = operation.function.result;
         if let TypeRef::Named(_, arguments) = &signature.types[result].content

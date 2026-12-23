@@ -1,0 +1,26 @@
+// [PRG-123] What is written in parts.
+
+import std/core/stream with Stream, Writer
+
+effect Log { fn note(text: String) -> Unit }
+
+fn logged[E](body: fn() -> Unit does (Log, E)) -> Array[String] does E {
+  let mut notes: Array[String] = []
+  handle body() {
+    Log.note(text) => {
+      notes = notes.push(text)
+      resume(())
+    }
+    return _ => notes
+  }
+}
+
+test "a writer gives its parts to a function" {
+  let notes = logged {
+    let out = Writer.new(fn(bytes) Log.note("${bytes.len()}"))
+    out.write_text("h\u{e9}")
+    out.write([1])
+    for part in Stream.from_items([[1, 2], [3]]) { out.write(part) }
+  }
+  assert(notes == ["3", "1", "2", "1"])
+}

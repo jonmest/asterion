@@ -138,6 +138,7 @@ impl Checker<'_, '_> {
             | Because::Position
             | Because::Rest
             | Because::NoElse
+            | Because::Statement
             | Because::Answer(_)
             | Because::Handled
             | Because::Deferred

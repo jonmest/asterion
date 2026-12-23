@@ -29,8 +29,9 @@ impl Checker<'_, '_> {
         node: NodeId,
     ) -> Report {
         let (text, type_name) = (self.text(name), self.name_of_type(ty));
-        // One that can be used here would have been found.
-        let mut homes = self.homes(ty).into_iter();
+        // One that can be used here takes something else first (EXP-64).
+        let homes = self.homes(ty).into_iter();
+        let mut homes = homes.filter(|home| self.usable_function(*home, name).is_none());
         let hidden = homes.find_map(|module| self.function_of_module(module, name));
         let hidden =
             hidden.filter(|item| !self.context.program().is_internal(item, self.item.file));

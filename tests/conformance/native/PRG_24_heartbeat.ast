@@ -6,13 +6,13 @@ import std/async with Async, Publisher
 import std/clock with Duration
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
-import std/remote with Api, Stream
+import std/remote with Api, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
   fn add(title: String) -> Unit
-  fn changes() -> Stream[Change]
+  fn changes() -> Feed[Change]
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
@@ -20,7 +20,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
   handle body() {
     Notes.add(title) => resume(news.publish(Change { title }))
-    Notes.changes() => resume(remote.stream(news.subscribe(8)))
+    Notes.changes() => resume(Feed.new(news.subscribe(8).stream()))
   }
 }
 

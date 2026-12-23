@@ -3,12 +3,12 @@
 
 import std/async with Channel
 import std/http with Header, Http, HttpError, Response
-import std/remote with Api, Event, Heard, Stream
+import std/remote with Api, Event, Feed, Heard
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
-  fn changes(query: String) -> Stream[Change]
+  fn changes(query: String) -> Feed[Change]
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
@@ -52,7 +52,7 @@ test "an answer that does not open the stream is lost with its problem" {
 /// The service, with every stream from `changes`.
 fn from_channel[T, E](changes: Channel[Change], body: fn() -> T does (Notes, E)) -> T does E {
   handle body() {
-    Notes.changes(_) => resume(remote.stream(changes))
+    Notes.changes(_) => resume(Feed.new(changes.stream()))
   }
 }
 

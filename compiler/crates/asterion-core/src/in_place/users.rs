@@ -82,7 +82,7 @@ impl Region<'_> {
         let is_outside = self.changers != Changers::Block;
         match &self.body.expressions[expr] {
             Expr::Assign { variable, .. } => *variable == self.variable,
-            Expr::Perform { .. } | Expr::Resume(_) | Expr::Handle { .. } | Expr::Defer(_) => {
+            Expr::Perform { .. } | Expr::Resume(_) | Expr::Handle { .. } | Expr::Defer { .. } => {
                 is_outside
             }
             Expr::Call { used, effects, .. } => match self.library.wrapped(used) {

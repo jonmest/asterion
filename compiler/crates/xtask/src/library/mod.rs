@@ -112,13 +112,15 @@ fn all(modules: &[Module]) -> BTreeSet<Finding> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::modules::Module;
+    use super::modules::{self, Module};
     use super::{all, compare};
 
     /// What is wrong with modules that are given with their paths.
     fn found(modules: &[(&str, &str)]) -> Vec<String> {
         let modules = modules.iter().map(|(path, text)| Module::of(path, text));
-        all(&modules.collect::<Vec<_>>()).into_iter().collect()
+        all(&modules::with_parts(modules.collect()))
+            .into_iter()
+            .collect()
     }
 
     const EXAMPLE: &str = "/// About it.\n///\n/// ```ml\n/// use_it()\n/// ```\n\n";
@@ -148,7 +150,10 @@ mod tests {
                     "std/net/lib",
                     &format!("{EXAMPLE}pub fn ask() -> Unit {{ () }}\n")
                 ),
-                ("std/time/bare", "import std/net/http with Request\n"),
+                (
+                    "std/time/bare",
+                    "import std/net/http with Request\npub fn go() -> Unit { () }\n"
+                ),
             ]),
             [
                 "std/core/long: the file has more than 500 lines",
@@ -171,10 +176,12 @@ mod tests {
         assert_eq!(
             found(&[("std/database/rows", &two), ("std/system/rows", &one),]),
             [
-                "std/database/rows.Pool: `std/system/rows` has a type of this name as well",
+                "std/database/rows.Pool: another module has a type of this name",
                 "std/database/rows.Rows.read: a function has the name of this operation",
+                "std/database/rows: another module ends with the same word",
                 "std/database/rows: it has more than one type of failure: OneError, TwoError",
-                "std/system/rows: `std/database/rows` ends with the same word",
+                "std/system/rows.Pool: another module has a type of this name",
+                "std/system/rows: another module ends with the same word",
             ]
         );
     }

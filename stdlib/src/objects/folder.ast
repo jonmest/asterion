@@ -110,7 +110,7 @@ fn failing[T](
   key: String,
   body: fn() -> T does (Disk, Fail[FileError], Fail[ObjectError]),
 ) -> T does Disk, Fail[ObjectError] {
-  let done: Result[T, FileError] = attempt { body()? }?
+  let done: Result[T, FileError] = body()?
   match done {
     Ok(value) => value
     Err(FileError { problem: NotFound | NoFolder, .. }) => Fail.raise(NotFound(key))

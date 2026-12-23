@@ -74,8 +74,8 @@ fn plan(options: Options) -> Plan does Files, Fail[FileError] {
   let mut steps: Array[Step] = []
   let mut problems: Array[FileError] = []
 
-  for found in Files.walk_results(options.from, leave_out: options.leave_out)? {
-    match (attempt { step(found?, options)? }) {
+  for found in Files.walk_results(options.from, leave_out: options.leave_out) {
+    match found.and_then(fn(entry) step(entry, options)) {
       Ok(Some(step)) => steps = steps.push(step)
       Ok(None) => {}
       Err(problem) => problems = problems.push(problem)

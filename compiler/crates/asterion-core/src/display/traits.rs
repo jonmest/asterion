@@ -1,11 +1,11 @@
-//! Traits and implementations as text.
+//! Traits, implementations, and what stops deferred code, as text.
 
-use std::fmt::{self, Formatter};
+use std::fmt::{self, Display, Formatter};
 
 use asterion_span::ItemId;
 
 use crate::traits::{Evidence, Implementation, Need, Required, Used};
-use crate::tree::Program;
+use crate::tree::{Program, Stopped};
 use crate::ty::TypeArguments;
 
 impl Program {
@@ -112,5 +112,15 @@ impl Program {
     fn trait_name(&self, id: ItemId) -> &str {
         let found = self.traits.iter().find(|other| other.id == id);
         found.map_or("?", |found| &found.name)
+    }
+}
+
+impl Display for Stopped {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Panic => "",
+            Self::Ends => " (which a handler can stop)",
+            Self::GoesOn => " (which can fail)",
+        })
     }
 }

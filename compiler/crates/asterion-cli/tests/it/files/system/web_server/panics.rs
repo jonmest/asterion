@@ -186,6 +186,38 @@ fn main() {
 }
 "#;
 
+/// Routes that go through a stream whose end is written to the standard error.
+const STREAMING: &str = r#"import std/console with StandardError
+import std/core/stream with Stream
+import std/http with HttpServer, Refusal, Request
+import std/http/route
+
+fn numbers() -> Stream[i32, StandardError] {
+  Stream.unfold(
+    1,
+    fn(number) Some((number, number + 1)),
+    fn(number) StandardError.print_line("- closed before ${number}"),
+  )
+}
+
+/// The first number that `by` divides 100 into.
+fn found(request: Request) -> i32 does StandardError, Fail[Refusal] {
+  let by: i32 = request.part("by")?
+  for number in numbers() {
+    if number == 100 / by { return number }
+  }
+  0
+}
+
+fn main() {
+  let probe = HttpServer.listen("127.0.0.1:0")?
+  let address = http.address(probe)
+  HttpServer.stop(probe)
+  print_line(address)
+  http.serve(address, [route.get("/found/:by", fn(request) http.json(200, found(request)?))])?
+}
+"#;
+
 /// A server that ends when a request is as bad as its path says.
 const ENDING: &str = r#"import std/console with StandardError
 import std/http with HttpServer
@@ -373,6 +405,23 @@ fn a_panic_in_a_request_frees_what_it_held_and_the_server_goes_on() {
             "  src/main.ast:23 in a function in plain",
         ]
     );
+}
+
+// [EXP-61], [PRG-100]
+#[test]
+fn a_panic_in_a_loop_through_a_stream_closes_the_stream() {
+    let (mut running, mut client) = Running::start("system_web_panic_stream", STREAMING);
+    assert_eq!(client.get("/found/0").status, 500);
+    assert_eq!(client.get("/found/50").body, b"2");
+    drop(client);
+    running.child.kill().unwrap();
+    let errors = running.errors();
+    let expected = [
+        "panic in the request GET /found/0: division by zero",
+        "- closed before 2",
+        "- closed before 3",
+    ];
+    assert_eq!(told(&errors), expected, "{errors}");
 }
 
 // [PRG-100], [PRG-05], [EFF-33]

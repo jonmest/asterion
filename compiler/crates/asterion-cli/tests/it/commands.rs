@@ -99,10 +99,10 @@ const FOLDERS: &str = "import std/files with FileError, Files
 import std/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  let all = Files.walk(\"tree\")?.to_array()?.map(fn(entry) \"${entry.path} ${entry.kind.debug()}\")
-  print_line(all.join(\"\\n\"))
+  let all = Files.walk(\"tree\").map(fn(entry) \"${entry.path} ${entry.kind.debug()}\").to_array()?
+  print_line(all.unwrap_or([]).join(\"\\n\"))
   print_line(Files.entries(\"tree/a.txt\").debug())
-  print_line(Files.walk(\"missing\").map(fn(_) ()).debug())
+  print_line(Files.walk(\"missing\").next().map(fn(_) ()).debug())
 
   files.append_text(\"log\", \"one\\n\")?
   files.append_text(\"log\", \"two\\n\")?

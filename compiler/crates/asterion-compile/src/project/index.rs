@@ -3,7 +3,8 @@
 
 use asterion_check::{Checked, Creator, Ty, TyId};
 use asterion_resolve::{
-    Body, EffectRef, Expr, ExprId, LocalId, Pattern, PatternId, Signature, SignatureKind, TypeRef,
+    Body, DefaultValue, EffectRef, Expr, ExprId, LocalId, Parameter, Pattern, PatternId, Signature,
+    SignatureKind, TypeRef,
 };
 use asterion_span::{
     Anchor, FileId, ItemId, NodeId, Span, Symbol, TextRange, TextSize, UnorderedMap, UnorderedSet,
@@ -242,8 +243,34 @@ impl Builder<'_> {
             for effect in &function.effects.effects {
                 entries.extend(self.effect(declared, effect));
             }
+            for parameter in &function.parameters {
+                entries.extend(self.default_value(declared, parameter));
+            }
         }
         entries
+    }
+
+    /// The name in a default value: a variant, a top-level `let`, or the function of a tag.
+    // [EXP-65]
+    fn default_value(&mut self, declared: &Declared<'_>, parameter: &Parameter) -> Option<Spot> {
+        let default = parameter.default?;
+        let referred = match default.value {
+            DefaultValue::Constant(item) | DefaultValue::Tagged { tag: item, .. } => {
+                self.item(item, None)
+            }
+            DefaultValue::Variant(name) => {
+                let TypeRef::Named(of, _) = declared.signature.types[parameter.ty].content else {
+                    return None;
+                };
+                self.item(of, Some(name))
+            }
+            DefaultValue::Literal(_)
+            | DefaultValue::Negative(_)
+            | DefaultValue::Empty
+            | DefaultValue::Caller
+            | DefaultValue::Error(_) => None,
+        };
+        Some(spot(range(declared, default.name?)?, None, None, referred))
     }
 
     /// A type that is written in the code, if it names a declaration.
