@@ -112,7 +112,9 @@ impl File<'_> {
         for import in of_library {
             let sorted = self.sorted(import, needs, changes);
             let is_used = needs.kept.contains(&import.word);
-            let has_new = self.renaming.table.most_of(&import.path).is_some();
+            // Some names of a module that is still there can be somewhere else now.
+            let has_new = !self.renaming.new.has(&import.path)
+                && self.renaming.table.most_of(&import.path).is_some();
             let is_moved_whole = import.names.is_empty() && !is_used && has_new;
             let has_all = sorted.moved.is_empty() && sorted.left.len() == import.names.len();
             if has_all && !is_moved_whole {
