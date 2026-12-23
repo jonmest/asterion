@@ -882,7 +882,7 @@ fn timeout[T, E](
 fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
 
 /// `simulate` with the time of day, for code that looks at it: `Clock.now()` is `start` at first, and
-/// goes on with everything that sleeps.
+/// goes on with everything that sleeps, as `Clock.elapsed()` does from 0. The zone is UTC.
 fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E
 
 /// Makes a lock that lets only one task at a time run code under it.
@@ -1042,10 +1042,10 @@ pub type Lookup[V] =
 
 /// What a cache keeps, wherever its handler keeps it.
 pub effect Cache[V] {
-  /// Looks for `key` at `now`. A `Hit` counts as a use; a `Miss` says that the caller computes it.
-  fn begin(key: String, now: Time) -> Lookup[V]
+  /// Looks for `key` at `now`, which is `Clock.elapsed()`. A `Hit` counts as a use; a `Miss` says that the caller computes it.
+  fn begin(key: String, now: Duration) -> Lookup[V]
   /// Keeps `value` under `key` until `ttl` after `now`.
-  fn finish(key: String, value: V, now: Time) -> Unit
+  fn finish(key: String, value: V, now: Duration) -> Unit
   /// Says that the computation of `key` did not finish, so another caller may try.
   fn fail(key: String) -> Unit
   /// Removes `key` from the cache, also if its value is still being computed.
@@ -1132,175 +1132,6 @@ fn is_ascii_letter(character: Char) -> Bool
 
 /// The number of the character when it is one of `0` to `9`, or `None` otherwise.
 fn to_digit(character: Char) -> Option[u32]
-```
-
-## `std/clock`
-The time of the system, and moments as text and as dates in UTC.
-
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Also known as `Instant`, `Timestamp`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `Arguments`, `FromField`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-
-```ml
-/// The current time.
-pub effect Clock {
-  /// The moment of the call. The clock of the system can be set, so a later call can give an
-  /// earlier time.
-  /// also: utc_now
-  fn now() -> Time
-  /// The nanoseconds since some moment of this run, for measuring: it never goes back, and only the
-  /// difference of two calls means something.
-  fn elapsed_nanos() -> i64
-}
-
-/// A day of the week. The week starts with Monday, as in ISO 8601.
-pub type Weekday =
-  | Monday
-  | Tuesday
-  | Wednesday
-  | Thursday
-  | Friday
-  | Saturday
-  | Sunday
-  deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug
-
-/// Why text could not be read as a `Time`.
-pub type TimeError = { text: String, problem: TimeProblem } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// The kind of problem with text that cannot be read as a `Time`.
-pub type TimeProblem =
-  /// The text is not a time of RFC 3339, such as `2026-12-18T19:31:52.004Z`.
-  | NotATime
-  /// A part is too large, such as the month 13, or the moment is too far away for a `Time`.
-  | OutOfRange
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
-pub type DurationParts = {
-  days: i64,
-  hours: i64,
-  minutes: i64,
-  seconds: i64,
-  millis: i64,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Text that is not a length of time.
-pub type DurationError = { text: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
-/// Runs `body` while the clock stands still at `time`, for a test. The clock of
-/// `async.simulate_at` goes on with everything that sleeps.
-fn at[T, E](time: Time, body: fn() -> T does (Clock, E)) -> T does E
-
-/// The milliseconds from the start of 1970 in UTC to a moment.
-///
-/// Also known as `to_unix_millis`, `epoch_millis`, `timestamp`.
-fn unix_millis(time: local Time) -> i64
-
-/// The moment that is this many milliseconds after the start of 1970 in UTC.
-fn from_unix_millis(millis: i64) -> Time
-
-/// A length of time of this many milliseconds. Panics if the number is negative, as `seconds`,
-/// `minutes`, `hours`, and `days` do: `time.minus(duration)` goes back in time.
-fn millis(count: i64) -> Duration
-
-/// A length of time of this many seconds. Panics if the number is negative or the milliseconds do
-/// not fit an `i64`; `checked_seconds` gives `None` instead.
-fn seconds(count: i64) -> Duration
-
-/// `seconds`, or `None` if the number is negative or the milliseconds do not fit an `i64`.
-fn checked_seconds(count: i64) -> Option[Duration]
-
-/// A length of time of this many minutes.
-fn minutes(count: i64) -> Duration
-
-/// A length of time of this many hours, of 60 minutes each.
-fn hours(count: i64) -> Duration
-
-/// A length of time of this many days, of 24 hours each. A day in a time zone can be shorter or
-/// longer: `Date.plus_days` of `std/date` counts those.
-fn days(count: i64) -> Duration
-
-/// The units of a length of time.
-fn parts(duration: local Duration) -> DurationParts
-
-/// The length of time in milliseconds.
-///
-/// Also known as `as_millis`, `total_millis`.
-fn to_millis(duration: local Duration) -> i64
-
-/// The length of time in whole seconds. What is left of the last one is dropped.
-///
-/// Also known as `as_seconds`, `total_seconds`.
-fn to_seconds(duration: local Duration) -> i64
-
-/// `Duration + Duration`, or `None` if the result does not fit an `i64`.
-fn checked_add(duration: local Duration, other: local Duration) -> Option[Duration]
-
-/// `Duration - Duration`, or `None` if `other` is longer.
-fn checked_sub(duration: local Duration, other: local Duration) -> Option[Duration]
-
-/// The duration this many times. Panics if the number is negative or the result does not fit an
-/// `i64`.
-fn times(duration: local Duration, count: i64) -> Duration
-
-/// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
-/// `None` instead.
-///
-/// Also known as `add`.
-fn plus(time: local Time, duration: local Duration) -> Time
-
-/// `plus`, or `None` if the result is not a `Time`.
-fn checked_plus(time: local Time, duration: local Duration) -> Option[Time]
-
-/// The moment that is `duration` earlier. Panics if the result is not a `Time`; `checked_minus`
-/// gives `None` instead.
-///
-/// Also known as `subtract`, `sub`.
-fn minus(time: local Time, duration: local Duration) -> Time
-
-/// `minus`, or `None` if the result is not a `Time`.
-fn checked_minus(time: local Time, duration: local Duration) -> Option[Time]
-
-/// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
-///
-/// Also known as `elapsed`, `duration_since`.
-fn since(later: local Time, earlier: local Time) -> Duration
-
-/// The start of a day in UTC, or `None` if there is no such day, as for the 30th of February, or if
-/// it is too far away for a `Time`.
-fn start_of(year: i32, month: i32, day: i32) -> Option[Time]
-
-/// The year in UTC. The year before 1 is 0.
-fn year(time: local Time) -> i32
-
-/// The month in UTC, from 1 to 12.
-fn month(time: local Time) -> i32
-
-/// The day of the month in UTC, from 1 to 31.
-fn day(time: local Time) -> i32
-
-/// The hour in UTC, from 0 to 23.
-fn hour(time: local Time) -> i32
-
-/// The minute, from 0 to 59.
-fn minute(time: local Time) -> i32
-
-/// The second, from 0 to 59.
-fn second(time: local Time) -> i32
-
-/// The day of the week in UTC.
-fn weekday(time: local Time) -> Weekday
-
-/// Reads a time of RFC 3339, such as `2026-12-18T19:31:52.004Z` or `2026-12-18T21:31:52+02:00`.
-/// Digits after the milliseconds are dropped, and the second 60 is the first second of the next
-/// minute.
-fn parse(text: String) -> Time does Fail[TimeError]
 ```
 
 ## `std/compress`
@@ -2841,128 +2672,6 @@ pub trait FromColumn {
 fn unfit(cell: local Cell, wanted: local String) -> Never does Fail[String]
 ```
 
-## `std/date`
-Dates, times of day, and the two together, without a time zone.
-
-A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment:
-it starts at another moment in each time zone. `std/zone` goes from one to the other.
-
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`.
-- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`.
-
-```ml
-/// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
-/// depends on the time zone.
-pub type DateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, ToHtml, Encode, Decode
-
-/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
-/// days of January can be in the last week of the year before.
-pub type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug
-
-/// Why text or numbers are not a date or a time.
-pub type DateError =
-  /// The text has another form than the one that was asked for, such as "a date such as
-  /// `2026-12-22`".
-  | NotRead { text: String, form: String }
-  /// A part is too large or too small, as in the 30th of February, or does not fit the others.
-  | OutOfRange { text: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
-/// The date with these numbers. The month is from 1 to 12.
-///
-/// Also known as `from_parts`.
-fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError]
-
-/// The date in a text of the program, such as `date"2026-12-22"`. The compiler checks it, so it
-/// cannot fail. `Date.parse` reads a date from outside, and `Date.of` makes one from numbers.
-fn date(text: Array[String], _values: Array[Never]) -> Date
-
-/// Reads a date such as `2026-12-22`.
-fn parse(text: String) -> Date does Fail[DateError]
-
-/// The year. The year before 1 is 0.
-fn year(date: local Date) -> i32
-
-/// The month, from 1 to 12.
-fn month(date: local Date) -> i32
-
-/// The day of the month, from 1 to 31.
-fn day(date: local Date) -> i32
-
-/// The day of the week.
-///
-/// Also known as `day_of_week`.
-fn weekday(date: local Date) -> Weekday
-
-/// The week of ISO 8601.
-fn week(date: local Date) -> Week
-
-/// The date this many days later, or earlier if the number is negative. Panics if the result is not
-/// a `Date`, whose years go to about 292 million.
-///
-/// Also known as `add_days`.
-fn plus_days(date: local Date, count: i64) -> Date
-
-/// The same day this many months later, or earlier if the number is negative. If that month has no
-/// such day, it is the last one of the month: one month after the 31st of January is the 28th or
-/// 29th of February. Panics if the result is not a `Date`.
-///
-/// Also known as `add_months`.
-fn plus_months(date: local Date, count: i32) -> Date
-
-/// The same day this many years later, or earlier if the number is negative. The 29th of February
-/// becomes the 28th in a year without one. Panics if the result is not a `Date`.
-///
-/// Also known as `add_years`.
-fn plus_years(date: local Date, count: i32) -> Date
-
-/// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
-///
-/// Also known as `days_between`, `days_until`.
-fn days_since(later: local Date, earlier: local Date) -> i64
-
-/// The start of a day on the clocks, `00:00:00`.
-fn midnight() -> TimeOfDay
-
-/// The time of day this long after midnight, or `None` if that is a day or more.
-fn after_midnight(duration: local Duration) -> Option[TimeOfDay]
-
-/// The length of time from midnight, on a day without a change of the clocks.
-fn since_midnight(time: local TimeOfDay) -> Duration
-
-/// The hour, from 0 to 23.
-fn hour(time: local TimeOfDay) -> i32
-
-/// The minute, from 0 to 59.
-fn minute(time: local TimeOfDay) -> i32
-
-/// The second, from 0 to 59.
-fn second(time: local TimeOfDay) -> i32
-
-/// The milliseconds of the second, from 0 to 999.
-fn millis(time: local TimeOfDay) -> i32
-
-/// The date and the time of day of a moment in UTC.
-fn in_utc(time: local Time) -> DateTime
-
-/// The moment of a date and a time of day in UTC.
-fn as_utc(local_time: local DateTime) -> Time
-```
-
-## `std/date_time`
-Reading a date and a time of day from text. The type and its other functions are in `std/date`.
-
-```ml
-/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
-/// form in a page writes it, and with digits after a point.
-fn parse(text: String) -> DateTime does Fail[DateError]
-```
-
 ## `std/debug`
 The value that `Debug` shows as data, of which `std/log` makes the JSON of a log.
 
@@ -3046,26 +2755,6 @@ fn rounded(value: local Decimal, places: usize) -> Decimal
 ///
 /// Also known as `div`, `divide`.
 fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
-```
-
-## `std/duration`
-Reading a length of time from text. The type and its other functions are in `std/clock`.
-
-```ml
-/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`. The
-/// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
-///
-/// ```ml
-/// import std/duration
-///
-/// assert(duration"1h 30m" == duration"90m")
-/// ```
-fn duration(text: Array[String], _values: Array[Never]) -> Duration
-
-/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
-/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
-/// space between them. Only seconds can have up to three digits after a point.
-fn parse(text: String) -> Duration does Fail[DurationError]
 ```
 
 ## `std/dynamo`
@@ -3475,10 +3164,6 @@ pub effect Env {
   /// The value of an environment variable.
   /// also: get, getenv, get_env, variable
   fn var(name: String) -> String does Fail[EnvError]
-  /// The time zone of the machine, to show times as the clock of its user does: the one that the
-  /// variable `TZ` names, or else the one that the system is set to, or UTC if there is none. Fails if
-  /// that is no name of a zone, such as `CET-1CEST`.
-  fn zone() -> Zone does Fail[ZoneError]
 }
 ```
 
@@ -4698,108 +4383,6 @@ Works only in the browser.
 ```ml
 /// Marks functions that call foreign code. It has no operations, so a test cannot replace it.
 pub effect IO {}
-```
-
-## `std/format`
-Patterns for the text of dates and times, which write it and read it.
-
-A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`.
-The parts are variants of `DatePart`, so the compiler finds one that does not exist.
-
-- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`, `ToRegex`.
-
-```ml
-/// A piece of a date or a time in a pattern.
-pub type DatePart =
-  /// Four digits, such as `2026`, or a sign and at least six.
-  | Year
-
-  /// `07`
-  | Month
-
-  /// `7`
-  | MonthNumber
-
-  /// `July`
-  | MonthName
-
-  /// `Jul`
-  | MonthShort
-
-  /// `05`
-  | Day
-
-  /// `5`
-  | DayNumber
-
-  /// `Sunday`
-  | WeekdayName
-
-  /// `Sun`
-  | WeekdayShort
-
-  /// The week of ISO 8601, `27`.
-  | Week
-
-  /// The year that the week belongs to, `2026`.
-  | WeekYear
-
-  /// From `00` to `23`.
-  | Hour
-
-  /// From `0` to `23`.
-  | HourNumber
-
-  /// From `1` to `12`, which needs `AmPm` as well.
-  | Hour12
-
-  /// `AM` or `PM`
-  | AmPm
-  | Minute
-  | Second
-
-  /// Three digits.
-  | Millis
-
-  /// How far the clocks are ahead of UTC, such as `+01:00`, or `Z` if they are not.
-  | Offset
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Makes a pattern, as in `pattern"${Year}-${Month}-${Day}"`.
-fn pattern(fragments: Array[String], parts: Array[DatePart]) -> Pattern
-
-/// RFC 3339 with seconds, such as `2026-12-22T09:30:00+01:00`. `Time.parse` reads it as well, also
-/// with digits after the seconds.
-fn rfc3339() -> Pattern
-
-/// The form of dates in the headers of HTTP, such as `Tue, 22 Dec 2026 08:30:00 GMT`. It is for the
-/// zone `zone.utc()`, whose time is GMT.
-fn http() -> Pattern
-
-/// The text of a moment, as the calendars and clocks of a zone show it.
-fn format(pattern: local Pattern, time: local Time, zone: local Zone) -> String
-
-/// The text of a date. Panics if the pattern has a part for the time of day or the offset, which a
-/// date does not have.
-fn format_date(pattern: local Pattern, date: Date) -> String
-
-/// The text of a date and a time of day. Panics if the pattern has the offset, which they do not
-/// have without a zone.
-fn format_date_time(pattern: local Pattern, shown: local DateTime) -> String
-
-/// Reads the text of a moment. Without `Offset` in the pattern, the text is about the clocks of
-/// `zone`, as for `zone.time`. Parts of the time of day that the pattern does not have are 0.
-/// Panics if the pattern has no year, month, or day, as the functions below do.
-fn parse(pattern: local Pattern, text: String, zone: local Zone) -> Time does Fail[DateError]
-
-/// Reads the text of a date. Parts of the time of day are read and left out.
-fn parse_date(pattern: local Pattern, text: String) -> Date does Fail[DateError]
-
-/// Reads the text of a date and a time of day. The offset is read and left out.
-fn parse_date_time(pattern: local Pattern, text: String) -> DateTime does Fail[DateError]
 ```
 
 ## `std/grpc`
@@ -6373,7 +5956,7 @@ What goes around the function of a route. Each is written with `with` before the
 
 ```ml
 import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/http with Route
 import std/http/around
 import std/http/route
@@ -8290,7 +7873,7 @@ pub effect Log {
 
 /// How `to_standard_error` writes an entry.
 pub type Shape =
-  /// For a person: `2026-12-18T19:31:52.004Z INFO order placed order=7 customer="Ada B"`.
+  /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
   | Readable
   /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
   | JsonLines
@@ -8985,7 +8568,7 @@ in, and for a program that has no browser.
 
 ```ml
 import std/async with Async
-import std/clock with Clock
+import std/time with Clock
 import std/http with Http, HttpError
 import std/http/client
 import std/oauth with App, OAuth
@@ -9085,7 +8668,7 @@ Taking tokens as an API: a function around routes that checks the token of each 
 answers those without a good one as RFC 6750 says.
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/http with Route
 import std/http/route
 import std/oauth with OAuth
@@ -9196,7 +8779,7 @@ says, and checks what a real one checks. It takes the place of any provider of
 `std/oauth/providers`, at the same addresses.
 
 ```ml
-import std/clock with Duration
+import std/time with Duration
 import std/oauth
 import std/oauth/pretend
 import std/oauth/providers
@@ -9362,7 +8945,7 @@ Signing people in with their account at a provider (OpenID Connect, and OAuth 2 
 the code flow, PKCE, `state`, and `nonce`, as RFC 9700 asks for.
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/crypto with Key
 import std/http with Route
 import std/oauth with OAuth
@@ -10707,7 +10290,7 @@ pub type Any = {
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// A length of time, also one below zero. `span` makes a `Duration` of `std/clock` from it, and `known.duration` goes back.
+/// A length of time, also one below zero. `span` makes a `Duration` of `std/time` from it, and `known.duration` goes back.
 pub type Duration = {
   seconds: i64,
   /// The billionths of a second, with the same sign as the seconds.
@@ -10776,7 +10359,7 @@ pub type NullValue =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// A moment. `time` makes a `Time` of `std/clock` from it, and `known.timestamp` goes back.
+/// A moment. `time` makes a `Time` of `std/time` from it, and `known.timestamp` goes back.
 pub type Timestamp = {
   /// The seconds since the start of 1970 in UTC.
   seconds: i64,
@@ -10861,18 +10444,18 @@ pub type BytesValue = {
 ```
 
 ```ml
-/// The moment as a `Time`, which has no less than thousandths of a second.
+/// The moment as a `Time`, which has microseconds and no less.
 fn time(timestamp: local Timestamp) -> Time
 
 /// A `Time` as a message.
 fn timestamp(time: local Time) -> Timestamp
 
-/// The length of time as a `Duration` of `std/clock`, which has thousandths of a second and nothing
-/// below zero.
-fn span(duration: local Duration) -> clock.Duration
+/// The length of time as a `Duration` of `std/time`, which has microseconds, or `None` for one below
+/// zero, which that type does not have.
+fn span(duration: local Duration) -> Option[clocks.Duration]
 
-/// A `Duration` of `std/clock` as a message.
-fn duration(span: local clock.Duration) -> Duration
+/// A `Duration` of `std/time` as a message.
+fn duration(span: local clocks.Duration) -> Duration
 
 /// A message with the name of its type.
 fn any[T: proto.Message](message: T) -> Any
@@ -12262,19 +11845,19 @@ pub type BreakerEvent =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// How the shared state of `breaker`, `at_most`, and `rate` decides. Its times are of a clock that never
-/// goes back, `Clock.elapsed_nanos`, and not times of day.
+/// How the shared state of `breaker`, `at_most`, and `rate` decides. Its times are what `Clock.elapsed()`
+/// gives.
 pub effect Shared {
   /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
   /// trial call to answer.
-  fn breaker_ask(key: String, now: Time, failures: usize, open_for: Duration) -> BreakerDecision
+  fn breaker_ask(key: String, now: Duration, failures: usize, open_for: Duration) -> BreakerDecision
 
   /// A channel that wakes when the trial call of the breaker `key` has answered, or `None` if it
   /// has already answered.
   fn breaker_wait(key: String) -> Option[Channel[Unit]]
 
   /// What happened in a call of the breaker `key`.
-  fn breaker_end(key: String, now: Time, outcome: Outcome) -> BreakerEnd
+  fn breaker_end(key: String, now: Duration, outcome: Outcome) -> BreakerEnd
 
   /// Takes a place under the limit `key` if there is one.
   fn slot_try(key: String, limit: usize) -> Option[i64]
@@ -12286,18 +11869,18 @@ pub effect Shared {
   fn slot_leave(key: String, ticket: i64) -> Unit
 
   /// Takes a place in the rate `key`, or says when the next place is free.
-  fn rate_ask(key: String, limit: usize, span: Duration, now: Time) -> RateDecision
+  fn rate_ask(key: String, limit: usize, span: Duration, now: Duration) -> RateDecision
 }
 
 /// What a call of the breaker did.
 pub type Outcome = Failed | Succeeded | Ignored
 
 /// The answer of the shared state to a breaker.
-pub type BreakerDecision = Allow | Until(Time) | ProbeWait deriving (Eq, Debug)
+pub type BreakerDecision = Allow | Until(Duration) | ProbeWait deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// The answer of the shared state to a rate limit.
-pub type RateDecision = Take | Next(Time) deriving (Eq, Debug)
+pub type RateDecision = Take | Next(Duration) deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// A place under `at_most`, or a place in the line for it.
@@ -12523,7 +12106,7 @@ Who is signed in: a session for each browser, in a cookie that nobody can read o
 store of the program.
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/crypto with Key
 import std/http with Request, Response, Route
 import std/http/route
@@ -13178,17 +12761,811 @@ What only tests can do.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
 ```
 
-## `std/time_of_day`
-Making a time of day from numbers and from text. The type and its other functions are in
-`std/date`.
+## `std/time`
+Moments, dates, times of day, time zones, and lengths of time.
+
+```ml
+import std/time with Clock, TimeOfDay, Zone, duration, pattern
+
+/// When to remind somebody of an invoice: at 9 in the morning of the last day of the next month.
+fn reminder(zone: Zone) -> String does Clock {
+  let day = Clock.today(zone).plus_months(1).last_of_month()
+  let moment = day.at(TimeOfDay.new(9, 0).expect("a time of day")).to_time(zone)
+  let hours = moment.since(Clock.now()).round(duration"1h")
+  "${day.format(pattern"${DayNumber} ${MonthName}")}, in ${hours}"
+}
+```
+
+| Type | What it is |
+|---|---|
+| `Time` | A moment, the same everywhere on earth |
+| `Duration` | A length of time |
+| `Date` | A day in a calendar |
+| `TimeOfDay` | What a clock shows |
+| `LocalDateTime` | Both together, as they are shown somewhere |
+| `Zone` | What the clocks of a region show at each moment |
+
+### Functions of `Clock`
+
+```ml
+/// The date of today in a zone. It is not the same day everywhere.
+///
+/// ```ml
+/// import std/time with Clock, Date, Zone
+///
+/// fn due(zone: Zone) -> Date does Clock {
+///   Clock.today(zone).plus_months(1).last_of_month()
+/// }
+/// ```
+fn today(zone: local Zone) -> Date does Clock
+```
+
+### Functions of `Date`
+
+```ml
+/// The date with these numbers, the month from 1 to 12.
+///
+/// ```ml
+/// import std/time with Date
+///
+/// assert("${Date.new(2028, 2, 29)?}" == "2028-02-29")
+/// assert(Date.new(2027, 2, 29).is_err())
+/// ```
+fn new(year: i32, month: i32, day: i32) -> Date does Fail[TimeError]
+```
+
+### Functions of `Week`
+
+```ml
+/// The date in a week of ISO 8601.
+///
+/// ```ml
+/// import std/time with Date, Week, date
+///
+/// assert(Date.from_week(Week { year: 2027, number: 5 }, day: Friday)? == date"2027-02-05")
+/// ```
+fn from_week(week: Week, day: Weekday = Monday) -> Date does Fail[TimeError]
+```
+
+### Functions of `Date`
+
+```ml
+/// Reads a date such as `2027-01-31`.
+fn parse(text: String) -> Date does Fail[TimeError]
+
+/// Reads a date in the form of a pattern. Panics if the pattern has no year, month, or day. Parts of the
+/// time of day are read and left out.
+///
+/// ```ml
+/// import std/time with Date, date, pattern
+///
+/// let form = pattern"${DayNumber}.${MonthNumber}.${Year}"
+/// assert(Date.parse_as("31.1.2027", form)? == date"2027-01-31")
+/// ```
+fn parse_as(text: String, pattern: local Pattern) -> Date does Fail[TimeError]
+
+/// The text in the form of a pattern. Panics if the pattern has a part of the time of day or the offset,
+/// which a date does not have.
+fn format(date: local Date, pattern: local Pattern) -> String
+
+/// The year. The year before 1 is 0.
+fn year(date: local Date) -> i32
+
+/// The month, from 1 to 12.
+fn month(date: local Date) -> i32
+
+/// The day of the month, from 1 to 31.
+fn day(date: local Date) -> i32
+
+/// The quarter of the year, from 1 to 4.
+fn quarter(date: local Date) -> i32
+
+/// The day of the week.
+///
+/// Also known as `day_of_week`.
+fn weekday(date: local Date) -> Weekday
+
+/// The week of ISO 8601.
+///
+/// ```ml
+/// import std/time with date
+///
+/// assert("${date"2027-01-01".week()}" == "2026-W53")
+/// ```
+///
+/// Also known as `iso_week`, `week_of_year`.
+fn week(date: local Date) -> Week
+
+/// The date this many days later, or earlier if the number is negative. Panics if it is more than
+/// 292,277 years from 1970.
+///
+/// Also known as `add_days`.
+fn plus_days(date: local Date, count: i64) -> Date
+
+/// The same day this many months later, or earlier if the number is negative. A month without that day
+/// gives its last one: one month after the 31st of January is the 28th or 29th of February. So count
+/// from the first date each time: `start.plus_months(2)` keeps the 31st, and going one month twice does
+/// not. Panics if the date is out of range, as `plus_days` does.
+///
+/// ```ml
+/// import std/time with date
+///
+/// let start = date"2027-01-31"
+/// let due = (1..=3).map(fn(count) start.plus_months(count)).to_array()
+/// assert(due == [date"2027-02-28", date"2027-03-31", date"2027-04-30"])
+/// ```
+///
+/// Also known as `add_months`.
+fn plus_months(date: local Date, count: i32) -> Date
+
+/// The same day this many years later, or earlier if the number is negative. The 29th of February
+/// becomes the 28th in a year without one. Panics if the date is out of range, as `plus_days` does.
+///
+/// Also known as `add_years`.
+fn plus_years(date: local Date, count: i32) -> Date
+
+/// The Monday of the same week.
+///
+/// Also known as `start_of_week`.
+fn first_of_week(date: local Date) -> Date
+
+/// The first day of the same month.
+///
+/// Also known as `start_of_month`.
+fn first_of_month(date: local Date) -> Date
+
+/// The last day of the same month, from the 28th to the 31st.
+///
+/// Also known as `end_of_month`.
+fn last_of_month(date: local Date) -> Date
+
+/// The first day of the same quarter.
+///
+/// Also known as `start_of_quarter`.
+fn first_of_quarter(date: local Date) -> Date
+
+/// The date itself if it is this day of the week, or the next one that is.
+///
+/// ```ml
+/// import std/time with date
+///
+/// // The first Monday of a month, and the Monday after today.
+/// assert(date"2027-05-20".first_of_month().on_or_after(Monday) == date"2027-05-03")
+/// assert(date"2027-05-03".plus_days(1).on_or_after(Monday) == date"2027-05-10")
+/// ```
+///
+/// Also known as `next`, `next_weekday`.
+fn on_or_after(date: local Date, day: Weekday) -> Date
+
+/// The date itself if it is this day of the week, or the last one before it that is.
+///
+/// ```ml
+/// import std/time with date
+///
+/// // The last Friday of a month.
+/// assert(date"2027-05-20".last_of_month().on_or_before(Friday) == date"2027-05-28")
+/// ```
+///
+/// Also known as `previous`, `last_weekday`.
+fn on_or_before(date: local Date, day: Weekday) -> Date
+
+/// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
+///
+/// Also known as `days_between`, `days_until`.
+fn days_since(later: local Date, earlier: local Date) -> i64
+
+/// The number of whole years from `earlier` to `later`, such as the age of a person, which is negative
+/// if `earlier` is the later one. Who was born on the 29th of February is one year older on the 1st of
+/// March of a year without it.
+///
+/// ```ml
+/// import std/time with date
+///
+/// let born = date"2000-05-20"
+/// assert(date"2027-05-19".years_since(born) == 26 && date"2027-05-20".years_since(born) == 27)
+/// ```
+///
+/// Also known as `age`, `years_between`.
+fn years_since(later: local Date, earlier: local Date) -> i32
+```
+
+### Functions of `Duration`
+
+```ml
+/// No time at all.
+fn zero() -> Duration
+
+/// This many microseconds. Panics if the number is negative, or so large that the result does not fit,
+/// as the functions for the other units do. `duration"1s".try_times(count)` is for a number from
+/// outside.
+fn micros(count: i64) -> Duration
+
+/// This many milliseconds.
+fn millis(count: i64) -> Duration
+
+/// This many seconds.
+fn seconds(count: i64) -> Duration
+
+/// This many minutes.
+fn minutes(count: i64) -> Duration
+
+/// This many hours of 60 minutes.
+fn hours(count: i64) -> Duration
+
+/// This many days of 24 hours. The day after some date is `date.plus_days(1)`, because a day can have
+/// 23 or 25 hours where the clocks change.
+fn days(count: i64) -> Duration
+
+/// The length of time in microseconds.
+///
+/// Also known as `as_micros`.
+fn to_micros(duration: local Duration) -> i64
+
+/// The length of time in milliseconds, without the rest of the last one.
+///
+/// Also known as `as_millis`, `total_millis`.
+fn to_millis(duration: local Duration) -> i64
+
+/// The length of time in seconds, without the rest of the last one.
+///
+/// Also known as `as_seconds`, `total_seconds`.
+fn to_seconds(duration: local Duration) -> i64
+
+/// The length of time in seconds with their fraction, as metrics want it.
+///
+/// Also known as `as_secs_f64`.
+fn to_seconds_f64(duration: local Duration) -> f64
+
+/// The units of a length of time.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// let left = duration"26h 5m".parts()
+/// assert((left.days, left.hours, left.minutes) == (1, 2, 5))
+/// ```
+fn parts(duration: local Duration) -> DurationParts
+
+/// `+`, or `None` if the sum does not fit.
+fn try_add(duration: local Duration, other: local Duration) -> Option[Duration]
+
+/// `-`, or `None` if the second one is longer.
+///
+/// ```ml
+/// import std/time with Duration, duration
+///
+/// let (limit, took) = (duration"5s", duration"8s")
+/// assert(limit.try_sub(took).unwrap_or(Duration.zero()) == duration"0s")
+/// ```
+fn try_sub(duration: local Duration, other: local Duration) -> Option[Duration]
+
+/// The length of time this many times. Panics if the number is negative or the result does not fit;
+/// `try_times` gives `None` instead.
+fn times(duration: local Duration, count: i64) -> Duration
+
+/// `times`, or `None` if the number is negative or the result does not fit.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// // A number that somebody else sent.
+/// let seconds: i64 = 9223372036854775807
+/// assert(duration"1s".try_times(seconds) == None)
+/// ```
+fn try_times(duration: local Duration, count: i64) -> Option[Duration]
+
+/// The nearest multiple of `to`, and the larger one of two that are equally near. Panics if `to` is
+/// 0. So a person does not see the microseconds of what was measured.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"2m 31.468203s".round(duration"1s") == duration"2m 31s")
+/// assert(duration"2m 31.468203s".round(duration"1m") == duration"3m")
+/// ```
+fn round(duration: local Duration, to: local Duration) -> Duration
+
+/// The form of ISO 8601 with hours, minutes, and seconds, such as `PT1H30M`, for other programs. There
+/// are no days in it, because a day of a calendar is not always 24 hours long.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"1d 90m".to_iso() == "PT25H30M")
+/// ```
+///
+/// Also known as `to_iso8601`.
+fn to_iso(duration: local Duration) -> String
+
+/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the units
+/// `d`, `h`, `m`, `s`, `ms`, and `us`, the largest first and each at most once, with or without a space
+/// between them. Seconds can have six digits after a point, and milliseconds three.
+///
+/// It also reads the form of ISO 8601, such as `PT1H30M` or `P2W`, but not with years and months, which
+/// have no fixed length: `date.plus_months(1)` counts those.
+///
+/// ```ml
+/// import std/time with Duration, duration
+///
+/// assert(Duration.parse("PT1H30M")? == duration"1h 30m")
+/// assert("${Duration.parse("90m")?}" == "1h 30m")
+/// ```
+fn parse(text: String) -> Duration does Fail[TimeError]
+```
+
+### Functions of `LocalDateTime`
+
+```ml
+/// Reads a date and a time of day such as `2027-01-31T09:30:00`, also without the seconds, as a form in a
+/// page sends it, and with digits after a point.
+fn parse(text: String) -> LocalDateTime does Fail[TimeError]
+
+/// Reads a date and a time of day in the form of a pattern. Panics if the pattern has no year, month, or
+/// day. Parts of the time of day that are not in it are 0, and the offset is read and left out.
+fn parse_as(text: String, pattern: local Pattern) -> LocalDateTime does Fail[TimeError]
+
+/// The text in the form of a pattern. Panics if the pattern has the offset, which there is none of
+/// without a zone.
+fn format(shown: local LocalDateTime, pattern: local Pattern) -> String
+
+/// The moment at which the calendars and clocks of a zone show this. Almost always there is one. If the
+/// clocks show it twice, as in an hour in autumn, or jump over it, as in one in spring, `at_change`
+/// says which moment it is. `to_times` is for a program that wants to ask.
+///
+/// ```ml
+/// import std/time with LocalDateTime, Zone
+///
+/// let stockholm = Zone.parse("Europe/Stockholm")?
+/// let twice = LocalDateTime.parse("2027-10-31T02:30:00")?
+/// assert("${twice.to_time(stockholm)}" == "2027-10-31T00:30:00.000000Z")
+/// assert("${twice.to_time(stockholm, at_change: Later)}" == "2027-10-31T01:30:00.000000Z")
+/// ```
+fn to_time(shown: local LocalDateTime, zone: local Zone, at_change: AtChange = Usual) -> Time
+
+/// The moments at which the calendars and clocks of a zone show this, the earliest first. Almost always
+/// there is one. There is none in the hour that the clocks jump over in spring, and there are two in the
+/// hour that they show twice in autumn.
+///
+/// ```ml
+/// import std/time with LocalDateTime, Zone
+///
+/// let missing = LocalDateTime.parse("2027-03-28T02:30:00")?
+/// assert(missing.to_times(Zone.parse("Europe/Stockholm")?) == [])
+/// ```
+fn to_times(shown: local LocalDateTime, zone: local Zone) -> Array[Time]
+```
+
+### Functions of `Pattern`
+
+```ml
+/// RFC 3339 without a fraction and with the offset of the zone, such as `2027-01-31T09:30:00+01:00`.
+/// `Time.parse` reads it.
+fn rfc3339() -> Pattern
+```
+
+### Functions of `Time`
+
+```ml
+/// The microseconds from the start of 1970 in UTC to a moment.
+///
+/// Also known as `epoch_micros`.
+fn to_unix_micros(time: local Time) -> i64
+
+/// The moment this many microseconds after the start of 1970 in UTC.
+fn from_unix_micros(micros: i64) -> Time
+
+/// The whole milliseconds from the start of 1970 in UTC to a moment, rounded down.
+///
+/// Also known as `epoch_millis`, `get_time`.
+fn to_unix_millis(time: local Time) -> i64
+
+/// The moment this many milliseconds after the start of 1970 in UTC. Panics if it is more than
+/// 292,277 years away; `try_from_unix_millis` is for a number from outside.
+fn from_unix_millis(millis: i64) -> Time
+
+/// `from_unix_millis`, or `None` if the moment is out of range.
+fn try_from_unix_millis(millis: i64) -> Option[Time]
+
+/// The whole seconds from the start of 1970 in UTC to a moment, rounded down.
+///
+/// Also known as `epoch_seconds`, `timestamp`.
+fn to_unix_seconds(time: local Time) -> i64
+
+/// The moment this many seconds after the start of 1970 in UTC, as in the `exp` of a token. Panics if
+/// it is more than 292,277 years away; `try_from_unix_seconds` is for a number from outside.
+fn from_unix_seconds(seconds: i64) -> Time
+
+/// `from_unix_seconds`, or `None` if the moment is out of range.
+fn try_from_unix_seconds(seconds: i64) -> Option[Time]
+
+/// The moment that is `duration` later. Panics if it is out of range; `try_plus` gives `None` instead.
+///
+/// Also known as `add`.
+fn plus(time: local Time, duration: local Duration) -> Time
+
+/// `plus`, or `None` if the moment is out of range.
+fn try_plus(time: local Time, duration: local Duration) -> Option[Time]
+
+/// The moment that is `duration` earlier. Panics if it is out of range; `try_minus` gives `None`
+/// instead.
+///
+/// Also known as `subtract`, `sub`.
+fn minus(time: local Time, duration: local Duration) -> Time
+
+/// `minus`, or `None` if the moment is out of range.
+fn try_minus(time: local Time, duration: local Duration) -> Option[Time]
+
+/// The length of time from `earlier` to `later`, and 0 if `earlier` is the later one.
+///
+/// This is for moments that mean something outside of the program, such as when an order came. How long
+/// some code takes is `Clock.elapsed() - start`, because somebody can set the clock of the machine
+/// meanwhile.
+///
+/// Also known as `duration_since`.
+fn since(later: local Time, earlier: local Time) -> Duration
+
+/// The text of a moment in the form of a pattern, as the calendars and clocks of a zone show it.
+///
+/// Also known as `strftime`, `to_string`.
+fn format(time: local Time, pattern: local Pattern, zone: local Zone) -> String
+
+/// Reads a moment in the form of a pattern. If the pattern has `Offset`, the text says itself how far it
+/// is from UTC. Otherwise it is what the clocks of `zone` show, and `at_change` is for an hour that they
+/// show twice or not at all, as in `shown.to_time(zone)`. Panics if the pattern has no year, month, or
+/// day. Parts of the time of day that are not in it are 0.
+///
+/// ```ml
+/// import std/time with Time, Zone, pattern
+///
+/// let form = pattern"${Day}/${Month}/${Year} ${Hour}:${Minute}"
+/// let sent = Time.parse_as("31/01/2027 09:30", form, Zone.parse("Europe/London")?)?
+/// assert("${sent}" == "2027-01-31T09:30:00.000000Z")
+/// ```
+///
+/// Also known as `strptime`.
+fn parse_as(
+  text: String,
+  pattern: local Pattern,
+  zone: local Zone,
+  at_change: AtChange = Usual,
+) -> Time does Fail[TimeError]
+
+/// Reads a moment in the form of RFC 3339, such as `2027-01-31T08:30:00.25Z` or
+/// `2027-01-31T09:30:00+01:00`. Digits after the microseconds are dropped, and the second 60 is the
+/// first one of the next minute.
+///
+/// ```ml
+/// import std/time with Time
+///
+/// assert(Time.parse("2027-01-31T09:30:00+01:00") == Time.parse("2027-01-31T08:30:00Z"))
+/// assert(Time.parse("2027-01-31T08:30:00").is_err())
+/// ```
+fn parse(text: String) -> Time does Fail[TimeError]
+
+/// The form of dates in the headers of HTTP, such as `Sun, 31 Jan 2027 08:30:00 GMT`, which has no parts
+/// of a second.
+fn to_http_date(time: local Time) -> String
+
+/// Reads a date of HTTP in each of the three forms that RFC 9110 asks for: `Sun, 06 Nov 1994 08:49:37
+/// GMT`, and from old programs `Sunday, 06-Nov-94 08:49:37 GMT` and `Sun Nov  6 08:49:37 1994`. The year
+/// of two digits is the one in which the day of the week is right.
+fn parse_http_date(text: String) -> Time does Fail[TimeError]
+```
+
+### Functions of `TimeOfDay`
 
 ```ml
 /// The time of day with these numbers.
-fn of(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
+fn new(hour: i32, minute: i32, second: i32 = 0) -> TimeOfDay does Fail[TimeError]
 
-/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
-/// milliseconds are dropped.
-fn parse(text: String) -> TimeOfDay does Fail[DateError]
+/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.25`. Digits after the microseconds
+/// are dropped.
+fn parse(text: String) -> TimeOfDay does Fail[TimeError]
+
+/// The start of a day on the clocks, `00:00:00`.
+fn midnight() -> TimeOfDay
+
+/// The hour, from 0 to 23.
+fn hour(time: local TimeOfDay) -> i32
+
+/// The minute, from 0 to 59.
+fn minute(time: local TimeOfDay) -> i32
+
+/// The second, from 0 to 59.
+fn second(time: local TimeOfDay) -> i32
+
+/// The microseconds of the second, from 0 to 999999.
+fn micros(time: local TimeOfDay) -> i32
+
+/// The length of time from midnight, on a day without a change of the clocks.
+fn to_duration(time: local TimeOfDay) -> Duration
+
+/// The time of day this long after midnight, or `None` if that is a day or more.
+///
+/// ```ml
+/// import std/time with TimeOfDay, duration
+///
+/// assert("${TimeOfDay.from_duration(duration"570m").expect("less than a day")}" == "09:30:00")
+/// ```
+fn from_duration(duration: local Duration) -> Option[TimeOfDay]
+```
+
+### Functions of `Zone`
+
+```ml
+/// The zone with a name such as `Europe/Stockholm`, written as the database writes it.
+///
+/// Also known as `named`, `of`, `get`.
+fn parse(name: String) -> Zone does Fail[TimeError]
+
+/// The zone of UTC, whose clocks never change.
+fn utc() -> Zone
+
+/// UTC and the zones of all places, in the order of their names, for a list to choose from. Some places
+/// have an older name as well. A page has the zones that the browser lists.
+///
+/// Also known as `available`, `supported`, `list`.
+fn all() -> Array[Zone]
+```
+
+### More
+
+- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`.
+- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `Arguments`, `FromField`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`, `ToRegex`.
+- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`.
+- `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
+
+```ml
+/// The clocks of the machine.
+///
+/// ```ml
+/// import std/time with Clock, Duration
+///
+/// /// How long some work takes.
+/// fn measured(work: fn() -> Unit) -> Duration does Clock {
+///   let start = Clock.elapsed()
+///   work()
+///   Clock.elapsed() - start
+/// }
+/// ```
+pub effect Clock {
+  /// The moment of the call. Somebody can set the clock of the machine, so a later call can give an
+  /// earlier moment: `Clock.elapsed` measures how long something takes. In a page it is as exact as the
+  /// browser allows.
+  /// also: utc_now
+  fn now() -> Time
+
+  /// The time since the program started, for measuring: it never goes back, and it goes on while the
+  /// machine sleeps.
+  /// also: monotonic, steady, performance, instant
+  fn elapsed() -> Duration
+
+  /// The zone of the machine, or of the browser, to show times as the clock of its user does: the one
+  /// that the variable `TZ` names, or else the one that the system is set to, or UTC if there is none.
+  /// Fails if that is no name of a zone, such as `CET-1CEST`.
+  /// also: local_zone, system_default
+  fn zone() -> Zone does Fail[TimeError]
+}
+
+/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first days
+/// of January can be in the last week of the year before.
+pub type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// A day of the week. The week starts with Monday, as in ISO 8601.
+///
+/// Also known as `DayOfWeek`.
+pub type Weekday =
+  | Monday
+  | Tuesday
+  | Wednesday
+  | Thursday
+  | Friday
+  | Saturday
+  | Sunday
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
+pub type DurationParts = {
+  days: i64,
+  hours: i64,
+  minutes: i64,
+  seconds: i64,
+  millis: i64,
+  micros: i64,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a text or numbers are not what a function of `std/time` reads.
+///
+/// ```ml
+/// import std/time with Date
+///
+/// assert(Date.parse("2027-02-30").map_err(fn(error) error.problem) == Err(OutOfRange))
+/// ```
+pub type TimeError = {
+  text: String,
+  /// What was asked for, with an example, such as "a date such as `2027-01-31`".
+  form: String,
+  problem: TimeProblem,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// The kind of a `TimeError`.
+pub type TimeProblem =
+  /// The text has another form.
+  | NotRead
+  /// The form is right, but there is no such time, as with the 30th of February, the parts do not
+  /// fit each other, as with a wrong day of the week, or it is too far away.
+  | OutOfRange
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a calendar and a clock on the wall show together, such as the start of a meeting. Which moment it
+/// is depends on the zone: `shown.to_time(zone)`.
+///
+/// ```ml
+/// import std/time with TimeOfDay, Zone, date
+///
+/// let meeting = date"2027-07-01".at(TimeOfDay.new(9, 30)?)
+/// let moment = meeting.to_time(Zone.parse("Europe/Stockholm")?)
+/// assert("${meeting}" == "2027-07-01T09:30:00" && "${moment}" == "2027-07-01T07:30:00.000000Z")
+/// ```
+///
+/// Also known as `PlainDateTime`, `NaiveDateTime`, `DateTime`.
+pub type LocalDateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
+// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, ToHtml, Encode, Decode
+
+/// A piece of a date or a time in a pattern.
+pub type DatePart =
+  /// Four digits, such as `2027`, or a sign and at least six.
+  | Year
+
+  /// `07`
+  | Month
+
+  /// `7`
+  | MonthNumber
+
+  /// `July`
+  | MonthName
+
+  /// `Jul`
+  | MonthShort
+
+  /// `05`
+  | Day
+
+  /// `5`
+  | DayNumber
+
+  /// `Sunday`
+  | WeekdayName
+
+  /// `Sun`
+  | WeekdayShort
+
+  /// The week of ISO 8601, `27`.
+  | WeekOfYear
+
+  /// The year that the week belongs to, `2027`.
+  | WeekYear
+
+  /// From `00` to `23`.
+  | Hour
+
+  /// From `0` to `23`.
+  | HourNumber
+
+  /// From `1` to `12`, which needs `AmPm` as well.
+  | Hour12
+
+  /// `AM` or `PM`
+  | AmPm
+  | Minute
+  | Second
+
+  /// The three digits after the second.
+  | Millis
+
+  /// The six digits after the second.
+  | Micros
+
+  /// How far the clocks are ahead of UTC, such as `+01:00`, or `Z` if they are not.
+  | Offset
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Which moment is meant where the clocks of a zone change.
+pub type AtChange =
+  /// The first of the two moments that show the same, and for a time that the clocks jump over, as much
+  /// later as they jump: 02:30 becomes 03:30. Calendars do it like this.
+  | Usual
+  /// The first of the two moments, and as much earlier: 02:30 becomes 01:30.
+  | Earlier
+  /// The second of the two moments, and as much later.
+  | Later
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Runs `body` while the clock stands still at `time`, for a test. `async.simulate_at` is for code that
+/// waits: there, the clock goes on with everything that sleeps.
+///
+/// ```ml
+/// import std/time with Clock, Time, Zone
+///
+/// let start = Time.parse("2027-01-31T23:30:00Z")?
+/// let zone = Zone.parse("Asia/Tokyo")?
+/// assert("${time.clock_at(start) { Clock.today(zone) }}" == "2027-02-01")
+/// ```
+fn clock_at[T, E](
+  time: Time,
+  zone: Option[Zone] = None,
+  body: fn() -> T does (Clock, E),
+) -> T does E
+
+/// The date in a text of the program, such as `date"2027-01-31"`. The compiler checks it, so it cannot
+/// fail. `Date.parse` reads a date from outside, and `Date.new` makes one from numbers.
+fn date(text: Array[String], _values: Array[Never]) -> Date
+
+/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`. The
+/// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"1h 30m" == duration"90m")
+/// ```
+fn duration(text: Array[String], _values: Array[Never]) -> Duration
+
+/// The date with a time of day.
+///
+/// Also known as `at_time`, `combine`.
+fn at(date: Date, time: TimeOfDay) -> LocalDateTime
+
+/// The first moment of a date in a zone. That is midnight, or the end of the jump where the clocks jump
+/// over midnight. The day ends at `date.plus_days(1).start_of_day(zone)`, which can be 23 or 25 hours
+/// later.
+///
+/// Also known as `at_start_of_day`.
+fn start_of_day(date: local Date, zone: local Zone) -> Time
+
+/// What the calendars and clocks of a zone show at a moment.
+///
+/// ```ml
+/// import std/time with Time, Zone
+///
+/// let shown = Time.parse("2027-01-31T23:30:00Z")?.to_local(Zone.parse("Asia/Tokyo")?)
+/// assert("${shown.date}" == "2027-02-01" && shown.time.hour() == 8)
+/// ```
+///
+/// Also known as `in_zone`, `at_zone`, `to_zone`.
+fn to_local(time: local Time, zone: local Zone) -> LocalDateTime
+
+/// Makes a pattern, as in `pattern"${Year}-${Month}-${Day}"`.
+fn pattern(text: Array[String], parts: Array[DatePart]) -> Pattern
+
+/// The seconds that the clocks of a zone are ahead of UTC at a moment: 3600 in Stockholm in winter, and
+/// -18000 in New York.
+fn offset_seconds(zone: local Zone, time: local Time) -> i64
+
+/// The moment in a text of the program, such as `time"2027-01-31T08:30:00Z"`. The compiler checks it, so
+/// it cannot fail. `Time.parse` reads a moment from outside.
+///
+/// ```ml
+/// import std/time with Time
+///
+/// /// The import of the module brings the tag, because both have the same name.
+/// fn is_open(now: Time, end: Time = time"2027-02-01T00:00:00+01:00") -> Bool { now < end }
+///
+/// assert(is_open(time"2027-01-31T22:59:59Z") && !is_open(time"2027-01-31T23:00:00Z"))
+/// ```
+fn time(text: Array[String], _values: Array[Never]) -> Time
 ```
 
 ## `std/toml`
@@ -13241,10 +13618,15 @@ pub type Span = {
   name: String,
   kind: SpanKind,
   place: Place,
+
   /// The ID of the span that it is a part of.
   parent: Option[String],
   fields: Array[Field],
   start: Time,
+
+  /// What `Clock.elapsed()` was at its start, from which its length is measured.
+  begun: Duration,
+
   /// Whether it was left by a failure or stopped, or its answer has a status from 500 on.
   has_failed: Bool,
 } deriving (Eq, Debug)
@@ -13254,8 +13636,9 @@ pub type Span = {
 pub effect Trace {
   /// The place in the trace that the code runs in.
   fn current() -> Option[Place]
-  /// Starts a span below `parent`, or a new trace. `None` if nobody keeps it.
-  fn begin(parent: Option[Place]) -> Option[(Place, Time)]
+  /// Starts a span below `parent`, or a new trace, and says when that was on both clocks. `None` if
+  /// nobody keeps it.
+  fn begin(parent: Option[Place]) -> Option[(Place, Time, Duration)]
   /// Gives a span that ended now to the handler.
   fn end(span: Span) -> Unit
 }
@@ -13853,48 +14236,4 @@ fn to_text(json: local Json) -> String
 ///
 /// Also known as `serialize`, `marshal`.
 fn encode_text[T: Encode](value: T) -> String
-```
-
-## `std/zone`
-Time zones, by their names in the database of the IANA, such as `Europe/Stockholm`.
-
-A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a
-zone show at a moment, and at which moment they show something.
-
-- `Zone`, an opaque type. A time zone that the database has. Also known as `TimeZone`, `Timezone`, `ZoneId`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
-
-```ml
-/// A name that the database of time zones does not have.
-pub type ZoneError = { name: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
-/// The zone with a name, written as the database writes it.
-fn named(name: String) -> Zone does Fail[ZoneError]
-
-/// The zone of UTC, whose clocks never change.
-fn utc() -> Zone
-
-/// The seconds that the clocks of a zone are ahead of UTC at a moment: 3600 in Stockholm in
-/// winter, and -18000 in New York.
-fn offset(zone: local Zone, time: local Time) -> i64
-
-/// What the calendars and clocks of a zone show at a moment. `zone.at(Clock.now()).date` is the
-/// date of today there.
-fn at(zone: local Zone, time: local Time) -> DateTime
-
-/// The moments at which the calendars and clocks of a zone show this, the earliest first. Almost
-/// always there is one. There is none in the hour that clocks jump over in spring, and there are
-/// two in the hour that they show twice in autumn.
-fn times(zone: local Zone, shown: local DateTime) -> Array[Time]
-
-/// The moment at which the calendars and clocks of a zone show this. If they show it twice, it is
-/// the first time. If they jump over it, it is as much later as they jump: 02:30 becomes 03:30.
-/// A program that wants something else, or wants to ask, uses `times`.
-fn time(zone: local Zone, shown: local DateTime) -> Time
-
-/// The first moment of a date in a zone. That is midnight, or the end of the jump if the clocks
-/// jump over midnight.
-fn start_of_day(zone: local Zone, day: Date) -> Time
 ```

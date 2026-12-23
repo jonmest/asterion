@@ -216,18 +216,18 @@ Wrong:
 
 <!-- wrong: MOD-24 -->
 ```ml
-fn is_late(limit: i32) -> Bool does Clock {
-  Clock.now().hour() > limit
+fn is_late(end: Time) -> Bool does Clock {
+  Clock.now() > end
 }
 ```
 
 A name is misspelled, or it comes from a module that the file does not import. The message says which line to add. Only the most common names need no import, such as `Option`, `Console`, and `print_line`:
 
 ```ml
-import std/clock with Clock
+import std/time with Clock, Time
 
-fn is_late(limit: i32) -> Bool does Clock {
-  Clock.now().hour() > limit
+fn is_late(end: Time) -> Bool does Clock {
+  Clock.now() > end
 }
 ```
 
@@ -238,20 +238,18 @@ Wrong:
 
 <!-- wrong: MOD-08 -->
 ```ml
-import std/clock
-import std/clock with Clock
+import std/time
+import std/time with Clock
 
-fn hour() -> i32 does Clock { Clock.now().hour() }
+fn later() -> time.Time does Clock { Clock.now().plus(time.Duration.hours(1)) }
 ```
 
 A module is imported once. The line with names brings the module as well, so it is enough:
 
 ```ml
-import std/clock with Clock, Duration
+import std/time with Clock
 
-fn hour() -> i32 does Clock {
-  Clock.now().minus(Duration.hours(1)).hour()
-}
+fn later() -> time.Time does Clock { Clock.now().plus(time.Duration.hours(1)) }
 ```
 
 If the message says that there is no such module, look at its first part: `std`, a package under `[dependencies]`, or a folder or file in `src/`.

@@ -852,20 +852,18 @@ A `Secret` cannot be written into a text or into JSON, and a log shows `***` in 
 A `Duration` is a length of time, a `Time` a moment, and a `Date` a day in a calendar:
 
 ```ml
-import std/clock with Duration, Time
-import std/date
-import std/duration
-import std/zone
+import std/time with Duration, Time, Zone, date, duration
 
 duration"1m 30s".to_seconds()   // 90
-Duration.parse("1m 30s")?.to_seconds()   // 90
-let start = Time.parse("2026-12-22T09:00:00Z")?
-"${start.plus(Duration.hours(36))}"   // "2026-12-23T21:00:00.000Z"
+let start = time"2026-12-22T09:00:00Z"
+Time.parse("2026-12-22T09:00:00Z")? == start   // true
+"${start.plus(Duration.hours(36))}"   // "2026-12-23T21:00:00.000000Z"
 "${date"2027-01-31".plus_months(1)}"   // "2027-02-28"
-"${zone.named("Europe/Stockholm")?.at(start).time}"   // "10:00:00"
+"${start.to_local(Zone.parse("Europe/Stockholm")?).time}"   // "10:00:00"
+(date"2027-01-30"..=date"2027-02-01").to_array().len()   // 3
 ```
 
-`Clock.now()` is the present moment. `Clock.elapsed_nanos()` never goes back, so it is for measuring. `Env.zone()` is the time zone of the machine. `std/format` writes and reads dates with a pattern: `pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")`. Keep the name of the zone with a date in the future, because countries change their clocks. A `Duration` is never negative: use `time.minus(duration)` to go back.
+`Clock.now()` is the present moment, and `Clock.today(zone)` the date there. `Clock.elapsed()` never goes back, so `Clock.elapsed() - start` is how long something took. `Clock.zone()` is the time zone of the machine or of the browser. Patterns write and read dates: `Date.parse_as("22.12.2026", pattern"${Day}.${Month}.${Year}")`, and `day.format(..)` the other way round. Keep the name of the zone with a date in the future, because countries change their clocks. A `Duration` is never negative: use `time.minus(duration)` to go back.
 
 ### Other Programs
 ```ml
@@ -891,7 +889,7 @@ There is no `await`: a call waits for its result. A function that waits has the 
 
 ```ml
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with Http, HttpError
 
 fn sizes(addresses: Array[String]) -> Array[usize] does Async, Http, Fail[HttpError] {
@@ -915,7 +913,7 @@ A **task** is code that runs while other code goes on. It belongs to a scope, wh
 
 ```ml
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 effect Pages {
   fn load(name: String) -> String
@@ -1159,7 +1157,7 @@ The code of an event may also wait, which takes no time in a test. So a search s
 
 ```ml
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/page/components with Cell, View, field
 
 fn search_field(typed: Cell[String], searched: Cell[String]) -> Unit does View {
@@ -1175,7 +1173,7 @@ A button is busy until its code ends, so what comes later goes into `start`, whi
 
 ```ml
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/page/components with Cell, View, button, start
 
 fn save_button(message: Cell[String]) -> Unit does View {

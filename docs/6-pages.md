@@ -400,7 +400,7 @@ fn focus(label: String) -> Unit does Changes
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Duration
+/// import std/time with Duration
 /// import std/page/components with View, button, start, state
 /// import std/page/intent
 ///
