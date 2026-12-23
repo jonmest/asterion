@@ -32,7 +32,7 @@
 - **[PRG-10]** Library code SHALL NOT assume which handlers `main` installs. Its signatures name the effects it needs, and nothing else is available to it.
 
 ## 2. Startup & Exit
-- **[PRG-04]** Top-level `let` values SHALL be pure. They are evaluated before `main`, each one after the values it uses, regardless of their order in the file. Values that depend on themselves, directly or through other values and functions, are a compile-time error, even if such a function is not called.
+- **[PRG-04]** Top-level `let` values SHALL be pure. Their type SHALL NOT be a `Stream` (`[PRG-120]`) or have one in it, as `Option[Stream[i32, ()]]` has, because reading a stream changes it: a function gives a new one instead. They are evaluated before `main`, each one after the values it uses, regardless of their order in the file. Values that depend on themselves, directly or through other values and functions, are a compile-time error, even if such a function is not called.
 - **[PRG-05]** The program ends when `main` ends:
   - If `main` returns `Unit`, the exit code is 0. If it returns an `ExitCode`, that code is used.
   - If a `Fail` reaches the end of `main`, the error is written to standard error and the exit code is 1.

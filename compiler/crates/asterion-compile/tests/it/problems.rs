@@ -1291,6 +1291,20 @@ fn a_form_of_another_language_is_checked_as_what_was_meant() {
     }
 }
 
+// [PRG-04], [PRG-120]
+#[test]
+fn a_stream_is_no_value_outside_of_functions() {
+    let source = "import std/core/stream with Stream
+
+let numbers: Stream[i32, ()] = Stream.from_items([1])
+
+let maybe: Array[(i32, Stream[i32, ()])] = [(1, Stream.from_items([1]))]
+
+let counts: Array[i32] = Stream.from_items([1]).to_array().unwrap_or([])
+";
+    insta::assert_snapshot!(problems_with_advice(source));
+}
+
 // [EXP-60], [EXP-62], [PRG-120], [EFF-18]
 #[test]
 fn the_question_mark_of_a_stream_stands_at_its_loop() {

@@ -1022,12 +1022,11 @@ A stream of your own has three parts: `Stream.new` takes what opens it, what giv
 ```ml
 import std/core/stream with Stream
 
-let countdown: Stream[i32, ()] = Stream.unfold(
-  3,
-  fn(left) if left == 0 { None } else { Some((left, left - 1)) },
-  fn(_) (),
-)
-countdown.to_array()   // Some([3, 2, 1])
+fn countdown() -> Stream[i32, ()] {
+  Stream.unfold(3, fn(left) if left == 0 { None } else { Some((left, left - 1)) }, fn(_) ())
+}
+
+countdown().to_array()   // Some([3, 2, 1])
 ```
 
 ## 8. Pages

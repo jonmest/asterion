@@ -1,0 +1,8 @@
+---
+source: crates/asterion-compile/tests/it/problems.rs
+expression: problems_with_advice(source)
+---
+main.ast:3 error[PRG-04] a stream cannot be a value outside of functions, because each value that is read is gone for the whole program
+  write a function that gives a new one, as in `fn numbers() -> Stream[i32, ()]`
+main.ast:5 error[PRG-04] a stream cannot be a value outside of functions, because each value that is read is gone for the whole program
+  write a function that gives a new one, as in `fn numbers() -> Stream[i32, ()]`

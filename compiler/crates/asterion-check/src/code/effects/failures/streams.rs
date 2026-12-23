@@ -5,6 +5,7 @@ use std::mem;
 
 use asterion_diag::Report;
 use asterion_resolve::ExprId;
+use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
@@ -226,6 +227,26 @@ impl Checker<'_, '_> {
             ));
         }
         self.report(report);
+    }
+
+    /// Reports a value outside of functions that is a stream or has one in its type: it would change
+    /// for the whole program.
+    // [PRG-04]
+    pub(crate) fn check_no_stream_outside(&mut self, ty: TyId, node: NodeId) {
+        let mut left = vec![ty];
+        while let Some(part) = left.pop() {
+            if self.source_of(part).is_none() {
+                left.extend(self.unifier.get(part).parts());
+                continue;
+            }
+            let message = "a stream cannot be a value outside of functions, because each value that \
+                           is read is gone for the whole program";
+            let report = Report::new(SpecRule::PRG_04, self.place(node), message);
+            self.report(report.note(
+                "write a function that gives a new one, as in `fn numbers() -> Stream[i32, ()]`",
+            ));
+            return;
+        }
     }
 
     /// What to write if a `?` follows a stream that can fail at another place than after `in`.
