@@ -45,7 +45,12 @@ impl Target {
 /// Builds the program of a format, from the files in `shared` and `ours.ast` of the format, which
 /// is its `main.ast`.
 pub(crate) fn build(suite: &str, target: Target) -> PathBuf {
-    let place = folder::empty(&format!("suite_{suite}_{}", target.name()));
+    build_for(suite, suite, target)
+}
+
+/// The same for a test that uses the program of another suite.
+pub(crate) fn build_for(test: &str, suite: &str, target: Target) -> PathBuf {
+    let place = folder::empty(&format!("suite_{test}_{}", target.name()));
     let shared = upstream::files("shared").into_iter();
     let shared = shared.map(|name| (format!("shared/{name}"), name));
     let beside = upstream::files(suite).into_iter();

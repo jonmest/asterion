@@ -1,5 +1,21 @@
 # What the library refuses on purpose. A `*` stands for any text.
-*-22-unchecked.zst unpack -- a window above 8 MiB, which is as much as RFC 8878 asks of every reader: a few bytes could ask for much memory
-*-22-unchecked.zst unpack in parts -- the same
-*-long27-5.zst unpack -- the same
-*-long27-5.zst unpack in parts -- the same
+both-22-unchecked.zst unpack -- a window above 8 MiB, which is as much as RFC 8878 asks of every reader: a few bytes could ask for much memory
+both-22-unchecked.zst unpack in parts -- the same
+noise-22-unchecked.zst unpack -- the same
+noise-22-unchecked.zst unpack in parts -- the same
+one-22-unchecked.zst unpack -- the same
+one-22-unchecked.zst unpack in parts -- the same
+text-22-unchecked.zst unpack -- the same
+text-22-unchecked.zst unpack in parts -- the same
+zeros-22-unchecked.zst unpack -- the same
+zeros-22-unchecked.zst unpack in parts -- the same
+both-long27-5.zst unpack -- the same
+both-long27-5.zst unpack in parts -- the same
+noise-long27-5.zst unpack -- the same
+noise-long27-5.zst unpack in parts -- the same
+one-long27-5.zst unpack -- the same
+one-long27-5.zst unpack in parts -- the same
+text-long27-5.zst unpack -- the same
+text-long27-5.zst unpack in parts -- the same
+zeros-long27-5.zst unpack -- the same
+zeros-long27-5.zst unpack in parts -- the same

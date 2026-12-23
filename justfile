@@ -219,6 +219,21 @@ suites:
     @echo '|---|---|---|---|---|---|'
     @cat target/tmp/suite_*/dist/result.txt
 
+# Runs h2spec against a server of HTTP/2 (`web/http2.rs` of the suites). It is a program of others, version
+# 2.6.0, which is loaded once into `target/tools` and has to have this digest.
+h2spec:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p target/tools
+    archive=target/tools/h2spec_linux_amd64.tar.gz
+    if [ ! -e "$archive" ]; then
+        curl --fail --silent --show-error --location --output "$archive" \
+            https://github.com/summerwind/h2spec/releases/download/v2.6.0/h2spec_linux_amd64.tar.gz
+    fi
+    echo "157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318  $archive" | sha256sum --check --quiet
+    tar -xzf "$archive" -C target/tools h2spec
+    cargo test -p asterion-cli --locked --test it library::suites::web::http2 -- --nocapture
+
 # Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture

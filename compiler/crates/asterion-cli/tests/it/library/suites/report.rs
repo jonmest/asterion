@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::fmt::Write;
+use std::path::Path;
 
 use crate::files::folder;
 
@@ -32,8 +33,14 @@ pub(crate) fn check(suite: &Suite, target: Target) {
             .is_some_and(|reason| reason.ends_with(HANGS))
     };
     let answers = program::answers(&program, target, &suite.cases, hangs);
+    compare(suite, target, &answers, &program);
+}
+
+/// Does what `check` says with answers that are there already. `program` is what gave them.
+pub(crate) fn compare(suite: &Suite, target: Target, answers: &[Answer], program: &Path) {
+    let fails = lists::read(suite.name, "fails.txt");
     let refused = Refused::read(suite.name, target);
-    let found = Found::new(&suite.cases, &answers, &refused);
+    let found = Found::new(&suite.cases, answers, &refused);
     let line = format!(
         "| {} | {} | {} | {} | {} | {} |\n",
         suite.name,
