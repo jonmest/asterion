@@ -868,7 +868,7 @@ fn write_events(
   let next_event = fn() values.next()?.map(fn(json) events.json(json))
   // What the feed reads broke off, so this answer breaks off too, and the caller learns it.
   let broken = fn(problem: CallProblem) HttpError { url: "", problem: NoAnswer(problem.display()) }
-  let sent: Result[Unit, CallProblem] = attempt { events.send_from(out, next_event)? }?
+  let sent: Result[Unit, CallProblem] = events.send_from(out, next_event)?
   sent.map_err(broken)?
 }
 
@@ -1025,7 +1025,7 @@ pub fn exchange[C: Encode + Call, T, X, R, Msg](
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
   let caught = fn() -> Result[T, X] does R { ask() }
   let found: Result[Result[Result[T, X], CallProblem], Sent[C]] = attempt {
-    attempt { through(fn(call) Fail.raise(Sent { call }), caught)? }?
+    through(fn(call) Fail.raise(Sent { call }), caught)?
   }
 
   let call = match found {
@@ -1040,18 +1040,16 @@ pub fn exchange[C: Encode + Call, T, X, R, Msg](
       Ok(answer) => {
         let mut calls = 0
         let replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = attempt {
-          attempt {
-            through(
-              fn(_) {
-                calls += 1
-                if calls > 1 {
-                  Fail.raise(Unreadable("the body of `exchange` made a second call"))
-                }
-                answer
-              },
-              caught,
-            )?
-          }?
+          through(
+            fn(_) {
+              calls += 1
+              if calls > 1 {
+                Fail.raise(Unreadable("the body of `exchange` made a second call"))
+              }
+              answer
+            },
+            caught,
+          )?
         }
 
         message(flat(replayed))
@@ -1091,7 +1089,7 @@ pub fn listen[C: Encode + Call, T, R, Msg](
   message: kept fn(Heard[T]) -> Msg,
 ) -> (Request, fn(Event) -> Msg) {
   let found: Result[Result[Feed[T], CallProblem], Sent[C]] = attempt {
-    attempt { through(fn(call) Fail.raise(Sent { call }), ask)? }?
+    through(fn(call) Fail.raise(Sent { call }), ask)?
   }
 
   let call = match found {
@@ -1100,7 +1098,7 @@ pub fn listen[C: Encode + Call, T, R, Msg](
   }
 
   let replayed: Result[Result[Feed[T], CallProblem], Sent[C]] = attempt {
-    attempt { through(fn(_) Values(Own(Stream.from_items([]))), ask)? }?
+    through(fn(_) Values(Own(Stream.from_items([]))), ask)?
   }
 
   let decode = fn(json: Json) -> Result[T, String] {

@@ -371,7 +371,7 @@ impl Lowering<'_> {
             let ty = self.optional_type(param.annotation().as_ref(), node);
             let default = param
                 .default()
-                .and_then(|value| self.default_value(&value, parent));
+                .map(|value| self.default_value(&value, parent));
             if let Some(name) = param.name() {
                 let name = self.symbol(&name);
                 parameters.push(Parameter { name, ty, default });

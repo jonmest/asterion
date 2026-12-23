@@ -630,7 +630,7 @@ pub fn temporary_file[T, E](
 /// last look, and `lock` fails if another open file has the lock. Each change is one second later
 /// than the one before.
 pub fn in_memory[T, E](
-  contents: Array[(String, String)],
+  contents: Array[(String, String)] = [],
   body: fn() -> T does (Files, E),
 ) -> T does E {
   let mut state = memory.with_files(contents)

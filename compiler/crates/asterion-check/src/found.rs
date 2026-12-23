@@ -3,7 +3,7 @@
 use std::mem;
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{Expr, ExprId, LocalId, PatternId, SignatureKind};
+use asterion_resolve::{DefaultValue, Expr, ExprId, LocalId, PatternId, SignatureKind};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
@@ -13,6 +13,7 @@ use crate::checked::{
 };
 use crate::checker::Checker;
 use crate::code::effects;
+use crate::code::effects::failures::Nested;
 use crate::code::effects::failures::streams::Through;
 use crate::code::effects::missing::Missing;
 use crate::code::effects::resume::Stopping;
@@ -83,6 +84,15 @@ pub(crate) enum OpenKind {
     Stream,
 }
 
+/// A call that can fail in several ways.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Several {
+    /// What its function gives.
+    pub(crate) given: TyId,
+    /// The first of its failures.
+    pub(crate) first: TyId,
+}
+
 /// Several types that belong to an expression.
 pub(crate) struct TypesAt {
     pub(crate) id: ExprId,
@@ -131,8 +141,14 @@ pub(crate) struct Found {
     pub(crate) passing: UnorderedSet<ExprId>,
     /// The calls that give a `Result`, because their functions can fail (EFF-19).
     pub(crate) kept: UnorderedSet<ExprId>,
-    /// Those of them, and other `Result`s, about which it was reported that the value in the `Result` is needed.
+    /// The calls with a `?` that can fail in several ways (EFF-50).
+    pub(crate) several: UnorderedMap<ExprId, Several>,
+    /// The calls and other `Result`s of which it was reported that the value in the `Result` is needed.
     pub(crate) forgotten: UnorderedSet<ExprId>,
+    /// The calls that give a `Result` in a `Result` (EFF-52).
+    pub(crate) nested: Vec<Nested>,
+    /// The code that goes where a `Result` with any value fits.
+    pub(crate) hidden: UnorderedSet<ExprId>,
     /// The calls whose functions could still get more effects from the code after them.
     pub(crate) open_calls: Vec<OpenCall>,
     /// Functions, and the types that are expected of them.
@@ -142,6 +158,8 @@ pub(crate) struct Found {
     pub(crate) passed: Passed,
     /// The calls of `echo` at the end of a block without a value (PRG-77).
     pub(crate) dropped: Vec<ExprId>,
+    /// The tasks at the end of code without a value (EXP-63).
+    pub(crate) alone: Vec<ExprId>,
     /// Where the code uses `echo` and `todo` (PRG-77).
     pub(crate) unfinished: Vec<Unfinished>,
     /// Where the types of numbers without a suffix were decided.
@@ -238,6 +256,7 @@ impl Checker<'_, '_> {
         }
         self.collect_defaults(&mut found, &mut checked, &mut done);
         checked.dropped = found.dropped;
+        checked.alone = found.alone;
         checked.unfinished = found.unfinished;
         checked.created = found.created;
         checked.closing = found.closing;
@@ -281,6 +300,19 @@ impl Checker<'_, '_> {
             let node = self.node(call);
             for default in &mut defaulted {
                 default.ty = self.finish_type(default.ty, &mut checked.types, done, node);
+                let values = default.values;
+                default.values =
+                    values.map(|values| self.finish_type(values, &mut checked.types, done, node));
+                if let DefaultValue::Constant(item) = default.value {
+                    checked.constants.push(ConstantUse { item, node });
+                } else if let DefaultValue::Tagged { tag, .. } = default.value {
+                    checked.uses.push(Use {
+                        item: tag,
+                        arguments: Box::default(),
+                        evidence: Box::default(),
+                        node,
+                    });
+                }
             }
             checked.defaults.insert(call, defaulted);
         }

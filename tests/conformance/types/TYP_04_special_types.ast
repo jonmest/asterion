@@ -50,3 +50,16 @@ test "a type with Never inside compares and shows its other values" {
   assert(none == Ok(3) && none != Ok(4))
   assert(none.debug() == "Ok(3)")
 }
+
+fn of_result(found: Result[Never, String]) -> i32 does Fail[String] {
+  found?
+}
+
+fn of_option(found: Option[Never]) -> i32 does Fail[String] {
+  found.ok_or("none")?
+}
+
+test "a value of the type Never that a pattern would take" {
+  assert(of_result(Err("no")) == Err("no"))
+  assert(of_option(None) == Err("none"))
+}

@@ -291,12 +291,12 @@ Each effect is in the module of the standard library with its name, such as `std
 
     | Function | Type |
     |---|---|
-    | `in_memory[T, E]` | `fn(Array[(String, String)], fn() -> T does (Files, E)) -> T does E` |
+    | `in_memory[T, E]` | `fn(contents: Array[(String, String)] = [], body: fn() -> T does (Files, E)) -> T does E` |
     | `failing[T, E]` | `fn(String, FileProblem, fn() -> T does (Files, E)) -> T does (Files, E)` |
     | `checked[T, E]` | `fn(fn(FileUse) -> Result[Unit, FileProblem] does E, fn() -> T does (Files, E)) -> T does (Files, E)` |
     | `only_reading[T, E]` | `fn(fn() -> T does (Files, E)) -> T does (Files, E)` |
 
-    `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before.
+    `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders, or with none if `contents` is left out. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before.
   - `checked(check)` asks `check` before each use of a file or folder, a `FileUse` `{ path, writes }`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. `failing(path, problem)` is this for one path and everything below it. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
     ```ml
     test "the old notes stay when the disk is full" {
@@ -506,6 +506,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `to_millis`, `to_seconds` | `fn(Duration) -> i64`, the second without the rest of the last second |
   | `parts` | `fn(Duration) -> DurationParts`, with `days`, `hours`, `minutes`, `seconds`, and `millis` |
   | `Duration.parse`, of `std/duration` | `fn(String) -> Duration does Fail[DurationError]` |
+  | `duration`, of `std/duration` | A tag (`[EXP-29]`): `duration"1h 30m"` is a `Duration`. The compiler checks the text, which is one that `Duration.parse` reads and has no values in it, so it cannot fail |
 
   - The `Display` text of a `Time` is ISO 8601 in UTC with milliseconds, such as `2026-12-18T19:31:52.004Z`. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000Z`. The `Debug` text of a `Time` is the same text, as that of a `Decimal` is its digits, so that `Note { id: 5, at: 2026-12-18T19:31:52.004Z }` is readable. The JSON of a `Time` is this text (`[TYP-26]`).
   - `parse` reads the text of RFC 3339: the date, `T`, the time with seconds and optionally `.` and fractions of a second, and `Z` or an offset such as `+02:00` or `-05:30`. It also reads `t` and `z`, and a year as `Display` writes it. Digits after the milliseconds are dropped, and the second 60 of a leap second is the first second of the next minute. It fails with `NotATime` for other text, and with `OutOfRange` for a part that is too large, such as the month 13, the 30th of February, or the hour 24, or for a moment that a `Time` cannot hold. `TimeError` implements `Display`.
@@ -915,11 +916,11 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type |
   |---|---|
-  | `route.get`, `post`, `put`, `patch`, `delete[X: Display, E]` | `fn(String, kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E)) -> Route[E]` |
-  | `route.on[X: Display, E]`, `route.all[X: Display, E]` | The same with a `Method` before the path, and without a path |
+  | `route.get`, `post`, `put`, `patch`, `delete[X: Display, Y: Display, Z: Display, E]` | `fn(String, kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) -> Route[E]` |
+  | `route.on`, `route.all[X: Display, Y: Display, Z: Display, E]` | The same with a `Method` before the path, and without a path |
   | `route.files[E]` | `fn(String, String) -> Route[(Files, HttpParts, E)]` |
   | `route.group[E]` | `fn(String, Array[Route[E]]) -> Array[Route[E]]` |
-  | `route.around`, `around_all[X: Display, E, F]` | `fn(Array[Route[E]], kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (Fail[Refusal], Fail[X], F)) -> Array[Route[F]]` |
+  | `route.around`, `around_all[X: Display, Y: Display, Z: Display, E, F]` | `fn(Array[Route[E]], kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) -> Array[Route[F]]` |
   | `route.list[E]` | `fn(Array[Route[E]]) -> Array[String]` |
   | `http.at_most[E]`, `http.in_parts[E]` | `fn(Route[E], usize) -> Route[E]`, `fn(Route[E]) -> Route[E]` |
   | `http.answer[E]` | `fn(Array[Route[E]], Request) -> Response does (Fail[String], E)` |

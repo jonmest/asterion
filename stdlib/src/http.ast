@@ -615,7 +615,7 @@ pub fn each_part[E](
 ) -> Unit does HttpParts, Fail[HttpError], Fail[Refusal], E {
   let kind = header(request, "content-type").unwrap_or("")
   let read: Result[Unit, FormError] =
-    attempt { reading(request, fn(next) form.read(kind, limits, each, next)?)? }?
+    reading(request, fn(next) form.read(kind, limits, each, next)?)?
   read.map_err(form_refusal)?
 }
 

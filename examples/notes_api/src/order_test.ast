@@ -64,8 +64,8 @@ fn add(title: String, published: Channel[Versioned[Change]]) -> session.Change d
     Ok(input) => input
     Err(errors) => panic(errors.debug())
   }
-  let added = Notes.at("") { Notes.add(input) }
-  assert(added.is_ok())
+  let is_added = Notes.at("") { Notes.add(input).is_ok() }
+  assert(is_added == Ok(true))
   let change = published.receive().expect("the change of the new note")
   let heard: Heard[Versioned[Json]] =
     Next(Versioned { version: change.version, value: change.value.encode() })

@@ -30,6 +30,11 @@ const VARIANT: &str = "a variant of";
 
 const OPERATION: &str = "an operation of the effect";
 
+/// Whether a function of the library with this name makes a value, and is not called on one.
+fn makes_a_value(name: &str) -> bool {
+    ["new", "parse", "from"].contains(&name) || name.starts_with("from_")
+}
+
 /// What a name is in the module that has it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Role {
@@ -166,10 +171,19 @@ impl<'program> Missing<'program> {
         if let Some(known) = self.known_everywhere() {
             return Some(Advice::Changes(vec![known]));
         }
-        if let Some(of) = self.function_of_a_type() {
+        // A function of the package itself is meant before one of the library.
+        let modules = self.program.modules;
+        let mut found = self.found();
+        let is_near = |found: &Found| {
+            let file = modules.find_from(self.from, &found.path);
+            file.is_some_and(|file| modules.package_of(file) == modules.package_of(self.from))
+        };
+        if found.iter().any(is_near) {
+            found.retain(is_near);
+        } else if let Some(of) = self.function_of_a_type() {
             return Some(Advice::Note(of));
         }
-        self.imports_of(self.found())
+        self.imports_of(found)
     }
 
     /// The same for a function that code looks for in the module `file`. An operation of an effect
@@ -376,17 +390,38 @@ impl<'program> Missing<'program> {
         for (path, ty) in TYPES {
             types.extend(has(path).map(|()| (*ty).to_owned()));
         }
+        let numbers = Primitive::ALL.iter().filter(|one| one.is_number());
+        let is_of_numbers = numbers.filter(|one| has(&one.module()).is_some()).count() > 1;
         for primitive in Primitive::ALL {
-            types.extend(has(&primitive.module()).map(|()| primitive.name().to_owned()));
+            if !is_of_numbers || !primitive.is_number() {
+                types.extend(has(&primitive.module()).map(|()| primitive.name().to_owned()));
+            }
         }
-        Some(match &types[..] {
-            [] => return None,
-            [ty] => format!(
+        if types.is_empty() && !is_of_numbers {
+            return None;
+        }
+        if makes_a_value(&name) {
+            types.extend(is_of_numbers.then(|| Primitive::I32.name().to_owned()));
+            let calls: Vec<_> = types.iter().map(|ty| format!("{ty}.{name}(...)")).collect();
+            return Some(format!(
+                "`{name}` comes after the name of a type: write {}",
+                suggest::either(&calls)
+            ));
+        }
+        if let ([ty], false) = (&types[..], is_of_numbers) {
+            return Some(format!(
                 "`{name}` belongs to `{ty}`: write `value.{name}(...)`, or `{ty}.{name}(...)` with \
                  the value inside of the parentheses"
-            ),
-            [_, ..] => format!("`{name}` is called on a value: write `value.{name}(...)`"),
-        })
+            ));
+        }
+        let on = match (types.is_empty(), is_of_numbers) {
+            (true, _) => "a number".to_owned(),
+            (false, true) => format!("a value of {}, or on a number", suggest::either(&types)),
+            (false, false) => format!("a value of {}", suggest::either(&types)),
+        };
+        Some(format!(
+            "`{name}` is called on {on}: write `value.{name}(...)`"
+        ))
     }
 
     fn hint(&self, found: &Found) -> Hint {

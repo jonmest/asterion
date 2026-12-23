@@ -5,14 +5,14 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_resolve::{
-    Abstraction, Bound, DefaultValue, Field, FunctionSignature, Generic, Implementation, ItemKind,
-    Literal, Mode, Modules, Operation, PackageId, PackageTarget, ParamId, Payload, Row, Signature,
-    SignatureKind, Trait, TypeDefinition, TypeId, TypeRef, Visibility,
+    Abstraction, Bound, Field, FunctionSignature, Generic, Implementation, ItemKind, Mode, Modules,
+    Operation, PackageId, PackageTarget, ParamId, Payload, Row, Signature, SignatureKind, Trait,
+    TypeDefinition, TypeId, TypeRef, Visibility,
 };
 use asterion_span::{FileId, ItemId};
 
 use crate::project::Project;
-use crate::surface::shapes;
+use crate::surface::{defaults, shapes};
 
 /// The public declarations of a package. Names of type parameters and the order of effects are
 /// left out, because they do not matter to code that uses the package.
@@ -282,33 +282,16 @@ impl Writer<'_, '_> {
     fn parameters(&self, function: &FunctionSignature) -> Vec<String> {
         let parameters = function.parameters.iter().map(|parameter| {
             let name = self.view.project.text(parameter.name);
-            let default = parameter
-                .default
-                .map_or(String::new(), |default| self.default(default.value));
-            format!("{name}: {}{default}", self.ty(parameter.ty))
+            let default = parameter.default;
+            let default = default
+                .map(|default| format!(" = {}", defaults::text(self.view.project, default.value)));
+            format!(
+                "{name}: {}{}",
+                self.ty(parameter.ty),
+                default.unwrap_or_default()
+            )
         });
         parameters.collect()
-    }
-
-    fn default(&self, value: DefaultValue) -> String {
-        let text = match value {
-            DefaultValue::Literal(literal) => self.literal(literal),
-            DefaultValue::Negative(literal) => format!("-{}", self.literal(literal)),
-            DefaultValue::Variant(name) => self.view.project.text(name),
-            DefaultValue::Empty => "[]".to_owned(),
-            DefaultValue::Caller => "caller".to_owned(),
-        };
-        format!(" = {text}")
-    }
-
-    fn literal(&self, literal: Literal) -> String {
-        match literal {
-            Literal::Integer { value, .. } => value.to_string(),
-            Literal::Float { digits, .. } => self.view.project.text(digits),
-            Literal::Char(value) => format!("{value:?}"),
-            Literal::String(text) => format!("{:?}", self.view.project.text(text)),
-            Literal::Bool(value) => value.to_string(),
-        }
     }
 
     fn generics(&self, generics: &[Generic]) -> String {

@@ -26,7 +26,7 @@ price(2)   // 8
 price(2, each: 5)   // 10
 ```
 
-A function says the types of its parameters and of its result. The compiler finds the types inside of it. The last line is the result, and `return` is only for leaving early. `if` is a value, as `match` is. A parameter with a default value, such as `each`, can be left out, and is given by its name.
+A function says the types of its parameters and of its result. The compiler finds the types inside of it. The last line is the result, and `return` is only for leaving early. `if` is a value, as `match` is. A parameter with a default value, such as `each`, can be left out, and is given by its name. Only the first one needs no name, as in `files.in_memory([("a.txt", "old")])`. A default value is one word or one text: a number, `None`, `[]`, `duration"5s"`, or the name of a `let` at the top of a file.
 
 A function with one expression can be written with `=`. One that gives nothing has the result `Unit`:
 
@@ -396,6 +396,27 @@ A block after a call works in the same way: `database.transaction { ... }?` has 
 ```ml
 let sum = attempt { i32.parse("4")? + i32.parse("many")? }
 sum.is_err()   // true
+```
+
+A function can fail in several ways, and `?` passes all of them on. To look at one, say which one you want, and `?` passes on only the others:
+
+```ml
+type OrderError = NoLines | NotEnough deriving (Eq, Debug)
+
+fn place(lines: i32) -> i32 does Fail[OrderError], Fail[String] {
+  if lines == 0 { Fail.raise(NoLines) }
+  if lines > 100 { Fail.raise("the database is gone") }
+  lines * 10
+}
+
+fn answer_to(lines: i32) -> String does Fail[String] {
+  let placed: Result[i32, OrderError] = place(lines)?
+  placed.map(fn(price) "it costs ${price}").unwrap_or("we cannot do that")
+}
+
+answer_to(2)   // Ok("it costs 20")
+answer_to(0)   // Ok("we cannot do that")
+answer_to(500)   // Err("the database is gone")
 ```
 
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
@@ -833,8 +854,10 @@ A `Duration` is a length of time, a `Time` a moment, and a `Date` a day in a cal
 ```ml
 import std/clock with Duration, Time
 import std/date
+import std/duration
 import std/zone
 
+duration"1m 30s".to_seconds()   // 90
 Duration.parse("1m 30s")?.to_seconds()   // 90
 let start = Time.parse("2026-12-22T09:00:00Z")?
 "${start.plus(Duration.hours(36))}"   // "2026-12-23T21:00:00.000Z"
@@ -918,7 +941,7 @@ test "two pages at once" {
 }
 ```
 
-`scope.start { ... }` is for a task whose result nobody needs, and `task.cancel()` stops one. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. `async.simulate_at(start) { ... }` has a clock too, which goes on with every sleep.
+A task that gives nothing can stand alone: `scope.spawn { save(note) }`. `task.cancel()` stops a task. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. `async.simulate_at(start) { ... }` has a clock too, which goes on with every sleep.
 
 Tasks run on several processor cores, so a task cannot change a `mut` variable from outside:
 

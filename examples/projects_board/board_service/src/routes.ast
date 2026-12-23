@@ -69,10 +69,8 @@ fn serving[T, E](
   handle body() {
     Board.me() => resume(Session.current().map(fn(found) found.person))
     Board.provider() => resume(Provider.name())
-    Board.sign_up(name, password) =>
-      resume(attempt { sign_up("${name}", board_api.secret(password))? }?)
-    Board.sign_in(name, password) =>
-      resume(attempt { sign_in("${name}", board_api.secret(password))? }?)
+    Board.sign_up(name, password) => resume(sign_up("${name}", board_api.secret(password))?)
+    Board.sign_in(name, password) => resume(sign_in("${name}", board_api.secret(password))?)
     Board.sign_out() => resume(Session.stop())
 
     Board.projects() => {

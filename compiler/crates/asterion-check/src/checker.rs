@@ -374,6 +374,7 @@ impl<'program> Checker<'program, '_> {
         self.check_zero_divisions();
         self.report_holes();
         self.warn_about_stopping();
+        self.warn_about_nested();
         self.check_evidence();
         self.note_placed_calls();
         self.warn_about_unfinished();

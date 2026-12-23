@@ -1,5 +1,5 @@
 //! The tags whose text the compiler checks where it is written: `regex"..."` (PRG-51),
-//! `date"..."` (PRG-58), and `decimal"..."` (TYP-55).
+//! `date"..."` (PRG-58), `duration"..."` (PRG-14), and `decimal"..."` (TYP-55).
 
 use asterion_diag::Report;
 use asterion_resolve::{Argument, Expr, ExprId, Literal};
@@ -10,9 +10,9 @@ use crate::checker::Checker;
 use crate::code::calls::Callable;
 
 /// What is wrong with the text of a tag.
-pub(super) struct TagProblem {
-    pub(super) rule: SpecRule,
-    pub(super) message: String,
+pub(crate) struct TagProblem {
+    pub(crate) rule: SpecRule,
+    pub(crate) message: String,
 }
 
 /// A tag for a value that is written in the program, which the function `parse` of the same module
@@ -30,7 +30,7 @@ struct Written {
     instead: &'static str,
 }
 
-const WRITTEN: [Written; 2] = [
+const WRITTEN: [Written; 3] = [
     Written {
         module: "std/date",
         tag: "date",
@@ -39,6 +39,15 @@ const WRITTEN: [Written; 2] = [
         is_right: is_date,
         what: "a date such as `2026-12-22`",
         instead: "Date.of(year, month, day)",
+    },
+    Written {
+        module: "std/duration",
+        tag: "duration",
+        rule: SpecRule::PRG_14,
+        kind: "length of time",
+        is_right: is_duration,
+        what: "a length of time such as `1h 30m`, `1.5s`, or `250ms`",
+        instead: "Duration.seconds(count)",
     },
     Written {
         module: "std/decimal",
@@ -58,19 +67,24 @@ impl Checker<'_, '_> {
         callable: &Callable,
         arguments: &[Argument],
     ) -> Option<TagProblem> {
-        let item = callable.item?;
+        let text = self.whole_text(arguments);
+        self.problem_of_tagged(callable.item?, text.as_deref())
+    }
+
+    /// The mistake in the text after the tag `item`, which is `None` if there are values in it.
+    pub(crate) fn problem_of_tagged(&self, item: ItemId, text: Option<&str>) -> Option<TagProblem> {
         if self.is_library_function(item, "std/regex", "regex") {
             // A pattern with values is checked when it is made.
-            let pattern = self.whole_text(arguments)?;
-            let problem = regex_syntax::parse(&pattern).err()?;
+            let pattern = text?;
+            let problem = regex_syntax::parse(pattern).err()?;
             let message = format!("`{pattern}` is not a valid regular expression: {problem}");
             let rule = SpecRule::PRG_51;
             return Some(TagProblem { rule, message });
         }
         let mut tags = WRITTEN.iter();
         let written = tags.find(|tag| self.is_library_function(item, tag.module, tag.tag))?;
-        let message = match self.whole_text(arguments) {
-            Some(text) if (written.is_right)(&text) => return None,
+        let message = match text {
+            Some(text) if (written.is_right)(text) => return None,
             Some(text) => format!("`{text}` is not {}", written.what),
             None => format!(
                 "`{}` takes no values, because the compiler checks the {}: write `{}`",
@@ -119,8 +133,7 @@ impl Checker<'_, '_> {
     }
 
     fn is_library_function(&self, item: ItemId, module: &str, name: &str) -> bool {
-        let modules = self.context.program().modules;
-        modules.find(module) == Some(modules.place_of(item)) && self.context.text(item.name) == name
+        self.context.is_library_function(item, module, name)
     }
 
     /// The text of a tag without values.
@@ -175,6 +188,44 @@ fn is_date(text: &str) -> bool {
     (1..=days).contains(&day)
 }
 
+/// Whether a text is what `Duration.parse` reads, such as `1h 30m`: the units from the largest to the
+/// smallest, each at most once, with a space between them or not. Only seconds can have a fraction.
+fn is_duration(text: &str) -> bool {
+    let units = [
+        ("d", 86_400_000),
+        ("h", 3_600_000),
+        ("m", 60_000),
+        ("s", 1000),
+        ("ms", 1),
+    ];
+    let mut rest = text;
+    let mut total = Some(0_i64);
+    for (unit, size) in units {
+        let end = rest.find(|one: char| !one.is_ascii_digit() && one != '.');
+        let (number, after) = rest.split_at(end.unwrap_or(rest.len()));
+        let is_other = unit == "m" && after.starts_with("ms");
+        let Some(after) = after.strip_prefix(unit).filter(|_| !is_other) else {
+            continue;
+        };
+        let millis = millis_of_unit(number, size);
+        total = total.and_then(|total| total.checked_add(millis?));
+        let next = after.strip_prefix(' ').filter(|next| !next.is_empty());
+        rest = next.unwrap_or(after);
+    }
+    !text.is_empty() && rest.is_empty() && total.is_some()
+}
+
+fn millis_of_unit(number: &str, size: i64) -> Option<i64> {
+    let (whole, part) = match number.split_once('.') {
+        Some((whole, part)) if size == 1000 && (1..=3).contains(&part.len()) => (whole, part),
+        Some(_) => return None,
+        None => (number, ""),
+    };
+    let whole: i64 = whole.parse().ok()?;
+    let part: i64 = format!("{part:0<3}").parse().ok()?;
+    whole.checked_mul(size)?.checked_add(part)
+}
+
 /// Whether a text is what `Decimal.parse` reads, such as `-2.35`.
 fn is_exact_number(text: &str) -> bool {
     let digits = text.strip_prefix('-').unwrap_or(text);
@@ -186,7 +237,42 @@ fn is_exact_number(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_date, is_exact_number};
+    use super::{is_date, is_duration, is_exact_number};
+
+    // [PRG-14]
+    #[test]
+    fn lengths_of_time_have_units_from_large_to_small() {
+        for text in [
+            "5s", "1h30m", "2d 4h", "1.5s", "250ms", "1m 5ms", "0s", "90m", "0.5s",
+        ] {
+            assert!(is_duration(text), "{text}");
+        }
+        let wrong = [
+            "",
+            " ",
+            "5",
+            "s",
+            "5 s",
+            "1m 1h",
+            "1s 1s",
+            "1.5h",
+            "1.2345s",
+            "1.s",
+            "-5s",
+            "5s ",
+            " 5s",
+            "1h  5m",
+            "99999999999999999999s",
+            "9223372036854775807s",
+            "1.2.3s",
+            ".5s",
+            "1h ",
+            "1h.s",
+        ];
+        for text in wrong {
+            assert!(!is_duration(text), "{text}");
+        }
+    }
 
     // [TYP-55]
     #[test]

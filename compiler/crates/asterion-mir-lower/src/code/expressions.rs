@@ -46,7 +46,11 @@ impl Lowering<'_, '_> {
         let body = self.body;
         match &body.expressions[id] {
             Expr::Literal(literal) => self.literal(literal),
-            Expr::Variable(variable) => self.read(*variable),
+            Expr::Variable(variable) => {
+                let value = self.read(*variable)?;
+                // There is no value of the type `Never`, so no code gets here.
+                self.came_back(value)
+            }
             Expr::Block { steps, value } => self.steps(steps, *value),
             Expr::Match { value, arms } => self.match_expression(*value, arms),
             Expr::Loop { id, body } => self.loop_expression(*id, *body),

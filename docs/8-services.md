@@ -95,7 +95,7 @@ fn routes() -> Array[Route[Orders]] {
   {"at":["count"],"problem":"expected a whole number, found a string"}]}
 ```
 
-A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500. Its text goes to the error output and not to whoever asked, and the server goes on. 404, 405, `HEAD`, and `OPTIONS` need no code.
+A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500, and there can be three kinds of them: `does Files, Database, Fail[Refusal], Fail[FileError], Fail[DatabaseError]`. Its text goes to the error output and not to whoever asked, and the server goes on. 404, 405, `HEAD`, and `OPTIONS` need no code.
 
 A test asks the routes without a server:
 
@@ -234,7 +234,7 @@ fn main() {
 }
 
 test "a failed save is a failure of the one who saves" {
-  with files.in_memory([])
+  with files.in_memory
   with files.failing("notes.txt", Other("the disk is full"))
   with in_file("notes.txt")
   assert(Notes.add("tea").is_err())

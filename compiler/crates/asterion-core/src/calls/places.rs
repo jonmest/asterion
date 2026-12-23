@@ -96,6 +96,13 @@ impl Places {
                 lines.insert(id, (line, within, listed));
             }
             let inside = inside(expression).into_iter();
+            // `load(id).map_err(Broke)?` fails in a clause that the program does not have.
+            let is_written = |(id, own): &(ExprId, Option<Within>)| {
+                *own != Some(Within::Clause)
+                    || line_of(*id).is_some()
+                    || !matches!(body.expressions[*id], Expr::Perform { .. })
+            };
+            let inside = inside.filter(is_written);
             left.extend(inside.map(|(id, own)| (id, line, own.unwrap_or(within))));
         }
         Self {

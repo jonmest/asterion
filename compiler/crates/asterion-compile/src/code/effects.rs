@@ -2,4 +2,5 @@
 
 pub(crate) mod failures;
 pub(crate) mod handlers;
+mod other_errors;
 pub(crate) mod streams;

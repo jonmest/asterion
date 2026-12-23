@@ -20,3 +20,43 @@ effect Log {
 trait Shown {
   fn shown(self, wide: Bool = false) -> String
 }
+----
+import std/duration
+import std/clock with Duration
+import std/date
+type Limits = { most: i32 }
+let most_of: i32 = 1
+let usual: Limits = Limits { most: 1 }
+fn tagged[T](text: Array[String], values: Array[T]) -> String { "" }
+fn a(wait: Duration = duration"5 s") -> Unit { () }
+fn b(wait: Duration = duration"${1}s") -> Unit { () }
+fn c(wait: Duration = Duration.seconds(5)) -> Unit { () }
+fn d(limits: Limits = usual, wait: Duration = date"2027-01-31") -> Unit { () }
+fn e(limits: Limits = Limits { most: 1 }) -> Unit { () }
+fn f(limits: Limits = usul) -> Unit { () }
+pub fn g(most: i32 = most_of) -> Unit { () }
+fn h(limits: i32 = usual) -> Unit { () }
+fn i(limits: Limits = e) -> Unit { () }
+fn j(limits: String = tagged"a") -> Unit { () }
+fn k(limits: i32 = usual.most) -> Unit { () }
+----
+let round: i32 = again()
+fn again(a: i32 = round) -> i32 { a }
+fn needed(a: i32 = 1, b: i32) -> i32 { a + b }
+fn all(a: i32 = 1, b: i32 = 2) -> i32 { a + b }
+fn b() -> i32 { needed(1, 2) }
+fn c() -> i32 { all(1, 2) }
+fn d() -> i32 { 1.all(2) }
+fn e() -> i32 { all(1, a: 2) }
+----
+fn sum(items: Array[i32], most: usize = items.len) -> usize { let _ = items; most }
+fn hidden(text: Array[String], _values: Array[Never]) -> String { text.join("") }
+pub fn a(name: String = hidden"a", more: String = name) -> String { "${name}${more}" }
+fn in_memory(files: Array[String] = [], failing: Array[String] = [], body: fn() -> i32) -> i32 { let _ = (files, failing); body() }
+fn needed(a: i32 = 1, b: i32) -> i32 { a + b }
+fn b() -> i32 { in_memory(["a"]) }
+fn c() -> i32 { in_memory(["a"], ["b"]) { 1 } }
+fn d() -> i32 { needed("a") }
+fn e() -> i32 { needed(1, 2, 3) }
+fn wrong(n: i32 = 1 + 1, m: i32) -> i32 { n + m }
+fn f() -> i32 { wrong(1) }

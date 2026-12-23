@@ -29,20 +29,16 @@ enum Turn {
 impl Checker<'_, '_> {
     /// Finds the parameter for each argument (EXP-08). The first `taken` parameters already have
     /// one. A block after the call is for the last parameter (EXP-50), and the other arguments
-    /// without a name are for the parameters without a default value, in their order. Returns
-    /// `None` after an error, and what is wrong with their number if that is still to be reported.
+    /// without a name are for the parameters without a default value, in their order. If there is one
+    /// argument more than those, the first one is for the first parameter (EXP-66). Returns `None`
+    /// after an error, and what is wrong with their number if that is still to be reported.
     pub(super) fn positions(
         &mut self,
         callable: &Callable,
         arguments: &[Argument],
         taken: usize,
     ) -> Result<Matched, Option<WrongNumber>> {
-        let label = arguments.iter().find(|argument| argument.label.is_some());
-        if let Some(label) = label
-            && callable.names.is_none()
-        {
-            let message = "only functions that are declared with `fn` have names for arguments";
-            self.fail(SpecRule::EXP_08, label.node, message);
+        if self.has_unknown_names(callable, arguments) {
             return Err(None);
         }
         let expected = callable.parameters.len();
@@ -51,22 +47,7 @@ impl Checker<'_, '_> {
             .filter(|last| last.label.is_none() && self.block_form(last.value).is_some());
         let last = expected.checked_sub(1).filter(|last| *last >= taken);
         let last = last.filter(|_| block.is_some());
-        let names = callable.names.as_deref().unwrap_or_default();
-        // A name before an argument without one takes its parameter from the order; after it, the
-        // same parameter is given twice.
-        let unnamed = arguments
-            .iter()
-            .rposition(|argument| argument.label.is_none());
-        let by_label: Vec<usize> = arguments
-            .iter()
-            .take(unnamed.unwrap_or(0))
-            .filter_map(|argument| names.iter().position(|name| Some(*name) == argument.label))
-            .collect();
-        let mut open = (taken..expected).filter(|position| {
-            callable.default_of(*position).is_none()
-                && Some(*position) != last
-                && !by_label.contains(position)
-        });
+        let mut open = open_positions(callable, arguments, taken, last).into_iter();
         let mut positions = Vec::new();
         let mut is_complete = true;
         for (index, argument) in arguments.iter().enumerate() {
@@ -98,6 +79,17 @@ impl Checker<'_, '_> {
             return Err(None);
         }
         self.leave_out(callable, positions, taken)
+    }
+
+    /// Reports names of arguments for a function whose parameters have none.
+    fn has_unknown_names(&mut self, callable: &Callable, arguments: &[Argument]) -> bool {
+        let label = arguments.iter().find(|argument| argument.label.is_some());
+        let Some(label) = label.filter(|_| callable.names.is_none()) else {
+            return false;
+        };
+        let message = "only functions that are declared with `fn` have names for arguments";
+        self.fail(SpecRule::EXP_08, label.node, message);
+        true
     }
 
     /// The parameters that `positions` leaves out get their default values; one without a default
@@ -240,4 +232,38 @@ impl Checker<'_, '_> {
         }
         Turn::First
     }
+}
+
+/// The parameters for the arguments without a name, in their order. `last` is the one for the block
+/// after the call.
+fn open_positions(
+    callable: &Callable,
+    arguments: &[Argument],
+    taken: usize,
+    last: Option<usize>,
+) -> Vec<usize> {
+    let names = callable.names.as_deref().unwrap_or_default();
+    // A name before an argument without one takes its parameter from the order; after it, the
+    // same parameter is given twice.
+    let unnamed = arguments
+        .iter()
+        .rposition(|argument| argument.label.is_none());
+    let by_label: Vec<usize> = arguments
+        .iter()
+        .take(unnamed.unwrap_or(0))
+        .filter_map(|argument| names.iter().position(|name| Some(*name) == argument.label))
+        .collect();
+    let open: Vec<usize> = (taken..callable.parameters.len())
+        .filter(|position| {
+            callable.default_of(*position).is_none()
+                && Some(*position) != last
+                && !by_label.contains(position)
+        })
+        .collect();
+    let without_name = arguments.iter().filter(|one| one.label.is_none()).count();
+    let is_for_first = taken == 0
+        && callable.default_of(0).is_some()
+        && !by_label.contains(&0)
+        && without_name > open.len() + usize::from(last.is_some());
+    is_for_first.then_some(0).into_iter().chain(open).collect()
 }

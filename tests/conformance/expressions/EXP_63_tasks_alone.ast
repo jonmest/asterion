@@ -1,0 +1,75 @@
+import std/async with Async
+import std/clock with Duration
+
+// A task that gives nothing needs no `let _ =`, and its failure is that of the scope.
+
+fn save(text: String) -> Unit does Async, Fail[String] {
+  Async.sleep(Duration.millis(1))
+  if text.is_empty() { Fail.raise("nothing to save") }
+}
+
+fn save_all(texts: Array[String]) -> usize does Async, Fail[String] {
+  async.scope(fn(tasks) {
+    for text in texts { tasks.spawn { save(text)? } }
+    tasks.spawn { Async.sleep(Duration.millis(5)) }
+    texts.len()
+  })?
+}
+
+fn save_one(text: String) -> Unit does Async, Fail[String] {
+  with tasks = async.scope
+  if text == "later" {
+    tasks.spawn {
+      Async.sleep(Duration.millis(1))
+      save("a")?
+    }
+  }
+  tasks.spawn { save(text)? }
+}
+
+test "a task at the end of code without a value" {
+  assert(async.simulate { save_one("later") } == Ok(()))
+  assert(async.simulate { save_one("") } == Err("nothing to save"))
+}
+
+test "a task alone runs until its scope ends" {
+  assert(async.simulate { save_all(["a", "b"]) } == Ok(2))
+}
+
+test "its failure is not lost" {
+  assert(async.simulate { save_all(["a", ""]) } == Err("nothing to save"))
+}
+
+fn in_two_scopes(texts: Array[String]) -> Unit does Async, Fail[String] {
+  with tasks = async.scope
+  for text in texts {
+    tasks.spawn { async.scope(fn(inner) { inner.spawn { save(text)? } })? }
+  }
+}
+
+test "a task at the end of the code of a task" {
+  assert(async.simulate { in_two_scopes(["a", "b"]) } == Ok(()))
+  assert(async.simulate { in_two_scopes(["a", ""]) } == Err("nothing to save"))
+}
+
+type Event = Saved(String) | Closed
+
+fn handled(events: Array[Event]) -> usize does Async, Fail[String] {
+  let mut closed: usize = 0
+  async.scope(fn(tasks) {
+    for event in events {
+      match event {
+        Saved(text) => tasks.spawn { save(text)? }
+        Closed => { closed += 1 }
+      }
+      if closed > 1 { closed = 1 } else { tasks.spawn { save("more")? } }
+    }
+  })?
+
+  closed
+}
+
+test "a task in one branch of a statement" {
+  assert(async.simulate { handled([Closed, Saved("a"), Closed]) } == Ok(1))
+  assert(async.simulate { handled([Closed, Saved("")]) } == Err("nothing to save"))
+}

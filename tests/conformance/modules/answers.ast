@@ -1,0 +1,24 @@
+/// An answer, for EXP_64_functions_of_other_types.ast.
+pub type Answer = { status: i32, body: String }
+
+/// The text of something.
+pub trait HasText {
+  fn text(self) -> String
+}
+
+impl HasText for Answer {
+  fn text(self) -> String { "${self.status} ${self.body}" }
+}
+
+/// Makes an answer, so it is not about one.
+pub fn text(body: String) -> Answer { Answer { status: 200, body } }
+
+/// The same for any answer: this one is called on a value.
+pub fn with_status(answer: Answer, status: i32) -> Answer {
+  { answer with status }
+}
+
+/// A value of any type can stand before the dot.
+pub fn beside[T](value: T, answer: Answer) -> (T, i32) {
+  (value, answer.status)
+}

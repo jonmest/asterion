@@ -163,6 +163,24 @@ fn calls() {
     assert_snapshot!(report(include_str!("../cases/calls.txt")));
 }
 
+// [EXP-64]
+#[test]
+fn functions_that_take_another_type_first() {
+    assert_snapshot!(report(include_str!("../cases/calls_on_values.txt")));
+}
+
+// [EFF-50], [EFF-51]
+#[test]
+fn calls_with_several_failures() {
+    assert_snapshot!(report(include_str!("../cases/several_failures.txt")));
+}
+
+// [EFF-52]
+#[test]
+fn results_in_results() {
+    assert_snapshot!(report(include_str!("../cases/results_in_results.txt")));
+}
+
 // [TYP-06], [TYP-11], [TYP-40], [MOD-14]
 #[test]
 fn data() {

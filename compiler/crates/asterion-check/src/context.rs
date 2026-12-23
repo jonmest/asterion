@@ -219,6 +219,13 @@ impl<'program> Context<'program> {
             && (symbols.intern("spawn") == item.name || symbols.intern("start") == item.name)
     }
 
+    /// Whether `item` is the type `Task` from `std/async` (EFF-21).
+    pub(crate) fn is_task(&self, item: ItemId) -> bool {
+        let name = "Task";
+        let module = ASYNC.module;
+        self.is(item, &SystemEffect { module, name })
+    }
+
     fn is(&self, item: ItemId, effect: &SystemEffect) -> bool {
         let Program {
             symbols, modules, ..
@@ -294,8 +301,16 @@ impl<'program> Context<'program> {
         None
     }
 
+    /// Whether `item` is the function `name` of a module of the standard library.
+    #[must_use]
+    pub fn is_library_function(&self, item: ItemId, module: &str, name: &str) -> bool {
+        let modules = self.program().modules;
+        modules.find(module) == Some(modules.place_of(item)) && self.text(item.name) == name
+    }
+
     /// `Option`, which is `null` or a value in foreign code (FFI-23).
-    pub(crate) fn option(&self) -> Option<ItemId> {
+    #[must_use]
+    pub fn option(&self) -> Option<ItemId> {
         if let Definition::Type(item) = self.in_prelude("Option")? {
             return Some(item);
         }
