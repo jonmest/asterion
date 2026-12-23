@@ -267,7 +267,7 @@
       "patterns": [
         {
           "name": "keyword.control.asterion",
-          "match": "\\b(match|if|else|for|while|in|break|continue|return|defer|try|with|does)\\b"
+          "match": "\\b(match|if|else|for|while|in|break|continue|return|defer|with|does)\\b"
         },
         {
           "name": "keyword.control.asterion",
@@ -372,7 +372,7 @@
           "match": "="
         },
         {
-          "name": "keyword.operator.try.asterion",
+          "name": "keyword.operator.question.asterion",
           "match": "\\?"
         },
         {

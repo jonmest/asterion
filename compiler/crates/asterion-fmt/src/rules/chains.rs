@@ -215,10 +215,23 @@ fn calls(node: &SyntaxNode) -> Option<Doc> {
     let mut links = Vec::new();
     // What follows the name of the link that is being read, in reverse.
     let mut suffixes = Vec::new();
+    // A `?` belongs to the call before it, whose brackets can break.
+    let mut questions = String::new();
     let mut kind = LinkKind::Field;
     let mut current = node.clone();
     while is_postfix(current.kind()) {
+        if current.kind() == SyntaxKind::QuestionExpr {
+            if comments::direct_comments(&current).next().is_some() {
+                return None;
+            }
+            questions.push('?');
+            current = current.first_child()?;
+            continue;
+        }
+        let question = Some(mem::take(&mut questions)).filter(|text| !text.is_empty());
+        let question = question.map(Doc::text);
         if current.kind() == SyntaxKind::FieldExpr {
+            suffixes.extend(question);
             let parts = suffixes.drain(..).rev().collect();
             links.push(link(&current, kind, parts)?);
             kind = LinkKind::Field;
@@ -229,12 +242,19 @@ fn calls(node: &SyntaxNode) -> Option<Doc> {
             if current.kind() == SyntaxKind::CallExpr {
                 kind = LinkKind::Call;
             }
-            suffixes.push(suffix(&current)?);
+            let suffix = suffix(&current)?;
+            suffixes.push(match question {
+                Some(question) => [suffix, question].into(),
+                None => suffix,
+            });
         }
         current = current.first_child()?;
     }
     links.reverse();
     let mut head = vec![super::node(&current)];
+    if !questions.is_empty() {
+        head.push(Doc::text(questions));
+    }
     head.extend(suffixes.into_iter().rev());
     // `List.of(1)` and `json.encode(a)` stay together.
     let is_function =
@@ -292,12 +312,9 @@ fn link(field: &SyntaxNode, kind: LinkKind, suffixes: Vec<Doc>) -> Option<Link> 
     })
 }
 
-/// `(a, b)`, `(a) { b }`, `{ b }`, `[i]`, or `?`.
+/// `(a, b)`, `(a) { b }`, `{ b }`, or `[i]`.
 fn suffix(node: &SyntaxNode) -> Option<Doc> {
     let kind = node.kind();
-    if kind == SyntaxKind::QuestionExpr {
-        return Some("?".into());
-    }
     if kind == SyntaxKind::CallExpr {
         return Some(call(node));
     }

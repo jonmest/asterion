@@ -559,7 +559,7 @@ module.exports = grammar({
       prec(
         PREC.UNARY,
         seq(
-          field('operator', choice('-', '!', 'try')),
+          field('operator', choice('-', '!')),
           field('operand', $._expression),
         ),
       ),

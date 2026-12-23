@@ -6,7 +6,7 @@ use asterion_span::ItemId;
 const OPTION_EXPECT: &str =
     "stops the program when the value is `None`; `unwrap_or` gives a value instead";
 const RESULT_EXPECT: &str =
-    "stops the program when the value is `Err`; `or_fail` returns the error instead";
+    "stops the program when the value is `Err`; `?` passes the failure on instead";
 const SLICE: &str =
     "stops the program when the range is not in the array; `checked_slice` gives `None` instead";
 const SPLIT: &str =

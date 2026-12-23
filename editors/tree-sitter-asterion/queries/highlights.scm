@@ -47,7 +47,6 @@
 [
   "return"
   "defer"
-  "try"
 ] @keyword.return
 
 ; Builtins & special identifiers

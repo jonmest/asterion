@@ -27,7 +27,7 @@ pub fn demo[T: Ord](x: T) -> String does Fail[T] {
 //                                       ^ type
   /* outer /* nested */ comment */
   // ^ comment
-  let n = i32.parse("42\n")?
+  let n = i32.parse("42\n")??
   // <- keyword
   //      ^ type.builtin
   //          ^ function.method.call

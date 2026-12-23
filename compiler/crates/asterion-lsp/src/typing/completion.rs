@@ -17,8 +17,8 @@ use crate::text::{self, Encoding, Position};
 use crate::workspace::Analyzed;
 
 /// The keywords that start a statement in code.
-const IN_CODE: [&str; 11] = [
-    "let", "if", "match", "for", "while", "return", "break", "continue", "defer", "handle", "try",
+const IN_CODE: [&str; 10] = [
+    "let", "if", "match", "for", "while", "return", "break", "continue", "defer", "handle",
 ];
 
 /// The keywords that start a declaration.

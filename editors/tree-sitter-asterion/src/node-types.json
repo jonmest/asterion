@@ -2845,10 +2845,6 @@
           {
             "type": "-",
             "named": false
-          },
-          {
-            "type": "try",
-            "named": false
           }
         ]
       }
@@ -3329,10 +3325,6 @@
   },
   {
     "type": "true",
-    "named": false
-  },
-  {
-    "type": "try",
     "named": false
   },
   {
