@@ -278,9 +278,9 @@ impl Client {
     }
 }
 
-const SIMPLE_SERVER: &str = r#"import std/async with Async
-import std/console with Console
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+const SIMPLE_SERVER: &str = r#"import std/console with Console
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
   let name = match request.query("name") {
@@ -290,10 +290,8 @@ fn handler(request: Request) -> Response {
   http.text("path=${request.path()} name=${name}")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }
@@ -325,18 +323,16 @@ fn a_post_of_one_megabyte_is_echoed_back_and_compared() {
     let body: Vec<u8> = (0..SIZE)
         .map(|index| u8::try_from((index * 31 + 7) % 256).unwrap())
         .collect();
-    let source = r#"import std/async with Async
-import std/console with Console
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+    let source = r#"import std/console with Console
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
-  Response { status: 200, headers: [], body: request.body }
+  http.bytes(request.body, "application/octet-stream")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }
@@ -359,9 +355,9 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 // [PRG-18]
 #[test]
 fn headers_go_both_ways() {
-    let source = r#"import std/async with Async
-import std/console with Console
-import std/net/http with Header, HttpError, HttpServer, Request, Response, Route
+    let source = r#"import std/console with Console
+import std/net/http with Header, HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
   let mut seen = "missing"
@@ -375,13 +371,12 @@ fn handler(request: Request) -> Response {
       Header { name: "Content-Type", value: "text/plain" },
     ],
     body: "headers".to_bytes(),
+    url: "",
   }
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }
@@ -404,7 +399,8 @@ fn twenty_slow_requests_run_at_once_and_end_together() {
     let source = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response does Async {
   let _ = request
@@ -412,10 +408,8 @@ fn handler(request: Request) -> Response does Async {
   http.text("slow")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }
@@ -447,18 +441,16 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 // [PRG-18]
 #[test]
 fn two_requests_share_one_connection_that_stays_open() {
-    let source = r#"import std/async with Async
-import std/console with Console
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+    let source = r#"import std/console with Console
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
   http.text("one:${request.path()}")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }

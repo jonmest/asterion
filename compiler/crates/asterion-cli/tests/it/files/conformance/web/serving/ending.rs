@@ -12,14 +12,14 @@ use crate::files::conformance::tls;
 /// A server whose requests wait for as many milliseconds as the last part of their path says.
 const SERVER: &str = r#"import std/async with Async
 import std/clock with Duration
+import std/core/stream with Stream
 import std/net/http with HttpServer, Route
 import std/net/http/events
 import std/net/http/socket
+import std/net/tcp
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+  let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("main is over")
   let routes = [
     Route.get("/slow/:millis", fn(request) {
@@ -29,17 +29,15 @@ fn main() {
     }),
     Route.get("/events", fn(_) {
       defer print_line("the events are over")
-      events.response(fn(send) {
-        while true {
-          send(events.json(1))?
-          Async.sleep(Duration.millis(10))
-        }
-      })?
+      events.answer(Stream.unfold((), fn(_) {
+        Async.sleep(Duration.millis(10))
+        Some((events.json(1), ()))
+      }, fn(_) ()))
     }),
     Route.get("/chat", fn(request) {
       defer print_line("the chat is over")
-      socket.accept(request, socket.settings(), fn(chat) {
-        while let Some(message) = chat.next()? { chat.send(message)? }
+      socket.accept(request, body: fn(chat) {
+        for message in chat.messages()? { chat.send(message)? }
       })?
     }),
   ]
@@ -118,8 +116,8 @@ fn a_server_that_is_asked_to_stop_answers_the_requests_that_run() {
 #[test]
 fn a_server_over_tls_that_is_asked_to_stop_answers_the_requests_that_run() {
     let serve =
-        "let keys = http.TlsKeys { certificate: \"CERTS/localhost.pem\", key: \"CERTS/key.pem\" }
-  http.serve_with(address, http.settings().with_keys(keys), routes)?";
+        "let keys = http.Tls { certificate: \"CERTS/localhost.pem\", key: \"CERTS/key.pem\" }
+  HttpServer.serve(address, routes, tls: Some(keys))?";
     let server = started("native_ending_tls", serve);
     let url = format!("https://localhost:{}/slow/800", server.port);
     let clients: Vec<_> = ["--http2", "--http1.1"]

@@ -9,16 +9,13 @@ use std::time::Duration;
 use super::serving::programs::{by_node, serving};
 
 /// A server that has two connections open at once.
-const TWO: &str = r#"import std/async with Async
-import std/net/http with HttpError, HttpServer, Request, Route
+const TWO: &str = r#"import std/net/http with HttpServer, Request, Route
+import std/net/tcp
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let settings = { http.settings() with connections: 2 }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [Route.all(fn(request: Request) http.text(request.url))])?
+  HttpServer.serve(address, [Route.all(fn(request: Request) http.text(request.url))], most: 2)?
 }
 "#;
 
@@ -87,21 +84,19 @@ fn a_connection_over_the_limit_waits_until_another_one_closes() {
 /// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.
 const SLOW: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/net/http with HttpError, HttpServer, Request, Response, Route, Tls
+import std/net/http with HttpServer, Request, Response, Route, Tls
+import std/net/tcp
 
 fn answer(request: Request) -> Response does Async {
   if request.path() == "/slow" { Async.sleep(Duration.millis(5500)) }
   http.text(request.url)
 }
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let settings = { http.settings() with tls: Some(Tls { keys, clients: NotAsked }) }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let tls = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [Route.all(answer)])?
+  HttpServer.serve(address, [Route.all(answer)], tls: Some(tls), idle: Duration.seconds(5))?
 }
 "#;
 

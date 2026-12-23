@@ -62,9 +62,8 @@ fn through[T, E](
 }
 ";
 
-const CALLER: &str = r#"import std/async with Async
-import std/console with Console
-import std/net/http with Http, HttpError, HttpServer
+const CALLER: &str = r#"import std/console with Console
+import std/net/http with Http, HttpServer, Request, Response, Route
 import std/remote with Answer, Api, CallProblem
 
 fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does Notes {
@@ -78,36 +77,24 @@ fn calls(api: Api, address: String) -> String does Http {
   result.debug()
 }
 
-fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  let address = "http://${http.address(server)}"
-  in_memory {
-    async.scope(fn(scope) {
-      scope.spawn {
-        for _ in 0..4 {
-          let asked = HttpServer.next(server)?
-          let body = HttpServer.read(asked, 65536)?
-          HttpServer.answer(asked, answer(http.request_of(asked).with_body(body, "application/octet-stream")))?
-        }
-        HttpServer.stop(server)
-      }
-      Console.print_line(calls(api(), address))
-      Console.print_line(calls(Api { path: "/api/notes", version: "0" }, address))
-    })?
+fn main() {
+  let address = in_memory {
+    with address = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
+    Console.print_line(calls(api(), address))
+    Console.print_line(calls(Api { path: "/api/notes", version: "0" }, address))
+    address
   }?
   Console.print_line(calls(api(), address))
 }
 "#;
 
-const SERVICE: &str = r#"import std/async with Async
-import std/console with Console
-import std/net/http with HttpError, HttpServer, Route
+const SERVICE: &str = r#"import std/console with Console
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 import std/remote with Answer, Api
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   in_memory { HttpServer.serve(address, [Route.all(answer)])? }?
 }

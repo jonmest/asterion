@@ -9,17 +9,12 @@ const SOURCE: &str = r#"import std/async with Async
 import std/aws with AwsKeys, Source
 import std/clock with Clock, Duration
 import std/dynamo
-import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Route
+import std/net/http with Client, Http, HttpError, HttpServer, Request, Route
+import std/net/tcp
 import std/random with Random
 
 type Item = { id: String }
   deriving (ToAttribute)
-
-fn free() -> String does HttpServer, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  defer HttpServer.stop(server)
-  http.address(server)
-}
 
 fn routes(address: String) -> Array[Route[Console]] {
   [
@@ -34,26 +29,21 @@ fn routes(address: String) -> Array[Route[Console]] {
   ]
 }
 
-fn main() -> Unit
-  does Http, HttpStream, HttpServer, Async, Clock, Random, Console, Fail[HttpError] {
-  let address = free()?
-  let ended = async.scope(fn(tasks) {
-    tasks.spawn(fn() HttpServer.serve(address, routes(address))?)
-    while Http.get("http://${address}/").is_err() { Async.sleep(Duration.millis(10)) }
-    ask("http://${address}/302")?
-    ask("http://${address}/307")?
-    // Ends the server.
-    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  with tasks = async.scope
+  let serving = tasks.spawn { HttpServer.serve(address, routes(address))? }
+  Async.sleep(Duration.millis(300))
+  ask("http://${address}/302")?
+  ask("http://${address}/307")?
+  serving.cancel()
 }
 
-fn ask(url: String) -> Unit
-  does Http, HttpStream, Async, Clock, Random, Console, Fail[HttpError] {
-  let response = Http.send(Request.new(Post, url).with_body("mine".to_bytes(), "text/plain; charset=utf-8").without_redirects())?
+fn ask(url: String) -> Unit does Http, Async, Clock, Random, Console, Fail[HttpError] {
+  let client = Client.new(url, follows_redirects: false)
+  let response = client.send(Request.new(Post, "").with_body("mine".to_bytes(), "text/plain"))?
   print_line("${response.status} ${response.header("location").is_some()}")
-  let request = Request.new(Post, url).without_redirects()
-  let response = http.send_stream(request, fn(out) out.write_text("mine")?)?
+  let response = client.send_stream(Request.new(Post, ""), fn(out) out.write_text("mine")?)?
   print_line("${response.status}")
   let keys = aws.keys("id", "secret").with_session("session")
   let options = { dynamo.options("eu-north-1", Given(keys)) with endpoint: Some(url) }
@@ -66,11 +56,12 @@ fn ask(url: String) -> Unit
 "#;
 
 /// A request with a header that cannot be sent.
-const HEADER: &str = r#"import std/net/http with Http, Request
+const HEADER: &str = r#"import std/net/http with Header, Http, Request
 
-fn main() -> Unit does Http, Console {
+fn main() {
   for value in ["SECRET\nPART", "SECRET\u{0}"] {
-    let request = Request.new(Get, "http://127.0.0.1:18399/").with_header("x-token", value)
+    let headers = [Header { name: "x-token", value }]
+    let request = { Request.new(Get, "http://127.0.0.1:18399/") with headers }
     print_line(Http.send(request).map_err(fn(error) error.problem).debug())
   }
 }
@@ -80,7 +71,7 @@ fn main() -> Unit does Http, Console {
 #[test]
 fn the_value_of_a_header_that_cannot_be_sent_is_in_no_message() {
     let printed = same::same_on_both("secret_header", HEADER);
-    let line = "Err(NoAnswer(\"no answer came (the request is not valid)\"))\n";
+    let line = "Err(Other(\"the request has a header that cannot be sent\"))\n";
     assert_eq!(printed, line.repeat(2));
 }
 
@@ -95,7 +86,7 @@ fn a_request_for_one_address_is_not_sent_to_another() {
         )
     };
     let expected = format!(
-        "somebody else was asked\n{}{}Err(\"the end\")\n",
+        "{}{}",
         each(302),
         each(307)
     );
@@ -104,7 +95,9 @@ fn a_request_for_one_address_is_not_sent_to_another() {
 
 /// Answers with the status in the path, and points to `to` if there is one.
 const POINTING: &str = r#"import std/async with Async
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+import std/clock with Duration
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn answer(request: Request) -> Response {
   let status = u16.parse(request.path().skip(1)).unwrap_or(200)
@@ -119,45 +112,29 @@ fn answer(request: Request) -> Response {
   }
 }
 
-fn free() -> String does HttpServer, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  defer HttpServer.stop(server)
-  http.address(server)
-}
-
-fn main() -> Unit does HttpServer, Async, Console, Fail[HttpError] {
-  let address = free()?
-  let nobody = free()?
-  async.scope(fn(scope) {
-    scope.spawn { HttpServer.serve(address, [Route.all(answer)])? }
-    print_line(address)
-    print_line(nobody)
-  })?
+fn main() {
+  let nobody = tcp.served(fn(_) (), fn(address) address)?
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
+  print_line(url.replace("http://", ""))
+  print_line(nobody)
+  Async.sleep(Duration.days(9))
 }
 "#;
 
 /// What the failures of requests to it say about another try, of which some never got an answer from
 /// the address that it pointed to.
 const AGAIN: &str = r#"import std/async with CanRetry
-import std/net/http with Http, HttpError, Request, Response
+import std/net/http with Http, Request
 import std/net/urls
 
 fn shown(request: Request) -> String does Http {
-  let answered: Result[Response, HttpError] = attempt {
-    let response = Http.send(request)?
-    if response.status >= 400 {
-      Fail.raise(HttpError { url: "", problem: Unexpected(response), repeatable: false })
-    }
-    response
-  }
-
-  match answered {
+  match Http.send(request) {
     Ok(response) => "${response.status} ${response.read_text().unwrap_or("?")}"
     Err(error) => {
       let what = match error.problem {
-        Unexpected(response) => "${response.status}"
-        Refused(_) => "refused"
-        NoAnswer(text) if text.contains("the server pointed to") => "elsewhere"
+        Status(response) => "${response.status}"
+        NotConnected(_) => "refused"
+        Other(text) if text.contains("the server pointed to") => "elsewhere"
         other => other.debug()
       }
       "${what}: ${error.can_retry()} ${error.is_temporary()}"
@@ -165,7 +142,7 @@ fn shown(request: Request) -> String does Http {
   }
 }
 
-fn main() -> Unit does Http, Console {
+fn main() {
   let post = fn(path: String) print_line(shown(Request.new(Post, "http://ADDRESS${path}")))
   let to = fn(status: i32, url: String) "/${status}?${urls.encode_query([("to", url)])}"
 

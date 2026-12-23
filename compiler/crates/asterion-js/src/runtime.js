@@ -3640,6 +3640,10 @@ const $ = (() => {
       case "UND_ERR_BODY_TIMEOUT":
         return { tag: "TimedOut" };
       case "ECONNRESET":
+        if (message.includes("before secure TLS connection")) {
+          return { tag: "NotConnected", _0: "it closed the connection before it was encrypted" };
+        }
+        return { tag: "ConnectionLost", _0: "the other side closed it" };
       case "EPIPE":
       case "UND_ERR_SOCKET":
       case "UND_ERR_CLOSED":
@@ -3649,9 +3653,12 @@ const $ = (() => {
     }
   };
   // A URL with `http` or `https`. In a browser, one without a scheme is relative to the page, as
-  // for `fetch`; elsewhere there is no page, so it cannot be read.
+  // for `fetch`; elsewhere there is no page, so it cannot be read. As in a program, a host of another
+  // alphabet is written as `xn--...`, and a password does not belong into a URL.
   const httpUrl = (text) => {
     const page = globalThis.location?.href;
+    const host = /^[a-z][a-z0-9+.-]*:[\\/]*([^\\/?#]*)/i.exec(text)?.[1] ?? "";
+    if (/[^\0-\x7f]|@/.test(host)) return null;
     try {
       const parsed = new URL(text, typeof page === "string" ? page : undefined);
       return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
@@ -3794,8 +3801,13 @@ const $ = (() => {
     if (typeof globalThis.fetch !== "function") {
       return httpError(about, {
         tag: "Other",
-        _0: "no answer came, because there is no fetch on this platform",
+        _0: "this platform has no `fetch`",
       });
+    }
+    const { certificate, roots, proxy } = request;
+    if ([certificate, roots, proxy].some((one) => one.tag === "Some")) {
+      const message = "only a program on the native target has certificates and a proxy of its own";
+      return httpError(about, { tag: "Other", _0: message });
     }
     const controller = new globalThis.AbortController();
     const method = request.method.tag.toUpperCase();
@@ -3806,7 +3818,7 @@ const $ = (() => {
     if (!canSend(headers)) {
       return httpError(about, {
         tag: "Other",
-        _0: "no answer came (the request is not valid)",
+        _0: "the request has a header that cannot be sent",
       });
     }
     const options = {
@@ -3835,6 +3847,7 @@ const $ = (() => {
       return httpError(about, isUnsent && isAfterAnswer(about) ? elsewhere(problem._0) : problem);
     }
     if (isAfterAnswer(about) && [408, 425, 429, 503].includes(response.status)) {
+      limit.end();
       controller.abort();
       return httpError(about, elsewhere(`status ${response.status}`));
     }
@@ -3844,7 +3857,8 @@ const $ = (() => {
   const answerStream = (response, controller, about, limit) => {
     // An answer that points to another address, which a browser does not let a page see.
     if (response.type === "opaqueredirect") {
-      const message = "no answer came, because it points to another address";
+      limit.end();
+      const message = "it points to another address";
       return httpError(about, { tag: "Other", _0: message });
     }
     lastStream = newNumber(lastStream, openStreams);

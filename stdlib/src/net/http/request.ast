@@ -46,10 +46,10 @@ pub fn with_body(request: Request, body: Array[u8], kind: String) -> Request {
 }
 
 /// The value of the first header with `name`, without regard to case.
-pub fn header(request: Request, name: String) -> Option[String] { found(request.headers, name) }
+pub fn header(request: local Request, name: String) -> Option[String] { found(request.headers, name) }
 
 /// The values of all headers with `name`, in order.
-pub fn header_values(request: Request, name: String) -> Array[String] {
+pub fn header_values(request: local Request, name: String) -> Array[String] {
   all(request.headers, name)
 }
 
@@ -66,7 +66,7 @@ pub fn add_header(request: Request, name: String, value: String) -> Request {
 
 /// The path, before the `?`, with its `%` codes as they came.
 /// also: pathname
-pub fn path(request: Request) -> String {
+pub fn path(request: local Request) -> String {
   let before = request.url.split("?")[0].split("#")[0]
   match before.split_once("://") {
     Some((scheme, rest)) if !scheme.contains("/") => match rest.split_once("/") {
@@ -92,17 +92,17 @@ pub fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal] 
 }
 
 /// The first value in the query with `name`. `read_query` reads the whole query into a record.
-pub fn query(request: Request, name: String) -> Option[String] {
+pub fn query(request: local Request, name: String) -> Option[String] {
   pairs_of_query(request).find(fn(pair) pair.0 == name).map(fn(pair) pair.1)
 }
 
-fn pairs_of_query(request: Request) -> Array[(String, String)] {
+fn pairs_of_query(request: local Request) -> Array[(String, String)] {
   let (_, rest) = request.url.split_once("?").unwrap_or(("", ""))
   decode_query(rest.split("#")[0])
 }
 
 /// The value of a cookie that the browser sent.
-pub fn cookie(request: Request, name: String) -> Option[String] { sent(request.headers, name) }
+pub fn cookie(request: local Request, name: String) -> Option[String] { sent(request.headers, name) }
 
 /// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }` with
 /// `Decode` reads `?text=tea&tags=a&tags=b`. A query that does not fit gives 400, with every mistake.
@@ -191,10 +191,10 @@ pub fn bearer_token(request: Request) -> String does Fail[Refusal] {
 /// The address of the person that sent the request, such as `203.0.113.7`. Behind a proxy it is that of the
 /// proxy, unless `serve` got its address in `proxies`. `None` for a request of a test.
 /// also: remote_addr, ip
-pub fn client_address(request: Request) -> Option[String] { request.arrival.map(address) }
+pub fn client_address(request: local Request) -> Option[String] { request.arrival.map(address) }
 
 /// The name in the certificate that the client presented, if the server asked for one.
 /// also: common_name, peer_certificate
-pub fn certificate_name(request: Request) -> Option[String] {
+pub fn certificate_name(request: local Request) -> Option[String] {
   request.arrival.and_then(certificate)
 }

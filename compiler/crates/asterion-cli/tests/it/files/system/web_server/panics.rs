@@ -18,6 +18,7 @@ import std/console with StandardError
 import std/database with Database, FromRow, sql
 import std/files with Files
 import std/net/http with HttpServer, HttpStream, Refusal, Request, Route
+import std/net/tcp
 import std/sqlite
 
 effect Notes {
@@ -76,9 +77,9 @@ fn count() -> Route[Held] {
 fn begun() -> Route[Held] {
   Route.get("/begun/:by", fn(request) {
     defer Notes.note("stopped sending")
-    http.response_stream(200, [], fn(out) {
-      out.write_text("one")?
-      out.write_text("${divided(request)?}")?
+    http.stream_answer("text/plain", fn(out) {
+      out.write_text("one")
+      out.write_text("${divided(request)?}")
     })?
   })
 }
@@ -141,9 +142,7 @@ fn handled() -> Route[Held] {
 }
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+  let address = tcp.served(fn(_) (), fn(address) address)?
   let lock = Lock.new()
   with sqlite.in_memory
   let _ = database.execute(sql"create table notes (text text not null) strict")?
@@ -188,6 +187,7 @@ fn main() {
 const STREAMING: &str = r#"import std/console with StandardError
 import std/core/stream with Stream
 import std/net/http with HttpServer, Refusal, Request, Route
+import std/net/tcp
 
 fn numbers() -> Stream[i32, StandardError] {
   Stream.unfold(
@@ -207,9 +207,7 @@ fn found(request: Request) -> i32 does StandardError, Fail[Refusal] {
 }
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, [Route.get("/found/:by", fn(request) http.json(found(request)?))])?
 }
@@ -218,6 +216,7 @@ fn main() {
 /// A server that ends when a request is as bad as its path says.
 const ENDING: &str = r#"import std/console with StandardError
 import std/net/http with HttpServer, Route
+import std/net/tcp
 
 effect Stock {
   fn take(count: i32) -> i32
@@ -228,9 +227,7 @@ fn deep(count: i64) -> i64 { 1 + deep(count + 1) }
 fn halves(count: i32) -> i32 { 100 / count }
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let mut left = 10
   handle HttpServer.serve(address, [
@@ -367,7 +364,9 @@ fn told(errors: &str) -> Vec<&str> {
 fn a_panic_in_a_request_frees_what_it_held_and_the_server_goes_on() {
     let (running, mut client) = Running::start("system_web_panics", HOLDING);
     let first = client.get("/plain/0?token=secret");
-    assert_eq!((first.status, first.body.as_slice()), (500, &b""[..]));
+    assert_eq!(first.status, 500);
+    let body = String::from_utf8(first.body).unwrap();
+    assert!(body.contains("the server could not answer this request"), "{body}");
     let kinds = [
         "sorted", "locked", "limited", "kept", "closed", "deferred", "tasks", "handled",
     ];
@@ -432,9 +431,9 @@ fn a_panic_in_a_handler_around_the_server_ends_the_program() {
         errors,
         "panic in the request GET /take/5: division by zero\n  \
          src/main.ast:11 in halves\n  \
-         src/main.ast:28 in a handler in main\n  \
-         src/main.ast:20 in a function in main\n  \
-         src/main.ast:19 in main\n\
+         src/main.ast:26 in a handler in main\n  \
+         src/main.ast:18 in a function in main\n  \
+         src/main.ast:17 in main\n\
          the program ends, because the panic was in a handler that all requests use: \
          what it keeps may be half changed\n"
     );

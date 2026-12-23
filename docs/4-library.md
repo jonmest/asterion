@@ -7969,13 +7969,22 @@ fn answer[E](
   request: Request,
 ) -> Response does Fail[RouteError], E
 
-/// For a test with a network: runs `body` with the URL of a server on this machine that has these routes, such
-/// as `http://127.0.0.1:40123`, and stops it then. With `tls`, the certificate has to be for that address.
+/// For a program that tests a service with a network: runs `body` with the URL of the server that `serve` starts, such
+/// as `http://127.0.0.1:40123`, and stops it then. The server listens at a free port of this machine, whatever
+/// address `serve` names, so it can be the function that the real program calls.
+///
+/// ```ml
+/// import std/net/http with Http, HttpServer, Route
+///
+/// fn main() {
+///   let routes = [Route.get("/hello", fn(_) http.text("hello"))]
+///   with url = http.served(fn() HttpServer.serve("0.0.0.0:8080", routes)?)?
+///   assert(Http.get("${url}/hello")?.read_text()? == "hello")
+/// }
+/// ```
 fn served[T, E](
-  routes: Array[Route[E]],
-  tls: Option[Tls] = None,
-  clients: ClientCertificates = NotAsked,
-  body: fn(String) -> T does E,
+  serve: kept fn() -> Unit does (HttpServer, Async, Fail[HttpError], E),
+  body: fn(String) -> T does (Async, E),
 ) -> T does HttpServer, Async, Fail[HttpError], E
 ```
 
@@ -8069,10 +8078,10 @@ fn with_form[T: Encode](request: Request, value: T) -> Request
 fn with_body(request: Request, body: Array[u8], kind: String) -> Request
 
 /// The value of the first header with `name`, without regard to case.
-fn header(request: Request, name: String) -> Option[String]
+fn header(request: local Request, name: String) -> Option[String]
 
 /// The values of all headers with `name`, in order.
-fn header_values(request: Request, name: String) -> Array[String]
+fn header_values(request: local Request, name: String) -> Array[String]
 
 /// The request with this header, in place of those with the same name. Panics on what no header can have,
 /// such as a line end.
@@ -8084,7 +8093,7 @@ fn add_header(request: Request, name: String, value: String) -> Request
 /// The path, before the `?`, with its `%` codes as they came.
 ///
 /// Also known as `pathname`.
-fn path(request: Request) -> String
+fn path(request: local Request) -> String
 
 /// The part `:name` of the path of the route, as the type that is asked for: `let id: i64 =
 /// request.param("id")?`. Every type with `Decode` that is a text or a number in JSON fits, also an own one
@@ -8094,10 +8103,10 @@ fn path(request: Request) -> String
 fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal]
 
 /// The first value in the query with `name`. `read_query` reads the whole query into a record.
-fn query(request: Request, name: String) -> Option[String]
+fn query(request: local Request, name: String) -> Option[String]
 
 /// The value of a cookie that the browser sent.
-fn cookie(request: Request, name: String) -> Option[String]
+fn cookie(request: local Request, name: String) -> Option[String]
 
 /// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }` with
 /// `Decode` reads `?text=tea&tags=a&tags=b`. A query that does not fit gives 400, with every mistake.
@@ -8134,22 +8143,22 @@ fn bearer_token(request: Request) -> String does Fail[Refusal]
 /// proxy, unless `serve` got its address in `proxies`. `None` for a request of a test.
 ///
 /// Also known as `remote_addr`, `ip`.
-fn client_address(request: Request) -> Option[String]
+fn client_address(request: local Request) -> Option[String]
 
 /// The name in the certificate that the client presented, if the server asked for one.
 ///
 /// Also known as `common_name`, `peer_certificate`.
-fn certificate_name(request: Request) -> Option[String]
+fn certificate_name(request: local Request) -> Option[String]
 ```
 
 ### Functions of `Response`
 
 ```ml
 /// The value of the first header with `name`, without regard to case.
-fn header(response: Response, name: String) -> Option[String]
+fn header(response: local Response, name: String) -> Option[String]
 
 /// The values of all headers with `name`, in order.
-fn header_values(response: Response, name: String) -> Array[String]
+fn header_values(response: local Response, name: String) -> Array[String]
 
 /// The answer with this header, in place of those with the same name. Panics on what no header can have,
 /// such as a line end.

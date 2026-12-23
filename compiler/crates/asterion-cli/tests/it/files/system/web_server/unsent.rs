@@ -10,38 +10,39 @@ use crate::files::system::deadline::DEADLINE;
 
 const SOURCE: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/net/http with HttpError, HttpServer, HttpStream, Response, Route
-
-fn to(place: String) -> Response { http.redirect(place) }
+import std/net/http with HttpServer, HttpStream, Route
+import std/net/tcp
 
 fn routes() -> Array[Route[(HttpStream, Async)]] {
   [
-    Route.get("/away", fn(_) to("/a\r\nset-cookie: id=SECRET")),
+    Route.get("/away", fn(_) http.redirect("/a\r\nset-cookie: id=1")),
+    Route.get("/value", fn(_) {
+      { http.empty() with headers: [http.Header { name: "location", value: "/a\r\nset-cookie: id=SECRET" }] }
+    }),
     Route.get("/name", fn(_) http.empty(status: 200).with_header("x y", "1")),
     Route.get("/status", fn(_) http.empty(status: 7)),
-    Route.get("/begun", fn(_) http.response_stream(200, [], fn(out) {
-      out.write_text("one")?
+    Route.get("/begun", fn(_) http.stream_answer("text/plain", fn(out) {
+      out.write_text("one")
       // Until the start of the answer is on its way.
       Async.sleep(Duration.millis(100))
-      Fail.raise(HttpError { url: "the disk", problem: NotText, repeatable: false })
+      Fail.raise("the disk is full")
     })?),
     Route.get("/not-begun", fn(_) {
-      http.response_stream(200, [http.Header { name: "x", value: "a\nb" }], fn(out) out.write_text("one")?)?
+      let headers = [http.Header { name: "x", value: "a\nb" }]
+      http.stream_answer("text/plain", headers:, body: fn(out) out.write_text("one"))
     }),
-    Route.get("/left", fn(_) http.response_stream(200, [], fn(out) {
+    Route.get("/left", fn(_) http.stream_answer("text/plain", fn(out) {
       while true {
-        out.write_text("one")?
+        out.write_text("one")
         Async.sleep(Duration.millis(5))
       }
-    })?),
+    })),
     Route.get("/fine", fn(_) http.text("fine")),
   ]
 }
 
-fn main() -> Unit does Async, Console, HttpServer, HttpStream, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, routes())?
 }
@@ -66,10 +67,16 @@ fn rest_of(address: SocketAddr, path: &str) -> String {
 fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
     let server = Server::start("system_web_unsent", SOURCE);
     let mut client = Client::connect(server.address);
-    for path in ["/away", "/name", "/status", "/not-begun"] {
+    for path in ["/value", "/name", "/status", "/not-begun"] {
         let reply = client.get(path);
-        assert_eq!((reply.status, reply.body.as_slice()), (500, &b""[..]));
+        let told = String::from_utf8(reply.body).unwrap();
+        assert_eq!(reply.status, 500, "{path}");
+        assert!(told.contains("the server could not answer"), "{told}");
     }
+    // The line end of an address becomes a part of the address.
+    let away = client.get("/away");
+    let place = away.header("location");
+    assert_eq!(place, Some("/a%0D%0Aset-cookie:%20id=1"));
     let begun = rest_of(server.address, "/begun");
     assert!(begun.starts_with("HTTP/1.1 200 OK\r\n"), "{begun:?}");
     assert!(
@@ -91,7 +98,7 @@ fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
         |path: &str, why: &str| format!("error: the answer to GET {path} cannot be sent: {why}\n");
     let expected = [
         cannot(
-            "/away",
+            "/value",
             "no header can have the name or the value of \"location\"",
         ),
         cannot(
@@ -109,6 +116,6 @@ fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
         lines[0].contains("the answer could not be sent"),
         "{errors}"
     );
-    assert_eq!(lines[1], "error: `the disk` is not text in UTF-8");
+    assert_eq!(lines[1], "error: GET /begun: the disk is full");
     assert!(!errors.contains("SECRET"));
 }

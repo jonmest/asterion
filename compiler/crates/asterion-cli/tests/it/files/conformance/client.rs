@@ -10,19 +10,14 @@ use super::same;
 /// whether it used the same connection. It closes the connection after `/close`, without saying so
 /// in the answer.
 const RAW: &str = r#"
-fn raw(connection: Connection) -> Unit does Net, Async {
-  defer Net.close(connection)
-  let _ = answer_all(connection)
-}
-
-fn answer_all(connection: local Connection) -> Unit does Net, Fail[TcpError] {
-  while let Some(line) = net.read_line(connection)? {
-    let mut header = net.read_line(connection)?
+fn raw(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? {
+    let mut header = connection.read_line()?
     while header.is_some() && header != Some("") {
-      header = net.read_line(connection)?
+      header = connection.read_line()?
     }
     let peer = connection.peer()
-    net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: ${peer.to_bytes().len()}\r\n\r\n${peer}")?
+    connection.write_text("HTTP/1.1 200 OK\r\ncontent-length: ${peer.to_bytes().len()}\r\n\r\n${peer}")?
     if line.starts_with("GET /close") {
       return
     }
@@ -63,17 +58,14 @@ fn answer(request: Request) -> Response {
 const SHOWN: &str = r#"
 fn kind(problem: HttpProblem) -> String {
   match problem {
-    BadUrl => "BadUrl"
-    Refused(_) => "Refused"
-    NameNotFound(_) => "NameNotFound"
-    TimedOut(_) => "TimedOut"
-    Closed(_) => "Closed"
-    NoAnswer(message) => if message.starts_with("no answer came (") { "NoAnswer" } else { message }
-    NotText => "NotText"
-    InUse => "InUse"
-    NotAllowed => "NotAllowed"
-    Unexpected(_) => "Unexpected"
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut => "TimedOut"
+    Status({ status, .. }) => "Status ${status}"
+    TooLarge { .. } => "TooLarge"
     Unreadable(_) => "Unreadable"
+    Other(_) => "Other"
+    problem => problem.debug()
   }
 }
 
@@ -96,7 +88,7 @@ fn asked(method: Method, url: String) -> Request {
 
 /// The client: kept connections, then answers that point elsewhere.
 const MAIN: &str = r#"
-fn main() -> Unit does Http, Console, Fail[HttpError] {
+fn main() {
   let address = "ADDRESS"
   let raw_base = "http://RAW"
   let again = [0, 1, 2].map(fn(_) Http.get("${raw_base}/keep").map(fn(r) r.read_text()))
@@ -122,11 +114,12 @@ fn main() -> Unit does Http, Console, Fail[HttpError] {
 
 /// A body in parts cannot be sent again, which only the native target has.
 const PARTS: &str = r#"
-fn main() -> Unit does Http, HttpStream, Console {
-  let base = "http://ADDRESS"
-  let parts = fn(status) shown(http.send_stream(Request.new(Post, to("${base}/r${status}", "/end")), fn(out) {
-    http.write_text(out, "abc")?
-  }))
+fn main() {
+  let client = Client.new("http://ADDRESS")
+  let parts = fn(status) {
+    let request = Request.new(Post, to("/r${status}", "/end"))
+    shown(client.send_stream(request, fn(out) out.write_text("abc")?))
+  }
   print_line("in parts, 307: ${parts("307")}")
   print_line("in parts, 303: ${parts("303")}")
 }
@@ -134,20 +127,12 @@ fn main() -> Unit does Http, HttpStream, Console {
 
 /// The servers print where they listen, and then go on until the test ends.
 const SERVE: &str = r#"
-fn main() -> Unit does HttpServer, Net, Async, Console, Fail[HttpError], Fail[TcpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(server)
-  HttpServer.stop(server)
-  let listener = Net.listen("127.0.0.1:0")?
-  async.scope(fn(scope) {
-    scope.spawn(fn() HttpServer.serve(address, [Route.all(answer)])?)
-    print_line(address)
-    print_line(net.address(listener))
-    while true {
-      let connection = Net.accept(listener)?
-      scope.spawn(fn() raw(connection))
-    }
-  })?
+fn main() {
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
+  with raw_address = tcp.served(raw)?
+  print_line(url.replace("http://", ""))
+  print_line(raw_address)
+  Async.sleep(Duration.days(9))
 }
 "#;
 
@@ -155,27 +140,27 @@ fn main() -> Unit does HttpServer, Net, Async, Console, Fail[HttpError], Fail[Tc
 #[test]
 fn the_client_on_native_keeps_connections_and_follows_answers_as_fetch_does() {
     let serves = "import std/async with Async\n\
-                  import std/http with HttpError, HttpServer, Request, Response\n\
-                  import std/http/route\n\
-                  import std/net with Connection, Net, TcpError\n";
+                  import std/clock with Duration\n\
+                  import std/net/http with HttpServer, Request, Response, Route\n\
+                  import std/net/tcp with Connection, Tcp, TcpError\n";
     let serving = same::serving("native_client", &format!("{serves}{RAW}{ROUTE}{SERVE}"), 2);
     let [address, raw] = serving.addresses.as_slice() else {
         panic!("two servers listen");
     };
     let asks = |imports: &str, main: &str| {
         let main = main.replace("ADDRESS", address).replace("RAW", raw);
-        format!("import std/http with {imports}\n{SHOWN}{main}")
+        format!("import std/net/http with {imports}\nimport std/net/urls\n{SHOWN}{main}")
     };
     let of_both = "Http, HttpError, HttpProblem, Method, Request, Response";
     let printed = same::same_on_both("native_client", &asks(of_both, MAIN));
     let in_parts = asks(
-        "Http, HttpError, HttpStream, HttpProblem, Method, Request, Response",
+        "Client, HttpError, HttpProblem, Method, Request, Response",
         PARTS,
     );
     let in_parts = same::printed_natively("native_client_parts", &in_parts);
     let last = "in parts, 303: 200 GET /end q=- 0 bytes";
     assert!(
-        in_parts.starts_with("in parts, 307: NoAnswer\n") && in_parts.contains(last),
+        in_parts.starts_with("in parts, 307: Other\n") && in_parts.contains(last),
         "{in_parts}"
     );
     follows(&printed);
@@ -221,8 +206,8 @@ fn follows(printed: &str) {
             "no location: 302 moved",
             "300: 300 moved",
             "304: 304 ",
-            "loop: NoAnswer",
-            "ftp: NoAnswer",
+            "loop: Other",
+            "ftp: Other",
         ],
         "{printed}"
     );
@@ -234,8 +219,8 @@ fn follows(printed: &str) {
 }
 /// A server that answers with bodies compressed with gzip, deflate, raw deflate, or with a wrong
 /// gzip body, and says which `accept-encoding` the client sent.
-const COMPRESSED_SERVER: &str = r#"import std/async with Async
-import std/net/tcp with Connection, TcpError
+const COMPRESSED_SERVER: &str = r#"import std/async
+import std/net/tcp with Connection, Tcp, TcpError
 
 fn response(path: String) -> Array[u8] {
   if path == "/gzip" {
@@ -257,29 +242,24 @@ fn response(path: String) -> Array[u8] {
   }
 }
 
-fn answer(connection: Connection) -> Unit does Net, Async {
-  defer Net.close(connection)
-  let _ = answer_one(connection)
-}
-
-fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
-  while let Some(line) = net.read_line(connection)? {
+fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? {
     let mut headers: Array[String] = []
-    let mut header = net.read_line(connection)?
+    let mut header = connection.read_line()?
     while header.is_some() && header != Some("") {
       match header {
         Some(text) => headers = headers.push(text)
         None => ()
       }
-      header = net.read_line(connection)?
+      header = connection.read_line()?
     }
     let path = line.split(" ").get(1).unwrap_or("")
     if path == "/accept-encoding" {
       let found = headers.find(fn(h) h.starts_with("accept-encoding:")).unwrap_or("none")
       let body = found.strip_prefix("accept-encoding:").unwrap_or("none").trim()
-      net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")?
+      connection.write_text("HTTP/1.1 200 OK\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")?
     } else {
-      Net.write(connection, response(path))?
+      connection.write(response(path))?
     }
     if path == "/ready" { return }
   }
@@ -291,17 +271,14 @@ const COMPRESSED: &str = r#"import std/net/http with Http, HttpError, HttpProble
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
-    BadUrl => "BadUrl"
-    Refused(_) => "Refused"
-    NameNotFound(_) => "NameNotFound"
-    TimedOut(_) => "TimedOut"
-    Closed(_) => "Closed"
-    NoAnswer(message) => if message.starts_with("no answer came (") { "NoAnswer" } else { message }
-    NotText => "NotText"
-    InUse => "InUse"
-    NotAllowed => "NotAllowed"
-    Unexpected(_) => "Unexpected"
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut => "TimedOut"
+    Status({ status, .. }) => "Status ${status}"
+    TooLarge { .. } => "TooLarge"
     Unreadable(_) => "Unreadable"
+    Other(_) => "Other"
+    problem => problem.debug()
   }
 }
 
@@ -312,7 +289,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
   }
 }
 
-fn main() -> Unit does Http, Console, Fail[HttpError] {
+fn main() {
   let address = "ADDRESS"
   let base = "http://${address}"
   print_line("accept-encoding: ${shown(Http.get("${base}/accept-encoding"))}")
@@ -334,7 +311,7 @@ fn shown(request: Request) -> String does Http {
   }
 }
 
-fn main() -> Unit does Http, Console {
+fn main() {
   let port = "ADDRESS".split(":").last().unwrap_or("")
   for (status, method) in [("302", Method.Get), ("307", Method.Post), ("303", Method.Post)] {
     for to in ["/end", "http://localhost:${port}/end", "http://localhost:${port}/back"] {
@@ -349,8 +326,9 @@ fn main() -> Unit does Http, Console {
 "#;
 
 /// The server of it, whose `/back` points to the first address again.
-const KEYS_SERVER: &str = r#"import std/async with Async, Scope
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+const KEYS_SERVER: &str = r#"import std/async with Scope
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn answer(address: String, request: Request) -> Response {
   let status: u16 = match request.path() {
@@ -365,10 +343,8 @@ fn answer(address: String, request: Request) -> Response {
   http.text(text, status: status).with_header("location", request.query("to").unwrap_or("/"))
 }
 
-fn main() -> Unit does HttpServer, Async, Console, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(server)
-  HttpServer.stop(server)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   async.scope(fn(scope) {
     scope.spawn(fn() HttpServer.serve(address, [Route.all(fn(request) answer(address, request))])?)
     print_line(address)
@@ -405,12 +381,12 @@ fn the_client_sends_accept_encoding_and_decodes_gzip_and_deflate_as_node_does() 
          gzip: 200 hello\n\
          deflate: 200 hello\n\
          raw deflate: 200 hello\n\
-         bad gzip: NoAnswer\n"
+         bad gzip: Other\n"
     );
 }
 /// A server that answers with the `user-agent` header that it received, in any case of its name.
-const AGENT_SERVER: &str = r#"import std/async with Async
-import std/net/tcp with Connection, TcpError
+const AGENT_SERVER: &str = r#"import std/async
+import std/net/tcp with Connection, Tcp, TcpError
 
 fn response(path: String) -> Array[u8] {
   if path == "/gzip" {
@@ -432,30 +408,25 @@ fn response(path: String) -> Array[u8] {
   }
 }
 
-fn answer(connection: Connection) -> Unit does Net, Async {
-  defer Net.close(connection)
-  let _ = answer_one(connection)
-}
-
-fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
-  while let Some(line) = net.read_line(connection)? {
+fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? {
     let mut headers: Array[String] = []
-    let mut header = net.read_line(connection)?
+    let mut header = connection.read_line()?
     while header.is_some() && header != Some("") {
       match header {
         Some(text) => headers = headers.push(text)
         None => ()
       }
-      header = net.read_line(connection)?
+      header = connection.read_line()?
     }
     let path = line.split(" ").get(1).unwrap_or("")
     if path == "/user-agent" {
       let lowered = headers.map(fn(h) h.to_lower())
       let found = lowered.find(fn(h) h.starts_with("user-agent:")).unwrap_or("none")
       let body = found.strip_prefix("user-agent:").unwrap_or("none").trim()
-      net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")?
+      connection.write_text("HTTP/1.1 200 OK\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")?
     } else {
-      Net.write(connection, response(path))?
+      connection.write(response(path))?
     }
     if path == "/ready" { return }
   }
@@ -467,17 +438,14 @@ const AGENT: &str = r#"import std/net/http with Http, HttpError, HttpProblem, Re
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
-    BadUrl => "BadUrl"
-    Refused(_) => "Refused"
-    NameNotFound(_) => "NameNotFound"
-    TimedOut(_) => "TimedOut"
-    Closed(_) => "Closed"
-    NoAnswer(message) => if message.starts_with("no answer came (") { "NoAnswer" } else { message }
-    NotText => "NotText"
-    InUse => "InUse"
-    NotAllowed => "NotAllowed"
-    Unexpected(_) => "Unexpected"
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut => "TimedOut"
+    Status({ status, .. }) => "Status ${status}"
+    TooLarge { .. } => "TooLarge"
     Unreadable(_) => "Unreadable"
+    Other(_) => "Other"
+    problem => problem.debug()
   }
 }
 
@@ -488,7 +456,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
   }
 }
 
-fn main() -> Unit does Http, Console, Fail[HttpError] {
+fn main() {
   let address = "ADDRESS"
   let base = "http://${address}"
   print_line("default: ${shown(Http.get("${base}/user-agent"))}")
@@ -511,19 +479,14 @@ fn the_client_sends_asterion_as_its_user_agent_on_both_targets() {
     );
 }
 /// A server that sorts and answers the headers of each request that it receives.
-const HEADERS_SERVER: &str = r#"import std/async with Async
-import std/net/tcp with Connection, TcpError
+const HEADERS_SERVER: &str = r#"import std/async
+import std/net/tcp with Connection, Tcp, TcpError
 
-fn answer(connection: Connection) -> Unit does Net, Async {
-  defer Net.close(connection)
-  let _ = answer_one(connection)
-}
-
-fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
-  while let Some(line) = net.read_line(connection)? {
+fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? {
     let mut headers: Array[String] = []
     let mut length = 0
-    let mut header = net.read_line(connection)?
+    let mut header = connection.read_line()?
     while header.is_some() && header != Some("") {
       match header {
         Some(text) => {
@@ -538,12 +501,12 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
         }
         None => ()
       }
-      header = net.read_line(connection)?
+      header = connection.read_line()?
     }
-    let _ = Net.read(connection, length)?
+    if length > 0 { let _ = connection.read(most_bytes: length)? }
     let path = line.split(" ").get(1).unwrap_or("")
     let body = headers.map(fn(h) h.to_lower()).filter(fn(h) !h.to_lower().starts_with("sec-fetch-")).sort().join("\n")
-    net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")?
+    connection.write_text("HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")?
     if path == "/ready" { return }
   }
 }
@@ -559,7 +522,7 @@ fn shown(result: Result[Response, HttpError], port: String) -> String {
   }
 }
 
-fn main() -> Unit does Http, Console, Fail[HttpError] {
+fn main() {
   let address = "ADDRESS"
   let port = address.split(":").last().unwrap_or("")
   let base = "http://127.0.0.1:${port}"
@@ -598,7 +561,8 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
         "host: 127.0.0.1:PORT",
         "user-agent: asterion",
     ]);
-    let posted = format!("{default}\ncontent-length: 2");
+    let posted =
+        format!("{default}\ncontent-length: 2\ncontent-type: text/plain; charset=utf-8");
     let mut expected =
         format!("default:\n{default}\nupper host:\n{upper}\ncustom:\n{custom}\npost:\n");
     let posted_sorted = posted
@@ -612,28 +576,23 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
     assert_eq!(printed, expected);
 }
 /// A server that answers with the request line and the headers that it received, in order.
-const URLS_SERVER: &str = r#"import std/async with Async
-import std/net/tcp with Connection, TcpError
+const URLS_SERVER: &str = r#"import std/async
+import std/net/tcp with Connection, Tcp, TcpError
 
-fn answer(connection: Connection) -> Unit does Net, Async {
-  defer Net.close(connection)
-  let _ = answer_one(connection)
-}
-
-fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
-  while let Some(line) = net.read_line(connection)? {
+fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? {
     let mut headers: Array[String] = []
-    let mut header = net.read_line(connection)?
+    let mut header = connection.read_line()?
     while header.is_some() && header != Some("") {
       match header {
         Some(text) => headers = headers.push(text.to_lower())
         None => ()
       }
-      header = net.read_line(connection)?
+      header = connection.read_line()?
     }
     let path = line.split(" ").get(1).unwrap_or("")
     let body = "${line}\n${headers.filter(fn(h) !h.to_lower().starts_with("sec-fetch-")).sort().join("\n")}"
-    net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")?
+    connection.write_text("HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")?
     if path == "/ready" { return }
   }
 }
@@ -651,21 +610,18 @@ fn shown(result: Result[Response, HttpError], port: String) -> String {
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
-    BadUrl => "BadUrl"
-    Refused(_) => "Refused"
-    NameNotFound(_) => "NameNotFound"
-    TimedOut(_) => "TimedOut"
-    Closed(_) => "Closed"
-    NoAnswer(_) => "NoAnswer"
-    NotText => "NotText"
-    InUse => "InUse"
-    NotAllowed => "NotAllowed"
-    Unexpected(_) => "Unexpected"
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut => "TimedOut"
+    Status({ status, .. }) => "Status ${status}"
+    TooLarge { .. } => "TooLarge"
     Unreadable(_) => "Unreadable"
+    Other(_) => "Other"
+    problem => problem.debug()
   }
 }
 
-fn main() -> Unit does Http, Console, Fail[HttpError] {
+fn main() {
   let address = "ADDRESS"
   let port = address.split(":").last().unwrap_or("")
   let base = "http://127.0.0.1:${port}"
@@ -673,17 +629,15 @@ fn main() -> Unit does Http, Console, Fail[HttpError] {
     "${base}/x\u{e9}",
     "${base}/a b?q=é#x",
     "${base}/../x/./y",
-    "http://ｌｏｃａｌｈｏｓｔ:${port}/echo#frag",
+    "http://LOCALHOST:${port}/echo#frag",
     "http://127.0.0.1:${port}/echo#frag",
   ] {
     print_line("request:")
     print_line(shown(Http.get(url), port))
   }
-  let credentials = Http.get("http://user:pass@127.0.0.1:${port}/echo")
-  match credentials {
-    Ok(_) => print_line("credentials: ok")
-    Err(error) => print_line("credentials: ${kind(error.problem).replace(port, "PORT")}")
-  }
+  print_line("credentials: ${shown(Http.get("http://user:pass@127.0.0.1:${port}/echo"), port)}")
+  // It would have to be written as `xn--...`.
+  print_line("another alphabet: ${shown(Http.get("http://ｌｏｃａｌｈｏｓｔ:${port}/echo"), port)}")
 }
 "#;
 
@@ -708,33 +662,28 @@ fn the_client_reads_urls_as_a_browser_does_on_both_targets() {
         request("GET /echo HTTP/1.1", "127.0.0.1"),
     ]
     .join("\n");
-    expected.push_str("\ncredentials: NoAnswer\n");
+    expected.push_str("\ncredentials: BadUrl\nanother alphabet: BadUrl\n");
     assert_eq!(printed, expected);
 }
 /// A server that closes in the middle of a body or sends a header of 20,000 bytes.
-const PROBLEMS_SERVER: &str = r#"import std/async with Async
-import std/net/tcp with Connection, TcpError
+const PROBLEMS_SERVER: &str = r#"import std/async
+import std/net/tcp with Connection, Tcp, TcpError
 
-fn answer(connection: Connection) -> Unit does Net, Async {
-  defer Net.close(connection)
-  let _ = answer_one(connection)
-}
-
-fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
-  while let Some(line) = net.read_line(connection)? {
-    let mut header = net.read_line(connection)?
+fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? {
+    let mut header = connection.read_line()?
     while header.is_some() && header != Some("") {
-      header = net.read_line(connection)?
+      header = connection.read_line()?
     }
     let path = line.split(" ").get(1).unwrap_or("")
     if path == "/closemid" {
-      net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n0123456789")?
+      connection.write_text("HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n0123456789")?
       return
     } else if path == "/large" {
       let big = "a".repeat(20000)
-      net.write_text(connection, "HTTP/1.1 200 OK\r\nx-big: ${big}\r\ncontent-length: 2\r\n\r\nok")?
+      connection.write_text("HTTP/1.1 200 OK\r\nx-big: ${big}\r\ncontent-length: 2\r\n\r\nok")?
     } else {
-      net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")?
+      connection.write_text("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")?
     }
     if path == "/ready" { return }
   }
@@ -742,45 +691,29 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const PROBLEMS: &str = r#"import std/net/http with Http, HttpError, HttpProblem, Request
+const PROBLEMS: &str = r#"import std/net/http with Client, Http, HttpError, HttpProblem, Request
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
-    BadUrl => "BadUrl"
-    Refused(_) => "Refused"
-    NameNotFound(_) => "NameNotFound"
-    TimedOut(_) => "TimedOut"
-    Closed(_) => "Closed"
-    NoAnswer(_) => "NoAnswer"
-    NotText => "NotText"
-    InUse => "InUse"
-    NotAllowed => "NotAllowed"
-    Unexpected(_) => "Unexpected"
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut => "TimedOut"
+    Status({ status, .. }) => "Status ${status}"
+    TooLarge { .. } => "TooLarge"
     Unreadable(_) => "Unreadable"
+    Other(_) => "Other"
+    problem => problem.debug()
   }
 }
 
-fn main() -> Unit does Http, Console, Fail[HttpError] {
+fn main() {
   let address = "ADDRESS"
   let base = "http://${address}"
-  http.opened(Request.new(Get, "${base}/closemid"), fn(stream) {
-    let mut got = 0
-    let mut failed = "-"
-    let mut done = false
-    while !done {
-      let step: Result[Array[u8], HttpError] = Http.read(stream, 1000)
-      match step {
-        Ok(bytes) => {
-          if bytes.len() == 0 { done = true } else { got = got + bytes.len() }
-        }
-        Err(error) => {
-          failed = kind(error.problem)
-          done = true
-        }
-      }
-    }
-    print_line("closemid: ${got} ${failed}")
-  })?
+  let mut got: usize = 0
+  let ended: Result[Unit, HttpError] = attempt {
+    for part in Client.new(base).open(Request.new(Get, "/closemid"))?.body? { got += part.len() }
+  }
+  print_line("closemid: ${got} ${ended.map_err(fn(error) kind(error.problem)).err().unwrap_or("-")}")
   match Http.get("${base}/small") {
     Ok(response) => print_line("small: ${response.status}")
     Err(error) => print_line("small: ${kind(error.problem)}")
@@ -798,9 +731,9 @@ fn the_client_reports_a_body_cut_short_and_large_headers_as_fetch_does() {
     let printed = same::same_client("native_problems", PROBLEMS_SERVER, PROBLEMS);
     assert_eq!(
         printed,
-        "closemid: 10 Closed\n\
+        "closemid: 10 ConnectionLost\n\
          small: 200\n\
-         large: NoAnswer\n"
+         large: Other\n"
     );
 }
 /// A server that answers with bodies compressed with gzip, deflate, raw deflate, brotli, zstd, or
@@ -808,7 +741,7 @@ fn the_client_reports_a_body_cut_short_and_large_headers_as_fetch_does() {
 /// client sent.
 const CODINGS_SERVER: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/net/tcp with Connection, TcpError
+import std/net/tcp with Connection, Tcp, TcpError
 
 fn body_for(path: String) -> Array[u8] {
   if path == "/gzip" {
@@ -863,38 +796,33 @@ fn head_for(body: Array[u8], coding: String) -> String {
   }
 }
 
-fn answer(connection: Connection) -> Unit does Net, Async {
-  defer Net.close(connection)
-  let _ = answer_one(connection)
-}
-
-fn answer_one(connection: local Connection) -> Unit does Net, Async, Fail[TcpError] {
-  while let Some(line) = net.read_line(connection)? {
+fn answer(connection: Connection) -> Unit does Tcp, Async, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? {
     let mut headers: Array[String] = []
-    let mut header = net.read_line(connection)?
+    let mut header = connection.read_line()?
     while header.is_some() && header != Some("") {
       match header {
         Some(text) => headers = headers.push(text)
         None => ()
       }
-      header = net.read_line(connection)?
+      header = connection.read_line()?
     }
     let path = line.split(" ").get(1).unwrap_or("")
     if path == "/accept-encoding" {
       let lowered = headers.map(fn(h) h.to_lower())
       let found = lowered.find(fn(h) h.starts_with("accept-encoding:")).unwrap_or("none")
       let value = found.strip_prefix("accept-encoding:").unwrap_or("none").trim()
-      net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: ${value.to_bytes().len()}\r\n\r\n${value}")?
+      connection.write_text("HTTP/1.1 200 OK\r\ncontent-length: ${value.to_bytes().len()}\r\n\r\n${value}")?
     } else {
       let body = body_for(path)
       let head = head_for(body, coding_for(path))
       if path.starts_with("/parts-") {
-        net.write_text(connection, head)?
-        Net.write(connection, body.slice(0, 2))?
+        connection.write_text(head)?
+        connection.write(body.slice(0, 2))?
         Async.sleep(Duration.millis(20))
-        Net.write(connection, body.slice(2, body.len()))?
+        connection.write(body.slice(2, body.len()))?
       } else {
-        Net.write(connection, head.to_bytes().concat(body))?
+        connection.write(head.to_bytes().concat(body))?
       }
     }
     if path == "/ready" { return }
@@ -903,21 +831,18 @@ fn answer_one(connection: local Connection) -> Unit does Net, Async, Fail[TcpErr
 "#;
 
 /// What the client asks it.
-const CODINGS: &str = r#"import std/net/http with Http, HttpError, HttpProblem, Request, Response
+const CODINGS: &str = r#"import std/net/http with Client, Http, HttpError, HttpProblem, Request, Response
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
-    BadUrl => "BadUrl"
-    Refused(_) => "Refused"
-    NameNotFound(_) => "NameNotFound"
-    TimedOut(_) => "TimedOut"
-    Closed(_) => "Closed"
-    NoAnswer(message) => if message.starts_with("no answer came (") { "NoAnswer" } else { message }
-    NotText => "NotText"
-    InUse => "InUse"
-    NotAllowed => "NotAllowed"
-    Unexpected(_) => "Unexpected"
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut => "TimedOut"
+    Status({ status, .. }) => "Status ${status}"
+    TooLarge { .. } => "TooLarge"
     Unreadable(_) => "Unreadable"
+    Other(_) => "Other"
+    problem => problem.debug()
   }
 }
 
@@ -928,7 +853,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
   }
 }
 
-fn main() -> Unit does Http, Console, Fail[HttpError] {
+fn main() {
   let address = "ADDRESS"
   let base = "http://${address}"
   print_line("gzip: ${shown(Http.get("${base}/gzip"))}")
@@ -941,15 +866,10 @@ fn main() -> Unit does Http, Console, Fail[HttpError] {
   let custom = Request.new(Get, "${base}/accept-encoding").with_header("accept-encoding", "gzip, deflate, br, zstd")
   print_line("custom accept-encoding: ${shown(Http.send(custom))}")
   for path in ["/parts-br", "/parts-zstd", "/parts-stacked"] {
-    http.opened(Request.new(Get, "${base}${path}"), fn(stream) {
-      let mut text = ""
-      let mut part = Http.read(stream, 2)?
-      while part.len() > 0 {
-        text = "${text}${String.from_bytes(part).unwrap_or("?")}"
-        part = Http.read(stream, 2)?
-      }
-      print_line("${path}: ${http.status(stream)} ${text}")
-    })?
+    let answer = Client.new(base).open(Request.new(Get, path))?
+    let mut text = ""
+    for part in answer.body? { text = "${text}${String.from_bytes(part).unwrap_or("?")}" }
+    print_line("${path}: ${answer.status} ${text}")
   }
 }
 "#;
@@ -974,8 +894,8 @@ fn the_client_decodes_brotli_and_zstd_as_fetch_does_on_both_targets() {
     );
 }
 /// A server that answers with broken or cut-off bodies for each encoding.
-const BROKEN_ANSWERS_SERVER: &str = r#"import std/async with Async
-import std/net/tcp with Connection, TcpError
+const BROKEN_ANSWERS_SERVER: &str = r#"import std/async
+import std/net/tcp with Connection, Tcp, TcpError
 
 fn body_for(path: String) -> Array[u8] {
   if path == "/cut-gzip" {
@@ -1011,16 +931,11 @@ fn coding_for(path: String) -> String {
   }
 }
 
-fn answer(connection: Connection) -> Unit does Net, Async {
-  defer Net.close(connection)
-  let _ = answer_one(connection)
-}
-
-fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
-  while let Some(line) = net.read_line(connection)? {
-    let mut header = net.read_line(connection)?
+fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? {
+    let mut header = connection.read_line()?
     while header.is_some() && header != Some("") {
-      header = net.read_line(connection)?
+      header = connection.read_line()?
     }
     let path = line.split(" ").get(1).unwrap_or("")
     let body = body_for(path)
@@ -1030,7 +945,7 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
     } else {
       "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: ${coding}\r\ncontent-length: ${body.len()}\r\n\r\n"
     }
-    Net.write(connection, head.to_bytes().concat(body))?
+    connection.write(head.to_bytes().concat(body))?
     if path == "/ready" { return }
   }
 }
@@ -1041,17 +956,14 @@ const BROKEN_ANSWERS: &str = r#"import std/net/http with Http, HttpError, HttpPr
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
-    BadUrl => "BadUrl"
-    Refused(_) => "Refused"
-    NameNotFound(_) => "NameNotFound"
-    TimedOut(_) => "TimedOut"
-    Closed(_) => "Closed"
-    NoAnswer(message) => if message.starts_with("no answer came (") { "NoAnswer" } else { message }
-    NotText => "NotText"
-    InUse => "InUse"
-    NotAllowed => "NotAllowed"
-    Unexpected(_) => "Unexpected"
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut => "TimedOut"
+    Status({ status, .. }) => "Status ${status}"
+    TooLarge { .. } => "TooLarge"
     Unreadable(_) => "Unreadable"
+    Other(_) => "Other"
+    problem => problem.debug()
   }
 }
 
@@ -1062,7 +974,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
   }
 }
 
-fn main() -> Unit does Http, Console, Fail[HttpError] {
+fn main() {
   let address = "ADDRESS"
   let base = "http://${address}"
   print_line("bad gzip: ${shown(Http.get("${base}/bad-gzip"))}")
@@ -1082,30 +994,25 @@ fn the_client_fails_on_broken_and_cut_off_answers_as_it_does_for_gzip() {
     let printed = same::native_client("native_broken", BROKEN_ANSWERS_SERVER, BROKEN_ANSWERS);
     assert_eq!(
         printed,
-        "bad gzip: NoAnswer\n\
-         cut gzip: NoAnswer\n\
-         bad deflate: NoAnswer\n\
-         cut deflate: NoAnswer\n\
-         bad br: NoAnswer\n\
-         cut br: NoAnswer\n\
-         bad zstd: NoAnswer\n\
-         cut zstd: NoAnswer\n"
+        "bad gzip: Other\n\
+         cut gzip: Other\n\
+         bad deflate: Other\n\
+         cut deflate: Other\n\
+         bad br: Other\n\
+         cut br: Other\n\
+         bad zstd: Other\n\
+         cut zstd: Other\n"
     );
 }
 
 /// A server that does not answer the first try of a request, whose path ends with the number of the
 /// try. For `/busy` it says 503, and for `/half` the body ends too early.
-const AGAIN_SERVER: &str = r#"import std/async with Async
-import std/net/tcp with Connection, TcpError
+const AGAIN_SERVER: &str = r#"import std/async
+import std/net/tcp with Connection, Tcp, TcpError
 
-fn answer(connection: Connection) -> Unit does Net, Async {
-  defer Net.close(connection)
-  let _ = answer_one(connection)
-}
-
-fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
-  let line = net.read_line(connection)?.unwrap_or("")
-  while let Some(header) = net.read_line(connection)? {
+fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  let line = connection.read_line()?.unwrap_or("")
+  while let Some(header) = connection.read_line()? {
     if header.is_empty() { break }
   }
 
@@ -1119,7 +1026,7 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[TcpError] {
   } else {
     return
   }
-  net.write_text(connection, answer)?
+  connection.write_text(answer)?
 }
 "#;
 
@@ -1132,7 +1039,7 @@ fn ask(server: Client, name: String, method: Method, headers: fn(Request) -> Req
   let mut number = 0
   let answer: Result[String, HttpError] = async.retry(first: Duration.millis(1)) {
     number += 1
-    server.ask(headers(Request.new(method, "/${name}/${number}")))?
+    server.send(headers(Request.new(method, "/${name}/${number}")))?.read_json()?
   }
   let ended = match answer {
     Ok(text) => text
@@ -1141,7 +1048,7 @@ fn ask(server: Client, name: String, method: Method, headers: fn(Request) -> Req
   print_line("${method.debug()} ${name}: ${number}, ${ended}")
 }
 
-fn main() -> Unit does Http, Async, Console {
+fn main() {
   let server = Client.new("http://ADDRESS")
   let plain = fn(request: Request) request
   let with_key = fn(request: Request) request.with_header("Idempotency-Key", "order-7")

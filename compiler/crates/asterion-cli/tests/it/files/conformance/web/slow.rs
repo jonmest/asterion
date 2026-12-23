@@ -11,19 +11,15 @@ use super::serving::programs::{by_node, serving};
 const SOON: Duration = Duration::from_secs(4);
 
 /// A server that answers with the path of the request and its body.
-const ECHO: &str = r#"import std/async with Async
-import std/net/http with HttpError, HttpServer, Request, Route
-import std/string
+const ECHO: &str = r#"import std/clock with Duration
+import std/net/http with HttpServer, Route
+import std/net/tcp
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let settings = { http.settings() with connections: 2 }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [Route.all(fn(request: Request) {
-    http.text("${string.from_bytes(request.body).unwrap_or("?")}${request.url}")
-  })])?
+  let echo = Route.all(fn(request) http.text("${request.read_text()?}${request.url}"))
+  HttpServer.serve(address, [echo], most: 2, idle: Duration.seconds(5))?
 }
 "#;
 
@@ -118,32 +114,24 @@ fn a_connection_without_a_whole_head_is_closed() {
 /// answers with the size of the body. It prints when its function for `/parts` ends.
 const SIZES: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/net/http with HttpError, HttpServer, HttpStream, Request, Response, Route, Tls
+import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route, Tls
+import std/net/tcp
 
-fn size(request: Request) -> Response does Async, Console, HttpStream, Fail[HttpError] {
+fn size(request: Request) -> Response does Async, Console, HttpStream, Fail[Refusal] {
   if !PARTS { return http.text("${request.body.len()}") }
   if request.url == "/pause" { Async.sleep(Duration.millis(11000)) }
   defer print_line("${request.url} ended")
   let mut total: usize = 0
-  http.reading(request, fn(next) {
-    let mut part = next()?
-    while !part.is_empty() {
-      total = total + part.len()
-      part = next()?
-    }
-  })?
+  for part in request.body_stream()? { total += part.len() }
   http.text("${total}")
 }
 
-fn main() -> Unit does Async, Console, HttpStream, HttpServer, HttpSetup, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let tls = Some(Tls { keys, clients: NotAsked })
-  let settings = { http.settings() with connections: 5, tls }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let tls = Some(Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" })
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [if PARTS { Route.all(size).streamed() } else { Route.all(size) }])?
+  let route = if PARTS { Route.all(size).streamed() } else { Route.all(size) }
+  HttpServer.serve(address, [route], tls:, most: 5, idle: Duration.seconds(10))?
 }
 "#;
 
@@ -205,9 +193,9 @@ const head = (path, size) =>
   stream.write("he");
   results.push(closed(stream));
   const steady = secure();
-  steady.write(head("/steady", 7));
+  steady.write(head("/steady", 4200));
   results.push(answered(steady));
-  for (let turn = 0; turn < 7; turn += 1) setTimeout(() => steady.write("a"), turn * 1900);
+  for (let turn = 0; turn < 7; turn += 1) setTimeout(() => steady.write("a".repeat(600)), turn * 1900);
   const pause = secure();
   pause.write(head("/pause", 4));
   results.push(answered(pause));
@@ -226,7 +214,7 @@ fn stops(parts: &str) -> Vec<String> {
     let name = format!("slow_stops_{parts}");
     let server = serving(&name, &SIZES.replace("PARTS", parts));
     let printed = by_node(&STOPS.replace("PARTS", parts), &server.port);
-    assert_eq!(printed, "closed closed closed 7 4 0\n");
+    assert_eq!(printed, "closed closed closed 4200 4 0\n");
     server.printed()
 }
 

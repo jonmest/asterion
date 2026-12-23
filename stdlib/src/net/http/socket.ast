@@ -159,8 +159,13 @@ pub fn accept[E](
       quiet,
       code: Cell { value: Code { code: Some(1000) } },
     }
+    let mut has_ended = false
+    defer if !has_ended {
+      let _ = async.timeout(duration"1s", fn() HttpStream.send_part(out, going_away(None)))
+    }
     // The other side heard why, and nobody else asks.
     let _: Result[Unit, SocketError] = used(link, body)
+    has_ended = true
     let _ = HttpStream.finish(out)
   })?
 }
@@ -219,28 +224,34 @@ pub fn connect[T, E](
     Fail.raise(no_answer(Status(answer)))
   }
 
+  let secret = Some(Random.bytes(16))
+  let mut has_ended = false
+  defer if !has_ended {
+    let _ = async.timeout(duration"1s", fn() Http.upload(upload, going_away(secret)))
+  }
   let link = Link {
     read: fn() Http.download(incoming, 65536),
     write: fn(bytes) Http.upload(upload, bytes),
-    secret: Some(Random.bytes(16)),
+    secret,
     most_bytes,
     quiet,
     code: Cell { value: Code { code: Some(1000) } },
   }
-  used(link, body)?
+  let ended: Result[T, SocketError] = used(link, body)
+  has_ended = true
+  ended?
 }
 
-/// Runs `body` with a socket on `link`, and tells the other side how it ended. If `body` is stopped, as when the program
-/// ends, the other side hears that this one goes away.
+/// What the other side hears if this one is stopped in the middle, as when the program ends.
+fn going_away(secret: Option[Array[u8]]) -> Array[u8] {
+  frame(Close, closing_content(Some(1001)), secret.map(fn(secret) mask_of(secret, 0)))
+}
+
+/// Runs `body` with a socket on `link`, and tells the other side how it ended.
 fn used[T, E](
   link: Link[E],
   body: fn(Socket) -> T does (Async, Fail[SocketError], E),
 ) -> T does Async, Fail[SocketError], E {
-  let say_goodbye = fn(outgoing: Channel[Sent], code: Option[u16]) {
-    let _ = outgoing.send(Sent { kind: Close, content: closing_content(code) })
-    outgoing.close()
-  }
-
   async.scope(fn(tasks) {
     let incoming = tasks.channel(1)
     let outgoing = tasks.channel(16)
@@ -248,14 +259,10 @@ fn used[T, E](
     tasks.spawn { write_all(link, outgoing) }
     let reading = tasks.spawn { read_all(link, socket) }
 
-    let mut has_ended = false
-    defer if !has_ended {
-      let _ = async.timeout(duration"1s", fn() say_goodbye(outgoing, Some(1001)))
-    }
     let ended: Result[T, SocketError] = body(socket)
-    has_ended = true
     reading.cancel()
-    say_goodbye(outgoing, link.code.now().code)
+    let _ = outgoing.send(Sent { kind: Close, content: closing_content(link.code.now().code) })
+    outgoing.close()
     ended?
   })?
 }

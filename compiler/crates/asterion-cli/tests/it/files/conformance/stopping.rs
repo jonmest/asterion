@@ -15,28 +15,28 @@ use std::time::Duration;
 use super::same;
 
 /// A web server that says where it listens, with a `defer` outside of the scope of `serve`.
-const SERVER: &str = r#"import std/async with Async
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+const SERVER: &str = r#"import std/clock with Duration
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
   let _ = request
   http.text("ok")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("closed")
   print_line(address)
-  HttpServer.serve(address, [Route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)], idle: Duration.seconds(5))?
 }
 "#;
 
 /// A web server whose request function waits, and says when it ends and whether it finished.
 const WAITING: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response does Async, Console {
   defer print_line("ended ${request.url}")
@@ -45,10 +45,8 @@ fn handler(request: Request) -> Response does Async, Console {
   http.text("ok")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }
@@ -57,17 +55,16 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 /// A web server whose request function waits, and prints nothing.
 const QUIET: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response does Async {
   Async.sleep(Duration.millis(300))
   http.text(request.url)
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }

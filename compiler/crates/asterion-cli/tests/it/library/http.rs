@@ -5,11 +5,11 @@ use std::process::Command;
 use crate::files::folder;
 
 /// A server whose answers are packed, and two requests, of which the second wants them as they are.
-const AS_IT_CAME: &str = r#"import std/async with Async
+const AS_IT_CAME: &str = r#"import std/async
 import std/compress
-import std/net/http with Header, Http, HttpError, HttpServer, Request, Response
+import std/net/http with Header, Http, HttpServer, Request, Response
 
-fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
+fn main() {
   let server = HttpServer.listen("127.0.0.1:0")?
   defer HttpServer.stop(server)
   let small = compress.pack(Gzip, "tea".to_bytes())

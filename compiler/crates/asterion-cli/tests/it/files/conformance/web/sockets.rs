@@ -5,99 +5,74 @@ use super::serving::programs::{by_node, serving};
 
 /// A server with a socket that sends back what it gets, and one that says that the other side went
 /// away. The program first uses the first one itself.
-const ECHO: &str = r#"import std/async with Async
+const ECHO: &str = r#"import std/async with Async, Channel
 import std/clock with Duration
-import std/net/http with HttpError, HttpServer, HttpStream, Route
+import std/net/http with Http, HttpServer, HttpStream, Route, Tls
 import std/net/http/socket with Socket, SocketError
+import std/net/tcp
 import std/random with Random
 
-fn echo(chat: Socket) -> Unit does HttpStream, Async, Fail[SocketError] {
-  while let Some(message) = chat.next()? { chat.send(message)? }
+fn echo(chat: Socket) -> Unit does Async, Fail[SocketError] {
+  for message in chat.messages()? { chat.send(message)? }
 }
 
-/// What the server saw before the program printed its address.
-effect Seen {
-  fn add(line: String) -> Unit
-  fn all() -> Array[String]
-}
-
-fn seeing[T, E](body: fn() -> T does (Seen, E)) -> T does E {
-  let mut seen: Array[String] = []
-  handle body() {
-    Seen.add(line) => {
-      seen = seen.push(line)
-      resume(())
-    }
-    Seen.all() => resume(seen)
-  }
-}
-
-fn routes() -> Array[Route[(Async, Seen, HttpStream)]] {
+/// `seen` gets what the server saw before the program printed its address.
+fn routes(seen: Channel[String]) -> Array[Route[(Async, HttpStream)]] {
   [
-    Route.get("/echo", fn(request) socket.accept(request, socket.settings(), echo)?),
-    Route.get("/small", fn(request) {
-      socket.accept(request, { socket.settings() with most: 5 }, echo)?
-    }),
+    Route.get("/echo", fn(request) socket.accept(request, body: echo)?),
+    Route.get("/small", fn(request) socket.accept(request, most_bytes: 5, body: echo)?),
     Route.get("/quiet", fn(request) {
-      let settings = { socket.settings() with quiet: Duration.millis(100) }
-      socket.accept(request, settings, fn(chat) {
+      socket.accept(request, quiet: Duration.millis(100), body: fn(chat) {
         let ended = echo(chat)
-        Seen.add("quiet: ${ended.is_err()}")
+        let _ = seen.send_now("alive: ${ended.is_ok()}")
         ended?
       })?
     }),
   ]
 }
 
-fn told(address: String) -> String does HttpStream, Async, Random {
-  let talk = fn(chat: Socket) -> String does (HttpStream, Async, Fail[SocketError]) {
+fn told(address: String) -> String does Http, Async, Random {
+  let talk = fn(chat: Socket) {
     async.scope(fn(scope) {
       scope.spawn { for n in 0..3 { let _ = chat.send_text("${n}") } }
+      let messages = chat.messages()
       let mut seen: Array[String] = []
       while seen.len() < 3 {
-        if let Some(Text(text)) = chat.next()? { seen = seen.push(text) }
+        if let Some(Text(text)) = messages.next()? { seen = seen.push(text) }
       }
       chat.send(Bytes("x".repeat(200000).to_bytes()))?
-      let large = match chat.next()? { Some(Bytes(bytes)) => bytes.len(), _ => 0 }
+      let large = match messages.next()? { Some(Bytes(bytes)) => bytes.len(), _ => 0 }
       "${seen.join(" ")} ${large}"
     })?
   }
   match socket.connect(address, body: talk) {
     Ok(text) => text
-    Err(error) => "${error}".replace(address, "")
+    Err(error) => "${error}".replace(address, "ADDRESS").replace("ws://", "http://")
   }
 }
 
-fn main() -> Unit
-  does Async, Console, HttpStream, HttpServer, HttpSetup, Random, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let secure = { http.settings().with_keys(keys) with connections: 3 }
-  let address = free()?
-  let other = free()?
-  with seeing
-  async.scope(fn(scope) {
-    scope.spawn { http.serve_with(other, secure, routes())? }
-    scope.spawn { HttpServer.serve(address, routes())? }
-    Async.sleep(Duration.millis(300))
-    let asleep = fn(_) Async.sleep(Duration.millis(500))
-    let quiet = socket.connect("ws://${address}/quiet", body: asleep)
-    let lines = [
-      "plain: ${told("ws://${address}/echo")}",
-      "tls: ${told("wss://localhost:${other.split(":")[1]}/echo")}",
-      "none: ${told("ws://${address}/nothing")}",
-      "small: ${told("ws://${address}/small")}",
-      "asleep: ${quiet.is_ok()}",
-    ]
-    print_line(address)
-    for line in lines.concat(Seen.all()) { print_line(line) }
-  })?
-}
-
-fn free() -> String does HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
-  address
+fn main() {
+  let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  with scope = async.scope
+  let seen: Channel[String] = scope.channel(9)
+  scope.spawn { HttpServer.serve(address, routes(seen))? }
+  Async.sleep(Duration.millis(300))
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes(seen), tls: Some(keys))?)?
+  let secure = url.replace("https://127.0.0.1", "wss://localhost")
+  let asleep = fn(_) Async.sleep(Duration.millis(500))
+  let quiet = socket.connect("ws://${address}/quiet", body: asleep)
+  let lines = [
+    "plain: ${told("ws://${address}/echo")}",
+    "tls: ${told("${secure}/echo")}",
+    "none: ${told("ws://${address}/nothing").split(":")[0]}",
+    "small: ${told("ws://${address}/small")}",
+    "asleep: ${quiet.is_ok()}",
+    seen.receive().unwrap_or("nothing"),
+  ]
+  print_line(address)
+  for line in lines { print_line(line) }
+  Async.sleep(Duration.days(9))
 }
 "#;
 
@@ -128,10 +103,10 @@ fn web_sockets_carry_messages_between_programs() {
     assert_eq!(
         printed,
         [
+            "alive: true",
             "asleep: true",
-            "none: the web socket broke: `` answered with status 404",
+            "none: the web socket was not taken",
             "plain: 0 1 2 200000",
-            "quiet: true",
             "small: 0 1 2 0",
             "tls: 0 1 2 200000",
         ]

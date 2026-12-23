@@ -17,10 +17,10 @@ pub(pkg) type Response = {
 } deriving (Eq, Debug)
 
 /// The value of the first header with `name`, without regard to case.
-pub fn header(response: Response, name: String) -> Option[String] { found(response.headers, name) }
+pub fn header(response: local Response, name: String) -> Option[String] { found(response.headers, name) }
 
 /// The values of all headers with `name`, in order.
-pub fn header_values(response: Response, name: String) -> Array[String] {
+pub fn header_values(response: local Response, name: String) -> Array[String] {
   all(response.headers, name)
 }
 

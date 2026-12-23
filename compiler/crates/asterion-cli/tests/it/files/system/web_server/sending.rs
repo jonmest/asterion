@@ -69,11 +69,11 @@ const SENDER: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
 import std/files with Files
-import std/net/http with Http, HttpError, HttpStream, Request
+import std/net/http with Client, Request
 
-fn main() -> Unit does Async, Console, Files, Http, HttpStream, Fail[HttpError] {
-  let request = Request.new(Post, "http://ADDRESS/upload").with_header("content-type", "text/plain")
-  let response = http.send_stream(request, fn(out) {
+fn main() {
+  let request = Request.new(Post, "/upload").with_header("content-type", "text/plain")
+  let response = Client.new("http://ADDRESS").send_stream(request, fn(out) {
     out.write_text("first part, ")?
     let mut tries = 0
     while tries < 1500 && !Files.info("FOLDER/got-1").is_ok() {

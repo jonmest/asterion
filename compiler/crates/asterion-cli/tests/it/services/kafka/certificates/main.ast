@@ -4,7 +4,7 @@
 import std/clock with Duration
 import std/env with Env
 import std/kafka with Kafka, KafkaError
-import std/net/http with Tls
+import std/net/http with HttpServer, Tls
 
 fn connected(servers: String) -> Unit does Kafka, Fail[KafkaError] {
   kafka.connect_with({ kafka.options(servers) with limit: Duration.seconds(5) }) { () }?
@@ -18,7 +18,7 @@ fn main() {
     ("localhost", "127.0.0.1"),
   ] {
     let keys = Tls { certificate: "${folder}/${name}.pem", key: "${folder}/key.pem" }
-    http.served([], tls: Some(keys), body: fn(url) {
+    http.served(fn() HttpServer.serve("127.0.0.1:0", [], tls: Some(keys))?, fn(url) {
       let port = url.split(":").last().unwrap_or("")
       let ended: Result[Unit, KafkaError] = connected("${host}:${port}")
       if let Err(error) = ended {

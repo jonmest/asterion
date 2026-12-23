@@ -36,17 +36,9 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 
 /// A server and a client in one program, the ways in which connecting and listening fail, and a
 /// wait for a connection that a time limit cancels.
-const NET: &str = r#"import std/async with Async, Scope, Task
+const NET: &str = r#"import std/async
 import std/clock with Duration
-import std/net/tcp with TcpError
-
-fn echo_lines(listener: net.Listener) -> Unit does Net, Fail[TcpError] {
-  let connection = Net.accept(listener)?
-  defer Net.close(connection)
-  while let Some(line) = net.read_line(connection)? {
-    net.write_text(connection, "echo ${line}\n")?
-  }
-}
+import std/net/tcp with Tcp, TcpError
 
 fn problem[T](result: Result[T, TcpError]) -> String {
   match result {
@@ -55,29 +47,27 @@ fn problem[T](result: Result[T, TcpError]) -> String {
   }
 }
 
-fn main() -> Unit does Net, Async, Console, Fail[TcpError] {
-  async.scope(fn(scope) {
-    let listener = Net.listen("127.0.0.1:0")?
-    defer Net.stop(listener)
-    let server = scope.spawn(fn() echo_lines(listener)?)
-    net.connected(net.address(listener), fn(connection) {
-      net.write_text(connection, "one\ntwo\n")?
-      print_line(net.read_line(connection)?.debug())
-      print_line(net.read_line(connection)?.debug())
-    })?
-    server.wait()
+fn main() {
+  let echo = fn(connection: tcp.Connection) {
+    while let Some(line) = connection.read_line()? { connection.write_text("echo ${line}\n")? }
+  }
+  tcp.served(echo, fn(address) {
+    with connection = tcp.connected(address)?
+    connection.write_text("one\ntwo\n")?
+    print_line(connection.read_line()?.debug())
+    print_line(connection.read_line()?.debug())
   })?
-  print_line(problem(Net.connect("127.0.0.1:1")))
-  print_line(problem(Net.connect("no port")))
-  print_line(problem(Net.listen("[::1:80")))
-  let first = Net.listen("127.0.0.1:0")?
-  print_line(problem(Net.listen(net.address(first))))
+  print_line(problem(tcp.open("127.0.0.1:1")))
+  print_line(problem(tcp.open("no port")))
+  print_line(problem(Tcp.listen("[::1:80")))
+  let first = Tcp.listen("127.0.0.1:0")?
+  print_line(problem(Tcp.listen(first.address())))
   let accepted = async.timeout(Duration.millis(50), fn() {
     defer print_line("the wait ended")
-    Net.accept(first)?
-  })?
+    Tcp.accept_next(first).is_ok()
+  })
   print_line(accepted.is_none().debug())
-  Net.stop(first)
+  Tcp.stop(first)
 }
 "#;
 

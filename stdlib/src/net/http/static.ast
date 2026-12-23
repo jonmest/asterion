@@ -26,7 +26,10 @@ pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
   Route.get("${path.strip_suffix("/").unwrap_or(path)}/*path", fn(request) {
     let rest: String = request.param("path")?
     let nothing = http.refusal(404, "there is nothing at this address")
-    let place = below(rest).and_then(fn(steps) found(folder, steps))
+    // A `/` that is written as `%2F` belongs to a name, and no file has one.
+    let is_plain = !request.path().to_lower().contains("%2f")
+    let steps = if is_plain { below(rest) } else { None }
+    let place = steps.and_then(fn(steps) found(folder, steps))
     let (path, info) = place.ok_or(nothing)?
     answer(request, path, info)?
   })

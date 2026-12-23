@@ -105,17 +105,15 @@ pub(crate) fn serving(name: &str, source: &str, count: usize) -> Serving {
     serving
 }
 
-/// The end of a server of the tests: it gives each connection to `answer` in a task of its own.
+/// The end of a server of the tests: it gives each connection to `answer`, until the test ends.
 const ANSWER_ALL: &str = r#"
-fn main() -> Unit does Net, Async, Console, Fail[NetError] {
-  let listener = Net.listen("127.0.0.1:0")?
-  print_line(net.address(listener))
-  async.scope(fn(scope) {
-    while true {
-      let connection = Net.accept(listener)?
-      scope.spawn(fn() answer(connection))
-    }
-  })?
+fn main() {
+  with address = tcp.served(answer)?
+  print_line(address)
+  async.scope(fn(tasks) {
+    let never: async.Channel[Unit] = tasks.channel(1)
+    let _ = never.receive()
+  })
 }
 "#;
 

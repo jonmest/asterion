@@ -175,6 +175,7 @@ pub mod names {
         HTTP_ANSWERED = HTTP "answered";
         HTTP_SERVER = HTTP "HttpServer";
         HTTP_STREAM = HTTP "HttpStream";
+        HTTP_TLS = HTTP "Tls";
         INSPECT = INSPECT "Inspect";
         IO = FOREIGN "IO";
         KAFKA = KAFKA "Kafka";

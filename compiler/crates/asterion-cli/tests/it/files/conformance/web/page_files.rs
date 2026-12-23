@@ -1,5 +1,5 @@
-//! The files of a page: `http.file` answers them with their type, etags, 304, and no path out of
-//! the folder, on both targets.
+//! The files of a page: `static.files` answers them with their type, etags, 304, and no path out of
+//! the folder.
 
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -7,54 +7,45 @@ use std::path::PathBuf;
 
 use crate::files::conformance::same;
 
-const PAGE: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/files with Files
-import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Response, Route
+const PAGE: &str = r#"import std/net/http with Client, HttpError, HttpServer, Request, Response
 import std/net/http/static
 
 fn show(result: Result[Response, HttpError]) -> String {
   match result {
     Ok(response) => "${response.status} ${response.header("content-type").unwrap_or("-")} ${if response.status == 304 { "-" } else { response.header("content-length").unwrap_or("-") }} ${response.body.len()} ${response.header("etag").is_some()}"
+    Err({ problem: Status(response), .. }) => show(Ok(response))
     Err(error) => error.problem.debug()
   }
 }
 
-fn main() -> Unit does Http, Files, HttpStream, HttpServer, Async, Console, Fail[HttpError] {
-  let ended = async.scope(fn(scope) {
-    let server = HttpServer.listen("127.0.0.1:0")?
-    let base = "http://${http.address(server)}"
-    HttpServer.stop(server)
-    scope.spawn(fn() HttpServer.serve(base.strip_prefix("http://").unwrap_or(""), [Route.all(fn(request) static.page("public", request)?).streamed()])?)
-    let mut root = Http.get("${base}/")
-    while root.is_err() {
-      Async.sleep(Duration.millis(10))
-      root = Http.get("${base}/")
-    }
-    let tag = match root {
-      Ok(response) => response.header("etag").unwrap_or("")
-      Err(_) => ""
-    }
-    print_line(show(root))
-    print_line(show(Http.send(Request.new(Head, "${base}/"))))
-    print_line(show(Http.get("${base}/dist/main.js")))
-    print_line(show(Http.get("${base}/data.json?x=1")))
-    print_line(show(Http.get("${base}/big.txt")))
-    print_line(show(Http.get("${base}/missing")))
-    print_line(show(Http.get("${base}/.hidden")))
-    print_line(show(Http.get("${base}/link.txt")))
-    print_line(show(Http.get("${base}/dirlink/inside.txt")))
-    print_line(show(Http.get("${base}/sub")))
-    print_line(show(Http.send(Request.new(Post, "${base}/"))))
-    print_line(show(Http.send(Request.new(Get, "${base}/").with_header("if-none-match", tag))))
-    print_line("${static.file_path("/").debug()} ${static.file_path("/../secret").debug()} ${static.file_path("/%2e%2e/secret").debug()} ${static.file_path("/%2fsecret").debug()} ${static.file_path("/.hidden").debug()} ${static.file_path("/dist/main.js").debug()}")
-    match root {
-      Ok(response) => print_line(response.read_text().unwrap_or("-").trim())
-      Err(_) => print_line("-")
-    }
-    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() {
+  with base = http.served(fn() HttpServer.serve("127.0.0.1:0", [static.files("/", "public")])?)?
+  let client = Client.new(base)
+  let tag = client.get("/")?.header("etag").unwrap_or("")
+  let ask = fn(request: Request) print_line(show(client.send(request)))
+  for path in [
+    "/",
+    "/dist/main.js",
+    "/data.json?x=1",
+    "/big.txt",
+    "/missing",
+    "/.hidden",
+    "/link.txt",
+    "/dirlink/inside.txt",
+    "/sub",
+    "/sub/",
+    "/%2Ehidden",
+    "/sub%2Finside.txt",
+    "/sub%5Cinside.txt",
+    "/index.html%00.txt",
+    "//index.html",
+  ] { ask(Request.new(Get, path)) }
+  ask(Request.new(Head, "/"))
+  ask(Request.new(Post, "/"))
+  ask(Request.new(Get, "/").with_header("if-none-match", tag))
+  ask(Request.new(Get, "/").with_header("if-none-match", "\"other\", ${tag}"))
+  ask(Request.new(Get, "/").with_header("if-none-match", "\"other\""))
+  print_line(client.get("/")?.read_text()?.trim())
 }
 "#;
 
@@ -84,19 +75,25 @@ fn the_files_of_a_page_have_their_types_and_hidden_ones_are_not_sent() {
     assert_eq!(
         String::from_utf8_lossy(&native.stdout),
         "200 text/html; charset=utf-8 5 5 true\n\
-         200 text/html; charset=utf-8 5 0 true\n\
          200 text/javascript; charset=utf-8 7 7 true\n\
          200 application/json 2 2 true\n\
          200 text/plain; charset=utf-8 200000 200000 true\n\
-         404 text/plain; charset=utf-8 9 9 false\n\
-         404 text/plain; charset=utf-8 9 9 false\n\
-         404 text/plain; charset=utf-8 9 9 false\n\
-         404 text/plain; charset=utf-8 9 9 false\n\
-         404 text/plain; charset=utf-8 9 9 false\n\
-         405 text/plain; charset=utf-8 18 18 false\n\
-         304 text/html; charset=utf-8 - 0 true\n\
-         Some(\"index.html\") None None None None Some(\"dist/main.js\")\n\
-         page\n\
-         Err(\"the end\")\n"
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         200 text/html; charset=utf-8 5 0 true\n\
+         405 application/problem+json 93 93 false\n\
+         304 - - 0 true\n\
+         304 - - 0 true\n\
+         200 text/html; charset=utf-8 5 5 true\n\
+         page\n"
     );
 }

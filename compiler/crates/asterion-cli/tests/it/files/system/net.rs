@@ -141,24 +141,18 @@ fn check_echo_server(command: &mut Command) {
 const ECHO_SERVER: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
-import std/net/tcp with TcpError
+import std/net/tcp with Tcp, TcpError
 
-fn echo(connection: net.Connection) -> Unit does Net, Async, Fail[TcpError] {
-  defer Net.close(connection)
-  while let Some(line) = net.read_line(connection)? {
-    net.write_text(connection, "${line}\n")?
+fn echo(connection: tcp.Connection) -> Unit does Tcp, Async, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? {
+    connection.write_text("${line}\n")?
   }
 }
 
-fn main() -> Unit does Async, Console, Net, Fail[TcpError] {
-  let probe = Net.listen("127.0.0.1:0")?
-  let address = net.address(probe)
-  Net.stop(probe)
-  async.scope(fn(scope) {
-    scope.spawn(fn() net.serve(address, echo)?)
-    Async.sleep(Duration.millis(50))
-    Console.print_line(address)
-  })?
+fn main() {
+  with address = tcp.served(echo)?
+  Console.print_line(address)
+  Async.sleep(Duration.days(9))
 }
 "#;
 
@@ -185,14 +179,13 @@ fn a_client_connects_writes_text_and_reads_a_line() {
         stream.write_all(b"world\r\n").unwrap();
     });
     let source = r#"import std/console with Console
-import std/net/tcp with TcpError
+import std/net/tcp
 
-fn main() -> Unit does Console, Net, Fail[TcpError] {
-  let connection = Net.connect("__ADDRESS__")?
-  defer Net.close(connection)
-  net.write_text(connection, "hello\n")?
-  let line = net.read_line(connection)?
-  Console.print_line("${line == Some("world")} ${net.peer(connection) == "__ADDRESS__"}")
+fn main() {
+  let connection = tcp.open("__ADDRESS__")?
+  connection.write_text("hello\n")?
+  let line = connection.read_line()?
+  Console.print_line("${line == Some("world")} ${connection.peer() == "__ADDRESS__"}")
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -206,31 +199,26 @@ fn main() -> Unit does Console, Net, Fail[TcpError] {
 #[test]
 fn a_server_and_a_client_run_in_two_tasks_of_one_program() {
     let source = r#"import std/async with Async
+import std/clock with Duration
 import std/console with Console
-import std/net/tcp with TcpError
+import std/net/tcp
 
-fn main() -> Unit does Async, Console, Net, Fail[TcpError] {
-  let listener = Net.listen("127.0.0.1:0")?
-  let address = net.address(listener)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   async.scope(fn(scope) {
-    scope.spawn(fn() {
-      defer Net.stop(listener)
-      let connection = Net.accept(listener)?
-      defer Net.close(connection)
-      match net.read_line(connection)? {
-        Some(line) => net.write_text(connection, "echo:${line}\n")?
-        None => ()
-      }
-    })
-    scope.spawn(fn() {
-      let connection = Net.connect(address)?
-      defer Net.close(connection)
-      net.write_text(connection, "hi\n")?
-      match net.read_line(connection)? {
-        Some(line) => Console.print_line(line)
-        None => Console.print_line("none")
-      }
-    })
+    let serving = scope.spawn {
+      tcp.serve(address, fn(connection) {
+        while let Some(line) = connection.read_line()? { connection.write_text("echo:${line}\n")? }
+      })?
+    }
+    let asking = scope.spawn {
+      Async.sleep(Duration.millis(300))
+      with connection = tcp.connected(address)?
+      connection.write_text("hi\n")?
+      Console.print_line(connection.read_line()?.unwrap_or("none"))
+    }
+    asking.wait()
+    serving.cancel()
   })?
 }
 "#;
@@ -264,18 +252,17 @@ fn five_megabytes_are_sent_and_counted() {
         (total, sum)
     });
     let source = r#"import std/console with Console
-import std/net/tcp with TcpError
+import std/net/tcp
 
-fn main() -> Unit does Console, Net, Fail[TcpError] {
-  let connection = Net.connect("__ADDRESS__")?
-  defer Net.close(connection)
+fn main() {
+  let connection = tcp.open("__ADDRESS__")?
   let chunk = "x".repeat(65536).to_bytes()
   let mut sent = 0
   while sent < 80 {
-    Net.write(connection, chunk)?
+    connection.write(chunk)?
     sent = sent + 1
   }
-  let answer = net.read_line(connection)?
+  let answer = connection.read_line()?
   Console.print_line("${answer == Some("counted")}")
 }
 "#
@@ -292,34 +279,31 @@ fn main() -> Unit does Console, Net, Fail[TcpError] {
 #[test]
 fn in_use_and_bad_addresses_fail_as_the_rule_says() {
     let source = r#"import std/console with Console
-import std/net/tcp with TcpError
+import std/net/tcp with Tcp, TcpError
 
 fn describe[T](result: Result[T, TcpError]) -> String {
   match result {
     Ok(_) => "ok"
     Err(error) => match error.problem {
       InUse => "InUse"
-      Refused => "Refused"
       BadAddress => "BadAddress"
-      NotAllowed => "NotAllowed"
-      Closed => "Closed"
-      Other(_) => "Other"
+      problem => problem.debug()
     }
   }
 }
 
-fn main() -> Unit does Console, Net, Fail[TcpError] {
-  let first = Net.listen("127.0.0.1:0")?
-  let address = net.address(first)
-  let twice = Net.listen(address)
-  let listen_name = Net.listen("nonsense")
-  let connect_name = Net.connect("nonsense")
-  let listen_port = Net.listen("host:99999")
-  let connect_port = Net.connect("host:99999")
+fn main() {
+  let first = Tcp.listen("127.0.0.1:0")?
+  let address = first.address()
+  let twice = Tcp.listen(address)
+  let listen_name = Tcp.listen("nonsense")
+  let connect_name = tcp.open("nonsense")
+  let listen_port = Tcp.listen("host:99999")
+  let connect_port = tcp.open("host:99999")
   Console.print_line(
     "${describe(twice)} ${describe(listen_name)} ${describe(connect_name)} ${describe(listen_port)} ${describe(connect_port)}",
   )
-  Net.stop(first)
+  Tcp.stop(first)
 }
 "#;
     let output = run("system_net_errors", source);
@@ -333,37 +317,20 @@ fn main() -> Unit does Console, Net, Fail[TcpError] {
 // [PRG-17]
 #[test]
 fn a_connection_that_fails_is_written_and_the_server_goes_on() {
-    let source = r#"import std/async with Async
-import std/clock with Duration
-import std/net/tcp with Connection, TcpError
+    let source = r#"import std/net/tcp with Connection, Tcp, TcpError
 
-fn echo(connection: Connection) -> Unit does Net, Async, Fail[TcpError] {
-  let line = net.read_line(connection)?
-  net.write_text(connection, "${line.unwrap_or("nothing")}\n")?
+fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  let line = connection.read_line()?
+  connection.write_text("${line.unwrap_or("nothing")}\n")?
 }
 
-fn main() -> Unit does Async, Console, Net, Fail[TcpError] {
-  let probe = Net.listen("127.0.0.1:0")?
-  let address = net.address(probe)
-  Net.stop(probe)
-  async.scope(fn(scope) {
-    scope.spawn(fn() net.serve(address, echo)?)
-    for bytes in ["one\n".to_bytes(), [255, 10], "two\n".to_bytes()] {
-      let connection = connected(address)
-      Net.write(connection, bytes)?
-      print_line(net.read_line(connection)?.unwrap_or("closed"))
-      Net.close(connection)
-    }
-    Fail.raise(TcpError { address, problem: Closed })
-  })?
-}
-
-fn connected(address: String) -> Connection does Net, Async {
-  while true {
-    if let Ok(connection) = Net.connect(address) { return connection }
-    Async.sleep(Duration.millis(5))
+fn main() {
+  with address = tcp.served(echo)?
+  for bytes in ["one\n".to_bytes(), [255, 10], "two\n".to_bytes()] {
+    with connection = tcp.connected(address)?
+    connection.write(bytes)?
+    print_line(connection.read_line()?.unwrap_or("closed"))
   }
-  panic("the loop does not end")
 }
 "#;
     let output = run("system_net_failed_connection", source);
@@ -372,8 +339,8 @@ fn connected(address: String) -> Connection does Net, Async {
     assert_eq!(printed, "one\nclosed\ntwo\n", "{errors}");
     let first = errors.lines().next().unwrap();
     assert!(first.starts_with("error: a connection failed: `127.0.0.1:"));
-    assert!(first.ends_with("the line is not text in UTF-8"), "{errors}");
-    assert_eq!(errors.lines().count(), 2, "{errors}");
+    assert!(first.ends_with("sent a line that is not text in UTF-8"), "{errors}");
+    assert_eq!(errors.lines().count(), 1, "{errors}");
 }
 
 // [PRG-17]
@@ -381,9 +348,10 @@ fn connected(address: String) -> Connection does Net, Async {
 fn a_refused_connection_fails_with_refused() {
     let address = unused_address();
     let source = r#"import std/console with Console
+import std/net/tcp
 
-fn main() -> Unit does Console, Net {
-  let result = Net.connect("__ADDRESS__")
+fn main() {
+  let result = tcp.open("__ADDRESS__")
   let problem = match result {
     Ok(_) => "ok"
     Err(error) => match error.problem {
@@ -411,15 +379,15 @@ fn writing_after_the_other_side_went_away_fails_with_closed() {
         drop(stream);
     });
     let source = r#"import std/console with Console
-import std/net/tcp with TcpError
+import std/net/tcp
 
-fn main() -> Unit does Console, Net, Fail[TcpError] {
-  let connection = Net.connect("__ADDRESS__")?
+fn main() {
+  let connection = tcp.open("__ADDRESS__")?
   let chunk = "a".repeat(65536).to_bytes()
   let mut sent = 0
   let mut answer = "none"
   while sent < 1000 && answer == "none" {
-    match Net.write(connection, chunk) {
+    match connection.write(chunk) {
       Ok(_) => sent = sent + 1
       Err(error) => match error.problem {
         Closed => answer = "Closed"
@@ -428,7 +396,7 @@ fn main() -> Unit does Console, Net, Fail[TcpError] {
     }
   }
   Console.print_line(answer)
-  Net.close(connection)
+  connection.close()
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -441,22 +409,22 @@ fn main() -> Unit does Console, Net, Fail[TcpError] {
 // [PRG-17], [EFF-46], [PRG-05]
 #[test]
 fn a_timeout_around_accept_gives_none_and_the_program_ends() {
-    let source = r#"import std/async with Async
+    let source = r#"import std/async
 import std/clock with Clock, Duration
 import std/console with Console
-import std/net/tcp with TcpError
+import std/net/tcp with Tcp
 
-fn main() -> Unit does Async, Clock, Console, Net, Fail[TcpError] {
-  let listener = Net.listen("127.0.0.1:0")?
+fn main() {
+  let listener = Tcp.listen("127.0.0.1:0")?
   let start = Clock.now().unix_millis()
-  let result = async.timeout(Duration.millis(50), fn() Net.accept(listener)?)?
+  let result = async.timeout(Duration.millis(50), fn() Tcp.accept_next(listener))
   let missed = match result {
     None => true
     Some(_) => false
   }
   let elapsed = Clock.now().unix_millis() - start
   Console.print_line("${missed} ${elapsed < 30000}")
-  Net.stop(listener)
+  Tcp.stop(listener)
 }
 "#;
     let output = run_within(
@@ -471,11 +439,11 @@ fn main() -> Unit does Async, Clock, Console, Net, Fail[TcpError] {
 #[test]
 fn a_program_ending_with_an_open_listener_stops_at_once() {
     let source = r#"import std/console with Console
-import std/net/tcp with TcpError
+import std/net/tcp with Tcp
 
-fn main() -> Unit does Console, Net, Fail[TcpError] {
-  let listener = Net.listen("127.0.0.1:0")?
-  Console.print_line(net.address(listener))
+fn main() {
+  let listener = Tcp.listen("127.0.0.1:0")?
+  Console.print_line(listener.address())
 }
 "#;
     let place = write_program("system_net_open_listener", source);

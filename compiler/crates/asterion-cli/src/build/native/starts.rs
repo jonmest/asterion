@@ -2,9 +2,9 @@
 //! one has everything that talks to other machines and that not every program needs: TLS, HTTP/2,
 //! the client of Postgres, `SQLite`, gRPC, compression, and regular expressions. It is about three times
 //! the size of the plain one, so a program gets it only if code that it can reach performs
-//! `Http.ask` or `Http.begin_call`, which can send requests to `https` URLs, `Tcp.open_tls`,
-//! `HttpServer.listen_at`, whose settings may have keys, or an operation of `Postgres`, `Sqlite`, or `Grpc`, or calls a function that makes bytes smaller or back, one
-//! of `std/regex`, or one for a database in memory. The third one is the full one with the client of
+//! `Http.ask` or `Http.begin_call`, which can send requests to `https` URLs, `Tcp.open_tls`, or an operation of
+//! `Postgres`, `Sqlite`, or `Grpc`, makes a `Tls`, without which no server has keys, or calls a function that makes
+//! bytes smaller or back, one of `std/regex`, or one for a database in memory. The third one is the full one with the client of
 //! Kafka, for a program that can perform an operation of `Kafka`.
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
 //! the program does.
@@ -15,10 +15,9 @@ use asterion_core::{Body, BuiltIn, Expr, Ty};
 use asterion_spec::library::{Known, names};
 
 /// The operations that need TLS, with their effects.
-const WITH_TLS: [(Known, &str); 4] = [
+const WITH_TLS: [(Known, &str); 3] = [
     (names::HTTP, "ask"),
     (names::HTTP, "begin_call"),
-    (names::HTTP_SERVER, "listen_at"),
     (names::TCP, "open_tls"),
 ];
 
@@ -141,6 +140,22 @@ fn performed<'program>(
     })
 }
 
+/// Whether some code makes a `Tls`, the keys of a server.
+fn makes_keys(body: &Body, library: &Library) -> bool {
+    let mut all = body.expressions.iter();
+    all.any(|(_, expr)| {
+        let Expr::Create {
+            ty: Ty::Named { id, name, .. },
+            ..
+        } = expr
+        else {
+            return false;
+        };
+        let module = library.place_of(id.file, name).unwrap_or_default();
+        (module, name.as_str()) == (names::HTTP_TLS.module, names::HTTP_TLS.name)
+    })
+}
+
 /// The start program that some code needs.
 fn needed_by(body: &Body, library: &Library) -> Start {
     let is_full = |function| {
@@ -149,7 +164,7 @@ fn needed_by(body: &Body, library: &Library) -> Start {
             BuiltIn::Compress(_) | BuiltIn::Regex(_) | BuiltIn::Sqlite(_)
         )
     };
-    let least = if calls(body, is_full) {
+    let least = if calls(body, is_full) || makes_keys(body, library) {
         Start::Full
     } else {
         Start::Plain

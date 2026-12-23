@@ -6,7 +6,7 @@ use super::basics;
 const PROGRAM: &str = r#"import std/async with Async, Publisher
 import std/clock with Duration
 import std/console with Console
-import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Response, Route
+import std/net/http with Http, HttpServer, HttpStream, Request, Response, Route
 import std/remote with Api, CallProblem, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
@@ -58,20 +58,13 @@ fn left(news: Publisher[Change]) -> usize does Async {
   news.subscribers()
 }
 
-type Done = | Done
-
-fn main() -> Unit does Async, Console, Http, HttpStream, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
-  let _ = async.scope(fn(scope) {
-    let news: Publisher[Change] = scope.publisher()
-    scope.spawn { let _ = HttpServer.serve(address, [Route.all(fn(request) answer(news, request))]) }
-    Async.sleep(Duration.millis(50))
-    Console.print_line(read("http://${address}").debug())
-    Console.print_line("subscribers left: ${left(news)}")
-    Fail.raise(Done)
-  })
+fn main() {
+  with scope = async.scope
+  let news: Publisher[Change] = scope.publisher()
+  let routes = [Route.all(fn(request) answer(news, request))]
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes)?)?
+  Console.print_line(read(url).debug())
+  Console.print_line("subscribers left: ${left(news)}")
 }
 "#;
 

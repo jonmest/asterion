@@ -8,19 +8,17 @@ use crate::files::system::deadline::DEADLINE;
 // [PRG-18]
 #[test]
 fn a_failing_function_gives_500_writes_an_error_and_the_server_answers_again() {
-    let source = r#"import std/async with Async
-import std/console with Console
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+    let source = r#"import std/console with Console
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response does Fail[String] {
   if request.path() == "/fail" { Fail.raise("boom") }
   http.text("ok")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }
@@ -29,21 +27,25 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String]
     let mut client = Client::connect(server.address);
     let failed = client.get("/fail");
     assert_eq!(failed.status, 500);
-    assert!(failed.body.is_empty());
-    assert_eq!(failed.header("content-type"), None);
+    // The client does not learn why.
+    let told = "{\"title\":\"Internal Server Error\",\"status\":500,\
+                \"detail\":\"the server could not answer this request\"}";
+    assert_eq!(String::from_utf8(failed.body.clone()).unwrap(), told);
+    let kind = failed.header("content-type");
+    assert_eq!(kind, Some("application/problem+json"));
     let fine = client.get("/ok");
     assert_eq!(fine.status, 200);
     assert_eq!(String::from_utf8(fine.body).unwrap(), "ok");
     drop(client);
-    assert_eq!(server.stop(), "error: boom\n");
+    assert_eq!(server.stop(), "error: GET /fail: boom\n");
 }
 
 // [PRG-18], [EFF-09]
 #[test]
 fn main_does_not_name_the_failure_of_the_request_function() {
-    let source = r#"import std/async with Async
-import std/console with Console
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+    let source = r#"import std/console with Console
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 type Missing = { id: i32 }
 
@@ -56,10 +58,8 @@ fn handler(request: Request) -> Response does Fail[Missing] {
   http.text("ok")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }
@@ -69,26 +69,24 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
     assert_eq!(client.get("/fail").status, 500);
     assert_eq!(client.get("/ok").status, 200);
     drop(client);
-    assert_eq!(server.stop(), "error: there is no note 7\n");
+    assert_eq!(server.stop(), "error: GET /fail: there is no note 7\n");
 }
 
 // [PRG-18], [PRG-05]
 #[test]
 fn a_body_over_two_megabytes_gives_413_without_reaching_the_program() {
     const LIMIT: usize = 2 * 1024 * 1024;
-    let source = r#"import std/async with Async
-import std/console with Console
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+    let source = r#"import std/console with Console
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
   let _ = request
   http.text("seen")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }
@@ -119,14 +117,13 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 // [PRG-18]
 #[test]
 fn listening_twice_fails_with_in_use() {
-    let source = r#"import std/async with Async
-import std/console with Console
-import std/net/http with HttpError, HttpProblem, HttpServer
+    let source = r#"import std/console with Console
+import std/net/http with HttpProblem, HttpServer
+import std/net/tcp
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let first = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(first)
-  let twice = match HttpServer.listen(address) {
+fn main() {
+  with address = tcp.served(fn(_) ())?
+  let twice = match HttpServer.serve(address, []) {
     Ok(_) => "ok"
     Err(error) => match error.problem {
       HttpProblem.InUse => "InUse"
@@ -134,7 +131,6 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
     }
   }
   Console.print_line(twice)
-  HttpServer.stop(first)
 }
 "#;
     let output = run("system_web_in_use", source);
@@ -146,20 +142,19 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 // [PRG-18], [EFF-46], [PRG-05]
 #[test]
 fn a_timeout_around_serve_ends_the_program_and_frees_the_port() {
-    let source = r#"import std/async with Async
+    let source = r#"import std/async
 import std/clock with Duration
 import std/console with Console
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
   let _ = request
   http.text("ok")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   let result = async.timeout(Duration.millis(100), fn() HttpServer.serve(address, [Route.all(handler)])?)?
   Console.print_line("${result == None}")
@@ -185,6 +180,7 @@ fn a_server_and_a_client_of_it_itself_run_in_two_tasks() {
 import std/clock with Duration
 import std/console with Console
 import std/net/http with Http, HttpError, HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
   http.text("self ${request.path()} ${request.query("x") == Some("1")}")
@@ -202,10 +198,8 @@ fn get_when_ready(url: String, tries: i32) -> String does Async, Http, Fail[Http
   }
 }
 
-fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   let answer = async.scope(fn(scope) {
     scope.spawn(fn() {
@@ -229,19 +223,17 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
 // [PRG-18]
 #[test]
 fn an_unknown_method_gives_501_without_reaching_the_program() {
-    let source = r#"import std/async with Async
-import std/console with Console
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+    let source = r#"import std/console with Console
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
   if request.path() == "/unknown" { panic("the unknown method reached the program") }
   http.text("reached")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }
@@ -251,7 +243,10 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
     client.head("PROPFIND", "/unknown", &[], 0);
     let reply = client.reply();
     assert_eq!(reply.status, 501);
-    assert!(reply.body.is_empty());
+    let told = String::from_utf8(reply.body).unwrap();
+    assert!(told.contains("\"title\":\"Not Implemented\""), "{told}");
+    // A request that is refused before it is read ends its connection.
+    let mut client = Client::connect(server.address);
     let fine = client.get("/ok");
     assert_eq!(fine.status, 200);
     assert_eq!(String::from_utf8(fine.body).unwrap(), "reached");
@@ -265,8 +260,8 @@ fn listen_fails_with_bad_url_for_an_address_that_cannot_be_read() {
     let source = r#"import std/console with Console
 import std/net/http with HttpProblem, HttpServer
 
-fn main() -> Unit does Console, HttpServer {
-  let result = HttpServer.listen("not an address")
+fn main() {
+  let result = HttpServer.serve("not an address", [])
   let problem = match result {
     Ok(_) => "ok"
     Err(error) => match error.problem {
@@ -281,49 +276,4 @@ fn main() -> Unit does Console, HttpServer {
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "BadUrl\n");
     assert_eq!(output.status.code(), Some(0));
-}
-
-// [PRG-18], [EFF-35]
-#[test]
-fn a_failure_that_serve_does_not_handle_ends_it_and_reaches_its_handler() {
-    let source = r#"import std/async with Async
-import std/clock with Duration
-import std/console with Console
-import std/net/http with HttpError, HttpServer, Request, Response, Route
-
-fn handler(request: Request) -> Response does Fail[String], Fail[i32] {
-  if request.path() == "/fail" { Fail.raise(7) }
-  if request.path() == "/other" { Fail.raise("boom") }
-  http.text("ok")
-}
-
-/// `serve` handles `Fail[String]` of the function, and the others go on.
-fn serve_texts[E](
-  address: String,
-  answer: kept fn(Request) -> Response does (Async, Fail[String], E),
-) -> Unit does Async, HttpServer, Fail[HttpError], E {
-  HttpServer.serve(address, [Route.all(answer)])?
-}
-
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
-  Console.print_line(address)
-  let _ = handle async.timeout(Duration.seconds(60), fn() serve_texts(address, handler)?)? {
-    Fail[i32].raise(code) => {
-      Console.print_line("caught ${code}")
-      None
-    }
-  }
-}
-"#;
-    let mut server = Server::start("system_web_other_fail_handler", source);
-    let lines = server.lines();
-    let mut client = Client::connect(server.address);
-    // The failure ends `serve`, which closes the connections: nothing is promised about an answer.
-    client.request("GET", "/fail", &[], &[]);
-    let line = lines.recv_timeout(DEADLINE).unwrap();
-    assert_eq!(line, "caught 7");
-    assert_eq!(server.stop(), "");
 }

@@ -13,68 +13,46 @@ use super::same;
 use super::tls::{certificates, run_natively};
 
 /// Keys that cannot be used, then a server in parts that answers the client of the same program.
-const OWN: &str = r#"import std/async with Async, Scope
-import std/clock with Duration
-import std/net/http with Header, Http, HttpError, HttpServer, HttpStream, Request, Response, Route
+const OWN: &str = r#"import std/net/http with Client, HttpError, HttpServer, HttpStream, Request, Response, Route, Tls
 
-fn answer(request: Request) -> Response does Http, HttpStream, Fail[HttpError] {
-  if request.path() == "/events" {
-    let headers = [Header { name: "content-type", value: "text/event-stream" }]
-    return http.response_stream(200, headers, fn(out) {
-      out.write_text("data: 1\n\n")?
-      out.write_text("data: 2\n\n")?
-    })?
-  }
-  let mut total: usize = 0
-  http.reading(request, fn(next) {
-    let mut part = next()?
-    while !part.is_empty() {
-      total = total + part.len()
-      part = next()?
-    }
-  })?
-  let host = request.header("host").unwrap_or("-").split(":").first().unwrap_or("-")
-  http.text("${request.method.debug()} ${request.url} ${total} bytes, host ${host}")
+fn routes() -> Array[Route[HttpStream]] {
+  [
+    Route.get("/events", fn(_) http.stream_answer("text/event-stream", fn(out) {
+      out.write_text("data: 1\n\n")
+      out.write_text("data: 2\n\n")
+    })),
+    Route.all(fn(request) {
+      let mut total: usize = 0
+      for part in request.body_stream()? { total += part.len() }
+      let host = request.header("host").unwrap_or("-").split(":").first().unwrap_or("-")
+      http.text("${request.method.debug()} ${request.url} ${total} bytes, host ${host}")
+    }).streamed(),
+  ]
 }
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
     Ok(response) => "${response.status} ${response.read_text().unwrap_or("?")}"
-    Err(error) => error.display()
+    Err(error) => "${error}"
   }
 }
 
-fn tried(keys: TlsKeys) -> String does HttpServer, HttpSetup {
-  match HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys)) {
-    Ok(server) => {
-      HttpServer.stop(server)
-      "listens"
-    }
-    Err(error) => error.display()
+fn main() {
+  let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
+  for wrong in [
+    { keys with key: "CERTS/none.pem" },
+    { keys with certificate: "CERTS/none.pem" },
+    { keys with key: "CERTS/root.pem" },
+    { keys with certificate: "CERTS/root.pem" },
+  ] {
+    let ended = HttpServer.serve("127.0.0.1:0", routes(), tls: Some(wrong))
+    print_line(ended.map_err(fn(error) "${error}").err().unwrap_or("it listens").replace("CERTS", "."))
   }
-}
-
-fn main() -> Unit does Http, HttpStream, HttpServer, HttpSetup, Async, Console, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  print_line(tried({ keys with key: "CERTS/none.pem" }).replace("CERTS", "."))
-  print_line(tried({ keys with certificate: "CERTS/none.pem" }).replace("CERTS", "."))
-  print_line(tried({ keys with key: "CERTS/root.pem" }).replace("CERTS", "."))
-  print_line(tried({ keys with certificate: "CERTS/root.pem" }).replace("CERTS", "."))
-  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))?
-  let port = http.address(probe).split(":").last().unwrap_or("")
-  HttpServer.stop(probe)
-  let base = "https://localhost:${port}"
-  let ended = async.scope(fn(scope) {
-    scope.spawn(fn() http.serve_with("127.0.0.1:${port}", http.settings().with_keys(keys), [Route.all(answer).streamed()])?)
-    while Http.get("${base}/ready").is_err() {
-      Async.sleep(Duration.millis(10))
-    }
-    print_line(shown(Http.get("${base}/hello?x=1")))
-    print_line(shown(Http.send(Request.new(Post, "${base}/upload").with_body("hello".to_bytes(), "text/plain; charset=utf-8"))))
-    print_line(shown(Http.get("${base}/events")))
-    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes(), tls: Some(keys))?)?
+  let client = Client.new(url.replace("127.0.0.1", "localhost"))
+  print_line(shown(client.get("/hello?x=1")))
+  print_line(shown(client.send(Request.new(Post, "/upload").with_body("hello".to_bytes(), "text/plain"))))
+  print_line(shown(client.get("/events")))
 }
 "#;
 
@@ -90,37 +68,37 @@ fn a_server_over_tls_reads_its_keys_and_answers_its_own_client() {
          `127.0.0.1:0`: the key `./key.pem` does not belong to the certificate `./root.pem`\n\
          200 Get /hello?x=1 0 bytes, host localhost\n\
          200 Post /upload 5 bytes, host localhost\n\
-         200 data: 1\n\ndata: 2\n\n\n\
-         Err(\"the end\")\n";
+         200 data: 1\n\ndata: 2\n\n\n";
     let errors = String::from_utf8_lossy(&ran.stderr);
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected, "{errors}");
     assert!(ran.status.success(), "{errors}");
 }
 
-/// A server over TLS that says where it listens, with a `defer` outside of `serve_tls`.
-const SERVER: &str = r#"import std/async with Async
-import std/net/http with Header, HttpError, HttpServer, HttpStream, Request, Response, Route
+/// A server over TLS that says where it listens, with a `defer` around `serve`.
+const SERVER: &str = r#"import std/net/http with HttpServer, HttpStream, Route, Tls
+import std/net/tcp
 
-fn answer(request: Request) -> Response does HttpStream, Fail[HttpError] {
-  if request.path() == "/events" {
-    let headers = [Header { name: "content-type", value: "text/event-stream" }]
-    return http.response_stream(200, headers, fn(out) {
-      out.write_text("data: 1\n\n")?
-      out.write_text("data: 2\n\n")?
-    })?
-  }
-  let host = request.header("host").unwrap_or("-").split(":").first().unwrap_or("-")
-  http.text("${request.method.debug()} ${request.url} ${request.body.len()} bytes, host ${host}")
+fn routes() -> Array[Route[HttpStream]] {
+  [
+    Route.get("/events", fn(_) http.stream_answer("text/event-stream", fn(out) {
+      out.write_text("data: 1\n\n")
+      out.write_text("data: 2\n\n")
+    })),
+    Route.all(fn(request) {
+      let mut total: usize = 0
+      for part in request.body_stream()? { total += part.len() }
+      let host = request.header("host").unwrap_or("-").split(":").first().unwrap_or("-")
+      http.text("${request.method.debug()} ${request.url} ${total} bytes, host ${host}")
+    }).streamed(),
+  ]
 }
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, HttpStream, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
+  let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("closed")
   print_line(address)
-  http.serve_with(address, http.settings().with_keys(keys), [Route.all(answer)])?
+  HttpServer.serve(address, routes(), tls: Some(keys))?
 }
 "#;
 

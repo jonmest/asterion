@@ -1,11 +1,11 @@
 /// Servers: listening, and answering each request with the route for it.
 
-import std/async with Async
+import std/async with Async, Channel
 import std/clock with Duration
 import std/duration as lengths with duration
 import std/net/http/arrival with Arrival, from_address, with_most_bytes
 import std/net/http/headers with Header, is_name, is_value
-import std/net/http/inner/forwarded with Proxies, no_proxies, person_at, proxies_of
+import std/net/http/inner/forwarded with Proxies, person_at, proxies_of
 import std/net/http/open with HttpOpen
 import std/net/http/refusals with answer_of, refusal
 import std/net/http/request with Request
@@ -103,24 +103,52 @@ pub fn serve[E](
 
 fn millis(time: Duration) -> u64 { time.to_millis().try_to_u64().unwrap_or(0) }
 
-/// For a test with a network: runs `body` with the URL of a server on this machine that has these routes, such
-/// as `http://127.0.0.1:40123`, and stops it then. With `tls`, the certificate has to be for that address.
+/// For a program that tests a service with a network: runs `body` with the URL of the server that `serve` starts, such
+/// as `http://127.0.0.1:40123`, and stops it then. The server listens at a free port of this machine, whatever
+/// address `serve` names, so it can be the function that the real program calls.
+///
+/// ```ml
+/// import std/net/http with Http, HttpServer, Route
+///
+/// fn main() {
+///   let routes = [Route.get("/hello", fn(_) http.text("hello"))]
+///   with url = http.served(fn() HttpServer.serve("0.0.0.0:8080", routes)?)?
+///   assert(Http.get("${url}/hello")?.read_text()? == "hello")
+/// }
+/// ```
 pub(pkg) fn served[T, E](
-  routes: Array[Route[E]],
-  tls: Option[Tls] = None,
-  clients: ClientCertificates = NotAsked,
-  body: fn(String) -> T does E,
+  serve: kept fn() -> Unit does (HttpServer, Async, Fail[HttpError], E),
+  body: fn(String) -> T does (Async, E),
 ) -> T does HttpServer, Async, Fail[HttpError], E {
-  let _ = list(routes)
-  let settings = HttpSettings { most: 10000, idle: 75000, ends_within: 0, tls, clients }
-  let server = HttpServer.listen_at("127.0.0.1:0", settings)?
-  defer HttpServer.stop_server(server)
   async.scope(fn(tasks) {
-    let serving = tasks.spawn { serve_on(server, routes, no_proxies())? }
-    let result = body("${if tls == None { "http" } else { "https" }}://${server.address()}")
+    let started: Channel[String] = tasks.channel(1)
+    let serving = tasks.spawn {
+      defer started.close()
+      at_a_free_port(started, serve)?
+    }
+    let result = body(started.receive().expect("the function starts no server"))
     serving.cancel()
     result
   })?
+}
+
+/// Runs `serve`, whose server listens at a free port, and sends its URL.
+fn at_a_free_port[E](
+  started: Channel[String],
+  serve: fn() -> Unit does (HttpServer, Async, Fail[HttpError], E),
+) -> Unit does HttpServer, Async, Fail[HttpError], E {
+  handle serve()? {
+    HttpServer.listen_at(_, settings) => {
+      let scheme = if settings.tls == None { "http" } else { "https" }
+      let server = HttpServer.listen_at("127.0.0.1:0", settings)
+      if let Ok(server) = server { let _ = started.send_now("${scheme}://${server.address()}") }
+      resume(server)
+    }
+    HttpServer.next_request(server) => resume(HttpServer.next_request(server))
+    HttpServer.read_request(arrival, count) => resume(HttpServer.read_request(arrival, count))
+    HttpServer.send_answer(arrival, response) => resume(HttpServer.send_answer(arrival, response))
+    HttpServer.stop_server(server) => resume(HttpServer.stop_server(server))
+  }
 }
 
 /// Answers each request of `server` in a task of its own.
