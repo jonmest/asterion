@@ -42,7 +42,7 @@ The library had seven ways to give many values one after the other: a `Stream` i
 
 - **A second failure needs another type.** `lines.map(fn(line) i32.parse(line)?)` is an error if the stream fails with a `FileError` only, because a row has one variable (`[EFF-08]`). The closure gives the `Result`, or the loop does the work.
 - **For the same reason, `out.write_all(stream)` does not exist**: the effects of the writer and of the stream are two rows. The loop is one line and has a `?` for each side.
-- **`Core` has a second kind of `defer`**, whose code a failure ends without a panic.
+- **`Core` has two more kinds of `defer`.** One is for closing after a failure, and a second failure in it is left out. The other is for closing after the last value, `break`, and `return`, and a failure in it goes on. Both are deferred code, because a task is not cancelled in it: without that, a time limit that ends while a connection is closed would leave it half closed.
 - A program that read a channel in two loops one after the other now uses `receive` for the first one.
 
 ## Not done

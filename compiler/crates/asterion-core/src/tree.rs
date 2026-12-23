@@ -374,6 +374,9 @@ pub enum Stopped {
     /// Only the deferred code ends, and what ended the block goes on: closing a stream after a loop
     /// that did not come to its end (EXP-61).
     Ends,
+    /// It goes on, in place of what ended the block: closing a stream after a loop, in a block of its
+    /// own (EXP-61). As all deferred code, it is not cancelled (EFF-36).
+    GoesOn,
 }
 
 impl Display for Stopped {
@@ -381,6 +384,7 @@ impl Display for Stopped {
         f.write_str(match self {
             Self::Panic => "",
             Self::Ends => " (which a handler can stop)",
+            Self::GoesOn => " (which can fail)",
         })
     }
 }

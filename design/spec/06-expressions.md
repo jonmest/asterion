@@ -130,6 +130,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-61]** **The loop closes its stream** (`[PRG-121]`) however it ends, so nothing stays open after a `break`:
   - After the last value, `break`, or `return`, the stream is closed, and then the program goes on. If closing fails, that failure goes on through the `?` of the loop. After a `return`, it takes the place of the value.
   - If a failure, a cancelled task (`[EFF-36]`), or a panic in a request (`[PRG-100]`) ends the loop, the stream is closed as well, and that goes on. A failure of closing is then left out: the first one says what went wrong, and only one can go on.
+  - A task that is cancelled while it closes a stream does so to the end, as with `defer`, and stops then.
   - The value of a `return` is worked out before the stream is closed, and the pending `defer` expressions of `body` run before that too.
   - A stream that the program goes through with `next` itself is closed with `close`.
 - **[EXP-20]** `while cond { body }` and `while let pat = expr { body }` repeat while the condition or pattern holds; `body` has type `Unit`.

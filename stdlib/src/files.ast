@@ -523,15 +523,20 @@ pub fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
 /// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
 /// It begins with this call and not with the loop, so that no change before the loop is lost, and
-/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A task that waits for the next
-/// changes can be cancelled. Links are not followed, and what the program changes itself counts too.
+/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A task
+/// that waits for the next changes can be cancelled. Links are not followed, and what the program
+/// changes itself counts too.
 /// also: notify, on_change
 pub fn watch(
   path: String,
   leave_out: Array[String] = [],
 ) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files {
-  let begun = Files.start_watch(path, leave_out)
-  Stream.new(fn() begun?, fn(watch) Files.next_changes(watch)?, fn(_) ())
+  // The watch is only in what the stream remembers, so it ends when the stream is closed.
+  Stream.unfold(
+    Files.start_watch(path, leave_out),
+    fn(begun) Files.next_changes(begun?)?.map(fn(changes) (changes, begun)),
+    fn(_) (),
+  )
 }
 
 /// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.

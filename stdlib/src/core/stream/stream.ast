@@ -31,7 +31,9 @@ type Held[S] =
   /// Nothing was asked yet, so nothing is open.
   | New
   | Open(S)
-  | Ended
+  /// There are no more values, and nothing was closed yet.
+  | Over(S)
+  | Closed
   /// A task asks for the next value right now.
   | Taken
 
@@ -48,9 +50,18 @@ fn put_state[S](cell: Cell[Held[S]], held: Held[S]) -> Unit {
   let _ = cell_swap(cell, held)
 }
 
-/// A stream of something that is open outside of the program, such as a file or a connection.
-/// `open` runs before the first value is read, `next` gives a value or `None` at the end, and
-/// `close` runs once, at the end or when nobody wants more.
+fn close_state[S, E](cell: Cell[Held[S]], close: fn(S) -> Unit does E) -> Unit does E {
+  let held = take_state(cell)
+  put_state(cell, Closed)
+  match held {
+    Open(state) | Over(state) => close(state)
+    New | Closed | Taken => ()
+  }
+}
+
+/// A stream of something that it opens outside of the program, such as a file. `open` runs before the
+/// first value is read, `next` gives a value or `None` at the end, and `close` runs once, at the end
+/// or when nobody wants more, but not if `open` never ran: what is open already goes to `unfold`.
 ///
 /// ```ml
 /// import std/core/stream with Stream
@@ -83,25 +94,15 @@ pub fn new[S, T, E](
         source
       }
       Open(source) => source
-      Ended | Taken => return None
+      Over(_) | Closed | Taken => return None
     }
 
     let found = next(source)
-    if let None = found {
-      after = Ended
-      close(source)
-    }
-
+    if let None = found { after = Over(source) }
     found
   }
 
-  let end = fn() {
-    let held = take_state(cell)
-    put_state(cell, Ended)
-    if let Open(source) = held { close(source) }
-  }
-
-  Stream { ask, end }
+  Stream { ask, end: fn() close_state(cell, close) }
 }
 
 /// A stream that is calculated step by step: `next` gets what it remembers, at first `start`, and
@@ -135,20 +136,13 @@ pub fn unfold[S, T, E](
         Some(value)
       }
       None => {
-        after = Ended
-        close(state)
+        after = Over(state)
         None
       }
     }
   }
 
-  let end = fn() {
-    let held = take_state(cell)
-    put_state(cell, Ended)
-    if let Open(state) = held { close(state) }
-  }
-
-  Stream { ask, end }
+  Stream { ask, end: fn() close_state(cell, close) }
 }
 
 /// The items of an array, a range, a map, or anything else that `for` goes through.
@@ -157,23 +151,36 @@ pub fn from_items[I: Iter, E](items: I) -> Stream[I.Item, E] {
   unfold(items.start(), fn(state) items.next(state), fn(_) ())
 }
 
-/// The next value, and `None` at the end and from then on. A `for` loop does this.
-pub fn next[T, E](stream: Stream[T, E]) -> Option[T] does E {
+/// What a `for` loop asks before each round.
+fn read[T, E](stream: Stream[T, E]) -> Option[T] does E {
   let ask = stream.ask
   ask()
+}
+
+/// What a `for` loop does when it ends, however it does.
+fn end[T, E](stream: Stream[T, E]) -> Unit does E {
+  let end = stream.end
+  end()
+}
+
+/// The next value, and `None` at the end and from then on. At the end, it closes the stream.
+pub fn next[T, E](stream: Stream[T, E]) -> Option[T] does E {
+  let found = read(stream)
+  if found.is_none() { close(stream) }
+  found
 }
 
 /// Ends the use of the stream: nothing comes any more, and what it reads from is closed. Only code
 /// that calls `next` itself needs it. Closing a stream that has ended does nothing.
 pub fn close[T, E](stream: Stream[T, E]) -> Unit does E {
-  let end = stream.end
-  end()
+  // A loop closes its stream to the end, also if the task is cancelled meanwhile.
+  let ended = { stream with ask: fn() None }
+  for _ in ended {}
 }
 
 /// A stream of `change` of each value.
 pub fn map[A, B, E](stream: Stream[A, E], change: kept fn(A) -> B does E) -> Stream[B, E] {
-  // In functions that change a stream, `ask()` costs less than `next(stream)`, which looks for its
-  // handlers each time.
+  // The loop closes the stream at its end. So the functions that change one only `ask()`.
   let { ask, end } = stream
   let ask = fn() match ask() {
     Some(value) => Some(change(value))

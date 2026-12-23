@@ -17,7 +17,8 @@ use crate::types::ty::{Ty, TyId};
 pub(crate) struct Source {
     module: &'static str,
     name: &'static str,
-    /// The function of its module that gives the next value, or `None` at the end.
+    /// The function of its module that gives the next value, or `None` at the end. Nobody else has
+    /// to see it.
     next: &'static str,
     /// The function of its module that ends its use, with the same type parameters.
     close: &'static str,
@@ -27,8 +28,8 @@ const SOURCES: &[Source] = &[
     Source {
         module: "std/core/stream",
         name: "Stream",
-        next: "next",
-        close: "close",
+        next: "read",
+        close: "end",
     },
     Source {
         module: "std/async",
@@ -119,8 +120,12 @@ impl Checker<'_, '_> {
     pub(crate) fn received(&mut self, id: ExprId, source: &Source, items: Items) -> TyId {
         let node = self.node(items.id);
         let [next, close] = [source.next, source.close].map(|name| {
-            let name = self.context.program().symbols.intern(name);
-            self.module_function(items.ty, name)
+            let Ty::Named(owner, _) = self.unifier.get(items.ty) else {
+                return None;
+            };
+            let program = self.context.program();
+            let given = program.given(owner.file, program.symbols.intern(name))?;
+            Some(given.item.id)
         });
         let (Some(next), Some(close)) = (next, close) else {
             return self.fail_broken(node, "the module of a source does not have its functions");

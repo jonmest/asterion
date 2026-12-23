@@ -37,6 +37,7 @@ effects/EFF_21_scopes_and_tasks.ast
 effects/EFF_21_many_tasks_at_once.ast
 effects/EFF_21_tasks_on_fibers.ast
 effects/EFF_22_task_lifetime.ast
+effects/EFF_23_a_channel_as_a_stream.ast
 effects/EFF_23_channels.ast
 effects/EFF_23_sending_without_waiting.ast
 effects/EFF_24_simulate.ast
@@ -261,6 +262,7 @@ programs/PRG_24_listening_page.ast
 programs/PRG_24_live_values.ast
 programs/PRG_24_reading_events.ast
 programs/PRG_24_stream_ends_in_the_middle_of_an_event.ast
+programs/PRG_24_the_values_of_a_feed_come_once.ast
 programs/PRG_24_values_over_time.ast
 programs/PRG_33_log.ast
 programs/PRG_33_text_from_outside.ast

@@ -1418,9 +1418,9 @@ The type `Stream` of `std/core/stream`. Its functions are called with the type o
 dot, as `Stream.new(..)` and `stream.map(..)`, without another import.
 
 ```ml
-/// A stream of something that is open outside of the program, such as a file or a connection.
-/// `open` runs before the first value is read, `next` gives a value or `None` at the end, and
-/// `close` runs once, at the end or when nobody wants more.
+/// A stream of something that it opens outside of the program, such as a file. `open` runs before the
+/// first value is read, `next` gives a value or `None` at the end, and `close` runs once, at the end
+/// or when nobody wants more, but not if `open` never ran: what is open already goes to `unfold`.
 ///
 /// ```ml
 /// import std/core/stream with Stream
@@ -1463,7 +1463,7 @@ fn unfold[S, T, E](
 /// Also known as `from_array`, `of`, `iter`.
 fn from_items[I: Iter, E](items: I) -> Stream[I.Item, E]
 
-/// The next value, and `None` at the end and from then on. A `for` loop does this.
+/// The next value, and `None` at the end and from then on. At the end, it closes the stream.
 fn next[T, E](stream: Stream[T, E]) -> Option[T] does E
 
 /// Ends the use of the stream: nothing comes any more, and what it reads from is closed. Only code
@@ -3980,8 +3980,9 @@ fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
 /// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
 /// It begins with this call and not with the loop, so that no change before the loop is lost, and
-/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A task that waits for the next
-/// changes can be cancelled. Links are not followed, and what the program changes itself counts too.
+/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A task
+/// that waits for the next changes can be cancelled. Links are not followed, and what the program
+/// changes itself counts too.
 ///
 /// Also known as `notify`, `on_change`.
 fn watch(
@@ -12006,9 +12007,10 @@ fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallP
 /// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
 fn new[T](values: Stream[T, Async]) -> Feed[T]
 
-/// The values as a stream, for one loop, which waits for each. It fails with `Unreachable` when the
-/// connection breaks, and with `Unreadable` for a value that the API does not know. When the loop
-/// ends, the service sees the caller go away.
+/// The values as a stream, which waits for each. They come once, so a second loop gets what the first
+/// one left, and nothing after its end. Reading fails with `Unreachable` when the connection breaks,
+/// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
+/// the caller go away.
 fn values[T](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])]
 
 /// The answer with the values of `feed`, for an operation that gives a `Feed`.

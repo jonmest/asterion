@@ -1,0 +1,60 @@
+// A second loop through a feed gets what the first one left, and closing ends the feed of the service
+// also if nobody read a value.
+
+import std/async with Async, Channel, Closed
+import std/core/stream with Stream
+import std/http with Http
+import std/remote with Api, CallProblem, Feed
+
+effect Notes {
+  fn changes() -> Feed[String]
+  fn count() -> i32
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+/// Calls a service in this process whose operation gives `feed`.
+fn calling[T, E](feed: Feed[String], body: fn() -> T does (Notes, Http, Async, E)) -> T does (
+  Async,
+  Fail[CallProblem],
+  E,
+) {
+  let serve = fn(call) {
+    handle Notes.serve(call) {
+      Notes.changes() => resume(feed)
+      Notes.count() => resume(0)
+    }
+  }
+  remote.api_service(api(), serve) {
+    Notes.through(fn(call) remote.send(api(), "", call)?) { body() }?
+  }?
+}
+
+test "the values of a feed come once" {
+  let left = async.simulate {
+    calling(Feed.new(Stream.from_items(["a", "b", "c"]))) {
+      let changes = Notes.changes()
+      let values = changes.values()
+      assert(values.next()? == Some("a"))
+      let left = changes.values().to_array()?
+      // The answer is closed already, so this has nothing to do.
+      values.close()?
+      for _ in changes.values()? { panic("there is nothing left") }
+      left
+    }
+  }
+
+  assert(left == Ok(Some(["b", "c"])))
+}
+
+test "closing before the first value ends the feed of the service" {
+  let sent = async.simulate {
+    async.scope(fn(scope) {
+      let news: Channel[String] = scope.channel(1)
+      calling(Feed.new(news.stream())) { Notes.changes().values().close()? }?
+      news.send("a")
+    })
+  }
+
+  assert(sent == Ok(Err(Closed.Closed)))
+}

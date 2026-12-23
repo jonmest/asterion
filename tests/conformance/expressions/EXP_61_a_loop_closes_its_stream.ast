@@ -178,3 +178,60 @@ test "a stream can be asked again after a time limit" {
 
   assert(notes == ["close"])
 }
+
+/// Numbers whose stream takes two seconds to close, and then fails if `closes_badly` holds.
+fn closing_slowly(last: i32, closes_badly: Bool) -> Stream[i32, (Log, Async, Fail[String])] {
+  Stream.unfold(
+    1,
+    fn(number) if number > last { None } else { Some((number, number + 1)) },
+    fn(_) {
+      Log.note("closing")
+      Async.sleep(Duration.seconds(2))
+      Log.note("closed")
+      if closes_badly { Fail.raise("closed badly") }
+    },
+  )
+}
+
+/// What `body` notes if its task is cancelled after one second.
+fn cancelled(body: fn() -> Unit does (Log, Async)) -> Array[String] {
+  logged {
+    let ended = async.simulate { async.timeout(Duration.seconds(1)) { body() } }
+    assert(ended == None)
+  }
+}
+
+test "a task that is cancelled while it closes a stream does so to the end" {
+  for closes_badly in [false, true] {
+    let after_break = cancelled(fn() {
+      let _ = attempt { for _ in closing_slowly(9, closes_badly)? { break } }
+      Log.note("not here")
+    })
+
+    let after_return = cancelled(fn() {
+      let _ = attempt { let _ = first_of(closing_slowly(9, closes_badly))? }
+      Log.note("not here")
+    })
+
+    let at_the_end = cancelled(fn() {
+      let _ = attempt { for _ in closing_slowly(2, closes_badly)? {} }
+      Log.note("not here")
+    })
+
+    let by_hand = cancelled(fn() {
+      let numbers = closing_slowly(1, closes_badly)
+      let _ = numbers.next()
+      let _ = numbers.next()
+      Log.note("not here")
+    })
+
+    for notes in [after_break, after_return, at_the_end, by_hand] {
+      assert(notes == ["closing", "closed"])
+    }
+  }
+}
+
+fn first_of[T, E](values: Stream[T, E]) -> Option[T] does E {
+  for value in values { return Some(value) }
+  None
+}

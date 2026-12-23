@@ -5,13 +5,14 @@
 //!   let source = items
 //!   defer close(source)          // a failure of it ends here
 //!   loop { match next(source) { Some(item) => body, _ => break } }
-//!   close(source)                // a failure of it goes on
+//!   { defer close(source) }      // a failure of it goes on
 //! }
 //! ```
 //!
 //! Closing twice does nothing, so the `defer` only matters if a failure, a panic, or a cancelled task
 //! ends the loop. A `return` in the body keeps its value, ends the loop, and returns after `close`,
-//! so that a failure of `close` goes on then as well.
+//! so that a failure of `close` goes on then as well. Both are deferred code, because a task that is
+//! cancelled while it closes a stream does so to the end.
 
 use asterion_check::Use;
 use asterion_core::{
@@ -82,19 +83,27 @@ impl Lowering<'_, '_> {
             let nothing = self.option_with(ty, None);
             steps.push(self.keep(*variable, nothing));
         }
-        let ending = Expr::Defer {
-            value: self.ask_source(&close, source, parts)?,
-            stopped: Stopped::Ends,
-        };
-        let ending = self.expressions.alloc(ending);
-        let repeated = self.expressions.alloc(repeated);
-        let closed = self.ask_source(&close, source, parts)?;
-        steps.extend([ending, repeated, closed].map(|step| self.without_value(step)));
+        let ending = self.ask_source(&close, source, parts)?;
+        let ending = self.deferred(ending, Stopped::Ends);
+        let closing = self.ask_source(&close, source, parts)?;
+        let closing = self.deferred(closing, Stopped::GoesOn);
+        let closed = self.after(vec![closing], Expr::Literal(Literal::Unit));
+        let repeated = [repeated, closed].map(|step| {
+            let step = self.expressions.alloc(step);
+            self.without_value(step)
+        });
+        steps.push(ending);
+        steps.extend(repeated);
         for returned in returned {
             let returns = self.return_kept(returned);
             steps.push(self.without_value(returns));
         }
         Ok(self.after(steps, Expr::Literal(Literal::Unit)))
+    }
+
+    fn deferred(&mut self, value: ExprId, stopped: Stopped) -> Step {
+        let value = self.expressions.alloc(Expr::Defer { value, stopped });
+        self.without_value(value)
     }
 
     /// Calls a function of a source with the effects of the loop.

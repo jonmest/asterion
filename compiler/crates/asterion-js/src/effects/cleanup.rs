@@ -55,6 +55,7 @@ impl Code<'_> {
                     let run = match stopped {
                         Stopped::Panic => run,
                         Stopped::Ends => format!("$.ending({run})"),
+                        Stopped::GoesOn => format!("$.goingOn({run})"),
                     };
                     let statement = format!("{inside}{list}.push({run});\n");
                     text.push_str(&statement);
