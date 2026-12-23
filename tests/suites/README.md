@@ -32,8 +32,9 @@ A reason that starts with `[native]` or `[browser]` is about this target only.
 | `numbers/every-1000th-line` | The same | `awk 'NR % 1000 == 0'` of the ten other files, which have 264 MB |
 | `urls/web-platform-tests` | github.com/web-platform-tests/wpt, BSD-3-Clause | `urltestdata.json`, `toascii.json`, and the list in `urlencoded-parser.any.js`. Left out: `IdnaTestV2.json` with 314 kB, and what only a browser has, such as changing a part of a URL |
 | `encodings/web-platform-tests` | The same | `base64.json` |
+| `zones/changes.txt`, `links.txt` | Release 2026f of the time zone database, public domain, as Python reads it | Every change of every zone from 1850 to 2060, made by `zones/make.py`. It has to be the release of `jiff-tzdb` |
 
 To take a new version, copy the same files, write `SHA256SUMS` again with the new address and version in its first lines, and run the tests.
 
 ## Cases of our own
-Where a suite has gaps, the test in Rust adds cases: scalars of YAML and what has to be in quotes, `null` in TOML, numbers of JSON that are read into a type, and values by chance that `serde_json` reads again. `csv/rules.json` has the rules of RFC 4180, each with its number. The examples of RFC 4648 are in `bytes/encodings.rs`. Numbers by chance are printed and compared with what the standard library of Rust prints.
+Where a suite has gaps, the test in Rust adds cases: scalars of YAML and what has to be in quotes, `null` in TOML, numbers of JSON that are read into a type, and values by chance that `serde_json` reads again. `csv/rules.json` has the rules of RFC 4180, each with its number. `text/times.rs` has moments that RFC 3339 allows and refuses, and compares dates by chance with a calendar of our own. The zones of a page are those of the browser and are not tested here: of the 883 cases, 33 have another answer in Node 26, nearly all before 1970. The examples of RFC 4648 are in `bytes/encodings.rs`. Numbers by chance are printed and compared with what the standard library of Rust prints.
