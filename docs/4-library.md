@@ -4847,8 +4847,10 @@ pub type Method =
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
-/// One name and value sent with a request or an answer.
-pub type Header = { name: String, value: String } deriving (Eq, Debug)
+/// One name and value sent with a request or an answer. `Debug` shows `***` in place of a value that
+/// can be a key, such as that of `authorization`, `cookie`, or `x-api-key`, because it ends up in logs
+/// and in failed tests.
+pub type Header = { name: String, value: String } deriving (Eq)
 // Traits: Eq, Debug
 
 /// A request to send to a web server, or one that came to a server. `request(method, url)` makes one.
@@ -5048,7 +5050,7 @@ pub type Cookie = {
 
   /// Whether scripts of the page cannot read it.
   is_http_only: Bool,
-} deriving (Eq, Debug)
+} deriving (Eq)
 // Traits: Eq, Debug
 
 /// Whether a browser sends a cookie with requests that come from pages of other sites.

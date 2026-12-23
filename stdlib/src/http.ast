@@ -4,6 +4,7 @@
 
 import std/async with Async
 import std/clock with Duration
+import std/debug with DebugParts
 import std/html as markup with Html
 import std/http/fields
 import std/http/form with FormError, Limits, Part
@@ -122,8 +123,42 @@ impl Display for Method {
   }
 }
 
-/// One name and value sent with a request or an answer.
-pub type Header = { name: String, value: String } deriving (Eq, Debug)
+/// One name and value sent with a request or an answer. `Debug` shows `***` in place of a value that
+/// can be a key, such as that of `authorization`, `cookie`, or `x-api-key`, because it ends up in logs
+/// and in failed tests.
+pub type Header = { name: String, value: String } deriving (Eq)
+
+impl Debug for Header {
+  fn debug(self) -> String {
+    let value = if carries_secret(self.name) { "***" } else { self.value.debug() }
+    "Header { name: ${self.name.debug()}, value: ${value} }"
+  }
+
+  fn debug_parts(self) -> DebugParts {
+    let value = if carries_secret(self.name) { "***" } else { self.value }
+    Object([("name", Text(self.name)), ("value", Text(value))])
+  }
+}
+
+/// Whether the value of a header with this name can be a secret: a name that is known for it, or one
+/// with a word such as `token` or `key` in it.
+fn carries_secret(name: String) -> Bool {
+  let name = name.to_lower()
+  let parts = [
+    "authorization",
+    "cookie",
+    "credential",
+    "password",
+    "secret",
+    "session",
+    "signature",
+    "token",
+    "apikey",
+  ]
+
+  parts.any(fn(part) name.contains(part)) ||
+    name.split("-").any(fn(word) word == "key" || word == "auth")
+}
 
 /// A request to send to a web server, or one that came to a server. `request(method, url)` makes one.
 pub type Request = {
@@ -807,7 +842,17 @@ pub type Cookie = {
 
   /// Whether scripts of the page cannot read it.
   is_http_only: Bool,
-} deriving (Eq, Debug)
+} deriving (Eq)
+
+/// The value is `***`, because it is what the browser is known by.
+impl Debug for Cookie {
+  fn debug(self) -> String {
+    let start = "Cookie { name: ${self.name.debug()}, value: ***, path: ${self.path.debug()}"
+    let sent = "domain: ${self.domain.debug()}, lives: ${self.lives.debug()}"
+    let rules = "same_site: ${self.same_site.debug()}, is_secure: ${self.is_secure}"
+    "${start}, ${sent}, ${rules}, is_http_only: ${self.is_http_only} }"
+  }
+}
 
 /// Whether a browser sends a cookie with requests that come from pages of other sites.
 pub type SameSite =
