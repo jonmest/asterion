@@ -76,7 +76,7 @@ fn patterns_find_capture_replace_and_split_with_character_offsets() {
     assert!(results.contains("4 of 4 tests passed"), "{results}");
 }
 
-const VALUES: &str = r##"
+const VALUES: &str = r#"
 import std/regex with Pattern
 
 test "a text from outside stands for itself" {
@@ -121,7 +121,7 @@ test "a pattern in a pattern stays one, and is one piece of it" {
   let loud = regex"(?i)cat"
   assert(regex"^${loud} dog$".is_match("CAT dog") && !regex"^${loud} dog$".is_match("CAT DOG"))
 }
-"##;
+"#;
 
 // [PRG-51], [EXP-29]
 #[test]
